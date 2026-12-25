@@ -1388,6 +1388,9 @@ pub fn native_tab_row(t: &Theme, r: &NtTheme, variant: &'static str) -> WidgetIn
         });
     let info = if r.tab.layout == Some(native_theme::TabLayout::QTabBar) {
         info.config("line under the bar", "tab.bar(NONE).stroke at its bottom, tab.layout QTabBar: drawn before the tabs on the bar's last device row (kde-more.md K249, below 1 aliased, K440); where the bar stands over its pages in document mode, as the page row's does, on the row under the tabs, the bar as high as its tabs and the line, open under the selected tab, its fill and side lines running down to the line's bottom (K813, K1008); framed, tab.bar(NONE).stroke's width in logical px from the bar's leading padding on (K813, K814) (native-theme-gpui/widgets/tab_bar/line.rs, BarLine::of, rows)")
+    } else if r.tab.layout == Some(native_theme::TabLayout::GtkNotebook) {
+        info.config("line under the bar", "tab.bar(NONE).stroke at its bottom, tab.layout GtkNotebook: its width in logical px on the bar's last rows, across the whole bar, drawn before the tabs and taking no room, so a tab with no fill shows it (gnome-black-box.md GN-46, GN-78); the tabs from tab.bar(NONE).padding (native-theme-gpui/widgets/tab_bar/line.rs, BarLine::notebook)")
+            .config("overflow", "tab.layout GtkNotebook: no menu button and no elision; one scroll button at each end, tab.scroll_button's width and the bar's height, its arrow pointing to its own end in tab.scroll_arrow's colour, the one at the reached end at tab.scroll_arrow(DISABLED)'s; between them only whole tabs, widened to share the room, the first and the last 1 under the buttons, the bar's padding not laid at their ends (GN-77) (native-theme-gpui/widgets/tab_bar/scroll.rs, end_buttons, paging_probe). A press on a button does nothing yet: GNOME probe GN-81 measures what GTK's does")
     } else {
         info.color(claim(
             "line under the bar",

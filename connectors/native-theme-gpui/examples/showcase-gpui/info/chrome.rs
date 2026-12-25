@@ -40,7 +40,7 @@ pub fn title_bar(
             super::own_icons("the window controls' WindowMinimize, WindowMaximize or WindowRestore, and WindowClose (title_bar.rs, ControlIcon)"),
         )
     };
-    title_bar_notes(info, refined)
+    title_bar_notes(info, native, refined)
     .instance(
         "window",
         "the window asked the window manager to draw its frame, and was granted client-side decorations instead -- a Wayland compositor that offers none, as GNOME's Mutter, leaves the frame to the application -- so this bar is the window's title bar, and Root draws the rest of the frame (window_border.rs, WindowBorder)",
@@ -89,7 +89,7 @@ pub fn title_bar_sample(t: &Theme, label: &str, native: Option<&NtTheme>) -> Wid
     } else {
         info
     };
-    title_bar_notes(info, false)
+    title_bar_notes(info, native, false)
         .instance("sample", sample_window(std::env::consts::OS))
         .instance(
             "label",
@@ -249,13 +249,22 @@ fn title_bar_colours(
     )
 }
 
-/// What cannot be given to a `TitleBar`; `inactive` as
-/// `title_bar_colours`'.
-fn title_bar_notes(info: WidgetInfo, inactive: bool) -> WidgetInfo {
-    let info = info.not_themeable(
-        "height",
-        "TITLE_BAR_HEIGHT, 34px, and settable: TitleBar applies the caller's refinement after it (title_bar.rs, TitleBar). The model states no title-bar height -- our gap. Only the window controls stay 34px wide",
-    );
+/// What cannot be given to a `TitleBar`, and its height under the installed
+/// 0.8.0 theme `native`; `inactive` as `title_bar_colours`'.
+fn title_bar_notes(info: WidgetInfo, native: Option<&NtTheme>, inactive: bool) -> WidgetInfo {
+    let info = match native.and_then(|r| r.window.title_bar_height(WindowState::default())) {
+        Some(height) => info.config(
+            "height",
+            format!(
+                "{}px, window.title_bar(normal).min_size[1], which native_theme_gpui::geometry::title_bar gives the bar in place of upstream's TITLE_BAR_HEIGHT, 34px: TitleBar applies the caller's refinement after it (title_bar.rs, TitleBar). The window controls stay 34px wide where window.caption_button states no size",
+                px_text(height)
+            ),
+        ),
+        None => info.not_themeable(
+            "height",
+            "TITLE_BAR_HEIGHT, 34px, and settable: TitleBar applies the caller's refinement after it (title_bar.rs, TitleBar). The theme states no window.title_bar(normal).min_size[1]. Only the window controls stay 34px wide",
+        ),
+    };
     if inactive {
         info.config(
             "fill",

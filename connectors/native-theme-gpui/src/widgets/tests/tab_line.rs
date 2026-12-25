@@ -1,8 +1,9 @@
 //! The line a tab bar stands on (`tab_bar::line`): under `tab.layout`
 //! `QTabBar` the bottom side of `tab.bar`'s stroke, the bar alone or over
 //! its pages, framed or in document mode, at scale 1 and below it
-//! (kde-more.md K249, K440, K813, K814, K1008); under no stated layout
-//! gpui-component's own.
+//! (kde-more.md K249, K440, K813, K814, K1008); under `GtkNotebook` the
+//! same side across the whole bar (gnome-black-box.md GN-46, GN-78); under
+//! no stated layout gpui-component's own.
 
 use gpui::{App, Hsla};
 use native_theme::{TabQuery, TabVariant, WidgetState};
@@ -535,57 +536,76 @@ fn under_no_stated_layout_the_line_is_gpui_components(cx: &mut TestAppContext) {
     );
 }
 
-/// `TabLayout::GtkNotebook` (adwaita, GN-46, GN-78): the line is
-/// `tab.bar`'s bottom stroke, 1 px on the bar's last row across it, taking
-/// no room, painted before the tabs; under a resting tab, which states no
-/// fill, nothing covers it.
+/// GN-46, GN-78, GN-80, `TabLayout::GtkNotebook`: the bar stands on the
+/// bottom side of `tab.bar`'s stroke, as thick as it states, on the bar's
+/// bottom across the whole bar, though its tabs start at its padding, in
+/// the stroke's colour; it takes no room, so over its pages the bar is no
+/// higher; the resting tab draws no fill over it.
 #[gpui::test]
-fn under_gtk_notebook_the_line_is_the_bars_bottom_stroke(cx: &mut TestAppContext) {
+fn under_gtk_notebook_the_line_is_the_bars_stroke_across_the_whole_bar(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
     assert_eq!(
         r.tab.layout,
         Some(native_theme::TabLayout::GtkNotebook),
-        "precondition: adwaita states GtkNotebook"
+        "precondition: adwaita lays GTK's notebook"
     );
-    let bar = r.tab.bar(TabQuery::new(WidgetState::NONE));
-    let Ok(Some([_, _, Some((colour, width)), _])) = crate::stroke_sides(&bar, "tab.bar") else {
-        panic!("adwaita states the bar's bottom stroke");
+    let part = r.tab.bar(TabQuery::new(WidgetState::NONE));
+    let stroke = crate::stroke_sides(&part, "tab.bar")
+        .ok()
+        .flatten()
+        .and_then(|[_, _, bottom, _]| bottom);
+    assert!(stroke.is_some(), "adwaita states the line");
+    let [_, _, _, lead] = crate::padding_of(&part);
+    assert!(lead.is_some_and(|lead| lead > 0.0), "adwaita pads the bar");
+    let (Some((colour, width)), Some(lead)) = (stroke, lead) else {
+        return;
     };
-    assert_eq!(width, 1.0, "precondition: GN-46's 1 px line");
-    let seen = Seen::default();
-    let cx = line_window(cx, Preset::Adwaita, None, false, &seen);
-    cx.simulate_mouse_move(point(px(390.), px(390.)), None, Modifiers::default());
-    let Some(line) = at_scale(cx, 1.0, &seen) else {
-        panic!("the line was not reported");
-    };
-    let (bar, one) = (bounds(cx, "native-tab-bar"), bounds(cx, "one"));
-    assert_eq!(
-        (line.top(), line.bottom(), line.left(), line.right()),
-        (bar.bottom() - px(1.), bar.bottom(), bar.left(), bar.right()),
-        "1 px on the bar's last row across it"
-    );
-    assert_eq!(bar.bottom(), one.bottom(), "no room kept");
-    let lines = quads_over(cx, colour, line, 1.0);
-    assert!(!lines.is_empty(), "painted in tab.bar's bottom stroke");
-    #[cfg(not(feature = "gpui-fast"))]
-    {
-        let first = places(cx, |q| {
-            q.background.as_solid() == Some(colour) && lies_on(q, line, 1.0)
-        });
-        let at = point(one.center().x, line.center().y);
-        let over = cx.update(|window, _| {
-            let at = at.scale(window.scale_factor());
-            scene_quads(window)
-                .iter()
-                .enumerate()
-                .filter(|(_, q)| q.bounds.contains(&at) && !q.background.is_transparent())
-                .map(|(ix, _)| ix)
-                .next_back()
-        });
-        assert_eq!(
-            over,
-            first.first().copied(),
-            "under the resting tab the line is the last quad painted"
+    let mut heights = Vec::new();
+    for pages in [None, Some(TabPages::Document)] {
+        let seen = Seen::default();
+        let mut app = cx.clone();
+        let cx = line_window(&mut app, Preset::Adwaita, pages, false, &seen);
+        let line = at_scale(cx, 1.0, &seen);
+        assert!(line.is_some(), "{pages:?}: the line was reported");
+        let Some(line) = line else {
+            return;
+        };
+        let bar = bounds(cx, "native-tab-bar");
+        assert!(
+            near(f32::from(line.bottom()), f32::from(bar.bottom()))
+                && near(f32::from(line.size.height), width),
+            "{pages:?}: {width} px on the bar's bottom: {line:?}, {bar:?}"
         );
+        assert_eq!(
+            (line.left(), line.right()),
+            (bar.left(), bar.right()),
+            "{pages:?}: across the whole bar"
+        );
+        let one = bounds(cx, "one");
+        assert!(
+            near(f32::from(one.left() - bar.left()), lead),
+            "{pages:?}: the first tab from the bar's padding: {one:?}, {bar:?}"
+        );
+        let same = |c: Hsla| c.h == colour.h && c.s == colour.s && c.l == colour.l;
+        let painted = cx.update(|window, _| {
+            scene_quads(window).into_iter().any(|q| {
+                q.background.as_solid().is_some_and(same)
+                    && within_columns(&q, line, 1.0)
+                    && near(q.bounds.size.width.0, f32::from(line.size.width))
+            })
+        });
+        assert!(painted, "{pages:?}: in the stroke's colour, across the bar");
+        let filled = cx.update(|window, _| {
+            scene_quads(window).into_iter().any(|q| {
+                q.background.as_solid().is_some_and(|c| c.a > 0.0) && lies_on(&q, one, 1.0)
+            })
+        });
+        assert!(!filled, "{pages:?}: the resting tab draws no fill");
+        heights.push(bar.size.height);
     }
+    assert_eq!(
+        heights.first(),
+        heights.last(),
+        "the line takes no room: over its pages the bar is no higher"
+    );
 }

@@ -969,7 +969,15 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// after the one that finds them overflowing; a press on one scrolls the
 /// strip by a tab, under `tab.interaction` `QTabBar` back to 8 from its
 /// leading edge, and a held one repeats (kde-more.md K815, K1000, K1001;
-/// `scroll::buttons`).
+/// `scroll::buttons`). Under `tab.layout` `GtkNotebook` (adwaita), from the
+/// frame after the one that finds the tabs overflowing, one scroll button
+/// stands at each end of the strip, the bar's height, its arrow pointing to
+/// its own end, and the bar's padding is not laid at either end; between
+/// them only whole tabs show, as many as fit, widened to share the room,
+/// the first and the last 1 under the buttons; no menu button
+/// (gnome-black-box.md GN-77; `scroll::end_buttons`). The strip stands at
+/// its start, its back button disabled: a press on a button does nothing
+/// until GNOME probe GN-81 has measured what GTK's does.
 ///
 /// Right to left ([`LayoutDirection::global`]), the tabs run from the
 /// bar's right edge, each one's `border.padding` sides mirrored and the
@@ -986,7 +994,10 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// beside them and through a translucent hover fill (kde-more.md K249;
 /// below 1 aliased and clipped to the bar's device rows, K440); over its
 /// pages ([`over_pages`](Self::over_pages)) in the row under the tabs
-/// (K813, K814, K1008; `line::Rows`). Under no stated layout it is
+/// (K813, K814, K1008; `line::Rows`). Under `tab.layout` `GtkNotebook` it
+/// is the same side as thick as stated on the bar's last rows, across the
+/// whole bar, taking no room, a tab with no fill showing it
+/// (gnome-black-box.md GN-46, GN-78). Under no stated layout it is
 /// gpui-component's, 1 px in its `border` token at the bar's bottom.
 /// [`on_part_bounds`](Self::on_part_bounds) is told its bounds as
 /// [`Part::TabBarLine`].
@@ -1040,8 +1051,11 @@ impl TabBar {
     /// under the selected tab where that tab's stroke has no bottom side,
     /// the tab's fill and side lines running on down to the line's bottom,
     /// and the bar lays its stated padding (kde-more.md K249, K813, K814,
-    /// K1008; [`TabPages`]). Under no stated layout it changes nothing:
-    /// gpui-component's bar has no such mode.
+    /// K1008; [`TabPages`]). Under `tab.layout` `GtkNotebook` and under no
+    /// stated layout it changes nothing: a `GtkNotebook`'s bar is the one
+    /// over its pages, its line taking no room (native-theme
+    /// `TabLayout::GtkNotebook`), and gpui-component's bar has no such
+    /// mode.
     #[must_use]
     pub fn over_pages(mut self, pages: TabPages) -> Self {
         self.pages = Some(pages);
@@ -1469,8 +1483,9 @@ impl RenderOnce for TabBar {
                 _ => None,
             }
         };
-        // Under `tab.layout` `QTabBar`, the scroll buttons of a strip whose
-        // tabs do not fit (kde-more.md K815, K1000, K1001).
+        // Under `tab.layout` `QTabBar` and `GtkNotebook`, the scroll buttons
+        // of a strip whose tabs do not fit (kde-more.md K815, K1000, K1001;
+        // gnome-black-box.md GN-77).
         let scroll_buttons = (!self.wrap)
             .then(|| scroll::ButtonsLook::of(r, disabled))
             .flatten();
@@ -1511,6 +1526,31 @@ impl RenderOnce for TabBar {
         )))]
         let natural: Option<fn(&str) -> Option<f32>> = None;
         let total = self.tabs.len();
+        // Under `tab.layout` `GtkNotebook`, where the strip stands: once its
+        // tabs overflow, whole tabs between a scroll button at each end
+        // (gnome-black-box.md GN-77; `scroll::Paging`).
+        let paging = scroll_buttons
+            .as_ref()
+            .filter(|buttons| buttons.at_both_ends())
+            .map(|_| {
+                window.use_keyed_state(format!("{}-paging", self.id), cx, |_, _| {
+                    scroll::Paging::default()
+                })
+            });
+        let paged = paging
+            .as_ref()
+            .map(|paging| *paging.read(cx))
+            .filter(|now| now.shown);
+        // The handle the strip lays its tabs under. While it shows whole
+        // tabs in rows, one of its own, which nothing scrolls: a tab
+        // revealed through `scroll` would move the rows.
+        let laid = match paged {
+            Some(_) => window
+                .use_keyed_state(format!("{}-paged", self.id), cx, |_, _| ScrollHandle::new())
+                .read(cx)
+                .clone(),
+            None => scroll.clone(),
+        };
         let selected = self.selected;
         let observer = self.observer.clone();
         let outward = look.outward_radius;
@@ -1899,6 +1939,9 @@ impl RenderOnce for TabBar {
                 .when(push_end && total.checked_sub(1) == Some(ix), |tab| {
                     tab.ml_auto()
                 })
+                // Between a notebook's scroll buttons the tabs shown are
+                // widened to share the room their row leaves (GN-77).
+                .when(paged.is_some(), |tab| tab.flex_grow(1.0))
                 // The probe has no size: prepaint registers its focus handle
                 // whatever its size (gpui-pre 0.3.15
                 // `src/elements/div.rs:2417-2418`, gpui-fast 0.1.20
@@ -1937,6 +1980,13 @@ impl RenderOnce for TabBar {
             .map(|row| {
                 if self.wrap {
                     row.flex_wrap()
+                } else if let Some(now) = paged {
+                    // Whole tabs only: the tabs that do not fit wrap to
+                    // later rows, out of view under the first, which is as
+                    // high as its tallest tab (`scroll::paging_probe`).
+                    row.flex_wrap()
+                        .overflow_hidden()
+                        .when_some(now.line, |row, line| row.h(px(line)))
                 } else if disabled {
                     row.overflow_x_hidden()
                 } else {
@@ -1954,7 +2004,7 @@ impl RenderOnce for TabBar {
             .when_some(outward, |row, r| row.pl(r).pr(r))
             .gap(look.gap)
             .debug_selector(|| TAB_STRIP_SELECTOR.into())
-            .track_scroll(&scroll)
+            .track_scroll(&laid)
             .children(tabs)
             .children(outward.map(|_| flares(selected_bounds, look)));
         let wheel = selects.then(|| {
@@ -1972,10 +2022,35 @@ impl RenderOnce for TabBar {
             .left_0()
             .size_full()
         });
-        // The scroll buttons, where the tabs overflowed the strip at its
-        // last layout, beside it at its trailing end, and the probe that
-        // reads whether they do.
-        let (scroll_buttons, overflow_probe) = match &scroll_buttons {
+        // The scroll buttons and the probe that reads whether they stand:
+        // under `tab.layout` `GtkNotebook` one at each end of a strip of
+        // whole tabs, which run under them by 1, the bar's padding not laid
+        // at their ends (GN-77; `line::BarLine::of` gives the notebook's
+        // line and padding); else, where the tabs overflowed the strip at
+        // its last layout, beside it at its trailing end.
+        let (strip, overflow_probe) = match &scroll_buttons {
+            Some(buttons) if buttons.at_both_ends() => {
+                let probe = paging.zip(bar_line).map(|(paging, line)| {
+                    let freed = buttons.freed(line.sides());
+                    scroll::paging_probe(laid.clone(), total, rtl, freed, paging).into_any_element()
+                });
+                let strip = match paged {
+                    Some(now) => div()
+                        .relative()
+                        .flex()
+                        .flex_row_dir(cx)
+                        .flex_auto()
+                        .min_w_0()
+                        .self_stretch()
+                        .items_end()
+                        .px(px(buttons.under()))
+                        .child(row)
+                        .children(scroll::end_buttons(buttons, now, rtl, disabled))
+                        .into_any_element(),
+                    None => row.into_any_element(),
+                };
+                (strip, probe)
+            }
             Some(buttons) => {
                 let overflowed =
                     window.use_keyed_state(format!("{}-overflowed", self.id), cx, |_, _| false);
@@ -1994,24 +2069,31 @@ impl RenderOnce for TabBar {
                 );
                 let element = shown
                     .then(|| scroll::buttons(buttons, &scroll, total, rtl, disabled, &held, view));
-                (element, Some(probe))
+                let strip = match element {
+                    Some(buttons) => div()
+                        .flex()
+                        .flex_row_dir(cx)
+                        .flex_auto()
+                        .min_w_0()
+                        .self_stretch()
+                        .items_end()
+                        .child(row)
+                        .child(scroll::before_buttons())
+                        .child(buttons)
+                        .into_any_element(),
+                    None => row.into_any_element(),
+                };
+                (strip, Some(probe.into_any_element()))
             }
-            None => (None, None),
+            None => (row.into_any_element(), None),
         };
-        let strip = match scroll_buttons {
-            Some(buttons) => div()
-                .flex()
-                .flex_row_dir(cx)
-                .flex_auto()
-                .min_w_0()
-                .self_stretch()
-                .items_end()
-                .child(row)
-                .child(scroll::before_buttons())
-                .child(buttons)
-                .into_any_element(),
-            None => row.into_any_element(),
-        };
+        let bar_line = bar_line.map(|line| {
+            if paged.is_some() {
+                line.without_sides()
+            } else {
+                line
+            }
+        });
         let keys = selects.then(|| keys_select(probes, rtl, self.on_click, scroll, view));
         let line_painter =
             bar_line.map(|bar_line| line::painter(bar_line, stated_tabs, opening, observer));
@@ -2047,7 +2129,7 @@ pub(crate) const TAB_FOCUS_UNDERLINE_SELECTOR: &str = "native-tab-focus-underlin
 /// scroll buttons and suffix.
 pub(crate) const TAB_STRIP_SELECTOR: &str = "native-tab-strip";
 
-// The scroll buttons under `tab.layout` `QTabBar`.
+// The scroll buttons under `tab.layout` `QTabBar` and `GtkNotebook`.
 pub(super) mod scroll;
 
 // The line the bar stands on.

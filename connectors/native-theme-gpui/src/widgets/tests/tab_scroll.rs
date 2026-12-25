@@ -1,6 +1,8 @@
 //! The tab bar's scroll buttons under `tab.layout` `QTabBar` and their step
 //! and hold under `tab.interaction` `QTabBar` (kde-more.md K815, K1000,
-//! K1001).
+//! K1001); under `tab.layout` `GtkNotebook` their look and place and the
+//! whole tabs between them (gnome-black-box.md GN-77), not yet a press,
+//! which GNOME probe GN-81 measures.
 
 use gpui::{Modifiers, MouseButton};
 
@@ -308,4 +310,169 @@ fn a_frame_after_a_step_keeps_the_strip_where_it_is(cx: &mut TestAppContext) {
     repaint(cx);
     repaint(cx);
     assert_eq!(handle.offset(), stepped, "the strip stayed");
+}
+
+/// A window of adwaita's light theme (`tab.layout` `GtkNotebook`) drawing
+/// a bar of [`TAB_NAMES`]' eight tabs across the harness's 200px column,
+/// settled: the buttons come in the frame after the one that finds the
+/// tabs overflowing, and the row's height may change in the one after
+/// that (`tab_bar::scroll::paging_probe`).
+fn notebook_window(cx: &mut TestAppContext) -> &mut VisualTestContext {
+    let cx = window_with_resolved(
+        cx,
+        Preset::Adwaita,
+        ThemeContext::light(),
+        |_| {},
+        Box::new(|_, _| {
+            TabBar::new("t")
+                .w_full()
+                .children(TAB_NAMES.map(|name| Tab::new(name).debug_selector(|| name.into())))
+                .selected_index(0)
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    redraw(cx);
+    redraw(cx);
+    repaint(cx);
+    cx
+}
+
+/// The tabs of [`notebook_window`]'s bar in view: those laid out whose top
+/// lies above the strip's bottom, the rest wrapped to rows under it.
+fn shown_tabs(cx: &mut VisualTestContext) -> Vec<(&'static str, Bounds<Pixels>)> {
+    let strip = bounds(cx, TAB_STRIP_SELECTOR);
+    TAB_NAMES
+        .into_iter()
+        .filter_map(|name| cx.debug_bounds(name).map(|tab| (name, tab)))
+        .filter(|(_, tab)| f32::from(tab.top()) < f32::from(strip.bottom()) - 1e-3)
+        .collect()
+}
+
+/// GN-77, `TabLayout::GtkNotebook`: an overflowing bar lays one scroll
+/// button at each end, `tab.scroll_button`'s width wide and the bar's full
+/// height, the back one at the leading end, the bar's padding laid at
+/// neither; between them only whole tabs show, from the first, the first
+/// running 1 under the back button and the last, the tabs widened to share
+/// the room, 1 under the forward one; the rest are out of view. No press is
+/// made: what one does is GN-81's to measure.
+#[gpui::test]
+fn an_overflowing_notebook_shows_whole_tabs_between_a_button_at_each_end(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    assert_eq!(
+        r.tab.layout,
+        Some(native_theme::TabLayout::GtkNotebook),
+        "precondition: adwaita lays GTK's notebook"
+    );
+    let width = r
+        .tab
+        .scroll_button(native_theme::WidgetState::NONE)
+        .min_size[0];
+    assert!(width.is_some(), "adwaita states the button's width");
+    let Some(width) = width else {
+        return;
+    };
+    let cx = notebook_window(cx);
+    let bar = bounds(cx, "native-tab-bar");
+    let back = bounds(cx, SCROLL_BACK_SELECTOR);
+    let forward = bounds(cx, SCROLL_FORWARD_SELECTOR);
+    for (b, which) in [(back, "back"), (forward, "forward")] {
+        assert!(
+            near(f32::from(b.size.width), width),
+            "{which}: {:?} wide",
+            b.size.width
+        );
+        assert!(
+            near(f32::from(b.top()), f32::from(bar.top()))
+                && near(f32::from(b.bottom()), f32::from(bar.bottom())),
+            "{which}: the bar's full height"
+        );
+    }
+    assert!(
+        near(f32::from(back.left()), f32::from(bar.left())),
+        "the back button at the bar's leading edge, no padding before it"
+    );
+    assert!(
+        near(f32::from(forward.right()), f32::from(bar.right())),
+        "the forward button at the bar's trailing edge, no padding after it"
+    );
+    let shown = shown_tabs(cx);
+    assert!(
+        !shown.is_empty() && shown.len() < TAB_NAMES.len(),
+        "some tabs shown, not all: {shown:?}"
+    );
+    let names: Vec<&str> = shown.iter().map(|(name, _)| *name).collect();
+    assert_eq!(
+        names,
+        TAB_NAMES[..shown.len()].to_vec(),
+        "the strip at its start"
+    );
+    let (Some((_, first)), Some((_, last))) = (shown.first(), shown.last()) else {
+        return;
+    };
+    assert!(
+        near(f32::from(first.left()), f32::from(back.right()) - 1.0),
+        "the first tab 1 under the back button: {first:?}, {back:?}"
+    );
+    assert!(
+        near(f32::from(last.right()), f32::from(forward.left()) + 1.0),
+        "the last tab widened to 1 under the forward button: {last:?}, {forward:?}"
+    );
+    for (name, tab) in &shown {
+        assert!(
+            f32::from(tab.left()) >= f32::from(back.right()) - 1.0 - 1e-3
+                && f32::from(tab.right()) <= f32::from(forward.left()) + 1.0 + 1e-3,
+            "{name}: whole, between the buttons"
+        );
+    }
+}
+
+/// GN-77: right to left the back button stands at the bar's right end and
+/// the forward one at its left, the first tab 1 under the back one.
+#[gpui::test]
+fn right_to_left_the_notebooks_back_button_stands_at_the_right(cx: &mut TestAppContext) {
+    cx.update(|cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+    let cx = notebook_window(cx);
+    let bar = bounds(cx, "native-tab-bar");
+    let back = bounds(cx, SCROLL_BACK_SELECTOR);
+    let forward = bounds(cx, SCROLL_FORWARD_SELECTOR);
+    assert!(near(f32::from(back.right()), f32::from(bar.right())));
+    assert!(near(f32::from(forward.left()), f32::from(bar.left())));
+    let first = shown_tabs(cx)
+        .into_iter()
+        .find(|(name, _)| *name == TAB_NAMES[0]);
+    assert!(first.is_some(), "the first tab shown");
+    if let Some((_, first)) = first {
+        assert!(
+            near(f32::from(first.right()), f32::from(back.left()) + 1.0),
+            "the first tab 1 under the back button: {first:?}, {back:?}"
+        );
+    }
+}
+
+/// GN-77: the forward button of a strip at its start, which can scroll, is
+/// filled under the pointer as `tab.scroll_button(HOVER)` states.
+#[gpui::test]
+fn the_notebooks_forward_button_lights_under_the_pointer(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let lit = crate::fill_color(&r.tab.scroll_button(native_theme::WidgetState::HOVER));
+    assert!(lit.is_some(), "adwaita states the hovered button's fill");
+    let Some(lit) = lit else {
+        return;
+    };
+    let cx = notebook_window(cx);
+    let forward = bounds(cx, SCROLL_FORWARD_SELECTOR);
+    let filled = |cx: &mut VisualTestContext| {
+        cx.update(|window, _| {
+            super::scene_read::scene_quads(window).into_iter().any(|q| {
+                q.background.as_solid() == Some(lit)
+                    && near(q.bounds.origin.x.0, f32::from(forward.left()))
+                    && near(q.bounds.size.width.0, f32::from(forward.size.width))
+            })
+        })
+    };
+    assert!(!filled(cx), "no fill at rest");
+    cx.simulate_mouse_move(forward.center(), None, Modifiers::default());
+    redraw(cx);
+    assert!(filled(cx), "the hovered fill over the button");
 }

@@ -1769,6 +1769,50 @@ mod tests {
         Ok(())
     }
 
+    /// `title_bar` sets the bar's height to `window.title_bar(normal)`'s
+    /// least height where the theme states one, in place of upstream's
+    /// `TITLE_BAR_HEIGHT`, and none where it states none: kde-breeze's 28
+    /// (kde-more.md K914, K1036), the same for a maximized window (K988,
+    /// K1050), which the refinement does not tell apart; no 36, the harness
+    /// error K914 corrected.
+    #[test]
+    fn the_title_bar_is_as_high_as_the_theme_states() -> Mapped<()> {
+        let normal = WindowState::default();
+        let mut maximized = WindowState::default();
+        maximized.maximized = true;
+        let mut stated = 0usize;
+        let mut unstated = 0usize;
+        for (at, r) in unscaled() {
+            let height = r.window.title_bar_height(normal);
+            assert_eq!(
+                crate::geometry::title_bar(&r)?.size.height,
+                height.and_then(len),
+                "{at}"
+            );
+            assert_eq!(
+                r.window.title_bar_height(maximized),
+                height,
+                "{at}: a maximized window's bar"
+            );
+            stated += usize::from(height.is_some());
+            unstated += usize::from(height.is_none());
+        }
+        assert!(
+            stated > 0 && unstated > 0,
+            "{stated} stated, {unstated} not"
+        );
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let kde = NtTheme::preset(Preset::KdeBreeze).resolve(&ctx);
+            assert_eq!(
+                crate::geometry::title_bar(&kde)?.size.height,
+                len(28.),
+                "kde-breeze {:?}",
+                ctx.scheme
+            );
+        }
+        Ok(())
+    }
+
     /// `combo_box_fill` is `combo_box.field(NONE).fill`, or for a disabled
     /// trigger `combo_box.field(DISABLED).fill` where a rule states it (the
     /// enabled fill where none does) and `combo_box.label(DISABLED).color`,

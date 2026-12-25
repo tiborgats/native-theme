@@ -2400,10 +2400,10 @@ fn a_tag_without_a_handler_is_no_button(cx: &mut TestAppContext) {
 
 /// §16.7 (core round 69, K972): a kde-breeze title bar lays the window's
 /// icon out in the title bar's direction, `title_bar_direction`. Left to
-/// right the 20 box stands at (4, 4) to (23, 23) (K952 as core round 75
-/// reads it, a bar 28 high); with `direction` Rtl at x w − 24 to w − 5,
-/// rows 4 to 23, a 64 px pixmap scaled to the box, as
-/// KWin in a right-to-left locale draws it; with `direction` Rtl and
+/// right the 20 box stands at (4, 4) to (23, 23); with `direction` Rtl at
+/// x w − 24 to w − 5, rows 4 to 23, a 64 px pixmap scaled to the box, as
+/// KWin in a right-to-left locale draws it (kde-more.md K952, K972, as
+/// corrected 2026-12-25: x 616..635 of 640); with `direction` Rtl and
 /// `decoration_direction` Ltr as left to right. gpui-component's window
 /// controls are left out: they follow the platform's button layout, which
 /// the connector cannot set (`window_icon`), and the test scene gives no
@@ -2477,6 +2477,11 @@ fn the_window_icon_lies_in_the_title_bars_direction(cx: &mut TestAppContext) {
             "{context:?}: the box's corner"
         );
         assert_eq!(frame.size, gpui::size(px(20.), px(20.)), "{context:?}");
+        assert_eq!(
+            bar.size.height,
+            px(28.),
+            "{context:?}: K914, the bar 28 high"
+        );
         assert_eq!(image, frame, "{context:?}: the 64 px pixmap fills the box");
     }
 }

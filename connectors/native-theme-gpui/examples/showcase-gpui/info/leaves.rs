@@ -2700,7 +2700,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "chrome.page_tabs.rule",
         &["separator.color"],
-        "gpui: not applied — the page row's line is the one its widgets::TabBar stands on (Part::TabBarLine), over its pages in document mode (demo::native_tab_bar, TabPages::Document): under tab.layout QTabBar tab.bar's stroke at its bottom, on the bar's last device row, open under the selected tab (kde-more.md K249, K813, K1008); under no stated layout gpui-component's, in its border token",
+        "gpui: not applied — the page row's line is the one its widgets::TabBar stands on (Part::TabBarLine), over its pages in document mode (demo::native_tab_bar, TabPages::Document): under tab.layout QTabBar tab.bar's stroke at its bottom, on the bar's last device row, open under the selected tab (kde-more.md K249, K813, K1008); under tab.layout GtkNotebook tab.bar's stroke at its bottom across the whole bar (gnome-black-box.md GN-46); under no stated layout gpui-component's, in its border token",
     ),
     (
         "basic.table",
@@ -2710,7 +2710,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "chrome.page_tabs.rule",
         &["separator.thickness"],
-        "gpui: not applied — the page row's line is the one its widgets::TabBar stands on (Part::TabBarLine), over its pages in document mode (demo::native_tab_bar, TabPages::Document): under tab.layout QTabBar one device pixel at every scale (kde-more.md K813, K1008); under no stated layout gpui-component's, 1 px",
+        "gpui: not applied — the page row's line is the one its widgets::TabBar stands on (Part::TabBarLine), over its pages in document mode (demo::native_tab_bar, TabPages::Document): under tab.layout QTabBar one device pixel at every scale (kde-more.md K813, K1008); under tab.layout GtkNotebook tab.bar's stroke's width at its bottom, in logical px (gnome-black-box.md GN-46); under no stated layout gpui-component's, 1 px",
     ),
     (
         "chrome.menu.",

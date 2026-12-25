@@ -1,7 +1,10 @@
 //! A tab bar's scroll buttons under `tab.layout` `QTabBar` (native-theme
 //! `TabLayout::QTabBar`, kde-more.md K815, K1000), and their step and hold
 //! under `tab.interaction` `QTabBar` (`TabInteraction::QTabBar`, K1001):
-//! [`ButtonsLook`], [`buttons`] and [`overflow_probe`].
+//! [`ButtonsLook`], [`buttons`] and [`overflow_probe`]; under `tab.layout`
+//! `GtkNotebook` (`TabLayout::GtkNotebook`, gnome-black-box.md GN-77) one
+//! at each end of a strip of whole tabs: [`Paging`], [`paging_probe`] and
+//! [`end_buttons`].
 
 use std::time::Duration;
 
@@ -19,6 +22,11 @@ use crate::widgets::Mark;
 /// How far the forward button overlaps the back one: 1, the two 16 wide at
 /// x 269 and 284 (kde-more.md K815, K1000).
 const OVERLAP: f32 = 1.0;
+
+/// How far the first and the last tab shown run under the scroll buttons
+/// at the strip's ends under `tab.layout` `GtkNotebook`: 1
+/// (gnome-black-box.md GN-77, native-theme `TabLayout::GtkNotebook`).
+const UNDER_BUTTON: f32 = 1.0;
 
 /// The room between the strip's end and the buttons: a press forward stops
 /// a tab's trailing end 1 before the buttons (kde-more.md K1001).
@@ -57,6 +65,10 @@ pub(crate) struct ButtonsLook {
     /// where `tab.scroll_button` states a fill: else none, and the bar's
     /// ground shows.
     ground: [Option<Hsla>; 2],
+    /// An enabled button's ground under the pointer and pressed, where
+    /// `tab.scroll_button` states a fill for `HOVER` and `PRESSED`
+    /// (adwaita's, GN-77).
+    lit: [Option<Hsla>; 2],
     /// The arrow: `marks.arrow`, at `tab.scroll_arrow`'s size and stroke,
     /// where the three are stated; else gpui-component's chevron.
     arrow: Option<(MarkShape, Pixels, Pixels)>,
@@ -66,16 +78,23 @@ pub(crate) struct ButtonsLook {
     /// Whether a press steps as `QTabBar`'s and a held one repeats
     /// (`tab.interaction` `QTabBar`).
     qt: bool,
+    /// Whether one button stands at each end of the strip, as GTK's
+    /// notebook's do (`tab.layout` `GtkNotebook`, GN-77), not the two at
+    /// its trailing end, as `QTabBar`'s do.
+    ends: bool,
 }
 
 impl ButtonsLook {
     /// The buttons of a bar `disabled` or not under `r`, where `tab.layout`
-    /// is `QTabBar` and `tab.scroll_button` states its width; else `None`,
-    /// and the strip scrolls with no buttons, as gpui's does.
+    /// is `QTabBar` or `GtkNotebook` and `tab.scroll_button` states its
+    /// width; else `None`, and the strip scrolls with no buttons, as gpui's
+    /// does.
     pub(crate) fn of(r: &ResolvedTheme, disabled: bool) -> Option<Self> {
-        if r.tab.layout != Some(TabLayout::QTabBar) {
-            return None;
-        }
+        let ends = match r.tab.layout {
+            Some(TabLayout::QTabBar) => false,
+            Some(TabLayout::GtkNotebook) => true,
+            _ => return None,
+        };
         let base = if disabled {
             WidgetState::DISABLED
         } else {
@@ -86,6 +105,8 @@ impl ButtonsLook {
             .and_then(crate::widgets::length)
             .filter(|width| f32::from(*width) > 0.0)?;
         let ground = [base, base | WidgetState::DISABLED]
+            .map(|at| crate::fill_color(&r.tab.scroll_button(at)));
+        let lit = [base | WidgetState::HOVER, base | WidgetState::PRESSED]
             .map(|at| crate::fill_color(&r.tab.scroll_button(at)));
         let arrow = r.tab.scroll_arrow(base);
         let size = arrow
@@ -108,6 +129,7 @@ impl ButtonsLook {
         Some(Self {
             width,
             ground,
+            lit,
             arrow: match (r.marks.arrow.clone(), size, stroke) {
                 (Some(shape), Some(size), Some(stroke)) => Some((shape, size, stroke)),
                 _ => None,
@@ -119,7 +141,28 @@ impl ButtonsLook {
                 colour(base | WidgetState::DISABLED),
             ],
             qt: r.tab.interaction == Some(TabInteraction::QTabBar),
+            ends,
         })
+    }
+
+    /// Whether one button stands at each end of the strip (`tab.layout`
+    /// `GtkNotebook`): [`end_buttons`], not [`buttons`].
+    pub(crate) fn at_both_ends(&self) -> bool {
+        self.ends
+    }
+
+    /// Where the strip's tabs start and end inside the buttons at its ends,
+    /// from the bar's edges: a button's width less [`UNDER_BUTTON`], the
+    /// first and the last tab shown running that far under the buttons.
+    pub(crate) fn under(&self) -> f32 {
+        (f32::from(self.width) - UNDER_BUTTON).max(0.0)
+    }
+
+    /// The room the strip gains where the buttons at its ends go and the
+    /// bar's padding `sides` (its two sides together) is laid in their
+    /// place.
+    pub(crate) fn freed(&self, sides: f32) -> f32 {
+        2.0 * self.under() - sides
     }
 
     /// The room the buttons take beside the strip: the two, the forward one
@@ -280,8 +323,9 @@ fn press(
 /// pointing to the strip's end (kde-more.md K815, K1000; [`Mark`] turns an
 /// arrow to one side to the other from right to left). Each has its
 /// ground and its arrow's colour from [`ButtonsLook`]; under the pointer and
-/// pressed its arrow takes those states' colour and its ground does not
-/// change. The button at an end of the strip, and both on a bar that is
+/// pressed its arrow takes those states' colour, and its ground those
+/// states' fill where `tab.scroll_button` states one ([`button_box`]). The
+/// button at an end of the strip, and both on a bar that is
 /// `inert`, are disabled: their arrow at `DISABLED`'s colour under the
 /// pointer too, and a press does nothing.
 ///
@@ -304,7 +348,6 @@ pub(crate) fn buttons(
     view: EntityId,
 ) -> AnyElement {
     let strip = Strip::read(scroll, total, rtl);
-    let [rest, hovered, pressed, off] = look.colours;
     let back_inset = look.back_inset();
     let repeats = look.qt;
     let button = |forward: bool| {
@@ -312,31 +355,6 @@ pub(crate) fn buttons(
             && strip
                 .as_ref()
                 .is_some_and(|strip| strip.can_scroll(forward));
-        let (ground, colour) = if enabled {
-            (look.ground[0], rest)
-        } else {
-            (look.ground[1], off)
-        };
-        let arrow = match &look.arrow {
-            Some((shape, size, stroke)) => Mark::in_text_colour(shape, *size, *stroke)
-                .pointing(if forward {
-                    Placement::Right
-                } else {
-                    Placement::Left
-                })
-                .into_any_element(),
-            None => gpui_component::Icon::new(if forward != rtl {
-                gpui_component::IconName::ChevronRight
-            } else {
-                gpui_component::IconName::ChevronLeft
-            })
-            .into_any_element(),
-        };
-        let selector = if forward {
-            SCROLL_FORWARD_SELECTOR
-        } else {
-            SCROLL_BACK_SELECTOR
-        };
         let release = {
             let held = held.clone();
             move |_: &MouseUpEvent, _: &mut Window, cx: &mut App| {
@@ -374,38 +392,12 @@ pub(crate) fn buttons(
                 held.update(cx, |held, _| *held = Some(repeat));
             }
         };
-        div()
-            .id(selector)
-            .debug_selector(move || selector.into())
-            .absolute()
-            .top_0()
-            .bottom_0()
-            .w(look.width)
-            .map(|button| {
-                if forward != rtl {
-                    button.right_0()
-                } else {
-                    button.left_0()
-                }
-            })
-            .flex()
-            .items_center()
-            .justify_center()
-            .when_some(ground, |button, ground| button.bg(ground))
-            .when_some(colour, |button, colour| button.text_color(colour))
-            .when(enabled, |button| {
-                button
-                    .when_some(hovered, |button, colour| {
-                        button.hover(move |style| style.text_color(colour))
-                    })
-                    .when_some(pressed, |button, colour| {
-                        button.active(move |style| style.text_color(colour))
-                    })
-                    .on_mouse_down(MouseButton::Left, on_press)
-                    .on_mouse_up(MouseButton::Left, release.clone())
-                    .on_mouse_up_out(MouseButton::Left, release)
-            })
-            .child(arrow)
+        button_box(look, forward, rtl, enabled).when(enabled, |button| {
+            button
+                .on_mouse_down(MouseButton::Left, on_press)
+                .on_mouse_up(MouseButton::Left, release.clone())
+                .on_mouse_up_out(MouseButton::Left, release)
+        })
     };
     div()
         .flex_none()
@@ -415,6 +407,218 @@ pub(crate) fn buttons(
         .child(button(false))
         .child(button(true))
         .into_any_element()
+}
+
+/// One scroll button's box, the back one or the `forward` one, `enabled`
+/// or not, with no press: as high as what holds it, `look`'s width, at the
+/// right of it where it is the forward one left to right or the back one
+/// right to left, else at its left; its ground and its arrow's colour from
+/// `look`, enabled or at an end of the strip, and enabled, under the
+/// pointer and pressed, those states' arrow colour and ground where stated.
+/// The arrow points to the button's own end: [`Mark`] turns an arrow to
+/// one side to the other from right to left, and gpui-component's chevron
+/// is chosen so.
+fn button_box(
+    look: &ButtonsLook,
+    forward: bool,
+    rtl: bool,
+    enabled: bool,
+) -> gpui::Stateful<gpui::Div> {
+    let [rest, hovered, pressed, off] = look.colours;
+    let [hover_ground, press_ground] = look.lit;
+    let (ground, colour) = if enabled {
+        (look.ground[0], rest)
+    } else {
+        (look.ground[1], off)
+    };
+    let arrow = match &look.arrow {
+        Some((shape, size, stroke)) => Mark::in_text_colour(shape, *size, *stroke)
+            .pointing(if forward {
+                Placement::Right
+            } else {
+                Placement::Left
+            })
+            .into_any_element(),
+        None => gpui_component::Icon::new(if forward != rtl {
+            gpui_component::IconName::ChevronRight
+        } else {
+            gpui_component::IconName::ChevronLeft
+        })
+        .into_any_element(),
+    };
+    let selector = if forward {
+        SCROLL_FORWARD_SELECTOR
+    } else {
+        SCROLL_BACK_SELECTOR
+    };
+    div()
+        .id(selector)
+        .debug_selector(move || selector.into())
+        .absolute()
+        .top_0()
+        .bottom_0()
+        .w(look.width)
+        .map(|button| {
+            if forward != rtl {
+                button.right_0()
+            } else {
+                button.left_0()
+            }
+        })
+        .flex()
+        .items_center()
+        .justify_center()
+        .when_some(ground, |button, ground| button.bg(ground))
+        .when_some(colour, |button, colour| button.text_color(colour))
+        .when(enabled, |button| {
+            button
+                .hover(move |style| {
+                    let style = match hovered {
+                        Some(colour) => style.text_color(colour),
+                        None => style,
+                    };
+                    match hover_ground {
+                        Some(ground) => style.bg(ground),
+                        None => style,
+                    }
+                })
+                .active(move |style| {
+                    let style = match pressed {
+                        Some(colour) => style.text_color(colour),
+                        None => style,
+                    };
+                    match press_ground {
+                        Some(ground) => style.bg(ground),
+                        None => style,
+                    }
+                })
+        })
+        .child(arrow)
+}
+
+/// Where a strip of whole tabs stands under `tab.layout` `GtkNotebook`
+/// ([`paging_probe`], [`end_buttons`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Paging {
+    /// Whether the tabs overflowed the bar, so the strip shows whole tabs
+    /// between a scroll button at each end.
+    pub(crate) shown: bool,
+    /// Whether a tab lies past the last one shown, so the forward button
+    /// can scroll.
+    pub(crate) more: bool,
+    /// The height of the strip's one row of tabs while the buttons are
+    /// shown: the tallest tab shown, read after the strip's layout.
+    pub(crate) line: Option<f32>,
+}
+
+/// How far below the strip's bottom a tab's top may lie by a float's slack
+/// and still count as on the strip's row.
+const ROW_SLACK: f32 = 1.0e-3;
+
+/// A layer of no size, laid after the strip whose layout `laid` tracks,
+/// which reads after it where the strip of `total` tabs stands under
+/// `tab.layout` `GtkNotebook` and stores it in `paging`, asking for the
+/// next frame where it changed. With no buttons shown, the buttons come
+/// where the tabs overflow the strip ([`Strip::read`]), the row as high as
+/// the strip was. With them, the strip lays its tabs in rows of whole tabs,
+/// the first row alone in view ([`Paging::line`] high), each row's tabs
+/// widened to share it: a tab whose top lies at the strip's bottom or past
+/// it is in a later row, and [`Paging::more`] says whether there is one;
+/// the buttons go where none is and the room `freed` (the buttons' less
+/// the bar's padding laid in their place, [`ButtonsLook::freed`]) is not
+/// negative, so the tabs then fit at their own widths.
+pub(crate) fn paging_probe(
+    laid: ScrollHandle,
+    total: usize,
+    rtl: bool,
+    freed: f32,
+    paging: Entity<Paging>,
+) -> impl IntoElement {
+    canvas(
+        move |_, window, cx| {
+            let now = *paging.read(cx);
+            let next = if now.shown {
+                paged(&laid, total, now, freed)
+            } else {
+                unpaged(&laid, total, rtl, now)
+            };
+            if next != now {
+                paging.update(cx, |stored, _| *stored = next);
+                window.request_animation_frame();
+            }
+        },
+        |_, (), _, _| {},
+    )
+    .absolute()
+    .size(px(0.))
+}
+
+/// [`paging_probe`] with no buttons shown: shown where the tabs overflow
+/// the strip, the row as high as the strip is.
+fn unpaged(laid: &ScrollHandle, total: usize, rtl: bool, now: Paging) -> Paging {
+    match Strip::read(laid, total, rtl) {
+        Some(strip) if strip.extent() > strip.view => Paging {
+            shown: true,
+            more: true,
+            line: Some(f32::from(laid.bounds().size.height)).filter(|line| *line > 0.0),
+        },
+        _ => now,
+    }
+}
+
+/// [`paging_probe`] with the buttons shown.
+fn paged(laid: &ScrollHandle, total: usize, now: Paging, freed: f32) -> Paging {
+    let bottom = f32::from(laid.bounds().bottom());
+    let tabs: Vec<(f32, f32)> = (0..total)
+        .filter_map(|ix| laid.bounds_for_item(ix))
+        .map(|tab| (f32::from(tab.top()), f32::from(tab.size.height)))
+        .collect();
+    if tabs.is_empty() {
+        return now;
+    }
+    let more = tabs.iter().any(|&(top, _)| top >= bottom - ROW_SLACK);
+    if !more && freed >= 0.0 {
+        return Paging::default();
+    }
+    let line = tabs
+        .iter()
+        .filter(|&&(top, _)| top < bottom - ROW_SLACK)
+        .map(|&(_, height)| height)
+        .fold(0.0_f32, f32::max);
+    Paging {
+        shown: true,
+        more,
+        line: if line > 0.0 { Some(line) } else { now.line },
+    }
+}
+
+/// The two buttons at the ends of a strip of whole tabs under
+/// `tab.layout` `GtkNotebook`, each as high as the bar and `look`'s width,
+/// over the first and the last tab shown by [`UNDER_BUTTON`]: the back one
+/// at the strip's leading end, the forward one at its trailing end, each
+/// arrow pointing to its own end in both directions (gnome-black-box.md
+/// GN-77; [`button_box`]). The one whose end the strip has reached is
+/// disabled, its arrow at `DISABLED`'s colour: the back one while the strip
+/// stands at its start, the forward one where no tab lies past the last
+/// one shown (`now.more`); both on a bar that is `inert`.
+///
+/// A press does nothing yet: what a press on an arrow does under GTK's
+/// notebook (a step of the strip, a page, a repeat while held) is not
+/// measured; GNOME probe GN-81 measures it, and the strip stays at its
+/// start until then.
+pub(crate) fn end_buttons(
+    look: &ButtonsLook,
+    now: Paging,
+    rtl: bool,
+    inert: bool,
+) -> [AnyElement; 2] {
+    let button = |forward: bool| {
+        let enabled = !inert && forward && now.more;
+        button_box(look, forward, rtl, enabled)
+            .occlude()
+            .into_any_element()
+    };
+    [button(false), button(true)]
 }
 
 /// The room between the strip and the buttons ([`BEFORE_BUTTONS`]), where
