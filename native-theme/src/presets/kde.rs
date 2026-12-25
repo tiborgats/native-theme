@@ -10841,7 +10841,10 @@ fn window(
     // (breezedecoration.cpp `paintTitleBar` at breeze v6.8.4); K988 (measured, probe Q44, a
     // window maximized under KWin, light and dark, active and inactive): the title bar 36 high and
     // square, its fill the normal window's, #dee0e2 / #292c30 active, #eff0f1 / #202326 inactive;
-    // the frame the screen's, no border and no shadow, the window's own fill to its last row
+    // the frame the screen's, no border and no shadow, the window's own fill to its last row;
+    // K1050, K1051 (measured, the desktop pass on a real session): the same look, the frame what
+    // the output leaves free (less a panel's rows at its foot), the title bar there 28 high, its
+    // cause not read (K1036)
     title_bar_maximized.apply(&PartProp::Corners(Corners::NONE));
     // `window.tools_area`: kde-more.md K950 (measured, probe Q42, light and dark, 1 and 2): the
     // `QMainWindow`'s own paint, a Header-coloured block under its top bars and a 1 px line at its
