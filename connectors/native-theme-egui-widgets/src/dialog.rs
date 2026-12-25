@@ -98,7 +98,11 @@ use width::{Needs, Width};
 /// on a footer button Left and Right step the footer's current button, which is its first at
 /// every opening and which Tab does not move, by one toward that side, with no going round, and
 /// no other arrow moves the focus (K958, K964). The dialog then takes Tab and Shift+Tab from
-/// every widget in it, one that keeps Tab for itself too (`egui::TextEdit::lock_focus`). Under
+/// every widget in it, but for a text field that keeps Tab for itself
+/// (`egui::TextEdit::lock_focus`), in which a field of many lines types a tab, as Kirigami's
+/// `TextArea` keeps Tab, while Shift+Tab leaves it (K943); a field of many lines without it
+/// gives Tab up, as egui's own field does. After a click on [`crate::links::text_link`] in the
+/// body the focus is on the accept button of [`buttons`] (K990). Under
 /// either the focus the window had when the dialog opened is given back once it is gone (K934,
 /// K234).
 ///
@@ -190,6 +194,8 @@ struct Within {
     /// not in the pass it opens in, whose Enter may have opened it, nor while it leaves, nor
     /// under another rule or none, where Enter presses no button of it.
     keys: bool,
+    /// Whether it keeps Kirigami's rules (`dialog.interaction` `KirigamiDialog`).
+    kirigami: bool,
     leaving: bool,
     default: Option<Choice>,
 }
@@ -250,6 +256,22 @@ pub(crate) fn takes_enter(ui: &egui::Ui) -> bool {
 #[cfg(feature = "datepicker")]
 pub(crate) fn leaves(ui: &egui::Ui) -> bool {
     Within::of(ui).is_some_and(|within| within.leaving)
+}
+
+/// Gives the focus to the accept button of [`buttons`] in the dialog `ui` is in, where it keeps
+/// Kirigami's rules (`dialog.interaction` `KirigamiDialog`), after a click on a link inside a
+/// text there, as Kirigami's focus is on OK after a click on a link in a `Text` (kde-more.md
+/// K990). Elsewhere, and in a dialog that leaves, nothing.
+pub(crate) fn focus_accept(ui: &egui::Ui) {
+    let Some(within) = Within::of(ui).filter(|within| within.kirigami && !within.leaving) else {
+        return;
+    };
+    let ctx = ui.ctx();
+    let pass = ctx.cumulative_pass_nr();
+    let accept = ctx.data(|d| d.get_temp::<(u64, egui::Id)>(Within::accept_key(within.key)));
+    if let Some((_, button)) = accept.filter(|(at, _)| at.saturating_add(1) >= pass) {
+        ctx.memory_mut(|m| m.request_focus(button));
+    }
 }
 
 /// Keeps for the dialog `button` is in, where it is enabled and no tool button, the first push
@@ -366,12 +388,16 @@ fn last_stops(ctx: &egui::Context, layer: egui::LayerId) -> Vec<(egui::Id, egui:
 /// - every other arrow, and every arrow with the focus elsewhere, moves no focus (K958, K964); a
 ///   widget that takes the arrows itself, a field, still does.
 ///
-/// Tab and Shift+Tab are used; a widget that keeps Tab for itself (egui's
-/// `TextEdit::lock_focus`) does not get it.
-fn kirigami_keys(ctx: &egui::Context, layer: egui::LayerId, kept: &mut Kept, rtl: bool) {
-    let Some((key, back)) = last_move(ctx) else {
-        return;
-    };
+/// Tab and Shift+Tab are used, but for a Tab with the focus in a text field: the field may keep
+/// it, as Kirigami's `TextArea` types a tab (K943), so it is held, egui's own move stopped, for
+/// [`HeldTab::after_body`]. Shift+Tab leaves every field, one that keeps Tab too.
+fn kirigami_keys(
+    ctx: &egui::Context,
+    layer: egui::LayerId,
+    kept: &mut Kept,
+    rtl: bool,
+) -> Option<HeldTab> {
+    let (key, back) = last_move(ctx)?;
     let stops = last_stops(ctx, layer);
     let in_foot = |id: egui::Id, rect: egui::Rect| {
         Some(id) != kept.close && kept.foot.is_some_and(|foot| foot.contains(rect.center()))
@@ -422,23 +448,27 @@ fn kirigami_keys(ctx: &egui::Context, layer: egui::LayerId, kept: &mut Kept, rtl
             (None, true) => order.last(),
         }
         .copied();
-        ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Tab));
-        ctx.memory_mut(|m| {
-            m.move_focus(egui::FocusDirection::None);
-            if let Some(target) = target {
-                m.request_focus(target);
-            }
-        });
-        return;
+        let field =
+            focused.filter(|focused| !back && egui::TextEdit::load_state(ctx, *focused).is_some());
+        if let Some(field) = field {
+            ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+            return Some(HeldTab {
+                field,
+                cursor: cursor_of(ctx, field),
+                target,
+            });
+        }
+        tab_to(ctx, target);
+        return None;
     }
     ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
     if !focused.is_some_and(|focused| footer.contains(&focused)) {
-        return;
+        return None;
     }
     let forward = match key {
         egui::Key::ArrowRight => !rtl,
         egui::Key::ArrowLeft => rtl,
-        _ => return,
+        _ => return None,
     };
     let to = if forward {
         kept.current.checked_add(1).filter(|to| *to < footer.len())
@@ -448,6 +478,47 @@ fn kirigami_keys(ctx: &egui::Context, layer: egui::LayerId, kept: &mut Kept, rtl
     if let Some((to, button)) = to.and_then(|to| Some((to, *footer.get(to)?))) {
         kept.current = to;
         ctx.memory_mut(|m| m.request_focus(button));
+    }
+    None
+}
+
+/// Uses this pass's Tab and Shift+Tab and gives the focus to `target`, egui's own move stopped.
+fn tab_to(ctx: &egui::Context, target: Option<egui::Id>) {
+    ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Tab));
+    ctx.memory_mut(|m| {
+        m.move_focus(egui::FocusDirection::None);
+        if let Some(target) = target {
+            m.request_focus(target);
+        }
+    });
+}
+
+/// The cursor egui keeps for the text field `id`, where it has one.
+fn cursor_of(ctx: &egui::Context, id: egui::Id) -> Option<egui::text::CCursorRange> {
+    egui::TextEdit::load_state(ctx, id).and_then(|state| state.cursor.char_range())
+}
+
+/// A Tab under `KirigamiDialog` with the focus in a text field, held until the dialog's body has
+/// been laid out: a field that keeps Tab for itself (`egui::TextEdit::lock_focus`) has typed it
+/// there by then, as Kirigami's `TextArea` keeps Tab and types a tab (kde-more.md K943), and a
+/// field that does not, a field of one line among them, gives it up to the dialog's Tab order.
+#[derive(Clone, Copy, Debug)]
+struct HeldTab {
+    field: egui::Id,
+    /// The field's cursor before the body was laid out.
+    cursor: Option<egui::text::CCursorRange>,
+    /// Where the Tab gives the focus, where the field does not keep it.
+    target: Option<egui::Id>,
+}
+
+impl HeldTab {
+    /// After the body: where the field's cursor has not moved, the field typed no tab, and the
+    /// Tab gives the focus to the target; else the field keeps the focus and the Tab is its own.
+    fn after_body(self, ctx: &egui::Context) {
+        if cursor_of(ctx, self.field) == self.cursor {
+            tab_to(ctx, self.target);
+            ctx.request_repaint();
+        }
     }
 }
 
@@ -826,10 +897,11 @@ impl<'a> Dialog<'a> {
         // the dialog's own Tab order and arrows, from its last pass, before its widgets meet
         // egui's moves of this pass; not while a popup over it has the keys
         let on_top = ctx.memory(|m| m.top_modal_layer()) == Some(layer);
+        let mut held_tab = None;
         if self.open && !opened && on_top && !popups::any_open(ctx) {
             let rtl = r.is_some_and(|r| r.context.direction == Direction::Rtl);
             if kirigami_rules {
-                kirigami_keys(ctx, layer, &mut kept, rtl);
+                held_tab = kirigami_keys(ctx, layer, &mut kept, rtl);
             } else if qdialog {
                 qdialog_arrows(ctx, key, rtl);
             }
@@ -856,6 +928,7 @@ impl<'a> Dialog<'a> {
         let within = Within {
             key,
             keys: self.open && !opened && qdialog,
+            kirigami: kirigami_rules,
             leaving: !self.open,
             default: self.default,
         };
@@ -962,6 +1035,9 @@ impl<'a> Dialog<'a> {
             }
             (shown.inner, shown.response.rect)
         });
+        if let Some(held_tab) = held_tab {
+            held_tab.after_body(ctx);
+        }
         response.any_popup_open = popup_open;
         if from_content && popup_open && !popups::any_open(ctx) {
             // a measure may have waited for it
