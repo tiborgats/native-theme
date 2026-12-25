@@ -469,10 +469,10 @@ fn with_an_atlas_a_line_thinner_than_a_device_pixel_is_one_row() -> TestResult {
 /// The crate's own outlines (`Outline`, the frame of the indicators, the slider's and the
 /// progress bar's grooves, the table's frame, the row highlight) hand a line thinner than a
 /// device pixel to the connector at its width, which lays it as the thin drawer's passes: a
-/// box 20 points down (on a whole device pixel at 0.75 and 0.85, where `Outline` snaps it),
-/// its 1 point line's top side the core's two rows (review AD M3: the line was widened to one
-/// device pixel at w × s and never reached the passes; at 0.85 (1 / s) × s is 0.99999994 in
-/// `f32`).
+/// box 20 points down, at its logical place and cut to its own device pixels (rule CHILD, K409;
+/// D42, K162), its 1 point line's top side the core's passes in that clip (review AD M3: the
+/// line was widened to one device pixel at w × s and never reached the passes; at 0.85
+/// (1 / s) × s is 0.99999994 in `f32`).
 #[test]
 fn an_outline_s_thin_line_is_the_core_s_passes() -> TestResult {
     use native_theme_egui::native_theme::{self as nt, DevicePixels, QtBoxPath};
@@ -484,17 +484,24 @@ fn an_outline_s_thin_line_is_the_core_s_passes() -> TestResult {
     let read = egui::Rect::from_min_max(egui::pos2(20.0, 0.0), egui::pos2(21.0, 24.0));
     for scale in [0.75_f32, 0.85] {
         let s = f64::from(scale);
-        // the box as `Outline` snaps it to the device grid, its line's centre half a point in
-        let bottom = (32.0 * s).round() / s;
+        // the box at its logical place, its line's centre half a point in, cut to the box's
+        // device pixels, both ends included
+        let own = native_theme_egui::pixels::DeviceBox::of_widget(rect, scale).ok_or("a box")?;
+        let clip = DevicePixels::new(
+            own.x.0 as i64,
+            own.y.0 as i64,
+            own.x.1 as i64 - 1,
+            own.y.1 as i64 - 1,
+        );
         let pen = nt::qt_thin_pen_box(
-            [0.5, 20.5, 39.0, bottom - 21.0],
+            [0.5, 20.5, 39.0, 11.0],
             [[0.0; 2]; 4],
             QtBoxPath::TopClockwise,
             s,
             [0.0; 2],
             1.0,
             everywhere,
-            everywhere,
+            clip,
         )
         .ok_or("the core's passes")?;
         // the device column the test reads, 20.5 points in
@@ -508,7 +515,7 @@ fn an_outline_s_thin_line_is_the_core_s_passes() -> TestResult {
                 format!("#{v:02x}{v:02x}{v:02x}")
             })
             .collect();
-        assert_eq!(rows.len(), 2, "at {scale}: the top side over two rows");
+        assert!(!rows.is_empty(), "at {scale}: the top side drawn");
         let want: Vec<&str> = rows.iter().map(String::as_str).collect();
         let ctx = installed(&theme);
         ctx.set_pixels_per_point(scale);

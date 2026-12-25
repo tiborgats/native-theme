@@ -3454,8 +3454,11 @@ impl Look {
         let s = native_theme_egui::pixels::device_scale(ppp);
         let lay = |x: egui::Rangef, colour: egui::Color32| {
             let columns = if s >= 1.0 {
-                let first = (s * f64::from(x.min) - 0.5).floor() + 1.0;
-                let end = (s * (f64::from(x.max) - 0.5) - 0.5).floor() + 1.0;
+                // a section's edges on whole logical columns, as Qt lays them, where egui lays
+                // the last column a part of a point short
+                let (min, max) = (f64::from(x.min.round()), f64::from(x.max.round()));
+                let first = (s * min - 0.5).floor() + 1.0;
+                let end = (s * (max - 0.5) - 0.5).floor() + 1.0;
                 (first, end)
             } else {
                 native_theme_egui::pixels::device_span(x.min, x.span(), ppp)?
@@ -3909,7 +3912,16 @@ impl Look {
             (Some(width), Some(colour)) => egui::Stroke::new(width, colour),
             _ => egui::Stroke::NONE,
         };
-        let clip = clip_box(&highlight, lit, self.measure.pixels_per_point());
+        let ppp = self.measure.pixels_per_point();
+        let clip = clip_box(&highlight, lit, ppp);
+        // a row's fill on whole device rows, each to the row holding its centre, never a blend
+        // (kde-more.md K508), where a box is otherwise laid at its logical place
+        let lit = if Outline::at_logical_place(&self.measure) {
+            use egui::emath::GuiRounding as _;
+            lit.round_to_pixels(ppp)
+        } else {
+            lit
+        };
         let lit = Outline::Box(lit, corners);
         let bed = (under_line(&highlight), line_inset(&highlight));
         (lit.shapes_at(&self.measure, fill, line, bed), clip)

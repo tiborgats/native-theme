@@ -285,7 +285,7 @@ fn add_box(
         let keep = if rtl { Keep::Right } else { Keep::Left };
         let galley = marked.galley(ui, font, shown, keep);
         atoms = egui::Atoms::new(egui::WidgetText::from(galley.clone()));
-        underlined = Some((marked, galley)).filter(|_| shown);
+        underlined = shown.then_some((marked, galley));
     }
     let checkbox = &painted.r.checkbox;
     let first = text::next_shape(ui);

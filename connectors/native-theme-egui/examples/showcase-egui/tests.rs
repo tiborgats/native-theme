@@ -11901,7 +11901,17 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
                         .count()
                 };
                 if under != 1 {
-                    wrong.push(format!("{at}: {under} lines under the header at {y}"));
+                    let near: Vec<(egui::Rect, egui::Color32)> = rects(&harness)
+                        .iter()
+                        .filter(|d| (d.rect.center().y - y).abs() < 2.0 && d.rect.height() < 2.0)
+                        .map(|d| (d.rect, d.fill))
+                        .collect();
+                    wrong.push(format!(
+                        "{at}: {under} lines under the header at {y}, {:?} from {} to {right}: \
+                         {near:?}",
+                        table.header_stroke.color,
+                        inside.left()
+                    ));
                 }
             }
             // The lines between the columns, in the header and in the first row: in the header
@@ -13193,7 +13203,11 @@ fn the_table_headers_lines_take_the_header_separator_colour() {
             })
             .collect();
         // a segment, or under `list.header_line_placement` `AliasedClipped` a rectangle on its
-        // device row (K721)
+        // device row (K721), not the header's own fill, which goes under it
+        let header_fill = crate::demo::drawn_fill(
+            &r.list
+                .header(native_theme::ListQuery::from(ListVariant::Table)),
+        );
         let under_header: Vec<egui::Color32> = segments
             .iter()
             .filter(|(p, _)| {
@@ -13206,6 +13220,7 @@ fn the_table_headers_lines_take_the_header_separator_colour() {
             .chain(flat_shapes(&harness).into_iter().filter_map(|s| match s {
                 egui::Shape::Rect(s)
                     if s.fill.a() > 0
+                        && Some(s.fill) != header_fill
                         && s.rect.height() <= 1.0
                         && (s.rect.center().y - header.bottom()).abs() < 1.0
                         && near(s.rect.left(), header.left())
@@ -13222,7 +13237,7 @@ fn the_table_headers_lines_take_the_header_separator_colour() {
         assert_eq!(
             under_header.len(),
             usize::from(lined),
-            "{preset}: the line under the header"
+            "{preset}: the line under the header, {under_header:?} under {header:?}"
         );
         if !lined {
             assert!(
@@ -13283,10 +13298,13 @@ fn the_table_headers_lines_take_the_header_separator_colour() {
                 )
                 .collect()
         };
-        assert_eq!(
-            column(header.center().y),
-            vec![head],
-            "{preset}: the column line over the header"
+        // one line: the stated colour, or over a title before that shows a fill of its own (the
+        // sections of a selected row's columns) Qt's composite, laid opaque (K152, K458), which
+        // `the_line_between_two_titles_takes_the_title_befores_state` reads
+        let over = column(header.center().y);
+        assert!(
+            matches!(over.as_slice(), [one] if *one == head || one.a() == u8::MAX),
+            "{preset}: the column line over the header: {over:?}, {head:?}"
         );
         assert_eq!(
             column(row.center().y),

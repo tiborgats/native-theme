@@ -340,7 +340,8 @@ fn span_rows(rect: egui::Rect, ppp: f32) -> Result<(f32, f32), &'static str> {
 /// `frac(s × c) >= 0.5`: the control stays 22 high at every scale from 1 to 0.5 (K718), its
 /// label laid in its stated line. A check box at y 50 has it on row 64 at 0.9 and 57 at 0.8,
 /// none at 1, 0.75, 0.7, 0.6 and 0.5 (K417); at y 51 and 53 it is where K718's rule puts it (21
-/// of 21 readings at the three places); a radio button at y 78 has none. At every scale the line
+/// of 21 readings at the three places; y 53 at 0.7 open against K409, see `at_53`); a radio
+/// button at y 78 has none. At every scale the line
 /// is drawn only on the control's last device row.
 #[test]
 fn below_one_a_labels_focus_line_shows_where_its_row_is_the_controls_last() -> TestResult {
@@ -378,7 +379,8 @@ fn below_one_a_labels_focus_line_shows_where_its_row_is_the_controls_last() -> T
         (0.5, Some(37.0)),
     ];
     let radio_at_78 = [(1.0, None), (0.9, None), (0.8, None)];
-    let cases: [(bool, f32, &[(f32, Option<f32>)]); 4] = [
+    type Readings<'a> = &'a [(f32, Option<f32>)];
+    let cases: [(bool, f32, Readings<'_>); 4] = [
         (false, 50.0, &at_50),
         (false, 51.0, &at_51),
         (false, 53.0, &at_53),

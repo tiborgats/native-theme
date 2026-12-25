@@ -28,6 +28,7 @@ struct Stage {
     /// of the one pressed.
     roles: Option<Vec<DialogButton>>,
     pressed: Cell<Option<usize>>,
+    frames: std::cell::RefCell<Vec<egui::Rect>>,
 }
 
 impl Stage {
@@ -46,6 +47,7 @@ impl Stage {
             choice: Cell::new(None),
             roles: None,
             pressed: Cell::new(None),
+            frames: std::cell::RefCell::new(Vec::new()),
         }
     }
 
@@ -84,7 +86,9 @@ impl Stage {
                 },
                 |ui| {
                     if let Some(roles) = &self.roles {
-                        self.pressed.set(role_buttons(ui, roles));
+                        let row = role_buttons(ui, roles);
+                        self.pressed.set(row.pressed);
+                        self.frames.replace(row.frames);
                     } else if self.footer {
                         self.choice.set(buttons(ui, "Yes", "No"));
                     }
@@ -1274,6 +1278,16 @@ fn a_row_of_roles_stands_in_the_themes_order_of_roles() -> TestResult {
         close_to(cancel.right(), panel.right() - 9.0),
         "{cancel:?} {panel:?}"
     );
+    // each button's frame by its index in the application's order, as assistive technology
+    // reads it
+    let frames = stage.frames.borrow().clone();
+    assert_eq!(frames.len(), 4, "a frame a button");
+    for (frame, read) in frames.iter().zip([cancel, apply, ok, help]) {
+        assert!(
+            close_to(frame.left(), read.left()) && close_to(frame.right(), read.right()),
+            "{frame:?} {read:?}"
+        );
+    }
     let _ = click(&stage, 0.0, apply.center());
     assert_eq!(stage.pressed.get(), Some(1), "Apply");
     let _ = click(&stage, 100.0, help.center());

@@ -1610,7 +1610,16 @@ pub fn buttons(
     if r.is_some_and(|r| r.dialog.button_order == Some(DialogButtonOrder::PrimaryRight)) {
         row.reverse();
     }
-    lay_row(ui, r, row)
+    lay_row(ui, r, row).0
+}
+
+/// What [`role_buttons`] laid in a pass.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RoleRow {
+    /// The index in the buttons given of the one pressed in this pass.
+    pub pressed: Option<usize>,
+    /// Each button's frame, by its index in the buttons given; `Rect::NOTHING` for one not laid.
+    pub frames: Vec<egui::Rect>,
 }
 
 /// A button of a dialog's row of roles ([`role_buttons`]): its role, which gives its place
@@ -1645,12 +1654,12 @@ impl DialogButton {
 /// places every one (kde-breeze's Help, Reset, Yes, No, the accepting buttons, Apply, Discard,
 /// the rejecting ones and the application's own actions last; kde-more.md K66, K375, K378), else
 /// in the order of `buttons`, `dialog.button_gap` apart, at the end `dialog.button_align` names,
-/// the trailing one where it names none; the index in `buttons` of the one pressed in this pass.
-/// The default button, drawn as [`ButtonKind::Default`]: none where the theme states none
+/// the trailing one where it names none; the index in `buttons` of the one pressed in this pass
+/// and each button's frame ([`RoleRow`]). The default button, drawn as [`ButtonKind::Default`]: none where the theme states none
 /// (`dialog.default_button`, kde-breeze's, K377); where it names a role, the first of `buttons`
 /// of that role, none where none is (K374); where it states none, the first one the application
 /// marks ([`DialogButton::default_where_unstated`]). In a dialog that leaves, none answers.
-pub fn role_buttons(ui: &mut egui::Ui, buttons: &[DialogButton]) -> Option<usize> {
+pub fn role_buttons(ui: &mut egui::Ui, buttons: &[DialogButton]) -> RoleRow {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
     let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
     let roles: Vec<DialogButtonRole> = buttons.iter().map(|button| button.role).collect();
@@ -1683,7 +1692,14 @@ pub fn role_buttons(ui: &mut egui::Ui, buttons: &[DialogButton]) -> Option<usize
             Some((index, laid))
         })
         .collect();
-    lay_row(ui, r, row)
+    let (pressed, laid) = lay_row(ui, r, row);
+    let mut frames = vec![egui::Rect::NOTHING; buttons.len()];
+    for (index, frame) in laid {
+        if let Some(at) = frames.get_mut(index) {
+            *at = frame;
+        }
+    }
+    RoleRow { pressed, frames }
 }
 
 /// A button of a dialog's row as [`lay_row`] lays it.
@@ -1698,12 +1714,13 @@ struct Laid {
 
 /// Lays `row`, each button with its tag, from the row's leading end to its trailing end in the
 /// reading direction, as [`buttons`] describes, at the end `dialog.button_align` names, the
-/// trailing one where it names none; the tag of the one pressed in this pass.
+/// trailing one where it names none; the tag of the one pressed in this pass, and each button's
+/// frame with its tag.
 fn lay_row<T: Copy>(
     ui: &mut egui::Ui,
     r: Option<&ResolvedTheme>,
     mut row: Vec<(T, Laid)>,
-) -> Option<T> {
+) -> (Option<T>, Vec<(T, egui::Rect)>) {
     let rtl = r.is_some_and(|r| r.context.direction == Direction::Rtl);
     if rtl {
         row.reverse();
@@ -1731,7 +1748,7 @@ fn lay_row_at<T: Copy>(
     r: Option<&ResolvedTheme>,
     row: Vec<(T, Laid)>,
     align: egui::Align,
-) -> Option<T> {
+) -> (Option<T>, Vec<(T, egui::Rect)>) {
     let key = ui.unique_id().with("native-theme-dialog-buttons");
     let before = ui.ctx().data(|d| d.get_temp::<f32>(key));
     let sizing = ui.is_sizing_pass();
@@ -1766,6 +1783,7 @@ fn lay_row_at<T: Copy>(
         }
         let (mut choice, mut width) = (None, 0.0);
         let mut accepting = true;
+        let mut frames = Vec::with_capacity(row.len());
         for (n, (this, laid)) in row.into_iter().enumerate() {
             let Laid {
                 text,
@@ -1795,6 +1813,7 @@ fn lay_row_at<T: Copy>(
             if shown.clicked() {
                 choice = Some(this);
             }
+            frames.push((this, shown.rect));
             if accepts
                 && accepting
                 && let Some(within) = within
@@ -1806,9 +1825,9 @@ fn lay_row_at<T: Copy>(
                 ui.ctx().data_mut(|d| d.insert_temp(at, (pass, shown.id)));
             }
         }
-        (choice, from, width)
+        (choice, from, width, frames)
     });
-    let (choice, from, width) = shown.inner;
+    let (choice, from, width, frames) = shown.inner;
     // the place is the right end less the width of the pass before
     if before.is_none_or(|before| (before - width).abs() >= 0.5 * pixel) {
         ui.ctx().data_mut(|d| d.insert_temp(key, width));
@@ -1829,5 +1848,6 @@ fn lay_row_at<T: Copy>(
         let key = Within::row_key(within.key);
         ui.ctx().data_mut(|d| d.insert_temp(key, row));
     }
-    choice.filter(|_| !within.is_some_and(|within| within.leaving))
+    let choice = choice.filter(|_| !within.is_some_and(|within| within.leaving));
+    (choice, frames)
 }

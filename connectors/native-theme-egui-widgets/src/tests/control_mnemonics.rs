@@ -286,6 +286,14 @@ fn breeze(controls: Vec<Control>) -> Controls {
 #[test]
 fn alt_and_a_buttons_letter_clicks_it_and_the_focus_stays() -> TestResult {
     let window = breeze(vec![Control::Button("&Apply")]);
+    // no setup by hand: the control laid registers the keys' plugin, once
+    assert!(
+        window
+            .ctx
+            .plugin_opt::<crate::menu::mnemonic::MnemonicKeys>()
+            .is_some(),
+        "registered by the control"
+    );
     for n in 0..2 {
         let (left, _) = window.step(typed('a', true, false));
         assert_eq!(window.clicked(), ["&Apply"], "Alt+A, press {n}");
@@ -429,6 +437,8 @@ fn a_shortcut_handed_in_takes_its_turn_after_the_buttons() -> TestResult {
         AltShortcut::new('e', true),
         AltShortcut::new('q', true),
     ]);
+    // a key reaches the shortcuts handed in the pass before it
+    window.quiet();
     let (_, press) = window.step(typed('e', true, false));
     assert_eq!(
         (window.focused(), press),

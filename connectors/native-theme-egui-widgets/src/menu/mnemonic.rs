@@ -242,7 +242,7 @@ impl Marked {
         let mut painted = None;
         text::each_shape(ui, first, |shape| {
             if let egui::Shape::Text(t) = shape
-                && Arc::ptr_eq(&t.galley, galley)
+                && same_text(&t.galley, galley)
             {
                 let own = t.galley.job.sections.first().map(|s| s.format.color);
                 let colour = t.override_text_color.unwrap_or_else(|| {
@@ -449,6 +449,12 @@ enum Cut {
 
 /// Cuts the text `galley` was painted as in `ui`'s layer since `first` at `end`, its glyphs drawn
 /// up to it only (K709).
+/// Whether `painted` is `galley` as laid: the same job, a control kept in its stated line laying
+/// a copy of the galley (`contained::Room::add`).
+fn same_text(painted: &Arc<egui::Galley>, galley: &Arc<egui::Galley>) -> bool {
+    Arc::ptr_eq(&painted.job, &galley.job)
+}
+
 fn clip_glyphs(ui: &egui::Ui, first: ShapeIdx, galley: &Arc<egui::Galley>, end: f32) {
     let layer = ui.layer_id();
     ui.ctx().graphics_mut(|graphics| {
@@ -457,7 +463,7 @@ fn clip_glyphs(ui: &egui::Ui, first: ShapeIdx, galley: &Arc<egui::Galley>, end: 
             list.mutate_shape(ShapeIdx(at), |clipped| {
                 let ours = matches!(
                     &clipped.shape,
-                    egui::Shape::Text(t) if Arc::ptr_eq(&t.galley, galley)
+                    egui::Shape::Text(t) if same_text(&t.galley, galley)
                 );
                 if ours {
                     clipped.clip_rect.max.x = clipped.clip_rect.max.x.min(end);
@@ -1029,11 +1035,11 @@ impl egui::Plugin for MnemonicKeys {
     }
 }
 
-/// Registers [`MnemonicKeys`] on `ctx`, where it is not yet: it answers from the next pass on.
+/// Registers [`MnemonicKeys`] on `ctx`, where it is not yet, so that no application registers it
+/// by hand: it answers from the next pass on, a key of the pass the first control with a
+/// mnemonic is laid in reaching no control, none being laid before it.
 fn hook(ctx: &egui::Context) {
-    if ctx.plugin_opt::<MnemonicKeys>().is_none() {
-        ctx.add_plugin(MnemonicKeys::default());
-    }
+    let _ = ctx.plugin_or_default::<MnemonicKeys>();
 }
 
 /// What the key of this pass does to the window whose menus are all closed (core's

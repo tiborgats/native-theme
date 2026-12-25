@@ -611,7 +611,7 @@ fn solid_middle(stroke: &egui::epaint::PathStroke, on: &Surface) -> Option<egui:
 /// The line of a frame on Qt's path ([`rounded_box`]'s, `inset` inside `rect`, its corners
 /// `radii`), `line`, laid on `painter` as Qt's thin line drawer lays it along the path's own
 /// cubics, where the theme states `layout.raster_rule` `QtRaster` and the line is thinner than
-/// a device pixel ([`thin_strokes`]); `None` otherwise, where the producer strokes
+/// a device pixel (`thin_strokes`); `None` otherwise, where the producer strokes
 /// [`rounded_box`]'s points, whose curves egui has flattened.
 #[must_use]
 pub fn qt_box_line(

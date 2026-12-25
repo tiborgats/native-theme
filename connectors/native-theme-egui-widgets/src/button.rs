@@ -622,7 +622,17 @@ impl egui::Widget for Button<'_> {
                             marked.underline(ui, r, first, galley, host);
                         } else {
                             // the button's rect as Qt's widget holds it, its margin within (K149)
-                            let button = response.rect + margin;
+                            let at = response.rect;
+                            let button = egui::Rect::from_min_max(
+                                egui::pos2(
+                                    at.left() - f32::from(margin.left),
+                                    at.top() - f32::from(margin.top),
+                                ),
+                                egui::pos2(
+                                    at.right() + f32::from(margin.right),
+                                    at.bottom() + f32::from(margin.bottom),
+                                ),
+                            );
                             marked.underline_in_button(ui, r, (first, galley), button);
                         }
                     }

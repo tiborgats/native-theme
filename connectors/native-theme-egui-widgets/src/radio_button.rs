@@ -352,7 +352,7 @@ impl egui::Widget for RadioButton {
                 };
                 let galley = marked.galley(ui, egui::FontSelection::Default, shown, keep);
                 text = egui::WidgetText::from(galley.clone());
-                underlined = Some((marked, galley)).filter(|_| shown);
+                underlined = shown.then_some((marked, galley));
             }
             let galley = text.clone().into_galley(
                 ui,
