@@ -294,8 +294,8 @@ impl UiTimings {
     /// probe Q6, K503: about 350, 500 and 1000 ms at the intervals 250, 400
     /// and 900, on Qt's coarse timer, ± 5 %). A coarse timer fires at its
     /// deadline moved toward the nearest whole multiple of a step of the
-    /// monotonic clock, by at most 5 % of the interval either way, never
-    /// earlier (kde-more.md K1064: the step 100 ms for 300 and 1100 ms, 500
+    /// monotonic clock, by at most 5 % of the interval either way, so never
+    /// earlier than the deadline less 5 % (kde-more.md K1064: the step 100 ms for 300 and 1100 ms, 500
     /// ms for 500 ms; other intervals' step not read). The wait has no
     /// second delay: the scroll lies within 1 ms of such a timer of the
     /// interval + 100 started at the press, later only where the event loop

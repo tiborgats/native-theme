@@ -76,8 +76,8 @@ pub enum DialogInteraction {
     ///   was opened from keeps the control that had the focus then as its own
     ///   focus control, so the focus is back on it as soon as that window is
     ///   active again; making it active is the window manager's. Under KWin
-    ///   that window is active 1 to 14 ms after the close (K984, a virtual
-    ///   KWin).
+    ///   that window is active 2.7 to 41.0 ms after the close (K984, a
+    ///   virtual KWin on a loaded machine).
     /// * **A press outside the dialog** (K983, K984), of any mouse button,
     ///   on the window it was opened from: nothing; no control there gets
     ///   it, the dialog stays open and active, the focus in it, modal to its

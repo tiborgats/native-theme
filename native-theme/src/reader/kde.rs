@@ -1403,7 +1403,7 @@ const KWINRC_SOURCE: &str = "kwinrc";
 /// over; every other character K986 did not read is passed over too and
 /// reported, one report each. An empty string lays no buttons. No layout
 /// where neither key is written (the preset's layout, K986's unset keys).
-/// `_` (a space 18 wide), `F` and `B` (keep above and below) take room no
+/// `_` (a space 14 wide, K986 as corrected 2026-12-25), `F` and `B` (keep above and below) take room no
 /// [`CaptionButtonKind`] stands for, and `S`, `H`, `L` and `N` draw buttons
 /// where the session offers what they do (K986 read none of them drawn); a
 /// string holding one of them, or one key written without the other, states
