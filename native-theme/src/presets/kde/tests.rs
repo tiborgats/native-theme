@@ -7202,11 +7202,14 @@ fn a_slider_tick_s_margin_faces_the_groove() {
 }
 
 /// A slider's mark is a line 1 px wide in either orientation and every state (kde-more.md
-/// K130), its width the first of `slider.tick`'s least sizes.
+/// K130), its width `slider.tick`'s least size along the slider's axis.
 #[test]
 fn a_slider_tick_is_1_px_wide() {
     for theme in both_schemes() {
-        for orientation in [Orientation::Horizontal, Orientation::Vertical] {
+        for (orientation, size) in [
+            (Orientation::Horizontal, [Some(1.0), None]),
+            (Orientation::Vertical, [None, Some(1.0)]),
+        ] {
             for state in [
                 WidgetState::NONE,
                 WidgetState::CHECKED,
@@ -7216,11 +7219,7 @@ fn a_slider_tick_is_1_px_wide() {
                 let tick = theme
                     .slider
                     .tick(StyleQuery::new(state).orientation(orientation));
-                assert_eq!(
-                    tick.min_size,
-                    [Some(1.0), None],
-                    "{orientation:?} {state:?}"
-                );
+                assert_eq!(tick.min_size, size, "{orientation:?} {state:?}");
             }
         }
     }

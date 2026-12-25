@@ -10978,27 +10978,30 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: KdeMotion) -> SliderWidg
         )
         .build();
     let tick = RuleBuilder::new(PartStyle::default())
-        .base([
-            fill(c.window_border),
-            PartProp::MinSize([Some(SLIDER_TICK_WIDTH), None]),
-        ])
+        .base([fill(c.window_border)])
         .rule(
             RuleSelector::on(WidgetState::NONE).orientation(Orientation::Horizontal),
-            [PartProp::Margin(Edges::new(
-                SLIDER_TICK_MARGIN_TOWARD,
-                0.0,
-                SLIDER_TICK_MARGIN_AWAY,
-                0.0,
-            ))],
+            [
+                PartProp::Margin(Edges::new(
+                    SLIDER_TICK_MARGIN_TOWARD,
+                    0.0,
+                    SLIDER_TICK_MARGIN_AWAY,
+                    0.0,
+                )),
+                PartProp::MinSize([Some(SLIDER_TICK_WIDTH), None]),
+            ],
         )
         .rule(
             RuleSelector::on(WidgetState::NONE).orientation(Orientation::Vertical),
-            [PartProp::Margin(Edges::new(
-                0.0,
-                SLIDER_TICK_MARGIN_AWAY,
-                0.0,
-                SLIDER_TICK_MARGIN_TOWARD,
-            ))],
+            [
+                PartProp::Margin(Edges::new(
+                    0.0,
+                    SLIDER_TICK_MARGIN_AWAY,
+                    0.0,
+                    SLIDER_TICK_MARGIN_TOWARD,
+                )),
+                PartProp::MinSize([None, Some(SLIDER_TICK_WIDTH)]),
+            ],
         )
         .rule(
             RuleSelector::on(WidgetState::CHECKED),
