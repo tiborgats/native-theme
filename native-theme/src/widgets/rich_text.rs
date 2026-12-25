@@ -97,16 +97,25 @@ pub enum RichTextLayout {
     ///   margins of their own: the paragraphs' margin stands between them
     ///   and a paragraph (K834, K835, probe Q37).
     /// * **Inline formats** (K837, probe Q37, scales 1 and 2, light and
-    ///   dark): bold is weight 700; a strike-out is one device pixel at
-    ///   every scale, in the text's colour, at the face's strike-out position
-    ///   above the baseline (row 13 at the baseline 17.89, the position 4.63
-    ///   at Noto Sans 10 pt); inline code has no fill (K837, K192). That
-    ///   position is Qt's, a third of the face's ascent at its whole pixel
-    ///   size, not the face's own OS/2 strike-out position (K1006, probe Q45:
-    ///   16 families at 7 to 36 pt, 187 of 187 face sizes, light and dark at
-    ///   1 and 2); at 1 the strike's first device row is `floor(baseline −
-    ///   position)` in 161 of the 187. Not settled: the other 26 at 1, and
-    ///   the strike's rows at 2, antialiased there (probe Q46).
+    ///   dark): bold is weight 700; inline code has no fill (K837, K192). A
+    ///   strike-out is drawn in the text's colour at the face's strike-out
+    ///   position above the baseline (K837, the rich-text document at Noto
+    ///   Sans 10 pt: one device row at 1, row 13 at the baseline 17.89, the
+    ///   position 4.63). That position is Qt's, a third of the face's ascent
+    ///   at its whole pixel size, not the face's own OS/2 strike-out position
+    ///   (K1006, probe Q45: 16 families at 7 to 36 pt, 187 of 187 face sizes,
+    ///   light and dark at 1 and 2). The strike is a band centred on the
+    ///   device y `S × (baseline − position)`, `S × w` device pixels high, `S` the scale and `w` Qt's line width of the face
+    ///   (`QFontMetricsF::lineWidth`), the position and the width those of
+    ///   the face that draws the letters, a fallback face's where one does
+    ///   (K1034, probe Q46: 16 faces at 7 to 36 pt, at 1, 1.25, 1.5 and 2).
+    ///   At 1.25, 1.5 and 2 the band is antialiased, each device row covered
+    ///   by its overlap with the band, whatever the text's antialiasing hint
+    ///   (every image read). At 1 it is drawn solid on the rows whose centre
+    ///   lies below its top and not below its bottom where the text is not
+    ///   antialiased (712 of 712 images), and by coverage where it is (695
+    ///   of 701; the 6 others a sliver of 1/96 px under the band's edge not
+    ///   drawn, a threshold not settled).
     /// * **A task's mark** (K838, probe Q37, a redraw exact at 1 and 2, light
     ///   and dark): the [`task_box`](RichTextWidget::task_box) is four lines
     ///   one device pixel thick at every scale, not joined at the corners,
@@ -245,9 +254,7 @@ pub struct RichTextWidget {
     pub headings: [TextStyle; 6],
     /// A horizontal rule: a block one body line high, with no margins, its
     /// line (`fill`, its thickness `min_size[1]` equal to `max_size[1]`)
-    /// across the text's width, centred on the block's middle (kde-breeze,
-    /// K835: logical 36.5 to 37.5 of a block from 28 to 46 at scale 2, the
-    /// row 37 to 38 at 1).
+    /// across the text's width, centred on the block's middle.
     pub rule: PartStyle,
     /// A table's outer lines (`stroke`, each side its own).
     pub table: PartStyle,

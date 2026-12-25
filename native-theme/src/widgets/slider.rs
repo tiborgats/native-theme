@@ -44,11 +44,18 @@ pub enum SliderInteraction {
     ///   pointer at the press and then, while it is held, one page step after
     ///   another up to the end of the range, not stopping at the pointer;
     ///   moving the pointer does not drag, and Shift or Ctrl change nothing.
-    ///   On an idle machine (K977) the first repeat comes 475 to 479 ms after
-    ///   the press (median 476; one trial in ten a 50 ms step later), and the
-    ///   next ones every 50 ms (the 10th percentile 49, the 90th 51 to 52).
-    ///   Under load (K1014) the same order and the same end, the times read
-    ///   there not used (probe Q46 measures them again).
+    ///   The first repeat comes 500 ms after the press and the next ones
+    ///   every 50 ms, on a coarse timer, which fires within 5 % of its
+    ///   interval: Qt's `QAbstractSlider` documentation gives
+    ///   `setRepeatAction(action, thresholdTime = 500, repeatTime = 50)`, and
+    ///   Qt's documentation of `Qt::TimerType` that coarse timers try to keep
+    ///   within 5 % of the interval (K1033). Read: on an idle machine (K977)
+    ///   the first repeat 475 to 479 ms after the press (median 476), the
+    ///   next ones every 50 ms (the 10th percentile 49, the 90th 51 to 52);
+    ///   in 100 trials (K1033, probe Q46) the first repeat 476.4 to 530.7 ms
+    ///   (median 527), in 500 ± 5 % and a few ms of latency, the interval's
+    ///   median 50.6 of 800; under load (K1014) the same order and the same
+    ///   end.
     ///   A middle press moves the handle under the pointer and holds it for
     ///   dragging; a right press changes nothing. A vertical slider's groove
     ///   has the greatest value at its top; from right to left a press on the

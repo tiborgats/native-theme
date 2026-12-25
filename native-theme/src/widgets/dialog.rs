@@ -160,8 +160,10 @@ pub enum DialogInteraction {
     ///   Enter and Space on it open the link, as a click does; the dialog is
     ///   neither accepted nor closed, and the focus is back on the link when
     ///   the dialog opens again. A link inside a text is no Tab stop and no
-    ///   key reaches it; a click opens it, and the focus is then on the
-    ///   accepting button, where Return and Enter do nothing.
+    ///   key reaches it; a click activates it, and what that does is the
+    ///   application's (Kirigami calls the text's own handler with the URL,
+    ///   not the system's URL handler); the focus is then on the accepting
+    ///   button, where Return and Enter do nothing.
     KirigamiDialog,
 }
 

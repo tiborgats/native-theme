@@ -73,7 +73,8 @@ pub enum MenuInteraction {
     /// [`scroller`](MenuWidget::scroller)s (K823, probe Q37: Qt's
     /// `SH_Menu_Scrollable`). Measured (kde-more.md K1005, probe Q45, a
     /// menu of 60 items on a screen 600 high, light and dark at 1, light at
-    /// 2): the menu stands from the screen's top and is as high as it; the
+    /// 2): the menu stands from the screen's top and is one logical pixel
+    /// less high than it (599 on a screen 600 high at 1, 299 of 300 at 2); the
     /// scrollers lie inside the panel's margin at its two ends, the bottom
     /// one at once, the top one only once the menu has scrolled; they draw
     /// no ground of their own, only their
@@ -360,7 +361,8 @@ impl MenuWidget {
     }
 
     /// The style for `query` of a scroller: a menu taller than the screen is
-    /// cut to it and scrolled by scrollers at its two ends. Its box
+    /// cut to it and scrolled by its scrollers, which lie where the menu's
+    /// [`interaction`](MenuWidget::interaction) says. Its box
     /// (`min_size[1]` and `max_size[1]` its height) and, where stated, its
     /// look.
     #[must_use]

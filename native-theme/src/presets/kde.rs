@@ -3002,19 +3002,16 @@ const LIST_ITEM_CHECK_MARGIN_LEADING: f32 = 7.0;
 const LIST_ITEM_CHECK_MARGIN_VERTICAL: f32 = 5.0;
 
 /// The room between a checkable row's box and its text.
-// `list.item_check` margin: kde-more.md K822 (amended 2026-12-25, ink columns, light and dark):
-// the box's ink 7..22 and the text's first ink at 33 at 1, dev 14..45 and 66 at 2, 10 clear
-// logical px at both; a box moves the text's ink 26 (16 + 10). At 1.25 the text moves 25.6, 9.6
-// clear, which a whole 10 does not give
-const LIST_ITEM_CHECK_MARGIN_TEXT: f32 = 10.0;
+// `list.item_check` margin: kde-more.md K822 (amended 2026-12-25 in core round 72, from K1016's
+// rects): `SE_ItemViewItemText` at x 29 on a checkable row and at 3 on a plain row, the same at 1,
+// 1.25 and 2; a plain row's text starts at 6 (kde.md D42), 3 inside its rect, so a checkable row's
+// starts at 32, and the box's ink 7..22 ends at 23: 9. The 10 of the first amendment is the room
+// from the box's ink to the text's first ink, a faint pixel past where the text starts
+const LIST_ITEM_CHECK_MARGIN_TEXT: f32 = 9.0;
 
 /// The width of the drop indicator's line.
 // `list.drop_indicator`: kde-more.md K822 (measured): a 1 px rectangle
 const LIST_DROP_INDICATOR_WIDTH: f32 = 1.0;
-
-/// The drop indicator's colour, the same in both schemes.
-// `list.drop_indicator`: kde-more.md K822 (measured): #000000 light and dark
-const LIST_DROP_INDICATOR_COLOR: Color = srgb8(0x0000_00ff);
 
 /// The width of the line between two column headers.
 // `list.header_separator` width: kde-more.md K818 (measured, probe Q37: a 1 px line at the
@@ -7749,8 +7746,9 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             ctx.window_active,
             ctx.title_bar_direction(),
             system.and_then(|system| system.caption_layout.clone()),
+            system.is_some_and(|system| system.caption_layout_unread),
         ),
-        input: step_buttons(
+        input: password_field(step_buttons(
             input(
                 c,
                 &colors,
@@ -7779,7 +7777,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             ),
             c,
             motion,
-        ),
+        )),
         text_area: input(
             c,
             &colors,
@@ -10407,8 +10405,8 @@ fn list(
     list.interaction = Some(ListInteraction::QtItemView);
     // `list.item_check`: kde-more.md K822 (measured, probe Q37, a `QListView` with checkable
     // items, light and dark): the box's ink 16 x 16 at x 7, in rows 26 high where a row without
-    // one is 24, so 5 above and below it; as amended 2026-12-25, the text's ink 10 after the box's
-    // at 1 and 2. Its sides are stated left to right alone: right to left the probe read no ink of
+    // one is 24, so 5 above and below it; as amended 2026-12-25 (from K1016's text rect at 29),
+    // the text's start 9 after the box's ink. Its sides are stated left to right alone: right to left the probe read no ink of
     // the rows
     let mut item_check = vec![
         PartProp::MinSize([Some(LIST_ITEM_CHECK_SIZE), Some(LIST_ITEM_CHECK_SIZE)]),
@@ -10438,8 +10436,9 @@ fn list(
     // box's colours in every state read: at rest its fill and line, checked or partly checked the
     // Highlight frame on its overlay, the row hovered (the pointer on the text or on the box) the
     // focus colour's line, a disabled row or a disabled view the Disabled group's box, unchanged by
-    // the pointer; a selected row's box as an unselected one's. Not read: the box pressed, in a
-    // background window, a disabled partly checked box, its corners
+    // the pointer; a selected row's box as an unselected one's. A disabled partly checked box, not
+    // read, takes the disabled checked look, as the check box's own model draws it (K1007's rows
+    // in the check box's colours). Not read: the box pressed, in a background window, its corners
     let line = |color| {
         PartProp::Stroke(Stroke::uniform_aligned(
             FRAME_PEN,
@@ -10462,8 +10461,11 @@ fn list(
             RuleSelector::on(WidgetState::DISABLED),
             [fill(c.button_disabled_background), line(c.disabled_frame)],
         )
-        .rule(
-            RuleSelector::on(WidgetState::DISABLED | WidgetState::CHECKED),
+        .rules(
+            [
+                RuleSelector::on(WidgetState::DISABLED | WidgetState::CHECKED),
+                RuleSelector::on(WidgetState::DISABLED | WidgetState::INDETERMINATE),
+            ],
             [
                 fill(c.checkbox_disabled_checked),
                 line(c.disabled_highlight),
@@ -10471,14 +10473,16 @@ fn list(
         )
         .build();
     // `list.drop_indicator`: kde-more.md K822 (measured, probe Q37, `PE_IndicatorItemViewItemDrop`
-    // asked directly, light and dark): a 1 px #000000 rectangle on an item, a line between two,
-    // the same black in both schemes; as amended 2026-12-25, on `QRect(10, 10, 120, 24)` the ink
-    // x 10..130 and y 10..34 at 1 and dev 19..260, 19..68 at 2, the pen centred on the box's
-    // edges; between two items, rows 39-40 at 2 round the boundary at 20
+    // asked directly, light and dark): a 1 px rectangle on an item, a line between two; as amended
+    // 2026-12-25, on `QRect(10, 10, 120, 24)` the ink x 10..130 and y 10..34 at 1 and dev
+    // 19..260, 19..68 at 2, the pen centred on the box's edges; between two items, rows 39-40 at
+    // 2 round the boundary at 20. Its colour: the text colour, #232629 light and #fcfcfc dark,
+    // which K999 (measured, probe Q44) reads in a real drag; the #000000 K822 reads is what the
+    // primitive draws when the style is asked directly
     list.drop_indicator = RuleBuilder::new(PartStyle::default())
         .base([PartProp::Stroke(Stroke::uniform_aligned(
             LIST_DROP_INDICATOR_WIDTH,
-            LIST_DROP_INDICATOR_COLOR,
+            c.view_foreground,
             StrokeAlign::Center,
         ))])
         .build();
@@ -10773,6 +10777,10 @@ fn tooltip(
 /// (`ThemeContext::title_bar_direction`), as the bar mirrors with KWin's own
 /// locale and not with the application's direction (K972); a monochrome
 /// icon's ink (K970); no caption button's look.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the scheme's inputs, the window's state and direction, and the system's caption layout with whether it was read"
+)]
 fn window(
     c: &SchemeColors,
     roles: &ColorRoles,
@@ -10781,6 +10789,7 @@ fn window(
     active: bool,
     direction: Direction,
     caption_layout: Option<CaptionLayout>,
+    caption_layout_unread: bool,
 ) -> WindowChrome {
     let mut frame = PartStyle::default();
     let mut frame_maximized = PartStyle::default();
@@ -10917,16 +10926,20 @@ fn window(
     // icon the leading end's only item; K972 (measured, probe Q43): read in the title bar's
     // direction, from right to left close, maximise and minimise from the left; K986 (measured,
     // probe Q44): the keys unset lay M / IAX, this layout; the user's kwinrc layout where the
-    // reader read one (`reader::kde::caption_layout`)
+    // reader read one (`reader::kde::caption_layout`); none where the reader found a layout it
+    // could not read (`SystemOverrides::caption_layout_unread`), which K986 shows KWin draws as
+    // the user wrote it, not as this one
     chrome.caption_layout = caption_layout.or_else(|| {
-        Some(CaptionLayout::new(
-            Arc::from([CaptionButtonKind::WindowIcon]),
-            Arc::from([
-                CaptionButtonKind::Minimize,
-                CaptionButtonKind::Maximize,
-                CaptionButtonKind::Close,
-            ]),
-        ))
+        (!caption_layout_unread).then(|| {
+            CaptionLayout::new(
+                Arc::from([CaptionButtonKind::WindowIcon]),
+                Arc::from([
+                    CaptionButtonKind::Minimize,
+                    CaptionButtonKind::Maximize,
+                    CaptionButtonKind::Close,
+                ]),
+            )
+        })
     });
     chrome
 }
@@ -11105,6 +11118,12 @@ fn step_buttons(mut input: InputWidget, c: &SchemeColors, motion: KdeMotion) -> 
     // which the wheel gives the box, and the wheel stays taken at the range's end
     // (qabstractspinbox.cpp `wheelEvent` at qtbase v6.12.1)
     input.wheel_steps = Some(true);
+    input
+}
+
+/// `input` as a password field: Breeze's mask character, shown at once
+/// (kde-more.md K823).
+fn password_field(mut input: InputWidget) -> InputWidget {
     // `input.password_mask`, `input.password_reveal_ms`: kde-more.md K823 (measured, probe Q37,
     // the style hints): the mask U+25CF, its delay 0, a typed character masked at once
     input.password_mask = Some(PASSWORD_MASK);
@@ -12208,7 +12227,8 @@ fn tab(
         )
         // `tab.tab` focus: kde-more.md K164, K168, K203: a line under the selected tab's label in
         // `focusColor`, the View set's DecorationFocus (`_viewFocusBrush`), no ring, on an enabled
-        // selected tab alone; a `QTabBar` takes the focus by Tab alone (`Qt::TabFocus`)
+        // selected tab alone; a `QTabBar` takes the focus by Tab and by the application's call,
+        // never by a click (`Qt::TabFocus`; K1009)
         // (breezestyle.cpp `drawTabBarTabLabelControl`, breezehelper.cpp
         // `Helper::renderFocusLine`, breezehelper.h `focusColor` at breeze v6.8.4; measured,
         // `kde-measure/design-run-3/`, `kde-measure/c7-open/` `out_q2b_*`); K1009 (measured, probe
@@ -12621,7 +12641,8 @@ fn toolbar(
     // items' height (`PM_ToolBarExtensionExtent` 28); as amended 2026-12-25, at rest its ground
     // #dee0e2 / #292c30 is the bar's own (`autoRaise`), no box and no fill drawn, at 1, 1.25 and 2
     // in both directions. K1002 (measured, probe Q45, light and dark at 1): hovered and pressed
-    // the tool button's look, a rounded line #3daee9 hovered, the fill #4d3daee9 pressed
+    // the tool button's look, a rounded line #3daee9 hovered, the fill #4d3daee9 pressed. Not read:
+    // the button focused or checked at rest, which states no look of its own
     toolbar.extension_button = RuleBuilder::new(PartStyle::default())
         .base([
             PartProp::MinSize([Some(TOOLBAR_EXTENSION_WIDTH), None]),
@@ -12630,8 +12651,13 @@ fn toolbar(
             PartProp::StrokeInset(FRAMED_CONTROL_PATH_INSET),
         ])
         .rule(
-            RuleSelector::on(WidgetState::NONE)
-                .except(WidgetState::HOVER | WidgetState::PRESSED | WidgetState::DISABLED),
+            RuleSelector::on(WidgetState::NONE).except(
+                WidgetState::HOVER
+                    | WidgetState::PRESSED
+                    | WidgetState::DISABLED
+                    | WidgetState::FOCUSED
+                    | WidgetState::CHECKED,
+            ),
             [PartProp::Fill(Paint::None), PartProp::Stroke(Stroke::None)],
         )
         .rule(
@@ -14178,7 +14204,8 @@ fn rich_text(
     }
     // `rich_text.rule`: kde-more.md K835 (measured, probe Q37, light and dark, scales 1 and 2): a
     // block one line high with no margins, its 1 logical px line in Text (#232629 / #fcfcfc)
-    // across the text's width on the block's middle row
+    // across the text's width on the block's middle row: logical 36.5 to 37.5 of a block from 28
+    // to 46 at scale 2, the row 37 to 38 at 1
     for prop in [
         fill(c.view_foreground),
         PartProp::MinSize([None, Some(RICH_TEXT_RULE_WIDTH)]),

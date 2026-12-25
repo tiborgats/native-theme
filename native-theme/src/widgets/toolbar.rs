@@ -54,9 +54,16 @@ pub enum ToolbarLayout {
     ///   on it; a press on its arrow part opens the menu directly below the
     ///   button, from its left edge, the button not drawn pressed, and a press
     ///   on its main part draws the whole button pressed.
+    /// * **A delayed popup** opens 600 ms after the press, on a coarse timer,
+    ///   which fires within 5 % of its interval. Derived, not read: no
+    ///   document states the 600; the 100 openings read (K1032, probe Q46,
+    ///   offscreen and on Xvfb) lie from 573.1 to 653.9 ms (median 600.7, the
+    ///   commonest 633), in two clusters whose edges, 573 and 633, are 600
+    ///   less and more 5 % and a few ms of latency, the window Qt's
+    ///   documentation of `Qt::TimerType` gives coarse timers, and no other
+    ///   time fits that window.
     ///
-    /// Not measured: the arrows' colour in a background window; when a
-    /// delayed popup opens (probe Q46).
+    /// Not measured: the arrows' colour in a background window.
     QToolBar,
 }
 
@@ -222,8 +229,8 @@ impl ToolbarWidget {
 
     /// The style for `query` of a movable bar's handle
     /// ([`ToolbarLayout`]): its box, `min_size[0]` and `max_size[0]` its
-    /// width, as high as the bar's items; its `margin` the room before it and
-    /// after it, its two lines the leading and trailing sides of its
+    /// width, as high as the bar's items; its `margin` the room on its left
+    /// and on its right, its two lines the leading and trailing sides of its
     /// `stroke`.
     #[must_use]
     pub fn handle(&self, query: impl Into<StyleQuery>) -> PartStyle {
