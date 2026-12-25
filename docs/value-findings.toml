@@ -2196,46 +2196,6 @@ row = "KDE B17"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
-at = "toolbar.bar(NONE).fill"
-context = { window_active = false }
-value = "#eff0f1"
-source = "kde.md B17: [Colors:Header][Inactive] BackgroundNormal (breezestyle.cpp:1341; BreezeLight.colors:73, BreezeDark.colors:74); measured M2"
-
-[[entry]]
-row = "KDE B17"
-release = "0.8.3"
-preset = "kde-breeze"
-scheme = "dark"
-at = "toolbar.bar(NONE).fill"
-context = { window_active = false }
-value = "#202326"
-source = "kde.md B17: [Colors:Header][Inactive] BackgroundNormal (breezestyle.cpp:1341; BreezeLight.colors:73, BreezeDark.colors:74); measured M2"
-
-[[entry]]
-row = "KDE B17"
-release = "0.8.3"
-preset = "kde-breeze"
-scheme = "light"
-at = "menu_bar.bar(NONE).fill"
-context = { window_active = false }
-value = "#eff0f1"
-source = "kde.md B17: [Colors:Header][Inactive] BackgroundNormal (breezestyle.cpp:1341; BreezeLight.colors:73, BreezeDark.colors:74); measured M2"
-
-[[entry]]
-row = "KDE B17"
-release = "0.8.3"
-preset = "kde-breeze"
-scheme = "dark"
-at = "menu_bar.bar(NONE).fill"
-context = { window_active = false }
-value = "#202326"
-source = "kde.md B17: [Colors:Header][Inactive] BackgroundNormal (breezestyle.cpp:1341; BreezeLight.colors:73, BreezeDark.colors:74); measured M2"
-
-[[entry]]
-row = "KDE B17"
-release = "0.8.3"
-preset = "kde-breeze"
-scheme = "light"
 at = "window.tools_area(normal).stroke.bottom.paint"
 context = { window_active = false }
 value = "#b9bbbd"
@@ -2500,9 +2460,9 @@ row = "KDE R9"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
-at = "toolbar.bar(NONE).fill"
+at = "window.tools_area(normal).fill"
 value = "Window's colour where kwinrc [org.kde.kdecoration2] BorderSizeAuto is false and BorderSize is neither None nor NoSides; else Header's"
-source = "kde.md R9: breezestyle.cpp:1322; breezehelper.cpp:1904-1941"
+source = "kde.md R9: the tools area's block, which the tool bar and the menu bar show (they paint no fill, kde.md B21; kde-more.md K950): the Window colour where kwinrc's BorderSizeAuto is false and BorderSize is neither None nor NoSides, else the Header colour (breezestyle.cpp:1322; breezehelper.cpp:1904-1941)"
 test = "src/presets/kde/tests.rs::a_window_border_size_hides_the_tools_area"
 
 [[entry]]
@@ -2510,9 +2470,9 @@ row = "KDE R9"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
-at = "toolbar.bar(NONE).fill"
+at = "window.tools_area(normal).fill"
 value = "Window's colour where kwinrc [org.kde.kdecoration2] BorderSizeAuto is false and BorderSize is neither None nor NoSides; else Header's"
-source = "kde.md R9: breezestyle.cpp:1322; breezehelper.cpp:1904-1941"
+source = "kde.md R9: the tools area's block, which the tool bar and the menu bar show (they paint no fill, kde.md B21; kde-more.md K950): the Window colour where kwinrc's BorderSizeAuto is false and BorderSize is neither None nor NoSides, else the Header colour (breezestyle.cpp:1322; breezehelper.cpp:1904-1941)"
 test = "src/presets/kde/tests.rs::a_window_border_size_hides_the_tools_area"
 
 # kde-more.md §1: shadows. Layers in the order the row lists them (for black layers the drawing does not depend on it).
@@ -18136,18 +18096,18 @@ row = "KDE K171"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
-at = "menu_bar.bar(NONE).fill"
+at = "window.tools_area(normal).fill"
 value = "#dee0e2"
-source = "kde-more.md K171 (measured 2026-12-15, a QMainWindow's QMenuBar, kde-measure/design-run-2/ m6_header_menubar.py): the bar #dee0e2 / #292c30"
+source = "kde-more.md K171 (measured 2026-12-15, a QMainWindow's QMenuBar, kde-measure/design-run-2/ m6_header_menubar.py): the bar #dee0e2 / #292c30, which is the window's tools area's block showing through the menu bar (K950: the block is the window's own paint; the menu bar paints no fill, datums decision §16)"
 
 [[entry]]
 row = "KDE K171"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
-at = "menu_bar.bar(NONE).fill"
+at = "window.tools_area(normal).fill"
 value = "#292c30"
-source = "kde-more.md K171 (measured 2026-12-15, a QMainWindow's QMenuBar, kde-measure/design-run-2/ m6_header_menubar.py): the bar #dee0e2 / #292c30"
+source = "kde-more.md K171 (measured 2026-12-15, a QMainWindow's QMenuBar, kde-measure/design-run-2/ m6_header_menubar.py): the bar #dee0e2 / #292c30, which is the window's tools area's block showing through the menu bar (K950: the block is the window's own paint; the menu bar paints no fill, datums decision §16)"
 
 [[entry]]
 row = "KDE K172"
@@ -21142,20 +21102,20 @@ row = "KDE K278"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
-at = "toolbar.bar(NONE).fill"
+at = "window.tools_area(normal).fill"
 context = { window_active = false }
 value = "#eff0f1"
-source = "kde-more.md K278 (2): in an inactive window the tool button's icon is the Normal pixmap at rest and the Active one (K268's f, document-new #595d61 / #fdfdfd) under the pointer and pressed, as in the active window; the line under the pointer and pressed #3daee9, 1 inside the button; pressed the fill #b9dcee / #284c61 over the inactive bar's ground, the Inactive Header BackgroundNormal #eff0f1 / #202326; the preset's #3daee9 at 0.3 (0x4d) over it gives (185.25, 220.07, 238.58) / (40.76, 76.97, 96.88), within one 8-bit step (computed); measured 2026-12-23, k278_open.py, out_k278_*_q2"
+source = "kde-more.md K278 (2): in an inactive window a tool button's pressed fill #b9dcee / #284c61 lies over the inactive bar's ground, the Inactive Header BackgroundNormal #eff0f1 / #202326, which is the window's tools area's block showing through the tool bar (K950; kde.md B21: the tool bar paints nothing); the preset's #3daee9 at 0.3 (0x4d) over it gives (185.25, 220.07, 238.58) / (40.76, 76.97, 96.88), within one 8-bit step (computed); measured 2026-12-23, k278_open.py, out_k278_*_q2"
 
 [[entry]]
 row = "KDE K278"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
-at = "toolbar.bar(NONE).fill"
+at = "window.tools_area(normal).fill"
 context = { window_active = false }
 value = "#202326"
-source = "kde-more.md K278 (2): in an inactive window the tool button's icon is the Normal pixmap at rest and the Active one (K268's f, document-new #595d61 / #fdfdfd) under the pointer and pressed, as in the active window; the line under the pointer and pressed #3daee9, 1 inside the button; pressed the fill #b9dcee / #284c61 over the inactive bar's ground, the Inactive Header BackgroundNormal #eff0f1 / #202326; the preset's #3daee9 at 0.3 (0x4d) over it gives (185.25, 220.07, 238.58) / (40.76, 76.97, 96.88), within one 8-bit step (computed); measured 2026-12-23, k278_open.py, out_k278_*_q2"
+source = "kde-more.md K278 (2): in an inactive window a tool button's pressed fill #b9dcee / #284c61 lies over the inactive bar's ground, the Inactive Header BackgroundNormal #eff0f1 / #202326, which is the window's tools area's block showing through the tool bar (K950; kde.md B21: the tool bar paints nothing); the preset's #3daee9 at 0.3 (0x4d) over it gives (185.25, 220.07, 238.58) / (40.76, 76.97, 96.88), within one 8-bit step (computed); measured 2026-12-23, k278_open.py, out_k278_*_q2"
 
 [[not_taken]]
 row = "KDE K278"
@@ -26648,3 +26608,177 @@ scheme = "dark"
 at = "window.window_icon_rule"
 value = "k_win_decoration"
 source = "kde-more.md K952 (probe Q42, the private KWin 6.8.4's Breeze decoration, default kwinrc, light and dark, active and inactive, scale 1): the window's icon in a 24 x 24 box at dev (6, 6) of the 36-high title bar, a larger icon scaled to it, a 16 px one at its own size centred; K953: with no icon set, the freedesktop icon wayland (core round 68)"
+
+# datums decision §16 (core round 69): the bars paint no fill (K971), the title bar lies in its own direction (K972)
+
+[[entry]]
+row = "KDE B21"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "toolbar.bar(NONE).fill"
+value = "none"
+source = "kde.md B21: CE_ToolBar is emptyControl, the tool bar paints nothing (breezestyle.cpp at breeze v6.8.4); its ground shows: the window's tools area at the top (kde-more.md K950), the window's fill elsewhere (K971)"
+
+[[entry]]
+row = "KDE K971"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "toolbar.bar(NONE).fill"
+value = "none"
+source = "kde-more.md K971 (measured, probe Q43, offscreen Breeze 6.8.4, Qt 6.12.1): a tool bar at a QMainWindow's bottom or left shows the Window colour #eff0f1 / #202326, active and inactive, a marked Header Inactive colour absent, no line at its edge, no Header block: the bar paints no fill of its own"
+
+[[entry]]
+row = "KDE K971"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "toolbar.bar(NONE).fill"
+context = { window_active = false }
+value = "none"
+source = "kde-more.md K971 (measured, probe Q43, offscreen Breeze 6.8.4, Qt 6.12.1): a tool bar at a QMainWindow's bottom or left shows the Window colour #eff0f1 / #202326, active and inactive, a marked Header Inactive colour absent, no line at its edge, no Header block: the bar paints no fill of its own"
+
+[[entry]]
+row = "KDE K950"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "menu_bar.bar(NONE).fill"
+value = "none"
+source = "kde-more.md K950 (measured, probe Q42): the Header-coloured block under the bars is the window's own paint, the bars' grabs the block's colour all through; the menu bar paints no fill, the block showing through it (datums decision §16: no menu bar measured off the block, so this is the model's form)"
+
+[[entry]]
+row = "KDE K968"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "menu_bar.bar(NONE).fill"
+context = { window_active = false }
+value = "none"
+source = "kde-more.md K968 (measured, probe Q43): in an inactive window, with the Header Inactive background marked, the block and the bars read the mark: the bars show the block; the menu bar paints no fill"
+
+[[entry]]
+row = "KDE K971"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.frame(normal).fill"
+value = "#eff0f1"
+source = "kde-more.md K971 (measured, probe Q43): a bottom or left tool bar shows the Window colour #eff0f1 / #202326, active and inactive, the marked Header Inactive colour absent: the window's fill (K968: the Window fill does not take the mark)"
+
+[[entry]]
+row = "KDE K971"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.frame(normal).fill"
+context = { window_active = false }
+value = "#eff0f1"
+source = "kde-more.md K971 (measured, probe Q43): a bottom or left tool bar shows the Window colour #eff0f1 / #202326, active and inactive, the marked Header Inactive colour absent: the window's fill (K968: the Window fill does not take the mark)"
+
+[[entry]]
+row = "KDE K972"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_button(WindowIcon).margin.right"
+context = { direction = "rtl" }
+value = 6.0
+source = "kde-more.md K972 (measured, probe Q43): with KWin in he_IL or ar_EG the whole title bar mirrors, the icon's box at x 610..633 of 640, 6 from the right edge, rows 6..29; with decoration_direction none the title bar lies in the application's direction"
+
+[[entry]]
+row = "KDE K972"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_button(WindowIcon).margin.left"
+context = { direction = "rtl", decoration_direction = "ltr" }
+value = 6.0
+source = "kde-more.md K972 (measured, probe Q43): with KWin in C.UTF-8 the application's direction (setLayoutDirection, LANG he or ar, a Hebrew caption) mirrors nothing, the icon's box at x 6..29, rows 6..29; decoration_direction gives the title bar's direction"
+
+[[entry]]
+row = "KDE B21"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "toolbar.bar(NONE).fill"
+value = "none"
+source = "kde.md B21: CE_ToolBar is emptyControl, the tool bar paints nothing (breezestyle.cpp at breeze v6.8.4); its ground shows: the window's tools area at the top (kde-more.md K950), the window's fill elsewhere (K971)"
+
+[[entry]]
+row = "KDE K971"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "toolbar.bar(NONE).fill"
+value = "none"
+source = "kde-more.md K971 (measured, probe Q43, offscreen Breeze 6.8.4, Qt 6.12.1): a tool bar at a QMainWindow's bottom or left shows the Window colour #eff0f1 / #202326, active and inactive, a marked Header Inactive colour absent, no line at its edge, no Header block: the bar paints no fill of its own"
+
+[[entry]]
+row = "KDE K971"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "toolbar.bar(NONE).fill"
+context = { window_active = false }
+value = "none"
+source = "kde-more.md K971 (measured, probe Q43, offscreen Breeze 6.8.4, Qt 6.12.1): a tool bar at a QMainWindow's bottom or left shows the Window colour #eff0f1 / #202326, active and inactive, a marked Header Inactive colour absent, no line at its edge, no Header block: the bar paints no fill of its own"
+
+[[entry]]
+row = "KDE K950"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "menu_bar.bar(NONE).fill"
+value = "none"
+source = "kde-more.md K950 (measured, probe Q42): the Header-coloured block under the bars is the window's own paint, the bars' grabs the block's colour all through; the menu bar paints no fill, the block showing through it (datums decision §16: no menu bar measured off the block, so this is the model's form)"
+
+[[entry]]
+row = "KDE K968"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "menu_bar.bar(NONE).fill"
+context = { window_active = false }
+value = "none"
+source = "kde-more.md K968 (measured, probe Q43): in an inactive window, with the Header Inactive background marked, the block and the bars read the mark: the bars show the block; the menu bar paints no fill"
+
+[[entry]]
+row = "KDE K971"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.frame(normal).fill"
+value = "#202326"
+source = "kde-more.md K971 (measured, probe Q43): a bottom or left tool bar shows the Window colour #eff0f1 / #202326, active and inactive, the marked Header Inactive colour absent: the window's fill (K968: the Window fill does not take the mark)"
+
+[[entry]]
+row = "KDE K971"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.frame(normal).fill"
+context = { window_active = false }
+value = "#202326"
+source = "kde-more.md K971 (measured, probe Q43): a bottom or left tool bar shows the Window colour #eff0f1 / #202326, active and inactive, the marked Header Inactive colour absent: the window's fill (K968: the Window fill does not take the mark)"
+
+[[entry]]
+row = "KDE K972"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_button(WindowIcon).margin.right"
+context = { direction = "rtl" }
+value = 6.0
+source = "kde-more.md K972 (measured, probe Q43): with KWin in he_IL or ar_EG the whole title bar mirrors, the icon's box at x 610..633 of 640, 6 from the right edge, rows 6..29; with decoration_direction none the title bar lies in the application's direction"
+
+[[entry]]
+row = "KDE K972"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_button(WindowIcon).margin.left"
+context = { direction = "rtl", decoration_direction = "ltr" }
+value = 6.0
+source = "kde-more.md K972 (measured, probe Q43): with KWin in C.UTF-8 the application's direction (setLayoutDirection, LANG he or ar, a Hebrew caption) mirrors nothing, the icon's box at x 6..29, rows 6..29; decoration_direction gives the title bar's direction"

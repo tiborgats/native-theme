@@ -12,7 +12,8 @@
     "window_active": true,
     "text_scale": 1.0,
     "direction": "ltr",
-    "display_scale": null
+    "display_scale": null,
+    "decoration_direction": null
   },
   "colors": {
     "window": {
@@ -3837,7 +3838,7 @@
     ],
     "bar": {
       "base": {
-        "fill": "#31363b",
+        "fill": "none",
         "stroke": "none",
         "padding": {
           "top": 0.0,
@@ -5481,7 +5482,7 @@
     "item_centring": "odd_pixel_below",
     "bar": {
       "base": {
-        "fill": "#31363b",
+        "fill": "none",
         "stroke": "none",
         "shadows": "none",
         "padding": {

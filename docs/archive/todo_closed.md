@@ -6997,3 +6997,41 @@ platform (`native-theme/src/watch/`).
       icon not flipped). The context's direction does not tell the two apart, so kde-breeze keeps the margin's top
       side alone from right to left; the model's question went to the entry `[error 0.8.3] (KDE K972)`.
       `WindowIconRule::KWinDecoration`'s doc states it; test `right_to_left_is_left_to_right_mirrored`.
+- [x] [error 0.8.3] (KDE K971) presets/kde.rs, a tool bar outside the window's top area: kde-breeze's
+      `toolbar.bar` fill is the Header set's background (`bar_background`) for every tool bar, but a tool bar at a
+      `QMainWindow`'s bottom or left shows the Window colour, #eff0f1 / #202326, active and inactive, a marked
+      Header Inactive colour absent, with no line and no Header block (K971, probe Q43); under the top bars the
+      Header colour is the window's tools area's block (K950, K968), the bars painting nothing of their own
+      (B21: `CE_ToolBar` is `emptyControl`). The model has no query axis for a tool bar's place, so the fix is
+      the coordinator's ruling: the bar's fill left to the window (unstated, the tools area's block giving the
+      top bars' colour), or an axis for the bar's place. Crate: native-theme; size S; checked: K950, K951, K968,
+      K971, B17, B21, `toolbar`'s builder; release in the sorting: 0.8.3.
+  *Closed 2026-12-25, built (core round 69; kde-more.md K950, K968, K971; kde.md B17, B21, R9; the work folder's
+      `prep/datums-decision.md` §16.4):* kde-breeze's `toolbar.bar` and `menu_bar.bar` state their fill as none
+      (`Paint::None`, stated): the bar paints nothing and its ground shows, the window's tools area at the top
+      (`window.tools_area`, `bar_background` its only reader), the window's fill (`window.frame`, #eff0f1 / #202326
+      active and inactive) under a bottom or side tool bar, as K971 read; no placement axis. `toolbar()` and
+      `menu_bar()` take no `window_active`. `ToolsAreaPlacement::QtMainWindow`'s and `ToolbarWidget::bar`'s docs
+      state it. The connectors' drawing is the per-crate entries `[error 0.8.3] (KDE K950)`. Tests
+      `kde_breeze_states_the_tools_area_and_no_bar_line`, `a_window_border_size_hides_the_tools_area`,
+      `an_inactive_window_s_tools_area_takes_the_header_set_s_inactive_background`,
+      `a_bottom_or_side_tool_bar_shows_the_window_s_fill_as_k971_read`.
+- [x] [error 0.8.3] (KDE K972) window.rs and presets/kde.rs, KWin's title bar from right to left: the title bar
+      mirrors with KWin's own locale (a KWin started in he_IL or ar_EG: the icon box 6 from the right edge, close
+      at the left end, then maximise and minimise, the caption centred, the icon not flipped) and not with the
+      application's direction (K972, probe Q43); `ThemeContext::direction` does not tell the two apart, so
+      kde-breeze states the icon margin's top side alone from right to left and its caption layout as left to
+      right, and a client-side title bar (gpui's) under a right-to-left KWin is drawn unmirrored. The model's
+      change (a datum for the window manager's direction, or a ruling that the context's direction stands for the
+      session's) is the coordinator's ruling. Crate: native-theme; size S; checked: K915, K952, K972,
+      `WindowIconRule`'s doc; release in the sorting: 0.8.3.
+  *Closed 2026-12-25, built (core round 69; kde-more.md K952, K972; the work folder's `prep/datums-decision.md`
+      §16.7):* `ThemeContext::decoration_direction` (`None` by default: the application's direction, assumed, not
+      measured, to be the window manager's) and `ThemeContext::title_bar_direction()`; kde-breeze lays the window's
+      chrome out in the title bar's direction: the icon's margin 6 from the top and the left, `TOP | LEFT` stated,
+      left to right, and 6 from the top and the right, `TOP | RIGHT`, right to left (K972: x 610..633 of 640);
+      `caption_layout` unchanged, read in that direction (`CaptionLayout`'s doc). Round 68's top-side-only exception
+      is gone. No reader fills the field (what in KWin's locale turns the direction is not settled, K972). gpui's
+      `TitleBar` is its own entry. Tests `the_title_bar_direction_is_the_decoration_s_or_else_the_application_s`,
+      `a_context_without_a_decoration_direction_is_read`, `the_title_bar_lies_in_its_own_direction_as_k972_read`,
+      `right_to_left_is_left_to_right_mirrored`.

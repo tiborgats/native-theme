@@ -55,6 +55,11 @@ pub enum CaptionButtonKind {
 
 /// The title bar's buttons and the window's icon at its leading and
 /// trailing ends (GNOME's `button-layout`, KDE's `kwinrc`).
+///
+/// Leading, trailing and the order of each list are read in the title bar's
+/// direction, [`ThemeContext::title_bar_direction`](crate::ThemeContext::title_bar_direction):
+/// from right to left the leading end is the right one, and each list runs
+/// from right to left.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -152,11 +157,16 @@ pub enum ToolsAreaPlacement {
     ///   (K951, kde.md B17).
     /// * **A `QDialog`** draws the same line at row 0 (K950); kde-breeze's
     ///   dialog is Kirigami's, so this variant does not apply to the dialog.
+    /// * **Other bars.** A tool bar at the bottom or at a side: no block, no
+    ///   line at its edge, the window's fill under it, active and inactive;
+    ///   the line on row 0 across a left bar's top row (K971).
+    ///
+    /// Under kde-breeze the bars state no fill, so the block and the line show
+    /// through them.
     ///
     /// Not measured: fractional scales and scales below 1; the device rows
     /// at 2 with neither bar; two stacked top tool bars (B21's source reading
-    /// only); a bottom or left tool bar's own fill; a Kirigami
-    /// `ApplicationWindow`.
+    /// only); a Kirigami `ApplicationWindow`.
     QtMainWindow,
 }
 
@@ -199,17 +209,17 @@ impl ToolsAreaPlacement {
 pub enum WindowIconRule {
     /// KWin's decoration (Breeze), at the box of
     /// [`caption_button`](WindowChrome::caption_button)`(WindowIcon, _)` (its
-    /// `min_size` = `max_size`) placed by its margin's top and left sides,
-    /// stated for a left-to-right title bar, from the title bar's top left
-    /// corner.
+    /// `min_size` = `max_size`) placed by its margin from the title bar's top
+    /// corner at its leading end, in
+    /// [`ThemeContext::title_bar_direction`](crate::ThemeContext::title_bar_direction).
     ///
-    /// * **Right to left** (kde-more.md K972): the application's direction
-    ///   mirrors nothing of the title bar; a KWin started in a right-to-left
-    ///   locale mirrors the whole bar, whatever the application's direction:
-    ///   the box 6 from the right edge, the close button at the left end, then
-    ///   maximise and minimise, the caption still centred, the icon itself not
-    ///   flipped. A context's direction does not say which of the two holds,
-    ///   so a preset states the margin's top side alone from right to left.
+    /// * **Right to left** (kde-more.md K972): KWin's own locale mirrors the
+    ///   whole bar. The box is 6 from the right edge; close is at the left
+    ///   end, then maximise and minimise (the layout read right to left); the
+    ///   caption stays centred; the icon itself is not mirrored. The
+    ///   application's direction mirrors nothing, so a preset lays the chrome
+    ///   out in `title_bar_direction`, not in
+    ///   [`direction`](crate::ThemeContext::direction).
     /// * An icon at least as large as the box is drawn scaled to it, at
     ///   [`caption_icon`](WindowChrome::caption_icon)`(WindowIcon, _).size`.
     ///   A smaller one is drawn at its own size, centred in the box, not
@@ -234,7 +244,8 @@ pub enum WindowIconRule {
     ///   menu" (K969). The menu is the window manager's own.
     ///
     /// Not measured: a taller title bar (whether 6 is the margin or
-    /// centring: at 36 the two agree).
+    /// centring: at 36 the two agree); what in KWin's locale turns the
+    /// direction; a left-aligned caption from right to left.
     KWinDecoration,
 }
 

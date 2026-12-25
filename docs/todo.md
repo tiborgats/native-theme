@@ -2619,24 +2619,6 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       K969, K970, D33, `CaptionLayout`, `SystemOverrides`, `WindowIconRule`. Run: none, the reader's kwinrc keys
       (their values' form read from a KWin with the keys set, as K915 read the default); release in the sorting:
       0.8.3.
-- [ ] [error 0.8.3] (KDE K971) presets/kde.rs, a tool bar outside the window's top area: kde-breeze's
-      `toolbar.bar` fill is the Header set's background (`bar_background`) for every tool bar, but a tool bar at a
-      `QMainWindow`'s bottom or left shows the Window colour, #eff0f1 / #202326, active and inactive, a marked
-      Header Inactive colour absent, with no line and no Header block (K971, probe Q43); under the top bars the
-      Header colour is the window's tools area's block (K950, K968), the bars painting nothing of their own
-      (B21: `CE_ToolBar` is `emptyControl`). The model has no query axis for a tool bar's place, so the fix is
-      the coordinator's ruling: the bar's fill left to the window (unstated, the tools area's block giving the
-      top bars' colour), or an axis for the bar's place. Crate: native-theme; size S; checked: K950, K951, K968,
-      K971, B17, B21, `toolbar`'s builder; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K972) window.rs and presets/kde.rs, KWin's title bar from right to left: the title bar
-      mirrors with KWin's own locale (a KWin started in he_IL or ar_EG: the icon box 6 from the right edge, close
-      at the left end, then maximise and minimise, the caption centred, the icon not flipped) and not with the
-      application's direction (K972, probe Q43); `ThemeContext::direction` does not tell the two apart, so
-      kde-breeze states the icon margin's top side alone from right to left and its caption layout as left to
-      right, and a client-side title bar (gpui's) under a right-to-left KWin is drawn unmirrored. The model's
-      change (a datum for the window manager's direction, or a ruling that the context's direction stands for the
-      session's) is the coordinator's ruling. Crate: native-theme; size S; checked: K915, K952, K972,
-      `WindowIconRule`'s doc; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K950) The gpui connector draws the window's tools area (core round 68): where
       `window.tools_area_placement` is `Some(ToolsAreaPlacement::QtMainWindow)`, the showcase's `chrome::window_top`
       and `menu_bar` and the toolbar rows (`geometry`'s toolbar refinement) draw `window.tools_area(_)`: row F from

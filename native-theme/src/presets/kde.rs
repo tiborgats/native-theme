@@ -201,10 +201,10 @@
 //! padding, K742), as Qt lays a widget out
 //! mirrored (`QStyle::visualRect`, qstyle.cpp at qtbase v6.11.0), the
 //! scroll bar's line takes its side from Breeze's own rule (`S1`), and the
-//! first segment's rounded corners are the leading ones (K26), and the title
-//! bar icon's margin states its left side from left to right alone, its top
-//! in both (KWin's title bar mirrors with KWin's own locale, not with the
-//! application's direction, K972); every other
+//! first segment's rounded corners are the leading ones (K26), and the
+//! window's chrome is swapped by the title bar's direction
+//! (`ThemeContext::title_bar_direction`), not by the application's, since
+//! KWin mirrors it by its own locale (K972); every other
 //! per-side value the preset states is the same on both sides, and the
 //! segments' are its only per-corner radii. The
 //! text scale is linear (spec §6, resolution step 2): every font size,
@@ -1170,8 +1170,9 @@ const LIGHT: SchemeColors = SchemeColors {
     // `window.inactive_title_bar_background`: kde.md D34: [Colors:Header][Inactive]
     // BackgroundNormal 239,240,241 (decorationpalette.cpp:133 at kwin v6.8.2; kcolorscheme.cpp:346-351
     // at v6.31.0; BreezeLight.colors:73)
-    // `toolbar.bar`, `menu_bar.bar` in an inactive window: kde.md B17: the same Inactive Header
-    // colour (breezestyle.cpp:1341, BreezeLight.colors:73 at breeze v6.8.2; measured)
+    // `window.tools_area` in an inactive window, under the tool bar and the menu bar: kde.md B17:
+    // the same Inactive Header colour (breezestyle.cpp:1341, BreezeLight.colors:73 at breeze
+    // v6.8.2; measured)
     title_bar_inactive_background: srgb8(0xeff0_f1ff),
     // `window.inactive_title_bar_text_color`: kde.md D35: [Colors:Header][Inactive]
     // ForegroundNormal 35,38,41, the inactive effects being off (decorationpalette.cpp:109-110 at
@@ -1890,8 +1891,8 @@ const DARK: SchemeColors = SchemeColors {
     title_bar_background: srgb8(0x292c_30ff),
     // `window.inactive_title_bar_background`: kde.md D34: [Colors:Header][Inactive]
     // BackgroundNormal 32,35,38 (decorationpalette.cpp:133 at kwin v6.8.2; BreezeDark.colors:74)
-    // `toolbar.bar`, `menu_bar.bar` in an inactive window: kde.md B17 (BreezeDark.colors:74;
-    // measured)
+    // `window.tools_area` in an inactive window, under the tool bar and the menu bar: kde.md B17
+    // (BreezeDark.colors:74; measured)
     title_bar_inactive_background: srgb8(0x2023_26ff),
     // `window.inactive_title_bar_text_color`: kde.md D35: [Colors:Header][Inactive]
     // ForegroundNormal 252,252,252 (decorationpalette.cpp:109-110 at kwin v6.8.2;
@@ -2713,7 +2714,7 @@ const WINDOW_ICON_BOX: f32 = 24.0;
 /// The room above and before the window's icon in the title bar.
 // `window.caption_button(WindowIcon)` margin top and leading: kde-more.md K952 (measured): the box
 // from dev (6, 6), left to right; K972 (measured, probe Q43): the application's direction mirrors
-// nothing, KWin's own locale the whole bar
+// nothing, KWin's own locale the whole bar, the box then 6 from the right edge (x 610..633 of 640)
 const WINDOW_ICON_MARGIN: f32 = 6.0;
 
 /// The ink of a monochrome theme icon in the title bar, in every scheme.
@@ -7400,7 +7401,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             motion,
             submenu_offset(system, ctx.direction),
         ),
-        menu_bar: menu_bar(c, &colors, ctx.window_active),
+        menu_bar: menu_bar(c, &colors),
         sidebar: sidebar(
             c,
             &as_read,
@@ -7415,7 +7416,6 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             &as_read,
             &toolbar_font,
             icon_size(|s| s.toolbar, ICON_TOOLBAR),
-            ctx.window_active,
             motion,
         ),
         status_bar: status_bar(&colors, &typography, &layout, ctx.direction),
@@ -7426,7 +7426,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             &title_font,
             &layout,
             ctx.window_active,
-            ctx.direction,
+            ctx.title_bar_direction(),
         ),
         input: step_buttons(
             input(
@@ -7635,7 +7635,8 @@ fn roles(
         // inactive or muted text property (K882: its `disabledTextColor` is the disabled text's);
         // in an inactive window kde-more.md K916 (measured, kwin_wayland 6.8.4 --virtual, default
         // kwinrc, scale 1, another top-level window active): the background #eff0f1 / #202326,
-        // the Inactive Header one the tool bar takes (kde.md B17), the text as in an active window
+        // the Inactive Header one the tools area takes (kde.md B17), the text as in an active
+        // window
         header: palette.map_or(
             SurfaceColors::new(
                 Some(if window_active {
@@ -10359,14 +10360,15 @@ fn tooltip(
 /// the Header set's text in an active window where the system states it
 /// and in the inactive title colour in an inactive one; the title bar draws
 /// no line at its foot (kde-more.md K914). The main window's tools area, a
-/// block in the bars' fill ([`bar_background`]) with the tools area's line
-/// at its foot, is the window's own paint (K950, K951). The caption layout
+/// block in the Header colour ([`bar_background`]), which the bars show, with
+/// the tools area's line at its foot, is the window's own paint (K950, K951).
+/// The caption layout
 /// is a default kwinrc's, the window's icon leading (K915, K952): its box
-/// and size are stated, and its margin's top and left sides for a
-/// left-to-right title bar; from right to left (`direction`) only the top
-/// side, as the bar mirrors with KWin's own locale and not with the
-/// application's direction (K972); a monochrome icon's ink (K970); no
-/// caption button's look.
+/// and size are stated, and its margin 6 from the top and the leading side,
+/// both laid out in the title bar's direction `direction`
+/// (`ThemeContext::title_bar_direction`), as the bar mirrors with KWin's own
+/// locale and not with the application's direction (K972); a monochrome
+/// icon's ink (K970); no caption button's look.
 fn window(
     c: &SchemeColors,
     roles: &ColorRoles,
@@ -10440,13 +10442,18 @@ fn window(
         tools_area.apply(&prop);
     }
     // `window.caption_button(WindowIcon)`: kde-more.md K952 (measured): the icon's 24 x 24 box at
-    // (6, 6) of the title bar, left to right; right to left K972 (measured, probe Q43): the
-    // application's direction mirrors nothing, a KWin started in a right-to-left locale mirrors the
-    // whole bar (the box 6 from the right edge); the context's direction does not say which of the
-    // two, so only the top side is stated (the entry `[error 0.8.3] (KDE K972)`)
-    let icon_margin_sides = match direction {
-        Direction::Ltr => EdgeFlags::TOP | EdgeFlags::LEFT,
-        Direction::Rtl => EdgeFlags::TOP,
+    // (6, 6) of a left-to-right title bar; K972 (measured, probe Q43): with KWin in C.UTF-8 the
+    // same whatever the application's direction, with KWin in he_IL or ar_EG the box at x 610..633
+    // of 640, 6 from the right edge, rows 6..29; both laid out in the title bar's direction
+    let icon_margin = match direction {
+        Direction::Ltr => PartProp::MarginSides(
+            Edges::new(WINDOW_ICON_MARGIN, 0.0, 0.0, WINDOW_ICON_MARGIN),
+            EdgeFlags::TOP | EdgeFlags::LEFT,
+        ),
+        Direction::Rtl => PartProp::MarginSides(
+            Edges::new(WINDOW_ICON_MARGIN, WINDOW_ICON_MARGIN, 0.0, 0.0),
+            EdgeFlags::TOP | EdgeFlags::RIGHT,
+        ),
     };
     let caption_button = RuleBuilder::new(PartStyle::default())
         .rule(
@@ -10454,10 +10461,7 @@ fn window(
             [
                 PartProp::MinSize([Some(WINDOW_ICON_BOX), Some(WINDOW_ICON_BOX)]),
                 PartProp::MaxSize([Some(WINDOW_ICON_BOX), Some(WINDOW_ICON_BOX)]),
-                PartProp::MarginSides(
-                    Edges::new(WINDOW_ICON_MARGIN, 0.0, 0.0, WINDOW_ICON_MARGIN),
-                    icon_margin_sides,
-                ),
+                icon_margin,
             ],
         )
         .build();
@@ -10502,7 +10506,8 @@ fn window(
     // `window.caption_layout`: kde-more.md K915 (measured, kwin_wayland 6.8.4 --virtual, default
     // kwinrc, scale 1, light and dark, active and inactive): the window's icon at the leading end,
     // the caption centred, minimise, maximise and close at the trailing end; K952 (measured): the
-    // icon the leading end's only item
+    // icon the leading end's only item; K972 (measured, probe Q43): read in the title bar's
+    // direction, from right to left close, maximise and minimise from the left
     chrome.caption_layout = Some(CaptionLayout::new(
         Arc::from([CaptionButtonKind::WindowIcon]),
         Arc::from([
@@ -11501,8 +11506,9 @@ fn menu(
     menu
 }
 
-/// The fill of the tool bar, the menu bar and the window's tools area
-/// (`window.tools_area`, kde-more.md K950, K968): the Header set's background,
+/// The fill of the window's tools area (`window.tools_area`, its only
+/// reader; the tool bar and the menu bar paint none and show it, kde-more.md
+/// K950, K968, K971): the Header set's background,
 /// its Inactive one in an inactive window (`window_active` false) (kde.md
 /// B17: breezestyle.cpp:1341 at breeze v6.8.2; BreezeLight.colors:73,
 /// BreezeDark.colors:74; measured), the inactive title bar's colour (K968:
@@ -11525,16 +11531,20 @@ fn bar_background(c: &SchemeColors, window_active: bool) -> Color {
 /// DecorationHover and an open or pressed one in DecorationFocus, all lettered in the
 /// accent's text (spec §8, *Text on a fill*), rounded by
 /// [`MENU_BAR_ITEM_RADIUS`] and changed at once (kde-more.md K51). The
-/// bar's fill is the toolbar's (spec §5, `toolbar.background_color`), in an
-/// inactive window (`window_active` false) the Header set's inactive one
-/// ([`bar_background`]), with no line of its own (the line at its foot is
-/// the window's tools area's, K950); a title's font has no 0.7.2 field, so
-/// none is stated. A disabled title is lettered in the Header set's Disabled
-/// WindowText over nothing (K222).
-fn menu_bar(c: &SchemeColors, roles: &ColorRoles, window_active: bool) -> MenuBarWidget {
+/// bar paints no fill: the window's tools area under it is its colour (K950,
+/// K968; [`bar_background`]), and it has no line of its own (the line at its
+/// foot is the window's tools area's, K950); a title's font has no 0.7.2
+/// field, so none is stated. A disabled title is lettered in the Header set's
+/// Disabled WindowText over nothing (K222).
+fn menu_bar(c: &SchemeColors, roles: &ColorRoles) -> MenuBarWidget {
     let bar = RuleBuilder::new(PartStyle::default())
         .base([
-            fill(bar_background(c, window_active)),
+            // `menu_bar.bar` fill: kde-more.md K950 (measured, probe Q42): the Header-coloured
+            // block under the bars is the window's own paint (`window.tools_area`); K968
+            // (measured, probe Q43): with a marked Header Inactive colour the block and the bars
+            // read the mark; no menu bar measured off the block, so "paints nothing" is the
+            // model's form (datums decision §16.3)
+            PartProp::Fill(Paint::None),
             // `menu_bar.bar` stroke: kde-more.md K950 (measured, probe Q42): the bars' own grabs
             // are the Header colour all through and draw no line; the line under the menu bar is
             // the window's (`window.tools_area`), stated so that no toolkit's own bar line doubles
@@ -11866,8 +11876,10 @@ fn tab(
     tabs
 }
 
-/// The toolbar: in the Header set's colour ([`bar_background`], the inactive
-/// one in an inactive window), with no line of its own (the line in a top
+/// The toolbar: no fill of its own, its ground showing (the window's tools
+/// area, [`bar_background`], under a top tool bar, kde-more.md K950; the
+/// window's fill under a bottom or side one, K971; kde.md B21), with no line
+/// of its own (the line in a top
 /// tool bar's last row is the window's tools area's, kde-more.md K950;
 /// kde.md B21), no corners stated (Breeze draws no frame round the tool
 /// bar, platform-facts.md (§2.13), where 0.7.2 took
@@ -11893,12 +11905,16 @@ fn toolbar(
     as_read: &SchemeColors,
     font: &TextStyle,
     icon_size: f32,
-    window_active: bool,
     motion: KdeMotion,
 ) -> ToolbarWidget {
     let bar = RuleBuilder::new(PartStyle::default())
         .base([
-            fill(bar_background(c, window_active)),
+            // `toolbar.bar` fill: kde.md B21: `CE_ToolBar` is `emptyControl`, the tool bar paints
+            // nothing; kde-more.md K950 (measured, probe Q42): the Header-coloured block under a
+            // top tool bar is the window's (`window.tools_area`); K971 (measured, probe Q43): a
+            // bottom or left tool bar shows the Window colour, #eff0f1 / #202326, active and
+            // inactive, a marked Header Inactive colour absent
+            PartProp::Fill(Paint::None),
             // `toolbar.bar` stroke: kde-more.md K950 (measured, probe Q42): the bars' own grabs
             // draw no line, the tool bar leaving the window's line visible through its last row
             // (`window.tools_area`); kde.md B21: `CE_ToolBar` is `emptyControl`; K951 (measured):
