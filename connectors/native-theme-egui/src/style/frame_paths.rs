@@ -303,9 +303,13 @@ const OWN: [(Option<Role>, Field); 1] = [(None, Field::Noninteractive)];
 #[derive(Clone, Debug)]
 pub(crate) struct Named {
     pub(crate) part: &'static str,
+    #[cfg(test)]
     pub(crate) role: Option<Role>,
+    #[cfg(test)]
     pub(crate) variant: RoleVariant,
+    #[cfg(test)]
     pub(crate) field: Option<Field>,
+    #[cfg(test)]
     pub(crate) state: Option<WidgetState>,
     pub(crate) signature: Signature,
     pub(crate) path: FramePath,
@@ -353,8 +357,8 @@ pub(crate) fn named(
     for kind in &src.kinds {
         for (variant, style) in styles_of(kind.role, cells, base) {
             let slot = usize::from(disabled(variant));
-            for (field, asked) in &kind.fields {
-                let Some(Some((state, part))) = asked.get(slot) else {
+            for (field, by_slot) in &kind.fields {
+                let Some(Some(asked)) = by_slot.get(slot) else {
                     continue;
                 };
                 let (stroke, radius) = field.read(style);
@@ -363,12 +367,16 @@ pub(crate) fn named(
                 }
                 out.push(Named {
                     part: kind.part,
+                    #[cfg(test)]
                     role: kind.role,
+                    #[cfg(test)]
                     variant,
+                    #[cfg(test)]
                     field: Some(*field),
-                    state: Some(*state),
+                    #[cfg(test)]
+                    state: Some(asked.0),
                     signature: signature(stroke, radius),
-                    path: path_of(part, stroke, radius),
+                    path: path_of(&asked.1, stroke, radius),
                 });
             }
         }
@@ -377,8 +385,8 @@ pub(crate) fn named(
         for (variant, style) in styles_of(Some(Role::Input), cells, base) {
             let slot = usize::from(disabled(variant));
             let widgets = &style.visuals.widgets;
-            for (drawn, asked) in &frame.states {
-                let Some(Some((state, part))) = asked.get(slot) else {
+            for (drawn, by_slot) in &frame.states {
+                let Some(Some(asked)) = by_slot.get(slot) else {
                     continue;
                 };
                 let stroke = field_line(widgets, frame.focus, frame.own.as_ref(), *drawn);
@@ -388,12 +396,16 @@ pub(crate) fn named(
                 }
                 out.push(Named {
                     part: frame.part,
+                    #[cfg(test)]
                     role: Some(Role::Input),
+                    #[cfg(test)]
                     variant,
+                    #[cfg(test)]
                     field: None,
-                    state: Some(*state),
+                    #[cfg(test)]
+                    state: Some(asked.0),
                     signature: signature(stroke, radius),
-                    path: path_of(part, stroke, radius),
+                    path: path_of(&asked.1, stroke, radius),
                 });
             }
         }
@@ -401,16 +413,20 @@ pub(crate) fn named(
     // egui's own frames only where some part's are named
     if !out.is_empty() {
         for (role, field) in OWN {
-            for (variant, style) in styles_of(role, cells, base) {
-                let (stroke, radius) = field.read(style);
+            for styled in styles_of(role, cells, base) {
+                let (stroke, radius) = field.read(styled.1);
                 if stroke.is_empty() {
                     continue;
                 }
                 out.push(Named {
                     part: "egui",
+                    #[cfg(test)]
                     role,
-                    variant,
+                    #[cfg(test)]
+                    variant: styled.0,
+                    #[cfg(test)]
                     field: Some(field),
+                    #[cfg(test)]
                     state: None,
                     signature: signature(stroke, radius),
                     path: FramePath::egui(stroke.width, radius),
