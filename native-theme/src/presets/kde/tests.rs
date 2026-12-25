@@ -3619,11 +3619,8 @@ fn a_focused_tab_draws_a_line_under_its_label() -> TestResult {
         assert_eq!(focus.inner_stroke, Stroke::None, "{scheme:?}");
         assert_eq!(focus.offset, 2.0, "{scheme:?}");
         assert_eq!(focus.corners, None, "{scheme:?}");
-        assert_eq!(
-            focus.trigger,
-            Some(FocusTrigger::KeyboardOnly),
-            "{scheme:?}"
-        );
+        // K1009 (probe Q45): for every focus, the window made active again included
+        assert_eq!(focus.trigger, Some(FocusTrigger::Always), "{scheme:?}");
     }
     let theme = light_with(hover_roles_system());
     let focus = theme
@@ -5375,7 +5372,10 @@ fn right_to_left_is_left_to_right_mirrored() {
             );
         }
         assert_ne!(rtl.window, ltr.window, "{scheme:?}");
+        // kde-more.md K822: a checkable row's box states its sides left to right alone.
+        assert_ne!(rtl.list.item_check, ltr.list.item_check, "{scheme:?}");
         let mut rest = ltr.clone();
+        rest.list.item_check = rtl.list.item_check.clone();
         rest.window.caption_button = rtl.window.caption_button.clone();
         rest.tab.bar = rtl.tab.bar.clone();
         rest.expander = rtl.expander.clone();
@@ -8070,6 +8070,11 @@ fn a_combo_box_s_list_is_the_menu_s_panel_without_padding() {
         assert_eq!(
             theme.combo_box.row_padding,
             Some(Edges::symmetric(6.0, 3.0))
+        );
+        // kde-more.md K982 (probe Q44): the first row 31 high, its extra pixel under its text
+        assert_eq!(
+            theme.combo_box.first_row_padding,
+            Some(Edges::new(6.0, 3.0, 7.0, 3.0))
         );
         assert_eq!(theme.combo_box.max_rows, Some(10));
     }
@@ -11153,13 +11158,14 @@ fn an_empty_icon_theme_draws_breeze_s_icons_in_their_own_colours() {
         let empty = icons(true, None, ctx.clone());
         assert_eq!(empty.theme.as_deref(), Some("breeze"));
         assert_eq!(empty.follows_scheme, Some(false));
+        // K985 (probe Q44): under a named theme the KDE platform theme's engine colours them
         let named = icons(false, Some("breeze-dark"), ctx.clone());
         assert_eq!(named.theme.as_deref(), Some("breeze-dark"));
-        assert_eq!(named.follows_scheme, None);
+        assert_eq!(named.follows_scheme, Some(true));
     }
     let unwritten = icons(false, None, ThemeContext::dark());
     assert_eq!(unwritten.theme.as_deref(), Some("breeze-dark"));
-    assert_eq!(unwritten.follows_scheme, None);
+    assert_eq!(unwritten.follows_scheme, Some(true));
 }
 
 /// [`unlike_breeze`] with the Window set's background `window` and text `text`.
@@ -12752,7 +12758,7 @@ fn the_parts_breeze_fades_state_their_per_flag_fades() {
                 )
                 .restarting(),
                 FlagFade::new(
-                    WidgetState::FOCUS_VISIBLE,
+                    WidgetState::FOCUSED,
                     NONE,
                     PartStated::FOCUS,
                     Both,
@@ -13240,7 +13246,7 @@ fn a_tab_s_hover_and_focus_fades_are_separate_restarting_entries() -> TestResult
         };
         assert_eq!(
             drawn_states(&fades, tab1, PartStated::FOCUS, &drawn(tab1, &progress[0])),
-            vec![(tab1, 0.5), (tab1 | tabbed, 0.5)]
+            vec![(tab1, 0.5), (tab1 | WidgetState::FOCUSED, 0.5)]
         );
         assert_ne!(
             shown_focus(&theme.tab.tab(tab1 | tabbed), tab1 | tabbed),
@@ -13335,7 +13341,7 @@ fn only_an_enabled_selected_tab_shows_the_focus_line() -> TestResult {
         ] {
             assert_eq!(shown_focus(&theme.tab.tab(state), state), None, "{state:?}");
         }
-        let selected = WidgetState::SELECTED | WidgetState::FOCUS_VISIBLE;
+        let selected = WidgetState::SELECTED | WidgetState::FOCUSED;
         let line = shown_focus(&theme.tab.tab(selected), selected).ok_or("no line")?;
         assert_eq!(line.kind, FocusKind::Underline);
         let fade = theme
@@ -13648,7 +13654,7 @@ fn the_caret_beyond_its_blink_is_qt_s() {
 /// connector computes from a row's place matches the entry it means. Probe Q35 (K766) read the
 /// same at 0.95, 0.85, 0.65, 0.55, 1.1, 1.2, 1.75 and 2.25 (KQ-35.1's tables), probe Q38 (K849
 /// to K851) at 0.45, 0.4, 0.35, 0.3, 0.25, 1.3, 1.4, 1.6, 1.8 and 2.5 (KQ-38.1's and KQ-38.2's
-/// tables).
+/// tables), probe Q44 (K998) at 0.5, 1.05 to 1.95 and 2.05 to 2.95 (`rows44/analysis/an_B.txt`).
 #[test]
 fn a_selected_alternate_row_s_edge_reads_q32_s_tints() -> TestResult {
     use crate::RowEdge::{self, Bottom, Top};
@@ -13660,7 +13666,7 @@ fn a_selected_alternate_row_s_edge_reads_q32_s_tints() -> TestResult {
     let selected = WidgetState::SELECTED;
     let unfocused = WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW;
     // KQ-32.1's tables: light focused, light not focused, dark focused, dark not focused
-    let measured: [(f32, RowEdge, f32, [u32; 4]); 172] = [
+    let measured: [(f32, RowEdge, f32, [u32; 4]); 245] = [
         (0.9, Top, 0.6, [0x46b1e9, 0xc4e1f5, 0x3ca7df, 0x1b3f53]),
         (0.9, Top, 0.7, [0x48b2ea, 0xc5e1f5, 0x3ba6dd, 0x1b3f52]),
         (0.9, Top, 0.8, [0x49b3e9, 0xc5e2f5, 0x3ba5dc, 0x1c3f52]),
@@ -13835,14 +13841,89 @@ fn a_selected_alternate_row_s_edge_reads_q32_s_tints() -> TestResult {
         (1.3, Bottom, 0.9, [0x41afe9, 0xc3e1f5, 0x3cabe4, 0x1b4054]),
         (1.4, Top, 0.8, [0x3fafe9, 0xc2e1f5, 0x3cace6, 0x1c4054]),
         (1.4, Bottom, 0.8, [0x3fafe9, 0xc2e1f5, 0x3cace6, 0x1b4054]),
+        // K998 (probe Q44): the scales no probe had read
+        (0.5, Bottom, 0.5, [0x54b7ea, 0xc9e3f5, 0x399cd0, 0x1b3c4e]),
+        (1.05, Top, 0.55, [0x3eaeea, 0xc3e0f5, 0x3cade8, 0x1b4155]),
+        (1.05, Top, 0.6, [0x40afea, 0xc3e0f5, 0x3cabe6, 0x1b4054]),
+        (1.05, Top, 0.65, [0x43b0ea, 0xc3e1f5, 0x3caae4, 0x1b4054]),
+        (1.05, Top, 0.7, [0x44b1ea, 0xc4e0f5, 0x3ca9e2, 0x1b4053]),
+        (1.05, Top, 0.75, [0x45b0ea, 0xc4e1f5, 0x3ca8e1, 0x1b4053]),
+        (1.05, Top, 0.8, [0x45b2e9, 0xc4e1f5, 0x3ca8e0, 0x1b4052]),
+        (1.05, Top, 0.85, [0x45b1e9, 0xc4e1f5, 0x3ca7e0, 0x1b4052]),
+        (1.05, Top, 0.9, [0x43b0e9, 0xc4e1f5, 0x3ca9e2, 0x1b4053]),
+        (1.05, Top, 0.95, [0x40afe9, 0xc3e0f5, 0x3cabe5, 0x1b4154]),
+        (1.05, Bottom, 0.55, [0x3eaeea, 0xc3e0f5, 0x3cade8, 0x1b4155]),
+        (1.05, Bottom, 0.6, [0x40afea, 0xc3e0f5, 0x3cabe6, 0x1b4054]),
+        (1.05, Bottom, 0.65, [0x43b0ea, 0xc3e1f5, 0x3caae4, 0x1b4054]),
+        (1.05, Bottom, 0.7, [0x44b1ea, 0xc4e0f5, 0x3ca9e2, 0x1b4053]),
+        (1.05, Bottom, 0.75, [0x45b0ea, 0xc4e1f5, 0x3ca8e1, 0x1b4053]),
+        (1.05, Bottom, 0.8, [0x46b2e9, 0xc4e1f5, 0x3ca8e0, 0x1b4052]),
+        (1.05, Bottom, 0.85, [0x45b1e9, 0xc4e1f5, 0x3ca7e0, 0x1b4052]),
+        (1.05, Bottom, 0.9, [0x43b0e9, 0xc4e1f5, 0x3ca9e2, 0x1b4053]),
+        (1.05, Bottom, 0.95, [0x40afe9, 0xc3e0f5, 0x3cabe5, 0x1b4154]),
+        (1.15, Top, 0.6, [0x3eaee9, 0xc3e0f5, 0x3cade8, 0x1b4155]),
+        (1.15, Top, 0.65, [0x40afea, 0xc3e0f5, 0x3cace6, 0x1b4054]),
+        (1.15, Top, 0.7, [0x42b0ea, 0xc3e1f5, 0x3dabe4, 0x1b4054]),
+        (1.15, Top, 0.75, [0x43b1ea, 0xc3e0f5, 0x3caae3, 0x1b4054]),
+        (1.15, Top, 0.8, [0x44b0ea, 0xc4e1f5, 0x3ca9e2, 0x1b4054]),
+        (1.15, Top, 0.85, [0x44b1e9, 0xc4e1f5, 0x3ca9e2, 0x1b4053]),
+        (1.15, Top, 0.9, [0x42b0e9, 0xc4e1f5, 0x3ca9e3, 0x1b4053]),
+        (1.15, Top, 0.95, [0x40afe9, 0xc3e1f6, 0x3cabe5, 0x1b4154]),
+        (1.15, Bottom, 0.6, [0x3eaee9, 0xc3e0f5, 0x3cade8, 0x1b4155]),
+        (1.15, Bottom, 0.65, [0x40afea, 0xc3e0f5, 0x3cace6, 0x1b4054]),
+        (1.15, Bottom, 0.7, [0x42b0ea, 0xc3e1f5, 0x3dabe4, 0x1b4054]),
+        (1.15, Bottom, 0.75, [0x43b1ea, 0xc3e0f5, 0x3caae3, 0x1b4054]),
+        (1.15, Bottom, 0.8, [0x44b0ea, 0xc4e1f5, 0x3ca9e2, 0x1b4054]),
+        (1.15, Bottom, 0.85, [0x44b1e9, 0xc4e1f5, 0x3ca9e2, 0x1b4053]),
+        (1.15, Bottom, 0.9, [0x42b0e9, 0xc4e1f5, 0x3ca9e3, 0x1b4053]),
+        (1.15, Bottom, 0.95, [0x40afe9, 0xc3e1f6, 0x3cabe5, 0x1b4154]),
+        (1.35, Top, 0.7, [0x3eaee9, 0xc3e0f5, 0x3cade8, 0x1b4155]),
+        (1.35, Top, 0.75, [0x3fafea, 0xc3e0f5, 0x3cace7, 0x1b4055]),
+        (1.35, Top, 0.8, [0x41b0ea, 0xc3e1f5, 0x3dabe5, 0x1b4054]),
+        (1.35, Top, 0.85, [0x41b0e9, 0xc3e0f5, 0x3dabe5, 0x1b4054]),
+        (1.35, Top, 0.9, [0x41afe9, 0xc3e1f5, 0x3dabe5, 0x1b4054]),
+        (1.35, Top, 0.95, [0x3fafe9, 0xc3e1f5, 0x3dace6, 0x1b4154]),
+        (1.35, Bottom, 0.7, [0x3eaee9, 0xc3e0f5, 0x3cade8, 0x1b4155]),
+        (1.35, Bottom, 0.75, [0x3fafea, 0xc3e0f5, 0x3cace7, 0x1b4055]),
+        (1.35, Bottom, 0.8, [0x41b0ea, 0xc3e1f5, 0x3dabe5, 0x1b4054]),
+        (1.35, Bottom, 0.85, [0x41b0e9, 0xc3e0f5, 0x3dabe5, 0x1b4054]),
+        (1.35, Bottom, 0.9, [0x41afe9, 0xc3e1f5, 0x3dabe5, 0x1b4054]),
+        (1.35, Bottom, 0.95, [0x3fafe9, 0xc3e1f5, 0x3dace6, 0x1b4154]),
+        (1.45, Top, 0.75, [0x3eaee9, 0xc3e0f5, 0x3dade8, 0x1b4155]),
+        (1.45, Top, 0.8, [0x3fafea, 0xc3e0f5, 0x3cace7, 0x1b4055]),
+        (1.45, Top, 0.85, [0x40afe9, 0xc2e1f5, 0x3dace6, 0x1b4054]),
+        (1.45, Top, 0.9, [0x40afe9, 0xc3e0f5, 0x3dace6, 0x1b4054]),
+        (1.45, Top, 0.95, [0x3faee9, 0xc2e1f5, 0x3dace7, 0x1b4155]),
+        (1.45, Bottom, 0.75, [0x3eaee9, 0xc3e0f5, 0x3dade8, 0x1b4155]),
+        (1.45, Bottom, 0.8, [0x3fafea, 0xc3e0f5, 0x3cace7, 0x1b4055]),
+        (1.45, Bottom, 0.85, [0x40afe9, 0xc2e1f5, 0x3dace6, 0x1b4054]),
+        (1.45, Bottom, 0.9, [0x40afe9, 0xc3e0f5, 0x3dace6, 0x1b4054]),
+        (1.45, Bottom, 0.95, [0x3faee9, 0xc2e1f5, 0x3dace7, 0x1b4155]),
+        (1.55, Top, 0.8, [0x3daee9, 0xc3e0f5, 0x3dade9, 0x1b4155]),
+        (1.55, Top, 0.85, [0x3eafe9, 0xc3e0f5, 0x3cade7, 0x1b4155]),
+        (1.55, Top, 0.9, [0x3fafe9, 0xc2e0f5, 0x3dade7, 0x1b4155]),
+        (1.55, Top, 0.95, [0x3fafe9, 0xc2e0f5, 0x3dade8, 0x1b4155]),
+        (1.55, Bottom, 0.8, [0x3eaee9, 0xc3e0f5, 0x3dade8, 0x1b4155]),
+        (1.55, Bottom, 0.85, [0x3eafe9, 0xc3e0f5, 0x3cade7, 0x1b4155]),
+        (1.55, Bottom, 0.9, [0x3fafe9, 0xc2e0f5, 0x3dade7, 0x1b4155]),
+        (1.55, Bottom, 0.95, [0x3fafe9, 0xc2e0f5, 0x3dade8, 0x1b4155]),
+        (1.65, Top, 0.85, [0x3daee9, 0xc3e0f5, 0x3dade9, 0x1b4155]),
+        (1.65, Top, 0.9, [0x3eaee9, 0xc3e0f5, 0x3cade8, 0x1b4155]),
+        (1.65, Top, 0.95, [0x3fafe9, 0xc2e0f5, 0x3dade8, 0x1b4155]),
+        (1.65, Bottom, 0.85, [0x3daee9, 0xc3e0f5, 0x3dade9, 0x1b4155]),
+        (1.65, Bottom, 0.9, [0x3eaee9, 0xc3e0f5, 0x3cade8, 0x1b4155]),
+        (1.65, Bottom, 0.95, [0x3fafe9, 0xc2e0f5, 0x3dade8, 0x1b4155]),
+        (1.7, Top, 0.9, [0x3daee9, 0xc3e0f5, 0x3dade8, 0x1b4154]),
+        (1.7, Bottom, 0.9, [0x3daee9, 0xc3e0f5, 0x3dade8, 0x1b4154]),
     ];
     // neighbour's below 1/2 and at a top edge's 1/2, either row at 0.7's and 0.95's 1/2, the
     // plain fill at 1.25's and 1.5's 1/2; covers no scale's rows give at 0.9; 0.95's cover 0.75
     // (two colours, K766); the plain fill at 1.2's cover 0.6 and at every cover of 1.75 and 2.25
     // (K766); 0.35's cover 0.75 (two colours) and 1/2 (either row), 0.3's top 1/2 (a blend in 2 of
     // 11), the plain fill at 1.3's cover 0.6 and 1/2, 1.4's cover 0.6, every cover of 1.6 and 1.8
-    // and 2.5's 1/2 (K849 to K851); scales no probe read
-    let unstated: [(f32, RowEdge, f32); 31] = [
+    // and 2.5's 1/2 (K849 to K851); either row at 1.15's and 1.9's 1/2, the plain fill at every
+    // cover from 1.85 on (K998); scales no probe read
+    let unstated: [(f32, RowEdge, f32); 34] = [
         (0.9, Bottom, 0.4),
         (0.9, Top, 0.4),
         (0.9, Top, 0.5),
@@ -13861,7 +13942,10 @@ fn a_selected_alternate_row_s_edge_reads_q32_s_tints() -> TestResult {
         (1.75, Top, 0.75),
         (2.25, Bottom, 0.5),
         (0.85, Top, 0.5),
-        (0.5, Bottom, 0.5),
+        (1.15, Top, 0.5),
+        (1.9, Bottom, 0.5),
+        (1.85, Top, 0.75),
+        (2.4, Bottom, 0.6),
         (2.0, Top, 0.75),
         (0.35, Top, 0.75),
         (0.35, Bottom, 0.75),
@@ -16494,7 +16578,7 @@ fn probe_q37_s_chrome_is_stated() {
             Edges::new(0.0, 0.0, 0.0, 1.0)
         );
         assert_eq!(theme.tab.bar(TabVariant::Document).padding, Edges::ZERO);
-        assert_eq!(theme.tab.document_line_one_device_pixel, Some(true));
+        assert_eq!(theme.tab.layout, Some(TabLayout::QTabBar));
         assert_eq!(theme.list.grid_width, Some(1.0));
         assert_eq!(
             theme.list.header_separator(WidgetState::NONE).min_size[0],
@@ -16723,24 +16807,574 @@ fn probe_q39_s_chrome_is_stated() {
                 "{scheme:?} {state:?}"
             );
         }
-        assert_eq!(
-            theme.tab.bar(WidgetState::DISABLED).stroke,
-            Stroke::sides(
-                StrokeSide::default(),
-                StrokeSide::default(),
-                StrokeSide {
-                    width: 1.0,
-                    paint: Paint::Solid(hex(line)),
-                },
-                StrokeSide::default(),
-                StrokeAlign::Inside,
-            ),
-            "{scheme:?}"
-        );
+        // K980 (probe Q44): the same line under a disabled document-mode bar
+        for query in [
+            TabQuery::new(WidgetState::DISABLED),
+            TabQuery::new(WidgetState::DISABLED).variant(TabVariant::Document),
+        ] {
+            assert_eq!(
+                theme.tab.bar(query).stroke,
+                Stroke::sides(
+                    StrokeSide::default(),
+                    StrokeSide::default(),
+                    StrokeSide {
+                        width: 1.0,
+                        paint: Paint::Solid(hex(line)),
+                    },
+                    StrokeSide::default(),
+                    StrokeAlign::Inside,
+                ),
+                "{scheme:?} {query:?}"
+            );
+        }
         assert_eq!(
             theme.combo_box.placeholder(WidgetState::DISABLED).color,
             hex(placeholder),
             "{scheme:?}"
         );
     }
+}
+
+/// K249, K440, K813 to K815 (probe Q37): the tab bar lays its line and its overflow as Qt's
+/// `QTabBar`, over its pages or alone.
+#[test]
+fn a_tab_bar_is_k815_s_q_tab_bar() {
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        assert_eq!(theme.tab.layout, Some(TabLayout::QTabBar), "{scheme:?}");
+    }
+}
+
+/// K815 (probe Q37, amended): a tab bar's scroll buttons are 16 wide on the Window colour
+/// #eff0f1 / #202326, the bar's height left to the bar.
+#[test]
+fn a_tab_bar_s_scroll_buttons_are_k815_s() {
+    for (theme, ground) in both_schemes().into_iter().zip([0xeff0f1, 0x202326]) {
+        let scheme = theme.context.scheme;
+        for state in [WidgetState::NONE, WidgetState::DISABLED] {
+            let button = theme.tab.scroll_button(state);
+            assert_eq!(button.min_size, [Some(16.0), None], "{scheme:?} {state:?}");
+            assert_eq!(button.max_size, [Some(16.0), None], "{scheme:?} {state:?}");
+            assert_eq!(
+                button.fill,
+                Paint::Solid(hex(ground)),
+                "{scheme:?} {state:?}"
+            );
+        }
+    }
+}
+
+/// K815 (probe Q37): a scroll button's arrow #424447 / #dbdbdc, at an end of the strip #aaacad /
+/// #5d5f61, the Window group's arrowColor() (K44).
+#[test]
+fn a_tab_bar_s_scroll_arrows_are_k815_s() {
+    for (theme, [enabled, disabled]) in both_schemes()
+        .into_iter()
+        .zip([[0x424447, 0xaaacad], [0xdbdbdc, 0x5d5f61]])
+    {
+        let scheme = theme.context.scheme;
+        assert_eq!(
+            theme.tab.scroll_arrow(WidgetState::NONE).color,
+            hex(enabled),
+            "{scheme:?}"
+        );
+        assert_eq!(
+            theme.tab.scroll_arrow(WidgetState::DISABLED).color,
+            hex(disabled),
+            "{scheme:?}"
+        );
+        // K815 amended: K817's chevron turned, in K42's square of 10 with its pen
+        let arrow = theme.tab.scroll_arrow(WidgetState::NONE);
+        assert_eq!((arrow.size, arrow.stroke_width), (10.0, Some(1.001)));
+    }
+}
+
+/// K821 (probe Q37): the tool bar lays its handle, its overflow and a button's menu arrow as Qt's
+/// `QToolBar`; a menu-button popup adds 20.
+#[test]
+fn a_tool_bar_is_k821_s_q_tool_bar() {
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        assert_eq!(
+            theme.toolbar.layout,
+            Some(ToolbarLayout::QToolBar),
+            "{scheme:?}"
+        );
+        assert_eq!(theme.toolbar.menu_arrow_room, Some(20.0), "{scheme:?}");
+    }
+}
+
+/// K821 (probe Q37): a movable tool bar's handle, its lines at x 9 and 13 after the padding 6 and
+/// before the first button at 16, in separatorColor() #b9bbbd / #535659.
+#[test]
+fn a_tool_bar_s_handle_is_k821_s() {
+    for (theme, line) in both_schemes().into_iter().zip([0xb9bbbd, 0x535659]) {
+        let scheme = theme.context.scheme;
+        let handle = theme.toolbar.handle(WidgetState::NONE);
+        assert_eq!(handle.min_size, [Some(5.0), None], "{scheme:?}");
+        assert_eq!(handle.max_size, [Some(5.0), None], "{scheme:?}");
+        let side = StrokeSide {
+            width: 1.0,
+            paint: Paint::Solid(hex(line)),
+        };
+        assert_eq!(
+            handle.stroke,
+            Stroke::sides(
+                StrokeSide::default(),
+                side.clone(),
+                StrokeSide::default(),
+                side,
+                StrokeAlign::Inside,
+            ),
+            "{scheme:?}"
+        );
+        assert_eq!((handle.margin.left, handle.margin.right), (3.0, 2.0));
+        let padding = theme.toolbar.bar(WidgetState::NONE).padding.left;
+        assert_eq!(padding + handle.margin.left, 9.0, "{scheme:?}");
+        assert_eq!(
+            padding + handle.margin.left + 5.0 + handle.margin.right,
+            16.0,
+            "{scheme:?}"
+        );
+    }
+    // K821 amended: right to left the lines at 247 and 251 of 260, the first button ending at
+    // 244, the padding's edge at 254: the same sides
+    let rtl = Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    let handle = rtl.toolbar.handle(WidgetState::NONE);
+    let padding = rtl.toolbar.bar(WidgetState::NONE).padding.right;
+    assert_eq!(260.0 - padding - handle.margin.right - 5.0, 247.0);
+    assert_eq!(247.0 - handle.margin.left, 244.0);
+}
+
+/// K821 (probe Q37, amended): the extension button 28 wide, at rest no box and no fill, the bar's
+/// ground showing.
+#[test]
+fn a_tool_bar_s_extension_button_is_k821_s() {
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        let button = theme.toolbar.extension_button(WidgetState::NONE);
+        assert_eq!(button.min_size, [Some(28.0), None], "{scheme:?}");
+        assert_eq!(button.max_size, [Some(28.0), None], "{scheme:?}");
+        assert_eq!(
+            (&button.fill, &button.stroke),
+            (&Paint::None, &Stroke::None),
+            "{scheme:?}"
+        );
+        assert!(
+            button
+                .stated
+                .contains(PartStated::FILL | PartStated::STROKE),
+            "{scheme:?}"
+        );
+        let hovered = theme.toolbar.extension_button(WidgetState::HOVER);
+        assert!(
+            hovered
+                .stated
+                .contains(PartStated::FILL | PartStated::STROKE),
+            "{scheme:?}"
+        );
+    }
+}
+
+/// K822 (probe Q37): a checkable row's box 16 x 16 at x 7, 5 above and below in a row of 26.
+#[test]
+fn a_list_s_check_box_is_k822_s() {
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        let check = theme.list.item_check(WidgetState::NONE);
+        assert_eq!(check.min_size, [Some(16.0), Some(16.0)], "{scheme:?}");
+        assert_eq!(check.max_size, [Some(16.0), Some(16.0)], "{scheme:?}");
+        assert_eq!(
+            (check.margin.left, check.margin.top, check.margin.bottom),
+            (7.0, 5.0, 5.0),
+            "{scheme:?}"
+        );
+        // K822 amended: the box's ink 7..22, the text's from 33, 26 past the plain row's 7
+        assert_eq!(check.margin.right, 10.0, "{scheme:?}");
+        assert_eq!(7.0 + 16.0 + check.margin.right, 33.0, "{scheme:?}");
+    }
+    let rtl = Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    let check = rtl.list.item_check(WidgetState::NONE);
+    assert!(
+        !check
+            .stated
+            .intersects(PartStated::MARGIN_LEFT | PartStated::MARGIN_RIGHT)
+    );
+}
+
+/// K822 (probe Q37, amended): the drop indicator a 1 px #000000 line in both schemes, centred on
+/// the item's edges.
+#[test]
+fn a_list_s_drop_indicator_is_k822_s_black_line() {
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        assert_eq!(
+            theme.list.drop_indicator(WidgetState::NONE).stroke,
+            Stroke::uniform_aligned(1.0, hex(0x000000), StrokeAlign::Center),
+            "{scheme:?}"
+        );
+    }
+}
+
+/// K823 (probe Q37): a password field masks with U+25CF at once.
+#[test]
+fn a_password_field_masks_as_k823_says() {
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        assert_eq!(theme.input.password_mask, Some('\u{25cf}'), "{scheme:?}");
+        assert_eq!(theme.input.password_reveal_ms, Some(0), "{scheme:?}");
+        assert_eq!(theme.text_area.password_mask, None, "{scheme:?}");
+    }
+}
+
+/// K823 (probe Q37): a menu's scrollers 10 high.
+#[test]
+fn a_menu_s_scrollers_are_k823_s() {
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        let scroller = theme.menu.scroller(WidgetState::NONE);
+        assert_eq!(scroller.min_size, [None, Some(10.0)], "{scheme:?}");
+        assert_eq!(scroller.max_size, [None, Some(10.0)], "{scheme:?}");
+    }
+}
+
+/// K834 (probe Q37): the headings at 20, 15, 12, 10, 8 and 7 pt, bold, on lines 37, 28, 22, 18,
+/// 15 and 13, at the body font of 10 pt.
+#[test]
+fn a_rich_text_s_headings_are_k834_s() {
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        let headings = &theme.rich_text.headings;
+        for ((heading, points), line) in headings
+            .iter()
+            .zip([20.0, 15.0, 12.0, 10.0, 8.0, 7.0])
+            .zip([37.0, 28.0, 22.0, 18.0, 15.0, 13.0])
+        {
+            assert_eq!(
+                heading.defined_size,
+                Some(FontSize::Pt(points)),
+                "{scheme:?}"
+            );
+            // Qt's whole pixel size of the points at 96 dpi, as the body's (`font_px`)
+            assert_eq!(
+                heading.size_px,
+                qt_whole_px(points * 96.0 / 72.0),
+                "{scheme:?}"
+            );
+            assert_eq!(heading.weight, 700, "{scheme:?} {points}");
+            assert_eq!(heading.line_height, line, "{scheme:?} {points}");
+            assert!(
+                heading
+                    .stated
+                    .contains(TextStated::SIZE_PX | TextStated::WEIGHT | TextStated::LINE_HEIGHT),
+                "{scheme:?} {points}"
+            );
+        }
+    }
+}
+
+/// K835 (probe Q37): a rule's 1 px line in Text, #232629 / #fcfcfc, no margins.
+#[test]
+fn a_rich_text_rule_is_k835_s() {
+    for (theme, text) in both_schemes().into_iter().zip([0x232629, 0xfcfcfc]) {
+        let scheme = theme.context.scheme;
+        let rule = &theme.rich_text.rule;
+        assert_eq!(rule.fill, Paint::Solid(hex(text)), "{scheme:?}");
+        assert_eq!(rule.min_size, [None, Some(1.0)], "{scheme:?}");
+        assert_eq!(rule.max_size, [None, Some(1.0)], "{scheme:?}");
+        assert_eq!(rule.margin, Edges::ZERO, "{scheme:?}");
+    }
+}
+
+/// K836 (probe Q37): a table's fixed greys, #808080 right and bottom, #c0c0c0 between the cells,
+/// padding 4, the header bold.
+#[test]
+fn a_rich_text_table_has_k836_s_fixed_greys() {
+    let lines = |color: u32| {
+        let side = StrokeSide {
+            width: 1.0,
+            paint: Paint::Solid(hex(color)),
+        };
+        Stroke::sides(
+            StrokeSide::default(),
+            side.clone(),
+            side,
+            StrokeSide::default(),
+            StrokeAlign::Inside,
+        )
+    };
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        let rich = &theme.rich_text;
+        assert_eq!(rich.table.stroke, lines(0x808080), "{scheme:?}");
+        assert_eq!(rich.table_cell.stroke, lines(0xc0c0c0), "{scheme:?}");
+        assert_eq!(rich.table_cell.padding, Edges::all(4.0), "{scheme:?}");
+        assert_eq!(rich.table_header.weight, 700, "{scheme:?}");
+        assert!(rich.table_header.stated.contains(TextStated::WEIGHT));
+    }
+}
+
+/// K837 (probe Q37): a link in a document in the palette's Link, not underlined.
+#[test]
+fn a_rich_text_link_is_k837_s() {
+    for (theme, link) in both_schemes().into_iter().zip([0x2980b9, 0x1d99f3]) {
+        let scheme = theme.context.scheme;
+        let label = &theme.rich_text.link;
+        assert_eq!(label.color, hex(link), "{scheme:?}");
+        assert_eq!(label.decoration.kind, DecorationKind::None, "{scheme:?}");
+        assert!(
+            label
+                .stated
+                .contains(TextStated::COLOR | TextStated::DECORATION),
+            "{scheme:?}"
+        );
+    }
+}
+
+/// K838 (probe Q37, amended): a task's box, lines in Text centred on x 29 and 41 before the text
+/// at 44: 12 between the centres, the right one 3 before the text.
+#[test]
+fn a_rich_text_task_box_is_k838_s() {
+    for (theme, text) in both_schemes().into_iter().zip([0x232629, 0xfcfcfc]) {
+        let scheme = theme.context.scheme;
+        let task = &theme.rich_text.task_box;
+        assert_eq!(task.min_size, [Some(12.0), Some(12.0)], "{scheme:?}");
+        assert_eq!(task.max_size, [Some(12.0), Some(12.0)], "{scheme:?}");
+        assert_eq!(
+            task.stroke,
+            Stroke::uniform_aligned(1.0, hex(text), StrokeAlign::Center),
+            "{scheme:?}"
+        );
+        assert_eq!(44.0 - task.margin.right - 12.0, 29.0, "{scheme:?}");
+        assert!(task.stated.contains(PartStated::MARGIN_RIGHT), "{scheme:?}");
+    }
+}
+
+/// The colour of a uniform line, `None` for any other stroke.
+fn uniform_line(stroke: &Stroke) -> Option<Color> {
+    match stroke {
+        Stroke::Uniform { color, .. } => Some(*color),
+        _ => None,
+    }
+}
+
+/// K1007 (probe Q45): a checkable row's box in the check box's colours, state by state, as read.
+#[test]
+fn a_list_row_s_check_box_is_k1007_s() {
+    use WidgetState as S;
+    let light = [
+        (S::NONE, 0xfcfcfc, 0xc6c8c9),
+        (S::CHECKED, 0xc2e4f6, 0x3daee9),
+        (S::INDETERMINATE, 0xc2e4f6, 0x3daee9),
+        (S::HOVER, 0xfcfcfc, 0x3daee9),
+        (S::SELECTED, 0xfcfcfc, 0xc6c8c9),
+        (S::SELECTED | S::HOVER, 0xfcfcfc, 0x3daee9),
+        (S::DISABLED, 0xf0f0f0, 0xd6d7d9),
+        (S::DISABLED | S::HOVER, 0xf0f0f0, 0xd6d7d9),
+        (S::DISABLED | S::CHECKED, 0xeceded, 0xe3e5e7),
+    ];
+    let dark = [
+        (S::NONE, 0x292c30, 0x4c4e51),
+        (S::CHECKED, 0x2f5368, 0x3daee9),
+        (S::HOVER, 0x292c30, 0x3daee9),
+        (S::DISABLED, 0x272a2e, 0x2d3033),
+        (S::DISABLED | S::CHECKED, 0x24272b, 0x1f2124),
+    ];
+    for (theme, rows) in both_schemes().iter().zip([&light[..], &dark[..]]) {
+        for &(state, fill, line) in rows {
+            let check = theme.list.item_check(state);
+            let scheme = theme.context.scheme;
+            assert_eq!(check.fill, Paint::Solid(hex(fill)), "{scheme:?} {state:?}");
+            assert_eq!(
+                uniform_line(&check.stroke),
+                Some(hex(line)),
+                "{scheme:?} {state:?}"
+            );
+        }
+    }
+}
+
+/// K1005 (probe Q45): a menu scroller draws no ground, only its arrow in K43's colour.
+#[test]
+fn a_menu_scroller_is_k1005_s() {
+    for (theme, arrow) in both_schemes().iter().zip([0x424447, 0xdbdbdc]) {
+        let scroller = theme.menu.scroller(WidgetState::NONE);
+        assert_eq!(scroller.fill, Paint::None);
+        assert_eq!(scroller.stroke, Stroke::None);
+        assert_eq!(scroller.min_size[1], Some(10.0));
+        let icon = theme.menu.scroller_arrow(WidgetState::NONE);
+        assert_eq!(icon.color, hex(arrow));
+        assert_eq!(icon.size, 10.0);
+    }
+}
+
+/// K1000 (probe Q45): a tab bar's scroll arrow #3daee9 hovered and pressed, a disabled one as at
+/// rest under the pointer.
+#[test]
+fn a_tab_bar_s_scroll_arrow_is_k1000_s() {
+    for (theme, disabled) in both_schemes().iter().zip([0xaaacad, 0x5d5f61]) {
+        for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+            assert_eq!(theme.tab.scroll_arrow(state).color, hex(0x3daee9));
+        }
+        assert_eq!(
+            theme
+                .tab
+                .scroll_arrow(WidgetState::DISABLED | WidgetState::HOVER)
+                .color,
+            hex(disabled)
+        );
+    }
+}
+
+/// K1002, K1016 (probe Q45): the extension button hovered and pressed as a tool button, its arrow
+/// at the bar's icon size in the Window set's text colours.
+#[test]
+fn a_toolbar_s_extension_button_is_k1002_s() {
+    for (theme, arrow, disabled) in both_schemes()
+        .iter()
+        .zip([(0x232629, 0xa0a1a3), (0xfcfcfc, 0x686a6c)])
+        .map(|(theme, (arrow, disabled))| (theme, arrow, disabled))
+    {
+        for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+            let extension = theme.toolbar.extension_button(state);
+            let button = theme.toolbar.button(state);
+            assert_eq!(extension.fill, button.fill, "{state:?}");
+            assert_eq!(extension.stroke, button.stroke, "{state:?}");
+            assert_eq!(extension.corners, button.corners, "{state:?}");
+            assert_eq!(uniform_line(&extension.stroke), Some(hex(0x3daee9)));
+        }
+        let rest = theme.toolbar.extension_button(WidgetState::NONE);
+        assert_eq!(rest.fill, Paint::None);
+        assert_eq!(rest.stroke, Stroke::None);
+        let icon = theme.toolbar.extension_arrow(WidgetState::NONE);
+        assert_eq!(icon.size, 22.0);
+        assert_eq!(icon.color, hex(arrow));
+        assert_eq!(
+            theme.toolbar.extension_arrow(WidgetState::DISABLED).color,
+            hex(disabled)
+        );
+    }
+}
+
+/// K1009 (probe Q45): a tab bar's focus line for every focus, the window made active included.
+#[test]
+fn a_tab_s_focus_line_is_drawn_for_every_focus() {
+    use crate::style::FocusTrigger;
+    for theme in both_schemes() {
+        let tab = theme.tab.tab(WidgetState::SELECTED);
+        assert_eq!(
+            tab.focus.as_ref().and_then(|focus| focus.trigger),
+            Some(FocusTrigger::Always)
+        );
+    }
+}
+
+/// K986 (probe Q44): the user's kwinrc layout, as the reader read it, is the title bar's; none
+/// read leaves K915's.
+#[test]
+fn a_caption_layout_read_from_kwinrc_is_the_title_bar_s() {
+    use crate::window::{CaptionButtonKind, CaptionLayout};
+    let read = CaptionLayout::new(
+        Arc::from([
+            CaptionButtonKind::Close,
+            CaptionButtonKind::Maximize,
+            CaptionButtonKind::Minimize,
+        ]),
+        Arc::from([CaptionButtonKind::WindowIcon]),
+    );
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(SystemOverrides {
+                scheme: Some(ctx.scheme),
+                caption_layout: Some(read.clone()),
+                ..SystemOverrides::default()
+            })
+            .resolve(&ctx);
+        assert_eq!(theme.window.caption_layout.as_ref(), Some(&read));
+        let plain = Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(SystemOverrides {
+                scheme: Some(ctx.scheme),
+                ..SystemOverrides::default()
+            })
+            .resolve(&ctx);
+        assert_eq!(
+            plain.window.caption_layout.map(|layout| layout.leading),
+            Some(Arc::from([CaptionButtonKind::WindowIcon]))
+        );
+    }
+}
+
+/// K988 (probe Q44): a maximized window's title bar square in the normal one's fill, its frame
+/// without line, corners or shadow.
+#[test]
+fn a_maximized_window_is_k988_s() {
+    use crate::window::WindowState;
+    let maximized = WindowState {
+        maximized: true,
+        ..WindowState::default()
+    };
+    for (ctx, active, inactive) in [
+        (ThemeContext::light(), 0xdee0e2, 0xeff0f1),
+        (ThemeContext::dark(), 0x292c30, 0x202326),
+    ] {
+        for (on, fill) in [(true, active), (false, inactive)] {
+            let theme =
+                Theme::preset(Preset::KdeBreeze).resolve(&ctx.clone().with_window_active(on));
+            let bar = theme.window.title_bar(maximized);
+            assert_eq!(bar.fill, Paint::Solid(hex(fill)), "{on}");
+            assert_eq!(bar.corners, Corners::NONE, "{on}");
+            let frame = theme.window.frame(maximized);
+            assert_eq!(frame.stroke, Stroke::None, "{on}");
+            assert_eq!(frame.corners, Corners::NONE, "{on}");
+            assert_eq!(frame.shadows, None, "{on}");
+        }
+    }
+}
+
+/// K993 (probe Q44): a combo box's row icon is the list's item icon: unchanged at rest, current
+/// and hovered, greyed at half its alpha in a disabled row.
+#[test]
+fn a_combo_box_row_icon_is_k993_s() {
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        for state in [WidgetState::NONE, WidgetState::SELECTED, WidgetState::HOVER] {
+            let icon = theme.list.item_icon(state);
+            assert!(
+                !icon.stated.intersects(
+                    IconStated::OPACITY | IconStated::RENDERING_MODE | IconStated::COLOR
+                ),
+                "{scheme:?} {state:?}"
+            );
+        }
+        let disabled = theme.list.item_icon(WidgetState::DISABLED);
+        assert_eq!(disabled.opacity, 0.5, "{scheme:?}");
+        assert_eq!(
+            disabled.rendering_mode,
+            IconRenderingMode::Grayscale,
+            "{scheme:?}"
+        );
+    }
+}
+
+/// K991, K992 (probe Q44): Qt's lines 18 apart for Noto Sans 10, each on its own device row: a
+/// `QPlainTextEdit`'s blocks at 4, 22 and 40 with ink tops 23 and 22 rows apart at 1.25, 18 at 1
+/// and 27 at 1.5.
+#[test]
+fn qt_s_line_boxes_are_k991_s() {
+    use crate::typography::TextMetrics;
+    let theme = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let metrics = theme.typography.text_metrics;
+    assert_eq!(metrics, Some(TextMetrics::QtFontMetrics));
+    let metrics = TextMetrics::QtFontMetrics;
+    let advance = metrics.line_advance(&theme.typography.body);
+    assert_eq!(advance, 18.0);
+    let gaps = |scale: f32| {
+        let rows = [0, 1, 2].map(|line| metrics.line_device_row(4.0, advance, line, scale));
+        [rows[1] - rows[0], rows[2] - rows[1]]
+    };
+    assert_eq!(gaps(1.0), [18.0, 18.0]);
+    assert_eq!(gaps(1.25), [23.0, 22.0]);
+    assert_eq!(gaps(1.5), [27.0, 27.0]);
 }

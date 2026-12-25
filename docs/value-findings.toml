@@ -22626,18 +22626,18 @@ row = "KDE K813"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
-at = "tab.document_line_one_device_pixel"
-value = true
-source = "kde-more.md K813 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: in document mode 1 device px at every scale) (core round 62)"
+at = "tab.layout"
+value = "q_tab_bar"
+source = "kde-more.md K813 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: in document mode 1 device px at every scale) (core round 62); TabLayout::QTabBar in place of the bool (datums §17.9, K249, K440, K814, K815) (core round 71)"
 
 [[entry]]
 row = "KDE K813"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
-at = "tab.document_line_one_device_pixel"
-value = true
-source = "kde-more.md K813 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: in document mode 1 device px at every scale) (core round 62)"
+at = "tab.layout"
+value = "q_tab_bar"
+source = "kde-more.md K813 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: in document mode 1 device px at every scale) (core round 62); TabLayout::QTabBar in place of the bool (datums §17.9, K249, K440, K814, K815) (core round 71)"
 
 [[entry]]
 row = "KDE K814"
@@ -26782,3 +26782,1897 @@ at = "window.caption_button(WindowIcon).margin.left"
 context = { direction = "rtl", decoration_direction = "ltr" }
 value = 6.0
 source = "kde-more.md K972 (measured, probe Q43): with KWin in C.UTF-8 the application's direction (setLayoutDirection, LANG he or ar, a Hebrew caption) mirrors nothing, the icon's box at x 6..29, rows 6..29; decoration_direction gives the title bar's direction"
+
+[[entry]]
+row = "KDE K815"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.scroll_button(NONE).min_size[0]"
+value = 16.0
+source = "kde-more.md K815 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: a QTabWidget's bar of 15 tabs in 300, two QToolButtons 16 wide, the bar's full height, at x 269 and 284, PM_TabBarScrollButtonWidth 16) (core round 71)"
+
+[[entry]]
+row = "KDE K815"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.scroll_button(NONE).min_size[0]"
+value = 16.0
+source = "kde-more.md K815 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: a QTabWidget's bar of 15 tabs in 300, two QToolButtons 16 wide, the bar's full height, at x 269 and 284, PM_TabBarScrollButtonWidth 16) (core round 71)"
+
+[[entry]]
+row = "KDE K815"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.scroll_button(NONE).max_size[0]"
+value = 16.0
+source = "kde-more.md K815 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: a QTabWidget's bar of 15 tabs in 300, two QToolButtons 16 wide, the bar's full height, at x 269 and 284, PM_TabBarScrollButtonWidth 16) (core round 71)"
+
+[[entry]]
+row = "KDE K815"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.scroll_button(NONE).max_size[0]"
+value = 16.0
+source = "kde-more.md K815 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: a QTabWidget's bar of 15 tabs in 300, two QToolButtons 16 wide, the bar's full height, at x 269 and 284, PM_TabBarScrollButtonWidth 16) (core round 71)"
+
+[[entry]]
+row = "KDE K815"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.scroll_arrow(NONE).color"
+value = "#424447"
+source = "kde-more.md K815 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the enabled arrow #424447 / #dbdbdc, the disabled one #aaacad / #5d5f61, the Window group's arrowColor() of K44) (core round 71)"
+
+[[entry]]
+row = "KDE K815"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.scroll_arrow(NONE).color"
+value = "#dbdbdc"
+source = "kde-more.md K815 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the enabled arrow #424447 / #dbdbdc, the disabled one #aaacad / #5d5f61, the Window group's arrowColor() of K44) (core round 71)"
+
+[[entry]]
+row = "KDE K815"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.scroll_arrow(DISABLED).color"
+value = "#aaacad"
+source = "kde-more.md K815 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the enabled arrow #424447 / #dbdbdc, the disabled one #aaacad / #5d5f61, the Window group's arrowColor() of K44) (core round 71)"
+
+[[entry]]
+row = "KDE K815"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.scroll_arrow(DISABLED).color"
+value = "#5d5f61"
+source = "kde-more.md K815 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the enabled arrow #424447 / #dbdbdc, the disabled one #aaacad / #5d5f61, the Window group's arrowColor() of K44) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "toolbar.layout"
+value = "q_tool_bar"
+source = "kde-more.md K821 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: a QToolBar movable and fixed, 6 buttons in 260; the handle, the extension button, the popup modes) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "toolbar.layout"
+value = "q_tool_bar"
+source = "kde-more.md K821 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: a QToolBar movable and fixed, 6 buttons in 260; the handle, the extension button, the popup modes) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "toolbar.menu_arrow_room"
+value = 20.0
+source = "kde-more.md K821 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: a MenuButtonPopup button 48 wide where the others are 28, 20 for the arrow) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "toolbar.menu_arrow_room"
+value = 20.0
+source = "kde-more.md K821 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: a MenuButtonPopup button 48 wide where the others are 28, 20 for the arrow) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "toolbar.handle(NONE).min_size[0]"
+value = 5.0
+source = "kde-more.md K821 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the handle two 1 px lines #b9bbbd / #535659 at x 9 and 13, y 6..40, the buttons from x 16 in a movable bar, the padding 6; PM_ToolBarHandleExtent 10) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "toolbar.handle(NONE).min_size[0]"
+value = 5.0
+source = "kde-more.md K821 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the handle two 1 px lines #b9bbbd / #535659 at x 9 and 13, y 6..40, the buttons from x 16 in a movable bar, the padding 6; PM_ToolBarHandleExtent 10) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "toolbar.handle(NONE).max_size[0]"
+value = 5.0
+source = "kde-more.md K821 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the handle two 1 px lines #b9bbbd / #535659 at x 9 and 13, y 6..40, the buttons from x 16 in a movable bar, the padding 6; PM_ToolBarHandleExtent 10) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "toolbar.handle(NONE).max_size[0]"
+value = 5.0
+source = "kde-more.md K821 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the handle two 1 px lines #b9bbbd / #535659 at x 9 and 13, y 6..40, the buttons from x 16 in a movable bar, the padding 6; PM_ToolBarHandleExtent 10) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "toolbar.handle(NONE).stroke.left.width"
+value = 1.0
+source = "kde-more.md K821 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the handle two 1 px lines #b9bbbd / #535659 at x 9 and 13, y 6..40, the buttons from x 16 in a movable bar, the padding 6; PM_ToolBarHandleExtent 10) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "toolbar.handle(NONE).stroke.left.width"
+value = 1.0
+source = "kde-more.md K821 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the handle two 1 px lines #b9bbbd / #535659 at x 9 and 13, y 6..40, the buttons from x 16 in a movable bar, the padding 6; PM_ToolBarHandleExtent 10) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "toolbar.handle(NONE).stroke.left.paint"
+value = "#b9bbbd"
+source = "kde-more.md K821 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the handle two 1 px lines #b9bbbd / #535659 at x 9 and 13, y 6..40, the buttons from x 16 in a movable bar, the padding 6; PM_ToolBarHandleExtent 10) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "toolbar.handle(NONE).stroke.left.paint"
+value = "#535659"
+source = "kde-more.md K821 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the handle two 1 px lines #b9bbbd / #535659 at x 9 and 13, y 6..40, the buttons from x 16 in a movable bar, the padding 6; PM_ToolBarHandleExtent 10) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "toolbar.handle(NONE).stroke.right.width"
+value = 1.0
+source = "kde-more.md K821 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the handle two 1 px lines #b9bbbd / #535659 at x 9 and 13, y 6..40, the buttons from x 16 in a movable bar, the padding 6; PM_ToolBarHandleExtent 10) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "toolbar.handle(NONE).stroke.right.width"
+value = 1.0
+source = "kde-more.md K821 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the handle two 1 px lines #b9bbbd / #535659 at x 9 and 13, y 6..40, the buttons from x 16 in a movable bar, the padding 6; PM_ToolBarHandleExtent 10) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "toolbar.handle(NONE).stroke.right.paint"
+value = "#b9bbbd"
+source = "kde-more.md K821 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the handle two 1 px lines #b9bbbd / #535659 at x 9 and 13, y 6..40, the buttons from x 16 in a movable bar, the padding 6; PM_ToolBarHandleExtent 10) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "toolbar.handle(NONE).stroke.right.paint"
+value = "#535659"
+source = "kde-more.md K821 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the handle two 1 px lines #b9bbbd / #535659 at x 9 and 13, y 6..40, the buttons from x 16 in a movable bar, the padding 6; PM_ToolBarHandleExtent 10) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "toolbar.handle(NONE).margin.left"
+value = 3.0
+source = "kde-more.md K821 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the handle two 1 px lines #b9bbbd / #535659 at x 9 and 13, y 6..40, the buttons from x 16 in a movable bar, the padding 6; PM_ToolBarHandleExtent 10) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "toolbar.handle(NONE).margin.left"
+value = 3.0
+source = "kde-more.md K821 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the handle two 1 px lines #b9bbbd / #535659 at x 9 and 13, y 6..40, the buttons from x 16 in a movable bar, the padding 6; PM_ToolBarHandleExtent 10) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "toolbar.handle(NONE).margin.right"
+value = 2.0
+source = "kde-more.md K821 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the handle two 1 px lines #b9bbbd / #535659 at x 9 and 13, y 6..40, the buttons from x 16 in a movable bar, the padding 6; PM_ToolBarHandleExtent 10) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "toolbar.handle(NONE).margin.right"
+value = 2.0
+source = "kde-more.md K821 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the handle two 1 px lines #b9bbbd / #535659 at x 9 and 13, y 6..40, the buttons from x 16 in a movable bar, the padding 6; PM_ToolBarHandleExtent 10) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "toolbar.extension_button(NONE).min_size[0]"
+value = 28.0
+source = "kde-more.md K821 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the extension button 28 x 34 at the trailing end, PM_ToolBarExtensionExtent 28) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "toolbar.extension_button(NONE).min_size[0]"
+value = 28.0
+source = "kde-more.md K821 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the extension button 28 x 34 at the trailing end, PM_ToolBarExtensionExtent 28) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "toolbar.extension_button(NONE).max_size[0]"
+value = 28.0
+source = "kde-more.md K821 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the extension button 28 x 34 at the trailing end, PM_ToolBarExtensionExtent 28) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "toolbar.extension_button(NONE).max_size[0]"
+value = 28.0
+source = "kde-more.md K821 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the extension button 28 x 34 at the trailing end, PM_ToolBarExtensionExtent 28) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.item_check(NONE).min_size[0]"
+value = 16.0
+source = "kde-more.md K822 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: a QListView with checkable items, the box's ink 16 x 16 at x 7, rows 26 high with a box and 24 without) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.item_check(NONE).min_size[0]"
+value = 16.0
+source = "kde-more.md K822 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: a QListView with checkable items, the box's ink 16 x 16 at x 7, rows 26 high with a box and 24 without) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.item_check(NONE).max_size[0]"
+value = 16.0
+source = "kde-more.md K822 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: a QListView with checkable items, the box's ink 16 x 16 at x 7, rows 26 high with a box and 24 without) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.item_check(NONE).max_size[0]"
+value = 16.0
+source = "kde-more.md K822 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: a QListView with checkable items, the box's ink 16 x 16 at x 7, rows 26 high with a box and 24 without) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.item_check(NONE).min_size[1]"
+value = 16.0
+source = "kde-more.md K822 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: a QListView with checkable items, the box's ink 16 x 16 at x 7, rows 26 high with a box and 24 without) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.item_check(NONE).min_size[1]"
+value = 16.0
+source = "kde-more.md K822 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: a QListView with checkable items, the box's ink 16 x 16 at x 7, rows 26 high with a box and 24 without) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.item_check(NONE).max_size[1]"
+value = 16.0
+source = "kde-more.md K822 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: a QListView with checkable items, the box's ink 16 x 16 at x 7, rows 26 high with a box and 24 without) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.item_check(NONE).max_size[1]"
+value = 16.0
+source = "kde-more.md K822 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: a QListView with checkable items, the box's ink 16 x 16 at x 7, rows 26 high with a box and 24 without) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.item_check(NONE).margin.left"
+value = 7.0
+source = "kde-more.md K822 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: a QListView with checkable items, the box's ink 16 x 16 at x 7, rows 26 high with a box and 24 without) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.item_check(NONE).margin.left"
+value = 7.0
+source = "kde-more.md K822 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: a QListView with checkable items, the box's ink 16 x 16 at x 7, rows 26 high with a box and 24 without) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.item_check(NONE).margin.top"
+value = 5.0
+source = "kde-more.md K822 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: a QListView with checkable items, the box's ink 16 x 16 at x 7, rows 26 high with a box and 24 without) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.item_check(NONE).margin.top"
+value = 5.0
+source = "kde-more.md K822 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: a QListView with checkable items, the box's ink 16 x 16 at x 7, rows 26 high with a box and 24 without) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.item_check(NONE).margin.bottom"
+value = 5.0
+source = "kde-more.md K822 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: a QListView with checkable items, the box's ink 16 x 16 at x 7, rows 26 high with a box and 24 without) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.item_check(NONE).margin.bottom"
+value = 5.0
+source = "kde-more.md K822 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: a QListView with checkable items, the box's ink 16 x 16 at x 7, rows 26 high with a box and 24 without) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.drop_indicator(NONE).stroke.width"
+value = 1.0
+source = "kde-more.md K822 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: PE_IndicatorItemViewItemDrop asked directly, a 1 px #000000 rectangle on an item, a line between two, in light and dark) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.drop_indicator(NONE).stroke.width"
+value = 1.0
+source = "kde-more.md K822 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: PE_IndicatorItemViewItemDrop asked directly, a 1 px #000000 rectangle on an item, a line between two, in light and dark) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.drop_indicator(NONE).stroke.color"
+value = "#000000"
+source = "kde-more.md K822 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: PE_IndicatorItemViewItemDrop asked directly, a 1 px #000000 rectangle on an item, a line between two, in light and dark) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.drop_indicator(NONE).stroke.color"
+value = "#000000"
+source = "kde-more.md K822 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: PE_IndicatorItemViewItemDrop asked directly, a 1 px #000000 rectangle on an item, a line between two, in light and dark) (core round 71)"
+
+[[entry]]
+row = "KDE K823"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "input.password_mask"
+value = "●"
+source = "kde-more.md K823 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the style hints, the password mask U+25CF, its delay 0) (core round 71)"
+
+[[entry]]
+row = "KDE K823"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "input.password_mask"
+value = "●"
+source = "kde-more.md K823 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the style hints, the password mask U+25CF, its delay 0) (core round 71)"
+
+[[entry]]
+row = "KDE K823"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "input.password_reveal_ms"
+value = 0
+source = "kde-more.md K823 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the style hints, the password mask U+25CF, its delay 0) (core round 71)"
+
+[[entry]]
+row = "KDE K823"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "input.password_reveal_ms"
+value = 0
+source = "kde-more.md K823 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the style hints, the password mask U+25CF, its delay 0) (core round 71)"
+
+[[entry]]
+row = "KDE K823"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "menu.scroller(NONE).min_size[1]"
+value = 10.0
+source = "kde-more.md K823 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: SH_Menu_Scrollable 1, PM_MenuScrollerHeight 10, a menu taller than the screen cut to it, with scrollers) (core round 71)"
+
+[[entry]]
+row = "KDE K823"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "menu.scroller(NONE).min_size[1]"
+value = 10.0
+source = "kde-more.md K823 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: SH_Menu_Scrollable 1, PM_MenuScrollerHeight 10, a menu taller than the screen cut to it, with scrollers) (core round 71)"
+
+[[entry]]
+row = "KDE K823"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "menu.scroller(NONE).max_size[1]"
+value = 10.0
+source = "kde-more.md K823 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: SH_Menu_Scrollable 1, PM_MenuScrollerHeight 10, a menu taller than the screen cut to it, with scrollers) (core round 71)"
+
+[[entry]]
+row = "KDE K823"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "menu.scroller(NONE).max_size[1]"
+value = 10.0
+source = "kde-more.md K823 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: SH_Menu_Scrollable 1, PM_MenuScrollerHeight 10, a menu taller than the screen cut to it, with scrollers) (core round 71)"
+
+[[entry]]
+row = "KDE K834"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.headings[0].size_px"
+value = 27.0
+source = "kde-more.md K834 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: QTextBrowser.setMarkdown \"# ...\" to \"###### ...\", the body Noto Sans 10 pt: h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt, all weight 700, line heights 37, 28, 22, 18, 15, 13; the size Qt's whole pixel size of the points at 96 dpi, as the body's) (core round 71)"
+
+[[entry]]
+row = "KDE K834"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.headings[0].size_px"
+value = 27.0
+source = "kde-more.md K834 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: QTextBrowser.setMarkdown \"# ...\" to \"###### ...\", the body Noto Sans 10 pt: h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt, all weight 700, line heights 37, 28, 22, 18, 15, 13; the size Qt's whole pixel size of the points at 96 dpi, as the body's) (core round 71)"
+
+[[entry]]
+row = "KDE K834"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.headings[0].weight"
+value = 700
+source = "kde-more.md K834 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: QTextBrowser.setMarkdown \"# ...\" to \"###### ...\", the body Noto Sans 10 pt: h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt, all weight 700, line heights 37, 28, 22, 18, 15, 13; the size Qt's whole pixel size of the points at 96 dpi, as the body's) (core round 71)"
+
+[[entry]]
+row = "KDE K834"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.headings[0].weight"
+value = 700
+source = "kde-more.md K834 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: QTextBrowser.setMarkdown \"# ...\" to \"###### ...\", the body Noto Sans 10 pt: h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt, all weight 700, line heights 37, 28, 22, 18, 15, 13; the size Qt's whole pixel size of the points at 96 dpi, as the body's) (core round 71)"
+
+[[entry]]
+row = "KDE K834"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.headings[0].line_height"
+value = 37.0
+source = "kde-more.md K834 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: QTextBrowser.setMarkdown \"# ...\" to \"###### ...\", the body Noto Sans 10 pt: h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt, all weight 700, line heights 37, 28, 22, 18, 15, 13; the size Qt's whole pixel size of the points at 96 dpi, as the body's) (core round 71)"
+
+[[entry]]
+row = "KDE K834"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.headings[0].line_height"
+value = 37.0
+source = "kde-more.md K834 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: QTextBrowser.setMarkdown \"# ...\" to \"###### ...\", the body Noto Sans 10 pt: h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt, all weight 700, line heights 37, 28, 22, 18, 15, 13; the size Qt's whole pixel size of the points at 96 dpi, as the body's) (core round 71)"
+
+[[entry]]
+row = "KDE K834"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.headings[1].size_px"
+value = 20.0
+source = "kde-more.md K834 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: QTextBrowser.setMarkdown \"# ...\" to \"###### ...\", the body Noto Sans 10 pt: h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt, all weight 700, line heights 37, 28, 22, 18, 15, 13; the size Qt's whole pixel size of the points at 96 dpi, as the body's) (core round 71)"
+
+[[entry]]
+row = "KDE K834"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.headings[1].size_px"
+value = 20.0
+source = "kde-more.md K834 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: QTextBrowser.setMarkdown \"# ...\" to \"###### ...\", the body Noto Sans 10 pt: h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt, all weight 700, line heights 37, 28, 22, 18, 15, 13; the size Qt's whole pixel size of the points at 96 dpi, as the body's) (core round 71)"
+
+[[entry]]
+row = "KDE K834"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.headings[1].weight"
+value = 700
+source = "kde-more.md K834 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: QTextBrowser.setMarkdown \"# ...\" to \"###### ...\", the body Noto Sans 10 pt: h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt, all weight 700, line heights 37, 28, 22, 18, 15, 13; the size Qt's whole pixel size of the points at 96 dpi, as the body's) (core round 71)"
+
+[[entry]]
+row = "KDE K834"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.headings[1].weight"
+value = 700
+source = "kde-more.md K834 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: QTextBrowser.setMarkdown \"# ...\" to \"###### ...\", the body Noto Sans 10 pt: h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt, all weight 700, line heights 37, 28, 22, 18, 15, 13; the size Qt's whole pixel size of the points at 96 dpi, as the body's) (core round 71)"
+
+[[entry]]
+row = "KDE K834"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.headings[1].line_height"
+value = 28.0
+source = "kde-more.md K834 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: QTextBrowser.setMarkdown \"# ...\" to \"###### ...\", the body Noto Sans 10 pt: h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt, all weight 700, line heights 37, 28, 22, 18, 15, 13; the size Qt's whole pixel size of the points at 96 dpi, as the body's) (core round 71)"
+
+[[entry]]
+row = "KDE K834"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.headings[1].line_height"
+value = 28.0
+source = "kde-more.md K834 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: QTextBrowser.setMarkdown \"# ...\" to \"###### ...\", the body Noto Sans 10 pt: h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt, all weight 700, line heights 37, 28, 22, 18, 15, 13; the size Qt's whole pixel size of the points at 96 dpi, as the body's) (core round 71)"
+
+[[entry]]
+row = "KDE K834"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.headings[2].size_px"
+value = 16.0
+source = "kde-more.md K834 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: QTextBrowser.setMarkdown \"# ...\" to \"###### ...\", the body Noto Sans 10 pt: h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt, all weight 700, line heights 37, 28, 22, 18, 15, 13; the size Qt's whole pixel size of the points at 96 dpi, as the body's) (core round 71)"
+
+[[entry]]
+row = "KDE K834"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.headings[2].size_px"
+value = 16.0
+source = "kde-more.md K834 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: QTextBrowser.setMarkdown \"# ...\" to \"###### ...\", the body Noto Sans 10 pt: h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt, all weight 700, line heights 37, 28, 22, 18, 15, 13; the size Qt's whole pixel size of the points at 96 dpi, as the body's) (core round 71)"
+
+[[entry]]
+row = "KDE K834"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.headings[2].weight"
+value = 700
+source = "kde-more.md K834 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: QTextBrowser.setMarkdown \"# ...\" to \"###### ...\", the body Noto Sans 10 pt: h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt, all weight 700, line heights 37, 28, 22, 18, 15, 13; the size Qt's whole pixel size of the points at 96 dpi, as the body's) (core round 71)"
+
+[[entry]]
+row = "KDE K834"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.headings[2].weight"
+value = 700
+source = "kde-more.md K834 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: QTextBrowser.setMarkdown \"# ...\" to \"###### ...\", the body Noto Sans 10 pt: h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt, all weight 700, line heights 37, 28, 22, 18, 15, 13; the size Qt's whole pixel size of the points at 96 dpi, as the body's) (core round 71)"
+
+[[entry]]
+row = "KDE K834"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.headings[2].line_height"
+value = 22.0
+source = "kde-more.md K834 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: QTextBrowser.setMarkdown \"# ...\" to \"###### ...\", the body Noto Sans 10 pt: h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt, all weight 700, line heights 37, 28, 22, 18, 15, 13; the size Qt's whole pixel size of the points at 96 dpi, as the body's) (core round 71)"
+
+[[entry]]
+row = "KDE K834"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.headings[2].line_height"
+value = 22.0
+source = "kde-more.md K834 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: QTextBrowser.setMarkdown \"# ...\" to \"###### ...\", the body Noto Sans 10 pt: h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt, all weight 700, line heights 37, 28, 22, 18, 15, 13; the size Qt's whole pixel size of the points at 96 dpi, as the body's) (core round 71)"
+
+[[entry]]
+row = "KDE K834"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.headings[3].size_px"
+value = 13.0
+source = "kde-more.md K834 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: QTextBrowser.setMarkdown \"# ...\" to \"###### ...\", the body Noto Sans 10 pt: h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt, all weight 700, line heights 37, 28, 22, 18, 15, 13; the size Qt's whole pixel size of the points at 96 dpi, as the body's) (core round 71)"
+
+[[entry]]
+row = "KDE K834"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.headings[3].size_px"
+value = 13.0
+source = "kde-more.md K834 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: QTextBrowser.setMarkdown \"# ...\" to \"###### ...\", the body Noto Sans 10 pt: h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt, all weight 700, line heights 37, 28, 22, 18, 15, 13; the size Qt's whole pixel size of the points at 96 dpi, as the body's) (core round 71)"
+
+[[entry]]
+row = "KDE K834"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.headings[3].weight"
+value = 700
+source = "kde-more.md K834 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: QTextBrowser.setMarkdown \"# ...\" to \"###### ...\", the body Noto Sans 10 pt: h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt, all weight 700, line heights 37, 28, 22, 18, 15, 13; the size Qt's whole pixel size of the points at 96 dpi, as the body's) (core round 71)"
+
+[[entry]]
+row = "KDE K834"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.headings[3].weight"
+value = 700
+source = "kde-more.md K834 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: QTextBrowser.setMarkdown \"# ...\" to \"###### ...\", the body Noto Sans 10 pt: h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt, all weight 700, line heights 37, 28, 22, 18, 15, 13; the size Qt's whole pixel size of the points at 96 dpi, as the body's) (core round 71)"
+
+[[entry]]
+row = "KDE K834"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.headings[3].line_height"
+value = 18.0
+source = "kde-more.md K834 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: QTextBrowser.setMarkdown \"# ...\" to \"###### ...\", the body Noto Sans 10 pt: h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt, all weight 700, line heights 37, 28, 22, 18, 15, 13; the size Qt's whole pixel size of the points at 96 dpi, as the body's) (core round 71)"
+
+[[entry]]
+row = "KDE K834"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.headings[3].line_height"
+value = 18.0
+source = "kde-more.md K834 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: QTextBrowser.setMarkdown \"# ...\" to \"###### ...\", the body Noto Sans 10 pt: h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt, all weight 700, line heights 37, 28, 22, 18, 15, 13; the size Qt's whole pixel size of the points at 96 dpi, as the body's) (core round 71)"
+
+[[entry]]
+row = "KDE K834"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.headings[4].size_px"
+value = 11.0
+source = "kde-more.md K834 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: QTextBrowser.setMarkdown \"# ...\" to \"###### ...\", the body Noto Sans 10 pt: h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt, all weight 700, line heights 37, 28, 22, 18, 15, 13; the size Qt's whole pixel size of the points at 96 dpi, as the body's) (core round 71)"
+
+[[entry]]
+row = "KDE K834"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.headings[4].size_px"
+value = 11.0
+source = "kde-more.md K834 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: QTextBrowser.setMarkdown \"# ...\" to \"###### ...\", the body Noto Sans 10 pt: h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt, all weight 700, line heights 37, 28, 22, 18, 15, 13; the size Qt's whole pixel size of the points at 96 dpi, as the body's) (core round 71)"
+
+[[entry]]
+row = "KDE K834"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.headings[4].weight"
+value = 700
+source = "kde-more.md K834 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: QTextBrowser.setMarkdown \"# ...\" to \"###### ...\", the body Noto Sans 10 pt: h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt, all weight 700, line heights 37, 28, 22, 18, 15, 13; the size Qt's whole pixel size of the points at 96 dpi, as the body's) (core round 71)"
+
+[[entry]]
+row = "KDE K834"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.headings[4].weight"
+value = 700
+source = "kde-more.md K834 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: QTextBrowser.setMarkdown \"# ...\" to \"###### ...\", the body Noto Sans 10 pt: h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt, all weight 700, line heights 37, 28, 22, 18, 15, 13; the size Qt's whole pixel size of the points at 96 dpi, as the body's) (core round 71)"
+
+[[entry]]
+row = "KDE K834"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.headings[4].line_height"
+value = 15.0
+source = "kde-more.md K834 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: QTextBrowser.setMarkdown \"# ...\" to \"###### ...\", the body Noto Sans 10 pt: h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt, all weight 700, line heights 37, 28, 22, 18, 15, 13; the size Qt's whole pixel size of the points at 96 dpi, as the body's) (core round 71)"
+
+[[entry]]
+row = "KDE K834"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.headings[4].line_height"
+value = 15.0
+source = "kde-more.md K834 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: QTextBrowser.setMarkdown \"# ...\" to \"###### ...\", the body Noto Sans 10 pt: h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt, all weight 700, line heights 37, 28, 22, 18, 15, 13; the size Qt's whole pixel size of the points at 96 dpi, as the body's) (core round 71)"
+
+[[entry]]
+row = "KDE K834"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.headings[5].size_px"
+value = 9.0
+source = "kde-more.md K834 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: QTextBrowser.setMarkdown \"# ...\" to \"###### ...\", the body Noto Sans 10 pt: h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt, all weight 700, line heights 37, 28, 22, 18, 15, 13; the size Qt's whole pixel size of the points at 96 dpi, as the body's) (core round 71)"
+
+[[entry]]
+row = "KDE K834"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.headings[5].size_px"
+value = 9.0
+source = "kde-more.md K834 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: QTextBrowser.setMarkdown \"# ...\" to \"###### ...\", the body Noto Sans 10 pt: h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt, all weight 700, line heights 37, 28, 22, 18, 15, 13; the size Qt's whole pixel size of the points at 96 dpi, as the body's) (core round 71)"
+
+[[entry]]
+row = "KDE K834"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.headings[5].weight"
+value = 700
+source = "kde-more.md K834 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: QTextBrowser.setMarkdown \"# ...\" to \"###### ...\", the body Noto Sans 10 pt: h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt, all weight 700, line heights 37, 28, 22, 18, 15, 13; the size Qt's whole pixel size of the points at 96 dpi, as the body's) (core round 71)"
+
+[[entry]]
+row = "KDE K834"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.headings[5].weight"
+value = 700
+source = "kde-more.md K834 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: QTextBrowser.setMarkdown \"# ...\" to \"###### ...\", the body Noto Sans 10 pt: h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt, all weight 700, line heights 37, 28, 22, 18, 15, 13; the size Qt's whole pixel size of the points at 96 dpi, as the body's) (core round 71)"
+
+[[entry]]
+row = "KDE K834"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.headings[5].line_height"
+value = 13.0
+source = "kde-more.md K834 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: QTextBrowser.setMarkdown \"# ...\" to \"###### ...\", the body Noto Sans 10 pt: h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt, all weight 700, line heights 37, 28, 22, 18, 15, 13; the size Qt's whole pixel size of the points at 96 dpi, as the body's) (core round 71)"
+
+[[entry]]
+row = "KDE K834"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.headings[5].line_height"
+value = 13.0
+source = "kde-more.md K834 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: QTextBrowser.setMarkdown \"# ...\" to \"###### ...\", the body Noto Sans 10 pt: h1 20, h2 15, h3 12, h4 10, h5 8, h6 7 pt, all weight 700, line heights 37, 28, 22, 18, 15, 13; the size Qt's whole pixel size of the points at 96 dpi, as the body's) (core round 71)"
+
+[[entry]]
+row = "KDE K835"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.rule.fill"
+value = "#232629"
+source = "kde-more.md K835 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the rule a block one line high with no margins, a 1 logical px line in the Text colour #232629 / #fcfcfc, 2 device px at 2, across the text width at the block's middle row) (core round 71)"
+
+[[entry]]
+row = "KDE K835"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.rule.fill"
+value = "#fcfcfc"
+source = "kde-more.md K835 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the rule a block one line high with no margins, a 1 logical px line in the Text colour #232629 / #fcfcfc, 2 device px at 2, across the text width at the block's middle row) (core round 71)"
+
+[[entry]]
+row = "KDE K835"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.rule.min_size[1]"
+value = 1.0
+source = "kde-more.md K835 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the rule a block one line high with no margins, a 1 logical px line in the Text colour #232629 / #fcfcfc, 2 device px at 2, across the text width at the block's middle row) (core round 71)"
+
+[[entry]]
+row = "KDE K835"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.rule.min_size[1]"
+value = 1.0
+source = "kde-more.md K835 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the rule a block one line high with no margins, a 1 logical px line in the Text colour #232629 / #fcfcfc, 2 device px at 2, across the text width at the block's middle row) (core round 71)"
+
+[[entry]]
+row = "KDE K835"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.rule.max_size[1]"
+value = 1.0
+source = "kde-more.md K835 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the rule a block one line high with no margins, a 1 logical px line in the Text colour #232629 / #fcfcfc, 2 device px at 2, across the text width at the block's middle row) (core round 71)"
+
+[[entry]]
+row = "KDE K835"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.rule.max_size[1]"
+value = 1.0
+source = "kde-more.md K835 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the rule a block one line high with no margins, a 1 logical px line in the Text colour #232629 / #fcfcfc, 2 device px at 2, across the text width at the block's middle row) (core round 71)"
+
+[[entry]]
+row = "KDE K835"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.rule.margin.top"
+value = 0.0
+source = "kde-more.md K835 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the rule a block one line high with no margins, a 1 logical px line in the Text colour #232629 / #fcfcfc, 2 device px at 2, across the text width at the block's middle row) (core round 71)"
+
+[[entry]]
+row = "KDE K835"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.rule.margin.top"
+value = 0.0
+source = "kde-more.md K835 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the rule a block one line high with no margins, a 1 logical px line in the Text colour #232629 / #fcfcfc, 2 device px at 2, across the text width at the block's middle row) (core round 71)"
+
+[[entry]]
+row = "KDE K835"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.rule.margin.right"
+value = 0.0
+source = "kde-more.md K835 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the rule a block one line high with no margins, a 1 logical px line in the Text colour #232629 / #fcfcfc, 2 device px at 2, across the text width at the block's middle row) (core round 71)"
+
+[[entry]]
+row = "KDE K835"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.rule.margin.right"
+value = 0.0
+source = "kde-more.md K835 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the rule a block one line high with no margins, a 1 logical px line in the Text colour #232629 / #fcfcfc, 2 device px at 2, across the text width at the block's middle row) (core round 71)"
+
+[[entry]]
+row = "KDE K835"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.rule.margin.bottom"
+value = 0.0
+source = "kde-more.md K835 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the rule a block one line high with no margins, a 1 logical px line in the Text colour #232629 / #fcfcfc, 2 device px at 2, across the text width at the block's middle row) (core round 71)"
+
+[[entry]]
+row = "KDE K835"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.rule.margin.bottom"
+value = 0.0
+source = "kde-more.md K835 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the rule a block one line high with no margins, a 1 logical px line in the Text colour #232629 / #fcfcfc, 2 device px at 2, across the text width at the block's middle row) (core round 71)"
+
+[[entry]]
+row = "KDE K835"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.rule.margin.left"
+value = 0.0
+source = "kde-more.md K835 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the rule a block one line high with no margins, a 1 logical px line in the Text colour #232629 / #fcfcfc, 2 device px at 2, across the text width at the block's middle row) (core round 71)"
+
+[[entry]]
+row = "KDE K835"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.rule.margin.left"
+value = 0.0
+source = "kde-more.md K835 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: the rule a block one line high with no margins, a 1 logical px line in the Text colour #232629 / #fcfcfc, 2 device px at 2, across the text width at the block's middle row) (core round 71)"
+
+[[entry]]
+row = "KDE K836"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.table.stroke.right.width"
+value = 1.0
+source = "kde-more.md K836 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: a Markdown table, QTextTable border 1, cellPadding 4, cellSpacing 0, collapsed; the bottom and right outer lines #808080, no top or left outer line, the lines between rows and columns #c0c0c0, the same fixed greys in dark; header cells bold) (core round 71)"
+
+[[entry]]
+row = "KDE K836"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.table.stroke.right.width"
+value = 1.0
+source = "kde-more.md K836 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: a Markdown table, QTextTable border 1, cellPadding 4, cellSpacing 0, collapsed; the bottom and right outer lines #808080, no top or left outer line, the lines between rows and columns #c0c0c0, the same fixed greys in dark; header cells bold) (core round 71)"
+
+[[entry]]
+row = "KDE K836"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.table.stroke.right.paint"
+value = "#808080"
+source = "kde-more.md K836 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: a Markdown table, QTextTable border 1, cellPadding 4, cellSpacing 0, collapsed; the bottom and right outer lines #808080, no top or left outer line, the lines between rows and columns #c0c0c0, the same fixed greys in dark; header cells bold) (core round 71)"
+
+[[entry]]
+row = "KDE K836"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.table.stroke.right.paint"
+value = "#808080"
+source = "kde-more.md K836 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: a Markdown table, QTextTable border 1, cellPadding 4, cellSpacing 0, collapsed; the bottom and right outer lines #808080, no top or left outer line, the lines between rows and columns #c0c0c0, the same fixed greys in dark; header cells bold) (core round 71)"
+
+[[entry]]
+row = "KDE K836"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.table_cell.stroke.right.width"
+value = 1.0
+source = "kde-more.md K836 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: a Markdown table, QTextTable border 1, cellPadding 4, cellSpacing 0, collapsed; the bottom and right outer lines #808080, no top or left outer line, the lines between rows and columns #c0c0c0, the same fixed greys in dark; header cells bold) (core round 71)"
+
+[[entry]]
+row = "KDE K836"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.table_cell.stroke.right.width"
+value = 1.0
+source = "kde-more.md K836 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: a Markdown table, QTextTable border 1, cellPadding 4, cellSpacing 0, collapsed; the bottom and right outer lines #808080, no top or left outer line, the lines between rows and columns #c0c0c0, the same fixed greys in dark; header cells bold) (core round 71)"
+
+[[entry]]
+row = "KDE K836"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.table_cell.stroke.right.paint"
+value = "#c0c0c0"
+source = "kde-more.md K836 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: a Markdown table, QTextTable border 1, cellPadding 4, cellSpacing 0, collapsed; the bottom and right outer lines #808080, no top or left outer line, the lines between rows and columns #c0c0c0, the same fixed greys in dark; header cells bold) (core round 71)"
+
+[[entry]]
+row = "KDE K836"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.table_cell.stroke.right.paint"
+value = "#c0c0c0"
+source = "kde-more.md K836 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: a Markdown table, QTextTable border 1, cellPadding 4, cellSpacing 0, collapsed; the bottom and right outer lines #808080, no top or left outer line, the lines between rows and columns #c0c0c0, the same fixed greys in dark; header cells bold) (core round 71)"
+
+[[entry]]
+row = "KDE K836"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.table.stroke.bottom.width"
+value = 1.0
+source = "kde-more.md K836 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: a Markdown table, QTextTable border 1, cellPadding 4, cellSpacing 0, collapsed; the bottom and right outer lines #808080, no top or left outer line, the lines between rows and columns #c0c0c0, the same fixed greys in dark; header cells bold) (core round 71)"
+
+[[entry]]
+row = "KDE K836"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.table.stroke.bottom.width"
+value = 1.0
+source = "kde-more.md K836 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: a Markdown table, QTextTable border 1, cellPadding 4, cellSpacing 0, collapsed; the bottom and right outer lines #808080, no top or left outer line, the lines between rows and columns #c0c0c0, the same fixed greys in dark; header cells bold) (core round 71)"
+
+[[entry]]
+row = "KDE K836"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.table.stroke.bottom.paint"
+value = "#808080"
+source = "kde-more.md K836 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: a Markdown table, QTextTable border 1, cellPadding 4, cellSpacing 0, collapsed; the bottom and right outer lines #808080, no top or left outer line, the lines between rows and columns #c0c0c0, the same fixed greys in dark; header cells bold) (core round 71)"
+
+[[entry]]
+row = "KDE K836"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.table.stroke.bottom.paint"
+value = "#808080"
+source = "kde-more.md K836 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: a Markdown table, QTextTable border 1, cellPadding 4, cellSpacing 0, collapsed; the bottom and right outer lines #808080, no top or left outer line, the lines between rows and columns #c0c0c0, the same fixed greys in dark; header cells bold) (core round 71)"
+
+[[entry]]
+row = "KDE K836"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.table_cell.stroke.bottom.width"
+value = 1.0
+source = "kde-more.md K836 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: a Markdown table, QTextTable border 1, cellPadding 4, cellSpacing 0, collapsed; the bottom and right outer lines #808080, no top or left outer line, the lines between rows and columns #c0c0c0, the same fixed greys in dark; header cells bold) (core round 71)"
+
+[[entry]]
+row = "KDE K836"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.table_cell.stroke.bottom.width"
+value = 1.0
+source = "kde-more.md K836 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: a Markdown table, QTextTable border 1, cellPadding 4, cellSpacing 0, collapsed; the bottom and right outer lines #808080, no top or left outer line, the lines between rows and columns #c0c0c0, the same fixed greys in dark; header cells bold) (core round 71)"
+
+[[entry]]
+row = "KDE K836"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.table_cell.stroke.bottom.paint"
+value = "#c0c0c0"
+source = "kde-more.md K836 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: a Markdown table, QTextTable border 1, cellPadding 4, cellSpacing 0, collapsed; the bottom and right outer lines #808080, no top or left outer line, the lines between rows and columns #c0c0c0, the same fixed greys in dark; header cells bold) (core round 71)"
+
+[[entry]]
+row = "KDE K836"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.table_cell.stroke.bottom.paint"
+value = "#c0c0c0"
+source = "kde-more.md K836 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: a Markdown table, QTextTable border 1, cellPadding 4, cellSpacing 0, collapsed; the bottom and right outer lines #808080, no top or left outer line, the lines between rows and columns #c0c0c0, the same fixed greys in dark; header cells bold) (core round 71)"
+
+[[entry]]
+row = "KDE K836"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.table.stroke.top.width"
+value = 0.0
+source = "kde-more.md K836 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: a Markdown table, QTextTable border 1, cellPadding 4, cellSpacing 0, collapsed; the bottom and right outer lines #808080, no top or left outer line, the lines between rows and columns #c0c0c0, the same fixed greys in dark; header cells bold) (core round 71)"
+
+[[entry]]
+row = "KDE K836"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.table.stroke.top.width"
+value = 0.0
+source = "kde-more.md K836 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: a Markdown table, QTextTable border 1, cellPadding 4, cellSpacing 0, collapsed; the bottom and right outer lines #808080, no top or left outer line, the lines between rows and columns #c0c0c0, the same fixed greys in dark; header cells bold) (core round 71)"
+
+[[entry]]
+row = "KDE K836"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.table.stroke.left.width"
+value = 0.0
+source = "kde-more.md K836 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: a Markdown table, QTextTable border 1, cellPadding 4, cellSpacing 0, collapsed; the bottom and right outer lines #808080, no top or left outer line, the lines between rows and columns #c0c0c0, the same fixed greys in dark; header cells bold) (core round 71)"
+
+[[entry]]
+row = "KDE K836"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.table.stroke.left.width"
+value = 0.0
+source = "kde-more.md K836 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: a Markdown table, QTextTable border 1, cellPadding 4, cellSpacing 0, collapsed; the bottom and right outer lines #808080, no top or left outer line, the lines between rows and columns #c0c0c0, the same fixed greys in dark; header cells bold) (core round 71)"
+
+[[entry]]
+row = "KDE K836"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.table_cell.padding.top"
+value = 4.0
+source = "kde-more.md K836 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: a Markdown table, QTextTable border 1, cellPadding 4, cellSpacing 0, collapsed; the bottom and right outer lines #808080, no top or left outer line, the lines between rows and columns #c0c0c0, the same fixed greys in dark; header cells bold) (core round 71)"
+
+[[entry]]
+row = "KDE K836"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.table_cell.padding.top"
+value = 4.0
+source = "kde-more.md K836 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: a Markdown table, QTextTable border 1, cellPadding 4, cellSpacing 0, collapsed; the bottom and right outer lines #808080, no top or left outer line, the lines between rows and columns #c0c0c0, the same fixed greys in dark; header cells bold) (core round 71)"
+
+[[entry]]
+row = "KDE K836"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.table_cell.padding.right"
+value = 4.0
+source = "kde-more.md K836 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: a Markdown table, QTextTable border 1, cellPadding 4, cellSpacing 0, collapsed; the bottom and right outer lines #808080, no top or left outer line, the lines between rows and columns #c0c0c0, the same fixed greys in dark; header cells bold) (core round 71)"
+
+[[entry]]
+row = "KDE K836"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.table_cell.padding.right"
+value = 4.0
+source = "kde-more.md K836 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: a Markdown table, QTextTable border 1, cellPadding 4, cellSpacing 0, collapsed; the bottom and right outer lines #808080, no top or left outer line, the lines between rows and columns #c0c0c0, the same fixed greys in dark; header cells bold) (core round 71)"
+
+[[entry]]
+row = "KDE K836"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.table_cell.padding.bottom"
+value = 4.0
+source = "kde-more.md K836 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: a Markdown table, QTextTable border 1, cellPadding 4, cellSpacing 0, collapsed; the bottom and right outer lines #808080, no top or left outer line, the lines between rows and columns #c0c0c0, the same fixed greys in dark; header cells bold) (core round 71)"
+
+[[entry]]
+row = "KDE K836"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.table_cell.padding.bottom"
+value = 4.0
+source = "kde-more.md K836 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: a Markdown table, QTextTable border 1, cellPadding 4, cellSpacing 0, collapsed; the bottom and right outer lines #808080, no top or left outer line, the lines between rows and columns #c0c0c0, the same fixed greys in dark; header cells bold) (core round 71)"
+
+[[entry]]
+row = "KDE K836"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.table_cell.padding.left"
+value = 4.0
+source = "kde-more.md K836 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: a Markdown table, QTextTable border 1, cellPadding 4, cellSpacing 0, collapsed; the bottom and right outer lines #808080, no top or left outer line, the lines between rows and columns #c0c0c0, the same fixed greys in dark; header cells bold) (core round 71)"
+
+[[entry]]
+row = "KDE K836"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.table_cell.padding.left"
+value = 4.0
+source = "kde-more.md K836 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: a Markdown table, QTextTable border 1, cellPadding 4, cellSpacing 0, collapsed; the bottom and right outer lines #808080, no top or left outer line, the lines between rows and columns #c0c0c0, the same fixed greys in dark; header cells bold) (core round 71)"
+
+[[entry]]
+row = "KDE K836"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.table_header.weight"
+value = 700
+source = "kde-more.md K836 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: a Markdown table, QTextTable border 1, cellPadding 4, cellSpacing 0, collapsed; the bottom and right outer lines #808080, no top or left outer line, the lines between rows and columns #c0c0c0, the same fixed greys in dark; header cells bold) (core round 71)"
+
+[[entry]]
+row = "KDE K836"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.table_header.weight"
+value = 700
+source = "kde-more.md K836 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: a Markdown table, QTextTable border 1, cellPadding 4, cellSpacing 0, collapsed; the bottom and right outer lines #808080, no top or left outer line, the lines between rows and columns #c0c0c0, the same fixed greys in dark; header cells bold) (core round 71)"
+
+[[entry]]
+row = "KDE K837"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.link.color"
+value = "#2980b9"
+source = "kde-more.md K837 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, at 1 and 2, light and dark: a link in the palette's Link, #2980b9 light, not underlined, no line drawn) (core round 71)"
+
+[[entry]]
+row = "KDE K837"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.link.color"
+value = "#1d99f3"
+source = "kde-more.md K837 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, at 1 and 2, light and dark: a link in the palette's Link, #2980b9 light, not underlined, no line drawn) (core round 71)"
+
+[[entry]]
+row = "KDE K837"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.link.decoration"
+value = { kind = "none" }
+source = "kde-more.md K837 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, at 1 and 2, light and dark: a link in the palette's Link, #2980b9 light, not underlined, no line drawn) (core round 71)"
+
+[[entry]]
+row = "KDE K837"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.link.decoration"
+value = { kind = "none" }
+source = "kde-more.md K837 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, at 1 and 2, light and dark: a link in the palette's Link, #2980b9 light, not underlined, no line drawn) (core round 71)"
+
+[[entry]]
+row = "KDE K838"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.task_box.min_size[0]"
+value = 12.0
+source = "kde-more.md K838 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md, a redraw exact at 1 and 2, light and dark: four lines in Text, not joined, a cosmetic 1 device px pen, centred on x 29 and 41 and y 31 and 43, 12 apart, the box centred 9 left of the text at 44) (core round 71)"
+
+[[entry]]
+row = "KDE K838"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.task_box.min_size[0]"
+value = 12.0
+source = "kde-more.md K838 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md, a redraw exact at 1 and 2, light and dark: four lines in Text, not joined, a cosmetic 1 device px pen, centred on x 29 and 41 and y 31 and 43, 12 apart, the box centred 9 left of the text at 44) (core round 71)"
+
+[[entry]]
+row = "KDE K838"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.task_box.max_size[0]"
+value = 12.0
+source = "kde-more.md K838 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md, a redraw exact at 1 and 2, light and dark: four lines in Text, not joined, a cosmetic 1 device px pen, centred on x 29 and 41 and y 31 and 43, 12 apart, the box centred 9 left of the text at 44) (core round 71)"
+
+[[entry]]
+row = "KDE K838"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.task_box.max_size[0]"
+value = 12.0
+source = "kde-more.md K838 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md, a redraw exact at 1 and 2, light and dark: four lines in Text, not joined, a cosmetic 1 device px pen, centred on x 29 and 41 and y 31 and 43, 12 apart, the box centred 9 left of the text at 44) (core round 71)"
+
+[[entry]]
+row = "KDE K838"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.task_box.min_size[1]"
+value = 12.0
+source = "kde-more.md K838 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md, a redraw exact at 1 and 2, light and dark: four lines in Text, not joined, a cosmetic 1 device px pen, centred on x 29 and 41 and y 31 and 43, 12 apart, the box centred 9 left of the text at 44) (core round 71)"
+
+[[entry]]
+row = "KDE K838"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.task_box.min_size[1]"
+value = 12.0
+source = "kde-more.md K838 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md, a redraw exact at 1 and 2, light and dark: four lines in Text, not joined, a cosmetic 1 device px pen, centred on x 29 and 41 and y 31 and 43, 12 apart, the box centred 9 left of the text at 44) (core round 71)"
+
+[[entry]]
+row = "KDE K838"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.task_box.max_size[1]"
+value = 12.0
+source = "kde-more.md K838 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md, a redraw exact at 1 and 2, light and dark: four lines in Text, not joined, a cosmetic 1 device px pen, centred on x 29 and 41 and y 31 and 43, 12 apart, the box centred 9 left of the text at 44) (core round 71)"
+
+[[entry]]
+row = "KDE K838"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.task_box.max_size[1]"
+value = 12.0
+source = "kde-more.md K838 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md, a redraw exact at 1 and 2, light and dark: four lines in Text, not joined, a cosmetic 1 device px pen, centred on x 29 and 41 and y 31 and 43, 12 apart, the box centred 9 left of the text at 44) (core round 71)"
+
+[[entry]]
+row = "KDE K838"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.task_box.margin.right"
+value = 3.0
+source = "kde-more.md K838 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md, a redraw exact at 1 and 2, light and dark: four lines in Text, not joined, a cosmetic 1 device px pen, centred on x 29 and 41 and y 31 and 43, 12 apart, the box centred 9 left of the text at 44) (core round 71)"
+
+[[entry]]
+row = "KDE K838"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.task_box.margin.right"
+value = 3.0
+source = "kde-more.md K838 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md, a redraw exact at 1 and 2, light and dark: four lines in Text, not joined, a cosmetic 1 device px pen, centred on x 29 and 41 and y 31 and 43, 12 apart, the box centred 9 left of the text at 44) (core round 71)"
+
+[[entry]]
+row = "KDE K815"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.scroll_button(NONE).fill"
+value = "#eff0f1"
+source = "kde-more.md K815 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md: the buttons' ground #eff0f1 / #202326 at 1, 1.25 and 2 in both directions, opaque over the tabs; the arrows an open chevron 9 high and 4.5 deep, a pen of 1.0, square caps, mitred, a pixel-exact fit at 1.25 and 2, K817's arrow turned, in K42's square of 10 and its pen of 1.001) (core round 71)"
+
+[[entry]]
+row = "KDE K815"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.scroll_button(NONE).fill"
+value = "#202326"
+source = "kde-more.md K815 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md: the buttons' ground #eff0f1 / #202326 at 1, 1.25 and 2 in both directions, opaque over the tabs; the arrows an open chevron 9 high and 4.5 deep, a pen of 1.0, square caps, mitred, a pixel-exact fit at 1.25 and 2, K817's arrow turned, in K42's square of 10 and its pen of 1.001) (core round 71)"
+
+[[entry]]
+row = "KDE K815"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.scroll_button(DISABLED).fill"
+value = "#eff0f1"
+source = "kde-more.md K815 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md: the buttons' ground #eff0f1 / #202326 at 1, 1.25 and 2 in both directions, opaque over the tabs; the arrows an open chevron 9 high and 4.5 deep, a pen of 1.0, square caps, mitred, a pixel-exact fit at 1.25 and 2, K817's arrow turned, in K42's square of 10 and its pen of 1.001) (core round 71)"
+
+[[entry]]
+row = "KDE K815"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.scroll_button(DISABLED).fill"
+value = "#202326"
+source = "kde-more.md K815 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md: the buttons' ground #eff0f1 / #202326 at 1, 1.25 and 2 in both directions, opaque over the tabs; the arrows an open chevron 9 high and 4.5 deep, a pen of 1.0, square caps, mitred, a pixel-exact fit at 1.25 and 2, K817's arrow turned, in K42's square of 10 and its pen of 1.001) (core round 71)"
+
+[[entry]]
+row = "KDE K815"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.scroll_arrow(NONE).size"
+value = 10.0
+source = "kde-more.md K815 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md: the buttons' ground #eff0f1 / #202326 at 1, 1.25 and 2 in both directions, opaque over the tabs; the arrows an open chevron 9 high and 4.5 deep, a pen of 1.0, square caps, mitred, a pixel-exact fit at 1.25 and 2, K817's arrow turned, in K42's square of 10 and its pen of 1.001) (core round 71)"
+
+[[entry]]
+row = "KDE K815"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.scroll_arrow(NONE).size"
+value = 10.0
+source = "kde-more.md K815 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md: the buttons' ground #eff0f1 / #202326 at 1, 1.25 and 2 in both directions, opaque over the tabs; the arrows an open chevron 9 high and 4.5 deep, a pen of 1.0, square caps, mitred, a pixel-exact fit at 1.25 and 2, K817's arrow turned, in K42's square of 10 and its pen of 1.001) (core round 71)"
+
+[[entry]]
+row = "KDE K815"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.scroll_arrow(NONE).stroke_width"
+value = 1.001
+source = "kde-more.md K815 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md: the buttons' ground #eff0f1 / #202326 at 1, 1.25 and 2 in both directions, opaque over the tabs; the arrows an open chevron 9 high and 4.5 deep, a pen of 1.0, square caps, mitred, a pixel-exact fit at 1.25 and 2, K817's arrow turned, in K42's square of 10 and its pen of 1.001) (core round 71)"
+
+[[entry]]
+row = "KDE K815"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.scroll_arrow(NONE).stroke_width"
+value = 1.001
+source = "kde-more.md K815 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md: the buttons' ground #eff0f1 / #202326 at 1, 1.25 and 2 in both directions, opaque over the tabs; the arrows an open chevron 9 high and 4.5 deep, a pen of 1.0, square caps, mitred, a pixel-exact fit at 1.25 and 2, K817's arrow turned, in K42's square of 10 and its pen of 1.001) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "toolbar.extension_button(NONE).fill"
+value = "none"
+source = "kde-more.md K821 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md: at rest the extension button draws no box or fill, its ground #dee0e2 / #292c30 the bar's own, autoRaise) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "toolbar.extension_button(NONE).fill"
+value = "none"
+source = "kde-more.md K821 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md: at rest the extension button draws no box or fill, its ground #dee0e2 / #292c30 the bar's own, autoRaise) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "toolbar.handle(NONE).margin.left"
+context = { direction = "rtl" }
+value = 3.0
+source = "kde-more.md K821 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md: right to left the handle at the bar's right end, its lines at x 247 and 251 of 260 at 1, the first button ending at 244, the padding 6: 3 on its left, 2 on its right, the same sides as left to right) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "toolbar.handle(NONE).margin.left"
+context = { direction = "rtl" }
+value = 3.0
+source = "kde-more.md K821 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md: right to left the handle at the bar's right end, its lines at x 247 and 251 of 260 at 1, the first button ending at 244, the padding 6: 3 on its left, 2 on its right, the same sides as left to right) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "toolbar.handle(NONE).margin.right"
+context = { direction = "rtl" }
+value = 2.0
+source = "kde-more.md K821 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md: right to left the handle at the bar's right end, its lines at x 247 and 251 of 260 at 1, the first button ending at 244, the padding 6: 3 on its left, 2 on its right, the same sides as left to right) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "toolbar.handle(NONE).margin.right"
+context = { direction = "rtl" }
+value = 2.0
+source = "kde-more.md K821 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md: right to left the handle at the bar's right end, its lines at x 247 and 251 of 260 at 1, the first button ending at 244, the padding 6: 3 on its left, 2 on its right, the same sides as left to right) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.item_check(NONE).margin.right"
+value = 10.0
+source = "kde-more.md K822 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md: the box's ink 7..22 and the text's first ink 33 at 1, dev 14..45 and 66 at 2, 10 clear logical px, light and dark) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.item_check(NONE).margin.right"
+value = 10.0
+source = "kde-more.md K822 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md: the box's ink 7..22 and the text's first ink 33 at 1, dev 14..45 and 66 at 2, 10 clear logical px, light and dark) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.drop_indicator(NONE).stroke.align"
+value = "center"
+source = "kde-more.md K822 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md: on QRect(10, 10, 120, 24) the ink x 10..130, y 10..34 at 1 and dev 19..260, 19..68 at 2, the pen centred on the box's edges) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.drop_indicator(NONE).stroke.align"
+value = "center"
+source = "kde-more.md K822 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md: on QRect(10, 10, 120, 24) the ink x 10..130, y 10..34 at 1 and dev 19..260, 19..68 at 2, the pen centred on the box's edges) (core round 71)"
+
+[[entry]]
+row = "KDE K838"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.task_box.stroke.width"
+value = 1.0
+source = "kde-more.md K838 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md, a redraw exact at 1 and 2, light and dark: four lines in Text, not joined, a cosmetic 1 device px pen, centred on x 29 and 41 and y 31 and 43, 12 apart, the box centred 9 left of the text at 44) (core round 71)"
+
+[[entry]]
+row = "KDE K838"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.task_box.stroke.width"
+value = 1.0
+source = "kde-more.md K838 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md, a redraw exact at 1 and 2, light and dark: four lines in Text, not joined, a cosmetic 1 device px pen, centred on x 29 and 41 and y 31 and 43, 12 apart, the box centred 9 left of the text at 44) (core round 71)"
+
+[[entry]]
+row = "KDE K838"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.task_box.stroke.color"
+value = "#232629"
+source = "kde-more.md K838 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md, a redraw exact at 1 and 2, light and dark: four lines in Text, not joined, a cosmetic 1 device px pen, centred on x 29 and 41 and y 31 and 43, 12 apart, the box centred 9 left of the text at 44) (core round 71)"
+
+[[entry]]
+row = "KDE K838"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.task_box.stroke.color"
+value = "#fcfcfc"
+source = "kde-more.md K838 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md, a redraw exact at 1 and 2, light and dark: four lines in Text, not joined, a cosmetic 1 device px pen, centred on x 29 and 41 and y 31 and 43, 12 apart, the box centred 9 left of the text at 44) (core round 71)"
+
+[[entry]]
+row = "KDE K838"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.task_box.stroke.align"
+value = "center"
+source = "kde-more.md K838 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md, a redraw exact at 1 and 2, light and dark: four lines in Text, not joined, a cosmetic 1 device px pen, centred on x 29 and 41 and y 31 and 43, 12 apart, the box centred 9 left of the text at 44) (core round 71)"
+
+[[entry]]
+row = "KDE K838"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.task_box.stroke.align"
+value = "center"
+source = "kde-more.md K838 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md, a redraw exact at 1 and 2, light and dark: four lines in Text, not joined, a cosmetic 1 device px pen, centred on x 29 and 41 and y 31 and 43, 12 apart, the box centred 9 left of the text at 44) (core round 71)"
+
+[[entry]]
+row = "KDE K861"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.first_row_padding"
+value = { top = 6.0, right = 3.0, bottom = 7.0, left = 3.0 }
+source = "kde-more.md K982 (probe Q44, Breeze 6.8.4 on Qt 6.12.1, a plain and an editable QComboBox, light 1, 1.25, 1.5, 2 and dark 1: visualRect row 0 31 high, rows 1 to 4 30, the ink the same distance below every row's top, so the pixel the first row's own under its text) (core round 71)"
+
+[[entry]]
+row = "KDE K861"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.first_row_padding"
+value = { top = 6.0, right = 3.0, bottom = 7.0, left = 3.0 }
+source = "kde-more.md K982 (probe Q44, Breeze 6.8.4 on Qt 6.12.1, a plain and an editable QComboBox, light 1, 1.25, 1.5, 2 and dark 1: visualRect row 0 31 high, rows 1 to 4 30, the ink the same distance below every row's top, so the pixel the first row's own under its text) (core round 71)"
+
+[[entry]]
+row = "KDE K815"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.scroll_arrow(HOVER).color"
+value = "#3daee9"
+source = "kde-more.md K1000 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the scroll buttons' arrow #3daee9 hovered and pressed in both schemes, framed, in document mode and on a bar alone) (core round 71)"
+
+[[entry]]
+row = "KDE K815"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.scroll_arrow(HOVER).color"
+value = "#3daee9"
+source = "kde-more.md K1000 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the scroll buttons' arrow #3daee9 hovered and pressed in both schemes, framed, in document mode and on a bar alone) (core round 71)"
+
+[[entry]]
+row = "KDE K815"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.scroll_arrow(PRESSED).color"
+value = "#3daee9"
+source = "kde-more.md K1000 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the scroll buttons' arrow #3daee9 hovered and pressed in both schemes, framed, in document mode and on a bar alone) (core round 71)"
+
+[[entry]]
+row = "KDE K815"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.scroll_arrow(PRESSED).color"
+value = "#3daee9"
+source = "kde-more.md K1000 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the scroll buttons' arrow #3daee9 hovered and pressed in both schemes, framed, in document mode and on a bar alone) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "toolbar.extension_arrow(NONE).size"
+value = 22.0
+source = "kde-more.md K1016 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the extension button's icon, the style's horizontal extension icon, painted at the bar's icon size 22, #232629 / #fcfcfc, disabled #a0a1a3 / #686a6c) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "toolbar.extension_arrow(NONE).size"
+value = 22.0
+source = "kde-more.md K1016 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the extension button's icon, the style's horizontal extension icon, painted at the bar's icon size 22, #232629 / #fcfcfc, disabled #a0a1a3 / #686a6c) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "toolbar.extension_arrow(NONE).color"
+value = "#232629"
+source = "kde-more.md K1016 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the extension button's icon, the style's horizontal extension icon, painted at the bar's icon size 22, #232629 / #fcfcfc, disabled #a0a1a3 / #686a6c) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "toolbar.extension_arrow(NONE).color"
+value = "#fcfcfc"
+source = "kde-more.md K1016 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the extension button's icon, the style's horizontal extension icon, painted at the bar's icon size 22, #232629 / #fcfcfc, disabled #a0a1a3 / #686a6c) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "toolbar.extension_arrow(DISABLED).color"
+value = "#a0a1a3"
+source = "kde-more.md K1016 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the extension button's icon, the style's horizontal extension icon, painted at the bar's icon size 22, #232629 / #fcfcfc, disabled #a0a1a3 / #686a6c) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "toolbar.extension_arrow(DISABLED).color"
+value = "#686a6c"
+source = "kde-more.md K1016 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the extension button's icon, the style's horizontal extension icon, painted at the bar's icon size 22, #232629 / #fcfcfc, disabled #a0a1a3 / #686a6c) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "toolbar.extension_button(HOVER).stroke.color"
+value = "#3daee9"
+source = "kde-more.md K1002 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the extension button hovered a rounded line #3daee9, transparent brush; pressed the brush #4d3daee9, the tool button's) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "toolbar.extension_button(HOVER).stroke.color"
+value = "#3daee9"
+source = "kde-more.md K1002 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the extension button hovered a rounded line #3daee9, transparent brush; pressed the brush #4d3daee9, the tool button's) (core round 71)"
+
+[[entry]]
+row = "KDE K823"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "menu.scroller_arrow(NONE).color"
+value = "#424447"
+source = "kde-more.md K1005 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: a scroller a chevron 9 wide and 4.5 high, #424447 / #dbdbdc, no fill of its own, the menu's ground under it) (core round 71)"
+
+[[entry]]
+row = "KDE K823"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "menu.scroller_arrow(NONE).color"
+value = "#dbdbdc"
+source = "kde-more.md K1005 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: a scroller a chevron 9 wide and 4.5 high, #424447 / #dbdbdc, no fill of its own, the menu's ground under it) (core round 71)"
+
+[[entry]]
+row = "KDE K823"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "menu.scroller_arrow(NONE).size"
+value = 10.0
+source = "kde-more.md K1005 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: a scroller a chevron 9 wide and 4.5 high, #424447 / #dbdbdc, no fill of its own, the menu's ground under it) (core round 71)"
+
+[[entry]]
+row = "KDE K823"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "menu.scroller_arrow(NONE).size"
+value = 10.0
+source = "kde-more.md K1005 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: a scroller a chevron 9 wide and 4.5 high, #424447 / #dbdbdc, no fill of its own, the menu's ground under it) (core round 71)"
+
+[[entry]]
+row = "KDE K823"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "menu.scroller(NONE).fill"
+value = "none"
+source = "kde-more.md K1005 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: a scroller a chevron 9 wide and 4.5 high, #424447 / #dbdbdc, no fill of its own, the menu's ground under it) (core round 71)"
+
+[[entry]]
+row = "KDE K823"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "menu.scroller(NONE).fill"
+value = "none"
+source = "kde-more.md K1005 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: a scroller a chevron 9 wide and 4.5 high, #424447 / #dbdbdc, no fill of its own, the menu's ground under it) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.item_check(NONE).fill"
+value = "#fcfcfc"
+source = "kde-more.md K1007 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the checkable row's box: unchecked outline #c6c8c9 / #4c4e51, fill #fcfcfc / #292c30; checked outline #3daee9, fill #c2e4f6 / #2f5368; hovered outline #3daee9; disabled checked outline #e3e5e7 / #1f2124, fill #eceded / #24272b, unchecked outline #d6d7d9 / #2d3033, fill #f0f0f0 / #272a2e) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.item_check(NONE).fill"
+value = "#292c30"
+source = "kde-more.md K1007 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the checkable row's box: unchecked outline #c6c8c9 / #4c4e51, fill #fcfcfc / #292c30; checked outline #3daee9, fill #c2e4f6 / #2f5368; hovered outline #3daee9; disabled checked outline #e3e5e7 / #1f2124, fill #eceded / #24272b, unchecked outline #d6d7d9 / #2d3033, fill #f0f0f0 / #272a2e) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.item_check(NONE).stroke.color"
+value = "#c6c8c9"
+source = "kde-more.md K1007 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the checkable row's box: unchecked outline #c6c8c9 / #4c4e51, fill #fcfcfc / #292c30; checked outline #3daee9, fill #c2e4f6 / #2f5368; hovered outline #3daee9; disabled checked outline #e3e5e7 / #1f2124, fill #eceded / #24272b, unchecked outline #d6d7d9 / #2d3033, fill #f0f0f0 / #272a2e) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.item_check(NONE).stroke.color"
+value = "#4c4e51"
+source = "kde-more.md K1007 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the checkable row's box: unchecked outline #c6c8c9 / #4c4e51, fill #fcfcfc / #292c30; checked outline #3daee9, fill #c2e4f6 / #2f5368; hovered outline #3daee9; disabled checked outline #e3e5e7 / #1f2124, fill #eceded / #24272b, unchecked outline #d6d7d9 / #2d3033, fill #f0f0f0 / #272a2e) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.item_check(CHECKED).fill"
+value = "#c2e4f6"
+source = "kde-more.md K1007 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the checkable row's box: unchecked outline #c6c8c9 / #4c4e51, fill #fcfcfc / #292c30; checked outline #3daee9, fill #c2e4f6 / #2f5368; hovered outline #3daee9; disabled checked outline #e3e5e7 / #1f2124, fill #eceded / #24272b, unchecked outline #d6d7d9 / #2d3033, fill #f0f0f0 / #272a2e) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.item_check(CHECKED).fill"
+value = "#2f5368"
+source = "kde-more.md K1007 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the checkable row's box: unchecked outline #c6c8c9 / #4c4e51, fill #fcfcfc / #292c30; checked outline #3daee9, fill #c2e4f6 / #2f5368; hovered outline #3daee9; disabled checked outline #e3e5e7 / #1f2124, fill #eceded / #24272b, unchecked outline #d6d7d9 / #2d3033, fill #f0f0f0 / #272a2e) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.item_check(CHECKED).stroke.color"
+value = "#3daee9"
+source = "kde-more.md K1007 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the checkable row's box: unchecked outline #c6c8c9 / #4c4e51, fill #fcfcfc / #292c30; checked outline #3daee9, fill #c2e4f6 / #2f5368; hovered outline #3daee9; disabled checked outline #e3e5e7 / #1f2124, fill #eceded / #24272b, unchecked outline #d6d7d9 / #2d3033, fill #f0f0f0 / #272a2e) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.item_check(CHECKED).stroke.color"
+value = "#3daee9"
+source = "kde-more.md K1007 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the checkable row's box: unchecked outline #c6c8c9 / #4c4e51, fill #fcfcfc / #292c30; checked outline #3daee9, fill #c2e4f6 / #2f5368; hovered outline #3daee9; disabled checked outline #e3e5e7 / #1f2124, fill #eceded / #24272b, unchecked outline #d6d7d9 / #2d3033, fill #f0f0f0 / #272a2e) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.item_check(DISABLED).fill"
+value = "#f0f0f0"
+source = "kde-more.md K1007 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the checkable row's box: unchecked outline #c6c8c9 / #4c4e51, fill #fcfcfc / #292c30; checked outline #3daee9, fill #c2e4f6 / #2f5368; hovered outline #3daee9; disabled checked outline #e3e5e7 / #1f2124, fill #eceded / #24272b, unchecked outline #d6d7d9 / #2d3033, fill #f0f0f0 / #272a2e) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.item_check(DISABLED).fill"
+value = "#272a2e"
+source = "kde-more.md K1007 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the checkable row's box: unchecked outline #c6c8c9 / #4c4e51, fill #fcfcfc / #292c30; checked outline #3daee9, fill #c2e4f6 / #2f5368; hovered outline #3daee9; disabled checked outline #e3e5e7 / #1f2124, fill #eceded / #24272b, unchecked outline #d6d7d9 / #2d3033, fill #f0f0f0 / #272a2e) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.item_check(DISABLED).stroke.color"
+value = "#d6d7d9"
+source = "kde-more.md K1007 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the checkable row's box: unchecked outline #c6c8c9 / #4c4e51, fill #fcfcfc / #292c30; checked outline #3daee9, fill #c2e4f6 / #2f5368; hovered outline #3daee9; disabled checked outline #e3e5e7 / #1f2124, fill #eceded / #24272b, unchecked outline #d6d7d9 / #2d3033, fill #f0f0f0 / #272a2e) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.item_check(DISABLED).stroke.color"
+value = "#2d3033"
+source = "kde-more.md K1007 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the checkable row's box: unchecked outline #c6c8c9 / #4c4e51, fill #fcfcfc / #292c30; checked outline #3daee9, fill #c2e4f6 / #2f5368; hovered outline #3daee9; disabled checked outline #e3e5e7 / #1f2124, fill #eceded / #24272b, unchecked outline #d6d7d9 / #2d3033, fill #f0f0f0 / #272a2e) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.item_check(HOVER).stroke.color"
+value = "#3daee9"
+source = "kde-more.md K1007 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the checkable row's box: unchecked outline #c6c8c9 / #4c4e51, fill #fcfcfc / #292c30; checked outline #3daee9, fill #c2e4f6 / #2f5368; hovered outline #3daee9; disabled checked outline #e3e5e7 / #1f2124, fill #eceded / #24272b, unchecked outline #d6d7d9 / #2d3033, fill #f0f0f0 / #272a2e) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.item_check(HOVER).stroke.color"
+value = "#3daee9"
+source = "kde-more.md K1007 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the checkable row's box: unchecked outline #c6c8c9 / #4c4e51, fill #fcfcfc / #292c30; checked outline #3daee9, fill #c2e4f6 / #2f5368; hovered outline #3daee9; disabled checked outline #e3e5e7 / #1f2124, fill #eceded / #24272b, unchecked outline #d6d7d9 / #2d3033, fill #f0f0f0 / #272a2e) (core round 71)"

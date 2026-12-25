@@ -65,6 +65,7 @@ fn combo_box_getters_evaluate_their_rule_sets() {
     assert_eq!(combo_box.arrow_area_width, Some(20.0));
     assert_eq!(combo_box.disabled_opacity, None);
     assert_eq!(combo_box.row_padding, None);
+    assert_eq!(combo_box.first_row_padding, None);
     assert_eq!(combo_box.max_rows, None);
     assert_eq!(combo_box.swatch, None);
     for state in states() {
