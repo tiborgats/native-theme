@@ -151,19 +151,24 @@ Modal = "shown through the widgets crate's `Dialog`, which shows its panel and i
 reason = "the theme states only the left and right sides of menu.border.padding_* on material-3 (padding_horizontal_px 16): each toolkit keeps its own default on a side the theme leaves unstated (iced: button::DEFAULT_PADDING 5 / 10, iced_widget 0.14.2 src/button.rs) | theme silence: material-3 states only menu.border.padding_horizontal_px (16) and menu.row_height_px (48), so a material-3 menu title's height and a material-3 title's and row's width are each toolkit's own padding round the line box on the sides the theme leaves unstated (egui's: the menu scope's button_padding, egui's own menu_style 2 x 0 on a side the theme leaves unstated, egui-0.37.0/src/containers/menu.rs:26); the menu bar, and the toolbar, side panel and content under it, move with it"
 keys = [
     "material-3:chrome.menu_bar.h",
-    "kde-breeze:chrome.menu_bar.file.w",
     "material-3:chrome.menu_bar.file.w",
     "material-3:chrome.menu_bar.file.h",
-    "kde-breeze:chrome.menu_bar.view.x",
     "material-3:chrome.menu_bar.view.x",
-    "kde-breeze:chrome.menu_bar.view.w",
     "material-3:chrome.menu_bar.view.w",
     "material-3:chrome.menu_bar.view.h",
-    "kde-breeze:chrome.menu_bar.theme.x",
     "material-3:chrome.menu_bar.theme.x",
     "material-3:chrome.menu_bar.theme.h",
-    "kde-breeze:chrome.menu_bar.help.w",
     "material-3:chrome.menu_bar.help.h",
+]
+
+[[parity.group]]
+reason = "kde-breeze states a menu-bar title's padding, 6 above and below and 10 at the sides (menu_bar.item(NONE).padding; docs/platform-facts.md section 2.6, kde.md U63), and the bar's padding 0 and the titles' gap 0 (menu_bar.bar(NONE).padding, menu_bar.item_gap; kde-more.md K809), which the three showcases' bars take (gpui widgets::MenuBar, iced widgets::menu::bar, the egui showcase's menu bar), so a title is its label and that padding and the next title starts at its end; what the titles' widths and places still differ by was not measured since (exceptions.md 148): what a capture shows gives the reason"
+keys = [
+    "kde-breeze:chrome.menu_bar.file.w",
+    "kde-breeze:chrome.menu_bar.view.x",
+    "kde-breeze:chrome.menu_bar.view.w",
+    "kde-breeze:chrome.menu_bar.theme.x",
+    "kde-breeze:chrome.menu_bar.help.w",
 ]
 
 [[parity.group]]
@@ -543,7 +548,7 @@ keys = [
 ]
 
 [[parity.group]]
-reason = "a sum: it holds or is placed after boxes that differ for the reasons their own entries give (sub-pixel line boxes, unstated paddings) | theme silence: the group's place and a column's height sum the heights above it, which hold the paddings material-3 leaves unstated (list and segmented_control above and below, expander .border.padding_* None), the switch label gap material-3 leaves unstated and the check-mark size no preset states"
+reason = "a sum: it holds or is placed after boxes that differ for the reasons their own entries give (sub-pixel line boxes, unstated paddings) | theme silence: the group's place and a column's height sum the heights above it, which hold the paddings material-3 leaves unstated (list and segmented_control above and below, expander .border.padding_* None), the switch label gap material-3 leaves unstated, and the check mark's size, which kde-breeze states (checkbox.checkmark 16, kde-more.md K36, K37) and adwaita and material-3 do not; adwaita's and kde-breeze's keys are the sum alone (exceptions.md 569)"
 keys = [
     "adwaita:basic.column_4.h",
     "material-3:basic.column_4.h",
@@ -658,23 +663,28 @@ keys = [
 ]
 
 [[parity.group]]
-reason = "the theme states no checkbox.border.padding_* on kde-breeze and material-3 (only adwaita states 3): each toolkit keeps its own default (iced: on kde-breeze and material-3, which state checkbox.check_mark_stroke_width, the showcase draws egui's tick in egui's share of the box, 8 of 14 (egui-0.37.0/src/style.rs:1576-1577); gpui and egui size it otherwise) | theme silence: kde-breeze and material-3 state no checkbox.border.padding_* (None; adwaita states 3, which sizes the mark inside the 20-px indicator) and no preset states a check mark's size, so the mark's box is each toolkit's own (egui: CheckboxStyle::check_size, spacing.icon_width_inner, egui's own 8 there, egui-0.37.0/src/theme/default_style.rs:191 and src/style.rs:1577, drawn at src/widgets/checkbox.rs:117-153)"
+reason = "kde-breeze states the check mark's size, 16, and its points in the box (checkbox.checkmark; kde-more.md K36, K37), which the three showcases draw (gpui's widgets::Checkbox, iced's widgets::Checkbox, egui-widgets' check box), so what the mark's box still differs by was not measured since (exceptions.md 670): what a capture shows gives the reason"
 keys = [
     "kde-breeze:basic.checkboxes.checked.mark.x",
-    "material-3:basic.checkboxes.checked.mark.x",
     "kde-breeze:basic.checkboxes.checked.mark.y",
-    "material-3:basic.checkboxes.checked.mark.y",
     "kde-breeze:basic.checkboxes.checked.mark.w",
-    "material-3:basic.checkboxes.checked.mark.w",
     "kde-breeze:basic.checkboxes.checked.mark.h",
-    "material-3:basic.checkboxes.checked.mark.h",
     "kde-breeze:basic.checkboxes.disabled.mark.x",
-    "material-3:basic.checkboxes.disabled.mark.x",
     "kde-breeze:basic.checkboxes.disabled.mark.y",
-    "material-3:basic.checkboxes.disabled.mark.y",
     "kde-breeze:basic.checkboxes.disabled.mark.w",
-    "material-3:basic.checkboxes.disabled.mark.w",
     "kde-breeze:basic.checkboxes.disabled.mark.h",
+]
+
+[[parity.group]]
+reason = "the theme states no checkbox.border.padding_* on kde-breeze and material-3 (only adwaita states 3): each toolkit keeps its own default (iced: on material-3, which states checkbox.check_mark_stroke_width, the showcase draws egui's tick in egui's share of the box, 8 of 14 (egui-0.37.0/src/style.rs:1576-1577); gpui and egui size it otherwise) | theme silence: kde-breeze and material-3 state no checkbox.border.padding_* (None; adwaita states 3, which sizes the mark inside the 20-px indicator) and material-3 states no check mark's size (kde-breeze states 16, its keys a group of their own), so the mark's box is each toolkit's own (egui: CheckboxStyle::check_size, spacing.icon_width_inner, egui's own 8 there, egui-0.37.0/src/theme/default_style.rs:191 and src/style.rs:1577, drawn at src/widgets/checkbox.rs:117-153)"
+keys = [
+    "material-3:basic.checkboxes.checked.mark.x",
+    "material-3:basic.checkboxes.checked.mark.y",
+    "material-3:basic.checkboxes.checked.mark.w",
+    "material-3:basic.checkboxes.checked.mark.h",
+    "material-3:basic.checkboxes.disabled.mark.x",
+    "material-3:basic.checkboxes.disabled.mark.y",
+    "material-3:basic.checkboxes.disabled.mark.w",
     "material-3:basic.checkboxes.disabled.mark.h",
 ]
 
@@ -831,22 +841,27 @@ keys = [
 ]
 
 [[parity.group]]
-reason = "the theme states no segmented_control.border.padding_* on kde-breeze, and only the left and right sides on material-3 (padding_horizontal_px 12): each toolkit keeps its own default on a side the theme leaves unstated (iced: button::DEFAULT_PADDING 5 / 10, iced_widget 0.14.2 src/button.rs) | theme silence: kde-breeze states no segmented_control.border.padding_* (None) and material-3 only its left and right sides (12), so a segment is its label and each toolkit's own padding on a side the theme leaves unstated (egui's: the segmented-control scope's button_padding, the base style's on an unstated side, so the button's 7 x 7 on kde-breeze and the button's 10 above and below a material-3 segment); on adwaita, where the padding is stated, the segments' widths are their text runs (R-shape) summed"
+reason = "the theme states only the left and right sides of segmented_control.border.padding_* on material-3 (padding_horizontal_px 12): each toolkit keeps its own default on a side the theme leaves unstated (iced: button::DEFAULT_PADDING 5 / 10, iced_widget 0.14.2 src/button.rs) | theme silence: material-3 states only the left and right sides of a segment's padding (12), so a segment is its label and each toolkit's own padding on a side the theme leaves unstated (egui's: the segmented-control scope's button_padding, the base style's on an unstated side, the button's 10 above and below a material-3 segment); kde-breeze states a segment's padding, 5 on every side (kde-more.md K27), so the unscoped keys' kde-breeze part waits for a capture; on adwaita, where the padding is stated, the segments' widths are their text runs (R-shape) summed"
 keys = [
     "basic.segmented.control.w",
-    "kde-breeze:basic.segmented.day.w",
     "material-3:basic.segmented.day.w",
-    "kde-breeze:basic.segmented.divider_1.x",
     "material-3:basic.segmented.divider_1.x",
-    "kde-breeze:basic.segmented.week.x",
     "material-3:basic.segmented.week.x",
-    "kde-breeze:basic.segmented.week.w",
     "material-3:basic.segmented.week.w",
-    "kde-breeze:basic.segmented.divider_2.x",
     "material-3:basic.segmented.divider_2.x",
-    "kde-breeze:basic.segmented.month.x",
     "material-3:basic.segmented.month.x",
     "basic.segmented.month.w",
+]
+
+[[parity.group]]
+reason = "kde-breeze states a segment's padding, 5 on every side inside its line (segmented_control.segment(NONE).padding; kde-more.md K27), which the three showcases' segmented controls take (gpui widgets::SegmentedControl, iced widgets::segmented, egui-widgets SegmentedControl), so a segment is its label and that padding; what the segments' widths and places still differ by was not measured since (exceptions.md 843): what a capture shows gives the reason"
+keys = [
+    "kde-breeze:basic.segmented.day.w",
+    "kde-breeze:basic.segmented.divider_1.x",
+    "kde-breeze:basic.segmented.week.x",
+    "kde-breeze:basic.segmented.week.w",
+    "kde-breeze:basic.segmented.divider_2.x",
+    "kde-breeze:basic.segmented.month.x",
 ]
 
 [[parity.group]]

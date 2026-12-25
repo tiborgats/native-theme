@@ -2295,6 +2295,11 @@ and many have since drifted, as the archive's [README](README.md) warns.
       tool button's spaces) gives `None` and `rows_width` takes no `EMPTY_TEXT` width without `QtFontMetrics`, each
       site then egui's own measure. The second test (adwaita with `text_end_room` 200, with and without the
       metrics) fails with the gate taken away (egui round AH: `259: egui's own, 120`).
+  *The merge, 2026-12-25:* the open copy of this entry (core round 58's split, `Crate: egui-widgets`), which the merge
+      restored, removed; it added: every site is in egui-widgets; the egui crate's `fonts::natural_width`,
+      `bounding_width` and `space_advance` are the measures those sites call and gate nothing themselves (checked in
+      core round 58: no other caller in `connectors/native-theme-egui/src` on `origin/v0.8.3-egui`), so the egui crate
+      has no entry.
 - [x] [error 0.8.3] (KDE K334) The egui date picker lays the names' ground and line, and its rows, by the same rules
       under every preset whose calendar states the names' ground (egui-widgets `date_picker/grid.rs`
       `names_last_from_one`, `names_below_one`, and `row_height` through `Grid::row_height`, the rows of `H / 7`,
@@ -3841,6 +3846,46 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `IconRole::WindowClose`; under every other set the role's icon is drawn. Test
       `under_another_set_the_close_icons_are_the_roles` (Material's set: no `dialog-close` on the message's close
       button). `go-jump-today` has no role: the row 9 entry says so.
+- [x] [error 0.8.3] (gpui audit, row 10) The gpui connector's tab bar selects with Left and Right, stopping at the
+      ends, and with Home and End (K231, K164) wherever the focus stays on the selected tab
+      (`widgets/tab_bar.rs` `keys_select`, gated by the data's shape). Left: a `QTabBar` datum (core), then the rule
+      only where it is stated; under `None` gpui-base's `Tabs`, the arrows moving the focus with wrapping, Home and
+      End moving it, Enter and Space selecting. Crates: native-theme, gpui; size S; checked: the audit, the K251 and
+      K667 entries; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 29, d6a17face):* `keys_select` selects with Left and Right, stopping at
+      the ends, only under `tab.interaction` `QTabBar` (core round 65); Home and End there do nothing (K231,
+      K936); elsewhere gpui-base's `Tabs` (the arrows moving the focus with wrapping, Home and End, Enter and
+      Space selecting). Test `home_and_end_do_nothing_under_qtabbar` (kde-breeze and adwaita). The Control keys,
+      Control with Tab and the wheel (K936, K937) are not built: filed as their own entry.
+- [x] [error 0.8.3] (gpui audit, row 11) The gpui connector's Alt+letter keys click or focus controls, take turns and
+      break ties as Qt does (K616 to K679) where the theme states `typography.mnemonic_underline`, whose doc states
+      only when the line shows (`widgets/mnemonic.rs` `mnemonic_keys_on`). Left: that doc widened to the keys, or a
+      datum of their own (core). Crates: native-theme, gpui; size S; checked: the audit; release in the sorting:
+      0.8.3.
+  *Closed 2026-12-24, fixed (core round 65):* `typography.mnemonic_underline`'s doc now states the keys too (K616
+      to K679: which control a key clicks or focuses, the turns and the ties), so `mnemonic_keys_on` reads a datum
+      that states them; no connector change.
+- [x] [error 0.8.3] (KDE K303) gpui, the scroll after a press on a row (K348, rule R1): a press on a row
+      scrolls nothing; one double-click interval (`timings.double_click_ms`) after it the view scrolls the
+      least that shows the then current item whole. `TableMirror` (`cell_pressed` chooses the row without
+      `reveal`; the press, in a row table and in a cell table, starts the wait; at its end `reveal` of the
+      current cell's row; tests with the test clock, the reorder's case too now that M14 is built, a04a93673)
+      and the showcase's list (`SampleListDelegate`, the same wait; first verify what the component's own list
+      and cell table do at a click: a scroll at once is a limits row of class U). The limits row is the probe
+      ruling's L-1 (class M, all three connectors; D once probe P1b is in). Decided:
+      reviews/design-probes-p1p8.md §2.1, §3.2 items 1 and 2, §5. Lane: gpui; no file of the crate reads
+      `double_click_ms` at 5c65addd4 (iced's part is built, b495ee64a).
+      *gpui round 26 (2026-12-24):* built and tested for a row table and the showcase's list: the wait is
+      K503's, the interval and 100 ms (tests `a_pressed_row_is_shown_whole_the_interval_and_100_ms_later`,
+      `widgets/tests/tables_mirror.rs`, and `a_pressed_list_row_is_shown_whole_the_interval_and_100_ms_later`,
+      examples/showcase-gpui/tests.rs). Left: no test presses a table that selects cells, or reorders the rows
+      during the wait.
+  *Closed 2026-12-25, fixed (gpui round 26, f670e0d9e; the audit of the open entries after the merge):*
+      `widgets/current_item.rs` `PressSeen` and the `TableMirror` wait `timings.double_click_ms` and K503's 100 ms
+      after a press, then show the current row whole (tests
+      `a_pressed_row_is_shown_whole_the_interval_and_100_ms_later`, `widgets/tests/tables_mirror.rs`, and
+      `a_pressed_list_row_is_shown_whole_the_interval_and_100_ms_later`, the showcase's list). Not tested, as the
+      round 26 note says: a press in a table that selects cells, and a reorder during the wait.
 
 ### Closed items from Upstream PR candidates from v0.5.8 (Tier U)
 
@@ -4012,6 +4057,76 @@ and many have since drifted, as the archive's [README](README.md) warns.
   *Closed 2026-12-15, no longer true (backlog.md, the sorting of 2026-12-13):* Fixed by our builder: the label
       goes in as the button's child at the platform's size, as the README's recipe shows. gpui
       mapping/geometry.rs `button_label`
+- [x] [error 0.8.3] (backlog 3266) a scrollbar thumb inset per axis. gpui-base takes one inset for both
+      directions and draws the thumb `2 × inset` shorter than its clamped
+      length (gpui-base 0.7.3 `scrollbar.rs:1211-1216`); the connector centres
+      the thumb with `(groove_width − thumb_width) / 2` and pays for the two
+      insets in `min_length` (`base_layer::scrollbar_styles`), so the drawn
+      thumb is at least `scrollbar.min_thumb_length`, but a proportional thumb
+      is still `2 × inset` shorter than its share of the track (13 px on
+      kde-breeze, 11 px on windows-11). A cross-axis inset alone would centre
+      the thumb without shortening it.
+      *GPUI Kit 0.8.0 (2026-10-22, G3 T10):* still so at gpui-base 0.8.0: the thumb is
+      drawn `2 × inset` shorter (`scrollbar.rs:1225`) than its length, now
+      `viewport / content × track` clamped to `min_length` and the track
+      (`:1219-1220`).
+      *GPUI Kit 0.8.1 (2026-10-27, G4):* still so; gpui-base 0.8.1's `scrollbar.rs`
+      keeps the lines above (`:1219-1220`, `:1225`).
+      *GPUI Kit 0.9.1 (2026-11-17):* still so; gpui-base 0.9.1 draws the thumb
+      `2 × inset` shorter (`src/scrollbar.rs:1230`) than its clamped length
+      (`:1224-1225`).
+      *gpui round 26 (2026-12-24):* `widgets::ScrollBar` draws the handle at its full share of the track, no
+      inset off its ends (tests `the_handle_is_its_full_share`, `the_painted_handle_is_its_full_share`,
+      `widgets/tests/scroll_bars.rs`, d110bf59c). Left: the scroll bars gpui-component's own widgets draw keep
+      gpui-base's `2 × inset`; no limits.md row records it apart from this entry.
+  *Closed 2026-12-25, fixed (gpui round 26, d110bf59c; the audit of the open entries after the merge):* the
+      connector's own `widgets::ScrollBar` draws the handle at its full share of the track (tests
+      `the_handle_is_its_full_share`, `the_painted_handle_is_its_full_share`, `widgets/tests/scroll_bars.rs`). The
+      bars gpui-component's own widgets draw keep gpui-base's `2 × inset`, which no limits.md row records (the round
+      26 note).
+- [x] [error 0.8.3] (backlog 3334) the `Link` widget should read `link_hover` and `link_active`. It computes
+      both from the one token instead — `link.opacity(0.8)` hovered,
+      `link.opacity(0.6)` pressed (`link.rs:80, 85`) — while the two tokens
+      exist, the connector writes them from `link.hover_text_color` and
+      `link.active_text_color` (`colors.rs:258-259`, `:304-305`), and a `Button::link()`
+      *does* read them (`button/button.rs:1139, 1215`). So the fix is two
+      lines in one widget, and it is the narrowest upstream change this audit
+      has found: not a missing token, an inconsistency between two readers of
+      the same pair. While there: a `Link` is underlined unconditionally
+      (`link.rs:78`) and `link.underline_enabled` is a modelled bool with no
+      receiver — a caller's refinement cannot remove a decoration, because
+      `refine` only overrides on `Some` and `text_decoration_none` sets `None`
+      (`gpui-base/styled.rs:79`, derive-refineable `refine`). Found 2026-09-22.
+      M9a T15 (2026-10-18, 8524e44d): the underline half is closed, by
+      e6b2034e: `geometry::link` removes the resting underline where
+      `link.underline_enabled` is false with a zero thickness
+      (`text_decoration_0`), a `Some` the refinement carries over upstream's
+      `text_decoration_1`, and a Link's hover and press still underline. The
+      gpui showcase's Link info now says so (`ios-13.toml`
+      `[light.link] underline_enabled`, false). The `link_hover` and
+      `link_active` half stays.
+      *GPUI Kit 0.8.1 (2026-10-27, G4):* the `link_hover` and `link_active` half still
+      so: gpui-component's `link.rs` is unchanged, and a `Button::link()` reads the
+      two tokens at 0.8.1 `button/button.rs:1219`, `:1295` and `:1337` (0.8.0 `:1205`,
+      `:1281`, `:1323`).
+      *GPUI Kit 0.9.1 (2026-11-17):* still so, for the `link_hover` and `link_active`
+      half; gpui-component 0.9.1's `Link` computes both from `link` (`src/link.rs:80`,
+      `:85`, the file unchanged), and a `Button::link()` reads the two tokens at
+      `src/button/button.rs:1224`, `:1300` and `:1342`.
+      *GPUI Kit 0.12.0 (2026-12-01):* `TextView` reads `link_hover` since 0.12.0:
+      gpui-component 0.12.0 gives its style `with_link_hover(theme.link_hover)`
+      (`src/text/mod.rs:54`; no such call in 0.11.0), which gpui-base 0.12.0 draws on a
+      hovered link (`src/text/inline.rs:1378`), and it reads no `link_active`. `Link`
+      still reads neither: it computes both from `link` (`src/link.rs:80`, `:85`, the
+      file unchanged since 0.10.0), while a `Button::link()` reads the two tokens at
+      `src/button/button.rs:1261`, `:1338` and `:1380`.
+      *gpui round 26 (2026-12-24):* `widgets::Link` letters `link.label` per state (test
+      `a_link_letters_each_state`, `widgets/tests/link.rs`, dc4525b94). Left: gpui-component's own `Link`
+      computes its hover and press from `link`; no limits.md row records it apart from this entry.
+  *Closed 2026-12-25, fixed (gpui round 26, dc4525b94; the audit of the open entries after the merge):* the
+      connector's own `widgets::Link` letters `link.label` in each state (test `a_link_letters_each_state`,
+      `widgets/tests/link.rs`). gpui-component's own `Link` still computes its hover and press from `link`, which no
+      limits.md row records (the round 26 note).
 
 ### Closed items from Upstream PRs to gpui-component
 
@@ -4725,6 +4840,30 @@ and many have since drifted, as the archive's [README](README.md) warns.
   *Closed 2026-12-24, fixed:* the model states the column, `combo_box.arrow_area_width` (windows-11: 38), and
       gpui's `widgets::DropDown` lays it; test `the_arrow_column_is_each_themes` (`widgets/tests/drop_down.rs`,
       52fa28240).
+- [x] [error 0.8.3] (backlog 4261) **`geometry::button` gives every variant a border, and hover takes it
+      back.** The builder sets `.border(button.border.line_width)` and
+      `.border_color(button.border.color)` (`geometry.rs:132-133`), and Button
+      applies it last (`button/button.rs:690`) -- so Primary, Secondary, the
+      filled variants, Ghost, Link and Text all get a platform-coloured edge
+      upstream draws only on Default and outline buttons. On hover and press
+      upstream's own hover style sets `border_color` again
+      (`button/button.rs:1136`, `:1213`), and gpui applies a hover style after
+      the base refinement (`gpui-pre elements/div.rs:3408-3432`), so the edge
+      turns `primary`, `border` or a `button_*` token -- or `transparent` on
+      Ghost, Link and Text, where it vanishes. Decide whether the builder
+      should set a border only for the variants that have one (a separate
+      `geometry::flat_button`, or a width-free variant), and note that the
+      hover colour itself is out of reach: a refinement cannot set a hover
+      style. Not checked visually. Found 2026-09-22.
+      *gpui round 26 (2026-12-24):* `widgets::Button` draws each variant's own line, or none, in each state
+      (test `every_button_state_draws_its_body`, `widgets/tests/button.rs`, f0441a2d4). Left: `geometry::button`
+      on gpui-component's own `Button` still sets one border on every variant; no limits.md row records it apart
+      from this entry.
+  *Closed 2026-12-25, fixed (gpui round 26, f0441a2d4; the audit of the open entries after the merge):* the
+      connector's own `widgets::Button` draws each variant's own line, or none, in each state (test
+      `every_button_state_draws_its_body`, `widgets/tests/button.rs`); `mapping/geometry.rs` `button`'s doc says so
+      ("(4261)"). `geometry::button` on gpui-component's own `Button` still sets one border on every variant, which no
+      limits.md row records (the round 26 note).
 
 ### Closed items from Follow-ups from the v0.5.9 showcase and contract work
 
@@ -5722,6 +5861,26 @@ and many have since drifted, as the archive's [README](README.md) warns.
       (K107), every other bundled preset `None`; `title_bar` and `title_bar_height` keep their signatures and
       results and point to the field (test
       `only_kde_breeze_states_the_busy_bar_s_motion_and_the_full_screen_title_bar`).
+- [x] [error 0.8.3] Item 19 of the ruling on the class (d) items: under no animation (`MotionPreference::None`,
+      KDE's `AnimationDurationFactor` 0) a busy progress bar's stripes stand still in all three connectors,
+      where Breeze's go on: only `ProgressBarAnimated` stops them (K56), and they are among what still moves
+      at factor 0 (K110). Core's part is built (995fcf7d9): `ProgressBarWidget::indeterminate_ignores_motion`,
+      kde-breeze `Some(true)` cited K56 and K110, every other bundled preset `None`; the KDE specification
+      §2.5's sentence replaced (test `only_kde_breeze_states_the_busy_bar_s_motion_and_the_full_screen_title_bar`,
+      `a_busy_bar_s_motion_is_read_written_and_checked`). The connectors' part: gpui, egui-widgets and iced
+      keep the stripes' period where the field is `Some(true)`, under `None` and under `Reduced`, one test
+      each, and their READMEs' sentences on still stripes get the exception. Lanes: gpui, egui and iced;
+      limits L218 names it. Built in egui-widgets (egui round X: `progress_bar.rs`, test
+      `the_busy_bar_stands_still_under_reduced_motion`, README), in gpui (`widgets/progress.rs`
+      `Stripes::ignores_motion`, the stripes run on the clock where gpui's animations stand still; tests
+      `kde_breezes_stripes_move_under_reduced_motion`, `the_stripes_are_14_wide_and_still_under_reduced_motion`;
+      README's `ProgressBar` row) and in iced (test `kde_breezes_stripes_move_under_every_motion`, README's
+      sentence).
+  *Closed 2026-12-25, fixed (the audit of the open entries after the merge):* the three connectors' parts are built,
+      as the entry lists: egui-widgets (egui round X, test `the_busy_bar_stands_still_under_reduced_motion`), gpui
+      (`widgets/progress.rs` `Stripes::ignores_motion`, tests `kde_breezes_stripes_move_under_reduced_motion`,
+      `the_stripes_are_14_wide_and_still_under_reduced_motion`) and iced (test
+      `kde_breezes_stripes_move_under_every_motion`), with their READMEs.
 
 ## Limits and showcase exceptions (sorted 2026-12-13)
 
@@ -5738,6 +5897,19 @@ and many have since drifted, as the archive's [README](README.md) warns.
       gpui-base bounces on macOS, iOS and Android only (the gpui README's *Scroll bounce and the wheel's chain*).
       The row is class D. What is left, Windows' and GNOME's, stands in docs/todo.md as `[measure 0.8.4] (limits
       L43)`.
+- [x] [error 0.8.3] (limits L33) gpui README, Limits, Buttons: A selected Button has no hover or press style.
+      A toggle that is on does not answer the pointer, though GNOME, Windows, Material and macOS 26 state
+      those looks. Crate: gpui; size L; checked: snapshots button.body HOVER, PRESSED with CHECKED. Way round:
+      a Button of our own on gpui-base, which also ends the three rows that name it, 5369, 4734, 3148 and
+      3108's button part; release in the sorting: 0.8.3.
+      *gpui round 26 (2026-12-24):* the row's way round is built: `widgets::Button` draws a checked button's
+      hover and press (`button.body(CHECKED | HOVER)`, `CHECKED | PRESSED`; test
+      `a_checked_button_answers_the_pointer`, `widgets/tests/button.rs`, f0441a2d4). Left: gpui-component's own
+      selected `Button` answers no pointer (README *Limits*, *Buttons*), which no other limits.md row records.
+  *Closed 2026-12-25, fixed (gpui round 26, f0441a2d4; the audit of the open entries after the merge):* the row's way
+      round is built: `widgets::Button` draws a checked button's hover and press, `button.body(CHECKED | HOVER)` and
+      `CHECKED | PRESSED` (test `a_checked_button_answers_the_pointer`, `widgets/tests/button.rs`). gpui-component's
+      own selected `Button` answers no pointer, as the README (*Limits*, *Buttons*) says.
 
 ### Closed items from Limits: connectors/native-theme-egui/README.md and the crate's mapping document
 
@@ -5775,6 +5947,25 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `menu::Item` letters the shortcut in `menu.shortcut(state)`; test `menu_item_states_take_each_look`, run
       green. egui's own menu keeps one weak colour, which the README's Limits and mapping.md's unmappable
       rows say.
+- [x] [error 0.8.3] (limits L74) egui README, Limits; egui-widgets README, Limits: A slider draws no tick
+      marks. Every preset but none states the marks' length, and no connector draws a mark. Crate:
+      egui-widgets, gpui, iced; size M; checked: snapshots slider.tick_length in all seven; no reader of it in
+      the three connectors. A setting of our own sliders; release in the sorting: 0.8.3.
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced's part is built: `widgets::Slider` draws
+      the marks at `slider.tick_length` (8a166eb9d; tests `a_mark_under_each_value_at_the_handles_centre`,
+      `marks_on_each_side_and_none_outside_the_range`, `marks_above_alone_take_their_stated_length`). Left:
+      egui-widgets' and gpui's parts.
+      *egui's part, 2026-12-24 (egui round AF, the stale audit):* egui-widgets draws the marks
+      (`Slider::ticks`, `RangeSlider::ticks`, 7b6fe9d63, test `a_mark_stands_at_each_values_handle_centre`),
+      and both egui READMEs no longer say so. Left: gpui and iced.
+      *gpui round 26 (2026-12-24):* gpui's part is built: `widgets::Slider::ticks` (K129, K130; test
+      `ticks_stand_at_the_rail_ends_and_colour_up_to_the_value`, `widgets/tests/sliders.rs`, 9022b4868). Left:
+      egui-widgets and iced.
+  *Closed 2026-12-25, fixed (the audit of the open entries after the merge):* the three theme-drawn sliders draw the
+      marks: iced `widgets::Slider` (8a166eb9d, test `a_mark_under_each_value_at_the_handles_centre`), egui-widgets
+      `Slider::ticks` and `RangeSlider::ticks` (7b6fe9d63, test `a_mark_stands_at_each_values_handle_centre`), gpui
+      `widgets::Slider::ticks` (9022b4868, tests `ticks_stand_at_the_rail_ends_and_colour_up_to_the_value`,
+      `vertical_ticks_stand_left_and_right_of_the_rail`, `widgets/tests/sliders.rs`).
 
 ### Closed items from Limits: connectors/native-theme-egui-widgets/README.md
 
@@ -6146,6 +6337,23 @@ and many have since drifted, as the archive's [README](README.md) warns.
       slider's handle, a selected row, a pressed menu item, a text field, a panel). egui's are the toolkit's:
       no egui setting moves where its own widgets end a fill, the `[toolkit]` entry (limits, design run 13:
       Round the parts egui's own widgets draw the fill ends at the line's inner edge).
+  *The merge, 2026-12-25:* the open copy that stayed in docs/todo.md, removed, held these later notes:
+      iced's `widgets::Button` is
+      closed: it ends the fill under an opaque line where the theme's part lays the line (the ruling on the
+      fill's end, 2026-12-23, item 2; test `a_buttons_fill_ends_where_its_parts_line_lies`), and so is
+      `widgets::TextField`, which paints its box itself (iced round 28, item 3; K215 states `input.field`'s
+      fill at the pen's centre line; test `a_fields_fill_ends_where_its_parts_line_lies`); `TextArea` and the
+      number field keep iced's end. iced's segments
+      of a theme that states `segment_gap` are the crate's own parts and end it where `align` says (a guard:
+      `a_segments_fill_ends_at_its_lines_inner_edge`); those of a theme without one, a menu bar's title and
+      an expander's header draw no line (review 27, S2).
+      *iced, 2026-12-24 (stale audit; each test named run green):* In iced, closed for `widgets::Button`,
+      `widgets::TextField` and the segments (test `a_segments_fill_ends_at_its_lines_inner_edge`). Left for iced:
+      `TextArea`, the number field and iced's and iced_aw's own widgets, which keep the toolkit's end (README).
+      *egui's part, 2026-12-24 (egui round AF, the stale audit):* egui-widgets' own painters end the fill on
+      the stated inset (7c24f9fb5: `indicator::fill_end`, `pixels::rounded_box`; tests
+      `a_frame_s_corners_are_cut_per_axis`, `an_outline_s_line_lies_on_its_inset_and_its_corners_are_cut_per_axis`).
+      Left: the parts egui itself draws keep its end (limits.md's rows on egui's own widgets).
 
 - [x] [error 0.8.3] (limits, design run 15: The selected tab has a line under it) the connectors' tab bars:
       The selected tab has a line under it, or the toolkit's own outline, and an accent line with square ends.
@@ -6846,6 +7054,117 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `docs/showcase-exceptions.toml`: kde-breeze outlines a selected row in its fill's own colour (kde.md D38),
       opaque, so every showcase's sample on the row's outer pixels is the fill. `check_showcase_parity.py
       --check-list` valid (78 groups); the comparison of the three showcases' dumps runs with the next capture.
+- [x] [error 0.8.3] (exceptions 148) `kde-breeze:chrome.menu_bar.file.w` and 4 more: the group's reason speaks of
+      material-3 alone, so it explains nothing for its five kde-breeze keys (`file.w`, `view.x`, `view.w`, `theme.x`,
+      `help.w`). kde-breeze states a menu-bar title's padding, 6 above and below and 10 at the sides (kde.md U63;
+      platform-facts.md §2.6; test `the_room_the_exceptions_call_unstated_is_kde_s`), so the preset is not silent
+      there. It stated that padding already in 7b427a938, before the keys were recorded, so the padding does not
+      explain them and they are unlikely to go by it: the reason a capture of the showcases shows decides them (the
+      owner of the `[parity]` part). Size M; checked: reason and keys compared; snapshots; release in the sorting:
+      0.8.3?+0.8.5.
+  *Closed 2026-12-25, reason corrected:* the group's five kde-breeze keys stand in a group of their own in
+      `docs/showcase-exceptions.toml`, whose reason states what kde-breeze states and the three showcases take: a
+      title's padding, 6 above and below and 10 at the sides (platform-facts.md §2.6, kde.md U63), the bar's padding 0
+      and the titles' gap 0 (kde-more.md K809), read by gpui's `widgets::MenuBar`, iced's `widgets::menu::bar` and the
+      egui showcase's menu bar; what the widths and places still differ by was not measured since, and a capture gives
+      the reason or ends the keys. material-3's keys keep their own reason (the `[error 0.8.5] (exceptions 148)`
+      entry).
+- [x] [error 0.8.3] (exceptions 569) `adwaita:basic.column_4.h` and 2 more: no defect of its own: goes when
+      560, the list rows (material.md C9) and the expander (937) agree; its reason speaks of material-3 only,
+      while two of the three keys are adwaita's and kde-breeze's. Size S; checked: keys read; release in the
+      sorting: 0.8.3+0.8.4+0.8.5.
+  *Closed 2026-12-25, reason corrected:* the group's reason in `docs/showcase-exceptions.toml` names each preset: the
+      column's height is a sum of the groups above it, for the reasons their own groups give, and its theme-silence
+      part is material-3's alone (its list and segment paddings above and below, its expander's padding, its switch
+      label gap), with the check mark's size, which kde-breeze states (`checkbox.checkmark` 16, kde-more.md K36, K37)
+      and adwaita and material-3 do not (their builders' `checkmark` states a colour and a stroke width). What the
+      keys still differ by follows 560, the list rows and the expander, at the close-out capture.
+- [x] [error 0.8.3] (exceptions 644) `kde-breeze:basic.buttons.disabled.label.x` and 1 more: the reason gives
+      no cause and names adwaita and material-3, while one of the two keys is kde-breeze's. Size S; checked:
+      keys read; release in the sorting: 0.8.3?+0.8.5.
+      *Core round 59 (2026-12-24):* the group split: material-3's key keeps its own reason; kde-breeze's names the button's stated padding
+      (kde.md D29, U34) and K223's disabled colours, and that the cause was not looked at. A capture gives the
+      reason or ends the key.
+  *Closed 2026-12-25, reason corrected:* done in core round 59: the group split, and kde-breeze's key's reason names
+      the button's stated padding (kde.md D29, U34) and K223's disabled colours, and that the cause was not looked at;
+      nothing in the code gives it, so a capture gives the reason or ends the key.
+- [x] [error 0.8.3] (exceptions 670) `kde-breeze:basic.checkboxes.checked.mark.x` and 15 more: no preset
+      states a check mark's size, and each toolkit draws its own (iced draws egui's tick); platform-facts §2.5
+      says the mark fills the box on three platforms. The values are to be collected; no fact row names them.
+      Size M; checked: snapshots checkbox.checkmark: colour and stroke only; platform-facts.md §2.5; release
+      in the sorting: 0.8.3+0.8.5.
+      *iced, 2026-12-24 (stale audit; each test named run green):* iced's part for KDE is built:
+      `widgets::Checkbox` draws kde-breeze's mark at its stated size 16 (K36, K37; test
+      `mark_svg_holds_the_points`), so "iced draws egui's tick" no longer holds. Left: egui's tick and
+      material-3's part (0.8.5); the group stands until a parity run of the three showcases' dumps.
+      *egui's part, 2026-12-24 (egui round AF, the stale audit):* "no preset states a check mark's size" no
+      longer holds for KDE: kde-breeze states `checkbox.checkmark` 16 (K36, K37), and egui-widgets draws it
+      (c152cdb22, test `the_check_mark_has_k36s_points_at_16_px`). Left: the group's other toolkits and
+      presets.
+  *Closed 2026-12-25, reason corrected:* the group's eight kde-breeze keys stand in a group of their own in
+      `docs/showcase-exceptions.toml`, whose reason states what is now true: kde-breeze states the check mark's size,
+      16, and its points (`checkbox.checkmark`, kde-more.md K36, K37), which the three showcases draw (gpui
+      `widgets/checkbox.rs`, iced `widgets::Checkbox`, test `mark_svg_holds_the_points`; egui-widgets, test
+      `the_check_mark_has_k36s_points_at_16_px`); what the mark's box still differs by was not measured since, and a
+      capture gives the reason or ends the keys. material-3's keys keep their reason, which no longer says iced draws
+      egui's tick under kde-breeze; material-3's part is 0.8.5's.
+- [x] [error 0.8.3] (exceptions 711) `kde-breeze:basic.switches.off.w`: the reason is untrue: it says the
+      model has no switch label gap; it has `switch.label_gap`, kde-breeze states 4, and all three showcases
+      draw it. What is left is rounding (as 723), or a difference nobody looked at. Size S; checked: snapshots
+      switch.label_gap; gpui switch.rs, iced `switch_row`, egui-widgets switch.rs; release in the sorting:
+      0.8.3?.
+      *Core round 59 (2026-12-24):* the reason corrected: kde-breeze states `switch.label_gap` 4 and the three showcases lay the label
+      that far from the track; what the width still differs by is named not measured. The key goes, or gets
+      its cause, at the next capture.
+  *Closed 2026-12-25, reason corrected:* done in core round 59: the reason states that kde-breeze states
+      `switch.label_gap` 4 and the three showcases lay the label that far from the track (gpui's showcase,
+      egui-widgets' Switch, iced's switch row); kde-breeze's switch does not stretch (`switch.label_gap_stretches`
+      false, kde.rs), so its width is the track, the gap and the label, and what it still differs by was not measured;
+      a capture gives the reason or ends the key.
+- [x] [error 0.8.3] (exceptions 717) `kde-breeze:basic.switches.on.w`: as 711. Size S; checked: as 711;
+      release in the sorting: 0.8.3?.
+      *Core round 59 (2026-12-24):* the reason corrected: kde-breeze states `switch.label_gap` 4 and the three showcases lay the label
+      that far from the track; what the width still differs by is named not measured. The key goes, or gets
+      its cause, at the next capture.
+  *Closed 2026-12-25, reason corrected:* done in core round 59: the reason states that kde-breeze states
+      `switch.label_gap` 4 and the three showcases lay the label that far from the track (gpui's showcase,
+      egui-widgets' Switch, iced's switch row); kde-breeze's switch does not stretch (`switch.label_gap_stretches`
+      false, kde.rs), so its width is the track, the gap and the label, and what it still differs by was not measured;
+      a capture gives the reason or ends the key.
+- [x] [error 0.8.3] (exceptions 738) `kde-breeze:basic.switches.disabled.w`: as 711. Size S; checked: as 711;
+      release in the sorting: 0.8.3?.
+      *Core round 59 (2026-12-24):* the reason corrected: kde-breeze states `switch.label_gap` 4 and the three showcases lay the label
+      that far from the track; what the width still differs by is named not measured. The key goes, or gets
+      its cause, at the next capture.
+  *Closed 2026-12-25, reason corrected:* done in core round 59: the reason states that kde-breeze states
+      `switch.label_gap` 4 and the three showcases lay the label that far from the track (gpui's showcase,
+      egui-widgets' Switch, iced's switch row); kde-breeze's switch does not stretch (`switch.label_gap_stretches`
+      false, kde.rs), so its width is the track, the gap and the label, and what it still differs by was not measured;
+      a capture gives the reason or ends the key.
+- [x] [error 0.8.3] (exceptions 843) `kde-breeze:basic.segmented.day.w` and 5 more, and the kde-breeze part of the
+      unscoped `basic.segmented.control.w` and `basic.segmented.month.w`: the group's reason in
+      `docs/showcase-exceptions.toml`, "kde-breeze states no segmented_control.border.padding_*", is no longer true:
+      kde-breeze states a segment's padding, 5 on every side inside its line (`SEGMENT_PADDING`, kde-more.md K27;
+      since 180baafd2, the KDE part of the value closed in docs/archive/todo_closed.md). The owner of the
+      `[parity]` part: remove the kde-breeze keys, or give them the reason a capture of the showcases shows. Size S;
+      checked: the group's reason and keys, test `the_room_the_exceptions_call_unstated_is_kde_s`; release in the
+      sorting: 0.8.3.
+  *Closed 2026-12-25, reason corrected:* the kde-breeze keys (`day.w`, `divider_1.x`, `week.x`, `week.w`,
+      `divider_2.x`, `month.x`) stand in a group of their own in `docs/showcase-exceptions.toml`, whose reason states
+      that kde-breeze states a segment's padding, 5 on every side inside its line (`SEGMENT_PADDING`, kde-more.md
+      K27), which the three showcases' segmented controls take (gpui `widgets::SegmentedControl`, iced
+      `widgets::segmented`, egui-widgets `SegmentedControl`); what they still differ by was not measured since, and a
+      capture gives the reason or ends the keys. The unscoped `basic.segmented.control.w` and
+      `basic.segmented.month.w` stay in material-3's group, as the `[error 0.8.5] (exceptions 843)` entry has them;
+      their kde-breeze part goes with the capture.
+- [x] [error 0.8.3] (exceptions 972) `kde-breeze:basic.expander.more.title.y`: the reason speaks of
+      material-3, the key is kde-breeze's; kde.md D24 changes the header there. Size S; checked: keys read;
+      release in the sorting: 0.8.3.
+      *Core round 59 (2026-12-24):* the material-3 reason replaced by what kde-breeze states (kde.md U90, U88, U89, D24) and the three
+      showcases draw; the sub-pixel phase kept as the group's other reason until a capture shows the cause.
+  *Closed 2026-12-25, reason corrected:* done in core round 59: the material-3 reason replaced by what kde-breeze
+      states (kde.md U90, U88, U89, D24) and the three showcases draw, the sub-pixel phase kept as the group's other
+      reason; a capture gives the cause or ends the key.
 
 ### Closed items from Limits: connectors/native-theme-egui-widgets/README.md
 - [x] [error 0.8.3] (limits, 2026-12-23: A table's hovered cell's half pen at scale 1 is the thin drawer's
@@ -9053,6 +9372,72 @@ Core round 58 reworded four iced entries that the iced lane had built or was bui
       `menu.panel` padding, so round 47's change moved their menus to `iced_aw`'s 5. Round 48 restores the
       popover's step in `menu_look`'s `side` and the `inset` and `vertical` docs (kde-breeze, which states
       `menu.panel` padding 3, unchanged).
+- [x] [error 0.8.3] (KDE, sweep K1) A menu bar title's text at rest has no datum: kde-breeze's
+      `menu_bar.item_label` base states no colour, so `widgets::menu::bar` draws the title at rest in iced's flat
+      button's text colour (before round 47, `menu.item_label(NONE)`'s, a menu row's). Under the connector's own
+      `to_theme` that colour is `background.base.text`, `colors.window.foreground` (#232629 for kde-breeze light,
+      as before), so the showcase does not change; under iced's stock `Theme::Light` the titles are black. The datum:
+      `menu_bar.item_label(NONE).color` in kde-breeze, light and dark, from probe Q37 (a `QMenuBar`'s title at
+      rest). Crate: iced; size S; checked: reviews/sweep-unsourced-iced.md K1; release in the sorting: 0.8.3.
+  *Closed 2026-12-25, built (iced round 48, 4f6307972; the audit of the open entries after the merge):* the bar's
+      titles take `menu_bar.item_label`, which kde-breeze states at rest since core round 62 (K809: #232629 /
+      #fcfcfc), and `menu_bar.item`'s corners (test `the_bars_padding_gap_and_menu_place_are_the_themes`); the closed
+      `(KDE K809) The iced connector borrows values probe Q37 states` names it.
+- [x] [error 0.8.3] (KDE, sweep K2) A menu row's gap between label and shortcut is `layout.widget_gap`, the gap
+      between widgets: `widgets::menu`'s `menu_look` measures a menu's width with it, and stands it before the
+      submenu arrow where no `menu.arrow_column` is stated. The datum: a menu label-to-shortcut gap, from probe
+      Q37 (`QMenu` popups whose rows have shortcuts of several widths, `sizeHint().width()` less the label, the
+      shortcut, the paddings and the arrow column). Crate: iced; size S; checked: reviews/sweep-unsourced-iced.md
+      K2; release in the sorting: 0.8.3.
+  *Closed 2026-12-25, built (iced round 48, 4f6307972; the audit of the open entries after the merge):* a menu row's
+      shortcut stands `menu.shortcut_gap` from its label (K816; test
+      `the_shortcut_stands_the_themes_gap_from_its_label`); the closed `(KDE K809) The iced connector borrows values
+      probe Q37 states` names it.
+- [x] [error 0.8.3] (KDE, sweep K3) A sorted column's arrow is drawn at the combo box's chevron size and stroke:
+      `widgets::table`'s `table_look` writes `marks.arrow` at `combo_box.chevron(NONE)`'s, where kde-breeze's
+      `list.sort_arrow` states its colour alone. The datum: `list.sort_arrow` size and stroke width, from probe
+      Q37 (a `QHeaderView` with `setSortIndicatorShown(true)` under Breeze, the arrow's pixel box and line at 1
+      and 2). Crate: iced; size S; checked: reviews/sweep-unsourced-iced.md K3; release in the sorting: 0.8.3.
+  *Closed 2026-12-25, built (iced round 48, 4f6307972; the audit of the open entries after the merge):* a sorted
+      column's arrow takes `list.sort_arrow`'s size and pen (K817; test
+      `the_tables_lines_and_sort_arrow_are_the_lists`); the closed `(KDE K809) The iced connector borrows values probe
+      Q37 states` names it.
+- [x] [error 0.8.3] (KDE, sweep K4) A table's grid lines and the lines between its header sections take the
+      separator widget's width (`separator.thickness`): `widgets::table`'s `table_look`, `grid_width` and
+      `section_line`. K152 is cited for their fill only. The datum: the list's grid and header-section line
+      width (for example `list.header_separator.min_size`), or the K row that measured the 1 px lines, from probe
+      Q37. Crate: iced; size S; checked: reviews/sweep-unsourced-iced.md K4; release in the sorting: 0.8.3.
+  *Closed 2026-12-25, built (iced round 48, 4f6307972; the audit of the open entries after the merge):* a table's grid
+      is `list.grid_width` and its section lines `list.header_separator(NONE).min_size[0]` wide (K818; test
+      `the_tables_lines_and_sort_arrow_are_the_lists`); the closed `(KDE K809) The iced connector borrows values probe
+      Q37 states` names it.
+- [x] [error 0.8.3] (KDE, sweep K5) A dialog's gap between its title and its close button is
+      `layout.widget_gap`: `widgets::dialog`'s `Paddings::of` and `title_gap`, read by `boxes.rs`
+      `dialog_header`; the title's room ends there, so it decides where a long title is cut. The datum: a dialog
+      title-to-close gap, from probe Q37 (the Kirigami dialog of K255 and K269 with a title long enough to
+      elide: the title's trailing edge against the button's leading edge). Crate: iced; size S; checked:
+      reviews/sweep-unsourced-iced.md K5; release in the sorting: 0.8.3.
+  *Closed 2026-12-25, built (iced round 48, 4f6307972; the audit of the open entries after the merge):* a dialog's
+      title stands `dialog.title_close_gap` before the close button (K833; test
+      `dialog_header_keeps_the_gap_and_whole_pixels`); the closed `(KDE K809) The iced connector borrows values probe
+      Q37 states` names it.
+- [x] [error 0.8.3] (KDE, sweep K7) A drop-down's and a pick list's placeholder takes the text field's colour
+      (`input.placeholder(NONE)`, kde-breeze #707d8a): `widgets::drop_down`'s `drop_down_look` and
+      `mapping/styles.rs` `pick_list_source`; the model's combo box has no placeholder part. The datum: a combo
+      box placeholder colour, from probe Q37 (`QComboBox::setPlaceholderText`'s colour, light and dark, under
+      Breeze). Crate: iced; size S; checked: reviews/sweep-unsourced-iced.md K7; release in the sorting: 0.8.3.
+  *Closed 2026-12-25, built (iced round 48, 4f6307972; the audit of the open entries after the merge):* a drop-down's
+      and an editable combo box's placeholder are lettered in `combo_box.placeholder` (K820; tests
+      `the_placeholder_is_the_combo_boxs`, `the_fields_placeholder_is_the_combo_boxs`); the closed `(KDE K809) The
+      iced connector borrows values probe Q37 states` names it.
+- [x] [error 0.8.3] (KDE, sweep K9) The `iced_aw` date picker's panel is the menu's (`menu.panel(NONE)`, else
+      `popover.panel`): `mapping/styles/aw.rs` `date_picker`. The datum: a calendar panel's fill, line and
+      corners, from K187 and K241's `KPopupFrame` round `KDatePicker` (probe Q37). Crate: iced; size S; checked:
+      reviews/sweep-unsourced-iced.md K9; release in the sorting: 0.8.3.
+  *Closed 2026-12-25, built (iced round 48, 4f6307972; the audit of the open entries after the merge):* the date
+      picker's panel is `calendar.popup` where it states a fill, a line or corners, the menu's panel elsewhere (test
+      `date_picker_panel_is_the_calendars_popup_where_stated`); `iced_aw`'s own panel there is the `[error 0.8.3] (KDE
+      K241)` entry's; the closed `(KDE K809) The iced connector borrows values probe Q37 states` names it.
 
 ### Closed items from Model: the caret beyond its blink
 
@@ -9643,6 +10028,23 @@ Core round 58 reworded four iced entries that the iced lane had built or was bui
       icon not flipped). The context's direction does not tell the two apart, so kde-breeze keeps the margin's top
       side alone from right to left; the model's question went to the entry `[error 0.8.3] (KDE K972)`.
       `WindowIconRule::KWinDecoration`'s doc states it; test `right_to_left_is_left_to_right_mirrored`.
+- [x] [error 0.8.3] the bars' frames, iced against gpui and egui: since iced round 48 (the iced audit's 14, datums
+      decision §11) iced's status bar and tool bar draw the stroke the theme states on every side it states
+      (`widgets::boxes` `barred`), where gpui draws only the status bar's top line and the toolbar's bottom line
+      (`mapping.rs` `status_bar_border: side_color(.., 0)`, `geometry::toolbar` `border_b`) and egui its panels'
+      separators; so under adwaita, macos-monterey, macos-tahoe, material-3 and windows-11, whose bars state a frame
+      all round, the showcases differ, and iced's items stand inside the left line (the parity keys
+      `chrome.status_bar.*` and `chrome.toolbar.*`; `docs/showcase-exceptions.toml`'s reason for
+      `adwaita:chrome.status_bar.environment.x` does not cover it). The presets' bar strokes are core round 66's
+      (the review of iced round 48, M4, decided). Closed when gpui and egui draw what is stated, as §11 has it.
+      Crate: gpui, egui; size S; checked: the review of iced round 48, M4; release in the sorting: 0.8.3.
+  *Closed 2026-12-25, fixed (the audit of the open entries after the merge):* gpui and egui draw what the bars state,
+      as §11 has it: gpui `builders::bar_lines` with `geometry::toolbar_from` and `status_bar_from` lays each stated
+      side, upstream's status-bar top line replaced (98f8a8eae, gpui round 28; test
+      `a_toolbar_stroked_as_none_is_built_with_no_line`); egui `mapping/build.rs` `bar_frame_draws_stroke` (44d607a08,
+      egui round AJ; tests `a_bars_frame_draws_its_stated_stroke_on_every_side`,
+      `a_bar_whose_frame_draws_its_stroke_draws_its_line_once`). The parity keys `chrome.status_bar.*` and
+      `chrome.toolbar.*` move at the close-out capture.
 
 ### Closed items of the iced connector (iced round 47)
 
@@ -9797,6 +10199,20 @@ Core round 58 reworded four iced entries that the iced lane had built or was bui
       unsourced-values sweep's F1 and F2):* the whole of KDE's look is gated so, and where it is `None` the calendar
       is gpui-component's (no names' ground or line); that test is now
       `without_the_stated_placement_the_calendar_is_gpui_components`.
+- [x] [error 0.8.3] (KDE K249) A current tab below scale 1 is laid as Breeze's Qt lays it (K249, K440: a line on
+      its left, right and top and none on its bottom, one antialiased rounded path by Qt's thin drawer) by the
+      shape of the data alone: egui `pixels::qt_current_tab` (an opaque bar and a thin pen). Gate it on
+      `layout.raster_rule` being `RasterRule::QtRaster` (core round 56), Qt's thin drawer being that rule's
+      below 1. Crate: gpui (egui built 2026-12-24, egui round AG: `qt_current_tab` takes the rule and lays
+      nothing where it is not `QtRaster`, the showcase passing the installed theme's; test
+      `the_current_tabs_foot_below_one_is_qts_thin_pen`, its `None` case); size S; checked: core round 56's field,
+      the code read; release in the sorting: 0.8.3. (The gpui half, `widgets/tab_bar.rs` `laid_as_qt`, split out and
+      closed in gpui round 27.)
+  *Closed 2026-12-25, fixed (egui round AG, gpui round 27; the audit of the open entries after the merge):* both
+      halves built: egui `pixels::qt_current_tab` takes `layout.raster_rule` and lays nothing where it is not
+      `QtRaster`, the showcase passing the installed theme's (test `the_current_tabs_foot_below_one_is_qts_thin_pen`,
+      its `None` case); gpui's `widgets/tab_bar.rs` reads `layout.raster_rule` (`TabLook`'s `raster_rule`), its half
+      closed in gpui round 27.
 
 ### Closed items from Model: the interaction and placement datums of the sweep (2026-12-24)
 - [x] [error 0.8.3] (KDE K267) The gpui connector moves a list's and a table's current item and pairs a press with its
@@ -9886,3 +10302,22 @@ Core round 58 reworded four iced entries that the iced lane had built or was bui
       fade only where `radio.dot_reveal` is `BreezeGrow`, drawn whole at once elsewhere (test
       `under_none_the_radio_dot_is_there_at_once`).
 
+### Closed items from Model: the egui-widgets values the unsourced-values sweep found (2026-12-24)
+
+- [x] [error 0.8.3] (sweep 9) egui-widgets ends five fallback chains in egui `Spacing` that egui uses for other
+      widgets, drawn where the primary datum is unstated (kde-breeze states each): the side bar's padding, icon
+      size, icon gap and item gap (`sidebar.rs`, `Metrics::of`: `button_padding`, `icon_width`, `icon_spacing`,
+      `item_spacing.y`); the spin box's step column (`spin_box.rs`, `Column::of`: `button_padding.x`,
+      `icon_width`); the editable drop-down's arrow inset and area (`combo_box/edit.rs`: `button_padding.x`,
+      `icon_width`); the switch's label gap (`switch.rs`: `icon_spacing`); the group box's title padding
+      (`group_box.rs`, `titled`: the frame's margins and `item_spacing.y`). Datums: the presets state
+      `sidebar` padding and metrics, `input.step_column`, `combo_box.edit_arrow_inset` and `arrow_area_width`,
+      `switch.label_gap` and `group_box.title_padding` from a measurement per platform. (The menu heading, the
+      sixth, takes egui's own label and separator since egui round AH.) Crate: native-theme (presets), then
+      egui-widgets; size M; checked: the sweep's table; release in the sorting: 0.8.3.
+  *Closed 2026-12-25, KDE's part built (the audit of the open entries after the merge):* kde-breeze states each datum,
+      and egui-widgets reads them, egui's `Spacing` only where one is unstated: `spin_box.rs` `input.step_column`
+      (K161), `combo_box/edit.rs` `combo_box.edit_arrow_inset` (K250, K160) and `arrow_area_width` (U81), `switch.rs`
+      `switch.label_gap` (4), `group_box.rs` `group_box.title_padding`, `sidebar.rs` the `sidebar` item's padding,
+      `item_icon`, `icon_inset`, `icon_text_gap` and `item_gap` (K167). The other presets' part: the entries
+      `[measure 0.8.4] (sweep 9)` and `[measure 0.8.5] (sweep 9)`.
