@@ -7943,6 +7943,11 @@ Core round 58 reworded four iced entries that the iced lane had built or was bui
       showcase's shell is one: its menu bar and tool bar over its body and status bar. Test
       `the_tools_area_stands_where_k950_reads_it` (scale 1: the line on rows 30, 41, 71 and 0, the block above it,
       none below; at 2 under the menu bar alone rows 59 and 60 the line and 61 the block; adwaita draws nothing).
+  *Since core round 69 (K971, datums decision §16.4), iced round 51:* the bars state no fill, which iced draws as
+      none (`styles::toolbar`, `widgets::tool_bar`, the menu's bar), so the tools area shows through them; the
+      showcase's menu-bar row takes the bar's none, and its Boxes info lists no colour for a fill stated none. Test
+      `a_bottom_tool_bar_shows_the_window_s_fill_as_k971_read` (a bottom tool bar under kde-breeze, light and dark,
+      active and inactive: #eff0f1 / #202326 on its padding's rows and above its top edge, the line on row 0).
 - [x] [measure 0.8.3] (KDE K948) presets/kde.rs, the keyboard focus ring of a text area and a spin box: K948 read
       the `QFocusFrame`'s band on a `QLineEdit`, an editable and a plain `QComboBox` (2 wide from 1 outside the
       widget to 1 inside, radii 5 and 7, Tab focus alone, K949), which kde-breeze's `input.field` now states, the

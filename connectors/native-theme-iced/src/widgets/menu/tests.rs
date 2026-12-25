@@ -4315,7 +4315,8 @@ fn a_theme_that_states_no_qt_band_draws_its_own_line() -> TestResult {
 /// [`crate::window_scale`] states, a mnemonic's line lies where core's
 /// `qt_mnemonic_line` lays KDE's under Noto Sans 10: `&File`'s title line
 /// on the closed bar antialiased on rows 22 and 23 of the title at scale 1
-/// (44 to 46 at 2), the text's colour over the bar's #dee0e2 at K671's
+/// (44 to 46 at 2), the text's colour over the bar's ground, the window's
+/// tools area #dee0e2 (K950, K971), at K671's
 /// 0.953 and 0.047, from column 10 to 15 of the title (20 to 31 at 2);
 /// `&New`'s entry line one
 /// solid row (two at 2) in the label's #232629, from column 16 to 24 of the
@@ -4341,7 +4342,12 @@ fn the_line_lies_where_kdes_qt_lays_it() -> TestResult {
             let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
             let element = mnemonic_bar(&r, vec![("&File", vec![row("&New")])])
                 .map_err(|e| format!("{e:?}"))?;
-            let element = crate::window_scale(Some(scale), framed(element, None));
+            // The bar paints no fill: the window's tools area under it is its
+            // ground (K950, K971).
+            let main = crate::widgets::MainWindow::new(&r, iced_widget::Space::new())
+                .map_err(|e| format!("{e:?}"))?
+                .menu_bar(framed(element, None));
+            let element = crate::window_scale(Some(scale), main);
             let mut window = Window::new(element, SIZE)?;
             let file = *titles(&window).first().ok_or("no File")?;
             let closed = shot_at(&mut window, scale);

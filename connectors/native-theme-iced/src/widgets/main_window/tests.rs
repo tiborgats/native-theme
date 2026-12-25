@@ -156,3 +156,54 @@ fn the_tools_area_line_lies_over_the_bars_and_under_the_content() -> TestResult 
     }
     Ok(())
 }
+
+/// A tool bar at the window's bottom under kde-breeze draws nothing of its
+/// own (K971; datums decision §16.4): over the window's fill, #eff0f1 light
+/// and #202326 dark, in an active and an inactive window, its padding's
+/// rows above its content show that fill, and the row above its top edge
+/// too, no line there; the tools area's line stays on row 0.
+#[test]
+fn a_bottom_tool_bar_shows_the_window_s_fill_as_k971_read() -> TestResult {
+    use native_theme::WindowState;
+    let marker = Color::from_rgb8(200, 0, 0);
+    for (context, ground) in [
+        (ThemeContext::light(), [0xef, 0xf0, 0xf1]),
+        (ThemeContext::dark(), [0x20, 0x23, 0x26]),
+    ] {
+        for active in [true, false] {
+            let r = native_theme::Theme::preset(Preset::KdeBreeze)
+                .resolve(&context.clone().with_window_active(active));
+            let at = format!("{:?} {active}", context.scheme);
+            let frame = r.window.frame(WindowState::default());
+            let fill = crate::mapping::fill(&frame, "window.frame(normal).fill")?;
+            assert_eq!(bytes(fill), ground, "{at}: the window's fill");
+            let line = tools_look(&r)?
+                .and_then(|look| look.line)
+                .ok_or("kde-breeze states the tools area's line")?;
+            let bar = crate::widgets::tool_bar(&r, filled(30.0, marker))?;
+            let body = iced_widget::column![Space::new().width(Fill).height(Fill), bar];
+            // The window's ground, as the application's style paints it.
+            let main = iced_widget::container(MainWindow::new(&r, body)?)
+                .width(Fill)
+                .height(Fill)
+                .style(move |_| iced_widget::container::Style {
+                    background: Some(fill.into()),
+                    ..iced_widget::container::Style::default()
+                });
+            let element = crate::window_scale_ruled(Some(1.0), r.layout.raster_rule, main);
+            let mut window = Window::new(element, Size::new(200.0, 150.0))?;
+            let shot = window.shot(1.0);
+            let pixel = |y: u32| window.pixel(&shot, 1.0, 100, y);
+            assert_eq!(pixel(0), Some(bytes(line.1)), "{at}: the line on row 0");
+            let top = (1..150)
+                .find(|y| pixel(*y) == Some(bytes(marker)))
+                .ok_or(format!("{at}: no tool bar laid"))?;
+            let padding = crate::toolbar_padding(&r, iced_core::Padding::ZERO).top as u32;
+            assert!(padding > 0 && top > padding + 1, "{at}: the bar at {top}");
+            for y in (top - padding - 1)..top {
+                assert_eq!(pixel(y), Some(ground), "{at}: row {y}");
+            }
+        }
+    }
+    Ok(())
+}

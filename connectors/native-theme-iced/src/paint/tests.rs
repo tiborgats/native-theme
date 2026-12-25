@@ -5626,20 +5626,21 @@ pub(crate) fn spans(bounds: Rectangle, scale: f32) -> ((usize, usize), (usize, u
 /// container style lies where iced puts its quad, not on KDE's device span
 /// (the class U row of the public container styles): iced's container
 /// (`container::draw_background`, which `Container::draw` calls on its
-/// layout's bounds) under [`crate::styles::toolbar`] fills on wgpu, with
+/// layout's bounds) under [`crate::styles::pane`] (the window's fill;
+/// kde-breeze's tool bar states none, K971) fills on wgpu, with
 /// iced's `crisp` on, exactly the span at 0.9, 0.75, 0.6 and 0.5, and at
 /// 0.7 on the box at x 12, 13 wide, column 17 too, where KDE's span ends
 /// at 17; on tiny-skia, at 0.75 on x 10, device column 7 is a blend,
-/// neither the ground nor the fill. The tool bar's own part, drawn by the
+/// neither the ground nor the fill. The same part, drawn by the
 /// painter as [`part_box`] draws it, lies on the span at all five on both
 /// renderers.
 #[test]
 fn a_container_styles_ground_lies_where_iced_puts_its_quad() -> Result<(), String> {
     use native_theme::{Preset, ThemeContext};
     let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
-    let style = crate::styles::toolbar(&r).map_err(|e| format!("{e:?}"))?(&Theme::Light);
+    let style = crate::styles::pane(&r).map_err(|e| format!("{e:?}"))?(&Theme::Light);
     let Some(Background::Color(fill)) = style.background else {
-        return Err("the tool bar states no fill".to_owned());
+        return Err("the window states no fill".to_owned());
     };
     let look = Look::of_style(
         style.background,

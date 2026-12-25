@@ -1525,6 +1525,8 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   tool bar or dialog: `widgets::Popover`, `widgets::Dialog`, `status_bar`,
   `tool_bar`, `card` and `dialog` draw the theme's box round any content. It
   has no custom window title-bar colour (only a light/dark window flag).
+  `ThemeContext::decoration_direction` is not read: the window manager draws
+  the title bar.
   `styles::dialog` and `styles::toolbar` style app-built containers with
   iced's one border and one shadow.
 - **Mnemonics:** the connector gives no automatic mnemonics: the

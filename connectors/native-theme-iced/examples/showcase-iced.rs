@@ -6651,9 +6651,10 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
 /// that the connector draws in its state, its shortcut and its separators,
 /// the open menu's panel framed and shadowed as the theme states. The Theme
 /// menu's entries carry the list's ids (`Entry::id`), which the open menu's
-/// record finds ([`OverlayRecord`]). The row, its margins too, has the tools
-/// area's `toolbar.bar(NONE).fill` (none, iced's own container, where
-/// unstated), as the bar and the toolbar under it, and no frame. The row's
+/// record finds ([`OverlayRecord`]). The row, its margins too, has the tool
+/// bar's `toolbar.bar(NONE).fill` (none, iced's own container, where
+/// unstated; under kde-breeze stated none, so that the window's tools area
+/// shows, K971), as the bar and the toolbar under it, and no frame. The row's
 /// sides are `layout.container_margin`, as the gpui showcase's, and
 /// [`MENU_BAR_PADDING`] where that is unstated: the model states no
 /// menu-bar inset. Where the connector cannot draw the theme's menus the
@@ -6803,9 +6804,10 @@ fn menu_panel_padding(r: &native_theme::ResolvedTheme) -> Padding {
 }
 
 /// The fill of the menu bar's row round the bar, its margins too
-/// ([`menu_bar`]): the tools area's, `toolbar.bar(NONE).fill`, on the
-/// installed 0.8.0 theme; `None`, iced's own container, which fills
-/// nothing, where unstated.
+/// ([`menu_bar`]): the tool bar's, `toolbar.bar(NONE).fill`, on the
+/// installed 0.8.0 theme, none where it states none (kde-breeze, K971: the
+/// window's tools area under it shows); `None`, iced's own container,
+/// which fills nothing, where unstated.
 fn menu_bar_row(r: &native_theme::ResolvedTheme) -> Option<Color> {
     drawn_fill(&r.toolbar.bar(WidgetState::NONE))
 }
@@ -20802,7 +20804,10 @@ fn boxes_info(state: &State) -> String {
         let (part_of, part_home) = shown.part;
         let part = part_of(next);
         let source = |home: String| format!("crate::widgets::{} — {home}", shown.function);
-        if let Some(fill) = drawn_fill(&part) {
+        // A fill stated none paints nothing: no colour of the box (K971).
+        if let Some(fill) = drawn_fill(&part)
+            && part.fill != native_theme::Paint::None
+        {
             colours.push(Paint {
                 role: fill_role,
                 source: source(format!("{part_home}.fill")),
@@ -45859,16 +45864,17 @@ mod tests {
         assert!(failures.is_empty(), "{failures:#?}");
     }
 
-    /// Issue #4's leftovers, E3: the window's menu bar, its margins too, is
-    /// the tools area's fill, the installed 0.8.0 theme's
-    /// `toolbar.bar(NONE).fill` (#dee0e2 in kde-breeze light, where the
-    /// window's differs), and the page tabs' caret menu keeps the window's,
-    /// `window.frame(normal).fill`: drawn under kde-breeze light, the menu
-    /// bar's row at its left margin and past its last title, the toolbar's
-    /// top left corner, in its padding, and the caret button's corner, at
-    /// rest, which shows its bar through it.
+    /// Issue #4's leftovers, E3, and K950, K971: the window's menu bar, its
+    /// margins too, shows the tools area's fill, `window.tools_area`'s
+    /// (#dee0e2 in kde-breeze light, where the window's differs), which the
+    /// shell draws under the bars, which paint none (`toolbar.bar(NONE)` and
+    /// `menu_bar.bar(NONE)` state none), and the page tabs' caret menu keeps
+    /// the window's, `window.frame(normal).fill`: drawn under kde-breeze
+    /// light, the menu bar's row at its left margin and past its last title,
+    /// the toolbar's top left corner, in its padding, and the caret button's
+    /// corner, at rest, which shows its bar through it.
     #[test]
-    fn the_menu_bar_row_is_the_toolbars_fill() {
+    fn the_menu_bar_row_is_the_tools_areas_fill() {
         let mut state = State {
             accessibility: native_theme_iced::AccessibilityPreferences::default(),
             ..State::default()
@@ -45879,8 +45885,13 @@ mod tests {
         ));
         let r = state.shown().clone();
         let stated = (
-            drawn_fill(&r.toolbar.bar(WidgetState::NONE)),
+            drawn_fill(&r.window.tools_area(native_theme::WindowState::default())),
             drawn_fill(&r.window.frame(native_theme::WindowState::default())),
+        );
+        assert_eq!(
+            menu_bar_row(&r),
+            Some(Color::TRANSPARENT),
+            "the bar's row paints none"
         );
         let both = stated.0.zip(stated.1);
         assert!(
@@ -45890,10 +45901,14 @@ mod tests {
         let Some((tools, window)) = both else {
             return;
         };
-        assert_eq!(color_to_hex(tools), "#dee0e2", "kde-breeze light's toolbar");
+        assert_eq!(
+            color_to_hex(tools),
+            "#dee0e2",
+            "kde-breeze light's tools area"
+        );
         assert_ne!(
             tools, window,
-            "kde-breeze light's toolbar is its window's fill"
+            "kde-breeze light's tools area is its window's fill"
         );
         let style = native_theme_iced::widgets::menu::style(state.shown());
         assert!(style.is_ok(), "kde-breeze light's menus: {:?}", style.err());
@@ -45903,7 +45918,7 @@ mod tests {
         let style = style(&state.current_theme, iced_aw::style::Status::Active);
         assert_eq!(
             format!("{:?}", style.bar_background),
-            format!("{:?}", iced::Background::Color(tools)),
+            format!("{:?}", iced::Background::Color(Color::TRANSPARENT)),
             "widgets::menu::style's bar"
         );
         let (image, rects, scale) = frame_of(&state, view(&state), Size::new(1280.0, 720.0));
