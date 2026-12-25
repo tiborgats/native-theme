@@ -161,6 +161,9 @@ pub enum ToolsAreaPlacement {
     ///   the row before `r(s (F + 1))`, `r` K721's rounding (38, 52 and 89 at
     ///   1.25); on row 0 the line's pen is 1.001 × s and covers row 0 alone
     ///   (K1016). [`line_device_rows`](Self::line_device_rows) gives them.
+    ///   A child widget that paints below the bars paints over the line's
+    ///   second device row: a central text view under the menu bar leaves the
+    ///   line on row 44 alone at 1.5 and on row 59 alone at 2 (K1016).
     /// * **Colours.** The same line in an active and an inactive window
     ///   (K951, kde.md B17).
     /// * **A `QDialog`** draws the same line at row 0 (K950); kde-breeze's
@@ -330,8 +333,10 @@ pub struct WindowChrome {
     /// Native or synthesized.
     pub origin: WidgetOrigin,
     /// The title bar's buttons and the window's icon at its two ends;
-    /// `None` where no source states the platform's buttons (an empty
-    /// layout is a stated "no buttons").
+    /// `None` where no source states the platform's buttons, and where the
+    /// system states a layout the reader could not read
+    /// ([`SystemOverrides::caption_layout_unread`](crate::SystemOverrides::caption_layout_unread))
+    /// (an empty layout is a stated "no buttons").
     pub caption_layout: Option<CaptionLayout>,
     /// What the frame does where the window is tiled at any edge; `None`
     /// where no source states it, and then, as with both fields `false`,

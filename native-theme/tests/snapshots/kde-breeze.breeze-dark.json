@@ -5083,7 +5083,7 @@
         },
         "margin": {
           "top": 5.0,
-          "right": 10.0,
+          "right": 9.0,
           "bottom": 5.0,
           "left": 7.0
         },
@@ -5161,6 +5161,20 @@
               "align": "center"
             }
           }
+        },
+        {
+          "states": [
+            "disabled",
+            "indeterminate"
+          ],
+          "item_check": {
+            "fill": "#2f3338",
+            "stroke": {
+              "width": 1.001,
+              "color": "#2f3338",
+              "align": "center"
+            }
+          }
         }
       ]
     },
@@ -5168,7 +5182,7 @@
       "base": {
         "stroke": {
           "width": 1.0,
-          "color": "#000000",
+          "color": "#fcfcfc",
           "align": "center"
         }
       }
@@ -5983,7 +5997,9 @@
           "not_states": [
             "hover",
             "pressed",
-            "disabled"
+            "focused",
+            "disabled",
+            "checked"
           ],
           "extension_button": {
             "fill": "none",

@@ -203,6 +203,32 @@ pub(crate) mod dims {
     }
 }
 
+/// A patch's fixed list of levels, read from a list of exactly its length: a
+/// longer or a shorter list is an error, where serde's own array would leave
+/// a longer list's rest unread.
+pub(crate) mod exact {
+    use super::{Deserialize, Deserializer, Serialize, Serializer, de};
+
+    pub(crate) fn serialize<S: Serializer, T: Serialize, const N: usize>(
+        value: &[T; N],
+        s: S,
+    ) -> Result<S::Ok, S::Error> {
+        value.as_slice().serialize(s)
+    }
+
+    pub(crate) fn deserialize<'de, D, T, const N: usize>(d: D) -> Result<[T; N], D::Error>
+    where
+        D: Deserializer<'de>,
+        T: Deserialize<'de>,
+    {
+        let entries = Vec::<T>::deserialize(d)?;
+        let found = entries.len();
+        <[T; N]>::try_from(entries).map_err(|_| {
+            de::Error::invalid_length(found, &format!("a list of exactly {N}").as_str())
+        })
+    }
+}
+
 /// A number read as an `f32` from any numeric form (TOML writes `4` and
 /// `4.0` alike).
 macro_rules! visit_numbers {

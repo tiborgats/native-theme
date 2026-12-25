@@ -1547,6 +1547,40 @@ fn a_theme_file_states_rich_text() -> TestResult {
     Ok(())
 }
 
+/// Rich text's headings read from a theme file, all six in order, with its rule, table, table
+/// cell, table header, link and task box; a list of headings shorter or longer than six is
+/// refused.
+#[test]
+fn a_theme_file_states_rich_text_s_headings_and_blocks() -> TestResult {
+    let file = |headings: &str| {
+        format!(
+            "name = \"documents\"\nbase = \"adwaita\"\n\n[widgets.rich_text]\n\
+             headings = [{headings}]\n\
+             rule = {{ fill = \"#ff0000\" }}\n\
+             table = {{ margin = {{ top = 4.0, right = 0.0, bottom = 4.0, left = 0.0 }} }}\n\
+             table_cell = {{ padding = {{ top = 1.0, right = 2.0, bottom = 1.0, left = 2.0 }} }}\n\
+             table_header = {{ weight = 700 }}\n\
+             link = {{ color = \"#0000ff\" }}\n\
+             task_box = {{ fill = \"#00ff00\" }}\n"
+        )
+    };
+    let six = "{ size_px = 30.0 }, {}, {}, {}, {}, { size_px = 12.0 }";
+    let resolved = Theme::from_toml(&file(six))?.resolve_current();
+    let r = &resolved.rich_text;
+    let first = r.headings.first().map(|heading| heading.size_px);
+    let last = r.headings.last().map(|heading| heading.size_px);
+    assert_eq!((first, last), (Some(30.0), Some(12.0)));
+    assert_eq!(r.rule.fill, Paint::Solid(RED));
+    assert_eq!(r.table.margin, Edges::new(4.0, 0.0, 4.0, 0.0));
+    assert_eq!(r.table_cell.padding, Edges::new(1.0, 2.0, 1.0, 2.0));
+    assert_eq!(r.table_header.weight, 700);
+    assert_eq!(r.link.color, BLUE);
+    assert_eq!(r.task_box.fill, Paint::Solid(GREEN));
+    assert!(Theme::from_toml(&file("{}, {}, {}, {}, {}")).is_err());
+    assert!(Theme::from_toml(&file("{}, {}, {}, {}, {}, {}, {}")).is_err());
+    Ok(())
+}
+
 /// `layout.overlay_dialog_placement` read from a theme file over a base that states none.
 #[test]
 fn a_theme_file_states_the_overlay_dialog_placement() -> TestResult {

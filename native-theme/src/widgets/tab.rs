@@ -27,6 +27,11 @@ pub enum TabInteraction {
     /// * **The focus** is always the selected tab's, only the current tab
     ///   drawn focused (kde-more.md K231, K164). So a focused tab that is
     ///   not selected does not exist.
+    /// * **Taking the focus**: the bar takes the focus by Tab and by the
+    ///   application's call, never by a click, which makes the tab under it
+    ///   current and leaves the focus where it was; the selected tab's focus
+    ///   mark is drawn for every focus the bar takes, again when its window
+    ///   is made active (K1009).
     /// * **The bar's keys**: Left and Right, with Ctrl or without, make the
     ///   previous and the next enabled tab current at once, swapped from
     ///   right to left, and stop at the ends; Home, End and every other key
@@ -127,7 +132,8 @@ pub enum TabLayout {
     ///
     /// The dark scheme's bar alone at 1.25 and 2 (K1016): inset 0 and the
     /// line on the bar's last device row, as in the light one. Not measured:
-    /// scales below 0.75.
+    /// scales below 0.75, and a bar alone (with no pages under it) below 1
+    /// (K1008 read a `QTabWidget`'s bar).
     QTabBar,
 }
 
