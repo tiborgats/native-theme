@@ -278,7 +278,7 @@ fn below_scale_one_a_mark_is_one_device_column_at_the_scale() {
                     } else {
                         Bounds::new(point(px(x), px(u0)), gpui::size(px(1.), px(length)))
                     };
-                    let (line, share) = mark_pen(qt, laid, length, vertical, scale);
+                    let (line, share) = mark_pen(qt, laid, length, 1., vertical, scale);
                     let [left, right, top, bottom] =
                         [line.left(), line.right(), line.top(), line.bottom()]
                             .map(|v| (f32::from(v) * scale).round());
@@ -295,10 +295,10 @@ fn below_scale_one_a_mark_is_one_device_column_at_the_scale() {
         }
     }
     let laid = Bounds::new(point(px(46.), px(14.)), gpui::size(px(1.), px(9.)));
-    assert_eq!(mark_pen(qt, laid, 9., false, 1.0), (laid, 1.0), "at 1");
+    assert_eq!(mark_pen(qt, laid, 9., 1., false, 1.0), (laid, 1.0), "at 1");
     for (scale, _) in columns {
         assert_eq!(
-            mark_pen(None, laid, 9., false, scale),
+            mark_pen(None, laid, 9., 1., false, scale),
             (laid, 1.0),
             "at {scale} a theme that states no raster rule keeps the laid box"
         );
@@ -321,6 +321,7 @@ fn at_half_scale_every_mark_is_painted(cx: &mut TestAppContext) {
             Some(native_theme::RasterRule::QtRaster),
             mark,
             9.,
+            1.,
             false,
             0.5,
         );
@@ -404,6 +405,58 @@ fn vertical_ticks_stand_left_and_right_of_the_rail(cx: &mut TestAppContext) {
             assert_eq!(mark.right(), rail.left() - px(1.), "mark {ix} left");
         } else {
             assert_eq!(mark.left(), rail.right() + px(1.), "mark {ix} right");
+        }
+    }
+}
+
+/// A mark is as wide as `slider.tick`'s `min_size` on the slider's own
+/// axis: the first for a horizontal slider, the second for a vertical one
+/// (core round 70, K130: kde-breeze states [1, none] horizontal and
+/// [none, 1] vertical); here a theme that states 3 and 2 on both.
+#[gpui::test]
+fn a_marks_width_is_the_ticks_size_on_the_sliders_axis(cx: &mut TestAppContext) {
+    use native_theme::{PartPatch, SliderRule, ThemePatch};
+    let kde = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    for orientation in [Orientation::Horizontal, Orientation::Vertical] {
+        let size = kde
+            .slider
+            .tick(StyleQuery::new(WidgetState::NONE).orientation(orientation))
+            .min_size;
+        let want = match orientation {
+            Orientation::Vertical => [None, Some(1.)],
+            _ => [Some(1.), None],
+        };
+        assert_eq!(size, want, "kde-breeze's {orientation:?} tick");
+    }
+    let mut r = kde;
+    r.apply_patch(
+        &ThemePatch::new()
+            .slider(SliderRule::new().tick(PartPatch::new().min_size([Some(3.), Some(2.)]))),
+    );
+    for (axis, across) in [(gpui::Axis::Horizontal, 3.), (gpui::Axis::Vertical, 2.)] {
+        let state = cx.new(|_| SliderState::new().min(0.).max(100.).default_value(50.));
+        let cx = window_with_preset_resolved(
+            cx,
+            &r,
+            Box::new(move |_, _| {
+                let slider = Slider::new(&state)
+                    .axis(axis)
+                    .ticks([0., 50., 100.], TickSide::Both);
+                match axis {
+                    gpui::Axis::Vertical => slider.h(px(140.)),
+                    gpui::Axis::Horizontal => slider.w(px(140.)),
+                }
+                .into_any_element()
+            }),
+        );
+        for ix in 0..6 {
+            let mark = bounds(cx, format!("native-slider-tick-{ix}").leak());
+            let (width, length) = match axis {
+                gpui::Axis::Vertical => (mark.size.height, mark.size.width),
+                gpui::Axis::Horizontal => (mark.size.width, mark.size.height),
+            };
+            assert_eq!(width, px(across), "{axis:?} mark {ix}'s width");
+            assert_eq!(length, px(9.), "{axis:?} mark {ix}'s length");
         }
     }
 }

@@ -35,17 +35,10 @@ use super::{
 };
 use crate::{Mapped, Unmapped};
 
-/// The space between the arrows and the month and year buttons, measured
-/// in KDE's date picker (kde-more.md K187).
-const GROUP_GAP: f32 = 6.0;
-
-/// The line under the weekdays' names (kde-more.md K133), a pen centred
-/// this far above the names' row's bottom (K242).
-const NAMES_LINE: f32 = 1.0;
-
-/// KDE's date table centres a cell's text in the cell less this at its
-/// right and its bottom (kde-more.md K242).
-const CELL_LESS: f32 = 1.0;
+/// KDE's date table, whose numbers core states by its methods: the
+/// navigation row's group gap, the names' and today's weights, the line
+/// under the names and the cell's text room (kde-more.md K133, K187, K242).
+const KDATE: native_theme::DateTablePlacement = native_theme::DateTablePlacement::KDateTable;
 
 /// The highlight's box in `cell` by `calendar.highlight_margin`'s contract,
 /// `margin` top, right, bottom and left: `left` and `top` from the cell's
@@ -177,12 +170,14 @@ fn names_end(
 }
 
 /// The line's box in the names' `row`, as the line's element lays it: a
-/// pen of [`NAMES_LINE`] centred [`NAMES_LINE`] above the row's bottom.
+/// pen of [`KDATE`]'s `names_line_width` centred its `names_line_centre`
+/// above the row's bottom.
 fn names_line(row: Bounds<Pixels>) -> Bounds<Pixels> {
-    let bottom = f32::from(row.bottom()) - NAMES_LINE / 2.0;
+    let centre = f32::from(row.bottom()) - KDATE.names_line_centre();
+    let half = KDATE.names_line_width() / 2.0;
     Bounds::from_corners(
-        gpui::point(row.left(), px(bottom - NAMES_LINE)),
-        gpui::point(row.right(), px(bottom)),
+        gpui::point(row.left(), px(centre - half)),
+        gpui::point(row.right(), px(centre + half)),
     )
 }
 
@@ -284,7 +279,7 @@ pub(super) fn names_below_one(
     height: f64,
     rtl: bool,
 ) -> Vec<Layer> {
-    let pen = f64::from(NAMES_LINE);
+    let pen = f64::from(KDATE.names_line_width());
     let (places, cell) = names_cells(width, rtl);
     let (first, last) = (
         nearest(scale * left),
@@ -1133,8 +1128,8 @@ enum Highlight {
 struct CalendarLook {
     /// Whether the theme states KDE's date table
     /// (`calendar.table_placement` `KDateTable`, [`CalendarLook::of`]): the
-    /// top row's groups [`GROUP_GAP`] apart, the names and today in bold
-    /// (kde-more.md K133), and the table laid on device pixels as
+    /// top row's groups [`KDATE`]'s `group_gap` apart, the names and today
+    /// in its weights (kde-more.md K133), and the table laid on device pixels as
     /// `KDateTable` lays it, the names' ground and line ended on its last
     /// device column ([`names_end`]) and below 1 its cells as Qt lays them
     /// ([`names_below_one`]); else gpui-component's for these.
@@ -1362,8 +1357,9 @@ impl CalendarLook {
     /// only where the theme states its table (`calendar.table_placement`
     /// `DateTablePlacement::KDateTable`): the names' ground in the window's
     /// colours, the line under them in the view's text colour, the names
-    /// and today in bold, today in a visited link's colour, the other
-    /// months' days in the disabled one, [`GROUP_GAP`] and [`CELL_LESS`];
+    /// and today in [`KDATE`]'s weights, today in a visited link's colour,
+    /// the other months' days in the disabled one, its `group_gap` and its
+    /// `cell_text_less`;
     /// elsewhere those are `kit`'s, gpui-component's
     /// ([`CalendarLook::upstream`]).
     fn of(r: &ResolvedTheme, kit: &Self) -> Mapped<Self> {
@@ -1435,7 +1431,11 @@ impl CalendarLook {
             row: r.calendar.cell_min_height.or(row.min_size[1]),
             room: top + bottom,
             wider: r.calendar.cell_extra_width.unwrap_or_default(),
-            less: if kdate { CELL_LESS } else { kit.less },
+            less: if kdate {
+                KDATE.cell_text_less()
+            } else {
+                kit.less
+            },
             year: YearBox::of(r, multiplier)?,
             font,
             title,
@@ -1941,7 +1941,9 @@ fn navigation(
         .items_center()
         // gpui-base's calendar spreads its header's items over the row with
         // no gap (`Calendar`'s `justify_between`).
-        .when(look.kdate, |row| row.justify_center().gap(px(GROUP_GAP)))
+        .when(look.kdate, |row| {
+            row.justify_center().gap(px(KDATE.group_gap()))
+        })
         .when(!look.kdate, |row| row.justify_between())
         // A press on an arrow, the month or the year gives no control the
         // focus, as KDatePicker's (kde-more.md K330); without this the
@@ -1995,7 +1997,7 @@ fn grid(
     // gpui-component letters the weekdays' names in the normal weight
     // (`font_normal`).
     let names_weight = if look.kdate {
-        FontWeight::BOLD
+        FontWeight(f32::from(KDATE.names_weight()))
     } else {
         FontWeight::NORMAL
     };
@@ -2354,7 +2356,7 @@ impl Day {
                     .text()
                     .debug_selector(move || format!("native-day-text-{date}"))
                     .when(look.kdate && self.today && self.of_month, |text| {
-                        text.font_weight(FontWeight::BOLD)
+                        text.font_weight(FontWeight(f32::from(KDATE.today_weight())))
                     })
                     .text_color(self.colour(look))
                     .child(format!("{}", date.day()))

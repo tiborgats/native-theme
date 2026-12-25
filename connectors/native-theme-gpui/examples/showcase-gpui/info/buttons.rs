@@ -2025,7 +2025,15 @@ pub fn toolbar(item_gap: Option<f32>, native: Option<&NtTheme>) -> WidgetInfo {
             "centred in the row, half the spare room above and half below, so an odd spare pixel is split on the half pixel (gpui-component/toolbar.rs, RenderOnce for Toolbar, items_center): this build has no native_theme_gpui::widgets::ToolbarItem, which places a tool button as Qt does (kde-more.md K266)",
         )
     };
+    let none = native.is_some_and(|r| {
+        let bar = r.toolbar.bar(WidgetState::NONE);
+        bar.fill == native_theme::Paint::None && bar.stated.contains(native_theme::PartStated::FILL)
+    });
     let info = match native {
+        Some(_) if none => info.config(
+            "fill",
+            "none of its own: the theme states toolbar.bar(NONE).fill as none, which native_theme_gpui::geometry::toolbar draws as no fill, so what lies under the bar shows: the window's tools area at the window's top (chrome::tools_area), the window's fill elsewhere (datums decision §16.4, kde-more.md K950, K971)",
+        ),
         Some(_) => info.config(
             "fill",
             "toolbar.bar(NONE).fill, through native_theme_gpui::geometry::toolbar: upstream's Toolbar is transparent and leaves its surface to the caller (gpui-component/toolbar.rs, Toolbar)",

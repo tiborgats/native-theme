@@ -375,6 +375,7 @@ impl RenderOnce for ProgressBar {
             return self.fallback();
         };
         let (stated, stripes) = (value_motion(r), Stripes::of(r, state));
+        let short_fill = r.progress_bar.short_fill;
         let Ok(frames) = Frames::of(r, &look, state, self.loading) else {
             return self.fallback();
         };
@@ -393,11 +394,28 @@ impl RenderOnce for ProgressBar {
         let loading = self.loading;
         let rtl = LayoutDirection::global(cx).is_rtl();
         let stripes = stripes.filter(|_| loading);
+        // Breeze's cut (`progress_bar.short_fill`, kde-more.md K924): a fill
+        // no longer than the groove is thick is the fill as long as the
+        // groove is thick, from the start, cut straight at its own length.
+        let cut = !loading && short_fill == Some(native_theme::ProgressShortFill::BreezeCut);
+        let fill = if cut {
+            frames
+                .fill
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .inset_s(px(0.), cx)
+                .w_full()
+                .min_w(look.height)
+        } else {
+            frames.fill.absolute().size_full()
+        };
         let indicator = ProgressIndicator::new()
             .absolute()
             .top_0()
             .h_full()
-            .child(frames.fill.absolute().size_full())
+            .when(cut, |indicator| indicator.overflow_hidden())
+            .child(fill)
             .child(
                 div()
                     .absolute()

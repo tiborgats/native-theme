@@ -3310,10 +3310,45 @@ fn a_disabled_bar_draws_its_disabled_parts_and_opens_nothing(base: &mut TestAppC
     }
 }
 
-/// A bar draws `menu_bar.bar`'s fill once, and none where its row draws it.
+/// A bar draws `menu_bar.bar`'s fill once, and none where its row draws it;
+/// here kde-breeze with the bar's fill stated as the tools area's, since
+/// kde-breeze itself states it as none (§16.4, K950, K968), and then the
+/// bar paints nothing over its own box.
 #[gpui::test]
 fn an_unfilled_bar_draws_no_fill(cx: &mut TestAppContext) {
-    let r = kde();
+    use native_theme::{MenuBarRule, Paint, PartPatch, ThemePatch, WindowState};
+    let mut r = kde();
+    assert_eq!(
+        r.menu_bar.bar(WidgetState::NONE).fill,
+        Paint::None,
+        "precondition: kde-breeze states the bar's fill as none"
+    );
+    let none = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(|window, cx| {
+            let bar = window.use_keyed_state("bar", cx, |_, cx| {
+                MenuBar::of(Vec::new(), cx).menu("File", |b| b)
+            });
+            div().child(bar).into_any_element()
+        }),
+    );
+    redraw(none);
+    let bar = bounds(none, "native-menu-bar");
+    let own = none.update(|window, _| {
+        let bar = bar.scale(window.scale_factor());
+        scene_quads(window)
+            .iter()
+            .filter(|q| q.bounds == bar && !q.background.is_transparent())
+            .count()
+    });
+    assert_eq!(own, 0, "a fill stated as none paints nothing");
+    r.apply_patch(
+        &ThemePatch::new().menu_bar(
+            MenuBarRule::new()
+                .bar(PartPatch::new().fill(r.window.tools_area(WindowState::default()).fill)),
+        ),
+    );
     let bar_fill = fill(&r.menu_bar.bar(WidgetState::NONE), "menu_bar.bar(NONE)");
     for (unfilled, painted) in [(false, 1), (true, 0)] {
         let cx = window_with_preset_resolved(

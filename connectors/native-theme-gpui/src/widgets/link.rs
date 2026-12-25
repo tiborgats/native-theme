@@ -235,7 +235,13 @@ impl RenderOnce for Link {
                 RingHomes::LINK,
             )
         });
-        let qt = super::button::qbutton(cx);
+        // Enter follows a focused link in a dialog where the theme states
+        // `button.interaction` (`QAbstractButton`), and in Kirigami's dialog
+        // (`dialog.interaction` `KirigamiDialog`, KQ-44.17, KQ-44.18).
+        let qt = super::button::qbutton(cx)
+            || ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
+                r.dialog.interaction == Some(native_theme::DialogInteraction::KirigamiDialog)
+            });
         let Self {
             id,
             href,

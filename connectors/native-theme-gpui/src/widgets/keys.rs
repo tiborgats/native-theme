@@ -54,7 +54,8 @@ pub(super) fn button(qt: bool) -> &'static str {
 }
 
 /// A link, which Enter follows in a dialog too; taken only where the theme
-/// states `button.interaction` (`super::button::qbutton`). Also a closed
+/// states `button.interaction` (`super::button::qbutton`) or Kirigami's
+/// dialog (`dialog.interaction` `KirigamiDialog`). Also a closed
 /// date field's where the theme states no `calendar.interaction`, Enter
 /// opening it as gpui-component's `DatePicker` (`date_picker.rs`).
 pub(super) const LINK: &str = "NativePresses";
@@ -68,8 +69,10 @@ pub(super) const CLOSE: &str = "NativeDialogClose";
 pub(super) const DIALOG: &str = "NativeDialog";
 /// A dialog of ours under Kirigami's rules, in which Enter presses no
 /// button, the focused one's neither (kde-more.md K377, K234): a button in it
-/// leaves its keyboard click by Enter ([`enter_pressed_in_kirigami`]). What
-/// Enter does on a focused link there is not measured.
+/// leaves its keyboard click by Enter ([`enter_pressed_in_kirigami`]). A
+/// focused link there is a Tab stop that Enter, Return and Space open, the
+/// dialog neither accepting nor closing (KQ-44.17, KQ-44.18,
+/// `kde-measure/batch/q44-rows.md`): the link keeps its keyboard click.
 pub(super) const KIRIGAMI_DIALOG: &str = "NativeKirigamiDialog";
 
 /// Whether `event` is a click by Enter on a control inside a dialog of

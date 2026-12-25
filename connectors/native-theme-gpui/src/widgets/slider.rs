@@ -400,14 +400,17 @@ impl Slider {
 
     /// Tick marks at `values` on `side` of the rail, none by default, as
     /// Qt's `QSlider::setTickPosition` asks for them (kde-more.md K130): each
-    /// a line 1 px wide, `slider.tick_length` long (above or left alone,
+    /// a line `slider.tick`'s width on the slider's axis wide (1 px under
+    /// kde-breeze), `slider.tick_length` long (above or left alone,
     /// `slider.tick_length_above_only` where stated), `slider.tick`'s margin
     /// from the rail (written for marks below or right of it, mirrored for
     /// the other side), whose first edge is under the handle's centre at its
     /// value, in `slider.tick`'s fill, asked with `CHECKED` for the marks up
     /// to and with the value (a range's, those from its start to its end)
     /// (K129). A value outside the slider's range or not finite has no mark;
-    /// where the theme states no fill, none is drawn, and a slider with no
+    /// where the theme states no fill, or no width on the slider's axis
+    /// (`slider.tick`'s `min_size`, the first horizontal, the second
+    /// vertical), none is drawn, and a slider with no
     /// mark drawn is as large as without marks. With marks, the slider is
     /// counted from the thumb and its stated margin (`slider.thumb(NONE)`),
     /// and each side with marks makes it larger by what they reach beyond
@@ -511,6 +514,10 @@ struct TickMarks {
     below: Option<Pixels>,
     /// `slider.tick_length`, from which a marked side's growth is counted.
     length: Pixels,
+    /// A mark's width, its thickness along the slider's axis:
+    /// `slider.tick`'s `min_size` on that axis, the first for a horizontal
+    /// slider, the second for a vertical one.
+    width: Pixels,
     /// The margin between a mark and the rail.
     toward: Pixels,
     /// The margin beyond a mark, away from the rail.
@@ -580,12 +587,13 @@ impl TickMarks {
         if marks.is_empty() {
             return None;
         }
-        let margin = tick(at).margin;
-        let (toward, away) = if vertical {
-            (margin.left, margin.right)
+        let (margin, size) = (tick(at).margin, tick(at).min_size);
+        let (toward, away, width) = if vertical {
+            (margin.left, margin.right, size[1])
         } else {
-            (margin.top, margin.bottom)
+            (margin.top, margin.bottom, size[0])
         };
+        let width = super::length(width?)?;
         let length = length(r.slider.tick_length)?;
         let above_only = match r.slider.tick_length_above_only {
             Some(only) => super::length(only)?,
@@ -601,6 +609,7 @@ impl TickMarks {
             above,
             below,
             length,
+            width,
             toward: super::length(toward)?,
             away: super::length(away)?,
             room: thumb_room(r, vertical)?,
@@ -664,7 +673,7 @@ impl TickMarks {
         let above = self
             .above
             .map(|length| (-(f32::from(self.toward) + f32::from(length)), length));
-        let one = px(1.);
+        let width = self.width;
         let rule = self.raster_rule;
         let mut drawn = Vec::new();
         for &(share, colour) in &self.marks {
@@ -674,8 +683,14 @@ impl TickMarks {
                     canvas(
                         |_, _, _| {},
                         move |laid, (), window, _| {
-                            let (line, share) =
-                                mark_pen(rule, laid, long, vertical, window.scale_factor());
+                            let (line, share) = mark_pen(
+                                rule,
+                                laid,
+                                long,
+                                f32::from(width),
+                                vertical,
+                                window.scale_factor(),
+                            );
                             let colour = Hsla {
                                 a: colour.a * share,
                                 ..colour
@@ -686,9 +701,9 @@ impl TickMarks {
                     .size_full(),
                 );
                 let mark = if vertical {
-                    mark.left(px(from)).w(length).h(one)
+                    mark.left(px(from)).w(length).h(width)
                 } else {
-                    mark.top(px(from)).h(length).w(one)
+                    mark.top(px(from)).h(length).w(width)
                 };
                 drawn.push(place(mark, share));
             }
@@ -698,9 +713,10 @@ impl TickMarks {
 }
 
 /// The box a tick mark laid on `laid`, `length` long, fills at `scale`, and
-/// the share of its colour. Below scale 1 the mark, a pen 1 wide, is one
-/// device pixel across on floor(s × x), x its logical place across at scale
-/// 1, at the share s of its colour, and along it on the device pixels
+/// the share of its colour. Below scale 1 the mark, a pen `width` wide (1
+/// under kde-breeze), is one device pixel across on
+/// floor(s × x), x its logical place across at scale 1, at the share of its
+/// colour its width times s gives, and along it on the device pixels
 /// floor(s × u0) to floor(s × u1), u0 and u1 its first and last logical
 /// pixel (kde-more.md K130: x 10, 46 and 82 on columns 9, 41, 73 at 0.9 to
 /// 4, 18, 32 at 0.4; probe F4: the ends the same at every scale; the ruling
@@ -712,10 +728,11 @@ pub(super) fn mark_pen(
     rule: Option<native_theme::RasterRule>,
     laid: Bounds<Pixels>,
     length: f32,
+    width: f32,
     vertical: bool,
     scale: f32,
 ) -> (Bounds<Pixels>, f32) {
-    let Some(pen) = super::frame::thin_pen(rule, 0.0, 0.0, 1.0, scale) else {
+    let Some(pen) = super::frame::thin_pen(rule, 0.0, 0.0, width, scale) else {
         return (laid, 1.0);
     };
     let s = super::frame::device_scale(scale);

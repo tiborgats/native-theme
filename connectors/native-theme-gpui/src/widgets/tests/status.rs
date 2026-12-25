@@ -2397,3 +2397,85 @@ fn a_tag_without_a_handler_is_no_button(cx: &mut TestAppContext) {
         );
     }
 }
+
+/// §16.7 (core round 69, K972): a kde-breeze title bar lays the window's
+/// icon out in the title bar's direction, `title_bar_direction`. Left to
+/// right the 24 box stands at (6, 6) to (29, 29); with `direction` Rtl at
+/// x w − 30 to w − 7, rows 6 to 29, a 64 px pixmap scaled to the box, as
+/// KWin in a right-to-left locale draws it; with `direction` Rtl and
+/// `decoration_direction` Ltr as left to right. gpui-component's window
+/// controls are left out: they follow the platform's button layout, which
+/// the connector cannot set (`window_icon`), and the test scene gives no
+/// read of an image's pixels, so the pixmap's halves are not checked.
+#[gpui::test]
+fn the_window_icon_lies_in_the_title_bars_direction(cx: &mut TestAppContext) {
+    use gpui_component::TitleBar;
+    use native_theme::{Preset, ThemeContext};
+    let pixmap: Vec<u8> = (0..64 * 64)
+        .flat_map(|at| {
+            if at % 64 < 32 {
+                [0xff, 0x00, 0x00, 0xff]
+            } else {
+                [0x00, 0x00, 0xff, 0xff]
+            }
+        })
+        .collect();
+    let cases = [
+        (ThemeContext::light(), false),
+        (ThemeContext::light().with_direction(Direction::Rtl), true),
+        (
+            ThemeContext::light()
+                .with_direction(Direction::Rtl)
+                .with_decoration_direction(Direction::Ltr),
+            false,
+        ),
+    ];
+    for (context, rtl) in cases {
+        let r = preset_resolved(Preset::KdeBreeze, &context);
+        assert_eq!(
+            r.context.title_bar_direction() == Direction::Rtl,
+            rtl,
+            "{context:?}"
+        );
+        let data = native_theme::icons::IconData::rgba(64, 64, pixmap.clone());
+        let icon = data.and_then(|data| crate::icons::WindowIcon::new(&r, &data));
+        assert!(icon.is_some(), "{context:?}: the icon converts");
+        let laid = r.clone();
+        let cx = window_with_preset_resolved(
+            cx,
+            &r,
+            Box::new(move |_, _| {
+                let lead = crate::icons::window_icon(&laid, icon.as_ref())
+                    .ok()
+                    .flatten();
+                let mut bar = TitleBar::new().window_controls(false);
+                if let Ok(style) = crate::geometry::title_bar(&laid) {
+                    *bar.style() = style;
+                }
+                let label = gpui::div().child("Title");
+                let bar = if rtl {
+                    bar.child(label).children(lead)
+                } else {
+                    bar.children(lead).child(label)
+                };
+                div()
+                    .w(px(640.))
+                    .debug_selector(|| "title-bar".into())
+                    .child(bar)
+                    .into_any_element()
+            }),
+        );
+        let bar = bounds(cx, "title-bar");
+        let frame = bounds(cx, "native-window-icon");
+        let image = bounds(cx, "native-window-icon-image");
+        let x = f32::from(frame.left() - bar.left());
+        let want_x = if rtl { 640. - 30. } else { 6. };
+        assert_eq!(
+            (x, f32::from(frame.top() - bar.top())),
+            (want_x, 6.),
+            "{context:?}: the box's corner"
+        );
+        assert_eq!(frame.size, gpui::size(px(24.), px(24.)), "{context:?}");
+        assert_eq!(image, frame, "{context:?}: the 64 px pixmap fills the box");
+    }
+}

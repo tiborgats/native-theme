@@ -1661,10 +1661,16 @@ pub(crate) fn window_icon_leads(r: &native_theme::ResolvedTheme) -> bool {
 /// where the window icon's rule ([`window_icon_leads`]) places its box, the
 /// box and the icon's size stated, the bar's leading padding is none, the
 /// box ([`window_icon`]) standing at its own margin from the bar's corner
-/// (kde-more.md K952); otherwise nothing, the bar's own padding kept.
+/// (kde-more.md K952); otherwise nothing, the bar's own padding kept. From
+/// right to left in the title bar's direction
+/// ([`ThemeContext::title_bar_direction`](native_theme::ThemeContext::title_bar_direction))
+/// nothing either: the leading end is the right one, where gpui-component's
+/// bar has no padding (`title_bar.rs`, `pl` alone on Linux), and the box
+/// stands at its margin from the right corner (K972).
 pub(crate) fn title_bar_lead(r: &native_theme::ResolvedTheme) -> gpui::StyleRefinement {
     let mut bar = gpui::StyleRefinement::default();
-    if matches!(window_icon_place(r), Ok(Some(_))) {
+    let ltr = r.context.title_bar_direction() == native_theme::Direction::Ltr;
+    if ltr && matches!(window_icon_place(r), Ok(Some(_))) {
         bar.padding.left = Some(gpui::DefiniteLength::Absolute(
             gpui::AbsoluteLength::Pixels(gpui::Pixels::ZERO),
         ));
@@ -1784,10 +1790,19 @@ fn window_icon_place_of(
 /// where the theme `r` places one there (its `window.window_icon_rule` is
 /// `KWinDecoration` and its `caption_layout`'s leading end starts with
 /// `WindowIcon`): give it as
-/// the bar's first child. The box is `window.caption_button(WindowIcon)`'s
+/// the bar's first child, or its last from right to left in the title
+/// bar's direction
+/// ([`ThemeContext::title_bar_direction`](native_theme::ThemeContext::title_bar_direction),
+/// K972). The box is `window.caption_button(WindowIcon)`'s
 /// size (its `min_size`), at its margin's top and left from the bar's top
 /// left corner, the bar's own leading padding being none under the rule
-/// ([`geometry::title_bar`](crate::geometry::title_bar)). `icon` is the
+/// ([`geometry::title_bar`](crate::geometry::title_bar)); from right to
+/// left at its margin's top and right from the top right corner of the
+/// bar's children, pushed to their end, the icon itself not mirrored.
+/// gpui-component lays its window controls out by the platform's button
+/// layout (`title_bar.rs`, `window_button_layout`), which the connector
+/// cannot set, so they stay on the side that layout gives them, the right
+/// one by default, and the box then stands before them. `icon` is the
 /// application's ([`WindowIcon::new`]), or the rule's for a window with
 /// none ([`WindowIcon::fallback`]). An icon of pixels smaller than the box
 /// on a side is drawn at its own size, centred, not scaled up; any other is
@@ -1798,9 +1813,10 @@ fn window_icon_place_of(
 /// `Ok(None)` where the theme places no icon there (gpui-component's own
 /// bar, which has none, and its leading padding); [`Unmapped`](crate::Unmapped)
 /// where it places one but states no box size or no icon size, the bar then
-/// keeping its leading padding. Right to left and the icon's press are not
-/// measured, nor the place of an icon the layout puts at the trailing end,
-/// so none is placed there.
+/// keeping its leading padding. A press on the box opens nothing (KWin
+/// opens the window menu at its release, K969), and the place of an icon
+/// the layout puts at the trailing end is not measured, so none is placed
+/// there.
 pub fn window_icon(
     r: &native_theme::ResolvedTheme,
     icon: Option<&WindowIcon>,
@@ -1821,12 +1837,18 @@ pub fn window_icon(
             .h(gpui::px(drawn[1]))
             .debug_selector(|| "native-window-icon-image".into())
     });
+    let rtl = r.context.title_bar_direction() == native_theme::Direction::Rtl;
+    let frame = gpui::div()
+        .flex_none()
+        .self_start()
+        .mt(gpui::px(place.margin.top));
+    let frame = if rtl {
+        frame.ml_auto().mr(gpui::px(place.margin.right))
+    } else {
+        frame.ml(gpui::px(place.margin.left))
+    };
     Ok(Some(
-        gpui::div()
-            .flex_none()
-            .self_start()
-            .mt(gpui::px(place.margin.top))
-            .ml(gpui::px(place.margin.left))
+        frame
             .w(gpui::px(box_w))
             .h(gpui::px(box_h))
             .flex()

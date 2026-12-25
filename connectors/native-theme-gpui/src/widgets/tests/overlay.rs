@@ -687,6 +687,70 @@ fn without_qabstractbutton_enter_on_a_link_accepts_the_dialog(cx: &mut TestAppCo
     assert_eq!(*log.borrow(), ["ok"]);
 }
 
+/// KQ-44.17, .18 (`kde-measure/batch/q44-rows.md`): in kde-breeze's
+/// Kirigami dialog a focused link is a Tab stop, Enter and Space open it,
+/// and the dialog neither accepts nor closes; Enter on the dialog's own
+/// buttons presses none of them (K377). The dialog's datum gates it, so
+/// it holds where the theme leaves `button.interaction` unstated too.
+#[gpui::test]
+fn in_kirigamis_dialog_enter_and_space_open_a_focused_link(base: &mut TestAppContext) {
+    let mut unstated = kde();
+    unstated.button.interaction = None;
+    for r in [kde(), unstated] {
+        let mut app = base.clone();
+        kirigami_link(&mut app, &r);
+    }
+}
+
+/// [`in_kirigamis_dialog_enter_and_space_open_a_focused_link`] under `r`.
+fn kirigami_link(cx: &mut TestAppContext, r: &ResolvedTheme) {
+    use crate::widgets::Link;
+    assert_eq!(
+        r.dialog.interaction,
+        Some(native_theme::DialogInteraction::KirigamiDialog),
+        "precondition"
+    );
+    let (mut cx, _) = themed(cx, r);
+    let cx = &mut cx;
+    let log: Rc<RefCell<Vec<&str>>> = Rc::default();
+    let said = log.clone();
+    open(cx, move |dialog| {
+        let say = |word: &'static str| {
+            let log = said.clone();
+            move |_: &mut Window, _: &mut App| {
+                log.borrow_mut().push(word);
+                false
+            }
+        };
+        let link = say("link");
+        dialog
+            .title("Title")
+            .child(Link::new("l").child("L").on_click(move |_, window, cx| {
+                link(window, cx);
+            }))
+            .buttons(
+                DialogButton::new("OK").on_click(say("ok")),
+                DialogButton::new("Cancel").on_click(say("cancel")),
+            )
+    });
+    settle(cx);
+    // Tab to the link, Enter at each stop: only the link takes it.
+    let mut stops = 0;
+    while log.borrow().is_empty() && stops < 8 {
+        press(cx, "tab");
+        press(cx, "enter");
+        stops += 1;
+    }
+    assert_eq!(
+        *log.borrow(),
+        ["link"],
+        "Enter opens the focused link alone"
+    );
+    press(cx, "space");
+    assert_eq!(*log.borrow(), ["link", "link"], "Space opens it too");
+    assert!(shown(cx, "native-dialog-0"), "the dialog stays open");
+}
+
 /// The rejecting button.
 fn cancel() -> DialogButton {
     DialogButton::new("Cancel")

@@ -17007,36 +17007,56 @@ fn a_hovered_menu_row_takes_the_hover_border(cx: &mut TestAppContext) {
     }
 }
 
-/// The menu-bar row is filled with the installed 0.8.0 theme's
-/// `menu_bar.bar(NONE).fill`: kde-breeze light's, which differs from its
-/// window's fill, so the row's fill cannot be the window's showing through.
-/// On macOS the menus are in the system's menu bar and there is no row.
+/// The menu-bar row draws no fill where the theme states its
+/// `menu_bar.bar(NONE).fill` as none: kde-breeze light's (§16.4, K950,
+/// K968), so the row shows the window's tools area under it,
+/// `window.tools_area(normal).fill`, which differs from the window's fill,
+/// and no quad of the row's own paints it. On macOS the menus are in the
+/// system's menu bar and there is no row.
 #[cfg(not(target_os = "macos"))]
 #[gpui::test]
-fn the_menu_bar_takes_the_toolbars_fill(cx: &mut TestAppContext) {
-    use native_theme::{WidgetState, WindowState};
+fn the_menu_bar_shows_the_tools_area_under_it(cx: &mut TestAppContext) {
+    use native_theme::{Paint, WidgetState, WindowState};
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_light_preset(&mut cx, &showcase, "kde-breeze");
     let r = theme(&mut cx, &showcase);
     assert!(r.is_some(), "no 0.8.0 theme is installed");
     let Some(r) = r else { return };
-    let fill = drawn_fill(&r.menu_bar.bar(WidgetState::NONE));
-    assert!(
-        fill.is_some() && fill != drawn_fill(&r.window.frame(WindowState::default())),
-        "kde-breeze light states no menu_bar.bar(NONE).fill apart from its window's, so the test could not tell them apart"
+    assert_eq!(
+        r.menu_bar.bar(WidgetState::NONE).fill,
+        Paint::None,
+        "precondition: kde-breeze light states the bar's fill as none"
     );
+    let block = drawn_fill(&r.window.tools_area(WindowState::default()));
+    assert!(
+        block.is_some() && block != drawn_fill(&r.window.frame(WindowState::default())),
+        "kde-breeze light states no tools area fill apart from its window's, so the test could not tell them apart"
+    );
+    // The block of an active window, which a window opened by `open` is not.
+    activate(&mut cx);
     hover(&mut cx, point(px(1200.), px(700.)));
     draw(&mut cx);
     assert_eq!(
         painted_fill(&mut cx, CHROME_MENU_BAR),
-        fill,
-        "the menu-bar row is not filled with menu_bar.bar(NONE).fill"
+        None,
+        "the menu-bar row paints a fill of its own"
     );
-    let painted = quads_inside(&mut cx, CHROME_MENU_BAR)
-        .iter()
-        .filter(|q| q.background.as_solid() == fill)
-        .count();
-    assert_eq!(painted, 1, "the bar's fill is painted once, by the row");
+    let row = bounds_of(&mut cx, CHROME_MENU_BAR);
+    let under = cx.update(|window, _| {
+        let row = row.scale(window.scale_factor());
+        scene_quads(window)
+            .into_iter()
+            .rfind(|q| {
+                !q.background.is_transparent()
+                    && q.bounds.contains(&row.origin)
+                    && q.bounds.contains(&gpui::point(
+                        row.right() - gpui::ScaledPixels(1.),
+                        row.bottom() - gpui::ScaledPixels(1.),
+                    ))
+            })
+            .and_then(|q| q.background.as_solid())
+    });
+    assert_eq!(under, block, "the row shows the tools area's block");
 }
 
 /// A menu title takes the bar's own look where the theme states it
@@ -18542,6 +18562,97 @@ fn the_tools_area_draws_its_line_on_the_foot_row(cx: &mut TestAppContext) {
         rows(cx, line).is_empty() && rows(cx, block).is_empty(),
         "adwaita draws none"
     );
+}
+
+/// A window on the installed theme's window fill with the tools area and
+/// no bar at the top and a tool bar 42 high at the bottom, refined by
+/// `native_theme_gpui::geometry::toolbar`.
+struct BottomToolsSample;
+
+impl gpui::Render for BottomToolsSample {
+    fn render(&mut self, _: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+        use gpui_component::ActiveTheme as _;
+        let bar = crate::support::resolved(cx)
+            .and_then(|r| native_theme_gpui::geometry::toolbar(r).ok())
+            .map(|style| {
+                let mut bar = gpui::div().w_full();
+                *bar.style() = style;
+                bar.w_full().h(px(42.))
+            });
+        gpui::div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(cx.theme().background)
+            .child(crate::chrome::tools_area(None, None, true, cx))
+            .child(gpui::div().flex_1())
+            .children(bar)
+    }
+}
+
+/// §16.4 (core round 69, K971): a tool bar at the bottom of a kde-breeze
+/// window, whose `toolbar.bar(NONE).fill` is stated as none, draws no fill
+/// and no line at its top edge: its rows show the window's fill, #eff0f1
+/// light and #202326 dark, in an active and an inactive window alike, and
+/// the tools area's line stays on row 0.
+#[gpui::test]
+fn a_bottom_tool_bar_shows_the_windows_fill_as_k971_read(cx: &mut TestAppContext) {
+    for (context, want) in [
+        (native_theme::ThemeContext::light(), 0x00ef_f0f1),
+        (native_theme::ThemeContext::dark(), 0x0020_2326),
+    ] {
+        for active in [true, false] {
+            let r = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+                .resolve(&context.clone().with_window_active(active));
+            assert_eq!(
+                r.toolbar.bar(native_theme::WidgetState::NONE).fill,
+                native_theme::Paint::None,
+                "precondition: kde-breeze's tool bar states no fill"
+            );
+            let colours = tools_area_colours(&r);
+            assert!(
+                colours.is_some(),
+                "kde-breeze states the block and the line"
+            );
+            let Some((_, line)) = colours else {
+                return;
+            };
+            let want = gpui::Hsla::from(gpui::rgb(want));
+            let mut app = cx.clone();
+            app.update(gpui_kit::init);
+            let (_, cx) = app.add_window_view(|_, _| BottomToolsSample);
+            cx.simulate_scale_factor_change(1.);
+            install_next(cx, &r);
+            let (quads, height) = cx.update(|window, _| {
+                (
+                    scene_quads(window),
+                    f32::from(window.viewport_size().height),
+                )
+            });
+            let bar_top = height - 42.;
+            let in_bar: Vec<_> = quads
+                .iter()
+                .filter(|q| q.bounds.bottom().0 > bar_top && q.bounds.top().0 < height)
+                .filter_map(|q| q.background.as_solid())
+                .filter(|c| c.a > 0.)
+                .collect();
+            assert_eq!(
+                in_bar,
+                [want],
+                "{context:?}, active {active}: the bar's rows show only the window's fill"
+            );
+            let lines: Vec<(f32, f32)> = quads
+                .iter()
+                .filter(|q| q.background.as_solid() == Some(line))
+                .map(|q| (q.bounds.top().0, q.bounds.bottom().0))
+                .collect();
+            assert_eq!(
+                lines,
+                [(0., 1.)],
+                "{context:?}, active {active}: one line, on row 0"
+            );
+        }
+    }
 }
 
 /// Install `r` as the 0.8.0 theme, as an application that changed the

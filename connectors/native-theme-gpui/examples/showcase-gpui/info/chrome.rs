@@ -302,10 +302,37 @@ pub fn menu_bar(
             "menu_bar.bar(NONE).fill",
         )
     });
+    let none = native.is_some_and(|r| {
+        r.menu_bar.bar(WidgetState::NONE).fill == native_theme::Paint::None
+            && r.menu_bar
+                .bar(WidgetState::NONE)
+                .stated
+                .contains(native_theme::PartStated::FILL)
+    });
     let info = match (native, fill) {
         (Some(_), Some(Err(unmapped))) => info
             .color(claim("bg (the window's)", "background", t.background, "showcase"))
             .fill_unmapped("bar bg", unmapped),
+        (Some(r), _) if none && r.window.tools_area_placement.is_some() => info
+            .colors(stated_claim(
+                "bg (the tools area's)",
+                "window.tools_area(normal).fill",
+                fill_of(
+                    &r.window.tools_area(WindowState::default()),
+                    "window.tools_area(normal).fill",
+                ),
+                "showcase",
+            ))
+            .config(
+                "fill",
+                "none of its own: the theme states menu_bar.bar(NONE).fill as none, so the window's tools area under the row shows, drawn by chrome::tools_area (datums decision §16.4, kde-more.md K950, K968)",
+            ),
+        (Some(_), _) if none => info
+            .color(claim("bg (the window's)", "background", t.background, "showcase"))
+            .config(
+                "fill",
+                "none of its own: the theme states menu_bar.bar(NONE).fill as none, so the window's fill shows through (datums decision §16.4)",
+            ),
         (Some(r), Some(Ok(Some(_)))) => info
             .colors(stated_claim(
                 "bg",
@@ -315,7 +342,7 @@ pub fn menu_bar(
             ))
             .config(
                 "fill",
-                "menu_bar.bar(NONE).fill, the menu bar's own fill (platform-facts §2.6, §2.13: Breeze fills it as the toolbar, the one tools area it paints)",
+                "menu_bar.bar(NONE).fill, the menu bar's own fill (platform-facts §2.6)",
             ),
         (Some(_), _) => info
             .color(claim("bg (the window's)", "background", t.background, "showcase"))

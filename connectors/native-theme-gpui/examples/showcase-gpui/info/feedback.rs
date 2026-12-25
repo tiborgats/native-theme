@@ -246,8 +246,16 @@ pub fn native_progress(
             "progress_bar.fill(NONE).stroke.color",
             stroke_color_of(&r.progress_bar.fill(WidgetState::NONE)),
             value.and(stroke_width_of(&r.progress_bar.fill(WidgetState::NONE))),
-            "native-theme-gpui/widgets/progress.rs:586",
-        )),
+            "native-theme-gpui/widgets/progress.rs:604",
+        ))
+        .config(
+            "short fill",
+            match (value, r.progress_bar.short_fill) {
+                (Some(_), Some(native_theme::ProgressShortFill::BreezeCut)) => "progress_bar.short_fill BreezeCut: a fill no longer than the groove is thick is the fill as long as the groove is thick, from the bar's start, cut straight at its own length (native-theme-gpui/widgets/progress.rs, ProgressBar::render; kde-more.md K924)",
+                (Some(_), _) => "the fill at its own length, whatever its length: the theme states no progress_bar.short_fill (native-theme-gpui/widgets/progress.rs, ProgressBar::render)",
+                (None, _) => "none: a busy bar has no value's fill",
+            },
+        ),
         Err(unstated) => progress_by_upstream(t, unstated.home(), label, value, reduce_motion),
     }
 }

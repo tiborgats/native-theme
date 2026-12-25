@@ -111,7 +111,9 @@ impl DialogButton {
 /// scrim are `dialog.interaction`'s:
 ///
 /// * `KirigamiDialog` (kde-breeze's; K377, K234, K189): Enter presses no
-///   button, the focused one's neither; the focus stays on the dialog as it
+///   button, the focused one's neither; Enter and Space open a focused
+///   link, a Tab stop, the dialog neither accepting nor closing (KQ-44.17,
+///   KQ-44.18); the focus stays on the dialog as it
 ///   opens the first time, and goes to the first Tab stop when it opens
 ///   again ([`open_dialog`] says which dialog opens again); Tab goes
 ///   through the buttons, the close button, then the body; the pointer

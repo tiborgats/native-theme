@@ -338,9 +338,16 @@ fn window_icon_lead(
     icon: Option<&native_theme_gpui::icons::WindowIcon>,
     info: info::WidgetInfo,
 ) -> (Option<Div>, info::WidgetInfo) {
-    match resolved(cx).map(|r| native_theme_gpui::icons::window_icon(r, icon)) {
-        Some(Ok(lead)) => (lead, info),
-        Some(Err(unstated)) => {
+    match resolved(cx).map(|r| (r, native_theme_gpui::icons::window_icon(r, icon))) {
+        Some((r, Ok(Some(lead)))) => {
+            let line = format!(
+                "laid out in the title bar's direction, {:?}: ThemeContext::title_bar_direction, the context's decoration_direction where set, else its direction; the showcase leaves decoration_direction None, as its direction stands for the session's (kde-more.md K972)",
+                r.context.title_bar_direction()
+            );
+            (Some(lead), info.config("window icon", line))
+        }
+        Some((_, Ok(None))) => (None, info),
+        Some((_, Err(unstated))) => {
             let line = format!(
                 "none placed: the theme states no value gpui can take at {}",
                 unstated.home()

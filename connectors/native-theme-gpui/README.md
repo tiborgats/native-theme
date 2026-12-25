@@ -291,7 +291,8 @@ Key builders in `geometry` (see the API reference on docs.rs for the full list):
 
 Where the theme places the window's icon in the title bar (kde-breeze's
 `window.window_icon_rule`, KWin's Breeze decoration), `icons::window_icon`
-gives the element to put first in `TitleBar`, from the application's icon
+gives the element to put first in `TitleBar` (last from right to left in the
+title bar's direction, `ThemeContext::title_bar_direction`), from the application's icon
 converted once with `icons::WindowIcon::new`, or the rule's own for a window
 with none, `WindowIcon::fallback` (`wayland`, under the freedesktop set
 alone); `geometry::title_bar` then states no leading padding. Where the theme
@@ -990,6 +991,14 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   and after a resize by its left or top edge, that place is stale and they
   may lie a device pixel off. Under Wayland they lie where gpui lays them,
   the compositor telling the window neither place.
+- **A title bar from right to left:** under the title bar's direction
+  (`ThemeContext::title_bar_direction`) right to left, `icons::window_icon`
+  stands at the margin's top and right sides at the end of `TitleBar`'s
+  children, but gpui-component lays the window controls out by the
+  platform's button layout (`title_bar.rs`, `window_button_layout`, from
+  `App::button_layout`, which no API sets), so they stay where that layout
+  puts them, on the right by default, where KWin from right to left puts
+  close, maximise and minimise at the left end (kde-more.md K972).
 - **Transitions:** one whose parameters draw no curve leaves its part's look
   as stated and changes it at once; `widgets::transitions_unmapped` names
   each.
