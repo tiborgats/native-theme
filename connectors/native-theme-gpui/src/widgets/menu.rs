@@ -2121,6 +2121,107 @@ impl Menu {
             .collect();
         (!chords.is_empty()).then(|| chords.join(", ").into())
     }
+
+    /// The panel's width by `menu.width_columns`' rule (kde-more.md K897 to
+    /// K903, K938), where `r` states it: `sides`, the panel's line and
+    /// padding at either side, plus the widest item, plus the widest
+    /// shortcut. An item is `menu.label_inset`, its label's natural width
+    /// (Qt's, [`super::bounding::natural_width`], the label as it is shown),
+    /// then, where it has a shortcut, `menu.shortcut_gap` and the item's
+    /// trailing padding, else `menu.trailing_padding_without_shortcuts`, plus
+    /// the icon room where any item has an icon and the check room where any
+    /// is checkable. The widest shortcut is the greatest whole-pixel advance
+    /// ([`whole_advance`]) of the shortcuts as the menu shows them,
+    /// gpui-component's `Kbd::format` text (the coordinator's ruling: the
+    /// datum sizes what the menu shows), added to every item. `None`, the
+    /// toolkit's own width, where `r` states none of it, a term is unstated,
+    /// or a label or a shortcut cannot be measured.
+    #[cfg(all(
+        feature = "system-fonts",
+        any(target_os = "linux", target_os = "freebsd")
+    ))]
+    fn stated_width(
+        &self,
+        (look, r): (&MenuLook, &ResolvedTheme),
+        sides: [f32; 4],
+        (icons, checks): (bool, bool),
+        rtl: bool,
+        window: &Window,
+    ) -> Option<f32> {
+        let m = &r.menu;
+        let [icon_room, check_room] = m.width_columns?;
+        let inset = look.label_inset?;
+        let gap = m.shortcut_gap?;
+        let [_, right, _, left] = look.padding;
+        let trailing = if rtl { left } else { right };
+        let without = look.trailing_without_shortcuts?;
+        let text = m.item_label(WidgetState::NONE);
+        let family = std::sync::Arc::<str>::from(look.font.family.as_ref());
+        let face = (&family, text.weight, text.style);
+        let size = f32::from(look.font.size);
+        let scale = window.scale_factor();
+        let icon_room = if icons { icon_room } else { 0.0 };
+        let rooms = icon_room + if checks { check_room } else { 0.0 };
+        let mut widest_item = 0.0_f32;
+        let mut widest_shortcut = 0_u32;
+        for item in self.rows.iter().filter_map(Row::item) {
+            let label =
+                super::bounding::natural_width(face, size, &self.shown(&item.label), scale)?;
+            let shortcut = item
+                .action
+                .as_ref()
+                .and_then(|action| self.shortcut(action.as_ref(), window));
+            let end = match shortcut {
+                Some(shortcut) => {
+                    let advance = super::bounding::advance(face, size, &shortcut)?;
+                    widest_shortcut = widest_shortcut.max(whole_advance(advance)?);
+                    gap + trailing?
+                }
+                None => without,
+            };
+            widest_item = widest_item.max(inset + label + end + rooms);
+        }
+        // a shortcut's width in pixels lies far inside f32's exact integers
+        #[allow(clippy::cast_precision_loss)]
+        let widest_shortcut = widest_shortcut as f32;
+        Some(sides[1] + sides[3] + widest_item + widest_shortcut)
+    }
+
+    /// [`Self::stated_width`] where the system's faces cannot be read: none,
+    /// the toolkit's own width.
+    #[cfg(not(all(
+        feature = "system-fonts",
+        any(target_os = "linux", target_os = "freebsd")
+    )))]
+    fn stated_width(
+        &self,
+        _: (&MenuLook, &ResolvedTheme),
+        _: [f32; 4],
+        _: (bool, bool),
+        _: bool,
+        _: &Window,
+    ) -> Option<f32> {
+        let _ = self;
+        None
+    }
+}
+
+/// A text's whole-pixel advance from its advance in 1/64 px, as Qt's integer
+/// `QFontMetrics::horizontalAdvance` gives it for a menu's widest shortcut
+/// (kde-more.md K897; K938: the integer advance rounds, "Open" at 10 pt
+/// 33.48 to 33): the nearest whole pixel. `None` at an exact half, whose
+/// rounding is not measured yet (KDE probe Q47); the one place to change
+/// once it is.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+pub(super) fn whole_advance(advance: u32) -> Option<u32> {
+    match advance % 64 {
+        32 => None,
+        rest if rest < 32 => Some(advance / 64),
+        _ => Some((advance / 64).saturating_add(1)),
+    }
 }
 
 /// Where row content begins from a row's leading edge, and where the icon
@@ -2440,12 +2541,20 @@ impl Render for Menu {
         let room = px(room.max(0.0));
         let rows = super::scroll_area(("native-menu-scroll", self.depth), &self.scroll, rows)
             .max_h(self.most.map_or(room, |most| room.min(most)));
+        let stated = |sides| {
+            let look = skin.look()?;
+            let r = theme.as_ref()?;
+            self.stated_width((look, r), sides, (icons, checks), rtl, window)
+        };
         let panel = match themed_panel {
             Some((frame, [top, right, bottom, left])) => frame
                 .shown_by(shown)
                 .flex()
                 .flex_col()
-                .min_w(rems(KIT_MIN_WIDTH))
+                .map(|panel| match stated([top, right, bottom, left]) {
+                    Some(width) => panel.w(px(width)),
+                    None => panel.min_w(rems(KIT_MIN_WIDTH)),
+                })
                 .pt(px(top))
                 .pr(px(right))
                 .pb(px(bottom))

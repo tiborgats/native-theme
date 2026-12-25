@@ -124,6 +124,25 @@ pub(super) fn space_advance(
     Some(advance as f32)
 }
 
+/// The advance of `text` in the system's face of `family`, `weight` and
+/// `style` at `size_px` logical pixels, as KDE's Qt lays it, in 1/64 px:
+/// the core's `qt_advance` of the text shaped as [`bounding_width`] shapes
+/// it, the logical advance, the same at every scale. `None` in
+/// [`bounding_width`]'s cases of the text and the face, and where the core
+/// refuses the face, the size or a glyph.
+pub(super) fn advance(
+    (family, weight, style): (&Arc<str>, u16, FontStyle),
+    size_px: f32,
+    text: &str,
+) -> Option<u32> {
+    if !one_run(text) {
+        return None;
+    }
+    let face = face(family, weight, style)?;
+    let glyphs = shaped(&face, text)?;
+    face.width.qt_advance(size_px, glyphs)
+}
+
 /// The glyphs harfrust shapes `text` into in `face`, as one run, at the
 /// start and the end of its text, in the language KDE's Qt hands its shaper
 /// (kde-more.md K260, the core's `qt_shaping_language`), which turns on the
