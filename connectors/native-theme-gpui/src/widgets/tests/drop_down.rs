@@ -923,6 +923,37 @@ fn fields_with_a_list() -> [(&'static str, Build); 3] {
     ]
 }
 
+/// K909 (`combo_box.edit_list_as_plain`): under kde-breeze a plain and an
+/// editable box of one size open the same list, at the widget's x and
+/// width; without the datum the editable box's list counts its margin from
+/// the editable field, the whole widget, and stands elsewhere.
+#[gpui::test]
+fn an_editable_boxs_list_stands_as_a_plain_ones(cx: &mut TestAppContext) {
+    let kde = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(kde.combo_box.edit_list_as_plain, Some(true), "precondition");
+    let mut unstated = kde.clone();
+    unstated.combo_box.edit_list_as_plain = None;
+    let panels = |r: &native_theme::ResolvedTheme| -> Vec<Bounds<Pixels>> {
+        fields_with_a_list()
+            .into_iter()
+            .take(2)
+            .map(|(_, field)| {
+                let mut app = cx.new_app();
+                let (mut cx, _) = over_a_page(&mut app, r, field);
+                focus_next(&mut cx);
+                press(&mut cx, "f4");
+                bounds(&mut cx, "native-drop-down-panel")
+            })
+            .collect()
+    };
+    let stated = panels(&kde);
+    assert_eq!(stated[0], stated[1], "kde-breeze: the plain box's list");
+    assert_eq!(stated[0].left(), px(20.), "at the widget's x");
+    let own = panels(&unstated);
+    assert_eq!(own[0], stated[0], "the plain box's is the same");
+    assert_ne!(own[1], own[0], "without the datum, from the editable field");
+}
+
 /// K59: a closed list vanishes over `combo_box.list_exit_transition`, 600 ms
 /// ease-out quart, as it was drawn last: half way its opacity is
 /// 1 - (1 - 0.5^4) = 0.0625. It takes no input: what lies under it is

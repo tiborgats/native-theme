@@ -2209,7 +2209,26 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
                 })
             })
             .child(field);
-        let panel = share.map(|share| panel(&state, &id, theme, None, (bounds, share), cx));
+        // The list counts from the editable field, the whole box, unless the
+        // theme states that it stands as a plain box's does
+        // (`combo_box.edit_list_as_plain`): from where a plain box's field
+        // would stand, the box less `combo_box.field`'s margin.
+        let from = match theme.filter(|r| r.combo_box.edit_list_as_plain == Some(true)) {
+            Some(r) => match field_margin(r) {
+                Ok([top, right, bottom, left]) => {
+                    let [l, t, r, b] =
+                        [bounds.left(), bounds.top(), bounds.right(), bounds.bottom()]
+                            .map(f32::from);
+                    Bounds::from_corners(
+                        gpui::point(px(l + left), px(t + top)),
+                        gpui::point(px(r - right), px(b - bottom)),
+                    )
+                }
+                Err(_) => bounds,
+            },
+            None => bounds,
+        };
+        let panel = share.map(|share| panel(&state, &id, theme, None, (from, share), cx));
         let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
         let room = theme.and_then(|r| RowsRoom::of(r, true, rtl));
         // The field's placeholder is the line edit's, which the size hint
