@@ -1,6 +1,7 @@
-//! Mnemonics, slice 2: the labelled controls [`Button::mnemonic`], their letters taken window
-//! wide by core's `fonts::mnemonic_in_window` beside the bar's titles and the shortcuts handed
-//! in, and the line under their marks (kde-more.md K616 to K627, K696, K707, K708).
+//! Mnemonics, slice 2: the labelled controls [`Button::mnemonic`], [`CheckBox::mnemonic`] and
+//! [`RadioButton::mnemonic`], their letters taken window wide by core's
+//! `fonts::mnemonic_in_window` beside the bar's titles and the shortcuts handed in, and the line
+//! under their marks (kde-more.md K616 to K627, K696, K707 to K709).
 
 use super::*;
 
@@ -10,18 +11,22 @@ use native_theme_egui::egui::containers::menu::MenuConfig;
 use native_theme_egui::native_theme::fonts::MnemonicLineHost;
 
 use super::mnemonics::{lines_in, qt_line, text_shape, texts, typed};
+use crate::check_box::CheckBox;
 use crate::menu::{AltShortcut, BarTitle, Item, ShortcutPress};
 
-/// A control of a [`Controls`] window, by its label written with `&` marks.
+/// A control of a [`Controls`] window, by its label written with `&` marks; its radio buttons
+/// one exclusive group.
 #[derive(Clone, Copy, Debug)]
 enum Control {
     Button(&'static str),
+    Check(&'static str),
+    Radio(&'static str),
 }
 
 impl Control {
     fn label(self) -> &'static str {
         match self {
-            Self::Button(label) => label,
+            Self::Button(label) | Self::Check(label) | Self::Radio(label) => label,
         }
     }
 }
@@ -43,6 +48,8 @@ struct Controls {
     hidden: RefCell<Vec<&'static str>>,
     /// The labels of the controls laid disabled.
     disabled: RefCell<Vec<&'static str>>,
+    /// The labels of the check boxes and radio buttons checked.
+    checked: RefCell<Vec<&'static str>>,
     /// The labels of the buttons clicked since [`Controls::clicked`] was last read.
     clicked: RefCell<Vec<&'static str>>,
     /// Each control's id as it was last laid.
@@ -73,6 +80,7 @@ impl Controls {
             sent: Cell::new(egui::Modifiers::NONE),
             hidden: RefCell::new(Vec::new()),
             disabled: RefCell::new(Vec::new()),
+            checked: RefCell::new(Vec::new()),
             clicked: RefCell::new(Vec::new()),
             ids: RefCell::new(Vec::new()),
             menu: Cell::new(false),
@@ -144,11 +152,42 @@ impl Controls {
             return;
         }
         let enabled = !self.disabled.borrow().contains(&label);
+        let on = self.checked.borrow().contains(&label);
         let response = match control {
             Control::Button(_) => {
                 let response = ui.add(Button::mnemonic(label).enabled(enabled));
                 if response.clicked() {
                     self.clicked.borrow_mut().push(label);
+                }
+                response
+            }
+            Control::Check(_) => {
+                let mut now = on;
+                let response = ui.add(CheckBox::mnemonic(&mut now, label).enabled(enabled));
+                if now != on {
+                    let mut checked = self.checked.borrow_mut();
+                    if now {
+                        checked.push(label);
+                    } else {
+                        checked.retain(|held| *held != label);
+                    }
+                }
+                response
+            }
+            Control::Radio(_) => {
+                let response = ui.add(RadioButton::mnemonic(on, label).enabled(enabled));
+                if response.clicked() {
+                    let radios: Vec<&'static str> = self
+                        .controls
+                        .iter()
+                        .filter_map(|control| match control {
+                            Control::Radio(radio) => Some(*radio),
+                            _ => None,
+                        })
+                        .collect();
+                    let mut checked = self.checked.borrow_mut();
+                    checked.retain(|held| !radios.contains(held));
+                    checked.push(label);
                 }
                 response
             }
@@ -182,6 +221,11 @@ impl Controls {
     /// The buttons clicked since this was last asked, in order.
     fn clicked(&self) -> Vec<&'static str> {
         self.clicked.take()
+    }
+
+    /// The check boxes and radio buttons checked, in the order they were checked.
+    fn checked(&self) -> Vec<&'static str> {
+        self.checked.borrow().clone()
     }
 
     /// The label of the control with the focus, where one laid in the last pass has it.
@@ -359,6 +403,193 @@ fn a_shortcut_handed_in_takes_its_turn_after_the_buttons() -> TestResult {
     Ok(())
 }
 
+/// K617: Alt and a check box's letter toggles it and gives it the focus, on every press.
+#[test]
+fn alt_and_a_check_boxs_letter_toggles_it_and_focuses_it() -> TestResult {
+    let window = breeze(vec![Control::Button("&Apply"), Control::Check("&Wrap")]);
+    for (n, want) in [vec!["&Wrap"], vec![]].into_iter().enumerate() {
+        let (left, _) = window.step(typed('w', true, false));
+        assert_eq!(window.checked(), want, "Alt+W, press {n}");
+        assert_eq!(window.focused(), Some("&Wrap"), "Alt+W, press {n}");
+        assert!(left.is_empty(), "Alt+W is taken, press {n}");
+    }
+    assert!(window.clicked().is_empty(), "no button clicked");
+    Ok(())
+}
+
+/// K618: Alt and an unchecked radio button's letter checks it and gives it the focus; a checked
+/// one's gives it the focus alone, its group as it was.
+#[test]
+fn alt_and_a_radio_buttons_letter_checks_it_and_focuses_it() -> TestResult {
+    let window = breeze(vec![Control::Radio("&Red"), Control::Radio("&Green")]);
+    window.checked.replace(vec!["&Red"]);
+    window.quiet();
+    let _ = window.step(typed('r', true, false));
+    assert_eq!(window.checked(), ["&Red"], "Alt+R on the checked one");
+    assert_eq!(window.focused(), Some("&Red"), "Alt+R focuses it");
+    let (left, _) = window.step(typed('g', true, false));
+    assert_eq!(window.checked(), ["&Green"], "Alt+G checks Green alone");
+    assert_eq!(window.focused(), Some("&Green"), "Alt+G focuses it");
+    assert!(left.is_empty(), "Alt+G is taken");
+    Ok(())
+}
+
+/// K621: a push button and a check box sharing a letter take it in turn in the order they are
+/// laid, each only focused: nothing clicked, nothing toggled.
+#[test]
+fn a_button_and_a_check_box_sharing_a_letter_are_only_focused_in_turn() -> TestResult {
+    let window = breeze(vec![Control::Button("&Print"), Control::Check("&Pretty")]);
+    for (n, want) in ["&Print", "&Pretty", "&Print"].into_iter().enumerate() {
+        let _ = window.step(typed('p', true, false));
+        assert_eq!(window.focused(), Some(want), "Alt+P, press {n}");
+        assert!(
+            window.clicked().is_empty(),
+            "Alt+P clicks nothing, press {n}"
+        );
+        assert!(
+            window.checked().is_empty(),
+            "Alt+P toggles nothing, press {n}"
+        );
+    }
+    Ok(())
+}
+
+/// K623: a disabled check box takes no letter and leaves the tie: `&Mute` disabled beside
+/// `&Mirror`, Alt+M toggles `&Mirror` alone, focused.
+#[test]
+fn a_disabled_check_box_leaves_the_tie() -> TestResult {
+    let window = breeze(vec![Control::Check("&Mute"), Control::Check("&Mirror")]);
+    window.disabled.replace(vec!["&Mute"]);
+    window.quiet();
+    let _ = window.step(typed('m', true, false));
+    assert_eq!(window.checked(), ["&Mirror"], "Alt+M");
+    assert_eq!(window.focused(), Some("&Mirror"), "Alt+M");
+    Ok(())
+}
+
+/// K627, K667 to K669: a check box's and a radio button's line with Alt held, in the label's
+/// colour: the core's band for the face egui draws the label in, its rows and columns, one row at
+/// scale 1 and two at 2.
+#[test]
+fn a_check_boxs_and_a_radio_buttons_line_is_the_cores_band() -> TestResult {
+    for ppp in [1.0, 2.0] {
+        let window = breeze(vec![Control::Check("&Wrap"), Control::Radio("&Green")]);
+        window.ctx.set_pixels_per_point(ppp);
+        window.quiet();
+        window.modifiers.set(egui::Modifiers::ALT);
+        let _ = window.pass(Vec::new());
+        let out = window.pass(Vec::new());
+        window.modifiers.set(egui::Modifiers::NONE);
+        for (label, shown) in [("&Wrap", "Wrap"), ("&Green", "Green")] {
+            let case = format!("{label} at {ppp}");
+            let lines = lines_in(&out, window.rect_of(label)?);
+            let [line] = <[_; 1]>::try_from(lines).map_err(|l| format!("{case}: {l:?}"))?;
+            assert_eq!(
+                line.rect.height() * ppp,
+                ppp,
+                "{case}: one row at 1, two at 2"
+            );
+            let text = text_shape(&out, shown).ok_or("no text")?;
+            assert_eq!(line.fill, colour_of(&text), "{case}: the label's colour");
+            let qt = qt_line(&window.ctx, &text, MnemonicLineHost::Control)?;
+            let (rows, columns) = (qt.aliased_rows(), qt.aliased_columns());
+            let (rows, columns) = rows.zip(columns).ok_or("the rows and columns")?;
+            let whole = |v: i64| f32::from(i16::try_from(v).unwrap_or(i16::MAX)) / ppp;
+            let solid = egui::Rect::from_min_max(
+                egui::pos2(whole(columns.start), whole(rows.start)),
+                egui::pos2(whole(columns.end), whole(rows.end)),
+            );
+            assert_eq!(line.rect, solid, "{case}: the core's rows and columns");
+        }
+    }
+    Ok(())
+}
+
+/// The clip rectangle of the text shape showing `text` in a pass.
+fn clip_of(out: &egui::FullOutput, text: &str) -> Option<egui::Rect> {
+    out.shapes.iter().find_map(|clipped| {
+        let shows =
+            |shape: &egui::Shape| matches!(shape, egui::Shape::Text(t) if t.galley.text() == text);
+        let found = match &clipped.shape {
+            egui::Shape::Vec(inner) => inner.iter().any(shows),
+            shape => shows(shape),
+        };
+        found.then_some(clipped.clip_rect)
+    })
+}
+
+/// K709: a check box's label whose mark kerns, `T&o` and `A&V`, keeps its start while its line
+/// shows, and its glyphs are cut where its line is, at its start plus its laid-out width rounded
+/// up to a whole logical pixel; a label whose mark does not kern is not cut. In egui's own face
+/// both kern (`mnemonics::an_entry_whose_mark_ends_it_is_cut_at_its_whole_pixel_rect` measured `To`
+/// and `aLT` at the menu's size; this test asserts it at the check box's).
+#[test]
+fn a_check_boxs_kerning_label_keeps_its_start_and_is_cut_at_its_rect() -> TestResult {
+    let mut cut = 0;
+    for ppp in [1.0, 2.0] {
+        for label in ["T&o", "A&V", "&Wrap"] {
+            let shown: String = label.chars().filter(|c| *c != '&').collect();
+            let window = breeze(vec![Control::Check(label)]);
+            window.ctx.set_pixels_per_point(ppp);
+            window.quiet();
+            let rest = window.pass(Vec::new());
+            window.modifiers.set(egui::Modifiers::ALT);
+            let _ = window.pass(Vec::new());
+            let held = window.pass(Vec::new());
+            window.modifiers.set(egui::Modifiers::NONE);
+            let what = format!("{label} at {ppp}");
+            let rest_text = text_shape(&rest, &shown).ok_or_else(|| what.clone())?;
+            let text = text_shape(&held, &shown).ok_or_else(|| what.clone())?;
+            assert_eq!(text.pos, rest_text.pos, "{what}: laid where it was");
+            let advance = |t: &egui::epaint::TextShape| -> f32 {
+                t.galley
+                    .rows
+                    .iter()
+                    .flat_map(|row| row.row.glyphs.iter().map(|g| g.advance_width))
+                    .sum()
+            };
+            let row = text.galley.rows.first().ok_or("no row")?;
+            let rest_row = rest_text.galley.rows.first().ok_or("no row")?;
+            assert_eq!(row.pos.x, rest_row.pos.x, "{what}: its start kept");
+            let clip = clip_of(&held, &shown).ok_or_else(|| what.clone())?;
+            let start = (text.pos.x * ppp).round() / ppp + text.galley.rect.left();
+            let laid =
+                (advance(&rest_text) * crate::indicator::GRID).round() / crate::indicator::GRID;
+            let end = start + laid.ceil();
+            // whether the mark kerns: the core's answer in the face it is drawn in, as the
+            // widget asks it
+            let at = label.chars().take_while(|c| *c != '&').count();
+            let glyph = row.row.glyphs.get(at).ok_or("no mark")?;
+            let font = &text
+                .galley
+                .job
+                .sections
+                .first()
+                .ok_or("no section")?
+                .format
+                .font_id;
+            let kerns = window.ctx.fonts(|f| {
+                native_theme_egui::fonts::mark_kerns(
+                    f.definitions(),
+                    font,
+                    glyph.chr,
+                    (advance(&text), advance(&rest_text)),
+                )
+            }) == Some(true);
+            if kerns {
+                if label != "&Wrap" {
+                    cut += 1;
+                }
+                assert_eq!(clip.max.x, end, "{what}: cut at its rect");
+            } else {
+                assert!(clip.max.x > end, "{what}: not cut");
+            }
+        }
+    }
+    assert_eq!(cut, 4, "T&o and A&V kern at 1 and at 2");
+    Ok(())
+}
+
 /// Where the theme states no mode a marked label is shown stripped and takes no key; with no
 /// atlas installed it is shown stripped too.
 #[test]
@@ -443,9 +674,10 @@ fn a_buttons_line_is_one_solid_row_at_1_and_two_at_2_in_its_labels_colour() -> T
 
 /// K707, K708: with the line shown a push button's label is shaped in pieces split at its mark
 /// and centred on the width they are drawn in, its glyphs left by half what the split adds, at
-/// their fraction of a pixel; the galley as wide as at rest, laid where it was. Its line lies 2
-/// logical pixels inside the button's rect at least, its margin within (K149), as the cut keeps
-/// it (`QtMnemonicLine::cut_to_push_button`).
+/// their fraction of a pixel; the galley as wide as at rest, laid where it was; one line, inside
+/// the button. Where the cut at the button's rect less 2 logical pixels shortens the line, the
+/// core's tests check it (`QtMnemonicLine::cut_to_push_button`): egui lays a button at least its
+/// label and its padding wide, so no button here reaches it.
 #[test]
 fn a_push_buttons_split_label_is_centred_on_its_drawn_width() -> TestResult {
     for ppp in [1.0, 2.0] {
@@ -495,12 +727,9 @@ fn a_push_buttons_split_label_is_centred_on_its_drawn_width() -> TestResult {
                 (moved - want).abs() < 1e-3,
                 "{what}: the label moved {moved}, want {want}"
             );
-            let frame = window.rect_of(label)?;
-            for line in lines_in(&held, frame) {
-                // the frame lies 1 inside the button's rect under Breeze (K149)
-                assert!(line.rect.left() >= frame.left() + 1.0, "{what}: {line:?}");
-                assert!(line.rect.right() <= frame.right() - 1.0, "{what}: {line:?}");
-            }
+            assert!((0.0..1.0 / ppp).contains(&lead), "{what}: lead {lead}");
+            let lines = lines_in(&held, window.rect_of(label)?);
+            assert_eq!(lines.len(), 1, "{what}: one line, inside the button");
         }
     }
     Ok(())

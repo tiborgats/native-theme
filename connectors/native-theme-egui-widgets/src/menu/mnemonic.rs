@@ -1,15 +1,17 @@
 //! Labels written with Qt's `&` marks, which [`Item::mnemonic`], [`SubMenu::mnemonic`] and
 //! [`BarTitle::mnemonic`] opt in to (the mnemonics ruling, slice 1), and the labelled controls
-//! [`Button::mnemonic`] (slice 2): the text they show, the line under the characters they mark,
-//! and the keys that reach them, by core's shared rules (`native_theme::fonts`, kde-more.md
-//! K171, K580, K588 to K646, K707, K708). One answer a pass for the whole window
-//! ([`window_key`]): its controls, its bar's titles and the shortcuts handed in, as core's
-//! `fonts::mnemonic_in_window` takes them.
+//! [`Button::mnemonic`], [`CheckBox::mnemonic`] and [`RadioButton::mnemonic`] (slice 2): the text
+//! they show, the line under the characters they mark, and the keys that reach them, by core's
+//! shared rules (`native_theme::fonts`, kde-more.md K171, K580, K588 to K646, K707 to K709).
+//! One answer a pass for the whole window ([`window_key`]): its controls, its bar's titles and
+//! the shortcuts handed in, as core's `fonts::mnemonic_in_window` takes them.
 //!
 //! [`Item::mnemonic`]: super::Item::mnemonic
 //! [`SubMenu::mnemonic`]: super::SubMenu::mnemonic
 //! [`BarTitle::mnemonic`]: super::BarTitle::mnemonic
 //! [`Button::mnemonic`]: crate::button::Button::mnemonic
+//! [`CheckBox::mnemonic`]: crate::check_box::CheckBox::mnemonic
+//! [`RadioButton::mnemonic`]: crate::radio_button::RadioButton::mnemonic
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -20,7 +22,7 @@ use native_theme_egui::native_theme::fonts::{
     self, MnemonicAction, MnemonicControl, MnemonicControlKind, MnemonicEffect, MnemonicItem,
     MnemonicKey, MnemonicTarget,
 };
-use native_theme_egui::native_theme::{MnemonicLinePlacement, ResolvedTheme};
+use native_theme_egui::native_theme::{Direction, MnemonicLinePlacement, ResolvedTheme};
 
 use super::current::Bar;
 use crate::indicator::GRID;
@@ -187,7 +189,27 @@ impl Marked {
         galley: &Arc<egui::Galley>,
         host: fonts::MnemonicLineHost,
     ) {
-        self.underline_cut(ui, r, (first, galley), host, None);
+        self.underline_cut(ui, r, (first, galley), host, Cut::Label);
+    }
+
+    /// [`Self::underline`] for a check box's or a radio button's label, laid from its left end:
+    /// where its mark kerns, the pieces drawn wider than the text laid whole, its glyphs are cut
+    /// at its rect as its line is, from its start to its laid-out width rounded up to a whole
+    /// logical pixel (K709). Laid from its right end, from right to left, they are not cut (not
+    /// measured).
+    pub(crate) fn underline_clipped(
+        &self,
+        ui: &egui::Ui,
+        r: &ResolvedTheme,
+        (first, galley): (ShapeIdx, &Arc<egui::Galley>),
+    ) {
+        let host = fonts::MnemonicLineHost::Control;
+        let how = if r.context.direction == Direction::Rtl {
+            Cut::Label
+        } else {
+            Cut::LabelAndGlyphs
+        };
+        self.underline_cut(ui, r, (first, galley), host, how);
     }
 
     /// [`Self::underline`] for a push button's label, whose band is cut at the button's rect
@@ -202,18 +224,17 @@ impl Marked {
         button: egui::Rect,
     ) {
         let host = fonts::MnemonicLineHost::Control;
-        self.underline_cut(ui, r, (first, galley), host, Some(button));
+        self.underline_cut(ui, r, (first, galley), host, Cut::PushButton(button));
     }
 
-    /// [`Self::underline`], the band cut at the push button's rect `button` where one is given
-    /// ([`Self::underline_in_button`]), else at the label's rect where the mark kerns.
+    /// [`Self::underline`], the band cut as `how` says.
     fn underline_cut(
         &self,
         ui: &egui::Ui,
         r: &ResolvedTheme,
         (first, galley): (ShapeIdx, &Arc<egui::Galley>),
         host: fonts::MnemonicLineHost,
-        button: Option<egui::Rect>,
+        how: Cut,
     ) {
         let mut painted = None;
         text::each_shape(ui, first, |shape| {
@@ -319,14 +340,20 @@ impl Marked {
                     (drawn, whole),
                 )
             }) == Some(true);
-            let cut = match button {
+            let cut = match how {
                 // a push button cuts its line inside its rect, kerning or not (K708)
-                Some(button) => {
+                Cut::PushButton(button) => {
                     line.cut_to_push_button(button.left() * ppp, button.right() * ppp, ppp)
                 }
-                None if wider => line.cut_to_label(start * ppp, end * ppp),
-                None => None,
+                Cut::Label | Cut::LabelAndGlyphs if wider => {
+                    line.cut_to_label(start * ppp, end * ppp)
+                }
+                Cut::Label | Cut::LabelAndGlyphs => None,
             };
+            if wider && how == Cut::LabelAndGlyphs {
+                // a check box's or a radio button's glyphs are cut at its rect too (K709)
+                clip_glyphs(ui, first, galley, end);
+            }
             if let Some(cut) = cut {
                 line = cut;
             }
@@ -404,6 +431,37 @@ impl Marked {
             );
         }
     }
+}
+
+/// Where a label's line is cut ([`Marked::underline`] and its kin).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Cut {
+    /// At the label's rect, where the mark kerns (K670).
+    Label,
+    /// At the label's rect, where the mark kerns, its glyphs too (K709).
+    LabelAndGlyphs,
+    /// At this push button's rect less 2 logical pixels on each side (K708).
+    PushButton(egui::Rect),
+}
+
+/// Cuts the text `galley` was painted as in `ui`'s layer since `first` at `end`, its glyphs drawn
+/// up to it only (K709).
+fn clip_glyphs(ui: &egui::Ui, first: ShapeIdx, galley: &Arc<egui::Galley>, end: f32) {
+    let layer = ui.layer_id();
+    ui.ctx().graphics_mut(|graphics| {
+        let list = graphics.entry(layer);
+        for at in first.0..list.next_idx().0 {
+            list.mutate_shape(ShapeIdx(at), |clipped| {
+                let ours = matches!(
+                    &clipped.shape,
+                    egui::Shape::Text(t) if Arc::ptr_eq(&t.galley, galley)
+                );
+                if ours {
+                    clipped.clip_rect.max.x = clipped.clip_rect.max.x.min(end);
+                }
+            });
+        }
+    });
 }
 
 /// Whether the theme `r` gives labels mnemonic keys (`fonts::mnemonic_keys_active`): under a

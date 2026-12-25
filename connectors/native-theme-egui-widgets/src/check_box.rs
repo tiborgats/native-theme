@@ -2,6 +2,7 @@
 
 use native_theme_egui::egui;
 use native_theme_egui::egui::widget_style::{CheckboxStyle, StyleArgs};
+use native_theme_egui::native_theme::fonts::{MnemonicControlKind, MnemonicEffect};
 use native_theme_egui::native_theme::{
     Direction, IconStated, MarkReveal, MarkShape, ResolvedTheme, WidgetState,
 };
@@ -9,6 +10,7 @@ use native_theme_egui::{Role, ThemeAtlas};
 
 use crate::contained::{self, Room};
 use crate::indicator::{self, Indicator, Outline};
+use crate::menu::mnemonic::{self, Keep, Marked};
 use crate::parts::Parts;
 use crate::{focus_line, keys, look, marks, reads, scope, text};
 
@@ -55,6 +57,8 @@ pub struct CheckBox<'a> {
     indeterminate: bool,
     enabled: bool,
     backdrop: Option<egui::Color32>,
+    /// The label written with Qt's `&` marks, where it opted in ([`CheckBox::mnemonic`]).
+    marked: Option<Marked>,
 }
 
 impl<'a> CheckBox<'a> {
@@ -66,7 +70,29 @@ impl<'a> CheckBox<'a> {
             indeterminate: false,
             enabled: true,
             backdrop: None,
+            marked: None,
         }
+    }
+
+    /// A check box of `checked` labelled `label` written with Qt's mnemonics, as
+    /// [`crate::menu::Item::mnemonic`] reads it: `&x` marks x, `&&` is a literal `&`
+    /// (`native_theme::fonts::qt_mnemonic`, K599 to K602), shown with its marks stripped. Where
+    /// the theme states a mode (`typography.mnemonic_underline`, kde-breeze), the marked character
+    /// is underlined while the mode shows the line, one solid row in the label's colour at scale
+    /// 1 and two at 2 (K627; Qt's band where the theme states `typography.mnemonic_line`
+    /// `qt_band`, K667 to K669), the label then shaped in pieces split at its mark, keeping its
+    /// start, its line and, left to right, its glyphs cut at its laid-out width rounded up where
+    /// the mark kerns (K670, K709);
+    /// and Alt with its letter, while every menu is closed, toggles it and gives it the focus
+    /// (K617), or, where other controls, titles of the window's bar or shortcuts handed in
+    /// (`menu::alt_shortcuts`) share the letter, gives it the focus alone on its turn, nothing
+    /// toggled (K621, K622), by core's `fonts::mnemonic_in_window`. A disabled check box takes no
+    /// letter and leaves every tie (K623), as one not laid does (K624). Where the theme states no
+    /// mode, the marks are stripped alone, no line and no key.
+    pub fn mnemonic(checked: &'a mut bool, label: impl Into<egui::RichText>) -> Self {
+        let mut check_box = Self::new(checked, ());
+        check_box.marked = Some(Marked::new(label));
+        check_box
     }
 
     /// Show the box half checked, whatever `checked` holds, as
@@ -107,12 +133,19 @@ impl egui::Widget for CheckBox<'_> {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
         let CheckBox {
             checked,
-            atoms,
+            mut atoms,
             indeterminate,
             enabled,
             backdrop,
+            marked,
         } = self;
-        let Some(atlas) = ThemeAtlas::from_ctx(ui.ctx()) else {
+        let atlas = ThemeAtlas::from_ctx(ui.ctx());
+        let resolved = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
+        if let Some(marked) = marked.as_ref().filter(|_| resolved.is_none()) {
+            // its marks stripped where no theme gives it a line or a key
+            atoms = egui::Atoms::new(marked.stripped(ui, egui::FontSelection::Default));
+        }
+        let Some(atlas) = atlas else {
             return ui.add_enabled(
                 enabled,
                 egui::Checkbox::new(checked, atoms).indeterminate(indeterminate),
@@ -141,6 +174,18 @@ impl egui::Widget for CheckBox<'_> {
         scope::open_faded_with(ui, Role::Checkbox, selected, enabled, ground, over, |ui| {
             let id = ui.next_auto_id();
             keys::add(ui, id, keys::Enter::Passes, |ui, press| {
+                // Alt and its letter of this pass, before the box is laid: toggled and focused
+                // alone (K617), focused alone in a tie (K621)
+                let effect = marked
+                    .as_ref()
+                    .and_then(|_| mnemonic::control_key(ui, r, id));
+                let toggled = effect == Some(MnemonicEffect::ToggleAndFocus) && ui.is_enabled();
+                if toggled {
+                    *checked = !*checked;
+                }
+                if toggled || effect == Some(MnemonicEffect::Focus) {
+                    ui.memory_mut(|m| m.request_focus(id));
+                }
                 let last = ui.ctx().read_response(id);
                 let mut held = WidgetState::PRESSED;
                 if indeterminate {
@@ -156,13 +201,21 @@ impl egui::Widget for CheckBox<'_> {
                     state |= WidgetState::PRESSED;
                 }
                 let painted = Painted { r, state, ground };
-                add_box(
+                let mut response = add_box(
                     ui,
                     id,
                     (checked, atoms, indeterminate),
                     (mark, size),
-                    &painted,
-                )
+                    (&painted, marked.as_ref()),
+                );
+                if toggled {
+                    response.mark_changed();
+                }
+                if let Some(marked) = &marked {
+                    let offered = (marked.mark(), response.enabled());
+                    mnemonic::offer(ui, response.id, offered, MnemonicControlKind::CheckBox);
+                }
+                response
             })
         })
     }
@@ -202,13 +255,15 @@ struct Painted<'a> {
 
 /// egui's check box of `checked`, labelled `atoms`, half checked where `indeterminate`, added
 /// to `ui` as widget `id` with the theme's `mark` drawn over it in a square of `size` (the box's
-/// where unstated), and its parts recorded.
+/// where unstated), and its parts recorded. Labelled `marked` in its place where one is given
+/// ([`CheckBox::mnemonic`]): laid in the label's font, split at its mark and keeping its start
+/// while its line shows (K637, K709), and the line under its mark painted.
 fn add_box(
     ui: &mut egui::Ui,
     id: egui::Id,
-    (checked, atoms, indeterminate): (&mut bool, egui::Atoms<'_>, bool),
+    (checked, mut atoms, indeterminate): (&mut bool, egui::Atoms<'_>, bool),
     (mark, size): (Option<&MarkShape>, Option<f32>),
-    painted: &Painted<'_>,
+    (painted, marked): (&Painted<'_>, Option<&Marked>),
 ) -> egui::Response {
     // The style egui draws this pass's box from (`egui/src/widgets/checkbox.rs`): of the
     // state its last response left (`Ui::widget_style`).
@@ -224,6 +279,16 @@ fn add_box(
         style: ui.style(),
         ctx: ui.ctx(),
     });
+    let rtl = painted.r.context.direction == Direction::Rtl;
+    let mut underlined = None;
+    if let Some(marked) = marked {
+        let font = egui::FontSelection::FontId(style.atom_layout.text_style.font_id.clone());
+        let shown = mnemonic::line_shown(ui, painted.r);
+        let keep = if rtl { Keep::Right } else { Keep::Left };
+        let galley = marked.galley(ui, font, shown, keep);
+        atoms = egui::Atoms::new(egui::WidgetText::from(galley.clone()));
+        underlined = Some((marked, galley)).filter(|_| shown);
+    }
     let checkbox = &painted.r.checkbox;
     let first = text::next_shape(ui);
     let rest = checkbox.indicator(WidgetState::NONE);
@@ -410,7 +475,7 @@ fn add_box(
         }
     }
     // laid from the left as egui lays it, then mirrored as a whole: the box at the right
-    if painted.r.context.direction == Direction::Rtl {
+    if rtl {
         crate::parts::mirror_shapes(ui, first, response.rect);
         parts.mirror(response.rect);
         // the connector's ring goes round the box where it is now painted, on the pixels
@@ -420,6 +485,10 @@ fn add_box(
         let ring = box_rect.translate(egui::vec2(by, 0.0)).round_to_pixels(ppp);
         let corners = style.checkbox_frame.corner_radius;
         native_theme_egui::register_focus_shape(ui.ctx(), response.id, ring, corners);
+    }
+    // the line under the label's mark, where the text stands now (K627, K709)
+    if let Some((marked, galley)) = &underlined {
+        marked.underline_clipped(ui, painted.r, (first, galley));
     }
     parts.store(ui.ctx(), response.id);
     response

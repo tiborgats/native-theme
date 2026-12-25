@@ -1,6 +1,7 @@
 //! [`RadioButton`]: egui's radio button, painted and faded as the theme states.
 
 use native_theme_egui::egui;
+use native_theme_egui::native_theme::fonts::{MnemonicControlKind, MnemonicEffect};
 use native_theme_egui::native_theme::{
     Direction, DotReveal, ResolvedTheme as NtResolvedTheme, WidgetState,
 };
@@ -8,6 +9,7 @@ use native_theme_egui::{Role, ThemeAtlas};
 
 use crate::contained::{self, Room};
 use crate::indicator::{self, Indicator, Outline};
+use crate::menu::mnemonic::{self, Keep, Marked};
 use crate::parts::Parts;
 use crate::{focus_line, keys, look, reads, scope, text};
 
@@ -54,6 +56,8 @@ pub struct RadioButton {
     text: egui::WidgetText,
     enabled: bool,
     backdrop: Option<egui::Color32>,
+    /// The label written with Qt's `&` marks, where it opted in ([`RadioButton::mnemonic`]).
+    marked: Option<Marked>,
 }
 
 impl RadioButton {
@@ -64,7 +68,30 @@ impl RadioButton {
             text: text.into(),
             enabled: true,
             backdrop: None,
+            marked: None,
         }
+    }
+
+    /// A radio button, `checked` or not, labelled `label` written with Qt's mnemonics, as
+    /// [`crate::menu::Item::mnemonic`] reads it: `&x` marks x, `&&` is a literal `&`
+    /// (`native_theme::fonts::qt_mnemonic`, K599 to K602), shown with its marks stripped. Where
+    /// the theme states a mode (`typography.mnemonic_underline`, kde-breeze), the marked character
+    /// is underlined while the mode shows the line, one solid row in the label's colour at scale
+    /// 1 and two at 2 (K627; Qt's band where the theme states `typography.mnemonic_line`
+    /// `qt_band`, K667 to K669), the label then shaped in pieces split at its mark, keeping its
+    /// start, its line and, left to right, its glyphs cut at its laid-out width rounded up where
+    /// the mark kerns (K670, K709);
+    /// and Alt with its letter, while every menu is closed, checks it and gives it the focus, or
+    /// gives a checked one the focus alone (K618): `Response::clicked()` says so, as for a click;
+    /// where other controls, titles of the window's bar or shortcuts handed in
+    /// (`menu::alt_shortcuts`) share the letter, it takes the focus alone on its turn, nothing
+    /// checked (K621, K622, K677), by core's `fonts::mnemonic_in_window`. A disabled radio button
+    /// takes no letter and leaves every tie (K623), as one not laid does (K624). Where the theme
+    /// states no mode, the marks are stripped alone, no line and no key.
+    pub fn mnemonic(checked: bool, label: impl Into<egui::RichText>) -> Self {
+        let mut radio = Self::new(checked, "");
+        radio.marked = Some(Marked::new(label));
+        radio
     }
 
     /// `false` shows the disabled radio button faded by
@@ -292,11 +319,18 @@ impl egui::Widget for RadioButton {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
         let RadioButton {
             checked,
-            text,
+            mut text,
             enabled,
             backdrop,
+            marked,
         } = self;
-        let Some(atlas) = ThemeAtlas::from_ctx(ui.ctx()) else {
+        let atlas = ThemeAtlas::from_ctx(ui.ctx());
+        let resolved = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
+        if let Some(marked) = marked.as_ref().filter(|_| resolved.is_none()) {
+            // its marks stripped where no theme gives it a line or a key
+            text = marked.stripped(ui, egui::FontSelection::Default);
+        }
+        let Some(atlas) = atlas else {
             return ui.add_enabled(enabled, egui::RadioButton::new(checked, text));
         };
         let Some(r) = atlas.resolved(ui.ctx()) else {
@@ -306,6 +340,20 @@ impl egui::Widget for RadioButton {
         };
         let ground = backdrop.or(Look::of(r).background);
         scope::open_faded(ui, Role::Radio, checked, enabled, ground, |ui| {
+            // a marked label laid in the label's font, split at its mark and keeping its start
+            // while its line shows (K637, K709)
+            let mut underlined = None;
+            if let Some(marked) = &marked {
+                let shown = mnemonic::line_shown(ui, r);
+                let keep = if r.context.direction == Direction::Rtl {
+                    Keep::Right
+                } else {
+                    Keep::Left
+                };
+                let galley = marked.galley(ui, egui::FontSelection::Default, shown, keep);
+                text = egui::WidgetText::from(galley.clone());
+                underlined = Some((marked, galley)).filter(|_| shown);
+            }
             let galley = text.clone().into_galley(
                 ui,
                 Some(egui::TextWrapMode::Extend),
@@ -315,6 +363,17 @@ impl egui::Widget for RadioButton {
             let label = galley.size();
             let id = ui.next_auto_id();
             keys::add(ui, id, keys::Enter::Passes, |ui, press| {
+                // Alt and its letter of this pass, before the circle is laid: checked and
+                // focused, or focused (K618, K621)
+                let effect = marked
+                    .as_ref()
+                    .and_then(|_| mnemonic::control_key(ui, r, id));
+                if matches!(
+                    effect,
+                    Some(MnemonicEffect::CheckAndFocus | MnemonicEffect::Focus)
+                ) {
+                    ui.memory_mut(|m| m.request_focus(id));
+                }
                 let last = ui.ctx().read_response(id);
                 let mut held = WidgetState::PRESSED;
                 if checked {
@@ -355,7 +414,7 @@ impl egui::Widget for RadioButton {
                 let room = Room::of(r, &r.radio.container(WidgetState::NONE), &words);
                 let shown = (checked, text, label, room);
                 let first = text::next_shape(ui);
-                let response = add_circle(ui, id, shown, (r, state, ground));
+                let mut response = add_circle(ui, id, shown, (r, state, ground));
                 // the focus line under the label's box, in the row's middle
                 let text = radio_parts(ui, &response, (checked, room), (label, 0.0)).get("label");
                 if let Some(text) = text.filter(egui::Rect::is_positive) {
@@ -371,6 +430,19 @@ impl egui::Widget for RadioButton {
                 // the right
                 if r.context.direction == Direction::Rtl {
                     crate::parts::mirror_shapes(ui, first, response.rect);
+                }
+                // the line under the label's mark, where the text stands now (K627, K709)
+                if let Some((marked, galley)) = &underlined {
+                    marked.underline_clipped(ui, r, (first, galley));
+                }
+                if let Some(marked) = &marked {
+                    if effect == Some(MnemonicEffect::CheckAndFocus) && response.enabled() {
+                        // checked as a click checks it: the application reads `clicked` (K618)
+                        use egui::response::Flags;
+                        response.flags.set(Flags::FAKE_PRIMARY_CLICKED, true);
+                    }
+                    let kind = MnemonicControlKind::Radio { checked };
+                    mnemonic::offer(ui, response.id, (marked.mark(), response.enabled()), kind);
                 }
                 response
             })
