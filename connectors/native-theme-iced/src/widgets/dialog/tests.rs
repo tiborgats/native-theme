@@ -1497,8 +1497,8 @@ fn without_an_interaction_the_dialog_binds_no_key() -> TestResult {
 /// default button or another one; Escape dismisses it; at close the
 /// window's field gets the focus back; opened again, the dialog gives the
 /// focus that was on Cancel to OK (K939). Return, the keypad's Enter and
-/// Ctrl with either press neither OK, Cancel, the title's close button
-/// nor a button of the content (K940).
+/// Ctrl, Shift or Alt with either press neither OK, Cancel, the title's
+/// close button nor a button of the content (K940, KQ-45.13).
 #[test]
 fn under_kirigamis_rule_enter_presses_no_button() -> TestResult {
     let r = kde();
@@ -1518,12 +1518,25 @@ fn under_kirigamis_rule_enter_presses_no_button() -> TestResult {
     stage.key(Named::Enter)?;
     stage.frame(3010)?;
     assert_eq!(stage.log(), [], "no control focused");
-    let ctrl = keyboard::Modifiers::CTRL;
     let none = keyboard::Modifiers::empty();
+    let modified = [
+        keyboard::Modifiers::CTRL,
+        keyboard::Modifiers::SHIFT,
+        keyboard::Modifiers::ALT,
+    ];
     // OK, Cancel, the title's close button and a button of the content:
-    // Return, the keypad's Enter and Ctrl with either (K940).
+    // Return, the keypad's Enter and Ctrl, Shift or Alt with either (K940,
+    // KQ-45.13).
+    let keys: Vec<(bool, keyboard::Modifiers)> = [false, true]
+        .into_iter()
+        .flat_map(|keypad| {
+            std::iter::once(none)
+                .chain(modified)
+                .map(move |m| (keypad, m))
+        })
+        .collect();
     for id in ["ok", "cancel", "unnamed", "inner"] {
-        for (keypad, modifiers) in [(false, none), (true, none), (false, ctrl), (true, ctrl)] {
+        for &(keypad, modifiers) in &keys {
             focus_on(&mut stage, id)?;
             stage.send(&[enter(keypad, modifiers)])?;
             stage.frame(3020)?;

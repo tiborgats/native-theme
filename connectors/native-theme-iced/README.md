@@ -962,12 +962,13 @@ let controls: Column<'_, Message> = column![
   button to the footer's default button (`ButtonKind::Default`), else its
   first of the `Accept` role, and in a footer with none, as one Close
   button, to the footer itself, which draws no ring; none where none had
-  it (K939 measured an OK and Cancel footer and a lone Close one; another
-  footer's place is not measured). Tab
+  it (K939 measured an OK and Cancel footer and a lone Close one, KQ-45.12
+  Cancel alone, Cancel with Apply, OK with Save and Cancel and an
+  accepting button of the application's before OK; a footer with a default
+  button is not measured). Tab
   stays in it, the buttons, the close button and then the content; Return
-  and the keypad's Enter, Ctrl with either too, press no button, a focused
-  one neither (Shift or Alt with Return on a focused button is not
-  measured, and presses it); Escape and a press and release
+  and the keypad's Enter, Ctrl, Shift or Alt with either too, press no
+  button, a focused one neither (KQ-45.13); Escape and a press and release
   outside the panel send `Dialog::on_dismiss`'s message; Left and Right on
   a footer's button go to the button on that side on the screen, stopping
   at the row's end (K958). Under both, where the theme states
@@ -1785,11 +1786,13 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   colour all round: a per-side ring stroke that `Stroke::prevailing` does not
   reduce, a line on one edge among them, is drawn all round in its widest
   painted side's width and colour, which `focus_ring_width` gives too.
-  A field's and a combo box's keyboard-only ring is gone once the window
-  is made inactive and active again (K949); a button's, a check box's, a
-  radio button's, a switch's, a slider's, a segment's, a tab's and a row's
-  stays, as their behaviour after the window's reactivation is not
-  measured.
+  A field's, a combo box's, a check box's, a switch's and a segment's
+  keyboard-only ring or focus line is gone once the window is made
+  inactive and active again (K949; KQ-45.10, KQ-45.11); a tab's and a
+  row's focus mark stays, as KDE's tab bar and list draw theirs for every
+  focus, the window's own included (KQ-45.10); a button's, a radio
+  button's and a slider's stays, as their behaviour after the window's
+  reactivation is not measured.
 - **Keys and timers under a theme that states no interaction model:**
   the widgets iced has no counterpart of, `widgets::List`,
   `widgets::Table`, the side bar and `widgets::NumberField`, run KDE's

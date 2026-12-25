@@ -1094,6 +1094,13 @@ where
             return;
         }
         match event {
+            // A check box's focus back with the window's is no keyboard
+            // focus: no ring until the next (K949, KQ-45.10: a `QCheckBox`'s
+            // `QFocusFrame` gone after the window is made inactive and
+            // active again; a radio button's not measured).
+            Event::Window(window_event) if self.control == Control::Checkbox => {
+                state.focus.window_event(window_event);
+            }
             Event::Window(window::Event::Focused) => state.focus.window = true,
             Event::Window(window::Event::Unfocused) => state.focus.window = false,
             _ => {}

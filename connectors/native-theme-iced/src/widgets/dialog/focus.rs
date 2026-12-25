@@ -44,9 +44,10 @@ impl Reopen {
     /// footer's, a button or the footer itself, to its default button, else
     /// its first button of the accepting role, or where it has none (one
     /// Close button, K939), to the footer itself. None where no control has
-    /// it. K939 measured an OK and Cancel footer and a lone Close one; other
-    /// footers (Cancel alone, an Apply, an accepting button of the
-    /// application's before OK) are not measured.
+    /// it. K939 measured an OK and Cancel footer and a lone Close one,
+    /// KQ-45.12 Cancel alone, Cancel with Apply, OK with Save and Cancel and
+    /// an accepting button of the application's before OK; a footer with a
+    /// default button is not measured.
     pub(super) fn of(stops: &[Stop], footer: usize) -> Option<Self> {
         let at = stops.iter().position(|stop| stop.focused)?;
         let at = if at < footer {
@@ -580,5 +581,33 @@ mod tests {
         );
         let stops = [button("close", false, false, true)];
         assert_eq!(reopened(&stops, 1), Some(None), "neither: the footer");
+
+        // KQ-45.12's footers under kde-breeze, which states no default
+        // button: Cancel alone and Cancel with Apply give the footer, OK
+        // with Save and Cancel gives OK from Save, and an accepting button
+        // of the application's before OK that one; the title's close button
+        // keeps it.
+        let cancel = || button("cancel", false, false, true);
+        assert_eq!(reopened(&[cancel()], 1), Some(None), "Cancel alone");
+        let stops = [button("apply", false, false, false), cancel()];
+        assert_eq!(reopened(&stops, 2), Some(None), "Cancel with Apply");
+        let stops = [
+            button("ok", false, true, false),
+            button("save", false, true, true),
+            button("cancel", false, false, false),
+        ];
+        assert_eq!(reopened(&stops, 3), Some(Some(Id::new("ok"))), "from Save");
+        let stops = [
+            button("custom", false, true, false),
+            button("ok", false, true, false),
+            cancel(),
+        ];
+        assert_eq!(reopened(&stops, 3), Some(Some(Id::new("custom"))), "Custom");
+        let stops = [
+            button("ok", false, true, false),
+            button("cancel", false, false, false),
+            button("close", false, false, true),
+        ];
+        assert_eq!(reopened(&stops, 2), Some(Some(Id::new("close"))), "Close");
     }
 }

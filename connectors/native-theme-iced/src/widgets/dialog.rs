@@ -390,10 +390,14 @@ pub fn dialog_button_icon(r: &ResolvedTheme, accept: bool) -> Mapped<Option<svg:
 ///   none, as one Close button, to the footer itself, which draws no ring
 ///   and from which Tab goes on to the footer's first button; where none
 ///   had the focus, to none. K939 measured an OK and Cancel footer and a
-///   lone Close one; another footer's place is not measured. A dialog of another id
+///   lone Close one, KQ-45.12 Cancel alone and Cancel with Apply (the
+///   footer itself), OK, Save and Cancel (OK) and an accepting button of
+///   the application's before OK (that one); a footer with a default
+///   button, which Kirigami's has none of, is not measured. A dialog of another id
 ///   ([`Self::id`]) opens as for the first time. Tab stays in the dialog:
 ///   the buttons, the close button, the content and round again. Return
-///   and the keypad's Enter, Ctrl with either too, press no button, also
+///   and the keypad's Enter, Ctrl, Shift or Alt with either too
+///   (KQ-45.13), press no button, also
 ///   not the one the focus is on; a field takes them as its own. Escape and
 ///   a press and release outside the panel send [`Self::on_dismiss`]'s
 ///   message, and the control that had the focus gets it back when the
@@ -1416,11 +1420,18 @@ where
             shell.request_redraw();
             return;
         }
-        // Under Kirigami's rule Return and the keypad's Enter, Ctrl with
-        // either too, press no button the focus is on (K234, K377, K940).
+        // Under Kirigami's rule Return and the keypad's Enter, Ctrl, Shift
+        // or Alt with either too, press no button the focus is on (K234,
+        // K377, K940; KQ-45.13 Shift and Alt).
         if let Some((_, modifiers)) = enter
             && self.look.is_kirigami()
-            && (modifiers.is_empty() || modifiers == keyboard::Modifiers::CTRL)
+            && [
+                keyboard::Modifiers::empty(),
+                keyboard::Modifiers::CTRL,
+                keyboard::Modifiers::SHIFT,
+                keyboard::Modifiers::ALT,
+            ]
+            .contains(&modifiers)
             && focus::is_button_held(&focus::stops(|op| {
                 visit_in(order, parts, trees, panel, renderer, op);
             }))

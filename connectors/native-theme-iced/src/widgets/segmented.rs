@@ -744,10 +744,12 @@ where
             if let Some(key) = key_or_pointer(event) {
                 focus.key_last = key;
             }
-            match event {
-                Event::Window(window::Event::Focused) => focus.window = true,
-                Event::Window(window::Event::Unfocused) => focus.window = false,
-                _ => {}
+            // A segment's focus back with the window's is no keyboard
+            // focus: no ring until the next (K949, KQ-45.10: the
+            // `QFocusFrame` of a `QToolButton` in a `QButtonGroup` gone
+            // after the window is made inactive and active again).
+            if let Event::Window(window_event) = event {
+                focus.window_event(window_event);
             }
             // A theme switched to one that states no interaction leaves no
             // focus, as the segments take none there.

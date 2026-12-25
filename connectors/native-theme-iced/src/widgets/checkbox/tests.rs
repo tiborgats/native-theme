@@ -843,6 +843,65 @@ fn switch_takes_focus_and_ring() -> TestResult {
     Ok(())
 }
 
+/// Under kde-breeze a check box and a switch ringed for a focus by Tab
+/// draw no ring once the window is made inactive and active again, the
+/// focus kept (K949; KQ-45.10 a `QCheckBox`, KQ-45.11 Kirigami's
+/// `Switch`); a radio button keeps its ring, as its behaviour is not
+/// measured.
+#[test]
+fn the_window_s_focus_regained_takes_a_toggle_s_ring() -> TestResult {
+    let r = kde();
+    let none = mouse::Cursor::Unavailable;
+    let reactivate = |window: &mut Window<'_>| {
+        for event in [window::Event::Unfocused, window::Event::Focused] {
+            let _ = window.event(Event::Window(event), none);
+        }
+        let _ = window.event(
+            Event::Window(window::Event::RedrawRequested(Instant::now())),
+            none,
+        );
+    };
+    for (control, gone) in [(Control::Checkbox, true), (Control::Radio, false)] {
+        let ring = (toggle_look(&r, control)?.rings.1).ok_or("kde-breeze rings it")?;
+        let mut window = Window::new(super::tests::control(&r, control, false, 1.0)?, SIZE)?;
+        Shown::FocusedByKey.bring(&mut window).ok_or("no control")?;
+        let shot = window.shot(1.0);
+        let all = 0..SIZE.width as u32;
+        assert!(
+            count_in(&window, &shot, all.clone(), ring.color) > 0,
+            "{control:?}"
+        );
+        reactivate(&mut window);
+        let shot = window.shot(1.0);
+        assert_eq!(
+            count_in(&window, &shot, all, ring.color) == 0,
+            gone,
+            "{control:?}: the window active again"
+        );
+    }
+
+    let (_, by_key) = crate::mapping::switch_rings(&r)?;
+    let ring = by_key.ok_or("kde-breeze rings a switch")?;
+    let switch = framed(crate::switch::<(), iced::Renderer>(&r, false, Some(()))?);
+    let mut window = Window::new(switch, SIZE)?;
+    let _ = window.event(key_press(key::Named::Tab, false), none);
+    window.operate_chained(focusable::focus_next());
+    let all = 0..SIZE.width as u32;
+    let shot = window.shot(1.0);
+    assert!(
+        count_in(&window, &shot, all.clone(), ring.color) > 0,
+        "the switch"
+    );
+    reactivate(&mut window);
+    let shot = window.shot(1.0);
+    assert_eq!(
+        count_in(&window, &shot, all, ring.color),
+        0,
+        "the switch: the window active again"
+    );
+    Ok(())
+}
+
 /// The lines of a switch's thumb and of its track, off and on, are those
 /// the theme states for its state: at rest, under the pointer, with the
 /// keyboard's focus and disabled, under the pointer too (kde.md D39, D40,

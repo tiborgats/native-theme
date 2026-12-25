@@ -545,10 +545,11 @@ where
         if let Some(key) = focus_ring::key_or_pointer(event) {
             state.focus.key_last = key;
         }
-        match event {
-            Event::Window(window::Event::Focused) => state.focus.window = true,
-            Event::Window(window::Event::Unfocused) => state.focus.window = false,
-            _ => {}
+        // Its focus back with the window's is no keyboard focus: no ring
+        // until the next (K949, KQ-45.11: Kirigami's `Switch` takes it by
+        // `ActiveWindowFocusReason`, `visualFocus` false).
+        if let Event::Window(window_event) = event {
+            state.focus.window_event(window_event);
         }
         let pressed = matches!(
             event,

@@ -498,6 +498,45 @@ fn a_held_space_presses_and_escape_or_focus_loss_cancels() -> TestResult {
     Ok(())
 }
 
+/// Under kde-breeze a segment focused by Tab shows the focus's line, and
+/// once the window is made inactive and active again no longer, the focus
+/// kept (K949; KQ-45.10, a `QToolButton` of a `QButtonGroup`).
+#[test]
+fn the_window_s_focus_regained_takes_a_segment_s_focus_line() -> TestResult {
+    let r = kde();
+    let none = mouse::Cursor::Unavailable;
+    let (mut window, _) = window_of(&r, 3, true)?;
+    let _ = send(
+        &mut window,
+        key_event(keyboard::Key::Named(key::Named::Tab), None, false),
+        none,
+    );
+    window.focus(ID);
+    let first = *segments(&window).first().ok_or("no segment")?;
+    let blue = line_color(&segment_part(
+        &r,
+        WidgetState::FOCUS_VISIBLE,
+        GroupPosition::First,
+    ))
+    .ok_or("no line")?;
+    let shot = window.shot(1.0);
+    assert!(near(
+        px(&window, &shot, first.x, first.center_y()),
+        blue,
+        2.0
+    ));
+    for event in [window::Event::Unfocused, window::Event::Focused] {
+        let _ = send(&mut window, Event::Window(event), none);
+    }
+    let shot = window.shot(1.0);
+    assert!(
+        !near(px(&window, &shot, first.x, first.center_y()), blue, 2.0),
+        "the window active again"
+    );
+    assert_eq!(window.focused(), Some(iced_core::widget::Id::new(ID)));
+    Ok(())
+}
+
 /// A click on a segment chooses it; in the column two segments share, the
 /// later one.
 #[test]
