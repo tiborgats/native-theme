@@ -581,6 +581,10 @@ struct Tagged<'a> {
     /// The element that clips this one, where one does: the rectangle is
     /// recorded as the part of it inside that element's.
     within: Option<&'static str>,
+    /// The margin a control lays its frame in inside its box, where it
+    /// lays one: the rectangle is recorded as the frame, the box less the
+    /// margin, the list's "a control's is its frame" ([`Tagged::framed`]).
+    margin: Option<Padding>,
 }
 
 /// The box a measured text part sits in, found from the element's layout.
@@ -661,6 +665,7 @@ fn tagged<'a>(id: &'static str, content: impl Into<Element<'a, Message>>) -> Tag
         root: false,
         loose: false,
         within: None,
+        margin: None,
     }
 }
 
@@ -682,6 +687,18 @@ impl<'a> Tagged<'a> {
     /// is, rather than squeezed.
     fn loose(mut self) -> Self {
         self.loose = true;
+        self
+    }
+
+    /// The element recorded as its frame, inside `margin`, the room the
+    /// control leaves round its frame in its box (a push button's
+    /// `button.body(NONE).margin`, a tool button's `toolbar.button(NONE).margin`,
+    /// a combo box's `combo_box.field(NONE).margin`; K149, K250, K262):
+    /// the list's "a control's is its frame", which the gpui showcase and
+    /// the egui one dump too. `None`, where the theme states a margin the
+    /// control cannot hold, records the box.
+    fn framed(mut self, margin: Option<Padding>) -> Self {
+        self.margin = margin;
         self
     }
 
@@ -718,7 +735,10 @@ impl<'a> Tagged<'a> {
 
     /// The element's rectangle and its parts', into `rects`.
     fn record(&self, layout: iced::advanced::Layout<'_>, rects: &mut ElementRects) {
-        let bounds = layout.bounds();
+        let bounds = match self.margin {
+            Some(margin) => layout.bounds().shrink(margin),
+            None => layout.bounds(),
+        };
         let shown = match self.within.and_then(|outer| rects.get(outer)) {
             Some(outer) => bounds.intersection(outer).unwrap_or(iced::Rectangle {
                 width: 0.0,
@@ -2049,6 +2069,9 @@ struct State {
     label_widths: LabelWidths,
     /// The dialog open over the window, if any.
     overlay: Option<Overlay>,
+    /// Whether the Display page's dialog of four roles is open
+    /// ([`role_dialog`]).
+    role_dialog: bool,
     /// The command palette's query.
     palette_query: String,
     /// The chrome's icons, of the chosen icon theme.
@@ -2448,6 +2471,7 @@ impl State {
             display_scale: None,
             label_widths: LabelWidths::default(),
             overlay: None,
+            role_dialog: false,
             palette_query: String::new(),
             chrome_icons,
             basic_radio: 0,
@@ -3140,6 +3164,13 @@ enum Message {
     ReloadSystemTheme,
     Open(Overlay),
     CloseOverlay,
+    /// The Display page's dialog of four roles opens ([`role_dialog`]).
+    OpenRoleDialog,
+    /// A button of that dialog was pressed: its index in
+    /// [`ROLE_DIALOG_BUTTONS`].
+    RoleDialogPressed(usize),
+    /// That dialog closes, by its close button or Escape.
+    CloseRoleDialog,
     /// Tab: the keyboard focus to the next focusable widget, iced's own
     /// operation.
     FocusNext,
@@ -3548,6 +3579,25 @@ fn update_inner(state: &mut State, message: Message) {
             }
         }
         Message::CloseOverlay => state.overlay = None,
+        Message::OpenRoleDialog => {
+            state.role_dialog = true;
+            // As a dialog of the showcase's own: the window's tree is
+            // replaced, and the Icon theme drop-down's menu with it.
+            state.icon_theme_menu_open = false;
+        }
+        // The accepting and the rejecting button close the dialog, Help and
+        // Apply leave it open, as a dialog's do.
+        Message::RoleDialogPressed(index) => {
+            if let Some((role, _)) = ROLE_DIALOG_BUTTONS.get(index)
+                && matches!(
+                    role,
+                    native_theme::DialogButtonRole::Accept | native_theme::DialogButtonRole::Reject
+                )
+            {
+                state.role_dialog = false;
+            }
+        }
+        Message::CloseRoleDialog => state.role_dialog = false,
         Message::InspectorTabSelected(tab) => state.inspector_tab = tab,
         Message::SplitterPressed => state.splitter_dragging = true,
         Message::SplitterDragged(at) => {
@@ -3773,6 +3823,11 @@ fn view(state: &State) -> Element<'_, Message> {
             .style(surface(state.shown(), Surface::Window)),
     )
     .root();
+    let window: Element<'_, Message> = if state.role_dialog {
+        role_dialog(state, window.into())
+    } else {
+        window.into()
+    };
     let page: Element<'_, Message> = match state.overlay {
         // No backdrop: the model states none, so the window stays as it is
         // under the dialog, and `opaque` keeps the pointer off it.
@@ -3784,7 +3839,7 @@ fn view(state: &State) -> Element<'_, Message> {
             ))
         ]
         .into(),
-        None => window.into(),
+        None => window,
     };
     let page = match CLI_ARGS.get() {
         Some(cli) => held_page(
@@ -6497,8 +6552,13 @@ struct IconButton<'a> {
 /// in its own colours, a bundled set's in the colour the theme states for
 /// the icon in each state (`toolbar.button_icon(<state>).color`), else in
 /// the label's in that state; at [`tool_icon_size`], in the tool button's
-/// own padding and margin (K149), not `spec.padding`. `None` for a flat button, an icon that is an image or
-/// that the set lacks, a size other than [`tool_icon_size`], and an OS
+/// own padding and margin (K149), not `spec.padding`. A flat button (the
+/// status bar's side-panel toggle) likewise as the connector's flat
+/// `widgets::Button` draws it, checked while selected, at
+/// [`flat_icon_size`], in `button.body(NONE; variant=Flat)`'s padding and
+/// margin, as the gpui showcase draws its toggle (`demo::panel_toggle`).
+/// `None` for an icon that is an image or that the set lacks, a size other
+/// than the kind's, and an OS
 /// icon on a disabled button drawn in the disabled colour the theme states
 /// (`os_tint`, [`disabled_tool_tint`]), which [`icon_button`] draws as
 /// before. Where the connector maps no tool button for the theme
@@ -6511,7 +6571,12 @@ fn tool_button_widget<'a>(
 ) -> Option<Element<'a, Message>> {
     use native_theme_iced::widgets::{Button, ButtonKind, Icon};
     let r = state.shown();
-    if !spec.toolbar || os_tint || spec.size != tool_icon_size(r) {
+    let (kind, size) = if spec.toolbar {
+        (ButtonKind::Toolbar, tool_icon_size(r))
+    } else {
+        (ButtonKind::Flat, flat_icon_size(r))
+    };
+    if os_tint || spec.size != size || (kind == ButtonKind::Flat && size.is_none()) {
         return None;
     }
     let handle = native_theme_iced::icons::to_svg_handle(spec.icon.as_ref()?, None)?;
@@ -6520,7 +6585,7 @@ fn tool_button_widget<'a>(
     } else {
         Icon::in_text_color(handle)
     };
-    Some(match Button::icon_only(r, ButtonKind::Toolbar, icon) {
+    Some(match Button::icon_only(r, kind, icon) {
         Ok(ours) => ours
             .checked(spec.selected)
             .on_press_maybe(spec.action.clone())
@@ -6551,14 +6616,14 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
     };
     // An OS icon theme's icon on a disabled tool button, in the disabled
     // colour the theme states ([`disabled_tool_tint`]).
-    let os_tint = disabled_tool
-        .then(|| disabled_tool_tint(r))
-        .flatten()
-        .filter(|_| state.chrome_icons.system);
+    let os_tint = os_tool_tint(state, &spec);
+    // Recorded as its frame, inside the margin the button lays it in.
+    let frame = icon_button_frame(state, &spec);
     if let Some(ours) = tool_button_widget(state, &spec, os_tint.is_some()) {
         let ours: Element<'a, Message> = match spec.tags {
             Some((button_id, icon_id)) => tagged(button_id, ours)
                 .part(icon_id, |layout| Some(first_leaf(layout).bounds()))
+                .framed(frame)
                 .into(),
             None => ours,
         };
@@ -6629,8 +6694,9 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
         Some(Err(unmapped)) => text(format!("{}: {unmapped}", spec.label)).body(r).into(),
         None => button.into(),
     };
+    // Recorded as its frame, inside its margin.
     let button: Element<'a, Message> = match spec.tags {
-        Some((button_id, _)) => tagged(button_id, button).into(),
+        Some((button_id, _)) => tagged(button_id, button).framed(frame).into(),
         None => button,
     };
     showcase_tooltip(
@@ -6655,9 +6721,9 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
 /// bar's `toolbar.bar(NONE).fill` (none, iced's own container, where
 /// unstated; under kde-breeze stated none, so that the window's tools area
 /// shows, K971), as the bar and the toolbar under it, and no frame. The row's
-/// sides are `layout.container_margin`, as the gpui showcase's, and
-/// [`MENU_BAR_PADDING`] where that is unstated: the model states no
-/// menu-bar inset. Where the connector cannot draw the theme's menus the
+/// padding is [`menu_bar_padding`]: `menu_bar.bar(NONE).padding` where the
+/// theme states it, else across `layout.container_margin`, as the gpui
+/// showcase's, and [`MENU_BAR_PADDING`] where that is unstated. Where the connector cannot draw the theme's menus the
 /// row says why in their place.
 fn menu_bar(state: &State) -> Element<'_, Message> {
     use native_theme_iced::widgets::menu::{self, Entry};
@@ -6767,12 +6833,11 @@ fn menu_bar(state: &State) -> Element<'_, Message> {
         }),
         None => bar,
     };
-    let side = r.layout.container_margin.unwrap_or(MENU_BAR_PADDING);
     let fill = menu_bar_row(r);
     tagged(
         "chrome.menu_bar",
         container(bar)
-            .padding(Padding::ZERO.left(side).right(side))
+            .padding(menu_bar_padding(r))
             .width(Fill)
             .style(move |_theme: &Theme| container::Style {
                 background: fill.map(iced::Background::Color),
@@ -6784,6 +6849,31 @@ fn menu_bar(state: &State) -> Element<'_, Message> {
     .node("chrome.menu_bar.theme", &[0, 0, 2])
     .node("chrome.menu_bar.help", &[0, 0, 3])
     .into()
+}
+
+/// The menu bar row's padding round the bar on the installed 0.8.0 theme:
+/// each side `menu_bar.bar(NONE).padding` states (kde-breeze's 0, K809:
+/// the first title at the bar's x 0 and y 0); at the left and the right
+/// side where unstated `layout.container_margin`, as the gpui showcase's,
+/// and [`MENU_BAR_PADDING`] where that is unstated too; above and below
+/// none where unstated, as the row lays.
+fn menu_bar_padding(r: &native_theme::ResolvedTheme) -> Padding {
+    use native_theme::PartStated;
+    let bar = r.menu_bar.bar(WidgetState::NONE);
+    let across = r.layout.container_margin.unwrap_or(MENU_BAR_PADDING);
+    let side = |bit: PartStated, stated: f32, unstated: f32| {
+        if bar.stated.contains(bit) {
+            stated
+        } else {
+            unstated
+        }
+    };
+    Padding {
+        top: side(PartStated::PADDING_TOP, bar.padding.top, 0.0),
+        right: side(PartStated::PADDING_RIGHT, bar.padding.right, across),
+        bottom: side(PartStated::PADDING_BOTTOM, bar.padding.bottom, 0.0),
+        left: side(PartStated::PADDING_LEFT, bar.padding.left, across),
+    }
 }
 
 /// The padding of a window menu's panel round its entries, as the
@@ -6939,6 +7029,15 @@ fn tool_icon_size(r: &native_theme::ResolvedTheme) -> Option<f32> {
         .then_some(icon.size)
 }
 
+/// A flat button's icon size, `button.icon(NONE; variant=Flat).size`,
+/// where the installed 0.8.0 theme states it; `None` where it does not.
+fn flat_icon_size(r: &native_theme::ResolvedTheme) -> Option<f32> {
+    let icon = r.button.icon(native_theme::ButtonQuery::flat());
+    icon.stated
+        .contains(native_theme::IconStated::SIZE)
+        .then_some(icon.size)
+}
+
 /// The toolbar's layout on the installed 0.8.0 theme, as [`toolbar`] draws
 /// it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -7006,10 +7105,26 @@ fn setting<'a>(
             tags.0,
             text(label).text(&r.sidebar.item_label(WidgetState::NONE), &r.typography)
         ),
-        tagged(tags.1, control),
+        tagged(tags.1, control).framed(drop_down_frame(r)),
     ]
     .spacing(settings_gap(r))
     .into()
+}
+
+/// The margin the connector's `widgets::DropDown` lays its field in inside
+/// its box ([`drop_down_margin`]), by which a drop-down's element is
+/// recorded as its frame ([`Tagged::framed`]), where the connector maps a
+/// drop-down for `r`; `None` where it maps none and iced's `PickList`,
+/// which lays no margin, stands in its place ([`setting_picker`]).
+fn drop_down_frame(r: &native_theme::ResolvedTheme) -> Option<Padding> {
+    native_theme_iced::widgets::DropDown::<'_, _, _, iced::Renderer>::new(
+        r,
+        &BASIC_FRUITS,
+        None,
+        Message::BasicFruitSelected,
+    )
+    .is_ok()
+    .then(|| drop_down_margin(r))
 }
 
 /// The Palette row of the theme settings, between Theme and Mode as the gpui
@@ -7049,7 +7164,7 @@ fn palette_setting(state: &State) -> Element<'_, Message> {
     );
     column![
         tagged("chrome.side_panel.settings.palette_label", label),
-        tagged("chrome.side_panel.settings.palette", picker),
+        tagged("chrome.side_panel.settings.palette", picker).framed(drop_down_frame(r)),
     ]
     .spacing(settings_gap(r))
     .into()
@@ -7774,14 +7889,26 @@ fn arrow_size(r: &native_theme::ResolvedTheme) -> f32 {
     }
 }
 
-/// The Basic drop-down's width on the installed 0.8.0 theme:
-/// [`BASIC_WIDTH`], at least `combo_box.field(NONE).min_size[0]` and the
-/// field's margin ([`drop_down_margin`]) where the theme states the least
-/// width.
-fn drop_down_width(r: &native_theme::ResolvedTheme) -> f32 {
+/// The Basic drop-down's field, the frame, on the installed 0.8.0 theme:
+/// [`BASIC_WIDTH`] wide, at least `combo_box.field(NONE).min_size[0]`
+/// where the theme states the least width, as the egui showcase's combo
+/// box is.
+fn drop_down_frame_width(r: &native_theme::ResolvedTheme) -> f32 {
     match r.combo_box.field(WidgetState::NONE).min_size[0] {
-        Some(min) => BASIC_WIDTH.max(min + drop_down_margin(r).x()),
+        Some(min) => BASIC_WIDTH.max(min),
         None => BASIC_WIDTH,
+    }
+}
+
+/// The Basic drop-down's width on the installed 0.8.0 theme: its frame
+/// ([`drop_down_frame_width`]) and the field's margin round it
+/// ([`drop_down_frame`]) where the connector's `widgets::DropDown` lays it
+/// inside its box; iced's `PickList`, which lays none, the frame alone.
+fn drop_down_width(r: &native_theme::ResolvedTheme) -> f32 {
+    let frame = drop_down_frame_width(r);
+    match drop_down_frame(r) {
+        Some(margin) => frame + margin.x(),
+        None => frame,
     }
 }
 
@@ -8171,26 +8298,7 @@ fn info_title(info: &str) -> Option<&str> {
 fn status_bar(state: &State) -> Element<'_, Message> {
     let r = state.shown();
     let s = &r.status_bar;
-    // A flat button padded as the toolbar's are, by the button's own sides.
-    let pad = ghost_padding(r);
-    let toggle = || {
-        icon_button(
-            state,
-            IconButton {
-                icon: &state.chrome_icons.panel,
-                size: state.shown().icons.sizes.small,
-                label: "Toggle Side Panel",
-                key: Some("B"),
-                font: state.shown().status_bar.label.clone(),
-                padding: pad,
-                selected: state.side_panel_visible,
-                toolbar: false,
-                action: Some(Message::ToggleSidePanel),
-                tags: Some(("chrome.status_bar.toggle", "chrome.status_bar.toggle.icon")),
-                tip: tooltip::Position::Top,
-            },
-        )
-    };
+    let toggle = || icon_button(state, status_toggle(state));
     // The bar's text on the theme's line box rounded to a whole pixel, as
     // gpui lays a line of text out (gpui-pre 0.3.12 `src/style.rs:553-556`,
     // `TextStyle::line_height_in_pixels`), so it lies on the pixels gpui's
@@ -8248,6 +8356,56 @@ fn status_bar(state: &State) -> Element<'_, Message> {
             .unwrap_or_else(|_| items().padding(stated_sides(&s.bar, own)).into()),
     )
     .into()
+}
+
+/// The status bar's side-panel toggle ([`status_bar`]): a flat button of
+/// the icon set's side-panel icon at `icons.sizes.small`, padded as the
+/// toolbar's are, by the button's own sides ([`ghost_padding`]).
+fn status_toggle(state: &State) -> IconButton<'_> {
+    IconButton {
+        icon: &state.chrome_icons.panel,
+        size: state.shown().icons.sizes.small,
+        label: "Toggle Side Panel",
+        key: Some("B"),
+        font: state.shown().status_bar.label.clone(),
+        padding: ghost_padding(state.shown()),
+        selected: state.side_panel_visible,
+        toolbar: false,
+        action: Some(Message::ToggleSidePanel),
+        tags: Some(("chrome.status_bar.toggle", "chrome.status_bar.toggle.icon")),
+        tip: tooltip::Position::Top,
+    }
+}
+
+/// The margin an icon button of `spec` is recorded inside, as its frame
+/// ([`Tagged::framed`]): the connector's tool or flat button's where
+/// [`icon_button`] draws one ([`tool_button_widget`]), a tool button of
+/// iced's own its `toolbar.button(NONE).margin`, none for a flat one.
+fn icon_button_frame(state: &State, spec: &IconButton<'_>) -> Option<Padding> {
+    use native_theme_iced::widgets::ButtonKind;
+    let r = state.shown();
+    if tool_button_widget(state, spec, os_tool_tint(state, spec).is_some()).is_some() {
+        let kind = if spec.toolbar {
+            ButtonKind::Toolbar
+        } else {
+            ButtonKind::Flat
+        };
+        return native_theme_iced::widgets::button_margin(r, kind).ok();
+    }
+    spec.toolbar
+        .then(|| native_theme_iced::widgets::tool_button_margin(r).ok())
+        .flatten()
+}
+
+/// The tint of an OS icon theme's icon on a disabled tool button of
+/// `spec`, the disabled colour the theme states ([`disabled_tool_tint`]);
+/// `None` on any other button, or where the chrome shows the bundled set.
+fn os_tool_tint(state: &State, spec: &IconButton<'_>) -> Option<Color> {
+    let disabled_tool = spec.toolbar && spec.action.is_none();
+    disabled_tool
+        .then(|| disabled_tool_tint(state.shown()))
+        .flatten()
+        .filter(|_| state.chrome_icons.system)
 }
 
 /// The widths of `part`'s lines, top, right, bottom and left: each side of
@@ -11475,9 +11633,20 @@ fn menu_home_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Opt
                 .to_owned()
         }
         "layout.container_margin" if id == "chrome.menu_bar" => format!(
-            "the row's left and right padding; MENU_BAR_PADDING, {MENU_BAR_PADDING}px, gpui's \
-             showcase constant, where unstated"
+            "the row's left and right padding where menu_bar.bar(NONE).padding leaves the side \
+             unstated (menu_bar_padding); MENU_BAR_PADDING, {MENU_BAR_PADDING}px, gpui's showcase \
+             constant, where unstated too"
         ),
+        "menu_bar.bar(NONE).padding.top"
+        | "menu_bar.bar(NONE).padding.right"
+        | "menu_bar.bar(NONE).padding.bottom"
+        | "menu_bar.bar(NONE).padding.left" => {
+            "menu_bar_padding: the row's padding round the bar, each side where stated".to_owned()
+        }
+        "menu_bar.item_gap" => {
+            "widgets::menu::mnemonic_bar: the titles' spacing, menu_bar.item_gap where stated"
+                .to_owned()
+        }
         "menu.item(NONE).corners" if title => {
             "widgets::menu::bar: the title's corners, menu.item(NONE).corners, else \
              menu.panel(NONE).corners, iced's own flat button's where both are unstated"
@@ -15458,17 +15627,29 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
                 on_press: Option<Message>| {
         use native_theme_iced::widgets::ButtonKind;
         let labelled = || tagged(label_id, TextLine::new(next, &button_label, label)).into();
-        let pushed = match kind {
-            Push::Plain => themed_button(next, ButtonKind::Plain, false, labelled, on_press),
-            Push::Primary => themed_button(next, ButtonKind::Primary, false, labelled, on_press),
-            Push::On => themed_button(next, ButtonKind::Plain, true, labelled, on_press),
-            Push::DialogDefault => {
-                themed_button(next, ButtonKind::Default, false, labelled, on_press)
-            }
+        let (button_kind, pushed) = match kind {
+            Push::Plain => (
+                ButtonKind::Plain,
+                themed_button(next, ButtonKind::Plain, false, labelled, on_press),
+            ),
+            Push::Primary => (
+                ButtonKind::Primary,
+                themed_button(next, ButtonKind::Primary, false, labelled, on_press),
+            ),
+            Push::On => (
+                ButtonKind::Plain,
+                themed_button(next, ButtonKind::Plain, true, labelled, on_press),
+            ),
+            Push::DialogDefault => (
+                ButtonKind::Default,
+                themed_button(next, ButtonKind::Default, false, labelled, on_press),
+            ),
         };
         // At its own width even where its row runs past the column, as the
-        // gpui and egui buttons are, rather than squeezed under its label.
-        tagged(id, pushed).loose()
+        // gpui and egui buttons are, rather than squeezed under its label;
+        // recorded as its frame, inside its kind's margin.
+        let margin = native_theme_iced::widgets::button_margin(next, button_kind).ok();
+        tagged(id, pushed).loose().framed(margin)
     };
     let tip = showcase_tooltip(
         state,
@@ -15573,23 +15754,19 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
                 .node(ids.indicator, &[0])
                 .node(ids.label, &[1]);
             // The mark as the list records it: the written mark's square,
-            // centred on the box, where the widget draws one, and the whole
-            // box where it draws iced's own glyph, centred in the box
-            // (iced_widget 0.14.2 `src/checkbox.rs:420-436`).
+            // centred on the box, where the widget draws one, and where it
+            // draws iced's own glyph, that glyph's square, its font size,
+            // centred on the box ([`ICED_CHECK_GLYPH`]).
             match ids.mark {
                 Some(mark) => tagged.part(mark, move |layout| {
                     node_at(layout, &[0]).map(|b| {
                         let bounds = b.bounds();
-                        match mark_side {
-                            Some(side) => {
-                                let centre = bounds.center();
-                                iced::Rectangle::new(
-                                    iced::Point::new(centre.x - side / 2.0, centre.y - side / 2.0),
-                                    iced::Size::new(side, side),
-                                )
-                            }
-                            None => bounds,
-                        }
+                        let side = mark_side.unwrap_or(bounds.height * ICED_CHECK_GLYPH);
+                        let centre = bounds.center();
+                        iced::Rectangle::new(
+                            iced::Point::new(centre.x - side / 2.0, centre.y - side / 2.0),
+                            iced::Size::new(side, side),
+                        )
                     })
                 }),
                 None => tagged,
@@ -15881,6 +16058,7 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
         .part("basic.drop_down.trigger.arrow", move |layout| {
             Some(parts.arrow(layout.bounds()))
         })
+        .framed(Some(drop_down_margin(next)))
         .into()
     } else {
         tagged(
@@ -16663,9 +16841,19 @@ fn basic_list(state: &State) -> Element<'_, Message> {
     container(list).width(Length::Fixed(BASIC_WIDE)).into()
 }
 
+/// The width of the Basic table's view, inside its frame: [`BASIC_WIDE`]
+/// less `list.container(NONE)`'s line on both sides, none where it draws
+/// none, and its padding, none on a side it leaves unstated.
+fn table_view_width(r: &native_theme::ResolvedTheme) -> f32 {
+    let frame = r.list.container(WidgetState::NONE);
+    let line = native_theme_iced::stroke_width_of(&frame).unwrap_or_default();
+    BASIC_WIDE - 2.0 * line - stated_sides(&frame, Padding::ZERO).x()
+}
+
 /// The Basic page's table (Basic v3), the one the gpui and egui showcases
 /// build: the connector's `widgets::Table`, [`BASIC_WIDE`] wide, of two
-/// columns, Name and Size, that share the width inside its frame, over
+/// columns, Name and Size, each half the view inside its frame
+/// ([`table_view_width`]), over
 /// [`BASIC_TABLE_ROWS`]; its titles in `list.header_label(NONE)`'s size,
 /// line box and font, its cells in `list.item_label(NONE)`'s. A click on a
 /// header sorts by its column ([`Message::BasicTableSorted`]); each row's
@@ -16685,6 +16873,10 @@ fn basic_table(state: &State) -> Element<'_, Message> {
     let last = BASIC_TABLE_ROWS.len().saturating_sub(1);
     // Where the row listed at `i` is shown, and which is shown at `i`.
     let at = move |i: usize| if turned { last.saturating_sub(i) } else { i };
+    // Each column half the view, as the gpui and egui showcases halve it:
+    // the connector's `Fill` columns share only the width their titles and
+    // cells leave free.
+    let half = Length::Fixed(table_view_width(r) / 2.0);
     let columns = ["Name", "Size"]
         .into_iter()
         .enumerate()
@@ -16692,9 +16884,7 @@ fn basic_table(state: &State) -> Element<'_, Message> {
             let way = state
                 .basic_table_sort
                 .and_then(|(column, way)| (column == i).then_some(way));
-            Column::titled(r, title)
-                .width(Length::FillPortion(1))
-                .sort(way)
+            Column::titled(r, title).width(half).sort(way)
         })
         .collect();
     let mut rows: Vec<Vec<Element<'_, Message>>> = BASIC_TABLE_ROWS
@@ -17305,6 +17495,12 @@ fn mark_written(shape: Option<&native_theme::MarkShape>, style: &native_theme::I
                 .stated
                 .contains(native_theme::IconStated::STROKE_WIDTH))
 }
+
+/// The share of its box's height iced's own check mark is set at: a glyph
+/// of the renderer's icon font that size, centred on the box (iced_widget
+/// 0.14.2 `src/checkbox.rs`, `draw`: `bounds.height * 0.7`), which the
+/// connector's `widgets::Checkbox` draws where the theme writes no mark.
+const ICED_CHECK_GLYPH: f32 = 0.7;
 
 /// A check box's side on the installed 0.8.0 theme,
 /// `checkbox.indicator(NONE).min_size[0]`; iced's own,
@@ -20751,6 +20947,60 @@ const BOXES: [ShownBox; 5] = [
     },
 ];
 
+/// The buttons of the Display page's dialog of roles ([`role_dialog`]), as
+/// the K66 entry names them, in the order the application adds them.
+const ROLE_DIALOG_BUTTONS: [(native_theme::DialogButtonRole, &str); 4] = [
+    (native_theme::DialogButtonRole::Help, "Help"),
+    (native_theme::DialogButtonRole::Accept, "OK"),
+    (native_theme::DialogButtonRole::Apply, "Apply"),
+    (native_theme::DialogButtonRole::Reject, "Cancel"),
+];
+
+/// The Display page's dialog of four roles over `window`, on the installed
+/// 0.8.0 theme: the connector's `widgets::Dialog`, titled "Dialog", its
+/// buttons [`ROLE_DIALOG_BUTTONS`] by their roles
+/// (`widgets::Dialog::buttons`: in the order `dialog.button_places`
+/// gives, at the end `dialog.button_align` names, `dialog.button_gap`
+/// apart, the default button as `dialog.default_button` states it, OK
+/// where it states none), closed by its close button and Escape. Where the
+/// connector maps no dialog for the theme, a line naming why over the
+/// window.
+fn role_dialog<'a>(state: &'a State, window: Element<'a, Message>) -> Element<'a, Message> {
+    use native_theme_iced::widgets::{Dialog, DialogButton};
+    let r = state.shown();
+    let buttons: Vec<DialogButton> = ROLE_DIALOG_BUTTONS
+        .iter()
+        .map(|&(role, label)| {
+            DialogButton::new(role, label)
+                .default_where_unstated(role == native_theme::DialogButtonRole::Accept)
+        })
+        .collect();
+    let body =
+        || text("A row of four roles, in the order and at the end the theme states.").body(r);
+    // `Dialog::new` takes the window: whether the theme maps a dialog is
+    // asked first, with nothing under it.
+    let mapped = Dialog::<Message, iced::Renderer>::new(r, space(), body())
+        .and_then(|dialog| dialog.buttons(r, &buttons, Message::RoleDialogPressed));
+    if let Err(unmapped) = mapped {
+        return stack![
+            window,
+            opaque(text(format!("The dialog is not drawn: {unmapped}")).body(r))
+        ]
+        .into();
+    }
+    match Dialog::new(r, window, body())
+        .and_then(|dialog| dialog.buttons(r, &buttons, Message::RoleDialogPressed))
+    {
+        Ok(dialog) => dialog
+            .title("Dialog")
+            .on_dismiss(Message::CloseRoleDialog)
+            .into(),
+        Err(unmapped) => text(format!("The dialog is not drawn: {unmapped}"))
+            .body(r)
+            .into(),
+    }
+}
+
 /// The Display page's boxes on the installed 0.8.0 theme: a popover, a
 /// status bar, a tool bar, a card with the theme's close button in its
 /// head (`native_theme_iced::widgets::close_button`) and a dialog panel,
@@ -20777,6 +21027,19 @@ fn boxes(state: &State) -> Element<'_, Message> {
                     .body(next)
                     .into(),
             }
+        } else if name == "Dialog" {
+            // The dialog of four roles opens from its box (K66).
+            let open = themed_button(
+                next,
+                native_theme_iced::widgets::ButtonKind::Plain,
+                false,
+                || TextLine::new(next, &next.button.label(WidgetState::NONE), "Open").into(),
+                Some(Message::OpenRoleDialog),
+            );
+            row![text(name).body(next), open]
+                .spacing(gap.widget)
+                .align_y(iced::Center)
+                .into()
         } else {
             text(name).body(next).into()
         };
@@ -20852,6 +21115,15 @@ fn boxes_info(state: &State) -> String {
                  (button.body / button.label(<state>; variant=Flat)) with the icon set's \
                  WindowClose at button.icon(NONE; variant=Flat).size where stated; none \
                  where the set has no close icon",
+            ),
+            (
+                "dialog buttons",
+                "crate::widgets::Dialog::buttons — the Dialog box's Open: Help, OK, \
+                 Apply and Cancel by their roles, in dialog.button_places' order (the \
+                 application's where it gives none), at the end dialog.button_align \
+                 names, dialog.button_gap apart, mirrored right to left; the default \
+                 button as dialog.default_button states it (kde-breeze's none, K377), \
+                 OK where it states none",
             ),
         ],
         &[],
@@ -32946,16 +33218,27 @@ mod tests {
     /// `textbtn_light_x1.txt`: "Save", "Open file", "W", "i" all 30); under
     /// the pointer its box changes 1 inside the widget's edge, not on it.
     #[test]
-    fn a_text_tool_button_takes_the_tool_buttons_padding_and_margin() {
+    fn a_text_tool_button_takes_the_tool_buttons_padding_and_margin() -> Result<(), String> {
         let mut state = loaded("kde-breeze", false);
         state.chrome_icons.palette = None;
         let control = "chrome.toolbar.command_palette";
         let size = Size::new(WINDOW_SIZE.0, WINDOW_SIZE.1);
         let (rest, rects, scale) = frame_of(&state, view(&state), size);
-        let Some(button) = rects.get(control).copied() else {
-            panic!("{control} is not drawn");
-        };
-        assert_eq!(button.height, 30.0, "{button:?}");
+        let button = rects
+            .get(control)
+            .copied()
+            .ok_or(format!("{control} is not drawn"))?;
+        // The element is recorded as its frame, the box less its margin.
+        let margin = native_theme_iced::widgets::button_margin(
+            state.shown(),
+            native_theme_iced::widgets::ButtonKind::Toolbar,
+        )
+        .map_err(|unmapped| format!("the tool button's margin: {unmapped}"))?;
+        assert_eq!(button.height + margin.y(), 30.0, "{button:?}");
+        let button = Rectangle::new(
+            Point::new(button.x - margin.left, button.y - margin.top),
+            Size::new(button.width + margin.x(), button.height + margin.y()),
+        );
         let (over, _, _) = frame_after(&state, view(&state), size, |ui| {
             ui.point_at(button.center());
             let _ = ui.simulate([Event::Mouse(mouse::Event::CursorMoved {
@@ -32975,6 +33258,7 @@ mod tests {
             row(&over, button.y + 1.0),
             "the box's line"
         );
+        Ok(())
     }
 
     /// The chrome's tooltips stand [`tooltip_gap`] from their control too
@@ -32990,10 +33274,15 @@ mod tests {
             let want = tooltip_gap(state.shown());
             let iced_theme = super::theme(&state);
             let mut failures = Vec::new();
-            for (control, above) in [
-                ("chrome.toolbar.command_palette", false),
-                ("chrome.status_bar.toggle", true),
+            use native_theme_iced::widgets::ButtonKind;
+            for (control, above, kind) in [
+                ("chrome.toolbar.command_palette", false, ButtonKind::Toolbar),
+                ("chrome.status_bar.toggle", true, ButtonKind::Flat),
             ] {
+                // The tip stands from the button's box; the button is
+                // recorded as its frame, inside its margin.
+                let margin = native_theme_iced::widgets::button_margin(state.shown(), kind)
+                    .unwrap_or(Padding::ZERO);
                 let mut ui: Simulator<'_, Message> =
                     Simulator::with_size(Settings::default(), WINDOW_SIZE, view(&state));
                 for _ in 0..2 {
@@ -33018,9 +33307,9 @@ mod tests {
                     panic!("{control}: no tip drawn with the pointer on it");
                 };
                 let stands = if above {
-                    button.y - (tip.y + tip.height)
+                    button.y - margin.top - (tip.y + tip.height)
                 } else {
-                    tip.y - (button.y + button.height)
+                    tip.y - (button.y + button.height + margin.bottom)
                 };
                 if (stands - want).abs() >= 1.0 {
                     failures.push(format!(
@@ -36995,9 +37284,17 @@ mod tests {
                 rect => faults.push(format!("{id}: {rect:?}, not {height} tall")),
             }
         }
+        // The boxes `toolbar.item_gap` apart; each recorded as its frame,
+        // inside its margin.
+        let margin = native_theme_iced::widgets::button_margin(
+            state.shown(),
+            native_theme_iced::widgets::ButtonKind::Toolbar,
+        )
+        .map_err(|unmapped| format!("the tool button's margin: {unmapped}"))?;
         match (get("basic.icons.copy"), get("basic.icons.paste")) {
             (Some(copy), Some(paste))
-                if near(copy.y, paste.y) && near(paste.x - (copy.x + copy.width), 13.0) => {}
+                if near(copy.y, paste.y)
+                    && near(paste.x - (copy.x + copy.width), 13.0 + margin.x()) => {}
             pair => faults.push(format!("the tool buttons are not 13 apart: {pair:?}")),
         }
         for (id, side) in [
@@ -41280,8 +41577,9 @@ mod tests {
     /// M9-147 (M9b T5 fix round 1): the layout dump records a check box's
     /// mark where it is drawn. Where the theme states no check mark
     /// (windows-11), the connector's check box draws iced's own glyph,
-    /// centred in the whole box (iced_widget 0.14.2
-    /// `src/checkbox.rs:420-436`), so the mark is the box. Where it states
+    /// centred in the whole box at 0.7 of its height (iced_widget 0.14.2
+    /// `src/checkbox.rs`, `draw`), so the mark is that glyph's square,
+    /// centred on the box ([`ICED_CHECK_GLYPH`]). Where it states
     /// one (kde-breeze), the mark is the written mark's square,
     /// `checkbox.checkmark(CHECKED).size` across, centred on the box.
     #[test]
@@ -41314,27 +41612,86 @@ mod tests {
                         }
                     };
                     let (mark, indicator) = (rect("mark"), rect("indicator"));
-                    if let Some(side) = side {
-                        let centre =
-                            |r: &iced::Rectangle| (r.x + r.width / 2.0, r.y + r.height / 2.0);
-                        let ((mx, my), (ix, iy)) = (centre(&mark), centre(&indicator));
-                        assert!(
-                            (mark.width - side).abs() < 0.01
-                                && (mark.height - side).abs() < 0.01
-                                && (mx - ix).abs() < 0.01
-                                && (my - iy).abs() < 0.01,
-                            "{preset} {check}: the mark {mark:?} is not {side} px square, \
-                             centred on the box {indicator:?}"
-                        );
-                    } else {
-                        assert_eq!(
-                            mark, indicator,
-                            "{preset} {check}: iced's glyph fills the box"
-                        );
-                    }
+                    // iced's own glyph: its font size's square.
+                    let side = side.unwrap_or(indicator.height * ICED_CHECK_GLYPH);
+                    let centre = |r: &iced::Rectangle| (r.x + r.width / 2.0, r.y + r.height / 2.0);
+                    let ((mx, my), (ix, iy)) = (centre(&mark), centre(&indicator));
+                    assert!(
+                        (mark.width - side).abs() < 0.01
+                            && (mark.height - side).abs() < 0.01
+                            && (mx - ix).abs() < 0.01
+                            && (my - iy).abs() < 0.01,
+                        "{preset} {check}: the mark {mark:?} is not {side} px square, \
+                         centred on the box {indicator:?}"
+                    );
                 }
             }
         })
+    }
+
+    /// K66's demo: the Display page's dialog of four roles, open, shows
+    /// Help, OK, Apply and Cancel on one row, in kde-breeze's order of
+    /// roles (`dialog.button_places`, K375), each once over the window; OK
+    /// and Cancel close it, Help and Apply leave it open.
+    #[test]
+    fn the_role_dialog_shows_its_four_roles_and_closes_by_two() -> Result<(), String> {
+        let mut state = State {
+            accessibility: native_theme_iced::AccessibilityPreferences::default(),
+            ..State::default()
+        };
+        assert!(state.install_in_mode(
+            ThemeChoice::Preset("kde-breeze".to_owned()),
+            AppColorMode::Light
+        ));
+        let labels = ["Help", "OK", "Apply", "Cancel"];
+        let shown = |state: &State| {
+            let mut ui = interface(state);
+            texts(&mut ui)
+        };
+        // The window's own texts (the menu bar's Help among them) stand
+        // under the dialog as they stood without it.
+        let closed = shown(&state);
+        state.role_dialog = true;
+        let open = shown(&state);
+        let mut boxes = Vec::new();
+        for label in labels {
+            let added: Vec<Rectangle> = open
+                .iter()
+                .filter(|(text, bounds)| {
+                    text == label && !closed.iter().any(|(t, b)| t == label && b == bounds)
+                })
+                .map(|(_, bounds)| *bounds)
+                .collect();
+            match added.as_slice() {
+                [bounds] => boxes.push(*bounds),
+                _ => return Err(format!("{label}: the dialog draws {added:?}")),
+            }
+        }
+        let row = boxes.first().ok_or("no button")?.center_y();
+        let places = state
+            .shown()
+            .dialog
+            .button_places(&ROLE_DIALOG_BUTTONS.map(|(role, _)| role))
+            .ok_or("kde-breeze places no roles")?
+            .main;
+        for pair in places.windows(2) {
+            let [before, after] = pair else { continue };
+            let (before, after) = (boxes.get(*before), boxes.get(*after));
+            let (Some(before), Some(after)) = (before, after) else {
+                return Err(format!("no button at {pair:?}"));
+            };
+            assert!(
+                before.x + before.width <= after.x,
+                "{before:?} before {after:?}"
+            );
+            assert!((after.center_y() - row).abs() < 0.5, "one row");
+        }
+        for (index, closes) in [(0, false), (1, true), (2, false), (3, true)] {
+            state.role_dialog = true;
+            let _ = update(&mut state, Message::RoleDialogPressed(index));
+            assert_eq!(!state.role_dialog, closes, "button {index}");
+        }
+        Ok(())
     }
 
     /// The Basic page under `state`, drawn at the window's width and tall
@@ -47156,7 +47513,11 @@ mod tests {
                             ("basic.number_input.field", BASIC_WIDTH),
                             ("basic.slider.control", BASIC_WIDTH),
                             ("basic.progress_bar.bar", BASIC_WIDTH),
-                            ("basic.drop_down.trigger", drop_down_width(state.shown())),
+                            // Recorded as its frame, inside its margin.
+                            (
+                                "basic.drop_down.trigger",
+                                drop_down_frame_width(state.shown()),
+                            ),
                         ] {
                             match laid.get(id) {
                                 Some(rect) => assert!(
@@ -47430,9 +47791,10 @@ mod tests {
 
     /// M9-134 (F rows 4, 6 and 7): the chrome bars are padded as gpui's,
     /// under every bundled preset in both modes, each expectation read from
-    /// the resolved theme. The menu bar's first title sits
-    /// `layout.container_margin` in from the bar's left, [`MENU_BAR_PADDING`]
-    /// where that is unstated. The toolbar's first button sits the side of
+    /// the resolved theme. The menu bar's first title sits the left side of
+    /// `menu_bar.bar(NONE).padding` in from the bar's left where stated
+    /// (kde-breeze's 0, K809), else `layout.container_margin`,
+    /// [`MENU_BAR_PADDING`] where that is unstated. The toolbar's first button sits the side of
     /// the installed 0.8.0 theme's `toolbar.bar(NONE).padding` in from the
     /// bar's left and top line, else its `layout.container_margin`, else
     /// [`TOOLBAR_PADDING`]. The status bar's items sit the side of the
@@ -47458,7 +47820,15 @@ mod tests {
             };
             let bar = rect("chrome.menu_bar");
             let first = rect("chrome.menu_bar.file");
-            let side = margin.unwrap_or(MENU_BAR_PADDING);
+            let bar_part = state.shown().menu_bar.bar(WidgetState::NONE);
+            let side = if bar_part
+                .stated
+                .contains(native_theme::PartStated::PADDING_LEFT)
+            {
+                bar_part.padding.left
+            } else {
+                margin.unwrap_or(MENU_BAR_PADDING)
+            };
             assert!(
                 near(first.x - bar.x, side),
                 "{preset} (dark: {dark}): the menu bar's first title is {}px in, expected {side}px",
@@ -47471,7 +47841,14 @@ mod tests {
                 native_theme_iced::padding_of(&next.toolbar.bar(WidgetState::NONE));
             let next_margin = next.layout.container_margin;
             let [top_line, _, _, left_line] = line_widths(&next.toolbar.bar(WidgetState::NONE));
-            let left = stated_left.or(next_margin).unwrap_or(TOOLBAR_PADDING) + left_line;
+            // The button is recorded as its frame, inside its margin.
+            let frame = native_theme_iced::widgets::button_margin(
+                next,
+                native_theme_iced::widgets::ButtonKind::Toolbar,
+            )
+            .unwrap_or(Padding::ZERO);
+            let left =
+                stated_left.or(next_margin).unwrap_or(TOOLBAR_PADDING) + left_line + frame.left;
             assert!(
                 near(first.x - bar.x, left),
                 "{preset} (dark: {dark}): the toolbar's first button is {}px in, expected {left}px",
@@ -47480,7 +47857,8 @@ mod tests {
             // A stated bar height centres the row: its top is then not the
             // padding's.
             if native_theme_iced::toolbar_bar_height(next).is_none() {
-                let top = stated_top.or(next_margin).unwrap_or(TOOLBAR_PADDING) + top_line;
+                let top =
+                    stated_top.or(next_margin).unwrap_or(TOOLBAR_PADDING) + top_line + frame.top;
                 assert!(
                     near(first.y - bar.y, top),
                     "{preset} (dark: {dark}): the toolbar's first button is {}px down, expected \
@@ -47498,7 +47876,14 @@ mod tests {
                 gpui_rounds(stated_bottom.unwrap_or(s / 4.0)) + bottom_line,
             );
             let bar = rect("chrome.status_bar");
+            // The toggle's box: it is recorded as its frame, inside its
+            // margin.
             let toggle = rect("chrome.status_bar.toggle");
+            let around = icon_button_frame(&state, &status_toggle(&state)).unwrap_or(Padding::ZERO);
+            let toggle = Rectangle::new(
+                Point::new(toggle.x - around.left, toggle.y - around.top),
+                Size::new(toggle.width + around.x(), toggle.height + around.y()),
+            );
             let environment = rect("chrome.status_bar.environment");
             assert!(
                 near(toggle.x - bar.x, left),
