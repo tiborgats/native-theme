@@ -229,6 +229,52 @@ fn a_month_starting_on_sunday_and_a_february() -> TestResult {
     Ok(())
 }
 
+/// The table's week rows and its names' and today's weights are `DateTablePlacement::KDateTable`'s
+/// only where the theme states the placement (audit egui row 10); with it taken away they are
+/// egui_extras' picker's: the weeks the month spans from the week of its first day, a month on
+/// the first column starting in the first row, the names and today at the label's weight.
+#[test]
+fn the_tables_rows_and_weights_are_kdes_only_under_its_placement() -> TestResult {
+    let theme = breeze().with_transform(|r| r.calendar.table_placement = None);
+    let r = light(&theme);
+    assert_eq!(r.calendar.table_placement, None, "the case");
+    // June 2026 starts on a Monday, the first column: no week of May above it, and its 30 days
+    // end in the fifth row, on 5 July
+    let june = Picker::open(&theme, egui::Theme::Light, date(2026, 6, 10));
+    assert!(june.day(date(2026, 5, 31)).is_err(), "no week of May");
+    let (first, _) = june.day(date(2026, 6, 1))?;
+    let (last, _) = june.day(date(2026, 7, 5))?;
+    assert!(june.day(date(2026, 7, 6)).is_err(), "five weeks");
+    assert!(
+        (last.top() - first.top() - 4.0 * first.height()).abs() < 0.1,
+        "{first:?} {last:?}"
+    );
+    // December 2026 starts on a Tuesday: 30 November to 3 January, five weeks
+    let december = Picker::open(&theme, egui::Theme::Light, date(2026, 12, 10));
+    december.day(date(2026, 11, 30))?;
+    december.day(date(2027, 1, 3))?;
+    assert!(december.day(date(2027, 1, 4)).is_err(), "five weeks");
+    // the names and today at the label's weight
+    let atlas = ThemeAtlas::from_ctx(&december.ctx).ok_or("no atlas")?;
+    let label = r.list.item_label(WidgetState::NONE);
+    let mut bold = label.clone();
+    bold.weight = 700;
+    assert_ne!(
+        atlas.font_family(&bold),
+        atlas.font_family(&label),
+        "the premise: a bold face of its own"
+    );
+    let (monday, _) = december.day(date(2026, 11, 30))?;
+    let name = december.text_in(monday.translate(egui::vec2(0.0, -monday.height())))?;
+    assert_eq!(name.galley.text(), "Mo");
+    assert_eq!(family(&name), atlas.font_family(&label), "the names");
+    let (today, chosen) = december.day(TODAY)?;
+    assert!(!chosen, "the case: today is not the chosen day");
+    let today = december.text_in(today)?;
+    assert_eq!(family(&today), atlas.font_family(&label), "today");
+    Ok(())
+}
+
 #[test]
 fn the_keys_move_the_chosen_day() -> TestResult {
     use egui::Key;
