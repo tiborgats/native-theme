@@ -1597,8 +1597,8 @@ impl LabelFont {
 
 // The title bar's caption buttons in the theme's layout (kde-more.md K972),
 // declared at the end: Widget Info's claims cite the lines above by number.
-mod title_bar;
+mod caption_bar;
 
-pub use title_bar::{CaptionLabels, TitleBar};
+pub use caption_bar::{CaptionLabels, TitleBar};
 
 into_element!(TitleBar);

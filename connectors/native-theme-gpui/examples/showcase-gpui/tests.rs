@@ -18493,8 +18493,9 @@ fn tools_area_colours(r: &native_theme::ResolvedTheme) -> Option<(gpui::Hsla, gp
 /// with a menu bar 30 high alone, 41 with a tool bar 42 high alone, 71 with
 /// both, 0 with neither; the block in its fill from row 0 to F. At scale 2
 /// with the menu bar alone the line covers device rows 59 and 60 and the
-/// block reaches 61 (rule R). Under adwaita, which states no placement, no
-/// line and no block.
+/// block reaches 61 (rule R); with neither bar the line covers device rows
+/// 0 and 1 (K950 as amended 2026-12-25, K1016). Under adwaita, which states
+/// no placement, no line and no block.
 #[gpui::test]
 fn the_tools_area_draws_its_line_on_the_foot_row(cx: &mut TestAppContext) {
     let kde = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
@@ -18517,12 +18518,13 @@ fn the_tools_area_draws_its_line_on_the_foot_row(cx: &mut TestAppContext) {
                 .collect()
         })
     };
-    let cases: [(Option<f32>, Option<f32>, f32, f32); 5] = [
+    let cases: [(Option<f32>, Option<f32>, f32, f32); 6] = [
         (Some(30.), None, 1., 30.),
         (None, Some(42.), 1., 41.),
         (Some(30.), Some(42.), 1., 71.),
         (None, None, 1., 0.),
         (Some(30.), None, 2., 30.),
+        (None, None, 2., 0.),
     ];
     for (menu, tools, scale, foot) in cases {
         let mut app = cx.clone();
@@ -18530,10 +18532,10 @@ fn the_tools_area_draws_its_line_on_the_foot_row(cx: &mut TestAppContext) {
         let (_, cx) = app.add_window_view(move |_, _| ToolsSample(menu, tools));
         cx.simulate_scale_factor_change(scale);
         install_next(cx, &kde);
-        let want_line = if scale == 2. {
-            (2. * foot - 1., 2. * foot + 1.)
-        } else {
-            (foot, foot + 1.)
+        let want_line = match (scale == 2., menu.is_none() && tools.is_none()) {
+            (true, true) => (0., 2.),
+            (true, false) => (2. * foot - 1., 2. * foot + 1.),
+            (false, _) => (foot, foot + 1.),
         };
         assert_eq!(
             rows(cx, line),

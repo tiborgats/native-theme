@@ -633,8 +633,10 @@ fn assign_misc_slice(tc: &mut ThemeColor, c: &SliceColors, reduce_transparency: 
 
     tc.skeleton = c.secondary;
 
-    // The model states no colour for a drag's line or its drop target, so
-    // both are gpui-component's own for a theme that leaves them out
+    // The model states no colour for a dragged splitter's line, a moved
+    // column's gap or a dock's drop target, which these two paint
+    // (`list.drop_indicator` is an item view's mark between rows, which no
+    // gpui-component view draws), so both are gpui-component's own
     // (gpui-component 1.0.0 `theme/schema.rs`, `ThemeColor::apply_config`,
     // the fallbacks of `drag_border` and `drop_target.background`).
     tc.drag_border = c.primary.opacity(0.65);

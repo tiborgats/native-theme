@@ -295,7 +295,9 @@ impl ToolsAreaPaints {
 /// `tools_area`'s fill over the logical rows 0 to F, under the bars' own
 /// fills, and the line in its stroke's bottom side on row F over them, F
 /// being `ToolsAreaPlacement::foot_row` of the two bars' laid heights;
-/// above scale 1 the line on K721's rule R's device rows. The theme is the
+/// the line on the device rows `ToolsAreaPlacement::line_device_rows`
+/// states (rows 0 and 1 at scale 2 on row 0; kde-more.md K950, K1016), at
+/// a scale it states none on K721's rule R's. The theme is the
 /// one resolved for an inactive window while the window is not `active`.
 /// Under no placement the bars alone, as before.
 pub(crate) fn tools_area(
@@ -357,12 +359,16 @@ pub(crate) fn tools_area(
             let Some((width, color)) = line else {
                 return;
             };
-            let row = foot(over.get()).unwrap_or(FIRST_ROW);
+            let foot = foot(over.get());
+            let row = foot.unwrap_or(FIRST_ROW);
             let s = window.scale_factor();
-            // K721's rule R: the device rows whose centre lies in
+            // The measured rows where the core states them; elsewhere K721's
+            // rule R: the device rows whose centre lies in
             // (s (F − w/2), s (F + w/2)].
-            let first = (s * (row - width / 2.) - 0.5).floor() + 1.;
-            let last = ((s * (row + width / 2.) - 0.5).floor()).max(first);
+            let [first, last] = placement.line_device_rows(foot, s).unwrap_or_else(|| {
+                let first = (s * (row - width / 2.) - 0.5).floor() + 1.;
+                [first, ((s * (row + width / 2.) - 0.5).floor()).max(first)]
+            });
             let at = gpui::point(bounds.origin.x, bounds.origin.y + px(first / s));
             let size = gpui::size(bounds.size.width, px((last - first + 1.) / s));
             window.paint_quad(gpui::fill(gpui::Bounds::new(at, size), color));

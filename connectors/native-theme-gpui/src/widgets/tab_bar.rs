@@ -865,7 +865,10 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// `OwnTrigger::KeyboardOnly`), the ring shows only for a focus that followed
 /// a key press: a click draws none, and clears a keyboard ring on another
 /// tab, since it moves the focus; where it says `FocusTrigger::Always` (ios),
-/// a click focuses and rings the tab. The strip scrolls the tab the focus
+/// a click focuses and rings the tab. Under `tab.interaction` `QTabBar`
+/// (kde-breeze) a click on a bar that has no focus gives it none, Tab and
+/// the application's call alone do, and a click on a bar that has it moves
+/// it to the tab clicked (kde-more.md K1009). The strip scrolls the tab the focus
 /// moves to into view. Where the indicator is an underline, it spans the
 /// label's text box and half a pixel more on each side, centred in the tab's
 /// box inset by the label's room, as KDE's in its text rect (kde-more.md
@@ -1637,6 +1640,18 @@ impl RenderOnce for TabBar {
                 })
                 .on_mouse_down(gpui::MouseButton::Middle, |_, window, _| {
                     window.prevent_default()
+                })
+                // Under `QTabBar`'s rules a click gives the bar no focus, Tab
+                // and the application's call alone do (kde-more.md K1009): a
+                // default prevented in the capture phase keeps gpui-base's
+                // left press from focusing the tab (gpui-base `tabs.rs`,
+                // `Tab::render`), a bar that has the focus keeping it.
+                .when(focus_stays_on_selected(r) && focused.is_none(), |tab| {
+                    tab.capture_any_mouse_down(|event, window, _| {
+                        if event.button == gpui::MouseButton::Left {
+                            window.prevent_default()
+                        }
+                    })
                 })
                 // While the tab has the focus (where the theme says keyboard
                 // only, a focus that followed a key, `focus_followed_key`): the

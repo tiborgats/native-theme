@@ -875,6 +875,9 @@ fn a_tabs_hover_fill_fades(cx: &mut TestAppContext) {
     press(cx, one);
     release(cx, one.center());
     pass(cx, 200);
+    // The click selects the tab and gives the bar no focus; Tab does
+    // (kde-more.md K1009).
+    focus_next(cx);
     cx.simulate_keystrokes("right");
     redraw(cx);
     // gpui hovers nothing from a key until the pointer moves again

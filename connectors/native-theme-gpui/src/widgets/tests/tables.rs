@@ -2049,6 +2049,9 @@ fn no_device_row_holds_a_selected_rows_edge(base: &mut TestAppContext) {
     let Ok(Some(fill)) = crate::fill_of(&r.list.highlight(query), "list.highlight") else {
         panic!("kde-breeze states the selection's fill");
     };
+    // A tint that is the fill itself is no tint: kde-breeze's states the
+    // fill as an edge's colour too (K998).
+    let tints: Vec<Hsla> = tints.into_iter().filter(|tint| *tint != fill).collect();
     for scale in [0.9_f32, 0.8, 0.75, 0.7, 0.6, 1.25, 1.5] {
         for alternate in [false, true] {
             let row = ListQuery::new(WidgetState::SELECTED).variant(ListKind {

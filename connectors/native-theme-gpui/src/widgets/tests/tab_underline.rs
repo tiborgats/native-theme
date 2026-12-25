@@ -52,7 +52,11 @@ fn settle(cx: &mut VisualTestContext) {
 /// line `stroke.width` thick, its centre `offset` below the box, reaching
 /// half the width past the box on either side, each edge times the scale
 /// rounded to a whole device pixel, halves up, and clipped to the tab's box
-/// so rounded; a click, as kde-breeze says keyboard only, leaves none.
+/// so rounded. A click on another tab of the focused bar moves the line
+/// under it, the bar keeping the focus; a click on a bar with no focus
+/// gives it none, and draws no line (kde-more.md K1009: under `QTabBar` the
+/// bar takes the focus by Tab and the application's call, never a click,
+/// and draws its line for every focus).
 #[gpui::test]
 fn a_keyboard_focused_tab_draws_the_line_under_its_label(cx: &mut TestAppContext) {
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
@@ -140,9 +144,22 @@ fn a_keyboard_focused_tab_draws_the_line_under_its_label(cx: &mut TestAppContext
         cx.simulate_click(visible, Modifiers::default());
         redraw(cx);
         settle(cx);
+        let line = cx.debug_bounds(TAB_FOCUS_UNDERLINE_SELECTOR);
+        assert!(
+            line.is_some_and(|line| bounds(cx, "tab2").contains(&line.center())),
+            "{:?}: the bar keeps the focus, the line under the tab clicked current",
+            ctx.scheme
+        );
+
+        // A click on a bar that has no focus gives it none (K1009).
+        let cx = underline_tab_window(cx, ctx.clone());
+        let tab1 = bounds(cx, "tab1");
+        cx.simulate_click(tab1.center(), Modifiers::default());
+        redraw(cx);
+        settle(cx);
         assert!(
             cx.debug_bounds(TAB_FOCUS_UNDERLINE_SELECTOR).is_none(),
-            "{:?}: no line after a click, keyboard only",
+            "{:?}: no line after a click, which gives no focus",
             ctx.scheme
         );
     }
