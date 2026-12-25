@@ -756,6 +756,32 @@ jobs:
                 *-kbd-0) set_setting -g AppleKeyboardUIMode -int 0 0 ;;
               esac
               [ -n "$changed" ] || echo "no setting changed"
+              # The focus-rings pass Tabs and clicks its own window, so no
+              # other application may be in front (run 51618929382's
+              # macos-15 jobs: a Safari window lay over the probe's): every
+              # application process (an /Applications/<name>.app/Contents/MacOS/
+              # path, the Cryptex's /System/Applications among them, where
+              # Safari runs from) is listed and quit
+              # (TERM, then KILL after 5 s), and what is left is listed.
+              case "$pass" in
+                focus-rings)
+                  apps="$(ps -axo pid=,comm= | awk '$0 ~ /\/Applications\/[^\/]+\.app\/Contents\/MacOS\// {print $1}')"
+                  echo "applications running before the pass:"
+                  ps -axo pid=,comm= | awk '$0 ~ /\/Applications\/[^\/]+\.app\/Contents\/MacOS\//'
+                  if [ -n "$apps" ]; then
+                    kill $apps; echo "kill (TERM): exit $?"
+                    sleep 5
+                    left="$(ps -axo pid=,comm= | awk '$0 ~ /\/Applications\/[^\/]+\.app\/Contents\/MacOS\// {print $1}')"
+                    if [ -n "$left" ]; then kill -9 $left; echo "kill -9: exit $?"; fi
+                  fi
+                  echo "applications running after:"
+                  ps -axo pid=,comm= | awk '$0 ~ /\/Applications\/[^\/]+\.app\/Contents\/MacOS\//'
+                  if ps -axo comm= | grep -qE '/Applications/[^/]+\.app/Contents/MacOS/'; then
+                    echo "::error::an application process is still running"
+                    failed=1
+                  fi
+                  ;;
+              esac
               for service in kTCCServiceAccessibility kTCCServicePostEvent; do
                 sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" \
                   "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version) \

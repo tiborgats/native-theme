@@ -38,9 +38,9 @@ use crate::out;
 /// are taken, in points, so its shadow is inside them.
 pub(super) const SHADOW_MARGIN: f64 = 40.0;
 
-/// How long a backdrop's new fill is left to reach the screen before the
-/// capture over it.
-const BACKDROP_WAIT: Duration = Duration::from_millis(150);
+/// How long a backdrop's new fill may take to reach the window server
+/// before the capture over it is given up.
+const BACKDROP_LIMIT: Duration = Duration::from_secs(2);
 
 /// The step of the fine pump.
 pub(super) const FINE_STEP: Duration = Duration::from_millis(5);
@@ -297,6 +297,34 @@ pub(super) fn write_rep(rep: &NSBitmapImageRep, dir: &Path, rel: &str, file: &st
     }
 }
 
+/// One `FINE_STEP` of the current run loop in its default mode
+/// (`runMode:beforeDate:`): its observers run, so AppKit's drawing is
+/// committed to the window server, but no event is taken off the queue, so
+/// a menu's or a control's tracking loop that called in keeps its events.
+fn run_step() {
+    let until = NSDate::dateWithTimeIntervalSinceNow(FINE_STEP.as_secs_f64());
+    let _ = objc2_foundation::NSRunLoop::currentRunLoop()
+        .runMode_beforeDate(ffi::default_run_loop_mode(), &until);
+}
+
+/// The pixel at Quartz point `at` of window `number`'s own image
+/// (`CGWindowListCreateImage` of that window alone, whatever lies over it).
+fn window_pixel(number: u32, at: NSPoint) -> Result<[u8; 4], String> {
+    #[allow(deprecated)]
+    let image = objc2_core_graphics::CGWindowListCreateImage(
+        NSRect::new(at, NSSize::new(1.0, 1.0)),
+        objc2_core_graphics::CGWindowListOption::OptionIncludingWindow,
+        number,
+        objc2_core_graphics::CGWindowImageOption::BoundsIgnoreFraming
+            | objc2_core_graphics::CGWindowImageOption::NominalResolution,
+    )
+    .ok_or_else(|| format!("CGWindowListCreateImage of window {number} is NULL"))?;
+    let rep = NSBitmapImageRep::initWithCGImage(NSBitmapImageRep::alloc(), &image);
+    Rgba::from_rep(&rep)?
+        .pixel(0, 0)
+        .ok_or_else(|| format!("window {number}'s one-point image has no pixel"))
+}
+
 /// One window row as a table.
 pub(super) fn window_row_value(row: &ffi::WindowRow) -> Value {
     let mut t = Table::new();
@@ -522,10 +550,20 @@ impl Backdrop {
     }
 
     /// Show the backdrop filled with the sRGB byte `byte` over `frame`
-    /// (AppKit's screen points): ordered just below window `below` where it
-    /// is given, else at `level` in front; then wait `BACKDROP_WAIT` for the
-    /// window server to draw it.
-    pub(super) fn show(&self, byte: u8, frame: NSRect, below: Option<isize>, level: isize) {
+    /// (AppKit's screen points, on a primary screen `primary_height` points
+    /// high): ordered just below window `below` where it is given, else at
+    /// `level` in front; then run the run loop a step at a time (`run_step`)
+    /// until the backdrop window's own image (`CGWindowListCreateImage` of it alone)
+    /// reads `byte` in every channel at its centre: how long that took, or,
+    /// after `BACKDROP_LIMIT`, what it read instead.
+    pub(super) fn show(
+        &self,
+        byte: u8,
+        frame: NSRect,
+        below: Option<isize>,
+        level: isize,
+        primary_height: f64,
+    ) -> Result<Duration, String> {
         let c = f64::from(byte) / 255.0;
         self.fill
             .setFillColor(&NSColor::colorWithSRGBRed_green_blue_alpha(c, c, c, 1.0));
@@ -540,7 +578,35 @@ impl Backdrop {
             None => self.window.orderFrontRegardless(),
         }
         self.window.display();
-        std::thread::sleep(BACKDROP_WAIT);
+        let q = quartz_rect(primary_height, frame);
+        let centre = NSPoint::new(
+            (q.origin.x + q.size.width / 2.0).floor(),
+            (q.origin.y + q.size.height / 2.0).floor(),
+        );
+        let number = u32::try_from(self.window.windowNumber()).map_err(|_| {
+            format!(
+                "the backdrop's window number {} is no CGWindowID",
+                self.number()
+            )
+        })?;
+        let want = [byte, byte, byte, 0xff];
+        let start = Instant::now();
+        loop {
+            run_step();
+            let read = window_pixel(number, centre);
+            if read.as_ref().is_ok_and(|p| *p == want) {
+                run_step();
+                return Ok(start.elapsed());
+            }
+            if start.elapsed() >= BACKDROP_LIMIT {
+                return Err(format!(
+                    "the backdrop window {number} reads {} at its centre, not {}, after {} ms",
+                    read.map_or_else(|e| e, hex),
+                    hex(want),
+                    start.elapsed().as_millis()
+                ));
+            }
+        }
     }
 
     /// Take the backdrop off the screen.
@@ -601,9 +667,24 @@ pub(super) fn pair(primary_height: f64, backdrop: &Backdrop, at: &PairAt<'_>) ->
     );
     let mut shots: Vec<Option<(Rgba, [u8; 4])>> = Vec::new();
     for (key, suffix, byte) in PAIR {
-        backdrop.show(byte, grown(region, 1.0), at.below, at.level);
-        let (mut s, rgba) =
-            capture_region(quartz, at.dir, at.rel, &format!("{}{suffix}.png", at.stem));
+        let drawn = backdrop.show(byte, grown(region, 1.0), at.below, at.level, primary_height);
+        let (mut s, rgba) = match drawn {
+            Ok(after) => {
+                let (mut s, rgba) =
+                    capture_region(quartz, at.dir, at.rel, &format!("{}{suffix}.png", at.stem));
+                out::put(
+                    &mut s,
+                    "backdrop_drawn_after_ms",
+                    out::float(after.as_secs_f64() * 1000.0),
+                );
+                (s, rgba)
+            }
+            Err(reason) => {
+                let mut s = Table::new();
+                out::put(&mut s, "backdrop", out::unavailable(reason));
+                (s, None)
+            }
+        };
         out::put(
             &mut s,
             "requested",
@@ -687,7 +768,8 @@ fn layer_table(
 /// strings.
 pub(super) fn pair_text() -> String {
     format!(
-        "each window with a shadow or a material is captured twice as a screen region (screencapture -x -R, Quartz points, the window's frame grown by {SHADOW_MARGIN} pt, origin floored and size rounded up), once over a borderless opaque backdrop window filled with colorWithSRGBRed:green:blue:alpha: of 0 and once of 255 in each channel, the backdrop covering the region and ordered just below the window (orderWindow:relativeTo:) or, for a window the system puts above every normal one (a menu, a tool tip), at the floating level in front of the probe's other windows, {} ms after its fill changed (<stem>-over-black.png, <stem>-over-white.png; backdrop_raw, the capture's top-left pixel); the layer solved from the two as the button pass solves it (<stem>-layer.png) and measured inside the window's frame and the region (layer.measures: alpha, fill, corner radii fitted per corner row, ink, the pixels outside the frame: the shadow)",
-        BACKDROP_WAIT.as_millis()
+        "each window with a shadow or a material is captured twice as a screen region (screencapture -x -R, Quartz points, the window's frame grown by {SHADOW_MARGIN} pt, origin floored and size rounded up), once over a borderless opaque backdrop window filled with colorWithSRGBRed:green:blue:alpha: of 0 and once of 255 in each channel, the backdrop covering the region and ordered just below the window (orderWindow:relativeTo:) or, for a window the system puts above every normal one (a menu, a tool tip), at the floating level in front of the probe's other windows, each capture taken once the run loop, run {} ms at a time in its default mode (runMode:beforeDate:, no event taken), has drawn the fill: once the backdrop window's own image (CGWindowListCreateImage of it alone) reads the fill's byte in every channel at its centre, at most {} ms (backdrop_drawn_after_ms; past that the capture is not taken and backdrop says what the window read) (<stem>-over-black.png, <stem>-over-white.png; backdrop_raw, the capture's top-left pixel); the layer solved from the two as the button pass solves it (<stem>-layer.png) and measured inside the window's frame and the region (layer.measures: alpha, fill, corner radii fitted per corner row, ink, the pixels outside the frame: the shadow)",
+        FINE_STEP.as_millis(),
+        BACKDROP_LIMIT.as_millis()
     )
 }
