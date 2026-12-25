@@ -2668,6 +2668,51 @@ pub(crate) struct TabBar<'a, T> {
     /// the end of `tab_elements` is not one of the list's.
     pub element: &'static str,
     pub tab_elements: &'a [&'static str],
+    /// Whether the bar stands alone, no page under it (the Basic page's), so it draws the line
+    /// it stands on itself ([`bar_alone_line`]); the page tabs' line is the page's rule.
+    pub alone: bool,
+}
+
+/// The line a tab bar standing alone lies on, `tab.bar(NONE).stroke`'s bottom side
+/// (`DISABLED`'s in a disabled bar), where the theme states the side and lays the bar as Qt's
+/// `QTabBar` (`tab.layout` `TabLayout::QTabBar`): across the bar's device columns
+/// (`native_theme_egui::pixels::DeviceBox::of_widget`), laid before the tabs, so their fills
+/// cover it. At 1 and above on the bar's last device row in the line's colour (kde-more.md
+/// K249); below 1, where the theme lays lines as Qt's raster does (`layout.raster_rule`
+/// `QtRaster`), Qt's aliased thin pen at the bar's bottom, the row floor(s × y) at the pen's
+/// share of its colour, cut to the bar's device rows (K440: the line drawn at the bar's height,
+/// clipped by the bar; K239, K397: such a pen's row and share). `None` where the theme states
+/// no such line or a value cannot be laid.
+fn bar_alone_line(ui: &egui::Ui, bar: egui::Rect, enabled: bool) -> Option<egui::Shape> {
+    use native_theme::WidgetState as S;
+    use native_theme_egui::pixels::{DeviceBox, ThinPen};
+    let state = if enabled { S::NONE } else { S::DISABLED };
+    let (line, qt) = value(ui, |r| {
+        let alone = r.tab.layout == Some(native_theme::TabLayout::QTabBar);
+        let [_, _, bottom, _] = native_theme_egui::edge_strokes_of(&r.tab.bar(state));
+        let qt = r.layout.raster_rule == Some(native_theme::RasterRule::QtRaster);
+        bottom.filter(|_| alone).map(|line| (line, qt))
+    })??;
+    if !(line.width > 0.0 && line.color.a() > 0) {
+        return None;
+    }
+    let ppp = ui.pixels_per_point();
+    let device = DeviceBox::of_widget(bar, ppp)?;
+    let thin = qt
+        .then(|| ThinPen::at(bar.bottom(), line.width, ppp))
+        .flatten();
+    let (row, colour) = match thin {
+        Some(pen) => (pen.across(), pen.color(line.color)),
+        None => ((device.y.1 - 1.0, device.y.1), line.color),
+    };
+    let rect = DeviceBox::new(device.x, row, ppp)
+        .intersect(device)
+        .to_rect()?;
+    Some(egui::Shape::rect_filled(
+        rect,
+        egui::CornerRadius::ZERO,
+        colour,
+    ))
 }
 
 /// The selected tab's line: its colour, its thickness, and the edge it lies along, the tab's
@@ -3450,7 +3495,12 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
             }
             let strip = egui::Frame::NONE.fill(strip_fill).inner_margin(padding);
             let mut open_tab = None;
+            let mut base_slot = None;
             let out = strip.show(ui, |ui| {
+                // the line a bar alone stands on, laid under the tabs once its place is known
+                if bar.alone {
+                    base_slot = Some(ui.painter().add(egui::Shape::Noop));
+                }
                 if bar.full_width {
                     ui.set_min_width(ui.available_width());
                 }
@@ -3665,6 +3715,11 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                     });
                 }
             });
+            if let Some(slot) = base_slot
+                && let Some(line) = bar_alone_line(ui, out.response.rect, !off)
+            {
+                ui.painter().set(slot, line);
+            }
             if let Some(open) = open_tab {
                 lay_open_tab(ui, open, out.response.rect, strip_fill);
             }
