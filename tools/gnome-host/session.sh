@@ -234,8 +234,9 @@ EOF
   P8)
     # 0.8.3's notebook and status bar questions: GN-46's notebook (the hovered tab's line), the scrollable
     # notebook's arrows, GN-52's status bar with a second label and with a toggle, light and dark, left to
-    # right and right to left; the notebook at text scale 2 (the session's text-scaling-factor)
-    cases="notebook notebook_scroll statusbar statusbar_label2 statusbar_toggle"
+    # right and right to left; the notebook with tab-expand on every tab and without (the tabs node's
+    # padding against the tabs' margins); the notebooks at text scale 2 (the session's text-scaling-factor)
+    cases="notebook notebook_scroll notebook_fill notebook_natural statusbar statusbar_label2 statusbar_toggle"
     for scheme in light dark; do
       for d in ltr rtl; do
         r=0; [ $d = rtl ] && r=1

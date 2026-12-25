@@ -375,6 +375,44 @@ def notebook_scroll():
     return holder, states
 
 
+def _notebook_measures(nb, tag):
+    """Logs, for the `tabs` node and each tab: its box (compute_bounds, against the window, and against itself:
+    the widget's own origin is its content box's corner, so this tells the padding and border before it), its content size
+    (get_width / get_height), its allocation (get_allocation, in its parent's coordinates) and gtk_widget_measure
+    (minimum and natural), which tell what lies outside each box."""
+    for w in _by_css(nb, 'tabs') + _by_css(nb, 'tab'):
+        ok, b = w.compute_bounds(nb.get_root())
+        oks, bs = w.compute_bounds(w)  # its box in its own coordinates, whose origin is its content box's corner
+        a = w.get_allocation()
+        mh = w.measure(Gtk.Orientation.HORIZONTAL, -1)
+        mv = w.measure(Gtk.Orientation.VERTICAL, -1)
+        log('notebook measure', tag, w.get_css_name(), 'box', [b.get_x(), b.get_y(), b.get_width(), b.get_height()] if ok else None,
+            'self', [bs.get_x(), bs.get_y(), bs.get_width(), bs.get_height()] if oks else None,
+            'content', [w.get_width(), w.get_height()], 'allocation', [a.x, a.y, a.width, a.height],
+            'measure_w', list(mh[:2]), 'measure_h', list(mv[:2]))
+
+
+def _notebook_fill(expand):
+    # GN-46's notebook (3 tabs, 360 wide), every tab's tab-expand set before it is shown, so the tabs fill the bar:
+    # the gap from the last tab's box to the bar's trailing edge, and the measures of _notebook_measures
+    nb = Gtk.Notebook(); nb.set_size_request(360, 120)
+    for t in ('First', 'Second', 'Third'):
+        nb.append_page(Gtk.Label(label=t + ' page'), Gtk.Label(label=t))
+        nb.get_page(nb.get_nth_page(nb.get_n_pages() - 1)).set_property('tab-expand', expand)
+    tag = 'expanded' if expand else 'natural'
+    return nb, [('rest', (lambda: _notebook_measures(nb, tag), lambda: None))]
+
+
+@case
+def notebook_fill():
+    return _notebook_fill(True)
+
+
+@case
+def notebook_natural():
+    return _notebook_fill(False)
+
+
 @case
 def tabbar():
     v = box(spacing=0); tv = Adw.TabView(); tb = Adw.TabBar(view=tv); tb.set_autohide(False)
