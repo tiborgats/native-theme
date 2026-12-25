@@ -177,6 +177,11 @@ pub struct SystemOverrides {
     pub double_click_distance_px: Option<f32>,
     /// The title bar's buttons (GNOME's `button-layout`, KDE's `kwinrc`).
     pub caption_layout: Option<CaptionLayout>, // GNOME button-layout / KDE kwinrc
+    /// Whether the system states a title bar layout the reader could not
+    /// read, which it reports (KDE: a `kwinrc` layout the model cannot lay):
+    /// the preset then states no [`caption_layout`](crate::WindowChrome::caption_layout)
+    /// of its own, since the system's differs from it.
+    pub caption_layout_unread: bool,
     /// KDE `kwinrc` `[org.kde.kdecoration2] BorderSizeAuto`, as written;
     /// `None` where absent.
     pub kde_decoration_border_size_auto: Option<bool>,

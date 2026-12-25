@@ -306,9 +306,10 @@ pub enum CalendarInteraction {
     ///   table, never to the button; the year's name puts it in the year's
     ///   field, and back where it was when that field closes.
     /// * **The closed date field** (KDE's `KDateComboBox`, K979): Up and Down
-    ///   step its date one day on and back, with Alt, Ctrl or Shift too, Alt
-    ///   opening no popup; Page Up and Page Down step a month, with Ctrl
-    ///   too; each step reports the date chosen. F4 opens the popup. Home,
+    ///   step its date one day on and back, Alt+Up and Alt+Down, Ctrl+Up and
+    ///   Ctrl+Down the same, Alt opening no popup, and Shift+Up a day on;
+    ///   Page Up and Page Down step a month, Ctrl+Page Up the same; each step
+    ///   reports the date chosen. Shift+Down and Ctrl+Page Down were not read. F4 opens the popup. Home,
     ///   End, Left and Right move the text cursor; Return, Enter, Escape and
     ///   Delete at the text's end do nothing; Tab moves the focus out. Space,
     ///   Plus and Minus are typed into the text, Backspace deletes; a date

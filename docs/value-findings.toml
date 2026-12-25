@@ -27221,8 +27221,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "list.drop_indicator(NONE).stroke.color"
-value = "#000000"
-source = "kde-more.md K822 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: PE_IndicatorItemViewItemDrop asked directly, a 1 px #000000 rectangle on an item, a line between two, in light and dark) (core round 71)"
+value = "#232629"
+source = "kde-more.md K822 (amended 2026-12-25 from K999, probe Q44, Breeze 6.8.4 on Qt 6.12.1 on Xvfb: in a real drag the indicator's device row is the text colour, #232629 light and #fcfcfc dark at 1.25; the #000000 of probe Q37 is what PE_IndicatorItemViewItemDrop draws asked directly) (core round 72)"
 
 [[entry]]
 row = "KDE K822"
@@ -27230,8 +27230,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "list.drop_indicator(NONE).stroke.color"
-value = "#000000"
-source = "kde-more.md K822 (probe Q37, Breeze 6.8.4 on Qt 6.12.1: PE_IndicatorItemViewItemDrop asked directly, a 1 px #000000 rectangle on an item, a line between two, in light and dark) (core round 71)"
+value = "#fcfcfc"
+source = "kde-more.md K822 (amended 2026-12-25 from K999, probe Q44, Breeze 6.8.4 on Qt 6.12.1 on Xvfb: in a real drag the indicator's device row is the text colour, #232629 light and #fcfcfc dark at 1.25; the #000000 of probe Q37 is what PE_IndicatorItemViewItemDrop draws asked directly) (core round 72)"
 
 [[entry]]
 row = "KDE K823"
@@ -28287,8 +28287,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "list.item_check(NONE).margin.right"
-value = 10.0
-source = "kde-more.md K822 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md: the box's ink 7..22 and the text's first ink 33 at 1, dev 14..45 and 66 at 2, 10 clear logical px, light and dark) (core round 71)"
+value = 9.0
+source = "kde-more.md K822 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25 from K1016's rects, probe Q45: SE_ItemViewItemText at x 29 on a checkable row and 3 on a plain row, the same at 1, 1.25 and 2; a plain row's text at 6, kde.md D42, 3 inside its rect, so the checkable row's text at 32 and the box's ink 7..22 ending at 23: 9, light and dark) (core round 72)"
 
 [[entry]]
 row = "KDE K822"
@@ -28296,8 +28296,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "list.item_check(NONE).margin.right"
-value = 10.0
-source = "kde-more.md K822 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25, kde-measure/batch/q37-amend-rows.md: the box's ink 7..22 and the text's first ink 33 at 1, dev 14..45 and 66 at 2, 10 clear logical px, light and dark) (core round 71)"
+value = 9.0
+source = "kde-more.md K822 (probe Q37, Breeze 6.8.4 on Qt 6.12.1; amended 2026-12-25 from K1016's rects, probe Q45: SE_ItemViewItemText at x 29 on a checkable row and 3 on a plain row, the same at 1, 1.25 and 2; a plain row's text at 6, kde.md D42, 3 inside its rect, so the checkable row's text at 32 and the box's ink 7..22 ending at 23: 9, light and dark) (core round 72)"
 
 [[entry]]
 row = "KDE K822"
@@ -28676,3 +28676,111 @@ scheme = "dark"
 at = "list.item_check(HOVER).stroke.color"
 value = "#3daee9"
 source = "kde-more.md K1007 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the checkable row's box: unchecked outline #c6c8c9 / #4c4e51, fill #fcfcfc / #292c30; checked outline #3daee9, fill #c2e4f6 / #2f5368; hovered outline #3daee9; disabled checked outline #e3e5e7 / #1f2124, fill #eceded / #24272b, unchecked outline #d6d7d9 / #2d3033, fill #f0f0f0 / #272a2e) (core round 71)"
+
+[[entry]]
+row = "KDE K1009"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.tab(SELECTED).focus.trigger"
+value = "always"
+source = "kde-more.md K1009 (probe Q45, Breeze 6.8.4 on Qt 6.12.1, light and dark at 1: a QTabBar takes the focus by Tab or by code, not by a click; the focus mark under the current tab's text is drawn for every focus reason and again after reactivation) (core round 72)"
+
+[[entry]]
+row = "KDE K1009"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.tab(SELECTED).focus.trigger"
+value = "always"
+source = "kde-more.md K1009 (probe Q45, Breeze 6.8.4 on Qt 6.12.1, light and dark at 1: a QTabBar takes the focus by Tab or by code, not by a click; the focus mark under the current tab's text is drawn for every focus reason and again after reactivation) (core round 72)"
+
+[[entry]]
+row = "KDE K985"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "icons.follows_scheme"
+value = true
+source = "kde-more.md K985 (probe Q44, Breeze 6.8.4 on Qt 6.12.1, Theme=breeze light and dark and under a marked scheme: the KDE platform theme's icon engine draws the named theme's icons in the scheme's colours) (core round 72)"
+
+[[entry]]
+row = "KDE K985"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "icons.follows_scheme"
+value = true
+source = "kde-more.md K985 (probe Q44, Breeze 6.8.4 on Qt 6.12.1, Theme=breeze light and dark and under a marked scheme: the KDE platform theme's icon engine draws the named theme's icons in the scheme's colours) (core round 72)"
+
+[[entry]]
+row = "KDE K1007"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.item_check(DISABLED|CHECKED).fill"
+value = "#eceded"
+source = "kde-more.md K1007 (probe Q45, Breeze 6.8.4 on Qt 6.12.1, a QListWidget with checkable rows, light and dark at 1: a disabled checked row's box in the check box's Disabled colours, fill #eceded / #24272b, line #e3e5e7 / #1f2124) (core round 72)"
+
+[[entry]]
+row = "KDE K1007"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.item_check(DISABLED|CHECKED).stroke.color"
+value = "#e3e5e7"
+source = "kde-more.md K1007 (probe Q45, Breeze 6.8.4 on Qt 6.12.1, a QListWidget with checkable rows, light and dark at 1: a disabled checked row's box in the check box's Disabled colours, fill #eceded / #24272b, line #e3e5e7 / #1f2124) (core round 72)"
+
+[[entry]]
+row = "KDE K1007"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.item_check(DISABLED|CHECKED).fill"
+value = "#24272b"
+source = "kde-more.md K1007 (probe Q45, Breeze 6.8.4 on Qt 6.12.1, a QListWidget with checkable rows, light and dark at 1: a disabled checked row's box in the check box's Disabled colours, fill #eceded / #24272b, line #e3e5e7 / #1f2124) (core round 72)"
+
+[[entry]]
+row = "KDE K1007"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.item_check(DISABLED|CHECKED).stroke.color"
+value = "#1f2124"
+source = "kde-more.md K1007 (probe Q45, Breeze 6.8.4 on Qt 6.12.1, a QListWidget with checkable rows, light and dark at 1: a disabled checked row's box in the check box's Disabled colours, fill #eceded / #24272b, line #e3e5e7 / #1f2124) (core round 72)"
+
+[[entry]]
+row = "KDE K1002"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "toolbar.extension_button(PRESSED).fill"
+value = "#3cace84d"
+source = "kde-more.md K1002 (probe Q45, Breeze 6.8.4 on Qt 6.12.1, light and dark at 1: the extension button pressed takes the tool button's brush #4d3daee9, as the preset's #3daee9 at 0.3 lays it, #3cace84d in 8 bits premultiplied as toolbar.button(PRESSED).fill) (core round 72)"
+
+[[entry]]
+row = "KDE K1002"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "toolbar.extension_button(PRESSED).fill"
+value = "#3cace84d"
+source = "kde-more.md K1002 (probe Q45, Breeze 6.8.4 on Qt 6.12.1, light and dark at 1: the extension button pressed takes the tool button's brush #4d3daee9, as the preset's #3daee9 at 0.3 lays it, #3cace84d in 8 bits premultiplied as toolbar.button(PRESSED).fill) (core round 72)"
+
+[[entry]]
+row = "KDE K1005"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "menu.scroller(NONE).stroke"
+value = "none"
+source = "kde-more.md K1005 (probe Q45, Breeze 6.8.4 on Qt 6.12.1, a QMenu of 60 actions on a screen 600 high, light and dark at 1, light at 2: a scroller draws no fill and no frame of its own, only its chevron) (core round 72)"
+
+[[entry]]
+row = "KDE K1005"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "menu.scroller(NONE).stroke"
+value = "none"
+source = "kde-more.md K1005 (probe Q45, Breeze 6.8.4 on Qt 6.12.1, a QMenu of 60 actions on a screen 600 high, light and dark at 1, light at 2: a scroller draws no fill and no frame of its own, only its chevron) (core round 72)"

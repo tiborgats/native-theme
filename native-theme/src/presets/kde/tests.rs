@@ -13549,6 +13549,13 @@ fn rich_text_s_markers_follow_q35_s_rules() {
     ] {
         assert_eq!(layout.right_to_left_number_start(start, width, 3.0), x0);
     }
+    // K1017 (probe Q46): Noto Sans 16 pt at 1.5, the glyphs' left end 250.671875, the natural
+    // width 101.328125, a space 5: the edge 535.992188, its first ink column 536, which the 1/128
+    // reaches
+    assert_eq!(
+        layout.right_to_left_bullet_column(250.0 + 43.0 / 64.0, 101.0 + 21.0 / 64.0, 5.0, 1.5),
+        536.0
+    );
     let theme = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
     assert_eq!(
         theme.rich_text.bullet.min_size,
@@ -16990,9 +16997,14 @@ fn a_list_s_check_box_is_k822_s() {
             (7.0, 5.0, 5.0),
             "{scheme:?}"
         );
-        // K822 amended: the box's ink 7..22, the text's from 33, 26 past the plain row's 7
-        assert_eq!(check.margin.right, 10.0, "{scheme:?}");
-        assert_eq!(7.0 + 16.0 + check.margin.right, 33.0, "{scheme:?}");
+        // K822 amended from K1016: the text rect at 29, the text 3 inside it (D42's 6 against the
+        // plain row's rect at 3), so the text at 32 and the box's ink ending at 23
+        assert_eq!(check.margin.right, 9.0, "{scheme:?}");
+        assert_eq!(
+            7.0 + 16.0 + check.margin.right,
+            29.0 + (6.0 - 3.0),
+            "{scheme:?}"
+        );
     }
     let rtl = Theme::preset(Preset::KdeBreeze)
         .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
@@ -17004,15 +17016,16 @@ fn a_list_s_check_box_is_k822_s() {
     );
 }
 
-/// K822 (probe Q37, amended): the drop indicator a 1 px #000000 line in both schemes, centred on
-/// the item's edges.
+/// K822 (probe Q37, amended) and K999 (probe Q44): the drop indicator a 1 px line centred on the
+/// item's edges, in the text colour a real drag draws, #232629 light and #fcfcfc dark, not the
+/// #000000 of the style asked directly.
 #[test]
-fn a_list_s_drop_indicator_is_k822_s_black_line() {
-    for theme in both_schemes() {
+fn a_list_s_drop_indicator_is_k999_s_text_colour_line() {
+    for (theme, text) in both_schemes().into_iter().zip([0x232629, 0xfcfcfc]) {
         let scheme = theme.context.scheme;
         assert_eq!(
             theme.list.drop_indicator(WidgetState::NONE).stroke,
-            Stroke::uniform_aligned(1.0, hex(0x000000), StrokeAlign::Center),
+            Stroke::uniform_aligned(1.0, hex(text), StrokeAlign::Center),
             "{scheme:?}"
         );
     }
@@ -17193,6 +17206,12 @@ fn a_list_row_s_check_box_is_k1007_s() {
                 "{scheme:?} {state:?}"
             );
         }
+        // not read: a disabled partly checked box as a disabled checked one, as the check box's
+        // own model draws it
+        assert_eq!(
+            theme.list.item_check(S::DISABLED | S::INDETERMINATE),
+            theme.list.item_check(S::DISABLED | S::CHECKED)
+        );
     }
 }
 
@@ -17306,6 +17325,33 @@ fn a_caption_layout_read_from_kwinrc_is_the_title_bar_s() {
     }
 }
 
+/// K986 (probe Q44): a kwinrc layout the reader refuses (`ButtonsOnLeft=M_X`, a spacer the model
+/// does not lay) leaves the title bar's layout unstated, not K915's default, which KWin does not
+/// draw then.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn a_refused_kwinrc_layout_states_no_caption_layout() {
+    use crate::kde::{create_kde_parser, read_kconfig};
+    let mut kwinrc = create_kde_parser();
+    read_kconfig(
+        &mut kwinrc,
+        "[org.kde.kdecoration2]\nButtonsOnLeft=M_X\nButtonsOnRight=IA\n",
+    );
+    let read = crate::reader::kde::caption_layout(&kwinrc);
+    assert!(read.unread && read.layout.is_none() && !read.reports.is_empty());
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(SystemOverrides {
+                scheme: Some(ctx.scheme),
+                caption_layout: read.layout.clone(),
+                caption_layout_unread: read.unread,
+                ..SystemOverrides::default()
+            })
+            .resolve(&ctx);
+        assert_eq!(theme.window.caption_layout, None);
+    }
+}
+
 /// K988 (probe Q44): a maximized window's title bar square in the normal one's fill, its frame
 /// without line, corners or shadow.
 #[test]
@@ -17333,10 +17379,11 @@ fn a_maximized_window_is_k988_s() {
     }
 }
 
-/// K993 (probe Q44): a combo box's row icon is the list's item icon: unchanged at rest, current
-/// and hovered, greyed at half its alpha in a disabled row.
+/// K993 (probe Q44): a combo box's row theme icon is the list's item icon: unchanged at rest,
+/// current and hovered, greyed at half its alpha in a disabled row (the rule fits the theme
+/// icons; K993's pattern pixmap greys otherwise). It held before K993: the test confirms it.
 #[test]
-fn a_combo_box_row_icon_is_k993_s() {
+fn a_combo_box_row_theme_icon_is_k993_s() {
     for theme in both_schemes() {
         let scheme = theme.context.scheme;
         for state in [WidgetState::NONE, WidgetState::SELECTED, WidgetState::HOVER] {
