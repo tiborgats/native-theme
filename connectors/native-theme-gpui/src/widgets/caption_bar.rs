@@ -11,7 +11,9 @@ use gpui::{
     prelude::FluentBuilder as _, px,
 };
 use gpui_component::{ActiveTheme as _, Icon, IconName, Sizable as _, TITLE_BAR_HEIGHT};
-use native_theme::{CaptionButtonKind, Direction, IconStated, Paint, PartStated, WidgetState};
+use native_theme::{
+    CaptionButtonKind, Direction, IconStated, IconStyle, Paint, PartStated, PartStyle, WidgetState,
+};
 
 use super::ThemeSource;
 use crate::{Mapped, Unmapped};
@@ -62,15 +64,18 @@ impl CaptionLabels {
 
 /// A caption button's look: `window.caption_button(kind, state)`'s least
 /// size, margin and solid fill, and `window.caption_icon(kind, state)`'s
-/// size and colour, at rest, under the pointer and pressed. Each one
-/// unstated is gpui-component's own (title_bar.rs, `WindowControl`).
+/// colour, at rest, under the pointer and pressed, and the icon's size at
+/// rest. Each one unstated is gpui-component's own (title_bar.rs,
+/// `WindowControl`). An icon size a state states apart from the resting
+/// one is refused ([`ButtonLook::from_states`]): gpui-component's `Icon`
+/// is drawn at one size.
 #[derive(Clone, Debug, PartialEq)]
-struct ButtonLook {
-    size: [Option<Pixels>; 2],
-    margin: [Option<Pixels>; 4],
-    fill: [Option<Hsla>; 3],
-    icon_size: Option<Pixels>,
-    icon_color: [Option<Hsla>; 3],
+pub(super) struct ButtonLook {
+    pub(super) size: [[Option<Pixels>; 2]; 3],
+    pub(super) margin: [[Option<Pixels>; 4]; 3],
+    pub(super) fill: [Option<Hsla>; 3],
+    pub(super) icon_size: Option<Pixels>,
+    pub(super) icon_color: [Option<Hsla>; 3],
 }
 
 /// The pointer's states a caption button is drawn in: at rest, under the
@@ -105,23 +110,60 @@ impl ButtonLook {
     ///
     /// # Errors
     ///
+    /// As [`from_states`](Self::from_states).
+    pub(super) fn of(r: &native_theme::ResolvedTheme, kind: CaptionButtonKind) -> Mapped<Self> {
+        Self::from_states(
+            |state| r.window.caption_button(kind, state),
+            |state| r.window.caption_icon(kind, state),
+            homes(kind),
+        )
+    }
+
+    /// The look of a caption button whose part in each state is `part`'s and
+    /// its icon `icon`'s, their homes `homes` (the part's, the icon's).
+    ///
+    /// # Errors
+    ///
     /// [`Unmapped`] at the part's or the icon's home where it states a
     /// property the button does not draw (any but the least size, the
     /// margin, a solid fill, the icon's size and colour), a most size other
-    /// than its least, or a fill of layers.
-    fn of(r: &native_theme::ResolvedTheme, kind: CaptionButtonKind) -> Mapped<Self> {
-        let (part_home, icon_home) = homes(kind);
+    /// than its least, a fill of layers, a size that is not finite and 0 or
+    /// more, or an icon size under the pointer or pressed other than the
+    /// resting one.
+    pub(super) fn from_states(
+        part: impl Fn(WidgetState) -> PartStyle,
+        icon: impl Fn(WidgetState) -> IconStyle,
+        (part_home, icon_home): (&'static str, &'static str),
+    ) -> Mapped<Self> {
         let drawn = PartStated::FILL
             | PartStated::MARGIN_TOP
             | PartStated::MARGIN_RIGHT
             | PartStated::MARGIN_BOTTOM
             | PartStated::MARGIN_LEFT;
         let drawn_icon = IconStated::SIZE | IconStated::COLOR;
-        let mut fill = [None; 3];
-        let mut icon_color = [None; 3];
+        let length = |value: f32, home: &'static str| {
+            if value.is_finite() && value >= 0.0 {
+                Ok(px(value))
+            } else {
+                Err(Unmapped(home))
+            }
+        };
+        let resting_icon = icon(WidgetState::NONE);
+        let icon_size = if resting_icon.stated.contains(IconStated::SIZE) {
+            Some(length(resting_icon.size, icon_home)?)
+        } else {
+            None
+        };
+        let mut look = Self {
+            size: [[None; 2]; 3],
+            margin: [[None; 4]; 3],
+            fill: [None; 3],
+            icon_size,
+            icon_color: [None; 3],
+        };
         for (at, state) in POINTER.into_iter().enumerate() {
-            let part = r.window.caption_button(kind, state);
-            let icon = r.window.caption_icon(kind, state);
+            let part = part(state);
+            let icon = icon(state);
             let undrawn = !part.stated.difference(drawn).is_empty()
                 || (part.max_size[0].is_some() && part.max_size[0] != part.min_size[0])
                 || (part.max_size[1].is_some() && part.max_size[1] != part.min_size[1]);
@@ -131,51 +173,98 @@ impl ButtonLook {
             if !icon.stated.difference(drawn_icon).is_empty() {
                 return Err(Unmapped(icon_home));
             }
-            if part.stated.contains(PartStated::FILL) {
-                let paint = match part.fill {
+            if icon.stated.contains(IconStated::SIZE)
+                && Some(length(icon.size, icon_home)?) != look.icon_size
+            {
+                return Err(Unmapped(icon_home));
+            }
+            let fill = if part.stated.contains(PartStated::FILL) {
+                Some(match part.fill {
                     Paint::None => gpui::transparent_black(),
                     Paint::Solid(color) => crate::hsla(color),
                     Paint::Complex(_) => return Err(Unmapped(part_home)),
-                };
-                if let Some(slot) = fill.get_mut(at) {
-                    *slot = Some(paint);
-                }
+                })
+            } else {
+                None
+            };
+            let mut size = [None; 2];
+            for (slot, side) in size.iter_mut().zip(part.min_size) {
+                *slot = side.map(|side| length(side, part_home)).transpose()?;
             }
-            if icon.stated.contains(IconStated::COLOR)
-                && let Some(slot) = icon_color.get_mut(at)
-            {
-                *slot = Some(crate::hsla(icon.color));
+            let side = |flag: PartStated, value: f32| {
+                part.stated
+                    .contains(flag)
+                    .then(|| length(value, part_home))
+                    .transpose()
+            };
+            let margin = [
+                side(PartStated::MARGIN_TOP, part.margin.top)?,
+                side(PartStated::MARGIN_RIGHT, part.margin.right)?,
+                side(PartStated::MARGIN_BOTTOM, part.margin.bottom)?,
+                side(PartStated::MARGIN_LEFT, part.margin.left)?,
+            ];
+            let color = icon
+                .stated
+                .contains(IconStated::COLOR)
+                .then(|| crate::hsla(icon.color));
+            if let (Some(s), Some(m), Some(f), Some(c)) = (
+                look.size.get_mut(at),
+                look.margin.get_mut(at),
+                look.fill.get_mut(at),
+                look.icon_color.get_mut(at),
+            ) {
+                (*s, *m, *f, *c) = (size, margin, fill, color);
             }
         }
-        let part = r.window.caption_button(kind, WidgetState::NONE);
-        let icon = r.window.caption_icon(kind, WidgetState::NONE);
-        let side = |flag: PartStated, value: f32| part.stated.contains(flag).then(|| px(value));
-        Ok(Self {
-            size: part.min_size.map(|side| side.map(px)),
-            margin: [
-                side(PartStated::MARGIN_TOP, part.margin.top),
-                side(PartStated::MARGIN_RIGHT, part.margin.right),
-                side(PartStated::MARGIN_BOTTOM, part.margin.bottom),
-                side(PartStated::MARGIN_LEFT, part.margin.left),
-            ],
-            fill,
-            icon_size: icon
-                .stated
-                .contains(IconStated::SIZE)
-                .then(|| px(icon.size)),
-            icon_color,
-        })
+        Ok(look)
     }
+}
+
+/// The caption looks of `r` the connector's [`TitleBar`] does not draw, by
+/// their homes: of each button `window.caption_layout` names (maximise and
+/// restore both where it names one), a property the button does not draw
+/// ([`ButtonLook::from_states`]). Where one is named the bar draws
+/// gpui-component's own controls in place of the theme's. Empty where `r`
+/// states no layout, and under every preset.
+#[must_use]
+pub fn caption_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
+    let Some(layout) = r.window.caption_layout.as_ref() else {
+        return Vec::new();
+    };
+    let named = |kind: CaptionButtonKind| {
+        layout
+            .leading
+            .iter()
+            .chain(layout.trailing.iter())
+            .any(|k| {
+                *k == kind
+                    || matches!(
+                        (*k, kind),
+                        (CaptionButtonKind::Maximize, CaptionButtonKind::Restore)
+                            | (CaptionButtonKind::Restore, CaptionButtonKind::Maximize)
+                    )
+            })
+    };
+    [
+        CaptionButtonKind::Minimize,
+        CaptionButtonKind::Maximize,
+        CaptionButtonKind::Restore,
+        CaptionButtonKind::Close,
+    ]
+    .into_iter()
+    .filter(|kind| named(*kind))
+    .filter_map(|kind| ButtonLook::of(r, kind).err())
+    .collect()
 }
 
 /// The caption buttons a theme lays out: each end's in its list's order
 /// with its look, the title bar's direction, and whether the window is
 /// maximised (its maximise button then the restore one).
 #[derive(Clone, Debug, PartialEq)]
-struct Caption {
-    leading: Vec<(CaptionButtonKind, ButtonLook)>,
-    trailing: Vec<(CaptionButtonKind, ButtonLook)>,
-    direction: Direction,
+pub(super) struct Caption {
+    pub(super) leading: Vec<(CaptionButtonKind, ButtonLook)>,
+    pub(super) trailing: Vec<(CaptionButtonKind, ButtonLook)>,
+    pub(super) direction: Direction,
 }
 
 impl Caption {
@@ -183,7 +272,7 @@ impl Caption {
     /// `supported` keeps; `None` where `r` states no `window.caption_layout`.
     /// The window's icon of the layout is left out: it is the application's,
     /// [`window_icon`](crate::icons::window_icon).
-    fn of(
+    pub(super) fn of(
         r: &native_theme::ResolvedTheme,
         maximized: bool,
         supported: gpui::WindowControls,
@@ -230,7 +319,9 @@ type OnClose = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// the list's order from that end, in the title bar's direction
 /// ([`ThemeContext::title_bar_direction`](native_theme::ThemeContext::title_bar_direction)):
 /// from right to left the trailing end is the left one and its list runs
-/// from right to left, close the leftmost (K972). A button is drawn only
+/// from right to left, close the leftmost, the bar mirrored whole, so that
+/// end stands at the bar's left edge with no padding (K972, K987). A
+/// button answers a left press alone. A button is drawn only
 /// where the window says it supports it (`Window::window_controls`; close
 /// always, as gpui-component's), and calls gpui's own window action:
 /// minimise, zoom (maximise or restore), or close, `window.remove_window()`
@@ -240,15 +331,16 @@ type OnClose = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// spaces them (`justify_between`).
 ///
 /// Each button's size, margin and fill at rest, under the pointer and
-/// pressed are `window.caption_button(kind, state)`'s, its icon's size and
-/// colour `window.caption_icon(kind, state)`'s; each one unstated is
+/// pressed are `window.caption_button(kind, state)`'s, its icon's colour
+/// `window.caption_icon(kind, state)`'s and its size the resting one's (a
+/// state's other size is refused); each one unstated is
 /// gpui-component's own (title_bar.rs, `WindowControl`: as wide as
 /// `TITLE_BAR_HEIGHT`, the bar's height, the hover and pressed colours
 /// `secondary_hover`, `secondary_active`, `danger` and `danger_active`
 /// for close, the icon `Small`). No preset states one.
 ///
 /// Under a theme that states no layout, a property the button does not
-/// draw, or none installed, and on every other platform or decoration, it
+/// draw (named by [`caption_unmapped`]), or none installed, and on every other platform or decoration, it
 /// is gpui-component's bar with its own controls (on Linux laid out by
 /// `App::button_layout`, which no API sets).
 pub struct TitleBar {
@@ -319,10 +411,6 @@ impl RenderOnce for TitleBar {
             })
             .flatten()
             .flatten();
-        let left_inset = match self.style.padding.left {
-            Some(DefiniteLength::Absolute(length)) => length.to_pixels(window.rem_size()),
-            _ => OWN_LEFT_PADDING,
-        };
         let mut bar = gpui_component::TitleBar::new();
         *bar.style() = self.style;
         if let Some(close) = self.on_close_window.clone() {
@@ -332,14 +420,26 @@ impl RenderOnce for TitleBar {
             return bar.children(self.children).into_any_element();
         };
         let radii = gpui_component::window_corner_radii(window, cx);
-        let (mut left, mut right) = match caption.direction {
-            Direction::Rtl => (caption.trailing, caption.leading),
-            _ => (caption.leading, caption.trailing),
+        let rtl = caption.direction == Direction::Rtl;
+        let (mut left, mut right) = if rtl {
+            (caption.trailing, caption.leading)
+        } else {
+            (caption.leading, caption.trailing)
         };
-        if caption.direction == Direction::Rtl {
+        if rtl {
             left.reverse();
             right.reverse();
         }
+        // From right to left KWin mirrors the whole bar (kde-more.md K972,
+        // K987): the left group stands at the left edge, as the right one
+        // does from left to right, where gpui-component lays no padding.
+        if rtl && !left.is_empty() {
+            bar = bar.pl(px(0.));
+        }
+        let left_inset = match bar.style().padding.left {
+            Some(DefiniteLength::Absolute(length)) => length.to_pixels(window.rem_size()),
+            _ => OWN_LEFT_PADDING,
+        };
         let left_count = left.len();
         let right_count = right.len();
         let buttons = |kinds: Vec<(CaptionButtonKind, ButtonLook)>,
@@ -410,10 +510,38 @@ impl RenderOnce for TitleBar {
     }
 }
 
+/// A caption button's least size and margin in one state, each side `None`
+/// where unstated.
+type ButtonBox = ([Option<Pixels>; 2], [Option<Pixels>; 4]);
+
+/// `style` with the size and the margin of `button_box` set where stated.
+fn sized<S: Styled>(mut style: S, (size, margin): ButtonBox) -> S {
+    let [width, height] = size;
+    let [top, right, bottom, left] = margin;
+    let refinement = style.style();
+    if let Some(width) = width {
+        refinement.size.width = Some(width.into());
+    }
+    if let Some(height) = height {
+        refinement.size.height = Some(height.into());
+    }
+    for (side, value) in [
+        (&mut refinement.margin.top, top),
+        (&mut refinement.margin.right, right),
+        (&mut refinement.margin.bottom, bottom),
+        (&mut refinement.margin.left, left),
+    ] {
+        if let Some(value) = value {
+            *side = Some(value.into());
+        }
+    }
+    style
+}
+
 /// The caption button `kind` drawn in `look`, read by `label`, its corners
 /// rounded `corners` where they meet the window's: it calls gpui's window
 /// action for `kind`, closing through `on_close` where given.
-fn caption_button(
+pub(super) fn caption_button(
     kind: CaptionButtonKind,
     look: ButtonLook,
     label: SharedString,
@@ -447,12 +575,18 @@ fn caption_button(
         pressed_fill.unwrap_or(own_pressed),
         pressed_ink.unwrap_or(own_ink),
     );
-    let [top, right, bottom, left] = look.margin;
+    let [rest_size, hover_size, pressed_size] = look.size;
+    let [rest_margin, hover_margin, pressed_margin] = look.margin;
+    let (rest_box, hover_box, pressed_box) = (
+        (rest_size, rest_margin),
+        (hover_size, hover_margin),
+        (pressed_size, pressed_margin),
+    );
     let icon = match look.icon_size {
         Some(size) => Icon::new(icon).with_size(size),
         None => Icon::new(icon).small(),
     };
-    div()
+    let button = div()
         .id(id)
         .debug_selector(move || id.into())
         .role(Role::Button)
@@ -461,28 +595,26 @@ fn caption_button(
         .flex_shrink_0()
         .justify_center()
         .items_center()
-        .map(|button| match look.size[0] {
-            Some(width) => button.w(width),
-            None => button.w(TITLE_BAR_HEIGHT),
-        })
-        .map(|button| match look.size[1] {
-            Some(height) => button.h(height),
-            None => button.h_full(),
-        })
-        .when_some(top, |button, side| button.mt(side))
-        .when_some(right, |button, side| button.mr(side))
-        .when_some(bottom, |button, side| button.mb(side))
-        .when_some(left, |button, side| button.ml(side))
+        .w(TITLE_BAR_HEIGHT)
+        .h_full();
+    sized(button, rest_box)
         .rounded_tl(corners.top_left)
         .rounded_tr(corners.top_right)
         .when_some(rest_fill, |button, fill| button.bg(fill))
         .when_some(rest_ink, |button, ink| button.text_color(ink))
-        .hover(move |style| style.bg(hover.0).text_color(hover.1))
-        .active(move |style| style.bg(pressed.0).text_color(pressed.1))
+        .hover(move |style| sized(style, hover_box).bg(hover.0).text_color(hover.1))
+        .active(move |style| {
+            sized(style, pressed_box)
+                .bg(pressed.0)
+                .text_color(pressed.1)
+        })
         .on_mouse_down(MouseButton::Left, |_, window, cx| {
             window.prevent_default();
             cx.stop_propagation();
         })
+        // Press-only, as the connector's own control: a right press opens
+        // no window menu, which the bar's empty room does.
+        .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
         .on_click(move |event, window, cx| {
             cx.stop_propagation();
             match kind {

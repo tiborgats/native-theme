@@ -2485,22 +2485,27 @@ fn the_window_icon_lies_in_the_title_bars_direction(cx: &mut TestAppContext) {
 /// `caption_layout` lays them, gpui-component's controls off, so each is
 /// there once: left to right minimise, maximise and close at the right
 /// end, close at the bar's edge; right to left at the left end, close the
-/// leftmost, after gpui-component's left padding. Close calls the bar's
-/// `on_close_window`. Under adwaita, which states no layout, the bar is
-/// gpui-component's with its own controls.
+/// leftmost, at the bar's left edge, the bar mirrored whole (K987). Close
+/// calls the bar's `on_close_window`; a right press on it closes nothing and
+/// opens no window menu (the test window's `show_window_menu` panics).
+/// Under adwaita, which states no layout, and in a window the system
+/// decorates, the bar is gpui-component's with its own controls.
+#[cfg(target_os = "linux")]
 #[gpui::test]
 fn the_caption_buttons_follow_the_layout_in_the_title_bars_direction(cx: &mut TestAppContext) {
     use native_theme::{Preset, ThemeContext};
     let cases = [
-        (Preset::KdeBreeze, ThemeContext::light(), Some(false)),
+        (Preset::KdeBreeze, ThemeContext::light(), true, Some(false)),
         (
             Preset::KdeBreeze,
             ThemeContext::light().with_direction(Direction::Rtl),
+            true,
             Some(true),
         ),
-        (Preset::Adwaita, ThemeContext::light(), None),
+        (Preset::KdeBreeze, ThemeContext::light(), false, None),
+        (Preset::Adwaita, ThemeContext::light(), true, None),
     ];
-    for (preset, context, rtl) in cases {
+    for (preset, context, client, rtl) in cases {
         let r = preset_resolved(preset, &context);
         let closed = Rc::new(Cell::new(0));
         let count = closed.clone();
@@ -2520,26 +2525,33 @@ fn the_caption_buttons_follow_the_layout_in_the_title_bars_direction(cx: &mut Te
                     .into_any_element()
             }),
         );
-        let handle = cx.update(|window, _| window.window_handle());
-        let tiling = gpui::Tiling::default();
-        cx.simulate_window_decorations_change(handle, gpui::Decorations::Client { tiling });
+        if client {
+            let handle = cx.update(|window, _| window.window_handle());
+            let tiling = gpui::Tiling::default();
+            cx.simulate_window_decorations_change(handle, gpui::Decorations::Client { tiling });
+        }
         cx.update(|window, _| window.refresh());
         redraw(cx);
         let nodes = a11y_tree(cx);
         let told = |key: &str, value: &str, n: &serde_json::Value| {
             n.get(key).and_then(|v| v.as_str()) == Some(value)
         };
+        // A window the system decorates draws no controls of either.
         for label in ["Minimize", "Maximize", "Close"] {
             let drawn = nodes
                 .iter()
                 .filter(|n| told("label", label, n) && told("role", "Button", n))
                 .count();
-            assert_eq!(drawn, 1, "{preset:?} {context:?}: {label}: {nodes:?}");
+            assert_eq!(
+                drawn,
+                usize::from(client),
+                "{preset:?} {context:?}: {label}: {nodes:?}"
+            );
         }
         let Some(rtl) = rtl else {
             assert!(
                 cx.debug_bounds("native-caption-close").is_none(),
-                "{preset:?}: gpui-component's own controls"
+                "{preset:?}, client decorated {client}: gpui-component's own controls"
             );
             continue;
         };
@@ -2555,11 +2567,7 @@ fn the_caption_buttons_follow_the_layout_in_the_title_bars_direction(cx: &mut Te
                 close.right() <= max.left() && max.right() <= min.left(),
                 "close, maximise, minimise from the left: {close:?} {max:?} {min:?}"
             );
-            assert_eq!(
-                close.left(),
-                bar.left() + px(12.),
-                "after the bar's padding"
-            );
+            assert_eq!(close.left(), bar.left(), "close at the left edge");
         } else {
             assert!(
                 min.right() <= max.left() && max.right() <= close.left(),
@@ -2567,8 +2575,238 @@ fn the_caption_buttons_follow_the_layout_in_the_title_bars_direction(cx: &mut Te
             );
             assert_eq!(close.right(), bar.right(), "close at the right edge");
         }
+        let right = gpui::MouseButton::Right;
+        cx.simulate_mouse_down(close.center(), right, Modifiers::default());
+        cx.simulate_mouse_up(close.center(), right, Modifiers::default());
+        settle(cx);
+        assert_eq!(closed.get(), 0, "{context:?}: a right press closes nothing");
         cx.simulate_click(close.center(), Modifiers::default());
         settle(cx);
         assert_eq!(closed.get(), 1, "{context:?}: close calls on_close_window");
     }
+}
+
+/// K972: kde-breeze's caption keeps the buttons the window supports
+/// (`Window::window_controls`), close always, and draws a maximised
+/// window's maximise button as restore.
+#[test]
+fn the_caption_keeps_the_supported_buttons_and_restores_a_maximised_window() {
+    use crate::widgets::caption_bar::Caption;
+    use native_theme::{CaptionButtonKind as K, Preset, ThemeContext};
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let all = gpui::WindowControls::default();
+    let kinds = |maximized: bool, supported: gpui::WindowControls| {
+        let caption = Caption::of(&r, maximized, supported);
+        assert!(
+            matches!(caption, Ok(Some(_))),
+            "kde-breeze's caption maps: {caption:?}"
+        );
+        caption
+            .ok()
+            .flatten()
+            .map(|c| {
+                c.leading
+                    .iter()
+                    .chain(&c.trailing)
+                    .map(|(kind, _)| *kind)
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default()
+    };
+    assert_eq!(kinds(false, all), [K::Minimize, K::Maximize, K::Close]);
+    assert_eq!(kinds(true, all), [K::Minimize, K::Restore, K::Close]);
+    let none = gpui::WindowControls {
+        fullscreen: false,
+        maximize: false,
+        minimize: false,
+        window_menu: false,
+    };
+    assert_eq!(kinds(false, none), [K::Close]);
+    let no_minimize = gpui::WindowControls {
+        minimize: false,
+        ..all
+    };
+    assert_eq!(kinds(true, no_minimize), [K::Restore, K::Close]);
+}
+
+/// A caption button's look takes the least size, the margin and the solid
+/// fill its part states in each pointer state, the icon's colour in each
+/// and its size at rest; it refuses, at the part's or the icon's home, a
+/// property it does not draw, a most size other than the least, a fill of
+/// layers, a length that is no finite 0 or more, and an icon size under the
+/// pointer other than the resting one. No preset states a caption look, so
+/// `caption_unmapped` is empty under kde-breeze (a layout) and adwaita
+/// (none).
+#[test]
+fn a_caption_buttons_look_takes_its_values_and_refuses_what_it_does_not_draw() {
+    use crate::widgets::caption_bar::ButtonLook;
+    use native_theme::{
+        BlendMode, Color, IconStated, IconStyle, Paint, PaintLayer, PartStated, PartStyle, Preset,
+        ThemeContext, WidgetState,
+    };
+    const RED: Color = Color::rgb(1., 0., 0.);
+    const BLUE: Color = Color::rgb(0., 0., 1.);
+    const GREEN: Color = Color::rgb(0., 1., 0.);
+    const BLACK: Color = Color::rgb(0., 0., 0.);
+    const HOMES: (&str, &str) = ("part", "icon");
+    let hovered = |state: WidgetState| state.contains(WidgetState::HOVER);
+    let pressed = |state: WidgetState| state.contains(WidgetState::PRESSED);
+    let part = |state: WidgetState| {
+        let mut p = PartStyle::default();
+        p.stated = PartStated::FILL | PartStated::MARGIN_TOP | PartStated::MARGIN_LEFT;
+        p.min_size = [Some(30.), Some(if hovered(state) { 26. } else { 24. })];
+        p.margin.top = if pressed(state) { 3. } else { 2. };
+        p.margin.left = 1.;
+        p.fill = Paint::Solid(if hovered(state) { BLUE } else { RED });
+        p
+    };
+    let icon = |state: WidgetState| {
+        let mut i = IconStyle::default();
+        i.stated = IconStated::SIZE | IconStated::COLOR;
+        i.size = 16.;
+        i.color = if pressed(state) { GREEN } else { BLACK };
+        i
+    };
+    let look = ButtonLook::from_states(part, icon, HOMES);
+    assert!(look.is_ok(), "{look:?}");
+    let Ok(look) = look else { return };
+    let some = |v: f32| Some(px(v));
+    assert_eq!(
+        look.size,
+        [
+            [some(30.), some(24.)],
+            [some(30.), some(26.)],
+            [some(30.), some(26.)]
+        ]
+    );
+    assert_eq!(
+        look.margin,
+        [
+            [some(2.), None, None, some(1.)],
+            [some(2.), None, None, some(1.)],
+            [some(3.), None, None, some(1.)]
+        ]
+    );
+    let (red, blue) = (crate::hsla(RED), crate::hsla(BLUE));
+    assert_eq!(look.fill, [Some(red), Some(blue), Some(blue)]);
+    assert_eq!(look.icon_size, some(16.));
+    let (black, green) = (crate::hsla(BLACK), crate::hsla(GREEN));
+    assert_eq!(look.icon_color, [Some(black), Some(black), Some(green)]);
+
+    type PartEdit = fn(&mut PartStyle);
+    let refused_parts: [(&str, PartEdit); 5] = [
+        ("a stroke", |p| p.stated |= PartStated::STROKE),
+        ("a most size", |p| p.max_size = [Some(40.), None]),
+        ("a fill of layers", |p| {
+            p.fill = Paint::layers(vec![PaintLayer::Solid {
+                color: RED,
+                blend: BlendMode::default(),
+            }])
+        }),
+        ("a negative margin", |p| p.margin.left = -1.),
+        ("a size that is not finite", |p| {
+            p.min_size = [Some(f32::NAN), None]
+        }),
+    ];
+    for (what, edit) in refused_parts {
+        let refused = ButtonLook::from_states(
+            |state| {
+                let mut p = part(state);
+                edit(&mut p);
+                p
+            },
+            icon,
+            HOMES,
+        );
+        assert_eq!(refused, Err(crate::Unmapped("part")), "{what}");
+    }
+    type IconEdit = fn(&mut IconStyle, WidgetState);
+    let refused_icons: [(&str, IconEdit); 2] = [
+        ("an icon opacity", |i, _| i.stated |= IconStated::OPACITY),
+        ("a hover icon size", |i, state| {
+            if state.contains(WidgetState::HOVER) {
+                i.size = 20.;
+            }
+        }),
+    ];
+    for (what, edit) in refused_icons {
+        let refused = ButtonLook::from_states(
+            part,
+            |state| {
+                let mut i = icon(state);
+                edit(&mut i, state);
+                i
+            },
+            HOMES,
+        );
+        assert_eq!(refused, Err(crate::Unmapped("icon")), "{what}");
+    }
+    for preset in [Preset::KdeBreeze, Preset::Adwaita] {
+        let r = preset_resolved(preset, &ThemeContext::light());
+        assert_eq!(
+            crate::widgets::caption_unmapped(&r),
+            [],
+            "{preset:?}: no preset states a caption look"
+        );
+    }
+}
+
+/// A caption button draws its look: the resting least size, margin and
+/// fill, and under the pointer the hover look's size and fill.
+#[gpui::test]
+fn a_caption_button_draws_its_size_margin_and_fill(cx: &mut TestAppContext) {
+    use crate::widgets::caption_bar::{ButtonLook, caption_button};
+    use native_theme::CaptionButtonKind;
+    let (red, blue) = (gpui::red(), gpui::blue());
+    let look = ButtonLook {
+        size: [
+            [Some(px(30.)), Some(px(24.))],
+            [Some(px(30.)), Some(px(26.))],
+            [Some(px(30.)), Some(px(26.))],
+        ],
+        margin: [[Some(px(2.)), None, None, Some(px(5.))]; 3],
+        fill: [Some(red), Some(blue), Some(blue)],
+        icon_size: None,
+        icon_color: [None; 3],
+    };
+    let cx = window_with(
+        cx,
+        None,
+        Box::new(move |_, cx| {
+            div()
+                .debug_selector(|| "caption-row".into())
+                .flex()
+                .h(px(40.))
+                .child(caption_button(
+                    CaptionButtonKind::Minimize,
+                    look.clone(),
+                    "Minimize".into(),
+                    None,
+                    gpui::Corners::default(),
+                    cx,
+                ))
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    let row = bounds(cx, "caption-row");
+    let button = bounds(cx, "native-caption-minimize");
+    assert_eq!(
+        (button.left() - row.left(), button.top() - row.top()),
+        (px(5.), px(2.)),
+        "the margin"
+    );
+    assert_eq!(button.size, gpui::size(px(30.), px(24.)), "the least size");
+    let filled = |cx: &mut VisualTestContext, b, colour: gpui::Hsla| {
+        quads_on(cx, b)
+            .iter()
+            .any(|q| q.background.as_solid() == Some(colour))
+    };
+    assert!(filled(cx, button, red), "the resting fill");
+    cx.simulate_mouse_move(button.center(), None, Modifiers::default());
+    redraw(cx);
+    redraw(cx);
+    let hovered = bounds(cx, "native-caption-minimize");
+    assert_eq!(hovered.size, gpui::size(px(30.), px(26.)), "the hover size");
+    assert!(filled(cx, hovered, blue), "the hover fill");
 }
