@@ -125,6 +125,8 @@ impl ComboBox {
         let mut arrow = None;
         let mut show = || {
             field.show(ui, text, &[], |ui, field, words| {
+                // the editable combo box's ring, not the text field's (kde-more.md K948)
+                native_theme_egui::ring_as_editable_combo_box(ui);
                 let column = column.place(field.rect, r);
                 let mut parts = Parts::default();
                 parts.push("text", words);

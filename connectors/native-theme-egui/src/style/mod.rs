@@ -45,6 +45,10 @@ pub(crate) struct Sources {
     /// its homes (`<widget>.<part>(FOCUSED).focus.*` and `(FOCUS_VISIBLE).focus.*`,
     /// `mapping::build::part_ring_sources`).
     pub part_rings: PartRingSources,
+    /// The ring of an editable combo box's field where the theme states one
+    /// (`combo_box.edit_focus`, `mapping::build::edit_ring_source`); `None` where it states
+    /// none, and the field takes the plain combo box's part's (`part_rings`, `Role::ComboBox`).
+    pub edit_ring: Option<crate::plugin::PartRingSource>,
     /// The parts whose shadows and sided lines the install plugin draws for the frames that
     /// carry their carriers (`shadow::carrier`), and the compiled theme's number.
     pub carriers: crate::shadow::carrier::CarrierSource,
@@ -182,19 +186,35 @@ pub(crate) fn compile_from(
     }
     let mut finished_base = egui::Style::clone(&base);
     finish(&mut finished_base, input);
+    let part_rings = src.part_rings.each_ref().map(|row| {
+        row.each_ref()
+            .map(|[pointer, keyboard]| crate::plugin::PartRings {
+                pointer: pointer.build(notes),
+                keyboard: keyboard.build(notes),
+            })
+    });
+    let edit_rings = match &src.edit_ring {
+        Some(ring) => {
+            let ring = ring.build(notes);
+            crate::plugin::PartRings {
+                pointer: ring,
+                keyboard: ring,
+            }
+        }
+        None => part_rings
+            .get(crate::Role::ComboBox.index())
+            .and_then(|row| row.get(crate::RoleVariant::Normal.index()))
+            .copied()
+            .unwrap_or_default(),
+    };
     SchemeStyles {
         base: Arc::new(finished_base),
         cells,
         frames,
         bar_lines,
         focus_ring: crate::plugin::build_focus_ring_from(&src.focus_ring, notes),
-        part_rings: src.part_rings.each_ref().map(|row| {
-            row.each_ref()
-                .map(|[pointer, keyboard]| crate::plugin::PartRings {
-                    pointer: pointer.build(notes),
-                    keyboard: keyboard.build(notes),
-                })
-        }),
+        part_rings,
+        edit_rings,
         menu_bar: roles::MenuBarTitles::of(&src.cells.menu),
         carriers,
     }

@@ -148,6 +148,10 @@ pub(crate) struct SchemeStyles {
     /// of its own, which the install plugin paints in place of `focus_ring` round a widget in
     /// that cell's scope.
     pub(crate) part_rings: [[crate::plugin::PartRings; 4]; 27],
+    /// The rings of an editable combo box's field ([`crate::ring_as_editable_combo_box`]):
+    /// `combo_box.edit_focus` where the theme states it, else the plain combo box's part's
+    /// (`part_rings`, `Role::ComboBox`, `Normal`), as the model's `ComboBox::edit_focus` says.
+    pub(crate) edit_rings: crate::plugin::PartRings,
     /// What [`ThemeAtlas::menu_bar_modifier`] writes over the `Role::Menu` cell.
     pub(crate) menu_bar: crate::style::roles::MenuBarTitles,
     /// The carrier of every frame and style of the scheme, and what the install plugin draws for

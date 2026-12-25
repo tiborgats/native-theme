@@ -429,6 +429,24 @@ pub fn register_focus_shape(ctx: &Context, id: Id, rect: Rect, corner_radius: Co
     with_entry(ctx, |entry| entry.shapes.push((id, rect, corner_radius)));
 }
 
+/// Ring a widget focused in `ui` for **this pass** as an editable combo box's field: with the
+/// indicator the installed theme states for an editable combo box (`combo_box.edit_focus`,
+/// kde-more.md K948), else with the plain combo box's part's (`combo_box.field`'s focus), as
+/// the model's `ComboBoxWidget::edit_focus` says, in place of the ring of the role whose scope
+/// `ui` is; the ring keeps `ui`'s style's corner radius. Call it on the `Ui` of the field's
+/// scope ([`NativeThemeUiExt::native_scope`](crate::NativeThemeUiExt::native_scope)), whose
+/// record it replaces for the whole `Ui`, as
+/// [`NativeThemeUiExt::native_set_style`](crate::NativeThemeUiExt::native_set_style) does. With
+/// no atlas installed it does nothing.
+pub fn ring_as_editable_combo_box(ui: &egui::Ui) {
+    let Some(atlas) = ThemeAtlas::from_ctx(ui.ctx()) else {
+        return;
+    };
+    let rings = atlas.styles(ui.ctx()).edit_rings;
+    let look = ScopeLook::of(crate::Role::Input, ui.style(), rings);
+    record_scope(ui.ctx(), ui.unique_id(), look, true);
+}
+
 /// The pixels `path.control_box().expand()` can add to a glyph outline's width or height
 /// (`epaint-0.38.0/src/text/font_face.rs:147-149`): kurbo's `Rect::expand` floors one side and
 /// ceils the other outward (`kurbo-0.13.1/src/rect.rs:430-442`, the kurbo epaint reaches

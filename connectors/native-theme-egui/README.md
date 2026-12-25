@@ -970,7 +970,11 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   button in a `Role::Checkbox` scope). `slider.thumb`'s goes round the handle
   of `native-theme-egui-widgets`' `Slider` and `RangeSlider`; egui's own
   `Slider` is ringed whole, as it tells nobody where its handle is. A widget
-  of your own names its shape with `register_focus_shape`.
+  of your own names its shape with `register_focus_shape`. An editable combo
+  box's field, a text field in a `Role::Input` scope, takes
+  `combo_box.edit_focus` where the theme states it, else `combo_box.field`'s
+  ring, once its scope's `Ui` is passed to `ring_as_editable_combo_box`, as
+  `native-theme-egui-widgets`' editable `ComboBox` does (K948).
 - **Tables:** inside `native_scope(Role::List, …)` a `TableBuilder` (and an
   `egui_table` table, which reads the same style) draws the header's fill, the
   line under it, the column lines and the row's padding from the theme. To

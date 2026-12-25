@@ -2709,6 +2709,7 @@ pub(crate) fn sources(
         frames: frame_source(r, inactive, notes),
         focus_ring: focus_ring_source(r)?,
         part_rings: part_ring_sources(r, notes),
+        edit_ring: edit_ring_source(r, notes),
         carriers: crate::shadow::carrier::CarrierSource::of(r),
     })
 }
@@ -2861,6 +2862,39 @@ fn part_ring_sources(r: &ResolvedTheme, notes: &mut Vec<Note>) -> crate::style::
         }
     }
     rings
+}
+
+/// The ring of an editable combo box's field where the theme states one,
+/// `combo_box.edit_focus` (kde-more.md K948), shown as its own trigger says for a focus that
+/// followed a key press and for one that did not: the ring where egui can draw it, none and a
+/// [`Note::Unmapped`] at its home where it cannot, as a part's own ring ([`part_ring_sources`]).
+/// `None` where the theme states none: the field then takes the plain combo box's part's ring,
+/// as the model's `ComboBoxWidget::edit_focus` says.
+fn edit_ring_source(
+    r: &ResolvedTheme,
+    notes: &mut Vec<Note>,
+) -> Option<crate::plugin::PartRingSource> {
+    use crate::plugin::PartRingSource;
+    const HOMES: RingHomes = ring_homes!("combo_box.edit_focus", "");
+    let ring = r.combo_box.edit_focus.as_ref()?;
+    Some(match &ring.stroke {
+        Stroke::Complex(_) => {
+            push_note(
+                notes,
+                Note::Unmapped {
+                    path: HOMES.stroke_width,
+                },
+            );
+            PartRingSource::None
+        }
+        _ => match indicator_source(ring, &HOMES) {
+            Ok(src) => PartRingSource::Ring(src),
+            Err(Unmapped(path)) => {
+                push_note(notes, Note::Unmapped { path });
+                PartRingSource::None
+            }
+        },
+    })
 }
 
 /// [`FocusRingSource`] of the 0.8.0 model: the ring's stroke where it is one stroke of one

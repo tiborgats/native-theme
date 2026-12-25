@@ -5814,6 +5814,69 @@ fn a_parts_own_ring_is_drawn_in_place_of_the_global_one() -> Result<(), Box<dyn 
     Ok(())
 }
 
+/// K948: a field in a `Role::Input` scope whose `Ui` is passed to `ring_as_editable_combo_box`
+/// is ringed with `combo_box.edit_focus` where the theme states it, in place of `input.field`'s
+/// ring, which a field without the call keeps; where the theme states none, as adwaita, the
+/// field's rings are the plain combo box's part's (`combo_box.field`'s focus).
+#[test]
+fn an_editable_combo_box_s_field_takes_the_edit_focus_ring()
+-> Result<(), Box<dyn std::error::Error>> {
+    use crate::plugin::PartRing;
+    use native_theme::{Color, ComboBoxPatch, FocusIndicator, FocusKind, Stroke, WidgetPatchMap};
+    let patch = || {
+        let ring = FocusIndicator::new(
+            FocusKind::Ring,
+            Stroke::uniform(3.0, Color::new(1.0, 0.0, 1.0, 1.0)),
+            Stroke::None,
+            1.0,
+            None,
+            None,
+        );
+        ThemePatch::new()
+            .widget_rules(WidgetPatchMap::new().combo_box(ComboBoxPatch::new().edit_focus(ring)))
+    };
+    for editable in [true, false] {
+        let (ctx, atlas, probe) = patched_ring_harness(patch())?;
+        let theme = ctx.theme();
+        let PartRing::Own(Some(own)) = atlas.scheme(theme).edit_rings.keyboard else {
+            return Err("the patched edit_focus gives no ring".into());
+        };
+        assert_eq!((own.stroke.width, own.offset), (3.0, 1.0));
+        let mut text = String::from("text");
+        let mut show = |ui: &mut egui::Ui| {
+            in_window(ui, |ui| {
+                ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
+                    if editable {
+                        crate::ring_as_editable_combo_box(ui);
+                    }
+                    ui.text_edit_singleline(&mut text)
+                })
+                .inner
+            })
+        };
+        let first = pass_ui(&ctx, egui::RawInput::default(), &mut show);
+        watch(&probe, &[first.layer_id]);
+        let focused = pass_ui(&ctx, tab_press(), &mut show);
+        assert!(focused.has_focus(), "Tab focuses the field");
+        let owns = rings_on(&seen(&probe), first.layer_id, own.stroke);
+        assert_eq!(
+            owns.len(),
+            usize::from(editable),
+            "editable {editable}: the edit_focus ring"
+        );
+    }
+    let atlas = preset_atlas(Preset::Adwaita)?;
+    for theme in [egui::Theme::Light, egui::Theme::Dark] {
+        let scheme = atlas.scheme(theme);
+        assert_eq!(
+            scheme.edit_rings,
+            scheme.part_rings(Role::ComboBox, RoleVariant::Normal),
+            "{theme:?}: adwaita states no combo_box.edit_focus"
+        );
+    }
+    Ok(())
+}
+
 /// FR4: a part's own ring is asked at `FOCUS_VISIBLE` for a focus that followed a key press
 /// and at `FOCUSED` for another (which `FOCUS_VISIBLE` holds too), a checked check box's with
 /// `CHECKED`; one egui cannot draw (a fill) is none, noted unmapped at its home.
