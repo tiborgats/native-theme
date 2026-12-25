@@ -3145,7 +3145,7 @@ fn table(reg: &mut Registry, ui: &mut egui::Ui) {
             // has none under it (`StripLayout::add_row_line`).
             let with_line = |rect: egui::Rect, line: egui::Stroke| {
                 let below = if line.is_empty() { 0.0 } else { line.width };
-                egui::Rect::from_min_max(rect.min, rect.max + egui::vec2(0.0, below))
+                rect.with_max_y(rect.max.y + below)
             };
             ui.scope(|ui| {
                 Table::new(ui).show(|builder, look| {

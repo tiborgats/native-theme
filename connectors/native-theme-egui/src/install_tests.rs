@@ -355,6 +355,17 @@ fn t18_a_the_menu_bar_modifier_is_the_menu_cell_with_the_bar_fields() -> TestRes
         for e in [&mut w.hovered, &mut w.active, &mut w.open] {
             e.bg_stroke = egui::Stroke::NONE;
         }
+        // and the titles' padding adwaita states (GN-48), left and top
+        let context = match theme {
+            egui::Theme::Light => ThemeContext::light(),
+            egui::Theme::Dark => ThemeContext::dark(),
+        };
+        let r = NtTheme::preset(Preset::Adwaita).resolve(&context);
+        let [top, _, _, left] =
+            crate::padding_of(&r.menu_bar.item(native_theme::WidgetState::NONE));
+        let stated = left.zip(top).map(|(x, y)| egui::vec2(x, y));
+        assert_eq!(Some(bar.spacing.button_padding), stated, "{theme:?}");
+        cell.spacing.button_padding = bar.spacing.button_padding;
         assert_eq!(bar, cell, "{theme:?}");
     }
     Ok(())

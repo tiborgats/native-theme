@@ -394,6 +394,31 @@ fn panels(reg: &mut Registry, room: egui::Vec2, ui: &mut egui::Ui) {
                         )
                     },
                 );
+                // a tool bar at the window's foot, in the window's colour where the bar states
+                // its fill as none (kde-more.md K971)
+                demo::surfaced(
+                    reg,
+                    ui,
+                    Surface::ToolbarAtFoot,
+                    false,
+                    None,
+                    "tool bar at the foot",
+                    |ui, chrome, reg| {
+                        Some(
+                            egui::Panel::bottom("containers/foot-tool-bar")
+                                .frame(chrome.frame)
+                                .show_separator_line(
+                                    ui.native_separator_line(Surface::ToolbarAtFoot),
+                                )
+                                .show(ui, |ui| {
+                                    demo::base(reg, ui, "foot tool bar label", |ui| {
+                                        ui.label("Panel::bottom (tool bar)")
+                                    });
+                                })
+                                .response,
+                        )
+                    },
+                );
                 demo::contained(reg, ui, "CentralPanel (nested)", |ui, reg| {
                     egui::CentralPanel::default()
                         .show(ui, |ui| {
