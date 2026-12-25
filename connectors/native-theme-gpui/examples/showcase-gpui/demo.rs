@@ -3057,7 +3057,7 @@ pub(crate) enum TabBarKind {
     Pages,
 }
 
-/// A `TabBar` of `kind`, Underline at `Size::Small`, over `tabs`, each
+/// A `TabBar` of `kind`, Underline at upstream's default size, over `tabs`, each
 /// `(label, selector)`, `selected` the one shown; a click hands `on_click`
 /// the index of the tab clicked.
 ///
@@ -3123,7 +3123,6 @@ pub(crate) fn tab_bar(
     let on_tab = on_click.clone();
     let bar = TabBar::new(id)
         .underline()
-        .with_size(Size::Small)
         .when_some(container_margin, |bar, margin| bar.px(margin))
         .children(tabs.into_iter().map(|(label, selector)| {
             let tab = match native {
@@ -10439,12 +10438,30 @@ pub(crate) fn markdown(
     source: &'static str,
 ) -> Stateful<Div> {
     let code = geometry(cx, native_theme_gpui::geometry::inline_code).and_then(Result::ok);
-    let mut info = info::typography::markdown(cx.theme(), code.is_some());
-    if code.is_some() {
-        info = info.geometry("inline_code");
+    let quote = geometry(cx, native_theme_gpui::geometry::blockquote).and_then(Result::ok);
+    let marker = geometry(cx, native_theme_gpui::geometry::list_marker).and_then(Result::ok);
+    let refined = info::typography::MarkdownRefined {
+        inline_code: code.is_some(),
+        code_fill: resolved(cx)
+            .and_then(|r| native_theme_gpui::fill_of(&r.rich_text.code, "rich_text.code.fill").ok())
+            .flatten(),
+        marker: marker.as_ref().and_then(|marker| marker.text.color),
+        quote_text: quote.as_ref().and_then(|quote| quote.text.color),
+    };
+    let mut info = info::typography::markdown(cx.theme(), refined);
+    for (name, built) in [
+        ("inline_code", code.is_some()),
+        ("blockquote", quote.is_some()),
+        ("list_marker", marker.is_some()),
+    ] {
+        if built {
+            info = info.geometry(name);
+        }
     }
     TextView::markdown(id, source)
         .when_some(code, TextView::inline_code_style)
+        .when_some(quote, TextView::blockquote_style)
+        .when_some(marker, TextView::list_style)
         .selectable(true)
         .info(ui, id, info)
         .debug_selector(move || id.into())
@@ -10567,6 +10584,7 @@ mod widgets {
     pub(crate) struct Separator {
         axis: Axis,
         style: StyleRefinement,
+        width: Option<gpui::Pixels>,
     }
 
     impl Separator {
@@ -10575,6 +10593,7 @@ mod widgets {
             Self {
                 axis: Axis::Horizontal,
                 style: StyleRefinement::default(),
+                width: None,
             }
         }
 
@@ -10583,7 +10602,15 @@ mod widgets {
             Self {
                 axis: Axis::Vertical,
                 style: StyleRefinement::default(),
+                width: None,
             }
+        }
+
+        /// The line `width` thick in place of `separator.thickness`, as the
+        /// connector's `Separator::thickness`.
+        pub(crate) fn thickness(mut self, width: gpui::Pixels) -> Self {
+            self.width = Some(width);
+            self
         }
     }
 
@@ -10595,8 +10622,11 @@ mod widgets {
 
     impl RenderOnce for Separator {
         fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-            let width = crate::support::value(cx, |r| r.separator.thickness)
-                .filter(|w| w.is_finite() && *w >= 0.0);
+            let width = match self.width {
+                Some(width) => Some(f32::from(width)),
+                None => crate::support::value(cx, |r| r.separator.thickness),
+            }
+            .filter(|w| w.is_finite() && *w >= 0.0);
             let color = crate::support::value(cx, |r| {
                 let c = r.separator.color;
                 gpui::Hsla::from(gpui::Rgba {
@@ -14277,6 +14307,10 @@ struct TableLine<'a> {
     /// one along the bottom: `list.grid_color` in a body row, the header's
     /// `list.header_separator(NONE).fill`, else that.
     line: Hsla,
+    /// The width of the line down the first cell's right edge.
+    down_width: Pixels,
+    /// The width of the line along the bottom, where `closed`.
+    along_width: Pixels,
     closed: bool,
     /// The row's height where it is not a body row's.
     height: Option<Pixels>,
@@ -14354,6 +14388,60 @@ impl HeadState {
             },
         }
     }
+}
+
+/// The widths [`files_table`]'s lines are drawn at, each with the home it
+/// is read at; where the theme states none, the separator's own,
+/// `separator.thickness`, which `widgets::Separator` draws a line at. Each
+/// is drawn one device pixel thick at least.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct TableLineWidths {
+    /// Each body row's lines: `list.grid_width` (kde-more.md K818).
+    pub grid: (f32, &'static str),
+    /// The line inside the header's bottom edge: the bottom side of
+    /// `list.header`'s stroke at the header's state ([`HeadState`]).
+    pub header: (f32, &'static str),
+    /// The header's line down the first section's right edge:
+    /// `list.header_separator(NONE).min_size[0]` (kde-more.md K818).
+    pub section: (f32, &'static str),
+}
+
+impl TableLineWidths {
+    /// `r`'s widths, its header at `head`.
+    pub(crate) fn of(r: &native_theme::ResolvedTheme, head: HeadState) -> Self {
+        let own = (r.separator.thickness, "separator.thickness");
+        let l = &r.list;
+        let header_home = match head {
+            HeadState::Rest => "list.header(NONE).stroke, its bottom side",
+            HeadState::Selected => "list.header(SELECTED).stroke, its bottom side",
+        };
+        let header = bottom_line_width(&l.header(table_query(head.state())))
+            .map(|width| (width, header_home));
+        let section = l.header_separator(WidgetState::NONE).min_size[0]
+            .map(|width| (width, "list.header_separator(NONE).min_size[0]"));
+        Self {
+            grid: l.grid_width.map_or(own, |width| (width, "list.grid_width")),
+            header: header.unwrap_or(own),
+            section: section.unwrap_or(own),
+        }
+    }
+}
+
+/// The width of `part`'s line along its bottom side, where the theme states
+/// its stroke: one stroke's width, else the bottom side's of a stroke stated
+/// side by side, 0 where that side draws none.
+fn bottom_line_width(part: &native_theme::PartStyle) -> Option<f32> {
+    if !part.stated.contains(native_theme::PartStated::STROKE) {
+        return None;
+    }
+    Some(match &part.stroke {
+        native_theme::Stroke::None => 0.0,
+        native_theme::Stroke::Uniform { width, .. } => *width,
+        native_theme::Stroke::Complex(sides) => match sides.bottom.paint {
+            native_theme::Paint::None => 0.0,
+            _ => sides.bottom.width,
+        },
+    })
 }
 
 /// Which row of [`files_table`] is selected, and whether its window is
@@ -14482,6 +14570,8 @@ struct TableLook<'a> {
     /// colour the connector gives gpui-component's own table lines
     /// (`table_row_border`).
     header_line: Hsla,
+    /// The widths the header's and the rows' lines are drawn at.
+    widths: TableLineWidths,
     /// `list.item_label(NONE).color`.
     item_text: Hsla,
     /// `list.highlight(HOVER).fill`, `None` where the theme states none,
@@ -14565,6 +14655,7 @@ impl<'a> TableLook<'a> {
             )
             .map_err(|unmapped| unmapped.home())?
             .unwrap_or(grid),
+            widths: TableLineWidths::of(r, head),
             item_text: native_theme_gpui::text_color_of(&item_label)
                 .ok_or("list.item_label(NONE).color")?,
             hover_fill: native_theme_gpui::fill_of(&hovered, "list.highlight(HOVER).fill")
@@ -14607,9 +14698,9 @@ impl<'a> TableLook<'a> {
 /// `selected` in `selection_pair`'s fill and text colour, which follow the
 /// window's state, every other row filled and lettered as
 /// [`TableLook`] says under the pointer and outlined in
-/// `list.highlight(HOVER)`'s stroke; a line `separator.thickness` wide
-/// inside the header's bottom edge and one down the first column's right
-/// edge through every row, each a `widgets::Separator` recoloured, so one
+/// `list.highlight(HOVER)`'s stroke; a line inside the header's bottom edge
+/// and one down the first column's right edge through every row, each a
+/// `widgets::Separator` recoloured at its width ([`TableLineWidths`]), so one
 /// device pixel at least (M9-165), laid over the cell's and a section's
 /// fill: in `list.grid_color`, the header's in
 /// `list.header_separator(NONE).fill` where the theme states it
@@ -14673,13 +14764,11 @@ pub(crate) fn files_table(
                         .children(text_in(look.typography, spec.font, spec.font_home, content))
                         .when(ix == 0, |cell| {
                             cell.child(
-                                div()
-                                    .absolute()
-                                    .top_0()
-                                    .bottom_0()
-                                    .right_0()
-                                    .flex()
-                                    .child(widgets::Separator::vertical().bg(spec.line)),
+                                div().absolute().top_0().bottom_0().right_0().flex().child(
+                                    widgets::Separator::vertical()
+                                        .thickness(spec.down_width)
+                                        .bg(spec.line),
+                                ),
                             )
                         })
                         .children(listed.map(|listed| elements::record(ui, listed)))
@@ -14708,12 +14797,11 @@ pub(crate) fn files_table(
                 .children(cells)
                 .when(spec.closed, |row| {
                     row.child(
-                        div()
-                            .absolute()
-                            .left_0()
-                            .right_0()
-                            .bottom_0()
-                            .child(widgets::Separator::horizontal().bg(spec.line)),
+                        div().absolute().left_0().right_0().bottom_0().child(
+                            widgets::Separator::horizontal()
+                                .thickness(spec.along_width)
+                                .bg(spec.line),
+                        ),
                     )
                 })
         };
@@ -14734,6 +14822,8 @@ pub(crate) fn files_table(
         text: look.header.1,
         fill: Some(look.header.0),
         line: look.header_line,
+        down_width: px(look.widths.section.0),
+        along_width: px(look.widths.header.0),
         closed: true,
         height: look.header_height.or(look.row_height),
         sections: Some(look.sections),
@@ -14768,6 +14858,8 @@ pub(crate) fn files_table(
             text,
             fill,
             line: look.grid,
+            down_width: px(look.widths.grid.0),
+            along_width: px(look.widths.grid.0),
             closed: look.grid_shown,
             height: look.row_height,
             sections: None,

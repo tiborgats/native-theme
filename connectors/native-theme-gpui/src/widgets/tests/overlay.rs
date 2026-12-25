@@ -2175,7 +2175,8 @@ fn under_adwaita_the_dialog_is_gpui_components(cx: &mut TestAppContext) {
 /// focus on the dialog or on the accepting button; Tab goes through the
 /// footer's buttons, the title's close button, then the body, and round
 /// again; Space presses a focused button; the focus goes back where it was
-/// at close; the same dialog opened again starts on its first Tab stop; and
+/// at close; the same dialog opened again, closed by its accepting button,
+/// starts on that button (K939); and
 /// Escape rejects it.
 #[gpui::test]
 fn under_kde_the_dialog_keeps_kirigamis_rules(cx: &mut TestAppContext) {
@@ -2241,11 +2242,65 @@ fn under_kde_the_dialog_keeps_kirigamis_rules(cx: &mut TestAppContext) {
     log.borrow_mut().clear();
     open(cx, again);
     settle(cx);
-    assert_eq!(place(cx), first, "opened again, on its first Tab stop");
+    assert_eq!(place(cx), "accept", "opened again, on the accepting button");
     press(cx, "escape");
     assert_eq!(*log.borrow(), ["cancel"], "Escape rejects it");
     assert!(!shown(cx, "native-dialog-0"));
     assert!(cx.update(|window, _| page.focus.is_focused(window)), "back");
+}
+
+/// K939, kde-breeze (`KirigamiDialog`): the same dialog opened again gives
+/// the focus back where it was as the dialog closed: the content's control,
+/// the title's close button, the accepting button where it was on the other
+/// footer button, and the dialog itself where that had it.
+#[gpui::test]
+fn under_kde_a_dialog_opened_again_has_the_focus_where_it_closed(cx: &mut TestAppContext) {
+    let (mut cx, _) = themed(cx, &kde());
+    let cx = &mut cx;
+    let log: Rc<RefCell<Vec<&str>>> = Rc::default();
+    let build = two_buttons(&log);
+    let shut = |cx: &mut VisualTestContext| {
+        cx.update(close_dialog);
+        settle(cx);
+    };
+    open(cx, build.clone());
+    settle(cx);
+    while place(cx) != "control" {
+        press(cx, "tab");
+    }
+    shut(cx);
+    open(cx, build.clone());
+    settle(cx);
+    assert_eq!(place(cx), "control", "back on the content's control");
+    while place(cx) != "close" {
+        press(cx, "tab");
+    }
+    shut(cx);
+    open(cx, build.clone());
+    settle(cx);
+    assert_eq!(place(cx), "close", "back on the close button");
+    while place(cx) != "button" {
+        press(cx, "tab");
+    }
+    shut(cx);
+    open(cx, build.clone());
+    settle(cx);
+    assert_eq!(
+        place(cx),
+        "accept",
+        "a footer button gives the accepting one"
+    );
+    cx.update(|window, cx| {
+        if let Some(dialog) = gpui_base::active_focus_trap(window, cx) {
+            dialog.focus(window, cx);
+        }
+    });
+    assert_eq!(place(cx), "dialog", "precondition");
+    shut(cx);
+    open(cx, build);
+    settle(cx);
+    assert_eq!(place(cx), "dialog", "back on the dialog itself");
+    assert!(log.borrow().is_empty(), "no button pressed");
 }
 
 /// A dialog titled "Title" with a check box, OK and Cancel, its buttons'

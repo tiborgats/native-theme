@@ -80,6 +80,75 @@ fn a_box_at_fractional_places_has_its_edges_on_device_pixels(cx: &mut TestAppCon
     }
 }
 
+/// A text's box is its shaped width rounded up to a whole logical pixel
+/// (gpui 0.3.0 elements/text.rs and gpui-fast 0.1.23 fast/text.rs, the
+/// text's `size.width`), then up to a whole device pixel (taffy.rs,
+/// `snap_measured_size_to_device_pixels`), and what follows it starts at
+/// that edge: no element the connector builds from gpui's keeps a label's
+/// fractional width (the trial of showcase entries 493 and 662).
+#[gpui::test]
+fn a_texts_width_is_rounded_up_to_whole_pixels(cx: &mut TestAppContext) {
+    // gpui's test text system lays each letter 0.6 of the size wide
+    // (`NoopTextSystem::layout_line`): three letters at 11 are 19.8.
+    const SIZE: f32 = 11.0;
+    const TEXT: &str = "Lab";
+    let cx = window_with(
+        cx,
+        None,
+        Box::new(|_, _| {
+            div()
+                .flex()
+                .flex_row()
+                .text_size(px(SIZE))
+                .child(div().debug_selector(|| "text".into()).child(TEXT))
+                .child(
+                    div()
+                        .debug_selector(|| "after".into())
+                        .w(px(10.))
+                        .h(px(10.)),
+                )
+                .into_any_element()
+        }),
+    );
+    for scale in [1.0, 1.25, 1.5] {
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        let shaped = cx.update(|window, _| {
+            let runs = [window.text_style().to_run(TEXT.len())];
+            #[allow(
+                clippy::disallowed_methods,
+                reason = "the text holds no newline and its one run is the whole text, so it \
+                          neither splits a character nor runs past the text, the cases the ban \
+                          names"
+            )]
+            let line = window
+                .text_system()
+                .shape_line(TEXT.into(), px(SIZE), &runs, None);
+            f32::from(line.width())
+        });
+        assert!(
+            shaped.fract() > 0.0,
+            "the shaped width {shaped} is fractional"
+        );
+        let [text, after] = ["text", "after"].map(|name| bounds(cx, name));
+        let [left, right] = [text.left(), text.right()].map(|v| f32::from(v) * scale);
+        let rule = (shaped.ceil() * scale).ceil();
+        assert!(
+            (right - left - rule).abs() < 0.001,
+            "at {scale}: {left} to {right} device pixels, the rule {rule} wide"
+        );
+        assert!(
+            (left - left.round()).abs() < 0.001,
+            "at {scale}: the text's left edge at {left}"
+        );
+        assert_eq!(
+            after.left(),
+            text.right(),
+            "at {scale}: what follows starts at the text's edge"
+        );
+    }
+}
+
 /// The baselines of our widgets' labels beside Qt's (kde-more.md K188): read
 /// from the scene on GPUI Fast, and on GPUI, whose scene shows no glyph, from
 /// the pixels its headless renderer draws, where the machine has a GPU

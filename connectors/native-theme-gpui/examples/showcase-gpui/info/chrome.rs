@@ -889,26 +889,26 @@ pub(super) fn widget_menu(
                 "danger item text",
                 "danger",
                 t.danger,
-                "native-theme-gpui/widgets/menu.rs:2987",
+                "native-theme-gpui/widgets/menu.rs:3096",
             ))
             .color(claim(
                 "danger item, hovered",
                 "danger",
                 t.danger.opacity(0.12),
-                "native-theme-gpui/widgets/menu.rs:2994",
+                "native-theme-gpui/widgets/menu.rs:3103",
             ))
         } else {
             info
         };
         return info
-            .color(claim("menu bg", "popover", t.popover, "native-theme-gpui/widgets/menu.rs:2582"))
+            .color(claim("menu bg", "popover", t.popover, "native-theme-gpui/widgets/menu.rs:2691"))
             .color(claim(
                 "menu item text",
                 "popover_foreground",
                 t.popover_foreground,
-                "native-theme-gpui/widgets/menu.rs:2991",
+                "native-theme-gpui/widgets/menu.rs:3100",
             ))
-            .color(claim("menu item hover", "accent", t.accent, "native-theme-gpui/widgets/menu.rs:2995"))
+            .color(claim("menu item hover", "accent", t.accent, "native-theme-gpui/widgets/menu.rs:3104"))
             .config(
                 "look",
                 match look {
@@ -947,13 +947,13 @@ pub(super) fn widget_menu(
                 "danger item text",
                 "danger",
                 t.danger,
-                "native-theme-gpui/widgets/menu.rs:2762",
+                "native-theme-gpui/widgets/menu.rs:2871",
             ))
             .color(claim(
                 "danger item, hovered",
                 "danger",
                 t.danger.opacity(0.12),
-                "native-theme-gpui/widgets/menu.rs:2837",
+                "native-theme-gpui/widgets/menu.rs:2946",
             ))
             .config(
                 "danger row",
@@ -1372,7 +1372,7 @@ pub fn theme_settings(widget_gap: Option<Pixels>, own: Pixels) -> WidgetInfo {
         )
 }
 
-/// What an Underline `TabBar` at `Size::Small` paints and how it is laid
+/// What an Underline `TabBar` at upstream's default size paints and how it is laid
 /// out, under `variant`: gpui-component's, each Tab given `native`'s
 /// `tab.tab(NONE).min_size[1]` where a 0.8.0 theme is installed and states
 /// it (`demo::tab_bar`, `demo::tab`).
@@ -1449,7 +1449,7 @@ pub(crate) fn tab_height_note(min_height: Option<Option<f32>>) -> String {
 /// unlike the content below it. `native` is the installed 0.8.0 theme, whose
 /// `tab.tab(NONE).min_size[1]` each Tab takes.
 pub fn inspector_tab_bar(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
-    underline_tab_bar(t, "Underline, small", native).instance(
+    underline_tab_bar(t, "Underline", native).instance(
         "tabs",
         "Widget, the info the pointer settled on, and Theme, what the theme and the window set that no widget carries",
     )
@@ -1493,7 +1493,7 @@ pub fn tab_bar_padding(container_margin: Option<Pixels>) -> String {
 /// tab. `native` is the installed 0.8.0 theme, whose
 /// `tab.tab(NONE).min_size[1]` each Tab takes.
 pub fn page_tab_bar(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
-    underline_tab_bar(t, "Underline, small, menu", native)
+    underline_tab_bar(t, "Underline, menu", native)
         .instance(
             "tabs",
             "one per page, the shown page's selected; a click dispatches ShowPage, the action the View menu's page items and the command palette's page entries run",

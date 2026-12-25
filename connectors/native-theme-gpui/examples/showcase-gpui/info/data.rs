@@ -11,7 +11,9 @@ use super::{
     claim, drawn_font, edge_claim, px_text, radius_of, state_stroke_color_of, stated, stated_claim,
     stroke_color_of, stroke_width_of,
 };
-use crate::demo::{BubbleKind, DataTableRow, HeadState, ListRowState, inactive_selection_differs};
+use crate::demo::{
+    BubbleKind, DataTableRow, HeadState, ListRowState, TableLineWidths, inactive_selection_differs,
+};
 use crate::support::SampleIcon;
 
 /// A `DescriptionList` of `items` items, `columns` wide, bordered as upstream
@@ -745,8 +747,8 @@ pub fn native_table_header(r: &NtTheme, columns: &str, head: HeadState) -> Widge
         &r.list.header_separator(WidgetState::NONE),
         "list.header_separator(NONE).fill",
     ) {
-        Ok(None) => grid_lines(info, r, lines),
-        Ok(Some(_)) | Err(_) => section_lines(info, r, lines),
+        Ok(None) => header_grid_lines(info, r, lines, TableLineWidths::of(r, head)),
+        Ok(Some(_)) | Err(_) => section_lines(info, r, lines, TableLineWidths::of(r, head)),
     };
     info.config(
         "font",
@@ -933,38 +935,85 @@ pub fn native_table_row(r: &NtTheme, t: &Theme, selected: bool, cells: &str) -> 
         .instance("cells", cells.to_string())
 }
 
+/// The config line of the header's two lines (`demo::files_table`) in the
+/// colour `colour` names, `where_drawn` saying where, at `widths`' header
+/// and section widths; `Err` with the line that says none is drawn where
+/// both are 0.
+fn header_lines_text(
+    where_drawn: &str,
+    colour: &str,
+    widths: TableLineWidths,
+) -> Result<String, String> {
+    let (header, header_home) = widths.header;
+    let (section, section_home) = widths.section;
+    if header > 0.0 || section > 0.0 {
+        Ok(format!(
+            "{where_drawn}, {colour}, the bottom one at {header_home}, {}px, the one down at \
+             {section_home}, {}px, each one device pixel at least",
+            px_text(header),
+            px_text(section)
+        ))
+    } else if header_home == section_home {
+        Err(format!("none: {header_home} is 0"))
+    } else {
+        Err(format!("none: {header_home} and {section_home} are 0"))
+    }
+}
+
 /// `info` given the claim and the config line of the header's lines in
 /// `list.header_separator(NONE).fill` (`demo::files_table`), where the
-/// theme states it, as [`grid_lines`] gives a body row's.
-fn section_lines(info: WidgetInfo, r: &NtTheme, where_drawn: &str) -> WidgetInfo {
-    if r.separator.thickness > 0.0 {
-        info.colors(stated_claim(
-            "section line",
-            "list.header_separator(NONE).fill",
-            fill_of(
-                &r.list.header_separator(WidgetState::NONE),
+/// theme states it, at `widths`, as [`grid_lines`] gives a body row's.
+fn section_lines(
+    info: WidgetInfo,
+    r: &NtTheme,
+    where_drawn: &str,
+    widths: TableLineWidths,
+) -> WidgetInfo {
+    match header_lines_text(where_drawn, "list.header_separator(NONE).fill", widths) {
+        Ok(text) => info
+            .colors(stated_claim(
+                "section line",
                 "list.header_separator(NONE).fill",
-            ),
-            "showcase",
-        ))
-        .config(
-            "grid",
-            format!(
-                "{where_drawn}, list.header_separator(NONE).fill at separator.thickness, {}px, \
-                 one device pixel at least",
-                px_text(r.separator.thickness)
-            ),
-        )
-    } else {
-        info.config("grid", "none: separator.thickness is 0")
+                fill_of(
+                    &r.list.header_separator(WidgetState::NONE),
+                    "list.header_separator(NONE).fill",
+                ),
+                "showcase",
+            ))
+            .config("grid", text),
+        Err(none) => info.config("grid", none),
+    }
+}
+
+/// `info` given the claim and the config line of the header's lines in
+/// `list.grid_color`, where the theme states no
+/// `list.header_separator(NONE).fill`, at `widths`.
+fn header_grid_lines(
+    info: WidgetInfo,
+    r: &NtTheme,
+    where_drawn: &str,
+    widths: TableLineWidths,
+) -> WidgetInfo {
+    match header_lines_text(where_drawn, "list.grid_color", widths) {
+        Ok(text) => info
+            .color(claim(
+                "grid line",
+                "list.grid_color",
+                stated(r.list.grid_color),
+                "showcase",
+            ))
+            .config("grid", text),
+        Err(none) => info.config("grid", none),
     }
 }
 
 /// `info` given the claim and the config line of the grid lines a row of the
-/// Basic page's table draws, `where_drawn` saying which:
-/// `list.grid_color` at `separator.thickness`, or none at a 0 width.
+/// Basic page's table draws, `where_drawn` saying which: `list.grid_color`
+/// at `list.grid_width`, else at `separator.thickness`
+/// ([`TableLineWidths`]), or none at a 0 width.
 fn grid_lines(info: WidgetInfo, r: &NtTheme, where_drawn: &str) -> WidgetInfo {
-    if r.separator.thickness > 0.0 {
+    let (width, home) = TableLineWidths::of(r, HeadState::Rest).grid;
+    if width > 0.0 {
         info.color(claim(
             "grid line",
             "list.grid_color",
@@ -974,13 +1023,12 @@ fn grid_lines(info: WidgetInfo, r: &NtTheme, where_drawn: &str) -> WidgetInfo {
         .config(
             "grid",
             format!(
-                "{where_drawn}, list.grid_color at separator.thickness, {}px, one device \
-                 pixel at least",
-                px_text(r.separator.thickness)
+                "{where_drawn}, list.grid_color at {home}, {}px, one device pixel at least",
+                px_text(width)
             ),
         )
     } else {
-        info.config("grid", "none: separator.thickness is 0")
+        info.config("grid", format!("none: {home} is 0"))
     }
 }
 

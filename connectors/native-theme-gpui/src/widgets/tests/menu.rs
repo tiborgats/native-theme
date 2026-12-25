@@ -1703,6 +1703,126 @@ fn the_row_text_takes_an_edited_menu_font(cx: &mut TestAppContext) {
     );
 }
 
+/// `menu.width_columns`' tie: the nearest whole pixel, none at an exact
+/// half until KDE probe Q47 measures it.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+#[test]
+fn a_shortcuts_whole_advance_is_the_nearest_pixel_but_at_a_tie() {
+    use crate::widgets::menu::whole_advance;
+    assert_eq!(whole_advance(33 * 64 + 31), Some(33), "33.48");
+    assert_eq!(whole_advance(33 * 64 + 33), Some(34));
+    assert_eq!(whole_advance(33 * 64), Some(33));
+    assert_eq!(whole_advance(33 * 64 + 32), None, "a tie, not measured");
+}
+
+/// kde-more.md K897 to K903, K938: under kde-breeze a menu is as wide as
+/// Qt's rule makes it, 8 (the panel's line 1 and padding 3 a side) plus the
+/// widest item, its label's natural width plus 30, 16 more with a
+/// shortcut, 22 where any item is checkable, plus the widest shortcut's
+/// whole-pixel advance, the shortcut as the menu shows it. Skipped where
+/// the system has no face to measure a label or a shortcut in, or the
+/// shortcut's advance is a tie.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+#[gpui::test]
+fn a_menu_is_as_wide_as_width_columns_rule_makes_it(cx: &mut TestAppContext) {
+    use crate::widgets::bounding::{advance, natural_width};
+    use crate::widgets::menu::whole_advance;
+    let r = kde();
+    cx.update(|cx| {
+        let binding = gpui::KeyBinding::load("ctrl-o", Box::new(Ping), None, false, None, cx);
+        let Ok(binding) = binding else {
+            panic!("ctrl-o does not parse");
+        };
+        cx.bind_keys([binding]);
+    });
+    let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
+    open(cx, &stage, |b| {
+        b.item(MenuItem::new("Open").action(Box::new(Ping)))
+            .item(MenuItem::new("Wrap lines").checked(true))
+    });
+    let look = MenuLook::of(&r).unwrap_or_else(|e| panic!("the look maps: {e:?}"));
+    let font = look.label_font();
+    let text = r.menu.item_label(WidgetState::NONE);
+    let family = std::sync::Arc::<str>::from(font.family.as_ref());
+    let face = (&family, text.weight, text.style);
+    let size = f32::from(font.size);
+    let scale = cx.update(|window, _| window.scale_factor());
+    let key = gpui_component::kbd::Kbd::format(&gpui::Keystroke {
+        modifiers: Modifiers::control(),
+        key: "o".into(),
+        key_char: None,
+    });
+    let (Some(open), Some(wrap), Some(k)) = (
+        natural_width(face, size, "Open", scale),
+        natural_width(face, size, "Wrap lines", scale),
+        advance(face, size, &key).and_then(whole_advance),
+    ) else {
+        println!("width_columns check skipped: no face measures the labels, or a tie");
+        return;
+    };
+    #[allow(clippy::cast_precision_loss)]
+    let k = k as f32;
+    let want = 8.0 + (open + 30.0 + 16.0 + 22.0).max(wrap + 30.0 + 22.0) + k;
+    let Some(panel) = panel(cx, 0) else {
+        panic!("the menu is drawn");
+    };
+    assert!(
+        near(panel.size.width, want),
+        "{:?} against {want}",
+        panel.size.width
+    );
+}
+
+/// The gpui sweep's F4: where `menu.section_label` states no colour
+/// (adwaita), a heading's text takes gpui-component's heading colour,
+/// `muted_foreground`, not the window's text. GPUI Fast only.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn an_unstated_heading_colour_is_gpui_components(base: &mut TestAppContext) {
+    use gpui_component::ActiveTheme as _;
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(scene_read::PaintedGlyphs),
+    );
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    assert_eq!(
+        crate::text_color_of(&r.menu.section_label),
+        None,
+        "precondition"
+    );
+    assert!(
+        MenuLook::of(&r).is_ok(),
+        "precondition: adwaita's menu is drawn"
+    );
+    let (cx, stage) = stage(&mut app, &r, Rc::new(Cell::new(40.)));
+    open(cx, &stage, |b| {
+        b.section("Recent")
+            .item(MenuItem::new("Open").action(Box::new(Ping)))
+    });
+    let text = bounds(cx, "native-menu-section-text");
+    let (glyphs, want) = cx.update(|window, cx| {
+        let b = text.scale(window.scale_factor());
+        let glyphs: Vec<Hsla> = scene_read::scene_glyphs(window)
+            .into_iter()
+            .filter(|(g, _)| b.contains(&g.center()))
+            .map(|(_, c)| c)
+            .collect();
+        (glyphs, cx.theme().muted_foreground)
+    });
+    assert!(!glyphs.is_empty(), "the heading is painted");
+    assert!(
+        glyphs.iter().all(|c| *c == want),
+        "{glyphs:?} against {want:?}"
+    );
+}
+
 /// G9 review, should 8: a row's text and its shortcut are lettered in
 /// `menu.item_label(q)` and `menu.shortcut(q)` at the row's state: at
 /// rest, highlighted and disabled. GPUI Fast only.

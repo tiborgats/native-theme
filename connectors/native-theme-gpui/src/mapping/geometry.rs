@@ -260,13 +260,40 @@ builders! {
     /// theme's.
     editor -> StyleRefinement;
     /// Inline code in a `TextView`, for `TextView::inline_code_style`
-    /// (`src/text/compat.rs`): the fill the connector installs as
-    /// `Theme::muted`, which upstream gives a code block
-    /// (`src/text/mod.rs`, `with_code_background`), where upstream's own
-    /// inline code takes `Theme::accent`, the item highlight. Both mark code
-    /// and no platform states another fill for it. List markers and
-    /// blockquotes stay upstream's: no platform states them either.
+    /// (`src/text/compat.rs`): `rich_text.code`'s fill (a fill stated as none
+    /// is transparent), line, corners and padding sides, and
+    /// `rich_text.code_label`'s colour, family, size, weight and slant, each
+    /// where stated (kde-breeze: no fill, no line, no side padding, the fixed
+    /// font in the view's text colour, kde-more.md K192, K746). Where the fill
+    /// is unstated, the fill the connector installs as `Theme::muted`, which
+    /// upstream gives a code block (`src/text/mod.rs`,
+    /// `with_code_background`), where upstream's own inline code takes
+    /// `Theme::accent`, the item highlight.
     inline_code -> StyleRefinement;
+    /// A block quote in a `TextView`, for `TextView::blockquote_style`
+    /// (`src/text/compat.rs`; gpui-base `text/style.rs`,
+    /// `with_blockquote_style`): `rich_text.quote`'s fill (none:
+    /// transparent), its line (none: no line, which takes away upstream's
+    /// 2 px bar at the leading side) and its padding sides, and
+    /// `rich_text.quote_label`'s colour, family, size, weight and slant, each
+    /// where stated; what is unstated stays upstream's. The quote's margin
+    /// (kde-breeze's 40 at either side, K745) is not laid: upstream lays the
+    /// quote `w_full`, and a margin on that box would carry it past the
+    /// text's edge.
+    blockquote -> StyleRefinement;
+    /// A list item's marker in a `TextView`, for `TextView::list_style`
+    /// (`src/text/compat.rs`; gpui-base `text/style.rs`, `with_list_style`):
+    /// the colour of `rich_text.bullet`'s fill where it is the colour
+    /// `rich_text.number` states too, as one style colours both kinds of
+    /// marker; nothing where either is unstated or they differ (upstream's
+    /// `muted_foreground` then). The marker stays upstream's: the glyph "•"
+    /// or the number in a column `1.4` body sizes wide, its end `0.3` of
+    /// that before the text, the items a quarter body size apart
+    /// (gpui-base `text/node.rs`, `render_list_item_row`), as gpui-base has
+    /// no seam for the marker's element, the indent or the gap between
+    /// items, so `rich_text.bullet`'s disc, `list_indent`, `bullet_gap` and
+    /// `block_spacing` are not laid (the README's Limits).
+    list_marker -> StyleRefinement;
     /// An unselected `InputToken` chip's paint (`src/input/token.rs`,
     /// `InputToken::render`, which refines the caller's style last):
     /// `tag.container(NONE)`'s fill, line (none stated draws none) and
@@ -1764,18 +1791,104 @@ mod tests {
     /// reads none of either cannot pass.
     const LEAST_BUILDERS: usize = 68;
 
-    /// 5481: inline code is filled in the `Theme::muted` the connector
-    /// installs, a code block's fill, in both schemes.
+    /// 5481: where `rich_text.code` states no fill (adwaita), inline code is
+    /// filled in the `Theme::muted` the connector installs, a code block's
+    /// fill, in both schemes.
     #[test]
     fn inline_code_is_the_code_blocks_fill() -> Mapped<()> {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
-            let r = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+            let r = Theme::preset(Preset::Adwaita).resolve(&ctx);
+            assert!(
+                !r.rich_text
+                    .code
+                    .stated
+                    .contains(native_theme::PartStated::FILL),
+                "precondition"
+            );
             let installed = super::super::to_theme(&r)?;
             assert_eq!(
                 inline_code(&r)?.background,
                 Some(gpui::Fill::from(installed.muted)),
                 "{:?}",
                 ctx.scheme
+            );
+        }
+        Ok(())
+    }
+
+    /// kde-more.md K192, K746: under kde-breeze inline code has no fill
+    /// and no line, no padding at its sides, and its text is
+    /// `rich_text.code_label`'s, the system's fixed font in the view's text
+    /// colour, in both schemes.
+    #[test]
+    fn inline_code_follows_rich_text_code_where_stated() -> Mapped<()> {
+        use gpui::px;
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+            let style = inline_code(&r)?;
+            let label = &r.rich_text.code_label;
+            assert_eq!(
+                style.background,
+                Some(gpui::Fill::from(crate::hsla(
+                    native_theme::Color::TRANSPARENT
+                ))),
+                "no fill, {:?}",
+                ctx.scheme
+            );
+            assert_eq!(style.border_widths.left, Some(px(0.).into()), "no line");
+            assert_eq!(style.padding.left, Some(px(0.).into()), "no side padding");
+            assert_eq!(style.padding.right, Some(px(0.).into()), "no side padding");
+            assert_eq!(style.text.color, crate::text_color_of(label), "its colour");
+            assert_eq!(
+                style.text.font_family,
+                Some(crate::font_family(&label.family)),
+                "its family"
+            );
+            assert_eq!(
+                style.text.font_size,
+                Some(px(label.size_px).into()),
+                "its size"
+            );
+        }
+        Ok(())
+    }
+
+    /// kde-more.md K745, K743, K744: under kde-breeze a block quote has no
+    /// line, which takes away upstream's bar, no fill, and its text in the
+    /// view's text colour; a list's markers are in the view's text colour,
+    /// the bullet's fill and the number's colour both. adwaita states
+    /// neither: both styles are empty, upstream's own.
+    #[test]
+    fn quotes_and_list_markers_follow_rich_text_where_stated() -> Mapped<()> {
+        use gpui::px;
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+            let quote = blockquote(&r)?;
+            assert_eq!(quote.border_widths.left, Some(px(0.).into()), "no bar");
+            assert_eq!(
+                quote.background,
+                Some(gpui::Fill::from(crate::hsla(
+                    native_theme::Color::TRANSPARENT
+                ))),
+                "no fill"
+            );
+            let text = crate::text_color_of(&r.rich_text.quote_label);
+            assert!(text.is_some(), "precondition");
+            assert_eq!(quote.text.color, text, "the quote's text");
+            let number = crate::text_color_of(&r.rich_text.number);
+            assert!(number.is_some(), "precondition");
+            assert_eq!(list_marker(&r)?.text.color, number, "{:?}", ctx.scheme);
+
+            let r = Theme::preset(Preset::Adwaita).resolve(&ctx);
+            assert_eq!(
+                blockquote(&r)?,
+                StyleRefinement::default(),
+                "adwaita's quote"
+            );
+            assert_eq!(
+                list_marker(&r)?,
+                StyleRefinement::default(),
+                "adwaita's markers"
             );
         }
         Ok(())

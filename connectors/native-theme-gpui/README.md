@@ -312,7 +312,11 @@ row is its label's 18 and its padding, 24), else at
 box edge on whole device pixels, where Qt keeps whole logical pixels: under
 kde-breeze, measured, a body line of 18 is 17.6 at a display scale of 1.25,
 a first title's 25 is 24.8 at 1.25 and 24.67 at 1.5, and a list row of 24 is
-23.33 at 1.5; at 1 and 2 each is exact. A combo box's margin (`select`,
+23.33 at 1.5; at 1 and 2 each is exact. A text's width is its shaped
+advance rounded up to a whole logical pixel, then to a whole device pixel,
+and what follows it starts at that edge, so a label and the boxes after it
+stand up to a pixel from where its fractional advance would put them; no
+element built from gpui's keeps the fraction. A combo box's margin (`select`,
 `combobox`; KDE's 1 a side) and its least height are each laid on a device
 pixel before layout, halves toward zero, so at 1.25 and 1.5 its box stands up
 to one and a half device pixels from KDE's fractional height (measured: 31.2
@@ -927,8 +931,9 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   takes gpui-component's `DatePicker`'s keys elsewhere (Enter opens, Delete
   and Backspace take the date away); a
   tab bar selects by Left and Right, stopping at the ends, Home and End
-  doing nothing, only under `tab.interaction` `QTabBar` (K231, K936),
-  gpui-base's `Tabs` elsewhere; the Alt+letter keys answer only where
+  doing nothing, and a notch of the wheel over it chooses the tab beside,
+  a touchpad's scroll none, only under `tab.interaction` `QTabBar` (K231,
+  K936, K937), gpui-base's `Tabs` elsewhere; the Alt+letter keys answer only where
   `typography.mnemonic_underline` is stated; a scroll bar's track press
   holds the handle that jumped there, focuses the view and takes every
   button, and its held handle keeps its hover, only under
@@ -937,9 +942,12 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `slider.interaction` `QSlider`, hovered as gpui-component's elsewhere; a
   radio's dot grows under `radio.dot_reveal` and a switch's track fills up
   to the thumb under `switch.slide_fill`, gpui-component's spring and
-  state colours elsewhere. Not yet so: a tab bar's Control keys, Control
-  with Tab and its wheel (K936, K937), which gpui-base's `Tabs` leaves
-  unanswered under every theme.
+  state colours elsewhere. Not so: a tab bar's Control with Left and Right
+  and Control with Tab (K936), which gpui-base's `Tabs` leaves unanswered
+  under every theme; the bar could choose the tab, but not move the focus
+  onto it, as each tab's focus handle is gpui-base's own (`tabs.rs`,
+  `Tab::render`), and from the page Control with Tab never reaches a bar
+  that does not hold the page.
 - **A selected row's edge tints:** a selected alternate row of a striped
   `TableMirror` table tints the device row its edge cuts by
   `list.selected_edge_fill` (kde-breeze, K747 to K752) only where Qt and gpui
@@ -1398,6 +1406,42 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `Input` itself (`Input::context_menu`) does not show, as its rows cannot be
   read: `TextField::context_menu` hands the application the menu's rows to
   add to, or to replace.
+- **gpui-component's own fields, selects and segments:** drawn by the
+  application without `widgets`, they keep upstream's look whatever the
+  theme states. A `Textarea` pads its text by its `Size`'s editor padding
+  inside the root (`Size::Medium`, upstream's default, 10 across and 8 down);
+  sized `Size::XSmall`, as `widgets::TextField::area` sizes it, that is 4
+  across and 0 down, and a stated side below it (adwaita's 0 across) stays
+  the editor's there as well (`geometry::text_area`). An `Input` halves the
+  alpha of a disabled field's text and placeholder (gpui-base 1.0.0
+  `input/base/element.rs`), and rings a focused field in `ring` as *Focus
+  look* says; `widgets::TextField` hands that text at twice its alpha and
+  draws the theme's frame and ring in place of upstream's. A `Select` draws
+  its arrow in `muted_foreground` in every state (gpui-component 1.0.0
+  `select.rs`, `Caret`); `widgets::DropDown` draws it in
+  `combo_box.chevron(state)`. A segmented `TabBar` pads its segments
+  `SEGMENTED_TRACK_PADDING` (0.25 rem) left and right inside its track;
+  `widgets::SegmentedControl` pads them by `segmented_control.track`'s stated
+  sides, kde-breeze's 0, and draws the track's fill and line only where the
+  theme states them.
+- **A Markdown `TextView`'s lists and quotes:** the connector refines inline
+  code (`geometry::inline_code`: `rich_text.code` and `code_label`), a
+  quote's fill, line, padding and text (`geometry::blockquote`) and the
+  markers' colour (`geometry::list_marker`), each where the theme states it.
+  The list itself stays gpui-base's: the glyph "•" or the number in a column
+  1.4 body sizes wide, its end 0.3 of that before the text, the items a
+  quarter body size apart, no paragraph gap inside a list (gpui-base 1.0.0
+  `text/node.rs`, `render_list_item_row`). gpui-base has no seam for the
+  marker's element, the indent or the gap between items, so
+  `rich_text.bullet`'s disc (kde-breeze's 6 x 6, K743), `list_indent`,
+  `bullet_gap` and `block_spacing` are not laid; nor is a quote's margin
+  (kde-breeze's 40 at either side, K745), as gpui-base lays a quote full
+  width.
+- **A password field's mask:** gpui-base draws each character of a masked
+  `Input` as its own `MASK_CHAR`, "•" U+2022 (gpui-base 1.0.0 `input/mod.rs`,
+  crate-private), so `input.password_mask` (kde-breeze's "●" U+25CF, K823)
+  cannot be honoured; nor can an `input.password_reveal_ms` above 0, as
+  gpui-base's `Input` has no setting for how long a typed character shows.
 - **Focus look:** gpui-component styles a focused control after the caller's
   style, with no hook: its border turns `ring`, or a borderless one gets a
   1 px line inside it (on a borderless button that is neither a ghost nor
