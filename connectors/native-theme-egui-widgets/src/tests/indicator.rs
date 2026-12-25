@@ -309,6 +309,34 @@ fn a_fractional_corner_needs_no_motion() {
     assert!(paths.count() > 0, "{:?}", drawn.shapes);
 }
 
+/// A check box whose line the theme lays on an inset off half its width is drawn by the crate,
+/// on the path at that inset, not by egui inside by its stroke kind (K215, probe FP); on half
+/// the width egui's own box stands (limits, 2026-12-23: a check box's frame where nothing is
+/// stated).
+#[test]
+fn a_check_box_line_on_a_stated_inset_is_the_crate_s() {
+    for (inset, own) in [(1.5, true), (1.0, false)] {
+        let patch = format!(
+            "[[widgets.checkbox.rules]]\nstates = []\n\
+             indicator.stroke = {{ width = 2.0, color = \"#00ff00\", align = \"inside\" }}\n\
+             indicator.stroke_inset = {inset}\n"
+        );
+        let theme = patched_theme(Preset::Windows11, &patch);
+        let r = light(&theme);
+        let rest = r.checkbox.indicator(S::NONE);
+        let stated = (r.checkbox.checked_fill_alpha, r.checkbox.hover_line_over);
+        assert!(!crate::indicator::stated(&rest, stated), "the premise");
+        let shown = Cell::new(Check::Off);
+        let mut scene = Scene::new(&theme, check_box(&shown));
+        let drawn = shot(&mut scene, &r, 0.0, vec![]);
+        let paths = drawn.shapes.iter().filter(|shape| {
+            matches!(shape, egui::Shape::Path(path)
+                if path.closed && drawn.place.expand(1.0).contains_rect(shape.visual_bounding_rect()))
+        });
+        assert_eq!(paths.count() > 0, own, "inset {inset}: {:?}", drawn.shapes);
+    }
+}
+
 /// K211: a checked indicator's line is laid twice, so on a pixel it covers partly, at a box's
 /// corner or along a circle, the pixel is the one two strokes give and not the one of one.
 #[test]
