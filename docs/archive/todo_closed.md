@@ -7035,3 +7035,18 @@ platform (`native-theme/src/watch/`).
       `TitleBar` is the gpui entry `[error 0.8.3] (KDE K952)`. Tests `the_title_bar_direction_is_the_decoration_s_or_else_the_application_s`,
       `a_context_without_a_decoration_direction_is_read`, `the_title_bar_lies_in_its_own_direction_as_k972_read`,
       `right_to_left_is_left_to_right_mirrored`.
+
+### Closed items from Limits: connectors/native-theme-egui-widgets/README.md
+
+- [x] [measure 0.8.3] (limits, 2026-12-23: A press on a row scrolls the current item whole) the scroll's lag: probe
+      Q35 saw the scroll come 54 to 339 ms after the double-click interval, offscreen and on xcb alike, the machine
+      loaded (kde-more.md K780); whether the lag is Qt's (a second delay) or the load's was not read. Crate:
+      egui-widgets, egui; size S; checked: K780, K846. Probe Q37 did not run it: the load average stayed 55 to 66 all
+      afternoon (K846). Run: K780's set-up on an idle machine, the load read by `uptime` before and after; release in
+      the sorting: 0.8.3.
+  *Closed 2026-12-25, measured (core round 74; kde-more.md K1064, K1067):* there is no second delay. The scroll
+      never came before a coarse timer of the double-click interval + 100 started at the press, and lay within 1 ms
+      of it in 144 of 180 trials, the rest up to 123 ms after it with the loop busy (K1067); a coarse timer fires at
+      its deadline moved toward the clock's nearest mark, by at most 5 % of the interval either way (K1064). So
+      K780's lag is the wait's interval + 100 on a coarse timer and the loop's lateness under load.
+      `UiTimings::row_reveal_wait_ms`' doc states both. The limits row's other open parts keep their own entries.

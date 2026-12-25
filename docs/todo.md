@@ -2863,6 +2863,21 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
 - [ ] [error 0.8.3] (KDE K449) The iced connector does not read `PartStyle::clip`, as the gpui entry above.
       Crate: iced; size S; checked: the review of round 49 (S5); release in the sorting: 0.8.3.
 
+### Model: a selected row over adwaita's alternate row (2026-12-25)
+
+- [ ] [measure 0.8.4] (adwaita: a selected alternate row) presets/adwaita.rs, `list.row(alternate)` under
+      `list.highlight(SELECTED)`: adwaita states the alternate row's fill (#2a2a2e dark, 0.7.2's value, uncited) and
+      the selection as a translucent fill, so the egui showcase draws the stripe under a selected row and the
+      highlight over it (the Basic table's second row #494b56 dark, where gpui and iced draw #414356 with no stripe
+      under a selected row; the differences fit about a third of the highlight's alpha over the stripe, the parity
+      finding E-5 of egui round AM). egui follows the model as written. Not read: whether GTK 4 draws the stripe
+      under a selected row (in GTK CSS a `:selected` background on the same row node replaces it), and whether gpui
+      and iced leave it out on purpose. gnome.md finds no source for the stripe at all
+      (`list.alternate_row_background`, NO SOURCE: GNOME's tables have no stripes); stating none there settles this
+      too. Crate: native-theme, the connectors; size S; checked: the egui, gpui and iced showcases' Basic table
+      under adwaita dark, read in egui round AM. Run: gnome.md's row on the stripe first; if a stripe stays, a GNOME
+      black-box sample of a selected row over it; release in the sorting: 0.8.4.
+
 ### KDE: the batch measurement's rows the core still builds (2026-12-23)
 
 Rows of `docs/todo_v0.8.3_correct-values-facts/kde-more.md` whose verdict says "decided, not built yet", each
@@ -5796,12 +5811,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       the side bar's rows wait as the list's, at `timings.double_click_ms`, and the README's 'not measured' words
       for the side bar and the intervals go. Crate: egui-widgets; size S; checked: K779 to K781; release in the
       sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: A press on a row scrolls the current item whole) the scroll's lag: probe
-      Q35 saw the scroll come 54 to 339 ms after the double-click interval, offscreen and on xcb alike, the machine
-      loaded (kde-more.md K780); whether the lag is Qt's (a second delay) or the load's was not read. Crate:
-      egui-widgets, egui; size S; checked: K780, K846. Probe Q37 did not run it: the load average stayed 55 to 66 all
-      afternoon (K846). Run: K780's set-up on an idle machine, the load read by `uptime` before and after; release in
-      the sorting: 0.8.3.
 - [ ] [toolkit] (limits, 2026-12-23: An application's scroll of the body while a scroll from before the press
       still moves it ends no wait) egui-widgets README, Limits; showcase-egui, the Basic list: KDE's view ends
       the wait at any scroll that moves it, the application's too (K362); the list and the table end it at none

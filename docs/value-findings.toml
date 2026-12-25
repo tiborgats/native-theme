@@ -28784,3 +28784,73 @@ scheme = "dark"
 at = "menu.scroller(NONE).stroke"
 value = "none"
 source = "kde-more.md K1005 (probe Q45, Breeze 6.8.4 on Qt 6.12.1, a QMenu of 60 actions on a screen 600 high, light and dark at 1, light at 2: a scroller draws no fill and no frame of its own, only its chevron) (core round 72)"
+
+# Probe Q47's footer shares and the edge tint under other palettes (0.8.3 core round 74)
+
+[[entry]]
+row = "KDE K1070"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "dialog.button_row_shares"
+value = "equal_up_to_natural"
+source = "kde-more.md K1070 (probe Q47, a Kirigami.Dialog's footer of standard buttons, the window 1200 down to 100 wide, light, scale 1, offscreen: each standard button an equal share, at most its natural width, w = min(natural, floor((F - 16 - 6 (n - 1)) / n)), F the footer's width, no least width, 33 of 33 widths for each set; custom actions keep their natural width) (core round 74)"
+
+[[entry]]
+row = "KDE K1070"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "dialog.button_row_shares"
+value = "equal_up_to_natural"
+source = "kde-more.md K1070 (probe Q47, a Kirigami.Dialog's footer of standard buttons, the window 1200 down to 100 wide, light, scale 1, offscreen: each standard button an equal share, at most its natural width, w = min(natural, floor((F - 16 - 6 (n - 1)) / n)), F the footer's width, no least width, 33 of 33 widths for each set; custom actions keep their natural width; the footer's layout does not depend on the scheme) (core round 74)"
+
+[[entry]]
+row = "KDE K1069"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.selected_edge_fills[0]"
+context = { reader_fixture = "custom-accent" }
+value = { scale = 0.95, edge = "top", cover = 0.6, focused = "#ee7101", unfocused = "#6a3a0f" }
+source = "kde-more.md K1069 (probe Q47, Q29's QTableWidget with a pure palette, scales 0.95 to 0.5: the device row an edge of a selected alternate row goes to is fill + (AlternateBase - fill) x a, a set by the scale and the cover alone, a = 9/255 at 0.95 and 0.6, top and bottom edges alike); the fixture as the KDE reader resolves it: colors.selection.background #f67400, colors.selection.unfocused_background #6d3b0e, list.row(alternate) fill #1e2124 ([Colors:View] BackgroundAlternate 30,33,36); each channel fill + (alternate - fill) x 9/255 rounded to the nearest level, a tie up, computed by a script (python3 -I, exact fractions) (core round 74)"
+
+[[entry]]
+row = "KDE K1069"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.selected_edge_fills[16]"
+context = { reader_fixture = "custom-accent" }
+value = { scale = 0.9, edge = "bottom", cover = 0.5, focused = "#f07201", unfocused = "#6b3a0f" }
+source = "kde-more.md K1069 (probe Q47: a = 7/255 at scale 0.9 and cover 0.5, a cover of 1/2 read at bottom edges only, so stated at the bottom edge alone; the cells before it, scale 0.95 at covers 0.6 to 0.95, stated at both edges, 16 entries); the fixture as the KDE reader resolves it: colors.selection.background #f67400, colors.selection.unfocused_background #6d3b0e, list.row(alternate) fill #1e2124; each channel fill + (alternate - fill) x 7/255 rounded to the nearest level, a tie up, computed by a script (python3 -I, exact fractions) (core round 74)"
+
+[[entry]]
+row = "KDE K1069"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.selected_edge_fills[79]"
+context = { reader_fixture = "custom-accent" }
+value = { scale = 0.5, edge = "bottom", cover = 0.5, focused = "#db6a05", unfocused = "#633811" }
+source = "kde-more.md K1069 (probe Q47: a = 32/255 at scale 0.5 and cover 0.5, the last of the 43 cells read with a single share, 80 entries in all: the cells of a cover above 1/2 at both edges, of 1/2 at the bottom alone); the fixture as the KDE reader resolves it: colors.selection.background #f67400, colors.selection.unfocused_background #6d3b0e, list.row(alternate) fill #1e2124; each channel fill + (alternate - fill) x 32/255 rounded to the nearest level, a tie up, computed by a script (python3 -I, exact fractions) (core round 74)"
+
+[[entry]]
+row = "KDE K1069"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.selected_edge_fills[0]"
+context = { reader_fixture = "breeze-dark" }
+value = { scale = 0.95, edge = "top", cover = 0.6, focused = "#3ca9e2", unfocused = "#224c63" }
+source = "kde-more.md K1069 (probe Q47: a = 9/255 at scale 0.95 and cover 0.6); the fixture's view colours are not those K747 to K998 were read under (its inactive selection #224e65, the preset's #1b4155), so the shares apply; as the KDE reader resolves it: colors.selection.background #3daee9, colors.selection.unfocused_background #224e65, list.row(alternate) fill #1e2124; each channel fill + (alternate - fill) x 9/255 rounded to the nearest level, a tie up, computed by a script (python3 -I, exact fractions) (core round 74)"
+
+[[entry]]
+row = "KDE K1069"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.selected_edge_fills[79]"
+context = { reader_fixture = "breeze-dark" }
+value = { scale = 0.5, edge = "bottom", cover = 0.5, focused = "#399cd0", unfocused = "#21485d" }
+source = "kde-more.md K1069 (probe Q47: a = 32/255 at scale 0.5 and cover 0.5, at the bottom edge alone); as the KDE reader resolves the fixture: colors.selection.background #3daee9, colors.selection.unfocused_background #224e65, list.row(alternate) fill #1e2124; each channel fill + (alternate - fill) x 32/255 rounded to the nearest level, a tie up, computed by a script (python3 -I, exact fractions) (core round 74)"
