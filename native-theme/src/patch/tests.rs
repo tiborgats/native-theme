@@ -1975,6 +1975,16 @@ a_patch_states! {
 }
 
 a_patch_states! {
+    /// `dialog.button_row_shares` (K1070): a button row kept in one row alone states no sharing.
+    a_patch_states_the_dialog_button_row_shares:
+    dialog.button_row_shares = crate::DialogButtonShares::EqualUpToNatural;
+    widgets(WidgetPatchMap::new().dialog(DialogPatch::new().button_row_stacks(false)));
+    widgets(WidgetPatchMap::new().dialog(
+        DialogPatch::new().button_row_shares(crate::DialogButtonShares::EqualUpToNatural),
+    ))
+}
+
+a_patch_states! {
     /// `segmented_control.wraps` (K829): square segments alone state no wrapping.
     a_patch_states_the_segmented_control_wraps:
     segmented_control.wraps = false;

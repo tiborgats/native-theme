@@ -143,6 +143,15 @@ fn a_text_button_in_the_tool_bar_is_a_push_button_as_gn_51_reads_it() {
     }
 }
 
+/// GN-49, read again from its dumps: a `GtkColumnView` as made draws no line between its rows or
+/// its columns, light and dark.
+#[test]
+fn a_table_shows_no_grid_as_gn_49_reads_it() {
+    for theme in both_schemes() {
+        assert_eq!(theme.list.grid_shown, Some(false));
+    }
+}
+
 #[test]
 fn the_preset_defines_the_normal_and_the_high_contrast() {
     assert_eq!(CONTRAST_LEVELS, &[Contrast::Normal, Contrast::High]);

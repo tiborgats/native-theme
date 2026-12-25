@@ -1693,6 +1693,13 @@ a_theme_file_states! {
 }
 
 a_theme_file_states! {
+    /// `dialog.button_row_shares`; a button row kept in one row alone states none.
+    a_theme_file_states_the_dialog_button_row_shares:
+    dialog.button_row_shares = crate::DialogButtonShares::EqualUpToNatural;
+    "widgets.dialog", "button_row_shares = \"equal_up_to_natural\""; "button_row_stacks = false"
+}
+
+a_theme_file_states! {
     /// `calendar.interaction`; the popup's date actions alone state none.
     a_theme_file_states_the_calendar_interaction:
     calendar.interaction = crate::CalendarInteraction::KDatePicker;

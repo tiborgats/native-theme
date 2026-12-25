@@ -2545,7 +2545,7 @@ fn radio(
 /// (0.7.2: `list.disabled_text_color` is `defaults.disabled_text_color` where
 /// unstated); headers in the view's background, of a stated height; the grid
 /// in the default border colour (0.7.2: `list.grid_color` is
-/// `defaults.border.color` where unstated). 0.7.2 states no row height
+/// `defaults.border.color` where unstated), not shown as made (GN-49). 0.7.2 states no row height
 /// ("sizes to content") and no header separator.
 fn list(
     c: &SchemeColors,
@@ -2603,7 +2603,7 @@ fn list(
             PartProp::MinSize([None, Some(LIST_HEADER_HEIGHT)]),
         ])
         .build();
-    ListWidget::new(
+    let mut list = ListWidget::new(
         WidgetOrigin::Native,
         container,
         row,
@@ -2613,7 +2613,13 @@ fn list(
         RuleBuilder::new(label(&typography.body, None)).build(),
         RuleBuilder::new(PartStyle::default()).build(),
         c.window_border,
-    )
+    );
+    // `list.grid_shown`: gnome-black-box.md GN-49 (measured; read again from its dumps in core
+    // round 74): a `GtkColumnView` with `show-row-separators` and `show-column-separators` at their
+    // defaults draws no line between its rows and none between its columns (the column's 1 px side
+    // transparent), light and dark, both runs; the lines come only when the two are set
+    list.grid_shown = Some(false);
+    list
 }
 
 /// The parts `builder` sizes across their orientation: `thickness` wide on a

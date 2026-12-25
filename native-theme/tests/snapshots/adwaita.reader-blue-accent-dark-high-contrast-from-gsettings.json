@@ -1918,7 +1918,7 @@
   "list": {
     "origin": "native",
     "grid_color": "#434347",
-    "grid_shown": null,
+    "grid_shown": false,
     "grid_width": null,
     "alternate_rows": null,
     "ascending_arrow_up": null,
@@ -2754,6 +2754,7 @@
     "title_placement": null,
     "title_close_gap": null,
     "button_row_stacks": null,
+    "button_row_shares": null,
     "interaction": null,
     "panel": {
       "fill": "#222226",

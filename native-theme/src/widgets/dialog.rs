@@ -5,8 +5,8 @@ use std::sync::Arc;
 use super::WidgetOrigin;
 use crate::geometry::{Edges, Stroke};
 use crate::layout::{
-    DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogDefaultButton, DialogPlacement,
-    DialogTitlePlacement,
+    DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogButtonShares,
+    DialogDefaultButton, DialogPlacement, DialogTitlePlacement,
 };
 use crate::motion::{DialogEntranceStyle, Transition};
 use crate::style::{IconStyle, PartStyle, TextStyle};
@@ -37,6 +37,11 @@ pub enum DialogInteraction {
     /// * **Ctrl+Return and Ctrl+keypad Enter** press the default button from
     ///   any field, a multi-line one included, and the field's text stays
     ///   unchanged (K585).
+    /// * **Enter and Return with a modifier, from a control that is no field**
+    ///   (K1062, the focus on a check box): Shift+, Alt+ and Ctrl+Return
+    ///   press nothing; Shift+ and Alt+keypad Enter press the default button;
+    ///   an auto-repeated Return or Enter presses it as the first press does.
+    ///   Not read: Ctrl+keypad Enter there.
     /// * **The focus as the dialog opens** (K234, K932): the first control of
     ///   the Tab order, but the default button where that first control is a
     ///   push button; in a dialog whose only control is a button row of one
@@ -259,6 +264,11 @@ pub struct DialogWidget {
     /// (`false`); `None` where no source states it (the toolkit's own
     /// layout).
     pub button_row_stacks: Option<bool>,
+    /// How a button row kept in one row
+    /// ([`button_row_stacks`](Self::button_row_stacks) `false`) shares a
+    /// footer too narrow for its buttons; `None` where no source states it
+    /// (the toolkit's own sharing).
+    pub button_row_shares: Option<DialogButtonShares>,
     /// How the dialog answers the keyboard and the pointer: the keys that
     /// press its buttons, its first focus and Tab order, its scrim and the
     /// focus it gives back; `None` where no source states it (the toolkit's
@@ -320,6 +330,7 @@ impl DialogWidget {
             title_placement: None,
             title_close_gap: None,
             button_row_stacks: None,
+            button_row_shares: None,
             interaction: None,
             panel,
             title,
