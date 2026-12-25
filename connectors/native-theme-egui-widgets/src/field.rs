@@ -193,6 +193,36 @@ fn lower(ui: &egui::Ui, first: egui::layers::ShapeIdx, down: f32) {
     });
 }
 
+/// Cuts what `ui`'s layer holds since `first` was the next shape to the device pixels of the
+/// widget at `rect`, as Qt clips a child widget's painting (rule CHILD,
+/// `native_theme_egui::pixels::DeviceBox::of_widget`, kde-more.md K409), where the installed
+/// theme states `layout.raster_rule` `QtRaster`: an editable combo box's frame is the whole
+/// widget, its strokes clipped to the widget's device rows (K254, K413); else nothing.
+pub(crate) fn cut_to_widget(ui: &egui::Ui, first: egui::layers::ShapeIdx, rect: egui::Rect) {
+    use native_theme_egui::native_theme::RasterRule;
+    use native_theme_egui::pixels::DeviceBox;
+    let ctx = ui.ctx();
+    let qt = ThemeAtlas::from_ctx(ctx)
+        .as_ref()
+        .and_then(|atlas| atlas.resolved(ctx))
+        .is_some_and(|r| r.layout.raster_rule == Some(RasterRule::QtRaster));
+    let device = qt
+        .then(|| DeviceBox::of_widget(rect, ui.pixels_per_point()))
+        .flatten()
+        .and_then(DeviceBox::to_rect);
+    let Some(device) = device else {
+        return;
+    };
+    ctx.graphics_mut(|graphics| {
+        let list = graphics.entry(ui.layer_id());
+        for at in first.0..list.next_idx().0 {
+            list.mutate_shape(egui::layers::ShapeIdx(at), |clipped| {
+                clipped.clip_rect = clipped.clip_rect.intersect(device);
+            });
+        }
+    });
+}
+
 /// The field `id` of `text`, `width` wide, with nothing at its end.
 #[cfg(feature = "datepicker")]
 pub(crate) fn single_line(

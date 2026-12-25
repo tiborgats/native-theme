@@ -301,3 +301,52 @@ fn an_editable_combo_box_is_qts_height_at_every_size() -> TestResult {
     assert!(wrong.is_empty(), "{wrong:#?}");
     Ok(())
 }
+
+/// Under kde-breeze, which states Qt's raster (`layout.raster_rule` `QtRaster`), the editable
+/// combo box, whose frame is the whole widget, paints inside its own device pixels, as Qt clips
+/// a child widget (kde-more.md K254, K413: its strokes clipped to the widget's device rows;
+/// K409, rule CHILD), at 0.75, 0.5 and 1.25, the box at a place on no device pixel.
+#[test]
+fn an_editable_combo_box_is_cut_to_its_device_pixels() -> TestResult {
+    use native_theme_egui::pixels::DeviceBox;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    for ppp in [0.75_f32, 0.5, 1.25] {
+        let ctx = installed(&theme);
+        ctx.set_pixels_per_point(ppp);
+        let mut text = String::from("Apple");
+        let mut add = |ui: &mut egui::Ui| {
+            ui.add_space(10.3);
+            ComboBox::from_id_salt("fruit")
+                .show_editable(ui, &mut text, 2, |row| ["Apple", "Banana"][row % 2])
+                .response
+        };
+        let _ = response(&ctx, at(0.0), &mut add);
+        let (out, combo) = response(&ctx, at(0.0), &mut add);
+        let device = DeviceBox::of_widget(combo.rect, ppp)
+            .and_then(DeviceBox::to_rect)
+            .ok_or("the box's device pixels")?;
+        let clips: Vec<egui::Rect> = out
+            .shapes
+            .iter()
+            .filter(|c| {
+                combo
+                    .rect
+                    .expand(2.0)
+                    .contains_rect(c.shape.visual_bounding_rect())
+            })
+            .map(|c| c.clip_rect)
+            .collect();
+        assert!(
+            !clips.is_empty(),
+            "{ppp}: nothing painted in {:?}",
+            combo.rect
+        );
+        for clip in &clips {
+            assert!(
+                device.expand(1e-4).contains_rect(*clip),
+                "{ppp}: a shape clipped to {clip:?}, the box's device pixels {device:?}"
+            );
+        }
+    }
+    Ok(())
+}
