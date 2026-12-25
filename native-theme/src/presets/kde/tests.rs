@@ -12185,6 +12185,49 @@ fn a_monochrome_window_icon_takes_the_header_set_s_text_colour_as_k970_read() ->
     Ok(())
 }
 
+/// kde-more.md K970 read a monochrome window icon's ink only under schemes with a Header group:
+/// under one with none, whose title bars are `[WM]`'s or, with no `[WM]` either, the Window set's
+/// (kde.md R1), the icon's colour is not stated, active or inactive; its size is (K952).
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn a_monochrome_window_icon_s_colour_is_not_stated_without_a_header_group() -> TestResult {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::CaptionButtonKind;
+
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/kde/BreezeLight.colors");
+    let file = std::fs::read_to_string(path)?;
+    for without_wm in [false, true] {
+        let mut ini = crate::kde::create_kde_parser();
+        crate::kde::read_kconfig(&mut ini, &file);
+        for group in ["Colors:Header", "Colors:Header][Inactive"] {
+            ini.remove_section(group).ok_or("no Header group")?;
+        }
+        if without_wm {
+            ini.remove_section("WM").ok_or("no [WM] group")?;
+        }
+        let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+        for active in [true, false] {
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(snapshot.overrides.clone())
+                .resolve(&snapshot.context.clone().with_window_active(active));
+            let icon = theme
+                .window
+                .caption_icon(CaptionButtonKind::WindowIcon, WidgetState::NONE);
+            assert!(
+                !icon.stated.contains(IconStated::COLOR),
+                "{without_wm} {active}"
+            );
+            assert!(
+                icon.stated.contains(IconStated::SIZE),
+                "{without_wm} {active}"
+            );
+            assert_eq!(icon.size, WINDOW_ICON_BOX, "{without_wm} {active}");
+        }
+    }
+    Ok(())
+}
+
 /// kde.md D39: the switch's hovered and focused lines are the Button set's DecorationHover, not
 /// the View set's.
 #[test]
@@ -16493,6 +16536,23 @@ fn an_editable_combo_box_s_and_a_line_edit_s_focus_ring_stand_as_k948_read() -> 
     Ok(())
 }
 
+/// kde-more.md K1099 to K1105 (probe Q51): a table or list view in a Kirigami dialog's content
+/// takes its place in the Tab order, its Tab and its Return from the dialog's interaction and
+/// its own keys from the list's, so a connector's view there reads both, stated in both schemes.
+#[test]
+fn a_view_in_a_kirigami_dialog_reads_the_dialog_s_and_the_list_s_interaction() {
+    for theme in both_schemes() {
+        assert_eq!(
+            theme.dialog.interaction,
+            Some(crate::DialogInteraction::KirigamiDialog)
+        );
+        assert_eq!(
+            theme.list.interaction,
+            Some(crate::ListInteraction::QtItemView)
+        );
+    }
+}
+
 /// The text area states Qt's text-edit interaction as the text field does: kde-more.md K264
 /// read Escape in `QPlainTextEdit` and `QTextEdit` as in `QLineEdit`, and K246 a text area's
 /// text at the side of its own direction as a line edit's.
@@ -17566,6 +17626,149 @@ fn a_maximized_window_is_k988_s() {
             assert_eq!(frame.stroke, Stroke::None, "{on}");
             assert_eq!(frame.corners, Corners::NONE, "{on}");
             assert_eq!(frame.shadows, None, "{on}");
+        }
+    }
+}
+
+/// K1106, K1107, K1111: KWin lays its bar by `[WM] activeFont`, 28 high under its default, Noto
+/// Sans 10 at weight 400 or 700, 40 under Noto Sans 14; so the bar's height, the icon's box and
+/// its margin are stated where the title font is unset or Noto Sans 10 pt upright, and none of
+/// them under another font, the icon's colour kept (K970).
+#[test]
+fn the_title_bar_s_sizes_hold_under_kwin_s_default_title_font_alone_as_k1106_reads() {
+    use crate::window::{CaptionButtonKind, WindowState};
+    let maximized = WindowState {
+        maximized: true,
+        ..WindowState::default()
+    };
+    let font = |family: &str, size: f32, weight: Option<u16>| OsFont {
+        family: Some(Arc::from(family)),
+        size: Some(FontSize::Pt(size)),
+        weight,
+        ..OsFont::default()
+    };
+    for (title_font, stated) in [
+        (None, true),
+        (Some(font(FONT_FAMILY, FONT_SIZE_PT, None)), true),
+        (
+            Some(font(FONT_FAMILY, FONT_SIZE_PT, Some(FONT_WEIGHT))),
+            true,
+        ),
+        (Some(font(FONT_FAMILY, 14.0, None)), false),
+        (
+            Some(font(
+                FONT_FAMILY,
+                FONT_SIZE_PT,
+                Some(TITLE_FONT_BOLD_WEIGHT),
+            )),
+            true,
+        ),
+        (Some(font(FONT_FAMILY, FONT_SIZE_PT, Some(300))), false),
+        (Some(font("DejaVu LGC Sans", 12.0, None)), false),
+    ] {
+        let theme = light_with(SystemOverrides {
+            title_bar_font: title_font.clone(),
+            ..system(None)
+        });
+        let window = &theme.window;
+        for state in [WindowState::default(), maximized] {
+            assert_eq!(
+                window.title_bar_height(state),
+                stated.then_some(TITLE_BAR_HEIGHT),
+                "{title_font:?} {state:?}"
+            );
+        }
+        let button = window.caption_button(CaptionButtonKind::WindowIcon, WidgetState::NONE);
+        let side = stated.then_some(WINDOW_ICON_BOX);
+        assert_eq!(button.min_size, [side, side], "{title_font:?}");
+        assert_eq!(button.max_size, [side, side], "{title_font:?}");
+        let margin = if stated { WINDOW_ICON_MARGIN } else { 0.0 };
+        assert_eq!(
+            [button.margin.top, button.margin.left],
+            [margin, margin],
+            "{title_font:?}"
+        );
+        let icon = window.caption_icon(CaptionButtonKind::WindowIcon, WidgetState::NONE);
+        assert_eq!(
+            icon.stated.contains(IconStated::SIZE),
+            stated,
+            "{title_font:?}"
+        );
+        assert!(icon.stated.contains(IconStated::COLOR), "{title_font:?}");
+    }
+}
+
+/// K1107 to K1111 (probe Q52), its 22 cases as kdeglobals: the fit, bar 2g + 4s, box 2g at
+/// (2s, 2s), with g = 2 · ceil(T / 2) and s = floor(g / 4), gives the stated 28, 20 and 4 at the
+/// default font's T of 9; the sizes are stated in the six cases whose `[WM] activeFont` is unset
+/// or Noto Sans 10 (bold included), and in none of the other 16, whose T (the hinted "M") the
+/// crate does not compute, also where KWin draws 28 there (Noto Sans 9 and 11, DejaVu at 10).
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn the_title_bar_s_sizes_are_stated_in_q52_s_default_cases_alone() {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::{CaptionButtonKind, WindowState};
+
+    let (g, s) = {
+        let t: u32 = 9;
+        let g = 2 * t.div_ceil(2);
+        (g, g / 4)
+    };
+    assert_eq!(
+        [2 * g + 4 * s, 2 * g, 2 * s],
+        [28_u32, 20, 4],
+        "K1107's fit at the default font"
+    );
+    assert_eq!(
+        [TITLE_BAR_HEIGHT, WINDOW_ICON_BOX, WINDOW_ICON_MARGIN],
+        [28.0, 20.0, 4.0]
+    );
+    let active = |font: &str| format!("[WM]\nactiveFont={font},-1,5,400,0,0,0,0,0,0,0,0,0,0,1\n");
+    let mut cases: Vec<(String, bool)> = [6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24]
+        .into_iter()
+        .map(|pt| (active(&format!("Noto Sans,{pt}")), pt == 10))
+        .collect();
+    cases.extend([
+        (String::new(), true),
+        (
+            "[WM]\nactiveFont=Noto Sans,10,-1,5,700,0,0,0,0,0,0,0,0,0,0,1\n".to_owned(),
+            true,
+        ),
+        (active("DejaVu Sans Mono,10"), false),
+        (active("DejaVu Sans Mono,14"), false),
+        (active("DejaVu Serif,10"), false),
+        (active("DejaVu Serif,14"), false),
+        (
+            "[General]\nfont=Noto Sans,16,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\n".to_owned(),
+            true,
+        ),
+        (
+            "[WM]\nfont=Noto Sans,16,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\n".to_owned(),
+            true,
+        ),
+        (
+            "[WM]\ninactiveFont=Noto Sans,16,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\n".to_owned(),
+            true,
+        ),
+    ]);
+    assert_eq!(cases.len(), 22);
+    for (kdeglobals, stated) in &cases {
+        let mut ini = crate::kde::create_kde_parser();
+        crate::kde::read_kconfig(&mut ini, kdeglobals);
+        let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+        for active in [true, false] {
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(snapshot.overrides.clone())
+                .resolve(&snapshot.context.clone().with_window_active(active));
+            let window = &theme.window;
+            assert_eq!(
+                window.title_bar_height(WindowState::default()),
+                stated.then_some(TITLE_BAR_HEIGHT),
+                "{kdeglobals:?} {active}"
+            );
+            let side = stated.then_some(WINDOW_ICON_BOX);
+            let button = window.caption_button(CaptionButtonKind::WindowIcon, WidgetState::NONE);
+            assert_eq!(button.min_size, [side, side], "{kdeglobals:?} {active}");
         }
     }
 }

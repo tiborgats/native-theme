@@ -467,6 +467,7 @@ pub(crate) fn scheme_file(text: &str) -> KdeSchemeFile {
     }
     let mut colors = os_colors(&written);
     colors.kde_title_bars_from_wm = !has_header;
+    colors.kde_no_header_group = !has_header;
     // Neither a Header group nor `[WM]`: Plasma writes KColorScheme's Header colours into `[WM]`,
     // which are the Window set's active keys, the inactive pair through the Inactive effects
     // (`[Colors:Window][Inactive]` not read); KWin takes `[WM]` as written.
@@ -1072,7 +1073,7 @@ fn os_colors(ini: &Ini) -> OsColors {
         foreground: color(ini, "Colors:Selection", "ForegroundNormal"),
         ..OsSelectionColors::default()
     };
-    OsColors {
+    let colors = OsColors {
         surfaces: stated(surfaces),
         selection: stated(selection),
         link: view("ForegroundLink"),
@@ -1101,6 +1102,11 @@ fn os_colors(ini: &Ini) -> OsColors {
         kde_wm_frame: color(ini, "WM", "frame"),
         kde_wm_inactive_frame: color(ini, "WM", "inactiveFrame"),
         ..OsColors::default()
+    };
+    // A file that states nothing of the scheme leaves the preset's, which has a Header group.
+    OsColors {
+        kde_no_header_group: colors != OsColors::default() && !has_group(ini, HEADER),
+        ..colors
     }
 }
 

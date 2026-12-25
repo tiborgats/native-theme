@@ -503,8 +503,7 @@
         {
           "variant": "window_icon",
           "caption_icon": {
-            "size": 20.0,
-            "color": "#eff0f1"
+            "size": 20.0
           }
         }
       ]

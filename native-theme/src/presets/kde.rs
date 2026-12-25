@@ -615,6 +615,11 @@ struct SchemeColors {
     /// (decorationpalette.cpp at kwin v6.8.4); `None` where the title bars
     /// are the Header's or the Window set's, whose backgrounds it mixes then.
     wm_frames: Option<[Color; 2]>,
+    /// Whether the scheme has a `[Colors:Header]` group: true in the
+    /// constants, false where the system's scheme has none
+    /// ([`OsColors::kde_no_header_group`], or its title bars `[WM]`'s), where
+    /// a monochrome window icon's colour is not measured (kde-more.md K970).
+    header_group: bool,
 }
 
 /// The light scheme's constants.
@@ -1361,6 +1366,7 @@ const LIGHT: SchemeColors = SchemeColors {
     disabled_effects: BREEZE_DISABLED_EFFECTS,
     tools_area_drawn: true,
     wm_frames: None,
+    header_group: true,
 };
 
 /// The dark scheme's constants.
@@ -2044,6 +2050,7 @@ const DARK: SchemeColors = SchemeColors {
     disabled_effects: BREEZE_DISABLED_EFFECTS,
     tools_area_drawn: true,
     wm_frames: None,
+    header_group: true,
 };
 
 /// The UI font's family.
@@ -2726,8 +2733,14 @@ const WINDOW_ICON_MARGIN: f32 = 4.0;
 // `window.title_bar` and `window.title_bar(maximized)` least height: kde-more.md K914, K988
 // (measured, the private KWin 6.8.4, default kwinrc, light and dark, active and inactive, scale 1;
 // as corrected 2026-12-25, KWin under Noto Sans 10, gridUnit 10): client top − frame top 28;
-// K1036, K1050 (measured, the desktop pass on a real Plasma session): 28, normal and maximized
+// K1036, K1050 (measured, the desktop pass on a real Plasma session): 28, normal and maximized;
+// K1107 (measured, probe Q52): 2g + 4s, g 10 and s 2 under the default title font
 const TITLE_BAR_HEIGHT: f32 = 28.0;
+
+/// The bold title font's weight, which draws the default font's title bar.
+// kde-more.md K1111 (measured, probe Q52): `[WM] activeFont=Noto Sans,10` at weight 700, which
+// KWin reports as such, gives the bar, icon box and buttons of weight 400
+const TITLE_FONT_BOLD_WEIGHT: u16 = 700;
 
 /// The line under a segment.
 // `segmented_control.segment` shadows: kde-more.md K31: a filled rectangle of the segment's size
@@ -5761,6 +5774,7 @@ fn lay_system_over(c: &mut SchemeColors, os: &OsColors) {
         [frame, os.kde_wm_inactive_frame.unwrap_or(frame)]
     });
     let frames = c.wm_frames;
+    c.header_group = !(os.kde_no_header_group || os.kde_title_bars_from_wm);
 
     derive(
         c,
@@ -7803,6 +7817,9 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             c,
             &colors,
             &title_font,
+            system
+                .and_then(|s| s.title_bar_font.as_ref())
+                .is_none_or(is_kwin_default_title_font),
             &layout,
             ctx.window_active,
             ctx.title_bar_direction(),
@@ -10870,6 +10887,19 @@ fn tooltip(
     tooltip
 }
 
+/// Whether `font`, the title bar font the system states (`[WM] activeFont`),
+/// is KWin's default one, under which the title bar's sizes are stated: Noto
+/// Sans 10 pt, upright, at the default weight or bold, which draws the same
+/// bar (kde-more.md K1106, K1107, K1111; [`FONT_FAMILY`], [`FONT_SIZE_PT`]).
+fn is_kwin_default_title_font(font: &OsFont) -> bool {
+    font.family.as_deref() == Some(FONT_FAMILY)
+        && font.size == Some(FontSize::Pt(FONT_SIZE_PT))
+        && font
+            .weight
+            .is_none_or(|weight| weight == FONT_WEIGHT || weight == TITLE_FONT_BOLD_WEIGHT)
+        && font.style.is_none_or(|style| style == FontStyle::Normal)
+}
+
 /// The window's chrome, in the active window or, where `active` is false,
 /// in an inactive one: the frame in the window's background with the large
 /// radius, in the decoration's line, active or inactive (kde.md B16:
@@ -10889,18 +10919,23 @@ fn tooltip(
 /// The title bar is 28 high (K914, K1036). The caption layout
 /// is a default kwinrc's, the window's icon leading (K915, K952): its box
 /// and size are stated, and its margin 4 from the top and the leading side,
-/// both laid out in the title bar's direction `direction`
+/// the three only under KWin's default title font, Noto Sans 10
+/// (`default_title_font`), at scale 1, as KWin lays its bar by that font
+/// through the hinted height of its "M", which this crate does not compute
+/// (K1106, K1107 to K1111), both laid out in the title bar's direction `direction`
 /// (`ThemeContext::title_bar_direction`), as the bar mirrors with KWin's own
 /// locale and not with the application's direction (K972); a monochrome
-/// icon's ink (K970); no caption button's look.
+/// icon's ink (K970), under a scheme with a Header group alone; no caption
+/// button's look.
 #[allow(
     clippy::too_many_arguments,
-    reason = "the scheme's inputs, the window's state and direction, and the system's caption layout with whether it was read"
+    reason = "the scheme's inputs, the title font and whether it is KWin's default, the window's state and direction, and the system's caption layout with whether it was read"
 )]
 fn window(
     c: &SchemeColors,
     roles: &ColorRoles,
     font: &TextStyle,
+    default_title_font: bool,
     layout: &LayoutMetrics,
     active: bool,
     direction: Direction,
@@ -10952,8 +10987,11 @@ fn window(
     // fill; the line under it, #b9bbbd / #535659, is the `QMainWindow`'s own first row, the tools
     // area's line below
     title_bar.apply(&PartProp::Stroke(Stroke::None));
-    // `window.title_bar` least height: [`TITLE_BAR_HEIGHT`]
-    title_bar.apply(&PartProp::MinSize([None, Some(TITLE_BAR_HEIGHT)]));
+    // `window.title_bar` least height: [`TITLE_BAR_HEIGHT`] under KWin's default title font alone;
+    // under another the height is not stated (K1106: Noto Sans 14 draws 40)
+    if default_title_font {
+        title_bar.apply(&PartProp::MinSize([None, Some(TITLE_BAR_HEIGHT)]));
+    }
     let mut title_bar_maximized = title_bar.clone();
     // kde-more.md K105: corners 0 on the title bar of a maximized window too
     // (breezedecoration.cpp `paintTitleBar` at breeze v6.8.4); K988 (measured, probe Q44, a
@@ -10994,9 +11032,12 @@ fn window(
             EdgeFlags::TOP | EdgeFlags::RIGHT,
         ),
     };
+    // the box and its margin under KWin's default title font alone (K1106)
+    let window_icon =
+        || RuleSelector::on(WidgetState::NONE).matcher(Some(CaptionButtonKind::WindowIcon));
     let caption_button = RuleBuilder::new(PartStyle::default())
-        .rule(
-            RuleSelector::on(WidgetState::NONE).matcher(Some(CaptionButtonKind::WindowIcon)),
+        .rules(
+            default_title_font.then(window_icon),
             [
                 PartProp::MinSize([Some(WINDOW_ICON_BOX), Some(WINDOW_ICON_BOX)]),
                 PartProp::MaxSize([Some(WINDOW_ICON_BOX), Some(WINDOW_ICON_BOX)]),
@@ -11005,21 +11046,24 @@ fn window(
         )
         .build();
     // `window.caption_icon(WindowIcon)` size: kde-more.md K952 (measured, as corrected 2026-12-25):
-    // an icon at least as large drawn at 20; colour: K970 (measured, probe Q43, as corrected): a
+    // an icon at least as large drawn at 20, under KWin's default title font alone (K1106); colour: K970 (measured, probe Q43, as corrected): a
     // monochrome theme icon's ink the Header set's ForegroundNormal, its Inactive group's in an
     // inactive window (#232629 light, #fcfcfc dark; `cfg-lightmark` #2828fa active, #fafa28
     // inactive), the inactive one being the inactive title's colour (kde.md D35); measured only
-    // under schemes with a Header group; K953: a colour icon in its own colours
-    let icon_ink = if active {
+    // under schemes with a Header group, so under one with none it is not stated; K953: a colour
+    // icon in its own colours
+    let icon_ink = c.header_group.then_some(if active {
         c.header_foreground
     } else {
         c.title_bar_inactive_foreground
-    };
+    });
+    let icon_props: Vec<IconProp> = default_title_font
+        .then_some(IconProp::Size(WINDOW_ICON_BOX))
+        .into_iter()
+        .chain(icon_ink.map(IconProp::Color))
+        .collect();
     let caption_icon = RuleBuilder::new(IconStyle::default())
-        .rule(
-            RuleSelector::on(WidgetState::NONE).matcher(Some(CaptionButtonKind::WindowIcon)),
-            [IconProp::Size(WINDOW_ICON_BOX), IconProp::Color(icon_ink)],
-        )
+        .rules((!icon_props.is_empty()).then(window_icon), icon_props)
         .build();
     let mut chrome = WindowChrome::new(
         WidgetOrigin::Native,

@@ -858,6 +858,13 @@ pub enum ListInteraction {
     ///   (K790); a row whose items are made disabled loses its selection,
     ///   and a disabled view keeps its selection (K773) and is not scrolled
     ///   by the wheel, which goes on to what scrolls round it (K776).
+    /// * **In a Kirigami dialog's content** the view's place in the Tab
+    ///   order, Tab kept by a table and Return accepting nothing are the
+    ///   dialog's ([`DialogInteraction::KirigamiDialog`], K1099 to K1105); the view's keys stay this variant's. Qt Quick's own
+    ///   views, measured there, act otherwise, and this variant does not
+    ///   state them: a `TableView` selects no cell and opens the current
+    ///   cell's editor on Return, and the style's list delegates take no
+    ///   focus (K1099 to K1103).
     ///
     /// Not measured: a view that selects more than one item, and a tree.
     QtItemView,
