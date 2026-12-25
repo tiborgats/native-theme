@@ -164,7 +164,19 @@ fn check(case: &Case, rgba: &[u8], scale: f64) -> Found {
 
 /// [`check`] of `case`'s box at `at` logical on a canvas of `size`.
 fn check_at(case: &Case, rgba: &[u8], scale: f64, at: (f64, f64), size: Size) -> Found {
-    let (part, layers) = physical(case, at, (case.width, case.height), scale);
+    let laid = Rectangle::new(
+        Point::new(at.0 as f32, at.1 as f32),
+        Size::new(case.width as f32, case.height as f32),
+    );
+    check_placed(case, rgba, scale, laid, size)
+}
+
+/// [`check`] of `case`'s shadows round the box `placed`, logical, on a
+/// canvas of `size`.
+fn check_placed(case: &Case, rgba: &[u8], scale: f64, placed: Rectangle, size: Size) -> Found {
+    let at = (f64::from(placed.x), f64::from(placed.y));
+    let laid = (f64::from(placed.width), f64::from(placed.height));
+    let (part, layers) = physical(case, at, laid, scale);
     let shadow = reference_of(&part, &layers);
     let width = (f64::from(size.width) * scale).round() as i32;
     let height = (f64::from(size.height) * scale).round() as i32;
@@ -214,17 +226,32 @@ fn meets(found: &Found, what: &str) {
     );
 }
 
-/// S §4's cases through `window_scale(Some(s), ..)` at 1, 1.25 and 2:
-/// within one step outside the box, the inside untouched.
+/// S §4's cases, KDE's, through `window_scale_ruled(Some(s), QtRaster, ..)`
+/// at 1, 1.25 and 2, the box where its layout puts it: within one step
+/// outside the box, the inside untouched. Through `window_scale(Some(s),
+/// ..)`, which states no rule, the same against the box where iced places
+/// it, on whole physical pixels (`scale::on_pixels`).
 #[test]
 fn shadows_meet_s4_at_each_scale() {
     let mut renderer = renderer();
     for case in kde_cases() {
+        let at = margin(&case);
         for scale in [1.0_f32, 1.25, 2.0] {
-            let mut element = window_scale(Some(scale), boxed(&case));
+            let ruled = Some(RasterRule::QtRaster);
+            let mut element = window_scale_ruled(Some(scale), ruled, boxed(&case));
             let rgba = shot(&mut renderer, &mut element, canvas(&case), scale);
             let found = check(&case, &rgba, f64::from(scale));
             meets(&found, &format!("{} at {scale}", case.name));
+
+            let laid = Rectangle::new(
+                Point::new(at as f32, at as f32),
+                Size::new(case.width as f32, case.height as f32),
+            );
+            let placed = crate::scale::with_scale(Some(scale), || crate::scale::on_pixels(laid));
+            let mut element = window_scale(Some(scale), boxed(&case));
+            let rgba = shot(&mut renderer, &mut element, canvas(&case), scale);
+            let found = check_placed(&case, &rgba, f64::from(scale), placed, canvas(&case));
+            meets(&found, &format!("{} at {scale}, no rule", case.name));
         }
     }
 }
@@ -525,17 +552,24 @@ fn quads_ruled(
 /// scale of 1.25) is painted on the nearest ones, 10.4 and 110.4, under
 /// `window_scale_ruled` with `layout.raster_rule` `QtRaster`
 /// (`scale::on_pixels`); under `window_scale`, which states no rule, where
-/// its sides lie.
+/// iced places its own quads, each side on the device pixel nearest it, a
+/// hair up: 10.4 and 110.4 too, and a part at 10, 12.5 physical, on 13,
+/// 10.4, where under Qt's rule a side on a whole logical pixel stays.
 #[test]
-fn a_parts_sides_lie_on_whole_pixels_under_qts_raster_alone() {
+fn a_parts_sides_lie_on_whole_pixels_as_qt_or_iced_place_them() {
+    assert!(Quad::default().snap, "iced's `crisp` is on in the tests");
     let mut part = PartStyle::default();
     part.fill = Paint::Solid(ModelColor::WHITE);
     part.stated = PartStated::FILL;
-    for rule in [Some(RasterRule::QtRaster), None] {
+    for (rule, left) in [
+        (Some(RasterRule::QtRaster), 10.3),
+        (None, 10.3),
+        (None, 10.0),
+    ] {
         let content = iced_widget::Space::new().width(100.0).height(40.0);
         let boxed = part_box(&part, "test", None, content).unwrap_or_else(|e| panic!("{e:?}"));
         let padded = iced_widget::container(boxed).padding(iced_core::Padding {
-            left: 10.3,
+            left,
             ..iced_core::Padding::new(10.0)
         });
         let element = match rule {
@@ -546,15 +580,11 @@ fn a_parts_sides_lie_on_whole_pixels_under_qts_raster_alone() {
         let sides: Vec<(f32, f32)> = (quads.iter())
             .map(|(quad, _)| (quad.bounds.x, quad.bounds.x + quad.bounds.width))
             .collect();
-        let want = if rule.is_some() {
-            (10.4, 110.4)
-        } else {
-            (10.3, 110.3)
-        };
+        let want = (10.4, 110.4);
         let on = |(x0, x1): &(f32, f32)| (x0 - want.0).abs() < 1e-4 && (x1 - want.1).abs() < 1e-4;
         assert!(
             !sides.is_empty() && sides.iter().all(on),
-            "{rule:?}: {sides:?}, want {want:?}"
+            "{rule:?} at {left}: {sides:?}, want {want:?}"
         );
     }
 }
@@ -3376,7 +3406,8 @@ fn a_look_fades_as_one_at_every_alignment() -> Mapped<()> {
 /// (light kde-breeze's tab line and fill). At scales 1.25 and 1.5 the line
 /// is 1.25 and 1.5 physical pixels wide, its inner edge across a pixel: the
 /// band along the open side takes that pixel whole, so it shows the fill
-/// alone too.
+/// alone too. Under no raster rule the part's sides lie where iced places
+/// its own quads, on whole physical pixels (`scale::on_pixels`).
 #[test]
 fn a_line_round_its_corners_fades_with_no_line_under_the_fill() -> Mapped<()> {
     for scale in [1.0, 1.25, 1.5] {
@@ -3584,6 +3615,26 @@ fn below_one_an_inner_shadow_keeps_the_fill_to_the_pens_centre() -> Mapped<()> {
     Ok(())
 }
 
+/// The physical pixels at `scale` from logical `from` to `to`, those `to`
+/// only crosses included where `cut`; a side within a thousandth of a pixel
+/// of a whole one, as one iced places is, counts as on it.
+fn physical_span(from: f32, to: f32, cut: bool, scale: f32) -> std::ops::Range<usize> {
+    let whole = |at: f32| {
+        let at = at * scale;
+        if (at - at.round()).abs() < 1e-3 {
+            at.round()
+        } else {
+            at
+        }
+    };
+    let end = if cut {
+        whole(to).ceil()
+    } else {
+        whole(to).floor()
+    };
+    whole(from).ceil() as usize..end as usize
+}
+
 /// [`a_line_round_its_corners_fades_with_no_line_under_the_fill`] at
 /// `scale`, stated.
 fn fades_with_no_line_under_the_fill(scale: f32) -> Mapped<()> {
@@ -3609,16 +3660,12 @@ fn fades_with_no_line_under_the_fill(scale: f32) -> Mapped<()> {
         paint_part_layered(&mut renderer, bounds, &look, canvas)
     });
     assert!(layered, "{scale}: not drawn in layers");
-    // The physical pixels from logical `from` to `to`, those `to` only
-    // crosses included where `cut`.
-    let pixels = |from: f32, to: f32, cut: bool| {
-        let end = if cut {
-            (to * scale).ceil()
-        } else {
-            (to * scale).floor()
-        };
-        (from * scale).ceil() as usize..end as usize
-    };
+    // The part's sides as iced places them under no raster rule, on whole
+    // physical pixels.
+    let placed = crate::scale::on_pixels(bounds);
+    let (x0, x1) = (placed.x, placed.x + placed.width);
+    let (y0, y1) = (placed.y, placed.y + placed.height);
+    let pixels = |from: f32, to: f32, cut: bool| physical_span(from, to, cut, scale);
     let wide = (80.0 * scale) as usize;
     let rgba = renderer.screenshot(
         Size::new(wide as u32, (48.0 * scale) as u32),
@@ -3631,11 +3678,14 @@ fn fades_with_no_line_under_the_fill(scale: f32) -> Mapped<()> {
     // over logical row 39); the round corners' squares from the line's
     // inside to the end of their curve are left out but at scale 1, where
     // the pixels inside the curve next to the line are taken.
-    let (xs, ys) = (pixels(11.0, 69.0, false), pixels(11.0, 40.0, false));
+    let (xs, ys) = (
+        pixels(x0 + 1.0, x1 - 1.0, false),
+        pixels(y0 + 1.0, y1, false),
+    );
     let (left, right, top) = (
-        pixels(10.0, 15.0, true),
-        pixels(65.0, 70.0, true),
-        pixels(10.0, 15.0, true),
+        pixels(x0, x0 + 5.0, true),
+        pixels(x1 - 5.0, x1, true),
+        pixels(y0, y0 + 5.0, true),
     );
     let inside = xs.flat_map(|x| ys.clone().map(move |y| (x, y)));
     let inside =
@@ -3663,11 +3713,11 @@ fn fades_with_no_line_under_the_fill(scale: f32) -> Mapped<()> {
     // darker (222.5 for 226.5), and a step more as it is stored.
     let lined = [line.r, line.g, line.b].map(|c| 255.0 * (1.0 + c) / 2.0);
     let (left, right, top) = (
-        pixels(10.0, 11.0, false),
-        pixels(69.0, 70.0, false),
-        pixels(10.0, 11.0, false),
+        pixels(x0, x0 + 1.0, false),
+        pixels(x1 - 1.0, x1, false),
+        pixels(y0, y0 + 1.0, false),
     );
-    let (middle, last) = ((20.0 * scale) as usize, (40.0 * scale) as usize - 1);
+    let (middle, last) = ((20.0 * scale) as usize, (y1 * scale).round() as usize - 1);
     let mut on_line = Vec::new();
     for x in left.chain(right) {
         on_line.extend([(x, middle), (x, last)]);
@@ -3718,7 +3768,8 @@ fn a_selected_tabs_look(open: usize) -> Mapped<Look> {
 /// and 1.5: every pixel clear of the line shows the fill at half over the
 /// ground, within a step, the band along the open side through to the
 /// part's edge too, where the border's inner edge crosses a pixel; the
-/// round corners' squares are left out.
+/// round corners' squares are left out. The part's sides lie where iced
+/// places its own quads under no raster rule (`scale::on_pixels`).
 #[test]
 fn a_tab_open_on_its_other_sides_fades_with_no_line_under_the_fill() -> Mapped<()> {
     let fill = Color::from_rgb8(0xef, 0xf0, 0xf1);
@@ -3739,16 +3790,11 @@ fn a_tab_open_on_its_other_sides_fades_with_no_line_under_the_fill() -> Mapped<(
             })
         });
         assert!(layered, "open {open} at {scale}: not drawn in layers");
-        // The physical pixels from logical `from` to `to`, those `to` only
-        // crosses included where `cut`.
-        let pixels = |from: f32, to: f32, cut: bool| {
-            let end = if cut {
-                (to * scale).ceil()
-            } else {
-                (to * scale).floor()
-            };
-            (from * scale).ceil() as usize..end as usize
-        };
+        // The part's sides as iced places them under no raster rule.
+        let placed = crate::scale::with_scale(Some(scale), || crate::scale::on_pixels(bounds));
+        let (x0, x1) = (placed.x, placed.x + placed.width);
+        let (y0, y1) = (placed.y, placed.y + placed.height);
+        let pixels = |from: f32, to: f32, cut: bool| physical_span(from, to, cut, scale);
         let wide = (80.0 * scale) as usize;
         let rgba = renderer.screenshot(
             Size::new(wide as u32, (48.0 * scale) as u32),
@@ -3757,10 +3803,10 @@ fn a_tab_open_on_its_other_sides_fades_with_no_line_under_the_fill() -> Mapped<(
         );
         // In from each lined side by the line, to the edge on the open one.
         let line = |side: usize| if side == open { 0.0 } else { 1.0 };
-        let xs = pixels(10.0 + line(3), 70.0 - line(1), false);
-        let ys = pixels(10.0 + line(0), 40.0 - line(2), false);
-        let (near_x, far_x) = (pixels(10.0, 15.0, true), pixels(65.0, 70.0, true));
-        let (near_y, far_y) = (pixels(10.0, 15.0, true), pixels(35.0, 40.0, true));
+        let xs = pixels(x0 + line(3), x1 - line(1), false);
+        let ys = pixels(y0 + line(0), y1 - line(2), false);
+        let (near_x, far_x) = (pixels(x0, x0 + 5.0, true), pixels(x1 - 5.0, x1, true));
+        let (near_y, far_y) = (pixels(y0, y0 + 5.0, true), pixels(y1 - 5.0, y1, true));
         let squares = [
             (&near_x, &near_y),
             (&far_x, &near_y),
@@ -3798,9 +3844,10 @@ fn a_tab_open_on_its_other_sides_fades_with_no_line_under_the_fill() -> Mapped<(
 
 /// The tab of [`a_selected_tabs_look`] open on its top, at logical 10, 10,
 /// 60 wide and 29 high, at scale 1.25, so each of its sides lies across a
-/// physical pixel (12.5, 87.5 and 48.75 physical), drawn at half its
-/// opacity in layers ([`paint_part_layered`]): the layers keep the part of
-/// that pixel the tab covers. On both renderers the open top's pixel, which
+/// physical pixel (12.5, 87.5 and 48.75 physical), which under no raster
+/// rule iced places on the pixel nearest it (13, 88 and 49), drawn at half
+/// its opacity in layers ([`paint_part_layered`]): the layers keep the
+/// outermost pixels the tab covers. On both renderers the open top's pixel, which
 /// its band alone draws, is the same pixel of the tab's fill alone at rest
 /// laid over the ground at the fade's opacity, within a step (at rest the
 /// line lies under the fill there too); on wgpu, whose scissor rounds a
@@ -3871,16 +3918,22 @@ fn fading_tabs_outer_pixels(mut renderer: iced::Renderer, against_rest: bool) ->
     // The pixel across the middle of the left and right sides, lined, and
     // of the open top.
     let (middle_x, middle_y) = ((40.0 * scale) as usize, (25.0 * scale) as usize);
-    let right = rgb(&faded, (87, middle_y));
+    // The outermost pixels the tab covers, its sides where iced places them
+    // under no raster rule.
+    let placed = crate::scale::with_scale(Some(scale), || crate::scale::on_pixels(bounds));
+    let xs = physical_span(placed.x, placed.x + placed.width, false, scale);
+    let top = physical_span(placed.y, placed.y + 1.0, false, scale).start;
+    let (left, right_x) = (xs.start, xs.end - 1);
+    let right = rgb(&faded, (right_x, middle_y));
     let mut wrong = Vec::new();
-    for at in [(12, middle_y), (87, middle_y)] {
+    for at in [(left, middle_y), (right_x, middle_y)] {
         let (rest, faded) = (rgb(&rest, at), rgb(&faded, at));
         let off_rest = against_rest && !near(faded, mixed(rest));
         if off_rest || !near(faded, right) || rest == ground {
             wrong.push((at, rest, faded));
         }
     }
-    let open = (middle_x, 12);
+    let open = (middle_x, top);
     let (rest, faded) = (rgb(&fill_at_rest, open), rgb(&faded, open));
     if !near(faded, mixed(rest)) || rest == ground {
         wrong.push((open, rest, faded));
@@ -3986,8 +4039,9 @@ fn a_line_round_its_corners_is_laid_as_cells_of_its_exact_cover() -> Mapped<()> 
 /// The tab of [`a_selected_tabs_look`] open on each side, at rest, as the
 /// tab bar draws it ([`paint_part_layered`]), at logical 11, 11, 58 wide
 /// and 28 high, at scales 1, 1.25 and 1.5, so at the last two each of its
-/// sides lies across a physical pixel: the pixel the open side crosses is,
-/// within a step, the tab's fill alone there, KDE drawing no line on the
+/// sides lies across a physical pixel, which under no raster rule iced
+/// places on the nearest pixel (`scale::on_pixels`): the pixel along the
+/// open side is, within a step, the tab's fill alone there, KDE drawing no line on the
 /// selected tab's open side (K249), its fill joining the page; the lined
 /// sides' lines run on through that pixel. wgpu needs a GPU adapter:
 /// `NT_NO_GPU=1` leaves it out.
@@ -4050,17 +4104,28 @@ fn open_side_at_rest(
             .unwrap_or([f32::NAN; 3])
     };
     // The physical pixel at logical `at`, and the one a near and a far side
-    // at logical `at` crosses or ends on.
+    // at logical `at` crosses or ends on, a side iced places on a whole
+    // pixel counted on it.
     let pixel = |at: f32| (at * scale) as usize;
-    let near_side = |at: f32| (at * scale).floor() as usize;
-    let far_side = |at: f32| ((at * scale).ceil() as usize).saturating_sub(1);
+    let whole = |at: f32| {
+        let at = at * scale;
+        if (at - at.round()).abs() < 1e-3 {
+            at.round()
+        } else {
+            at
+        }
+    };
+    let near_side = |at: f32| whole(at).floor() as usize;
+    let far_side = |at: f32| (whole(at).ceil() as usize).saturating_sub(1);
+    // The part's sides where iced places them under no raster rule.
+    let placed = crate::scale::with_scale(Some(scale), || crate::scale::on_pixels(bounds));
     // The open side's pixel row or column, and the pixels along it: clear
     // of the lines, and in the middle of each line it meets.
     let edge = match open {
-        0 => near_side(11.0),
-        1 => far_side(69.0),
-        2 => far_side(39.0),
-        _ => near_side(11.0),
+        0 => near_side(placed.y),
+        1 => far_side(placed.x + placed.width),
+        2 => far_side(placed.y + placed.height),
+        _ => near_side(placed.x),
     };
     let across = open.is_multiple_of(2);
     let (clear, lined): (Vec<f32>, [f32; 2]) = if across {
@@ -4168,7 +4233,8 @@ fn an_edge_pixel_under_a_line_mixes_by_area() {
     let scale = 1.25;
     let (row, c) = (62, 0.5_f32);
     let base = part_of(case);
-    let bare = quads_of(&base, Some(scale));
+    let qt = Some(RasterRule::QtRaster);
+    let bare = quads_ruled(&base, Some(scale), qt);
     let line = ModelColor::new(0.2, 0.3, 0.4, 1.0);
     let mut stroked = base.clone();
     stroked.stroke = Stroke::uniform(1.0, line);
@@ -4178,7 +4244,7 @@ fn an_edge_pixel_under_a_line_mixes_by_area() {
     filled.stated |= PartStated::FILL;
     let mut worst = 0.0_f32;
     for (name, part, fill) in [("no fill", &stroked, 0.0), ("a fill of 0.5", &filled, 0.5)] {
-        let quads = quads_of(part, Some(scale));
+        let quads = quads_ruled(part, Some(scale), qt);
         // Off the corners: the box spans 12.5 to 137.5 physical.
         let corner = (case.radius * f64::from(scale)).ceil() as i32 + 2;
         for x in 13 + corner..137 - corner {
@@ -4224,15 +4290,16 @@ fn an_opaque_fill_under_an_inside_line_takes_the_whole_shadow() -> Result<(), St
         radii: [r; 4],
     };
     let base = part_of(case);
-    let bare = quads_of(&base, Some(scale));
+    let qt = Some(RasterRule::QtRaster);
+    let bare = quads_ruled(&base, Some(scale), qt);
     let mut filled = base.clone();
     filled.fill = Paint::Solid(ModelColor::new(0.9, 0.9, 0.9, 1.0));
     filled.stated |= PartStated::FILL;
-    let alone = quads_of(&filled, Some(scale));
+    let alone = quads_ruled(&filled, Some(scale), qt);
     let mut lined = filled.clone();
     lined.stroke = Stroke::uniform(1.0, ModelColor::new(0.2, 0.3, 0.4, 1.0));
     lined.stated |= PartStated::STROKE;
-    let quads = quads_of(&lined, Some(scale));
+    let quads = quads_ruled(&lined, Some(scale), qt);
     let mut seen = 0;
     let mut corners = 0;
     for x in 0..150 {
@@ -4285,7 +4352,7 @@ fn a_shadow_ends_with_the_box_under_a_translucent_line() {
         let boxed = part_box(part, "test", None, content).unwrap_or_else(|e| panic!("{e:?}"));
         let padded = iced_widget::container(boxed).padding(10.0);
         let size = Size::new(120.0, 60.0);
-        let mut element = window_scale(Some(1.25), padded);
+        let mut element = window_scale_ruled(Some(1.25), Some(RasterRule::QtRaster), padded);
         let rgba = shot(&mut renderer, &mut element, size, 1.25);
         f32::from(rgba[(62 * 150 + 75) * 4])
     };
@@ -4829,7 +4896,9 @@ fn translucent_outline_same_on_both_renderers() {
 }
 
 /// Boxes off the physical grid at 1.25 (spec I1, "not tried yet, so tried
-/// here"): one at logical x = 13, which the painter computes at its
+/// here"), KDE's cases under Qt's raster rule, which keeps a side on a
+/// whole logical pixel there (under no rule iced places it on the nearest
+/// physical pixel): one at logical x = 13, which the painter computes at its
 /// fractional place and which meets S §4, and one in a `scrollable`
 /// scrolled by 1, 2, 3 and 7, whose translation the painter does not see,
 /// which misses by [`SCROLLED_MISS`] at the most.
@@ -4852,7 +4921,11 @@ fn boxes_off_the_physical_grid() {
             bottom: m as f32,
             left: 13.0,
         };
-        let mut element = window_scale(Some(scale), iced_widget::container(part).padding(padding));
+        let mut element = window_scale_ruled(
+            Some(scale),
+            Some(RasterRule::QtRaster),
+            iced_widget::container(part).padding(padding),
+        );
         let wide = Size::new((13.0 + case.width + m) as f32, size.height);
         let rgba = shot(&mut renderer, &mut element, wide, scale);
         let found = check_at(&case, &rgba, f64::from(scale), (13.0, m), wide);
@@ -4869,7 +4942,7 @@ fn boxes_off_the_physical_grid() {
                 .id("scrolled")
                 .direction(hidden)
                 .height(tall.height);
-            let mut element = window_scale(Some(scale), scrolled);
+            let mut element = window_scale_ruled(Some(scale), Some(RasterRule::QtRaster), scrolled);
             let rgba = shot_scrolled(
                 &mut renderer,
                 &mut element,

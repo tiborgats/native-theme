@@ -524,7 +524,7 @@ fn gaps_at_the_sides(
             let rule = filled(1.0, Color::BLACK);
             let page = iced_widget::column![bar, rule, filled(20.0, fill)];
             let page = iced_widget::container(page).padding(f32::from(off));
-            let page = crate::widgets::window_scale(Some(scale), page);
+            let page = crate::widgets::window_scale_ruled(Some(scale), r.layout.raster_rule, page);
             let mut window = Window::new(page, SIZE)?;
             let tabs: Vec<Rectangle> = Layout::new(&window.node)
                 .children()
@@ -2103,10 +2103,13 @@ fn a_tab_half_chosen_while_the_bar_fades_covers_nothing_beside_it() -> TestResul
         );
         // The band along the open side, clear of the line on the sides,
         // over what lies under it: the first tab where it runs on under the
-        // second, else the ground.
+        // second, else the ground. The second's sides lie where iced places
+        // them under no raster rule (`scale::on_pixels`).
+        let placed = crate::scale::with_scale(Some(scale), || crate::scale::on_pixels(second));
+        let (left, right, foot) = (placed.x, placed.x + placed.width, placed.y + placed.height);
         let mut wrong = Vec::new();
-        for x in past(51.0, scale)..outside(89.0, scale) {
-            for y in outside(39.0, scale)..outside(40.0, scale) {
+        for x in past(left + 1.0, scale)..outside(right - 1.0, scale) {
+            for y in outside(foot - 1.0, scale)..outside(foot, scale) {
                 let (under, got) = (pixel(&alone, x, y), pixel(&both, x, y));
                 let off = under.as_ref().zip(got.as_ref()).is_none_or(|(under, got)| {
                     got.iter().zip(under).zip(want).any(|((got, under), want)| {

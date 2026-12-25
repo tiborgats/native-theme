@@ -994,7 +994,8 @@ fn placed_under(
         Some(inset) => container(dialog).padding(inset).into(),
         None => dialog.into(),
     };
-    let window = Window::new(crate::widgets::window_scale(Some(scale), element), window)?;
+    let ruled = crate::widgets::window_scale_ruled(Some(scale), r.layout.raster_rule, element);
+    let window = Window::new(ruled, window)?;
     let root = Layout::new(&window.node);
     let dialog = match inset {
         Some(_) => root.children().next().ok_or("no dialog")?,

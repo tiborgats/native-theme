@@ -5841,16 +5841,17 @@ fn a_scrolled_selected_row_s_edge_rows_are_counted_from_the_window() -> TestResu
 }
 
 /// Review 45, S2: above scale 1 a table's rows lie on whole device rows
-/// (K751) only where the theme states Qt's raster rule
-/// (`layout.raster_rule`): kde-breeze's striped rows at 1.25, from 0 to 3
-/// below the window's top, show only their two fills down the column under
-/// its rule, and under no rule (a [`crate::widgets::window_scale`]) a row
-/// whose edge crosses a device row blends the two, iced's own.
+/// (K751) where the theme states Qt's raster rule (`layout.raster_rule`):
+/// kde-breeze's striped rows at 1.25, from 0 to 3 below the window's top,
+/// show only their two fills down the column under its rule; under no rule
+/// (a [`crate::widgets::window_scale`]) too, each row's edge on the device
+/// row nearest it, where iced places a quad of its own
+/// (`scale::on_pixels`).
 #[test]
-fn above_one_rows_lie_on_device_rows_only_under_qts_rule() -> TestResult {
+fn above_one_rows_lie_on_device_rows_under_qts_rule_and_iceds() -> TestResult {
     let r = kde();
     let scale = 1.25_f32;
-    for (rule, whole) in [(r.layout.raster_rule, true), (None, false)] {
+    for (rule, whole) in [(r.layout.raster_rule, true), (None, true)] {
         let mut blended = Vec::new();
         for dy in 0..4_u8 {
             let columns = vec![Column::new(label("Name")).width(Length::Fixed(100.0))];

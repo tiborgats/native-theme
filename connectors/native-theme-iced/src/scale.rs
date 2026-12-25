@@ -370,10 +370,13 @@ pub(crate) fn with_scrolled<R>(by: f32, draw: impl FnOnce() -> R) -> R {
 /// where room shared out or halved puts one, lies on the nearest physical
 /// one. A side on a whole logical pixel stays there at every scale, as a KDE
 /// widget's sides, which are whole numbers, do. Where the theme states no
-/// `layout.raster_rule` `QtRaster` ([`qt_raster`]), `bounds` as they are,
-/// for iced to place as its renderers do.
+/// `layout.raster_rule` `QtRaster` ([`qt_raster`]), `bounds` placed as
+/// iced places a quad of its own ([`iced_snapped`]).
 pub(crate) fn on_pixels(bounds: Rectangle) -> Rectangle {
-    let Some(scale) = stated().filter(|_| qt_raster()) else {
+    if !qt_raster() {
+        return iced_snapped(bounds);
+    }
+    let Some(scale) = stated() else {
         return bounds;
     };
     let side = |at: f32, scrolled: f32| {
@@ -391,6 +394,33 @@ pub(crate) fn on_pixels(bounds: Rectangle) -> Rectangle {
         y,
         width: side(bounds.x + bounds.width, 0.0) - x,
         height: side(bounds.y + bounds.height, scrolled()) - y,
+    }
+}
+
+/// `bounds` as iced places a quad of its own where no raster rule is
+/// stated, the toolkit's own behaviour: where the application's iced snaps
+/// a quad (`renderer::Quad::default().snap`, its `crisp` feature, on in
+/// iced 0.14's default features), each edge on the device pixel nearest it,
+/// a hair up (iced_wgpu 0.14.0 `src/shader/quad/solid.wgsl`,
+/// `solid_vs_main`: `round(pos + 0.001)` and `round(pos + scale + 0.001)`,
+/// in device pixels from the window's origin), at the scale a
+/// [`window_scale`] states ([`stated`]); else, where iced snaps no quad or
+/// no scale is stated, so that the device pixels are not known, `bounds` as
+/// they are. The part painter hands its quads to the renderer unsnapped, so
+/// that a shadow's cells lie where they were computed: its box is placed on
+/// the pixels here, before them.
+fn iced_snapped(bounds: Rectangle) -> Rectangle {
+    let Some(scale) = stated().filter(|_| renderer::Quad::default().snap) else {
+        return bounds;
+    };
+    let side =
+        |at: f32, scrolled: f32| ((at - scrolled) * scale + 0.001).round() / scale + scrolled;
+    let (x, y) = (side(bounds.x, 0.0), side(bounds.y, scrolled()));
+    Rectangle {
+        x,
+        y,
+        width: (side(bounds.x + bounds.width, 0.0) - x).max(0.0),
+        height: (side(bounds.y + bounds.height, scrolled()) - y).max(0.0),
     }
 }
 

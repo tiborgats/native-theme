@@ -409,8 +409,8 @@ impl iced_core::Renderer for Quads {
 /// pixel where the theme states `layout.raster_rule` `QtRaster`
 /// (kde-breeze, K130): at a scale of 1.25 its centre less half its width
 /// in whole pixels, rounded; else at its centre less half its width, as it
-/// falls. The groove is drawn over the marks under `QtRaster` alone, as
-/// Breeze draws it (K428), else under them.
+/// falls, a quad iced snaps itself. The groove is drawn over the marks
+/// under `QtRaster` alone, as Breeze draws it (K428), else under them.
 #[test]
 fn marks_start_on_whole_pixels_under_qts_raster_alone() -> TestResult {
     const SCALE: f32 = 1.25;
@@ -452,8 +452,10 @@ fn marks_start_on_whole_pixels_under_qts_raster_alone() -> TestResult {
         let [(drawn, mark)] = marks[..] else {
             return Err(format!("raster rule {qt}: marks {marks:?} in {:?}", quads.0).into());
         };
+        // Within a device pixel: the part painter lays the groove's sides
+        // where iced places a quad of its own under no rule.
         let groove = (quads.0.iter())
-            .position(|quad| quad.height == look.groove && quad.width > 100.0)
+            .position(|quad| (quad.height - look.groove).abs() < 1.0 / SCALE && quad.width > 100.0)
             .ok_or_else(|| format!("raster rule {qt}: no groove in {:?}", quads.0))?;
         // Breeze's groove over the marks; else the marks over the groove.
         assert_eq!(
