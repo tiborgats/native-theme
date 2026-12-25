@@ -773,21 +773,24 @@ pub fn native_table_row(r: &NtTheme, t: &Theme, selected: bool, cells: &str) -> 
     } else {
         "drawn by the showcase"
     });
+    // A table's selected row in a view without the focus, which the table
+    // never takes (`demo::selection_pair`).
+    let at = crate::demo::table_query(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW);
     let info = if selected {
         let info = info
             .colors(stated_claim(
                 "bg",
-                "list.highlight(SELECTED).fill",
+                "list.highlight(SELECTED|UNFOCUSED_VIEW).fill",
                 fill_of(
-                    &r.list.highlight(WidgetState::SELECTED),
-                    "list.highlight(SELECTED).fill",
+                    &r.list.highlight(at),
+                    "list.highlight(SELECTED|UNFOCUSED_VIEW).fill",
                 ),
                 "showcase",
             ))
             .colors(stated_claim(
                 "text",
-                "list.item_label(SELECTED).color",
-                text_color_of(&r.list.item_label(WidgetState::SELECTED)),
+                "list.item_label(SELECTED|UNFOCUSED_VIEW).color",
+                text_color_of(&r.list.item_label(at)),
                 "showcase",
             ))
             .config(
@@ -811,7 +814,7 @@ pub fn native_table_row(r: &NtTheme, t: &Theme, selected: bool, cells: &str) -> 
             let text = if r.colors.selection.unfocused_foreground.is_some() {
                 "lettered colors.selection.unfocused_foreground"
             } else {
-                "lettered list.item_label(SELECTED).color, as the theme states no colors.selection.unfocused_foreground and gpui-component letters a selected row alike in either state (list/list_item.rs, ListItem::render)"
+                "lettered list.item_label(SELECTED|UNFOCUSED_VIEW).color, as the theme states no colors.selection.unfocused_foreground and gpui-component letters a selected row alike in either state (list/list_item.rs, ListItem::render)"
             };
             info.config(
                 "window not active",

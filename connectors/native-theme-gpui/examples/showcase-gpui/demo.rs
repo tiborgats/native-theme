@@ -1469,10 +1469,11 @@ pub(crate) const MENU_BAR_PADDING: Pixels = px(8.);
 /// The menu-bar row (showcase-layout S8): at the top of a window whose frame the window
 /// manager draws, the application's own row holding its menus (`app_menus`),
 /// as a KDE application places its menus, filled with the installed 0.8.0
-/// theme's `menu_bar.bar(NONE).fill` where it states one. The model states
-/// no menu-bar inset, so its sides borrow `container_margin`, the installed
-/// layout's `layout.container_margin`, and where that is unstated take
-/// [`MENU_BAR_PADDING`]; the menu titles set its height.
+/// theme's `menu_bar.bar(NONE).fill` where it states one. Each side is
+/// `menu_bar.bar(NONE).padding`'s where the theme states it (kde-breeze: 0,
+/// kde-more.md K809); a side it leaves unstated borrows `container_margin`,
+/// the installed layout's `layout.container_margin`, and where that is
+/// unstated takes [`MENU_BAR_PADDING`]; the menu titles set its height.
 pub(crate) fn menu_bar(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -1480,11 +1481,23 @@ pub(crate) fn menu_bar(
     menus: &Entity<MenuBar>,
 ) -> Stateful<Div> {
     let resolved = resolved(cx);
-    // No geometry line: the model states no menu-bar inset, and the row only
-    // borrows container_margin, which its info says in its own words.
-    let row_info = info::menu_bar(cx.theme(), resolved, container_margin, MENU_BAR_PADDING);
+    // No geometry line: the row reads the bar's padding where stated and
+    // otherwise borrows container_margin, which its info says in its own
+    // words.
+    let mut row_info = info::menu_bar(cx.theme(), resolved, container_margin, MENU_BAR_PADDING);
+    let [_, right, _, left] = resolved.map_or([None; 4], |r| {
+        native_theme_gpui::padding_of(&r.menu_bar.bar(WidgetState::NONE))
+    });
+    if left.is_some() || right.is_some() {
+        row_info = row_info.instance(
+            "padding",
+            "the sides menu_bar.bar(NONE).padding states, in place of the borrowed inset (kde-more.md K809)",
+        );
+    }
+    let borrowed = container_margin.unwrap_or(MENU_BAR_PADDING);
     h_flex()
-        .px(container_margin.unwrap_or(MENU_BAR_PADDING))
+        .pl(left.map_or(borrowed, px))
+        .pr(right.map_or(borrowed, px))
         .when_some(
             resolved.and_then(|r| drawn_fill(&r.menu_bar.bar(WidgetState::NONE))),
             |row, fill| row.bg(fill),
@@ -13749,20 +13762,41 @@ pub(crate) fn dialog_default_button(
     id: &'static str,
     label: &'static str,
 ) -> Stateful<Div> {
+    // Under a theme that gives the default button a look of its own (a rule
+    // stating `button.body(DEFAULT).fill`), the theme-drawn default button;
+    // else the theme-drawn primary button, as gpui-component's dialog draws
+    // its OK button, and as the iced and egui showcases draw theirs.
     #[cfg(feature = "widgets")]
     if let Some(r) = resolved(cx) {
+        let own_look = matches!(
+            native_theme_gpui::variants::default_button(r, cx),
+            Ok(Some(_))
+        );
+        let query = if own_look {
+            native_theme::ButtonQuery::default().state(WidgetState::DEFAULT)
+        } else {
+            native_theme::ButtonQuery::from(native_theme::ButtonVariant::Primary)
+        };
         let drawn_as = info::buttons::NativeButton {
-            query: native_theme::ButtonQuery::default().state(WidgetState::DEFAULT),
+            query,
             toolbar: false,
             icon: false,
             loading: false,
         };
-        let button = widgets::Button::new(id).label(label).default_button(true);
+        let button = if own_look {
+            widgets::Button::new(id).label(label).default_button(true)
+        } else {
+            widgets::Button::new(id)
+                .label(label)
+                .variant(native_theme::ButtonVariant::Primary)
+        };
+        let note = if own_look {
+            "a dialog's default button, Button::default_button: drawn at DEFAULT, as the theme states it; the look alone, as the row holds no dialog"
+        } else {
+            "a dialog's default button, drawn as the primary Button: the theme gives the default button no look of its own (no rule states button.body(DEFAULT).fill), so it is drawn as gpui-component's dialog draws its OK button; the look alone, as the row holds no dialog"
+        };
         return theme_drawn_button(ui, r, id, button, drawn_as, |info| {
-            info.instance(
-                "default",
-                "a dialog's default button, Button::default_button: drawn at DEFAULT, as the theme states it; the look alone, as the row holds no dialog",
-            )
+            info.instance("default", note)
         });
     }
     let own = resolved(cx).map(|r| -> native_theme_gpui::Mapped<_> {
@@ -14306,20 +14340,24 @@ pub(crate) fn inactive_selection_differs(
 /// lettered `colors.selection.unfocused_foreground`, or the list's selected
 /// text where the theme states no unfocused text (gpui-component letters a
 /// selected row alike in either state, list/list_item.rs,
-/// `ListItem::render`); otherwise the list's own pair,
-/// `list.highlight(SELECTED).fill` and `list.item_label(SELECTED).color`.
+/// `ListItem::render`); otherwise a table's pair for a view without the
+/// focus, which the table never takes: `list.highlight` and
+/// `list.item_label` at `SELECTED | UNFOCUSED_VIEW` of `ListVariant::Table`
+/// ([`table_query`]), as KDE draws a view's selected rows without the focus
+/// (kde-more.md K162; the connector's `widgets::TableParts::view_focused`).
 pub(crate) fn selection_pair(
     r: &native_theme::ResolvedTheme,
     window_active: bool,
 ) -> Result<(Hsla, Hsla), &'static str> {
+    let at = table_query(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW);
     let fill = native_theme_gpui::fill_of(
-        &r.list.highlight(WidgetState::SELECTED),
-        "list.highlight(SELECTED).fill",
+        &r.list.highlight(at),
+        "list.highlight(SELECTED|UNFOCUSED_VIEW).fill",
     )
     .map_err(|unmapped| unmapped.home())?
-    .ok_or("list.highlight(SELECTED).fill")?;
-    let text = native_theme_gpui::text_color_of(&r.list.item_label(WidgetState::SELECTED))
-        .ok_or("list.item_label(SELECTED).color")?;
+    .ok_or("list.highlight(SELECTED|UNFOCUSED_VIEW).fill")?;
+    let text = native_theme_gpui::text_color_of(&r.list.item_label(at))
+        .ok_or("list.item_label(SELECTED|UNFOCUSED_VIEW).color")?;
     match inactive_selection_differs(r).filter(|_| !window_active) {
         Some(inactive) => Ok((
             info::stated(inactive),
@@ -14343,7 +14381,7 @@ const TABLE_ROW_GROUP: &str = "showcase-table-row";
 /// The query of a table's part at `state`: `ListVariant::Table`, as a
 /// `QTableView`'s cells, highlight and header are asked for (the
 /// connector's `widgets::TableParts` asks the same).
-fn table_query(state: WidgetState) -> native_theme::ListQuery {
+pub(crate) fn table_query(state: WidgetState) -> native_theme::ListQuery {
     native_theme::ListQuery::new(state).variant(native_theme::ListKind {
         variant: native_theme::ListVariant::Table,
         alternate: false,

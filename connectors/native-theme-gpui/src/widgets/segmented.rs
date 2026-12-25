@@ -439,9 +439,12 @@ impl RenderOnce for SegmentedControl {
                     .self_stretch()
                     .w(px(width))
                     .bg(colour)
-                    .when_some(observer.as_ref(), |line, observer| {
-                        line.child(super::part_bounds(Part::SegmentLine(ix), observer, px(0.)))
-                    })
+                    .when_some(
+                        observer.as_ref().filter(|_| look.gap.is_none()),
+                        |line, observer| {
+                            line.child(super::part_bounds(Part::SegmentLine(ix), observer, px(0.)))
+                        },
+                    )
                     .into_any_element()
             });
             if let Some(line) = line {
@@ -484,13 +487,16 @@ impl RenderOnce for SegmentedControl {
                     };
                     frame
                         .child(super::part_bounds(Part::Segment(ix), observer, px(0.)))
-                        .when(separator.is_none() && ix > 0, |frame| {
-                            frame.child(edge.child(super::part_bounds(
-                                Part::SegmentLine(ix),
-                                observer,
-                                px(0.),
-                            )))
-                        })
+                        .when(
+                            separator.is_none() && look.gap.is_none() && ix > 0,
+                            |frame| {
+                                frame.child(edge.child(super::part_bounds(
+                                    Part::SegmentLine(ix),
+                                    observer,
+                                    px(0.),
+                                )))
+                            },
+                        )
                 });
             let on_change = on_change.clone();
             let toggle = super::checkbox::space_only(Toggle::new(("native-segment", ix)), qt);

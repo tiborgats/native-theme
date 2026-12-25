@@ -136,7 +136,7 @@ pub enum Part {
     TabSeen(usize),
     /// The segment at this index of a [`SegmentedControl`].
     Segment(usize),
-    /// The line before the segment at this index: its start edge, no width, where none is drawn.
+    /// The line before the segment at this index: its start edge, no width, where none is drawn; not reported where the theme states a `segment_gap`.
     SegmentLine(usize),
     /// The item at this index of an [`Expander`], its title row and its
     /// open content.

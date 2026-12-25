@@ -2070,12 +2070,12 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "basic.table",
         &["list.highlight(SELECTED).fill"],
-        "gpui: list.highlight(SELECTED).fill, the selected row's fill (demo::files_table, selection_pair)",
+        "gpui: list.highlight(SELECTED).fill, the selected row's fill, a table's in a view without the focus, SELECTED|UNFOCUSED_VIEW (demo::files_table, selection_pair)",
     ),
     (
         "basic.table",
         &["list.item_label(SELECTED).color"],
-        "gpui: list.item_label(SELECTED).color, the selected row's text (demo::files_table, selection_pair)",
+        "gpui: list.item_label(SELECTED).color, the selected row's text, a table's in a view without the focus, SELECTED|UNFOCUSED_VIEW (demo::files_table, selection_pair)",
     ),
     (
         "basic.table.",

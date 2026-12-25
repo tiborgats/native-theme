@@ -305,8 +305,13 @@ impl InfoRegistry {
         // draw it, which starts from not hovered (gpui
         // elements/div.rs:3275-3284), so the hover it had is over. A frame
         // that took it away and recorded nothing did not prune it
-        // (`close_frame`).
-        if self.bounds.get(&id).is_some_and(|record| !record.drawn()) {
+        // (`close_frame`). So does one drawn at another id path, moved to
+        // another parent: gpui keeps element state by that path.
+        if self
+            .bounds
+            .get(&id)
+            .is_some_and(|record| !record.drawn() || record.path.as_ref() != Some(&path))
+        {
             self.hovered.retain(|(h, _)| *h != id);
         }
         if let Some((_, hovered)) = self.hovered.iter_mut().find(|(h, _)| *h == id)

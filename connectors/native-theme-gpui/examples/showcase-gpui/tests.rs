@@ -8143,6 +8143,99 @@ fn the_layout_dump_records_a_controls_frame_inside_its_margin(cx: &mut TestAppCo
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
+/// The menu bar's sides are `menu_bar.bar(NONE).padding`'s where the theme
+/// states it: under kde-breeze, 0 (kde-more.md K809), so the first title
+/// stands at the bar's left edge.
+#[gpui::test]
+fn the_menu_bar_takes_its_stated_padding(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    draw(&mut cx);
+    let r = theme(&mut cx, &showcase);
+    let left = r.map(|r| {
+        native_theme_gpui::padding_of(&r.menu_bar.bar(native_theme::WidgetState::NONE))[3]
+    });
+    assert_eq!(left, Some(Some(0.)), "kde-breeze's menu bar padding (K809)");
+    let drawn = read(&mut cx, &showcase, |this, cx| {
+        this.info_ui.read(cx).layout_drawn()
+    });
+    let (bar, file) = (
+        drawn.get("chrome.menu_bar").copied(),
+        drawn.get("chrome.menu_bar.file").copied(),
+    );
+    assert!(bar.is_some() && file.is_some(), "{bar:?} {file:?}");
+    if let (Some(bar), Some(file)) = (bar, file) {
+        assert_eq!(file.left(), bar.left(), "the first title at the bar's edge");
+    }
+}
+
+/// The segment dividers are elements of the list only where the theme
+/// states no `segmented_control.segment_gap` (docs/showcase-elements.toml,
+/// their `when`): with kde-breeze's gap (K19, K25) the segments draw their
+/// own lines and the dump holds no divider; under adwaita, which states no
+/// gap, it holds both.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_segment_dividers_are_dumped_only_without_a_segment_gap(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    for preset in ["kde-breeze", "adwaita"] {
+        use_preset(&mut cx, &showcase, preset);
+        show(&mut cx, &showcase, Page::Basic);
+        draw(&mut cx);
+        let gap = theme(&mut cx, &showcase).map(|r| r.segmented_control.segment_gap.is_some());
+        assert_eq!(
+            gap,
+            Some(preset == "kde-breeze"),
+            "{preset}: the gap stated"
+        );
+        let drawn = read(&mut cx, &showcase, |this, cx| {
+            this.info_ui.read(cx).layout_drawn()
+        });
+        for id in ["basic.segmented.divider_1", "basic.segmented.divider_2"] {
+            assert_eq!(
+                drawn.contains_key(id),
+                gap == Some(false),
+                "{preset}: {id} dumped"
+            );
+        }
+    }
+}
+
+/// Under adwaita, which gives the default button no look of its own (no
+/// rule states `button.body(DEFAULT).fill`), the Basic page's dialog default
+/// button is the theme-drawn primary button, filled as the primary one beside
+/// it, as gpui-component's dialog draws its OK button and the iced and egui
+/// showcases draw theirs: under catppuccin-mocha too, the release's run.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn without_a_default_look_the_dialog_default_button_is_the_primary_one(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    for palette in [None, Some("catppuccin-mocha")] {
+        match palette {
+            Some(palette) => use_preset_with_palette(&mut cx, &showcase, "adwaita", palette),
+            None => use_preset(&mut cx, &showcase, "adwaita"),
+        }
+        show(&mut cx, &showcase, Page::Basic);
+        draw(&mut cx);
+        let r = theme(&mut cx, &showcase);
+        assert!(
+            r.as_ref().is_some_and(|r| {
+                let default = r.button.body(native_theme::WidgetState::DEFAULT);
+                !default.from_state.contains(native_theme::PartStated::FILL)
+            }),
+            "{palette:?}: adwaita states a default look, so the test proves nothing"
+        );
+        let primary = painted_fill(&mut cx, "basic-button-primary");
+        let default = painted_fill(&mut cx, "basic-button-dialog-default");
+        let plain = painted_fill(&mut cx, "basic-button");
+        assert!(
+            primary.is_some() && primary != plain,
+            "{palette:?}: {primary:?} {plain:?}"
+        );
+        assert_eq!(default, primary, "{palette:?}: the default button's fill");
+    }
+}
+
 /// The Basic page's dialog default button takes the installed 0.8.0
 /// theme's default look: under kde-breeze light, which a rule of states
 /// `button.body(DEFAULT).fill`, the theme-drawn Button (G3, Q8) is filled
@@ -21296,14 +21389,15 @@ fn the_basic_tables_infos_report_what_it_draws(cx: &mut TestAppContext) {
         .all(Option::is_some),
         "kde-breeze light no longer states a fill or colour this test reads"
     );
+    let unfocused = crate::demo::table_query(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW);
     for (leaf, want) in [
         (
-            "list.highlight(SELECTED).fill",
-            drawn_fill(&l.highlight(WidgetState::SELECTED)),
+            "list.highlight(SELECTED|UNFOCUSED_VIEW).fill",
+            drawn_fill(&l.highlight(unfocused)),
         ),
         (
-            "list.item_label(SELECTED).color",
-            text_color_of(&l.item_label(WidgetState::SELECTED)),
+            "list.item_label(SELECTED|UNFOCUSED_VIEW).color",
+            text_color_of(&l.item_label(unfocused)),
         ),
         ("list.grid_color", grid),
     ] {
@@ -21402,7 +21496,7 @@ fn the_basic_tables_infos_report_what_it_draws(cx: &mut TestAppContext) {
     draw(&mut cx);
     assert_eq!(
         painted_fill(&mut cx, "basic-table-row-1"),
-        claim_of(&selected, "list.highlight(SELECTED).fill"),
+        claim_of(&selected, "list.highlight(SELECTED|UNFOCUSED_VIEW).fill"),
         "the fill painted on the selected row is not the fill its info claims"
     );
 }
@@ -21443,20 +21537,23 @@ fn the_basic_tables_selected_row_follows_the_windows_state(base: &mut TestAppCon
     assert!(info.is_some(), "the selected row shows no info");
     let Some(info) = info else { return };
     let claimed = [
-        "list.highlight(SELECTED).fill",
-        "list.item_label(SELECTED).color",
+        "list.highlight(SELECTED|UNFOCUSED_VIEW).fill",
+        "list.item_label(SELECTED|UNFOCUSED_VIEW).color",
         "colors.selection.unfocused_background",
         "colors.selection.unfocused_foreground",
     ]
     .map(|field| claim_of(&info, field));
     let selection = &r.colors.selection;
+    // The table never takes the focus: its selected row is a view's without
+    // it (`demo::selection_pair`).
+    let unfocused = crate::demo::table_query(
+        native_theme::WidgetState::SELECTED | native_theme::WidgetState::UNFOCUSED_VIEW,
+    );
     assert_eq!(
         claimed,
         [
-            drawn_fill(&r.list.highlight(native_theme::WidgetState::SELECTED)),
-            native_theme_gpui::text_color_of(
-                &r.list.item_label(native_theme::WidgetState::SELECTED)
-            ),
+            drawn_fill(&r.list.highlight(unfocused)),
+            native_theme_gpui::text_color_of(&r.list.item_label(unfocused)),
             selection.unfocused_background.map(stated),
             selection.unfocused_foreground.map(stated),
         ],
@@ -21537,7 +21634,9 @@ fn the_basic_tables_selected_row_follows_the_windows_state(base: &mut TestAppCon
 }
 
 /// On every bundled 0.8.0 combination, `selection_pair` gives the list's own
-/// pair in an active window, and in an inactive one the unfocused
+/// pair of a table view without the focus (`SELECTED | UNFOCUSED_VIEW`,
+/// `ListVariant::Table`; kde-more.md K162) in an active window, and in an
+/// inactive one the unfocused
 /// selection's pair on exactly the combinations that state a
 /// `colors.selection.unfocused_background` other than
 /// `colors.selection.background` -- kde-breeze's and the two macOS
@@ -21550,10 +21649,15 @@ fn the_selection_pair_swaps_only_where_the_inactive_fill_differs() {
     use native_theme_gpui::text_color_of;
     let mut swapped = Vec::new();
     let mut wrong = Vec::new();
+    let at = native_theme::ListQuery::new(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW)
+        .variant(native_theme::ListKind {
+            variant: native_theme::ListVariant::Table,
+            alternate: false,
+        });
     for (name, r, _) in every_next_variant() {
         let list = (
-            drawn_fill(&r.list.highlight(WidgetState::SELECTED)),
-            text_color_of(&r.list.item_label(WidgetState::SELECTED)),
+            drawn_fill(&r.list.highlight(at)),
+            text_color_of(&r.list.item_label(at)),
         );
         let Some(list) = list.0.zip(list.1) else {
             wrong.push(format!("{name}: no selected row's pair"));
