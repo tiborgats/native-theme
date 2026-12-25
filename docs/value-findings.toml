@@ -26598,7 +26598,7 @@ preset = "kde-breeze"
 scheme = "light"
 at = "window.window_icon_rule"
 value = "k_win_decoration"
-source = "kde-more.md K952 (probe Q42, the private KWin 6.8.4's Breeze decoration, default kwinrc, light and dark, active and inactive, scale 1): the window's icon in a 24 x 24 box at dev (6, 6) of the 36-high title bar, a larger icon scaled to it, a 16 px one at its own size centred; K953: with no icon set, the freedesktop icon wayland (core round 68)"
+source = "kde-more.md K952 (probe Q42, the private KWin 6.8.4's Breeze decoration, default kwinrc, light and dark, active and inactive, scale 1; as corrected 2026-12-25, KWin under Noto Sans 10, gridUnit 10, KE-9, KE-10): the window's icon in a 20 x 20 box at dev (4, 4) of the 28-high title bar, a larger icon scaled to it, a 16 px one at its own size centred; K953: with no icon set, the freedesktop icon wayland (core round 68; the box and the bar of core round 75, the first runs' 24 x 24 at (6, 6) of a 36-high bar having come from a KWin without KDE_FULL_SESSION)"
 
 [[entry]]
 row = "KDE K952"
@@ -26607,7 +26607,7 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "window.window_icon_rule"
 value = "k_win_decoration"
-source = "kde-more.md K952 (probe Q42, the private KWin 6.8.4's Breeze decoration, default kwinrc, light and dark, active and inactive, scale 1): the window's icon in a 24 x 24 box at dev (6, 6) of the 36-high title bar, a larger icon scaled to it, a 16 px one at its own size centred; K953: with no icon set, the freedesktop icon wayland (core round 68)"
+source = "kde-more.md K952 (probe Q42, the private KWin 6.8.4's Breeze decoration, default kwinrc, light and dark, active and inactive, scale 1; as corrected 2026-12-25, KWin under Noto Sans 10, gridUnit 10, KE-9, KE-10): the window's icon in a 20 x 20 box at dev (4, 4) of the 28-high title bar, a larger icon scaled to it, a 16 px one at its own size centred; K953: with no icon set, the freedesktop icon wayland (core round 68; the box and the bar of core round 75, the first runs' 24 x 24 at (6, 6) of a 36-high bar having come from a KWin without KDE_FULL_SESSION)"
 
 # datums decision §16 (core round 69): the bars paint no fill (K971), the title bar lies in its own direction (K972)
 
@@ -26684,8 +26684,8 @@ preset = "kde-breeze"
 scheme = "light"
 at = "window.caption_button(WindowIcon).margin.right"
 context = { direction = "rtl" }
-value = 6.0
-source = "kde-more.md K972 (measured, probe Q43): with KWin in he_IL or ar_EG the whole title bar mirrors, the icon's box at x 610..633 of 640, 6 from the right edge, rows 6..29; with decoration_direction none the title bar lies in the application's direction"
+value = 4.0
+source = "kde-more.md K972 (measured, probe Q43; as corrected 2026-12-25, KWin under Noto Sans 10, gridUnit 10, KE-18): with KWin in he_IL or ar_EG the whole title bar mirrors, the icon's box at x 616..635 of 640, 4 from the right edge, rows 4..23; with decoration_direction none the title bar lies in the application's direction (core round 75; the first runs' 6, a box at x 610..633, came from a KWin without KDE_FULL_SESSION)"
 
 [[entry]]
 row = "KDE K972"
@@ -26694,8 +26694,8 @@ preset = "kde-breeze"
 scheme = "light"
 at = "window.caption_button(WindowIcon).margin.left"
 context = { direction = "rtl", decoration_direction = "ltr" }
-value = 6.0
-source = "kde-more.md K972 (measured, probe Q43): with KWin in C.UTF-8 the application's direction (setLayoutDirection, LANG he or ar, a Hebrew caption) mirrors nothing, the icon's box at x 6..29, rows 6..29; decoration_direction gives the title bar's direction"
+value = 4.0
+source = "kde-more.md K972 (measured, probe Q43; as corrected 2026-12-25, KWin under Noto Sans 10, gridUnit 10, KE-18): with KWin in C.UTF-8 the application's direction (setLayoutDirection, LANG he or ar, a Hebrew caption) mirrors nothing, the icon's box at x 4..23, rows 4..23; decoration_direction gives the title bar's direction (core round 75; the first runs' 6, a box at x 6..29, came from a KWin without KDE_FULL_SESSION)"
 
 [[entry]]
 row = "KDE B21"
@@ -26770,8 +26770,8 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "window.caption_button(WindowIcon).margin.right"
 context = { direction = "rtl" }
-value = 6.0
-source = "kde-more.md K972 (measured, probe Q43): with KWin in he_IL or ar_EG the whole title bar mirrors, the icon's box at x 610..633 of 640, 6 from the right edge, rows 6..29; with decoration_direction none the title bar lies in the application's direction"
+value = 4.0
+source = "kde-more.md K972 (measured, probe Q43; as corrected 2026-12-25, KWin under Noto Sans 10, gridUnit 10, KE-18): with KWin in he_IL or ar_EG the whole title bar mirrors, the icon's box at x 616..635 of 640, 4 from the right edge, rows 4..23; with decoration_direction none the title bar lies in the application's direction (core round 75; the first runs' 6, a box at x 610..633, came from a KWin without KDE_FULL_SESSION)"
 
 [[entry]]
 row = "KDE K972"
@@ -26780,8 +26780,8 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "window.caption_button(WindowIcon).margin.left"
 context = { direction = "rtl", decoration_direction = "ltr" }
-value = 6.0
-source = "kde-more.md K972 (measured, probe Q43): with KWin in C.UTF-8 the application's direction (setLayoutDirection, LANG he or ar, a Hebrew caption) mirrors nothing, the icon's box at x 6..29, rows 6..29; decoration_direction gives the title bar's direction"
+value = 4.0
+source = "kde-more.md K972 (measured, probe Q43; as corrected 2026-12-25, KWin under Noto Sans 10, gridUnit 10, KE-18): with KWin in C.UTF-8 the application's direction (setLayoutDirection, LANG he or ar, a Hebrew caption) mirrors nothing, the icon's box at x 4..23, rows 4..23; decoration_direction gives the title bar's direction (core round 75; the first runs' 6, a box at x 6..29, came from a KWin without KDE_FULL_SESSION)"
 
 [[entry]]
 row = "KDE K815"
@@ -28855,6 +28855,82 @@ context = { reader_fixture = "breeze-dark" }
 value = { scale = 0.5, edge = "bottom", cover = 0.5, focused = "#399cd0", unfocused = "#21485d" }
 source = "kde-more.md K1069 (probe Q47: a = 32/255 at scale 0.5 and cover 0.5, at the bottom edge alone); as the KDE reader resolves the fixture: colors.selection.background #3daee9, colors.selection.unfocused_background #224e65, list.row(alternate) fill #1e2124; each channel fill + (alternate - fill) x 32/255 rounded to the nearest level, a tie up, computed by a script (python3 -I, exact fractions) (core round 74)"
 
+# kde-more.md as corrected 2026-12-25 (core round 75): the title bar's height and a monochrome window icon's ink
+
+[[entry]]
+row = "KDE K914"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.title_bar(normal).min_size[1]"
+value = 28.0
+source = "kde-more.md K914 (measured, kwin_wayland 6.8.4 --virtual, default kwinrc, scale 1, light and dark, active and inactive; as corrected 2026-12-25, KWin under Noto Sans 10, gridUnit 10, KE-2, KE-3): the title bar 28 high, frame [640, 376, 640, 328], client [640, 404, 640, 300]; confirmed by the real session's K1036 to K1038 at scale 1; the first run's 36 came from a KWin without KDE_FULL_SESSION (DejaVu LGC Sans 12, gridUnit 12) (core round 75)"
+
+[[entry]]
+row = "KDE K914"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.title_bar(normal).min_size[1]"
+value = 28.0
+source = "kde-more.md K914 (measured, kwin_wayland 6.8.4 --virtual, default kwinrc, scale 1, light and dark, active and inactive; as corrected 2026-12-25, KWin under Noto Sans 10, gridUnit 10, KE-2, KE-3): the title bar 28 high, frame [640, 376, 640, 328], client [640, 404, 640, 300]; confirmed by the real session's K1036 to K1038 at scale 1; the first run's 36 came from a KWin without KDE_FULL_SESSION (DejaVu LGC Sans 12, gridUnit 12) (core round 75)"
+
+[[entry]]
+row = "KDE K988"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.title_bar(maximized).min_size[1]"
+value = 28.0
+source = "kde-more.md K988 (measured, probe Q44, a window maximized under KWin, 1920 x 1080, active and inactive, light and dark, scale 1; as corrected 2026-12-25, KWin under Noto Sans 10, gridUnit 10, KE-6 to KE-8): frame [0, 0, 1920, 1080], client [0, 28, 1920, 1052], the title bar 28 high and square; confirmed by the real session's K1050, K1051 at scale 1 (core round 75)"
+
+[[entry]]
+row = "KDE K988"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.title_bar(maximized).min_size[1]"
+value = 28.0
+source = "kde-more.md K988 (measured, probe Q44, a window maximized under KWin, 1920 x 1080, active and inactive, light and dark, scale 1; as corrected 2026-12-25, KWin under Noto Sans 10, gridUnit 10, KE-6 to KE-8): frame [0, 0, 1920, 1080], client [0, 28, 1920, 1052], the title bar 28 high and square; confirmed by the real session's K1050, K1051 at scale 1 (core round 75)"
+
+[[entry]]
+row = "KDE K970"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_icon.rules[0].caption_icon.color"
+value = "#232629"
+source = "kde-more.md K970 (measured, probe Q43, the private KWin with Q42's title bar icon probe, window icon QIcon.fromTheme(document-edit), active and inactive; as corrected 2026-12-25, KWin under Noto Sans 10, gridUnit 10, KE-13): a monochrome window icon's ink is the Header set's text colour, [Colors:Header] ForegroundNormal, its [Inactive] group's in an inactive window: light #232629 active and inactive, dark #fcfcfc active and inactive (the marked schemes #2828fa active, #fafa28 inactive); a scheme without a Header group not measured; the rule's only item is the WindowIcon variant's (core round 75; #232629 in every scheme from core round 68)"
+
+[[entry]]
+row = "KDE K970"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_icon.rules[0].caption_icon.color"
+context = { window_active = false }
+value = "#232629"
+source = "kde-more.md K970 (measured, probe Q43, the private KWin with Q42's title bar icon probe, window icon QIcon.fromTheme(document-edit), active and inactive; as corrected 2026-12-25, KWin under Noto Sans 10, gridUnit 10, KE-13): a monochrome window icon's ink is the Header set's text colour, [Colors:Header] ForegroundNormal, its [Inactive] group's in an inactive window: light #232629 active and inactive, dark #fcfcfc active and inactive (the marked schemes #2828fa active, #fafa28 inactive); a scheme without a Header group not measured; the rule's only item is the WindowIcon variant's (core round 75; #232629 in every scheme from core round 68)"
+
+[[entry]]
+row = "KDE K970"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_icon.rules[0].caption_icon.color"
+value = "#fcfcfc"
+source = "kde-more.md K970 (measured, probe Q43, the private KWin with Q42's title bar icon probe, window icon QIcon.fromTheme(document-edit), active and inactive; as corrected 2026-12-25, KWin under Noto Sans 10, gridUnit 10, KE-13): a monochrome window icon's ink is the Header set's text colour, [Colors:Header] ForegroundNormal, its [Inactive] group's in an inactive window: light #232629 active and inactive, dark #fcfcfc active and inactive (the marked schemes #2828fa active, #fafa28 inactive); a scheme without a Header group not measured; the rule's only item is the WindowIcon variant's (core round 75; #232629 in every scheme from core round 68)"
+
+[[entry]]
+row = "KDE K970"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_icon.rules[0].caption_icon.color"
+context = { window_active = false }
+value = "#fcfcfc"
+source = "kde-more.md K970 (measured, probe Q43, the private KWin with Q42's title bar icon probe, window icon QIcon.fromTheme(document-edit), active and inactive; as corrected 2026-12-25, KWin under Noto Sans 10, gridUnit 10, KE-13): a monochrome window icon's ink is the Header set's text colour, [Colors:Header] ForegroundNormal, its [Inactive] group's in an inactive window: light #232629 active and inactive, dark #fcfcfc active and inactive (the marked schemes #2828fa active, #fafa28 inactive); a scheme without a Header group not measured; the rule's only item is the WindowIcon variant's (core round 75; #232629 in every scheme from core round 68)"
+
 # gnome-black-box.md (GNOME's measured GN rows): the adwaita values that shipped in 0.8.3's core
 
 [[entry]]
@@ -28892,3 +28968,39 @@ scheme = "dark"
 at = "list.grid_shown"
 value = false
 source = "gnome-black-box.md GN-49, read again from the dumps (core round 74, columnview__rest, dark_normal_t1, both runs): a GtkColumnView with show-row-separators and show-column-separators at their defaults draws no line between its rows and none between its columns (the second column's 1 px left border rgba(0,0,0,0)); the lines come only when the two are set"
+
+[[entry]]
+row = "GNOME GN-77"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "tab.layout"
+value = "gtk_notebook"
+source = "gnome-black-box.md GN-77 (a Gtk.Notebook, scrollable, 12 tabs, 360 x 120, light and dark, left to right and right to left): on overflow two arrows, one at each end of the bar, 32 x 37, the bar's full height, over the frame's 1 px side line, the one at the strip's end insensitive; enable-popup adds no drawn button; with GN-78 (the bar's line a 1 px bottom border drawn first) and GN-80 (the 8 at each end, the tabs 8 apart): TabLayout::GtkNotebook (core round 75)"
+
+[[entry]]
+row = "GNOME GN-77"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.layout"
+value = "gtk_notebook"
+source = "gnome-black-box.md GN-77 (a Gtk.Notebook, scrollable, 12 tabs, 360 x 120, light and dark, left to right and right to left): on overflow two arrows, one at each end of the bar, 32 x 37, the bar's full height, over the frame's 1 px side line, the one at the strip's end insensitive; enable-popup adds no drawn button; with GN-78 (the bar's line a 1 px bottom border drawn first) and GN-80 (the 8 at each end, the tabs 8 apart): TabLayout::GtkNotebook (core round 75)"
+
+[[entry]]
+row = "GNOME GN-49"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "list.row(NONE; alternate=true).fill"
+value = "none"
+source = "gnome-black-box.md GN-49, read again from the dumps (core round 75, columnview__rest and listbox_plain__rest, light_normal_t1, both runs): one color node under the view and one per-row fill only, the selected row's rgba(53,132,228,0.25); no other row, odd or even, has a fill node, and the PNGs show none: adwaita draws no alternate rows, so its alternate row states no fill (0.7.2's #f5f5f5 / #2a2a2e had no source)"
+
+[[entry]]
+row = "GNOME GN-49"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "list.row(NONE; alternate=true).fill"
+value = "none"
+source = "gnome-black-box.md GN-49, read again from the dumps (core round 75, columnview__rest and listbox_plain__rest, dark_normal_t1, both runs): one color node under the view and one per-row fill only, the selected row's rgba(53,132,228,0.25); no other row, odd or even, has a fill node, and the PNGs show none: adwaita draws no alternate rows, so its alternate row states no fill (0.7.2's #f5f5f5 / #2a2a2e had no source)"
