@@ -1942,6 +1942,7 @@
     "item_centring": null,
     "layout": null,
     "menu_arrow_room": null,
+    "text_button_as_push_button": null,
     "bar": {
       "base": {
         "fill": "#036706"
@@ -2501,6 +2502,7 @@
     "title_placement": null,
     "title_close_gap": null,
     "button_row_stacks": null,
+    "button_row_shares": null,
     "interaction": null,
     "panel": {
       "fill": "#036706",

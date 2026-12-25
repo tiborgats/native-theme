@@ -1,5 +1,6 @@
 use super::*;
 
+use crate::geometry::{StrokeAlign, StrokeSide};
 use crate::preset::Theme;
 use crate::query::{ButtonQuery, ListQuery, MotionPreference};
 use crate::window::WindowState;
@@ -26,13 +27,16 @@ fn the_tool_bar_states_no_corners_and_the_status_bar_no_line() {
 }
 
 /// The menu bar, its titles and the tool bar's buttons as the GNOME black-box rows GN-48, GN-51
-/// and GN-13 read their boxes: titles 26 high edge to edge, their labels padded 4 and 8, a 1 px
-/// line in the border colour on the bar's bottom row below them; a 16 px icon in a 34 x 34 button.
+/// and GN-13 read their boxes (gnome-black-box.md): no fill of the bar's own, titles 26 high edge
+/// to edge, their labels padded 4 and 8, a 1 px line in the border colour on the bar's bottom row
+/// below them, its room the stroke's (the bar 27 high); a 34 x 34 button, its content 5 in.
 #[test]
 fn the_menu_bar_and_the_tool_bar_buttons_are_gn_48_s_and_gn_51_s() -> TestResult {
     for theme in both_schemes() {
         let bar = theme.menu_bar.bar(WidgetState::NONE);
-        assert_eq!(bar.padding, Edges::new(0.0, 0.0, 1.0, 0.0));
+        assert_eq!(bar.fill, Paint::None);
+        assert!(bar.stated.contains(crate::style::PartStated::FILL));
+        assert_eq!(bar.padding, Edges::ZERO);
         let border = theme.colors.window.border.ok_or("no border colour")?;
         let line = StrokeSide {
             width: 1.0,
@@ -45,12 +49,107 @@ fn the_menu_bar_and_the_tool_bar_buttons_are_gn_48_s_and_gn_51_s() -> TestResult
         assert_eq!(item.padding, Edges::symmetric(4.0, 8.0));
         assert_eq!(theme.menu_bar.item_gap, Some(0.0));
         let button = theme.toolbar.button(WidgetState::NONE);
-        let icon = theme.toolbar.button_icon(WidgetState::NONE).size;
-        assert_eq!(icon + button.padding.left + button.padding.right, 34.0);
-        assert_eq!(icon + button.padding.top + button.padding.bottom, 34.0);
+        assert_eq!(button.padding, Edges::all(5.0));
+        assert_eq!(button.min_size, [Some(34.0), Some(34.0)]);
         assert_eq!(button.margin, Edges::ZERO);
     }
     Ok(())
+}
+
+/// A notebook's tabs as the GNOME black-box row GN-46 reads their boxes: 37 high, the label's box
+/// 3 below the top and 4 above the bottom, 12 from each side, no least width, 8 apart, the bar no
+/// higher than its tabs and 8 from its ends to its tabs (GN-80); the selected tab's line 4 thick
+/// in the accent, a hovered or pressed unselected tab's 4 thick in the window text at 15 %,
+/// translucent (GN-78: #0000061f light, #ffffff26 dark).
+#[test]
+fn the_notebook_s_tabs_are_gn_46_s() {
+    for (theme, line_colour) in both_schemes().into_iter().zip([0x0000_061f, 0xffff_ff26]) {
+        let tab = theme.tab.tab(WidgetState::NONE);
+        assert_eq!(tab.min_size, [None, Some(37.0)]);
+        assert_eq!(tab.padding, Edges::new(3.0, 12.0, 4.0, 12.0));
+        assert_eq!(theme.tab.item_gap, Some(8.0));
+        let bar = theme.tab.bar(WidgetState::NONE);
+        assert_eq!(bar.padding, Edges::symmetric(0.0, 8.0));
+        let line = theme.tab.indicator(WidgetState::SELECTED);
+        assert_eq!(line.min_size[1], Some(4.0));
+        assert_eq!(line.max_size[1], Some(4.0));
+        for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+            let line = theme.tab.indicator(state);
+            assert_eq!(line.fill, Paint::Solid(srgb8(line_colour)), "{state:?}");
+            assert_eq!(line.min_size[1], Some(4.0));
+            assert_eq!(line.max_size[1], Some(4.0));
+        }
+        let selected = theme
+            .tab
+            .indicator(WidgetState::HOVER | WidgetState::SELECTED);
+        assert_eq!(
+            selected.fill,
+            theme.tab.indicator(WidgetState::SELECTED).fill
+        );
+    }
+}
+
+/// The notebook's overflow arrows as GN-77 reads them: 32 wide, no fill at rest or at the strip's
+/// end, hovered and pressed the window text at 7 % and 16 % (the hover and active layers), the
+/// arrow in the window text, 16 high, under an opacity 0.3 at the strip's end; the status bar's
+/// items 4 apart (GN-76).
+#[test]
+fn the_notebook_s_arrows_and_the_status_bar_s_gap_are_gn_77_s_and_gn_76_s() {
+    for (theme, colours) in both_schemes().into_iter().zip([LIGHT, DARK]) {
+        let button = theme.tab.scroll_button(WidgetState::NONE);
+        assert_eq!(button.fill, Paint::None);
+        assert_eq!(button.corners, Corners::NONE);
+        assert!(button.stated.contains(crate::style::PartStated::CORNERS));
+        assert_eq!(button.min_size[0], Some(32.0));
+        assert_eq!(button.max_size[0], Some(32.0));
+        let hover = theme.tab.scroll_button(WidgetState::HOVER);
+        assert_eq!(hover.fill, Paint::Solid(colours.hover_layer));
+        assert_eq!(hover.corners, Corners::NONE);
+        let pressed = theme.tab.scroll_button(WidgetState::PRESSED);
+        assert_eq!(pressed.fill, Paint::Solid(colours.active_layer));
+        let end = theme
+            .tab
+            .scroll_button(WidgetState::HOVER | WidgetState::DISABLED);
+        assert_eq!(end.fill, Paint::None);
+        let arrow = theme.tab.scroll_arrow(WidgetState::NONE);
+        assert_eq!(arrow.color, colours.row_foreground);
+        assert_eq!(arrow.size, 16.0);
+        assert_eq!(arrow.opacity, 1.0);
+        let off = theme.tab.scroll_arrow(WidgetState::DISABLED);
+        assert_eq!(off.opacity, 0.3);
+        assert_eq!(theme.status_bar.item_gap, Some(4.0));
+    }
+}
+
+/// A text button in a tool bar is a push button (GN-51: its fill kept, 66 x 34 round a label 32 x 24
+/// at 17 from its sides and 5 from its top): the push button's padding 5 / 17 and least height 34,
+/// where the bar's own image buttons are flat at 5.
+#[test]
+fn a_text_button_in_the_tool_bar_is_a_push_button_as_gn_51_reads_it() {
+    for theme in both_schemes() {
+        assert_eq!(theme.toolbar.text_button_as_push_button, Some(true));
+        let body = theme.button.body(ButtonQuery::default());
+        assert_eq!(body.padding, Edges::symmetric(5.0, 17.0));
+        assert_eq!(body.min_size[1], Some(34.0));
+        let label_box = 32.0;
+        assert_eq!(
+            [
+                body.padding.left + label_box + body.padding.right,
+                body.padding.top + 24.0 + body.padding.bottom
+            ],
+            [66.0, 34.0]
+        );
+        assert_ne!(body.fill, Paint::None);
+    }
+}
+
+/// GN-49, read again from its dumps: a `GtkColumnView` as made draws no line between its rows or
+/// its columns, light and dark.
+#[test]
+fn a_table_shows_no_grid_as_gn_49_reads_it() {
+    for theme in both_schemes() {
+        assert_eq!(theme.list.grid_shown, Some(false));
+    }
 }
 
 #[test]

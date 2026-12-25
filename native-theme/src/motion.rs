@@ -142,6 +142,19 @@ pub enum CaretDirectionMark {
     /// `QPlainTextEdit`'s caret at the end of a wrapped line, drew its
     /// rightward flag without its tip pixel, which is not explained.
     ///
+    /// Where a line wraps after a space (K1093 to K1095, probe Q49: 12
+    /// breaks in six paragraphs, both editors): the position after the
+    /// space is drawn only at the next line's start, never at the wrapped
+    /// line's end, and End on the wrapped line stops before the space. Its
+    /// x is the start of the next word's run (a Latin run's left end, a
+    /// Hebrew run's right end) where the space takes that word's direction;
+    /// where the space takes the paragraph's and the next word is against
+    /// it, the line's full width in a left-to-right paragraph and the far
+    /// end of the leading Latin word in a right-to-left one. K1031's flag
+    /// rule holds at every break; the missing tip pixel came again at a
+    /// second break, both a `QPlainTextEdit`'s rightward flag at the line's
+    /// full width (x 112 in a viewport 116 wide), still not explained.
+    ///
     /// Not measured: fractional scales, a wholly right-to-left line, Arabic,
     /// Qt's visual cursor movement.
     QtFlag,
@@ -279,9 +292,16 @@ impl UiTimings {
     /// milliseconds: the double-click interval plus
     /// [`row_reveal_extra_ms`](Self::row_reveal_extra_ms) (under KDE 100 ms,
     /// probe Q6, K503: about 350, 500 and 1000 ms at the intervals 250, 400
-    /// and 900, on Qt's coarse timer, ± 5 %). A further press that is no
-    /// double click starts the wait anew; a double click on the row ends it
-    /// with nothing scrolled.
+    /// and 900, on Qt's coarse timer, ± 5 %). A coarse timer fires at its
+    /// deadline moved toward the nearest whole multiple of a step of the
+    /// monotonic clock, by at most 5 % of the interval either way, never
+    /// earlier (kde-more.md K1064: the step 100 ms for 300 and 1100 ms, 500
+    /// ms for 500 ms; other intervals' step not read). The wait has no
+    /// second delay: the scroll lies within 1 ms of such a timer of the
+    /// interval + 100 started at the press, later only where the event loop
+    /// is busy (K1067: 144 of 180 presses, the rest up to 123 ms late under
+    /// load). A further press that is no double click starts the wait anew
+    /// (K1066); a double click on the row ends it with nothing scrolled.
     ///
     /// `None` where [`double_click_ms`](Self::double_click_ms) or
     /// [`row_reveal_extra_ms`](Self::row_reveal_extra_ms) is not stated: the

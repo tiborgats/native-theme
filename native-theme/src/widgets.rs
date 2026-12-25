@@ -848,8 +848,12 @@ pub enum ListInteraction {
     ///   the wait before a part-shown row is scrolled whole runs one
     ///   double-click interval from the press at 200, 400 and 1000 ms, a key
     ///   pressed in it, held past its end or not, ending it at its press,
-    ///   and a Shift held from before the press not (K780, K781); in a list
-    ///   Left and Right, with Control or not, change nothing and go on to
+    ///   and a Shift held from before the press not (K780, K781); of the
+    ///   scrolls in that wait only the view's own ends it, by its scroll
+    ///   bar's smallest step or a wheel step that moves it, either axis,
+    ///   while a scroll of an area round the view does not, nor a wheel
+    ///   step that moves nothing (kde-more.md K1065, probe Q47, at scale 1;
+    ///   above 1 not read); in a list Left and Right, with Control or not, change nothing and go on to
     ///   the window, in a table they move the current cell's column first
     ///   (K790); a row whose items are made disabled loses its selection,
     ///   and a disabled view keeps its selection (K773) and is not scrolled
@@ -1328,11 +1332,14 @@ pub enum TooltipDismissal {
     /// control: it waits for a move of the pointer inside the control, and
     /// shows [`UiTimings::tooltip_show_ms`](crate::UiTimings::tooltip_show_ms)
     /// after that move; a move while the window is inactive shows nothing
-    /// and does not stand in for it (K974).
+    /// and does not stand in for it (K974). The window going inactive also
+    /// ends the time in which the next tooltip comes quickly: after a move
+    /// the whole `tooltip_show_ms` runs, even under
+    /// [`UiTimings::tooltip_reshow_ms`](crate::UiTimings::tooltip_reshow_ms)
+    /// from the last tooltip (K1063: a move 300 ms after the window came
+    /// back, its tooltip 684 to 982 ms after the move, 0 of 12 shown at rest).
     ///
-    /// Not measured: a window active again within the time the next tooltip
-    /// comes quickly (K974 waited past it), and a window switch under
-    /// Plasma's own window manager.
+    /// Not measured: a window switch under Plasma's own window manager.
     QToolTip,
 }
 

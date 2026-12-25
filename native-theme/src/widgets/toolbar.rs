@@ -109,6 +109,18 @@ pub struct ToolbarWidget {
     /// menu-button popup) adds for that part and its arrow, in logical
     /// pixels; `None` where no source states it.
     pub menu_arrow_room: Option<f32>,
+    /// Whether a button in the bar that shows a text and no icon is drawn as
+    /// a push button (`true`): [`ButtonWidget::body`](crate::ButtonWidget::body)'s
+    /// and [`ButtonWidget::label`](crate::ButtonWidget::label)'s look,
+    /// padding and least size in every state, not [`button`](Self::button)'s;
+    /// or as the bar's own [`button`](Self::button) like every other item
+    /// (`false`). Under adwaita (`true`): GTK keeps a text button's fill in a
+    /// toolbar, 66 x 34 round a label 32 x 24, at 17 from its sides and 5
+    /// from its top, a push button's padding, where an image button is flat
+    /// (gnome-black-box.md GN-51). `None` where no source states it (the
+    /// toolkit's own; [`button`](Self::button) where the connector draws the
+    /// bar's buttons itself).
+    pub text_button_as_push_button: Option<bool>,
     pub(crate) bar: PartRules,
     pub(crate) button: PartRules,
     pub(crate) button_label: TextRules,
@@ -160,6 +172,7 @@ impl ToolbarWidget {
             item_centring: None,
             layout: None,
             menu_arrow_room: None,
+            text_button_as_push_button: None,
             bar,
             button,
             button_label,

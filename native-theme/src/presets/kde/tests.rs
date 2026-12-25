@@ -14033,11 +14033,122 @@ fn a_selected_alternate_row_s_edge_reads_q32_s_tints() -> TestResult {
         assert!(at(selected, table(true), 0.9, Bottom, computed).is_some());
     }
     let accented = with_system(None);
-    assert_eq!(accented.list.selected_edge_fills, None);
+    let shared = accented.list.selected_edge_fills.ok_or("no edge fills")?;
+    assert_eq!(shared.len(), 80);
     for theme in both_schemes() {
         let fills = theme.list.selected_edge_fills.ok_or("no edge fills")?;
         assert_eq!(fills.len(), measured.len());
     }
+    Ok(())
+}
+
+/// kde-more.md K408, K410 (`out_p21f_popups.txt`): a popup asked `L` is laid `r(s L)` device
+/// pixels and `r(r(s L) / s)` logical: a combo box's list asked 150 x 151 and a `KColorCombo`'s
+/// asked 150 x 312 at 1, 0.9, 0.8, 0.75, 0.7, 0.6 and 0.5, as measured; the tie at 0.8 (312.5)
+/// up; no size at a scale that is not a positive finite number.
+#[test]
+fn a_popup_s_size_takes_the_device_grid_s_rounding() -> TestResult {
+    let theme = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let placement = theme.layout.popup_placement.ok_or("no popup placement")?;
+    for (scale, laid) in [
+        (1.0, [150.0, 151.0, 312.0]),
+        (0.9, [150.0, 151.0, 312.0]),
+        (0.8, [150.0, 151.0, 313.0]),
+        (0.75, [151.0, 151.0, 312.0]),
+        (0.7, [150.0, 151.0, 311.0]),
+        (0.6, [150.0, 152.0, 312.0]),
+        (0.5, [150.0, 152.0, 312.0]),
+    ] {
+        let got = [150.0, 151.0, 312.0].map(|asked| placement.laid_size(scale, asked));
+        assert_eq!(got, laid.map(Some), "{scale}");
+    }
+    assert_eq!(placement.device_size(0.75, 150.0), Some(113.0));
+    assert_eq!(placement.device_size(0.8, 312.0), Some(250.0));
+    for scale in [0.0, -1.0, f32::NAN, f32::INFINITY] {
+        assert_eq!(placement.laid_size(scale, 150.0), None, "{scale}");
+        assert_eq!(placement.device_size(scale, 150.0), None, "{scale}");
+    }
+    assert_eq!(placement.laid_size(0.75, f32::NAN), None);
+    Ok(())
+}
+
+/// Probe Q47 (kde-more.md K1069): under colours no probe read, the device row a selected
+/// alternate row's edge cuts is the selection's fill plus a share of the alternate row's colour
+/// less the fill, the share set by the scale and the cover: the pure palette's readings (Highlight
+/// #ff0000, AlternateBase #0000ff, `an_tint.txt`) at a cover of 1/2, a bottom edge only; both
+/// edges above 1/2; a cell read with two shares, a cell not read and a translucent colour state
+/// none; and under Breeze's own palettes the shares give the read colours within 1 per channel.
+#[test]
+fn a_selected_alternate_row_s_edge_takes_q47_s_shares() -> TestResult {
+    use crate::RowEdge::{Bottom, Top};
+    let red = Color::from_srgb8(0xff, 0, 0, 0xff);
+    let blue = Color::from_srgb8(0, 0, 0xff, 0xff);
+    let pure = selected_edge_fills_by_share(red, red, blue).ok_or("no shares")?;
+    assert_eq!(pure.len(), 80);
+    let at = |fills: &[SelectedEdgeFill], scale: f32, edge, cover: f32| {
+        fills
+            .iter()
+            .find(|fill| fill.scale == scale && fill.edge == edge && fill.cover == cover)
+            .map(|fill| (fill.focused.to_srgb8(), fill.unfocused.to_srgb8()))
+    };
+    for (scale, colour) in [
+        (0.5, 0xdf_0020),
+        (0.55, 0xe2_001d),
+        (0.65, 0xe8_0017),
+        (0.75, 0xef_0010),
+        (0.85, 0xf5_000a),
+        (0.9, 0xf8_0007),
+    ] {
+        let read = Some((hex(colour).to_srgb8(), hex(colour).to_srgb8()));
+        assert_eq!(at(&pure, scale, Bottom, 0.5), read, "{scale}");
+        assert_eq!(at(&pure, scale, Top, 0.5), None, "{scale}");
+    }
+    let both = Some(([0xe8, 0, 0x17, 0xff], [0xe8, 0, 0x17, 0xff]));
+    assert_eq!(at(&pure, 0.7, Top, 0.6), both);
+    assert_eq!(at(&pure, 0.7, Bottom, 0.6), both);
+    for (scale, cover) in [
+        (0.7, 0.5),
+        (0.8, 0.6),
+        (0.85, 0.55),
+        (0.45, 0.6),
+        (1.25, 0.75),
+    ] {
+        assert_eq!(at(&pure, scale, Bottom, cover), None, "{scale} {cover}");
+        assert_eq!(at(&pure, scale, Top, cover), None, "{scale} {cover}");
+    }
+    let translucent = Color::from_srgb8(0xff, 0, 0, 0x80);
+    assert_eq!(selected_edge_fills_by_share(translucent, red, blue), None);
+    assert_eq!(selected_edge_fills_by_share(red, red, translucent), None);
+    let mut compared = 0;
+    for ([_, alternate, focused_fill, unfocused_fill], readings) in &SELECTED_EDGE_FILLS {
+        let read: Vec<SelectedEdgeFill> = readings
+            .iter()
+            .map(|&(scale, edge, cover, focused, unfocused)| {
+                SelectedEdgeFill::new(scale, edge, cover, srgb8(focused), srgb8(unfocused))
+            })
+            .collect();
+        let shared = selected_edge_fills_by_share(
+            srgb8(*focused_fill),
+            srgb8(*unfocused_fill),
+            srgb8(*alternate),
+        )
+        .ok_or("no shares")?;
+        for fill in shared.iter() {
+            let Some((focused, unfocused)) = at(&read, fill.scale, fill.edge, fill.cover) else {
+                continue;
+            };
+            for (got, want) in [
+                (fill.focused.to_srgb8(), focused),
+                (fill.unfocused.to_srgb8(), unfocused),
+            ] {
+                for (a, b) in got.iter().zip(want) {
+                    assert!(a.abs_diff(b) <= 1, "{fill:?} {got:?} {want:?}");
+                }
+            }
+            compared += 1;
+        }
+    }
+    assert_eq!(compared, 156);
     Ok(())
 }
 
@@ -16615,6 +16726,10 @@ fn probe_q37_s_chrome_is_stated() {
         }
         assert_eq!(theme.dialog.title_close_gap, Some(4.0));
         assert_eq!(theme.dialog.button_row_stacks, Some(false));
+        assert_eq!(
+            theme.dialog.button_row_shares,
+            Some(crate::DialogButtonShares::EqualUpToNatural)
+        );
         assert_eq!(theme.segmented_control.wraps, Some(false));
         assert_eq!(theme.switch.thumb_inset, Some(0.0));
         // K823: the offscreen rate is Qt's own, not the session's (the review of round 62, S2)

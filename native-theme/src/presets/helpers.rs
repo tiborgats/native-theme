@@ -3,10 +3,12 @@
 //! motion preference with the system's animation scale, and the rules of a
 //! state that keeps a text's resting colour.
 
-use crate::geometry::Edges;
+use crate::color::Color;
+use crate::geometry::{Edges, Stroke, StrokeAlign, StrokeSide};
 use crate::motion::{DialogEntranceStyle, MotionTokens, ThemeChangePolicy, Transition};
+use crate::paint::Paint;
 use crate::query::{Direction, MotionPreference, WidgetState};
-use crate::rules::{RuleSelector, TextProp};
+use crate::rules::{PartProp, RuleSelector, TextProp};
 use crate::style::{FontSize, TextStated, TextStyle};
 
 /// The selectors of `states` and the colour `text` states, for the rules that
@@ -25,6 +27,20 @@ pub(crate) fn rest_color_rules<const N: usize>(
         None => Vec::new(),
     };
     (selectors, color)
+}
+
+/// A line `width` wide in `color` along a part's bottom edge alone, inside it.
+pub(crate) fn bottom_line(width: f32, color: Color) -> PartProp {
+    PartProp::Stroke(Stroke::sides(
+        StrokeSide::default(),
+        StrokeSide::default(),
+        StrokeSide {
+            width,
+            paint: Paint::Solid(color),
+        },
+        StrokeSide::default(),
+        StrokeAlign::Inside,
+    ))
 }
 
 /// `edges`, stated for a left-to-right layout, on the physical sides of

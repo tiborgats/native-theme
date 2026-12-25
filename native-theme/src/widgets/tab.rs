@@ -137,10 +137,16 @@ pub enum TabLayout {
     QTabBar,
 }
 
-/// A tab bar and its tabs. The current tab is queried with `SELECTED`; its
-/// indicator is `indicator(SELECTED)`, whose thickness is an exact height
-/// (`min_size[1]` equal to `max_size[1]`). At rest the indicator is unstated,
-/// so the line is drawn for the selected tab only.
+/// A tab bar and its tabs. The current tab is queried with `SELECTED`.
+///
+/// Every tab whose `indicator(query)` states a fill, for the tab's own state,
+/// gets that line: laid over the tab's fill, as thick as the indicator states
+/// (an exact height, `min_size[1]` equal to `max_size[1]`), along
+/// [`indicator_side`](Self::indicator_side). The selected tab's line,
+/// `indicator(SELECTED)`, is one case of it; a preset may state a line for
+/// other states too (adwaita a translucent one on a hovered or pressed
+/// unselected tab, gnome-black-box.md GN-78). Where the indicator states no
+/// fill for a state, a tab in that state has no line.
 ///
 /// A selected tab whose stroke has a bottom side of width 0 is open to its
 /// page: the tab's fill runs on into it, the tab's side lines go down to the
@@ -166,8 +172,9 @@ pub struct TabWidget {
     /// The space between adjacent tabs, in logical pixels; `None` where no
     /// source states it.
     pub item_gap: Option<f32>,
-    /// The edge of the selected tab its indicator lies along, for tabs above
-    /// their pages; `None` where no source states it.
+    /// The edge of a tab its indicator lies along, for tabs above their
+    /// pages: the selected tab's, and any other tab's whose indicator states
+    /// a fill for its state; `None` where no source states it.
     pub indicator_side: Option<TabIndicatorSide>,
     /// The radius of the outward curves at the selected tab's two feet,
     /// which spread its fill into the bar's edge; `None` where the
@@ -219,7 +226,9 @@ pub struct TabParts {
     pub tab: PartStyle,
     /// A tab's text.
     pub label: TextStyle,
-    /// The line that marks the current tab.
+    /// The line along a tab, drawn where it states a fill for the tab's
+    /// state: the one that marks the current tab, and any other the preset
+    /// states (see [`TabWidget`]).
     pub indicator: PartStyle,
     /// A tab's close button.
     pub close_button: PartStyle,
@@ -309,7 +318,8 @@ impl TabWidget {
         self.label.eval(&query.into())
     }
 
-    /// The indicator's style for `query`: its colour is the `fill`.
+    /// The indicator's style for `query`: its colour is the `fill`. A tab in
+    /// any state whose indicator states a fill gets the line ([`TabWidget`]).
     #[must_use]
     pub fn indicator(&self, query: impl Into<TabQuery>) -> PartStyle {
         self.indicator.eval(&query.into())
