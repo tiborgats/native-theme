@@ -1207,6 +1207,28 @@ fn under_adwaita_enter_toggles(cx: &mut TestAppContext) {
     }
 }
 
+/// The gpui audit's row 1, the Space hold gated: where the theme leaves
+/// `button.interaction` unstated (kde-breeze's look kept), a check box and
+/// a radio are gpui-base's: Space, held, draws no press, and its release
+/// toggles them.
+#[gpui::test]
+fn without_qabstractbutton_space_held_draws_no_press(cx: &mut TestAppContext) {
+    let mut r = breeze();
+    r.button.interaction = None;
+    let builds: [(Control, &str); 2] = [(checkbox, "check box"), (radio, "radio")];
+    for (build, what) in builds {
+        let on = Rc::new(Cell::new(false));
+        let o = on.clone();
+        let cx =
+            window_with_preset_resolved(cx, &r, Box::new(move |_, _| build(o.get(), o.clone())));
+        cx.simulate_mouse_move(point(px(390.), px(390.)), None, Modifiers::default());
+        focus_next(cx);
+        let [rest, held] = super::button::space_held_look(cx);
+        assert_eq!(held, rest, "{what}: Space held draws a press");
+        assert!(on.get(), "{what}: the release toggles it");
+    }
+}
+
 /// A key pressed (`down`) or released on the focused element, and the
 /// frame drawn after it.
 fn key(cx: &mut VisualTestContext, name: &str, down: bool) {

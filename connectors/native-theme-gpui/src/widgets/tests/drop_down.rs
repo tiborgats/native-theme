@@ -798,6 +798,39 @@ fn enter_on_no_row_keeps_the_list_open(cx: &mut TestAppContext) {
     assert!(opened.log.borrow().is_empty(), "nothing chosen");
 }
 
+/// Under a theme that states no `combo_box.interaction` (adwaita), as
+/// gpui's click on gpui-component's `Select`: a right or a middle press on
+/// the trigger opens nothing, a left click opens the list, and a right or a
+/// middle press outside it closes it, as a left one does.
+#[gpui::test]
+fn without_qcombobox_only_the_left_click_opens_and_any_outside_press_closes(
+    cx: &mut TestAppContext,
+) {
+    let setup = Setup {
+        preset: Preset::Adwaita,
+        ..Setup::kde()
+    };
+    let (cx, opened) = drop_window(cx, setup);
+    settle(cx);
+    let state = opened.state();
+    let is_open = |cx: &mut VisualTestContext| cx.update(|_, cx| state.read(cx).is_open());
+    let trigger = centre(bounds(cx, "dd"));
+    let outside = point(px(400.), px(500.));
+    for button in [gpui::MouseButton::Right, gpui::MouseButton::Middle] {
+        cx.simulate_mouse_down(trigger, button, Modifiers::default());
+        cx.simulate_mouse_up(trigger, button, Modifiers::default());
+        settle(cx);
+        assert!(!is_open(cx), "{button:?} on the trigger opened the list");
+        open(cx);
+        assert!(is_open(cx), "the left click opens the list");
+        cx.simulate_mouse_down(outside, button, Modifiers::default());
+        cx.simulate_mouse_up(outside, button, Modifiers::default());
+        settle(cx);
+        assert!(!is_open(cx), "{button:?} outside left the list open");
+    }
+    assert!(opened.log.borrow().is_empty(), "nothing chosen");
+}
+
 /// A press outside the open list closes it and gives the trigger the
 /// focus back.
 #[gpui::test]

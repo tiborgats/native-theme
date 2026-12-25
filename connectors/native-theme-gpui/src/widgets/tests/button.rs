@@ -1807,6 +1807,29 @@ pub(super) fn key_up(cx: &mut VisualTestContext, key: &'static str) {
     });
 }
 
+/// The fills and lines of quads, in paint order.
+pub(super) type Drawn = Vec<(Option<gpui::Hsla>, gpui::Hsla)>;
+
+/// The fills and lines of the window's first 400 by 400 pixels with the
+/// focused control at rest and while Space holds it, Space then released.
+pub(super) fn space_held_look(cx: &mut VisualTestContext) -> [Drawn; 2] {
+    let area = Bounds::new(gpui::point(px(0.), px(0.)), gpui::size(px(400.), px(400.)));
+    let drawn = |cx: &mut VisualTestContext| -> Drawn {
+        quads_within(cx, area)
+            .iter()
+            .map(|q| (q.background.as_solid(), q.border_color))
+            .collect()
+    };
+    settle(cx);
+    let rest = drawn(cx);
+    key_down(cx, "space", false);
+    settle(cx);
+    let held = drawn(cx);
+    key_up(cx, "space");
+    settle(cx);
+    [rest, held]
+}
+
 /// A button's menu, as `QPushButton::setMenu`'s (not measured; K558 its
 /// place; `Button::menu`): under kde-breeze the menu opens at the press,
 /// under the button at its left edge, no row highlighted, and stays at the
@@ -1869,7 +1892,8 @@ fn a_buttons_menu_opens_under_it_at_the_press(cx: &mut TestAppContext) {
 /// D10's item (10), gated: where the theme leaves `menu.interaction`
 /// unstated (kde-breeze's look kept), a button's menu opens at the left
 /// press, as gpui-base's `Popover` opens a gpui-component button's menu
-/// (the review of round 28, M1), and Space's press opens nothing.
+/// (the review of round 28, M1), a right or a middle press opens none and
+/// closes an open one outside it, and Space's press opens nothing.
 #[gpui::test]
 fn without_qmenu_a_buttons_menu_opens_at_the_press(cx: &mut TestAppContext) {
     use crate::widgets::MenuItem;
@@ -1893,6 +1917,20 @@ fn without_qmenu_a_buttons_menu_opens_at_the_press(cx: &mut TestAppContext) {
     );
     let b = bounds(cx, "b");
     let left = MouseButton::Left;
+    let outside = gpui::point(px(5.), px(300.));
+    for button in [MouseButton::Right, MouseButton::Middle] {
+        cx.simulate_mouse_down(b.center(), button, Modifiers::default());
+        cx.simulate_mouse_up(b.center(), button, Modifiers::default());
+        redraw(cx);
+        assert!(opened(cx).is_none(), "{button:?} opened the menu");
+        cx.simulate_mouse_down(b.center(), left, Modifiers::default());
+        cx.simulate_mouse_up(b.center(), left, Modifiers::default());
+        assert!(opened(cx).is_some(), "the left press did not open it");
+        cx.simulate_mouse_down(outside, button, Modifiers::default());
+        cx.simulate_mouse_up(outside, button, Modifiers::default());
+        redraw(cx);
+        assert!(opened(cx).is_none(), "{button:?} outside left it open");
+    }
     cx.simulate_mouse_down(b.center(), left, Modifiers::default());
     assert!(opened(cx).is_some(), "the press did not open the menu");
     cx.simulate_mouse_up(b.center(), left, Modifiers::default());

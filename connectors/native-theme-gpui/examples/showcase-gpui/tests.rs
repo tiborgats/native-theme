@@ -18432,20 +18432,20 @@ fn layout_metric(
     read(cx, showcase, |_, cx| crate::support::metric(cx, build))
 }
 
-/// Install `r` as the 0.8.0 theme, as an application that changed the
-/// resolved theme would (`native_theme_gpui::apply`), and draw the
-/// frame it produced. A theme that does not install fails the test.
 /// `chrome::tools_area` over a menu bar and a tool bar of the heights
-/// given, each none where `None`.
+/// given, each none where `None`, in an active window.
 struct ToolsSample(Option<f32>, Option<f32>);
 
 impl gpui::Render for ToolsSample {
     fn render(&mut self, _: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
         let bar =
             |height: Option<f32>| height.map(|h| gpui::div().w_full().h(px(h)).into_any_element());
-        gpui::div()
-            .size_full()
-            .child(crate::chrome::tools_area(bar(self.0), bar(self.1), cx))
+        gpui::div().size_full().child(crate::chrome::tools_area(
+            bar(self.0),
+            bar(self.1),
+            true,
+            cx,
+        ))
     }
 }
 
@@ -18544,6 +18544,9 @@ fn the_tools_area_draws_its_line_on_the_foot_row(cx: &mut TestAppContext) {
     );
 }
 
+/// Install `r` as the 0.8.0 theme, as an application that changed the
+/// resolved theme would (`native_theme_gpui::apply`), and draw the
+/// frame it produced. A theme that does not install fails the test.
 fn install_next(cx: &mut VisualTestContext, r: &native_theme::ResolvedTheme) {
     let installed = cx.update(|window, cx| {
         let installed = native_theme_gpui::apply(r, cx);

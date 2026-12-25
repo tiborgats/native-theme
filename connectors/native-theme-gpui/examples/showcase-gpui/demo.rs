@@ -330,6 +330,27 @@ fn glyph_at(glyph: Glyph, size: Option<Size>) -> Glyph {
     }
 }
 
+/// The window's icon for a title bar's leading end
+/// (`native_theme_gpui::icons::window_icon`), and `info` with what the theme
+/// leaves unstated for it.
+fn window_icon_lead(
+    cx: &App,
+    icon: Option<&native_theme_gpui::icons::WindowIcon>,
+    info: info::WidgetInfo,
+) -> (Option<Div>, info::WidgetInfo) {
+    match resolved(cx).map(|r| native_theme_gpui::icons::window_icon(r, icon)) {
+        Some(Ok(lead)) => (lead, info),
+        Some(Err(unstated)) => {
+            let line = format!(
+                "none placed: the theme states no value gpui can take at {}",
+                unstated.home()
+            );
+            (None, info.config("window icon", line))
+        }
+        None => (None, info),
+    }
+}
+
 /// A `TitleBar` refined by `native_theme_gpui::geometry::title_bar`, reading `label`,
 /// holding the application's menus (`app_menus`) where the platform has no
 /// menu bar of its own, and quitting the application from its close button:
@@ -377,13 +398,14 @@ pub(crate) fn title_bar(
         Some(Err(unstated)) => bar_info.unmapped("title_bar_inactive", *unstated),
         None => bar_info,
     };
+    let (lead, bar_info) = window_icon_lead(cx, icon, bar_info);
     let bar = refined(bar, applied)
         // Linux only: upstream drops the handler on every other platform
         // (title_bar.rs:115-124). On Windows the OS acts on the X itself; macOS
         // draws its own controls.
         .on_close_window(|_, window, cx| window.dispatch_action(Box::new(Quit), cx))
         // The window's icon first, where the theme places one there.
-        .children(resolved(cx).and_then(|r| native_theme_gpui::icons::window_icon(r, icon)))
+        .children(lead)
         // Plain text, not a Label: `Label::render` sets `foreground` on its own
         // element (label.rs:244), which would hide the title-bar font's colour
         // `native_theme_gpui::geometry::title_bar` just gave the bar.
@@ -1469,11 +1491,13 @@ pub(crate) fn title_bar_sample(
         native_theme_gpui::geometry::title_bar,
         "title_bar",
         &mut bar_info,
-    )
+    );
+    let (lead, bar_info) = window_icon_lead(cx, icon, bar_info);
     // The window's icon first, as in the window's own title bar.
-    .children(resolved(cx).and_then(|r| native_theme_gpui::icons::window_icon(r, icon)))
-    // Plain text, as in the window's own title bar.
-    .child(label);
+    let bar = bar
+        .children(lead)
+        // Plain text, as in the window's own title bar.
+        .child(label);
     div().relative().child(bar).child(
         div()
             .info(ui, id, bar_info)
@@ -1536,6 +1560,16 @@ pub(crate) fn toolbar(
     }
     if item_gap.is_none() && widget_gap.is_some() {
         row_info = row_info.geometry("widget_gap");
+    }
+    let undrawn: Vec<&str> = value(cx, crate::chrome::tools_area_paints)
+        .flatten()
+        .map(|paints| paints.undrawn().collect())
+        .unwrap_or_default();
+    for home in undrawn {
+        row_info = row_info.config(
+            "tools area",
+            format!("not drawn: the theme states no value gpui can take at {home}"),
+        );
     }
     let row = h_flex()
         .p(container_margin.unwrap_or(TOOLBAR_PADDING))

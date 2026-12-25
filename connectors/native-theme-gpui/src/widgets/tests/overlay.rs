@@ -650,6 +650,43 @@ fn enter_presses_what_has_the_focus_in_a_dialogs_body(cx: &mut TestAppContext) {
     assert_eq!(place(cx), "close");
 }
 
+/// The gpui audit's row 3, the link's key gated: where the theme leaves
+/// `button.interaction` unstated, Enter on a focused link in a dialog is
+/// the dialog's `Confirm`, which accepts it (gpui-base `dialog.rs`), and
+/// does not follow the link.
+#[gpui::test]
+fn without_qabstractbutton_enter_on_a_link_accepts_the_dialog(cx: &mut TestAppContext) {
+    use crate::widgets::Link;
+    let mut r = qt_dialog();
+    r.button.interaction = None;
+    let (mut cx, _) = themed(cx, &r);
+    let cx = &mut cx;
+    let log: Rc<RefCell<Vec<&str>>> = Rc::default();
+    let said = log.clone();
+    open(cx, move |dialog| {
+        let say = |word: &'static str| {
+            let log = said.clone();
+            move |_: &mut Window, _: &mut App| {
+                log.borrow_mut().push(word);
+                false
+            }
+        };
+        let link = say("link");
+        dialog
+            .title("Title")
+            .child(Link::new("l").child("L").on_click(move |_, window, cx| {
+                link(window, cx);
+            }))
+            .buttons(
+                DialogButton::new("OK").on_click(say("ok")),
+                DialogButton::new("Cancel").on_click(say("cancel")),
+            )
+    });
+    settle(cx);
+    press(cx, "enter");
+    assert_eq!(*log.borrow(), ["ok"]);
+}
+
 /// The rejecting button.
 fn cancel() -> DialogButton {
     DialogButton::new("Cancel")
@@ -2221,6 +2258,34 @@ fn kirigamis_arrows_stop_at_the_footers_ends(cx: &mut TestAppContext) {
     assert!(!shown(cx, "native-dialog-0"), "and closes it");
 }
 
+/// K958 from right to left (review 29 minor 3): the footer's row is
+/// mirrored, so Left goes on to the next button, on its left on the screen,
+/// and Right back to the one before, each stopping at the row's end.
+#[gpui::test]
+fn right_to_left_kirigamis_arrows_follow_the_screen(cx: &mut TestAppContext) {
+    let mut app = cx.new_app();
+    app.update(|cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+    let (mut cx, _) = themed(&mut app, &kde());
+    let cx = &mut cx;
+    let log: Rc<RefCell<Vec<&str>>> = Rc::default();
+    open(cx, two_buttons(&log));
+    settle(cx);
+    press(cx, "tab");
+    let first = place(cx);
+    press(cx, "tab");
+    let second = place(cx);
+    press(cx, "shift-tab");
+    for (key, want) in [
+        ("left", second),
+        ("left", second),
+        ("right", first),
+        ("right", first),
+    ] {
+        press(cx, key);
+        assert_eq!(place(cx), want, "{key}");
+    }
+}
+
 /// K959 (core round 67), `QDialog`'s rules: on a push button Right and Down
 /// go to the next Tab stop and Left and Up to the one before, round within
 /// the dialog; from right to left Left and Right swap. Under adwaita, which
@@ -2309,6 +2374,36 @@ fn a_release_outside_closes_it(cx: &mut TestAppContext) {
     press(&mut cx, "escape");
     assert!(shown(&mut cx, "native-dialog-0"), "it is not closable");
     assert!(!shown(&mut cx, "native-dialog-close"));
+}
+
+/// K942: under kde-breeze (`KirigamiDialog`) a right or a middle press and
+/// release outside close the dialog, as the left; under `QDialog` and with
+/// no dialog rule stated (adwaita), gpui-base's backdrop's, the left press
+/// alone closes it.
+#[gpui::test]
+fn any_button_outside_closes_kirigamis_dialog_the_left_alone_elsewhere(cx: &mut TestAppContext) {
+    let none = Modifiers::default();
+    for (r, any) in [(kde(), true), (qt_dialog(), false), (adwaita(), false)] {
+        let (mut cx, _) = themed(cx, &r);
+        for button in [MouseButton::Right, MouseButton::Middle] {
+            open(&mut cx, |dialog| sample(dialog, 40.));
+            settle(&mut cx);
+            cx.simulate_mouse_down(OUTSIDE, button, none);
+            cx.simulate_mouse_up(OUTSIDE, button, none);
+            settle(&mut cx);
+            assert_eq!(
+                shown(&mut cx, "native-dialog-0"),
+                !any,
+                "{:?}, {button:?}",
+                r.dialog.interaction
+            );
+            if !any {
+                cx.simulate_click(OUTSIDE, none);
+                settle(&mut cx);
+                assert!(!shown(&mut cx, "native-dialog-0"), "the left closes it");
+            }
+        }
+    }
 }
 
 #[cfg(all(target_os = "linux", feature = "system-icons"))]

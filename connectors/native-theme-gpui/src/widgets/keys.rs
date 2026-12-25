@@ -67,8 +67,9 @@ pub(super) const CLOSE: &str = "NativeDialogClose";
 /// accepting button (probe Q16, K585, K586).
 pub(super) const DIALOG: &str = "NativeDialog";
 /// A dialog of ours under Kirigami's rules, in which Enter presses no
-/// button, the focused one's neither (kde-more.md K377, K234): a button or a
-/// link in it leaves its keyboard click by Enter ([`enter_pressed_in_kirigami`]).
+/// button, the focused one's neither (kde-more.md K377, K234): a button in it
+/// leaves its keyboard click by Enter ([`enter_pressed_in_kirigami`]). What
+/// Enter does on a focused link there is not measured.
 pub(super) const KIRIGAMI_DIALOG: &str = "NativeKirigamiDialog";
 
 /// Whether `event` is a click by Enter on a control inside a dialog of

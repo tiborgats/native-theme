@@ -736,8 +736,9 @@ builders! {
     /// free to contrast the title with the window's own text.
     ///
     /// Where the theme places the window's icon first at the bar's leading end
-    /// (`window.window_icon_rule`, [`crate::icons::window_icon`]), the leading padding
-    /// is none: the icon's box stands at its own margin from the bar's corner.
+    /// (`window.window_icon_rule`, [`crate::icons::window_icon`]), its box and the icon's
+    /// size stated, the leading padding is none: the icon's box, empty where the window
+    /// has no icon, stands at its own margin from the bar's corner.
     title_bar -> StyleRefinement;
     /// A toolbar row (docs/platform-facts.md §2.13), the application's own or
     /// gpui-component's `Toolbar`: its height the content's, at least

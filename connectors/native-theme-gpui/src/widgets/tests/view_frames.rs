@@ -248,6 +248,26 @@ fn a_press_on_the_line_focuses_the_view(cx: &mut TestAppContext) {
     }
 }
 
+/// The gate of the frame's press (the gpui audit's row 13, K470): where
+/// the theme states no Qt item view (`list.interaction` `None`), a press
+/// on an enabled view's line gives the view no focus.
+#[gpui::test]
+fn without_qt_views_a_press_on_the_line_gives_no_focus(cx: &mut TestAppContext) {
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    r.list.interaction = None;
+    let (cx, focus) = framed(cx, Some(&r), |frame| frame);
+    let b = bounds(cx, "v-frame");
+    let edge = b.origin + point(px(1.0), b.size.height / 2.0);
+    assert!(!bounds(cx, "rows").contains(&edge), "outside the rows");
+    cx.simulate_mouse_down(edge, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(edge, MouseButton::Left, Modifiers::default());
+    redraw(cx);
+    assert!(
+        !cx.update(|window, _| focus.is_focused(window)),
+        "the press focused the view"
+    );
+}
+
 /// [`ViewFrame::focused`] draws the frame focused for a focus the view's
 /// handle does not hold.
 #[gpui::test]

@@ -112,14 +112,18 @@ impl DialogButton {
 ///
 /// * `KirigamiDialog` (kde-breeze's; K377, K234, K189): Enter presses no
 ///   button, the focused one's neither; the focus stays on the dialog as it
-///   opens; Tab goes through the buttons, the close button, then the body;
-///   the pointer pressed and released outside the panel rejects it.
+///   opens the first time, and goes to the first Tab stop when it opens
+///   again ([`open_dialog`] says which dialog opens again); Tab goes
+///   through the buttons, the close button, then the body; the pointer
+///   pressed and released outside the panel, by the left, the right or the
+///   middle button, rejects it
+///   (K942).
 /// * `QDialog` (K234, K585, K932): Enter presses the button or follows the
 ///   link that has the focus where the theme states `button.interaction`,
 ///   and where what has the focus takes no Enter it presses the accepting
 ///   button, where there is one; Control with Enter accepts from any field.
 /// * Neither, and the press outside under `QDialog`: as gpui-component's
-///   dialog, a press outside the panel rejects it and Enter is the dialog's
+///   dialog, a left press outside the panel rejects it and Enter is the dialog's
 ///   `Confirm` (gpui-base `dialog.rs`, `init`).
 #[derive(Default)]
 pub struct Dialog {
@@ -804,7 +808,9 @@ enum DialogRules {
     /// `KirigamiDialog`, kde-breeze's (K377, K234, K189): the first focus on
     /// the dialog itself, Enter pressing no button, Tab from the footer's
     /// buttons to the close button and then the body, the close at a release
-    /// outside; Control with Enter, not measured, as gpui-base's (none).
+    /// outside of the left, the right or the middle button (K942); Control
+    /// with Enter, not measured, as
+    /// gpui-base's (none).
     Kirigami,
 }
 
@@ -964,7 +970,13 @@ fn step_within(dialog: &FocusHandle, window: &mut Window, cx: &mut App) -> Optio
 /// body's before the dialog's buttons, or, where the theme states
 /// `dialog.interaction` `QDialog`, on the accepting button where that
 /// control is a push button; where it states `KirigamiDialog`, on the dialog
-/// itself. A control the application focuses as it opens keeps it. The dialog stands over every dialog of gpui-component's in the
+/// itself the first time it opens, and on the first control when it opens
+/// again (K234). A dialog opens again where a closure of the same type, one
+/// written at the same place in the code, opened one in the window before:
+/// two dialogs built by one closure, as by one that branches on a value,
+/// count as one dialog, and two closures written apart count as two, though
+/// they build the same dialog.
+/// A control the application focuses as it opens keeps it. The dialog stands over every dialog of gpui-component's in the
 /// window, one opened after it too, so from a dialog of ours open another of
 /// ours. The answer tells whose dialog opened, if any did.
 pub fn open_dialog(
@@ -1288,32 +1300,42 @@ impl DialogLayer {
             .bg(cx.theme().overlay.opacity(opacity))
             .when(closable && topmost, |scrim| {
                 // Kirigami's dialog closes on the release outside (K189), of
-                // a press that came down outside too (whether it must is not
-                // measured; the earlier rule kept); elsewhere, `QDialog`'s
-                // press outside not measured, the press closes it, as
-                // gpui-base's backdrop does (`dialog.rs`, `on_any_mouse_down`).
-                let (down, up, elsewhere) =
-                    (open.pressed.clone(), open.pressed.clone(), open.pressed);
+                // the right and the middle button as of the left (K942),
+                // of a press that came down outside too (whether it must is
+                // not measured; the earlier rule kept); elsewhere, `QDialog`'s
+                // press outside not measured, the left press closes it, as
+                // gpui-base's backdrop does (`dialog.rs`: it takes every
+                // button's press and closes at the left one's).
+                let down = open.pressed.clone();
+                let pressed = open.pressed;
                 let (before, popup) = (open.popup.clone(), open.popup);
                 let (outside, at_press) = (reject.clone(), reject.clone());
-                scrim
+                let kirigami = rules == DialogRules::Kirigami;
+                let scrim = scrim
                     .capture_any_mouse_down(move |_, _, cx| {
                         before.set(GlobalState::is_in_deferred_context(cx));
                     })
-                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                    .on_any_mouse_down(move |event, window, cx| {
                         let here = !popup.get();
-                        if rules == DialogRules::Kirigami {
+                        if kirigami {
                             down.set(here);
-                        } else if here {
+                        } else if here && event.button == MouseButton::Left {
                             at_press(window, cx);
                         }
+                    });
+                [MouseButton::Left, MouseButton::Right, MouseButton::Middle]
+                    .into_iter()
+                    .fold(scrim, |scrim, button| {
+                        let (up, elsewhere) = (pressed.clone(), pressed.clone());
+                        let outside = outside.clone();
+                        scrim
+                            .on_mouse_up(button, move |_, window, cx| {
+                                if up.replace(false) {
+                                    outside(window, cx);
+                                }
+                            })
+                            .on_mouse_up_out(button, move |_, _, _| elsewhere.set(false))
                     })
-                    .on_mouse_up(MouseButton::Left, move |_, window, cx| {
-                        if up.replace(false) {
-                            outside(window, cx);
-                        }
-                    })
-                    .on_mouse_up_out(MouseButton::Left, move |_, _, _| elsewhere.set(false))
             })
             .children(bar_strip(window));
 

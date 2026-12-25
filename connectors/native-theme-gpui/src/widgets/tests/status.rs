@@ -1039,7 +1039,8 @@ fn the_sidebar_is_walked_by_arrows_and_is_one_tab_stop(cx: &mut TestAppContext) 
 /// K278's gate: where the theme leaves `sidebar.interaction` unstated
 /// (kde-breeze's look kept), the focused sidebar answers no key, a right
 /// or a middle press chooses nothing, and a click chooses its item, each
-/// click of a double click too.
+/// click of a double click too, and one with Control on the chosen current
+/// item, which KDE's page list unselects (K554).
 #[gpui::test]
 fn without_kpageview_a_click_alone_chooses_a_sidebar_item(cx: &mut TestAppContext) {
     let chosen = Chosen::default();
@@ -1068,6 +1069,16 @@ fn without_kpageview_a_click_alone_chooses_a_sidebar_item(cx: &mut TestAppContex
     click_on(cx, ITEMS[0]);
     click_on(cx, ITEMS[0]);
     assert_eq!(*chosen.borrow(), [0, 0], "each click");
+    settle(cx);
+    let zero = bounds(cx, ITEMS[0]).center();
+    cx.simulate_mouse_down(zero, gpui::MouseButton::Left, Modifiers::control());
+    cx.simulate_mouse_up(zero, gpui::MouseButton::Left, Modifiers::control());
+    settle(cx);
+    assert_eq!(
+        *chosen.borrow(),
+        [0, 0, 0],
+        "Control and a click on the chosen current item choose it"
+    );
 }
 
 /// A sidebar of twelve items in a window 200 high, the last part-shown
@@ -1882,6 +1893,33 @@ fn space_on_the_remove_button_removes_the_tag(cx: &mut TestAppContext) {
         activate_key(cx, "space");
         assert_eq!(log.borrow_mut().drain(..).collect::<Vec<_>>(), [wanted]);
     }
+}
+
+/// The gpui audit's row 2, the tag's Space hold gated: where the theme
+/// leaves `button.interaction` unstated (kde-breeze's look kept), a tag is
+/// gpui-base's button: Space, held, draws no press, and its release clicks
+/// it.
+#[gpui::test]
+fn without_qabstractbutton_a_tags_space_is_gpui_bases(cx: &mut TestAppContext) {
+    let mut r = kde(&ThemeContext::light());
+    r.button.interaction = None;
+    let clicks = Rc::new(Cell::new(0));
+    let kept = clicks.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| {
+            let kept = kept.clone();
+            Tag::new("tag", "Tag")
+                .on_click(move |_, _, _| kept.set(kept.get() + 1))
+                .into_any_element()
+        }),
+    );
+    cx.simulate_mouse_move(point(px(390.), px(390.)), None, Modifiers::default());
+    focus_next(cx);
+    let [rest, held] = super::button::space_held_look(cx);
+    assert_eq!(held, rest, "Space held draws a press");
+    assert_eq!(clicks.get(), 1, "the release clicks it");
 }
 
 /// A badge without children stands beside its neighbour: a count and an

@@ -232,7 +232,7 @@ pub(crate) fn window_top_and_tools(
     let tools = toolbar(app, cx).into_any_element();
     title
         .into_iter()
-        .chain([tools_area(menu, Some(tools), cx)])
+        .chain([tools_area(menu, Some(tools), active, cx)])
         .collect()
 }
 
@@ -241,6 +241,53 @@ pub(crate) fn window_top_and_tools(
 /// `None`; kde-more.md K951).
 const FIRST_ROW: f32 = 0.0;
 
+/// What [`tools_area`] draws of `r`'s tools area: its placement, the
+/// block's fill and the line's width and colour, each `Err` naming its home
+/// where `r` states it as a paint gpui cannot draw as one colour (it is then
+/// not drawn, and the toolbar's Widget Info says so); `None` where `r`
+/// states no placement.
+pub(crate) fn tools_area_paints(r: &native_theme::ResolvedTheme) -> Option<ToolsAreaPaints> {
+    let placement = r.window.tools_area_placement?;
+    let part = r.window.tools_area(native_theme::WindowState::default());
+    let fill = match part.fill {
+        native_theme::Paint::Solid(c) => Ok(Some(native_theme_gpui::to_hsla(c))),
+        native_theme::Paint::None => Ok(None),
+        _ => Err("window.tools_area.fill"),
+    };
+    let line = match &part.stroke {
+        native_theme::Stroke::Uniform { width, color, .. } => {
+            Ok(Some((*width, native_theme_gpui::to_hsla(*color))))
+        }
+        native_theme::Stroke::Complex(sides) => match sides.bottom.paint {
+            native_theme::Paint::Solid(c) if sides.bottom.width > 0. => {
+                Ok(Some((sides.bottom.width, native_theme_gpui::to_hsla(c))))
+            }
+            native_theme::Paint::Solid(_) | native_theme::Paint::None => Ok(None),
+            _ => Err("window.tools_area.stroke.bottom"),
+        },
+        _ => Ok(None),
+    };
+    Some(ToolsAreaPaints {
+        placement,
+        fill,
+        line,
+    })
+}
+
+/// [`tools_area_paints`]' answer.
+pub(crate) struct ToolsAreaPaints {
+    placement: native_theme::ToolsAreaPlacement,
+    fill: Result<Option<gpui::Hsla>, &'static str>,
+    line: Result<Option<(f32, gpui::Hsla)>, &'static str>,
+}
+
+impl ToolsAreaPaints {
+    /// The homes of the paints gpui cannot draw.
+    pub(crate) fn undrawn(&self) -> impl Iterator<Item = &'static str> {
+        [self.fill.err(), self.line.err()].into_iter().flatten()
+    }
+}
+
 /// The window's top bars, `menu` (the menu-bar row, where the window has
 /// one under the window manager's frame) over `tools` (the toolbar), on the
 /// window's tools area where the theme states `window.tools_area_placement`
@@ -248,37 +295,32 @@ const FIRST_ROW: f32 = 0.0;
 /// `tools_area`'s fill over the logical rows 0 to F, under the bars' own
 /// fills, and the line in its stroke's bottom side on row F over them, F
 /// being `ToolsAreaPlacement::foot_row` of the two bars' laid heights;
-/// above scale 1 the line on K721's rule R's device rows. Under no
-/// placement the bars alone, as before.
+/// above scale 1 the line on K721's rule R's device rows. The theme is the
+/// one resolved for an inactive window while the window is not `active`.
+/// Under no placement the bars alone, as before.
 pub(crate) fn tools_area(
     menu: Option<AnyElement>,
     tools: Option<AnyElement>,
+    active: bool,
     cx: &App,
 ) -> AnyElement {
     use std::cell::Cell;
     use std::rc::Rc;
-    let drawn = crate::support::value(cx, |r| {
-        let placement = r.window.tools_area_placement?;
-        let part = r.window.tools_area(native_theme::WindowState::default());
-        let fill = match part.fill {
-            native_theme::Paint::Solid(c) => Some(native_theme_gpui::to_hsla(c)),
-            _ => None,
-        };
-        let line = match &part.stroke {
-            native_theme::Stroke::Uniform { width, color, .. } => {
-                Some((*width, native_theme_gpui::to_hsla(*color)))
-            }
-            native_theme::Stroke::Complex(sides) => match sides.bottom.paint {
-                native_theme::Paint::Solid(c) if sides.bottom.width > 0. => {
-                    Some((sides.bottom.width, native_theme_gpui::to_hsla(c)))
-                }
-                _ => None,
-            },
-            _ => None,
-        };
-        Some((placement, fill, line))
-    })
-    .flatten();
+    // The block shows where the bars do not cover it (its last row above
+    // scale 1, a bar with no fill), so an inactive window's is the theme's
+    // resolved for one.
+    let theme = if active {
+        crate::support::resolved(cx)
+    } else {
+        crate::support::inactive(cx)
+    };
+    let drawn = theme.and_then(tools_area_paints).map(|paints| {
+        (
+            paints.placement,
+            paints.fill.ok().flatten(),
+            paints.line.ok().flatten(),
+        )
+    });
     let Some((placement, fill, line)) = drawn else {
         return gpui::div()
             .flex()
@@ -288,11 +330,11 @@ pub(crate) fn tools_area(
             .into_any_element();
     };
     let heights: Rc<Cell<[Option<f32>; 2]>> = Rc::default();
-    let (has_menu, has_tools) = (menu.is_some(), tools.is_some());
     let (menu_seen, tools_seen) = (heights.clone(), heights.clone());
+    // A bar's height is recorded only where the bar is laid.
     let foot = move |heights: [Option<f32>; 2]| {
         let [menu, tools] = heights;
-        placement.foot_row(menu.filter(|_| has_menu), tools.filter(|_| has_tools))
+        placement.foot_row(menu, tools)
     };
     let (under, over) = (heights.clone(), heights);
     let block = gpui::canvas(

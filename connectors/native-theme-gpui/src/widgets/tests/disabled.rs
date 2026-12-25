@@ -606,8 +606,9 @@ fn a_wheel_over_a_disabled_table_scrolls_nothing(base: &mut TestAppContext) {
 
 /// The gate of K470's stop (the gpui audit's row 13): where the theme states
 /// no Qt item view (`list.interaction` `None`), a disabled `ViewFrame` leaves
-/// the wheel to the kit's table, which scrolls as an enabled one does, and a
-/// press on the frame gives the view no focus.
+/// the wheel to the kit's table, which scrolls as an enabled one does. The
+/// frame's press under `None` is `view_frames.rs`'s
+/// `without_qt_views_a_press_on_the_line_gives_no_focus`.
 #[gpui::test]
 fn without_qt_views_a_disabled_table_takes_the_wheel(base: &mut TestAppContext) {
     let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
