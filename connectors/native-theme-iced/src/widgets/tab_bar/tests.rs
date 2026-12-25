@@ -2217,3 +2217,99 @@ fn a_tab_half_chosen_while_the_bar_fades_covers_nothing_beside_it() -> TestResul
     }
     Ok(())
 }
+
+/// adwaita's bar states `tab.layout` `GtkNotebook`, under which a bar of
+/// `count` tabs labelled "Tab", `width` wide, the first open.
+fn notebook(
+    rtl: bool,
+    count: usize,
+    width: f32,
+) -> Result<(ResolvedTheme, Window<'static>), Box<dyn std::error::Error>> {
+    let context = if rtl {
+        ThemeContext::light().with_direction(native_theme::Direction::Rtl)
+    } else {
+        ThemeContext::light()
+    };
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&context);
+    assert_eq!(r.tab.layout, Some(native_theme::TabLayout::GtkNotebook));
+    let labels = (0..count).map(|_| label("Tab")).collect();
+    let (window, _) = bar_of(&r, labels, 0, Length::Fixed(width), None)?;
+    Ok((r, window))
+}
+
+/// GN-77: tabs that do not fit GTK's notebook take one scroll button at
+/// each end, `tab.scroll_button(NONE).min_size[0]` wide and the bar's full
+/// height, the bar's padding not laid at either; between them only whole
+/// tabs, widened to fill the room, the first and the last running 1 under
+/// the buttons. What a press does is pending the probe GN-81. kde-breeze,
+/// whose bar is Qt's, lays none.
+#[test]
+fn the_notebook_lays_a_scroll_button_at_each_end() -> TestResult {
+    let (r, window) = notebook(false, 12, 300.0)?;
+    let button = r.tab.scroll_button(WidgetState::NONE).min_size[0].ok_or("no button width")?;
+    let (bar, tabs) = nodes(&window);
+    let [back, forward] = bar_state(&window)
+        .and_then(|state| state.buttons)
+        .ok_or("no scroll buttons")?;
+    assert_eq!(
+        (back.x, back.y, back.width, back.height),
+        (0.0, 0.0, button, bar.height),
+        "the button back"
+    );
+    assert_eq!(forward.x + forward.width, bar.width, "the button forward");
+    assert_eq!(forward.width, button);
+    let first = *tabs.first().ok_or("no tab")?;
+    assert_eq!(
+        first.x,
+        bar.x + button - 1.0,
+        "the first tab 1 under the button"
+    );
+    let end = bar.x + bar.width - button + 1.0;
+    let shown: Vec<Rectangle> = tabs
+        .iter()
+        .take(12)
+        .copied()
+        .filter(|tab| tab.x + tab.width <= end + 0.01)
+        .collect();
+    let last = *shown.last().ok_or("no tab shown")?;
+    assert!(
+        (last.x + last.width - end).abs() < 0.01,
+        "the last tab shown ends at {}, not 1 under the button at {end}",
+        last.x + last.width
+    );
+    let natural = tabs.get(11).ok_or("no tab 11")?.width;
+    assert!(shown.len() < 12, "every tab fits");
+    assert!(
+        shown.iter().all(|tab| tab.width >= natural),
+        "a shown tab narrower than its own width: {shown:?}"
+    );
+    let hidden = *tabs.get(shown.len()).ok_or("no tab past the strip")?;
+    assert!(hidden.x >= end, "a tab past the strip shows in part");
+    assert!(tab_bar_look(&kde(), true)?.notebook.is_none());
+    Ok(())
+}
+
+/// GN-77, from right to left: the button back stands at the bar's right
+/// end, the one forward at its left, the first tab 1 under the right one.
+#[test]
+fn the_notebooks_buttons_from_right_to_left() -> TestResult {
+    let (r, window) = notebook(true, 12, 300.0)?;
+    let button = r.tab.scroll_button(WidgetState::NONE).min_size[0].ok_or("no button width")?;
+    let (bar, tabs) = nodes(&window);
+    let [back, forward] = bar_state(&window)
+        .and_then(|state| state.buttons)
+        .ok_or("no scroll buttons")?;
+    assert_eq!(
+        back.x + back.width,
+        bar.width,
+        "the button back at the right"
+    );
+    assert_eq!(forward.x, 0.0, "the button forward at the left");
+    let first = *tabs.first().ok_or("no tab")?;
+    assert_eq!(
+        first.x + first.width,
+        bar.x + bar.width - button + 1.0,
+        "the first tab 1 under the button back"
+    );
+    Ok(())
+}
