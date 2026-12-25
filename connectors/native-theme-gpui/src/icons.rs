@@ -1761,7 +1761,9 @@ fn window_icon_place(r: &native_theme::ResolvedTheme) -> Option<WindowIconPlace>
 }
 
 /// The window's icon for the leading end of gpui-component's `TitleBar`,
-/// where the theme `r` places one there ([`window_icon_leads`]): give it as
+/// where the theme `r` places one there (its `window.window_icon_rule` is
+/// `KWinDecoration` and its `caption_layout`'s leading end starts with
+/// `WindowIcon`): give it as
 /// the bar's first child. The box is `window.caption_button(WindowIcon)`'s
 /// size (its `min_size`), at its margin's top and left from the bar's top
 /// left corner, the bar's own leading padding being none under the rule
