@@ -65,6 +65,7 @@ mod right_to_left;
 mod rows;
 mod segments;
 mod sidebar;
+mod slider_qt;
 mod spin_box;
 mod spinner;
 mod tab_rows;
@@ -2906,7 +2907,8 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
                 let declared = line
                     .trim()
                     .trim_start_matches("pub(super) ")
-                    .trim_start_matches("pub(crate) ");
+                    .trim_start_matches("pub(crate) ")
+                    .trim_start_matches("pub ");
                 file == *f && declared == format!("const {name} = {value};")
             });
             if let Some(entry) = own {
@@ -2934,12 +2936,13 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
 /// (`menu::EGUI_SEPARATOR_SPACING`), the 1/1024 px grid (`indicator::GRID`),
 /// egui's least width of a progress bar
 /// (`progress_bar::EGUI_PROGRESS_BAR_FLOOR`), the percent in a whole (`progress_bar::WHOLE`),
-/// the spin box's ten steps (`spin_box::PAGE`), the reach from zero from which it reads group
+/// Qt's documented page step of a slider (`slider::QT_PAGE_STEP`), the spin box's ten steps
+/// (`spin_box::PAGE`), the reach from zero from which it reads group
 /// separators (`spin_box::numbers::GROUPED_FROM`), the hundredths a selected row's edge share is
 /// matched to (`table::HUNDREDTHS`), the pieces a table's body row lays in shapes of their own
 /// (`table::ROW_PIECES`), egui_extras' allowance for a column narrower than its cells used
 /// (`table::resize::MAX_SHRINKAGE_PER_FRAME`).
-const NAMED_LITERALS: [(&str, &str, &str); 16] = [
+const NAMED_LITERALS: [(&str, &str, &str); 17] = [
     ("combo_box.rs", "EMPTY_TEXT: f32", "7.0"),
     ("date_picker.rs", "GROUP_GAP: f32", "6.0"),
     ("date_picker.rs", "MONTHS: usize", "12"),
@@ -2951,6 +2954,7 @@ const NAMED_LITERALS: [(&str, &str, &str); 16] = [
     ("menu.rs", "EGUI_SEPARATOR_SPACING: f32", "6.0"),
     ("progress_bar.rs", "EGUI_PROGRESS_BAR_FLOOR: f32", "96.0"),
     ("progress_bar.rs", "WHOLE: f32", "100.0"),
+    ("slider.rs", "QT_PAGE_STEP: f64", "10.0"),
     ("spin_box.rs", "PAGE: f64", "10.0"),
     ("spin_box/numbers.rs", "GROUPED_FROM: f64", "1000.0"),
     ("table.rs", "HUNDREDTHS: f64", "100.0"),

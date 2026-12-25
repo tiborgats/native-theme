@@ -1,0 +1,206 @@
+//! A slider under `slider.interaction` `QSlider` (datums-decision §15, kde-more.md K918 to K920)
+//! and under none (egui's own).
+
+use super::*;
+use native_theme_egui::native_theme::Direction;
+
+/// A slider of 0 to 100 at `value` on `ctx`, each pass adding it with `build` applied; the
+/// response of the last pass.
+struct Rig {
+    ctx: egui::Context,
+    value: f64,
+    build: fn(Slider<'_>) -> Slider<'_>,
+}
+
+impl Rig {
+    fn new(ctx: egui::Context, build: fn(Slider<'_>) -> Slider<'_>) -> Self {
+        let mut rig = Self {
+            ctx,
+            value: 50.0,
+            build,
+        };
+        rig.run(idle());
+        rig
+    }
+
+    fn run(&mut self, input: egui::RawInput) -> egui::Response {
+        let build = self.build;
+        let value = &mut self.value;
+        response(&self.ctx, input, |ui| {
+            ui.add(build(Slider::new(value, 0.0..=100.0)))
+        })
+        .1
+    }
+
+    /// The slider given the focus, as an application gives it.
+    fn focused(mut self) -> Self {
+        let id = self.run(idle()).id;
+        self.ctx.memory_mut(|m| m.request_focus(id));
+        self.run(idle());
+        self
+    }
+
+    fn key(&mut self, key: egui::Key) -> f64 {
+        self.run(pressed(key));
+        self.value
+    }
+
+    fn wheel(&mut self, delta: egui::Vec2, modifiers: egui::Modifiers) -> f64 {
+        let rect = self.run(idle()).rect;
+        self.run(egui::RawInput {
+            events: vec![
+                egui::Event::PointerMoved(rect.center()),
+                egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Line,
+                    delta,
+                    phase: egui::TouchPhase::Move,
+                    source: egui::MouseWheelSource::Wheel,
+                    modifiers,
+                },
+            ],
+            focused: true,
+            ..Default::default()
+        });
+        self.value
+    }
+}
+
+fn breeze() -> egui::Context {
+    installed(&NtTheme::preset(Preset::KdeBreeze))
+}
+
+fn plain(slider: Slider<'_>) -> Slider<'_> {
+    slider
+}
+
+/// K918: with the focus, Right and Up one single step up, Left and Down one down, Page Up and
+/// Page Down one page step, Home the least value and End the greatest; Qt's documented steps,
+/// 1 and 10, where the application sets none, else its own; from right to left Left raises
+/// the value.
+#[test]
+fn under_qslider_the_keys_move_by_the_single_and_page_steps() {
+    use egui::Key;
+    let mut rig = Rig::new(breeze(), plain).focused();
+    assert_eq!(rig.key(Key::ArrowRight), 51.0);
+    assert_eq!(rig.key(Key::ArrowUp), 52.0);
+    assert_eq!(rig.key(Key::ArrowLeft), 51.0);
+    assert_eq!(rig.key(Key::ArrowDown), 50.0);
+    assert_eq!(rig.key(Key::PageUp), 60.0);
+    assert_eq!(rig.key(Key::PageDown), 50.0);
+    assert_eq!(rig.key(Key::Space), 50.0, "Space does nothing");
+    assert_eq!(rig.key(Key::Home), 0.0);
+    assert_eq!(rig.key(Key::ArrowDown), 0.0, "kept in the range");
+    assert_eq!(rig.key(Key::End), 100.0);
+    let mut own = Rig::new(breeze(), |s| s.single_step(5.0).page_step(25.0)).focused();
+    assert_eq!(own.key(Key::ArrowRight), 55.0);
+    assert_eq!(own.key(Key::PageDown), 30.0);
+    let rtl = installed_atlas(&atlas_of(&NtTheme::preset(Preset::KdeBreeze), |c| {
+        c.with_direction(Direction::Rtl)
+    }));
+    let mut mirrored = Rig::new(rtl, plain).focused();
+    assert_eq!(mirrored.key(Key::ArrowLeft), 51.0);
+    assert_eq!(mirrored.key(Key::ArrowRight), 50.0);
+    assert_eq!(mirrored.key(Key::ArrowUp), 51.0);
+}
+
+/// K919: a notch over the slider, focused or not, three single steps, giving no focus; with
+/// Ctrl one page step; half notches add up; a notch sideways lowers the value.
+#[test]
+fn under_qslider_a_wheel_notch_is_three_single_steps() {
+    let none = egui::Modifiers::NONE;
+    let mut rig = Rig::new(breeze(), plain);
+    assert_eq!(rig.wheel(egui::vec2(0.0, 1.0), none), 53.0);
+    let id = rig.run(idle()).id;
+    assert!(
+        !rig.ctx.memory(|m| m.has_focus(id)),
+        "the wheel gives no focus"
+    );
+    assert_eq!(rig.wheel(egui::vec2(0.0, 0.5), none), 54.0);
+    assert_eq!(rig.wheel(egui::vec2(0.0, 0.5), none), 56.0);
+    assert_eq!(
+        rig.wheel(egui::vec2(0.0, -1.0), egui::Modifiers::CTRL),
+        46.0
+    );
+    assert_eq!(rig.wheel(egui::vec2(1.0, 0.0), none), 43.0);
+}
+
+/// K920: a left press on the rail moves one page step towards the pointer and gives the focus;
+/// a left press on the knob moves nothing and drags it from where it was taken; a middle press
+/// puts the knob under the pointer.
+#[test]
+fn under_qslider_a_press_on_the_rail_moves_one_page_step() {
+    use egui::PointerButton as B;
+    let press = |at: egui::Pos2, button: B, down: bool| egui::RawInput {
+        events: vec![
+            egui::Event::PointerMoved(at),
+            egui::Event::PointerButton {
+                pos: at,
+                button,
+                pressed: down,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ],
+        focused: true,
+        ..Default::default()
+    };
+    let mut rig = Rig::new(breeze(), plain);
+    let r = rig.run(idle());
+    let (rect, id) = (r.rect, r.id);
+    let near_end = egui::pos2(rect.right() - 2.0, rect.center().y);
+    rig.run(press(near_end, B::Primary, true));
+    assert_eq!(rig.value, 60.0, "one page step towards the pointer");
+    assert!(
+        rig.ctx.memory(|m| m.has_focus(id)),
+        "the press gives the focus"
+    );
+    rig.run(idle());
+    assert_eq!(rig.value, 60.0, "the repeat is not drawn");
+    rig.run(press(near_end, B::Primary, false));
+    // the knob at 60: a press 2 points right of its centre moves nothing, and a drag 10 points
+    // on moves its centre 10 points, not under the pointer
+    let thumb = |r: &egui::Response| {
+        Parts::of(r)
+            .and_then(|parts| parts.get("thumb"))
+            .expect("the slider's knob")
+            .center()
+    };
+    let centre = thumb(&rig.run(idle()));
+    let taken = centre + egui::vec2(2.0, 0.0);
+    rig.run(press(taken, B::Primary, true));
+    assert_eq!(rig.value, 60.0, "a press on the knob moves nothing");
+    rig.run(egui::RawInput {
+        events: vec![egui::Event::PointerMoved(taken + egui::vec2(10.0, 0.0))],
+        focused: true,
+        ..Default::default()
+    });
+    let moved = thumb(&rig.run(idle())).x - centre.x;
+    assert!(
+        (moved - 10.0).abs() < 0.01,
+        "the knob kept where it was taken: {moved}"
+    );
+    rig.run(press(taken, B::Primary, false));
+    let middle = egui::pos2(rect.left() + 0.25 * rect.width(), rect.center().y);
+    rig.run(press(middle, B::Middle, true));
+    assert!(
+        rig.value < 50.0,
+        "the middle press puts the knob under the pointer"
+    );
+}
+
+/// Under no `slider.interaction` (adwaita) the slider is egui's own: Page Up, Home and the wheel
+/// move nothing, an arrow one point along the rail.
+#[test]
+fn under_none_the_slider_keeps_egui_s_own_steps() {
+    use egui::Key;
+    let ctx = installed(&NtTheme::preset(Preset::Adwaita));
+    let mut rig = Rig::new(ctx, plain).focused();
+    assert_eq!(rig.key(Key::PageUp), 50.0);
+    assert_eq!(rig.key(Key::Home), 50.0);
+    assert_eq!(rig.wheel(egui::vec2(0.0, 1.0), egui::Modifiers::NONE), 50.0);
+    let moved = rig.key(Key::ArrowRight);
+    // one point along a rail shorter than 100 points: more than one unit, not Qt's single step
+    assert!(
+        moved > 51.0 && moved < 60.0,
+        "one point along the rail: {moved}"
+    );
+}
