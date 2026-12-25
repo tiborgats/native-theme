@@ -1671,12 +1671,41 @@ a_patch_states! {
     ))
 }
 
-a_patch_states! {
-    /// `tab.interaction` (K231, K164): a gap between the tabs alone states no model.
-    a_patch_states_the_tab_interaction:
-    tab.interaction = crate::TabInteraction::QTabBar;
-    widgets(WidgetPatchMap::new().tab(TabPatch::new().item_gap(2.0)));
-    widgets(WidgetPatchMap::new().tab(TabPatch::new().interaction(crate::TabInteraction::QTabBar)))
+/// `tab.interaction` (K231, K164; GN-81): kde-breeze states `QTabBar` and adwaita `GtkNotebook`,
+/// no other preset one; on Windows 11 a gap between the tabs alone states no model.
+#[test]
+fn a_patch_states_the_tab_interaction() {
+    use crate::TabInteraction::{GtkNotebook, QTabBar};
+    assert_eq!(patched([]).tab.interaction, Some(QTabBar));
+    for &preset in Preset::ALL {
+        let want = match preset {
+            Preset::KdeBreeze => Some(QTabBar),
+            Preset::Adwaita => Some(GtkNotebook),
+            _ => None,
+        };
+        let theme = Theme::preset(preset).resolve_current();
+        assert_eq!(theme.tab.interaction, want, "{preset:?}");
+    }
+    let windows = |patch: ThemePatch| {
+        Theme::preset(Preset::Windows11)
+            .with_patch(patch)
+            .resolve_current()
+            .tab
+            .interaction
+    };
+    assert_eq!(windows(ThemePatch::new()), None);
+    assert_eq!(
+        windows(widgets(
+            WidgetPatchMap::new().tab(TabPatch::new().item_gap(2.0))
+        )),
+        None
+    );
+    assert_eq!(
+        windows(widgets(
+            WidgetPatchMap::new().tab(TabPatch::new().interaction(QTabBar))
+        )),
+        Some(QTabBar)
+    );
 }
 
 a_patch_states! {
