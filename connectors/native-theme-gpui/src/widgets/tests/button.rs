@@ -549,6 +549,55 @@ fn the_ring_stays_until_the_focus_moves(cx: &mut TestAppContext) {
     );
 }
 
+/// The window made inactive and the ring asked for, then made active again.
+fn inactive_then_active(cx: &mut VisualTestContext) -> bool {
+    cx.deactivate_window();
+    let inactive = ringed(cx);
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    inactive
+}
+
+/// K949, K1009, K1010: under kde-breeze, whose trigger is keyboard only, a
+/// window made inactive keeps the ring a Tab gave; made active again, it
+/// gives the focus back as no key's, so the ring is gone while the button
+/// keeps the focus, until a key moves the focus. Under adwaita, which
+/// states no trigger, the toolkit's own answer stands: the ring stays.
+#[gpui::test]
+fn a_window_made_active_again_gives_the_focus_back_with_no_ring(base: &mut TestAppContext) {
+    let cx = one_button(
+        base,
+        Preset::KdeBreeze,
+        |_| {},
+        || Button::new("b").label("B"),
+    );
+    activate(cx);
+    tab_onto_first(cx);
+    assert!(ringed(cx), "a ring after a key");
+    assert!(inactive_then_active(cx), "inactive: the ring kept");
+    assert!(
+        cx.update(|window, cx| window.focused(cx).is_some()),
+        "the focus given back"
+    );
+    assert!(!ringed(cx), "active again: no ring");
+    cx.simulate_mouse_move(point(px(390.), px(390.)), None, Modifiers::default());
+    assert!(!ringed(cx), "a pointer move brings none");
+    tab_onto_first(cx);
+    assert!(ringed(cx), "a key moving the focus rings it again");
+
+    let cx = one_button(
+        base,
+        Preset::Adwaita,
+        |_| {},
+        || Button::new("b").label("B"),
+    );
+    activate(cx);
+    tab_onto_first(cx);
+    assert!(ringed(cx), "adwaita: a ring after a key");
+    assert!(inactive_then_active(cx), "adwaita: inactive, the ring kept");
+    assert!(ringed(cx), "adwaita: active again, the ring kept");
+}
+
 /// Whether a quad on the box `b` draws a line in `colour`.
 fn lined_on(cx: &mut VisualTestContext, b: Bounds<Pixels>, colour: Hsla) -> bool {
     quads_on(cx, b)

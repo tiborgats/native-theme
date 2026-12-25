@@ -55,6 +55,7 @@ mod segmented;
 mod sliders;
 mod splitter;
 mod status;
+mod tab_scroll;
 mod tab_underline;
 mod tables;
 mod tables_mirror;
@@ -2653,7 +2654,7 @@ fn tab_window(
     on_click: Rc<dyn Fn(usize)>,
     handle: Option<gpui::ScrollHandle>,
 ) -> &mut VisualTestContext {
-    window_with_next(
+    let cx = window_with_next(
         cx,
         native_theme::Preset::KdeBreeze,
         &native_theme::ThemeContext::light(),
@@ -2668,12 +2669,18 @@ fn tab_window(
                 .when_some(handle.clone(), |bar, handle| bar.track_scroll(&handle))
                 .into_any_element()
         }),
-    )
+    );
+    // The scroll buttons come in the frame after the one that finds the
+    // tabs overflowing (`tab_bar::scroll::overflow_probe`).
+    repaint(cx);
+    cx
 }
 
-/// The first tab, of `tab_window`'s, that the bar's right edge cuts.
+/// The first tab, of `tab_window`'s, that the strip's right edge cuts: the
+/// bar's, less the scroll buttons kde-breeze's `QTabBar` layout lays
+/// beside it where the tabs overflow (kde-more.md K815, K1000).
 fn half_hidden_tab(cx: &mut VisualTestContext) -> (usize, &'static str) {
-    let bar = bounds(cx, "native-tab-bar");
+    let bar = bounds(cx, tab_bar::TAB_STRIP_SELECTOR);
     TAB_NAMES
         .into_iter()
         .enumerate()
@@ -2697,7 +2704,7 @@ fn a_clicked_half_hidden_tab_scrolls_into_view(cx: &mut TestAppContext) {
         Rc::new(move |ix| c.set(Some(ix))),
         None,
     );
-    let bar = bounds(cx, "native-tab-bar");
+    let bar = bounds(cx, tab_bar::TAB_STRIP_SELECTOR);
     let (ix, name) = half_hidden_tab(cx);
     let tab = bounds(cx, name);
     let visible = point((tab.left() + bar.right()) / 2., tab.center().y);
@@ -2720,7 +2727,7 @@ fn a_tracked_tab_bar_scrolls_its_handle_on_a_click(cx: &mut TestAppContext) {
         Some(handle.clone()),
     );
     let (_, name) = half_hidden_tab(cx);
-    let bar = bounds(cx, "native-tab-bar");
+    let bar = bounds(cx, tab_bar::TAB_STRIP_SELECTOR);
     let tab = bounds(cx, name);
     let visible = point((tab.left() + bar.right()) / 2., tab.center().y);
     cx.simulate_click(visible, Modifiers::default());
@@ -2742,7 +2749,7 @@ fn a_newly_selected_tab_scrolls_into_view(cx: &mut TestAppContext) {
     let handle = gpui::ScrollHandle::new();
     let selected = Rc::new(Cell::new(0));
     let cx = tab_window(cx, selected.clone(), Rc::new(|_| {}), Some(handle.clone()));
-    let bar = bounds(cx, "native-tab-bar");
+    let bar = bounds(cx, tab_bar::TAB_STRIP_SELECTOR);
     let last = TAB_NAMES.len() - 1;
     let tab = bounds(cx, TAB_NAMES[last]);
     assert!(
@@ -2826,7 +2833,7 @@ fn the_selected_tab_is_revealed_when_shown_resized_or_changed(cx: &mut TestAppCo
         redraw(cx);
     };
     let revealed = |cx: &mut VisualTestContext| {
-        let bar = bounds(cx, "native-tab-bar");
+        let bar = bounds(cx, tab_bar::TAB_STRIP_SELECTOR);
         bounds(cx, TAB_NAMES[last]).right() == bar.right()
     };
     rerender(cx);
@@ -2837,7 +2844,7 @@ fn the_selected_tab_is_revealed_when_shown_resized_or_changed(cx: &mut TestAppCo
     let away = |cx: &mut VisualTestContext| {
         handle.set_offset(point(px(0.), px(0.)));
         rerender(cx);
-        let bar = bounds(cx, "native-tab-bar");
+        let bar = bounds(cx, tab_bar::TAB_STRIP_SELECTOR);
         assert!(
             bounds(cx, TAB_NAMES[last]).left() >= bar.right(),
             "a frame that changes nothing scrolled the strip"
@@ -2874,7 +2881,7 @@ fn a_click_asks_for_the_reveal_before_the_handler(cx: &mut TestAppContext) {
         }),
         Some(handle.clone()),
     );
-    let bar = bounds(cx, "native-tab-bar");
+    let bar = bounds(cx, tab_bar::TAB_STRIP_SELECTOR);
     let (_, name) = half_hidden_tab(cx);
     let tab = bounds(cx, name);
     let visible = point((tab.left() + bar.right()) / 2., tab.center().y);
@@ -5445,6 +5452,9 @@ fn edited_tab_window(
     );
     redraw(cx);
     redraw(cx);
+    // The scroll buttons come in the frame after the one that finds the
+    // tabs overflowing (`tab_bar::scroll::overflow_probe`).
+    repaint(cx);
     cx
 }
 
@@ -5919,7 +5929,7 @@ fn a_press_at_a_tabs_focus_probe_reaches_the_tab(cx: &mut TestAppContext) {
 fn the_strip_scrolls_the_focused_tab_into_view(cx: &mut TestAppContext) {
     let activated: Rc<RefCell<Vec<usize>>> = Rc::default();
     let cx = keyboard_tab_window(cx, 0, activated.clone());
-    let bar = bounds(cx, "native-tab-bar");
+    let bar = bounds(cx, tab_bar::TAB_STRIP_SELECTOR);
     let inside = |b: Bounds<Pixels>| b.left() >= bar.left() && b.right() <= bar.right();
     let (ix, name) = half_hidden_tab(cx);
     assert!(
@@ -6000,7 +6010,7 @@ fn right_to_left_the_tab_bar_runs_from_the_right(cx: &mut TestAppContext) {
 
     let activated: Rc<RefCell<Vec<usize>>> = Rc::default();
     let cx = keyboard_tab_window(cx, 0, activated.clone());
-    let bar = bounds(cx, "native-tab-bar");
+    let bar = bounds(cx, tab_bar::TAB_STRIP_SELECTOR);
     // The bar first shown reveals its current tab, the first, at the right.
     assert_eq!(
         bounds(cx, "tab0").right(),
@@ -6758,6 +6768,53 @@ fn upstreams_band_shows_after_a_key_only_where_the_theme_says_so(cx: &mut TestAp
         None,
         "adwaita, the band written off after apply: Tab",
     );
+}
+
+/// K949, K1009, K1010: under kde-breeze, whose trigger is keyboard only, a
+/// window made inactive keeps the band a Tab put round the button; made
+/// active again, it gives the focus back as no key's, so the plugin turns
+/// gpui-component's band off while the button keeps the focus, until a key
+/// moves the focus. Under adwaita, which states no trigger, the plugin writes
+/// nothing and the band stays as `apply` set it.
+#[gpui::test]
+fn a_window_made_active_again_takes_upstreams_band_off(cx: &mut TestAppContext) {
+    apply_light(cx, Preset::KdeBreeze);
+    let opened = band_window(cx);
+    assert!(opened.is_some(), "the field has a focus handle");
+    let Some(w) = opened else {
+        return;
+    };
+    let cx = &mut VisualTestContext::from_window(w.window, cx);
+    activate(cx);
+    click_on(cx, "band-field");
+    cx.simulate_keystrokes("tab");
+    assert!(focused_is(cx, &w.button), "Tab focused the button");
+    assert_band(cx, true, Some("band-button"), "Tab");
+    cx.deactivate_window();
+    redraw(cx);
+    assert!(band_flag(cx), "the window made inactive: Theme::focus_ring");
+    activate(cx);
+    redraw(cx);
+    assert!(focused_is(cx, &w.button), "the focus given back");
+    assert_band(cx, false, None, "the window made active again");
+    cx.simulate_keystrokes("shift-tab");
+    assert!(focused_is(cx, &w.field), "Shift+Tab focused the field");
+    assert_band(cx, true, Some("band-field"), "Shift+Tab after it");
+
+    apply_light(cx, Preset::Adwaita);
+    let opened = band_window(cx);
+    assert!(opened.is_some(), "the field has a focus handle");
+    let Some(w) = opened else {
+        return;
+    };
+    let cx = &mut VisualTestContext::from_window(w.window, cx);
+    activate(cx);
+    cx.simulate_keystrokes("tab");
+    assert!(band_flag(cx), "adwaita: Tab");
+    cx.deactivate_window();
+    activate(cx);
+    redraw(cx);
+    assert!(band_flag(cx), "adwaita: the window made active again");
 }
 
 /// Decision 18: each window's `Root` sets `Theme::focus_ring` for its own

@@ -881,6 +881,13 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// of the cases K341 measured besides arises: the text rect a close button
 /// narrows, and the line KDE draws past an elided label into the next tab.
 ///
+/// Under `tab.layout` `QTabBar` (kde-breeze), a strip whose tabs do not fit
+/// ends 1 before two scroll buttons at its trailing end, from the frame
+/// after the one that finds them overflowing; a press on one scrolls the
+/// strip by a tab, under `tab.interaction` `QTabBar` back to 8 from its
+/// leading edge, and a held one repeats (kde-more.md K815, K1000, K1001;
+/// `scroll::buttons`).
+///
 /// Right to left ([`LayoutDirection::global`]), the tabs run from the
 /// bar's right edge, each one's `border.padding` sides mirrored and the
 /// suffix at the bar's left end; the arrow keys step as gpui-base's `Tabs`
@@ -1315,6 +1322,11 @@ impl RenderOnce for TabBar {
         };
         let (idle_fading, chosen_fading) = (fading(state), fading(chosen));
         let selects = !disabled && focus_stays_on_selected(r);
+        // Under `tab.layout` `QTabBar`, the scroll buttons of a strip whose
+        // tabs do not fit (kde-more.md K815, K1000, K1001).
+        let scroll_buttons = (!self.wrap)
+            .then(|| scroll::ButtonsLook::of(r, disabled))
+            .flatten();
         // The tab's sides from its start edge: the left in a left-to-right
         // layout, the right in a right-to-left one.
         let (pad_left, pad_right) = if rtl {
@@ -1776,6 +1788,7 @@ impl RenderOnce for TabBar {
             // gpui-component pads its Folder row (tab/tab_bar.rs:783-784).
             .when_some(outward, |row, r| row.pl(r).pr(r))
             .gap(look.gap)
+            .debug_selector(|| TAB_STRIP_SELECTOR.into())
             .track_scroll(&scroll)
             .children(tabs)
             .children(outward.map(|_| flares(selected_bounds, look)));
@@ -1794,6 +1807,46 @@ impl RenderOnce for TabBar {
             .left_0()
             .size_full()
         });
+        // The scroll buttons, where the tabs overflowed the strip at its
+        // last layout, beside it at its trailing end, and the probe that
+        // reads whether they do.
+        let (scroll_buttons, overflow_probe) = match &scroll_buttons {
+            Some(buttons) => {
+                let overflowed =
+                    window.use_keyed_state(format!("{}-overflowed", self.id), cx, |_, _| false);
+                let held =
+                    window.use_keyed_state(format!("{}-scroll-held", self.id), cx, |_, _| {
+                        None::<gpui::Task<()>>
+                    });
+                let shown = *overflowed.read(cx);
+                let probe = scroll::overflow_probe(
+                    scroll.clone(),
+                    total,
+                    rtl,
+                    outward.map(f32::from),
+                    shown.then(|| buttons.room()),
+                    overflowed,
+                );
+                let element = shown
+                    .then(|| scroll::buttons(buttons, &scroll, total, rtl, disabled, &held, view));
+                (element, Some(probe))
+            }
+            None => (None, None),
+        };
+        let strip = match scroll_buttons {
+            Some(buttons) => div()
+                .flex()
+                .flex_row_dir(cx)
+                .flex_auto()
+                .min_w_0()
+                .self_stretch()
+                .items_end()
+                .child(row)
+                .child(scroll::before_buttons())
+                .child(buttons)
+                .into_any_element(),
+            None => row.into_any_element(),
+        };
         let keys = selects.then(|| keys_select(probes, rtl, self.on_click, scroll, view));
         div()
             .id(self.id)
@@ -1805,11 +1858,12 @@ impl RenderOnce for TabBar {
             .bg(look.bar)
             .refine_style(&self.style)
             .debug_selector(|| "native-tab-bar".into())
-            .child(row)
+            .child(strip)
             .children(
                 self.suffix
                     .map(|suffix| div().flex_none().self_center().child(suffix)),
             )
+            .children(overflow_probe)
             .into_any_element()
     }
 }
@@ -1819,6 +1873,13 @@ impl RenderOnce for TabBar {
 /// ([`Underline`](super::underline::Underline), native-theme
 /// `FocusKind::Underline`: kde-breeze's, kde-more.md K164).
 pub(crate) const TAB_FOCUS_UNDERLINE_SELECTOR: &str = "native-tab-focus-underline";
+
+/// The debug selector of the strip the tabs scroll in, the bar less its
+/// scroll buttons and suffix.
+pub(crate) const TAB_STRIP_SELECTOR: &str = "native-tab-strip";
+
+// The scroll buttons under `tab.layout` `QTabBar`.
+pub(super) mod scroll;
 
 /// What the keys do while a tab of the bar has the focus, before gpui-base's
 /// `Tabs` takes them, under a theme whose focus stays on the selected tab

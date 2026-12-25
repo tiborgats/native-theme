@@ -10,7 +10,7 @@ use native_theme::{FocusKind, Stroke};
 
 use super::scene_read::scene_quads;
 use super::*;
-use crate::widgets::tab_bar::TAB_FOCUS_UNDERLINE_SELECTOR;
+use crate::widgets::tab_bar::{TAB_FOCUS_UNDERLINE_SELECTOR, TAB_STRIP_SELECTOR};
 
 /// A kde-breeze tab bar of [`TAB_NAMES`], the first tab selected at first,
 /// then the one last activated, in the scheme `ctx`.
@@ -34,6 +34,9 @@ fn underline_tab_window(cx: &mut TestAppContext, ctx: ThemeContext) -> &mut Visu
     );
     redraw(cx);
     redraw(cx);
+    // The scroll buttons come in the frame after the one that finds the
+    // tabs overflowing (`tab_bar::scroll::overflow_probe`).
+    repaint(cx);
     cx
 }
 
@@ -137,9 +140,9 @@ fn a_keyboard_focused_tab_draws_the_line_under_its_label(cx: &mut TestAppContext
             ctx.scheme
         );
 
-        // Tab 2 runs past the bar's right edge: the click lands on its
+        // Tab 2 runs past the strip's right edge: the click lands on its
         // visible part.
-        let (tab2, bar) = (bounds(cx, "tab2"), bounds(cx, "native-tab-bar"));
+        let (tab2, bar) = (bounds(cx, "tab2"), bounds(cx, TAB_STRIP_SELECTOR));
         let visible = point((tab2.left() + bar.right()) / 2., tab2.center().y);
         cx.simulate_click(visible, Modifiers::default());
         redraw(cx);

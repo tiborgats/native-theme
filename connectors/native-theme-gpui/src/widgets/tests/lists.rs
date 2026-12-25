@@ -956,3 +956,110 @@ fn every_preset_states_the_ground_a_row_covers_an_item_with() {
         }
     }
 }
+
+/// A window under kde-breeze light drawing two checkable rows 200 wide, the
+/// first checked, the second disabled and unchecked, each holding a text
+/// box 20 wide; `toggled` keeps what a press on a box handed on.
+fn checkable_window(
+    cx: &mut TestAppContext,
+    toggled: Rc<RefCell<Vec<bool>>>,
+) -> &mut VisualTestContext {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| {
+            let text = |name: &'static str| {
+                div()
+                    .debug_selector(move || name.into())
+                    .w(px(20.))
+                    .h(px(10.))
+            };
+            let (first, second) = (toggled.clone(), toggled.clone());
+            div()
+                .w(px(200.))
+                .flex()
+                .flex_col()
+                .child(
+                    div().debug_selector(|| ROWS[0].into()).child(
+                        ListRow::new("zero")
+                            .checked(true)
+                            .on_check(move |on, _, _| first.borrow_mut().push(*on))
+                            .child(text("text-0")),
+                    ),
+                )
+                .child(
+                    div().debug_selector(|| ROWS[1].into()).child(
+                        ListRow::new("one")
+                            .checked(false)
+                            .disabled(true)
+                            .on_check(move |on, _, _| second.borrow_mut().push(*on))
+                            .child(text("text-1")),
+                    ),
+                )
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    cx
+}
+
+/// K822, K1007: under kde-breeze a checkable row's box is
+/// `list.item_check`'s size, its stated room from the row's leading edge,
+/// the text its stated room after it, and the row at least as high as the
+/// box and its rooms above and below.
+#[gpui::test]
+fn a_checkable_rows_box_stands_where_list_item_check_says(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let part = r
+        .list
+        .item_check(native_theme::ListQuery::new(WidgetState::NONE));
+    let m = &part.margin;
+    let (Some(width), Some(height)) = (part.min_size[0], part.min_size[1]) else {
+        panic!("kde-breeze states the box's size");
+    };
+    let cx = checkable_window(cx, Rc::default());
+    let row = bounds(cx, ROWS[0]);
+    let check = bounds(cx, "native-list-row-check");
+    let text = bounds(cx, "text-0");
+    let near = |a: Pixels, b: f32| (f32::from(a) - b).abs() < 0.01;
+    assert!(
+        near(check.size.width, width) && near(check.size.height, height),
+        "{check:?}"
+    );
+    assert!(
+        near(check.left() - row.left(), m.left),
+        "{check:?} in {row:?}"
+    );
+    assert!(
+        near(text.left() - check.right(), m.right),
+        "{text:?} after {check:?}"
+    );
+    assert!(
+        f32::from(row.size.height) >= m.top + height + m.bottom - 0.01,
+        "{row:?} lower than the box and its rooms"
+    );
+}
+
+/// K1007: a left press on an enabled row's box hands on its new state; on
+/// a disabled row's box, nothing.
+#[gpui::test]
+fn a_press_on_a_checkable_rows_box_toggles_it(cx: &mut TestAppContext) {
+    let toggled: Rc<RefCell<Vec<bool>>> = Rc::default();
+    let cx = checkable_window(cx, toggled.clone());
+    let boxes = |cx: &mut VisualTestContext, row: &'static str| {
+        let row = bounds(cx, row);
+        let check = bounds(cx, "native-list-row-check");
+        point(check.center().x, row.center().y)
+    };
+    let at = boxes(cx, ROWS[0]);
+    cx.simulate_mouse_down(at, gpui::MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(at, gpui::MouseButton::Left, Modifiers::default());
+    redraw(cx);
+    assert_eq!(*toggled.borrow(), [false], "the checked box unchecked");
+    let at = boxes(cx, ROWS[1]);
+    cx.simulate_mouse_down(at, gpui::MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(at, gpui::MouseButton::Left, Modifiers::default());
+    redraw(cx);
+    assert_eq!(*toggled.borrow(), [false], "the disabled box toggled");
+}

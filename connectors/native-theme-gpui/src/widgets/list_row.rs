@@ -2,6 +2,8 @@
 //! `ListDelegate`'s item drawn from `list.row`, `list.highlight` and
 //! `list.item_label` at its state.
 
+use std::rc::Rc;
+
 use gpui::{
     AnyElement, App, DefiniteLength, ElementId, Hsla, InteractiveElement as _, IntoElement,
     ParentElement, Pixels, Rems, RenderOnce, StyleRefinement, Styled, Window, div,
@@ -182,6 +184,18 @@ pub(super) fn margin_of(part: &PartStyle) -> [f32; 4] {
 ///   `list.item_icon` at the state says; the row is then as high as the
 ///   larger of its line and the icon plus `list.icon_room`.
 ///
+/// - for a checkable row ([`ListRow::checked`]), before its icon and its
+///   text, its box: `list.item_check`'s size, its margin from the row's
+///   leading edge and before the text, the row at least as high as the box
+///   and its margins above and below, drawn as the check box's indicator
+///   at the row's check state, disabled where the row is, under the pointer
+///   on the row the indicator's hovered look but in a disabled row, and in
+///   a selected row as in an unselected one (kde-more.md K822, K1007). A
+///   left press on an enabled row's box goes to [`ListRow::on_check`] and
+///   to no row. Where the theme states no size or no margin on the row's
+///   leading side or before its text, the row is gpui-component's
+///   `ListItem` with its check icon. Not drawn: a partly checked box.
+///
 /// - for the view's current row ([`ListRow::current`]) in a view with the
 ///   focus, `list.item_focus` at the row's state with `FOCUSED`, at rest,
 ///   under the pointer and pressed as the highlight is asked, after the
@@ -227,7 +241,12 @@ pub struct ListRow {
     view_disabled: bool,
     icon: Option<ButtonIcon>,
     covers: bool,
+    check: Option<bool>,
+    on_check: Option<Rc<CheckToggle>>,
 }
+
+/// What a press on a checkable row's box hands its new state to.
+type CheckToggle = dyn Fn(&bool, &mut Window, &mut App);
 
 impl ListRow {
     /// An empty row named `id`.
@@ -245,7 +264,26 @@ impl ListRow {
             view_disabled: false,
             icon: None,
             covers: false,
+            check: None,
+            on_check: None,
         }
+    }
+
+    /// Makes the row a checkable one, its box `checked` or not
+    /// (`list.item_check`).
+    #[must_use]
+    pub fn checked(mut self, checked: bool) -> Self {
+        self.check = Some(checked);
+        self
+    }
+
+    /// What a left press on the box of an enabled checkable row hands the
+    /// box's new state to; the press goes no further, so it selects no row
+    /// (kde-more.md K1007).
+    #[must_use]
+    pub fn on_check(mut self, on_check: impl Fn(&bool, &mut Window, &mut App) + 'static) -> Self {
+        self.on_check = Some(Rc::new(on_check));
+        self
     }
 
     /// Whether this one row of its view is disabled.
@@ -306,6 +344,10 @@ impl ListRow {
             .selected(self.selected)
             .secondary_selected(self.secondary)
             .disabled(self.disabled || self.view_disabled)
+            .when_some(self.check, |item, checked| {
+                item.check_icon(gpui_component::IconName::Check)
+                    .confirmed(checked)
+            })
             .refine_style(&self.style);
         match icon {
             Some(icon) => item.child(
@@ -422,6 +464,29 @@ impl RenderOnce for ListRow {
             },
             None => None,
         };
+        let rtl = LayoutDirection::global(cx).is_rtl();
+        let check = match self.check {
+            Some(checked) => {
+                let ThemeSource::Next(r) = source;
+                let Some(place) = CheckPlace::of(r, query, rtl) else {
+                    return self.fallback();
+                };
+                let state = if off {
+                    WidgetState::DISABLED
+                } else {
+                    WidgetState::NONE
+                };
+                let indicator =
+                    |state| super::checkbox::indicator_alone(r, false, checked, state, cx);
+                let Some(rest) = indicator(state) else {
+                    return self.fallback();
+                };
+                // A disabled row's box is unchanged by the pointer (K1007).
+                let hovered = (!off).then(|| indicator(WidgetState::HOVER)).flatten();
+                Some((checked, place, rest, hovered))
+            }
+            None => None,
+        };
         // The corners the caller rounds the row by, where it meets a rounded
         // frame, which the highlight takes where it reaches them.
         let rem = window.rem_size();
@@ -448,7 +513,6 @@ impl RenderOnce for ListRow {
         };
         let pointer = FramePointer::default();
         let [top, right, bottom, left] = look.margin.map(px);
-        let rtl = LayoutDirection::global(cx).is_rtl();
         let icon_inset = with_icon.as_ref().and_then(|at| at.inset);
         // Asked with the flags the highlight is asked with, and `FOCUSED`.
         let focused = query.state | WidgetState::FOCUSED;
@@ -551,6 +615,51 @@ impl RenderOnce for ListRow {
                 .group_hover(ROW_GROUP, move |style| style.text_color(hovered))
                 .child(icon.drawn_as(size, own, on_selection))
         });
+        let check_lead = check.as_ref().map(|(_, place, _, _)| place.leading);
+        let check_high = check.as_ref().and_then(|(_, place, _, _)| place.high);
+        let on_check = self.on_check.filter(|_| !off);
+        let check = check.map(|(checked, place, rest, hovered)| {
+            let layer = |indicator: AnyElement| {
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(indicator)
+            };
+            let shows_hover = hovered.is_some();
+            div()
+                .id("check")
+                .debug_selector(|| "native-list-row-check".into())
+                .relative()
+                .flex_none()
+                .w(px(place.size[0]))
+                .h(px(place.size[1]))
+                .map(|b| {
+                    if rtl {
+                        b.ml(px(place.before_text))
+                    } else {
+                        b.mr(px(place.before_text))
+                    }
+                })
+                .child(layer(rest).when(shows_hover, |rest| {
+                    rest.group_hover(ROW_GROUP, |style| style.invisible())
+                }))
+                .children(hovered.map(|hovered| {
+                    layer(hovered)
+                        .invisible()
+                        .group_hover(ROW_GROUP, |style| style.visible())
+                }))
+                .when_some(on_check, |b, on_check| {
+                    b.on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
+                        cx.stop_propagation();
+                        on_check(&!checked, window, cx);
+                    })
+                })
+        });
         div()
             .id(self.id)
             .group(ROW_GROUP)
@@ -567,6 +676,14 @@ impl RenderOnce for ListRow {
                     row.pl(px(inset))
                 }
             })
+            .when_some(check_lead, |row, lead| {
+                if rtl {
+                    row.pr(px(lead))
+                } else {
+                    row.pl(px(lead))
+                }
+            })
+            .when_some(check_high, |row, high| row.min_h(px(high)))
             .refine_style(&self.style)
             .child(pointer_area(&pointer))
             .child(
@@ -579,6 +696,7 @@ impl RenderOnce for ListRow {
                     .left(left),
             )
             .children(focus)
+            .children(check)
             .children(icon)
             .child(label)
             .into_any_element()
@@ -610,4 +728,60 @@ fn text_lead(
         (caller, _) => laid(caller.or(leading(row)))?,
     };
     Some(f32::from(start) - f32::from(padding))
+}
+
+/// Where a checkable row's box lies (`list.item_check`, kde-more.md K822,
+/// K1007): its size, its room from the row's leading edge and before the
+/// row's text, and the least height of the row that holds it.
+#[derive(Clone, Copy, Debug)]
+struct CheckPlace {
+    size: [f32; 2],
+    leading: f32,
+    before_text: f32,
+    /// The box's height and its room above and below it, where both rooms
+    /// are stated.
+    high: Option<f32>,
+}
+
+impl CheckPlace {
+    /// The place `list.item_check` states for `query` under `r`, `rtl` the
+    /// reading direction; `None` where it states no size, or no room on the
+    /// row's leading side or before the text (kde-breeze's right to left,
+    /// which the probe read no ink of).
+    fn of(r: &ResolvedTheme, query: ListQuery, rtl: bool) -> Option<Self> {
+        let part = r.list.item_check(query);
+        let length = |v: f32| (v.is_finite() && v >= 0.0).then_some(v);
+        let side =
+            |flag: PartStated, v: f32| part.stated.contains(flag).then(|| length(v)).flatten();
+        let size = |v: Option<f32>| {
+            part.stated
+                .contains(PartStated::MIN_SIZE)
+                .then_some(v)
+                .flatten()
+                .and_then(length)
+        };
+        let m = &part.margin;
+        let (leading, trailing) = if rtl {
+            (
+                side(PartStated::MARGIN_RIGHT, m.right),
+                side(PartStated::MARGIN_LEFT, m.left),
+            )
+        } else {
+            (
+                side(PartStated::MARGIN_LEFT, m.left),
+                side(PartStated::MARGIN_RIGHT, m.right),
+            )
+        };
+        let [width, height] = [size(part.min_size[0])?, size(part.min_size[1])?];
+        let above = side(PartStated::MARGIN_TOP, m.top);
+        let below = side(PartStated::MARGIN_BOTTOM, m.bottom);
+        Some(Self {
+            size: [width, height],
+            leading: leading?,
+            before_text: trailing?,
+            high: above
+                .zip(below)
+                .map(|(above, below)| above + height + below),
+        })
+    }
 }

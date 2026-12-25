@@ -789,8 +789,9 @@ fn a_disabled_row_does_not_click(cx: &mut TestAppContext) {
     assert!(!closed.get(), "a click on a disabled row closed the menu");
 }
 
-/// 3387: a menu higher than the window is cut to the window and scrolls, the
-/// bars taking room (kde) or lying over the rows (adwaita).
+/// 3387: a menu higher than the window is cut to the window and scrolls, by
+/// its scrollers (kde, K1005: a wheel that turns by pixels as gpui's view
+/// does) or with bars lying over the rows (adwaita).
 #[gpui::test]
 fn a_menu_higher_than_the_window_scrolls(cx: &mut TestAppContext) {
     let adwaita = preset_resolved(Preset::Adwaita, &ThemeContext::light());
@@ -5481,4 +5482,132 @@ fn a_dialog_over_the_bar_keeps_its_letters(cx: &mut TestAppContext) {
         Some((1, Some(0), None)),
         "the dialog closed"
     );
+}
+
+/// K1005: a scroller's step, from `scrollers::step` alone, rows 29 high in
+/// a view 591 high under scrollers 10 high: down, the row the bottom
+/// scroller hides ends at its edge, 28 the first time, then a row a step,
+/// the last row at the view's end; up, the row the top scroller hides
+/// starts at its edge, the first row at the view's start.
+#[test]
+fn a_scroller_steps_a_row_the_first_step_to_its_edge() {
+    use crate::widgets::menu::scrollers::step;
+    let spans: Vec<(f32, f32)> = (0..60u8)
+        .map(|k| (f32::from(k) * 29.0, f32::from(k) * 29.0 + 29.0))
+        .collect();
+    let (view, height) = (591.0, 10.0);
+    let end = 60.0 * 29.0 - view;
+    let down = |from: f32| step(&spans, from, view, end, height, true);
+    let up = |from: f32| step(&spans, from, view, end, height, false);
+    assert_eq!(down(0.0), 28.0, "the first step down");
+    assert_eq!(down(28.0), 57.0, "then a row");
+    assert_eq!(down(1140.0), end, "the last row at the view's end");
+    assert_eq!(down(end), end, "at the end");
+    assert_eq!(up(57.0), 48.0, "up: the row under the top scroller");
+    assert_eq!(up(48.0), 19.0, "then a row");
+    assert_eq!(up(19.0), 0.0, "the first row at the view's start");
+    assert_eq!(up(0.0), 0.0, "at the start");
+}
+
+/// `ms` milliseconds on, the tasks they wake run and the window drawn.
+fn after_ms(cx: &mut VisualTestContext, ms: u64) {
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(ms));
+    cx.run_until_parked();
+    redraw(cx);
+}
+
+/// The bounds of the element `name` selects, where it is laid out.
+fn laid(cx: &mut VisualTestContext, name: String) -> Option<Bounds<Pixels>> {
+    cx.debug_bounds(Box::leak(name.into_boxed_str()))
+}
+
+/// K823, K1005: under kde-breeze a menu higher than the window shows a
+/// scroller `menu.scroller`'s height high at the bottom of its rows and
+/// none at the top; a wheel notch down scrolls until the row the bottom
+/// scroller hid ends at its edge, and the top scroller shows; the pointer
+/// resting on the bottom one highlights no row and scrolls a row every
+/// 50 ms, and stops when it leaves.
+#[gpui::test]
+fn a_menu_higher_than_the_window_scrolls_by_its_scrollers(cx: &mut TestAppContext) {
+    use crate::widgets::menu::scrollers::{down_selector, up_selector};
+    let r = kde();
+    let height = r.menu.scroller(WidgetState::NONE).min_size[1];
+    assert!(height.is_some(), "kde-breeze states the scroller's height");
+    let Some(height) = height else {
+        return;
+    };
+    let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
+    let menu = open(cx, &stage, |b| {
+        (0..200).fold(b, |b, n| b.item(MenuItem::new(format!("Row {n}"))))
+    });
+    redraw(cx);
+    assert!(laid(cx, up_selector(0)).is_none(), "a top scroller at rest");
+    let Some(bottom) = laid(cx, down_selector(0)) else {
+        panic!("no bottom scroller");
+    };
+    assert!(near(bottom.size.height, height), "{bottom:?}");
+    let Some(panel) = panel(cx, 0) else {
+        panic!("the panel was not laid out");
+    };
+    assert!(bottom.bottom() <= panel.bottom() && bottom.top() > panel.top());
+
+    let first = row(cx, 0, 0);
+    cx.simulate_event(gpui::ScrollEvent {
+        position: centre(first),
+        delta: gpui::ScrollDelta::Lines(point(0., -crate::widgets::number_field::NOTCH_LINES)),
+        ..Default::default()
+    });
+    redraw(cx);
+    redraw(cx);
+    assert!(row(cx, 0, 0).top() < first.top(), "the notch scrolled");
+    let Some(top) = laid(cx, up_selector(0)) else {
+        panic!("no top scroller once scrolled");
+    };
+    assert!(near(top.size.height, height), "{top:?}");
+    let Some(bottom) = laid(cx, down_selector(0)) else {
+        panic!("no bottom scroller before the end");
+    };
+    assert!(
+        (0..200).any(|ix| near(row(cx, 0, ix).bottom(), f32::from(bottom.top()))),
+        "no row ends at the bottom scroller's edge"
+    );
+
+    let pitch = row(cx, 0, 1).top() - row(cx, 0, 0).top();
+    let before = row(cx, 0, 0).top();
+    cx.simulate_mouse_move(bottom.center(), None, Modifiers::default());
+    redraw(cx);
+    assert_eq!(
+        menu.read_with(cx, |m, _| m.highlighted()),
+        None,
+        "a row under the scroller highlighted"
+    );
+    after_ms(cx, 49);
+    assert_eq!(row(cx, 0, 0).top(), before, "a step before 50 ms");
+    after_ms(cx, 1);
+    let moved = before - row(cx, 0, 0).top();
+    assert!(
+        near(moved, f32::from(pitch)),
+        "a step of {moved:?}, not a row"
+    );
+    let middle = row(cx, 0, 100);
+    cx.simulate_mouse_move(centre(middle), None, Modifiers::default());
+    redraw(cx);
+    let left = row(cx, 0, 0).top();
+    after_ms(cx, 200);
+    assert_eq!(row(cx, 0, 0).top(), left, "steps after the pointer left");
+}
+
+/// Where the theme states no `menu.interaction` (adwaita), a menu higher
+/// than the window has no scrollers.
+#[gpui::test]
+fn without_qmenu_a_menu_has_no_scrollers(cx: &mut TestAppContext) {
+    use crate::widgets::menu::scrollers::{down_selector, up_selector};
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
+    open(cx, &stage, |b| {
+        (0..200).fold(b, |b, n| b.item(MenuItem::new(format!("Row {n}"))))
+    });
+    redraw(cx);
+    assert!(laid(cx, up_selector(0)).is_none() && laid(cx, down_selector(0)).is_none());
 }
