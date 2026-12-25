@@ -1372,7 +1372,7 @@ pub fn theme_settings(widget_gap: Option<Pixels>, own: Pixels) -> WidgetInfo {
         )
 }
 
-/// What an Underline `TabBar` at `Size::Small` paints and how it is laid
+/// What an Underline `TabBar` at upstream's default size paints and how it is laid
 /// out, under `variant`: gpui-component's, each Tab given `native`'s
 /// `tab.tab(NONE).min_size[1]` where a 0.8.0 theme is installed and states
 /// it (`demo::tab_bar`, `demo::tab`).
@@ -1449,7 +1449,7 @@ pub(crate) fn tab_height_note(min_height: Option<Option<f32>>) -> String {
 /// unlike the content below it. `native` is the installed 0.8.0 theme, whose
 /// `tab.tab(NONE).min_size[1]` each Tab takes.
 pub fn inspector_tab_bar(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
-    underline_tab_bar(t, "Underline, small", native).instance(
+    underline_tab_bar(t, "Underline", native).instance(
         "tabs",
         "Widget, the info the pointer settled on, and Theme, what the theme and the window set that no widget carries",
     )
@@ -1493,7 +1493,7 @@ pub fn tab_bar_padding(container_margin: Option<Pixels>) -> String {
 /// tab. `native` is the installed 0.8.0 theme, whose
 /// `tab.tab(NONE).min_size[1]` each Tab takes.
 pub fn page_tab_bar(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
-    underline_tab_bar(t, "Underline, small, menu", native)
+    underline_tab_bar(t, "Underline, menu", native)
         .instance(
             "tabs",
             "one per page, the shown page's selected; a click dispatches ShowPage, the action the View menu's page items and the command palette's page entries run",

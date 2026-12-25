@@ -1754,6 +1754,42 @@ fn an_all_gradient_fill_is_named_in_widget_info() {
     );
 }
 
+/// The Basic page's table draws its lines at the widths the theme states for
+/// a table: kde-breeze's grid at `list.grid_width`, its header's bottom line
+/// at the bottom side of `list.header`'s stroke and the line between its
+/// sections at `list.header_separator(NONE).min_size[0]`, each 1
+/// (kde-more.md K818); adwaita, which states none of them, each at the
+/// separator's own `separator.thickness`. The header's info names them.
+#[test]
+fn the_tables_lines_take_the_widths_the_theme_states() {
+    use crate::demo::{HeadState, TableLineWidths};
+    use native_theme::{Preset, Theme as NtTheme, ThemeContext};
+    let kde = NtTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let widths = TableLineWidths::of(&kde, HeadState::Selected);
+    assert_eq!(widths.grid, (1.0, "list.grid_width"));
+    assert_eq!(
+        widths.header,
+        (1.0, "list.header(SELECTED).stroke, its bottom side")
+    );
+    assert_eq!(
+        widths.section,
+        (1.0, "list.header_separator(NONE).min_size[0]")
+    );
+    let header =
+        crate::info::data::native_table_header(&kde, "Name, Size", HeadState::Selected).to_text();
+    assert!(
+        header.contains(
+            "the bottom one at list.header(SELECTED).stroke, its bottom side, 1px, the one down \
+             at list.header_separator(NONE).min_size[0], 1px"
+        ),
+        "{header}"
+    );
+    let adwaita = NtTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let own = (adwaita.separator.thickness, "separator.thickness");
+    let widths = TableLineWidths::of(&adwaita, HeadState::Rest);
+    assert_eq!([widths.grid, widths.header, widths.section], [own; 3]);
+}
+
 /// The fill sites no builder of the connector reads, which an installed
 /// theme reaches, name a fill stated as layers that are all gradients at
 /// its home too (0.8.0 spec §10, rule 4): the segmented control's separator,
@@ -3888,7 +3924,7 @@ fn the_resize_handle_reports_itself(cx: &mut TestAppContext) {
 #[cfg(feature = "widgets")]
 const PAGE_TABS_TITLE: &str = "TabBar · widgets::TabBar, menu";
 #[cfg(not(feature = "widgets"))]
-const PAGE_TABS_TITLE: &str = "TabBar · Underline, small, menu";
+const PAGE_TABS_TITLE: &str = "TabBar · Underline, menu";
 
 /// The title Widget Info shows for the page TabBar, an element of
 /// docs/showcase-elements.toml: its name and state there.
@@ -3898,7 +3934,7 @@ const PAGE_TABS_LISTED_TITLE: &str = "Tab bar · Normal";
 #[cfg(feature = "widgets")]
 const INSPECTOR_TABS_TITLE: &str = "TabBar · widgets::TabBar";
 #[cfg(not(feature = "widgets"))]
-const INSPECTOR_TABS_TITLE: &str = "TabBar · Underline, small";
+const INSPECTOR_TABS_TITLE: &str = "TabBar · Underline";
 
 /// The page TabBar sits at the top of the content panel, above the page's
 /// scroll area, across the panel (showcase-layout S3); it reports itself, and clicking a
