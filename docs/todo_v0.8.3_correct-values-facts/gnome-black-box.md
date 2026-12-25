@@ -148,11 +148,10 @@ by an `Adw.Clamp`), `notebook_fill` / `notebook_natural` (GN-46's 3 tabs with `t
 
 ## G. GN-49, copied from rows.md (core round 74, 2026-12-25)
 
-Copied word for word from the work folder's `platform-measure/gnome/rows.md` for `list.grid_shown`.
+Copied word for word from the work folder's `platform-measure/gnome/rows.md` for `list.grid_shown`, its row alone (the summary's index row, which the first copy brought along, left out in core round 75).
 
 | # | part | property | measured | not measured | files | row | verdict | model part |
 |---|---|---|---|---|---|---|---|---|
-| GN-49 | lists | rows, selection 25 / 32 %, boxed list, column view | yes |
 | GN-49 | 25 | lists | GtkListBox plain: rows 22 (text scale 1.5: 31), selected accent 25 % (#3584e440), selected hover accent 32 % (#3584e452), pressed #00000610 (6 % net); `.rich-list` rows 48; `.boxed-list`: card radius 12 with the card shadows (GN-53), rows 54 to 55, 1 px row lines #00000612 (7 % net); GtkColumnView: header 30 with Bold 9.02 pt at #00000652 (L, 32 % net), rows 34, column lines 1 px fg 15 %, the sort arrow 10.2 x 6.2 at 0.128 opacity; the keyboard-focused row: the 2 px ring inside the row (radius 0) | `selected_edge_fills` (no grid with selection read), icon sizes in list rows | `S(L)`, `S(D)`, `S(T15)` | PF §2.15; E (backlog 2530), E (KDE K721) | **new** | `list` |
 
 ### GN-49 read again from the dumps (core round 74, 2026-12-25)
@@ -160,5 +159,13 @@ Copied word for word from the work folder's `platform-measure/gnome/rows.md` for
 The sheet's `columnview` case (`probe/sheet.py`: a `Gtk.ColumnView` 320 x 180 at (40, 40) of a 400 x 260 window, two expanding columns "Name" and "Size", four rows, a `SingleSelection`) draws its states in turn: `rest` as made, then `sorted_asc`, `sorted_desc`, and `separators` after `set_show_column_separators(True)` and `set_show_row_separators(True)`. Read from `out/sheet/run{1,2}/{light,dark}_normal_t1/columnview__{rest,separators}.{nodes.txt,png}`:
 
 - **At rest, the two properties at their defaults, no line between the rows and none between the columns.** The nodes hold no row border; each cell of the second column has a 1 px left border whose colour is `rgba(0,0,0,0)`. In the PNG the column x 150 runs white (#ffffff light, #1d1d20 dark) from the header's foot to the view's, broken only by the selected first row's fill (#cce0f8 / #233751, y 70 to 103); the row y 120 has no line at the column edge (x 203). The same in both runs, light and dark.
-- **With both set**, each row has a 1 px top border, `rgba(0,0,6,0.12)` light and `rgba(255,255,255,0.15)` dark (fg 15 %), drawn #e0e0e1 / #3f3f41 at y 70, 105, 140 and 175 (the first row's top included); each cell of the second column a 1 px left border in the same colour (#b3c5db over the selected row at x 203). These are GN-49's "column lines 1 px fg 15 %".
+- **With both set**, each row has a 1 px top border, `rgba(0,0,6,0.12)` light and `rgba(255,255,255,0.15)` dark (fg 15 %: the window text, #000006 at 0.8 light and #ffffff dark, at 15 %, so 0.12 net light), drawn #e0e0e1 / #3f3f41 at y 70, 105, 140 and 175 (the first row's top included); each cell of the second column a 1 px left border in the same colour (#b3c5db over the selected row at x 203). These are GN-49's "column lines 1 px fg 15 %".
 - So adwaita's table shows no grid as made: `list.grid_shown` false (core round 74).
+
+### GN-49: no stripe under the rows (core round 75, 2026-12-25)
+
+Read from the same dumps, `columnview__rest` and `listbox_plain__rest` (a plain `Gtk.ListBox`, its first row selected), both runs, light and dark:
+
+- **The nodes**: one `color` node under the view, #ffffff light and rgb(29,29,32) dark, and one per-row fill only, the selected row's `rgba(53,132,228,0.25)` (320 x 34 in the column view); no other row, odd or even, has a fill node.
+- **The PNGs**, down x 100: the column view #ffffff (y 40 to 69), #cce0f8 (the selected row, y 70 to 103), #ffffff (y 104 to 219) light, and #1d1d20, #233751, #1d1d20 dark; the list box #cce0f8 (y 40 to 61) then #ffffff (y 62 to 127) light, #233751 then #1d1d20 dark. The same in both runs.
+- So neither view draws alternate rows: adwaita's alternate row states no fill (`Paint::None`, core round 75), and a selected row is the accent at 25 % over the view alone (#cce0f8 / #233751), with no stripe under it.
