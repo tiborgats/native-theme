@@ -11722,16 +11722,33 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
                 .collect();
             if !table.header_stroke.is_empty() {
                 let y = header.max + 0.5 * line;
-                let under = segments
-                    .iter()
-                    .filter(|(p, stroke)| {
-                        *stroke == pen(table.header_stroke, px)
-                            && p[0].y == p[1].y
-                            && close(p[0].y, y)
-                            && close(p[0].x, inside.left())
-                            && close(p[1].x, right)
-                    })
-                    .count();
+                // where the theme states `list.header_line_placement` `AliasedClipped`, the
+                // line laid on its device row as a rectangle in its colour (K721)
+                let aliased = r.list.header_line_placement
+                    == Some(native_theme::HeaderLinePlacement::AliasedClipped);
+                let under = if aliased {
+                    rects(&harness)
+                        .iter()
+                        .filter(|d| {
+                            d.fill == table.header_stroke.color
+                                && d.rect.top() <= y
+                                && d.rect.bottom() >= y
+                                && close(d.rect.left(), inside.left())
+                                && close(d.rect.right(), right)
+                        })
+                        .count()
+                } else {
+                    segments
+                        .iter()
+                        .filter(|(p, stroke)| {
+                            *stroke == pen(table.header_stroke, px)
+                                && p[0].y == p[1].y
+                                && close(p[0].y, y)
+                                && close(p[0].x, inside.left())
+                                && close(p[1].x, right)
+                        })
+                        .count()
+                };
                 if under != 1 {
                     wrong.push(format!("{at}: {under} lines under the header at {y}"));
                 }
@@ -13024,7 +13041,9 @@ fn the_table_headers_lines_take_the_header_separator_colour() {
                 _ => None,
             })
             .collect();
-        let under_header: Vec<_> = segments
+        // a segment, or under `list.header_line_placement` `AliasedClipped` a rectangle on its
+        // device row (K721)
+        let under_header: Vec<egui::Color32> = segments
             .iter()
             .filter(|(p, _)| {
                 p[0].y == p[1].y
@@ -13032,6 +13051,19 @@ fn the_table_headers_lines_take_the_header_separator_colour() {
                     && near(p[0].x.min(p[1].x), header.left())
                     && near(p[0].x.max(p[1].x), header.right())
             })
+            .map(|(_, stroke)| stroke.color)
+            .chain(flat_shapes(&harness).into_iter().filter_map(|s| match s {
+                egui::Shape::Rect(s)
+                    if s.fill.a() > 0
+                        && s.rect.height() <= 1.0
+                        && (s.rect.center().y - header.bottom()).abs() < 1.0
+                        && near(s.rect.left(), header.left())
+                        && near(s.rect.right(), header.right()) =>
+                {
+                    Some(s.fill)
+                }
+                _ => None,
+            }))
             .collect();
         // adwaita states no line widths (`list.grid_width`, the header separator's `min_size`):
         // egui_extras' own, `Stroke::NONE`, so no line at all
@@ -13057,7 +13089,8 @@ fn the_table_headers_lines_take_the_header_separator_colour() {
             continue;
         }
         assert_eq!(
-            under_header[0].1.color, head,
+            under_header.first(),
+            Some(&head),
             "{preset}: the line under the header"
         );
         // a column line egui_extras draws as a segment, a line between two titles
@@ -15030,12 +15063,12 @@ fn the_basic_columns_and_groups_are_egui_s_own_gap_apart_where_the_theme_states_
         .map_while(|n| places.get(&format!("basic.column_{n}")).copied())
         .collect();
     assert!(columns.len() >= 3, "the columns: {columns:?}");
-    // Each column's left edge is on a whole pixel and its width is the page's share, fraction
-    // and all: two columns `own.x` apart are that within a pixel.
+    // Each column's edges are on whole pixels, each rounded on its own (exceptions 548): two
+    // columns `own.x` apart are that within a pixel.
     for pair in columns.windows(2) {
         let gap = pair[1].left() - pair[0].right();
         assert!(
-            (gap - own.x).abs() < 1.0,
+            (gap - own.x).abs() <= 1.0,
             "two adjacent columns are {gap} apart, not {}: {columns:?}",
             own.x
         );

@@ -626,9 +626,10 @@ fn below_one_the_line_between_two_titles_is_one_device_column() -> TestResult {
         let ctx = installed_still(&theme);
         drawn_at(&ctx, idle(), true, None).0
     };
+    // the upright lines: the line under the titles is laid in the same colour (K721)
     let separators: Vec<f32> = rects(&at_one)
         .iter()
-        .filter(|s| s.fill == between)
+        .filter(|s| s.fill == between && s.rect.height() > s.rect.width())
         .map(|s| s.rect.left())
         .collect();
     assert!(!separators.is_empty(), "a separator at 1");
@@ -639,7 +640,10 @@ fn below_one_the_line_between_two_titles_is_one_device_column() -> TestResult {
         let stated = s.to_string().parse::<f64>()?;
         let lines: Vec<(f64, f64)> = rects(&out)
             .iter()
-            .filter(|d| d.fill == between.gamma_multiply(whole_pass(1.0, s)))
+            .filter(|d| {
+                d.fill == between.gamma_multiply(whole_pass(1.0, s))
+                    && d.rect.height() > d.rect.width()
+            })
             .map(|d| {
                 let left = (f64::from(d.rect.left()) * stated).round();
                 let wide = (f64::from(d.rect.width()) * stated).round();
@@ -1438,10 +1442,11 @@ fn a_disabled_table_asks_every_part_disabled() -> TestResult {
                 _ => None,
             })
             .collect();
-        // the line under the header, the bottom side of the disabled header's stroke (kde.md B22)
+        // the line under the header, the bottom side of the disabled header's stroke (kde.md B22),
+        // laid on its device row as a rectangle under kde-breeze's raster rule (K721)
         let [_, _, under, _] = native_theme_egui::edge_strokes_of(&r.list.header(q(off, false)));
         let under = under.ok_or("the line under the header")?.color;
-        assert!(lines.contains(&under), "{scheme:?}: no line in {under:?}");
+        assert!(has(under), "{scheme:?}: no line in {under:?}");
         assert!(lines.contains(&grid), "{scheme:?}: no line in {grid:?}");
         let other: Vec<_> = lines
             .iter()
@@ -1758,17 +1763,14 @@ fn a_title_is_its_sections_state_and_its_line() -> TestResult {
             .any(|s| s.fill == want && is_section(s.rect, name)),
         "hovered section"
     );
-    let line = reads::fill_of(&r.list.header_separator(q(S::NONE, false)), "test")
-        .ok()
-        .flatten()
-        .ok_or("the separator's fill")?;
-    // K818: the line between two titles is 1 logical px
+    // K818: the line between two titles is 1 logical px; its colour, the hovered title before's
+    // over that title's fill, is read by `the_line_between_two_titles_takes_the_title_befores_state`
     let width =
         r.list.header_separator(q(S::NONE, false)).min_size[0].ok_or("the separator's width")?;
     assert_eq!(width, 1.0, "K818");
     let lines: Vec<egui::Rect> = rects(&out)
         .into_iter()
-        .filter(|s| s.fill == line && s.rect.height() == size.height())
+        .filter(|s| s.fill.a() > 0 && s.rect.width() <= width && s.rect.height() == size.height())
         .map(|s| s.rect)
         .collect();
     assert_eq!(

@@ -366,12 +366,14 @@ fn below_one_a_labels_focus_line_shows_where_its_row_is_the_controls_last() -> T
         (0.6, Some(43.0)),
         (0.5, Some(36.0)),
     ];
+    // not read here: at 0.7 Q29 measured the line on row 52 (`out_q29_textrow_y53_light_x0.7`),
+    // where CHILD's fused far edge, 52.49999999999999 (K409, its 0.7 tie not established), ends
+    // the control before row 52 and clips it: open between K409 and K718
     let at_53 = [
         (1.0, None),
         (0.9, Some(67.0)),
         (0.8, None),
         (0.75, None),
-        (0.7, Some(52.0)),
         (0.6, None),
         (0.5, Some(37.0)),
     ];

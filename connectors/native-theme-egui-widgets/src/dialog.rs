@@ -12,9 +12,9 @@ use native_theme_egui::icons::{
     IconContext, IconKey, custom_icon_to_image, custom_icon_to_image_in,
 };
 use native_theme_egui::native_theme::{
-    DialogButtonOrder, DialogEntranceStyle, DialogInteraction, DialogTitlePlacement, Direction,
-    Edges, IconStated, IconStyle, OverlayDialogPlacement, ResolvedTheme, Stroke, TextStated,
-    WidgetState,
+    DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogDefaultButton,
+    DialogEntranceStyle, DialogInteraction, DialogTitlePlacement, Direction, Edges, IconStated,
+    IconStyle, OverlayDialogPlacement, ResolvedTheme, Stroke, TextStated, WidgetState,
 };
 use native_theme_egui::{
     IconProvider, IconRole, IconSet, Motion, NativeThemeUiExt as _, Role, RoleVariant, Surface,
@@ -1590,16 +1590,148 @@ pub fn buttons(
         let key = IconKey::name(name, atlas.icon_set());
         load(ui, atlas, &Named(name), key, (size, color)).map(|image| (image, false))
     };
-    let mut row = [
-        (Choice::Accept, accept.into(), icon("dialog-ok")),
-        (Choice::Reject, reject.into(), icon("dialog-cancel")),
+    let default = Within::of(ui).and_then(|within| within.default);
+    let laid = |choice: Choice, text: egui::WidgetText, icon| Laid {
+        text,
+        icon,
+        default: default == Some(choice),
+        accepting: choice == Choice::Accept,
+    };
+    let mut row = vec![
+        (
+            Choice::Accept,
+            laid(Choice::Accept, accept.into(), icon("dialog-ok")),
+        ),
+        (
+            Choice::Reject,
+            laid(Choice::Reject, reject.into(), icon("dialog-cancel")),
+        ),
     ];
-    let rtl = r.is_some_and(|r| r.context.direction == Direction::Rtl);
-    let accept_last =
-        r.is_some_and(|r| r.dialog.button_order == Some(DialogButtonOrder::PrimaryRight));
-    if accept_last != rtl {
+    if r.is_some_and(|r| r.dialog.button_order == Some(DialogButtonOrder::PrimaryRight)) {
         row.reverse();
     }
+    lay_row(ui, r, row)
+}
+
+/// A button of a dialog's row of roles ([`role_buttons`]): its role, which gives its place
+/// where the theme states the roles' order, and its label.
+#[derive(Clone, Debug)]
+pub struct DialogButton {
+    role: DialogButtonRole,
+    text: egui::WidgetText,
+    default: bool,
+}
+
+impl DialogButton {
+    /// A button of `role` showing `text`.
+    pub fn new(role: DialogButtonRole, text: impl Into<egui::WidgetText>) -> Self {
+        Self {
+            role,
+            text: text.into(),
+            default: false,
+        }
+    }
+
+    /// Whether the button is the dialog's default one where the theme states no default button
+    /// (`dialog.default_button` unstated); the first one marked is.
+    pub fn default_where_unstated(mut self, default: bool) -> Self {
+        self.default = default;
+        self
+    }
+}
+
+/// A dialog's button row by the buttons' roles, for the footer of a [`Dialog`], laid as
+/// [`buttons`] lays its two: push buttons in the order `dialog.button_places` gives where it
+/// places every one (kde-breeze's Help, Reset, Yes, No, the accepting buttons, Apply, Discard,
+/// the rejecting ones and the application's own actions last; kde-more.md K66, K375, K378), else
+/// in the order of `buttons`, `dialog.button_gap` apart, at the end `dialog.button_align` names,
+/// the trailing one where it names none; the index in `buttons` of the one pressed in this pass.
+/// The default button, drawn as [`ButtonKind::Default`]: none where the theme states none
+/// (`dialog.default_button`, kde-breeze's, K377); where it names a role, the first of `buttons`
+/// of that role, none where none is (K374); where it states none, the first one the application
+/// marks ([`DialogButton::default_where_unstated`]). In a dialog that leaves, none answers.
+pub fn role_buttons(ui: &mut egui::Ui, buttons: &[DialogButton]) -> Option<usize> {
+    let atlas = ThemeAtlas::from_ctx(ui.ctx());
+    let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
+    let roles: Vec<DialogButtonRole> = buttons.iter().map(|button| button.role).collect();
+    let order = r
+        .and_then(|r| r.dialog.button_places(&roles))
+        .map(|places| places.main)
+        .filter(|main| main.len() == buttons.len())
+        .unwrap_or_else(|| (0..buttons.len()).collect());
+    let marked = || buttons.iter().position(|button| button.default);
+    let default = match r.and_then(|r| r.dialog.default_button) {
+        Some(DialogDefaultButton::None) => None,
+        Some(DialogDefaultButton::Role(role)) => {
+            buttons.iter().position(|button| button.role == role)
+        }
+        _ => marked(),
+    };
+    let accepting = roles
+        .iter()
+        .position(|role| *role == DialogButtonRole::Accept);
+    let row = order
+        .into_iter()
+        .filter_map(|index| {
+            let button = buttons.get(index)?;
+            let laid = Laid {
+                text: button.text.clone(),
+                icon: None,
+                default: default == Some(index),
+                accepting: accepting == Some(index),
+            };
+            Some((index, laid))
+        })
+        .collect();
+    lay_row(ui, r, row)
+}
+
+/// A button of a dialog's row as [`lay_row`] lays it.
+struct Laid {
+    text: egui::WidgetText,
+    /// Its icon, and whether the button tints it ([`Button::image_tint_follows_icon_color`]).
+    icon: Option<(egui::Image<'static>, bool)>,
+    default: bool,
+    /// Whether a Kirigami dialog's footer gives it the focus as it opens again.
+    accepting: bool,
+}
+
+/// Lays `row`, each button with its tag, from the row's leading end to its trailing end in the
+/// reading direction, as [`buttons`] describes, at the end `dialog.button_align` names, the
+/// trailing one where it names none; the tag of the one pressed in this pass.
+fn lay_row<T: Copy>(
+    ui: &mut egui::Ui,
+    r: Option<&ResolvedTheme>,
+    mut row: Vec<(T, Laid)>,
+) -> Option<T> {
+    let rtl = r.is_some_and(|r| r.context.direction == Direction::Rtl);
+    if rtl {
+        row.reverse();
+    }
+    // where the row stands across the room it leaves: from the left as laid, so mirrored right
+    // to left (K375, K376)
+    let trailing = match r.and_then(|r| r.dialog.button_align) {
+        Some(DialogButtonAlign::Start) => false,
+        Some(DialogButtonAlign::Center) => {
+            return lay_row_at(ui, r, row, egui::Align::Center);
+        }
+        _ => true,
+    };
+    let align = if trailing != rtl {
+        egui::Align::Max
+    } else {
+        egui::Align::Min
+    };
+    lay_row_at(ui, r, row, align)
+}
+
+/// [`lay_row`] with the row, laid from the left, at `align` of the room.
+fn lay_row_at<T: Copy>(
+    ui: &mut egui::Ui,
+    r: Option<&ResolvedTheme>,
+    row: Vec<(T, Laid)>,
+    align: egui::Align,
+) -> Option<T> {
     let key = ui.unique_id().with("native-theme-dialog-buttons");
     let before = ui.ctx().data(|d| d.get_temp::<f32>(key));
     let sizing = ui.is_sizing_pass();
@@ -1613,10 +1745,10 @@ pub fn buttons(
     let stacked = may_stack && !sizing && before.is_some_and(|width| width > room);
     let mut size = ui.available_size_before_wrap();
     size.y = ui.spacing().interact_size.y;
-    let layout = match (stacked, rtl) {
-        (false, _) => egui::Layout::left_to_right(egui::Align::Center),
-        (true, false) => egui::Layout::top_down(egui::Align::Max),
-        (true, true) => egui::Layout::top_down(egui::Align::Min),
+    let layout = if stacked {
+        egui::Layout::top_down(align)
+    } else {
+        egui::Layout::left_to_right(egui::Align::Center)
     };
     let shown = ui.allocate_ui_with_layout(size, layout, |ui| {
         ui.spacing_mut().item_spacing = egui::Vec2::splat(gap);
@@ -1624,21 +1756,33 @@ pub fn buttons(
         if let Some(width) = before
             && !stacked
             && !sizing
-            && !rtl
         {
-            ui.add_space(clamp_length(ui.available_width() - width));
+            let free = clamp_length(ui.available_width() - width);
+            match align {
+                egui::Align::Min => {}
+                egui::Align::Center => ui.add_space(0.5 * free),
+                egui::Align::Max => ui.add_space(free),
+            }
         }
         let (mut choice, mut width) = (None, 0.0);
-        for (n, (this, text, icon)) in row.into_iter().enumerate() {
+        let mut accepting = true;
+        for (n, (this, laid)) in row.into_iter().enumerate() {
+            let Laid {
+                text,
+                icon,
+                default,
+                accepting: accepts,
+            } = laid;
             let button = match icon {
                 Some((icon, tinted)) => {
                     Button::new((icon, text)).image_tint_follows_icon_color(tinted)
                 }
                 None => Button::new(text),
             };
-            let kind = match within.and_then(|within| within.default) {
-                Some(default) if default == this => ButtonKind::Default,
-                _ => ButtonKind::Push,
+            let kind = if default {
+                ButtonKind::Default
+            } else {
+                ButtonKind::Push
             };
             // the box the frame stands in, its margin round it, which the footer's padding and
             // the gap reach (K261)
@@ -1651,10 +1795,12 @@ pub fn buttons(
             if shown.clicked() {
                 choice = Some(this);
             }
-            if this == Choice::Accept
+            if accepts
+                && accepting
                 && let Some(within) = within
             {
                 // the button a Kirigami dialog's footer gives the focus to as it opens again
+                accepting = false;
                 let pass = ui.ctx().cumulative_pass_nr();
                 let at = Within::accept_key(within.key);
                 ui.ctx().data_mut(|d| d.insert_temp(at, (pass, shown.id)));

@@ -507,7 +507,7 @@ impl Bar {
         if !ui.input(|i| i.key_pressed(Key::Escape)) {
             return;
         }
-        match self.open_menu(ui) {
+        match self.shown_menu(ui) {
             Some(popup) => {
                 let walked = ui
                     .data(|d| d.get_temp::<bool>(self.walked_key()))
@@ -522,6 +522,17 @@ impl Bar {
             }
             None => {}
         }
+    }
+
+    /// The menu of the bar open as the pass before drew its titles: egui's open menu of the bar,
+    /// else one a key opened, for which egui keeps none ([`Bar::of`]).
+    fn shown_menu(self, ui: &egui::Ui) -> Option<Id> {
+        self.open_menu(ui).or_else(|| {
+            self.titles(ui, Way::Right)
+                .into_iter()
+                .map(|(popup, ..)| popup)
+                .find(|&popup| egui::Popup::is_id_open(ui.ctx(), popup))
+        })
     }
 
     /// Where it is kept that a key has opened a menu.
