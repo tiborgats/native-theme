@@ -4060,6 +4060,11 @@ const MENU_SUBMENU_ARROW_SIZE: f32 = 10.0;
 // `menu.scroller`: kde-more.md K823 (measured, probe Q37): `PM_MenuScrollerHeight` 10
 const MENU_SCROLLER_HEIGHT: f32 = 10.0;
 
+/// The square of a menu scroller's arrow.
+// `menu.scroller_arrow`: kde-more.md K1005 (measured, probe Q45): the chevron 9 wide and 4.5 high
+// of K42's arrow in its square of 10
+const MENU_SCROLLER_ARROW_SIZE: f32 = 10.0;
+
 /// The pen of every Breeze arrow.
 // `menu.submenu_arrow`, `combo_box.chevron`, `expander.arrow` stroke width: kde-more.md K42: pen 1
 // (1.001), square ends, mitred corner (breezehelper.cpp `renderArrow` at breeze v6.8.4)
@@ -10429,8 +10434,41 @@ fn list(
             EdgeFlags::LEFT | EdgeFlags::RIGHT,
         ));
     }
+    // kde-more.md K1007 (measured, probe Q45, light and dark at 1, light at 2): the box in the check
+    // box's colours in every state read: at rest its fill and line, checked or partly checked the
+    // Highlight frame on its overlay, the row hovered (the pointer on the text or on the box) the
+    // focus colour's line, a disabled row or a disabled view the Disabled group's box, unchanged by
+    // the pointer; a selected row's box as an unselected one's. Not read: the box pressed, in a
+    // background window, a disabled partly checked box, its corners
+    let line = |color| {
+        PartProp::Stroke(Stroke::uniform_aligned(
+            FRAME_PEN,
+            color,
+            StrokeAlign::Center,
+        ))
+    };
+    item_check.extend([fill(c.button_background), line(c.checkbox_frame)]);
     list.item_check = RuleBuilder::new(PartStyle::default())
         .base(item_check)
+        .rules(
+            [
+                RuleSelector::on(WidgetState::CHECKED),
+                RuleSelector::on(WidgetState::INDETERMINATE),
+            ],
+            [fill(c.checkbox_checked), line(c.selection_background)],
+        )
+        .rule(RuleSelector::on(WidgetState::HOVER), [line(c.accent)])
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [fill(c.button_disabled_background), line(c.disabled_frame)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED | WidgetState::CHECKED),
+            [
+                fill(c.checkbox_disabled_checked),
+                line(c.disabled_highlight),
+            ],
+        )
         .build();
     // `list.drop_indicator`: kde-more.md K822 (measured, probe Q37, `PE_IndicatorItemViewItemDrop`
     // asked directly, light and dark): a 1 px #000000 rectangle on an item, a line between two,
@@ -11868,11 +11906,23 @@ fn menu(
     // `QMenuBar` it opens from, their keys, focus, letters and titles
     menu.interaction = Some(MenuInteraction::QMenu);
     // `menu.scroller`: kde-more.md K823 (measured, probe Q37, the style hints): `SH_Menu_Scrollable`
-    // 1, `PM_MenuScrollerHeight` 10. Its look waits on probe Q45 (datums §17.4)
+    // 1, `PM_MenuScrollerHeight` 10; K1005 (measured, probe Q45, light and dark at 1, light at 2):
+    // no ground of its own, the menu's under it
     menu.scroller = RuleBuilder::new(PartStyle::default())
         .base([
             PartProp::MinSize([None, Some(MENU_SCROLLER_HEIGHT)]),
             PartProp::MaxSize([None, Some(MENU_SCROLLER_HEIGHT)]),
+            PartProp::Fill(Paint::None),
+            PartProp::Stroke(Stroke::None),
+        ])
+        .build();
+    // `menu.scroller_arrow`: kde-more.md K1005 (measured, probe Q45): a chevron 9 wide and 4.5
+    // high, K42's arrow in its square of 10, pointing up or down, #424447 / #dbdbdc, the arrow
+    // colour of K43
+    menu.scroller_arrow = RuleBuilder::new(IconStyle::default())
+        .base([
+            IconProp::Color(c.arrow),
+            IconProp::Size(MENU_SCROLLER_ARROW_SIZE),
         ])
         .build();
     // `menu.label_centring`: kde-more.md K181 (measured, twelve fonts of twelve): the line's top
@@ -12122,7 +12172,7 @@ fn tab(
                     )
                     .restarting(),
                     FlagFade::new(
-                        WidgetState::FOCUS_VISIBLE,
+                        WidgetState::FOCUSED,
                         WidgetState::NONE,
                         PartStated::FOCUS,
                         FadeDrawn::Both,
@@ -12161,7 +12211,9 @@ fn tab(
         // selected tab alone; a `QTabBar` takes the focus by Tab alone (`Qt::TabFocus`)
         // (breezestyle.cpp `drawTabBarTabLabelControl`, breezehelper.cpp
         // `Helper::renderFocusLine`, breezehelper.h `focusColor` at breeze v6.8.4; measured,
-        // `kde-measure/design-run-3/`, `kde-measure/c7-open/` `out_q2b_*`)
+        // `kde-measure/design-run-3/`, `kde-measure/c7-open/` `out_q2b_*`); K1009 (measured, probe
+        // Q45, light and dark at 1): the line drawn for every focus the bar takes, by Tab, by the
+        // application and again when the window is made active, a click giving none
         .rule(
             RuleSelector::on(WidgetState::SELECTED).except(WidgetState::DISABLED),
             [PartProp::Focus(Some(Arc::new(FocusIndicator::new(
@@ -12170,7 +12222,7 @@ fn tab(
                 Stroke::None,
                 TAB_FOCUS_LINE_OFFSET,
                 None,
-                Some(FocusTrigger::KeyboardOnly),
+                Some(FocusTrigger::Always),
             ))))],
         )
         // `tab.tab` DISABLED: kde-more.md K222 (measured): the Disabled group's
@@ -12278,13 +12330,24 @@ fn tab(
     // enabled and from the Disabled group; as amended 2026-12-25 (`an_arrowfit2.py`, exact at 1.25
     // and 2, light and dark, both directions): an open chevron 9 high and 4.5 deep, a pen of 1,
     // square caps, mitred, K817's arrow turned, in K42's square of 10, and K42's pen of 1.001,
-    // which the fit does not tell from 1
+    // which the fit does not tell from 1; K1000 (measured, probe Q45, light and dark at 1, light at
+    // 2, framed, in document mode and a bar alone): the pen 1.001, the arrow hovered and pressed
+    // #3daee9 in both schemes, the button's ground unchanged, a disabled button hovered as at rest.
+    // The hover's role is the other Breeze arrows' hoverColor() (K46, the View set's
+    // DecorationHover); the default schemes do not tell it from DecorationFocus
     tabs.scroll_arrow = RuleBuilder::new(IconStyle::default())
         .base([
             IconProp::Color(c.arrow),
             IconProp::Size(TAB_SCROLL_ARROW_SIZE),
             IconProp::StrokeWidth(Some(ARROW_STROKE_WIDTH)),
         ])
+        .rules(
+            [
+                RuleSelector::on(WidgetState::HOVER),
+                RuleSelector::on(WidgetState::PRESSED),
+            ],
+            [IconProp::Color(c.decoration_hover)],
+        )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
             [IconProp::Color(c.arrow_disabled)],
@@ -12415,7 +12478,7 @@ fn toolbar(
         // `Helper::renderButtonFrame` at breeze v6.8.4)
         .rule(
             RuleSelector::on(WidgetState::PRESSED),
-            [fill(c.toolbar_button_pressed), hover_outline],
+            [fill(c.toolbar_button_pressed), hover_outline.clone()],
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
@@ -12557,16 +12620,41 @@ fn toolbar(
     // `toolbar.extension_button`: kde-more.md K821 (measured): 28 x 34 at the trailing end, the
     // items' height (`PM_ToolBarExtensionExtent` 28); as amended 2026-12-25, at rest its ground
     // #dee0e2 / #292c30 is the bar's own (`autoRaise`), no box and no fill drawn, at 1, 1.25 and 2
-    // in both directions. Its arrow (the button's icon) and its hover and press wait on probe Q45
+    // in both directions. K1002 (measured, probe Q45, light and dark at 1): hovered and pressed
+    // the tool button's look, a rounded line #3daee9 hovered, the fill #4d3daee9 pressed
     toolbar.extension_button = RuleBuilder::new(PartStyle::default())
         .base([
             PartProp::MinSize([Some(TOOLBAR_EXTENSION_WIDTH), None]),
             PartProp::MaxSize([Some(TOOLBAR_EXTENSION_WIDTH), None]),
+            PartProp::Corners(Corners::uniform(TOOLBAR_BUTTON_CORNER_RADIUS)),
+            PartProp::StrokeInset(FRAMED_CONTROL_PATH_INSET),
         ])
         .rule(
             RuleSelector::on(WidgetState::NONE)
                 .except(WidgetState::HOVER | WidgetState::PRESSED | WidgetState::DISABLED),
             [PartProp::Fill(Paint::None), PartProp::Stroke(Stroke::None)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+            [fill(TOOLBAR_BUTTON_HOVER_BACKGROUND), hover_outline.clone()],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
+            [fill(c.toolbar_button_pressed), hover_outline],
+        )
+        .build();
+    // `toolbar.extension_arrow`: kde-more.md K1016 (measured, probe Q45, light and dark at 1, 1.25
+    // and 2, both directions): the style's own horizontal extension icon, drawn at the bar's icon
+    // size, 22, a chevron toward the trailing side, #232629 / #fcfcfc, disabled #a0a1a3 / #686a6c,
+    // the Window set's text and its Disabled text
+    toolbar.extension_arrow = RuleBuilder::new(IconStyle::default())
+        .base([
+            IconProp::Size(icon_size),
+            IconProp::Color(c.window_foreground),
+        ])
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [IconProp::Color(c.checkbox_disabled_foreground)],
         )
         .build();
     toolbar

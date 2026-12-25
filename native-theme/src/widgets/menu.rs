@@ -71,7 +71,19 @@ pub enum MenuInteraction {
     ///
     /// A menu taller than the screen is cut to the screen and scrolls by its
     /// [`scroller`](MenuWidget::scroller)s (K823, probe Q37: Qt's
-    /// `SH_Menu_Scrollable`). Their place, look and step are not measured.
+    /// `SH_Menu_Scrollable`). Measured (kde-more.md K1005, probe Q45, a
+    /// menu of 60 items on a screen 600 high, light and dark at 1, light at
+    /// 2): the menu stands from the screen's top and is as high as it; the
+    /// scrollers lie inside the panel's margin at its two ends, the bottom
+    /// one at once, the top one only once the menu has scrolled; they draw
+    /// no ground of their own, only their
+    /// [`scroller_arrow`](MenuWidget::scroller_arrow), and clip the items'
+    /// text under them. The pointer resting on a scroller scrolls one item
+    /// at a time, about every 50 ms (read under load), the first step only
+    /// as far as brings an item's edge to the scroller's; a wheel notch and
+    /// Down past the last item shown scroll one item the same way; Home,
+    /// End, Page Up and Page Down jump, and Up on the first item goes to the
+    /// last.
     ///
     /// Not measured: a native menu bar.
     QMenu,
@@ -211,6 +223,7 @@ pub struct MenuWidget {
     pub(crate) submenu_arrow: IconRules,
     pub(crate) separator: PartRules,
     pub(crate) scroller: PartRules,
+    pub(crate) scroller_arrow: IconRules,
 }
 
 /// The parts of a menu for one query.
@@ -233,6 +246,8 @@ pub struct MenuParts {
     pub separator: PartStyle,
     /// A scroller of a menu taller than the screen.
     pub scroller: PartStyle,
+    /// The arrow in a scroller.
+    pub scroller_arrow: IconStyle,
 }
 
 impl MenuWidget {
@@ -276,6 +291,7 @@ impl MenuWidget {
             submenu_arrow,
             separator,
             scroller: unstated_part(),
+            scroller_arrow: unstated_icon(),
         }
     }
 
@@ -352,6 +368,13 @@ impl MenuWidget {
         self.scroller.eval(&query.into())
     }
 
+    /// The style for `query` of a scroller's arrow, which points the way
+    /// the scroller scrolls.
+    #[must_use]
+    pub fn scroller_arrow(&self, query: impl Into<StyleQuery>) -> IconStyle {
+        self.scroller_arrow.eval(&query.into())
+    }
+
     /// Every part's style for `query`.
     #[must_use]
     pub fn parts(&self, query: impl Into<StyleQuery>) -> MenuParts {
@@ -365,6 +388,7 @@ impl MenuWidget {
             submenu_arrow: self.submenu_arrow.eval(&query),
             separator: self.separator.eval(&query),
             scroller: self.scroller.eval(&query),
+            scroller_arrow: self.scroller_arrow.eval(&query),
         }
     }
 
@@ -380,6 +404,7 @@ impl MenuWidget {
             ("menu.submenu_arrow", self.submenu_arrow.dead_rules()),
             ("menu.separator", self.separator.dead_rules()),
             ("menu.scroller", self.scroller.dead_rules()),
+            ("menu.scroller_arrow", self.scroller_arrow.dead_rules()),
         ]
     }
 }

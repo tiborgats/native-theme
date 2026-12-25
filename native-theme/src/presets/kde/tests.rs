@@ -3619,11 +3619,8 @@ fn a_focused_tab_draws_a_line_under_its_label() -> TestResult {
         assert_eq!(focus.inner_stroke, Stroke::None, "{scheme:?}");
         assert_eq!(focus.offset, 2.0, "{scheme:?}");
         assert_eq!(focus.corners, None, "{scheme:?}");
-        assert_eq!(
-            focus.trigger,
-            Some(FocusTrigger::KeyboardOnly),
-            "{scheme:?}"
-        );
+        // K1009 (probe Q45): for every focus, the window made active again included
+        assert_eq!(focus.trigger, Some(FocusTrigger::Always), "{scheme:?}");
     }
     let theme = light_with(hover_roles_system());
     let focus = theme
@@ -12761,7 +12758,7 @@ fn the_parts_breeze_fades_state_their_per_flag_fades() {
                 )
                 .restarting(),
                 FlagFade::new(
-                    WidgetState::FOCUS_VISIBLE,
+                    WidgetState::FOCUSED,
                     NONE,
                     PartStated::FOCUS,
                     Both,
@@ -13249,7 +13246,7 @@ fn a_tab_s_hover_and_focus_fades_are_separate_restarting_entries() -> TestResult
         };
         assert_eq!(
             drawn_states(&fades, tab1, PartStated::FOCUS, &drawn(tab1, &progress[0])),
-            vec![(tab1, 0.5), (tab1 | tabbed, 0.5)]
+            vec![(tab1, 0.5), (tab1 | WidgetState::FOCUSED, 0.5)]
         );
         assert_ne!(
             shown_focus(&theme.tab.tab(tab1 | tabbed), tab1 | tabbed),
@@ -13344,7 +13341,7 @@ fn only_an_enabled_selected_tab_shows_the_focus_line() -> TestResult {
         ] {
             assert_eq!(shown_focus(&theme.tab.tab(state), state), None, "{state:?}");
         }
-        let selected = WidgetState::SELECTED | WidgetState::FOCUS_VISIBLE;
+        let selected = WidgetState::SELECTED | WidgetState::FOCUSED;
         let line = shown_focus(&theme.tab.tab(selected), selected).ok_or("no line")?;
         assert_eq!(line.kind, FocusKind::Underline);
         let fade = theme
@@ -16971,7 +16968,12 @@ fn a_tool_bar_s_extension_button_is_k821_s() {
             "{scheme:?}"
         );
         let hovered = theme.toolbar.extension_button(WidgetState::HOVER);
-        assert!(!hovered.stated.contains(PartStated::FILL), "{scheme:?}");
+        assert!(
+            hovered
+                .stated
+                .contains(PartStated::FILL | PartStated::STROKE),
+            "{scheme:?}"
+        );
     }
 }
 
@@ -17147,6 +17149,125 @@ fn a_rich_text_task_box_is_k838_s() {
         );
         assert_eq!(44.0 - task.margin.right - 12.0, 29.0, "{scheme:?}");
         assert!(task.stated.contains(PartStated::MARGIN_RIGHT), "{scheme:?}");
+    }
+}
+
+/// The colour of a uniform line, `None` for any other stroke.
+fn uniform_line(stroke: &Stroke) -> Option<Color> {
+    match stroke {
+        Stroke::Uniform { color, .. } => Some(*color),
+        _ => None,
+    }
+}
+
+/// K1007 (probe Q45): a checkable row's box in the check box's colours, state by state, as read.
+#[test]
+fn a_list_row_s_check_box_is_k1007_s() {
+    use WidgetState as S;
+    let light = [
+        (S::NONE, 0xfcfcfc, 0xc6c8c9),
+        (S::CHECKED, 0xc2e4f6, 0x3daee9),
+        (S::INDETERMINATE, 0xc2e4f6, 0x3daee9),
+        (S::HOVER, 0xfcfcfc, 0x3daee9),
+        (S::SELECTED, 0xfcfcfc, 0xc6c8c9),
+        (S::SELECTED | S::HOVER, 0xfcfcfc, 0x3daee9),
+        (S::DISABLED, 0xf0f0f0, 0xd6d7d9),
+        (S::DISABLED | S::HOVER, 0xf0f0f0, 0xd6d7d9),
+        (S::DISABLED | S::CHECKED, 0xeceded, 0xe3e5e7),
+    ];
+    let dark = [
+        (S::NONE, 0x292c30, 0x4c4e51),
+        (S::CHECKED, 0x2f5368, 0x3daee9),
+        (S::HOVER, 0x292c30, 0x3daee9),
+        (S::DISABLED, 0x272a2e, 0x2d3033),
+        (S::DISABLED | S::CHECKED, 0x24272b, 0x1f2124),
+    ];
+    for (theme, rows) in both_schemes().iter().zip([&light[..], &dark[..]]) {
+        for &(state, fill, line) in rows {
+            let check = theme.list.item_check(state);
+            let scheme = theme.context.scheme;
+            assert_eq!(check.fill, Paint::Solid(hex(fill)), "{scheme:?} {state:?}");
+            assert_eq!(
+                uniform_line(&check.stroke),
+                Some(hex(line)),
+                "{scheme:?} {state:?}"
+            );
+        }
+    }
+}
+
+/// K1005 (probe Q45): a menu scroller draws no ground, only its arrow in K43's colour.
+#[test]
+fn a_menu_scroller_is_k1005_s() {
+    for (theme, arrow) in both_schemes().iter().zip([0x424447, 0xdbdbdc]) {
+        let scroller = theme.menu.scroller(WidgetState::NONE);
+        assert_eq!(scroller.fill, Paint::None);
+        assert_eq!(scroller.stroke, Stroke::None);
+        assert_eq!(scroller.min_size[1], Some(10.0));
+        let icon = theme.menu.scroller_arrow(WidgetState::NONE);
+        assert_eq!(icon.color, hex(arrow));
+        assert_eq!(icon.size, 10.0);
+    }
+}
+
+/// K1000 (probe Q45): a tab bar's scroll arrow #3daee9 hovered and pressed, a disabled one as at
+/// rest under the pointer.
+#[test]
+fn a_tab_bar_s_scroll_arrow_is_k1000_s() {
+    for (theme, disabled) in both_schemes().iter().zip([0xaaacad, 0x5d5f61]) {
+        for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+            assert_eq!(theme.tab.scroll_arrow(state).color, hex(0x3daee9));
+        }
+        assert_eq!(
+            theme
+                .tab
+                .scroll_arrow(WidgetState::DISABLED | WidgetState::HOVER)
+                .color,
+            hex(disabled)
+        );
+    }
+}
+
+/// K1002, K1016 (probe Q45): the extension button hovered and pressed as a tool button, its arrow
+/// at the bar's icon size in the Window set's text colours.
+#[test]
+fn a_toolbar_s_extension_button_is_k1002_s() {
+    for (theme, arrow, disabled) in both_schemes()
+        .iter()
+        .zip([(0x232629, 0xa0a1a3), (0xfcfcfc, 0x686a6c)])
+        .map(|(theme, (arrow, disabled))| (theme, arrow, disabled))
+    {
+        for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+            let extension = theme.toolbar.extension_button(state);
+            let button = theme.toolbar.button(state);
+            assert_eq!(extension.fill, button.fill, "{state:?}");
+            assert_eq!(extension.stroke, button.stroke, "{state:?}");
+            assert_eq!(extension.corners, button.corners, "{state:?}");
+            assert_eq!(uniform_line(&extension.stroke), Some(hex(0x3daee9)));
+        }
+        let rest = theme.toolbar.extension_button(WidgetState::NONE);
+        assert_eq!(rest.fill, Paint::None);
+        assert_eq!(rest.stroke, Stroke::None);
+        let icon = theme.toolbar.extension_arrow(WidgetState::NONE);
+        assert_eq!(icon.size, 22.0);
+        assert_eq!(icon.color, hex(arrow));
+        assert_eq!(
+            theme.toolbar.extension_arrow(WidgetState::DISABLED).color,
+            hex(disabled)
+        );
+    }
+}
+
+/// K1009 (probe Q45): a tab bar's focus line for every focus, the window made active included.
+#[test]
+fn a_tab_s_focus_line_is_drawn_for_every_focus() {
+    use crate::style::FocusTrigger;
+    for theme in both_schemes() {
+        let tab = theme.tab.tab(WidgetState::SELECTED);
+        assert_eq!(
+            tab.focus.as_ref().and_then(|focus| focus.trigger),
+            Some(FocusTrigger::Always)
+        );
     }
 }
 

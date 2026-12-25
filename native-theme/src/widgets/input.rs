@@ -88,10 +88,10 @@ pub enum InputInteraction {
     /// * **The wheel's units** (K826, probe Q37, a `QSpinBox` and synthesised
     ///   wheel events): only the angle delta steps, its parts adding up, a
     ///   step at each 120 of their sum ([`InputWidget::wheel_steps`]); an
-    ///   event with only a pixel delta never steps. Not measured: a real
-    ///   touchpad's stream, and whether two-thirds of a notch alone, with no
-    ///   part before it, steps (K826's sequence fits a sum rounded to the
-    ///   nearest step too).
+    ///   event with only a pixel delta never steps. Two-thirds of a notch
+    ///   alone, or any part below 120, does not step: 40 three times steps
+    ///   at the third, 80 then 40 at the second (K1016, each on a new spin
+    ///   box). Not measured: a real touchpad's stream.
     /// * **Group separators** (K827, probe Q37, `QSpinBox::validate` under
     ///   en_US and de_DE): the field accepts its locale's group separator
     ///   only where its range reaches four digits (±1000 or beyond). In en_US

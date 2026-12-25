@@ -28388,3 +28388,291 @@ scheme = "dark"
 at = "combo_box.first_row_padding"
 value = { top = 6.0, right = 3.0, bottom = 7.0, left = 3.0 }
 source = "kde-more.md K982 (probe Q44, Breeze 6.8.4 on Qt 6.12.1, a plain and an editable QComboBox, light 1, 1.25, 1.5, 2 and dark 1: visualRect row 0 31 high, rows 1 to 4 30, the ink the same distance below every row's top, so the pixel the first row's own under its text) (core round 71)"
+
+[[entry]]
+row = "KDE K815"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.scroll_arrow(HOVER).color"
+value = "#3daee9"
+source = "kde-more.md K1000 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the scroll buttons' arrow #3daee9 hovered and pressed in both schemes, framed, in document mode and on a bar alone) (core round 71)"
+
+[[entry]]
+row = "KDE K815"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.scroll_arrow(HOVER).color"
+value = "#3daee9"
+source = "kde-more.md K1000 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the scroll buttons' arrow #3daee9 hovered and pressed in both schemes, framed, in document mode and on a bar alone) (core round 71)"
+
+[[entry]]
+row = "KDE K815"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.scroll_arrow(PRESSED).color"
+value = "#3daee9"
+source = "kde-more.md K1000 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the scroll buttons' arrow #3daee9 hovered and pressed in both schemes, framed, in document mode and on a bar alone) (core round 71)"
+
+[[entry]]
+row = "KDE K815"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.scroll_arrow(PRESSED).color"
+value = "#3daee9"
+source = "kde-more.md K1000 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the scroll buttons' arrow #3daee9 hovered and pressed in both schemes, framed, in document mode and on a bar alone) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "toolbar.extension_arrow(NONE).size"
+value = 22.0
+source = "kde-more.md K1016 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the extension button's icon, the style's horizontal extension icon, painted at the bar's icon size 22, #232629 / #fcfcfc, disabled #a0a1a3 / #686a6c) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "toolbar.extension_arrow(NONE).size"
+value = 22.0
+source = "kde-more.md K1016 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the extension button's icon, the style's horizontal extension icon, painted at the bar's icon size 22, #232629 / #fcfcfc, disabled #a0a1a3 / #686a6c) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "toolbar.extension_arrow(NONE).color"
+value = "#232629"
+source = "kde-more.md K1016 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the extension button's icon, the style's horizontal extension icon, painted at the bar's icon size 22, #232629 / #fcfcfc, disabled #a0a1a3 / #686a6c) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "toolbar.extension_arrow(NONE).color"
+value = "#fcfcfc"
+source = "kde-more.md K1016 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the extension button's icon, the style's horizontal extension icon, painted at the bar's icon size 22, #232629 / #fcfcfc, disabled #a0a1a3 / #686a6c) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "toolbar.extension_arrow(DISABLED).color"
+value = "#a0a1a3"
+source = "kde-more.md K1016 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the extension button's icon, the style's horizontal extension icon, painted at the bar's icon size 22, #232629 / #fcfcfc, disabled #a0a1a3 / #686a6c) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "toolbar.extension_arrow(DISABLED).color"
+value = "#686a6c"
+source = "kde-more.md K1016 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the extension button's icon, the style's horizontal extension icon, painted at the bar's icon size 22, #232629 / #fcfcfc, disabled #a0a1a3 / #686a6c) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "toolbar.extension_button(HOVER).stroke.color"
+value = "#3daee9"
+source = "kde-more.md K1002 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the extension button hovered a rounded line #3daee9, transparent brush; pressed the brush #4d3daee9, the tool button's) (core round 71)"
+
+[[entry]]
+row = "KDE K821"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "toolbar.extension_button(HOVER).stroke.color"
+value = "#3daee9"
+source = "kde-more.md K1002 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the extension button hovered a rounded line #3daee9, transparent brush; pressed the brush #4d3daee9, the tool button's) (core round 71)"
+
+[[entry]]
+row = "KDE K823"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "menu.scroller_arrow(NONE).color"
+value = "#424447"
+source = "kde-more.md K1005 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: a scroller a chevron 9 wide and 4.5 high, #424447 / #dbdbdc, no fill of its own, the menu's ground under it) (core round 71)"
+
+[[entry]]
+row = "KDE K823"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "menu.scroller_arrow(NONE).color"
+value = "#dbdbdc"
+source = "kde-more.md K1005 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: a scroller a chevron 9 wide and 4.5 high, #424447 / #dbdbdc, no fill of its own, the menu's ground under it) (core round 71)"
+
+[[entry]]
+row = "KDE K823"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "menu.scroller_arrow(NONE).size"
+value = 10.0
+source = "kde-more.md K1005 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: a scroller a chevron 9 wide and 4.5 high, #424447 / #dbdbdc, no fill of its own, the menu's ground under it) (core round 71)"
+
+[[entry]]
+row = "KDE K823"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "menu.scroller_arrow(NONE).size"
+value = 10.0
+source = "kde-more.md K1005 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: a scroller a chevron 9 wide and 4.5 high, #424447 / #dbdbdc, no fill of its own, the menu's ground under it) (core round 71)"
+
+[[entry]]
+row = "KDE K823"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "menu.scroller(NONE).fill"
+value = "none"
+source = "kde-more.md K1005 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: a scroller a chevron 9 wide and 4.5 high, #424447 / #dbdbdc, no fill of its own, the menu's ground under it) (core round 71)"
+
+[[entry]]
+row = "KDE K823"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "menu.scroller(NONE).fill"
+value = "none"
+source = "kde-more.md K1005 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: a scroller a chevron 9 wide and 4.5 high, #424447 / #dbdbdc, no fill of its own, the menu's ground under it) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.item_check(NONE).fill"
+value = "#fcfcfc"
+source = "kde-more.md K1007 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the checkable row's box: unchecked outline #c6c8c9 / #4c4e51, fill #fcfcfc / #292c30; checked outline #3daee9, fill #c2e4f6 / #2f5368; hovered outline #3daee9; disabled checked outline #e3e5e7 / #1f2124, fill #eceded / #24272b, unchecked outline #d6d7d9 / #2d3033, fill #f0f0f0 / #272a2e) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.item_check(NONE).fill"
+value = "#292c30"
+source = "kde-more.md K1007 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the checkable row's box: unchecked outline #c6c8c9 / #4c4e51, fill #fcfcfc / #292c30; checked outline #3daee9, fill #c2e4f6 / #2f5368; hovered outline #3daee9; disabled checked outline #e3e5e7 / #1f2124, fill #eceded / #24272b, unchecked outline #d6d7d9 / #2d3033, fill #f0f0f0 / #272a2e) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.item_check(NONE).stroke.color"
+value = "#c6c8c9"
+source = "kde-more.md K1007 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the checkable row's box: unchecked outline #c6c8c9 / #4c4e51, fill #fcfcfc / #292c30; checked outline #3daee9, fill #c2e4f6 / #2f5368; hovered outline #3daee9; disabled checked outline #e3e5e7 / #1f2124, fill #eceded / #24272b, unchecked outline #d6d7d9 / #2d3033, fill #f0f0f0 / #272a2e) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.item_check(NONE).stroke.color"
+value = "#4c4e51"
+source = "kde-more.md K1007 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the checkable row's box: unchecked outline #c6c8c9 / #4c4e51, fill #fcfcfc / #292c30; checked outline #3daee9, fill #c2e4f6 / #2f5368; hovered outline #3daee9; disabled checked outline #e3e5e7 / #1f2124, fill #eceded / #24272b, unchecked outline #d6d7d9 / #2d3033, fill #f0f0f0 / #272a2e) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.item_check(CHECKED).fill"
+value = "#c2e4f6"
+source = "kde-more.md K1007 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the checkable row's box: unchecked outline #c6c8c9 / #4c4e51, fill #fcfcfc / #292c30; checked outline #3daee9, fill #c2e4f6 / #2f5368; hovered outline #3daee9; disabled checked outline #e3e5e7 / #1f2124, fill #eceded / #24272b, unchecked outline #d6d7d9 / #2d3033, fill #f0f0f0 / #272a2e) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.item_check(CHECKED).fill"
+value = "#2f5368"
+source = "kde-more.md K1007 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the checkable row's box: unchecked outline #c6c8c9 / #4c4e51, fill #fcfcfc / #292c30; checked outline #3daee9, fill #c2e4f6 / #2f5368; hovered outline #3daee9; disabled checked outline #e3e5e7 / #1f2124, fill #eceded / #24272b, unchecked outline #d6d7d9 / #2d3033, fill #f0f0f0 / #272a2e) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.item_check(CHECKED).stroke.color"
+value = "#3daee9"
+source = "kde-more.md K1007 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the checkable row's box: unchecked outline #c6c8c9 / #4c4e51, fill #fcfcfc / #292c30; checked outline #3daee9, fill #c2e4f6 / #2f5368; hovered outline #3daee9; disabled checked outline #e3e5e7 / #1f2124, fill #eceded / #24272b, unchecked outline #d6d7d9 / #2d3033, fill #f0f0f0 / #272a2e) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.item_check(CHECKED).stroke.color"
+value = "#3daee9"
+source = "kde-more.md K1007 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the checkable row's box: unchecked outline #c6c8c9 / #4c4e51, fill #fcfcfc / #292c30; checked outline #3daee9, fill #c2e4f6 / #2f5368; hovered outline #3daee9; disabled checked outline #e3e5e7 / #1f2124, fill #eceded / #24272b, unchecked outline #d6d7d9 / #2d3033, fill #f0f0f0 / #272a2e) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.item_check(DISABLED).fill"
+value = "#f0f0f0"
+source = "kde-more.md K1007 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the checkable row's box: unchecked outline #c6c8c9 / #4c4e51, fill #fcfcfc / #292c30; checked outline #3daee9, fill #c2e4f6 / #2f5368; hovered outline #3daee9; disabled checked outline #e3e5e7 / #1f2124, fill #eceded / #24272b, unchecked outline #d6d7d9 / #2d3033, fill #f0f0f0 / #272a2e) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.item_check(DISABLED).fill"
+value = "#272a2e"
+source = "kde-more.md K1007 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the checkable row's box: unchecked outline #c6c8c9 / #4c4e51, fill #fcfcfc / #292c30; checked outline #3daee9, fill #c2e4f6 / #2f5368; hovered outline #3daee9; disabled checked outline #e3e5e7 / #1f2124, fill #eceded / #24272b, unchecked outline #d6d7d9 / #2d3033, fill #f0f0f0 / #272a2e) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.item_check(DISABLED).stroke.color"
+value = "#d6d7d9"
+source = "kde-more.md K1007 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the checkable row's box: unchecked outline #c6c8c9 / #4c4e51, fill #fcfcfc / #292c30; checked outline #3daee9, fill #c2e4f6 / #2f5368; hovered outline #3daee9; disabled checked outline #e3e5e7 / #1f2124, fill #eceded / #24272b, unchecked outline #d6d7d9 / #2d3033, fill #f0f0f0 / #272a2e) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.item_check(DISABLED).stroke.color"
+value = "#2d3033"
+source = "kde-more.md K1007 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the checkable row's box: unchecked outline #c6c8c9 / #4c4e51, fill #fcfcfc / #292c30; checked outline #3daee9, fill #c2e4f6 / #2f5368; hovered outline #3daee9; disabled checked outline #e3e5e7 / #1f2124, fill #eceded / #24272b, unchecked outline #d6d7d9 / #2d3033, fill #f0f0f0 / #272a2e) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.item_check(HOVER).stroke.color"
+value = "#3daee9"
+source = "kde-more.md K1007 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the checkable row's box: unchecked outline #c6c8c9 / #4c4e51, fill #fcfcfc / #292c30; checked outline #3daee9, fill #c2e4f6 / #2f5368; hovered outline #3daee9; disabled checked outline #e3e5e7 / #1f2124, fill #eceded / #24272b, unchecked outline #d6d7d9 / #2d3033, fill #f0f0f0 / #272a2e) (core round 71)"
+
+[[entry]]
+row = "KDE K822"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.item_check(HOVER).stroke.color"
+value = "#3daee9"
+source = "kde-more.md K1007 (probe Q45, Breeze 6.8.4 on Qt 6.12.1: the checkable row's box: unchecked outline #c6c8c9 / #4c4e51, fill #fcfcfc / #292c30; checked outline #3daee9, fill #c2e4f6 / #2f5368; hovered outline #3daee9; disabled checked outline #e3e5e7 / #1f2124, fill #eceded / #24272b, unchecked outline #d6d7d9 / #2d3033, fill #f0f0f0 / #272a2e) (core round 71)"

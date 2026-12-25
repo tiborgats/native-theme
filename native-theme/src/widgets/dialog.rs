@@ -91,13 +91,21 @@ pub enum DialogInteraction {
     ///   closed, the title's close button and every control of the content
     ///   included, but where that was a footer button the focus goes to the
     ///   accepting one (OK), and in a dialog whose footer is one Close button,
-    ///   to the footer itself (K939). A dialog made anew for each opening has
-    ///   the focus on itself at every opening (K967).
+    ///   to the footer itself (K939). By the footer (K1011, one dialog object
+    ///   reopened): Cancel alone, or Cancel with Apply, gives the footer
+    ///   itself, no button; OK with Save and Cancel gives OK; a footer the
+    ///   application replaced by a button box whose first button is an
+    ///   accepting one of its own gives that button, at the first opening
+    ///   too. An action the application adds to the footer stands after
+    ///   Cancel, and its press neither accepts nor closes the dialog; Apply's
+    ///   leaves it open. A dialog made anew for each opening has the focus on
+    ///   itself at every opening (K967).
     /// * **An Enter held down since before the dialog opened** presses
     ///   nothing: its release and its key repeats go to the dialog itself
     ///   (K965).
-    /// * **Enter and Return**, the keypad's Enter and **Ctrl** with either
-    ///   press no button, with the focus on the dialog or on any button the
+    /// * **Enter and Return**, the keypad's Enter and **Ctrl**, **Shift** or
+    ///   **Alt** with either (K1012, Shift and Alt read on the buttons) press
+    ///   no button, with the focus on the dialog or on any button the
     ///   Tab key reached; in a line field they only submit the field, and in
     ///   a multi-line field Enter and Return make a new line and Ctrl with
     ///   either does nothing; the dialog stays open in every case (K234,

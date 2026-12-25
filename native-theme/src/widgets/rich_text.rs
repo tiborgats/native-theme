@@ -100,7 +100,13 @@ pub enum RichTextLayout {
     ///   dark): bold is weight 700; a strike-out is one device pixel at
     ///   every scale, in the text's colour, at the face's strike-out position
     ///   above the baseline (row 13 at the baseline 17.89, the position 4.63
-    ///   at Noto Sans 10 pt); inline code has no fill (K837, K192).
+    ///   at Noto Sans 10 pt); inline code has no fill (K837, K192). That
+    ///   position is Qt's, a third of the face's ascent at its whole pixel
+    ///   size, not the face's own OS/2 strike-out position (K1006, probe Q45:
+    ///   16 families at 7 to 36 pt, 187 of 187 face sizes, light and dark at
+    ///   1 and 2); at 1 the strike's first device row is `floor(baseline −
+    ///   position)` in 161 of the 187. Not settled: the other 26 at 1, and
+    ///   the strike's rows at 2, antialiased there (probe Q46).
     /// * **A task's mark** (K838, probe Q37, a redraw exact at 1 and 2, light
     ///   and dark): the [`task_box`](RichTextWidget::task_box) is four lines
     ///   one device pixel thick at every scale, not joined at the corners,

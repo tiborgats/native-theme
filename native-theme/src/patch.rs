@@ -1353,6 +1353,7 @@ widget_patch! {
             submenu_arrow: IconPatch,
             separator: PartPatch,
             scroller: PartPatch,
+            scroller_arrow: IconPatch,
         }
         fixed { section_label: TextPatch }
         set { icon_text_gap: f32 => size }

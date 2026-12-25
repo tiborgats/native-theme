@@ -841,6 +841,7 @@ fn ruled(
         ("menu", "submenu_arrow") => style(theme.menu.submenu_arrow(q.style()?)),
         ("menu", "separator") => style(theme.menu.separator(q.style()?)),
         ("menu", "scroller") => style(theme.menu.scroller(q.style()?)),
+        ("menu", "scroller_arrow") => style(theme.menu.scroller_arrow(q.style()?)),
         ("menu_bar", "bar") => style(theme.menu_bar.bar(q.style()?)),
         ("menu_bar", "item") => style(theme.menu_bar.item(q.style()?)),
         ("menu_bar", "item_label") => style(theme.menu_bar.item_label(q.style()?)),

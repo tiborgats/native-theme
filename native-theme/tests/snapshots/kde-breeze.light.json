@@ -3319,7 +3319,7 @@
           },
           {
             "flags": [
-              "focus_visible"
+              "focused"
             ],
             "unless": [],
             "properties": [
@@ -3411,7 +3411,7 @@
               "inner_stroke": "none",
               "offset": 2.0,
               "corners": null,
-              "trigger": "keyboard_only"
+              "trigger": "always"
             }
           }
         },
@@ -3565,6 +3565,22 @@
         "stroke_width": 1.001
       },
       "rules": [
+        {
+          "states": [
+            "hover"
+          ],
+          "scroll_arrow": {
+            "color": "#3daee9"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "scroll_arrow": {
+            "color": "#3daee9"
+          }
+        },
         {
           "states": [
             "disabled"
@@ -3882,6 +3898,8 @@
     },
     "scroller": {
       "base": {
+        "fill": "none",
+        "stroke": "none",
         "min_size": [
           "none",
           10.0
@@ -3890,6 +3908,12 @@
           "none",
           10.0
         ]
+      }
+    },
+    "scroller_arrow": {
+      "base": {
+        "size": 10.0,
+        "color": "#424447"
       }
     }
   },
@@ -6767,6 +6791,12 @@
     },
     "item_check": {
       "base": {
+        "fill": "#fcfcfc",
+        "stroke": {
+          "width": 1.001,
+          "color": "#c6c8c9",
+          "align": "center"
+        },
         "margin": {
           "top": 5.0,
           "right": 10.0,
@@ -6781,7 +6811,74 @@
           16.0,
           16.0
         ]
-      }
+      },
+      "rules": [
+        {
+          "states": [
+            "checked"
+          ],
+          "item_check": {
+            "fill": "#c2e4f6",
+            "stroke": {
+              "width": 1.001,
+              "color": "#3daee9",
+              "align": "center"
+            }
+          }
+        },
+        {
+          "states": [
+            "indeterminate"
+          ],
+          "item_check": {
+            "fill": "#c2e4f6",
+            "stroke": {
+              "width": 1.001,
+              "color": "#3daee9",
+              "align": "center"
+            }
+          }
+        },
+        {
+          "states": [
+            "hover"
+          ],
+          "item_check": {
+            "stroke": {
+              "width": 1.001,
+              "color": "#3daee9",
+              "align": "center"
+            }
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "item_check": {
+            "fill": "#f0f0f0",
+            "stroke": {
+              "width": 1.001,
+              "color": "#d6d7d9",
+              "align": "center"
+            }
+          }
+        },
+        {
+          "states": [
+            "disabled",
+            "checked"
+          ],
+          "item_check": {
+            "fill": "#eceded",
+            "stroke": {
+              "width": 1.001,
+              "color": "#e3e5e7",
+              "align": "center"
+            }
+          }
+        }
+      ]
     },
     "drop_indicator": {
       "base": {
@@ -7586,6 +7683,8 @@
     },
     "extension_button": {
       "base": {
+        "stroke_inset": 0.5015,
+        "corners": 5.0015,
         "min_size": [
           28.0,
           "none"
@@ -7606,11 +7705,56 @@
             "fill": "none",
             "stroke": "none"
           }
+        },
+        {
+          "states": [
+            "hover"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "extension_button": {
+            "fill": "#00000000",
+            "stroke": {
+              "width": 1.001,
+              "color": "#3daee9",
+              "align": "center"
+            }
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "extension_button": {
+            "fill": "srgb(0.23376623, 0.6753247, 0.90909094, 0.3019608)",
+            "stroke": {
+              "width": 1.001,
+              "color": "#3daee9",
+              "align": "center"
+            }
+          }
         }
       ]
     },
     "extension_arrow": {
-      "base": {}
+      "base": {
+        "size": 22.0,
+        "color": "#232629"
+      },
+      "rules": [
+        {
+          "states": [
+            "disabled"
+          ],
+          "extension_arrow": {
+            "color": "#a0a1a3"
+          }
+        }
+      ]
     }
   },
   "status_bar": {

@@ -1682,6 +1682,9 @@
     },
     "scroller": {
       "base": {}
+    },
+    "scroller_arrow": {
+      "base": {}
     }
   },
   "menu_bar": {

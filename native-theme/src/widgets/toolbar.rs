@@ -26,17 +26,37 @@ pub enum ToolbarLayout {
     ///   after it.
     /// * **The overflow**: where the items do not fit,
     ///   [`extension_button`](ToolbarWidget::extension_button) stands at the
-    ///   bar's trailing end.
+    ///   bar's trailing end. Its
+    ///   [`extension_arrow`](ToolbarWidget::extension_arrow) is the style's
+    ///   own horizontal extension icon, not a theme icon, drawn at the bar's
+    ///   icon size at 3 from the button's leading edge and 6 from its top: a
+    ///   chevron about 2 thick toward the trailing side, mirrored from right
+    ///   to left (K1016, light and dark at 1, 1.25 and 2). In a main
+    ///   window a press checks the button and the bar grows to a second row
+    ///   holding the items that did not fit, and a second press takes it
+    ///   back; on a bar alone a press opens a menu of those items, the button
+    ///   not checked (K1002).
     /// * **A menu button**: the application's popup mode decides (Qt's
     ///   `QToolButton::popupMode`, the application's data): a menu-button
     ///   popup widens the button by
     ///   [`menu_arrow_room`](ToolbarWidget::menu_arrow_room), a delayed popup
     ///   draws a small arrow inside the button at its bottom right, an
-    ///   instant popup and none draw no arrow.
+    ///   instant popup and none draw no arrow. Measured (K1003, K1004, light
+    ///   and dark at 1, light at 2, the same logical points at 2): a delayed
+    ///   popup's arrow is an open chevron 4 wide and 2 deep pointing down, its
+    ///   apex 6.5 from the button's right edge and 4.5 from its bottom; a
+    ///   menu-button popup's is one 9 wide and 4.5 deep, its apex 10 from the
+    ///   right edge and 3 below the middle, beside a line at 18.5 from the
+    ///   right edge, in the hover line's colour hovered and pressed. Both are
+    ///   drawn with a pen of 1.001, square caps, mitred, in a tool bar
+    ///   #3f4245 / #dcdddd, disabled #9ea1a3 / #636568, which neither the
+    ///   hover nor a press changes. The whole button shows the hover, wherever the pointer is
+    ///   on it; a press on its arrow part opens the menu directly below the
+    ///   button, from its left edge, the button not drawn pressed, and a press
+    ///   on its main part draws the whole button pressed.
     ///
-    /// Not measured: the extension button's arrow (its icon) and its hover
-    /// and press, the popup arrows' shapes, and the menu-button arrow's hover
-    /// and press.
+    /// Not measured: the arrows' colour in a background window; when a
+    /// delayed popup opens (probe Q46).
     QToolBar,
 }
 

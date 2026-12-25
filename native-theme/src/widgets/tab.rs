@@ -53,6 +53,15 @@ pub enum TabInteraction {
     ///   the press, before the release, and moving the pointer onto another
     ///   tab or off the bar before the release keeps it. A middle or a right
     ///   press changes no tab.
+    /// * **The scroll buttons** (K1001, a strip of 15 tabs, framed, in
+    ///   document mode and alone): a press forward scrolls the next tab that
+    ///   does not fit until its trailing end stands 1 before the buttons,
+    ///   then one tab's width a press, the forward button disabled at the
+    ///   end; a press back brings the previous tab's leading edge to 8 from
+    ///   the bar's leading edge, the last step to 0. Making a tab current
+    ///   scrolls it to 8 the same way. A held button repeats, as a Qt tool
+    ///   button set to repeat after 300 ms every 100 ms (`autoRepeat` read
+    ///   on the buttons; the times read, under load, agree), until the end.
     ///
     /// Not measured: the repeat under Plasma's own key repeat settings (K975
     /// read the X server's).
@@ -105,11 +114,20 @@ pub enum TabLayout {
     ///   [`scroll_arrow`](TabWidget::scroll_arrow) points the way it scrolls,
     ///   its apex 11 from the button's left edge pointing right and 5 from it
     ///   pointing left, on the tabs' middle row, mirrored from right to left
-    ///   (K815: an open chevron, a pixel-exact fit at 1.25 and 2).
+    ///   (K815: an open chevron, a pixel-exact fit at 1.25 and 2). The same
+    ///   buttons on a framed bar, in document mode and on a bar alone, both
+    ///   modes (K1000): their arrow changes colour under the pointer and
+    ///   pressed, their ground does not, and the bar's last row, its line,
+    ///   runs on under them.
+    /// * **Below scale 1, over its pages** (K1008, light and dark at 0.9 and
+    ///   0.75): at 0.9 the line covers one device row, both modes; at 0.75
+    ///   a framed bar's line is blended over two device rows, and in document
+    ///   mode it falls outside the bar's device rows and is not drawn past
+    ///   the tabs, as K440's clip gives.
     ///
-    /// Not measured: a bar alone's line in the dark scheme above scale 1, a
-    /// tab widget's bar below scale 1, a bar alone's overflow, the scroll
-    /// buttons' hover and press, and what a press on one scrolls.
+    /// The dark scheme's bar alone at 1.25 and 2 (K1016): inset 0 and the
+    /// line on the bar's last device row, as in the light one. Not measured:
+    /// scales below 0.75.
     QTabBar,
 }
 

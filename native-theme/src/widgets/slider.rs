@@ -32,16 +32,23 @@ pub enum SliderInteraction {
     ///   +120 up raises the value, +120 sideways lowers it); with Ctrl or
     ///   Shift one notch is one page step. Parts of a notch add up, the value
     ///   moving by the whole steps of the sum. From right to left the same,
-    ///   not mirrored.
+    ///   not mirrored. A real mouse's wheel, up and down and sideways, alone
+    ///   and with Shift, acts the same, on a horizontal and a vertical slider
+    ///   alike; an event with only a pixel delta (a touchpad's) moves nothing
+    ///   and is not taken (K1013).
     /// * **A press** (K920) of any button, on the handle or the groove,
     ///   gives the slider the focus. A left press on the handle holds it for
-    ///   dragging. A left press on the groove moves one page step towards the
+    ///   dragging: on every point of the handle's square box, its corners
+    ///   outside the round knob drawn included, and 1 outside the box a press
+    ///   is the groove's (K1015). A left press on the groove moves one page step towards the
     ///   pointer at the press and then, while it is held, one page step after
     ///   another up to the end of the range, not stopping at the pointer;
     ///   moving the pointer does not drag, and Shift or Ctrl change nothing.
     ///   On an idle machine (K977) the first repeat comes 475 to 479 ms after
     ///   the press (median 476; one trial in ten a 50 ms step later), and the
     ///   next ones every 50 ms (the 10th percentile 49, the 90th 51 to 52).
+    ///   Under load (K1014) the same order and the same end, the times read
+    ///   there not used (probe Q46 measures them again).
     ///   A middle press moves the handle under the pointer and holds it for
     ///   dragging; a right press changes nothing. A vertical slider's groove
     ///   has the greatest value at its top; from right to left a press on the

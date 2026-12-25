@@ -37,6 +37,7 @@ fn menu_getters_evaluate_their_rule_sets() {
         assert_eq!(menu.submenu_arrow(query), submenu_arrow.eval(&query));
         assert_eq!(menu.separator(query), separator.eval(&query));
         assert_eq!(menu.scroller(query), PartStyle::default());
+        assert_eq!(menu.scroller_arrow(query), IconStyle::default());
         assert_eq!(
             menu.parts(query),
             MenuParts {
@@ -48,6 +49,7 @@ fn menu_getters_evaluate_their_rule_sets() {
                 submenu_arrow: menu.submenu_arrow(query),
                 separator: menu.separator(query),
                 scroller: menu.scroller(query),
+                scroller_arrow: menu.scroller_arrow(query),
             }
         );
     }
