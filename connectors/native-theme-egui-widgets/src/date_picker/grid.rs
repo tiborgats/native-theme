@@ -741,6 +741,9 @@ pub(super) struct Month<'a> {
     pub(super) choosable: &'a dyn Fn(Date) -> bool,
     /// A date as a screen reader hears it.
     pub(super) words: &'a dyn Fn(Date) -> String,
+    /// Whether the theme runs the picker as KDE's `KDatePicker` (`calendar.interaction`): the
+    /// day table's keys ([`keys`]); under no such rule it binds none, as egui_extras' picker.
+    pub(super) keys: bool,
 }
 
 /// What the pointer or a key did to a grid.
@@ -771,7 +774,7 @@ pub(super) fn show(
         node.set_role(egui::accesskit::Role::Grid);
         node.set_label((month.words)(month.shown));
     });
-    if grid.has_focus() {
+    if month.keys && grid.has_focus() {
         let arrows = egui::EventFilter {
             horizontal_arrows: true,
             vertical_arrows: true,
@@ -849,13 +852,14 @@ pub(super) fn show(
     act
 }
 
-/// What the keys of this pass do to the grid `id` while it has the focus: Up and Down a week,
-/// Left and Right a day, the same ways from right to left (kde-more.md K235); Minus and Plus a
-/// day, N today, Enter and Return take the day, as KDE's day table is taken to answer them (not
-/// measured: a `[measure 0.8.3]` entry in `docs/todo.md`, the connectors' source citations). The
-/// keys are used; a step to a date jiff does not hold is none.
+/// What the keys of this pass do to the grid `id` while it has the focus, where the theme states
+/// `calendar.interaction` `KDatePicker` ([`Month::keys`]): Up and Down a week, Left and Right a
+/// day, the same ways from right to left (kde-more.md K235); with Shift, Ctrl or Alt or without,
+/// Minus and Plus a day, N today, Enter and Return take the day (K925); Page Up, Page Down, Home
+/// and End nothing. The keys are used; a step to a date jiff does not hold is none. Under no
+/// such rule no key acts, as in egui_extras' picker.
 fn keys(ui: &egui::Ui, id: egui::Id, month: &Month<'_>) -> Option<Act> {
-    if !ui.is_enabled() || !ui.memory(|m| m.has_focus(id)) {
+    if !month.keys || !ui.is_enabled() || !ui.memory(|m| m.has_focus(id)) {
         return None;
     }
     let mut at = month.shown;
@@ -871,7 +875,16 @@ fn keys(ui: &egui::Ui, id: egui::Id, month: &Month<'_>) -> Option<Act> {
             else {
                 return true;
             };
-            if modifiers.command || modifiers.ctrl || modifiers.alt {
+            let arrow = matches!(
+                key,
+                egui::Key::ArrowUp
+                    | egui::Key::ArrowDown
+                    | egui::Key::ArrowLeft
+                    | egui::Key::ArrowRight
+            );
+            // K925 read Minus, Plus, N and Return with a modifier as without; the arrows'
+            // modifiers are not measured, and keep egui's
+            if arrow && (modifiers.command || modifiers.ctrl || modifiers.alt) {
                 return true;
             }
             let to = match key {

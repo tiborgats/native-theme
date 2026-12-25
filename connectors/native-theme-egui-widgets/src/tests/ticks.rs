@@ -756,3 +756,20 @@ fn a_mark_is_nine_whole_rows_one_free_row_from_the_groove() -> TestResult {
     }
     Ok(())
 }
+
+/// A mark's width lies along the slider's axis (core 46dde1782): `slider.tick`'s
+/// `min_size[0]` on a horizontal slider, `min_size[1]` on a vertical one, so a vertical mark
+/// stated 3 down (patched over kde-breeze) is 3 wide along the rail.
+#[test]
+fn a_vertical_marks_width_is_its_least_height() -> TestResult {
+    use native_theme_egui::native_theme::{Orientation, PartPatch, SliderRule, ThemePatch};
+    let patch = ThemePatch::new().slider(
+        SliderRule::new()
+            .orientation(Orientation::Vertical)
+            .tick(PartPatch::new().min_size([None, Some(3.0)])),
+    );
+    let theme = NtTheme::preset(Preset::KdeBreeze).with_patch(patch);
+    let tv = TickGeometry::of(&light(&theme), Axis::Vertical).ok_or("no vertical marks")?;
+    assert_eq!(tv.width, 3.0);
+    Ok(())
+}

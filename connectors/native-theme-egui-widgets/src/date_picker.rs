@@ -7,7 +7,7 @@ use jiff::civil::{Date, Weekday};
 
 use native_theme_egui::egui;
 use native_theme_egui::icons::IconKey;
-use native_theme_egui::native_theme::{ResolvedTheme, WidgetState};
+use native_theme_egui::native_theme::{CalendarInteraction, ResolvedTheme, WidgetState};
 use native_theme_egui::{
     NativeThemeResponseExt as _, Note, Role, RoleVariant, ThemeAtlas, register_popup, role_modifier,
 };
@@ -489,6 +489,14 @@ fn named(response: egui::Response, name: &str) -> egui::Response {
 }
 
 impl Parts<'_, '_> {
+    /// Whether the theme runs the picker as KDE's `KDatePicker` (`calendar.interaction`): the
+    /// day table's keys and focus (K235, K925, K330) and the month menu's current month focused
+    /// at its open; under no such rule none, as egui_extras' picker.
+    fn kdate_picker(&self) -> bool {
+        self.themed
+            .is_some_and(|(_, r)| r.calendar.interaction == Some(CalendarInteraction::KDatePicker))
+    }
+
     /// The calendar: the date taken.
     fn show(&self, ui: &mut egui::Ui, shown: Date, fresh: bool, state: &mut State) -> Option<Date> {
         ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
@@ -510,6 +518,7 @@ impl Parts<'_, '_> {
             free: &picker.free,
             choosable: &*picker.choosable,
             words: &*picker.format,
+            keys: self.kdate_picker(),
         };
         let mut taken = None;
         let window = state.around.map(|around| around + self.look.height());
@@ -530,12 +539,13 @@ impl Parts<'_, '_> {
         }
         state.shown = Some(date);
 
-        // the days have the keyboard as long as nothing on the calendar has taken it, and again
-        // after each step (kde-more.md K330: the release of an arrow or the month button gives
-        // the day table the focus)
+        // under `KDatePicker`, the days have the keyboard as long as nothing on the calendar has
+        // taken it, and again after each step (kde-more.md K330: the release of an arrow or the
+        // month button gives the day table the focus); under no such rule no focus moves, as in
+        // egui_extras' picker
         let covered = state.covered(ui.ctx());
         let alone = ui.memory(|m| m.focused()).is_none();
-        if fresh || !covered && (moved || jumped || alone) {
+        if self.kdate_picker() && (fresh || !covered && (moved || jumped || alone)) {
             ui.memory_mut(|m| m.request_focus(grid));
         }
         if state.widths != before {
@@ -727,9 +737,14 @@ impl Parts<'_, '_> {
         let menu = self.id.with("months");
         let popup = menu_popup(ui, &button, menu)
             .kind(egui::PopupKind::Menu)
-            .layout(egui::Layout::top_down_justified(egui::Align::Min))
-            .at_position(at)
-            .align(align)
+            .layout(egui::Layout::top_down_justified(egui::Align::Min));
+        // over the button under `KDatePicker` (K927, K945); else egui's own place under it
+        let popup = if self.kdate_picker() {
+            popup.at_position(at).align(align)
+        } else {
+            popup
+        };
+        let popup = popup
             .open_bool(&mut open)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClick);
         let laid = popup.get_popup_rect();
@@ -740,7 +755,7 @@ impl Parts<'_, '_> {
                 let row = ui.add(menu::Item::new(name.as_str()));
                 if Some(at) == current {
                     drop = Some(row.rect.top());
-                    if fresh {
+                    if fresh && self.kdate_picker() {
                         row.request_focus();
                     }
                 }

@@ -696,7 +696,12 @@ impl TickGeometry {
                 stated_margin(&tick, PartStated::MARGIN_RIGHT, m.right)?,
             ),
         };
-        let [width, _] = tick.min_size;
+        // the mark's width lies along the slider's axis: across a horizontal rail's marks, down
+        // a vertical one's
+        let width = match axis {
+            Axis::Horizontal => tick.min_size[0],
+            Axis::Vertical => tick.min_size[1],
+        };
         let length = scope::length(sl.tick_length)?;
         Some(Self {
             length,

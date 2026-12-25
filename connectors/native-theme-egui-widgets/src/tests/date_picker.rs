@@ -259,6 +259,52 @@ fn the_keys_move_the_chosen_day() -> TestResult {
     Ok(())
 }
 
+/// K925: under `KDatePicker` (kde-breeze) Plus, Minus and N act with Ctrl or Shift as without;
+/// under no `calendar.interaction` (adwaita) the picker is egui_extras': no key moves the day and
+/// the days take no focus at the open, and Escape closes it.
+#[test]
+fn the_day_tables_keys_are_kdes_only_under_its_rule() -> TestResult {
+    use egui::Key;
+    let with = |key: Key, modifiers: egui::Modifiers| egui::RawInput {
+        events: vec![egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        }],
+        focused: true,
+        ..Default::default()
+    };
+    let mut picker = Picker::open(&breeze(), egui::Theme::Light, TODAY);
+    picker.frame(with(Key::Plus, egui::Modifiers::CTRL), |picker| picker);
+    picker.rest(|picker| picker);
+    assert_eq!(picker.chosen().as_deref(), Some("2026-12-16"), "Ctrl+Plus");
+    picker.frame(with(Key::Minus, egui::Modifiers::SHIFT), |picker| picker);
+    picker.rest(|picker| picker);
+    assert_eq!(
+        picker.chosen().as_deref(),
+        Some("2026-12-15"),
+        "Shift+Minus"
+    );
+    let adwaita = NtTheme::preset(Preset::Adwaita);
+    let mut picker = Picker::open(&adwaita, egui::Theme::Light, TODAY);
+    assert!(picker.is_open());
+    assert_eq!(
+        picker.ctx.memory(|m| m.focused()),
+        None,
+        "no focus at the open"
+    );
+    for key in [Key::ArrowRight, Key::Plus, Key::ArrowDown, Key::N] {
+        picker.press(key);
+        assert_eq!(picker.chosen().as_deref(), Some("2026-12-15"), "{key:?}");
+    }
+    picker.press(Key::Escape);
+    assert!(!picker.is_open());
+    assert_eq!(picker.date, TODAY);
+    Ok(())
+}
+
 /// From right to left the columns run from the right, and Left is still a day back.
 #[test]
 fn right_to_left_mirrors_the_columns_and_not_the_keys() -> TestResult {
@@ -2624,12 +2670,16 @@ fn today_is_the_day_in_the_systems_zone() -> TestResult {
 }
 
 /// The focus the keys gave the days: no ring on KDE, whose `KDateTable` draws none; elsewhere the
-/// theme's, round the chosen day and not the month.
+/// theme's, round the chosen day and not the month (adwaita given `KDatePicker`'s keys, which it
+/// does not state).
 #[test]
 fn the_focus_ring_goes_round_the_chosen_day() -> TestResult {
     use native_theme_egui::native_theme::Stroke;
     for (preset, ringed) in [(Preset::KdeBreeze, false), (Preset::Adwaita, true)] {
-        let theme = NtTheme::preset(preset);
+        let theme = patched_theme(
+            preset,
+            "[widgets.calendar]\ninteraction = \"k_date_picker\"\n",
+        );
         let r = light(&theme);
         let Stroke::Uniform { width, .. } = r.focus_ring.stroke else {
             return Err(format!("{preset:?}: the ring is one line").into());

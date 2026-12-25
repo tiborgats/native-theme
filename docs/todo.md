@@ -3067,6 +3067,11 @@ reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's h
       `KDatePicker`'s); under `None`, egui_extras' date picker's own: no key and no focus move, closed by Escape
       or a click elsewhere (egui_extras-0.38.0 `src/datepicker/button.rs`). Crate: egui-widgets; size S; checked:
       `reviews/audit-none-egui.md` row 4; release in the sorting: 0.8.3.
+      *2026-12-25 (egui round AK, on core round 66's `calendar.interaction`):* built: the day table's keys, the
+      arrows' focus lock, the focus after a step and at the open, the month menu over its button with the current
+      month focused only under `KDatePicker` (K235, K925 with Shift, Ctrl or Alt, K330, K927); under `None` no key
+      and no focus move and the menu at egui's place (test `the_day_tables_keys_are_kdes_only_under_its_rule`).
+      Left: the open month menu's keys (K947).
 - [ ] [error 0.8.3] (audit egui row 10) egui-widgets' date picker lays `KDateTable`'s month under every theme:
       always six week rows, a month starting on the first column starting in the second row (not measured), the
       week box's entries, the 6 px gap between the groups (K187), the days' names and today in bold and a 1 px
