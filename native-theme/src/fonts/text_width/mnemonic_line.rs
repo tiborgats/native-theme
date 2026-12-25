@@ -127,7 +127,8 @@ impl QtMnemonicLine {
     /// ([`crate::fonts::qt_mnemonic_pieces`]) have advances that sum to more than the unsplit
     /// text's (K637, K638), whether or not they still fit the rect (K670: Liberation Sans
     /// `&View`'s title at a scale of 1.25, pieces 28.125 wide in a content rect of 29, its band
-    /// from 242.5 cut to 243). Where the pieces sum to the unsplit advance, or to less, the line is
+    /// from 242.5 cut to 243, a tie this cut refuses, below). Where the pieces sum to the unsplit
+    /// advance, or to less, the line is
     /// not cut, and this is not to be called ([`qt_mark_kerns`] says which, within half a font
     /// unit): Noto Sans `&File` at a scale of 1.25 keeps its line's first
     /// column, 137, where a title edge at 137.5 lies; a mark whose pieces sum narrower keeps its
@@ -165,7 +166,9 @@ impl QtMnemonicLine {
     /// [`qt_mark_kerns`] keep the column, uncut; of the 8 whose mark kerns 4 drop it, Noto Sans
     /// `&AV` at 20 pt and Liberation Sans `&View` at 10 pt, light and dark at 1.25, as K670's
     /// `&View` title, from 242.5 cut to 243, and 4 keep it, Fira Sans `&File` at 1.25 and
-    /// `&Edit` at 1.5, light and dark), a tool button's band the cut would shorten
+    /// `&Edit` at 1.5, light and dark; no known input tells the 4 that drop from the 4 that
+    /// keep, so K670's measured 243 is a case this cut does not predict), a tool button's band the
+    /// cut would shorten
     /// ([`MnemonicLineHost::ToolButton`]), and a band that is not antialiased passing an edge
     /// whose rounding against its ceiling K1028 left open (a fraction below a half, not 0 or a
     /// quarter); and where an edge is not a number, or `start` is plus infinity or `end` minus
@@ -1271,8 +1274,9 @@ mod tests {
             Some((136.25, 144.25))
         );
         // K1027: a title band starting exactly at the edge on a half whose mark kerns: kept 4
-        // times, dropped 4: refused; K670's Liberation Sans `&View` at 1.25 dropped its column,
-        // from 242.5 to 243, the column the rounded edge gives a band that passes it
+        // times, dropped 4, nothing known to tell them apart: refused, K670's Liberation Sans
+        // `&View` at 1.25 (measured from 243) included; a band that passes that edge is cut at
+        // the rounded edge, 243
         let view = band(10.0, 242.5, false, true);
         assert_eq!(view.cut_to_label(242.5, f32::INFINITY), None);
         let passing = band(10.0, 242.25, false, true);

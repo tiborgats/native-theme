@@ -270,7 +270,7 @@ use crate::platform::qt_lighter::{
 use crate::platform::qt_tint::{qt_tint, tint_stored, tint_stored_wide, to_8bit};
 use crate::preset::{Preset, ResolveInputs};
 use crate::presets::helpers::{
-    Motion, dialog_entrance, linear_font_px, motion, motion_tokens, physical_edges,
+    Motion, bottom_line, dialog_entrance, linear_font_px, motion, motion_tokens, physical_edges,
     rest_color_rules, transition,
 };
 use crate::query::{
@@ -8654,20 +8654,6 @@ fn frame_line(color: Color) -> PartProp {
 /// line's inner edge (kde-more.md K216).
 fn quick_line(width: f32, color: Color) -> PartProp {
     PartProp::Stroke(Stroke::uniform_aligned(width, color, StrokeAlign::Outside))
-}
-
-/// A line `width` wide in `color` along a part's bottom edge alone, inside it.
-fn bottom_line(width: f32, color: Color) -> PartProp {
-    PartProp::Stroke(Stroke::sides(
-        StrokeSide::default(),
-        StrokeSide::default(),
-        StrokeSide {
-            width,
-            paint: Paint::Solid(color),
-        },
-        StrokeSide::default(),
-        StrokeAlign::Inside,
-    ))
 }
 
 /// A text field's keyboard focus ring: the `QFocusFrame`'s band in the focus

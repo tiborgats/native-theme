@@ -1538,9 +1538,7 @@
         "fill": "#222226",
         "padding": {
           "top": 0.0,
-          "right": 8.0,
-          "bottom": 0.0,
-          "left": 8.0
+          "bottom": 0.0
         }
       }
     },
@@ -1788,7 +1786,7 @@
     "menu_offset": null,
     "bar": {
       "base": {
-        "fill": "#222226",
+        "fill": "none",
         "stroke": {
           "top": {
             "width": 0.0,
@@ -1810,7 +1808,7 @@
         "padding": {
           "top": 0.0,
           "right": 0.0,
-          "bottom": 1.0,
+          "bottom": 0.0,
           "left": 0.0
         }
       }
@@ -2113,17 +2111,21 @@
     "button": {
       "base": {
         "padding": {
-          "top": 9.0,
-          "right": 9.0,
-          "bottom": 9.0,
-          "left": 9.0
+          "top": 5.0,
+          "right": 5.0,
+          "bottom": 5.0,
+          "left": 5.0
         },
         "margin": {
           "top": 0.0,
           "right": 0.0,
           "bottom": 0.0,
           "left": 0.0
-        }
+        },
+        "min_size": [
+          34.0,
+          34.0
+        ]
       },
       "rules": [
         {

@@ -1,5 +1,6 @@
 use super::*;
 
+use crate::geometry::{StrokeAlign, StrokeSide};
 use crate::preset::Theme;
 use crate::query::{ButtonQuery, ListQuery, MotionPreference};
 use crate::window::WindowState;
@@ -26,13 +27,16 @@ fn the_tool_bar_states_no_corners_and_the_status_bar_no_line() {
 }
 
 /// The menu bar, its titles and the tool bar's buttons as the GNOME black-box rows GN-48, GN-51
-/// and GN-13 read their boxes: titles 26 high edge to edge, their labels padded 4 and 8, a 1 px
-/// line in the border colour on the bar's bottom row below them; a 16 px icon in a 34 x 34 button.
+/// and GN-13 read their boxes (gnome-black-box.md): no fill of the bar's own, titles 26 high edge
+/// to edge, their labels padded 4 and 8, a 1 px line in the border colour on the bar's bottom row
+/// below them, its room the stroke's (the bar 27 high); a 34 x 34 button, its content 5 in.
 #[test]
 fn the_menu_bar_and_the_tool_bar_buttons_are_gn_48_s_and_gn_51_s() -> TestResult {
     for theme in both_schemes() {
         let bar = theme.menu_bar.bar(WidgetState::NONE);
-        assert_eq!(bar.padding, Edges::new(0.0, 0.0, 1.0, 0.0));
+        assert_eq!(bar.fill, Paint::None);
+        assert!(bar.stated.contains(crate::style::PartStated::FILL));
+        assert_eq!(bar.padding, Edges::ZERO);
         let border = theme.colors.window.border.ok_or("no border colour")?;
         let line = StrokeSide {
             width: 1.0,
@@ -45,17 +49,17 @@ fn the_menu_bar_and_the_tool_bar_buttons_are_gn_48_s_and_gn_51_s() -> TestResult
         assert_eq!(item.padding, Edges::symmetric(4.0, 8.0));
         assert_eq!(theme.menu_bar.item_gap, Some(0.0));
         let button = theme.toolbar.button(WidgetState::NONE);
-        let icon = theme.toolbar.button_icon(WidgetState::NONE).size;
-        assert_eq!(icon + button.padding.left + button.padding.right, 34.0);
-        assert_eq!(icon + button.padding.top + button.padding.bottom, 34.0);
+        assert_eq!(button.padding, Edges::all(5.0));
+        assert_eq!(button.min_size, [Some(34.0), Some(34.0)]);
         assert_eq!(button.margin, Edges::ZERO);
     }
     Ok(())
 }
 
 /// A notebook's tabs as the GNOME black-box row GN-46 reads their boxes: 37 high, the label's box
-/// 3 below the top and 4 above the bottom, 12 from each side, no least width, 8 apart and 8 from
-/// the bar's edges, the bar no higher than its tabs; the selected tab's line 4 thick.
+/// 3 below the top and 4 above the bottom, 12 from each side, no least width, 8 apart, the bar no
+/// higher than its tabs, its padding at its ends unstated (GN-46 does not fix the trailing one);
+/// the selected tab's line 4 thick.
 #[test]
 fn the_notebook_s_tabs_are_gn_46_s() {
     for theme in both_schemes() {
@@ -64,7 +68,14 @@ fn the_notebook_s_tabs_are_gn_46_s() {
         assert_eq!(tab.padding, Edges::new(3.0, 12.0, 4.0, 12.0));
         assert_eq!(theme.tab.item_gap, Some(8.0));
         let bar = theme.tab.bar(WidgetState::NONE);
-        assert_eq!(bar.padding, Edges::symmetric(0.0, 8.0));
+        assert_eq!((bar.padding.top, bar.padding.bottom), (0.0, 0.0));
+        use crate::style::PartStated;
+        assert!(
+            bar.stated
+                .contains(PartStated::PADDING_TOP | PartStated::PADDING_BOTTOM)
+        );
+        assert!(!bar.stated.contains(PartStated::PADDING_LEFT));
+        assert!(!bar.stated.contains(PartStated::PADDING_RIGHT));
         let line = theme.tab.indicator(WidgetState::SELECTED);
         assert_eq!(line.min_size[1], Some(4.0));
         assert_eq!(line.max_size[1], Some(4.0));
