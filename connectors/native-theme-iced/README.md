@@ -1990,7 +1990,8 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   iced's `PickList` and `ComboBox` lay their menu's rows out at an infinite
   width, so a long label runs under the arrow and out of the menu uncut, and
   paint the first and last highlighted rows over the menu's line; the
-  theme's list (`combo_box.list`, `item`, `row_padding`, `max_rows`) reaches
+  theme's list (`combo_box.list`, `item`, `row_padding`,
+  `first_row_padding` (K982: kde-breeze's first row 1 higher), `max_rows`) reaches
   only `widgets::DropDown` and `widgets::ComboBox`, which shorten a long
   label with "…" and keep the rows inside the line where the list's padding
   is not negative. `widgets::ComboBox` shows the rows the application

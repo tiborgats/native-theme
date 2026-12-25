@@ -90,6 +90,9 @@ pub(crate) struct ListLook {
     pub(crate) rows: [RowLook; 3],
     /// The room between a row's outer edge and its text.
     pub(crate) row_padding: Padding,
+    /// The first row's: `combo_box.first_row_padding` where stated, else
+    /// [`Self::row_padding`] (K982).
+    pub(crate) first_row_padding: Padding,
     /// The rows' text size, where stated.
     pub(crate) text_size: Option<f32>,
     /// The rows' text line, where stated ([`crate::stated_line`]).
@@ -553,7 +556,8 @@ const MENU_ROW_HOMES: [&str; 3] = [
 /// none, as wide as its widest row; rows `menu.item(q)`, their text
 /// `menu.item_label(q)`, their padding `menu.item(NONE)`'s. iced's
 /// `button::DEFAULT_PADDING` on each side none states, as iced's `PickList`
-/// hands its menu.
+/// hands its menu. The first row's padding `combo_box.first_row_padding`
+/// where stated (K982), else the rows'.
 fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
     let c = &r.combo_box;
     let list = c.list(WidgetState::NONE);
@@ -622,6 +626,7 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
         None if stated => padding_with(&r.list.row(WidgetState::NONE), 0.0, iced_row),
         None => padding_with(&r.menu.item(WidgetState::NONE), 0.0, iced_row),
     };
+    let first_row_padding = c.first_row_padding.map_or(row_padding, padding_of);
     let label = if stated {
         row_label(WidgetState::NONE)
     } else {
@@ -637,6 +642,7 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
             row(pressed, pressed_home)?,
         ],
         row_padding,
+        first_row_padding,
         text_size: text_size(&label),
         text_line: crate::stated_line(&label),
         baseline: Baseline::of(r, &label),
@@ -762,6 +768,62 @@ impl DropDownLook {
     /// ([`Self::row_line`]) and the row padding above and below.
     pub(crate) fn row_height(&self, size: f32) -> f32 {
         self.row_line(size) + self.list.row_padding.top + self.list.row_padding.bottom
+    }
+
+    /// The heights of the list's rows of text `size` large: the first
+    /// [`ListLook::first_row_padding`] round its line box, every other
+    /// [`Self::row_height`].
+    fn row_heights(&self, size: f32) -> RowHeights {
+        let first = &self.list.first_row_padding;
+        RowHeights {
+            first: self.row_line(size) + first.top + first.bottom,
+            row: self.row_height(size),
+        }
+    }
+}
+
+/// The heights of an open list's rows: the first `first` high, every other
+/// `row`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct RowHeights {
+    first: f32,
+    row: f32,
+}
+
+impl RowHeights {
+    /// Rows all `row` high.
+    fn even(row: f32) -> Self {
+        Self { first: row, row }
+    }
+
+    /// Row `index`'s top below the first row's.
+    fn top(self, index: usize) -> f32 {
+        match index {
+            0 => 0.0,
+            _ => self.first + self.row * (index - 1) as f32,
+        }
+    }
+
+    /// Row `index`'s height.
+    fn height(self, index: usize) -> f32 {
+        match index {
+            0 => self.first,
+            _ => self.row,
+        }
+    }
+
+    /// The row of `count` that the point `y` below the first row's top lies
+    /// in.
+    fn at(self, y: f32, count: usize) -> Option<usize> {
+        if y < 0.0 || self.first <= 0.0 || self.row <= 0.0 {
+            return None;
+        }
+        let index = if y < self.first {
+            0
+        } else {
+            ((y - self.first) / self.row).floor() as usize + 1
+        };
+        (index < count).then_some(index)
     }
 }
 
@@ -966,7 +1028,7 @@ struct Rows<'b, Renderer: text::Renderer> {
     frame: &'b Cell<Rectangle>,
     scrolled: &'b Cell<Vector>,
     look: &'b ListLook,
-    height: f32,
+    heights: RowHeights,
     line: f32,
     size: f32,
     font: Renderer::Font,
@@ -975,11 +1037,10 @@ struct Rows<'b, Renderer: text::Renderer> {
 impl<Renderer: text::Renderer> Rows<'_, Renderer> {
     /// The row under `point` of rows laid out at `bounds`.
     fn row_at(&self, bounds: Rectangle, point: Point) -> Option<usize> {
-        if !bounds.contains(point) || self.height <= 0.0 {
+        if !bounds.contains(point) {
             return None;
         }
-        let index = ((point.y - bounds.y) / self.height).floor();
-        (index >= 0.0 && index < self.texts.len() as f32).then_some(index as usize)
+        self.heights.at(point.y - bounds.y, self.texts.len())
     }
 
     /// The look of row `index`, the pointer over it or not.
@@ -1013,6 +1074,14 @@ fn text_padding(look: &ListLook, colour_rows: Option<&SwatchLook>) -> Padding {
     colour_rows.map_or(look.row_padding, SwatchLook::text_padding)
 }
 
+/// [`text_padding`] of row `index`: the first row's own in a list of text.
+fn row_text_padding(look: &ListLook, colour_rows: Option<&SwatchLook>, index: usize) -> Padding {
+    match (colour_rows, index) {
+        (None, 0) => look.first_row_padding,
+        _ => text_padding(look, colour_rows),
+    }
+}
+
 impl<Message, Renderer> Widget<Message, Theme, Renderer> for Rows<'_, Renderer>
 where
     Renderer: text::Renderer,
@@ -1027,12 +1096,12 @@ where
         _renderer: &Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
-        let height = self.height * self.texts.len() as f32;
+        let height = self.heights.top(self.texts.len());
         let size = limits.resolve(Length::Fill, Length::Shrink, Size::new(0.0, height));
-        let pad = text_padding(self.look, self.colour_rows);
-        let room = (size.width - pad.left - pad.right).max(0.0);
         self.labels.resize_with(self.texts.len(), Label::default);
-        for (label, content) in self.labels.iter_mut().zip(self.texts) {
+        for (index, (label, content)) in self.labels.iter_mut().zip(self.texts).enumerate() {
+            let pad = row_text_padding(self.look, self.colour_rows, index);
+            let room = (size.width - pad.left - pad.right).max(0.0);
             let _ = label.update(line_text(content, self.size, self.line, self.font), room);
         }
         layout::Node::new(size)
@@ -1104,7 +1173,6 @@ where
             .position_over(*viewport)
             .and_then(|point| self.row_at(bounds, point));
         self.pointed.set(under);
-        let pad = text_padding(self.look, self.colour_rows);
         // The rows draw in the scroll area's content coordinates, the
         // window's moved by its translation.
         let (frame, scrolled) = (self.frame.get(), self.scrolled.get());
@@ -1114,11 +1182,12 @@ where
             ..frame
         };
         for (index, label) in self.labels.iter().enumerate() {
+            let pad = row_text_padding(self.look, self.colour_rows, index);
             let row = Rectangle {
                 x: bounds.x,
-                y: bounds.y + self.height * index as f32,
+                y: bounds.y + self.heights.top(index),
                 width: bounds.width,
-                height: self.height,
+                height: self.heights.height(index),
             };
             if row.intersection(viewport).is_none() {
                 continue;
@@ -1311,8 +1380,8 @@ pub(crate) struct ListOverlay<'b, T, Message, Renderer: text::Renderer> {
     /// The message the list's closing sends, where the application asked
     /// for one.
     on_close: Option<&'b Message>,
-    /// A row's height.
-    height: f32,
+    /// The rows' heights.
+    heights: RowHeights,
     /// How many rows the list shows before it scrolls.
     max_rows: Option<u32>,
     /// The room between a row's edge and its text.
@@ -1381,12 +1450,12 @@ where
         let frame: &'b Cell<Rectangle> = frame;
         let scrolled: &'b Cell<Vector> = scrolled;
         let colour_rows = look.swatch.as_ref().filter(|_| swatches.any());
-        let (height, max_rows) = match colour_rows {
+        let (heights, max_rows) = match colour_rows {
             Some(SwatchLook { swatch, .. }) => (
-                look.row_line(size) + 2.0 * swatch.row_inset,
+                RowHeights::even(look.row_line(size) + 2.0 * swatch.row_inset),
                 Some(swatch.max_rows).filter(|rows| *rows > 0),
             ),
-            None => (look.row_height(size), look.list.max_rows),
+            None => (look.row_heights(size), look.list.max_rows),
         };
         let rows = Rows {
             labels,
@@ -1400,7 +1469,7 @@ where
             frame,
             scrolled,
             look: &look.list,
-            height,
+            heights,
             line: look.row_line(size),
             size,
             font,
@@ -1431,7 +1500,7 @@ where
             texts,
             on_select,
             on_close,
-            height,
+            heights,
             max_rows,
             text_padding: text_padding(&look.list, colour_rows),
             widest: *widest,
@@ -1447,10 +1516,10 @@ where
         let (Some(row), Some(area)) = (self.current.get(), layout.children().next()) else {
             return;
         };
-        let top = self.height * row as f32;
+        let top = self.heights.top(row);
         let mut reveal = Reveal {
             top,
-            bottom: top + self.height,
+            bottom: top + self.heights.height(row),
             done: false,
         };
         self.element
@@ -1623,7 +1692,7 @@ where
             Some(max) => self.texts.len().min(max as usize),
             None => self.texts.len(),
         };
-        let height = self.height * rows as f32 + pad.top + pad.bottom;
+        let height = self.heights.top(rows) + pad.top + pad.bottom;
         // A popup is a window of its own, what is in it laid in its size.
         let panel = crate::scale::on_window(
             place(room, Size::new(width, height), bounds),

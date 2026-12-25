@@ -831,7 +831,8 @@ pub(crate) fn drawn_at(window: &mut Window<'_>, cursor: mouse::Cursor, scale: f3
 /// and 6 above and below, K132), the panel's padding −1 and its 1 px line
 /// (K131) putting the first row's top at the panel's outer top and the
 /// rows from its outer left to its outer right; ten rows shown of twelve
-/// (`combo_box.max_rows`), the panel 300 px tall, right below the field
+/// (`combo_box.max_rows`), the first 1 higher (K982), the panel 301 px
+/// tall, right below the field
 /// and 1 px past it at each side (the list's margin −1 at the sides, 0 on
 /// top: Qt's popup is the widget's width, its frame 1 in, measured
 /// 2026-12-15); the rest scrolls.
@@ -855,7 +856,7 @@ fn rows_are_30_and_reach_the_outer_edge() -> TestResult {
         panel,
         Rectangle::new(
             Point::new(at.x - 1.0, at.y + at.height),
-            Size::new(at.width + 2.0, 300.0)
+            Size::new(at.width + 2.0, 301.0)
         )
     );
     assert_eq!(area, panel, "the rows from the panel's outer edge");
@@ -1207,11 +1208,58 @@ fn a_stated_line_is_laid_as_stated() -> TestResult {
     let _ = press(&mut window, at.center());
     let (panel, _) = list(&mut window).ok_or("no list after a press")?;
     let list_pad = look.list.padding;
+    let first = look.list.first_row_padding;
     assert_eq!(
         panel.height,
-        3.0 * (26.0 + row_pad.top + row_pad.bottom) + list_pad.top + list_pad.bottom,
-        "three rows of the stated line"
+        (26.0 + first.top + first.bottom)
+            + 2.0 * (26.0 + row_pad.top + row_pad.bottom)
+            + list_pad.top
+            + list_pad.bottom,
+        "three rows of the stated line, the first with its own padding (K982)"
     );
+    Ok(())
+}
+
+/// K982: kde-breeze's open list's first row has `combo_box.first_row_padding`
+/// round its text, 1 more below it than a row's: 31 high, the rows below it
+/// 30 and 1 lower. A press on the first row's last pixel row takes the first
+/// option, one on the next pixel row the second, and one on the second
+/// row's next the third.
+#[test]
+fn the_first_row_is_one_higher_as_k982_reads() -> TestResult {
+    let r = kde();
+    let look = drop_down_look(&r)?;
+    let first = r
+        .combo_box
+        .first_row_padding
+        .ok_or("kde-breeze states a first row")?;
+    let row = look.row_height(look.list.text_size.ok_or("no row text size")?);
+    let pad = look.list.row_padding;
+    let extra = first.top + first.bottom - pad.top - pad.bottom;
+    assert_eq!((row, extra), (30.0, 1.0), "K982's rows");
+    let all = options(5);
+    let list_pad = look.list.padding;
+    for (y, want) in [
+        (row + extra - 0.5, "Option 1"),
+        (row + extra + 0.5, "Option 2"),
+        (2.0 * row + extra + 0.5, "Option 3"),
+    ] {
+        let picked = Picked::default();
+        let mut window = Window::new(framed(drop_down(&r, &all, None, &picked)?, None), SIZE)?;
+        let at = field(&window).ok_or("no field")?;
+        let _ = press(&mut window, at.center());
+        let start = Instant::now();
+        let _ = frame(&mut window, start);
+        let _ = frame(&mut window, start + Duration::from_secs(1));
+        let (panel, area) = list(&mut window).ok_or("no list")?;
+        assert_eq!(
+            panel.height,
+            5.0 * row + extra + list_pad.top + list_pad.bottom,
+            "the panel"
+        );
+        let _ = press(&mut window, Point::new(area.center_x(), area.y + y));
+        assert_eq!(*picked.borrow(), [want], "at {y}");
+    }
     Ok(())
 }
 
@@ -1421,7 +1469,7 @@ fn the_list_opens_upwards_near_the_foot() -> TestResult {
     let _ = press(&mut window, at.center());
     let (panel, _) = list(&mut window).ok_or("no list")?;
     assert_eq!(panel.y + panel.height, at.y);
-    assert_eq!(panel.height, 300.0);
+    assert_eq!(panel.height, 301.0, "ten rows, the first 1 higher (K982)");
     Ok(())
 }
 
@@ -1508,7 +1556,8 @@ fn list_stated_and_unstated() -> TestResult {
         Some(size) => size,
         None => window.renderer.default_size().0,
     };
-    let rows = 13.0 * look.row_height(size) + list_look.padding.top + list_look.padding.bottom;
+    let row = look.row_height(size);
+    let rows = row + 12.0 * row + list_look.padding.top + list_look.padding.bottom;
     assert_eq!(panel.height, rows.min(SIZE.height - (at.y + at.height)));
     assert!(panel.width > at.width, "{} <= {}", panel.width, at.width);
     let widest = state(&window).ok_or("no state")?.list.widest;
