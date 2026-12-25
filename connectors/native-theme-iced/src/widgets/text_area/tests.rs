@@ -379,3 +379,104 @@ fn area_caret_is_as_wide_as_the_theme_states() -> TestResult {
     r.caret.width = Some(2.0);
     area_caret_at_times(&r, &[(250, true), (750, false)])
 }
+
+/// The caret the area shows: the cursor's byte, its stem's column and top
+/// row, and the other pixels the caret's blink changes, from that column
+/// and row.
+type Caret = (usize, (i32, i32), Vec<(i32, i32)>);
+
+/// The caret the area shows in `text` with the cursor moved by `moves`
+/// under `r`, at scale 1.
+fn area_caret_in(r: &ResolvedTheme, text: &str, moves: &[Motion]) -> Result<Caret, String> {
+    let mut content = Content::with_text(text);
+    for &motion in moves {
+        content.perform(Action::Move(motion));
+    }
+    let column = content.cursor().position.column;
+    let mut window = Window::new(area(r, &content).map_err(|e| format!("{e:?}"))?, SIZE)?;
+    window.focus(ID);
+    let changed = state_of::<State>(&window.tree).ok_or("no state")?.changed;
+    // A second into the blink, past the focus line's fade.
+    let _ = window.redraw_at(changed + Duration::from_millis(1250));
+    let shown = window.shot(1.0);
+    let _ = window.redraw_at(changed + Duration::from_millis(1750));
+    let hidden = window.shot(1.0);
+    let text = window
+        .node
+        .bounds()
+        .shrink(Padding::new(ICED_EDITOR_PADDING));
+    let mut changed = Vec::new();
+    for y in (text.y as u32)..((text.y + text.height) as u32) {
+        for x in (text.x as u32)..((text.x + text.width) as u32) {
+            if window.pixel(&shown, 1.0, x, y) != window.pixel(&hidden, 1.0, x, y) {
+                changed.push((x as i32, y as i32));
+            }
+        }
+    }
+    let mut columns = std::collections::BTreeMap::<i32, usize>::new();
+    for &(x, _) in &changed {
+        *columns.entry(x).or_default() += 1;
+    }
+    let stem = columns
+        .iter()
+        .max_by_key(|&(_, &rows)| rows)
+        .map(|(&x, _)| x)
+        .ok_or("no caret drawn")?;
+    let top = changed
+        .iter()
+        .filter(|&&(x, _)| x == stem)
+        .map(|&(_, y)| y)
+        .min()
+        .ok_or("no stem")?;
+    let rest = changed
+        .iter()
+        .filter(|&&(x, _)| x != stem)
+        .map(|&(x, y)| (x - stem, y - top))
+        .collect();
+    Ok((column, (stem, top), rest))
+}
+
+/// `caret.direction_mark` `QtFlag` (kde-breeze, K808) in the area's `abc
+/// אבג`: the caret flagged right in `abc ` and before it, left in the
+/// Hebrew, K808's pixels at scale 1 (a hollow `>` 2 px beyond the stem,
+/// toward the left its mirror); the caret before the Hebrew, at byte 4,
+/// stands at the column the logical end takes, past the one at 3. A line
+/// of Latin alone has no flag; under no `direction_mark` neither, the end
+/// where iced stands it, past the Hebrew.
+#[test]
+fn an_areas_line_of_both_directions_flags_its_caret_as_k808_reads() -> TestResult {
+    let r = kde();
+    assert_eq!(
+        r.caret.direction_mark,
+        Some(native_theme::CaretDirectionMark::QtFlag)
+    );
+    let text = "abc אבג";
+    let right = vec![(1, 1), (2, 2), (1, 3)];
+    let left: Vec<(i32, i32)> = right.iter().map(|&(x, y)| (-x, y)).collect();
+    let mut stems = std::collections::BTreeMap::new();
+    let mut moves = vec![Motion::Home];
+    for _ in 0..=text.chars().count() {
+        let (column, (stem, _), rest) = area_caret_in(&r, text, &moves)?;
+        let way = if column <= 4 { &right } else { &left };
+        assert_eq!(&rest, way, "at byte {column}");
+        stems.insert(column, stem);
+        moves.push(Motion::Right);
+    }
+    let (end, (stem, _), rest) = area_caret_in(&r, text, &[Motion::DocumentEnd])?;
+    assert_eq!((end, &rest), (text.len(), &left), "at the end");
+    stems.insert(end, stem);
+    let stem = |column: usize| stems.get(&column).copied().ok_or("not reached");
+    assert_eq!(stem(4)?, stem(text.len())?, "the boundary and the end");
+    assert!(stem(3)? < stem(4)?);
+
+    for moves in [[Motion::Home], [Motion::End]] {
+        let (_, _, rest) = area_caret_in(&r, "abc", &moves)?;
+        assert!(rest.is_empty(), "Latin alone: {rest:?}");
+    }
+    let mut none = kde();
+    none.caret.direction_mark = None;
+    let (_, (at_end, _), rest) = area_caret_in(&none, text, &[Motion::DocumentEnd])?;
+    assert!(rest.is_empty(), "no mark: {rest:?}");
+    assert!(at_end > stem(4)?, "no mark: iced's end");
+    Ok(())
+}

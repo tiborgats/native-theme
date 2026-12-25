@@ -31,7 +31,7 @@ default = ["widgets", "spinner", "markdown", "material-icons", "lucide-icons", "
 advanced-shaping = ["iced_core/advanced-shaping"]
 
 # Which iced crates this connector covers. Additive, never subtractive.
-widgets = ["dep:iced_widget", "iced_widget/svg", "iced_widget/image", "svg-rasterize", "native-theme/text-width", "dep:iced_futures", "dep:libm", "dep:num-traits", "dep:unicode-segmentation"]  # enables `styles`, the padding helpers and the widgets (`switch`, `radio`, `focus_ring`, `part_box`, `window_scale`, …)
+widgets = ["dep:iced_widget", "iced_widget/svg", "iced_widget/image", "svg-rasterize", "native-theme/text-width", "dep:iced_futures", "dep:libm", "dep:num-traits", "dep:unicode-bidi", "dep:unicode-segmentation"]  # enables `styles`, the padding helpers and the widgets (`switch`, `radio`, `focus_ring`, `part_box`, `window_scale`, …)
 spinner = ["widgets", "iced_widget/svg","iced_widget/image", "iced_widget/canvas"]  # enables `Spinner`, which turns an SVG as its pixels
 iced_aw = ["widgets", "dep:iced_aw"]     # enables `styles::aw`
 # enables `widgets::RichText`, iced's Markdown in the theme's rich text; its
@@ -73,6 +73,11 @@ num-traits = { version = "0.2.19", optional = true }
 # Word bounds as cosmic-text finds them, for the selected range a
 # `widgets::TextArea` letters in the selection's colour (`widgets`).
 unicode-segmentation = { version = "1.14.0", optional = true }
+# The direction of a `widgets::TextArea` line's text at the caret, by the
+# Unicode bidirectional algorithm, for the flag Qt draws on the caret in a
+# line of both directions (`widgets`). Already in Cargo.lock as
+# cosmic-text's dependency, at the version gpui's connector requires.
+unicode-bidi = { version = "0.3.18", optional = true }
 iced_aw = { version = "0.14", optional = true, default-features = false, features = [
     "card",
     "menu",

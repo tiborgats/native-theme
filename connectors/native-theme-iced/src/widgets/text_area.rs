@@ -12,13 +12,14 @@ use iced_core::time::{Duration, Instant};
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
     Clipboard, Color, Element, Event, InputMethod, Length, Padding, Pixels, Rectangle, Shell, Size,
-    Theme, Widget, keyboard, mouse, window,
+    Theme, Widget, alignment, keyboard, mouse, window,
 };
 use iced_widget::text_editor::{self, Content, Position, Status, TextEditor};
 use iced_widget::text_input;
 use native_theme::{CaretTyping, ResolvedTheme, WidgetState};
 
 use super::blink::Typed;
+use super::caret_flag::{draw_flag, line_caret_flag};
 use super::text_field::{
     FieldFades, TextLook, field_rings, field_state, field_status, state_mut, state_of, text_look,
 };
@@ -340,7 +341,12 @@ fn focused(tree: &Tree) -> bool {
 /// the caret as it states (kde-breeze's `ShownAtPress`, K807: a key's
 /// press shows it, the blink keeping its phase). [`Self::read_only`] keeps
 /// the text from every edit, its caret not drawn where the theme states
-/// `caret.shown_in_read_only` `false` (K803). While the window is in the background a selection is painted in
+/// `caret.shown_in_read_only` `false` (K803). Where the theme states
+/// `caret.direction_mark` `QtFlag` (kde-breeze, K808), the caret in a line
+/// of both directions stands where the text before it ends, a flag at its
+/// top pointing the way that text runs, as [`super::TextField`]'s does; a
+/// line that wraps keeps iced's caret, with no flag, as K808 read a single
+/// line. While the window is in the background a selection is painted in
 /// `colors.text_selection.unfocused_background` and `unfocused_foreground`
 /// (the focused selection's, each, where the theme leaves them unstated, as
 /// iced draws it), and no caret shows. The theme's focus ring is drawn round the area while it
@@ -381,6 +387,12 @@ where
     /// Whether a read-only area shows its caret: not where the theme states
     /// `caret.shown_in_read_only` `false`.
     caret_in_read_only: bool,
+    /// The text's font, size and line height as the editor is given them
+    /// (the renderer's font and size where unset), by which a line of both
+    /// directions is laid for its caret's flag.
+    font: Option<Renderer::Font>,
+    text_size: Option<Pixels>,
+    line_height: text::LineHeight,
 }
 
 impl<'a, Message, Renderer> TextArea<'a, Message, Renderer>
@@ -479,6 +491,9 @@ where
             typing: r.text_area.caret_typing,
             read_only,
             caret_in_read_only: r.caret.shown_in_read_only != Some(false),
+            font: None,
+            text_size: None,
+            line_height: text::LineHeight::default(),
         })
     }
 
@@ -499,6 +514,33 @@ where
     /// read-only and the theme states a read-only field shows none.
     fn draws_caret(&self) -> bool {
         self.enabled && (self.caret_in_read_only || !self.read_only.get())
+    }
+
+    /// Where the caret's flag stands, from the start of `text_box`, the
+    /// area's text box, and whether it points left ([`line_caret_flag`]):
+    /// the caret's line laid in the editor's font, size, line height and
+    /// width, shaped and wrapped as iced lays the editor's text.
+    fn flag(&self, renderer: &Renderer, text_box: Rectangle) -> Option<(f32, bool)> {
+        let position = self.content.cursor().position;
+        let line = self.content.line(position.line)?;
+        line_caret_flag(
+            self.look.direction_mark,
+            &line.text,
+            position.column,
+            || {
+                <Renderer::Paragraph as text::Paragraph>::with_text(text::Text {
+                    content: line.text.as_ref(),
+                    bounds: Size::new(text_box.width, f32::INFINITY),
+                    size: self.text_size.unwrap_or_else(|| renderer.default_size()),
+                    line_height: self.line_height,
+                    font: self.font.unwrap_or_else(|| renderer.default_font()),
+                    align_x: text::Alignment::Default,
+                    align_y: alignment::Vertical::Top,
+                    shaping: text::Shaping::Advanced,
+                    wrapping: text::Wrapping::default(),
+                })
+            },
+        )
     }
 
     /// `self` with its editor changed by `change`.
@@ -575,19 +617,25 @@ where
 
     /// The text's font; the renderer's default where unset.
     #[must_use]
-    pub fn font(self, font: impl Into<Renderer::Font>) -> Self {
+    pub fn font(mut self, font: impl Into<Renderer::Font>) -> Self {
+        let font = font.into();
+        self.font = Some(font);
         self.with(|editor| editor.font(font))
     }
 
     /// The text's size; the renderer's default where unset.
     #[must_use]
-    pub fn size(self, size: impl Into<Pixels>) -> Self {
+    pub fn size(mut self, size: impl Into<Pixels>) -> Self {
+        let size = size.into();
+        self.text_size = Some(size);
         self.with(|editor| editor.size(size))
     }
 
     /// The text's line height.
     #[must_use]
-    pub fn line_height(self, line_height: impl Into<text::LineHeight>) -> Self {
+    pub fn line_height(mut self, line_height: impl Into<text::LineHeight>) -> Self {
+        let line_height = line_height.into();
+        self.line_height = line_height;
         self.with(|editor| editor.line_height(line_height))
     }
 
@@ -815,7 +863,8 @@ where
 
     /// iced's area, its selection the background window's while the window
     /// is in the background; then, while the blink shows it, the caret,
-    /// `caret.width` wide in `colors.caret`, where iced reported it.
+    /// `caret.width` wide in `colors.caret`, where iced reported it, or in a
+    /// line of both directions where [`Self::flag`] stands it, flagged.
     fn draw(
         &self,
         tree: &Tree,
@@ -853,24 +902,42 @@ where
         Widget::draw(
             editor, child, renderer, theme, style, layout, cursor, viewport,
         );
+        let text_box = layout.bounds().shrink(self.padding);
         if shown
             && let Some(at) = state.caret_at
             && self.content.selection().is_none()
-            && let Some(bar) = layout
-                .bounds()
-                .shrink(self.padding)
-                .intersection(&Rectangle {
-                    width: self.look.caret_width,
-                    ..at
-                })
         {
-            renderer.fill_quad(
-                Quad {
-                    bounds: bar,
-                    ..Quad::default()
+            // In a line of both directions under `caret.direction_mark`
+            // `QtFlag`, where Qt stands it, flagged (K808).
+            let flag = self.flag(renderer, text_box);
+            let at = match flag {
+                Some((x, _)) => Rectangle {
+                    x: (text_box.x + x).floor(),
+                    ..at
                 },
-                ink(self.look.caret),
-            );
+                None => at,
+            };
+            if let Some(bar) = text_box.intersection(&Rectangle {
+                width: self.look.caret_width,
+                ..at
+            }) {
+                renderer.fill_quad(
+                    Quad {
+                        bounds: bar,
+                        ..Quad::default()
+                    },
+                    ink(self.look.caret),
+                );
+                if let Some((_, left)) = flag {
+                    draw_flag(
+                        renderer,
+                        bar,
+                        left,
+                        self.look.caret,
+                        crate::scale::current(),
+                    );
+                }
+            }
         }
     }
 

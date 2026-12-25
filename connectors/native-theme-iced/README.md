@@ -731,11 +731,13 @@ let controls: Column<'_, Message> = column![
   `caret.shown_in_read_only` `false` (kde-breeze, K803); iced's
   `TextInput` has no read-only state, so the field has none. Where the
   theme states `caret.direction_mark` `QtFlag` (kde-breeze, K808), a field's
-  line of both directions draws its caret where the text before it ends,
-  flagged at its top toward that text's direction, in K808's device pixels
-  at scales 1 and 2 (no flag at another scale, which K808 did not measure);
-  the area draws iced's caret with no flag, since iced's `text_editor` keeps
-  its laid text to itself. Where the
+  and an area's line of both directions draws its caret where the text
+  before it ends, flagged at its top toward that text's direction, in
+  K808's device pixels at scales 1 and 2 (no flag at another scale, which
+  K808 did not measure); the area finds the directions by Unicode's
+  bidirectional algorithm and lays the caret's line again for its place,
+  since iced's `text_editor` keeps its laid text to itself, and a line that
+  wraps keeps iced's caret with no flag (K808 read a single line). Where the
   theme states `input.interaction` (the field) and `text_area.interaction`
   (the area), `QLineEdit` (kde-breeze), both leave Escape to their parent,
   as Qt's text fields do (elsewhere Escape is iced's own): the field keeps the focus,

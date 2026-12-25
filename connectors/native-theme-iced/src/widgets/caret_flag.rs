@@ -92,9 +92,66 @@ pub(crate) fn caret_flag<P: text::Paragraph + 'static>(
         .iter()
         .find(|glyph| glyph.start <= target && target < glyph.end)?;
     let left = glyph.level.is_rtl();
+    Some((edge(glyph, after, left), left))
+}
+
+/// Where the caret at byte `column` of `line`, a line of a multi-line
+/// area, stands, and whether its flag points left, under
+/// [`CaretDirectionMark::QtFlag`]: as [`caret_flag`] places it, the
+/// directions found by Unicode's bidirectional algorithm over `line`, its
+/// paragraph's direction from its first strong character as cosmic-text
+/// takes it, and the place from the paragraph `lay` gives, `line` laid as
+/// the area lays it, from the line's start; `lay` is called only for a
+/// line of both directions. `None` where the line runs one way, where it
+/// wraps (K808 read a single line), where the paragraph is not iced's own
+/// or where `mark` states no flag.
+pub(crate) fn line_caret_flag<P: text::Paragraph + 'static>(
+    mark: Option<CaretDirectionMark>,
+    line: &str,
+    column: usize,
+    lay: impl FnOnce() -> P,
+) -> Option<(f32, bool)> {
+    if mark != Some(CaretDirectionMark::QtFlag) {
+        return None;
+    }
+    let levels = unicode_bidi::BidiInfo::new(line, None).levels;
+    let level = |at: usize| levels.get(at).copied();
+    let both = line
+        .char_indices()
+        .any(|(at, _)| level(at).is_some_and(|level| level.is_rtl()))
+        && line
+            .char_indices()
+            .any(|(at, _)| level(at).is_some_and(|level| level.is_ltr()));
+    if !both {
+        return None;
+    }
+    let (target, after) = match line.get(..column)?.char_indices().next_back() {
+        Some((at, _)) => (at, true),
+        None => (0, false),
+    };
+    let left = level(target)?.is_rtl();
+    let paragraph = lay();
+    let any: &dyn Any = &paragraph;
+    let paragraph = any.downcast_ref::<graphics::Paragraph>()?;
+    let mut runs = paragraph.buffer().layout_runs();
+    let run = runs.next()?;
+    if runs.next().is_some() {
+        return None;
+    }
+    let glyph = run
+        .glyphs
+        .iter()
+        .find(|glyph| glyph.start <= target && target < glyph.end)?;
+    Some((edge(glyph, after, left), left))
+}
+
+/// The edge of `glyph` the caret stands at, from the line's start: where
+/// the character before the caret ends (`after`), its right edge where it
+/// runs left to right and its left edge where it runs right to left
+/// (`left`); before the line's first character, where it begins.
+fn edge(glyph: &graphics::cosmic_text::LayoutGlyph, after: bool, left: bool) -> f32 {
     let x = glyph.x + glyph.x_offset * glyph.font_size;
-    let x = if after == left { x } else { x + glyph.w };
-    Some((x, left))
+    if after == left { x } else { x + glyph.w }
 }
 
 /// Draws the flag on `stem`, the caret's bar, pointing left where `left`,
