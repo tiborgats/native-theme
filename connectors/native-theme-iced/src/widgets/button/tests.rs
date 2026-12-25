@@ -854,6 +854,53 @@ fn space_and_enter_press_once_for_each_press() -> TestResult {
     Ok(())
 }
 
+/// Where the theme states no `button.interaction` (adwaita), a button
+/// answers as iced's own `button` (iced_widget 0.14.2 `src/button.rs`,
+/// `update`): a left press and its release over it click it once, the
+/// press giving no focus; a focused button takes no Space, Enter or
+/// Select; and the expander's header, which iced lacks, toggles at a left
+/// press alone and takes no key.
+#[test]
+fn without_an_interaction_a_button_is_iceds_own() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(r.button.interaction, None);
+    let none = mouse::Cursor::Unavailable;
+    let press = |button| Event::Mouse(mouse::Event::ButtonPressed(button));
+    let release = |button| Event::Mouse(mouse::Event::ButtonReleased(button));
+    let mut window = Window::new(framed(labelled(&r, ButtonKind::Plain, true)?), SIZE)?;
+    let at = mouse::Cursor::Available(bounds(&window).ok_or("no button")?.center());
+    assert_eq!(window.event(press(mouse::Button::Left), at).published, 0);
+    assert_ne!(window.focused(), Some(widget::Id::new(ID)), "a press");
+    assert_eq!(window.event(release(mouse::Button::Left), at).published, 1);
+    window.focus(ID);
+    for key in [key::Named::Space, key::Named::Enter, key::Named::Select] {
+        let pressed = window.event(key_press(key, false), none);
+        let released = window.event(key_release(key), none);
+        assert_eq!(pressed.published + released.published, 0, "{key:?}");
+        assert!(!pressed.captured, "{key:?} passes on");
+    }
+    let mut window = header_window(expander(&r)?, 1.0)?;
+    let at = mouse::Cursor::Available(title_bounds(&window).ok_or("no title")?.center());
+    assert_eq!(
+        window.event(press(mouse::Button::Right), at).published,
+        0,
+        "a right press"
+    );
+    assert_eq!(
+        window.event(press(mouse::Button::Left), at).published,
+        1,
+        "a left press toggles"
+    );
+    assert_eq!(window.event(release(mouse::Button::Left), at).published, 0);
+    assert_ne!(window.focused(), Some(widget::Id::new(ID)), "the header");
+    window.focus(ID);
+    for key in [key::Named::Space, key::Named::Enter] {
+        let pressed = window.event(key_press(key, false), none);
+        assert_eq!(pressed.published, 0, "the header's {key:?}");
+    }
+    Ok(())
+}
+
 /// While Space is held on a focused push button, the pointer away, it
 /// shows its pressed fill from the first frame; the release clicks it
 /// once; Escape, or the focus leaving, while it is held lets it go

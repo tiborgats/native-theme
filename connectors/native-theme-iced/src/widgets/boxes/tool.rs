@@ -36,9 +36,8 @@ thread_local! {
 
 /// How far down a row `room` high an item `height` high stands: half the
 /// room left; where `whole` (`toolbar.item_centring` `OddPixelBelow`), in
-/// whole logical pixels, the odd one below it, as Qt's
-/// `QWidgetItem::setGeometry` places a tool button in its tool bar's row
-/// (an integer division; kde-more.md K266), else the exact half, as iced's
+/// whole logical pixels, the odd one below it, as KDE places a tool button
+/// in its tool bar's row (an integer division; kde-more.md K266), else the exact half, as iced's
 /// row centres. [`NOISE`] keeps a rounding error of `f32` from taking a
 /// pixel off.
 pub(super) fn down(room: f32, height: f32, whole: bool) -> f32 {

@@ -27,6 +27,21 @@ pub(crate) fn kde() -> ResolvedTheme {
     native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light())
 }
 
+/// kde-breeze's line edit is ringed as `input.field`'s focus states (K948,
+/// K949): the `QFocusFrame`'s band 2 wide from 1 inside the field, its inner
+/// edge's corners 5, for a key's focus alone; a click's focus shows none.
+#[test]
+fn a_line_edit_is_ringed_for_a_keys_focus_alone() -> TestResult {
+    let (ring, key) = TextField::<(), iced::Renderer>::new(&kde(), "", "")?.rings();
+    let ring = ring.ok_or("a ring")?;
+    assert_eq!(key, Some(ring));
+    assert_eq!(ring.offset, -1.0);
+    assert_eq!(ring.width, 2.0);
+    assert!(ring.keyboard_only);
+    assert_eq!(ring.corners, Some(iced_core::border::Radius::from(5.0)));
+    Ok(())
+}
+
 /// A label `0` wide and high, filled with the text colour it is given: a
 /// pixel of it is the colour the widget round it draws its label in.
 pub(crate) struct Swatch(pub(crate) f32);
@@ -784,6 +799,239 @@ fn caret_follows_the_themes_blink_where_iceds_differs() -> TestResult {
     let mut r = kde();
     r.caret.blink_timeout_ms = Some(1000);
     caret_at_times(&r, &[(750, false), (1750, true)])
+}
+
+/// The press and the release of Home, a key a field takes.
+pub(crate) fn home_key(pressed: bool) -> Event {
+    let key = keyboard::Key::Named(keyboard::key::Named::Home);
+    if pressed {
+        crate::widgets::drop_down::tests::key_event(key, None, false)
+    } else {
+        Event::Keyboard(keyboard::Event::KeyReleased {
+            key: key.clone(),
+            modified_key: key,
+            physical_key: keyboard::key::Physical::Unidentified(
+                keyboard::key::NativeCode::Unidentified,
+            ),
+            location: keyboard::Location::Standard,
+            modifiers: keyboard::Modifiers::default(),
+        })
+    }
+}
+
+/// `input.caret_typing` `SolidUntilRelease` (kde-breeze, K806, K954,
+/// K955): a key held blinks from its press, hidden 750 ms after it, until
+/// it repeats; the repeat starts the blink again, and Shift's press does
+/// not, its release does; the key's release starts the blink again, shown
+/// 250 ms after it and hidden 750 after; under no `caret_typing` the clock
+/// alone shows it, hidden 750 ms after the key's press.
+#[test]
+fn a_held_key_blinks_the_fields_caret_until_it_repeats() -> TestResult {
+    let r = kde();
+    assert_eq!(r.input.caret_typing, Some(CaretTyping::SolidUntilRelease));
+    let look = text_look(&r)?;
+    let caret = look.caret.into_rgba8();
+    let shown = |window: &mut Window<'_>, at: Instant| -> Result<bool, String> {
+        let text = Layout::new(&window.node)
+            .children()
+            .next()
+            .ok_or("no text box")?
+            .bounds();
+        let (x, y) = (text.x.floor() as u32, (text.y + text.height / 2.0) as u32);
+        let _ = window.redraw_at(at);
+        let shot = window.shot(1.0);
+        let pixel = window.pixel(&shot, 1.0, x, y).ok_or("outside")?;
+        Ok(pixel == [caret[0], caret[1], caret[2]])
+    };
+    let started = |window: &Window<'_>| -> Result<Instant, String> {
+        Ok(state_of::<State<Paragraph>>(&window.tree)
+            .ok_or("no state")?
+            .changed)
+    };
+    let ms = Duration::from_millis;
+    let mut window = Window::new(ours(&r, "", |f| f)?, SIZE)?;
+    window.focus(ID);
+    let _ = window.event(home_key(true), mouse::Cursor::Unavailable);
+    let pressed = started(&window)?;
+    assert!(shown(&mut window, pressed + ms(250))?, "held, at 250");
+    assert!(!shown(&mut window, pressed + ms(750))?, "held, at 750");
+    let home = keyboard::Key::Named(keyboard::key::Named::Home);
+    let repeat = crate::widgets::drop_down::tests::key_event(home, None, true);
+    let _ = window.event(repeat, mouse::Cursor::Unavailable);
+    let repeated = started(&window)?;
+    assert!(repeated > pressed, "the repeat starts the blink again");
+    assert!(shown(&mut window, repeated + ms(250))?, "after the repeat");
+    let shift = |pressed: bool| {
+        let key = keyboard::Key::Named(keyboard::key::Named::Shift);
+        if pressed {
+            crate::widgets::drop_down::tests::held_key(key, None, false, keyboard::Modifiers::SHIFT)
+        } else {
+            Event::Keyboard(keyboard::Event::KeyReleased {
+                key: key.clone(),
+                modified_key: key,
+                physical_key: keyboard::key::Physical::Unidentified(
+                    keyboard::key::NativeCode::Unidentified,
+                ),
+                location: keyboard::Location::Left,
+                modifiers: keyboard::Modifiers::default(),
+            })
+        }
+    };
+    let _ = window.event(shift(true), mouse::Cursor::Unavailable);
+    assert_eq!(started(&window)?, repeated, "Shift's press keeps the phase");
+    let _ = window.event(shift(false), mouse::Cursor::Unavailable);
+    assert!(started(&window)? > repeated, "its release starts it again");
+    let _ = window.event(home_key(false), mouse::Cursor::Unavailable);
+    let released = started(&window)?;
+    assert!(released > pressed, "the release starts the blink again");
+    assert!(
+        shown(&mut window, released + ms(250))?,
+        "250 after the release"
+    );
+    assert!(
+        !shown(&mut window, released + ms(750))?,
+        "750 after the release"
+    );
+    // A key held as the window loses the focus sends the field no release:
+    // the window's focus back, the blink runs.
+    let mut window = Window::new(ours(&r, "", |f| f)?, SIZE)?;
+    window.focus(ID);
+    let _ = window.event(home_key(true), mouse::Cursor::Unavailable);
+    for event in [window::Event::Unfocused, window::Event::Focused] {
+        let _ = window.event(Event::Window(event), mouse::Cursor::Unavailable);
+    }
+    let back = started(&window)?;
+    assert!(
+        !shown(&mut window, back + ms(750))?,
+        "held as the window lost the focus"
+    );
+
+    let mut r = kde();
+    r.input.caret_typing = None;
+    let mut window = Window::new(ours(&r, "", |f| f)?, SIZE)?;
+    window.focus(ID);
+    let _ = window.event(home_key(true), mouse::Cursor::Unavailable);
+    let pressed = started(&window)?;
+    assert!(!shown(&mut window, pressed + ms(750))?, "no typing stated");
+    Ok(())
+}
+
+/// `caret.direction_mark` `QtFlag` (kde-breeze, K808) in `abc אבג`: at
+/// positions 0 to 4 the flag points right, at 5 to 7 left; the caret at 4,
+/// before the Hebrew, stands at the column the logical end, 7, takes, past
+/// the one at 3; a line of Latin alone has no flag, nor one under no
+/// `direction_mark`. Drawn at scales 1 and 2: the flag's pixels K808 reads
+/// at position 0 in `colors.caret`, and the caret shown changes no pixel
+/// but the stem's and the flag's.
+#[test]
+fn a_line_of_both_directions_flags_its_caret_as_k808_reads() -> TestResult {
+    let r = kde();
+    let mark = r.caret.direction_mark;
+    assert_eq!(mark, Some(CaretDirectionMark::QtFlag));
+    type Flags = Vec<Option<(f32, bool)>>;
+    let flags_of = |text: &'static str, mark| -> Result<Flags, Box<dyn std::error::Error>> {
+        let mut window = Window::new(ours(&r, text, |f| f)?, SIZE)?;
+        window.focus(ID);
+        let raw = state_of::<State<Paragraph>>(&window.tree)
+            .ok_or("no state")?
+            .value
+            .raw();
+        Ok((0..=text.chars().count())
+            .map(|i| caret_flag(mark, raw, i))
+            .collect())
+    };
+    let flags: Vec<(f32, bool)> = flags_of("abc אבג", mark)?
+        .into_iter()
+        .collect::<Option<_>>()
+        .ok_or("a position with no flag")?;
+    let ways: Vec<bool> = flags.iter().map(|flag| flag.1).collect();
+    assert_eq!(ways, [false, false, false, false, false, true, true, true]);
+    let x = |i: usize| flags.get(i).map(|flag| flag.0).ok_or("no position");
+    assert_eq!(
+        x(4)?,
+        x(7)?,
+        "the boundary stands where the logical end does"
+    );
+    assert!(x(3)? < x(4)?);
+    assert!(
+        flags_of("abc", mark)?.iter().all(Option::is_none),
+        "Latin alone"
+    );
+    assert!(
+        flags_of("abc אבג", None)?.iter().all(Option::is_none),
+        "no mark"
+    );
+
+    let caret = text_look(&r)?.caret.into_rgba8();
+    let caret = [caret[0], caret[1], caret[2]];
+    // K808's pixels toward the right, from the stem's column and top row.
+    let right_1: Vec<(i32, i32)> = vec![(1, 1), (2, 2), (1, 3)];
+    let mut right_2 = Vec::new();
+    for (row, from, to) in [
+        (-1, -1, 0),
+        (0, -1, 1),
+        (1, 0, 2),
+        (2, 0, 3),
+        (3, 0, 4),
+        (4, 0, 4),
+        (5, 0, 3),
+        (6, 0, 2),
+        (7, -1, 1),
+        (8, -1, 1),
+    ] {
+        right_2.extend((from..=to).map(|column| (column, row)));
+    }
+    for (scale, flag, stem_width) in [(1.0_f32, right_1, 1), (2.0, right_2, 2)] {
+        let field = crate::widgets::window_scale(Some(scale), ours(&r, "abc אבג", |f| f)?);
+        let mut window = Window::new(field, SIZE)?;
+        window.focus(ID);
+        window.operate(&mut text_operation::move_cursor_to(ID.into(), 0));
+        let changed = state_of::<State<Paragraph>>(&window.tree)
+            .ok_or("no state")?
+            .changed;
+        let text = Layout::new(&window.node)
+            .children()
+            .next()
+            .ok_or("no text box")?
+            .bounds();
+        let s = ((text.x + x(0)?).floor() * scale).round() as i32;
+        let t = (text.y * scale).round() as i32;
+        // A second into the blink, past the focus line's fade.
+        let _ = window.redraw_at(changed + Duration::from_millis(1250));
+        let shown = window.shot(scale);
+        let _ = window.redraw_at(changed + Duration::from_millis(1750));
+        let hidden = window.shot(scale);
+        let px = |shot: &[u8], (c, r): (i32, i32)| {
+            window.pixel(shot, scale, u32::try_from(c).ok()?, u32::try_from(r).ok()?)
+        };
+        for &(dx, dy) in &flag {
+            assert_eq!(
+                px(&shown, (s + dx, t + dy)),
+                Some(caret),
+                "at {scale}, ({dx}, {dy})"
+            );
+        }
+        let (width, height) = ((SIZE.width * scale) as i32, (SIZE.height * scale) as i32);
+        // The stem's rows, its last one partly covered.
+        let stem_rows = ((text.y + text.height) * scale).ceil() as i32 - t;
+        let mut off = Vec::new();
+        for row in 0..height {
+            for column in 0..width {
+                let (dx, dy) = (column - s, row - t);
+                let on_stem = (0..stem_width).contains(&dx) && (0..stem_rows).contains(&dy);
+                if px(&shown, (column, row)) != px(&hidden, (column, row))
+                    && !(on_stem || flag.contains(&(dx, dy)))
+                {
+                    off.push((dx, dy));
+                }
+            }
+        }
+        assert!(
+            off.is_empty(),
+            "at {scale}, from ({s}, {t}): {off:?} changed"
+        );
+    }
+    Ok(())
 }
 
 /// A caret `caret.width` 2 wide: both columns in `colors.caret`, the next

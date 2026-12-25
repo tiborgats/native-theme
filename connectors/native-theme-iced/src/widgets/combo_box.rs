@@ -18,7 +18,9 @@ use super::drop_down::{
     row_for_key, text_size,
 };
 use super::mark::faded_paint;
-use super::text_field::{TextField, input_of, state_mut, state_of, theme_text_line};
+use super::text_field::{
+    ICED_FIELD_RADIUS, TextField, input_of, state_mut, state_of, theme_text_line,
+};
 use crate::Mapped;
 use crate::fade::Fades;
 use crate::opacity::ink;
@@ -27,9 +29,9 @@ use crate::opacity::ink;
 mod tests;
 
 /// An editable combo box in the theme's look: a [`TextField`] whose text
-/// stands in the combo box's own padding (`combo_box.field(NONE)`'s
-/// padding and line; iced's text input's on a side it states none for),
-/// laid short of the arrow's column (`combo_box.arrow_area_width`, the
+/// stands in the text field's padding, as the model states an editable
+/// combo box's (`native_theme`'s `ComboBoxWidget` docs: its padding and its
+/// line the text field's), laid short of the arrow's column (`combo_box.arrow_area_width`, the
 /// field's trailing padding grown by it; where `combo_box.edit_arrow_inset`
 /// is stated, the text runs to the column, which stands that far from the
 /// trailing edge), the arrow drawn centred in it
@@ -38,18 +40,28 @@ mod tests;
 /// column and disabled; the field's text colour where it states none), and
 /// the list of [`super::DropDown`] under it. From right to left the arrow
 /// stands at the field's left; the text it edits stays left-aligned, as
-/// Qt's does.
+/// Qt's does. The focus ring round the whole widget is
+/// `combo_box.edit_focus`'s where the theme states it (kde-breeze: the
+/// `QFocusFrame`'s band, for a focus by Tab alone, kde-more.md K948, K949),
+/// else the plain box's, `combo_box.field`'s, as [`super::DropDown`]
+/// draws it.
 ///
 /// It shows the rows the application passes and filters nothing: an
-/// application that filters passes the matching rows. Typing, Alt+Down,
-/// F4 and a press on the arrow's column open the list, a press on the
-/// column closes it; closed, Up, Down, Page Up and Page Down choose another
-/// option without opening it, as Qt's editable combo box does; while it is
+/// application that filters passes the matching rows. Where the theme
+/// states `combo_box.interaction` `QComboBox`, typing, Alt+Down, F4 and a
+/// press on the arrow's column open the list, a press on the column closes
+/// it; closed, Up, Down, Page Up and Page Down choose another option
+/// without opening it, as Qt's editable combo box does; while it is
 /// open Up and Down move its current row, Enter and Return take it (and
 /// still pass on to the window where `combo_box.list_enter_reaches_parent`
 /// is true) and Escape closes the list; Space, Home,
 /// End and letters stay the field's, and Enter and Return pass on to the
-/// window while it is closed.
+/// window while it is closed. Where it states none, the list shows as
+/// iced's own `ComboBox`'s: while the field holds the focus and it has
+/// options, through a press on the field or the column and the window's
+/// loss of the focus; it closes when the options become none; taking a row
+/// gives the focus up and closes it, and so do Escape and a press
+/// elsewhere, which take the field's focus.
 ///
 /// Requires the `widgets` feature (on by default) and a renderer that draws
 /// text and svgs.
@@ -99,17 +111,22 @@ where
     ) -> Mapped<Self> {
         let look = Box::new(drop_down_look(r)?);
         let texts: Vec<String> = options.iter().map(ToString::to_string).collect();
-        let base = crate::mapping::padding_inside(
-            &r.combo_box.field(WidgetState::NONE),
-            iced_widget::text_input::DEFAULT_PADDING,
-        );
+        let base = crate::input_padding(r)?;
         let label = r.input.text(WidgetState::NONE);
         let padding = match look.column_of(look.text_size.or_else(|| text_size(&label))) {
             Some(column) if look.rtl => base.left(look.edit_inset.unwrap_or(base.left) + column),
             Some(column) => base.right(look.edit_inset.unwrap_or(base.right) + column),
             None => base,
         };
-        let field = TextField::new(r, "", value)?.in_theme_text(r, padding);
+        let radius =
+            crate::radius_of(&r.input.field(WidgetState::NONE)).unwrap_or(ICED_FIELD_RADIUS);
+        let rings = crate::mapping::edit_focus_rings(r, radius)?.unwrap_or(look.rings);
+        let field = TextField::new(r, "", value)?
+            .with_rings(rings)
+            .in_theme_text(r, padding)
+            .placeholder_color(crate::text_color_of(
+                &r.combo_box.placeholder(WidgetState::NONE),
+            ));
         // `combo_box.edit_height`, where stated, the whole field: the text's
         // line what the padding leaves of it.
         let field = match r.combo_box.edit_height {
@@ -144,7 +161,9 @@ where
         self
     }
 
-    /// The text shown while the field is empty.
+    /// The text shown while the field is empty, in
+    /// `combo_box.placeholder(NONE)`'s colour (kde-breeze #707d8a, K820),
+    /// else the text field's.
     #[must_use]
     pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
         self.placeholder = Some(placeholder.into());
@@ -400,10 +419,11 @@ where
                 input.move_cursor_to_end();
             }
             if let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) {
-                if state.list.open {
-                    state.list.close();
-                } else {
+                // Qt's column closes an open list; iced's field keeps it.
+                if !state.list.open {
                     self.open(&mut state.list, renderer);
+                } else if self.look.qt_keys {
+                    state.list.close();
                 }
             }
             shell.invalidate_layout();
@@ -478,13 +498,40 @@ where
                 shell.invalidate_layout();
             }
         }
-        let lost = !focused || matches!(event, Event::Window(window::Event::Unfocused));
-        if state.list.open && lost {
+        // Where the theme states no `combo_box.interaction`, iced's own
+        // `ComboBox`'s rule: the list shows while the field holds the focus
+        // and there are options, the window's focus aside, and a row taken
+        // gives the focus up (iced_widget 0.14.2 `src/combo_box.rs`,
+        // `overlay`).
+        let taken = std::mem::take(&mut state.list.taken);
+        let mut unfocus = false;
+        if !self.look.qt_keys && self.enabled {
+            if focused && taken {
+                unfocus = true;
+            } else if focused && !state.list.open && !self.texts.is_empty() {
+                self.open(&mut state.list, renderer);
+                shell.invalidate_layout();
+            }
+        }
+        let window_lost =
+            self.look.qt_keys && matches!(event, Event::Window(window::Event::Unfocused));
+        let emptied = !self.look.qt_keys && self.texts.is_empty();
+        if state.list.open && (!focused || unfocus || window_lost || emptied) {
             state.list.close();
             shell.invalidate_layout();
             shell.request_redraw();
         }
         state.list.appear(&self.look.list.comings, event, shell);
+        if unfocus
+            && let Some(input) = tree
+                .children
+                .first_mut()
+                .and_then(|field| field.children.first_mut())
+                .and_then(state_mut::<text_input::State<Renderer::Paragraph>>)
+        {
+            input.unfocus();
+            shell.request_redraw();
+        }
     }
 
     fn draw(
@@ -570,8 +617,26 @@ where
     ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
         let size = self.row_size(renderer);
         let font = self.font_of(renderer);
+        // A row the list took, which keeps its event from the field, gives
+        // the focus up as iced's own `ComboBox`'s does, where the theme
+        // states no `combo_box.interaction` ([`ListState::taken`]).
+        let focused = field_focused::<Renderer::Paragraph>(tree);
         let state = state_mut::<State<Renderer::Paragraph>>(tree)?;
-        if !self.enabled && state.list.open {
+        let taken = std::mem::take(&mut state.list.taken);
+        if !self.look.qt_keys
+            && focused
+            && taken
+            && let Some(input) = tree
+                .children
+                .first_mut()
+                .and_then(|field| field.children.first_mut())
+                .and_then(state_mut::<text_input::State<Renderer::Paragraph>>)
+        {
+            input.unfocus();
+        }
+        let state = state_mut::<State<Renderer::Paragraph>>(tree)?;
+        let emptied = !self.look.qt_keys && self.texts.is_empty();
+        if (!self.enabled || emptied) && state.list.open {
             state.list.close();
         }
         if !state.list.is_shown(&self.look.list.comings) {

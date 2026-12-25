@@ -3937,8 +3937,9 @@ fn an_application_keeps_iceds_own_per_property() -> TestResult {
 }
 
 /// The toolbar's rule keeps iced's own rule per property (spec §10, rule
-/// 0): the colour of the bar's bottom side where its stroke is stated
-/// (transparent where that side draws no line), else iced's own rule's
+/// 0): the colour of the bottom side of a stroke per side where it is
+/// stated (transparent where that side draws no line, and for one line all
+/// round, which the bar's container draws), else iced's own rule's
 /// colour; the corners, the fill mode and the snapping iced's own either
 /// way.
 #[test]
@@ -3950,8 +3951,8 @@ fn a_toolbar_rule_keeps_iceds_own_per_property() -> TestResult {
         let bar = r.toolbar.bar(WidgetState::NONE);
         let stated = super::toolbar_rule(&r)?(&theme);
         let expected = if bar.stated.contains(PartStated::STROKE) {
-            match super::super::bottom_side(&bar.stroke) {
-                Stroke::Uniform { color, .. } => to_color(color),
+            match (&bar.stroke, super::super::bottom_side(&bar.stroke)) {
+                (Stroke::Complex(_), Stroke::Uniform { color, .. }) => to_color(color),
                 _ => IcedColor::TRANSPARENT,
             }
         } else {
@@ -4123,7 +4124,34 @@ fn every_function_with_the_parts_unstated() -> TestResult {
     Ok(())
 }
 
-/// The date picker's days are a list's rows on the menu's panel: the days in
+/// A `calendar.popup` that states a fill is the date picker's panel
+/// (kde-breeze's, the menu panel's, K859), a patched one too; where it
+/// states none, the menu's panel.
+#[cfg(feature = "iced_aw")]
+#[test]
+fn date_picker_panel_is_the_calendars_popup_where_stated() -> TestResult {
+    use iced_aw::style::Status;
+    let mut r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    assert!(r.calendar.popup.stated.contains(PartStated::FILL));
+    let background = |r: &ResolvedTheme| -> crate::Mapped<Option<IcedColor>> {
+        let style = super::aw::date_picker(r)?;
+        Ok(background_color(Some(
+            style(&to_theme(r)?, Status::Active).background,
+        )))
+    };
+    let popup = super::super::fill_of(&r.calendar.popup, "calendar.popup")?;
+    assert_eq!(background(&r)?, popup);
+    let fill = native_theme::Color::rgb(0.25, 0.5, 0.75);
+    r.calendar.popup.fill = native_theme::Paint::Solid(fill);
+    assert_eq!(background(&r)?, Some(to_color(fill)));
+    r.calendar.popup.stated = PartStated::default();
+    let menu = super::super::fill_of(&r.menu.panel(WidgetState::NONE), "menu")?;
+    assert_eq!(background(&r)?, menu);
+    Ok(())
+}
+
+/// The date picker's days are a list's rows on the menu's panel where
+/// `calendar.popup` states none (kde-breeze, K241): the days in
 /// its label's colour, those of other months in the disabled one's
 /// (#aaabac in light, #606263 in dark, K187), the chosen and the hovered
 /// day on its highlights; the focus keeps `iced_aw`'s own line.

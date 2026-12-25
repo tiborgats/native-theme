@@ -1315,22 +1315,14 @@ model, the platform presets and the three connectors
       *Core round 67 (2026-12-24):* the same datum holds a held key (K954, K955, probe Q42): it blinks from its press
       until it repeats and stays shown while it repeats, and a modifier's press leaves the blink's phase, its
       release restarting it.
-- [ ] [error 0.8.3] (KDE K806) The iced connector does not follow KDE's caret beyond its blink in iced's `TextInput`
-      and `TextEditor`: kde-breeze states that a read-only field shows no caret (`caret.shown_in_read_only`
-      `Some(false)`, K803), that a single-line field keeps it solid while typed in and restarts the blink at each
-      key's release (`input.caret_typing` `SolidUntilRelease`, K806) and a multi-line one shows it at each press and
-      keeps blinking (`text_area.caret_typing` `ShownAtPress`, K807), and that a line of both directions draws one
-      caret with a direction flag (`caret.direction_mark` `QtFlag`, K808). Crate: iced; size S; checked: K803 to
-      K808, K954, K955; release in the sorting: 0.8.3.
-      *Core round 67 (2026-12-24):* the same datum holds a held key (K954, K955, probe Q42): it blinks from its press
-      until it repeats and stays shown while it repeats, and a modifier's press leaves the blink's phase, its
-      release restarting it.
-      *iced, 2026-12-24 (iced round 47):* `caret.shown_in_read_only` `Some(false)` holds already: the
-      connector has no read-only field (a `widgets::TextField` or `TextArea` with no `on_input` is disabled and
-      takes no focus, so it draws no caret). Not built: `input.caret_typing` and `text_area.caret_typing`
-      (`widgets::TextField` and `TextArea` restart the blink at each change of text, cursor or focus, through a
-      held key too), size S, and `caret.direction_mark` (`QtFlag`, a flag on the caret the connector paints over
-      iced's, from the paragraph's run direction at the cursor), size M; both next round.
+- [ ] [error 0.8.3] (KDE K808) The iced text area draws no direction flag: kde-breeze states `caret.direction_mark`
+      `QtFlag` (a `QTextEdit`'s line of both directions draws its caret where the text before it ends, flagged
+      toward that text's direction, K808), which `widgets::TextField` draws (iced round 48); `widgets::TextArea`
+      draws iced's caret where iced reports it, with no flag, since iced 0.14's `text_editor::Content` keeps its
+      laid text (the glyphs' bidirectional levels the field reads) to itself. Wants either a resolver of the
+      line's directions of the connector's own over `Content::line` (Unicode's bidirectional algorithm, a
+      dependency) or iced reaching the editor's buffer. Crate: iced; size M; checked: K808, iced_widget 0.14's
+      `text_editor::Content`; release in the sorting: 0.8.3.
 
 ### Readers: what a reader reads for the whole desktop reaches one variant
 
@@ -2462,16 +2454,6 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       checked: the egui-widgets sweep's findings 1, 2, 4, 6 to 8 and 12; release in the sorting: 0.8.3.
       *Progress 2026-12-24 (egui round AI):* 1 and 2 built (the entries `(sweep 1)` and `(sweep 2)`, closed);
       4, 6, 7, 8 and 12 open.
-- [ ] [error 0.8.3] (KDE K809) The iced connector borrows values probe Q37 states (core round 62): the bar title's
-      corners from `menu_bar.item(state).corners` and its text from `menu_bar.item_label(state)`, now stated at rest
-      (#232629 / #fcfcfc, K809; hovered and open K171, disabled K222), not the menu's row's (the iced sweep's K1); the
-      bar's padding, the titles' gap and the menu's place from `menu_bar.bar(NONE).padding`, `menu_bar.item_gap` and
-      `menu_bar.menu_offset` (K809, K810); the label-to-shortcut gap from `menu.shortcut_gap` (K2; K816: 4, since core round 64 3 from the label's box, K902); the sort
-      arrow from `list.sort_arrow`'s size and pen (K3; K817); the grid and section lines from `list.grid_width` and
-      `list.header_separator(NONE).min_size[0]` (K4; K818); the title-to-close gap from `dialog.title_close_gap` (K5;
-      K833); a drop-down's placeholder from `combo_box.placeholder` (K7; K820); the date picker's panel from
-      `calendar.popup` where stated, iced_aw's own otherwise (K9). Crate: iced; size M; checked: the iced sweep's
-      findings K1 to K5, K7, K9; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K811) The showcases borrow values probe Q37 states (core round 62): the menu bar strip's side
       padding is `layout.container_margin` or `MENU_BAR_PADDING` 8 in all three, where `menu_bar.bar(NONE)`'s padding
       is the datum (the showcases sweep's 1; K809: 0); iced's menu bar row takes `toolbar.bar`'s fill, not
@@ -2492,6 +2474,24 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       `InputInteraction::QtLineEdit`'s doc states neither of (the gpui sweep's F11, F12). Each an additive datum with
       kde-breeze's value from its row. Crate: native-theme; size L; checked: K815, K821 to K823, K826, K827, K834 to
       K838; release in the sorting: 0.8.3.
+- [ ] [error 0.8.4] (KDE K241) iced's date picker stands on the menu's panel where `calendar.popup` states none
+      (`styles::aw::date_picker`, the iced sweep's K9), not on `iced_aw`'s own as core round 62's entry for iced
+      asked. kde-breeze states the popup since core round 63 (the menu panel's fill, line, corners and padding,
+      K859, K860), which iced round 48 reads, so the fallback stands only for the presets that state no popup:
+      `iced_aw`'s own there also moves the days' rest fill (`date_picker_days_as_list_rows`),
+      `widgets::date_picker`'s mirrored panel (`a_shown_date_picker_stands_on_the_menu_s_panel`) and the showcase's
+      contract homes. Crate: iced; size S; checked: the iced sweep's K9, K859, `CalendarWidget::popup`; release in
+      the sorting: 0.8.4.
+- [ ] [error 0.8.3] the bars' frames, iced against gpui and egui: since iced round 48 (the iced audit's 14, datums
+      decision §11) iced's status bar and tool bar draw the stroke the theme states on every side it states
+      (`widgets::boxes` `barred`), where gpui draws only the status bar's top line and the toolbar's bottom line
+      (`mapping.rs` `status_bar_border: side_color(.., 0)`, `geometry::toolbar` `border_b`) and egui its panels'
+      separators; so under adwaita, macos-monterey, macos-tahoe, material-3 and windows-11, whose bars state a frame
+      all round, the showcases differ, and iced's items stand inside the left line (the parity keys
+      `chrome.status_bar.*` and `chrome.toolbar.*`; `docs/showcase-exceptions.toml`'s reason for
+      `adwaita:chrome.status_bar.environment.x` does not cover it). The presets' bar strokes are core round 66's
+      (the review of iced round 48, M4, decided). Closed when gpui and egui draw what is stated, as §11 has it.
+      Crate: gpui, egui; size S; checked: the review of iced round 48, M4; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (KDE K823) presets/kde.rs, `timings.key_repeat_delay_ms` and `key_repeat_interval_ms`: the delay before a held key repeats is
       KWin's, not a Qt hint (K823), so kde-breeze states none; nor the interval (core round 63, the review of round 62, S2): offscreen Qt
       reads its own rate, 30 a second, not the rate a KWin session sends its clients. A virtual KWin (kwin_wayland 6.8.4
@@ -2555,10 +2555,6 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       rule R's device rows; test `the_tools_areas_line_and_block_stand_on_k950s_rows`, the four cases at 1 and
       the menu bar alone at 2, adwaita nothing). Left: the `mapping.md` line on `window_icon_rule`, and the
       menu-bar-alone case in the showcase itself, which always shows its tool bar.
-- [ ] [error 0.8.3] (KDE K950) The iced connector draws the window's tools area (core round 68): as the gpui entry
-      `[error 0.8.3] (KDE K950)` says, at the shell's column of bars and its content container. Crate: iced; size
-      M; checked: the work folder's `prep/datums-decision.md` §14.4, K950, K951; test: as gpui's; release in the
-      sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K952) The gpui connector draws the window icon (core round 68): where
       `window.window_icon_rule` is `Some(WindowIconRule::KWinDecoration)` and `window.caption_layout` has
       `CaptionButtonKind::WindowIcon` at an end, `TitleBar` gets the application's icon, or the rule's fallback
@@ -5156,7 +5152,15 @@ iced's parts of those rows is built.
       with an icon and a tool button with text beside its icon at the core's places, where iced lays them
       itself; compare first, build what differs; where iced rounds a text's position below the widget, the
       limits row L-5 (class U) in the probe ruling's wording. Decided: reviews/design-batch-triage.md §3.4
-      item 4, refined by reviews/design-probes-p1p8.md §3.4 item 4 and §5 (L-5). Lane: iced.
+      item 4, refined by reviews/design-probes-p1p8.md §3.4 item 4 and §5 (L-5). Lane: iced. Iced round 48
+      compared first (Noto Sans 9 to 19 px, 20 labels, 5 widths: iced's centre up to 0.07 px off Qt's pen, a
+      quarter pixel apart in 87, 98, 177 and 219 of 1000 at 1, 1.25, 1.5 and 2) and built the push button
+      without an icon and the tab (`text_line::with_centring`, test `a_centred_label_starts_at_qts_pen`); iced
+      round 49 built the push button with an icon and the toolbar button with text beside its icon at
+      `qt_push_button_with_icon_x` and `qt_tool_button_with_icon_x`, left to right (`button::beside`,
+      `text_line::beside_icon`, test `a_label_beside_an_icon_starts_at_qts_pen`; K350 measured a tool button
+      not auto-raised, right to left not measured); open: the centred texts K350 measured in a `QLabel` (a
+      progress bar's text).
 
 ### gpui: a tab scrolled into view loses its outer flare
 
@@ -6385,20 +6389,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       fill and border (right on `wgpu`, wrong on `tiny-skia`, and a widget's `Renderer` does not say which it
       draws on); release in the sorting: closed when iced lays a quad's fill and border by one cover on every
       renderer. Entered as the row's own `[toolkit]`.
-- [ ] [error 0.8.3] (limits, 2026-12-23: On `tiny-skia` the pixels a box's edge crosses are covered in
-      quarters) native-theme-iced README.md, *Limits*, Strokes, corners, fills, shadows: On `tiny-skia` the
-      pixels a box's edge crosses are covered in quarters. tiny-skia 0.11.4 anti-aliases a path by 4 samples
-      a pixel on each axis (`scan/path_aa.rs`, `SUPERSAMPLE_SHIFT` 2), so an edge's pixel is mixed by its
-      cover taken to a quarter, not by its area: a fill's edge covering 7/8 of a pixel over white is drawn
-      110 where 85.25 is right, and the hovered Primary button, its edges at eighths of a pixel, misses the
-      8x truth by a mean of 19.8 steps of 255 on its edge. A straight side on a whole logical pixel lies on a
-      quarter of a physical one at 1.25, 1.5, 1.75 and 2, where the rule is exact (computed, not drawn); a
-      round corner's arc is not. The way in the connector's reach, not tried: the edge's pixels drawn as
-      cells of their computed cover, as the shadow's cells are (`shadow.rs` `Grid::of`). Crate: iced; size L;
-      checked: reviews/iced-44-looks-truth.md; tiny-skia 0.11.4 `src/scan/path_aa.rs`; iced_tiny_skia 0.14.1
-      `engine.rs`; not drawn on `wgpu` nor against Breeze; release in the sorting: 0.8.3. Entered for 0.8.3,
-      the KDE release: an error is fixed in its release, or shown the toolkit's by a trial that is written
-      down (the rationale's C13); the cells are that trial's first candidate.
 - [ ] [toolkit] (limits, 2026-12-23: Composed text is drawn by iced) iced_winit 0.14.1, under iced's `TextInput` and
       `widgets::TextField`: Composed text is drawn by iced_winit in a layer of its own with a 2 px line at its foot.
       iced_winit draws the text being composed over the field, with its own fill, and a line `UNDERLINE` = 2.0 high
@@ -7057,19 +7047,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       does; at 200 and 1000 ms the wait runs as at 400, counted from the press; a key ends it as it goes down, held
       past the end or not, and a Shift held from before the press does not. Crate work: iced's `SideBar` waits as
       its `List` already (iced round 24 on); the README's lines stand.
-- [ ] [error 0.8.3] (KDE K790) iced's `List` keeps Left and Right with a row current, where KDE's list passes them
-      on: probe Q35 (kde-more.md K790, core round 60) reads Left and Right, with Control or not, in a `QListWidget`
-      and a `QListView` with a row current changing nothing and reaching the window, light and dark, both
-      directions, a table moving its current cell's column first. `widgets::List` keeps them and changes nothing
-      (`Panel::update`, K468's reading of the focus kept). Pass them on under `list.interaction` `QtItemView`,
-      with no row current as K293 and K349 read it. Crate: iced; size S; checked: limits.md's `side_key` row, the
-      test `from_no_current_row_left_and_right_choose_the_first`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K791) iced's `SideBar` takes Ctrl+Page Up and Ctrl+Page Down as nothing, where KDE's page
-      list takes them as Page Up and Page Down: probe Q35 (kde-more.md K791, core round 60) reads Page Down and Page
-      Up moving the current row by the rows wholly shown less one, the page following, Ctrl+Page Down acting as
-      Page Down, and no page key reaching the window (the FlatList and List faces); `key_target` moves the page
-      keys alone, Control changing nothing (K469). Crate: iced; size S; checked: limits.md's `key_target` row,
-      the test `page_keys_move_by_the_whole_rows_shown_less_one`; release in the sorting: 0.8.3.
 
 ### Showcase exceptions: the parity groups
 
@@ -7536,16 +7513,19 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 
 The sweep of native-theme-iced for values with no source (reviews/sweep-unsourced-iced.md, K1 to K11 reach
 kde-breeze, O1 to O14 other themes). Built in iced round 47: K1's corners (a bar title rounded by
-`menu_bar.item(NONE).corners`), K6 (an editable combo box's text in `combo_box.field(NONE)`'s padding), K10 (the
-time picker's hand and the colour picker's bars `iced_aw`'s own), K11 (the accent and secondary status
-containers iced's own class's border), O2 (a menu panel's padding no longer the popover's), O7 (a bar title's
-looks from `menu_bar` alone, else iced's flat button's), O9 (the step arrows no longer the combo box's chevron)
-and O10 (an unfocused text selection no longer a list's). The entries below need a datum, a measurement or a
-ruling.
+`menu_bar.item(NONE).corners`), K10 (the time picker's hand and the colour picker's bars `iced_aw`'s own), K11
+(the accent and secondary status containers iced's own class's border), O7 (a bar title's looks from `menu_bar`
+alone, else iced's flat button's), O9 (the step arrows no longer the combo box's chevron) and O10 (an unfocused
+text selection no longer a list's). K6 and O2 were built in round 47 and undone in round 48 (the review of
+round 47, M1 and M3): the model states an editable combo box's padding as the text field's, and the 0.8.0
+spec's §5 the menu's popover padding; O2 and O5 are closed as wrong findings (docs/archive/todo_closed.md). The
+entries below need a datum, a measurement or a ruling.
 
 - [ ] [error 0.8.3] (KDE, sweep K1) A menu bar title's text at rest has no datum: kde-breeze's
       `menu_bar.item_label` base states no colour, so `widgets::menu::bar` draws the title at rest in iced's flat
-      button's text colour (before round 47, `menu.item_label(NONE)`'s, a menu row's). The datum:
+      button's text colour (before round 47, `menu.item_label(NONE)`'s, a menu row's). Under the connector's own
+      `to_theme` that colour is `background.base.text`, `colors.window.foreground` (#232629 for kde-breeze light,
+      as before), so the showcase does not change; under iced's stock `Theme::Light` the titles are black. The datum:
       `menu_bar.item_label(NONE).color` in kde-breeze, light and dark, from probe Q37 (a `QMenuBar`'s title at
       rest). Crate: iced; size S; checked: reviews/sweep-unsourced-iced.md K1; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE, sweep K2) A menu row's gap between label and shortcut is `layout.widget_gap`, the gap
@@ -7570,13 +7550,17 @@ ruling.
       title-to-close gap, from probe Q37 (the Kirigami dialog of K255 and K269 with a title long enough to
       elide: the title's trailing edge against the button's leading edge). Crate: iced; size S; checked:
       reviews/sweep-unsourced-iced.md K5; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (KDE, sweep K6) Where an editable combo box's text stands is not measured: since iced round
-      47 `widgets::ComboBox` lays it in `combo_box.field(NONE)`'s padding and line (kde-breeze 4.999 and 1 at the
-      leading edge; before, the text field's 7 and 1), and K254 measures the editable box's height and frame
-      rows alone. Probe Q37: an editable `QComboBox`'s `lineEdit().geometry()` and the caret's `cursorRect()` at
-      the start, plain against editable, offscreen Breeze; where it differs, a `combo_box` datum for the
-      editable field's text room. Crate: iced; size S; checked: reviews/sweep-unsourced-iced.md K6; release in
-      the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (KDE, sweep K6) An editable combo box's text inset, 1 px apart from the line edit's in
+      K246's ink: `widgets::ComboBox` lays its text in the text field's padding and line (`crate::input_padding`,
+      kde-breeze 7 and 1 at the leading edge, so the text's box 8 in), as core's `ComboBoxWidget` docs state
+      (`text_end_room`: an editable one's padding is the text field's, its line too; `edit_height`). K246
+      (kde-more.md, the table) reads the editable combo box's Latin text at L 9 and the line edit's at L 8, ink
+      columns, where its table notes that letters start 1 to 2 px inside their box, so a label's two figures may
+      differ by 1, and the two texts are not named the same: whether the 1 px holds is not settled. Probe Q37:
+      an editable `QComboBox`'s `lineEdit()` geometry and its caret's `cursorRect()` at the start, against a
+      `QLineEdit`'s, the same text, offscreen Breeze, 1 and 2. Where they differ, an [error 0.8.3] for core: a
+      `combo_box` datum for the editable field's text inset. Crate: native-theme, iced; size S; checked: K246,
+      K254, the review of iced round 47 (M1); release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE, sweep K7) A drop-down's and a pick list's placeholder takes the text field's colour
       (`input.placeholder(NONE)`, kde-breeze #707d8a): `widgets::drop_down`'s `drop_down_look` and
       `mapping/styles.rs` `pick_list_source`; the model's combo box has no placeholder part. The datum: a combo
@@ -7606,13 +7590,6 @@ ruling.
       its gap, the item's least height): `widgets::menu`'s `menu_look`; every preset but kde-breeze. The datum:
       `menu.section` in each desktop preset (the phones' in 0.8.5), else iced's own (no heading room). Crate:
       iced; size S; checked: reviews/sweep-unsourced-iced.md O4; release in the sorting: 0.8.4.
-- [ ] [error 0.8.4] (sweep O5) A menu panel with no stroke, corners or shadow of its own takes the popover's
-      (`popover.panel`): `mapping/styles/aw.rs` `menu_source`, `mapping/styles.rs` `menu_source` and
-      `widgets::menu`'s shadow; every preset but kde-breeze. The sweep reads it as borrowed; the code cites the
-      0.8.0 spec's §5 (notes to the table, the menu's popup frame) and platform-facts §2.6 (the popup border is
-      §2.16's), so round 47 left it. Wants a ruling: the model inherits the popover's frame into the menu's,
-      or the connector draws `iced_aw`'s own. Crate: iced; size S; checked: reviews/sweep-unsourced-iced.md O5;
-      release in the sorting: 0.8.4.
 - [ ] [error 0.8.4] (sweep O6) A menu's columns borrow sizes where unstated: the icon's side the label's size,
       the submenu arrow's side the label's size, the check column the check box's side plus
       `menu.icon_text_gap`, the gap before the arrow `layout.widget_gap` (sweep K2): `widgets::menu`; every
@@ -7643,9 +7620,9 @@ ruling.
       size S; checked: reviews/sweep-unsourced-iced.md O13; release in the sorting: 0.8.4.
 - [ ] [error 0.8.4] (sweep O14) An unstated `combo_box.arrow_inset` places a plain combo box's arrow column the
       field's trailing padding from its edge (`mapping.rs` `combo_box_padding_with`, `drop_down.rs` `column_in`),
-      where the model's doc says the line's width. It reaches no bundled preset since round 47 (windows-11's
-      trailing padding is 0, so its padding is the line; the editable box now reads `combo_box.field`'s padding,
-      sweep K6). Not built in round 47: iced's `PickList` lays its label up to the arrow by its one padding, so
+      where the model's doc says the line's width. It reaches no bundled preset's plain combo box (windows-11's
+      trailing padding is 0, so its padding is the line); whether the editable box, back in the text field's
+      padding since round 48 (sweep K6), reaches one was not checked again. Not built in round 47: iced's `PickList` lays its label up to the arrow by its one padding, so
       the arrow at the line takes the label's room with it, and the label's end the doc states needs the
       connector's own label room. Crate: iced; size S; checked: reviews/sweep-unsourced-iced.md O14; release in
       the sorting: 0.8.4.
@@ -7699,15 +7676,6 @@ ruling.
       levels and more, a quote holding a list, Arabic, or a bullet's height off its line (K793, K796). Crate:
       native-theme; size S; checked: K792 to K796, the test `rich_text_s_markers_follow_q35_s_rules`. Run: probe Q37
       (the work folder's `prep/next-round-pending.md`); release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K797) The space between a rich-text document's blocks outside a list is not the theme's in
-      iced: kde-breeze states `rich_text.block_spacing` (one block margin, floor(pixel size / 2), K797 to K801), which
-      `widgets::RichText` lays inside the lists it lays alone; the space between the document's other blocks
-      (paragraphs, headings, quotes, code blocks) is the application's `markdown::Settings::spacing`, and the iced
-      showcase passes iced's own (`Settings::with_text_size`). iced reuses that one number as a list's padding where
-      `list_indent` is unstated and as the gap before a number's item text, so a `RichText` method that gives the
-      document's settings the block spacing moves those too: say which of them follow it. Crate: iced; size S;
-      checked: core round 60's `RichTextWidget::block_spacing` doc, the test
-      `list_items_stand_one_block_margin_apart`; release in the sorting: 0.8.3.
       *gpui round 26 (2026-12-24), checked, not built:* the connector does offer one of the three: the
       refinement `geometry::inline_code` (`mapping/builders.rs` `inline_code`), which the showcase passes to
       `TextView::inline_code_style`, fills inline code with `Theme::muted` under every theme, where kde-breeze

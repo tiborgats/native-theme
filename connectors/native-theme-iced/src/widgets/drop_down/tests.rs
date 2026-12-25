@@ -330,6 +330,31 @@ pub(crate) fn held_key(
     })
 }
 
+/// A drop-down's placeholder is `combo_box.placeholder`'s colour
+/// (kde-breeze #707d8a light, #a1a9b1 dark, K820), else
+/// `input.placeholder`'s (an editable box's field: the combo box's tests).
+#[test]
+fn the_placeholder_is_the_combo_boxs() -> TestResult {
+    for (context, hex) in [
+        (ThemeContext::light(), (0x70, 0x7d, 0x8a)),
+        (ThemeContext::dark(), (0xa1, 0xa9, 0xb1)),
+    ] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&context);
+        let want = crate::to_color(native_theme::Color::from_srgb8(hex.0, hex.1, hex.2, 0xff));
+        assert_eq!(drop_down_look(&r)?.placeholder, Some(want));
+    }
+    let mut r = kde();
+    r.combo_box = native_theme::Theme::preset(Preset::Adwaita)
+        .resolve(&ThemeContext::light())
+        .combo_box;
+    assert!(crate::text_color_of(&r.combo_box.placeholder(WidgetState::NONE)).is_none());
+    assert_eq!(
+        drop_down_look(&r)?.placeholder,
+        crate::text_color_of(&r.input.placeholder(WidgetState::NONE))
+    );
+    Ok(())
+}
+
 /// K197: a closed combo box's line changes in one frame each way, as
 /// Breeze's (`combo_box.field` states no fades and a transition of 0 ms).
 #[test]
@@ -1595,12 +1620,17 @@ fn keys() -> TestResult {
 
 /// What a drop-down in an open dialog of `r` and the dialog's default button
 /// send for a row chosen by `to` and Enter in the open list: of "one" and
-/// of "Custom…", which asks the application for something.
+/// of "Custom…", which asks the application for something. The dialog's
+/// rule is `QDialog`, whose Enter presses the default button.
 fn enter_in_a_dialog(
     r: &ResolvedTheme,
     to: key::Named,
 ) -> Result<Vec<String>, Box<dyn std::error::Error>> {
     const ROWS: [&str; 2] = ["one", "Custom…"];
+    // A dialog whose Enter presses the default button, Qt Widgets' rule.
+    let mut ruled = r.clone();
+    ruled.dialog.interaction = Some(native_theme::DialogInteraction::QDialog);
+    let r = &ruled;
     let own = DropDown::new(r, &ROWS[..], ROWS.first(), |row: &str| row.to_owned())?
         .asks(|row| *row == "Custom…")
         .id(ID);
@@ -2036,6 +2066,22 @@ pub(crate) fn shaped_in(
     let look = drop_down_look(&kde())?;
     let size = look.text_size.ok_or("no label size")?;
     shaped_at(text, family, size)
+}
+
+/// A label's advance is Qt's, the core's [`native_theme::fonts::qt_advance`]
+/// of the line iced shaped: Noto Sans at 12 px gives "H" 569, "Ok" 1009,
+/// "Apply" 2023 and "First" 1557 in 1/64 px, as the core's doc reads them.
+#[test]
+fn a_labels_advance_is_qts() -> TestResult {
+    for (text, want) in [("H", 569), ("Ok", 1009), ("Apply", 2023), ("First", 1557)] {
+        let (paragraph, families) = shaped_at(text, "Noto Sans", 12.0)?;
+        if !families.iter().all(|family| family == "Noto Sans") {
+            println!("skipped: drawn in {families:?}");
+            return Ok(());
+        }
+        assert_eq!(bounding::advance(&paragraph), Some(want), "{text:?}");
+    }
+    Ok(())
 }
 
 /// [`shaped_in`] at the size `size`, in pixels.

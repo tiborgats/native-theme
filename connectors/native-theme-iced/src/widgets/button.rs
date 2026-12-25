@@ -3,6 +3,7 @@
 //! colour; [`text_icon`], an icon in the text colour round it, and
 //! [`own_colors_icon`], one in its own.
 
+mod beside;
 mod even;
 mod spaced;
 
@@ -316,6 +317,12 @@ pub(crate) struct ButtonLook {
     pub(crate) underline: Option<UnderlineLook>,
     /// The body's fades, where the theme states them.
     pub(crate) fades: Option<FlagRuns>,
+    /// Whether the theme states `button.interaction` `QAbstractButton`:
+    /// the keys press the button, and a press of the pointer gives it the
+    /// focus, as above (K177). Else it answers as iced's own `button`: the
+    /// left button alone, no key, no focus at a press (an expander's
+    /// header toggling at a left press, which iced lacks).
+    pub(crate) qt: bool,
 }
 
 impl ButtonLook {
@@ -338,6 +345,7 @@ impl ButtonLook {
             acts_at_press: false,
             underline: None,
             fades: None,
+            qt: false,
         }
     }
 
@@ -600,7 +608,17 @@ pub(crate) fn button_look(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<ButtonL
                 .stated_fades(),
             homes.fades,
         ),
+        qt: states_qt_buttons(r),
     })
+}
+
+/// Whether `r` states `button.interaction` `QAbstractButton`: Qt's keys
+/// and presses for every button-like widget (K177).
+pub(crate) fn states_qt_buttons(r: &ResolvedTheme) -> bool {
+    matches!(
+        r.button.interaction,
+        Some(native_theme::ButtonInteraction::QAbstractButton)
+    )
 }
 
 /// An icon on a [`Button`], in one of two kinds a handle does not tell:
@@ -871,6 +889,10 @@ pub struct Button<'a, Message, Renderer> {
     /// (`typography.font_whole_pixels`, `text_metrics`): the room a label
     /// shown without an icon keeps beside it ([`spaced::Spaced`]).
     label_spaces: Option<(f32, (bool, bool))>,
+    /// The theme measures text as Qt does (`typography.text_metrics`
+    /// `QtFontMetrics`): an icon and the label after it lie where KDE's Qt
+    /// lays them ([`beside::BesideIcon`]).
+    qt: bool,
 }
 
 impl<'a, Message, Renderer> Button<'a, Message, Renderer>
@@ -1002,6 +1024,7 @@ where
             rtl: r.context.direction == native_theme::Direction::Rtl,
             label_spaces,
             mnemonic: None,
+            qt: super::drop_down::bounding::qt_metrics(r),
         })
     }
 
@@ -1057,6 +1080,7 @@ where
             rtl: false,
             label_spaces: None,
             mnemonic: None,
+            qt: false,
         }
     }
 
@@ -1127,6 +1151,7 @@ where
         button.look.underline = underline;
         button.look.takes_focus = true;
         button.look.acts_at_press = true;
+        button.look.qt = states_qt_buttons(r);
         button.gap = gap;
         button.rtl = r.context.direction == native_theme::Direction::Rtl;
         button.arrow = Some((
@@ -1262,6 +1287,11 @@ struct ButtonWidget<'a, Message, Renderer> {
     expanded: bool,
     /// The letter its label marks ([`Button::mnemonic`]).
     mnemonic: Option<char>,
+    /// A push button's label alone, centred across the box inside its
+    /// padding as Qt centres it ([`super::text_line::with_centring`]), or
+    /// a label after an icon laid in that box as Qt lays the two
+    /// ([`beside::BesideIcon`]).
+    centres_label: bool,
 }
 
 /// The button's own state: pressed, its focus, and the status at the last
@@ -1549,12 +1579,15 @@ where
         {
             state.focus.unfocus();
         }
+        // Where the theme states no `button.interaction`, iced's own
+        // `button`'s: the left button alone, no key, no focus at a press.
+        let qt = self.look.qt;
         if !shell.is_event_captured() {
             match event {
                 // KDE's expander header toggles at a press of any button
                 // (the `[measure 0.8.3] (KDE K243)` entry, item 8).
                 Event::Mouse(mouse::Event::ButtonPressed(_))
-                    if self.look.acts_at_press && cursor.is_over(bounds) =>
+                    if qt && self.look.acts_at_press && cursor.is_over(bounds) =>
                 {
                     if let Some(message) = self.on_press.as_ref().filter(|_| self.enabled) {
                         shell.publish(message.clone());
@@ -1564,7 +1597,7 @@ where
                 Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
                 | Event::Touch(touch::Event::FingerPressed { .. }) => {
                     if cursor.is_over(bounds) {
-                        if focusable && !self.look.acts_at_press {
+                        if qt && focusable && !self.look.acts_at_press {
                             state.focus.focus();
                         }
                         if let Some(message) = self.on_press.as_ref().filter(|_| self.enabled) {
@@ -1594,7 +1627,7 @@ where
                     key: keyboard::Key::Named(keyboard::key::Named::Space),
                     repeat,
                     ..
-                }) if focusable && state.focus.field && self.look.space_at_release => {
+                }) if qt && focusable && state.focus.field && self.look.space_at_release => {
                     if !repeat && self.on_press.is_some() {
                         state.key_held = true;
                     }
@@ -1626,7 +1659,7 @@ where
                         keyboard::Key::Named(keyboard::key::Named::Space | keyboard::key::Named::Enter),
                     repeat,
                     ..
-                }) if focusable && state.focus.field => {
+                }) if qt && focusable && state.focus.field => {
                     if !repeat && let Some(message) = &self.on_press {
                         shell.publish(message.clone());
                     }
@@ -1724,6 +1757,14 @@ where
                     viewport,
                 );
             };
+            let room = layout.bounds().shrink(self.margin).shrink(self.padding);
+            let draw = |renderer: &mut Renderer| {
+                if self.centres_label {
+                    super::text_line::with_centring(room, || draw(renderer));
+                } else {
+                    draw(renderer);
+                }
+            };
             // A marked label's line is cut at the button's rect (K708).
             if self.mnemonic.is_some() {
                 super::marked::with_push_button(layout.bounds(), || draw(renderer));
@@ -1803,7 +1844,10 @@ where
     /// The button's widget: its icon, where set, before the label,
     /// `button.icon_text_gap` from it and centred on it, the two at least
     /// the least content size; from right to left the row mirrored, as
-    /// Breeze's (K246).
+    /// Breeze's (K246). Where the theme states `typography.text_metrics`
+    /// `QtFontMetrics`, left to right, the icon and a one-line label lie
+    /// where KDE's Qt lays a push button's, a toolbar button's as a tool
+    /// button's with its text beside its icon (K325, K350).
     fn from(button: Button<'a, Message, Renderer>) -> Self {
         let paint = Rc::new(Cell::new(ButtonPaint::default()));
         let at_rest = button.icon.as_ref().is_some_and(|icon| icon.own_colors);
@@ -1821,6 +1865,13 @@ where
             })
         });
         let mut title = None;
+        let beside = button.qt && !button.rtl && button.arrow.is_none();
+        let centres_label = button.label.is_some()
+            && button.arrow.is_none()
+            && match icon {
+                Some(_) => beside,
+                None => button.kind != ButtonKind::Toolbar,
+            };
         let content: Element<'a, Message, Theme, Renderer> =
             match (icon, button.label, button.arrow) {
                 (_, label, Some((arrow, trailing))) => {
@@ -1851,6 +1902,12 @@ where
                     };
                     row.into()
                 }
+                (Some(icon), Some(label), None) if beside => Element::new(beside::BesideIcon::new(
+                    icon,
+                    label,
+                    button.gap,
+                    button.kind == ButtonKind::Toolbar,
+                )),
                 (Some(icon), Some(label), None) => {
                     let row = iced_widget::Row::new()
                         .spacing(button.gap)
@@ -1895,6 +1952,7 @@ where
             title,
             expanded: button.expanded,
             mnemonic: button.mnemonic,
+            centres_label,
         })
     }
 }

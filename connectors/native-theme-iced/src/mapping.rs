@@ -918,22 +918,27 @@ pub fn toolbar_item_gap(r: &ResolvedTheme) -> Option<f32> {
     r.toolbar.item_gap
 }
 
-/// The height of the rule under a toolbar in logical pixels
-/// (`toolbar.bar(NONE).stroke.width`, of a stroke per side its bottom
-/// side's), for `rule::horizontal`
-/// (`styles::toolbar_rule` styles it): the toolbar's edge is this one line,
-/// not a frame. 0 draws none.
+/// The height of the rule under a toolbar in logical pixels, for
+/// `rule::horizontal` (`styles::toolbar_rule` styles it): of a stroke per
+/// side (`toolbar.bar(NONE).stroke`), which iced's one container border
+/// cannot draw, its bottom side's width; 0, which draws none, for a stroke
+/// stated as none and for one line all round (a stroke per side that
+/// [`Stroke::prevailing`] reduces to one too), which `styles::toolbar`'s
+/// container draws as its border; 0 too where the theme states no stroke
+/// for the bar (the macOS presets, platform-facts.md §2.13), as iced's
+/// container draws no border by default.
 ///
 /// # Errors
 ///
-/// [`Unmapped`] where the theme states no stroke for the bar.
+/// None: every stroke the theme states has a bottom side.
 pub fn toolbar_border_line_width(r: &ResolvedTheme) -> Mapped<f32> {
     let bar = r.toolbar.bar(WidgetState::NONE);
     if !bar.stated.contains(PartStated::STROKE) {
-        return Err(Unmapped("toolbar.bar(NONE).stroke.width"));
+        return Ok(iced_core::Border::default().width);
     }
-    Ok(match bottom_side(&bar.stroke) {
-        Stroke::Uniform { width, .. } => width,
+    Ok(match (&bar.stroke.prevailing(), bottom_side(&bar.stroke)) {
+        (Stroke::Uniform { .. }, _) => 0.0,
+        (_, Stroke::Uniform { width, .. }) => width,
         _ => 0.0,
     })
 }
@@ -946,13 +951,6 @@ pub fn toolbar_border_line_width(r: &ResolvedTheme) -> Mapped<f32> {
 /// (spec I2).
 pub(crate) fn bottom_side(stroke: &Stroke) -> Stroke {
     one_side(stroke, |sides| &sides.bottom)
-}
-
-/// The line on the top edge of `stroke`, as [`bottom_side`] reads the
-/// bottom one: a status bar's.
-#[cfg(feature = "widgets")]
-pub(crate) fn top_side(stroke: &Stroke) -> Stroke {
-    one_side(stroke, |sides| &sides.top)
 }
 
 /// The side `side` picks of `stroke`, as one stroke ([`bottom_side`]).
@@ -1455,6 +1453,11 @@ pub(crate) fn switch_slide(r: &ResolvedTheme) -> crate::SwitchSlide {
             each(WidgetState::DISABLED),
         ],
         rtl: r.context.direction == native_theme::Direction::Rtl,
+        breeze_fill: matches!(
+            r.switch.slide_fill,
+            Some(native_theme::SlideFill::BreezeTrack)
+        ),
+        qt: crate::widgets::states_qt_buttons(r),
     }
 }
 
@@ -1596,8 +1599,8 @@ where
 /// The line's look in the 0.8.0 model: the selected tab's
 /// indicator (`tab.indicator(SELECTED)`: its fill, its least height as the
 /// line's thickness) along `tab.indicator_side`, rounded on top by its own
-/// corners, else by the selected tab's (`tab.tab(SELECTED).corners`), where
-/// it runs along the top, square where the theme states neither; `None`
+/// corners where it runs along the top, square where the theme states none
+/// (`native_theme`'s `TabWidget`: not the tab's); `None`
 /// where the theme leaves the fill, the thickness or the side unstated, or
 /// states a thickness that is not a positive, finite length. Each part is
 /// asked with `DISABLED` too where not `enabled`.
@@ -1611,23 +1614,17 @@ pub(crate) fn tab_indicator_look(
     use native_theme::TabIndicatorSide;
 
     let t = &r.tab;
-    let (state, fill_home, corner_homes) = if enabled {
+    let (state, fill_home, corner_home) = if enabled {
         (
             WidgetState::SELECTED,
             "tab.indicator(SELECTED).fill",
-            [
-                "tab.indicator(SELECTED).corners",
-                "tab.tab(SELECTED).corners",
-            ],
+            "tab.indicator(SELECTED).corners",
         )
     } else {
         (
             WidgetState::SELECTED | WidgetState::DISABLED,
             "tab.indicator(SELECTED|DISABLED).fill",
-            [
-                "tab.indicator(SELECTED|DISABLED).corners",
-                "tab.tab(SELECTED|DISABLED).corners",
-            ],
+            "tab.indicator(SELECTED|DISABLED).corners",
         )
     };
     let indicator = t.indicator(state);
@@ -1641,14 +1638,10 @@ pub(crate) fn tab_indicator_look(
     let color = fill(&indicator, fill_home)?;
     let (align, radius) = match side {
         TabIndicatorSide::Top => {
-            let tab = t.tab(state);
-            let round = [&indicator, &tab]
-                .into_iter()
-                .zip(corner_homes)
-                .find(|(part, _)| part.stated.contains(PartStated::CORNERS));
-            let radius = match round {
-                Some((part, home)) => top_corners(borders::part_radii(part, home)?),
-                None => iced_core::border::Radius::default(),
+            let radius = if indicator.stated.contains(PartStated::CORNERS) {
+                top_corners(borders::part_radii(&indicator, corner_home)?)
+            } else {
+                iced_core::border::Radius::default()
             };
             (Vertical::Top, radius)
         }
@@ -1697,10 +1690,9 @@ where
 /// in its fill (`tab.indicator(SELECTED).fill`), as wide as the space it is
 /// given, along the top or the bottom of that space as `tab.indicator_side`
 /// says -- along the top, the tab's rounded outline cut off at the line's
-/// thickness, the corners its own (`tab.indicator(SELECTED).corners`), else
-/// the selected tab's (`tab.tab(SELECTED).corners`), square where the theme
-/// states neither, since Breeze fills its strip from the tab's rounded frame
-/// (docs/platform-facts.md §2.11). `None` where the theme leaves the fill,
+/// thickness, the corners its own (`tab.indicator(SELECTED).corners`;
+/// kde-breeze the selected tab's two upper ones, kde-more.md K249), square
+/// where the theme states none (docs/platform-facts.md §2.11). `None` where the theme leaves the fill,
 /// the thickness or the side unstated, or states a thickness that is not a
 /// positive, finite length. Lay it over a tab as [`tab_indicator`] does, or
 /// over the active tab's place in a tab bar that takes no per-tab content.
@@ -2009,6 +2001,13 @@ impl RingHomes {
         inner_stroke: "combo_box.field(FOCUSED).focus.inner_stroke",
         corners: "combo_box.field(FOCUSED).focus.corners",
     };
+    /// The editable combo box's own, `combo_box.edit_focus`.
+    pub const COMBO_EDIT: Self = Self {
+        kind: "combo_box.edit_focus.kind",
+        stroke: "combo_box.edit_focus.stroke",
+        inner_stroke: "combo_box.edit_focus.inner_stroke",
+        corners: "combo_box.edit_focus.corners",
+    };
     /// The switch's own, `switch.track`.
     pub const SWITCH: Self = Self {
         kind: "switch.track(FOCUSED).focus.kind",
@@ -2090,6 +2089,30 @@ pub fn part_ring_look(
 ) -> Mapped<Option<RingLook>> {
     match part_focus(r, part, homes) {
         Some((f, homes)) => indicator_look(f, &homes, radius),
+        None => Ok(None),
+    }
+}
+
+/// The rings round an editable combo box's field, the whole widget, of
+/// corner `radius`, as `combo_box.edit_focus` states them, at
+/// [`RingHomes::COMBO_EDIT`]: for any focus, and for one that followed a key
+/// (the same ring, which its trigger may keep to the second); `None` where
+/// the theme leaves the datum unstated, the box then taking the plain box's,
+/// `combo_box.field`'s.
+///
+/// # Errors
+///
+/// As [`ring_look`], at [`RingHomes::COMBO_EDIT`].
+#[cfg(feature = "widgets")]
+pub(crate) fn edit_focus_rings(
+    r: &ResolvedTheme,
+    radius: f32,
+) -> Mapped<Option<(Option<RingLook>, Option<RingLook>)>> {
+    match &r.combo_box.edit_focus {
+        Some(f) => {
+            let look = indicator_look(f, &RingHomes::COMBO_EDIT, radius)?;
+            Ok(Some((look, look)))
+        }
         None => Ok(None),
     }
 }

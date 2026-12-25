@@ -51,6 +51,9 @@ pub(crate) struct ProgressBarLook {
     /// as the wider of it and "100%" on whole pixels, as high as "100%",
     /// the groove on a whole pixel in it (K237).
     qt_label: bool,
+    /// `progress_bar.short_fill` `BreezeCut` (K924): a filled part shorter
+    /// than it is high is drawn that high long and cut at the value.
+    short_cut: bool,
 }
 
 /// The [`ProgressBarLook`] of a theme `r`'s bar, `enabled` or not.
@@ -115,16 +118,22 @@ pub(crate) fn progress_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<Prog
             bar.label_layout,
             Some(native_theme::ProgressLabelLayout::QProgressBar)
         ),
+        short_cut: matches!(
+            bar.short_fill,
+            Some(native_theme::ProgressShortFill::BreezeCut)
+        ),
     })
 }
 
 /// A progress bar of the theme's look, `progress_bar.track`'s least height
 /// high, iced's own where unstated, the part of it `value` gives filled from
 /// the side reading starts at. A new value is shown at once, or moved to
-/// where the filled part states a `transition` and no `fades`. A part
-/// shorter than it is high is the end of one as long as it is high, cut at
-/// the value, so that its corners stay the groove's (Breeze's
-/// `drawProgressBarContentsControl`).
+/// where the filled part states a `transition` and no `fades`. Where the
+/// theme states `progress_bar.short_fill` `BreezeCut` (kde-breeze, K924), a
+/// part shorter than it is high is the end of one as long as it is high,
+/// cut at the value, its start rounded by the fill's corners and its far
+/// end straight; else, as iced's own bar, it is one part of its own length
+/// in the fill's corners.
 /// [`Self::label`] shows the value's text beside it.
 ///
 /// A bar whose value is unknown (`None`) is filled whole, in the look of
@@ -625,7 +634,7 @@ where
                 ..room
             };
             let least = room.height.min(room.width);
-            if width >= least {
+            if width >= least || !look.short_cut {
                 paint_part(renderer, filled(width), &look.fill);
             } else if let Some(clip) = filled(width).intersection(viewport) {
                 renderer.with_layer(clip, |renderer| {

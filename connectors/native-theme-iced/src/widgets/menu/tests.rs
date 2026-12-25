@@ -1266,6 +1266,32 @@ fn a_menu_items_label_is_on_k181s_row_only_where_its_centring_is_stated() -> Tes
     Ok(())
 }
 
+/// A menu whose panel states no padding insets its items by the popover's
+/// (the 0.8.0 spec's §5): adwaita, windows-11 and material-3 state
+/// `popover.panel` padding and no `menu.panel` padding; a side neither
+/// states is `iced_aw`'s 5.
+#[test]
+fn a_menu_panel_of_no_padding_takes_the_popovers() -> TestResult {
+    for preset in [Preset::Adwaita, Preset::Windows11, Preset::Material3] {
+        let r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
+        assert_eq!(
+            padding_of(&r.menu.panel(WidgetState::NONE)),
+            [None; 4],
+            "{preset:?}: precondition"
+        );
+        let line = crate::mapping::styles::aw::menu_source(&r)?
+            .frame_width
+            .unwrap_or(aw_own().menu_border.width);
+        let [top, right, bottom, left] = padding_of(&r.popover.panel);
+        let side = |pad: Option<f32>| pad.map_or(AW_MENU_PADDING, |pad| pad + line);
+        let look = menu_look(&r)?;
+        assert_eq!(look.inset, [side(left), side(right)], "{preset:?}");
+        assert_eq!(look.vertical, [side(top), side(bottom)], "{preset:?}");
+        assert!(top.is_some(), "{preset:?}: the popover states its padding");
+    }
+    Ok(())
+}
+
 /// The menus run KDE's keys only where the theme states `menu.interaction`
 /// `QMenu` (kde-breeze): not with it unstated, kde-breeze's other data
 /// kept, nor under Adwaita.
@@ -1337,10 +1363,109 @@ fn with_no_interaction_stated_no_key_of_qts_acts_in_a_menu() -> TestResult {
     Ok(())
 }
 
+/// The room before a row's shortcut is `menu.shortcut_gap` (kde-breeze 3,
+/// K902): stated 10 more, the menu of a row with a shortcut is 10 wider.
+#[test]
+fn the_shortcut_stands_the_themes_gap_from_its_label() -> TestResult {
+    let width = |r: &ResolvedTheme| -> Result<f32, String> {
+        let rows = vec![
+            Entry::new(r, "Quit")
+                .shortcut("Ctrl+Q")
+                .on_press_maybe(Some(())),
+        ];
+        let mut window = bar_of(r, rows).map_err(|error| error.to_string())?;
+        let file = *titles(&window).first().ok_or("no title")?;
+        let _ = click(&mut window, file.center());
+        let menus = open(&mut window);
+        Ok(menus.first().ok_or("no menu")?.items.width)
+    };
+    let r = kde();
+    assert_eq!(r.menu.shortcut_gap, Some(3.0));
+    let mut wider = r.clone();
+    wider.menu.shortcut_gap = Some(13.0);
+    assert_eq!(width(&wider)? - width(&r)?, 10.0);
+    Ok(())
+}
+
+/// A menu with no shortcut ends its rows `menu.trailing_padding_without_shortcuts`
+/// after their labels (kde-breeze 14, K902) in place of the item's trailing
+/// padding (27, K874); one with a shortcut keeps the item's; unstated, every
+/// menu keeps the item's.
+#[test]
+fn a_menu_without_shortcuts_ends_in_the_themes_room() -> TestResult {
+    let width = |r: &ResolvedTheme, shortcut: bool| -> Result<f32, String> {
+        let row = Entry::new(r, "Quit").on_press_maybe(Some(()));
+        let row = if shortcut {
+            row.shortcut("Ctrl+Q")
+        } else {
+            row
+        };
+        let mut window = bar_of(r, vec![row]).map_err(|error| error.to_string())?;
+        let file = *titles(&window).first().ok_or("no title")?;
+        let _ = click(&mut window, file.center());
+        let menus = open(&mut window);
+        Ok(menus.first().ok_or("no menu")?.items.width)
+    };
+    let r = kde();
+    let item = r.menu.item(WidgetState::NONE).padding.right;
+    assert_eq!(r.menu.trailing_padding_without_shortcuts, Some(14.0));
+    assert_eq!(item, 27.0);
+    let mut unstated = r.clone();
+    unstated.menu.trailing_padding_without_shortcuts = None;
+    assert_eq!(width(&unstated, false)? - width(&r, false)?, item - 14.0);
+    assert_eq!(width(&unstated, true)?, width(&r, true)?);
+    let mut broken = r.clone();
+    broken.menu.trailing_padding_without_shortcuts = Some(-1.0);
+    assert!(menu_look(&broken).is_err());
+    Ok(())
+}
+
+/// The bar's padding, its titles' gap and where a title's menu opens are
+/// the theme's (kde-breeze: 0, 0 and at the title's foot, K809, K810): a
+/// patch of 3 round the bar, 10 between titles and a menu 5 lower moves
+/// them so; a menu moved along the bar is not drawn.
+#[test]
+fn the_bars_padding_gap_and_menu_place_are_the_themes() -> TestResult {
+    let r = kde();
+    assert_eq!(r.menu_bar.item_gap, Some(0.0));
+    assert_eq!(r.menu_bar.menu_offset, Some([0.0, 0.0]));
+    let patched = |offset: [f32; 2]| {
+        let rule = native_theme::MenuBarRule::new()
+            .bar(native_theme::PartPatch::new().padding(native_theme::Edges::all(3.0)));
+        let mut r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .with_patch(native_theme::ThemePatch::new().menu_bar(rule))
+            .resolve(&ThemeContext::light());
+        r.menu_bar.item_gap = Some(10.0);
+        r.menu_bar.menu_offset = Some(offset);
+        r
+    };
+    let (_, titles, menu) = opened(&r)?;
+    let (_, moved, moved_menu) = opened(&patched([0.0, 5.0]))?;
+    let [file, view] = [titles.first(), titles.get(1)].map(|t| t.copied());
+    let [file, view] = [file.ok_or("no title")?, view.ok_or("no title")?];
+    let [m_file, m_view] = [moved.first(), moved.get(1)].map(|t| t.copied());
+    let [m_file, m_view] = [m_file.ok_or("no title")?, m_view.ok_or("no title")?];
+    assert_eq!(m_file.x, file.x + 3.0, "the bar's padding");
+    assert_eq!(m_file.y, file.y + 3.0, "the bar's padding");
+    assert_eq!(view.x - (file.x + file.width), 0.0);
+    assert_eq!(m_view.x - (m_file.x + m_file.width), 10.0, "the gap");
+    assert_eq!(
+        moved_menu.items.y - (m_file.y + m_file.height),
+        menu.items.y - (file.y + file.height) + 5.0,
+        "the menu 5 lower"
+    );
+    let along = bar::<(), iced::Renderer>(&patched([2.0, 0.0]), Vec::new());
+    assert!(matches!(
+        along,
+        Err(crate::Unmapped("menu_bar.menu_offset"))
+    ));
+    Ok(())
+}
+
 /// No title is a Tab stop, and a title with no message looks enabled: it
-/// is drawn at rest in the title's own label colour, and where the theme
-/// states none (kde-breeze's `menu_bar.item_label` base) in iced's own flat
-/// button's, not in a menu row's.
+/// is drawn at rest in the title's own label colour (kde-breeze's
+/// `menu_bar.item_label` at rest, #232629, K809), and where a theme states
+/// none in iced's own flat button's, not in a menu row's.
 #[test]
 fn tab_stops_at_no_title() -> TestResult {
     use iced_widget::button::Status;
@@ -1349,8 +1474,25 @@ fn tab_stops_at_no_title() -> TestResult {
     window.operate_chained(iced_core::widget::operation::focusable::focus_next());
     assert_eq!(window.focused(), None);
     let style = title_style(&r, 0, Rc::new(Cell::new(None)))?;
+    assert_eq!(
+        style(&Theme::Light, Status::Active).text_color,
+        crate::to_color(native_theme::Color::from_srgb8(0x23, 0x26, 0x29, 0xff))
+    );
     let own = iced_widget::button::text(&Theme::Light, Status::Active).text_color;
-    assert_eq!(style(&Theme::Light, Status::Active).text_color, own);
+    let mut unstated = 0;
+    for preset in Preset::ALL {
+        let r = native_theme::Theme::preset(*preset).resolve(&ThemeContext::light());
+        if crate::text_color_of(&r.menu_bar.item_label(WidgetState::NONE)).is_none() {
+            unstated += 1;
+            let style = title_style(&r, 0, Rc::new(Cell::new(None)))?;
+            assert_eq!(
+                style(&Theme::Light, Status::Active).text_color,
+                own,
+                "{preset:?}"
+            );
+        }
+    }
+    assert!(unstated > 0, "a preset that states no title label");
     let stated = native_theme::Color::rgb(0.25, 0.5, 0.75);
     let rule =
         native_theme::MenuBarRule::new().item_label(native_theme::TextPatch::new().color(stated));
@@ -2178,6 +2320,37 @@ fn a_press_outside_the_menus_closes_them() -> TestResult {
     Ok(())
 }
 
+/// Where the theme states no `menu.interaction`, a bar's menus take presses
+/// and releases as `iced_aw`'s: presses outside them reach `iced_aw`, whose
+/// menus stay open while the pointer is within 50 px of them, through a
+/// right press and a left click there (iced_aw 0.14.1
+/// `src/widget/menu/menu_tree.rs`, `Menu::update`, its
+/// `safe_bounds_margin`), and close as the pointer moves past that margin
+/// (`RecEvent::Close`); and a press released over another row acts on
+/// neither row.
+#[test]
+fn without_the_menus_rule_presses_and_releases_are_iced_aws() -> TestResult {
+    let mut r = kde();
+    r.menu.interaction = None;
+    let (mut window, _, menu) = opened(&r)?;
+    let outside = Point::new(
+        menu.items.x + menu.items.width + 40.0,
+        menu.items.y + menu.items.height / 2.0,
+    );
+    let right = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right));
+    let _ = send_told(&mut window, right, at(outside));
+    assert_eq!(open(&mut window).len(), 1, "a right press outside");
+    let _ = click(&mut window, outside);
+    assert_eq!(open(&mut window).len(), 1, "a left click 40 outside");
+    let far = Point::new(menu.items.x + menu.items.width + 160.0, outside.y);
+    hover(&mut window, far);
+    assert_eq!(open(&mut window).len(), 0, "the pointer 160 outside");
+    let (mut window, _, menu) = opened(&r)?;
+    let row = |at: usize| menu.rows.get(at).map(|row| row.center()).ok_or("no row");
+    assert_eq!(drag(&mut window, row(0)?, row(3)?), 0, "Open to Quit");
+    Ok(())
+}
+
 /// A click in an open menu on none of its items closes the menus without
 /// acting, as `QMenu` was read to on a release over no action (not
 /// measured: the `[measure 0.8.3]` entry of claims read in Qt's code): in
@@ -2380,7 +2553,13 @@ fn menus_are_mirrored_from_right_to_left() -> TestResult {
     use native_theme::Direction;
     for preset in [Preset::KdeBreeze, Preset::Adwaita] {
         let one = |direction| -> Result<Vec<u8>, Box<dyn std::error::Error>> {
-            let r = mirrored::theme(preset, direction);
+            let mut r = mirrored::theme(preset, direction);
+            // kde-breeze states no submenu offset from right to left under
+            // KWin Wayland, where no probe measured it (core round 61): the
+            // mirror is compared at the offset it states from left to right.
+            if r.menu.submenu_offset.is_none() {
+                r.menu.submenu_offset = mirrored::theme(preset, Direction::Ltr).menu.submenu_offset;
+            }
             let entry = |label| Entry::new(&r, label).on_press_maybe(Some(()));
             let entries = vec![
                 entry("ooo").icon(mirrored::square()).shortcut("xo"),
@@ -3924,6 +4103,46 @@ fn a_mark_in_a_kerned_pair_splits_the_title() -> TestResult {
             "{name}: the glyphs redrawn, rows {rows:?}"
         );
     }
+    Ok(())
+}
+
+/// Where the theme states no `typography.mnemonic_line`, a mark in a kerned
+/// pair draws the title unsplit while the line shows: `&AV` changes the
+/// rows `&New` changes, its line's, and no glyph.
+#[test]
+fn without_qts_band_a_marked_title_is_drawn_unsplit() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    let mut r = in_mode(kde(), Some(native_theme::MnemonicUnderline::WhileAltHeld));
+    r.typography.mnemonic_line = None;
+    let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
+    let element = mnemonic_bar(
+        &r,
+        vec![("&AV", vec![row("&One")]), ("&New", vec![row("&Six")])],
+    )
+    .map_err(|e| format!("{e:?}"))?;
+    let mut window = Window::new(framed(element, None), SIZE)?;
+    let boxes = titles(&window);
+    let rest = shot(&mut window, mouse::Cursor::Unavailable);
+    let _ = send(
+        &mut window,
+        Event::Keyboard(iced_core::keyboard::Event::ModifiersChanged(Modifiers::ALT)),
+        mouse::Cursor::Unavailable,
+    );
+    let held = shot(&mut window, mouse::Cursor::Unavailable);
+    let changed_rows = |title: Rectangle| -> Vec<u32> {
+        ((title.y as u32)..((title.y + title.height) as u32))
+            .filter(|y| {
+                ((title.x as u32)..((title.x + title.width) as u32))
+                    .any(|x| window.pixel(&rest, 1.0, x, *y) != window.pixel(&held, 1.0, x, *y))
+            })
+            .collect()
+    };
+    let [av, new] = boxes[..] else {
+        return Err("two titles".into());
+    };
+    let new_rows = changed_rows(new);
+    assert!(!new_rows.is_empty(), "&New's line shows");
+    assert_eq!(changed_rows(av), new_rows, "&AV: its line alone");
     Ok(())
 }
 

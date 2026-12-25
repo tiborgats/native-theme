@@ -1,5 +1,5 @@
-//! The width KDE gives a text where it sizes a widget by "text + n": Qt's
-//! `QFontMetrics::boundingRect(text).width()` (K251), which
+//! The width KDE gives a text where it sizes a widget by "text + n": the
+//! bounding width K251 reads, which
 //! [`native_theme::fonts::qt_bounding_width`] computes from the glyphs a
 //! shaper laid out and the face they are drawn in. Here the face is the one
 //! cosmic-text drew iced's own paragraph in, on iced's font system, and the
@@ -375,9 +375,8 @@ pub(crate) fn mark_kerns<P: text::Paragraph + 'static>(
 }
 
 /// The natural width K257 gives the text of `paragraph` drawn at the
-/// device-pixel ratio `scale`, in whole logical pixels: Qt's
-/// `QFontMetrics::size(Qt::TextShowMnemonic, text).width()`, by which a tab
-/// and a tool button size their label
+/// device-pixel ratio `scale`, in whole logical pixels, by which a tab and
+/// a tool button size their label
 /// ([`native_theme::fonts::qt_natural_width`]). The text is measured as it
 /// is drawn: iced shows no mnemonics, so no `&` is taken out. `None` where
 /// [`text_width`] gives none for any reason but the core's or its items,
@@ -388,19 +387,36 @@ pub(crate) fn natural_width<P: text::Paragraph + 'static>(
     paragraph: &P,
     scale: f32,
 ) -> Option<f32> {
+    natural_units(paragraph, scale).map(f32::from)
+}
+
+/// [`natural_width`] as the whole number of logical pixels it is.
+pub(crate) fn natural_units<P: text::Paragraph + 'static>(
+    paragraph: &P,
+    scale: f32,
+) -> Option<u16> {
     let line = Line::of(paragraph)?;
     let width = line
         .face
         .qt_natural_width(line.size, scale, line.glyphs, line.last)?;
-    u16::try_from(width).ok().map(f32::from)
+    u16::try_from(width).ok()
+}
+
+/// The advance of the one line of `paragraph` as KDE's Qt gives it, in
+/// 1/64 logical px, where the pen of a centred text stands on it (K350;
+/// [`native_theme::fonts::qt_advance`]), read as [`natural_width`] reads
+/// the line. `None` where [`natural_width`] reads no line, and where the
+/// core gives none.
+pub(crate) fn advance<P: text::Paragraph + 'static>(paragraph: &P) -> Option<u32> {
+    let line = Line::of(paragraph)?;
+    line.face.qt_advance(line.size, line.glyphs)
 }
 
 /// The advance of a space in the face and size the text of `paragraph` is
 /// asked in, in logical pixels, whatever its text, as Qt takes the space
 /// from its font's own face (K258): the face cosmic-text puts first for
 /// the paragraph's family, weight, stretch and style, where the family has
-/// one; else the face its first glyph is drawn in. K258's,
-/// `QFontMetrics::horizontalAdvance(u' ')`
+/// one; else the face its first glyph is drawn in. K258's
 /// ([`native_theme::fonts::qt_space_advance`]), where the face is the
 /// family's and the core gives one in it; else the face's own advance of
 /// the space as iced's shaper gives it, and that alone where not `qt`.

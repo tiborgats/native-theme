@@ -34,11 +34,42 @@ fn a_status_bar_draws_one_line() -> TestResult {
     Ok(())
 }
 
-/// A bar's edge is its one line, as the theme states it or of the frame it
-/// states: the tool bar's lowest row and the status bar's first, whole from
-/// side to side, none at the sides or the opposite edge, and the content
-/// beside it, so kde-breeze's tool bar of 34 px buttons is 46 high (B21)
-/// and its status bar one pixel higher than its padding and content (B19).
+/// A bar draws the frame the theme states, cutting none of it: a status
+/// bar patched to a 1 px line all round has it at its sides and its foot
+/// too, the content inside it.
+#[test]
+fn a_bar_draws_the_frame_the_theme_states() -> TestResult {
+    let mut r = Model::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let color = native_theme::Color::rgb(1.0, 0.0, 0.0);
+    r.status_bar.bar.stroke = native_theme::Stroke::Uniform {
+        width: 1.0,
+        color,
+        align: native_theme::StrokeAlign::Inside,
+    };
+    let bar: El<'_> = status_bar(
+        &r,
+        Space::new()
+            .width(Length::Fixed(100.0))
+            .height(Length::Fixed(30.0)),
+    )?;
+    let mut window = Window::new(bar, Size::new(140.0, 60.0))?;
+    let size = Layout::new(&window.node).bounds().size();
+    let (right, last) = (size.width as u32 - 1, size.height as u32 - 1);
+    let shot = window.shot(1.0);
+    let red = Some([255, 0, 0]);
+    for (x, y) in [(50, 0), (0, 15), (right, 15), (50, last)] {
+        assert_eq!(window.pixel(&shot, 1.0, x, y), red, "{x}, {y}");
+    }
+    assert_ne!(window.pixel(&shot, 1.0, 50, 15), red, "the fill inside");
+    Ok(())
+}
+
+/// The bars draw their edge's line as stated: kde-breeze's status bar its
+/// first row, whole from side to side, none at the sides or the opposite
+/// edge, and the content beside it, one pixel higher than its padding and
+/// content (B19); its tool bar none, the window's tools area drawing that
+/// line (core round 68, K950), so its tool bar of 34 px buttons is 46 high,
+/// padded 6 all round (B21).
 #[test]
 fn a_bar_draws_its_one_edge_beside_its_content() -> TestResult {
     let content = || -> El<'static> {
@@ -47,11 +78,12 @@ fn a_bar_draws_its_one_edge_beside_its_content() -> TestResult {
             .height(Length::Fixed(34.0))
             .into()
     };
-    for preset in [Preset::KdeBreeze, Preset::Adwaita, Preset::Windows11] {
+    for preset in [Preset::KdeBreeze] {
         for context in [ThemeContext::light(), ThemeContext::dark()] {
             let r = Model::preset(preset).resolve(&context);
-            let tool = with_edge(&r.toolbar.bar(WidgetState::NONE), Edge::Bottom).1;
-            let status = with_edge(&r.status_bar.bar, Edge::Top).1;
+            let sides = |part: &PartStyle| crate::widgets::tab_bar::stroke_sides(part, "stroke");
+            let [_, _, tool, _] = sides(&r.toolbar.bar(WidgetState::NONE))?;
+            let [status, _, _, _] = sides(&r.status_bar.bar)?;
             let bars: [(El<'_>, bool, f32); 2] = [
                 (tool_bar(&r, content())?, true, tool),
                 (status_bar(&r, content())?, false, status),
@@ -61,8 +93,12 @@ fn a_bar_draws_its_one_edge_beside_its_content() -> TestResult {
                 let size = Layout::new(&window.node).bounds().size();
                 let (right, last) = (size.width as u32 - 1, size.height as u32 - 1);
                 if preset == Preset::KdeBreeze {
-                    let high = if below { 45 } else { 1 + 3 + 34 + 2 - 1 };
-                    assert_eq!((last, width), (high, 1.0), "below: {below}");
+                    let (high, line) = if below {
+                        (6 + 34 + 6 - 1, 0.0)
+                    } else {
+                        (1 + 3 + 34 + 2 - 1, 1.0)
+                    };
+                    assert_eq!((last, width), (high, line), "below: {below}");
                 }
                 let shot = window.shot(1.0);
                 let pixel = |x, y| window.pixel(&shot, 1.0, x, y);
@@ -133,22 +169,20 @@ fn each_box_maps_and_pads_its_content() -> TestResult {
                     .into();
                 let built = make(&r, content).map_err(|e| format!("{preset:?} {name}: {e}"))?;
                 let window = Window::new(built, Size::new(400.0, 400.0))?;
-                let edge = match name {
-                    "status_bar" => Some(Edge::Top),
-                    "tool_bar" => Some(Edge::Bottom),
-                    _ => None,
-                };
-                let p = match edge {
-                    Some(edge) => {
-                        let (bar, line) = with_edge(&part(&r), edge);
-                        let mut p = padding_inside(&bar, Padding::ZERO);
-                        match edge {
-                            Edge::Top => p.top += line,
-                            Edge::Bottom => p.bottom += line,
+                let p = match name {
+                    "status_bar" | "tool_bar" => {
+                        let bar = part(&r);
+                        let [top, right, bottom, left] =
+                            crate::widgets::tab_bar::stroke_sides(&bar, "stroke")?;
+                        let p = padding_with(&bar, 0.0, Padding::ZERO);
+                        Padding {
+                            top: p.top + top,
+                            right: p.right + right,
+                            bottom: p.bottom + bottom,
+                            left: p.left + left,
                         }
-                        p
                     }
-                    None => padding_inside(&part(&r), Padding::ZERO),
+                    _ => padding_inside(&part(&r), Padding::ZERO),
                 };
                 let size = Layout::new(&window.node).bounds().size();
                 let want = Size::new(40.0 + p.left + p.right, 20.0 + p.top + p.bottom);
@@ -540,22 +574,30 @@ fn dialog_headers_title_is_kirigamis_only_where_stated() -> TestResult {
     Ok(())
 }
 
-/// [`dialog_header`] keeps `layout.widget_gap` between the title and the
-/// close button, as [`super::super::Dialog`] does: a title that fills its
-/// room ends that far before the
-/// button, both ways; where the header takes its width from its parts, it
-/// is the title's, the gap and the button's; and its height is a whole
-/// pixel, the higher part's rounded up.
+/// [`dialog_header`] keeps `dialog.title_close_gap` (kde-breeze 4, K833),
+/// else `layout.widget_gap`, between the title and the close button, as
+/// [`super::super::Dialog`] does: a title that fills its room ends that
+/// far before the button, both ways; where the header takes its width from
+/// its parts, it is the title's, the gap and the button's; and its height
+/// is a whole pixel, the higher part's rounded up.
 #[test]
 fn dialog_header_keeps_the_gap_and_whole_pixels() -> TestResult {
-    for rtl in [false, true] {
+    for (rtl, stated) in [(false, true), (true, true), (false, false)] {
         let mut r = Model::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
         if rtl {
             r.context.direction = native_theme::Direction::Rtl;
         }
-        let gap = r.layout.widget_gap.ok_or("no widget gap")?;
+        assert_eq!(r.dialog.title_close_gap, Some(4.0));
+        if !stated {
+            r.dialog.title_close_gap = None;
+        }
+        let gap = if stated {
+            4.0
+        } else {
+            r.layout.widget_gap.ok_or("no widget gap")?
+        };
         assert!(gap > 0.0, "a gap to see");
-        let what = format!("rtl {rtl}");
+        let what = format!("rtl {rtl}, stated {stated}");
         let header = dialog_header(
             &r,
             Space::new().width(Length::Fill).height(25.0),

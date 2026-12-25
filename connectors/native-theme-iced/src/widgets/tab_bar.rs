@@ -122,6 +122,12 @@ pub(crate) enum TabFocus {
 pub(crate) struct TabBarLook {
     /// `tab.bar(NONE)`, drawn over the whole bar.
     pub(crate) bar: Look,
+    /// The room between the bar's edge and its tabs and trailing element:
+    /// on each side `tab.bar(NONE)`'s stated padding, none where unstated,
+    /// plus its line there, the model's padding counting from the stroke's
+    /// inner edge (kde-breeze: the line under the tabs, 1, K813, and 1 at
+    /// the leading end, K814).
+    pub(crate) inset: Padding,
     /// Each tab state of [`tab_states`]: `tab.tab` and `tab.label`, the
     /// selected tab rounded on its top corners alone.
     pub(crate) tabs: Vec<TabLook>,
@@ -158,6 +164,12 @@ pub(crate) struct TabBarLook {
     /// [`super::drop_down::bounding::natural_width`]) where it is a
     /// [`super::TextLine`] or iced's `text` read so.
     pub(crate) qt_metrics: bool,
+    /// Whether the theme states `tab.interaction` `QTabBar`: with the focus
+    /// Left and Right choose the next tab, stopping at the ends, swapped
+    /// right to left (K231), and the wheel's lines choose a tab (not
+    /// measured: the `[measure 0.8.3] (KDE K243)` entry, item 6); else, as
+    /// `iced_aw`'s `TabBar`, no key and no wheel chooses one.
+    pub(crate) qt_keys: bool,
 }
 
 impl TabBarLook {
@@ -182,6 +194,16 @@ impl TabBarLook {
     fn strip_width(&self, widths: &[f32]) -> f32 {
         let gaps = self.gap * widths.len().saturating_sub(1) as f32;
         self.room + widths.iter().sum::<f32>() + gaps + self.room
+    }
+
+    /// The bar's inset at its leading end and at its trailing end, by the
+    /// context's direction.
+    fn ends(&self) -> (f32, f32) {
+        if self.rtl {
+            (self.inset.right, self.inset.left)
+        } else {
+            (self.inset.left, self.inset.right)
+        }
     }
 }
 
@@ -264,9 +286,12 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
             _ => return Err(Unmapped(homes.kind)),
         },
     };
+    let bar = t.bar(always);
+    let padding = crate::padding_with(&bar, 0.0, Padding::ZERO);
+    let [top, right, bottom, left] = stroke_sides(&bar, "tab.bar(NONE).stroke.width")?;
     Ok(TabBarLook {
         bar: Look::of(
-            &t.bar(always),
+            &bar,
             if enabled {
                 "tab.bar(NONE)"
             } else {
@@ -274,6 +299,12 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
             },
             None,
         )?,
+        inset: Padding {
+            top: padding.top + top,
+            right: padding.right + right,
+            bottom: padding.bottom + bottom,
+            left: padding.left + left,
+        },
         tabs,
         fades: FadedPart::of(
             r,
@@ -300,6 +331,10 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
         rtl: r.context.direction == Direction::Rtl,
         whole_pixels: super::drop_down::bounding::whole_pixels(r),
         qt_metrics: super::drop_down::bounding::qt_metrics(r),
+        qt_keys: matches!(
+            r.tab.interaction,
+            Some(native_theme::TabInteraction::QTabBar)
+        ),
     })
 }
 
@@ -311,7 +346,7 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
 ///
 /// [`crate::Unmapped`] at `home` where a side's width is not a length of 0
 /// or more.
-fn stroke_sides(part: &PartStyle, home: &'static str) -> Mapped<[f32; 4]> {
+pub(super) fn stroke_sides(part: &PartStyle, home: &'static str) -> Mapped<[f32; 4]> {
     let widths = match &part.stroke {
         _ if !part.stated.contains(PartStated::STROKE) => [0.0; 4],
         Stroke::None => [0.0; 4],
@@ -457,7 +492,10 @@ fn reveal_start(
 /// into the bar at both feet where it states
 /// `tab.active_outward_corner_radius`, the strip keeping that room free at
 /// both ends. A tab is at least `tab.tab(NONE).min_size`, every tab as high
-/// as the highest, `tab.item_gap` apart. From right to left (the theme's
+/// as the highest, `tab.item_gap` apart. The tabs and the trailing element
+/// stand inside `tab.bar(NONE)`'s line and padding, and the bar's bottom
+/// line is open under a selected tab open to its page (kde-breeze: the
+/// line under the tabs, 1 in from the bar's leading end, K813, K814). From right to left (the theme's
 /// context) the first tab stands right-most and the trailing element at the
 /// left end.
 ///
@@ -602,7 +640,7 @@ where
     pub fn shrink_width(r: &ResolvedTheme, labels: impl IntoIterator<Item = f32>) -> Mapped<f32> {
         let look = tab_bar_look(r, true)?;
         let widths: Vec<f32> = labels.into_iter().map(|w| look.tab_width(w)).collect();
-        Ok(look.strip_width(&widths))
+        Ok(look.strip_width(&widths) + look.inset.x())
     }
 }
 
@@ -974,11 +1012,14 @@ where
             .map(|node| look.tab_width(node.size().width))
             .collect();
         let trailing_size = trailing.as_ref().map_or(Size::ZERO, layout::Node::size);
-        let height = tab_height.max(trailing_size.height);
+        let inset = look.inset;
+        let (leading, trailing_end) = look.ends();
+        let inner_height = tab_height.max(trailing_size.height);
+        let height = inner_height + inset.y();
         let (gap, room) = (look.gap, look.room);
-        let natural = look.strip_width(&widths) + trailing_size.width;
+        let natural = look.strip_width(&widths) + trailing_size.width + inset.x();
         let size = limits.resolve(self.width, Length::Shrink, Size::new(natural, height));
-        let available = (size.width - trailing_size.width).max(0.0);
+        let available = (size.width - trailing_size.width - inset.x()).max(0.0);
         let mut start = 0;
         if let Some(state) = state_mut::<State>(tree) {
             let shown = state.revealed.as_ref().is_some_and(|(open, room, tabs)| {
@@ -1012,22 +1053,22 @@ where
                     vec![node.move_to(Point::new(x, y))],
                 )
                 .move_to(Point::new(
-                    mirrored(left - offset, *width),
-                    (height - tab_height) / 2.0,
+                    mirrored(leading + left - offset, *width),
+                    inset.top + (inner_height - tab_height) / 2.0,
                 ))
             })
             .collect();
         if let Some(node) = trailing {
-            let end = size.width - trailing_size.width;
+            let end = size.width - trailing_end - trailing_size.width;
             children.push(node.move_to(Point::new(
                 mirrored(end, trailing_size.width),
-                (height - trailing_size.height) / 2.0,
+                inset.top + (inner_height - trailing_size.height) / 2.0,
             )));
         }
         if let Some(state) = state_mut::<State>(tree) {
             state.view = Rectangle::new(
-                Point::new(mirrored(0.0, view_width), 0.0),
-                Size::new(view_width, height),
+                Point::new(mirrored(leading, view_width), inset.top),
+                Size::new(view_width, inner_height),
             );
         }
         layout::Node::with_children(size, children)
@@ -1207,7 +1248,7 @@ where
                             | keyboard::key::Named::ArrowRight),
                         ),
                     ..
-                }) if state.focus.field && state.focus.window => {
+                }) if self.look().qt_keys && state.focus.field && state.focus.window => {
                     if let Some(next) = self.neighbour(*named) {
                         shell.publish((self.on_select)(next));
                     }
@@ -1218,7 +1259,7 @@ where
                 // entry, item 6).
                 Event::Mouse(mouse::Event::WheelScrolled {
                     delta: mouse::ScrollDelta::Lines { x, y },
-                }) if over_view => {
+                }) if self.look().qt_keys && over_view => {
                     let across = y.abs() > x.abs();
                     state.lines = Vector::new(state.lines.x + *x, state.lines.y + *y);
                     let (steps_x, steps_y) = (state.lines.x.trunc(), state.lines.y.trunc());
@@ -1369,22 +1410,26 @@ where
                     _ => paint_part_layered(renderer, bounds, &tab.look, clip),
                 };
                 let over = |renderer: &mut Renderer| {
-                    if let (Some(label), Some(child), Some(content)) = (
+                    if let (Some(label), Some(child), Some(placed), Some(content)) = (
                         self.labels.get(i),
                         tree.children.get(i),
+                        tabs.get(i),
                         layout.children().nth(i).and_then(|t| t.children().next()),
                     ) {
-                        label.as_widget().draw(
-                            child,
-                            renderer,
-                            theme,
-                            &renderer::Style {
-                                text_color: tab.label.map_or(style.text_color, ink),
-                            },
-                            content,
-                            cursor,
-                            &clip,
-                        );
+                        let room = placed.shrink(look.padding);
+                        super::text_line::with_centring(room, || {
+                            label.as_widget().draw(
+                                child,
+                                renderer,
+                                theme,
+                                &renderer::Style {
+                                    text_color: tab.label.map_or(style.text_color, ink),
+                                },
+                                content,
+                                cursor,
+                                &clip,
+                            );
+                        });
                     }
                     if i == self.selected
                         && let Some(line) = look.indicator
@@ -1399,11 +1444,17 @@ where
                 }
                 layered
             };
-            // The open tab's foot over the page's line: in a layer of its
-            // own, which lies over what is drawn after the bar.
+            // The open tab's foot over the bar's line and the page's: in a
+            // layer of its own, which lies over what is drawn after the bar
+            // (the bar's line open under the selected tab, K813).
+            let bar_line = look.bar.bottom_line_width().is_some();
             let foot = selected
                 .map(|tab| layout.bounds().y + layout.bounds().height - tab.y - tab.height)
-                .filter(|under| look.open && self.page_line > 0.0 && under.abs() < 0.01)
+                .filter(|under| {
+                    look.open
+                        && (self.page_line > 0.0 || bar_line)
+                        && (under - look.inset.bottom).abs() < 0.01
+                })
                 .map(|under| under + self.page_line);
             renderer.with_layer(clip, |renderer| {
                 for i in (0..count).filter(|i| *i != self.selected) {

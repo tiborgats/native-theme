@@ -1281,7 +1281,9 @@ fn the_dialog_helpers_return_their_leaves() -> TestResult {
 }
 
 /// The toolbar helpers return the stated values: windows-11's outer
-/// height and gap as stated and its rule 0 wide, kde-breeze's rule 1 wide,
+/// height and gap as stated and its rule 0 wide, kde-breeze's 0 wide, its
+/// bar stating no line (the window's tools area draws it, core round 68,
+/// K950), macos-tahoe's, whose bar states none, 0 wide as iced's border,
 /// and `None` for the height adwaita does not state.
 #[test]
 fn the_toolbar_helpers_return_their_leaves() -> TestResult {
@@ -1290,17 +1292,25 @@ fn the_toolbar_helpers_return_their_leaves() -> TestResult {
     assert_eq!(super::toolbar_item_gap(&r), Some(0.0));
     assert_eq!(super::toolbar_border_line_width(&r)?, 0.0);
     let breeze = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
-    assert_eq!(super::toolbar_border_line_width(&breeze)?, 1.0);
+    let bar = breeze.toolbar.bar(native_theme::WidgetState::NONE);
+    assert!(bar.stated.contains(native_theme::PartStated::STROKE));
+    assert_eq!(super::toolbar_border_line_width(&breeze)?, 0.0);
+    let tahoe = Theme::preset(Preset::MacosTahoe).resolve(&ThemeContext::light());
+    let bar = tahoe.toolbar.bar(native_theme::WidgetState::NONE);
+    assert!(!bar.stated.contains(native_theme::PartStated::STROKE));
+    assert_eq!(super::toolbar_border_line_width(&tahoe)?, 0.0);
     let adwaita = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
     assert_eq!(super::toolbar_bar_height(&adwaita), None);
     Ok(())
 }
 
 /// The rule under a toolbar is the bar's bottom line (spec I2): of a stroke
-/// per side, `toolbar_border_line_width` is the bottom side's width and
-/// `styles::toolbar_rule` its colour, a 3 + 1 stroke's other bottom colour
-/// included; a stroke with no bottom side is no rule, 0 wide and
-/// transparent.
+/// per side `Stroke::prevailing` does not reduce, `toolbar_border_line_width`
+/// is the bottom side's width and `styles::toolbar_rule` its colour, and
+/// `styles::toolbar` draws no border; a stroke with no bottom side is no
+/// rule, 0 wide and transparent; one line all round, and a 3 + 1 stroke in
+/// its prevailing colour, is `styles::toolbar`'s border, its width and
+/// colour, and no rule.
 #[cfg(feature = "widgets")]
 #[test]
 fn the_toolbar_rule_is_the_bars_bottom_side() -> TestResult {
@@ -1327,10 +1337,19 @@ fn the_toolbar_rule_is_the_bars_bottom_side() -> TestResult {
         side(0.0, None),
         StrokeAlign::Inside,
     );
-    for (stroke, width, color) in [
-        (bottom_only, 2.0, super::to_color(INNER)),
-        (three_and_one(), 1.0, super::to_color(INNER)),
-        (top_only, 0.0, iced_core::Color::TRANSPARENT),
+    let all_round = Stroke::uniform(2.0, INNER);
+    let none = iced_core::Color::TRANSPARENT;
+    for (stroke, width, color, framed) in [
+        (bottom_only, 2.0, super::to_color(INNER), None),
+        (two_and_two(), 1.0, super::to_color(OUTER), None),
+        (
+            three_and_one(),
+            0.0,
+            none,
+            Some((1.0, super::to_color(OUTER))),
+        ),
+        (top_only, 0.0, none, None),
+        (all_round, 0.0, none, Some((2.0, super::to_color(INNER)))),
     ] {
         for (preset, r) in every_preset_with(&bar(stroke.clone())) {
             assert_eq!(super::toolbar_border_line_width(&r)?, width, "{preset:?}");
@@ -1339,6 +1358,11 @@ fn the_toolbar_rule_is_the_bars_bottom_side() -> TestResult {
                 color,
                 "{preset:?}"
             );
+            // One line all round, or one a stroke per side reduces to, is
+            // the container's border, any other stroke per side none.
+            let border = super::styles::toolbar(&r)?(&IcedTheme::Light).border;
+            let want = framed.unwrap_or((0.0, iced_core::Border::default().color));
+            assert_eq!((border.width, border.color), want, "{preset:?}");
         }
     }
     Ok(())
@@ -1848,6 +1872,54 @@ fn a_press_on_the_thumbs_overhang_toggles_the_switch() -> TestResult {
             "checked {checked}: a press on the overhang"
         );
     }
+    Ok(())
+}
+
+/// The active tab's line along the top takes its corners from
+/// `tab.indicator(SELECTED).corners` alone (kde-breeze the selected tab's
+/// two upper ones, K249), square where the indicator states none, also
+/// where the selected tab states rounded ones (native_theme's `TabWidget`).
+#[cfg(feature = "widgets")]
+#[test]
+fn the_tab_indicators_corners_are_its_own() -> TestResult {
+    use native_theme::{PartStated, TabIndicatorSide, WidgetState};
+
+    let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let indicator = r.tab.indicator(WidgetState::SELECTED);
+    assert!(indicator.stated.contains(PartStated::CORNERS));
+    let look = super::tab_indicator_look(&r, true)?.ok_or("kde-breeze's line")?;
+    let own = crate::tab_indicator::top_corners(super::borders::part_radii(
+        &indicator,
+        "tab.indicator(SELECTED).corners",
+    )?);
+    assert_eq!(look.radius, own, "kde-breeze's own corners");
+    let rounded = ThemePatch::new().tab(
+        native_theme::TabRule::new()
+            .states(WidgetState::SELECTED)
+            .tab(native_theme::PartPatch::new().corners(native_theme::Corners::uniform(5.0))),
+    );
+    let mut seen = 0;
+    for (preset, mut r) in every_preset_with(&rounded) {
+        r.tab.indicator_side = Some(TabIndicatorSide::Top);
+        let indicator = r.tab.indicator(WidgetState::SELECTED);
+        let tab = r.tab.tab(WidgetState::SELECTED);
+        assert!(tab.stated.contains(PartStated::CORNERS), "{preset:?}");
+        if indicator.stated.contains(PartStated::CORNERS) {
+            continue;
+        }
+        if let Some(look) = super::tab_indicator_look(&r, true)? {
+            seen += 1;
+            assert_eq!(
+                look.radius,
+                iced_core::border::Radius::default(),
+                "{preset:?}: square, not the tab's"
+            );
+        }
+    }
+    assert!(
+        seen > 0,
+        "no preset with a rounded tab and an indicator without corners"
+    );
     Ok(())
 }
 

@@ -3742,39 +3742,28 @@ fn update_inner(state: &mut State, message: Message) {
 // ---------------------------------------------------------------------------
 
 fn view(state: &State) -> Element<'_, Message> {
-    let content = content_panel(state);
-    let content = tagged("chrome.content", content);
-    let body: Element<'_, Message> = if state.side_panel_visible {
-        let body = row![
-            tagged(
-                "chrome.side_panel",
-                container(probe(probes::SIDE_PANEL, Fill, side_panel(state)))
-                    .width(Length::Fixed(state.side_panel_width))
-                    .height(Fill)
-            ),
-            splitter(state),
-            content,
-        ]
-        .height(Fill);
-        // While the splitter is dragged, the pointer anywhere over the body
-        // moves it, and letting go, or leaving the body, ends the drag.
-        let area = mouse_area(body);
-        if state.splitter_dragging {
-            area.on_move(Message::SplitterDragged)
-                .on_release(Message::SplitterReleased)
-                .on_exit(Message::SplitterReleased)
-                .interaction(iced::mouse::Interaction::ResizingHorizontally)
-                .into()
-        } else {
-            area.into()
+    // The bars over the rest, with the window's tools area under them where
+    // the theme states one (`window.tools_area_placement`).
+    let r = state.shown();
+    let rest = || column![container(body(state)).height(Fill), status_bar(state)];
+    let window: Element<'_, Message> = match native_theme_iced::widgets::MainWindow::new(r, rest())
+    {
+        Ok(bars) => {
+            let bars = bars.tool_bar(toolbar(state));
+            if menus_in_window() {
+                bars.menu_bar(menu_bar(state)).into()
+            } else {
+                bars.into()
+            }
         }
-    } else {
-        content.into()
+        Err(unmapped) => column![
+            text(format!("The tools area is not drawn: {unmapped}")).body(r),
+            menus_in_window().then(|| menu_bar(state)),
+            toolbar(state),
+            rest(),
+        ]
+        .into(),
     };
-
-    let window = column![menus_in_window().then(|| menu_bar(state)), toolbar(state)]
-        .push(container(body).height(Fill))
-        .push(status_bar(state));
     // The window's fill, `window.frame(normal).fill`, under everything.
     let window = tagged(
         "chrome.window",
@@ -3814,6 +3803,40 @@ fn view(state: &State) -> Element<'_, Message> {
         state.shown().layout.raster_rule,
         page,
     )
+}
+
+/// The window's body under its bars: the side panel, where shown, and its
+/// splitter beside the content panel.
+fn body(state: &State) -> Element<'_, Message> {
+    let content = content_panel(state);
+    let content = tagged("chrome.content", content);
+    if state.side_panel_visible {
+        let body = row![
+            tagged(
+                "chrome.side_panel",
+                container(probe(probes::SIDE_PANEL, Fill, side_panel(state)))
+                    .width(Length::Fixed(state.side_panel_width))
+                    .height(Fill)
+            ),
+            splitter(state),
+            content,
+        ]
+        .height(Fill);
+        // While the splitter is dragged, the pointer anywhere over the body
+        // moves it, and letting go, or leaving the body, ends the drag.
+        let area = mouse_area(body);
+        if state.splitter_dragging {
+            area.on_move(Message::SplitterDragged)
+                .on_release(Message::SplitterReleased)
+                .on_exit(Message::SplitterReleased)
+                .interaction(iced::mouse::Interaction::ResizingHorizontally)
+                .into()
+        } else {
+            area.into()
+        }
+    } else {
+        content.into()
+    }
 }
 
 /// The content panel (showcase-layout S3): the page tab row at its top, under it the
@@ -6794,10 +6817,11 @@ fn menu_bar_row(r: &native_theme::ResolvedTheme) -> Option<Color> {
 /// `toolbar.button_label(NONE)`, each a `native_theme_iced::widgets::tool_item`,
 /// in the connector's tool bar
 /// (`native_theme_iced::widgets::tool_bar`: `toolbar.bar(NONE)`'s fill and
-/// the line along its bottom edge, its text
+/// its stroke on each side it states, its text
 /// `toolbar.button_label(NONE).color`; iced's container and rule in
 /// `styles::toolbar` and `styles::toolbar_rule` where the connector cannot
-/// draw the bar), laid out on
+/// draw the bar, the container's border one line all round, the rule a
+/// stroke per side's bottom side), laid out on
 /// the installed 0.8.0 theme ([`ToolbarLayout`]): padded by
 /// `toolbar.bar(NONE).padding` where the theme states a side, by
 /// `layout.container_margin` where it does not and by [`TOOLBAR_PADDING`]
@@ -6878,8 +6902,18 @@ fn toolbar(state: &State) -> Element<'_, Message> {
     tagged(
         "chrome.toolbar",
         native_theme_iced::widgets::tool_bar(r, items(Fill).padding(beside)).unwrap_or_else(|_| {
+            // Room for the lines as the tool bar has it: the container's
+            // border lies in it, and the rule under the bar is its bottom.
+            let [top, right, bottom, left] = line_widths(&part);
+            let p = layout.padding;
+            let padding = Padding {
+                top: p.top + top,
+                right: p.right + right,
+                bottom: p.bottom + (bottom - layout.line).max(0.0),
+                left: p.left + left,
+            };
             let bar = items(Length::Shrink)
-                .padding(layout.padding)
+                .padding(padding)
                 .themed_style(native_theme_iced::styles::toolbar(r), |bar, style| {
                     bar.style(style)
                 });
@@ -6914,13 +6948,16 @@ struct ToolbarLayout {
     /// `layout.container_margin` on a side it leaves unstated,
     /// [`TOOLBAR_PADDING`] where that is unstated too.
     padding: Padding,
-    /// The height of the line along the bar's bottom edge
-    /// (`native_theme_iced::toolbar_border_line_width`); none where the
-    /// theme states none.
+    /// The height of the rule under the bar where the connector cannot draw
+    /// the bar (`native_theme_iced::toolbar_border_line_width`): a stroke
+    /// per side's bottom side; none for one line all round, which
+    /// `styles::toolbar`'s container draws as its border, and none where
+    /// the theme states none.
     line: f32,
     /// The least height of the row inside the padding:
-    /// `toolbar.bar(NONE).min_size[1]`, the outer height, the line
-    /// included, less the line and the padding, no less than 0; none where
+    /// `toolbar.bar(NONE).min_size[1]`, the outer height, the lines
+    /// included, less the stroke's top and bottom sides ([`line_widths`])
+    /// and the padding, no less than 0; none where
     /// the theme states no bar height. A `space` that tall, in a tool item
     /// of its own, stands beside the items' row, and the row is as tall as
     /// the taller of the two.
@@ -6938,8 +6975,9 @@ impl ToolbarLayout {
         );
         let line = native_theme_iced::toolbar_border_line_width(r)
             .unwrap_or(iced::Border::default().width);
+        let [top, _, bottom, _] = line_widths(&r.toolbar.bar(WidgetState::NONE));
         let floor = native_theme_iced::toolbar_bar_height(r)
-            .map(|h| (h - line - padding.y()).max(0.0))
+            .map(|h| (h - top - bottom - padding.y()).max(0.0))
             .unwrap_or_default();
         Self {
             gap,
@@ -8210,15 +8248,28 @@ fn status_bar(state: &State) -> Element<'_, Message> {
     .into()
 }
 
-/// The height of the status bar's top edge on the installed 0.8.0 theme:
-/// the top side of `status_bar.bar.stroke`, none where unstated.
+/// The widths of `part`'s lines, top, right, bottom and left: each side of
+/// its stroke, none where unstated, as the connector's status bar and tool
+/// bar draw them.
+fn line_widths(part: &native_theme::PartStyle) -> [f32; 4] {
+    match &part.stroke {
+        _ if !part.stated.contains(native_theme::PartStated::STROKE) => [0.0; 4],
+        native_theme::Stroke::Complex(sides) => [
+            sides.top.width,
+            sides.right.width,
+            sides.bottom.width,
+            sides.left.width,
+        ],
+        native_theme::Stroke::Uniform { width, .. } => [*width; 4],
+        _ => [0.0; 4],
+    }
+}
+
+/// The height of the status bar's top edge on the installed 0.8.0 theme
+/// ([`line_widths`]).
 #[cfg(test)]
 fn status_line_width(r: &native_theme::ResolvedTheme) -> f32 {
-    match &r.status_bar.bar.stroke {
-        native_theme::Stroke::Complex(sides) => sides.top.width,
-        native_theme::Stroke::Uniform { width, .. } => *width,
-        _ => 0.0,
-    }
+    line_widths(&r.status_bar.bar)[0]
 }
 
 /// The line box of the status bar's text on the installed 0.8.0 theme:
@@ -12739,8 +12790,8 @@ fn chrome_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Option
             .into(),
         "toolbar.bar(NONE).min_size[1]" => {
             "ToolbarLayout: toolbar.bar(NONE).min_size[1] (native_theme_iced::toolbar_bar_height), the bar \
-             container's least height, less the rule's, where stated: a space that tall beside \
-             the items, less the padding; none where unstated"
+             container's least height, less its top and bottom lines, where stated: a space that \
+             tall beside the items, less the padding; none where unstated"
                 .into()
         }
         "toolbar.item_gap" => format!(
@@ -22317,10 +22368,12 @@ fn markdown_info(state: &State) -> String {
         &[
             (
                 "block spacing",
-                "outside a list widgets::RichText lays, the document's \
-                 spacing, Settings::spacing, the showcase's iced's own \
-                 (Settings::with_text_size sets it from the base size), not \
-                 rich_text.block_spacing; it is not layout.widget_gap. iced \
+                "between every block, the document's spacing, \
+                 Settings::spacing as widgets::RichText::settings gives it: \
+                 rich_text.layout's block spacing at the text size where \
+                 rich_text.block_spacing is stated (else block_spacing), \
+                 else iced's own (Settings::with_text_size sets it from the \
+                 base size); it is not layout.widget_gap. iced \
                  reuses the one number as the gap between blocks and inside \
                  its own lists, and as a list's horizontal indent where \
                  rich_text.list_indent is unstated (markdown.rs:1230, \
@@ -22496,10 +22549,7 @@ fn view_graphics(state: &State) -> Element<'_, Message> {
                     let document = match &viewer {
                         Ok(viewer) => markdown::view_with(
                             state.markdown_content.items(),
-                            markdown::Settings {
-                                style: viewer.style(md_settings.style),
-                                ..md_settings
-                            },
+                            viewer.settings(md_settings),
                             viewer,
                         ),
                         Err(unmapped) => text(format!("The Markdown is not drawn: {unmapped}"))
@@ -39714,15 +39764,16 @@ mod tests {
     /// The tab bars a Basic column holds take their width from the installed
     /// 0.8.0 theme, as `widgets::TabBar` lays them out
     /// (`TabBar::shrink_width`): on every preset, a patch stating the least
-    /// size (80 by 40), the gap (6) and the outward radius (4) lays two
-    /// narrow tabs 80 wide each, 6 apart, with 4 free at both ends, 174 in
-    /// all.
+    /// size (80 by 40), the gap (6), the outward radius (4) and no padding
+    /// of the bar lays two narrow tabs 80 wide each, 6 apart, with 4 free
+    /// at both ends, 174 in all.
     #[test]
     fn the_chrome_tabs_take_their_layout_from_the_installed_theme() -> Result<(), String> {
         let patch = native_theme::ThemePatch::from_toml(
             "[widgets.tab]\nitem_gap = 6.0\nactive_outward_corner_radius = 4.0\n\n\
              [[widgets.tab.rules]]\ntab.padding = { top = 3.0, right = 5.0, bottom = 7.0, \
-             left = 9.0 }\ntab.min_size = [80.0, 40.0]\n\n[[widgets.tab.rules]]\nstates = \
+             left = 9.0 }\ntab.min_size = [80.0, 40.0]\nbar.padding = { top = 0.0, right = \
+             0.0, bottom = 0.0, left = 0.0 }\n\n[[widgets.tab.rules]]\nstates = \
              [\"selected\"]\ntab.stroke = { width = 2.0, color = \"#ff0000\" }\n",
         )
         .map_err(|error| format!("the tab patch: {error:?}"))?;
@@ -39748,8 +39799,10 @@ mod tests {
     /// [`ToolbarLayout`] and [`tool_icon_size`] lay the toolbar out on the
     /// installed 0.8.0 theme: on every preset, a patch stating the item gap
     /// (11), the bar's four padding sides (3, 5, 7 and 9), its stroke (2
-    /// wide), its least height (60) and the button icon's size (21) gives
-    /// those, the floor the height less the line and the padding (48); each
+    /// wide, all round), its least height (60) and the button icon's size
+    /// (21) gives those, no rule, the line all round being the container's
+    /// border, and the floor the height less the stroke's top and bottom
+    /// and the padding (46); each
     /// the preset leaves unstated is its fall-back: `layout.widget_gap`, else
     /// [`TOOLBAR_GAP`]; `layout.container_margin`, else [`TOOLBAR_PADDING`];
     /// iced's own border width; no floor.
@@ -39769,8 +39822,8 @@ mod tests {
                 bottom: 7.0,
                 left: 9.0,
             },
-            line: 2.0,
-            floor: 48.0,
+            line: 0.0,
+            floor: 46.0,
         };
         let mut failures = Vec::new();
         for (label, r) in combinations() {
@@ -44898,8 +44951,9 @@ mod tests {
     /// at the home `native_theme_iced::part_focus` picks: the global ring's
     /// `focus_ring`, but macos-tahoe's, whose text field states its own,
     /// `input.field(FOCUSED).focus` (measured: os-probe runs 45231684209 and
-    /// 45252258079, `native-theme/src/presets/macos.rs`); kde-breeze's
-    /// focused field states none (kde-more.md K162), so no ring is drawn.
+    /// 45252258079, `native-theme/src/presets/macos.rs`), and kde-breeze's,
+    /// whose field states its own too, 2 wide from 1 inside its edge, so
+    /// not a band (core round 67).
     /// The other branches, read directly ([`focus_ring_route`]) on
     /// kde-breeze patched: the field's own ring, named at
     /// `input.field(FOCUSED).focus`; a field that states none; on windows-11
@@ -44923,6 +44977,7 @@ mod tests {
             ("adwaita", true, "focus_ring."),
             ("macos-tahoe", false, "input.field(FOCUSED).focus."),
             ("windows-11", false, "focus_ring."),
+            ("kde-breeze", false, "input.field(FOCUSED).focus."),
         ] {
             let state = loaded(preset, false);
             for home in homes {
@@ -44937,18 +44992,6 @@ mod tests {
             let width = iced_route(&state, element, "focus_ring.stroke.width");
             if width.contains("a band over the field") != band {
                 return Err(format!("{preset}: the ring inset {band}: {width}"));
-            }
-        }
-        // kde-breeze's focused field states no ring: Breeze draws the focus
-        // in the frame's colour (kde-more.md K162).
-        let state = loaded("kde-breeze", false);
-        for home in homes {
-            let route = iced_route(&state, element, home);
-            if route
-                != "not drawn: input.field(FOCUSED).focus states that the field has no focus \
-                    indicator"
-            {
-                return Err(format!("kde-breeze {home}: {route}"));
             }
         }
         let preset = Preset::from_name("kde-breeze").ok_or("kde-breeze is no 0.8.0 preset")?;
@@ -47376,10 +47419,10 @@ mod tests {
     /// `layout.container_margin` in from the bar's left, [`MENU_BAR_PADDING`]
     /// where that is unstated. The toolbar's first button sits the side of
     /// the installed 0.8.0 theme's `toolbar.bar(NONE).padding` in from the
-    /// bar's left and top, else its `layout.container_margin`, else
+    /// bar's left and top line, else its `layout.container_margin`, else
     /// [`TOOLBAR_PADDING`]. The status bar's items sit the side of the
-    /// installed 0.8.0 theme's `status_bar.bar.padding` inside the bar,
-    /// under its top line ([`status_line_width`]), else gpui-component's
+    /// installed 0.8.0 theme's `status_bar.bar.padding` inside the lines
+    /// the theme states round the bar ([`line_widths`]), else gpui-component's
     /// StatusBar padding: a half of `typography.body.size_px` at the sides
     /// and a quarter above and below; each
     /// side rounded as gpui rounds a padding, to whole device pixels with a
@@ -47412,7 +47455,8 @@ mod tests {
             let [stated_top, _, _, stated_left] =
                 native_theme_iced::padding_of(&next.toolbar.bar(WidgetState::NONE));
             let next_margin = next.layout.container_margin;
-            let left = stated_left.or(next_margin).unwrap_or(TOOLBAR_PADDING);
+            let [top_line, _, _, left_line] = line_widths(&next.toolbar.bar(WidgetState::NONE));
+            let left = stated_left.or(next_margin).unwrap_or(TOOLBAR_PADDING) + left_line;
             assert!(
                 near(first.x - bar.x, left),
                 "{preset} (dark: {dark}): the toolbar's first button is {}px in, expected {left}px",
@@ -47421,7 +47465,7 @@ mod tests {
             // A stated bar height centres the row: its top is then not the
             // padding's.
             if native_theme_iced::toolbar_bar_height(next).is_none() {
-                let top = stated_top.or(next_margin).unwrap_or(TOOLBAR_PADDING);
+                let top = stated_top.or(next_margin).unwrap_or(TOOLBAR_PADDING) + top_line;
                 assert!(
                     near(first.y - bar.y, top),
                     "{preset} (dark: {dark}): the toolbar's first button is {}px down, expected \
@@ -47432,10 +47476,11 @@ mod tests {
             let s = next.typography.body.size_px;
             let [stated_top, _, stated_bottom, stated_left] =
                 native_theme_iced::padding_of(&next.status_bar.bar);
+            let [_, _, bottom_line, left_line] = line_widths(&next.status_bar.bar);
             let (left, top, bottom) = (
-                gpui_rounds(stated_left.unwrap_or(s / 2.0)),
+                gpui_rounds(stated_left.unwrap_or(s / 2.0)) + left_line,
                 gpui_rounds(stated_top.unwrap_or(s / 4.0)),
-                gpui_rounds(stated_bottom.unwrap_or(s / 4.0)),
+                gpui_rounds(stated_bottom.unwrap_or(s / 4.0)) + bottom_line,
             );
             let bar = rect("chrome.status_bar");
             let toggle = rect("chrome.status_bar.toggle");
@@ -47765,11 +47810,15 @@ mod tests {
             } else {
                 0.0
             };
+            // And the bar's own room at its leading end, its padding there
+            // where stated: kde-breeze's 1 (K814).
+            let [_, _, _, lead] = native_theme_iced::padding_of(&next.tab.bar(WidgetState::NONE));
+            let lead = lead.unwrap_or_default();
             let tab = rect("chrome.side_panel.inspector_tabs.widget");
             assert!(
-                near(tab.x - panel.x, left + content + flares),
+                near(tab.x - panel.x, left + content + flares + lead),
                 "{case}: the inspector's first tab is {}px in, expected {left} + {content} + \
-                 {flares}",
+                 {flares} + {lead}",
                 tab.x - panel.x
             );
             let heading = match found.iter().find(|(text, _)| text == "Theme config") {
@@ -47792,7 +47841,7 @@ mod tests {
             );
             let strip = rect("chrome.page_tabs");
             let first = rect("chrome.page_tabs.basic");
-            let inset = next_margin.unwrap_or_default() + flares;
+            let inset = next_margin.unwrap_or_default() + flares + lead;
             assert!(
                 near(first.x - strip.x, inset),
                 "{case}: the first page tab is {}px in, expected {inset}px",

@@ -132,6 +132,7 @@ pub(crate) struct DropDownLook {
     pub(crate) states: [[[FieldLook; 3]; 3]; 2],
     /// `DISABLED`.
     pub(crate) disabled: FieldLook,
+    /// `combo_box.placeholder(NONE).color` (kde-breeze #707d8a, K820), else
     /// `input.placeholder(NONE).color`, where stated.
     pub(crate) placeholder: Option<Color>,
     /// The focus ring at `FOCUSED` and at `FOCUS_VISIBLE`.
@@ -467,7 +468,8 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
             by_pointer(WidgetState::OPEN)?,
         ],
         disabled: field_state(WidgetState::DISABLED)?,
-        placeholder: text_color_of(&r.input.placeholder(WidgetState::NONE)),
+        placeholder: text_color_of(&r.combo_box.placeholder(WidgetState::NONE))
+            .or_else(|| text_color_of(&r.input.placeholder(WidgetState::NONE))),
         rings: field_rings(r, |state| c.field(state), RingHomes::COMBO_BOX)?,
         padding: padding_inside(&field, iced_widget::button::DEFAULT_PADDING),
         margin: Padding::ZERO,
@@ -496,7 +498,7 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
         }),
         text_size: text_size(&c.label(WidgetState::NONE)),
         text_line: crate::stated_line(&c.label(WidgetState::NONE)),
-        baseline: Baseline::of(&c.label(WidgetState::NONE)),
+        baseline: Baseline::of(r, &c.label(WidgetState::NONE)),
         multiplier: r.typography.line_height_multiplier,
         whole_pixels: bounding::whole_pixels(r),
         qt_metrics: bounding::qt_metrics(r),
@@ -637,7 +639,7 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
         row_padding,
         text_size: text_size(&label),
         text_line: crate::stated_line(&label),
-        baseline: Baseline::of(&label),
+        baseline: Baseline::of(r, &label),
         field_wide: stated,
         room,
         max_rows: c.max_rows.filter(|rows| *rows > 0),
@@ -854,6 +856,9 @@ pub(crate) struct ListState<P: text::Paragraph> {
     pressed: Cell<Option<usize>>,
     /// The row a press and a release on it took.
     chosen: Cell<Option<usize>>,
+    /// Whether the open list took a row since its owner last looked
+    /// ([`ListOverlay::take`]).
+    pub(crate) taken: bool,
     /// Whether the current row is to be scrolled into view.
     reveal: bool,
     /// The panel's inside in the window, where the rows' corners round.
@@ -879,6 +884,7 @@ impl<P: text::Paragraph> ListState<P> {
             pointed: Cell::new(None),
             pressed: Cell::new(None),
             chosen: Cell::new(None),
+            taken: false,
             reveal: false,
             frame: Cell::new(Rectangle::default()),
             scrolled: Cell::new(Vector::ZERO),
@@ -1295,6 +1301,7 @@ pub(crate) struct ListOverlay<'b, T, Message, Renderer: text::Renderer> {
     reveal: &'b mut bool,
     current: &'b Cell<Option<usize>>,
     chosen: &'b Cell<Option<usize>>,
+    taken: &'b mut bool,
     frame: &'b Cell<Rectangle>,
     scrolled: &'b Cell<Vector>,
     window: &'b Cell<Size>,
@@ -1363,6 +1370,7 @@ where
             pointed,
             pressed,
             chosen,
+            taken,
             reveal,
             frame,
             scrolled,
@@ -1415,6 +1423,7 @@ where
             reveal,
             current,
             chosen,
+            taken,
             frame,
             scrolled,
             window,
@@ -1454,7 +1463,17 @@ where
         if let Some(option) = self.options.get(row) {
             shell.publish((self.on_select)(option.clone()));
         }
+        *self.taken = true;
         self.close(shell);
+    }
+
+    /// Whether the list shows while its field holds the focus, as iced's
+    /// own `ComboBox`'s does (iced_widget 0.14.2 `src/combo_box.rs`,
+    /// `overlay`): an editable combo box's where the theme states no
+    /// `combo_box.interaction`. A press on the field and the window's loss
+    /// of the focus then leave it open.
+    fn follows_the_focus(&self) -> bool {
+        !self.qt_keys && self.keys == ListKeys::Arrows
     }
 
     /// Closes the list and sends `on_close` at once, where the open list was
@@ -1781,7 +1800,8 @@ where
         match event {
             Event::Mouse(mouse::Event::ButtonPressed(_))
             | Event::Touch(touch::Event::FingerPressed { .. })
-                if !cursor.is_over(bounds) =>
+                if !cursor.is_over(bounds)
+                    && !(self.follows_the_focus() && cursor.is_over(self.field)) =>
             {
                 self.close(shell);
                 // A press on the field closes the list and opens nothing.
@@ -1789,7 +1809,9 @@ where
                     shell.capture_event();
                 }
             }
-            Event::Window(window::Event::Unfocused) => self.close(shell),
+            Event::Window(window::Event::Unfocused) if !self.follows_the_focus() => {
+                self.close(shell);
+            }
             _ => {}
         }
     }
@@ -2044,7 +2066,8 @@ where
     }
 
     /// The text shown while nothing is chosen, in
-    /// `input.placeholder(NONE)`'s colour.
+    /// `combo_box.placeholder(NONE)`'s colour (kde-breeze #707d8a, K820),
+    /// else `input.placeholder(NONE)`'s.
     #[must_use]
     pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
         self.placeholder = placeholder.into();

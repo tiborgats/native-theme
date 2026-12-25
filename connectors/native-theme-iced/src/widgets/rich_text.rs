@@ -33,8 +33,9 @@ use crate::{Mapped, Unmapped, fill_of, padding_of, radius_of, stroke_color_of, s
 ///   where unstated, in the column before the item's text, at
 ///   `number_align`'s side (iced's own right where unstated). The model
 ///   states no end of that column (limits.md, "The end of a rich-text
-///   list's number column is not read"), so it ends iced's own gap between
-///   a marker and its item (`Settings::spacing`) before the text. Where
+///   list's number column is not read"), so it ends the list's block
+///   spacing (below) before the text, a nested list's as the outer one's.
+///   Where
 ///   `list_indent` is unstated, the list is `inner`'s: the indent fixes the
 ///   column a number is aligned in.
 /// - **Quotes.** A quote's items on `rich_text.quote`'s box, as wide as the
@@ -77,7 +78,7 @@ use crate::{Mapped, Unmapped, fill_of, padding_of, radius_of, stroke_color_of, s
 /// #     items: &'a [markdown::Item],
 /// # ) -> native_theme_iced::Mapped<iced::Element<'a, markdown::Uri>> {
 /// let viewer = RichText::new(resolved, Links)?;
-/// let settings = markdown::Settings::with_style(viewer.style(markdown::Style::from(theme)));
+/// let settings = viewer.settings(markdown::Settings::with_style(markdown::Style::from(theme)));
 /// Ok(markdown::view_with(items, settings, &viewer))
 /// # }
 /// ```
@@ -188,8 +189,9 @@ impl<V> RichText<V> {
     /// [`Unmapped`] where the theme states a part in a form iced cannot draw:
     /// a fill of gradients alone, a box the painter cannot draw
     /// ([`crate::widgets::part_box`]), a text style stated in part (a family
-    /// with no weight or slant) or in a slant iced has no face for, or a
-    /// side of the numbers this version does not know.
+    /// with no weight or slant) or in a slant iced has no face for, a side
+    /// of the numbers this version does not know, or a
+    /// `rich_text.block_spacing` that is negative or not finite.
     pub fn new(r: &ResolvedTheme, inner: V) -> Mapped<Self> {
         let rich = &r.rich_text;
         let code = &rich.code;
@@ -241,7 +243,14 @@ impl<V> RichText<V> {
             list_indent: rich.list_indent,
             block_spacing: rich
                 .block_spacing
-                .filter(|space| space.is_finite() && *space >= 0.0),
+                .map(|space| {
+                    if space.is_finite() && space >= 0.0 {
+                        Ok(space)
+                    } else {
+                        Err(Unmapped("rich_text.block_spacing"))
+                    }
+                })
+                .transpose()?,
             layout: rich.layout,
             number: Label::of(&rich.number)?,
             number_align,
@@ -274,6 +283,25 @@ impl<V> RichText<V> {
             inline_code_padding: sides(code.padding, own.inline_code_padding),
             ..own
         }
+    }
+
+    /// `own` for a document this viewer shows: its style as [`Self::style`]
+    /// gives it, and the space between its blocks the theme's where it
+    /// states `rich_text.block_spacing`, at the document's text size by
+    /// `rich_text.layout`'s rule where stated (kde-breeze: one block margin,
+    /// floor(pixel size / 2), between paragraphs, headings, code blocks,
+    /// quotes and lists alike, K797 to K801, K834, K835); `own`'s where
+    /// unstated. iced reads the same number for what this viewer does not
+    /// lay itself: a bulleted list's indent where the theme states no
+    /// `list_indent`, and a numbered list's gap before its text where it
+    /// lays no numbers ([`Self::new`]'s lists); kde-breeze states all the
+    /// lists' parts, so there it moves the space between blocks alone.
+    #[must_use]
+    pub fn settings(&self, own: Settings) -> Settings {
+        self.list_settings(Settings {
+            style: self.style(own.style),
+            ..own
+        })
     }
 
     /// Whether the viewer lays a bulleted list itself: where the theme
@@ -445,7 +473,7 @@ where
                 None => label,
             };
             let items = markdown::view_with(bullet_items(bullet), blocks, self);
-            self.item_row(label.into(), align, settings.spacing.0, items)
+            self.item_row(label.into(), align, blocks.spacing.0, items)
         });
         column(rows).spacing(blocks.spacing).into()
     }

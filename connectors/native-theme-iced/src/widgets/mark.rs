@@ -244,10 +244,11 @@ impl Written {
     }
 
     /// The mark drawn centred on `centre` in `color` at `opacity` (the
-    /// svg's own where `None`), on whole physical pixels at the scale the
-    /// part painter draws at ([`crate::scale::current`]): its side rounded
-    /// to whole pixels, then centred, so that both renderers place it
-    /// alike and a line a pixel wide stays sharp. Both renderers drop
+    /// svg's own where `None`), its side rounded to whole physical pixels
+    /// at the scale the part painter draws at ([`crate::scale::current`]),
+    /// centred, and where the theme states `layout.raster_rule` `QtRaster`
+    /// on whole physical pixels, so that both renderers place it alike and
+    /// a line a pixel wide stays sharp ([`on_pixels`]). Both renderers drop
     /// `Svg::color`'s alpha (iced_wgpu 0.14.0 `src/image/vector.rs`,
     /// iced_tiny_skia 0.14.1 `src/vector.rs`), so a translucent colour's
     /// alpha goes into the opacity. Lines with square ends drawn whole, where
@@ -310,9 +311,16 @@ impl Written {
 }
 
 /// The square of `side` physical pixels round `centre` at `scale`, its corner
-/// rounded to a pixel.
+/// rounded to a pixel where the theme states `layout.raster_rule`
+/// `QtRaster` ([`crate::scale::qt_raster`]); else where it falls, for the
+/// renderer to place as iced places a picture.
 fn on_pixels(centre: Point, side: f32, scale: f32) -> Rectangle {
-    let at = |c: f32| (c * scale - side / 2.0).round() / scale;
+    let qt = crate::scale::qt_raster();
+    let at = |c: f32| {
+        let corner = c * scale - side / 2.0;
+        let corner = if qt { corner.round() } else { corner };
+        corner / scale
+    };
     Rectangle {
         x: at(centre.x),
         y: at(centre.y),
@@ -422,8 +430,13 @@ impl MarkPaint {
                 let opacity = self.opacity.unwrap_or(image.opacity);
                 let at = on_pixels(bounds.center(), side, scale);
                 // iced_tiny_skia 0.14.1 cuts an image's place down to a
-                // whole pixel (`src/raster.rs`, `Pipeline::draw`).
-                let past = 1.0 / 64.0 / scale;
+                // whole pixel (`src/raster.rs`, `Pipeline::draw`): a place
+                // rounded to one is moved past it, else left to the cut.
+                let past = if crate::scale::qt_raster() {
+                    1.0 / 64.0 / scale
+                } else {
+                    0.0
+                };
                 let at = Rectangle {
                     x: at.x + past,
                     y: at.y + past,

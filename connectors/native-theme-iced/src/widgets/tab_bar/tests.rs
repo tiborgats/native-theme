@@ -162,8 +162,42 @@ fn a_selected_tab_under_the_pointer_keeps_its_look() -> TestResult {
     Ok(())
 }
 
+/// K813: the line under kde-breeze's tabs, #c6c8c9, runs under an
+/// unselected tab and past the last, and is open under the selected one,
+/// whose fill goes on down over it.
+#[test]
+fn the_bars_line_is_open_under_the_selected_tab() -> TestResult {
+    let r = kde();
+    let (mut window, _) = bar_of(
+        &r,
+        vec![label("A"), label("B")],
+        1,
+        Length::Fixed(240.0),
+        None,
+    )?;
+    let (bar, tabs) = nodes(&window);
+    let shot = window.shot(1.0);
+    let row = bar.y + bar.height - 0.5;
+    let at = |x: f32| px(&window, &shot, x, row);
+    let line = Color::from_rgb8(0xc6, 0xc8, 0xc9);
+    let fill = crate::fill_of(&r.tab.tab(WidgetState::SELECTED), "fill")?.ok_or("no fill")?;
+    let (unselected, selected) = (
+        *tabs.first().ok_or("no tab 0")?,
+        *tabs.get(1).ok_or("no tab 1")?,
+    );
+    let under = at(unselected.center_x());
+    assert!(near(under, line, 1.0), "under tab 0: {under:?}");
+    let past = at(bar.x + bar.width - 5.0);
+    assert!(near(past, line, 1.0), "past the tabs: {past:?}");
+    let open = at(selected.center_x());
+    assert!(near(open, fill, 1.0), "under the selected tab: {open:?}");
+    Ok(())
+}
+
 /// A tab of a 10 pt label is kde-breeze's least height, 30 (U65), and one
-/// of a short label its least width, 80 (U64).
+/// of a short label its least width, 80 (U64); the bar is the tabs and
+/// the line under them, 1 (K813), its first tab 1 in from its leading end
+/// (K814), from either side.
 #[test]
 fn the_bar_is_as_tall_as_breeze_states() -> TestResult {
     let r = kde();
@@ -176,9 +210,17 @@ fn the_bar_is_as_tall_as_breeze_states() -> TestResult {
     )?;
     let (bar, tabs) = nodes(&window);
     let first = *tabs.first().ok_or("no tab")?;
-    assert_eq!(bar.height, 30.0);
+    assert_eq!(bar.height, 31.0);
+    assert_eq!(first.y, bar.y);
     assert_eq!(first.height, 30.0);
     assert_eq!(first.width, 80.0);
+    assert_eq!(first.x, bar.x + 1.0);
+    let rtl = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(native_theme::Direction::Rtl));
+    let (window, _) = bar_of(&rtl, vec![label("A")], 0, Length::Fixed(200.0), None)?;
+    let (bar, tabs) = nodes(&window);
+    let first = *tabs.first().ok_or("no tab")?;
+    assert_eq!(first.x + first.width, bar.x + bar.width - 1.0);
     Ok(())
 }
 
@@ -357,10 +399,19 @@ const CORNERS: [(f32, &[(u32, &str)]); 3] = [
 
 /// K249: kde-breeze's selected tab has its line on three sides and its two
 /// upper corners round, the accent line cut from the same outline, and it is
-/// open to its page: the page's line stops at its side lines.
+/// open to its page: the page's line stops at its side lines. The bar's
+/// leading inset (K814) is patched away, so the tab stands on a whole
+/// device pixel at 1.25 as in K249's pictures.
 #[test]
 fn the_selected_tab_is_open_to_its_page() -> TestResult {
-    let r = kde();
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(
+            native_theme::ThemePatch::new().tab(
+                native_theme::TabRule::new()
+                    .bar(native_theme::PartPatch::new().padding(native_theme::Edges::all(0.0))),
+            ),
+        )
+        .resolve(&ThemeContext::light());
     let of = |part: &native_theme::PartStyle| -> Result<Color, Box<dyn std::error::Error>> {
         Ok(crate::fill_of(part, "fill")?.ok_or("no fill")?)
     };
@@ -695,6 +746,34 @@ fn arrows_move_the_selection() -> TestResult {
     Ok(())
 }
 
+/// Where the theme states no `tab.interaction` (adwaita), the bar answers
+/// as `iced_aw`'s `TabBar` (iced_aw 0.14.1 `src/widget/tab_bar.rs`,
+/// `update`): a left press chooses a tab at the press, and the focused bar
+/// takes no Left or Right and the wheel's lines choose no tab.
+#[test]
+fn without_an_interaction_the_bar_takes_no_arrow_and_no_wheel() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(r.tab.interaction, None);
+    let (mut window, chosen) = three(&r, 1)?;
+    focus_by_key(&mut window);
+    for named in [key::Named::ArrowRight, key::Named::ArrowLeft] {
+        let handled = window.event(arrow(named, false), mouse::Cursor::Unavailable);
+        assert!(!handled.captured, "{named:?}");
+    }
+    let (_, tabs) = nodes(&window);
+    let over = at(tabs.first().ok_or("no tab")?.center());
+    for y in [-1.0, 1.0] {
+        let wheel = Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Lines { x: 0.0, y },
+        });
+        assert!(!window.event(wheel, over).captured, "the wheel {y}");
+    }
+    assert!(chosen.borrow().is_empty());
+    let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+    assert_eq!(send_told(&mut window, press, over).1, 1, "a press chooses");
+    Ok(())
+}
+
 /// A press on a tab chooses it at the press and gives the bar no focus
 /// (`QTabBar` takes it by Tab alone, K168); a press on the open tab sends
 /// nothing.
@@ -929,8 +1008,7 @@ fn the_focus_line_follows_k252_from_7_to_14_pt() -> TestResult {
 
 /// K257's natural widths W, in px, of "First", "Second" and "Third" in
 /// Noto Sans Regular at 7, 8, 9, 10, 10.5, 11, 12, 13.5 and 14 pt, the same
-/// at scales 1, 1.25 and 2: Qt's `QFontMetrics::size(Qt::TextShowMnemonic,
-/// text).width()` (the core's `tests/fixtures/qt-natural-width.txt`, from
+/// at scales 1, 1.25 and 2 (the core's `tests/fixtures/qt-natural-width.txt`, from
 /// kde-measure/natural-width).
 pub(crate) const K257: [(f32, [f32; 3]); 9] = [
     (7.0, [20.0, 31.0, 22.0]),
@@ -1275,9 +1353,10 @@ fn more_tabs_than_fit_show_whole_tabs_and_the_selected_one() -> TestResult {
         .into();
     let (mut window, chosen) = bar_of(&r, labels, 4, Length::Fixed(200.0), Some(trailing))?;
     let (bar, nodes) = nodes(&window);
+    let lead = tab_bar_look(&r, true)?.inset.left;
     let tab = |i: usize| nodes.get(i).copied().ok_or(format!("no tab {i}"));
-    assert_eq!(tab(3)?.x, bar.x, "the strip starts at tab 3");
-    assert_eq!(tab(4)?.x, bar.x + 80.0, "the selected tab whole");
+    assert_eq!(tab(3)?.x, bar.x + lead, "the strip starts at tab 3");
+    assert_eq!(tab(4)?.x, bar.x + lead + 80.0, "the selected tab whole");
     let end = nodes.get(6).copied().ok_or("no trailing element")?;
     assert_eq!(end.x + end.width, bar.x + bar.width, "at the far end");
     let shot = window.shot(1.0);
@@ -1313,7 +1392,7 @@ fn more_tabs_than_fit_show_whole_tabs_and_the_selected_one() -> TestResult {
     window.relayout();
     let (_, nodes) = self::nodes(&window);
     let back = nodes.get(2).copied().ok_or("no tab 2")?;
-    assert_eq!(back.x, bar.x, "the stroke scrolls a tab back");
+    assert_eq!(back.x, bar.x + lead, "the stroke scrolls a tab back");
     assert!(chosen.borrow().is_empty(), "a stroke chooses nothing");
     Ok(())
 }
@@ -1395,7 +1474,8 @@ fn a_strip_that_grows_scrolls_back() -> TestResult {
     window.rebuild(framed(wide, None));
     let (bar, nodes) = self::nodes(&window);
     let first = nodes.first().copied().ok_or("no tab 0")?;
-    assert_eq!(first.x, bar.x, "the wide strip stays scrolled");
+    let lead = tab_bar_look(&r, true)?.inset.left;
+    assert_eq!(first.x, bar.x + lead, "the wide strip stays scrolled");
     Ok(())
 }
 
@@ -1690,7 +1770,8 @@ fn a_strip_narrower_than_its_tab_shows_it_cut() -> TestResult {
     let view = view_of(&window).ok_or("no view")?;
     let (bar, tabs) = nodes(&window);
     let open = *tabs.get(1).ok_or("no tab")?;
-    assert_eq!(view.width, bar.width, "the whole room");
+    let inset = tab_bar_look(&r, true)?.inset;
+    assert_eq!(view.width, bar.width - inset.x(), "the whole room");
     assert!(open.intersection(&view).is_some(), "{open:?} {view:?}");
     Ok(())
 }
@@ -1740,10 +1821,15 @@ fn a_scrolled_strip_from_right_to_left() -> TestResult {
     let (bar, tabs) = nodes(&window);
     let view = view_of(&window).ok_or("no view")?;
     let end = *tabs.get(6).ok_or("no trailing element")?;
-    assert_eq!(end.x, bar.x, "the trailing element at the left");
+    let inset = tab_bar_look(&rtl, true)?.inset;
+    assert_eq!(
+        end.x,
+        bar.x + inset.left,
+        "the trailing element at the left"
+    );
     assert_eq!(
         view.x + view.width,
-        bar.x + bar.width,
+        bar.x + bar.width - inset.right,
         "the view at the right"
     );
     let open = *tabs.get(4).ok_or("no tab 4")?;

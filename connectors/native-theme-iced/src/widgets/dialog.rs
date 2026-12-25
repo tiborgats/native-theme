@@ -15,8 +15,9 @@ use iced_core::{
 use iced_widget::Space;
 use native_theme::icons::IconSet;
 use native_theme::{
-    DialogButtonAlign, DialogButtonRole, DialogDefaultButton, DialogEntranceStyle, Direction,
-    Edges, OverlayDialogPlacement, ResolvedTheme, Stroke, WidgetState,
+    DialogButtonAlign, DialogButtonRole, DialogDefaultButton, DialogEntranceStyle,
+    DialogInteraction, Direction, Edges, OverlayDialogPlacement, ResolvedTheme, Stroke,
+    WidgetState,
 };
 
 use super::appear::{Appear, Comings};
@@ -77,6 +78,89 @@ pub(crate) struct DialogLook {
     /// kde-more.md K269 (4), K334 (4)): each in whole pixels, the title
     /// with the odd one above it.
     title_half_up: bool,
+    /// The keys and the focus the theme states (`dialog.interaction`).
+    rule: Option<DialogInteraction>,
+}
+
+impl DialogLook {
+    /// Whether the dialog holds Tab inside, takes Escape and gives the focus
+    /// back at close: under both rules (K234, K933, K934).
+    fn holds_focus(&self) -> bool {
+        self.rule.is_some()
+    }
+
+    /// Whether Enter, Ctrl+Return and Ctrl+keypad Enter press the default
+    /// button and the dialog opens on its first control, the accepting
+    /// button where that is a push button: Qt Widgets' `QDialog` alone
+    /// (K234, K584 to K586, K932).
+    fn is_qdialog(&self) -> bool {
+        self.rule == Some(DialogInteraction::QDialog)
+    }
+
+    /// Whether Enter presses no button, Tab goes from the footer's buttons
+    /// to the close button and then the content, a release outside the
+    /// panel dismisses it and a dialog opened again starts on its first Tab
+    /// stop: Kirigami's `Dialog` (K189, K234, K377).
+    fn is_kirigami(&self) -> bool {
+        self.rule == Some(DialogInteraction::KirigamiDialog)
+    }
+
+    /// The parts after the base in the order Tab meets them: the content,
+    /// the title, the buttons and the close button; under Kirigami's rule
+    /// the buttons, the close button, the content and the title (K234).
+    fn tab_order(&self) -> [usize; 4] {
+        if self.is_kirigami() {
+            [2, 3, 0, 1]
+        } else {
+            [0, 1, 2, 3]
+        }
+    }
+
+    /// Where the arrow key `key` moves the focus among `stops`, the
+    /// dialog's controls in Tab order, whose first `footer` are the
+    /// footer's: from and to which, where the rule takes the key there.
+    /// Under `QDialog` (K959), on any push button with the focus, Right and
+    /// Down go to the next control and Left and Up to the one before, going
+    /// round, Left and Right swapped from right to left. Under
+    /// `KirigamiDialog` (K958), on a footer's button with the focus, Left
+    /// and Right go to the button on that side on the screen, the footer
+    /// mirrored from right to left, stopping at the row's end. Where the
+    /// focus stood before Tab moved it to the footer, K958 did not measure:
+    /// the arrows here start from the button with the focus.
+    fn arrowed(
+        &self,
+        key: keyboard::key::Named,
+        stops: &[focus::Stop],
+        footer: usize,
+    ) -> Option<(usize, usize)> {
+        use keyboard::key::Named;
+        let from = focus::held_button(stops)?;
+        let qdialog = self.is_qdialog();
+        let forward = match (key, self.rtl) {
+            (Named::ArrowRight, false) | (Named::ArrowLeft, true) => true,
+            (Named::ArrowLeft, false) | (Named::ArrowRight, true) => false,
+            (Named::ArrowDown, _) if qdialog => true,
+            (Named::ArrowUp, _) if qdialog => false,
+            _ => return None,
+        };
+        if qdialog {
+            let next = if forward {
+                from.checked_add(1)?
+            } else {
+                from.checked_add(stops.len())?.checked_sub(1)?
+            };
+            Some((from, next.checked_rem(stops.len())?))
+        } else if self.is_kirigami() && from < footer {
+            let to = if forward {
+                from.saturating_add(1).min(footer.saturating_sub(1))
+            } else {
+                from.saturating_sub(1)
+            };
+            Some((from, to))
+        } else {
+            None
+        }
+    }
 }
 
 /// The paddings of the header, the content and the footer.
@@ -92,9 +176,13 @@ struct Paddings {
     /// buttons' boxes 8 above the outer bottom and 8 in from the outer
     /// right edge).
     ends: Option<(Padding, Padding)>,
-    /// The room between two of the three where one padding goes round all,
-    /// and between the title and the close button.
+    /// The room between two of the three where one padding goes round all:
+    /// `layout.widget_gap`.
     gap: f32,
+    /// The room between the title and the close button:
+    /// `dialog.title_close_gap` (kde-breeze 4, K255, K833), else
+    /// `layout.widget_gap`.
+    title_close: f32,
 }
 
 impl Paddings {
@@ -122,6 +210,10 @@ impl Paddings {
                 .zip(d.footer_padding.as_ref())
                 .map(|(header, footer)| (inside(header), inside(footer))),
             gap: r.layout.widget_gap.unwrap_or_default(),
+            title_close: d
+                .title_close_gap
+                .or(r.layout.widget_gap)
+                .unwrap_or_default(),
         }
     }
 
@@ -194,6 +286,7 @@ pub(crate) fn dialog_look(r: &ResolvedTheme) -> Mapped<DialogLook> {
             Some(OverlayDialogPlacement::RoundedHalfUp)
         ),
         title_half_up: title_half_up(r),
+        rule: d.interaction,
     })
 }
 
@@ -249,20 +342,52 @@ pub fn dialog_button_icon(r: &ResolvedTheme, accept: bool) -> Mapped<Option<svg:
 /// leaves, keep its content in the view too.
 ///
 /// While the dialog is there, `base` gets no pointer, touch or key and no
-/// keyboard focus; the control that had the focus gets it back when the
-/// dialog is gone. The dialog opens with the focus on its first control, or,
-/// where that is a push button, on the one of
-/// [`super::ButtonKind::Default`] if it has one; a focus the application sets
-/// as it opens it stays. Where the control with the focus is gone from a
-/// later view, the focus goes there again. Tab stays in the dialog: the content, the buttons, the
-/// close button, and from the last control to the first, Shift+Tab the other
-/// way round, as the application sends iced's `focus_next` and
-/// `focus_previous`. Enter that no control takes presses the button of
-/// [`super::ButtonKind::Default`], Ctrl+keypad Enter too; Ctrl+Return presses
-/// it before any control sees the key. A [`super::TextField`] sends its
-/// submit and leaves Enter to the dialog, while a [`super::TextArea`] starts
-/// a line (K234, K584 to K586). Escape and a press and release outside the
-/// panel send [`Self::on_dismiss`]'s message.
+/// keyboard focus. A focus the application sets as it opens it stays. The
+/// keys and the focus are the rule's the theme states
+/// (`dialog.interaction`):
+///
+/// * `QDialog` (Qt Widgets, K234, K584 to K586, K932 to K934): the dialog
+///   opens with the focus on its first control, or, where that is a push
+///   button, on the one of [`super::ButtonKind::Default`] if it has one;
+///   where the control with the focus is gone from a later view, the focus
+///   goes there again. Tab stays in the dialog: the content, the buttons,
+///   the close button, and from the last control to the first, Shift+Tab
+///   the other way round, as the application sends iced's `focus_next` and
+///   `focus_previous`. Enter that no control takes presses the button of
+///   [`super::ButtonKind::Default`], Ctrl+keypad Enter too; Ctrl+Return
+///   presses it before any control sees the key. A [`super::TextField`]
+///   sends its submit and leaves Enter to the dialog, while a
+///   [`super::TextArea`] starts a line. Escape sends
+///   [`Self::on_dismiss`]'s message, and the control that had the focus
+///   gets it back when the dialog is gone. An arrow key on a push button
+///   with the focus moves it along the Tab order, going round: Right and
+///   Down to the next control, Left and Up to the one before, Left and
+///   Right swapped from right to left; a field keeps its arrows (K959).
+/// * `KirigamiDialog` (kde-breeze; K189, K234, K377): the dialog opens
+///   with the focus on none of its controls, and opened again on the
+///   first one Tab meets. Tab stays in the dialog: the buttons, the close
+///   button, the content and round again. Enter presses no button, also
+///   not the one the focus is on; a field takes it as its own. Escape and
+///   a press and release outside the panel send [`Self::on_dismiss`]'s
+///   message, and the control that had the focus gets it back when the
+///   dialog is gone. Left and Right on a footer's button with the focus
+///   move it to the button on that side on the screen, stopping at the
+///   row's end; Up and Down, and the arrows on the close button or the
+///   content's buttons, do nothing (K958). Where the focus stood in the
+///   footer before Tab moved it there was not measured: the arrows start
+///   from the button with the focus.
+/// * None stated: the dialog binds no key. It opens with the focus on none
+///   of its controls, Tab goes as iced's `focus_next` goes, past the last
+///   control to none, Enter, Escape, the arrows and a press outside send
+///   nothing, and no control gets the focus back.
+///
+/// Under both rules Space presses a focused button at the key's release,
+/// as its own `button.interaction` states (K956, K957). Under every rule,
+/// from right to left the footer is mirrored, the accepting button at the
+/// right, and the Tab order kept, as both rules state (K958, K959).
+///
+/// Neither rule measured a key held down since before the dialog opened:
+/// its repeats go to the control with the focus, as iced hands them on.
 ///
 /// iced has no opacity for a group of widgets. The panel, the texts in the
 /// colour it hands down and what this crate's widgets draw fade; a colour the
@@ -388,13 +513,14 @@ where
     /// names one; a press sends `on_press` with the button's index in
     /// `buttons`. The default button, drawn as `button.body(DEFAULT)`,
     /// which Enter presses ([`ButtonKind::Default`]): none where the theme
-    /// states none (`dialog.default_button` `None`, kde-breeze's: Return
-    /// and Enter press nothing, K377); where it names a role, the first of
+    /// states none (`dialog.default_button` `None`, kde-breeze's: with no
+    /// button focused, Return and Enter press nothing, K377; a push button
+    /// the focus is on takes Return, K234, K584 to K586); where it names a role, the first of
     /// `buttons` of that role, none where none is (K374); where it states
     /// none, the one the application marks
-    /// ([`DialogButton::default_where_unstated`]). Escape and a press
-    /// outside the panel send [`Self::on_dismiss`]'s message, as without
-    /// it.
+    /// ([`DialogButton::default_where_unstated`]). Enter presses it only
+    /// where the theme states `dialog.interaction` `QDialog`
+    /// ([`Dialog`]).
     ///
     /// # Errors
     ///
@@ -431,10 +557,12 @@ where
         Ok(self.footer(row))
     }
 
-    /// The message Escape, a press and release outside the panel and, where
-    /// the theme states one (`dialog.close_button`), the close button beside
-    /// the title send: a flat tool button (`toolbar.button`) with the icon of
-    /// [`super::close_button`]. Without it the dialog has none of the three.
+    /// The message the close button beside the title sends, where the theme
+    /// states one (`dialog.close_button`): a flat tool button
+    /// (`toolbar.button`) with the icon of [`super::close_button`]; Escape
+    /// too where the theme states a `dialog.interaction`, and a press and
+    /// release outside the panel where it states `KirigamiDialog`
+    /// ([`Dialog`]). Without it the dialog has none of them.
     #[must_use]
     pub fn on_dismiss(mut self, message: Message) -> Self {
         self.on_dismiss = Some(message);
@@ -550,9 +678,8 @@ struct State {
     is_another: bool,
     /// The open dialog's control that had the focus at the last layout.
     held: Option<Held>,
-    /// Whether a key went down since the dialog opened: one held since
-    /// before repeats into nothing.
-    key_down: bool,
+    /// Whether this dialog was open and closed since it came.
+    was_shown: bool,
     /// Whether the last press was outside the panel.
     pressed_outside: bool,
     /// Whether the dialog has given its answer to this view.
@@ -589,6 +716,9 @@ fn raised_view(viewport: &Rectangle, shift: f32) -> Rectangle {
     }
 }
 
+/// The footer's place among the parts after the base.
+const FOOTER: usize = 2;
+
 /// Takes `operation` to each of `parts`.
 fn visit<Message, Renderer: iced_core::Renderer>(
     parts: &mut [Element<'_, Message, Theme, Renderer>],
@@ -603,6 +733,25 @@ fn visit<Message, Renderer: iced_core::Renderer>(
     }
 }
 
+/// Takes `operation` to each of a panel's `parts` in the order Tab meets
+/// them ([`DialogLook::tab_order`]), or to those of `order` alone.
+fn visit_in<Message, Renderer: iced_core::Renderer>(
+    order: impl IntoIterator<Item = usize>,
+    parts: &mut [Element<'_, Message, Theme, Renderer>],
+    trees: &mut [Tree],
+    layout: Layout<'_>,
+    renderer: &Renderer,
+    operation: &mut dyn Operation,
+) {
+    let mut met: Vec<_> = parts.iter_mut().zip(trees).zip(layout.children()).collect();
+    for at in order {
+        if let Some(((part, tree), layout)) = met.get_mut(at) {
+            part.as_widget_mut()
+                .operate(tree, *layout, renderer, operation);
+        }
+    }
+}
+
 /// `node` with its children mirrored in it.
 fn mirrored(node: &layout::Node) -> layout::Node {
     let width = node.size().width;
@@ -614,9 +763,10 @@ fn mirrored(node: &layout::Node) -> layout::Node {
 }
 
 /// The room between a dialog's title and its close button:
-/// `layout.widget_gap`, as the [`Dialog`] keeps it.
+/// `dialog.title_close_gap`, else `layout.widget_gap`, as the [`Dialog`]
+/// keeps it.
 pub(super) fn title_gap(r: &ResolvedTheme) -> f32 {
-    Paddings::of(r).gap
+    Paddings::of(r).title_close
 }
 
 /// How far in a panel stands where its room is `spare` larger than it, one
@@ -746,7 +896,7 @@ where
         let close = close.as_widget_mut().layout(close_tree, renderer, &whole);
         let mut beside = close.size().width;
         if self.has_title && self.has_close {
-            beside += look.paddings.gap;
+            beside += look.paddings.title_close;
         }
         // The two ends whole pixels high, so that the lines at them are
         // drawn on whole ones.
@@ -936,7 +1086,6 @@ where
             if state.id != self.id {
                 state.id.clone_from(&self.id);
                 state.is_another = true;
-                state.key_down = false;
                 state.pressed_outside = false;
                 for (tree, part) in panel.iter_mut().zip(self.parts.iter().skip(1)) {
                     *tree = Tree::new(part);
@@ -992,7 +1141,7 @@ where
             if shown {
                 // A control that had the focus as the dialog came, or that
                 // another dialog under this one gave it back to since.
-                if !covers || is_held {
+                if self.look.holds_focus() && (!covers || is_held) {
                     state.owed = Owed::of(&stops);
                 }
                 if is_held {
@@ -1007,7 +1156,6 @@ where
         }
         let was_open = std::mem::replace(&mut state.open, self.open);
         if self.open && !was_open {
-            state.key_down = false;
             state.pressed_outside = false;
             state.taken.set(false);
         }
@@ -1021,25 +1169,39 @@ where
             self.make_close(tree);
         }
         let panel = self.panel(trees, renderer, size);
+        let order = self.look.tab_order();
         let [_, parts @ ..] = &mut self.parts;
         let at = Layout::new(&panel);
         if self.open {
-            let opens = std::mem::take(&mut state.is_another) || !was_open;
+            let is_another = std::mem::take(&mut state.is_another);
+            if is_another {
+                state.was_shown = false;
+            }
+            let opens = is_another || !was_open;
             let before = state.held.take();
-            let stops = focus::stops(|op| visit(parts, trees, at, renderer, op));
+            let stops = focus::stops(|op| visit_in(order, parts, trees, at, renderer, op));
             state.held = Held::of(&stops);
             // An application's operation comes after this, so that the focus
             // it sets as the dialog opens stays.
-            if state.held.is_none() && (opens || before.is_some_and(|held| held.is_gone(&stops))) {
-                focus::focus(focus::first(&stops), |op| {
-                    visit(parts, trees, at, renderer, op);
-                });
-                let stops = focus::stops(|op| visit(parts, trees, at, renderer, op));
+            let first = if self.look.is_qdialog() {
+                focus::first(&stops)
+            } else if self.look.is_kirigami() && opens && state.was_shown {
+                focus::start(&stops)
+            } else {
+                None
+            };
+            if first.is_some()
+                && state.held.is_none()
+                && (opens || before.is_some_and(|held| held.is_gone(&stops)))
+            {
+                focus::focus(first, |op| visit_in(order, parts, trees, at, renderer, op));
+                let stops = focus::stops(|op| visit_in(order, parts, trees, at, renderer, op));
                 state.held = Held::of(&stops);
             }
         } else if was_open {
             state.held = None;
-            focus::focus(None, |op| visit(parts, trees, at, renderer, op));
+            state.was_shown = true;
+            focus::focus(None, |op| visit_in(order, parts, trees, at, renderer, op));
         }
         layout::Node::with_children(size, vec![base_node, panel])
     }
@@ -1062,30 +1224,39 @@ where
         let Some(at) = layouts.next() else {
             return;
         };
+        let order = self.look.tab_order();
         let [base, parts @ ..] = &mut self.parts;
         let base = base.as_widget_mut();
         let Some(panel) = layouts.next() else {
             base.operate(base_tree, at, renderer, operation);
             return;
         };
-        if self.open {
+        if self.open && self.look.holds_focus() {
             Covered::run(operation, |op| base.operate(base_tree, at, renderer, op));
             operation.container(self.id.as_ref(), panel.bounds());
-            let stops = focus::stops(|op| visit(parts, trees, panel, renderer, op));
+            let stops = focus::stops(|op| visit_in(order, parts, trees, panel, renderer, op));
             let mut ends = Ends::of(&stops);
             operation.traverse(&mut |op| {
                 ends.run(op, panel.bounds(), |op| {
-                    visit(parts, trees, panel, renderer, op);
+                    visit_in(order, parts, trees, panel, renderer, op);
                 });
             });
             if let Some(to) = ends.given() {
-                focus::focus(Some(to), |op| visit(parts, trees, panel, renderer, op));
+                focus::focus(Some(to), |op| {
+                    visit_in(order, parts, trees, panel, renderer, op);
+                });
             }
+        } else if self.open {
+            Covered::run(operation, |op| base.operate(base_tree, at, renderer, op));
+            operation.container(self.id.as_ref(), panel.bounds());
+            operation.traverse(&mut |op| visit_in(order, parts, trees, panel, renderer, op));
         } else {
             Covered::run_owed(operation, &mut state.owed, |op| {
                 base.operate(base_tree, at, renderer, op);
             });
-            Covered::run(operation, |op| visit(parts, trees, panel, renderer, op));
+            Covered::run(operation, |op| {
+                visit_in(order, parts, trees, panel, renderer, op);
+            });
         }
     }
 
@@ -1148,29 +1319,43 @@ where
         if !is_window && (!self.open || state.answered) {
             return;
         }
-        if let Event::Keyboard(keyboard::Event::KeyPressed { repeat, .. }) = event {
-            if *repeat && !state.key_down {
-                return;
-            }
-            state.key_down = true;
-        }
+        let order = self.look.tab_order();
+        let enter = match event {
+            Event::Keyboard(keyboard::Event::KeyPressed {
+                key: keyboard::Key::Named(Named::Enter),
+                location,
+                modifiers,
+                ..
+            }) if !shell.is_event_captured() => Some((*location, *modifiers)),
+            _ => None,
+        };
         // Ctrl+Return is Qt's shortcut of the default button, which no
         // control sees first (K585).
-        if let Event::Keyboard(keyboard::Event::KeyPressed {
-            key: keyboard::Key::Named(Named::Enter),
-            location,
-            modifiers,
-            repeat: false,
-            ..
-        }) = event
-            && *modifiers == keyboard::Modifiers::CTRL
-            && *location != keyboard::Location::Numpad
-            && !shell.is_event_captured()
-            && focus::accept(|op| visit(parts, trees, panel, renderer, op))
+        if let Some((location, modifiers)) = enter
+            && self.look.is_qdialog()
+            && !matches!(
+                event,
+                Event::Keyboard(keyboard::Event::KeyPressed { repeat: true, .. })
+            )
+            && modifiers == keyboard::Modifiers::CTRL
+            && location != keyboard::Location::Numpad
+            && focus::accept(|op| visit_in(order, parts, trees, panel, renderer, op))
         {
             state.answered = true;
             shell.capture_event();
             shell.request_redraw();
+            return;
+        }
+        // Under Kirigami's rule Enter presses no button the focus is on
+        // (K234, K377).
+        if let Some((_, modifiers)) = enter
+            && self.look.is_kirigami()
+            && modifiers.is_empty()
+            && focus::is_button_held(&focus::stops(|op| {
+                visit_in(order, parts, trees, panel, renderer, op);
+            }))
+        {
+            shell.capture_event();
             return;
         }
         let cursor = if self.open {
@@ -1188,7 +1373,10 @@ where
         let is_outside = (cursor.position()).is_some_and(|point| !panel.bounds().contains(point));
         match event {
             _ if is_press => {
-                state.pressed_outside = is_outside && !is_taken && !shell.is_event_captured();
+                state.pressed_outside = self.look.is_kirigami()
+                    && is_outside
+                    && !is_taken
+                    && !shell.is_event_captured();
                 shell.capture_event();
             }
             Event::Mouse(mouse::Event::ButtonReleased(_))
@@ -1209,7 +1397,7 @@ where
                 repeat: false,
                 ..
             }) if !shell.is_event_captured() => match key {
-                Named::Escape if modifiers.is_empty() => {
+                Named::Escape if modifiers.is_empty() && self.look.holds_focus() => {
                     if let Some(message) = &self.on_dismiss {
                         state.answered = true;
                         shell.publish(message.clone());
@@ -1219,14 +1407,36 @@ where
                 // Ctrl+keypad Enter goes to the control first, then presses
                 // the default button as Enter does (K585).
                 Named::Enter
-                    if (modifiers.is_empty()
-                        || (*modifiers == keyboard::Modifiers::CTRL
-                            && *location == keyboard::Location::Numpad))
-                        && focus::accept(|op| visit(parts, trees, panel, renderer, op)) =>
+                    if self.look.is_qdialog()
+                        && (modifiers.is_empty()
+                            || (*modifiers == keyboard::Modifiers::CTRL
+                                && *location == keyboard::Location::Numpad))
+                        && focus::accept(|op| {
+                            visit_in(order, parts, trees, panel, renderer, op);
+                        }) =>
                 {
                     state.answered = true;
                     shell.capture_event();
                     shell.request_redraw();
+                }
+                Named::ArrowLeft | Named::ArrowRight | Named::ArrowUp | Named::ArrowDown
+                    if modifiers.is_empty() =>
+                {
+                    let stops =
+                        focus::stops(|op| visit_in(order, parts, trees, panel, renderer, op));
+                    let footer = focus::stops(|op| {
+                        visit_in([FOOTER], parts, trees, panel, renderer, op);
+                    })
+                    .len();
+                    if let Some((from, to)) = self.look.arrowed(*key, &stops, footer) {
+                        if to != from {
+                            focus::focus(Some(focus::at(to)), |op| {
+                                visit_in(order, parts, trees, panel, renderer, op);
+                            });
+                            shell.request_redraw();
+                        }
+                        shell.capture_event();
+                    }
                 }
                 _ => {}
             },

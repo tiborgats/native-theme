@@ -378,6 +378,110 @@ fn a_mark_under_each_value_at_the_handles_centre() -> TestResult {
     Ok(())
 }
 
+/// A renderer that draws nothing and keeps the bounds of each quad.
+#[derive(Default)]
+struct Quads(Vec<Rectangle>);
+
+impl iced_core::Renderer for Quads {
+    fn start_layer(&mut self, _: Rectangle) {}
+
+    fn end_layer(&mut self) {}
+
+    fn start_transformation(&mut self, _: iced_core::Transformation) {}
+
+    fn end_transformation(&mut self) {}
+
+    fn fill_quad(&mut self, quad: renderer::Quad, _: impl Into<iced_core::Background>) {
+        self.0.push(quad.bounds);
+    }
+
+    fn reset(&mut self, _: Rectangle) {}
+
+    fn allocate_image(
+        &mut self,
+        _: &iced_core::image::Handle,
+        _: impl FnOnce(Result<iced_core::image::Allocation, iced_core::image::Error>) + Send + 'static,
+    ) {
+    }
+}
+
+/// A mark at a centre between two device pixels starts on a whole device
+/// pixel where the theme states `layout.raster_rule` `QtRaster`
+/// (kde-breeze, K130): at a scale of 1.25 its centre less half its width
+/// in whole pixels, rounded; else at its centre less half its width, as it
+/// falls. The groove is drawn over the marks under `QtRaster` alone, as
+/// Breeze draws it (K428), else under them.
+#[test]
+fn marks_start_on_whole_pixels_under_qts_raster_alone() -> TestResult {
+    const SCALE: f32 = 1.25;
+    let mut starts = Vec::new();
+    for qt in [true, false] {
+        let mut r = kde();
+        if !qt {
+            r.layout.raster_rule = None;
+        }
+        let look = slider_look(&r, Orientation::Horizontal)?;
+        assert_eq!(look.qt_raster, qt);
+        let seen = Rc::new(Cell::new(0.0));
+        let ours = slider(&r, 0.0, &seen)?.ticks([3.33], TickSide::Below);
+        let mut element: Element<'_, (), Theme, Quads> =
+            crate::widgets::window_scale(Some(SCALE), ours);
+        let mut tree = Tree::new(&element);
+        let mut quads = Quads::default();
+        let node = element.as_widget_mut().layout(
+            &mut tree,
+            &quads,
+            &layout::Limits::new(Size::ZERO, WIDE),
+        );
+        element.as_widget().draw(
+            &tree,
+            &mut quads,
+            &Theme::Light,
+            &renderer::Style {
+                text_color: iced_core::Color::BLACK,
+            },
+            Layout::new(&node),
+            mouse::Cursor::Unavailable,
+            &Rectangle::with_size(WIDE),
+        );
+        let thickness = look.tick_thickness;
+        let marks: Vec<(usize, f32)> = (quads.0.iter().enumerate())
+            .filter(|(_, quad)| quad.width == thickness && quad.height == r.slider.tick_length)
+            .map(|(i, quad)| (i, quad.x))
+            .collect();
+        let [(drawn, mark)] = marks[..] else {
+            return Err(format!("raster rule {qt}: marks {marks:?} in {:?}", quads.0).into());
+        };
+        let groove = (quads.0.iter())
+            .position(|quad| quad.height == look.groove && quad.width > 100.0)
+            .ok_or_else(|| format!("raster rule {qt}: no groove in {:?}", quads.0))?;
+        // Breeze's groove over the marks; else the marks over the groove.
+        assert_eq!(
+            drawn < groove,
+            qt,
+            "raster rule {qt}: mark {drawn}, groove {groove}"
+        );
+        starts.push(mark);
+    }
+    let [rounded, unrounded] = starts[..] else {
+        return Err(format!("starts {starts:?}").into());
+    };
+    let thickness = slider_look(&kde(), Orientation::Horizontal)?.tick_thickness;
+    let centre = unrounded + thickness / 2.0;
+    assert_ne!((centre * SCALE).fract(), 0.0, "a centre between two pixels");
+    let want = ((centre * SCALE) - (thickness * SCALE / 2.0).floor()).round() / SCALE;
+    assert!(
+        (rounded - want).abs() < 1e-4,
+        "QtRaster: {rounded}, want {want}"
+    );
+    assert_ne!(
+        (unrounded * SCALE).fract(),
+        0.0,
+        "None: {unrounded}, as it falls"
+    );
+    Ok(())
+}
+
 /// Below scale 1 a 1 px mark is one device column on floor(scale × x), x
 /// the logical column it is drawn on, at alpha scale (rule A; probes P18
 /// and P21c, kde-more.md K130; the ruling on scales below 1, part 2,
@@ -724,13 +828,14 @@ fn breeze_s_measured_rows(orientation: Orientation) -> TestResult {
             } else {
                 Point::new(b.x + press, b.center_y())
             };
+            // A middle press puts the handle under the pointer (K920).
             let cursor = mouse::Cursor::Available(point);
             let _ = window.event(
-                Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+                Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Middle)),
                 cursor,
             );
             let _ = window.event(
-                Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+                Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Middle)),
                 cursor,
             );
             let want = if vertical { 100.0 - want } else { want };
@@ -786,41 +891,199 @@ fn keys_move_by_step_page_and_ends() -> TestResult {
     Ok(())
 }
 
-/// A press on the groove moves the handle there on the step and focuses
-/// the slider; a drag follows the pointer and its release sends
-/// `on_release` once; a press elsewhere takes the focus away.
+/// The press or release of `button` at `cursor`.
+fn button(button: mouse::Button, pressed: bool) -> Event {
+    Event::Mouse(if pressed {
+        mouse::Event::ButtonPressed(button)
+    } else {
+        mouse::Event::ButtonReleased(button)
+    })
+}
+
+/// The pointer moved to `cursor`'s place.
+fn moved(cursor: mouse::Cursor) -> Event {
+    Event::Mouse(mouse::Event::CursorMoved {
+        position: cursor.position().unwrap_or_default(),
+    })
+}
+
+/// Under kde-breeze's `QSlider` (K920): a left press on the groove gives
+/// the focus and moves the value one page step towards the pointer, and a
+/// drag then moves nothing; a left press on the handle holds it where it
+/// was taken, the drag moving it by the pointer's way and its release
+/// sending `on_release` once; a middle press puts the handle under the
+/// pointer and holds it; a right press gives the focus alone; a press
+/// elsewhere takes the focus away.
 #[test]
 fn a_press_and_a_drag_move_the_value_on_the_step() -> TestResult {
+    use mouse::Button::{Left, Middle, Right};
     let r = kde();
+    assert_eq!(
+        r.slider.interaction,
+        Some(native_theme::SliderInteraction::QSlider)
+    );
+    let seen = Rc::new(Cell::new(5.0));
+    let ours = slider(&r, 5.0, &seen)?.on_release(()).shift_step(2.0_f32);
+    let mut window = Window::new(framed(ours), WIDE)?;
+    let b = bounds(&window).ok_or("no slider")?;
+    let at = |x: f32| mouse::Cursor::Available(Point::new(b.x + x, b.center_y()));
+    let press = window.event(button(Left, true), at(52.0));
+    assert!(press.captured);
+    assert_eq!(seen.get(), 3.0, "one page step towards the pointer");
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    let _ = window.event(moved(at(171.0)), at(171.0));
+    assert_eq!(seen.get(), 3.0, "the groove's press drags nothing");
+    let release = window.event(button(Left, false), at(171.0));
+    assert_eq!(release.published, 0);
+
+    // The handle at 3 has its centre at 10 + 3 * 20 = 70: taken 4 right of
+    // it and moved 80 on, its centre goes to 150, the value 7.
+    let ours = slider(&r, 3.0, &seen)?.on_release(());
+    let mut window = Window::new(framed(ours), WIDE)?;
+    let _ = window.event(button(Left, true), at(74.0));
+    assert_eq!(seen.get(), 3.0, "taking the handle moves nothing");
+    let _ = window.event(moved(at(154.0)), at(154.0));
+    assert_eq!(seen.get(), 7.0);
+    let release = window.event(button(Left, false), at(154.0));
+    assert_eq!(release.published, 1);
+
+    let ours = slider(&r, 5.0, &seen)?.on_release(());
+    let mut window = Window::new(framed(ours), WIDE)?;
+    let _ = window.event(button(Middle, true), at(52.0));
+    assert_eq!(seen.get(), 2.0, "the middle press: under the pointer");
+    let _ = window.event(moved(at(171.0)), at(171.0));
+    assert_eq!(seen.get(), 8.0);
+    let release = window.event(button(Middle, false), at(171.0));
+    assert_eq!(release.published, 1);
+
+    let ours = slider(&r, 5.0, &seen)?;
+    let mut window = Window::new(framed(ours), WIDE)?;
+    let right = window.event(button(Right, true), at(52.0));
+    assert_eq!(right.published, 0);
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    let _ = window.event(
+        button(Left, true),
+        mouse::Cursor::Available(Point::new(1.0, 1.0)),
+    );
+    assert_eq!(window.focused(), None);
+    Ok(())
+}
+
+/// Under `QSlider` (K919) the wheel over the slider moves it without the
+/// focus and gives none: a notch up three single steps, a notch down three
+/// back, with Ctrl or Shift one page step; parts of a notch add up.
+#[test]
+fn the_wheel_moves_three_steps_a_notch() -> TestResult {
+    let r = kde();
+    let seen = Rc::new(Cell::new(5.0));
+    let ours = slider(&r, 1.0, &seen)?.shift_step(2.0_f32);
+    let mut window = Window::new(framed(ours), WIDE)?;
+    let b = bounds(&window).ok_or("no slider")?;
+    let over = mouse::Cursor::Available(b.center());
+    let wheel = |y: f32| {
+        Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Lines { x: 0.0, y },
+        })
+    };
+    let modifiers = |m: keyboard::Modifiers| Event::Keyboard(keyboard::Event::ModifiersChanged(m));
+    let turned = window.event(wheel(1.0), over);
+    assert!(turned.captured);
+    assert_eq!(seen.get(), 4.0, "a notch up");
+    assert_eq!(window.focused(), None, "no focus");
+    let _ = window.event(wheel(-1.0), over);
+    assert_eq!(seen.get(), 1.0, "a notch down");
+    let _ = window.event(wheel(0.5), over);
+    assert_eq!(seen.get(), 2.0, "half a notch: 1.5 steps, one whole");
+    let _ = window.event(wheel(0.5), over);
+    assert_eq!(seen.get(), 4.0, "the other half: 3 steps in all");
+    for held in [keyboard::Modifiers::CTRL, keyboard::Modifiers::SHIFT] {
+        let _ = window.event(modifiers(held), over);
+        let _ = window.event(wheel(1.0), over);
+        assert_eq!(seen.get(), 6.0, "{held:?}: a page step");
+        let _ = window.event(wheel(-1.0), over);
+        assert_eq!(seen.get(), 4.0, "{held:?}: a page step back");
+    }
+    let away = mouse::Cursor::Available(Point::new(1.0, 1.0));
+    let _ = window.event(modifiers(keyboard::Modifiers::empty()), away);
+    let elsewhere = window.event(wheel(1.0), away);
+    assert!(!elsewhere.captured);
+    assert_eq!(seen.get(), 4.0);
+    Ok(())
+}
+
+/// Where the theme states no `slider.interaction` (adwaita) the slider is
+/// iced's own (iced_widget 0.14.2 `src/slider.rs`, `update`): a left press
+/// puts the value at the pointer and holds it, giving no focus, a drag
+/// follows and the release sends `on_release`; with Ctrl held a press
+/// changes nothing (iced's sets a default value); the wheel moves it a step
+/// only with Ctrl held, and Up and Down only with the pointer over it, not
+/// with the focus; Right, Page Up, Home and End move nothing; a middle press
+/// nothing.
+#[test]
+fn without_an_interaction_the_slider_is_iceds_own() -> TestResult {
+    use mouse::Button::{Left, Middle};
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(r.slider.interaction, None);
     let seen = Rc::new(Cell::new(5.0));
     let ours = slider(&r, 5.0, &seen)?.on_release(());
     let mut window = Window::new(framed(ours), WIDE)?;
     let b = bounds(&window).ok_or("no slider")?;
-    let at = |x: f32| mouse::Cursor::Available(Point::new(b.x + x, b.center_y()));
-    let press = window.event(
-        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
-        at(52.0),
-    );
+    let geometry = slider(&r, 5.0, &seen)?.geometry(b).ok_or("no geometry")?;
+    let [space, _] = slider_look(&r, Orientation::Horizontal)?.space;
+    let travel = geometry.length() - space;
+    let at = |value: f32| {
+        let x = b.x + space / 2.0 + travel * value / 10.0;
+        mouse::Cursor::Available(Point::new(x, b.center_y()))
+    };
+    let press = window.event(button(Left, true), at(2.0));
     assert!(press.captured);
     assert_eq!(seen.get(), 2.0);
-    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
-    let _ = window.event(
-        Event::Mouse(mouse::Event::CursorMoved {
-            position: Point::new(b.x + 171.0, b.center_y()),
-        }),
-        at(171.0),
-    );
+    assert_eq!(window.focused(), None, "no focus");
+    let _ = window.event(moved(at(8.0)), at(8.0));
     assert_eq!(seen.get(), 8.0);
-    let release = window.event(
-        Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
-        at(171.0),
-    );
+    let release = window.event(button(Left, false), at(8.0));
     assert_eq!(release.published, 1);
-    let _ = window.event(
-        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
-        mouse::Cursor::Available(Point::new(1.0, 1.0)),
-    );
-    assert_eq!(window.focused(), None);
+
+    let ctrl = Event::Keyboard(keyboard::Event::ModifiersChanged(keyboard::Modifiers::CTRL));
+    let _ = window.event(ctrl.clone(), at(8.0));
+    let pressed = window.event(button(Left, true), at(3.0));
+    assert!(pressed.captured);
+    assert_eq!(seen.get(), 8.0, "Ctrl: no value at the pointer");
+    let _ = window.event(button(Left, false), at(3.0));
+    let wheel = |y: f32| {
+        Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Lines { x: 0.0, y },
+        })
+    };
+    let _ = window.event(wheel(1.0), at(3.0));
+    assert_eq!(seen.get(), 9.0, "Ctrl and the wheel: a step");
+    let none = Event::Keyboard(keyboard::Event::ModifiersChanged(
+        keyboard::Modifiers::empty(),
+    ));
+    let _ = window.event(none, at(3.0));
+    let plain = window.event(wheel(1.0), at(3.0));
+    assert!(!plain.captured, "the wheel alone");
+    assert_eq!(seen.get(), 9.0);
+
+    let _ = window.event(key_event(key::Named::ArrowDown, false), at(3.0));
+    assert_eq!(seen.get(), 8.0, "Down over it");
+    let _ = window.event(key_event(key::Named::ArrowUp, false), at(3.0));
+    assert_eq!(seen.get(), 9.0, "Up over it");
+    window.operate_chained(focusable::focus_next());
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    let away = mouse::Cursor::Unavailable;
+    for named in [
+        key::Named::ArrowUp,
+        key::Named::ArrowRight,
+        key::Named::PageUp,
+        key::Named::Home,
+        key::Named::End,
+    ] {
+        let sent = window.event(key_event(named, false), away);
+        assert_eq!(sent.published, 0, "{named:?} with the focus");
+    }
+    let middle = window.event(button(Middle, true), at(3.0));
+    assert_eq!(middle.published, 0, "a middle press");
     Ok(())
 }
 

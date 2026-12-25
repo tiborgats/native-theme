@@ -19,6 +19,7 @@ mod boxes;
 mod button;
 #[cfg(feature = "iced_aw")]
 mod calendar;
+mod caret_flag;
 mod checkbox;
 mod combo_box;
 mod dialog;
@@ -28,6 +29,7 @@ mod frames;
 mod gray;
 mod group_box;
 mod list;
+mod main_window;
 mod mark;
 mod marked;
 #[cfg(test)]
@@ -73,6 +75,7 @@ pub(crate) use button::KINDS as BUTTON_KINDS;
 pub(crate) use button::button_look;
 #[cfg(feature = "spinner")]
 pub(crate) use button::own_colors_at;
+pub(crate) use button::states_qt_buttons;
 pub use button::{
     Button, ButtonKind, Icon, button_kind_body, button_kind_content_min_size, button_kind_padding,
     button_margin, own_colors_icon, text_icon, tool_button_margin, tool_button_padding,
@@ -96,6 +99,7 @@ pub use group_box::{group_box, group_box_mnemonic};
 pub use list::List;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use list::{list_look, row_states as list_row_states};
+pub use main_window::MainWindow;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use mark::MarkPaint;
 #[cfg(feature = "iced_aw")]

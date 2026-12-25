@@ -79,9 +79,9 @@ use super::{
 };
 use crate::toolkit::styles::{
     self as old, ButtonSource, CheckFills, CheckboxSource, CheckedBorders, CheckedStates,
-    ExpanderSource, InputSource, Layer, Line, LinkSource, MenuSource, Outline, PartOutline,
-    PickListSource, ScrollbarSource, SegmentedSource, SliderSource, StateLine, SwitchEdges,
-    SwitchSource, ToolbarButtonSource, ToolbarLabels, ToolbarOutline,
+    ExpanderSource, InputSource, Layer, Line, LinkSource, MenuSource, PartOutline, PickListSource,
+    ScrollbarSource, SegmentedSource, SliderSource, StateLine, SwitchEdges, SwitchSource,
+    ToolbarButtonSource, ToolbarLabels, ToolbarOutline,
 };
 pub use crate::toolkit::styles::{SegmentPosition, composite_over};
 
@@ -236,7 +236,7 @@ fn button_source(r: &ResolvedTheme) -> Mapped<ButtonSource> {
 /// unchecked button's border stays in that status (spec §10, rule 0a).
 /// Each is drawn at the width the theme states for it: iced draws a
 /// button's border on its bounds and lays it out by its padding alone
-/// ([`Outline::with_state`]), so the width moves no content.
+/// ([`old::Outline::with_state`]), so the width moves no content.
 fn checked_borders(r: &ResolvedTheme) -> Mapped<CheckedBorders> {
     let b = &r.button;
     let read = |part: &PartStyle, (color, width): (&'static str, &'static str)| {
@@ -2447,12 +2447,16 @@ pub fn rule(r: &ResolvedTheme) -> impl Fn(&Theme) -> iced_widget::rule::Style + 
 /// [`crate::toolbar_border_line_width`] gives `rule::horizontal`.
 /// `radius`, `fill_mode` and `snap` are iced's, as [`rule`]'s are.
 ///
-/// The toolbar's stroke colour as stated, of a stroke per side its bottom
-/// side's, since the rule under the bar is that line (spec I2),
-/// iced's own rule's where the theme leaves it unstated (spec §10, rule 0);
-/// a stroke stated as none, or a bottom side 0 wide, is no rule, drawn
-/// transparent. The rule is a line of its own under the bar, not a border
-/// over the bar's fill, so no fill is composited under it.
+/// Of a stroke per side, which iced's one container border cannot draw, its
+/// bottom side's colour, since the rule under the bar is that line (spec
+/// I2); iced's own rule's where the theme leaves the stroke unstated (spec
+/// §10, rule 0); a stroke stated as none, a bottom side 0 wide, and one
+/// stroke all round (a stroke per side that `Stroke::prevailing` reduces to
+/// one too), which [`toolbar`]'s container draws as its border, is
+/// no rule, drawn transparent. A stroke per side's other sides are not
+/// drawn here: [`crate::widgets::tool_bar`] draws every side it states. The
+/// rule is a line of its own under the bar, not a border over the bar's
+/// fill, so no fill is composited under it.
 ///
 /// # Errors
 ///
@@ -2463,6 +2467,10 @@ pub fn toolbar_rule(
     let bar = r.toolbar.bar(WidgetState::NONE);
     let line = match bottom_side(&bar.stroke) {
         _ if !bar.stated.contains(PartStated::STROKE) => None,
+        // The frame all round is the container's ([`toolbar`]).
+        _ if matches!(bar.stroke.prevailing(), Stroke::Uniform { .. }) => {
+            Some(iced_core::Color::TRANSPARENT)
+        }
         Stroke::Uniform { color, .. } => Some(to_color(color)),
         _ => Some(iced_core::Color::TRANSPARENT),
     };
@@ -2809,13 +2817,17 @@ pub fn dialog(
 /// container a consumer draws its toolbar in: iced 0.14 and `iced_aw` 0.14.1
 /// have no toolbar widget (docs/platform-facts.md §2.13).
 ///
-/// The bar's texts inherit the text colour. The container draws no outline:
-/// the toolbar's edge is one rule under the bar, [`toolbar_rule`] at
-/// [`crate::toolbar_border_line_width`], as the gpui connector's
-/// `geometry::toolbar` draws it (`border_b`) and the egui connector strokes
-/// it as the top panel's separator. `border`, `shadow` and `snap` come from
-/// `container::Style::default()`: a frame round the bar is no platform's,
-/// and `snap` is a renderer setting. The padding, the gap between the items
+/// The bar's texts inherit the text colour. A stroke the theme states as
+/// one line all round, or as none, is the container's border, with the
+/// stated corners, each unstated one iced's own (spec §10, rule 0), and so
+/// is a stroke per side that `Stroke::prevailing` reduces to one line (spec
+/// §10, rule 2); any other stroke per side, which iced's one border cannot
+/// draw, is no border, its
+/// bottom side the rule under the bar, [`toolbar_rule`] at
+/// [`crate::toolbar_border_line_width`] (kde-breeze's), and
+/// [`crate::widgets::tool_bar`] draws every side it states. `shadow` and
+/// `snap` come from `container::Style::default()`: `snap` is a renderer
+/// setting. The padding, the gap between the items
 /// and the outer height are [`crate::toolbar_padding`],
 /// [`crate::toolbar_item_gap`] and
 /// [`crate::toolbar_bar_height`].
@@ -2831,15 +2843,22 @@ pub fn dialog(
 /// # Errors
 ///
 /// [`super::Unmapped`] where the theme states the bar's fill in a form
-/// iced cannot paint (a layered fill with no fallback colour).
+/// iced cannot paint (a layered fill with no fallback colour), its line
+/// all round in an alignment iced has no form for or its corners in a
+/// kind iced cannot round.
 pub fn toolbar(
     r: &ResolvedTheme,
 ) -> Mapped<impl Fn(&Theme) -> iced_widget::container::Style + Clone + use<>> {
     let t = &r.toolbar;
+    let bar = t.bar(WidgetState::NONE);
+    let outline = match bar.stroke.prevailing() {
+        Stroke::Complex(_) => None,
+        Stroke::None | Stroke::Uniform { .. } => Some(outline_or_iced!(bar, "toolbar.bar")?),
+    };
     Ok(old::panel_from(
-        fill_of(&t.bar(WidgetState::NONE), "toolbar.bar(NONE).fill")?,
+        fill_of(&bar, "toolbar.bar(NONE).fill")?,
         text_color_of(&t.button_label(WidgetState::NONE)),
-        None::<Outline>,
+        outline,
     ))
 }
 

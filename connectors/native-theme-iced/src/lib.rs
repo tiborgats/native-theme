@@ -220,7 +220,8 @@ pub(crate) struct SwitchLook {
     pub(crate) unchecked_thumb_diameter: f32,
 }
 
-/// How a switch's thumb slides to its other end.
+/// How a switch's thumb slides to its other end, and how the switch
+/// answers the keys and the pointer.
 #[cfg(feature = "widgets")]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct SwitchSlide {
@@ -228,6 +229,14 @@ pub(crate) struct SwitchSlide {
     pub(crate) motions: [[Option<fade::Motion>; 2]; 3],
     /// Right to left: off is the right end.
     pub(crate) rtl: bool,
+    /// `switch.slide_fill` `BreezeTrack`: while the thumb slides the track
+    /// is filled as the unchecked one, the checked fill from its off end to
+    /// the thumb's far edge (K190); else it is the target state's at once.
+    pub(crate) breeze_fill: bool,
+    /// `button.interaction` `QAbstractButton`: a press gives the switch the
+    /// focus, and Space and Select toggle it at the key's release (K177);
+    /// else, as iced's own `toggler`, no key and no focus at a press.
+    pub(crate) qt: bool,
 }
 
 /// [`switch_over()`] at `look`'s sizes, its thumb sliding by `slide`,
@@ -556,19 +565,24 @@ where
         {
             match event {
                 // A press toggles it, as iced's `Toggler`
-                // (`toggler.rs:333-343`), and gives it the focus.
+                // (`toggler.rs:333-343`), and gives it the focus where the
+                // theme states `button.interaction` `QAbstractButton`.
                 _ if pressed && cursor.is_over(bounds) => {
-                    state.focus.focus();
+                    if self.slide.qt {
+                        state.focus.focus();
+                    }
                     shell.publish(on_toggle.clone());
                     shell.capture_event();
                 }
                 // Space and Select toggle it at their release, as they do a
-                // check box (`widgets::is_click_key`); Enter goes on.
+                // check box (`widgets::is_click_key`); Enter goes on. Where
+                // the theme states no `button.interaction`, no key, as
+                // iced's `Toggler`.
                 Event::Keyboard(keyboard::Event::KeyPressed {
                     key: keyboard::Key::Named(named),
                     repeat,
                     ..
-                }) if state.focus.field && widgets::is_click_key(*named) => {
+                }) if self.slide.qt && state.focus.field && widgets::is_click_key(*named) => {
                     if !repeat {
                         state.key_held = true;
                     }
@@ -703,10 +717,10 @@ where
             let (quad, background) = opacity::faded((quad, background));
             renderer.fill_quad(quad, background);
         };
-        if sliding.is_some() {
+        if sliding.is_some() && self.slide.breeze_fill {
             // The unchecked fill, over it the checked one from the track's
             // off end to the thumb's far edge, then the line of the state
-            // it goes to (kde fact K190).
+            // it goes to (kde fact K190, `switch.slide_fill`).
             let bare = iced_core::border::rounded(radius);
             let checked = if self.slide.rtl {
                 iced_core::Rectangle {

@@ -52,6 +52,25 @@ fn is_open(window: &Window<'_>) -> bool {
     state(window).is_some_and(|s| s.list.open)
 }
 
+/// An editable box's placeholder is `combo_box.placeholder`'s colour
+/// (kde-breeze #707d8a, K820), else the text field's.
+#[test]
+fn the_fields_placeholder_is_the_combo_boxs() -> TestResult {
+    let (typed, picked) = (Picked::default(), Picked::default());
+    let r = kde();
+    let field = combo_box(&r, &[], "", &typed, &picked)?.field;
+    let want = crate::to_color(native_theme::Color::from_srgb8(0x70, 0x7d, 0x8a, 0xff));
+    assert_eq!(field.placeholder_ink(), want);
+    let mut unstated = r.clone();
+    unstated.combo_box = native_theme::Theme::preset(Preset::Adwaita)
+        .resolve(&ThemeContext::light())
+        .combo_box;
+    let own = TextField::<(), iced::Renderer>::new(&unstated, "", "")?.placeholder_ink();
+    let field = combo_box(&unstated, &[], "", &typed, &picked)?.field;
+    assert_eq!(field.placeholder_ink(), own);
+    Ok(())
+}
+
 /// Typing sends `on_input` and opens the list; Home, End and letters stay
 /// the field's; Down moves the current row; Escape closes the list and
 /// leaves the field focused; F4 opens it, and Enter takes its row, sends
@@ -107,6 +126,40 @@ fn an_editable_combo_box_reads_no_field_margin() -> TestResult {
         drop_down.err(),
         Some(crate::Unmapped("combo_box.field(NONE).margin.top"))
     );
+    Ok(())
+}
+
+/// kde-breeze's editable box is ringed as `combo_box.edit_focus` states
+/// (K948, K949): the band 2 wide from 1 inside the widget, its inner edge's
+/// corners 5, for a key's focus alone, for any focus and a key's the same;
+/// where the datum is unstated, the plain box's ring, `combo_box.field`'s.
+#[test]
+fn an_editable_box_is_ringed_by_its_edit_focus() -> TestResult {
+    let options = fruit();
+    let (typed, picked) = (Picked::default(), Picked::default());
+    let r = kde();
+    let stated = r
+        .combo_box
+        .edit_focus
+        .as_ref()
+        .ok_or("kde-breeze states it")?;
+    let (ring, key) = combo_box(&r, &options, "", &typed, &picked)?.field.rings();
+    let ring = ring.ok_or("a ring")?;
+    assert_eq!(key, Some(ring));
+    assert_eq!(ring.offset, stated.offset);
+    assert_eq!(ring.offset, -1.0);
+    assert_eq!(ring.width, 2.0);
+    assert!(ring.keyboard_only);
+    assert_eq!(ring.corners, Some(iced_core::border::Radius::from(5.0)));
+    assert_ne!(Some(ring), drop_down_look(&r)?.rings.0);
+
+    let mut unstated = r.clone();
+    unstated.combo_box.edit_focus = None;
+    let rings = combo_box(&unstated, &options, "", &typed, &picked)?
+        .field
+        .rings();
+    assert_eq!(rings, drop_down_look(&unstated)?.rings);
+    assert_ne!(rings.1, Some(ring));
     Ok(())
 }
 
@@ -203,6 +256,131 @@ fn with_no_interaction_stated_the_open_list_moves_as_iceds_combo_box() -> TestRe
     assert_eq!(current(&window), Some(1), "Shift+Down");
     let _ = named(&mut window, key::Named::Enter);
     assert_eq!(*picked.borrow(), ["Banana"]);
+    assert!(!is_open(&window), "a row taken closes the list");
+    // The list keeps the Enter from the field, which gives the focus up at
+    // the next event.
+    let moved = Event::Mouse(mouse::Event::CursorMoved {
+        position: Point::ORIGIN,
+    });
+    let _ = send(&mut window, moved, mouse::Cursor::Unavailable);
+    assert_ne!(
+        window.focused(),
+        Some(widget::Id::new(ID)),
+        "and gives the focus up"
+    );
+    Ok(())
+}
+
+/// Under no `combo_box.interaction` (adwaita) the list opens as iced's own
+/// `ComboBox`'s does, when the field takes the focus, and Escape takes the
+/// field's focus and closes it; kde-breeze's (`QComboBox`) opens on typing
+/// or the column, not on the focus.
+#[test]
+fn the_list_opens_on_the_focus_where_no_interaction_is_stated() -> TestResult {
+    let moved = Event::Mouse(mouse::Event::CursorMoved {
+        position: Point::ORIGIN,
+    });
+    for (r, opens) in [
+        (
+            native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light()),
+            true,
+        ),
+        (kde(), false),
+    ] {
+        let all = fruit();
+        let (typed, picked) = (Picked::default(), Picked::default());
+        let ours = combo_box(&r, &all, "", &typed, &picked)?;
+        let mut window = Window::new(framed(ours, None), SIZE)?;
+        window.focus(ID);
+        let _ = send(&mut window, moved.clone(), mouse::Cursor::Unavailable);
+        assert_eq!(is_open(&window), opens, "opens {opens}");
+        if opens {
+            let _ = named(&mut window, key::Named::Escape);
+            assert!(!is_open(&window), "Escape closes");
+            assert_ne!(window.focused(), Some(widget::Id::new(ID)));
+        }
+    }
+    Ok(())
+}
+
+/// Under no `combo_box.interaction` (adwaita) the list shows while the
+/// field holds the focus, as iced's own `ComboBox`'s does: a press on the
+/// field's text, one on the arrow's column and the window's loss of the
+/// focus and its return leave the field focused and the list open; a press
+/// beside both takes the focus and closes it. kde-breeze's list closes as
+/// the window loses the focus.
+#[test]
+fn without_an_interaction_the_list_shows_while_the_field_holds_the_focus() -> TestResult {
+    let window_event = |event: window::Event, window: &mut Window<'_>| {
+        let _ = send(window, Event::Window(event), mouse::Cursor::Unavailable);
+    };
+    let adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let all = fruit();
+    let (typed, picked) = (Picked::default(), Picked::default());
+    let ours = combo_box(&adwaita, &all, "", &typed, &picked)?;
+    let look = drop_down_look(&adwaita)?;
+    let mut window = Window::new(framed(ours, None), SIZE)?;
+    let at = field(&window).ok_or("no field")?;
+    window.focus(ID);
+    window_event(window::Event::Focused, &mut window);
+    assert!(is_open(&window), "the focus opens the list");
+    let current = |window: &Window<'_>| state(window).and_then(|s| s.list.current.get());
+    let _ = named(&mut window, key::Named::ArrowDown);
+    let _ = named(&mut window, key::Named::ArrowDown);
+    assert_eq!(current(&window), Some(1), "Down twice");
+    let on_text = Point::new(at.x + 10.0, at.center_y());
+    let on_column = match look.column {
+        Some(column) => Point::new(
+            at.x + at.width - look.padding.right - column / 2.0,
+            at.center_y(),
+        ),
+        None => Point::new(at.x + at.width - 2.0, at.center_y()),
+    };
+    for (what, at) in [
+        ("the field's text", on_text),
+        ("the arrow's column", on_column),
+    ] {
+        let _ = press(&mut window, at);
+        assert!(is_open(&window), "a press on {what} keeps the list open");
+        assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{what}");
+        assert_eq!(current(&window), Some(1), "{what}: the current row kept");
+    }
+    window_event(window::Event::Unfocused, &mut window);
+    assert!(is_open(&window), "the window's loss of the focus");
+    window_event(window::Event::Focused, &mut window);
+    assert!(is_open(&window), "the window's focus back");
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    assert_eq!(
+        current(&window),
+        Some(1),
+        "the window's focus back: the row kept"
+    );
+    window.rebuild(framed(combo_box(&adwaita, &[], "", &typed, &picked)?, None));
+    assert!(list(&mut window).is_none(), "no options: no list shown");
+    window_event(window::Event::Focused, &mut window);
+    assert!(!is_open(&window), "no options: the list closed");
+    window.rebuild(framed(
+        combo_box(&adwaita, &all, "", &typed, &picked)?,
+        None,
+    ));
+    window_event(window::Event::Focused, &mut window);
+    assert!(is_open(&window), "the options back: the list open again");
+    let _ = press(&mut window, Point::new(SIZE.width - 2.0, 2.0));
+    assert!(!is_open(&window), "a press beside both closes the list");
+    assert_ne!(window.focused(), Some(widget::Id::new(ID)));
+    assert!(picked.borrow().is_empty());
+
+    let r = kde();
+    let ours = combo_box(&r, &all, "", &typed, &picked)?;
+    let mut window = Window::new(framed(ours, None), SIZE)?;
+    window.focus(ID);
+    let _ = named(&mut window, key::Named::F4);
+    assert!(is_open(&window), "F4 opens kde-breeze's list");
+    window_event(window::Event::Unfocused, &mut window);
+    assert!(
+        !is_open(&window),
+        "kde-breeze's list closes with the window's focus"
+    );
     Ok(())
 }
 
@@ -717,10 +895,7 @@ fn an_editable_combo_box_is_as_high_as_k254_from_7_to_14_pt() -> TestResult {
 fn an_edit_height_inside_the_padding_is_unmapped() -> TestResult {
     let r = kde();
     let line = crate::widgets::text_field::theme_text_line(&r).ok_or("no text line")?;
-    let padding = crate::mapping::padding_inside(
-        &r.combo_box.field(WidgetState::NONE),
-        iced_widget::text_input::DEFAULT_PADDING,
-    );
+    let padding = crate::input_padding(&r)?;
     let around = padding.top + padding.bottom;
     let options = fruit();
     for (height, drawn) in [

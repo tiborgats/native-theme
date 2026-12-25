@@ -266,8 +266,15 @@ pub(crate) struct MenuLook {
     /// `menu.item(NONE)`'s height (`max_size[1]`) and least height.
     height: [Option<f32>; 2],
     text_scale: f32,
-    /// The space between the label and the shortcut, `layout.widget_gap`.
+    /// The space before a submenu's arrow, `layout.widget_gap`.
     gap: Option<f32>,
+    /// The least space between the label and the shortcut:
+    /// `menu.shortcut_gap` (kde-breeze 3, K902), else `layout.widget_gap`.
+    shortcut_gap: Option<f32>,
+    /// The rows' trailing padding in a menu with no shortcut:
+    /// `menu.trailing_padding_without_shortcuts` (kde-breeze 14, K902),
+    /// else the item's.
+    bare_trailing: Option<f32>,
     icon_size: Option<f32>,
     icon_gap: f32,
     arrow: Option<Written>,
@@ -278,13 +285,14 @@ pub(crate) struct MenuLook {
     arrow_column: Option<[f32; 2]>,
     /// The check box's and the radio button's looks.
     toggles: (ToggleLook, ToggleLook),
-    /// The panel's side padding (`menu.panel(NONE)`) and its line, left and
-    /// right, which each entry insets itself by; on a side the theme states
-    /// none, [`AW_MENU_PADDING`].
+    /// The panel's side padding (`menu.panel(NONE)`, else `popover.panel`'s,
+    /// as the 0.8.0 spec's §5 keeps it) and its line, left and right, which
+    /// each entry insets itself by; on a side neither states,
+    /// [`AW_MENU_PADDING`].
     inset: [f32; 2],
-    /// The panel's top and bottom padding (`menu.panel(NONE)`) and its
-    /// line, which `iced_aw` pads the panel by; on a side the theme states
-    /// none, [`AW_MENU_PADDING`].
+    /// The panel's top and bottom padding (`menu.panel(NONE)`, else
+    /// `popover.panel`'s) and its line, which `iced_aw` pads the panel by; on
+    /// a side neither states, [`AW_MENU_PADDING`].
     pub(crate) vertical: [f32; 2],
     separator: SeparatorLook,
     section: SectionLook,
@@ -377,7 +385,9 @@ fn aw_own() -> iced_aw::style::menu_bar::Style {
 /// # Errors
 ///
 /// [`crate::Unmapped`] where the theme states a part, a check box or a
-/// radio button in a form the painter cannot draw.
+/// radio button in a form the painter cannot draw, or a
+/// `menu.trailing_padding_without_shortcuts` that is not a length of 0 or
+/// more.
 pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
     let m = &r.menu;
     let row = |state: WidgetState, home: &'static str| {
@@ -400,7 +410,11 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
     let own = aw_own();
     let line = source.frame_width.unwrap_or(own.menu_border.width);
     let [top, right, bottom, left] = padding_of(&m.panel(WidgetState::NONE));
-    let side = |panel: Option<f32>| match panel {
+    // Where the menu's panel states no padding, the popover's insets its
+    // items, as 0.7.2 inset them (docs/archive/v0.8.0-spec.md §5, the note
+    // on the menu's popup frame and `menu.panel_padding_*`).
+    let [p_top, p_right, p_bottom, p_left] = padding_of(&r.popover.panel);
+    let side = |panel: Option<f32>, popup: Option<f32>| match panel.or(popup) {
         Some(pad) => pad + line,
         None => AW_MENU_PADDING,
     };
@@ -468,6 +482,12 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
         |stated: bool, size: f32| Some(size).filter(|s| stated && s.is_finite() && *s > 0.0);
     let label = TextLook::of(r, &m.item_label(WidgetState::NONE));
     let rtl = r.context.direction == Direction::Rtl;
+    let bare_trailing = match m.trailing_padding_without_shortcuts {
+        Some(room) if !(room.is_finite() && room >= 0.0) => {
+            return Err(crate::Unmapped("menu.trailing_padding_without_shortcuts"));
+        }
+        room => room,
+    };
     Ok(MenuLook {
         rows,
         labels: STATES.map(|q| text_color_of(&m.item_label(q))),
@@ -480,6 +500,8 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
         height: [item.max_size[1], item.min_size[1]],
         text_scale: r.context.text_scale,
         gap: r.layout.widget_gap,
+        shortcut_gap: m.shortcut_gap.or(r.layout.widget_gap),
+        bare_trailing,
         icon_size: sized(icon.stated.contains(IconStated::SIZE), icon.size),
         icon_gap: m.icon_text_gap,
         arrow: r.marks.arrow.as_ref().and_then(|shape| {
@@ -498,8 +520,8 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
             toggle_look(r, Control::Checkbox)?,
             toggle_look(r, Control::Radio)?,
         ),
-        inset: [side(left), side(right)],
-        vertical: [side(top), side(bottom)],
+        inset: [side(left, p_left), side(right, p_right)],
+        vertical: [side(top, p_top), side(bottom, p_bottom)],
         separator,
         section,
         shadow,
@@ -994,13 +1016,26 @@ impl MenuLook {
     ) -> f32 {
         let columns = self.columns(renderer, shared.icons, shared.checks);
         let [_, trailing] = self.sides();
+        let shortcuts = shared.texts.iter().any(|texts| {
+            matches!(
+                texts,
+                Texts::Row {
+                    shortcut: Some(_),
+                    ..
+                }
+            )
+        });
+        let trailing = match self.bare_trailing {
+            Some(bare) if !shortcuts => bare,
+            _ => trailing,
+        };
         let trail = self.arrow_room(renderer, shared.submenus) + trailing;
         let widest = shared
             .texts
             .iter()
             .map(|texts| match texts {
                 Texts::Row { label, shortcut } => {
-                    let shortcut = match (shortcut, self.gap) {
+                    let shortcut = match (shortcut, self.shortcut_gap) {
                         (Some(shortcut), Some(gap)) => {
                             gap + self.shortcut.width(renderer, shortcut)
                         }
@@ -2114,7 +2149,11 @@ fn title_style(
 /// the crate's button in `menu_bar.item` and `.item_label`, padded by
 /// `menu_bar.item(NONE).padding`'s stated sides, else the rows'; no title
 /// is a Tab stop and none looks disabled ([`bar_disabled`] draws a disabled
-/// bar). A submenu opens `timings.menu_hover_open_ms` after the pointer came
+/// bar). The bar is padded by `menu_bar.bar(NONE).padding`'s stated sides
+/// and its titles stand `menu_bar.item_gap` apart, each where stated, else
+/// none, as `iced_aw`'s; a title's menu opens at its foot, lowered by
+/// `menu_bar.menu_offset`'s second number where stated (kde-breeze: 0, 0
+/// and 0, 0, K809, K810). A submenu opens `timings.menu_hover_open_ms` after the pointer came
 /// to rest on its row, and stays `timings.menu_hover_close_ms` after it went
 /// elsewhere in that row's menu, unless it reached the submenu; each where
 /// stated, else as `iced_aw` has it. The title whose menu is open is
@@ -2136,7 +2175,9 @@ fn title_style(
 /// # Errors
 ///
 /// [`crate::Unmapped`] where the theme states a part of the menus or the
-/// titles in a form the painter cannot draw.
+/// titles in a form the painter cannot draw, a `menu_bar.item_gap` that is
+/// not a length of 0 or more, or a `menu_bar.menu_offset` with a shift
+/// along the bar, which `iced_aw` cannot lay.
 pub fn bar<'a, Message, Renderer>(
     r: &ResolvedTheme,
     menus: Vec<Titled<'a, Message, Renderer>>,
@@ -2224,6 +2265,23 @@ where
     bar_recording(r, menus, marks, spots)
 }
 
+/// How far below its title's foot a title's menu opens:
+/// `menu_bar.menu_offset`'s second number (kde-breeze 0, K810), none where
+/// unstated.
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] where the offset is not finite, or moves the menu
+/// along the bar: `iced_aw` stands a title's menu at the title's edge on
+/// the side it opens to.
+fn title_menu_drop(r: &ResolvedTheme) -> Mapped<f32> {
+    match r.menu_bar.menu_offset {
+        None => Ok(0.0),
+        Some([along, down]) if along == 0.0 && down.is_finite() => Ok(down),
+        Some(_) => Err(crate::Unmapped("menu_bar.menu_offset")),
+    }
+}
+
 /// [`bar`], its titles marking `marks` in the bar's order (none where
 /// empty), its open menus recording themselves in `spots`.
 fn bar_recording<'a, Message, Renderer>(
@@ -2242,6 +2300,7 @@ where
     let look = Rc::new(menu_look(r)?);
     let open = Rc::new(Cell::new(None));
     let [top, _] = look.vertical;
+    let top = top + title_menu_drop(r)?;
     let mut roots = Vec::with_capacity(menus.len());
     let mut empty = Vec::with_capacity(menus.len());
     let mut keys = Vec::with_capacity(menus.len());
@@ -2259,7 +2318,19 @@ where
         });
     }
     // The menus paint their panels themselves, as KDE lays a window.
-    let bar = MenuBar::new(roots).style(style(r)?);
+    let mut bar = MenuBar::new(roots)
+        .padding(crate::padding_with(
+            &r.menu_bar.bar(WidgetState::NONE),
+            0.0,
+            Padding::ZERO,
+        ))
+        .style(style(r)?);
+    if let Some(gap) = r.menu_bar.item_gap {
+        if !(gap.is_finite() && gap >= 0.0) {
+            return Err(crate::Unmapped("menu_bar.item_gap"));
+        }
+        bar = bar.spacing(gap);
+    }
     let wait = |ms: Option<u32>| ms.map(|ms| Duration::from_millis(u64::from(ms)));
     Ok(Element::new(Titles {
         content: bar.into(),
@@ -2279,7 +2350,8 @@ where
 /// unsplit text (kde-more.md K638), in the colour its button hands it,
 /// its marked characters underlined where the theme's mode `mode` and Alt
 /// held say (`fonts::mnemonic_line_shown`, K593 to K595), Alt as the bar
-/// records it. While the line shows, the pieces Qt draws it in are
+/// records it. While the line shows, where the theme states
+/// `typography.mnemonic_line` `QtBand`, the pieces Qt draws it in are
 /// centred on the width they are drawn at, in either direction (K638).
 struct MarkedTitle {
     text: TextLook,
@@ -3881,10 +3953,11 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
     /// handed on aside of it ([`Left::aside`]), so that it closes then, or
     /// another row's submenu opens in its place, and that a release reaches
     /// the item under the pointer, the submenu closed by it. A press leaves
-    /// it open, and so does a release outside the menus, which reaches the
-    /// bar alone. A pointer off the menus and the bar reaches none of them,
-    /// so the menus stay until a press closes them, as Qt's do, where
-    /// `iced_aw` closes them 50 pixels off.
+    /// it open. Where the theme states `menu.interaction` `QMenu`, so does
+    /// a release outside the menus, which reaches the bar alone, and a
+    /// pointer off the menus and the bar reaches none of them, so the menus
+    /// stay until a press closes them, as Qt's do; else they reach
+    /// `iced_aw`, which closes the menus 50 pixels off.
     fn handed(
         &mut self,
         event: &Event,
@@ -3904,7 +3977,7 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         let laid = self.back(cursor);
         let Some((close, left)) = left else {
             self.wait.left = None;
-            let away = self.close.is_some() && self.off_menus(layout, cursor);
+            let away = self.look.qt_keys && self.close.is_some() && self.off_menus(layout, cursor);
             return if held || away {
                 mouse::Cursor::Unavailable
             } else {
@@ -3922,7 +3995,7 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
             Event::Mouse(mouse::Event::ButtonPressed(_))
             | Event::Touch(touch::Event::FingerPressed { .. }) => laid,
             Event::Mouse(mouse::Event::ButtonReleased(_)) if left.outside => {
-                if self.off_menus(layout, cursor) {
+                if self.look.qt_keys && self.off_menus(layout, cursor) {
                     mouse::Cursor::Unavailable
                 } else {
                     laid
@@ -4155,19 +4228,31 @@ where
         if self.key(event, layout, cursor, renderer, clipboard, shell) {
             return;
         }
-        let release = self.release(event, cursor);
-        // A press of any button, or of a finger, outside every open menu and
-        // the bar closes the menus up to the bar, as `QMenu` was read to,
-        // not measured for a bar's menus (K705 and K706 measured a context
+        // Where the theme states `menu.interaction` `QMenu`, a release acts
+        // or closes as [`Record::release`] says; else a row acts as
+        // `iced_aw`'s, at a release over the row the press went down on.
+        let release = if self.look.qt_keys {
+            self.release(event, cursor)
+        } else {
+            Release::Keep
+        };
+        // Where the theme states `menu.interaction` `QMenu`, a press of any
+        // button, or of a finger, outside every open menu and the bar
+        // closes the menus up to the bar, as `QMenu` was read to, not
+        // measured for a bar's menus (K705 and K706 measured a context
         // menu's; the `[measure 0.8.3]` entry of claims read in Qt's code);
-        // the press goes no further. A bar open with no
+        // the press goes no further; else it reaches `iced_aw`, which keeps
+        // them open while the pointer is within its safe margin of them.
+        // A bar open with no
         // menu, its title one with no entries, stays open as KDE's (K555 to
         // K557; [`Titles`]).
-        let pressed_outside = matches!(
-            event,
-            Event::Mouse(mouse::Event::ButtonPressed(_))
-                | Event::Touch(touch::Event::FingerPressed { .. })
-        ) && cursor.position().is_some()
+        let pressed_outside = self.look.qt_keys
+            && matches!(
+                event,
+                Event::Mouse(mouse::Event::ButtonPressed(_))
+                    | Event::Touch(touch::Event::FingerPressed { .. })
+            )
+            && cursor.position().is_some()
             && open_menus(layout).iter().any(Option::is_some)
             && self.off_menus(layout, cursor);
         // Escape with a title's menu open, no submenu, closes it and clears
@@ -4684,8 +4769,8 @@ struct ContextLed<'b, Message, Renderer> {
 }
 
 /// Where a context menu `size` large opens in an overlay `bounds` large, for
-/// a press of the pointer at `pointer`, as KDE opens it (`QMenu::exec` at
-/// `QCursor::pos()`; `PopupPlacement::GlobalRounded`'s doc): at the
+/// a press of the pointer at `pointer`, as KDE opens it
+/// (`PopupPlacement::GlobalRounded`'s doc): at the
 /// pointer's position rounded to a whole pixel, r(v) = floor(v + 0.5)
 /// (kde-more.md K701, at 1.25); left to right its corner there, right to
 /// left its right edge (x the pointer's less the width, K701). Left to

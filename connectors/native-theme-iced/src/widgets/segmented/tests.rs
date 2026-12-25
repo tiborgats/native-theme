@@ -382,6 +382,43 @@ fn every_segment_a_tab_stop_space_chooses() -> TestResult {
     Ok(())
 }
 
+/// Where the theme states no `button.interaction` (adwaita), the control,
+/// which iced lacks, keeps a press choosing a segment and binds no key
+/// (`native_theme`'s `ButtonWidget::interaction`): a left press chooses at
+/// the press and gives no focus, its release does nothing, and a segment
+/// Tab focused takes no Space, Select or Enter.
+#[test]
+fn without_an_interaction_a_press_chooses_and_no_key_does() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(r.button.interaction, None);
+    let (mut window, chosen) = window_of(&r, 0, true)?;
+    let second = *segments(&window).get(1).ok_or("no second segment")?;
+    let at = mouse::Cursor::Available(second.center());
+    let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+    let (captured, told) = send_told(&mut window, press, at);
+    assert!(captured && told == 1, "the press chooses");
+    assert_ne!(window.focused(), Some(widget::Id::new(ID)), "no focus");
+    let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+    assert_eq!(send_told(&mut window, release, at).1, 0, "the release");
+    window.focus(ID);
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    for named in [key::Named::Space, key::Named::Select, key::Named::Enter] {
+        let pressed = key_event(keyboard::Key::Named(named), None, false);
+        let (captured, told) = send_told(&mut window, pressed, mouse::Cursor::Unavailable);
+        let released = Event::Keyboard(keyboard::Event::KeyReleased {
+            key: keyboard::Key::Named(named),
+            modified_key: keyboard::Key::Named(named),
+            physical_key: key::Physical::Unidentified(key::NativeCode::Unidentified),
+            location: keyboard::Location::Standard,
+            modifiers: keyboard::Modifiers::default(),
+        });
+        let (_, after) = send_told(&mut window, released, mouse::Cursor::Unavailable);
+        assert!(!captured && told + after == 0, "{named:?}");
+    }
+    assert_eq!(*chosen.borrow(), vec![1]);
+    Ok(())
+}
+
 /// The release of Space.
 fn space_released() -> Event {
     Event::Keyboard(keyboard::Event::KeyReleased {

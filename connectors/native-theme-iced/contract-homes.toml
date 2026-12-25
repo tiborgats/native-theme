@@ -1507,6 +1507,7 @@ moves = [
   { row = "styles::slider.rail.backgrounds.0", statuses = ["Dragged"], except = ["macos-tahoe/light", "macos-tahoe/dark"] },
   { row = "styles::toggler.background", statuses = ["Disabled { is_toggled: false }", "Disabled { is_toggled: true }"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
   { row = "styles::toggler.foreground", statuses = ["Disabled { is_toggled: false }", "Disabled { is_toggled: true }"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
+  { row = "styles::toolbar_rule.color", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
   { row = "styles::vertical_slider.rail.backgrounds.0", statuses = ["Dragged"], except = ["macos-tahoe/light", "macos-tahoe/dark"] },
 ]
 
@@ -1898,7 +1899,7 @@ moves = [
 [homes."input.placeholder(NONE).color"]
 leaves = ["input.placeholder_color"]
 moves = [
-  { row = "crate::widgets::DropDown (placeholder)" },
+  { row = "crate::widgets::DropDown (placeholder)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "extended.secondary.base.color" },
   { row = "extended.secondary.strong.color" },
   { row = "styles::pick_list.placeholder_color", statuses = ["Active", "Hovered", "Opened { is_hovered: false }", "Opened { is_hovered: true }"] },
@@ -2345,7 +2346,7 @@ moves = [
 leaves = ["menu.background_color"]
 moves = [
   { row = "crate::widgets::DropDown, ComboBox (list panel)", except = ["kde-breeze/light", "kde-breeze/dark"] },
-  { row = "styles::aw::date_picker.background", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
+  { row = "styles::aw::date_picker.background", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"], except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::aw::date_picker.border_color", statuses = ["Active", "Disabled", "Hovered", "Pressed", "Selected"], except = ["kde-breeze/light", "kde-breeze/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::aw::menu.menu.border", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"], except = ["kde-breeze/light", "kde-breeze/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::aw::menu.menu_background", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
@@ -2356,7 +2357,7 @@ moves = [
 [homes."menu.panel(NONE).stroke.color"]
 moves = [
   { row = "crate::widgets::DropDown, ComboBox (list panel)", except = ["kde-breeze/light", "kde-breeze/dark"] },
-  { row = "styles::aw::date_picker.border_color", statuses = ["Active", "Disabled", "Hovered", "Pressed", "Selected"] },
+  { row = "styles::aw::date_picker.border_color", statuses = ["Active", "Disabled", "Hovered", "Pressed", "Selected"], except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::aw::menu.menu.border", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
   { row = "styles::menu.border" },
 ]
@@ -3637,13 +3638,14 @@ leaves = ["toolbar.background_color"]
 moves = [
   { row = "crate::widgets::tool_bar" },
   { row = "styles::toolbar.background" },
+  { row = "styles::toolbar.border", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
 ]
 
 [homes."toolbar.bar(NONE).stroke.color"]
 leaves = ["toolbar.border.color"]
 moves = [
   { row = "crate::widgets::tool_bar" },
-  { row = "styles::toolbar_rule.color" },
+  { row = "styles::toolbar.border" },
 ]
 
 [homes."toolbar.button(CHECKED).fill"]
@@ -5918,6 +5920,9 @@ homes = ["switch.thumb(CHECKED).stroke.color", "switch.thumb(NONE).stroke.color"
 [rows."styles::toolbar.background"]
 homes = ["toolbar.bar(NONE).fill"]
 
+[rows."styles::toolbar.border"]
+homes = ["toolbar.bar(NONE).fill", "toolbar.bar(NONE).stroke.color"]
+
 [rows."styles::toolbar.text_color"]
 homes = ["toolbar.button_label(NONE).color"]
 
@@ -5931,7 +5936,7 @@ homes = ["toolbar.button(CHECKED).fill", "toolbar.button(CHECKED).stroke.color",
 homes = ["button.label(HOVER).color", "button.label(HOVER; variant=Primary).color", "button.label(NONE).color", "button.label(NONE; variant=Primary).color", "button.label(PRESSED).color", "button.label(PRESSED; variant=Primary).color", "toolbar.button_label(CHECKED).color", "toolbar.button_label(DISABLED).color", "toolbar.button_label(HOVER).color", "toolbar.button_label(HOVER|CHECKED).color", "toolbar.button_label(NONE).color", "toolbar.button_label(PRESSED).color", "toolbar.button_label(PRESSED|CHECKED).color"]
 
 [rows."styles::toolbar_rule.color"]
-homes = ["toolbar.bar(NONE).stroke.color"]
+homes = ["colors.window.background"]
 
 [rows."styles::tooltip.background"]
 homes = ["tooltip.panel.fill"]

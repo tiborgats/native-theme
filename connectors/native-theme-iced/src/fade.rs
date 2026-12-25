@@ -2,8 +2,7 @@
 //! a widget's tree: the look it left, the one it goes to and the time.
 //!
 //! A change of direction runs back from where it is, at the speed it came,
-//! as Breeze's controls do (Qt's `QAbstractAnimation::setDirection` on a
-//! running animation; KDE fact K49). A transition the theme leaves
+//! as Breeze's controls do (KDE fact K49). A transition the theme leaves
 //! unstated, or states at 0 ms, changes the look at once, as iced's own
 //! widgets change theirs; so does every transition of a theme resolved for
 //! less motion than `MotionPreference::Full` ([`Motion::of`]).
@@ -42,8 +41,8 @@ impl Blend for f32 {
     }
 }
 
-/// As Breeze mixes the two colours of a fade, `KColorUtils::mix`, which
-/// K199 reads premultiplied (the clamp and the transparent result where
+/// As Breeze mixes the two colours of a fade, which K199 reads
+/// premultiplied (the clamp and the transparent result where
 /// the mixed alpha is not above 0 were read in KDE's code, not measured:
 /// the `[measure 0.8.3]` entry of claims read in Qt's code):
 /// the alphas mixed, each sRGB channel mixed premultiplied by its alpha,
@@ -147,8 +146,7 @@ impl Curve {
             Timing::ExpoOut => 1.0 - 2f32.powf(-10.0 * t),
             Timing::QuadInOut if t < 0.5 => 2.0 * t * t,
             Timing::QuadInOut => 1.0 - (2.0 - 2.0 * t).powi(2) / 2.0,
-            // Qt's `easeOutQuart`, KWin's `QEasingCurve::OutQuart` for a
-            // closing popup (kde-more.md K59).
+            // A closing popup's curve (kde-more.md K59).
             Timing::QuartOut => 1.0 - (1.0 - t).powi(4),
             _ => t,
         }

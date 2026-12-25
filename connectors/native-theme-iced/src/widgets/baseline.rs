@@ -2,8 +2,9 @@
 //! baseline falls on the device row the platform rounds to
 //! (`TextStyle::centre_baseline`).
 
-use native_theme::{InputWidget, TextStyle, WidgetState};
+use native_theme::{ResolvedTheme, TextStyle, WidgetState};
 
+use super::drop_down::bounding::qt_metrics;
 use super::drop_down::text_size;
 use crate::scale;
 
@@ -25,8 +26,13 @@ pub(crate) struct Baseline {
 
 impl Baseline {
     /// `style`'s, where it states its `centre_baseline` and the size that
-    /// belongs to.
-    pub(crate) fn of(style: &TextStyle) -> Option<Self> {
+    /// belongs to and the theme `r` measures text as Qt does
+    /// (`typography.text_metrics` `QtFontMetrics`); else none, and the
+    /// renderer places the text as iced does.
+    pub(crate) fn of(r: &ResolvedTheme, style: &TextStyle) -> Option<Self> {
+        if !qt_metrics(r) {
+            return None;
+        }
         text_size(style).and_then(|_| Self::stated(style))
     }
 
@@ -103,17 +109,20 @@ impl FieldText {
     /// face, and its `centre_baseline` counts with the text's or without
     /// it: a patch that changes the text's face takes the placeholder's
     /// away too, but for one the patch states itself (the core's
-    /// `apply_patch`).
-    pub(crate) fn of(input: &InputWidget) -> Option<Self> {
+    /// `apply_patch`). The baselines are read where the theme measures text
+    /// as Qt does ([`Baseline::of`]).
+    pub(crate) fn of(r: &ResolvedTheme) -> Option<Self> {
+        let input = &r.input;
         let text = input.text(WidgetState::NONE);
         let size = text_size(&text)?;
         let height = input
             .text_box_height
             .filter(|height| height.is_finite() && *height > 0.0);
         let placeholder = input.placeholder(WidgetState::NONE);
-        let text = Baseline::of(&text);
+        let text = Baseline::of(r, &text);
         let placeholder = match text_size(&placeholder) {
             Some(own) if own != size => None,
+            _ if !qt_metrics(r) => None,
             _ => Baseline::stated(&placeholder),
         };
         Some(Self {

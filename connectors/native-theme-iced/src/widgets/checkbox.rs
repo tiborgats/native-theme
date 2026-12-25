@@ -263,6 +263,16 @@ pub(crate) struct ToggleLook {
     /// The context's direction is right to left: the indicator stands at
     /// the right, the label left of it.
     rtl: bool,
+    /// `radio.dot_reveal` `BreezeGrow`: a radio button's dot grows and
+    /// fades in and out with the check's change (K179); else it is whole,
+    /// or gone, from the change's first frame.
+    pub(crate) dot_grows: bool,
+    /// Whether the theme states `button.interaction` `QAbstractButton`:
+    /// the control toggles at the pointer's release, Space and Select
+    /// toggle it at the key's release and a press gives it the focus
+    /// (K177); else it answers as iced's own `checkbox` and `radio`: at a
+    /// left press, no key, no focus at a press.
+    pub(crate) qt: bool,
 }
 
 impl ToggleLook {
@@ -566,6 +576,12 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
         ring_on_indicator,
         fade,
         rtl: r.context.direction == Direction::Rtl,
+        dot_grows: control == Control::Radio
+            && matches!(
+                r.radio.dot_reveal,
+                Some(native_theme::DotReveal::BreezeGrow)
+            ),
+        qt: super::button::states_qt_buttons(r),
     })
 }
 
@@ -1100,13 +1116,22 @@ where
         {
             state.focus.unfocus();
         }
+        // Where the theme states no `button.interaction`, iced's own
+        // `checkbox`'s and `radio`'s: toggled at a left press, no key, no
+        // focus at a press (iced_widget 0.14.2 `src/checkbox.rs`,
+        // `src/radio.rs`, `update`).
+        let qt = self.look.qt;
         if enabled && !shell.is_event_captured() {
             match event {
                 Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
                 | Event::Touch(touch::Event::FingerPressed { .. }) => {
                     if cursor.is_over(bounds) {
-                        state.focus.focus();
-                        state.pressed = true;
+                        if qt {
+                            state.focus.focus();
+                            state.pressed = true;
+                        } else if let Some(message) = &self.message {
+                            shell.publish(message.clone());
+                        }
                         shell.capture_event();
                     }
                 }
@@ -1127,7 +1152,7 @@ where
                     key: keyboard::Key::Named(named),
                     repeat,
                     ..
-                }) if state.focus.field && is_click_key(*named) => {
+                }) if qt && state.focus.field && is_click_key(*named) => {
                     if !repeat {
                         state.key_held = true;
                     }
@@ -1321,7 +1346,9 @@ where
 /// (iced's own glyph, whole, at `c` of its colour's alpha) and towards
 /// partially checked there is no mark yet (K178); where it states none,
 /// either mark is drawn whole at `c` of its opacity; towards off there is
-/// none; the dot is `c` of its size at opacity `c` both ways (K179).
+/// none; where the theme states `radio.dot_reveal` `BreezeGrow` the dot is
+/// `c` of its size at opacity `c` both ways (K179), else whole towards
+/// checked and gone towards off.
 pub(crate) fn draw_indicator<Renderer: text::Renderer + svg::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
@@ -1394,7 +1421,7 @@ pub(crate) fn draw_indicator<Renderer: text::Renderer + svg::Renderer>(
         }
         (Control::Radio, _) => {
             let selected = look_at(state | WidgetState::CHECKED).and_then(|look| look.dot);
-            let dot = match changing {
+            let dot = match changing.filter(|_| toggle.dot_grows) {
                 Some(c) => selected.map(|dot| (dot.grown_to(c), toggle.dot * c)),
                 None => selected.filter(|_| check == 1).map(|dot| (dot, toggle.dot)),
             };

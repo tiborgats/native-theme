@@ -590,7 +590,9 @@ pub(crate) fn publishes(effect: MnemonicEffect) -> bool {
 /// not show; while it shows (`typography.mnemonic_underline`: always, or
 /// while Alt is held) the marked character is underlined where KDE's Qt
 /// draws a control's line (kde-more.md K667 to K669, K709), the text drawn
-/// in Qt's pieces, a push button's centred on their summed width (K707).
+/// in Qt's pieces, a push button's centred on their summed width (K707),
+/// where the theme states `typography.mnemonic_line` `QtBand`; else
+/// unsplit.
 ///
 /// Give it to [`super::Button::mnemonic`], [`super::Checkbox::mnemonic`],
 /// [`super::Radio::mnemonic`] or [`super::TabBar::mnemonic`], or make it a
@@ -645,8 +647,8 @@ impl MnemonicLine {
         self
     }
 
-    /// The label of the widget named `buddy`, as a Qt label with a buddy
-    /// (`QLabel::setBuddy`): under a [`super::window_scale`] Alt and its
+    /// The label of the widget named `buddy`, as a Qt label with a buddy:
+    /// under a [`super::window_scale`] Alt and its
     /// letter give the focus to the buddy, and nothing else changes; where
     /// the buddy takes no focus (disabled, not in the window, or no
     /// focusable widget) nothing changes and the key is used up

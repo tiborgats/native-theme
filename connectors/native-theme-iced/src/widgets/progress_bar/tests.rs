@@ -80,6 +80,37 @@ fn a_fill_shorter_than_high_is_cut_at_its_value() -> TestResult {
     Ok(())
 }
 
+/// Where the theme states no `progress_bar.short_fill`, a fill shorter than
+/// it is high is iced's own bar's: one part of its own length in the fill's
+/// corners, its far end rounded too, so at 1 % of 200 its second column is
+/// not the body of a fill 6 long that Breeze's cut (K924) shows there; past
+/// its two columns the groove alone, as past the cut.
+#[test]
+fn without_a_short_fill_a_short_fill_is_one_part() -> TestResult {
+    let mut r = kde();
+    assert_eq!(
+        r.progress_bar.short_fill,
+        Some(native_theme::ProgressShortFill::BreezeCut)
+    );
+    let column =
+        |window: &Timed<'_>, at: u32| (0..6).map(|y| window.px((at, y))).collect::<Vec<_>>();
+    let mut cut = shown(&r, Some(0.01))?;
+    let _ = cut.at(0, AWAY);
+    r.progress_bar.short_fill = None;
+    let mut empty = shown(&r, Some(0.0))?;
+    let mut short = shown(&r, Some(0.01))?;
+    for window in [&mut empty, &mut short] {
+        let _ = window.at(0, AWAY);
+    }
+    assert_ne!(column(&short, 0), column(&empty, 0), "drawn");
+    assert_ne!(column(&short, 1), column(&cut, 1), "its far end rounded");
+    for at in 2..8 {
+        assert_eq!(column(&short, at), column(&empty, at), "{at}");
+        assert_eq!(column(&cut, at), column(&empty, at), "the cut, {at}");
+    }
+    Ok(())
+}
+
 /// kde-breeze's fill states 0 ms: a new value is shown in the first frame
 /// after it (kde-more.md K55).
 #[test]

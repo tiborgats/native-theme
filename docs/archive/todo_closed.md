@@ -8964,6 +8964,96 @@ Core round 58 reworded four iced entries that the iced lane had built or was bui
       `a_press_on_the_basic_list_shows_its_row_whole_one_double_click_interval_later` no longer runs under
       windows-11.
 
+### Closed items from iced: probe Q35's and Q36's readings (iced round 48)
+
+- [x] [error 0.8.3] (KDE K790) iced's `List` keeps Left and Right with a row current, where KDE's list passes them
+      on: probe Q35 (kde-more.md K790, core round 60) reads Left and Right, with Control or not, in a `QListWidget`
+      and a `QListView` with a row current changing nothing and reaching the window, light and dark, both
+      directions, a table moving its current cell's column first. `widgets::List` keeps them and changes nothing
+      (`Panel::update`, K468's reading of the focus kept). Pass them on under `list.interaction` `QtItemView`,
+      with no row current as K293 and K349 read it. Crate: iced; size S; checked: limits.md's `side_key` row, the
+      test `from_no_current_row_left_and_right_choose_the_first`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, built (iced round 48):* a list with a row current passes Left and Right on, with Control
+      or not, changing nothing (`Panel::update` no longer captures them); with no row current they choose the
+      first row as before (K293, K349). The doc of `widgets::List`, of `side_key` and the README say so; the test
+      `from_no_current_row_left_and_right_choose_the_first` holds what stays.
+- [x] [error 0.8.3] (KDE K791) iced's `SideBar` takes Ctrl+Page Up and Ctrl+Page Down as nothing, where KDE's page
+      list takes them as Page Up and Page Down: probe Q35 (kde-more.md K791, core round 60) reads Page Down and Page
+      Up moving the current row by the rows wholly shown less one, the page following, Ctrl+Page Down acting as
+      Page Down, and no page key reaching the window (the FlatList and List faces); `key_target` moves the page
+      keys alone, Control changing nothing (K469). Crate: iced; size S; checked: limits.md's `key_target` row,
+      the test `page_keys_move_by_the_whole_rows_shown_less_one`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, held already (iced round 48):* `widgets::SideBar` takes Ctrl+Page Up and Ctrl+Page Down as
+      Page Up and Page Down and captures every page key: `view_key` hands Control with the key and `key_target`
+      reads it for a table's Home and End alone, and `page_keys_move_by_the_whole_rows_shown_less_one` runs both
+      with Control and without ("Control changes nothing" there is K791's "Ctrl+Page Down acting as Page Down").
+      The entry read the doc's wording as a key taken as nothing.
+- [x] [error 0.8.3] (KDE K797) The space between a rich-text document's blocks outside a list is not the theme's in
+      iced: kde-breeze states `rich_text.block_spacing` (one block margin, floor(pixel size / 2), K797 to K801), which
+      `widgets::RichText` lays inside the lists it lays alone; the space between the document's other blocks
+      (paragraphs, headings, quotes, code blocks) is the application's `markdown::Settings::spacing`, and the iced
+      showcase passes iced's own (`Settings::with_text_size`). iced reuses that one number as a list's padding where
+      `list_indent` is unstated and as the gap before a number's item text, so a `RichText` method that gives the
+      document's settings the block spacing moves those too: say which of them follow it. Crate: iced; size S;
+      checked: core round 60's `RichTextWidget::block_spacing` doc, the test
+      `list_items_stand_one_block_margin_apart`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, built (iced round 48):* `widgets::RichText::settings` gives a document's `markdown::Settings`
+      the theme's block spacing (`rich_text.layout`'s rule at the document's text size, else
+      `rich_text.block_spacing`; the application's own where unstated) with `RichText::style`'s style, so every
+      block stands one block margin apart, a heading's and a code block's too (K834, K835); the iced showcase
+      passes its settings through it. Of iced's reuses of the number the doc names the two the viewer does not
+      lay itself (a bulleted list's indent with no `list_indent`, a numbered list's gap where it lays no numbers);
+      kde-breeze states every list part, so there only the space between blocks moves. Test
+      `the_documents_blocks_stand_the_themes_spacing_apart`.
+
+### Closed items from iced: values without a source (iced round 48)
+
+- [x] [error 0.8.3] (KDE K809) The iced connector borrows values probe Q37 states (core round 62): the bar title's
+      corners from `menu_bar.item(state).corners` and its text from `menu_bar.item_label(state)`, now stated at rest
+      (#232629 / #fcfcfc, K809; hovered and open K171, disabled K222), not the menu's row's (the iced sweep's K1); the
+      bar's padding, the titles' gap and the menu's place from `menu_bar.bar(NONE).padding`, `menu_bar.item_gap` and
+      `menu_bar.menu_offset` (K809, K810); the label-to-shortcut gap from `menu.shortcut_gap` (K2; K816: 4); the sort
+      arrow from `list.sort_arrow`'s size and pen (K3; K817); the grid and section lines from `list.grid_width` and
+      `list.header_separator(NONE).min_size[0]` (K4; K818); the title-to-close gap from `dialog.title_close_gap` (K5;
+      K833); a drop-down's placeholder from `combo_box.placeholder` (K7; K820); the date picker's panel from
+      `calendar.popup` where stated, iced_aw's own otherwise (K9). Crate: iced; size M; checked: the iced sweep's
+      findings K1 to K5, K7, K9; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, built (iced round 48):* the titles take `menu_bar.item_label` at rest (the existing read,
+      now stated) and `menu_bar.item`'s corners; `widgets::menu::bar` pads the bar by `menu_bar.bar(NONE).padding`,
+      stands the titles `menu_bar.item_gap` apart and lowers a title's menu by `menu_bar.menu_offset`'s second
+      number, an offset along the bar `Unmapped` (`iced_aw` stands the menu at the title's edge); a row's
+      shortcut `menu.shortcut_gap` from its label; a table's sort arrow at `list.sort_arrow`'s size and pen, its
+      grid `list.grid_width` and its section lines `list.header_separator(NONE).min_size[0]` wide; a dialog's
+      title `dialog.title_close_gap` before the close button; a drop-down's and an editable combo box's
+      placeholder in `combo_box.placeholder`; the date picker's panel `calendar.popup` where it states a fill, a
+      line or corners. Each where `None`, the connector's earlier value; for the date picker the menu's panel, not
+      `iced_aw`'s own as this entry asks: the `[error 0.8.3] (KDE K241)` entry. Tests
+      `tab_stops_at_no_title`, `the_bars_padding_gap_and_menu_place_are_the_themes`,
+      `the_shortcut_stands_the_themes_gap_from_its_label`, `the_tables_lines_and_sort_arrow_are_the_lists`,
+      `dialog_header_keeps_the_gap_and_whole_pixels`, `the_placeholder_is_the_combo_boxs`,
+      `the_fields_placeholder_is_the_combo_boxs`, `date_picker_panel_is_the_calendars_popup_where_stated`.
+- [x] [error 0.8.4] (sweep O5) A menu panel with no stroke, corners or shadow of its own takes the popover's
+      (`popover.panel`): `mapping/styles/aw.rs` `menu_source`, `mapping/styles.rs` `menu_source` and
+      `widgets::menu`'s shadow; every preset but kde-breeze. The sweep reads it as borrowed; the code cites the
+      0.8.0 spec's §5 (notes to the table, the menu's popup frame) and platform-facts §2.6 (the popup border is
+      §2.16's), so round 47 left it. Wants a ruling. Crate: iced; size S; checked: reviews/sweep-unsourced-iced.md
+      O5; release in the sorting: 0.8.4.
+  *Closed 2026-12-24, not an error (iced round 48, the review of iced round 47, M3, the coordinator's ruling):*
+      docs/archive/v0.8.0-spec.md §5, the note on the menu's popup frame and `menu.panel_padding_*`, states it:
+      0.7.2 frames a menu's popup with `popover.border` and, where the panel's padding is unset, insets the items
+      by the popover's padding, and those values stay at `popover.panel` alone, where a connector reads them for
+      a menu as it does in 0.7.2; platform-facts §2.6 gives the menu's border colour, line width and shadow as the
+      popup's of §2.16. The code keeps the fallback and cites both.
+- [x] [error 0.8.4] (sweep O2) A menu panel's padding falls back to the popover's (`popover.panel`) where
+      `menu.panel` states none: `widgets::menu`'s `menu_look`. Built in iced round 47 as "no longer the
+      popover's", `iced_aw`'s 5 on every side in its place.
+  *Closed 2026-12-24, not an error (iced round 48, the review of iced round 47, M3):* the same clause of the
+      0.8.0 spec's §5 states the popover's padding for a menu whose panel states none; adwaita (8), windows-11
+      (15, 16, 17, 16) and material-3 (8 above and below, 0 at the sides) state `popover.panel` padding and no
+      `menu.panel` padding, so round 47's change moved their menus to `iced_aw`'s 5. Round 48 restores the
+      popover's step in `menu_look`'s `side` and the `inset` and `vertical` docs (kde-breeze, which states
+      `menu.panel` padding 3, unchanged).
+
 ### Closed items from Model: the caret beyond its blink
 
 - [x] [measure 0.8.3] (KDE K806) widgets/input.rs, `input.caret_typing` for the number field: K806 measured a
@@ -8980,6 +9070,31 @@ Core round 58 reworded four iced entries that the iced lane had built or was bui
       ms apart, 16 of 16; the first hide 478 to 636 ms after a key's release; a key held 450 ms shown all along), so
       kde-breeze's `SolidUntilRelease` holds for the number field and no value per variant is needed; the docs of
       `InputWidget::caret_typing` and `CaretTyping::SolidUntilRelease` say so.
+- [x] [error 0.8.3] (KDE K806) The iced connector does not follow KDE's caret beyond its blink in iced's `TextInput`
+      and `TextEditor`: kde-breeze states that a read-only field shows no caret (`caret.shown_in_read_only`
+      `Some(false)`, K803), that a single-line field keeps it solid while typed in and restarts the blink at each
+      key's release (`input.caret_typing` `SolidUntilRelease`, K806) and a multi-line one shows it at each press and
+      keeps blinking (`text_area.caret_typing` `ShownAtPress`, K807), and that a line of both directions draws one
+      caret with a direction flag (`caret.direction_mark` `QtFlag`, K808). Crate: iced; size S; checked: K803 to
+      K808; release in the sorting: 0.8.3.
+      *iced, 2026-12-24 (iced round 47):* `caret.shown_in_read_only` `Some(false)` holds already: the
+      connector has no read-only field (a `widgets::TextField` or `TextArea` with no `on_input` is disabled and
+      takes no focus, so it draws no caret). Not built: `input.caret_typing` and `text_area.caret_typing`
+      (`widgets::TextField` and `TextArea` restart the blink at each change of text, cursor or focus, through a
+      held key too), size S, and `caret.direction_mark` (`QtFlag`, a flag on the caret the connector paints over
+      iced's, from the paragraph's run direction at the cursor), size M; both next round.
+  *Closed 2026-12-24, built (iced round 48):* `widgets::TextField` holds the caret shown from a key's press to
+      its release and restarts the blink there under `input.caret_typing` `SolidUntilRelease` (K806; the number
+      field's editor is a `TextField`, as K828 measured a `QSpinBox`'s); `widgets::TextArea` shows it at a press
+      and keeps the blink's phase under `text_area.caret_typing` `ShownAtPress` (K807); `TextArea::read_only`
+      takes no edit and draws no caret where `caret.shown_in_read_only` is `false` (K803; iced's `TextInput` has
+      no read-only state, so the field has none); a field's line of both directions under
+      `caret.direction_mark` `QtFlag` draws one caret where the text before it ends, flagged in K808's device
+      pixels at scales 1 and 2 (`widgets::caret_flag`). The text area's flag is left: the `[error 0.8.3] (KDE
+      K808)` entry. Tests `a_held_key_keeps_the_fields_caret_until_its_release`,
+      `a_key_shows_the_areas_caret_and_its_blink_keeps_its_phase`,
+      `a_read_only_area_edits_nothing_and_shows_its_caret_as_stated`,
+      `a_line_of_both_directions_flags_its_caret_as_k808_reads`.
 
 - [x] [error 0.8.3] (sweep 1) egui-widgets' table draws the line between two column titles `separator.thickness`
       wide (`table.rs`, `Themed::of` and the header's rest), the separator widget's line, where
@@ -9245,6 +9360,53 @@ Core round 58 reworded four iced entries that the iced lane had built or was bui
       window is inactive for Qt and KWin, and Kirigami's Header set reads its inactive background #eff0f1 / #202326,
       the text as in an active window; kde-breeze's `colors.header.background` follows `window_active`. Test
       `the_virtual_kwin_s_chrome_and_header_stand_as_read`.
+- [x] [error 0.8.3] (KDE K177) iced's button family binds Qt's keys and presses under every theme, where no datum
+      states them (the iced audit's 1 to 5, `reviews/audit-none-iced.md`): a push button's Space held and clicking at
+      the release, Escape letting it go, Enter at the press and a press giving the focus (`button.rs` `button_look`,
+      `Button::update`; 1); the expander toggling at the press of any button with no focus (`expander_header`; 2);
+      the check box and the radio button toggling at the release, Space and Select at the key's release, Escape
+      cancelling (`checkbox.rs` `Toggle::update`; 3); the switch likewise (`lib.rs` switch `update`; 4); the
+      segmented control choosing at the release with Space and Select (`segmented.rs`; 5). Under `None` iced's own
+      (a left press and its release over the button clicks, no key, no focus; the check box, radio and toggler at the
+      press) and, for the expander and the segmented control, which iced lacks, only their API (§3.3 (2)). Waits for
+      core's button-family interaction datum (`prep/datums-decision.md` §11); the README claims none of it until then.
+      Crate: iced; size M; checked: the iced audit's rows 1 to 5; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, built (iced round 50; core round 65's `button.interaction`):* `widgets::Button`, the expander's
+      header, the check box, the radio button, the switch and the segmented control bind Qt's keys and presses only where
+      `button.interaction` is `QAbstractButton` (kde-breeze); elsewhere iced's own (a left press and its release clicks
+      a button; the check box, radio and switch toggle at a left press; a segment and the header act at a left press; no
+      key, no focus at a press). Tests `without_an_interaction_a_button_is_iceds_own`,
+      `without_an_interaction_the_toggles_are_iceds_own`, `without_an_interaction_a_press_chooses_and_no_key_does`.
+- [x] [error 0.8.3] (KDE K231) iced's tab bar binds Left and Right to the next tab (swapped right to left), a
+      wheel's lines to a tab and a touchpad's pixels to the strip's scroll under every theme (`tab_bar.rs`
+      `neighbour`, `update`; the iced audit's 8). Under `None` `iced_aw`'s own: a left press or a finger selects or
+      closes at the press, no key, no wheel. Waits for core's tab interaction datum (§11). Crate: iced; size S;
+      checked: the iced audit's row 8, the K243 entry's (6); release in the sorting: 0.8.3.
+  *Closed 2026-12-24, built (iced round 50; core round 65's `tab.interaction`):* Left and Right and the wheel's lines
+      choose a tab only where `tab.interaction` is `QTabBar` (kde-breeze); elsewhere `iced_aw`'s own: a left press
+      chooses, no key, no wheel line. A touchpad's pixels still scroll a strip wider than its view, under every theme,
+      as the strip's own scroll. Test `without_an_interaction_the_bar_takes_no_arrow_and_no_wheel`.
+- [x] [error 0.8.3] iced's tab indicator falls back to the selected tab's corners where `tab.indicator(SELECTED)`
+      states none, and draws an indicator rounder than half its line as the tab's outline in whole device rows
+      (`tab_indicator.rs` `IndicatorLook::draw`, `mapping.rs` `tab_indicator`; the iced audit's 16): the corner
+      fallback is an inheritance rule that belongs to core, the rows want `layout.raster_rule`. Under `None`
+      `iced_aw`'s tab bar draws no indicator. Waits for core's inheritance rule (§11). Crate: iced; size S; checked:
+      the iced audit's row 16; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, built (iced round 50; core round 65's `TabWidget` doc):* the indicator takes its corners from
+      `tab.indicator(state).corners` alone, square where unstated, never the tab's. The cut-off outline in whole device
+      rows stays: it is the model's own rule for an indicator rounder than its thickness, drawn on pixels. Test
+      `the_tab_indicators_corners_are_its_own`.
+- [x] [error 0.8.3] (KDE K178) iced's check box changes checked and mixed into each other at once (K178) and grows a
+      radio dot to `c` of its size at opacity `c` (K179) wherever a check transition is stated (`checkbox.rs`
+      `IndicatorFades::frame`, `draw_indicator`; the iced audit's 17): K178 wants `checkbox.check_reveal` (N14), K179
+      a datum of its own. Under `None` iced's own: no animation. Waits for core's datums (§11). Crate: iced; size S;
+      checked: the iced audit's row 17; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, built (iced round 50; core round 65's `radio.dot_reveal`, `checkbox.check_reveal`):* the radio
+      dot grows and fades only where `radio.dot_reveal` is `BreezeGrow`, else it is whole or gone from the first frame;
+      checked and mixed change at once under every theme because the connector draws no fade between them without a
+      rule (K178 is the reading of `DrawnAlong`, nothing is added under `None`); `switch.slide_fill` `BreezeTrack`
+      likewise gates the slide's fill (K190). Tests `the_dot_grows_only_where_its_reveal_is_stated`,
+      `without_a_slide_fill_the_track_is_the_targets_at_once`.
 - [x] [measure 0.8.3] (KDE K246) widgets/slider.rs and presets/kde.rs, `slider.interaction`: kde-breeze states
       none, as `SliderInteraction::QSlider` holds only K246's keys from right to left and K206's held thumb; not
       read: the keys' steps from left to right, the wheel and Ctrl with it, whether a press gives the focus, and
@@ -9278,6 +9440,49 @@ Core round 58 reworded four iced entries that the iced lane had built or was bui
       `width_columns`' doc and `qt_natural_width`'s now say so (no second function: the rule is the same one; the 42
       texts K257's fixture shares with Q41 agree at every size and scale). Test:
       `tests/text_width::every_measured_noto_sans_natural_width_is_qt_s` (K257's replay).
+- [x] [error 0.8.3] (KDE K584) iced's dialog binds Qt's keys and focus under every theme (the iced audit's 7 and
+      21): Ctrl+Return pressing the default button before any control sees it, Enter and Ctrl+keypad Enter pressing it
+      (K584 to K586), the dialog opening on its first control or its accepting push button (where K377 reads
+      Kirigami's as opening on none), the focus going back to the control that had it at the close and Tab held
+      inside (`dialog.rs` `update`, `dialog/focus.rs` `first`, the doc of `Dialog`). iced 0.14 has no dialog, so under
+      `None` §3.3 (2): no platform key. Waits for core's dialog interaction datum (§11). Crate: iced; size M; checked:
+      the iced audit's rows 7 and 21; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, built (iced round 50; core round 66's `dialog.interaction`):* `widgets::Dialog` binds its keys
+      and focus by the rule the theme states. `QDialog`: as before (first control or the accepting push button, Enter,
+      Ctrl+Return and Ctrl+keypad Enter press the default button, Escape dismisses, Tab held inside, the focus given
+      back), but no press outside dismisses (not measured). `KirigamiDialog` (kde-breeze): opens on none of its controls
+      and opened again on its first Tab stop, Tab from the footer's buttons to the close button and the content and
+      round, Enter presses no button (a focused one neither), Escape and a press and release outside dismiss, the
+      focus given back. `None`: no first focus, no key, no press outside, Tab as iced's `focus_next`, no focus given
+      back. A key held since before the dialog opened is no longer filtered: neither rule measured it. Tests
+      `without_an_interaction_the_dialog_binds_no_key`, `under_kirigamis_rule_enter_presses_no_button`,
+      `dialog_keeps_pointer_and_tab_inside`.
+- [x] [error 0.8.3] iced's slider binds keys no measured row states under every theme (`slider.rs` `keyed`,
+      `update`; the iced audit's 9): a press giving the focus, the four arrows stepping with focus (Left and Right
+      swapped right to left), Page Up and Page Down by `shift_step`, Home and End to the ends, no Ctrl+wheel and no
+      Command+press. The rule cites no measured row: as kde-breeze's it is invented until probe Q41 measures it; the
+      code stays as it is until then. Under `None` iced's own (`slider.rs`: Up and Down only with the pointer over it,
+      Ctrl+wheel steps, Command+press sets the default, Shift takes `shift_step`). Waits for Q41 and core's slider
+      datum (§11). Crate: iced; size S; checked: the iced audit's row 9; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, built (iced round 50; core round 66's `slider.interaction`, K918 to K921):* under `QSlider`
+      (kde-breeze) a press of any button focuses the slider, a left press on the groove moves it one page step towards
+      the pointer (once: the repeat's idle times are not measured), one on the handle holds it where it was taken, a
+      middle press puts the handle under the pointer, a wheel notch moves three steps (a page step with Ctrl or
+      Shift, parts adding up), the keys as before and Left raising from right to left on a vertical slider too.
+      Under `None` iced's own slider (no focus at a press, Ctrl+press changes nothing, Ctrl+wheel and Up and Down with
+      the pointer over it step, Shift takes `shift_step`). The wheel's sideways lines and its pixel deltas are left
+      unbound under `QSlider`: their sign and routing are not measured. Tests
+      `a_press_and_a_drag_move_the_value_on_the_step`, `the_wheel_moves_three_steps_a_notch`,
+      `without_an_interaction_the_slider_is_iceds_own`.
+- [x] [error 0.8.3] iced's progress bar draws a filled part shorter than the bar is high as the end of one as long
+      as it is high, cut at the value, under every theme (`progress_bar.rs` draw; the iced audit's 13). The rule cites
+      no measured row: as kde-breeze's it is invented until probe Q41 measures it; the code stays as it is until then,
+      its doc saying so. Under `None` iced's own (one quad of the filled length in the style's radius). Waits for Q41
+      and core's datum (§11). Crate: iced; size S; checked: the iced audit's row 13; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, built (iced round 50; core round 66's `progress_bar.short_fill`, K924):* the cut short fill is
+      drawn only under `BreezeCut` (kde-breeze); elsewhere one part of its own length in the fill's corners, as iced's
+      own bar. Tests `a_fill_shorter_than_high_is_cut_at_its_value`,
+      `without_a_short_fill_a_short_fill_is_one_part`.
 
 - [x] [measure 0.8.3] (KDE K905) presets/kde.rs, an editable combo box's focus ring, what K905 left open: the
       new datum `ComboBoxWidget::edit_focus` (core round 65) states kde-breeze's band 1 wide from the widget's
@@ -9295,6 +9500,48 @@ Core round 58 reworded four iced entries that the iced lane had built or was bui
       from the field, the whole widget; corners 5; `FocusTrigger::KeyboardOnly`). Tests
       `an_editable_combo_box_s_and_a_line_edit_s_focus_ring_stand_as_k948_read`,
       `a_focused_field_s_line_and_ring_stand_as_k162_and_k948_read`.
+- [x] [error 0.8.3] (KDE K806) The iced connector does not follow KDE's caret beyond its blink in iced's `TextInput`
+      and `TextEditor`: kde-breeze states that a read-only field shows no caret (`caret.shown_in_read_only`
+      `Some(false)`, K803), that a single-line field keeps it solid while typed in and restarts the blink at each
+      key's release (`input.caret_typing` `SolidUntilRelease`, K806) and a multi-line one shows it at each press and
+      keeps blinking (`text_area.caret_typing` `ShownAtPress`, K807), and that a line of both directions draws one
+      caret with a direction flag (`caret.direction_mark` `QtFlag`, K808). Crate: iced; size S; checked: K803 to
+      K808, K954, K955; release in the sorting: 0.8.3.
+      *Core round 67 (2026-12-24):* the same datum holds a held key (K954, K955, probe Q42): it blinks from its press
+      until it repeats and stays shown while it repeats, and a modifier's press leaves the blink's phase, its
+      release restarting it.
+  *Closed 2026-12-25, built (iced rounds 48 and 50; core round 67's K954, K955):* `widgets::TextArea::read_only`
+      draws no caret under `caret.shown_in_read_only` `false` (K803; iced's `TextInput` has no read-only state); under
+      `input.caret_typing` `SolidUntilRelease` `widgets::TextField` starts the blink again, shown, at each key's
+      press, a repeat's too, and at each release, a modifier's press leaving its phase (K806, K954, K955); under
+      `text_area.caret_typing` `ShownAtPress` the area shows it at each press, the blink keeping its phase (K807);
+      the field draws K808's direction flag. The area's flag stays its own entry, (KDE K808) above. Under `None`
+      iced's own (the blink restarting at each change of text, cursor or focus). Tests
+      `a_held_key_blinks_until_it_repeats`, `a_held_key_blinks_the_fields_caret_until_it_repeats`,
+      `no_typing_stated_leaves_the_clock_alone`.
+- [x] [error 0.8.3] (limits, 2026-12-23: On `tiny-skia` the pixels a box's edge crosses are covered in
+      quarters) native-theme-iced README.md, *Limits*, Strokes, corners, fills, shadows: On `tiny-skia` the
+      pixels a box's edge crosses are covered in quarters. tiny-skia 0.11.4 anti-aliases a path by 4 samples
+      a pixel on each axis (`scan/path_aa.rs`, `SUPERSAMPLE_SHIFT` 2), so an edge's pixel is mixed by its
+      cover taken to a quarter, not by its area: a fill's edge covering 7/8 of a pixel over white is drawn
+      110 where 85.25 is right, and the hovered Primary button, its edges at eighths of a pixel, misses the
+      8x truth by a mean of 19.8 steps of 255 on its edge. A straight side on a whole logical pixel lies on a
+      quarter of a physical one at 1.25, 1.5, 1.75 and 2, where the rule is exact (computed, not drawn); a
+      round corner's arc is not. The way in the connector's reach, not tried: the edge's pixels drawn as
+      cells of their computed cover, as the shadow's cells are (`shadow.rs` `Grid::of`). Crate: iced; size L;
+      checked: reviews/iced-44-looks-truth.md; tiny-skia 0.11.4 `src/scan/path_aa.rs`; iced_tiny_skia 0.14.1
+      `engine.rs`; not drawn on `wgpu` nor against Breeze; release in the sorting: 0.8.3. Entered for 0.8.3,
+      the KDE release: an error is fixed in its release, or shown the toolkit's by a trial that is written
+      down (the rationale's C13); the cells are that trial's first candidate.
+  *Closed 2026-12-25, built (iced round 50, item 2; the datums decision's section 12):* where the window's scale is
+      stated with Qt's raster rule, the quads Qt's raster path still left are cells of their exact cover
+      (`paint.rs` `round_cells`: a per-side line round its corners and a line laid as one with its fill, at rest and
+      fading alike, the line never through a fading fill; `own_part` with the fill's rounded corners: a per-side line
+      that runs round none of them). Left to iced's quads: the parts Qt Quick's scene graph draws (not Qt's raster
+      engine; K269 measured its own anti-aliasing), a per-side line that runs round no rounded corner over an inner
+      shadow, and, under no raster rule, iced's own drawing (the README's Limits keep the row). Test
+      `a_line_round_its_corners_is_laid_as_cells_of_its_exact_cover` (tiny-skia, scale 1.1, an edge pixel 0.9 covered
+      within a step, at rest and at half opacity).
 - [x] [error 0.8.3] (KDE K914) presets/kde.rs and widgets, the main window's line under the title bar: a
       `QMainWindow` draws a 1 px line, #b9bbbd / #535659 (the tools area's colour, `toolbar_border`), on its own
       first client row, active and inactive, where a plain `QWidget` window draws none (K914, kwin_wayland 6.8.4
@@ -9320,6 +9567,17 @@ Core round 58 reworded four iced entries that the iced lane had built or was bui
       `[error 0.8.3] (KDE K950)`. Tests `the_qt_main_window_s_foot_row_stands_as_k950_read`,
       `kde_breeze_states_the_tools_area_and_no_bar_line`, `only_kde_breeze_states_a_tools_area`,
       `a_window_border_size_hides_the_tools_area`.
+- [x] [error 0.8.3] (KDE K950) The iced connector draws the window's tools area (core round 68): as the gpui entry
+      `[error 0.8.3] (KDE K950)` says, at the shell's column of bars and its content container. Crate: iced; size
+      M; checked: the work folder's `prep/datums-decision.md` §14.4, K950, K951; test: as gpui's; release in the
+      sorting: 0.8.3.
+  *Closed 2026-12-25, built (iced round 50, after core round 68):* `widgets::MainWindow` lays the menu bar and the
+      top tool bars over the content and, under `QtMainWindow`, fills the rows 0 to `foot_row`'s F with
+      `window.tools_area`'s fill before the bars and draws its stroke's bottom side on row F after them and before the
+      content (above scale 1 on rule R's device rows, `table`'s `rule_r`); under `None` the column alone. The
+      showcase's shell is one: its menu bar and tool bar over its body and status bar. Test
+      `the_tools_area_stands_where_k950_reads_it` (scale 1: the line on rows 30, 41, 71 and 0, the block above it,
+      none below; at 2 under the menu bar alone rows 59 and 60 the line and 61 the block; adwaita draws nothing).
 - [x] [measure 0.8.3] (KDE K948) presets/kde.rs, the keyboard focus ring of a text area and a spin box: K948 read
       the `QFocusFrame`'s band on a `QLineEdit`, an editable and a plain `QComboBox` (2 wide from 1 outside the
       widget to 1 inside, radii 5 and 7, Tab focus alone, K949), which kde-breeze's `input.field` now states, the

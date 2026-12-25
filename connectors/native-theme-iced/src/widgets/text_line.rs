@@ -2,6 +2,8 @@
 //! row the platform puts it on, or the lines its own line breaks make;
 //! [`TextLines`], a tooltip's text, which its room breaks too.
 
+use std::cell::Cell;
+
 use iced_core::layout::{self, Layout};
 use iced_core::text::paragraph;
 use iced_core::widget::{Operation, Tree, tree};
@@ -42,6 +44,13 @@ use crate::scale;
 /// first where it stands alone), each on the row the platform puts it on,
 /// all of them centred together.
 ///
+/// Where the theme states `typography.text_metrics` `QtFontMetrics`
+/// (kde-breeze), a one-line label of a push button without an icon or of a
+/// tab, centred in it, starts where KDE's Qt starts the pen of a text it
+/// centres: on the line's advance as Qt gives it, not iced's width
+/// (`fonts::qt_centred_pen_x`, K325, K350). Elsewhere it starts at the
+/// left of the box it is laid in.
+///
 /// It is drawn in the text colour round it, so a button's, a tab's or a
 /// row's label takes the colour of each state, unless [`Self::color`] sets
 /// one. Where it is wider than its room it ends in "…", as the platforms
@@ -59,6 +68,87 @@ pub struct TextLine<'a> {
     font: Option<Font>,
     color: Option<Color>,
     baseline: Option<Baseline>,
+    /// The theme states `typography.text_metrics` `QtFontMetrics`: a line
+    /// a widget centres starts at Qt's pen ([`with_centring`]).
+    qt: bool,
+}
+
+/// How the widget being drawn lays its label ([`with_centring`],
+/// [`beside_icon`]).
+#[derive(Clone, Copy, Debug)]
+enum Centring {
+    /// Centred across this box.
+    Across(Rectangle),
+    /// After an icon `icon` wide and `gap` from it, the two laid in `room`
+    /// as KDE's Qt lays a push button's, or a tool button's where `tool`.
+    Beside {
+        room: Rectangle,
+        icon: f32,
+        gap: f32,
+        tool: bool,
+    },
+}
+
+thread_local! {
+    /// How the widget being drawn lays its label ([`with_centring`],
+    /// [`beside_icon`]).
+    static CENTRING: Cell<Option<Centring>> = const { Cell::new(None) };
+    /// The left edge of the icon a label drawn beside it put it at
+    /// ([`beside_icon`]).
+    static ICON_X: Cell<Option<f32>> = const { Cell::new(None) };
+}
+
+/// `draw` with `centring` stated, restored after it.
+fn stated<R>(centring: Centring, draw: impl FnOnce() -> R) -> R {
+    crate::scale::with(&CENTRING, Some(centring), draw)
+}
+
+/// `draw` with `room` stated as the box the widget being drawn centres its
+/// label across, restored after it: a [`TextLine`] centred in it whose
+/// theme states `typography.text_metrics` `QtFontMetrics` starts where
+/// KDE's Qt starts the pen of a centred text, on the line's advance
+/// (`fonts::qt_centred_pen_x`, K325, K350), where iced centres its own
+/// width. A push button without an icon and a tab state theirs; a
+/// button's icon and label take it as their room ([`beside_icon`]).
+pub(crate) fn with_centring<R>(room: Rectangle, draw: impl FnOnce() -> R) -> R {
+    stated(Centring::Across(room), draw)
+}
+
+/// The box the innermost [`with_centring`] drawing now states, where it is
+/// the innermost centring.
+pub(crate) fn centring_room() -> Option<Rectangle> {
+    match CENTRING.with(Cell::get)? {
+        Centring::Across(room) => Some(room),
+        Centring::Beside { .. } => None,
+    }
+}
+
+/// `draw`, a label after an icon `icon` wide and `gap` from it, the two in
+/// `room`: the first [`TextLine`] it draws whose theme states
+/// `typography.text_metrics` `QtFontMetrics` and that fits where it is
+/// laid starts where KDE's Qt starts the pen of a push button's text beside
+/// its icon (`fonts::qt_push_button_with_icon_x`), or of a tool button's
+/// where `tool` (`fonts::qt_tool_button_with_icon_x`), on its natural width
+/// and advance (K325, K350). The left edge of the icon Qt lays there is
+/// returned; `None` where no line started so, the label then where it is
+/// laid.
+pub(crate) fn beside_icon(
+    room: Rectangle,
+    icon: f32,
+    gap: f32,
+    tool: bool,
+    draw: impl FnOnce(),
+) -> Option<f32> {
+    let beside = Centring::Beside {
+        room,
+        icon,
+        gap,
+        tool,
+    };
+    crate::scale::with(&ICON_X, None, || {
+        stated(beside, draw);
+        ICON_X.try_with(Cell::get).ok().flatten()
+    })
 }
 
 impl<'a> TextLine<'a> {
@@ -77,7 +167,50 @@ impl<'a> TextLine<'a> {
             #[cfg(not(feature = "system-fonts"))]
             font: None,
             color: None,
-            baseline: Baseline::of(style),
+            baseline: Baseline::of(r, style),
+            qt: super::drop_down::bounding::qt_metrics(r),
+        }
+    }
+
+    /// Where the pen of `paragraph`, laid in `bounds`, starts where Qt
+    /// centres it ([`with_centring`]) or lays it beside an icon
+    /// ([`beside_icon`], which takes the icon's place from it): one line
+    /// that fits `bounds`, whose advance and, beside an icon, natural width
+    /// the core reads, and centred in the box stated. `None` elsewhere, the
+    /// line then where it is laid.
+    fn pen_x<P: text::Paragraph + 'static>(&self, paragraph: &P, bounds: Rectangle) -> Option<f32> {
+        use super::drop_down::bounding;
+        use native_theme::fonts;
+
+        let centring = CENTRING.with(Cell::get).filter(|_| self.qt)?;
+        if paragraph.min_width() > bounds.width + NOISE {
+            return None;
+        }
+        match centring {
+            Centring::Across(room) => {
+                if (bounds.center_x() - room.center_x()).abs() >= NOISE {
+                    return None;
+                }
+                let advance = bounding::advance(paragraph)?;
+                Some(fonts::qt_centred_pen_x(room.x, room.width, advance))
+            }
+            Centring::Beside {
+                room,
+                icon,
+                gap,
+                tool,
+            } => {
+                let natural = u32::from(bounding::natural_units(paragraph, scale::current())?);
+                let (icon_x, pen) = if tool {
+                    fonts::qt_tool_button_with_icon_x(room.width, icon, gap, natural)
+                } else {
+                    let advance = bounding::advance(paragraph)?;
+                    fonts::qt_push_button_with_icon_x(room.width, icon, gap, natural, advance)
+                };
+                CENTRING.with(|cell| cell.set(None));
+                ICON_X.with(|cell| cell.set(Some(room.x + icon_x)));
+                Some(room.x + pen)
+            }
         }
     }
 
@@ -311,7 +444,8 @@ where
         if let Some(view) = view {
             let top = bounds.center_y() - self.height_of(paragraph) / 2.0;
             let color = self.ink(style.text_color);
-            self.draw_lines(renderer, paragraph, Point::new(bounds.x, top), color, view);
+            let x = self.pen_x(paragraph, bounds).unwrap_or(bounds.x);
+            self.draw_lines(renderer, paragraph, Point::new(x, top), color, view);
         }
     }
 }

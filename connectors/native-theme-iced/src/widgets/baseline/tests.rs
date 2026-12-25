@@ -199,7 +199,7 @@ fn breeze_s_field_at_two_sizes() -> TestResult {
         let r = native_theme::Theme::preset(Preset::KdeBreeze)
             .with_system_overrides(system)
             .resolve(&ThemeContext::light());
-        let place = FieldText::of(&r.input).ok_or("no size")?;
+        let place = FieldText::of(&r).ok_or("no size")?;
         let line = crate::stated_line(&r.input.text(WidgetState::NONE)).ok_or("no line")?;
         for empty in [false, true] {
             let face = if empty { place.placeholder } else { place.text };
@@ -233,7 +233,7 @@ fn a_patched_field_face_leaves_the_text_where_the_renderer_centres_it() -> TestR
         assert_eq!(text.centre_baseline, None);
         let shown = r.input.placeholder(WidgetState::NONE);
         assert_eq!(shown.centre_baseline, None);
-        let place = FieldText::of(&r.input).ok_or("no size")?;
+        let place = FieldText::of(&r).ok_or("no size")?;
         assert_eq!(
             (place.height, place.text, place.placeholder),
             (None, None, None)
@@ -268,7 +268,7 @@ fn a_placeholder_s_own_baseline_places_it_without_the_text_s() -> TestResult {
         .resolve(&ThemeContext::light());
     let text = r.input.text(WidgetState::NONE);
     assert_eq!(text.centre_baseline, None);
-    let place = FieldText::of(&r.input).ok_or("no size")?;
+    let place = FieldText::of(&r).ok_or("no size")?;
     let own = Baseline {
         in_box: 5.0,
         in_line: 5.0,
@@ -294,13 +294,30 @@ fn a_placeholder_s_own_baseline_places_it_without_the_text_s() -> TestResult {
 #[test]
 fn an_unstated_baseline_moves_nothing() -> TestResult {
     let r = theme(12.0);
-    let place = FieldText::of(&r.input).ok_or("no size")?;
+    let place = FieldText::of(&r).ok_or("no size")?;
     let own = 15.5 - 7.5;
     assert_eq!(place.top(12.0, false, 0.0, 15.5, 15.0), own);
     with_scale(Some(1.0), || {
         assert_ne!(place.top(12.0, false, 0.0, 15.5, 15.0), own);
         assert_eq!(place.top(13.0, false, 0.0, 15.5, 15.0), own);
         assert_eq!(line_top(None, 15.5, 15.0), own);
+    });
+    Ok(())
+}
+
+/// Where the theme states no `typography.text_metrics`, a stated
+/// `centre_baseline` places no text: the field's line stands where the
+/// renderer centres it, at a stated scale too.
+#[test]
+fn without_qts_metrics_a_baseline_moves_nothing() -> TestResult {
+    let mut r = theme(12.0);
+    assert!(Baseline::of(&r, &r.input.text(WidgetState::NONE)).is_some());
+    r.typography.text_metrics = None;
+    assert_eq!(Baseline::of(&r, &r.input.text(WidgetState::NONE)), None);
+    let place = FieldText::of(&r).ok_or("no size")?;
+    let own = 15.5 - 7.5;
+    with_scale(Some(1.0), || {
+        assert_eq!(place.top(12.0, false, 0.0, 15.5, 15.0), own);
     });
     Ok(())
 }
