@@ -6619,6 +6619,16 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `validateAndInterpret` (qtbase v6.12.1), as `prep/number-field-qt-validator.md` describes it; release in
       the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's
       own (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-25: In a Kirigami dialog a field of many lines keeps Tab only with
+      `lock_focus`) egui-widgets, `Dialog` under `KirigamiDialog`: a field of many lines keeps Tab (K943) only
+      where the application gives it `TextEdit::lock_focus(true)`; one without gives Tab to the dialog's order,
+      and a locked field at its `char_limit` types no tab, so the dialog moves the focus (Kirigami's
+      `TextArea` has no such limit: no KDE case meets it). egui tells no one outside the field whether it has
+      many lines or which keys it locks: `Focus::focused_widget.filter` is private (egui 0.38.0
+      `src/memory/mod.rs`), and AccessKit's `MultilineTextInput` role exists only with AccessKit on. The
+      README asks an application to give a dialog's field of many lines `lock_focus(true)`. Crate:
+      egui-widgets; size -; checked: egui 0.38.0 source; release in the sorting: -. `[toolkit]`: class U with
+      no release, what was tried and what stopped it being the row's own (the rationale's C13).
 - [ ] [error 0.8.3] (KDE K779) iced, the side bar's wait: the list and the table wait one double-click interval
       after a press on a row before showing the current row whole (K348, K362, K363; built: tests
       `a_press_shows_the_current_row_one_double_click_later`,

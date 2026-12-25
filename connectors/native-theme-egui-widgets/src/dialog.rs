@@ -262,20 +262,18 @@ pub(crate) fn leaves(ui: &egui::Ui) -> bool {
     Within::of(ui).is_some_and(|within| within.leaving)
 }
 
-/// Gives the focus to the accept button of [`buttons`] in the dialog `ui` is in, where it keeps
-/// Kirigami's rules (`dialog.interaction` `KirigamiDialog`), after a click on a link inside a
-/// text there, as Kirigami's focus is on OK after a click on a link in a `Text` (kde-more.md
-/// K990). Elsewhere, and in a dialog that leaves, nothing.
-pub(crate) fn focus_accept(ui: &egui::Ui) {
-    let Some(within) = Within::of(ui).filter(|within| within.kirigami && !within.leaving) else {
-        return;
-    };
+/// The accept button of [`buttons`] in the dialog `ui` is in, where it keeps Kirigami's rules
+/// (`dialog.interaction` `KirigamiDialog`), which takes the focus after a click on a link inside
+/// a text there, as Kirigami's focus is on OK after a click on a link in a `Text` (kde-more.md
+/// K990). Elsewhere, and in a dialog that leaves, `None`.
+pub(crate) fn accept_after_link(ui: &egui::Ui) -> Option<egui::Id> {
+    let within = Within::of(ui).filter(|within| within.kirigami && !within.leaving)?;
     let ctx = ui.ctx();
     let pass = ctx.cumulative_pass_nr();
     let accept = ctx.data(|d| d.get_temp::<(u64, egui::Id)>(Within::accept_key(within.key)));
-    if let Some((_, button)) = accept.filter(|(at, _)| at.saturating_add(1) >= pass) {
-        ctx.memory_mut(|m| m.request_focus(button));
-    }
+    accept
+        .filter(|(at, _)| at.saturating_add(1) >= pass)
+        .map(|(_, button)| button)
 }
 
 /// Keeps for the dialog `button` is in, where it is enabled and no tool button, the first push
@@ -1844,14 +1842,18 @@ fn lay_row_at<T: Copy>(
     let stacked = may_stack && !sizing && before.is_some_and(|width| width > room);
     let mut size = ui.available_size_before_wrap();
     size.y = ui.spacing().interact_size.y;
-    // a row too narrow shares the room (K1070): each standard button at most an equal share,
-    // floored, the room a narrower one leaves to no other; not where an action of the
-    // application's own stands in the row, which never narrows (a mix not measured)
+    // a row too narrow for its buttons as they would lay themselves, in the pass before, shares
+    // the room (K1070): each standard button at most an equal share, floored, the room a
+    // narrower one leaves to no other; not where an action of the application's own stands in
+    // the row, which never narrows (a mix not measured)
+    let natural_key = key.with("natural");
+    let natural = ui.ctx().data(|d| d.get_temp::<f32>(natural_key));
     let equal =
         r.and_then(|r| r.dialog.button_row_shares) == Some(DialogButtonShares::EqualUpToNatural);
     let share = u16::try_from(row.len())
         .ok()
         .filter(|count| *count > 0 && equal && !stacked)
+        .filter(|_| natural.is_some_and(|natural| natural > room))
         .filter(|_| row.iter().all(|(_, laid)| laid.narrows))
         .map(|count| {
             let gaps = gap * f32::from(count.saturating_sub(1));
@@ -1876,7 +1878,7 @@ fn lay_row_at<T: Copy>(
                 egui::Align::Max => ui.add_space(free),
             }
         }
-        let (mut choice, mut width) = (None, 0.0);
+        let (mut choice, mut width, mut natural) = (None, 0.0, 0.0);
         let mut accepting = true;
         let mut frames = Vec::with_capacity(row.len());
         for (n, (this, laid)) in row.into_iter().enumerate() {
@@ -1900,21 +1902,36 @@ fn lay_row_at<T: Copy>(
             };
             // the box the frame stands in, its margin round it, which the footer's padding and
             // the gap reach (K261)
-            let laid = ui.scope(|ui| {
-                if let Some(share) = share {
-                    // a label wider than its share is cut (whether Kirigami elides it is not
-                    // measured; egui's cut does)
+            // the button's own width and its margin, in the pass before
+            let own_key = key.with(("own", n));
+            let was = ui.ctx().data(|d| d.get_temp::<(f32, f32)>(own_key));
+            let laid = ui.scope(|ui| match share {
+                // a label wider than its share is cut (whether Kirigami elides it is not
+                // measured; egui's cut does), with no least width, the button as wide as the
+                // share (K1070)
+                Some(share) => {
                     ui.set_max_width(share);
-                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                    let button = match was {
+                        Some((own, margin)) if own > share => {
+                            button.min_size(egui::vec2(share - margin, 0.0))
+                        }
+                        _ => button,
+                    };
+                    ui.add(button.kind(kind).cut_to_room())
                 }
-                ui.add(button.kind(kind))
+                None => ui.add(button.kind(kind)),
             });
             let (shown, room) = (laid.inner, laid.response.rect.width());
             // unwrapped, as a stacked row wraps its labels
-            let own =
-                shown.intrinsic_size().unwrap_or(shown.rect.size()).x + room - shown.rect.width();
+            let margin = room - shown.rect.width();
+            let own = shown.intrinsic_size().unwrap_or(shown.rect.size()).x + margin;
+            if was.is_none_or(|(was, _)| (was - own).abs() >= 0.5 * pixel) {
+                ui.ctx().data_mut(|d| d.insert_temp(own_key, (own, margin)));
+            }
+            let between = if n > 0 { gap } else { 0.0 };
+            natural += own + between;
             let own = if share.is_some() { own.min(room) } else { own };
-            width += own + if n > 0 { gap } else { 0.0 };
+            width += own + between;
             if shown.clicked() {
                 choice = Some(this);
             }
@@ -1930,9 +1947,14 @@ fn lay_row_at<T: Copy>(
                 ui.ctx().data_mut(|d| d.insert_temp(at, (pass, shown.id)));
             }
         }
-        (choice, from, width, frames)
+        (choice, from, (width, natural), frames)
     });
-    let (choice, from, width, frames) = shown.inner;
+    let (choice, from, (width, natural_now), frames) = shown.inner;
+    if natural.is_none_or(|natural| (natural - natural_now).abs() >= 0.5 * pixel) {
+        ui.ctx()
+            .data_mut(|d| d.insert_temp(natural_key, natural_now));
+        ui.ctx().request_repaint();
+    }
     // the place is the right end less the width of the pass before
     if before.is_none_or(|before| (before - width).abs() >= 0.5 * pixel) {
         ui.ctx().data_mut(|d| d.insert_temp(key, width));

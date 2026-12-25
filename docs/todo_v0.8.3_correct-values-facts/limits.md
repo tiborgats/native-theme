@@ -687,6 +687,12 @@ What probe Q35 (kde-more.md K766 to K796) read but no datum states, and what it 
 | native-theme src/presets/kde.rs, the empty `[Icons] Theme` | Under an empty icon theme two colour icons differ from `Theme=breeze`'s | M | Under an empty `Theme=` Qt draws dialog-information and dialog-warning in other pixels than `Theme=breeze` (#31a1f1 against #4ab3ea, #f29038 against #f7831c; K726, K782), in both schemes; kde-breeze lays `breeze` there, so a connector draws breeze's two. The empty theme's pixels are breeze's as Qt's own loader draws them (K844); which loader draws `Theme=breeze`'s was not read | native-theme | S | NEW | K726, K782, K844 | 0.8.3 |
 | native-theme src/widgets/rich_text.rs, `RichTextLayout::QTextDocument` | Rich text's right-to-left bullet has no place stated | M | K794 read its ink at 354 to 360 beside a text ending at 352, K841 its first column moving by one device pixel with the text's width, but no rule was fitted; five levels, a quote holding lists, Arabic and a left-to-right bullet's height were read (K839, K840, K842, K843) | native-theme | S | NEW | K792 to K796, K839 to K843; the test `rich_text_s_markers_follow_q35_s_rules` | 0.8.3 |
 
+## egui-widgets: a field of many lines in a Kirigami dialog (writer 8's limit, ruled 2026-12-25)
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| egui-widgets README, Limits | In a Kirigami dialog a field of many lines keeps Tab only where the application gives it `TextEdit::lock_focus(true)` | U | Kirigami's `TextArea` keeps Tab (K943). From outside the field egui tells neither whether the focused field has many lines nor which keys it locks: the filter is `Focus::focused_widget.filter`, private (egui 0.38.0 `src/memory/mod.rs`, `pub(crate) struct Focus`), and AccessKit's `MultilineTextInput` role exists only with AccessKit on. A field without `lock_focus` gives Tab to the dialog's order, as egui's own field does; the README tells an application to give a dialog's field of many lines `lock_focus(true)`. A locked field at its `char_limit` types no tab and the dialog then moves the focus; Kirigami's `TextArea` has no such limit, so no KDE case meets it | egui-widgets | - | NEW | egui 0.38.0 `src/memory/mod.rs`; egui-widgets `dialog.rs` `HeldTab::after_body`; README *Limits* | - |
+
 ## Counts
 
 The second row of design run 13 is sized by part, so it stands in no size column; the row of iced's shadow at a box's
@@ -698,10 +704,10 @@ it goes with, so it stands in no size column either.
 | E | 143 | 91 | 40 | 32 | 13 |
 | M | 25 | 20 | 17 | 2 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 41 | 38 | 0 | 0 | 0 |
+| U | 42 | 39 | 0 | 0 | 0 |
 | D | 84 | 70 | 11 | 0 | 0 |
 | F | 40 | 18 | 0 | 1 | 0 |
-| all | 338 | 237 | 68 | 35 | 14 |
+| all | 339 | 238 | 68 | 35 | 14 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

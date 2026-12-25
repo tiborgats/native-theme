@@ -103,6 +103,8 @@ pub struct Button<'a> {
     tab_stop: bool,
     /// The label written with Qt's `&` marks, where it opted in ([`Button::mnemonic`]).
     marked: Option<Marked>,
+    /// Whether the button is cut to the room it is given ([`Button::cut_to_room`]).
+    cut: bool,
 }
 
 impl<'a> Button<'a> {
@@ -121,7 +123,16 @@ impl<'a> Button<'a> {
             image_tint_follows_icon_color: false,
             tab_stop: false,
             marked: None,
+            cut: false,
         }
+    }
+
+    /// Lays the button no wider than the room its `Ui` gives it: a label wider than that room is
+    /// cut, and the theme's least width (`button.body(NONE).min_size[0]`) gives way to the room,
+    /// as a row of buttons sharing a footer too narrow for them lays each (K1070).
+    pub(crate) fn cut_to_room(mut self) -> Self {
+        self.cut = true;
+        self
     }
 
     /// A push button showing `label` written with Qt's mnemonics, as
@@ -445,6 +456,7 @@ impl egui::Widget for Button<'_> {
             image_tint_follows_icon_color,
             tab_stop,
             marked,
+            cut,
         } = self;
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let Some(r) = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx())) else {
@@ -472,8 +484,8 @@ impl egui::Widget for Button<'_> {
         let skips_tab =
             kind == ButtonKind::Tool && !tab_stop && r.toolbar.button_takes_focus == Some(false);
         // a bar's button of a text and no image drawn as a push button where the theme says so
-        // (`toolbar.text_button_as_push_button`, GN-51): the push button's look, padding, margin
-        // and least size, still the bar's in its keys, focus, role and place in the bar
+        // (`toolbar.text_button_as_push_button`, GN-51): the push button's scope, look, padding,
+        // margin and least size, still the bar's in its keys, focus and place in the bar
         let tool = kind == ButtonKind::Tool;
         let kind = if tool
             && r.toolbar.text_button_as_push_button == Some(true)
@@ -483,6 +495,11 @@ impl egui::Widget for Button<'_> {
             ButtonKind::Push
         } else {
             kind
+        };
+        let role = if kind == ButtonKind::Tool {
+            role
+        } else {
+            Role::Button
         };
         let filled_at_rest = kind == ButtonKind::Tool
             && reads::fill_of(
@@ -498,7 +515,10 @@ impl egui::Widget for Button<'_> {
         let margin = box_margin(r, kind).unwrap_or(egui::Margin::ZERO);
         let lay = |ui: &mut egui::Ui| {
             scope::open_selected(ui, role, on, enabled, |ui| {
-                if tool {
+                if cut {
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                }
+                if kind == ButtonKind::Tool {
                     // its own height, not the toolbar cell's `interact_size.y`, the bar's
                     // (`toolbar.bar(NONE).min_size[1]`) where stated ([`in_tool_box`])
                     ui.spacing_mut().interact_size.y = 0.0;
@@ -598,6 +618,11 @@ impl egui::Widget for Button<'_> {
                     let framed = filled_at_rest || changing;
                     let min_size = match rest.min_size[0].and_then(scope::length) {
                         Some(width) if kind != ButtonKind::Tool && shows_text(&atoms) => {
+                            let width = if cut {
+                                width.min(ui.available_width())
+                            } else {
+                                width
+                            };
                             min_size.max(egui::vec2(width, 0.0))
                         }
                         _ => min_size,

@@ -143,18 +143,41 @@ pub fn link<'a>(ui: &egui::Ui, text: impl Into<egui::WidgetText>) -> impl egui::
 /// click does is the application's
 /// ([`egui::Response::clicked`](native_theme_egui::egui::Response::clicked)); in a
 /// [`crate::dialog::Dialog`] whose theme states `dialog.interaction` `KirigamiDialog` the focus
-/// is then on the accept button of [`crate::dialog::buttons`]. `ui` is read for the atlas and
-/// the scheme only.
+/// is then on the accept button of [`crate::dialog::buttons`]; elsewhere it stays where it was,
+/// as a click on a link in a `QLabel` leaves it, where egui takes it from the focused widget at
+/// a click elsewhere (`SurrenderFocusOn`): the focus goes there in the pass after the click.
+/// `ui` is read for the atlas and the scheme only.
 pub fn text_link<'a>(ui: &egui::Ui, text: impl Into<egui::WidgetText>) -> impl egui::Widget + 'a {
     let theme = link_theme(ui);
     let text = text.into();
     move |ui: &mut egui::Ui| {
+        let key = ui
+            .next_auto_id()
+            .with("native_theme_egui_widgets::links::focus");
+        let (held_key, back_key) = (key.with("held"), key.with("back"));
+        let ctx = ui.ctx().clone();
+        let pointer = ui.input(|i| i.pointer.any_released() || i.pointer.any_pressed());
+        if !pointer
+            && let Some(back) = ctx
+                .data_mut(|d| d.remove_temp::<Option<egui::Id>>(back_key))
+                .flatten()
+        {
+            ctx.memory_mut(|m| m.request_focus(back));
+        }
         let response = match theme {
             Some(l) => themed(ui, &l, text, Kind::InText).0,
             None => ui.add(in_text(text)),
         };
         if response.clicked() {
-            crate::dialog::focus_accept(ui);
+            let held = ctx
+                .data(|d| d.get_temp::<Option<egui::Id>>(held_key))
+                .flatten();
+            if let Some(back) = crate::dialog::accept_after_link(ui).or(held) {
+                ctx.data_mut(|d| d.insert_temp(back_key, Some(back)));
+            }
+        } else if !pointer {
+            let focused = ctx.memory(egui::Memory::focused);
+            ctx.data_mut(|d| d.insert_temp(held_key, focused));
         }
         response
     }

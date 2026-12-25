@@ -7900,27 +7900,23 @@ fn a_tool_bar_at_the_foot_shows_the_windows_colour() -> TestResult {
 }
 
 /// The other side of [`a_tool_bar_at_the_foot_shows_the_windows_colour`]: a tool bar that
-/// states a fill of its own (adwaita's `toolbar.bar(NONE)`) keeps it at the window's foot, not
-/// the window's.
+/// states a fill of its own keeps it at the window's foot, not the window's. kde-breeze's bar
+/// states `Paint::None` (the case K971 reads); patched with a colour of its own, the foot bar
+/// takes that colour.
 #[test]
 fn a_tool_bar_with_its_own_fill_keeps_it_at_the_foot() -> TestResult {
-    use native_theme::{Paint, WidgetState};
-    let atlas = preset_atlas(Preset::Adwaita)?;
-    for (theme, context) in [
-        (egui::Theme::Light, ThemeContext::light()),
-        (egui::Theme::Dark, ThemeContext::dark()),
-    ] {
-        let r = NtTheme::preset(Preset::Adwaita).resolve(&context);
-        let Paint::Solid(own) = r.toolbar.bar(WidgetState::NONE).fill else {
-            return Err(format!("{theme:?}: the premise, a bar's own fill").into());
-        };
-        let window = match r.window.frame(native_theme::WindowState::default()).fill {
-            Paint::Solid(c) => Some(crate::to_color32(c)),
-            _ => None,
-        };
+    use native_theme::{Color, Paint, PartPatch, ThemePatch, ToolbarRule};
+    let own = Color::from_hex("#123456")?;
+    let theme = NtTheme::preset(Preset::KdeBreeze).with_patch(
+        ThemePatch::new().toolbar(ToolbarRule::new().bar(PartPatch::new().fill(Paint::Solid(own)))),
+    );
+    let atlas = theme_atlas(&theme)?;
+    let plain = preset_atlas(Preset::KdeBreeze)?;
+    for theme in [egui::Theme::Light, egui::Theme::Dark] {
+        let window = plain.scheme(theme).frame(Surface::ToolbarAtFoot).fill;
         let frame = atlas.scheme(theme).frame(Surface::ToolbarAtFoot);
         assert_eq!(frame.fill, crate::to_color32(own), "{theme:?}: its own");
-        assert_ne!(Some(frame.fill), window, "{theme:?}: not the window's");
+        assert_ne!(frame.fill, window, "{theme:?}: not the window's");
     }
     Ok(())
 }

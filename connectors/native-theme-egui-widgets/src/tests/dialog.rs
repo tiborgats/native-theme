@@ -1360,7 +1360,10 @@ fn a_kirigami_footer_too_narrow_gives_each_button_a_share_up_to_its_own() -> Tes
         Ok((shown.place()?, frames?))
     };
     let (_, natural) = laid(800.0)?;
-    let (panel, narrow) = laid(240.0)?;
+    // a window that leaves the row less than its own width, but a share wider than OK's box:
+    // under kde-breeze the boxes are 84, 84 and 114 with two gaps of 6 (294), and a window of
+    // 312 leaves the row 280, a share of 89
+    let (panel, narrow) = laid(312.0)?;
     let room = panel.width() - padding.left - padding.right - gap - gap;
     let share = (room / 3.0).floor();
     let own = |frame: &egui::Rect| frame.width() + 2.0;

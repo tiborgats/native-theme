@@ -2172,7 +2172,12 @@ fn text_link_pass(
                     ui.horizontal_wrapped(|ui| {
                         ui.label("See");
                         let added = ui.add(crate::links::text_link(ui, "the notes"));
-                        *link.borrow_mut() = Some(added);
+                        // a pass after the first of a frame gets no events: the click is
+                        // the first pass's, where the application acts on it
+                        let mut kept = link.borrow_mut();
+                        if !kept.as_ref().is_some_and(egui::Response::clicked) {
+                            *kept = Some(added);
+                        }
                     });
                 },
                 |ui| {
@@ -2183,6 +2188,39 @@ fn text_link_pass(
             );
     });
     (choice.get(), link.into_inner(), out)
+}
+
+/// Under `QDialog` a click on a link inside a text moves the focus nowhere: K990 is measured for
+/// Kirigami alone, so the connector leaves the focus on No, where Tab put it.
+#[test]
+fn under_qdialog_a_text_links_click_leaves_the_focus_where_it_was() -> TestResult {
+    let ctx = installed_still(&qdialog_breeze());
+    let mut opened = None;
+    for ms in [0.0, 10.0, 500.0, 510.0] {
+        opened = Some(text_link_pass(&ctx, ms, vec![]));
+    }
+    let (_, link, out) = opened.ok_or("no pass")?;
+    let link = link.ok_or("no link")?;
+    let no = node(&out, "No").ok_or("no No")?;
+    let mut at = 520.0;
+    while focused_node(&ctx) != Some(no) && at < 700.0 {
+        let _ = text_link_pass(&ctx, at, strike(egui::Key::Tab, true));
+        let _ = text_link_pass(&ctx, at + 10.0, vec![]);
+        at += 20.0;
+    }
+    assert_eq!(focused_node(&ctx), Some(no), "the premise: Tab on No");
+    let centre = link.rect.center();
+    let _ = text_link_pass(&ctx, 700.0, enter(centre));
+    let _ = text_link_pass(&ctx, 710.0, press(centre, true));
+    let (_, clicked, _) = text_link_pass(&ctx, 720.0, press(centre, false));
+    // read before the next pass: a response's click is its pass's input's
+    assert!(
+        clicked.is_some_and(|link| link.clicked()),
+        "the click is the link's"
+    );
+    let _ = text_link_pass(&ctx, 730.0, vec![]);
+    assert_eq!(focused_node(&ctx), Some(no), "the focus kept");
+    Ok(())
 }
 
 /// Under `KirigamiDialog` a link inside a text is no Tab stop: Tab goes Yes, No, the close
@@ -2216,12 +2254,13 @@ fn under_kirigami_a_link_in_a_text_is_no_tab_stop() -> TestResult {
     let _ = text_link_pass(&ctx, 700.0, enter(centre));
     let _ = text_link_pass(&ctx, 710.0, press(centre, true));
     let (made, clicked, _) = text_link_pass(&ctx, 720.0, press(centre, false));
-    let _ = text_link_pass(&ctx, 730.0, vec![]);
-    assert_eq!(made, None, "the click makes no choice");
+    // read before the next pass: a response's click is its pass's input's
     assert!(
         clicked.is_some_and(|link| link.clicked()),
         "the click is the link's"
     );
+    let _ = text_link_pass(&ctx, 730.0, vec![]);
+    assert_eq!(made, None, "the click makes no choice");
     assert_eq!(
         focused_node(&ctx),
         Some(yes),

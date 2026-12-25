@@ -2673,6 +2673,76 @@ pub(crate) struct TabBar<'a, T> {
     pub alone: bool,
 }
 
+/// Where the line under a tab bar with a page under it was laid in this pass, the bar's
+/// `element`'s ([`tab_bar`]), for the page to place it.
+pub(crate) fn page_line_id(element: &str) -> egui::Id {
+    egui::Id::unique(("tab bar page line", element))
+}
+
+/// The line under a tab bar with a page under it, `tab.bar(NONE).stroke`'s bottom side
+/// (`DISABLED`'s in a disabled bar) where the theme states the bar's stroke and the side, with
+/// the selected tab's left and right side lines, `tab.tab(SELECTED).stroke`'s; `None` where it
+/// states none or no width.
+fn bar_page_line(
+    ui: &egui::Ui,
+    enabled: bool,
+) -> Option<(egui::Stroke, Option<[Option<egui::Stroke>; 2]>)> {
+    use native_theme::WidgetState as S;
+    let state = if enabled { S::NONE } else { S::DISABLED };
+    let line = value(ui, |r| {
+        let bar = r.tab.bar(state);
+        let [_, _, bottom, _] = native_theme_egui::edge_strokes_of(&bar);
+        bottom.filter(|_| bar.stated.contains(native_theme::PartStated::STROKE))
+    })
+    .flatten()
+    .filter(|line| line.width > 0.0)?;
+    let sides = value(ui, |r| {
+        let [_, right, _, left] = native_theme_egui::edge_strokes_of(&r.tab.tab(S::SELECTED));
+        [left, right]
+    });
+    Some((line, sides))
+}
+
+/// `tab`'s columns inside its left and right `sides`' lines, where it has them.
+fn inside_side_lines(tab: egui::Rect, sides: Option<[Option<egui::Stroke>; 2]>) -> egui::Rect {
+    let Some([left, right]) = sides else {
+        return tab;
+    };
+    let mut inside = tab;
+    if let Some(left) = left {
+        inside.min.x += left.width;
+    }
+    if let Some(right) = right {
+        inside.max.x -= right.width;
+    }
+    inside
+}
+
+/// `row` filled in `colour` but where `open` crosses it.
+fn paint_open_line(
+    painter: &egui::Painter,
+    row: egui::Rect,
+    colour: egui::Color32,
+    open: Option<egui::Rect>,
+) {
+    match open.map(|tab| tab.x_range().intersection(row.x_range())) {
+        Some(gap) if gap.span() > 0.0 => {
+            for span in [
+                egui::Rangef::new(row.left(), gap.min),
+                egui::Rangef::new(gap.max, row.right()),
+            ] {
+                if span.span() > 0.0 {
+                    let part = egui::Rect::from_x_y_ranges(span, row.y_range());
+                    painter.rect_filled(part, egui::CornerRadius::ZERO, colour);
+                }
+            }
+        }
+        _ => {
+            painter.rect_filled(row, egui::CornerRadius::ZERO, colour);
+        }
+    }
+}
+
 /// The line a tab bar standing alone lies on, `tab.bar(NONE).stroke`'s bottom side
 /// (`DISABLED`'s in a disabled bar), where the theme states the side and lays the bar as Qt's
 /// `QTabBar` (`tab.layout` `TabLayout::QTabBar`): across the bar's device columns
@@ -3506,10 +3576,18 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
             let strip = egui::Frame::NONE.fill(strip_fill).inner_margin(padding);
             let mut open_tab = None;
             let mut base_slot = None;
+            let mut notebook_slot = None;
+            let layout = value(ui, |r| r.tab.layout).flatten();
+            let qt_bar = layout == Some(native_theme::TabLayout::QTabBar);
+            let notebook = layout == Some(native_theme::TabLayout::GtkNotebook);
             let out = strip.show(ui, |ui| {
                 // the line a bar alone stands on, laid under the tabs once its place is known
                 if bar.alone {
                     base_slot = Some(ui.painter().add(egui::Shape::Noop));
+                }
+                // GTK's notebook line, drawn before the tabs
+                if notebook {
+                    notebook_slot = Some(ui.painter().add(egui::Shape::Noop));
                 }
                 if bar.full_width {
                     ui.set_min_width(ui.available_width());
@@ -3662,7 +3740,8 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                             if off {
                                 state |= S::DISABLED;
                             }
-                            let own = value(ui, |theme| indicator_line_at(theme, state)).flatten();
+                            let own =
+                                self::value(ui, |theme| indicator_line_at(theme, state)).flatten();
                             tab_indicator(ui, r.rect, top, own);
                         }
                         if selected {
@@ -3748,7 +3827,44 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
             if let Some(open) = open_tab {
                 lay_open_tab(ui, open, out.response.rect, strip_fill);
             }
-            out.response
+            let line_id = page_line_id(bar.element);
+            ui.ctx().data_mut(|d| d.remove::<egui::Rect>(line_id));
+            // GTK's notebook: the line on the bar's last row, under the tabs, taking no room
+            // (GN-46, GN-78)
+            if let Some(slot) = notebook_slot
+                && let Some((line, _)) = bar_page_line(ui, !off)
+            {
+                let tabs = out.response.rect;
+                let row = egui::Rect::from_min_max(
+                    egui::pos2(tabs.left(), tabs.bottom() - line.width),
+                    tabs.right_bottom(),
+                );
+                let shape = egui::Shape::rect_filled(row, egui::CornerRadius::ZERO, line.color);
+                ui.painter().set(slot, shape);
+                ui.ctx().data_mut(|d| d.insert_temp(line_id, row));
+            }
+            // the line the tabs stand on where a page lies under `QTabBar`'s tabs: in a row of
+            // its own under them, the bar one line taller (K249, K813, K814: a document-mode
+            // `QTabWidget`'s line in the row under the 30 of its tabs), open under the selected
+            // tab inside its own side lines, which meet it
+            match bar_page_line(ui, !off).filter(|_| !bar.alone && qt_bar) {
+                Some((line, sides)) => {
+                    let tabs = out.response.rect;
+                    let row = egui::Rect::from_min_size(
+                        tabs.left_bottom(),
+                        egui::vec2(tabs.width(), line.width),
+                    );
+                    let open = ui
+                        .ctx()
+                        .data(|d| d.get_temp::<egui::Rect>(selected_tab_id(bar.element)))
+                        .map(|tab| inside_side_lines(tab, sides));
+                    paint_open_line(ui.painter(), row, line.color, open);
+                    let below = ui.allocate_rect(row, egui::Sense::hover());
+                    ui.ctx().data_mut(|d| d.insert_temp(line_id, row));
+                    out.response.union(below)
+                }
+                None => out.response,
+            }
         },
     );
     if let Some(note) = look.gap_unstated {

@@ -1990,7 +1990,8 @@ fn the_headers_lines_are_qts_where_the_theme_states_their_placement() -> TestRes
 #[test]
 fn the_grids_thin_pen_is_qts_where_the_theme_states_the_raster_rule() -> TestResult {
     use native_theme_egui::native_theme::RasterRule;
-    let lined = "[widgets.list]\ngrid_width = 1.0\n";
+    // adwaita shows no grid (GN-49): the patch shows it
+    let lined = "[widgets.list]\ngrid_width = 1.0\ngrid_shown = true\n";
     let own = patched_theme(Preset::Adwaita, lined);
     let qt = patched_theme(Preset::Adwaita, lined)
         .with_transform(|r| r.layout.raster_rule = Some(RasterRule::QtRaster));
@@ -5302,9 +5303,8 @@ fn window_right(ctx: &egui::Context) -> f32 {
 /// in every pass as egui_extras shares it from left to right, its right edge at the view's: after
 /// the view widens from one its least width overflowed, and after another theme, with another
 /// scroll bar, is installed (review E must-fix 1 (b), (c)). kde-breeze states the grid's width;
-/// adwaita does not, so its resize line at rest is egui's own from left to right and the column
-/// line from right to left (decision §12), and the rest differs by the two lines' widths, the
-/// 1 px the README's Limits name.
+/// adwaita shows no grid (GN-49), its column line none, so the rest differs by the resize
+/// line's width at rest from left to right (decision §12), the README's Limits.
 #[test]
 fn from_right_to_left_the_rest_follows_the_view_and_the_theme() {
     use native_theme_egui::native_theme::Direction;
@@ -5333,7 +5333,7 @@ fn from_right_to_left_the_rest_follows_the_view_and_the_theme() {
     let (ltr_narrow, ltr_wide, ltr_other, ltr_right, [column, resize]) = run(Direction::Ltr);
     assert_eq!(narrow.1, ltr_narrow.1, "overflowing");
     assert_eq!(wide.1, ltr_wide.1, "widened");
-    assert_eq!((column, resize), (0.0, 1.0), "adwaita's two lines");
+    assert_eq!(column, 0.0, "adwaita's column line: no grid shown (GN-49)");
     let rest = |shared: &[f32]| shared.get(1).copied();
     assert_eq!(
         rest(&other.1).zip(rest(&ltr_other.1)).map(|(r, l)| r - l),
@@ -6038,7 +6038,8 @@ fn a_line_at_the_last_columns_far_edge_is_the_themes() {
     use native_theme_egui::native_theme::Direction;
     // every theme with a grid width stated, as kde-breeze's (K818), so that egui_extras draws
     // the lines between two columns where the others state none
-    let width = "[widgets.list]\ngrid_width = 1.0\n";
+    // shown, as adwaita does not show its grid (GN-49)
+    let width = "[widgets.list]\ngrid_width = 1.0\ngrid_shown = true\n";
     let stated = |preset, line: bool| {
         let patch = format!("{width}grid_line_after_last_column = {line}\n");
         (
@@ -6114,9 +6115,11 @@ fn a_line_at_the_last_columns_far_edge_is_the_themes() {
 fn a_patched_far_line_is_drawn_or_left_against_the_preset() {
     use native_theme_egui::native_theme::Direction;
     for (preset, drawn) in [(Preset::Adwaita, true), (Preset::KdeBreeze, false)] {
-        // a grid width stated, as kde-breeze's (K818), so that egui_extras draws the lines
-        let patch =
-            format!("[widgets.list]\ngrid_width = 1.0\ngrid_line_after_last_column = {drawn}\n");
+        // a grid width stated, as kde-breeze's (K818), and the grid shown, which adwaita's is
+        // not (GN-49), so that egui_extras draws the lines
+        let patch = format!(
+            "[widgets.list]\ngrid_width = 1.0\ngrid_shown = true\ngrid_line_after_last_column = {drawn}\n"
+        );
         let theme = patched_theme(preset, &patch);
         assert_eq!(light(&theme).list.grid_line_after_last_column, Some(drawn));
         for direction in [Direction::Ltr, Direction::Rtl] {

@@ -343,7 +343,6 @@ keys = [
     "kde-breeze:basic.table.frame.y",
     "adwaita:basic.table.frame.h",
     "kde-breeze:basic.table.frame.h",
-    "kde-breeze:basic.table.row_1.h",
     "kde-breeze:basic.table.row_2.y",
     "kde-breeze:basic.buttons.default.label.h",
     "kde-breeze:basic.buttons.default.y",

@@ -3144,10 +3144,11 @@ fn table(reg: &mut Registry, ui: &mut egui::Ui) {
             ui.set_max_width(BASIC_WIDE);
             let lines = ui.visuals().table;
             let spacing = 2.0 * lines.cell_margin.sum().x + lines.column_stroke.width;
-            // A box with the line egui_extras draws under it, in the gap below it, as Qt counts a
-            // cell's grid line in its height (kde-more.md K152: 30, the cell 29 and the line 1;
-            // K818): the header's line, and the line between a row and the next; the last row
-            // has none under it (`StripLayout::add_row_line`).
+            // A box with the line under it, in the gap below it, as Qt counts a cell's grid line
+            // in its height (kde-more.md K152: 30, the cell 29 and the line 1; K818): the
+            // header's line, the line between a row and the next, and the last row's, which the
+            // page draws itself (K437).
+            let last_row = std::cell::Cell::new(None::<egui::Rect>);
             let with_line = |rect: egui::Rect, line: egui::Stroke| {
                 let below = if line.is_empty() { 0.0 } else { line.width };
                 rect.with_max_y(rect.max.y + below)
@@ -3199,17 +3200,28 @@ fn table(reg: &mut Registry, ui: &mut egui::Ui) {
                                         });
                                     });
                                     let id = format!("basic.table.row_{}", i.saturating_add(1));
-                                    let last = i.saturating_add(1) == TABLE_ROWS.len();
-                                    let line = if last {
-                                        egui::Stroke::NONE
-                                    } else {
-                                        lines.row_stroke
-                                    };
-                                    places.push((id, with_line(row.rect, line)));
+                                    if i.saturating_add(1) == TABLE_ROWS.len() {
+                                        last_row.set(Some(row.rect));
+                                    }
+                                    places.push((id, with_line(row.rect, lines.row_stroke)));
                                 });
                             }
                         });
                 });
+                // the line under the last row, which egui_extras draws only between two rows
+                // (`StripLayout::add_row_line`), where the theme states the grid: QTableView
+                // draws it at every section's end, the last included (K437)
+                if let Some(last) = last_row.get()
+                    && !lines.row_stroke.is_empty()
+                {
+                    let width = lines.row_stroke.width;
+                    ui.painter().hline(
+                        last.x_range(),
+                        last.bottom() + 0.5 * width,
+                        lines.row_stroke,
+                    );
+                    ui.expand_to_include_y(last.bottom() + width);
+                }
             })
             .response
         },

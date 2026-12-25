@@ -3285,6 +3285,186 @@ fn the_lists_control_keys_turn_the_target_row_over() -> Result<(), String> {
     Ok(())
 }
 
+/// GN-78: under adwaita a hovered tab that is not the selected one carries the line
+/// `tab.indicator(HOVER)` states, on its `tab.indicator_side`, `min_size[1]` thick, across the
+/// tab; at rest it carries none.
+#[test]
+fn under_adwaita_a_hovered_unselected_tab_carries_its_own_line() -> Result<(), String> {
+    use native_theme::WidgetState;
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "adwaita");
+    let r = harness
+        .state()
+        .atlas
+        .resolved(egui::Theme::Light)
+        .cloned()
+        .ok_or("adwaita's 0.8.0 theme is installed")?;
+    let line = crate::demo::indicator_line_at(&r, WidgetState::HOVER)
+        .ok_or("the premise: adwaita states a hovered tab's line")?;
+    let rest = crate::demo::indicator_line_at(&r, WidgetState::NONE);
+    // the Basic page is open, so the Buttons tab is not the selected one
+    let tab = place_of(&harness, "chrome.page_tabs.buttons");
+    let lines = |harness: &Harness<'_, App>, colour: egui::Color32| -> Vec<egui::Rect> {
+        flat_shapes(harness)
+            .iter()
+            .filter_map(|s| match s {
+                egui::Shape::Rect(rect)
+                    if rect.fill == colour
+                        && tab.expand(1e-3).contains_rect(rect.rect)
+                        && (rect.rect.height() - line.width).abs() < 1e-3 =>
+                {
+                    Some(rect.rect)
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    if let Some(rest) = rest {
+        assert!(
+            lines(&harness, rest.colour).is_empty(),
+            "a resting tab carries no line"
+        );
+    }
+    hover_and_settle(&mut harness, tab.center());
+    let edge = if line.top {
+        tab.top()
+    } else {
+        tab.bottom() - line.width
+    };
+    let want = egui::Rect::from_min_size(
+        egui::pos2(tab.left(), edge),
+        egui::vec2(tab.width(), line.width),
+    );
+    assert_eq!(
+        lines(&harness, line.colour),
+        vec![want],
+        "the hovered tab's line in {tab:?}"
+    );
+    Ok(())
+}
+
+/// E-5: adwaita states no fill for an alternate row (`list.row(NONE; alternate)` `Paint::None`,
+/// GN-49), so the Basic table's selected row, its second and so an alternate one, shows the
+/// highlight alone over the view: no stripe is laid under it.
+#[test]
+fn under_adwaita_the_selected_alternate_row_is_the_highlight_alone() -> Result<(), String> {
+    use crate::pages::basic::TABLE_SELECTED;
+    use native_theme::{ListKind, ListQuery, ListVariant, WidgetState};
+    assert_eq!(
+        TABLE_SELECTED % 2,
+        1,
+        "the premise: the selected row is an alternate one"
+    );
+    for theme in [egui::Theme::Light, egui::Theme::Dark] {
+        let harness = open_page_under(Page::Basic, theme, "adwaita");
+        let r = harness
+            .state()
+            .atlas
+            .resolved(theme)
+            .cloned()
+            .ok_or("adwaita's 0.8.0 theme is installed")?;
+        let kind = |alternate| ListKind {
+            variant: ListVariant::Table,
+            alternate,
+        };
+        let alternate = r
+            .list
+            .row(ListQuery::new(WidgetState::NONE).variant(kind(true)));
+        assert_eq!(
+            native_theme_egui::fill_of(&alternate, "list.row(NONE; alternate).fill").ok(),
+            Some(Some(egui::Color32::TRANSPARENT)),
+            "{theme:?}: the premise, no fill stated for an alternate row"
+        );
+        let lit: Vec<Option<egui::Color32>> = [
+            WidgetState::SELECTED,
+            WidgetState::SELECTED.union(WidgetState::UNFOCUSED_VIEW),
+        ]
+        .into_iter()
+        .map(|state| {
+            crate::demo::drawn_state_fill(
+                &r.list.highlight(ListQuery::new(state).variant(kind(true))),
+            )
+        })
+        .collect();
+        let id = format!("basic.table.row_{}", TABLE_SELECTED + 1);
+        let place = table_fill_box(&harness, &id)?;
+        let under: Vec<egui::Color32> = flat_shapes(&harness)
+            .into_iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::Rect(s)
+                    if s.fill.a() > 0
+                        && near_rect(s.rect, place)
+                        && !lit.contains(&Some(s.fill)) =>
+                {
+                    Some(s.fill)
+                }
+                _ => None,
+            })
+            .collect();
+        assert!(
+            under.is_empty(),
+            "{theme:?}: {id} has fills under or over it besides the highlight {lit:?}: {under:?}"
+        );
+    }
+    Ok(())
+}
+
+/// E-4: under adwaita the Basic list's disabled row draws its text in
+/// `list.item_label(DISABLED)`'s colour, the normal text, at `colors.disabled_opacity`, the
+/// opacity libadwaita dims a disabled widget by and its only disabled mechanism
+/// (platform-facts.md §2.1.6): egui's disabled `Ui` lays the text at the scope's
+/// `disabled_alpha`, which the connector writes from that datum.
+#[test]
+fn under_adwaita_the_disabled_rows_text_is_the_normal_text_at_the_disabled_opacity()
+-> Result<(), String> {
+    use crate::pages::basic::{LIST_DISABLED, list_query};
+    use native_theme::{ListVariant, WidgetState};
+    for theme in [egui::Theme::Light, egui::Theme::Dark] {
+        let harness = open_page_under(Page::Basic, theme, "adwaita");
+        let r = harness
+            .state()
+            .atlas
+            .resolved(theme)
+            .cloned()
+            .ok_or("adwaita's 0.8.0 theme is installed")?;
+        let label = r
+            .list
+            .item_label(list_query(ListVariant::Plain, WidgetState::DISABLED));
+        let colour = native_theme_egui::to_color32(label.color);
+        let normal = r
+            .list
+            .item_label(list_query(ListVariant::Plain, WidgetState::NONE));
+        assert_eq!(label.color, normal.color, "{theme:?}: the premise");
+        let opacity = r.colors.disabled_opacity;
+        let dead = place_of(&harness, &format!("basic.list.row_{}", LIST_DISABLED + 1));
+        // egui's painter fades a text's colours themselves, its glyphs' and its fallback
+        // (`Painter::multiply_opacity`, epaint's `adjust_colors`), not its `opacity_factor`
+        let texts: Vec<Vec<egui::Color32>> = flat_shapes(&harness)
+            .into_iter()
+            .filter_map(|s| match s {
+                egui::Shape::Text(t) if dead.contains(t.pos) && !t.galley.is_empty() => {
+                    let mut seen: Vec<egui::Color32> = t
+                        .galley
+                        .rows
+                        .iter()
+                        .flat_map(|placed| placed.row.visuals.mesh.vertices.iter())
+                        .map(|v| v.color)
+                        .chain([t.fallback_color])
+                        .collect();
+                    seen.dedup();
+                    Some(seen)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            texts,
+            vec![vec![colour.gamma_multiply(opacity)]],
+            "{theme:?}: the disabled row's text in {dead:?}"
+        );
+    }
+    Ok(())
+}
+
 /// The Basic list's disabled third row (the ruling on disabled rows, B1, B3, B9, F1, L4;
 /// kde-more.md K275, K276, K277): drawn in `list.highlight(DISABLED | HOVER)` under the pointer
 /// and never selected, though the application names it; Down and Up pass over it, Ctrl+Down and
@@ -9178,8 +9358,9 @@ fn the_basic_list_rows_lie_inside_the_frames_padding() {
 
 /// The Basic table's header and rows under kde-breeze are placed with the line egui_extras
 /// draws under each, as Qt counts a cell's grid line in its height (kde-more.md K152: 30, the
-/// cell 29 and the line 1): the header and the first row 30 high, the last row, which has no
-/// line under it, 29.
+/// cell 29 and the line 1): the header and every row 30 high, the last row too, under which
+/// QTableView draws its line as under every section (K437) and the page draws it where
+/// egui_extras does not.
 #[test]
 fn the_basic_table_rows_are_placed_with_the_line_under_them() {
     let harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
@@ -9188,7 +9369,7 @@ fn the_basic_table_rows_are_placed_with_the_line_under_them() {
         ("basic.table.header.name", 30.0),
         ("basic.table.header.size", 30.0),
         ("basic.table.row_1", 30.0),
-        ("basic.table.row_2", 29.0),
+        ("basic.table.row_2", 30.0),
     ] {
         let place = place_of(&harness, id);
         assert_eq!(place.height(), high, "{id}: {place:?}");
@@ -9200,6 +9381,18 @@ fn the_basic_table_rows_are_placed_with_the_line_under_them() {
         header.bottom(),
         "the first row right under the header's line"
     );
+    let last = place_of(&harness, "basic.table.row_2");
+    let shapes = flat_shapes(&harness);
+    let under: Vec<&egui::Shape> = shapes
+        .iter()
+        .filter(|s| {
+            matches!(s, egui::Shape::LineSegment { points: [a, b], stroke }
+                if a.y == b.y && stroke.width > 0.0
+                    && (a.y - (last.bottom() - 0.5 * stroke.width)).abs() < 1e-3
+                    && near(a.x.min(b.x), last.left()) && near(a.x.max(b.x), last.right()))
+        })
+        .collect();
+    assert_eq!(under.len(), 1, "the line under the last row: {under:?}");
 }
 
 /// The Basic check boxes' labels are placed as egui paints their text, one line box centred in
@@ -13208,7 +13401,7 @@ fn open_menu_insets_first_item() -> Result<(), String> {
 /// #23262933 (docs/platform-facts.md §2.15), laid once over the header's fill; adwaita states
 /// no line's width, and draws none, egui_extras' own.
 #[test]
-fn the_table_headers_lines_take_the_header_separator_colour() {
+fn the_table_headers_lines_take_the_header_separator_colour() -> Result<(), String> {
     use native_theme::ListVariant;
     for preset in ["kde-breeze", "adwaita"] {
         let harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
@@ -13339,13 +13532,35 @@ fn the_table_headers_lines_take_the_header_separator_colour() {
                 )
                 .collect()
         };
-        // one line: the stated colour, or over a title before that shows a fill of its own (the
-        // sections of a selected row's columns) Qt's composite, laid opaque (K152, K458), which
-        // `the_line_between_two_titles_takes_the_title_befores_state` reads
-        let over = column(header.center().y);
-        assert!(
-            matches!(over.as_slice(), [one] if *one == head || one.a() == u8::MAX),
-            "{preset}: the column line over the header: {over:?}, {head:?}"
+        // one line: the Basic table holds a selected row, so the title before stands
+        // `SELECTED` and shows `list.header(SELECTED)`'s fill, and the line is that state's
+        // separator laid opaque by Qt's 8-bit composite over the section's fill over the
+        // header's (K152, K458), as `the_line_between_two_titles_takes_the_title_befores_state`
+        // reads it
+        let selected = native_theme::ListQuery::new(native_theme::WidgetState::SELECTED).variant(
+            native_theme::ListKind {
+                variant: ListVariant::Table,
+                alternate: false,
+            },
+        );
+        let native_theme::Paint::Solid(stated) = r.list.header_separator(selected).fill else {
+            return Err(format!("{preset}: the selected separator's one colour"));
+        };
+        let section = crate::demo::drawn_state_fill(&r.list.header(selected))
+            .ok_or(format!("{preset}: the selected section's fill"))?;
+        let ground = header_fill
+            .ok_or(format!("{preset}: the header's fill"))?
+            .blend(section);
+        let source = native_theme::qt_raster_source8(stated, 1.0)
+            .ok_or(format!("{preset}: the separator's source"))?;
+        let [red, green, blue] =
+            native_theme::qt_raster_composite([ground.r(), ground.g(), ground.b()], source, &[255])
+                .ok_or(format!("{preset}: the composited pixel"))?;
+        let composited = egui::Color32::from_rgb(red, green, blue);
+        assert_eq!(
+            column(header.center().y),
+            vec![composited],
+            "{preset}: the column line over the header, {head:?} over {ground:?}"
         );
         assert_eq!(
             column(row.center().y),
@@ -13353,6 +13568,7 @@ fn the_table_headers_lines_take_the_header_separator_colour() {
             "{preset}: the column line over the rows"
         );
     }
+    Ok(())
 }
 
 /// A table header section's fill (`table::Look::title`, decision 19 and 7.H.1 of
@@ -21216,8 +21432,8 @@ fn the_basic_edit_button_is_lettered_in_the_toolbars_checked_label() -> Result<(
 /// K809); the page tab row its first tab 1 in from its left edge (`tab.bar(NONE).padding`,
 /// K814); and the rule under the tabs the bottom side of `tab.bar(NONE).stroke`, 1 px in its
 /// colour (K813), open under the selected tab inside its own side lines, which meet it (K249,
-/// K814), where adwaita, which states no bar
-/// stroke, keeps the separator's line from edge to edge.
+/// K814); under adwaita (`TabLayout::GtkNotebook`) the line lies on the bar's last row, drawn
+/// before the tabs (GN-46, GN-78).
 #[test]
 fn the_chrome_strips_take_kdes_bar_paddings_and_lines() -> Result<(), String> {
     use native_theme::WidgetState;
@@ -21253,6 +21469,12 @@ fn the_chrome_strips_take_kdes_bar_paddings_and_lines() -> Result<(), String> {
     let line = line.ok_or("kde-breeze states no line under its tabs")?;
     let rule = place_of(&harness, "chrome.page_tabs.rule");
     assert!((rule.height() - line.width).abs() < 0.01, "{rule:?}");
+    // the line in a row of the bar's own under its tabs: the bar one line taller than its tabs
+    // (K813, K814: 31 at scale 1)
+    assert!(
+        (rule.top() - basic.bottom()).abs() < 0.01 && (row.bottom() - rule.bottom()).abs() < 0.01,
+        "the line under the tabs, in the bar: {rule:?} under {basic:?} in {row:?}"
+    );
     let spans: Vec<egui::Rect> = flat_shapes(&harness)
         .iter()
         .filter_map(|shape| match shape {
@@ -21302,21 +21524,33 @@ fn the_chrome_strips_take_kdes_bar_paddings_and_lines() -> Result<(), String> {
         .resolved(egui::Theme::Light)
         .ok_or("no 0.8.0 theme installed")?
         .clone();
-    assert!(
-        !r.tab
-            .bar(WidgetState::NONE)
-            .stated
-            .contains(native_theme::PartStated::STROKE)
-    );
-    let colour = native_theme_egui::to_color32(r.separator.color);
-    assert!(
-        filled_in(&harness, "chrome.page_tabs.rule", colour),
-        "adwaita: the separator's line"
-    );
+    // GTK's notebook: the line on the bar's last row, the bar as high as its tabs, drawn before
+    // the tabs (GN-46, GN-78)
+    assert_eq!(r.tab.layout, Some(native_theme::TabLayout::GtkNotebook));
+    let [_, _, line, _] = native_theme_egui::edge_strokes_of(&r.tab.bar(WidgetState::NONE));
+    let line = line.ok_or("adwaita states no line under its tabs")?;
+    let row = place_of(&harness, "chrome.page_tabs");
+    let basic = place_of(&harness, "chrome.page_tabs.basic");
     let rule = place_of(&harness, "chrome.page_tabs.rule");
     assert!(
-        (rule.height() - r.separator.thickness).abs() < 0.01,
-        "{rule:?}"
+        (row.bottom() - basic.bottom()).abs() < 0.01
+            && (rule.bottom() - row.bottom()).abs() < 0.01
+            && (rule.height() - line.width).abs() < 0.01,
+        "adwaita: the line on the bar's last row: {rule:?} in {row:?} beside {basic:?}"
+    );
+    let shapes = flat_shapes(&harness);
+    let drawn = shapes.iter().position(|shape| {
+        matches!(shape, egui::Shape::Rect(drawn)
+            if drawn.fill == line.color && (drawn.rect.width() - row.width()).abs() < 0.5
+                && rule.expand(1e-4).contains_rect(drawn.rect))
+    });
+    let drawn = drawn.ok_or("adwaita: no line across the bar")?;
+    let label = shapes.iter().position(|shape| {
+        matches!(shape, egui::Shape::Text(text) if basic.contains_rect(text.visual_bounding_rect()))
+    });
+    assert!(
+        label.is_some_and(|label| drawn < label),
+        "adwaita: the line drawn before the tabs ({drawn}, the label at {label:?})"
     );
     Ok(())
 }
@@ -22611,18 +22845,16 @@ fn scope_style(
 }
 
 /// The box egui_extras fills of the Basic table's `id`, its place less the line placed with it
-/// (`pages::basic::table`): the header's line under the header and its titles, the line
-/// between two rows under each row but the last.
+/// (`pages::basic::table`): the header's line under the header and its titles, the rows' line
+/// under each row, the last one's too (K437).
 fn table_fill_box(harness: &Harness<'_, App>, id: &str) -> Result<egui::Rect, String> {
-    use crate::pages::basic::TABLE_ROWS;
     let place = place_of(harness, id);
     let lines = scope_style(harness, native_theme_egui::Role::List)?
         .visuals
         .table;
-    let last = format!("basic.table.row_{}", TABLE_ROWS.len());
     let line = if id.starts_with("basic.table.header") {
         lines.header_stroke
-    } else if id.starts_with("basic.table.row_") && id != last {
+    } else if id.starts_with("basic.table.row_") {
         lines.row_stroke
     } else {
         egui::Stroke::NONE

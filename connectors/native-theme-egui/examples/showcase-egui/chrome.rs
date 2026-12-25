@@ -1857,92 +1857,52 @@ pub(crate) fn page_tabs(app: &mut App, ui: &mut egui::Ui) {
     }
 }
 
-/// The rule under the page tabs, across the content, between the tab row and the page: the
-/// bottom side of `tab.bar(NONE).stroke` where the theme states the bar's stroke, open under the
-/// selected tab, none where the bar's stroke has no bottom side; else a separator line,
+/// The rule under the page tabs, across the content, between the tab row and the page: where
+/// the theme states the bar's stroke, the line the tab bar lays in a row of its own under its
+/// tabs (`demo::tab_bar`), which the rule only places; else a separator line,
 /// `separator.thickness` tall in `separator.color` of the installed 0.8.0 theme; without one,
 /// egui's own separator's line, the `noninteractive.bg_stroke` (egui-0.37.0
 /// `src/theme/default_style.rs:207-215`).
 fn page_rule(app: &mut App, ui: &mut egui::Ui) {
-    let bar_line = demo::value(ui, |r| {
-        let bar = r.tab.bar(WidgetState::NONE);
-        let [_, _, bottom, _] = native_theme_egui::edge_strokes_of(&bar);
-        bar.stated
+    let laid = ui
+        .ctx()
+        .data(|d| d.get_temp::<egui::Rect>(demo::page_line_id("chrome.page_tabs")));
+    if let Some(rect) = laid {
+        app.registry
+            .place_on(ui.ctx(), ui.layer_id(), "chrome.page_tabs.rule", rect);
+        return;
+    }
+    // none where the theme states the bar's stroke with no line under the tabs; where it states
+    // no stroke, the separator's line, `separator.thickness` in `separator.color`, from edge to
+    // edge, as the gpui showcase's
+    let stroked = demo::value(ui, |r| {
+        r.tab
+            .bar(WidgetState::NONE)
+            .stated
             .contains(native_theme::PartStated::STROKE)
-            .then_some(bottom)
-    })
-    .flatten();
-    // The line the tabs stand on, the bottom side of `tab.bar(NONE).stroke` where the theme
-    // states the bar's stroke (kde-breeze: 1 px in the frame's colour, kde-more.md K813), open
-    // under the selected tab inside its own side lines, which meet it (K249, K814: a tab
-    // 0..80 opens 1..78); where it states none, the separator's line, `separator.thickness` in
-    // `separator.color`, from edge to edge, as the gpui showcase's.
-    let (width, colour, open) = match bar_line {
-        Some(line) => {
-            let line = line.unwrap_or(egui::Stroke::NONE);
-            let sides = demo::value(ui, |r| {
-                let [_, right, _, left] =
-                    native_theme_egui::edge_strokes_of(&r.tab.tab(WidgetState::SELECTED));
-                [left, right]
-            });
-            let open = ui
-                .ctx()
-                .data(|d| d.get_temp::<egui::Rect>(demo::selected_tab_id("chrome.page_tabs")))
-                .map(|tab| inside_side_lines(tab, sides));
-            (line.width, line.color, open)
-        }
-        None => {
-            let (width, colour) = demo::value(ui, |r| {
-                (
-                    r.separator.thickness,
-                    native_theme_egui::to_color32(r.separator.color),
-                )
-            })
-            .unwrap_or_else(|| {
-                let own = ui.visuals().widgets.noninteractive.bg_stroke;
-                (own.width, own.color)
-            });
-            (width, colour, None)
-        }
+    }) == Some(true);
+    let (width, colour) = if stroked {
+        (0.0, egui::Color32::TRANSPARENT)
+    } else {
+        demo::value(ui, |r| {
+            (
+                r.separator.thickness,
+                native_theme_egui::to_color32(r.separator.color),
+            )
+        })
+        .unwrap_or_else(|| {
+            let own = ui.visuals().widgets.noninteractive.bg_stroke;
+            (own.width, own.color)
+        })
     };
     let (rect, response) = ui.allocate_exact_size(
         egui::vec2(ui.available_width(), width),
         egui::Sense::hover(),
     );
-    let painter = ui.painter();
-    match open.map(|tab| tab.x_range().intersection(rect.x_range())) {
-        Some(gap) if gap.span() > 0.0 => {
-            for span in [
-                egui::Rangef::new(rect.left(), gap.min),
-                egui::Rangef::new(gap.max, rect.right()),
-            ] {
-                if span.span() > 0.0 {
-                    let part = egui::Rect::from_x_y_ranges(span, rect.y_range());
-                    painter.rect_filled(part, egui::CornerRadius::ZERO, colour);
-                }
-            }
-        }
-        _ => {
-            painter.rect_filled(rect, egui::CornerRadius::ZERO, colour);
-        }
-    }
+    ui.painter()
+        .rect_filled(rect, egui::CornerRadius::ZERO, colour);
     app.registry
         .place_on(ui.ctx(), response.layer_id, "chrome.page_tabs.rule", rect);
-}
-
-/// `tab`'s columns inside its left and right `sides`' lines, where it has them.
-fn inside_side_lines(tab: egui::Rect, sides: Option<[Option<egui::Stroke>; 2]>) -> egui::Rect {
-    let Some([left, right]) = sides else {
-        return tab;
-    };
-    let mut inside = tab;
-    if let Some(left) = left {
-        inside.min.x += left.width;
-    }
-    if let Some(right) = right {
-        inside.max.x -= right.width;
-    }
-    inside
 }
 
 /// The content: the central panel surface fed from `colors.window.background` and
