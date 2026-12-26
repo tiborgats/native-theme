@@ -12,7 +12,7 @@
 use std::sync::{Arc, Mutex};
 
 use egui::epaint::{ClippedShape, CornerRadiusF32, RectShape};
-use native_theme_egui::native_theme::{MotionPreference, PartStyle};
+use native_theme_egui::native_theme::{MotionPreference, PartStyle, WidgetState};
 use native_theme_egui::pixels::qt_box_line;
 
 use crate::combo_box::{self, ComboBox};

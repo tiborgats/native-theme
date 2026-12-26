@@ -6036,12 +6036,14 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 - [ ] [toolkit] (limits, 2026-12-25: Below scale 1 a frame of egui's own widget is laid on its part's stated
       path only where the plugin can name the part) egui `style::frame_paths`, `pixels::thin_strokes`: the
       plugin names a surface's and a popup's frame by its carrier, a widget's frame by the exact width,
-      corners and colour the atlas wrote for it; a widget frame whose colour changed after it was written (an
+      corners and colour the atlas wrote for it, and where two parts of different paths share those by the
+      fill written under it; a widget frame whose colour changed after it was written (an
       application's `Ui::multiply_opacity` or `set_opacity`, a `disabled_opacity` below 1, a row hovered while
       its popup fades, a field's line while its fade runs) keeps egui's geometry, 0.0005 or 0.001 off the
       stated inset and up to 0.0015 off the stated corner; egui 0.38's widget frames carry nothing else that
       names the part (`Frame::paint`, `theme/default_style.rs`). Crate: egui; size -; checked:
-      design-audit-152.md, sections 6 and 7; test `no_two_parts_of_different_paths_share_a_signature`;
+      design-audit-152.md, sections 6 and 7; design-audit-152b.md; test
+      `no_two_frames_of_different_paths_share_a_line_and_a_fill`;
       release in the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it
       being the row's own (the rationale's C13).
 - [ ] [error 0.8.3] (limits, 2026-12-23: A fill the crate lays through `filled_to` ends by its share of the

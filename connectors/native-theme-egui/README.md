@@ -875,7 +875,8 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   widget or container draws lies on its part's stated path, the part's
   `stroke_inset` and its stated corners, where the install plugin can name the
   part: a surface's or a popup's by its carrier, a widget's by the width, corners
-  and colour the atlas wrote for it; a frame whose colour changed after that (an
+  and colour the atlas wrote for it and, where those are shared, its fill (egui's
+  `Ui::group` frame is the group box's); a frame whose colour changed after that (an
   opacity, a fade while it runs) keeps egui's place. Below scale 1 the showcase's selected tab is
   laid as Breeze's Qt paints its current tab (`pixels::qt_current_tab`), its
   foot's line on the bar's last device row.
