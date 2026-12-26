@@ -2538,11 +2538,15 @@ fn the_open_years_button_is_drawn_checked() -> TestResult {
         let place = picker.named("2026")?;
         let (lines, fills) = frames_in(&picker, place);
         assert_eq!(lines, [line], "{scheme:?}: the checked frame");
+        // within 1 a channel: the theme's premultiplied fill passes through straight floats on
+        // its way to egui's premultiplied bytes
+        let near = |a: u8, b: u8| a.abs_diff(b) <= 1;
         let laid: Vec<_> = fills.iter().map(|f| over(*f, ground)).collect();
-        assert_eq!(
-            laid,
-            [fill],
-            "{scheme:?}: the checked fill on the ground, {fills:?}"
+        assert!(
+            matches!(laid.as_slice(), [one] if near(one.r(), fill.r())
+                && near(one.g(), fill.g())
+                && near(one.b(), fill.b())),
+            "{scheme:?}: the checked fill on the ground {laid:?}, want {fill:?}"
         );
     }
     Ok(())
