@@ -103,7 +103,9 @@ def pop_state(p):
     r = {'mapped': p.get_mapped(), 'visible': p.get_visible(), 'opacity': round(p.get_opacity(), 4),
          'surface': [s.get_width(), s.get_height()] if s is not None else None}
     if p.get_mapped():
-        r['nodes'] = node_items(native_node(p), keep_path=False, text=False)
+        node = native_node(p)
+        r['nodes'] = node_items(node, keep_path=False, text=False)
+        r['layers'] = layers(node)
     return r
 
 
@@ -158,7 +160,9 @@ def tip_state():
         if n.get_mapped():
             e['size'] = [n.get_width(), n.get_height()]
             e['label'] = label_of(n)
-            e['nodes'] = node_items(native_node(n), keep_path=False, text=False)
+            node = native_node(n)
+            e['nodes'] = node_items(node, keep_path=False, text=False)
+            e['layers'] = layers(node)
         out.append(e)
     return out
 
@@ -190,7 +194,7 @@ def c_glide():
         ev('before_move', mode, json.dumps(tip_state()))
         st = StageRec(); rec = Rec(win, tip_state)
         yield 100
-        t0 = now()
+        t0 = now(); ev('move_start', mode, t0)
         if mode == 'jump':
             sh.pointer(*p2)
         else:
@@ -213,7 +217,8 @@ def dialog_window(t, width, height):
 
 
 def window_frame(w):
-    return node_items(native_node(w), keep_path=False, text=False)
+    node = native_node(w)
+    return {'nodes': node_items(node, keep_path=False, text=False), 'layers': layers(node)}
 
 
 def c_dialog():

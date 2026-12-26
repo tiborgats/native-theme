@@ -101,10 +101,75 @@ def natives(root):
 
 
 def label_of(w):
-    for c in walk_widgets(w):
-        if isinstance(c, Gtk.Label):
-            return c.get_text()
-    return None
+    """The text of the first label under w in widget order, not looking into nested natives (a nested submenu's
+    popover is a child of its item: run 51931111166 read 'Sub B' for 'More')."""
+    if isinstance(w, Gtk.Label):
+        return w.get_text()
+
+    def first(x):
+        c = x.get_first_child()
+        while c is not None:
+            if isinstance(c, Gtk.Label):
+                return c.get_text()
+            if not isinstance(c, Gtk.Native):
+                r = first(c)
+                if r is not None:
+                    return r
+            c = c.get_next_sibling()
+        return None
+    return first(w)
+
+
+def _cb(n):
+    b = n.get_bounds()
+    return [round(b.get_x(), 2), round(b.get_y(), 2), round(b.get_width(), 2), round(b.get_height(), 2)]
+
+
+def layers(node, out=None, depth=0):
+    """What flat.walk folds away, read through GSK's node getters: every opacity node (its value and its child's
+    bounds), every transform node that is not the identity (its transform as GSK writes it and its child's bounds;
+    a plain translation only where its child is 5000 px2 or more, the dialog-sized layers), every radial gradient
+    (bounds, centre, radii, start, end, stops) and every cross-fade (progress). depth counts the opacity and
+    transform nodes above an entry. flat.walk reads a scale as a translation (run 51931111166's dialogs)."""
+    if out is None:
+        out = []
+    if node is None:
+        return out
+    if isinstance(node, Gsk.ContainerNode):
+        for i in range(node.get_n_children()):
+            layers(node.get_child(i), out, depth)
+        return out
+    if isinstance(node, Gsk.TransformNode):
+        tr = node.get_transform()
+        cat = tr.get_category() if tr is not None else Gsk.TransformCategory.IDENTITY
+        if cat != Gsk.TransformCategory.IDENTITY:
+            b = _cb(node.get_child())
+            if cat != getattr(Gsk.TransformCategory, '2D_TRANSLATE') or b[2] * b[3] >= 5000:
+                out.append(['transform', depth, tr.to_string(), b])
+        layers(node.get_child(), out, depth + 1)
+        return out
+    if isinstance(node, Gsk.OpacityNode):
+        out.append(['opacity', depth, round(node.get_opacity(), 4), _cb(node.get_child())])
+        layers(node.get_child(), out, depth + 1)
+        return out
+    if isinstance(node, Gsk.RadialGradientNode):
+        c = node.get_center()
+        out.append(['radial', depth, _cb(node), [round(c.x, 2), round(c.y, 2)], round(node.get_hradius(), 2),
+                    round(node.get_vradius(), 2), round(node.get_start(), 4), round(node.get_end(), 4),
+                    [[round(s.offset, 4), flat.col(s.color)] for s in node.get_color_stops()]])
+        return out
+    if isinstance(node, Gsk.CrossFadeNode):
+        out.append(['crossfade', depth, round(node.get_progress(), 4), _cb(node)])
+        layers(node.get_start_child(), out, depth + 1)
+        layers(node.get_end_child(), out, depth + 1)
+        return out
+    for g in ('get_child', 'get_source', 'get_mask', 'get_bottom_child', 'get_top_child'):
+        if hasattr(node, g):
+            try:
+                layers(getattr(node, g)(), out, depth)
+            except Exception:
+                pass
+    return out
 
 
 # ---- places on the stage ----------------------------------------------------------------------------------------
@@ -142,24 +207,28 @@ def on_stage(widget, title, fx=0.5, fy=0.5):
 
 # ---- recording per frame ----------------------------------------------------------------------------------------
 class Rec:
-    """Calls fn() at every frame of widget's frame clock (a tick callback, which also keeps frames coming) and keeps
-    (frame time, wall time, fn's answer); an exception in fn is kept as its text."""
+    """Calls fn() after every painted frame of widget's frame clock (its after-paint signal; a tick callback keeps
+    frames coming) and keeps (frame time, wall time, fn's answer); an exception in fn is kept as its text. Read in
+    the tick callback instead, a widget whose redraw was queued in that frame gives an empty node (run
+    51931111166: every spinner frame, most frames of a pulsed bar); GN-82 reads after the paint too."""
 
     def __init__(self, widget, fn):
         self.w, self.fn, self.frames = widget, fn, []
-        self.id = widget.add_tick_callback(self._tick)
+        self.id = widget.add_tick_callback(lambda w, clock: True)
+        self.clock = widget.get_frame_clock()
+        self.hid = self.clock.connect('after-paint', self._paint)
 
-    def _tick(self, w, clock):
+    def _paint(self, clock):
         try:
             v = self.fn()
         except Exception as ex:
             v = 'ERROR %s' % ex
         self.frames.append((clock.get_frame_time() / 1000.0, now(), v))
-        return True
 
     def stop(self):
         if self.id is not None:
             self.w.remove_tick_callback(self.id)
+            self.clock.disconnect(self.hid)
             self.id = None
 
     def dump(self, tag, case, t0):

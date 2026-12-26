@@ -149,12 +149,18 @@ def c_mnemonic():
         yield 300
 
 
+def node_frame(w):
+    """A widget's nodes, paths kept, and its layers (rcommon.layers)."""
+    node = widget_node(w)
+    return {'nodes': node_items(node, keep_path=True), 'layers': layers(node)}
+
+
 def c_spinner():
     gsp.start()
     yield 1000
     for name in ('aspin', 'gspin'):
         w = W[name]
-        rec = Rec(win, lambda w=w: node_items(widget_node(w), keep_path=True))
+        rec = Rec(win, lambda w=w: node_frame(w))
         t0 = now()
         yield 3000
         rec.stop(); rec.dump('frame', 'spinner_' + name, t0)
@@ -165,13 +171,13 @@ def c_spinner():
 def c_pulse():
     pbar.set_fraction(0)
     yield 500
-    rec = Rec(win, lambda: node_items(widget_node(pbar), keep_path=True))
+    rec = Rec(win, lambda: node_frame(pbar))
     yield 100
     t0 = now(); pbar.pulse(); ev('pulse', 'once', t0)
     yield 3000
     rec.stop(); rec.dump('frame', 'pulse_once', t0)
     yield 500
-    rec = Rec(win, lambda: node_items(widget_node(pbar), keep_path=True))
+    rec = Rec(win, lambda: node_frame(pbar))
     yield 100
     t0 = now()
     for i in range(30):
@@ -246,7 +252,8 @@ def sw_frame():
     """The scrolled window's adjustment and its nodes other than text (the list's rows are text), its own
     coordinates."""
     a = lsw.get_vadjustment()
-    return [round(a.get_value(), 3), [e for e in node_items(widget_node(lsw), keep_path=False) if e['t'] != 'text-node']]
+    node = widget_node(lsw)
+    return [round(a.get_value(), 3), [e for e in node_items(node, keep_path=False) if e['t'] != 'text-node'], layers(node)]
 
 
 def c_overscroll():
@@ -285,7 +292,9 @@ def bar_frame():
     out = {'sw_classes': list(lsw.get_css_classes()), 'value': round(lsw.get_vadjustment().get_value(), 3)}
     out['bars'] = [[b.get_orientation() == Gtk.Orientation.VERTICAL, b.get_mapped(), round(b.get_opacity(), 4),
                     list(b.get_css_classes()), flags_str(b.get_state_flags()), bounds(b, lsw)] for b in bars()]
-    out['nodes'] = [e for e in node_items(widget_node(lsw), keep_path=False)
+    node = widget_node(lsw)
+    out['layers'] = layers(node)
+    out['nodes'] = [e for e in node_items(node, keep_path=False)
                     if e['t'] != 'text-node' and ((e.get('rect') or e.get('bounds') or (e.get('outline') or {}).get('rect') or [0])[0] >= sz[0] - 24)]
     return out
 
