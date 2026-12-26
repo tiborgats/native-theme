@@ -232,6 +232,7 @@ impl InfoRegistry {
     /// The element `id` of the list was drawn with its frame at `bounds`:
     /// its [`InfoExt::info`] wrapper, prepainted after it in the same
     /// frame, records that in place of its child's box.
+    #[cfg(feature = "widgets")]
     pub fn record_frame(&mut self, id: &'static str, bounds: Bounds<Pixels>) {
         self.framed.insert(id, bounds);
     }

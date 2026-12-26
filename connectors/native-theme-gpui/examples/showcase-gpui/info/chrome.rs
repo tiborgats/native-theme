@@ -1511,6 +1511,7 @@ pub fn tab_bar_padding(container_margin: Option<Pixels>) -> String {
 /// A theme-drawn tab row's padding: no layout margin, `tab.bar`'s own as
 /// `widgets::TabBar` lays it under `r`'s `tab.layout`, the bar over pages
 /// in document mode (`over_pages`) or alone.
+#[cfg(feature = "widgets")]
 pub fn native_tab_bar_padding(r: &NtTheme, over_pages: bool) -> String {
     use native_theme::{TabLayout, TabQuery, TabVariant};
     let place = "the bar stands where its tab widget stands, with no layout margin (layout.container_margin is not laid round it), as a QTabWidget that is a window's central widget (kde-more.md K814)";
