@@ -1368,7 +1368,7 @@ pub(super) struct SpaceHold {
 /// Enter in a dialog. Where it does not, gpui's own: the click at the
 /// release of Enter or Space with no pressed look from a key (gpui 0.3.0
 /// `elements/div.rs`), gpui-base's `Checkbox`, `Radio`, `Switch` and
-/// `Toggle` acting on both keys, and a dialog's Enter its `Confirm`.
+/// `Toggle` acting on both keys, and a dialog's Enter its focused control's.
 pub(super) fn qbutton(cx: &App) -> bool {
     ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
         r.button.interaction == Some(native_theme::ButtonInteraction::QAbstractButton)

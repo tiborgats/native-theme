@@ -915,9 +915,9 @@ fn own_bar(window: &Window) -> Pixels {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum DialogRules {
     /// None stated: gpui-component's dialog's, the focus on the first Tab
-    /// stop, Enter its `Confirm`, a press on the backdrop closing it
-    /// (gpui-component `root.rs`, `schedule_initial_focus`; gpui-base
-    /// `dialog.rs`).
+    /// stop, Enter its `Confirm` where no control takes it, a press on the
+    /// backdrop closing it (gpui-component `root.rs`, `schedule_initial_focus`;
+    /// gpui-base `dialog.rs`).
     Kit,
     /// `QDialog` (kde-more.md K234, K584 to K586, K932, K933): the first
     /// focus on the first control or the accepting button, Control with
