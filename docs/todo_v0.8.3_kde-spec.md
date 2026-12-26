@@ -3,6 +3,14 @@
 Status: written 2026-12-14, not yet approved. It builds what the rationale decided for 0.8.3
 ([rationale](todo_v0.8.3_correct-values-rationale.md), C1 to C14). The plan is
 [todo_v0.8.3_kde-plan.md](todo_v0.8.3_kde-plan.md).
+Approved by the maintainer with the plan on 2026-12-15 at 11:17 ("implement v0.8.3"; the ledger). Built on
+`v0.8.3-core` from 2026-12-15 (`487f513f4`, the private feature of §7; `9a09e373b` N1a; N3's values `180baafd2` on
+`v0.8.3-values`) through core round 80, and not finished. Checked on 2026-12-26 against core `80c50b6d6`, with the facts
+of `v0.8.3-rc1` `bd9da5cb6`: each of the 452 names in backticks that look like a type, field, method or function was
+looked up in the head's `native-theme` and `tools` sources, and all were found but the renamed `names_end` and
+`CentreInside` (§2.6 says so) and the names of scripts, files and upstream code; §5's scripts, their gates and the
+comparing test were read. The core rounds kept this text current up to round 58 (`2907f6aa2`, 2026-12-24), so what the
+build did otherwise than written is mostly later, and is marked *As built* where it stands (§2.6, §5, §6, §7).
 
 | document | holds |
 |---|---|
@@ -485,6 +493,58 @@ indicator (K232), which neither the model nor a connector has; `KMessageWidget`,
 message, as the model follows Kirigami's.
 K16, K77 to K79 and K126's fade go to the backlog as wishes.
 
+*As built (checked 2026-12-26, core `80c50b6d6`):* the table above stops at core round 58. Fields added to the model
+after it (`git diff 2907f6aa2 80c50b6d6`), each `Option`, stated by kde-breeze where a K row gives it, decided in
+`prep/datums-decision.md` beside the ledger (sections 11 to 17) and in the orchestrator's rulings of 2026-12-24 to
+2026-12-26, and documented in their rustdoc, not here:
+
+- **Interactions**, one per widget family as `list.interaction`'s: `ButtonWidget::interaction` (`ButtonInteraction`,
+  `QAbstractButton`), `DialogWidget::interaction` (`DialogInteraction`: `QDialog`, and `KirigamiDialog`, which kde-breeze
+  states, its look being Kirigami's), `CalendarWidget::interaction` (`CalendarInteraction`, `KDatePicker`),
+  `TooltipWidget::dismissal` (`TooltipDismissal`, `QToolTip`), `TabWidget::interaction` (`TabInteraction`, `QTabBar`:
+  Left and Right alone, as K231 measured), `SliderWidget::interaction` (`SliderInteraction`, `QSlider`),
+  `ScrollbarWidget::interaction` (`ScrollbarInteraction`, `QScrollBar`).
+- **Layouts and reveals:** `TabWidget::layout` (`TabLayout`, `QTabBar`, in place of `document_line_one_device_pixel`,
+  added in core round 62 and gone since round 71), `TabParts::scroll_button` and `scroll_arrow`; `ToolbarWidget::layout` (`ToolbarLayout`, `QToolBar`), `ToolbarParts::handle`, `extension_button`,
+  `extension_arrow`, `ToolbarWidget::menu_arrow_room`, `text_button_as_push_button`; `RadioWidget::dot_reveal`
+  (`DotReveal`, `BreezeGrow`); `SwitchWidget::slide_fill` (`SlideFill`, `BreezeTrack`) and `thumb_inset`;
+  `ProgressBarWidget::short_fill` (`ProgressShortFill`, `BreezeCut`); `SegmentedControlWidget::wraps`;
+  `StatusBarWidget::item_gap`.
+- **Window:** `WindowChrome::tools_area_placement` (`ToolsAreaPlacement`, `QtMainWindow`) with the method `tools_area`,
+  the Header block and line under the window's top, so kde-breeze states no line on `toolbar.bar` and `menu_bar.bar`;
+  `WindowChrome::window_icon_rule` (`WindowIconRule`, `KWinDecoration`) with the new variant
+  `CaptionButtonKind::WindowIcon`; `WindowChrome::frame_borders`; `ThemeContext::decoration_direction` with
+  `with_decoration_direction` and `title_bar_direction` (the title bar's direction, else `direction`).
+- **Lists, menus, fields, dialog, calendar, text:** `ListWidget::grid_width`, `header_min_section_size`,
+  `ListParts::item_check`, `drop_indicator`; `MenuParts::scroller`, `scroller_arrow`, `MenuWidget::shortcut_gap`,
+  `trailing_padding_without_shortcuts`, `width_columns`; `MenuBarWidget::menu_offset`; `InputWidget::caret_typing`
+  (`CaretTyping`), `password_mask`, `password_reveal_ms`; `CaretSpec::direction_mark` (`CaretDirectionMark`),
+  `shown_in_read_only`; `ComboBoxParts::placeholder`, `ComboBoxWidget::edit_focus`, `edit_list_as_plain`,
+  `first_row_padding`; `DialogWidget::button_row_shares` (`DialogButtonShares`), `button_row_stacks`, `title_close_gap`;
+  `CalendarWidget::popup`, `popup_date_actions`, and `KDateTable`'s numbers as methods of `DateTablePlacement`
+  (`group_gap`, `names_weight`, `today_weight` and others), so the connectors copy none; `RichTextWidget::layout`
+  (`RichTextLayout`), `block_spacing`, `headings`, `rule`, `link`, `table`, `table_cell`, `table_header`, `task_box`.
+- **Reader:** `OsColors::kde_no_header_group`, `kde_title_bar_inactive_negative`; `SystemOverrides::caption_layout_unread`,
+  `kde_decoration_button_size`, `kde_forced_font_dpi`, `kde_title_bar_font_unread`, `kde_title_font_hinting`,
+  `kde_title_font_m_height`.
+
+Added before round 58 and not named in this document either: `ListWidget::grid_line_after_last_column`,
+`rows_end_at_last_column`; `ComboBoxWidget::edit_height`; `DialogWidget::button_align`, `button_roles`,
+`default_button`, `header_footer_from_outer_edge` with `DialogButtonPlaces`; `ProgressBarWidget::indeterminate_reversed`;
+`WindowChrome::fullscreen_title_bar`; `LayoutMetrics::overlay_dialog_placement`; `UiTimings::double_click_distance_px`;
+`TooltipCharTime::after_chars`; `IconColors::highlighted_text`, `negative_text`, `neutral_text`, `positive_text`;
+`IconThemeSpec::follows_scheme`; `FaceLineMetrics::color_strikes`; `KdeSchemeFile::tint_factor`,
+`titlebar_is_accent_colored`; and the reader's `kde_*` fields of `OsColors` and `SystemOverrides` for §3.2 (the
+Button set's DecorationHover, the Window set's alternate background, DecorationFocus and DecorationHover, `[WM]`'s
+frames and title bars, the decoration's border size), the session type, the style's animations and the busy bar's
+step, the empty icon theme and the other scheme's icon theme and sizes.
+
+Read by no library source of the lane at the heads checked (gpui `aa06b84a6`, egui `067d6b118`, iced `6ed977c28`;
+by name, tests and examples left out): `toolbar.layout` by none of the three; `tooltip.dismissal` by gpui and iced;
+`scrollbar.interaction` by egui and iced; `tab.interaction`, `tab.layout` and `switch.slide_fill` by egui;
+`window.tools_area()` by gpui. Where that is a widget the toolkit draws itself, §3.3's rule of
+`prep/datums-decision.md` may make it right; which it is was not checked here.
+
 ### 2.7 Controls the model does not have yet
 
 Toolkits draw them, so under a theme they have to look like the platform's (backlog 829, 4148; limits L177). A connector
@@ -826,6 +886,12 @@ all five crates use already; it takes plain numbers and comes with N1's first co
 4. **Where it runs:** whole in `check_release.sh`'s full run, in `publish_release.sh` before the tag and in
    `publish.yml`'s gate, which fetches the last release's tag for it (the gate's checkout has no history);
    with `--form` in `--quick`, `--commit` and CI.
+   *As built (checked 2026-12-26, core `80c50b6d6`):* items 1 to 7 stand as written (`value_findings.rs` with
+   `CARGO_PKG_VERSION`; `check_known_errors.py` in `check_release.sh`, `publish_release.sh`, `publish.yml` and, with
+   `--form` and `--self-test`, `ci.yml`; `check_preset_citations.py`'s `CORRECTED` holds `kde.rs`; `check_release.sh`
+   fails a semver break of a patch version). Item 1's list was N2's, 830 entries on 2026-12-15, kept beside the ledger
+   while the values changed and committed into `docs/value-findings.toml` from 2026-12-23 (`a22f2c739`): 3,088
+   entries and 176 `[[not_taken]]` at the head checked.
 5. **The classes in `docs/todo.md`:** `[error 0.8.3]`, `[error 0.8.4]`, `[error 0.8.5]`, `[measure …]`
    with the same numbers, `[toolkit]`, `[unknown]`, `[wish]`, instead of today's tags. The rows of
    limits.md marked NEW and the exceptions that are errors get an entry there first. A script writes
@@ -862,6 +928,15 @@ reasons are untrue, and all three showcases draw `switch.label_gap`), 409, 474 a
 gpui's G9 ends its part), 951 and 972 (the expander header, which the core's value D24 ends). Each key is equal now and goes,
 is off by a rounding a lane's trial has explained, or is an error for its lane.
 
+*As built (to 2026-12-26):* the first comparison was made on 2026-12-15 at 13:19, after N3 and A3 (the sheets,
+`f55434a80`, `113f07162` on `v0.8.3-checks`): of the items it compared, egui's were 17 nearer to Breeze, 19 the same, 1
+farther and 2 mixed, iced's 18, 13, 6 and 2; gpui's could not be compared, as its T0 was not yet on N3's values (the
+ledger). The second was made per lane on 2026-12-16 (`compare-gpui-2`, `compare-egui-2`, `compare-iced-2` beside the
+ledger), its rows sent to the lanes' builders, and not at the end; the one at the end is the plan's D2, still to come.
+The layout dump (D1) is not made yet: at every head checked (core `80c50b6d6`, gpui `aa06b84a6`, egui `067d6b118`, iced
+`6ed977c28`) ten of the eleven exceptions are open `[error 0.8.3]` entries in `docs/todo.md`; 951's KDE part was closed
+(`docs/archive/todo_closed.md`).
+
 ## 7. Done when
 
 - `check_known_errors.py` finds nothing open for 0.8.3.
@@ -878,3 +953,8 @@ is off by a rounding a lane's trial has explained, or is an error for its lane.
 - The full release check, the asset run and CI are green.
 - CHANGELOG, release notes and README name what moves in layouts, how many of KDE's values have no
   source, and that GNOME, Windows and macOS follow in 0.8.4, iOS and Material in 0.8.5.
+
+*As built (checked 2026-12-26):* the private feature is built as written (`487f513f4`; `native-theme/Cargo.toml`,
+`reader_cases()` in `reader/cases.rs`, `check_features.sh` builds every feature alone; eleven files in
+`native-theme/tests/fixtures/kde/` at core `80c50b6d6`; which of them, if any, is N5's second scheme was not
+established here). The other items are the close-out's and are not reached yet.
