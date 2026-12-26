@@ -409,14 +409,21 @@ let controls: Column<'_, Message> = column![
   and panel a bar's menu's, its keys a bar's menu's and Escape closing
   it; its rows' letters are taken as `fonts::mnemonic_in_context_menu`
   has them, the window bar's titles passed as core asks, a letter no row
-  takes used up (K643). `Context::id` names its panel as drawn. Over a
-  focused `List` or `Table` under `list.interaction` `QtItemView` with a
-  current item, the Menu key opens it at that item's centre, wherever
-  the pointer is, the item's choice unchanged (K1185); under KDE's
-  placement to the centre's right, right to left too, unless the pointer
-  was last seen from 3 px left or above to 2 px right or below of it,
-  then to the left of the pointer's x (K1186; its slide and flip at the
-  window's edges not measured). Shift+F10 opens nothing, as in KDE.
+  takes used up (K643). `Context::id` names its panel as drawn. Under
+  `list.interaction` `QtItemView` the right press that opens it reaches a
+  `List` or `Table` under it first, which chooses the row under the
+  pointer, as KDE's view does before it sends its context menu event
+  (K300, KQ-72.7). Over a focused `List` or `Table` under `QtItemView`
+  the Menu key opens it at the current row's or cell's centre as Qt's
+  `QRect::center()` takes it, also scrolled out of view, or at the view's
+  middle (w / 2, (h − 1) / 2) with none current, wherever the pointer is,
+  the choice unchanged (K1185, KQ-72.1 to KQ-72.3); under KDE's placement
+  to the point's right, right to left too, unless the pointer was last
+  seen from 3 px left or above to 2 px right or below of it, then to the
+  left of the pointer's x (K1186, KQ-72.6; its slide and flip at the
+  window's edges not measured; a point above or below the window opens it
+  inside the window, where KDE's opens on the screen outside it).
+  Shift+F10 opens nothing, as in KDE (KQ-72.4).
 - Mnemonics (opt-in): `widgets::menu::mnemonic_bar` takes its titles and
   `Entry::mnemonic` a row's label as Qt reads them, `&File` marking the F
   and `&&` a literal `&`; the marks are not shown. Where the theme states
@@ -803,10 +810,13 @@ let controls: Column<'_, Message> = column![
   the collapsed cursor. Where Qt's place lies outside the box, an
   `Action::Scroll` brings it inside before the press; on a line wholly
   above the box, the scroll comes first and the press at the next redraw
-  request. A line or a word a click chose, not moved on, or one
-  extended with Shift, whose highlight starts before its anchor and its
-  cursor, keeps iced's own End (iced's triple click leaves the cursor
-  inside the paragraph, Qt's at its end). A single
+  request, and so it does after a wheel or a scroll in End's own batch of
+  events, whose caret iced reports only at that redraw. A paragraph a
+  triple click chose goes to the paragraph's end and drops the selection
+  (K1160), by `Action::Move(Motion::Right)`, which collapses iced's line
+  selection to its end. A word a double click chose, not moved on, or a
+  selection extended with Shift, whose highlight starts before its anchor
+  and its cursor, keeps iced's own End. A single
   press past the line's trailing end puts the caret before the space in a
   left-to-right paragraph, after it in a right-to-left one (K1095), the
   press's own action changed before the application performs it, so no
@@ -819,7 +829,12 @@ let controls: Column<'_, Message> = column![
   moves the focus for the keys with `widgets::focus_next_by_tab` and
   `widgets::focus_previous_by_tab` (below); a move that lands on the field
   already focused changes nothing (K1163); a focus by code, iced's own
-  `focus_next` and a press leave iced's caret at the end.
+  `focus_next` and a press leave iced's caret at the end. Where
+  `input.interaction` (a field) or `text_area.interaction` (an area)
+  states `QLineEdit`, Ctrl+Insert copies, Shift+Insert pastes and
+  Shift+Delete cuts, as Qt's line edit and text edit do;
+  Shift+Delete with nothing selected deletes nothing, and a read-only
+  area takes Ctrl+Insert alone (K1171).
   Where the
   theme states `input.interaction` (the field) and `text_area.interaction`
   (the area), `QLineEdit` (kde-breeze), both leave Escape to their parent,
@@ -1653,6 +1668,12 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   the title bar.
   `styles::dialog` and `styles::toolbar` style app-built containers with
   iced's one border and one shadow.
+- **Parts not drawn:** four parts the theme states have no widget here that
+  shows them: `list.drop_indicator` (no list takes a drag and drop),
+  `toolbar.handle` (no tool bar is movable), and
+  `toolbar.extension_button` and `toolbar.extension_arrow` (no tool bar
+  moves the tools it has no room for into an overflow menu). No other kit
+  of this repository draws them either.
 - **Mnemonics:** the connector gives no automatic mnemonics: the
   application writes `&` in a label as in Qt. KDE applications get theirs
   from KXmlGui's automatic choice of letters, which is KDE's application

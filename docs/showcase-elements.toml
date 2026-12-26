@@ -841,7 +841,7 @@ sample = { line = [0.5, 0.5] }
 id = "chrome.status_bar"
 name = "Status bar"
 parent = "chrome.window"
-homes = ["status_bar.bar.fill", "status_bar.bar.stroke.color", "status_bar.bar.stroke.width", "status_bar.bar.padding.top", "status_bar.bar.padding.right", "status_bar.bar.padding.bottom", "status_bar.bar.padding.left", "layout.widget_gap", "layout.container_margin"]
+homes = ["status_bar.bar.fill", "status_bar.bar.stroke.color", "status_bar.bar.stroke.width", "status_bar.bar.padding.top", "status_bar.bar.padding.right", "status_bar.bar.padding.bottom", "status_bar.bar.padding.left", "status_bar.item_gap", "layout.widget_gap", "layout.container_margin"]
 states = ["Normal"]
 sample = { fill = [0.6, 0.5], border = [0.6, 0.0, 0.0, 0.5] }
 

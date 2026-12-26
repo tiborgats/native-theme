@@ -6792,10 +6792,10 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
 /// that the connector draws in its state, its shortcut and its separators,
 /// the open menu's panel framed and shadowed as the theme states. The Theme
 /// menu's entries carry the list's ids (`Entry::id`), which the open menu's
-/// record finds ([`OverlayRecord`]). The row, its margins too, has the tool
-/// bar's `toolbar.bar(NONE).fill` (none, iced's own container, where
-/// unstated; under kde-breeze stated none, so that the window's tools area
-/// shows, K971), as the bar and the toolbar under it, and no frame. The row's
+/// record finds ([`OverlayRecord`]). The row, its margins too, has the menu
+/// bar's `menu_bar.bar(NONE).fill` ([`menu_bar_row`]; none, iced's own
+/// container, where unstated; under kde-breeze stated none, so that the
+/// window's tools area shows, K950), and no frame. The row's
 /// padding is [`menu_bar_padding`]: none where `menu_bar.bar(NONE).padding`
 /// states a side, which the connector's bar pads inside its line, else
 /// across `layout.container_margin`, as the gpui showcase's, and
@@ -6973,7 +6973,7 @@ fn menu_panel_padding(r: &native_theme::ResolvedTheme) -> Padding {
 /// The fill of the menu bar's row round the bar, its margins too
 /// ([`menu_bar`]): the menu bar's own, `menu_bar.bar(NONE).fill`, on the
 /// installed 0.8.0 theme, as the gpui showcase's row (`menu_bar`), none
-/// where it states none (kde-breeze, K971: the window's tools area under it
+/// where it states none (kde-breeze, K950: the window's tools area under it
 /// shows); `None`, iced's own container, which fills nothing, where
 /// unstated.
 fn menu_bar_row(r: &native_theme::ResolvedTheme) -> Option<Color> {
