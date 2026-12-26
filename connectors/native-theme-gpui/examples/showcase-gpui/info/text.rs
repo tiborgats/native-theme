@@ -189,6 +189,22 @@ pub fn gallery_label(t: &Theme, r: Option<&NtTheme>, kind: LabelKind, text: &str
                 text.chars().count()
             ),
         ),
+        // Label::render draws a selectable Label's text as gpui-base's
+        // SelectableText, which paints the selection behind it in the
+        // tokens' selection colour (selectable_text.rs:332-334), the one
+        // gpui-component's Theme writes there (theme/mod.rs:568).
+        LabelKind::Selectable => info
+            .color(claim(
+                "selected text's ground",
+                "selection",
+                t.selection,
+                "gpui-base/selectable_text.rs:334",
+            ))
+            .instance("text", text.to_string())
+            .instance(
+                "selectable",
+                "a drag across it selects its text, which joins the window's text selection, across selectable TextViews too, and copies with the platform's copy key (gpui-component/label.rs, Label::selectable; gpui-base/selectable_text.rs, SelectableText)",
+            ),
     };
     inherited_font(info, t, r).config(
         "size",
