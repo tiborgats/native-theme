@@ -1157,11 +1157,14 @@ use native_theme::MarkShape;
 struct Drawn {
     /// An enabled control's indicator, `PartFrame::answering` the whole
     /// row's pointer (kde-more.md K111; Qt's click rectangle, box and label);
-    /// `None` disabled, where the look's own box is drawn, faded as one where
-    /// the theme fades it, and where the frame is not mapped.
+    /// a disabled one's, answering no pointer, where it fades its check as an
+    /// enabled one ([`fades_disabled`]); `None` for any other disabled
+    /// control, where the look's own box is drawn, faded as one where the
+    /// theme fades it, and where the frame is not mapped.
     frame: Option<PartFrame>,
     /// A disabled control's box in the look's colours ([`still_box`]);
-    /// `None` enabled, and where the frame is not mapped.
+    /// `None` enabled, for a disabled one drawn in `frame`, and where the
+    /// frame is not mapped.
     still: Option<PartFrame>,
     /// The theme's mark (`marks.check`, `marks.mixed`) for a check box, its
     /// size and its stroke: `checkbox.checkmark`'s where stated, else the
@@ -1180,8 +1183,9 @@ struct Drawn {
     /// `transition` at the state it goes to; `None` where either is
     /// unstated, and gpui-component's opacity spring stays.
     dot_motion: Option<Option<Motion>>,
-    /// How an enabled check box's or radio's check comes and goes: the
-    /// indicator's `transition` checked, then unchecked; at once disabled.
+    /// How a check box's or radio's check comes and goes: the indicator's
+    /// `transition` checked, then unchecked; for a disabled one at once but
+    /// where it fades as an enabled one ([`fades_disabled`]).
     check_motion: [Option<Motion>; 2],
     /// The box unchecked, whose line is drawn while the check changes
     /// ([`PartFrame::line_of`]; K179 for the radio's circle), where no
@@ -1190,8 +1194,8 @@ struct Drawn {
     /// `radio.dot_reveal` for a radio, whose line then changes with its
     /// fill.
     off: Option<PartFrame>,
-    /// The passes an enabled box is painted in, settled, where the theme
-    /// states the indicator's fades; else the frame's looks are drawn.
+    /// The passes the box is painted in, settled, where the theme states the
+    /// indicator's fades; else the frame's looks are drawn.
     passes: Option<Passes>,
     /// The state of a control that is on, `CHECKED` or `INDETERMINATE`, as
     /// the indicator is read at it; of one that is off, `CHECKED`.
@@ -1236,23 +1240,27 @@ impl Drawn {
         } else {
             "checkbox.indicator"
         };
-        // Pressed while Space is held on it ([`space_pressed`]), else as the
-        // pointer has it.
-        let frame = (!parts.disabled)
-            .then(|| {
-                let id = (parts.id.clone(), "indicator");
-                let parts = if held {
-                    FrameParts::held(state, indicator)
-                } else {
-                    FrameParts::of(state, indicator)
-                };
-                PartFrame::answering(id, &parts, home).ok()
-            })
-            .flatten()
-            .map(|frame| frame.sharing(pointer));
         let at = super::checked_disabled(false, parts.disabled);
-        let still = parts
-            .disabled
+        let faded_off = parts.disabled && fades_disabled(r, round);
+        // Pressed while Space is held on it ([`space_pressed`]), else as the
+        // pointer has it; a disabled box that fades its check answers no
+        // pointer.
+        let frame = if parts.disabled {
+            faded_off
+                .then(|| PartFrame::new(&indicator(at | state), home).ok())
+                .flatten()
+        } else {
+            let id = (parts.id.clone(), "indicator");
+            let parts = if held {
+                FrameParts::held(state, indicator)
+            } else {
+                FrameParts::of(state, indicator)
+            };
+            PartFrame::answering(id, &parts, home)
+                .ok()
+                .map(|frame| frame.sharing(pointer))
+        };
+        let still = (parts.disabled && !faded_off)
             .then(|| still_box(&indicator(at | state), home, look, round))
             .flatten();
         let mark = theme_mark(r, round, mixed, at | on_state, look);
@@ -1278,14 +1286,15 @@ impl Drawn {
             .transition
             .filter(|_| grows)
             .map(|_| Motion::of_part(&dot).flatten());
-        let check_motion = [at | on_state, at]
-            .map(|s| Motion::drawn(indicator(s).transition).filter(|_| !parts.disabled));
+        let check_motion = [at | on_state, at].map(|s| {
+            Motion::drawn(indicator(s).transition).filter(|_| !parts.disabled || faded_off)
+        });
         let pressed = if held {
             WidgetState::PRESSED
         } else {
             WidgetState::NONE
         };
-        let passes = Passes::of(r, round, state | pressed);
+        let passes = Passes::of(r, round, at | state | pressed);
         // Breeze's box keeps its unchecked line while the check comes or
         // goes, where the theme states the check's reveal (a check box's)
         // or the dot's (a radio's, K179).
@@ -1312,6 +1321,33 @@ impl Drawn {
             off,
         }
     }
+}
+
+/// Whether a disabled check box (a radio where `round`) of the theme `r`
+/// fades its check as an enabled one, as KDE's does (kde-more.md K319: the
+/// fill and the mark in the Disabled group's colours, settled at 103 to
+/// 131 ms, the mark dropped at once on unchecking as K318's): where the
+/// theme states the indicator's fades, whose passes then paint the box
+/// ([`Passes`]), its fill for `DISABLED`, and no opacity below 1 that fades
+/// the control as one ([`CheckboxLook::faded_over`]).
+fn fades_disabled(r: &native_theme::ResolvedTheme, round: bool) -> bool {
+    use native_theme::{PartStated, WidgetState};
+    let (rest, disabled, opacity) = if round {
+        (
+            r.radio.indicator(WidgetState::NONE),
+            r.radio.indicator(WidgetState::DISABLED),
+            r.radio.disabled_opacity,
+        )
+    } else {
+        (
+            r.checkbox.indicator(WidgetState::NONE),
+            r.checkbox.indicator(WidgetState::DISABLED),
+            r.checkbox.disabled_opacity,
+        )
+    };
+    rest.stated_fades().is_some()
+        && disabled.from_state.contains(PartStated::FILL)
+        && !matches!(opacity, Some(a) if a < 1.0)
 }
 
 /// The theme's mark of a check box at `state` (`marks.check`, `marks.mixed`
@@ -1749,7 +1785,8 @@ fn indicator_and_label(
     };
     // An enabled control's box is its part's frame, its three looks and
     // their fades as the theme states them (K52, K111), the pointer the
-    // whole row's ([`Drawn::frame`]).
+    // whole row's ([`Drawn::frame`]); a disabled one's, where it fades its
+    // check (K319), its disabled look, answering no pointer.
     if let Some(frame) = drawn.frame {
         let frame = match (drawn.passes, drawn.off.filter(|_| running)) {
             (Some(passes), _) => frame.in_passes(passes.changing(changing.map(|c| (flag, c)))),
@@ -1786,10 +1823,8 @@ fn indicator_and_label(
                 .children(observer.map(|o| part_bounds(Part::Label, o, px(0.))))
                 .into_any_element()
         });
-        return (
-            vec![pointer_area(&pointer).into_any_element(), indicator],
-            label,
-        );
+        let pointed = (!parts.disabled).then(|| pointer_area(&pointer).into_any_element());
+        return (pointed.into_iter().chain([indicator]).collect(), label);
     }
     let indicator = look_box(look, round, drawn.still)
         .when(
