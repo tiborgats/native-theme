@@ -789,7 +789,7 @@ clip = true
 id = "chrome.page_tabs"
 name = "Tab bar"
 parent = "chrome.content"
-homes = ["tab.bar(NONE).fill", "tab.item_gap", "tab.active_outward_corner_radius", "layout.container_margin"]
+homes = ["tab.bar(NONE).fill", "tab.item_gap", "tab.active_outward_corner_radius"]
 states = ["Normal"]
 
 [[element]]
@@ -815,6 +815,7 @@ sample = { fill = [0.5, 0.0, 0.0, 2.5], text = { glyph = [0.1, 0.2, 0.9, 0.8] } 
 [[element]]
 id = "chrome.page_tabs.menu"
 name = "Pages menu button"
+when = "the theme's tab.layout is not GtkNotebook: GTK's notebook shows no menu button (GN-77)"
 parent = "chrome.page_tabs"
 homes = ["button.label(NONE).color", "button.body(HOVER).fill", "button.label(HOVER).color", "button.body(PRESSED).fill", "button.label(PRESSED).color", "button.body(HOVER).stroke.color", "button.body(PRESSED).stroke.color", "button.body(NONE).corners", "button.body(NONE).padding.top", "button.body(NONE).padding.right", "button.body(NONE).padding.bottom", "button.body(NONE).padding.left", "button.body(NONE; variant=Flat).padding.top", "button.body(NONE; variant=Flat).padding.right", "button.body(NONE; variant=Flat).padding.bottom", "button.body(NONE; variant=Flat).padding.left", "icons.sizes.small", "icons.theme", "icons.set", "button.body(HOVER; variant=Flat).fill", "button.body(PRESSED; variant=Flat).fill", "button.label(HOVER; variant=Flat).color", "button.label(PRESSED; variant=Flat).color", "button.body(HOVER; variant=Flat).stroke.color", "button.body(PRESSED; variant=Flat).stroke.color", "button.body(PRESSED; variant=Flat).stroke.width", "button.body(HOVER; variant=Flat).stroke.width", "button.body(FOCUS_VISIBLE; variant=Flat).stroke.color", "button.body(FOCUS_VISIBLE; variant=Flat).stroke.width", "button.label(NONE; variant=Flat).color", "button.body(NONE; variant=Flat).corners"]
 states = ["Normal"]
@@ -822,6 +823,7 @@ states = ["Normal"]
 [[element]]
 id = "chrome.page_tabs.menu.icon"
 name = "Icon"
+when = "the theme's tab.layout is not GtkNotebook: GTK's notebook shows no menu button (GN-77)"
 parent = "chrome.page_tabs.menu"
 homes = ["icons.sizes.small", "icons.theme", "icons.set", "button.icon(NONE; variant=Flat).color", "button.icon(HOVER; variant=Flat).color", "button.icon(PRESSED; variant=Flat).color", "button.label(NONE; variant=Flat).color"]
 states = ["Normal"]
