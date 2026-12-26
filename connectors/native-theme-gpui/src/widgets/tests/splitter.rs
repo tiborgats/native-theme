@@ -223,17 +223,20 @@ fn the_docks_split_has_the_themes_line(cx: &mut TestAppContext) {
     );
 }
 
-/// 5523, a dock's outer edge: in a dock area wearing `widgets::DockSkin`
-/// a left dock's edge is drawn in `splitter.handle`'s line, inside the
-/// dock's trailing side, at rest and under the pointer, and a drag of it
-/// sizes the dock. gpui-component's own edge, which the skin handed the
-/// dock to before, draws its hairline in `border` and no line of ours.
+/// 5523 and round 37a's item 3: in a dock area wearing `widgets::DockSkin`
+/// under a theme, a drag of a left dock's outer edge, gpui-component's own
+/// handle, that closes the dock is reported by gpui-component's
+/// `DockToggleEvent` (gpui-component 1.1.0 `dock/dock.rs`,
+/// `finish_dock_resize`), as without the skin: the reason the skin keeps
+/// that handle, which no hook of ours can take over without losing it.
 #[gpui::test]
-fn a_docks_outer_edge_has_the_themes_line_and_sizes_the_dock(cx: &mut TestAppContext) {
+fn a_drag_closing_a_dock_by_its_edge_is_a_dock_toggle(cx: &mut TestAppContext) {
     use gpui_base::dock::{DockArea, DockLayout, DockPlacement};
     let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
     three_fills(&mut r);
     let area: Rc<RefCell<Option<Entity<DockArea>>>> = Rc::default();
+    let toggles: Rc<RefCell<Vec<(DockPlacement, bool)>>> = Rc::default();
+    let heard = toggles.clone();
     let built = area.clone();
     let cx = window_with_preset_resolved(
         cx,
@@ -256,6 +259,16 @@ fn a_docks_outer_edge_has_the_themes_line_and_sizes_the_dock(cx: &mut TestAppCon
                             area.toggle_dock(DockPlacement::Left, window, cx);
                         }
                     });
+                    let heard = heard.clone();
+                    cx.subscribe(
+                        &area,
+                        move |_, _, event: &gpui_component::dock::DockToggleEvent, _| {
+                            heard
+                                .borrow_mut()
+                                .push((event.placement(), event.is_open()));
+                        },
+                    )
+                    .detach();
                     area
                 })
                 .clone();
@@ -263,38 +276,31 @@ fn a_docks_outer_edge_has_the_themes_line_and_sizes_the_dock(cx: &mut TestAppCon
         }),
     );
     redraw(cx);
-    let (edge, colour) = line(cx);
-    assert_eq!(edge.right(), px(120.), "inside the dock's trailing side");
-    assert_eq!(edge.size.width, px(WIDTH), "the theme's width, inward");
-    assert!(colour.is_some_and(|c| same(c, RED)), "at rest: {colour:?}");
-    let on = edge.center();
-    cx.simulate_mouse_move(on, None, Modifiers::default());
-    let (_, colour) = line(cx);
-    assert!(
-        colour.is_some_and(|c| same(c, GREEN)),
-        "hovered: {colour:?}"
-    );
-    let size = |cx: &mut VisualTestContext| {
-        let area = area.borrow().clone().expect("the area was made");
-        area.read_with(cx, |area, _| area.dock_size(DockPlacement::Left))
+    let open = |cx: &mut VisualTestContext| {
+        let area = area.borrow().clone();
+        area.map(|area| area.read_with(cx, |area, _| area.is_dock_open(DockPlacement::Left)))
     };
-    let before = size(cx);
+    assert_eq!(open(cx), Some(true), "the left dock open");
+    // gpui-component's handle lies inside the dock's trailing side.
+    let on = point(px(119.), px(200.));
+    cx.simulate_mouse_move(on, None, Modifiers::default());
     cx.simulate_mouse_down(on, MouseButton::Left, Modifiers::default());
     cx.simulate_mouse_move(
-        on + point(px(10.), px(0.)),
+        on - point(px(10.), px(0.)),
         MouseButton::Left,
         Modifiers::default(),
     );
     redraw(cx);
-    let to = point(px(200.), on.y);
+    let to = point(px(1.), on.y);
     cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::default());
     redraw(cx);
     cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
     redraw(cx);
-    let after = size(cx);
-    assert!(
-        before.zip(after).is_some_and(|(b, a)| a > b),
-        "the drag widens the dock: {before:?} to {after:?}"
+    assert_eq!(open(cx), Some(false), "the drag closed the dock");
+    assert_eq!(
+        *toggles.borrow(),
+        [(DockPlacement::Left, false)],
+        "the drag reported as a toggle"
     );
 }
 
