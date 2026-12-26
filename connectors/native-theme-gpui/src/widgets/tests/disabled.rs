@@ -707,6 +707,60 @@ fn rows_draw_their_icons_and_disabled_colours() {
     }
 }
 
+/// K304 (M27): a disabled row of an enabled view draws its icon in Qt's
+/// Disabled mode, K224's grey of each colour at half its alpha, over the
+/// row's own ground, the view's Base (K275): the square in #232629 on
+/// #ffffff is #929292, in #fcfcfc on #141618 #88898a, K304's farthest
+/// colours of the disabled icon; the enabled row beside it keeps its ink.
+#[test]
+fn a_disabled_rows_icon_is_the_disabled_mode_over_its_ground() {
+    if no_gpu() {
+        return;
+    }
+    for (context, (ink, ink_hex), base, grey) in [
+        (
+            ThemeContext::light(),
+            ("#232629", 0x232629),
+            0xffffff,
+            0x929292,
+        ),
+        (
+            ThemeContext::dark(),
+            ("#fcfcfc", 0xfcfcfc),
+            0x141618,
+            0x88898a,
+        ),
+    ] {
+        let r = preset_resolved(Preset::KdeBreeze, &context);
+        let build: Build = Box::new(move |_, _| {
+            let row = |id: &'static str, disabled| {
+                ListRow::new(id)
+                    .icon(square(ink, ""))
+                    .child("")
+                    .disabled(disabled)
+            };
+            div()
+                .w(px(120.))
+                .h(px(100.))
+                .bg(gpui::rgb(base))
+                .child(row("a", true))
+                .child(row("b", false))
+                .into_any_element()
+        });
+        let at = pixels(&r, false, None, build);
+        let count = seen(&at, grey);
+        assert!(
+            count >= 150,
+            "the disabled row's icon #{grey:06x}: {count} pixels"
+        );
+        let count = seen(&at, ink_hex);
+        assert!(
+            count >= 150,
+            "the enabled row's icon #{ink_hex:06x}: {count} pixels"
+        );
+    }
+}
+
 /// K222: a disabled tab bar's tabs, the same under the pointer, the selected
 /// one in the frame's line with its indicator, and every label.
 #[test]
