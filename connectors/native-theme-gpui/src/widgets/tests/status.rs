@@ -3007,3 +3007,65 @@ fn a_caption_button_draws_its_size_margin_and_fill(cx: &mut TestAppContext) {
     assert_eq!(hovered.size, gpui::size(px(30.), px(26.)), "the hover size");
     assert!(filled(cx, hovered, blue), "the hover fill");
 }
+
+/// Core 79: under KWin's decoration a caption button whose hovered and
+/// pressed fills the theme leaves unstated (their glyph colours unstated
+/// with them) draws nothing extra under the pointer or pressed: no fill,
+/// neither the theme's nor gpui-component's own, and the resting glyph.
+#[gpui::test]
+fn a_kwin_caption_button_without_a_stated_lit_fill_draws_nothing_extra(cx: &mut TestAppContext) {
+    use crate::widgets::caption_bar::{ButtonLook, caption_button};
+    use native_theme::CaptionButtonKind;
+    let r = kde(&ThemeContext::light());
+    let stated = ButtonLook::of(&r, CaptionButtonKind::Close);
+    assert!(
+        stated
+            .as_ref()
+            .is_ok_and(|look| look.pill_share < 1.0 && look.fill[1].is_some()),
+        "precondition: kde-breeze's close button lit in KWin's circle"
+    );
+    let Ok(stated) = stated else { return };
+    let look = ButtonLook {
+        fill: [stated.fill[0], None, None],
+        icon_color: [stated.icon_color[0], None, None],
+        ..stated
+    };
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, cx| {
+            div()
+                .flex()
+                .h(px(40.))
+                .child(caption_button(
+                    CaptionButtonKind::Close,
+                    look.clone(),
+                    "Close".into(),
+                    None,
+                    gpui::Corners::default(),
+                    cx,
+                ))
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    let close = bounds(cx, "native-caption-close");
+    let painted = |cx: &mut VisualTestContext| {
+        quads_within(cx, close)
+            .iter()
+            .filter_map(|q| q.background.as_solid())
+            .filter(|c| c.a > 0.)
+            .collect::<Vec<_>>()
+    };
+    let at_rest = painted(cx);
+    cx.simulate_mouse_move(close.center(), None, Modifiers::default());
+    settle(cx);
+    assert_eq!(painted(cx), at_rest, "hovered: nothing extra");
+    cx.simulate_mouse_down(
+        close.center(),
+        gpui::MouseButton::Left,
+        Modifiers::default(),
+    );
+    settle(cx);
+    assert_eq!(painted(cx), at_rest, "pressed: nothing extra");
+}

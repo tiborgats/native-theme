@@ -637,14 +637,17 @@ pub(super) fn caption_button(
     };
     let [rest_fill, hover_fill, pressed_fill] = look.fill;
     let [rest_ink, hover_ink, pressed_ink] = look.icon_color;
-    let hover = (
-        hover_fill.unwrap_or(own_hover),
-        hover_ink.unwrap_or(own_ink),
-    );
-    let pressed = (
-        pressed_fill.unwrap_or(own_pressed),
-        pressed_ink.unwrap_or(own_ink),
-    );
+    // Under KWin's decoration a state whose fill the theme leaves unstated
+    // is drawn as the button at rest: no fill and the resting glyph, the
+    // glyph's lit colour being stated only beside a fill (core's
+    // `caption_button`, `caption_icon`).
+    let kwin = look.pill_share < 1.0;
+    let lit_or_rest = |fill: Option<Hsla>, ink: Option<Hsla>, own: Hsla| match fill {
+        None if kwin => (gpui::transparent_black(), rest_ink.unwrap_or(own_ink)),
+        _ => (fill.unwrap_or(own), ink.unwrap_or(own_ink)),
+    };
+    let hover = lit_or_rest(hover_fill, hover_ink, own_hover);
+    let pressed = lit_or_rest(pressed_fill, pressed_ink, own_pressed);
     let [rest_size, hover_size, pressed_size] = look.size;
     let [rest_margin, hover_margin, pressed_margin] = look.margin;
     let (rest_box, hover_box, pressed_box) = (
