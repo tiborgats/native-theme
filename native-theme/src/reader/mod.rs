@@ -346,9 +346,11 @@ pub struct OsColors {
     /// `[Inactive]` subgroup changing nothing (K1152, K1191); without `[WM]`
     /// the `[Colors:Window][Inactive]` key where the file has that subgroup,
     /// else the `[Colors:Window]` one (K1167, K1187, K1189), light and dark.
-    /// `None` where the key read is missing (not read; a
-    /// `[Colors:Window][Inactive]` subgroup without it lights the button in a
-    /// colour whose source was not traced, K1189).
+    /// `None` where the key read is missing (not read). A
+    /// `[Colors:Window][Inactive]` subgroup without the key lit the button
+    /// from 218,68,83 in two light files (K1189, probe Q66), a colour no
+    /// group of either file held; it is not stated, as its source was not
+    /// traced and dark was not run.
     pub kde_title_bar_inactive_negative: Option<Color>,
 }
 

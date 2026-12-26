@@ -270,7 +270,7 @@
     "row_reveal_extra_ms": 100,
     "long_press_clicks": true,
     "tab_slide": {
-      "duration_ms": 250,
+      "duration_ms": 0,
       "delay_ms": 0,
       "timing": "quad_in_out"
     }
@@ -622,6 +622,66 @@
           "states": [
             "hover"
           ],
+          "variant": "minimize",
+          "caption_button": {
+            "fill": "#fcfcfc",
+            "corners": "pill"
+          }
+        },
+        {
+          "states": [
+            "hover"
+          ],
+          "variant": "maximize",
+          "caption_button": {
+            "fill": "#fcfcfc",
+            "corners": "pill"
+          }
+        },
+        {
+          "states": [
+            "hover"
+          ],
+          "variant": "restore",
+          "caption_button": {
+            "fill": "#fcfcfc",
+            "corners": "pill"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "variant": "minimize",
+          "caption_button": {
+            "fill": "#fcfcfc4d",
+            "corners": "pill"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "variant": "maximize",
+          "caption_button": {
+            "fill": "#fcfcfc4d",
+            "corners": "pill"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "variant": "restore",
+          "caption_button": {
+            "fill": "#fcfcfc4d",
+            "corners": "pill"
+          }
+        },
+        {
+          "states": [
+            "hover"
+          ],
           "variant": "close",
           "caption_button": {
             "fill": "#ff98a2",
@@ -653,25 +713,83 @@
         {
           "variant": "minimize",
           "caption_icon": {
+            "color": "#fcfcfc",
             "fades": "none"
           }
         },
         {
           "variant": "maximize",
           "caption_icon": {
+            "color": "#fcfcfc",
             "fades": "none"
           }
         },
         {
           "variant": "restore",
           "caption_icon": {
+            "color": "#fcfcfc",
             "fades": "none"
           }
         },
         {
           "variant": "close",
           "caption_icon": {
+            "color": "#fcfcfc",
             "fades": "none"
+          }
+        },
+        {
+          "states": [
+            "hover"
+          ],
+          "variant": "minimize",
+          "caption_icon": {
+            "color": "#232629"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "variant": "minimize",
+          "caption_icon": {
+            "color": "#232629"
+          }
+        },
+        {
+          "states": [
+            "hover"
+          ],
+          "variant": "maximize",
+          "caption_icon": {
+            "color": "#232629"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "variant": "maximize",
+          "caption_icon": {
+            "color": "#232629"
+          }
+        },
+        {
+          "states": [
+            "hover"
+          ],
+          "variant": "restore",
+          "caption_icon": {
+            "color": "#232629"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "variant": "restore",
+          "caption_icon": {
+            "color": "#232629"
           }
         },
         {

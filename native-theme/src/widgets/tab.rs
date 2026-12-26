@@ -71,8 +71,11 @@ pub enum TabInteraction {
     ///   (`QTabBar::setMovable`; kde-more.md K1175, K1178 to K1180, probes
     ///   Q63 and Q64, a bar alone): the dragged tab, current from the press,
     ///   is drawn in its selected look at the pointer's offset over the other
-    ///   tabs, its focus line not drawn while dragging; its slot is left in
-    ///   the window's ground, no tab shape and no line; no drag preview and
+    ///   tabs. Its focus line was not drawn before the swap, nor at all in
+    ///   Q63's bar of expanding tabs (K1175); after the swap it was drawn on
+    ///   the dragged tab in one of Q64's three cases and not in the other
+    ///   two, and what decides this is not settled (K1180). Its slot is left
+    ///   in the window's ground, no tab shape and no line; no drag preview and
     ///   no drop marker. When the dragged tab's leading edge passes a
     ///   neighbour's middle the two swap places: the neighbour slides by the
     ///   dragged tab's width into its old slot, over
@@ -81,9 +84,10 @@ pub enum TabInteraction {
     ///   dropped into its slot, the slide's duration times the distance over
     ///   the tab's width, the same curve; a release short of a swap slides it
     ///   back the same way. The focus line comes back at the release: after a
-    ///   slide to the right it fades in once the tab reaches its slot (about
-    ///   112 ms), after one to the left it is drawn throughout; what decides
-    ///   this is not settled (K1180).
+    ///   slide to the right it fades in once the tab reaches its slot, from
+    ///   the first 16 ms tick after the arrival, full about 112 ms (7 ticks)
+    ///   after it (the fade's curve not fitted); after one to the left it is
+    ///   drawn throughout; what decides this is not settled (K1180).
     ///
     /// Not measured: the repeat under Plasma's own key repeat settings (K975
     /// read the X server's); a drag in a `QTabWidget` or in document mode,

@@ -370,7 +370,10 @@ pub enum WindowIconRule {
     ///   `[Colors:Header][Inactive] ForegroundNegative`, in an active window
     ///   too (K1150, K1151; Breeze's #da4453 gives #ff98a2, #da4453 and
     ///   #6d2229), without that subgroup the Header group's; the Window
-    ///   set's where the group read lacks the key (K1168, K1169). Without
+    ///   set's where the group read lacks the key (K1168, K1169); taken
+    ///   through the inactive effects where they are on, in an active window
+    ///   too, against the inactive title bar's ground, the Window set's
+    ///   stand-in too (K1207 to K1209, light and dark). Without
     ///   both Header groups n is the Window set's: with `[WM]` the
     ///   `[Colors:Window]` one, as written (K1152, K1191); without `[WM]` the
     ///   `[Colors:Window][Inactive]` subgroup's where the scheme has it, else
@@ -378,10 +381,11 @@ pub enum WindowIconRule {
     ///   inactive effects where they are on, in an active window too (K1190;
     ///   the fills within 1 of the rule); a subgroup without the key lights
     ///   the button in a colour whose source was not traced, and none is
-    ///   stated. The foreground is the Header set's text, the Button set's
-    ///   changing nothing (K1170), stated where the Window set's text is the
-    ///   Header set's, and in an inactive window where the inactive title's
-    ///   text is it too. Without both Header groups and with `[WM]`, it is
+    ///   stated. The foreground is the title's text: the Header set's, in an
+    ///   inactive window the inactive title's (`[Colors:Header][Inactive]`'s
+    ///   where the scheme has it, through the inactive effects where they
+    ///   are on), the Window and Button sets' and `[WM]` changing nothing
+    ///   (K1170, K1207 to K1211). Without both Header groups and with `[WM]`, it is
     ///   the title's: `[WM] activeForeground`, in an inactive window
     ///   `inactiveForeground`, as written, each where stated, the other sets'
     ///   text and the inactive effects changing nothing (K1152, K1191);
