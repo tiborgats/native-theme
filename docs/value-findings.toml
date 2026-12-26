@@ -29943,3 +29943,235 @@ at = "window.caption_icon(WindowIcon, NONE).color under a scheme with neither a 
 value = "the Window set's ForegroundNormal in both states (K970's marked scheme without its Header and [WM] groups: #8c28fa)"
 source = "kde-more.md K1144 (measured, probe Q58, Q58-16, lightmark-nohdr-nowm and darkmark-nohdr-nowm): the icon's ink the Window set's ForegroundNormal #8c28fa, active and inactive (core round 78)"
 test = "src/presets/kde/tests.rs::a_monochrome_window_icon_without_a_header_group_takes_q58_s_colours"
+
+# Core rounds 79 and 80 (2026-12-26): kde-breeze's close button lit from [Colors:Header][Inactive] ForegroundNegative
+# (K1150, K1151) and its fallbacks (K1152), the title bar by height() (K1153, K1154), the forced font DPI on X11 alone
+# (K1155, K1156), the frame's borders at each border size's measured spacings alone (K1134), and Tab and Shift+Tab
+# into a QLineEdit field (K1157, K1163). The rules' indices are those of the snapshots at 80c50b6d6
+# (native-theme/tests/snapshots/kde-breeze.{breeze-light,breeze-dark,custom-accent}.json)
+
+[[entry]]
+row = "KDE K1150"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_button.rules[15].caption_button"
+context = { reader_fixture = "breeze-light" }
+value = { fill = "#ff98a2", corners = "pill" }
+source = "kde-more.md K1150 (measured, probe Q60, KQ-60.1: the close button's colours come from [Colors:Header][Inactive] ForegroundNegative, active and inactive window), K1151 (hovered in the active window n.lighter(150)): the fixture breeze-light.ini writes that group with ForegroundNegative 218,68,83, n = #da4453, lighter(150) #ff98a2 (K1151's reading); K1124: the circle, a pill on the box (core rounds 79 and 80, review 79 MINOR 2)"
+
+[[entry]]
+row = "KDE K1150"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_button.rules[16].caption_button"
+context = { reader_fixture = "breeze-light" }
+value = { fill = "#6d2229", corners = "pill" }
+source = "kde-more.md K1150 (measured, probe Q60, KQ-60.1: the close button's colours come from [Colors:Header][Inactive] ForegroundNegative), K1151 (pressed, active and inactive, n.darker(200)): the fixture breeze-light.ini writes ForegroundNegative 218,68,83 in that group, n = #da4453, darker(200) #6d2229 (K1151's reading); K1124: a pill (core rounds 79 and 80, review 79 MINOR 2)"
+
+[[entry]]
+row = "KDE K1150"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_icon.rules[11].caption_icon"
+context = { reader_fixture = "breeze-light" }
+value = { color = "#dee0e2" }
+source = "kde-more.md K1150, K1125 (measured, probes Q60 and Q55): the hovered close button's glyph in the title bar's own fill, the fixture breeze-light.ini's [Colors:Header] BackgroundNormal 222,224,226; stated where the close fill is (core round 79, review 78 M2) and at n = #da4453 alone, the n it was read at (core round 80, review 79 MINOR 3)"
+
+[[entry]]
+row = "KDE K1150"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_icon.rules[12].caption_icon"
+context = { reader_fixture = "breeze-light" }
+value = { color = "#dee0e2" }
+source = "kde-more.md K1150, K1126 (measured, probes Q60 and Q55): the pressed close button's glyph in the title bar's own fill, the fixture breeze-light.ini's [Colors:Header] BackgroundNormal 222,224,226; stated where the close fill is (core round 79, review 78 M2) and at n = #da4453 alone, the n it was read at (core round 80, review 79 MINOR 3)"
+
+[[entry]]
+row = "KDE K1150"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_button.rules[9].caption_button"
+context = { reader_fixture = "breeze-dark" }
+value = { fill = "#ff98a2", corners = "pill" }
+source = "kde-more.md K1150 (measured, probe Q60, KQ-60.1: the close button's colours come from [Colors:Header][Inactive] ForegroundNegative, active and inactive window), K1151 (hovered in the active window n.lighter(150)): the fixture breeze-dark.ini writes that group with ForegroundNegative 218,68,83, n = #da4453, lighter(150) #ff98a2 (K1151's reading); K1124: a pill (core rounds 79 and 80, review 79 MINOR 2)"
+
+[[entry]]
+row = "KDE K1150"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_button.rules[10].caption_button"
+context = { reader_fixture = "breeze-dark" }
+value = { fill = "#6d2229", corners = "pill" }
+source = "kde-more.md K1150 (measured, probe Q60, KQ-60.1), K1151 (pressed, active and inactive, n.darker(200)): the fixture breeze-dark.ini writes ForegroundNegative 218,68,83 in [Colors:Header][Inactive], n = #da4453, darker(200) #6d2229 (K1151's reading); K1124: a pill (core rounds 79 and 80, review 79 MINOR 2)"
+
+[[entry]]
+row = "KDE K1150"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_icon.rules[5].caption_icon"
+context = { reader_fixture = "breeze-dark" }
+value = { color = "#232629" }
+source = "kde-more.md K1150, K1125 (measured, probes Q60 and Q55): the hovered close button's glyph in the title bar's own fill, the fixture breeze-dark.ini's [Colors:Header] BackgroundNormal 35,38,41; stated where the close fill is (core round 79, review 78 M2) and at n = #da4453 alone (core round 80, review 79 MINOR 3)"
+
+[[entry]]
+row = "KDE K1150"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_icon.rules[6].caption_icon"
+context = { reader_fixture = "breeze-dark" }
+value = { color = "#232629" }
+source = "kde-more.md K1150, K1126 (measured, probes Q60 and Q55): the pressed close button's glyph in the title bar's own fill, the fixture breeze-dark.ini's [Colors:Header] BackgroundNormal 35,38,41; stated where the close fill is (core round 79, review 78 M2) and at n = #da4453 alone (core round 80, review 79 MINOR 3)"
+
+[[entry]]
+row = "KDE K1150"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_button.rules[9].caption_button"
+context = { reader_fixture = "custom-accent" }
+value = { fill = "#ff98a2", corners = "pill" }
+source = "kde-more.md K1150 (measured, probe Q60, KQ-60.1: the close button's colours come from [Colors:Header][Inactive] ForegroundNegative), K1151 (hovered in the active window n.lighter(150)): the fixture custom-accent.ini writes that group with ForegroundNegative 218,68,83, n = #da4453, lighter(150) #ff98a2 (K1151's reading); K1124: a pill (core rounds 79 and 80, review 79 MINOR 2)"
+
+[[entry]]
+row = "KDE K1150"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_button.rules[10].caption_button"
+context = { reader_fixture = "custom-accent" }
+value = { fill = "#6d2229", corners = "pill" }
+source = "kde-more.md K1150 (measured, probe Q60, KQ-60.1), K1151 (pressed, active and inactive, n.darker(200)): the fixture custom-accent.ini writes ForegroundNegative 218,68,83 in [Colors:Header][Inactive], n = #da4453, darker(200) #6d2229 (K1151's reading); K1124: a pill (core rounds 79 and 80, review 79 MINOR 2)"
+
+[[entry]]
+row = "KDE K1150"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_icon.rules[5].caption_icon"
+context = { reader_fixture = "custom-accent" }
+value = { color = "#232629" }
+source = "kde-more.md K1150, K1125 (measured, probes Q60 and Q55): the hovered close button's glyph in the title bar's own fill, the fixture custom-accent.ini's [Colors:Header] BackgroundNormal 35,38,41; stated where the close fill is (core round 79, review 78 M2) and at n = #da4453 alone (core round 80, review 79 MINOR 3)"
+
+[[entry]]
+row = "KDE K1150"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_icon.rules[6].caption_icon"
+context = { reader_fixture = "custom-accent" }
+value = { color = "#232629" }
+source = "kde-more.md K1150, K1126 (measured, probes Q60 and Q55): the pressed close button's glyph in the title bar's own fill, the fixture custom-accent.ini's [Colors:Header] BackgroundNormal 35,38,41; stated where the close fill is (core round 79, review 78 M2) and at n = #da4453 alone (core round 80, review 79 MINOR 3)"
+
+[[entry]]
+row = "KDE K1151"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_button(Close, HOVER | PRESSED).fill and window.caption_icon(Close, HOVER | PRESSED).color, active and inactive window, under OsColors::kde_title_bar_inactive_negative n"
+value = "hovered active n.lighter(150), hovered inactive n, pressed n.darker(200): #da4453 #ff98a2 / #6d2229, #787828 #b4b43c / #3c3c14, #6428dc #a679ff / #32146e, #f0f0e6 #ffffff / #787873, #0000ff #7f7fff / #00007f, #323232 #4b4b4b / #191919, #c87814 #ffad46 / #643c0a, #1e8cc8 #53c2ff / #0f4664; the lit glyph the bar's fill (#dee0e2 active, #eff0f1 inactive) at n = #da4453 alone, the rest colour #232629 under another n; a translucent n states no hover"
+source = "kde-more.md K1150, K1151 (measured, probe Q60, KQ-60.1 and KQ-60.2: 168 of 168 readings over the eight n, light and dark, active and inactive) (core round 79; the glyph at the read n alone, core round 80, review 79 MINOR 3)"
+test = "src/presets/kde/tests.rs::the_close_button_is_lit_from_the_inactive_header_s_negative_text"
+
+[[entry]]
+row = "KDE K1151"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "presets::kde close_hover_active and close_pressed, for any opaque n"
+value = "Qt's own QColor::lighter(150) and darker(200) of n, in Qt's 16-bit HSV, for each of the 2197 colours of tests/fixtures/qt-qcolor-lighter-darker.txt (from that file: #000133 lighter #00024c, darker #000119, where floor(n / 2) gives #000019)"
+source = "kde-more.md K1151's model column (core round 80, review 79 S2): Qt's lighter(150) and darker(200) of 2197 colours measured with PySide6 6.12.1, two runs byte-identical (kde-measure/qcolor-vec), QColor reproducing KWin's eight measured close colours; floor(n / 2) misses 569 of the 2197 darker(200) results. Not settled (K1151): the eight readings fit both floor(n / 2) and darker(200)"
+test = "src/presets/kde/tests.rs::the_close_colours_are_qcolor_s_lighter_and_darker_over_qt_s_vector"
+
+[[entry]]
+row = "KDE K1152"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_button(Close | Minimize, HOVER | PRESSED).fill and the title bar's fill, active and inactive window, read from BreezeLight.colors without [Colors:Header][Inactive], and without both Header groups"
+value = "without the inactive subgroup ([Colors:Header] ForegroundNegative 200,120,20): close hovered #ffad46 active, #c87814 inactive, pressed #643c0a, the bar #dee0e2, minimize hovered #232629, pressed #a6a8ab over the bar, active and inactive; without both Header groups ([Colors:Window] ForegroundNegative 30,140,200): close hovered #53c2ff / #1e8cc8, pressed #0f4664, the bar #e3e5e7 / #eff0f1, minimize hovered #232629 / #707d8a, pressed #a9acae / #c9ced2 over the bar, active / inactive; no lit glyph there; an inactive [WM] inactiveForeground unlike the Window set's ForegroundInactive (100,100,100): no inactive minimize fill"
+source = "kde-more.md K1152 (measured, probe Q60, KQ-60.3, one case each, two runs; ruling R-4: the measured fallbacks stated) (core round 80; minimize pressed compared over the bar within 1 per channel)"
+test = "src/presets/kde/tests.rs::without_the_inactive_header_group_the_close_colours_follow_k1152_s_keys"
+
+[[entry]]
+row = "KDE K1153"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "the title font's height H in window.title_bar(normal).min_size[1] = max(B, H) + 4s, under a face with a line gap"
+value = "H = the font's height(), its line gap not added: the test's Noto Sans 14 pt line metrics with a line gap of 200 units set, T 14, ButtonTiny: bar 38, buttons 14, margin 6"
+source = "kde-more.md K1153 (measured, probe Q60, KQ-60.4: Qt's leading() is 0 for every face whose hhea gap stands without USE_TYPO_METRICS), K1154 (the bar by height(), 17 of 17) (core round 79)"
+test = "src/presets/kde/tests.rs::another_title_font_lays_the_bar_by_its_m_height"
+
+[[entry]]
+row = "KDE K1154"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.title_bar(normal).min_size[1]; window.caption_button(WindowIcon | Close).min_size and margin, under ButtonTiny and a title font with a line gap"
+value = "bar max(B, H) + 4s with H the font's height(): the test's Noto Sans 14 pt line metrics with a line gap of 200 units set, T 14, ButtonTiny: bar 38, buttons 14, margin 6"
+source = "kde-more.md K1154 (measured, probe Q60, KQ-60.5: bar = max(B, H) + 4s reproduces 17 of 17 cases, lineSpacing() in place of H 11 of 17), settling K1133's open point (core round 79)"
+test = "src/presets/kde/tests.rs::another_title_font_lays_the_bar_by_its_m_height"
+
+[[entry]]
+row = "KDE K1155"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.title_bar(normal).min_size[1], the icon's box and the caption buttons under kcmfonts [General] forceFontDPI (SystemOverrides::kde_forced_font_dpi) and the session (kde_x11_session)"
+value = "stated (bar 28, the icon's box and the close button 20 square) under forceFontDPI 96, 0, -1 or off in an X11 session, 120 in a Wayland session, 120 with the session unknown; unstated under 120 in an X11 session"
+source = "kde-more.md K1155 (measured, probe Q60, KQ-60.6: forceFontDPI 0, absent and 120 change nothing in a private KWin Wayland, in kcmfonts and in kcmfontsrc alike), K1156 (Plasma 6.8's fonts KCM shows no forced-DPI control and its Apply writes neither file), platform-facts.md (§1.3.7): the key read from kcmfonts, in an X11 session alone, 0, negative or unparsable forcing none (core round 79, review 78 M1); a real X11 KWin under the key not measured"
+test = "src/presets/kde/tests.rs::the_title_bar_s_sizes_hold_under_q52_s_decoration_settings_alone"
+
+[[entry]]
+row = "KDE K1134"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.frame_borders and the caption row's outermost item's margin under kwinrc BorderSize with BorderSizeAuto=false, at the default button size, by the bar's s"
+value = "each border size at the s it was read at alone: Tiny and NoSides s 2 to 6, Normal, Large and Oversized s 2 and 3, None, VeryLarge, Huge and VeryHuge s 2; elsewhere neither the frame's borders nor the outermost items' margins: s 2 VeryHuge b 12, bottom 12; s 3 Normal b 6, bottom 6; s 3 Oversized b 30, bottom 30; s 3 VeryHuge and None, s 4 Normal, s 6 Normal, s 7 Large, Tiny and NoSides, s 1 Tiny, NoSides, Normal and VeryHuge: None"
+source = "kde-more.md K1134's model column as core round 79 corrected it (review 78 M3, review 79 S1), K1136, K1137 (probes Q55 and Q57, the spacings each border size was read at); this entry states what the round-78 entry of the same test said for s 7 Large (b 21), now None (core rounds 79 and 80)"
+test = "src/presets/kde/tests.rs::side_borders_move_the_outermost_items_in_and_lay_the_frame_s_borders"
+
+[[entry]]
+row = "KDE K1157"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "input.interaction"
+value = "q_line_edit"
+source = "kde-more.md K1157 (measured, the KQ-59.x addendum, offscreen, PySide6 / Qt 6.12.1, Breeze: Shift+Tab into a QLineEdit selects all its text, and so does the wrap-round both ways, extending K957); a behaviour of the toolkit, stated in InputInteraction::QLineEdit's doc (core round 80)"
+
+[[entry]]
+row = "KDE K1157"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "input.interaction"
+value = "q_line_edit"
+source = "kde-more.md K1157 (measured, the KQ-59.x addendum, offscreen, PySide6 / Qt 6.12.1, Breeze: Shift+Tab into a QLineEdit selects all its text, and so does the wrap-round both ways, extending K957; read in the light scheme alone); a behaviour of the toolkit, stated in InputInteraction::QLineEdit's doc (core round 80)"
+
+[[entry]]
+row = "KDE K1163"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "input.interaction"
+value = "q_line_edit"
+source = "kde-more.md K1163 (measured, the set-up of K1157: a Tab or Shift+Tab that lands on a QLineEdit already focused, its window's only focusable widget, keeps the caret and any selection); a behaviour of the toolkit, stated in InputInteraction::QLineEdit's doc (core round 80)"
+
+[[entry]]
+row = "KDE K1163"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "input.interaction"
+value = "q_line_edit"
+source = "kde-more.md K1163 (measured, the set-up of K1157, read in the light scheme alone: a Tab or Shift+Tab that lands on a QLineEdit already focused, its window's only focusable widget, keeps the caret and any selection); a behaviour of the toolkit, stated in InputInteraction::QLineEdit's doc (core round 80)"
