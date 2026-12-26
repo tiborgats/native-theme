@@ -22583,6 +22583,82 @@ fn held_scroll_button_repeats() -> Result<(), String> {
     Ok(())
 }
 
+/// GN-82 (the scrollable notebook's arrow held while the pointer leaves it): under adwaita
+/// (`tab.interaction` `TabInteraction::GtkNotebook`) a left press held on the forward scroll
+/// button and the pointer moved off it, onto a shown tab, repeats on unchanged, the button
+/// keeping its pressed look; the release off the button steps no page.
+#[test]
+fn under_adwaita_a_held_scroll_button_repeats_on_with_the_pointer_off_it() -> Result<(), String> {
+    on_big_stack(held_scroll_button_off_it)
+}
+
+/// [`under_adwaita_a_held_scroll_button_repeats_on_with_the_pointer_off_it`]'s body.
+fn held_scroll_button_off_it() -> Result<(), String> {
+    use egui::PointerButton::Primary;
+    use native_theme::WidgetState;
+    let (mut harness, r, [_, forward]) = adwaita_notebook_in_overflow()?;
+    let pressed_look = crate::demo::drawn_fill(&r.tab.scroll_button(WidgetState::PRESSED))
+        .ok_or("the premise: adwaita fills a pressed button")?;
+    let (_, _, tabs, _) = notebook_page_row(&harness)?;
+    let off = tabs.last().ok_or("no tab shown")?.center();
+    assert!(
+        !forward.contains(off),
+        "the premise: the tab off the button"
+    );
+    let at = forward.center();
+    harness.hover_at(at);
+    harness.step();
+    let pressed = harness.ctx.input(|i| i.time) + 0.05;
+    harness.event(egui::Event::PointerButton {
+        pos: at,
+        button: Primary,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.input_mut().time = Some(pressed);
+    harness.step();
+    assert_eq!(page_index(&harness)?, 1, "the first step at the press");
+    harness.event(egui::Event::PointerMoved(off));
+    harness.input_mut().time = Some(pressed + 0.3);
+    harness.step();
+    for (after, want) in [(0.45, 1), (0.51, 2), (0.76, 3), (1.01, 4)] {
+        harness.input_mut().time = Some(pressed + after);
+        harness.step();
+        assert_eq!(
+            page_index(&harness)?,
+            want,
+            "{after} s after the press, the pointer off the button"
+        );
+        let looks: Vec<egui::Color32> = fills_over(&harness, forward)
+            .into_iter()
+            .map(|(fill, _)| fill)
+            .collect();
+        assert_eq!(
+            looks,
+            vec![pressed_look],
+            "pressed {after} s after the press, the pointer off the button"
+        );
+    }
+    harness.event(egui::Event::PointerButton {
+        pos: off,
+        button: Primary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.input_mut().time = Some(pressed + 1.1);
+    harness.step();
+    harness.input_mut().time = Some(pressed + 2.0);
+    harness.step();
+    harness.input_mut().time = None;
+    harness.run_steps(SETTLE);
+    assert_eq!(
+        page_index(&harness)?,
+        4,
+        "the release off the button steps no page"
+    );
+    Ok(())
+}
+
 /// GN-81c, GN-81d: a middle press on a notebook scroll button changes no tab and only gives the
 /// focus to the notebook; a right press makes the first tab current at the back button and the
 /// last at the forward one, at the press; the wheel over the tabs changes no tab and moves no tab.

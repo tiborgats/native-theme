@@ -3622,8 +3622,8 @@ impl NotebookHold {
 /// [`NOTEBOOK_REPEAT_INTERVAL`], one a pass however late it comes, until the strip's end, where
 /// the button is disabled (GN-81b); a middle press makes none current, a right press the first
 /// tab at the back button and the last at the forward one (GN-81c). Every press, on a disabled
-/// button too, gives the focus to the notebook. A hold dragged off its button is not measured
-/// (GN-81a): it repeats until the release, as the slider's held rail does.
+/// button too, gives the focus to the notebook. A hold dragged off its button repeats on until
+/// the release, the button pressed throughout, and the release off it steps nothing (GN-82).
 fn notebook_press(
     ui: &egui::Ui,
     response: &egui::Response,
@@ -3671,7 +3671,7 @@ fn notebook_press(
         };
         return (to, true);
     }
-    // held until the release, wherever the pointer is: egui's own press on the button ends at
+    // held until the release, wherever the pointer is (GN-82): egui's own press on the button ends at
     // its longest click (`InputOptions::max_click_duration`), before GTK's hold does
     let held = ui.data(|d| d.get_temp::<NotebookHold>(id));
     let Some(NotebookHold { next, .. }) = held.filter(|hold| hold.holds(down, start)) else {
@@ -3760,7 +3760,8 @@ fn notebook_button(
         egui::Sense::CLICK,
     );
     // pressed while egui's own press lasts and, past its longest click, while the hold
-    // [`notebook_press`] keeps goes on, as GTK keeps a held button pressed (GN-81b)
+    // [`notebook_press`] keeps goes on, as GTK keeps a held button pressed (GN-81b), the pointer
+    // off it too (GN-82)
     let (down, start) = ui.input(|i| {
         (
             i.pointer.button_down(egui::PointerButton::Primary),
