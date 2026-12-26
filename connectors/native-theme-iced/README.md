@@ -708,8 +708,9 @@ let controls: Column<'_, Message> = column![
   to its title asks its padding, the title's text as wide as in the bold
   copy of its font (the ceiling of its advance) and, on every column of a
   table that sorts (`on_sort`) or has a sorted column, the sort arrow's
-  room (K1117); no least section size is laid, as
-  no theme states one; the line between two titles in `list.header_separator`, the title aligned by
+  room (K1117); a column sized to its title is never narrower than
+  `list.header_min_section_size` where stated (kde-breeze, K1117, K1146);
+  the line between two titles in `list.header_separator`, the title aligned by
   `list.header_align` and the sort arrow `marks.arrow` at `list.sort_arrow`'s
   size and stroke (kde-breeze 10 and 1.0, K817; else the chevron's), turned by `list.ascending_arrow_up` (none where unstated);
   the cells highlighted one by one, square, the grid in `list.grid_color`

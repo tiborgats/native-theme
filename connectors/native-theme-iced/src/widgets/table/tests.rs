@@ -1973,6 +1973,34 @@ fn a_titled_column_takes_the_hint_under_qheaderview_alone() -> TestResult {
     Ok(())
 }
 
+/// Core 78 (K1117, K1146): a column sized to a short title is as wide as
+/// `list.header_min_section_size` where its hint is narrower, under
+/// kde-breeze; with the size unstated it is its hint, narrower.
+#[test]
+fn a_short_titles_column_is_the_least_section_size_wide() -> TestResult {
+    let mut r = kde();
+    let least = r
+        .list
+        .header_min_section_size
+        .ok_or("kde-breeze states no least section size")?;
+    let width = |r: &ResolvedTheme| -> Result<f32, Box<dyn std::error::Error>> {
+        let columns = vec![Column::titled(r, "a"), Column::titled(r, "Modified date")];
+        let rows = vec![vec![label("o"), label("o")]];
+        let table = Table::new(r, columns, rows, None, |_| ())?;
+        let window = Window::new(table.into(), Size::new(400.0, 200.0))?;
+        let (_, headers, _) = nodes(&window);
+        Ok(headers
+            .first()
+            .map(|header| header.width)
+            .ok_or("no header")?)
+    };
+    assert_eq!(width(&r)?, least, "the short title's column");
+    r.list.header_min_section_size = None;
+    let hint = width(&r)?;
+    assert!(hint < least, "the hint {hint}, not under {least}");
+    Ok(())
+}
+
 /// From right to left the columns are mirrored: the first column on the
 /// right, its grid line on its left.
 #[test]

@@ -489,6 +489,9 @@ pub(crate) struct TableLook {
     pub(crate) header_line: f32,
     /// `list.header(NONE).min_size[1]`, where stated.
     pub(crate) min_header: Option<f32>,
+    /// `list.header_min_section_size`, where stated: the least width of a
+    /// header section sized to its contents (K1117, K1146).
+    pub(crate) min_section: Option<f32>,
     /// The width of the line between two titles, each section's in its own
     /// state's colour ([`HeaderPaint::line`]):
     /// `list.header_separator(NONE).min_size[0]` (kde-breeze 1, K818), else
@@ -731,6 +734,11 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         },
         header_line: line_bottom,
         min_header: header.min_size[1],
+        min_section: match l.header_min_section_size {
+            Some(size) if size.is_finite() && size >= 0.0 => Some(size),
+            Some(_) => return Err(Unmapped("list.header_min_section_size")),
+            None => None,
+        },
         section_line: match l.header_separator(q(WidgetState::NONE)).min_size[0] {
             Some(width) if width.is_finite() && width >= 0.0 => width,
             Some(_) => return Err(Unmapped("list.header_separator(NONE).min_size")),
@@ -867,10 +875,9 @@ impl<'a, Message, Renderer> Column<'a, Message, Renderer> {
     /// padding, a [`Self::titled`] title's text as wide as in the bold copy
     /// of its font (the ceiling of its advance), and the sort arrow's room,
     /// with its gap, on every column of a table that sorts ([`Table::on_sort`])
-    /// or has a sorted column. K1117 measured the hint as the greater of
-    /// that and the header's least section size (49 under Breeze); no theme
-    /// field states that size yet, so it is not laid, and a short title's
-    /// column is narrower than Qt's.
+    /// or has a sorted column. The header's is never narrower than
+    /// `list.header_min_section_size`, where the theme states it (K1117,
+    /// K1146: 49 under Breeze at Noto Sans 10 pt).
     #[must_use]
     pub fn width(mut self, width: impl Into<Length>) -> Self {
         self.width = width.into();
@@ -2022,7 +2029,9 @@ where
         // sortable view shows it before any sort (measured for the Q56 rows:
         // `setSortingEnabled(true)` shows it, on section 0): here where the
         // table sorts (`on_sort`) or a column is sorted; the room is the
-        // same for either direction.
+        // same for either direction. A section sized to its contents is
+        // never narrower than the header's least section size, where the
+        // theme states it (K1117, K1146).
         let indicator = (self.sorts.iter())
             .find_map(|sort| *sort)
             .or_else(|| self.on_sort.as_ref().map(|_| Sort::Ascending))
@@ -2030,7 +2039,10 @@ where
         let wanted: Vec<f32> = titles
             .iter()
             .zip(&self.sorts)
-            .map(|(title, sort)| hp.x() + title.size().width + arrow_room(sort.or(indicator)))
+            .map(|(title, sort)| {
+                let hint = hp.x() + title.size().width + arrow_room(sort.or(indicator));
+                look.min_section.map_or(hint, |least| least.max(hint))
+            })
             .collect();
         let title_height = titles
             .iter()
