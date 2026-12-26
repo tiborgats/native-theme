@@ -38,7 +38,8 @@ impl ComboBox {
     /// F4 open the list, whose keys are [`Self::show_index`]'s, where the installed theme states
     /// `combo_box.interaction` `QComboBox`; where it states none, a press on the arrow opens the
     /// list and one on a row chooses it, and the keys are the text field's.
-    /// [`Self::selected_text`] and [`Self::truncate`] do nothing here. Without an atlas the field
+    /// [`Self::selected_text`], [`Self::selected_image`] and [`Self::truncate`] do nothing here.
+    /// Without an atlas the field
     /// and the list are in egui's own look.
     pub fn show_editable<T: Into<Item>>(
         self,

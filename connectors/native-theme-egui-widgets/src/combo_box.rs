@@ -73,6 +73,8 @@ const ACTIVE: WidgetState = WidgetState::PRESSED
 pub struct ComboBox {
     id_salt: egui::IdSalt,
     selected_text: egui::WidgetText,
+    /// The icon before the selected text, and its side.
+    selected_image: Option<(egui::Image<'static>, f32)>,
     selected_color: Option<egui::Color32>,
     /// The list is one of colours.
     colors: bool,
@@ -96,6 +98,7 @@ impl ComboBox {
         Self {
             id_salt: egui::IdSalt::new(id_salt),
             selected_text: egui::WidgetText::default(),
+            selected_image: None,
             selected_color: None,
             colors: false,
             width: None,
@@ -106,13 +109,23 @@ impl ComboBox {
         }
     }
 
-    /// The text shown in the drop-down, the selected row's. The field shows text alone: egui's
-    /// own `ComboBox::selected_text` takes atoms, an image among them, but this drop-down lays
-    /// its frame, arrow and height by the text's galley, and the height KDE gives a field with
-    /// an item's icon (kde-more.md K314: the taller of the label's line and the icon) is not
-    /// built here.
+    /// The text shown in the drop-down, the selected row's; an icon before it is
+    /// [`Self::selected_image`].
     pub fn selected_text(mut self, text: impl Into<egui::WidgetText>) -> Self {
         self.selected_text = text.into();
+        self
+    }
+
+    /// An icon shown before the selected text, `side` points square, as a `QComboBox` shows its
+    /// current item's icon, egui's `icon_spacing` between them. The icon's size is the
+    /// application's (KDE's default the small icon size, 16). The drop-down is at least as tall
+    /// as `combo_box.height_for` makes a field whose content is the taller of the label's line
+    /// and the icon (kde-more.md K314): under kde-breeze 36 with a 22 px icon at 9 to 12 pt, and
+    /// a 16 px one changes nothing. With no atlas installed it is egui's own image atom before
+    /// the text.
+    pub fn selected_image(mut self, image: impl Into<egui::Image<'static>>, side: f32) -> Self {
+        let image = image.into().fit_to_exact_size(egui::Vec2::splat(side));
+        self.selected_image = Some((image, side));
         self
     }
 
@@ -187,6 +200,7 @@ impl ComboBox {
         let ComboBox {
             id_salt,
             selected_text,
+            selected_image,
             selected_color,
             colors,
             width,
@@ -198,7 +212,10 @@ impl ComboBox {
         let Some(atlas) = ThemeAtlas::from_ctx(ui.ctx()) else {
             let mut combo = egui::ComboBox::from_id_salt(id_salt);
             if selected_color.is_none() {
-                combo = combo.selected_text(selected_text);
+                combo = match selected_image {
+                    Some((image, _)) => combo.selected_text((image, selected_text)),
+                    None => combo.selected_text(selected_text),
+                };
             }
             if let Some(width) = width {
                 combo = combo.width(width);
@@ -294,7 +311,11 @@ impl ComboBox {
                         font.clone(),
                     )
                     .size();
-                let line = text_size.y;
+                // the icon before the text, where no colour stands in their place
+                let image = selected_image.filter(|_| color.is_none());
+                let side = image.as_ref().map(|(_, side)| *side);
+                // the content egui lays, the taller of the text's line and the icon
+                let line = side.map_or(text_size.y, |side| text_size.y.max(side));
                 // The room the frame takes, as egui lays the button out by it
                 // (`egui-0.37.0/src/atomics/container_atom.rs`, `ContainerAtom::measure` and
                 // `SizedContainerAtom::paint_at`), in the look egui chooses for this pass, the open
@@ -310,12 +331,25 @@ impl ComboBox {
                     ui.visuals().widgets.inactive
                 };
                 let margin = scope::button_margin(ui.style(), &look);
+                // with an icon, the frame at least as tall as `combo_box.height_for` makes a field
+                // of that content, less the room round the frame (kde-more.md K314); egui's
+                // `ButtonStyle` takes `interact_size.y` for the button's least height
+                if let Some(r) = atlas.resolved(ui.ctx()).filter(|_| side.is_some()) {
+                    let frame = r.combo_box.height_for(WidgetState::NONE, line) - room.sum().y;
+                    if frame.is_finite() {
+                        let least = &mut ui.spacing_mut().interact_size.y;
+                        *least = least.max(frame);
+                    }
+                }
                 let end = atlas.resolved(ui.ctx()).and_then(|r| EndRoom::of(r, None));
                 let width = width.or_else(|| rows_width(ui, ui.style(), (sides, end), &rows));
                 let arrow = ui.spacing().icon_width;
                 let arrow_gap = ui.spacing().icon_spacing;
-                let mut combo =
-                    egui::ComboBox::from_id_salt(id_salt).selected_text(selected_text.clone());
+                let combo = egui::ComboBox::from_id_salt(id_salt);
+                let mut combo = match &image {
+                    Some((image, _)) => combo.selected_text((image.clone(), selected_text.clone())),
+                    None => combo.selected_text(selected_text.clone()),
+                };
                 // the style the open list is laid out in: the context's, which `Popup::show` gives
                 // the popup's `Area`, with the list's laid over it
                 // (`egui-0.38.0/src/containers/popup.rs`, `Popup::show`)
@@ -361,12 +395,18 @@ impl ComboBox {
                     ui.wrap_mode()
                 };
                 let spacing = ui.spacing();
+                // the icon and egui's gap after it, before the text
+                let lead = side.map(|side| side + spacing.icon_spacing);
                 let room = ui
                     .available_width()
                     .max(width.unwrap_or(spacing.combo_width))
                     - margin.sum().x
                     - spacing.icon_spacing
                     - spacing.icon_width;
+                let room = match lead {
+                    Some(lead) => room - lead,
+                    None => room,
+                };
                 let arrow_side = spacing.icon_width;
                 let text_size = selected_text
                     .into_galley(ui, Some(wrap_mode), room, font)
@@ -510,15 +550,26 @@ impl ComboBox {
                         button.bottom() - margin.bottom,
                     ),
                 );
-                let block = egui::Align2([egui::Align::Min, vertical]).align_size_within_rect(
-                    egui::vec2(inner.width(), text_size.y.max(arrow_side)),
-                    inner,
-                );
+                let high = text_size.y.max(arrow_side);
+                let high = side.map_or(high, |side| high.max(side));
+                let block = egui::Align2([egui::Align::Min, vertical])
+                    .align_size_within_rect(egui::vec2(inner.width(), high), inner);
                 let mut parts = Parts::default();
+                let mut left = inner.left();
+                if let Some((side, lead)) = side.zip(lead) {
+                    parts.push(
+                        "image",
+                        placed(egui::Rect::from_min_size(
+                            egui::pos2(left, block.center().y - 0.5 * side),
+                            egui::Vec2::splat(side),
+                        )),
+                    );
+                    left += lead;
+                }
                 parts.push(
                     "text",
                     placed(egui::Rect::from_min_size(
-                        egui::pos2(inner.left(), block.center().y - 0.5 * text_size.y + down),
+                        egui::pos2(left, block.center().y - 0.5 * text_size.y + down),
                         text_size,
                     )),
                 );

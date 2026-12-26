@@ -230,6 +230,67 @@ fn a_combo_box_is_qts_height_at_every_size() -> TestResult {
     Ok(())
 }
 
+/// K314: a plain `QComboBox` whose item shows an icon is max(ceil(font height) + 2, 20, icon + 2)
+/// + 12 high, measured at 9, 10, 10.5, 11, 12, 13.5 and 14 pt: with a 22 px icon 36 up to 12 pt,
+/// then the font's 39 and 40; with a 16 px one, KDE's default, K254's heights unchanged. The
+/// crate's drop-down given the icon (`ComboBox::selected_image`) is that box, its frame 1 inside
+/// it, and its text starts past the icon. Fails on the old code, whose drop-down shows text alone
+/// (no `selected_image`).
+#[test]
+fn a_combo_box_with_an_icon_is_qts_height() -> TestResult {
+    const MEASURED: [(f32, f32, f32); 7] = [
+        (9.0, 36.0, 32.0),
+        (10.0, 36.0, 32.0),
+        (10.5, 36.0, 34.0),
+        (11.0, 36.0, 35.0),
+        (12.0, 36.0, 36.0),
+        (13.5, 39.0, 39.0),
+        (14.0, 40.0, 40.0),
+    ];
+    let mut wrong = Vec::new();
+    for (points, with_22, with_16) in MEASURED {
+        let theme = breeze(points);
+        for (side, want) in [(22.0, with_22), (16.0, with_16)] {
+            for ppp in SCALES {
+                let frame = std::cell::Cell::new(egui::Rect::NOTHING);
+                let (out, taken) = settled(&theme, ppp, |ui| {
+                    ui.scope(|ui| {
+                        let icon =
+                            egui::load::SizedTexture::new(egui::TextureId::User(1), [side, side]);
+                        let combo = ComboBox::from_id_salt("fruit")
+                            .selected_image(egui::Image::from_texture(icon), side)
+                            .selected_text("Apple")
+                            .show_ui(ui, |ui| ui.label("Banana"));
+                        frame.set(combo.response.rect);
+                    })
+                    .response
+                });
+                let case = format!("{points} pt, {side} px icon at {ppp}");
+                let (frame, taken) = (frame.get(), taken.rect);
+                let got = taken.height();
+                if !near(got, want, ppp) {
+                    wrong.push(format!("{case}: the box {got}, want {want}"));
+                }
+                if !near(frame.height(), want - 2.0, ppp) {
+                    wrong.push(format!("{case}: the frame {frame:?} in {taken:?}"));
+                }
+                let text = flat(&out.shapes).into_iter().find_map(|shape| match shape {
+                    egui::Shape::Text(t) if t.galley.text() == "Apple" => {
+                        Some(t.pos.x + t.galley.rect.left())
+                    }
+                    _ => None,
+                });
+                match text {
+                    Some(left) if left >= frame.left() + side => {}
+                    other => wrong.push(format!("{case}: the text at {other:?} in {frame:?}")),
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
 /// A combo box given a width (`ComboBox::width`) in a `Ui` A wide under kde-breeze, whose frame
 /// stands m / 2 inside its box on each side (`combo_box.field(NONE).margin`, K250; m = 2): a width
 /// W that fits with the margin, W ≤ A - m, is the frame's, the box W + m; one that fits only
