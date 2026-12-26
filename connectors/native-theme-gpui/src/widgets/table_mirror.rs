@@ -1672,7 +1672,9 @@ impl<S: TableSource> TableMirror<S> {
         let hint = super::TableParts::of(cx, size).contents_width(&column.name, sortable, false);
         let padding = column.paddings.unwrap_or_else(|| size.table_cell_padding());
         Some(match hint {
-            Some(hint) => content.max(hint - padding.left - padding.right),
+            Some(hint) => content.max(px(f32::from(hint)
+                - f32::from(padding.left)
+                - f32::from(padding.right))),
             None => content,
         })
     }
