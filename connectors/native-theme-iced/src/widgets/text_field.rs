@@ -947,7 +947,7 @@ where
             // theme states `input.interaction` `QLineEdit`; iced's field puts
             // the caret at the end.
             if self.qt_keys && by_tab && !was_focused && input.is_focused() {
-                input.select_range(0, self.value.len());
+                input.select_all();
             }
             let mut place = CaretPlace {
                 now: input.cursor().state(&self.value),

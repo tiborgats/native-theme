@@ -16,10 +16,13 @@ use iced_core::{
 };
 use iced_widget::text_editor::{self, Content, Position, Status, TextEditor};
 use iced_widget::text_input;
-use native_theme::{CaretTyping, ResolvedTheme, WidgetState};
+use native_theme::{CaretDirectionMark, CaretTyping, ResolvedTheme, WidgetState};
 
 use super::blink::Typed;
-use super::caret_flag::{LineFlag, WrapMove, draw_flag, line_caret_flag, qt_wrap_press};
+use super::caret_flag::{
+    LineFlag, WrapMove, caret_line, draw_flag, first_highlighted, line_caret_flag, qt_wrap_press,
+    visual_lines,
+};
 use super::text_field::{
     FieldFades, TextLook, field_rings, field_state, field_status, state_mut, state_of, text_look,
 };
@@ -277,12 +280,6 @@ struct State {
     fades: Fades,
     /// The last left press in the area, as iced's editor counts its clicks.
     last_click: Option<mouse::Click>,
-    /// Whether the left button, pressed in the area, is held.
-    held: bool,
-    /// A single press not yet put where Qt puts it ([`qt_wrap_press`]):
-    /// its point in the text box, and whether the area was built again
-    /// since, after the application performed iced's own press.
-    pressed: Option<(Point, bool)>,
 }
 
 /// The caret's flag ([`TextArea::flag`]) and what it was laid for: the
@@ -315,8 +312,6 @@ impl State {
             shown: None,
             fades: Fades::default(),
             last_click: None,
-            held: false,
-            pressed: None,
         }
     }
 
@@ -348,6 +343,72 @@ fn focused(tree: &Tree) -> bool {
         .first()
         .and_then(state_of::<text_editor::State<Paint>>)
         .is_some_and(text_editor::State::is_focused)
+}
+
+/// iced's area `editor`, its tree `child`, given a redraw request with its
+/// own caret hidden, in a shell of its own: its caret clock restarted (a
+/// `window::Event::Focused` handed to it alone), then the request
+/// `ICED_HIDDEN` later; what it asks of the input method, its caret where
+/// it holds the focus.
+#[allow(clippy::too_many_arguments)]
+fn hidden_redraw<Message, Renderer: iced_core::Renderer>(
+    editor: &mut dyn Widget<Message, Theme, Renderer>,
+    child: &mut Tree,
+    layout: Layout<'_>,
+    cursor: mouse::Cursor,
+    renderer: &Renderer,
+    clipboard: &mut dyn Clipboard,
+    viewport: &Rectangle,
+) -> InputMethod {
+    let mut dropped = Vec::new();
+    let mut own = Shell::new(&mut dropped);
+    editor.update(
+        child,
+        &Event::Window(window::Event::Focused),
+        layout,
+        cursor,
+        renderer,
+        clipboard,
+        &mut own,
+        viewport,
+    );
+    let restarted = Instant::now();
+    let at = restarted.checked_add(ICED_HIDDEN).unwrap_or(restarted);
+    let mut own = Shell::new(&mut dropped);
+    editor.update(
+        child,
+        &Event::Window(window::Event::RedrawRequested(at)),
+        layout,
+        cursor,
+        renderer,
+        clipboard,
+        &mut own,
+        viewport,
+    );
+    own.input_method().clone()
+}
+
+/// An operation that gives every focusable it reaches the focus (`true`)
+/// or takes it.
+struct Focusing(bool);
+
+impl Operation for Focusing {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+        operate(self);
+    }
+
+    fn focusable(
+        &mut self,
+        _id: Option<&widget::Id>,
+        _bounds: Rectangle,
+        state: &mut dyn widget::operation::Focusable,
+    ) {
+        if self.0 {
+            state.focus();
+        } else {
+            state.unfocus();
+        }
+    }
 }
 
 /// A multi-line text field in the theme's look: iced's `TextEditor`, which
@@ -385,8 +446,10 @@ fn focused(tree: &Tree) -> bool {
 /// end puts the caret there in a left-to-right paragraph, after the space
 /// in a right-to-left one (K1095): the area sends [`Self::on_action`] an
 /// `Action::Click` at a point that puts iced's caret there, after iced's
-/// own End, and for a press at the frame after the application performed
-/// iced's own press, so that frame still shows iced's place. While the
+/// own End, and for a press in place of iced's own `Action::Click` (in a
+/// right-to-left paragraph with an `Action::Move` over the space after
+/// it), so that no frame shows iced's place (the line under the press
+/// found from the caret iced reports before it). While the
 /// window is in the background a selection is painted in
 /// `colors.text_selection.unfocused_background` and `unfocused_foreground`
 /// (the focused selection's, each, where the theme leaves them unstated, as
@@ -437,6 +500,11 @@ where
     /// [`Self::on_action`]'s, by which the area sends the press that puts
     /// the caret where Qt does at a wrapped line's end ([`qt_wrap_press`]).
     on_action: Option<Rc<dyn Fn(text_editor::Action) -> Message + 'a>>,
+    /// The point a single press hands iced's editor in place of its own,
+    /// where Qt puts the caret at a wrapped line's end ([`qt_wrap_press`]):
+    /// set while the editor takes the press, its `Action::Click` changed
+    /// before the application performs it.
+    press_to: Rc<Cell<Option<Point>>>,
 }
 
 impl<'a, Message, Renderer> TextArea<'a, Message, Renderer>
@@ -539,6 +607,7 @@ where
             text_size: None,
             line_height: text::LineHeight::default(),
             on_action: None,
+            press_to: Rc::new(Cell::new(None)),
         })
     }
 
@@ -616,22 +685,20 @@ where
         }
     }
 
-    /// Where Qt puts the caret `moved` takes to the end of a visual line
-    /// that wraps at one space, and the point of `text_box` a press at
-    /// which puts iced's there ([`qt_wrap_press`]), the cursor's line laid
-    /// as [`Self::flag`] lays it; iced's caret `caret`, the caret shown
-    /// `below` its line.
+    /// The point of `text_box` a press at which puts iced's caret where Qt
+    /// puts the caret End takes to the end of a visual line that wraps at
+    /// one space ([`qt_wrap_press`]), the cursor's line laid as
+    /// [`Self::flag`] lays it; iced's caret `caret`, the caret shown `below`
+    /// its line.
     fn wrap_press(
         &self,
         renderer: &Renderer,
         text_box: Rectangle,
         caret: Rectangle,
         below: f32,
-        moved: WrapMove,
-    ) -> Option<(usize, Point)> {
+    ) -> Option<Point> {
         let position = self.content.cursor().position;
-        let line = self.content.line(position.line)?.text;
-        let size = self.text_size.unwrap_or_else(|| renderer.default_size());
+        let (line, paragraph) = self.laid_line(renderer, position.line, text_box.width)?;
         qt_wrap_press(
             self.look.direction_mark,
             &line,
@@ -642,21 +709,126 @@ where
                 below,
                 text_box.width,
             ),
-            moved,
-            || {
-                <Renderer::Paragraph as text::Paragraph>::with_text(text::Text {
-                    content: &line,
-                    bounds: Size::new(text_box.width, f32::INFINITY),
-                    size,
-                    line_height: self.line_height,
-                    font: self.font.unwrap_or_else(|| renderer.default_font()),
-                    align_x: text::Alignment::Default,
-                    align_y: alignment::Vertical::Top,
-                    shaping: text::Shaping::Advanced,
-                    wrapping: text::Wrapping::default(),
-                })
-            },
+            WrapMove::End,
+            move || paragraph,
         )
+        .map(|(_, point, _)| point)
+    }
+
+    /// The line of the area's text at `index`, laid as [`Self::flag`] lays
+    /// the caret's line, `width` wide.
+    fn laid_line(
+        &self,
+        renderer: &Renderer,
+        index: usize,
+        width: f32,
+    ) -> Option<(String, Renderer::Paragraph)> {
+        let line = self.content.line(index)?.text.into_owned();
+        let size = self.text_size.unwrap_or_else(|| renderer.default_size());
+        let paragraph = <Renderer::Paragraph as text::Paragraph>::with_text(text::Text {
+            content: &line,
+            bounds: Size::new(width, f32::INFINITY),
+            size,
+            line_height: self.line_height,
+            font: self.font.unwrap_or_else(|| renderer.default_font()),
+            align_x: text::Alignment::Default,
+            align_y: alignment::Vertical::Top,
+            shaping: text::Shaping::Advanced,
+            wrapping: text::Wrapping::default(),
+        });
+        Some((line, paragraph))
+    }
+
+    /// The point of `text_box` to hand iced's editor in place of a single
+    /// press at `at`, before the editor takes it, and whether a step
+    /// forward follows it, that put its caret where Qt puts it past a
+    /// wrapped line's end ([`qt_wrap_press`], K1095):
+    /// the line under the press found from `caret`, the caret iced reports
+    /// for the cursor as it stands (on the cursor's visual line, or, with a
+    /// selection, on the first visual line it highlights, as iced's editor
+    /// reports either), the lines between laid as the editor lays them.
+    /// `None` where the press is not such a press, or below the last line.
+    fn press_target(
+        &self,
+        renderer: &Renderer,
+        text_box: Rectangle,
+        caret: Rectangle,
+        at: Point,
+    ) -> Option<(Point, bool)> {
+        let width = text_box.width;
+        let cursor = self.content.cursor();
+        let lines_of = |index: usize| -> Option<(usize, f32)> {
+            let (_, paragraph) = self.laid_line(renderer, index, width)?;
+            let runs = visual_lines(&paragraph)?;
+            Some((runs.len(), runs.first()?.line_height))
+        };
+        // The top of a line of the text in the box, from the caret.
+        let (mut index, mut top) =
+            match cursor.selection.filter(|&anchor| anchor != cursor.position) {
+                None => {
+                    let position = cursor.position;
+                    let (_, paragraph) = self.laid_line(renderer, position.line, width)?;
+                    let runs = visual_lines(&paragraph)?;
+                    let on = caret_line(&runs, position.column, caret.x - text_box.x)?;
+                    let height = runs.get(on)?.line_height;
+                    (position.line, caret.y - text_box.y - on as f32 * height)
+                }
+                Some(anchor) => {
+                    let ends = |p: Position| (p.line, p.column);
+                    let (start, end) = if ends(anchor) < ends(cursor.position) {
+                        (anchor, cursor.position)
+                    } else {
+                        (cursor.position, anchor)
+                    };
+                    let mut before = 0_usize;
+                    let mut line = start.line;
+                    let height = loop {
+                        let (text, paragraph) = self.laid_line(renderer, line, width)?;
+                        let runs = visual_lines(&paragraph)?;
+                        let from = if line == start.line { start.column } else { 0 };
+                        let to = if line == end.line {
+                            end.column
+                        } else {
+                            text.len()
+                        };
+                        if let Some(on) = first_highlighted(&runs, from, to) {
+                            before = before.checked_add(on)?;
+                            break runs.get(on)?.line_height;
+                        }
+                        if line >= end.line {
+                            return None;
+                        }
+                        before = before.checked_add(runs.len())?;
+                        line = line.checked_add(1)?;
+                    };
+                    (start.line, caret.y - text_box.y - before as f32 * height)
+                }
+            };
+        // The line under the press, and its top.
+        while at.y < top {
+            index = index.checked_sub(1)?;
+            let (count, height) = lines_of(index)?;
+            top -= count as f32 * height;
+        }
+        loop {
+            let (count, height) = lines_of(index)?;
+            let bottom = top + count as f32 * height;
+            if at.y < bottom {
+                break;
+            }
+            top = bottom;
+            index = index.checked_add(1)?;
+        }
+        let (line, paragraph) = self.laid_line(renderer, index, width)?;
+        qt_wrap_press(
+            self.look.direction_mark,
+            &line,
+            0,
+            (0.0, top, 0.0, width),
+            WrapMove::Press(at),
+            move || paragraph,
+        )
+        .map(|(_, point, step)| (point, step))
     }
 
     /// `self` with its editor changed by `change`.
@@ -698,7 +870,17 @@ where
         self.enabled = true;
         let on_action: Rc<dyn Fn(text_editor::Action) -> Message + 'a> = Rc::new(on_action);
         self.on_action = Some(Rc::clone(&on_action));
-        self.with(|editor| editor.on_action(move |action| on_action(action)))
+        let press_to = Rc::clone(&self.press_to);
+        self.with(|editor| {
+            editor.on_action(move |action| {
+                on_action(match (action, press_to.take()) {
+                    (text_editor::Action::Click(_), Some(point)) => {
+                        text_editor::Action::Click(point)
+                    }
+                    (action, _) => action,
+                })
+            })
+        })
     }
 
     /// The area's height.
@@ -793,9 +975,6 @@ where
         }
         if let Some(state) = state_mut::<State>(tree) {
             state.flag = None;
-            if let Some((_, built)) = &mut state.pressed {
-                *built = true;
-            }
         }
     }
 
@@ -904,36 +1083,26 @@ where
         } else {
             false
         };
-        // End, and a single left press once the application performed
-        // iced's own and the area was built again, put where Qt puts them
-        // at a wrapped line's end ([`Self::wrap_press`]); a drag from the
-        // press selects from iced's place.
-        let mut wrap = None;
+        // End, put where Qt puts it at a wrapped line's end after iced's own
+        // ([`Self::wrap_press`]), and a single left press, put there before
+        // iced's editor takes it ([`Self::press_target`]), so that no frame
+        // shows iced's place; a drag from the press selects from there.
+        let mut end = false;
+        let mut press = None;
         match event {
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
-                state.pressed = None;
                 if let Some(at) = cursor.position_in(layout.bounds()) {
                     let at = Point::new(at.x - self.padding.left, at.y - self.padding.top);
                     let click = mouse::Click::new(at, mouse::Button::Left, state.last_click);
                     state.last_click = Some(click);
-                    state.held = true;
-                    state.pressed =
-                        (click.kind() == mouse::click::Kind::Single).then_some((at, false));
-                }
-            }
-            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => state.held = false,
-            Event::Mouse(mouse::Event::CursorMoved { .. }) if state.held => state.pressed = None,
-            Event::Window(window::Event::RedrawRequested(_)) => {
-                if let Some((at, true)) = state.pressed {
-                    state.pressed = None;
-                    wrap = Some(WrapMove::Press(at));
+                    press = (click.kind() == mouse::click::Kind::Single).then_some(at);
                 }
             }
             Event::Keyboard(keyboard::Event::KeyPressed {
                 key: keyboard::Key::Named(keyboard::key::Named::End),
                 modifiers,
                 ..
-            }) if was_focused && modifiers.is_empty() => wrap = Some(WrapMove::End),
+            }) if was_focused && modifiers.is_empty() => end = true,
             _ => {}
         }
         // iced's own clock, set to hide its caret: the area paints its own
@@ -943,44 +1112,57 @@ where
         if self.read_only.get() && matches!(event, Event::InputMethod(_)) {
             return;
         }
+        let text_box = layout.bounds().shrink(self.padding);
+        // The caret iced reports for the cursor as it stands, before the
+        // press moves it; an editor without the focus given it for the
+        // asking, and the focus taken back.
+        let before_press = match (press, self.editor.as_mut(), tree.children.first_mut()) {
+            (Some(at), Some(editor), Some(child))
+                if self.on_action.is_some()
+                    && self.look.direction_mark == Some(CaretDirectionMark::QtFlag) =>
+            {
+                if !was_focused {
+                    Widget::operate(editor, child, layout, renderer, &mut Focusing(true));
+                }
+                let reported =
+                    hidden_redraw(editor, child, layout, cursor, renderer, clipboard, viewport);
+                if !was_focused {
+                    Widget::operate(editor, child, layout, renderer, &mut Focusing(false));
+                }
+                match reported {
+                    InputMethod::Enabled { cursor, .. } => Some((at, cursor)),
+                    InputMethod::Disabled => None,
+                }
+            }
+            _ => None,
+        };
+        let target =
+            (before_press).and_then(|(at, caret)| self.press_target(renderer, text_box, caret, at));
+        self.press_to.set(target.map(|(point, _)| point));
         let (Some(editor), Some(child)) = (self.editor.as_mut(), tree.children.first_mut()) else {
             return;
         };
         let mut messages = Vec::new();
         let mut inner = Shell::new(&mut messages);
         if clock {
-            let mut dropped = Vec::new();
-            let mut own = Shell::new(&mut dropped);
-            Widget::update(
-                editor,
-                child,
-                &Event::Window(window::Event::Focused),
-                layout,
-                cursor,
-                renderer,
-                clipboard,
-                &mut own,
-                viewport,
-            );
-            let restarted = Instant::now();
-            let at = restarted.checked_add(ICED_HIDDEN).unwrap_or(restarted);
-            let mut own = Shell::new(&mut dropped);
-            Widget::update(
-                editor,
-                child,
-                &Event::Window(window::Event::RedrawRequested(at)),
-                layout,
-                cursor,
-                renderer,
-                clipboard,
-                &mut own,
-                viewport,
-            );
-            inner.request_input_method(own.input_method());
+            let reported =
+                hidden_redraw(editor, child, layout, cursor, renderer, clipboard, viewport);
+            inner.request_input_method(&reported);
         } else {
             Widget::update(
                 editor, child, event, layout, cursor, renderer, clipboard, &mut inner, viewport,
             );
+        }
+        // The press's own action took the point: then the step over the
+        // space, where the press goes past it.
+        let spent = target.is_some() && self.press_to.take().is_none();
+        if spent
+            && let Some((_, true)) = target
+            && let Some(on_action) = self.on_action.as_ref()
+        {
+            inner.publish(on_action(text_editor::Action::Move(
+                text_editor::Motion::Left,
+            )));
         }
         let caret_at = match inner.input_method() {
             InputMethod::Enabled { cursor, .. } => Some(*cursor),
@@ -999,23 +1181,22 @@ where
             shell.invalidate_layout();
             shell.request_redraw();
         }
-        let text_box = layout.bounds().shrink(self.padding);
         // End takes the caret of the last redraw, which iced reports there
-        // alone; the press, the one iced reports now, after its own press.
-        let caret = match wrap {
-            Some(WrapMove::End) => state.caret_at,
-            Some(WrapMove::Press(_)) => caret_at,
-            None => None,
-        };
-        if let (Some(moved), Some(at), Some(on_action)) = (wrap, caret, self.on_action.as_ref()) {
-            let below = match state.flag.as_ref().and_then(|laid| laid.flag) {
+        // alone.
+        let caret = state.caret_at.filter(|_| end);
+        if let (Some(at), Some(on_action)) = (caret, self.on_action.as_ref()) {
+            // The flag as the last redraw laid it, else (the area built
+            // again since) laid now for the same caret; with none, iced's
+            // own caret is shown, on its own line.
+            let laid = match state.flag.as_ref() {
+                Some(laid) => laid.flag,
+                None => self.flag(renderer, text_box, at.x - text_box.x, None).flag,
+            };
+            let below = match laid {
                 Some(flag) => flag.below,
                 None => 0.0,
             };
-            let column = self.content.cursor().position.column;
-            if let Some((target, point)) = self.wrap_press(renderer, text_box, at, below, moved)
-                && (moved == WrapMove::End || target != column)
-            {
+            if let Some(point) = self.wrap_press(renderer, text_box, at, below) {
                 shell.publish(on_action(text_editor::Action::Click(point)));
             }
         }
