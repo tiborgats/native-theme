@@ -2841,7 +2841,7 @@ fn framed(out: &egui::FullOutput, fill: egui::Color32) -> Option<egui::epaint::R
         .max_by(|a, b| a.rect.area().total_cmp(&b.rect.area()))
 }
 
-/// kde-measure batch/q68-rows.md KQ-68.2 (a composited KWin, Breeze light and dark): above
+/// kde-more.md K1200, K1206 (a composited KWin, Breeze light and dark): above
 /// scale 1 Qt draws a menu's and a drop-down list's frame line 1 logical px wide, area
 /// antialiased: at the top and left edges the first device pixel is the whole line, the next is
 /// covered by the scale's fraction (0.245, 0.504, 0.748 light; 0.246, 0.500, 0.754 dark at

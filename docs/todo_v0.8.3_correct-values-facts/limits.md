@@ -718,7 +718,7 @@ frame egui's own widget draws lies on egui's stroke kind": the frames the instal
 
 | file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
 |---|---|---|---|---|---|---|---|---|
-| native-theme-egui, the install plugin's popup frames; egui-widgets src/tests/menu.rs | On X11 without a compositor Qt draws a popup's frame line one device pixel wide above scale 1, where egui draws it the composited desktop's width | F | Nothing: KDE's Plasma draws its popups composited, where Qt's menu and drop-down frame line is 1 logical px times the scale, area antialiased (kde-measure batch/q68-rows.md KQ-68.2, a composited KWin, 192 of 192 edges; KQ-67.1 offscreen), and egui draws it so; only a session with no compositor (K558's Xvfb captures, Q13) shows Qt's line as one crisp device pixel, which egui does not follow | egui | - | NEW | test `above_one_a_popups_frame_line_covers_its_edge_as_kwin_shows_qts` (1.25, 1.5, 1.75, light and dark, within 0.02) | - |
+| native-theme-egui, the install plugin's popup frames; egui-widgets src/tests/menu.rs | On X11 without a compositor Qt draws a popup's frame line one device pixel wide above scale 1, where egui draws it the composited desktop's width | F | Nothing: KDE's Plasma draws its popups composited, where Qt's menu and drop-down frame line is 1 logical px times the scale, area antialiased (kde-more.md K1200, K1206, a composited KWin; K1194 offscreen), and egui draws it so; only a session with no compositor (K558's Xvfb captures, K1205) shows Qt's line as one crisp device pixel, which egui does not follow | egui | - | NEW | test `above_one_a_popups_frame_line_covers_its_edge_as_kwin_shows_qts` (1.25, 1.5, 1.75, light and dark, within 0.02) | - |
 
 ## Counts
 

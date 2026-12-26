@@ -120,7 +120,7 @@ fn inside([a, b, c]: [egui::Pos2; 3], p: egui::Pos2) -> Option<[f32; 3]> {
 /// `picture` draws them over `ground`, the top edge's at the frame's middle column and the left
 /// edge's at its middle row; and the same from the bottom and the right edge, the device pixel
 /// the edge's rounded place ends before first: `(F − P) / (F − L)` over the colour channels, `F`
-/// the frame's fill and `L` its line's colour (kde-measure batch/q68-rows.md, KQ-68.2's
+/// the frame's fill and `L` its line's colour (kde-more.md K1200's
 /// coverage). `[top, left, bottom, right]`.
 pub(super) fn edge_cover(
     picture: &Picture,
