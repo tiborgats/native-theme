@@ -11255,15 +11255,15 @@ fn kwin_title_bar(system: Option<&SystemOverrides>, ctx: &ThemeContext) -> Optio
 /// (kde-more.md K1133; [`button_side_halves`]).
 const DEFAULT_BUTTON_SIDE_HALVES: u32 = 4;
 
-/// Where `layout` places `kind`: whether at its leading end, and its margin
+/// Where `caption_layout` places `kind`: whether at its leading end, and its margin
 /// toward that end, `margin` (2s), or `border + margin` (b + 2s) where it is
 /// the end's outermost item (kde-more.md K1131, K1134: every item 2s from
 /// its neighbours, the outermost b + 2s from the frame's edge; the leading
 /// list's first item and the trailing list's last are outermost). `None`
-/// where `layout` holds `kind` at neither end or at both, or at places whose
-/// margins differ (one outermost, one not, with side borders).
+/// where `caption_layout` holds `kind` at neither end or at both, or at
+/// places whose margins differ (one outermost, one not, with side borders).
 fn caption_side_margin(
-    layout: &CaptionLayout,
+    caption_layout: &CaptionLayout,
     kind: CaptionButtonKind,
     margin: f32,
     border: f32,
@@ -11282,8 +11282,11 @@ fn caption_side_margin(
             })
             .collect()
     };
-    let leading = margins(&layout.leading, Some(0));
-    let trailing = margins(&layout.trailing, layout.trailing.len().checked_sub(1));
+    let leading = margins(&caption_layout.leading, Some(0));
+    let trailing = margins(
+        &caption_layout.trailing,
+        caption_layout.trailing.len().checked_sub(1),
+    );
     let (at_leading, margins) = match (leading.is_empty(), trailing.is_empty()) {
         (false, true) => (true, leading),
         (true, false) => (false, trailing),
