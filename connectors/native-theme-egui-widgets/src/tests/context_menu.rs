@@ -217,6 +217,70 @@ fn a_context_menu_opens_at_the_pointers_rounded_logical_place() -> TestResult {
     Ok(())
 }
 
+/// K1186: a menu the Menu key opens at a point stands with its top left corner there left to
+/// right, and right to left too, unless the pointer's last place lies from 3 left or above to 2
+/// right or below of the point, where its right edge is at the pointer, its top at the point;
+/// under adwaita, which states no placement, none.
+#[test]
+fn a_menu_the_menu_key_opens_stands_at_its_point_as_kdes() -> TestResult {
+    let point = egui::pos2(149.0, 164.0);
+    let size = egui::vec2(79.0, 153.0);
+    let place = |preset, direction, pointer: Option<egui::Pos2>| {
+        let ctx = installed_atlas(&atlas_of(&NtTheme::preset(preset), |c| {
+            c.with_direction(direction)
+        }));
+        let mut placed = None;
+        let _ = pass(&ctx, on_x11(super::idle(), (1.0, egui::Pos2::ZERO)), |ui| {
+            placed =
+                native_theme_egui::context_menu_place_by_key(ui.ctx(), point, pointer, Some(size));
+        });
+        placed
+    };
+    let at = |x: f32, y: f32| Some(egui::pos2(x, y));
+    let kde = Preset::KdeBreeze;
+    assert_eq!(
+        place(kde, Direction::Ltr, None),
+        Some(point),
+        "left to right"
+    );
+    assert_eq!(
+        place(kde, Direction::Ltr, at(149.0, 164.0)),
+        Some(point),
+        "left to right, the pointer at the point"
+    );
+    assert_eq!(place(kde, Direction::Rtl, None), Some(point), "no pointer");
+    for (dx, dy, before) in [
+        (0.0, 0.0, true),
+        (2.0, 0.0, true),
+        (-3.0, 0.0, true),
+        (0.0, 2.0, true),
+        (-3.0, -3.0, true),
+        (2.0, -2.0, true),
+        (3.0, 0.0, false),
+        (-4.0, 0.0, false),
+        (0.0, 3.0, false),
+        (0.0, -4.0, false),
+    ] {
+        let pointer = egui::pos2(point.x + dx, point.y + dy);
+        let want = if before {
+            egui::pos2(pointer.x - size.x, point.y)
+        } else {
+            point
+        };
+        assert_eq!(
+            place(kde, Direction::Rtl, Some(pointer)),
+            Some(want),
+            "right to left, the pointer at ({dx}, {dy})"
+        );
+    }
+    assert_eq!(
+        place(Preset::Adwaita, Direction::Ltr, None),
+        None,
+        "adwaita"
+    );
+    Ok(())
+}
+
 /// K702, K703: right to left the menu's right edge is at `g`, at the left edge it flips to `g`;
 /// left to right at the right edge it slides back to end at the window's; at the bottom, both
 /// ways, it flips above the pointer; at 0.75 with the window at device (76, 50), K558's.

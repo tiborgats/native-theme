@@ -62,6 +62,8 @@ struct Window {
     shown: Cell<Option<usize>>,
     /// `Look::chosen_by_press` and `Look::pressed_row` in the last pass.
     by_press: Cell<ByPress>,
+    /// Every point `Look::menu_key_point` gave, in the order of the passes.
+    menu_keys: RefCell<Vec<egui::Pos2>>,
     /// Whether the application selects at the press, as `Look::chosen_by_press` says: a row
     /// that press chose selected alone, and a row's click taken only where it is not the
     /// pointer's.
@@ -147,6 +149,7 @@ impl Window {
             secondary: Cell::new(None),
             shown: Cell::new(None),
             by_press: Cell::new((None, None)),
+            menu_keys: RefCell::new(Vec::new()),
             at_press: Cell::new(false),
             row_ids: RefCell::new(BTreeMap::new()),
             by_removal: RefCell::new(Vec::new()),
@@ -260,6 +263,9 @@ impl Window {
                         });
                     self.by_press
                         .set((look.chosen_by_press(), look.pressed_row()));
+                    if let Some(point) = look.menu_key_point() {
+                        self.menu_keys.borrow_mut().push(point);
+                    }
                     if let Some(doubled) = look.double_clicked() {
                         self.doubled.borrow_mut().push(doubled);
                     }
@@ -756,6 +762,53 @@ fn the_keys_move_from_the_current_item() -> TestResult {
         }
         assert_eq!(window.current()?, [current], "{key}");
     }
+    Ok(())
+}
+
+/// K1185: the Menu key on the focused view asks for its context menu once, at the centre of the
+/// current item's cell as `QRect::center` gives it, whatever the pointer's place, after a click
+/// and after the keys moved the current item; Shift+F10 asks for none, nor the Menu key with
+/// the focus on a button.
+#[test]
+fn the_menu_key_asks_for_the_menu_at_the_current_cells_centre() -> TestResult {
+    use egui::{Key, Modifiers};
+    let centre = |cell: egui::Rect| {
+        let c = |low: f32, high: f32| ((low + high - 1.0) / 2.0).floor();
+        egui::pos2(c(cell.left(), cell.right()), c(cell.top(), cell.bottom()))
+    };
+    let mut window = Window::new();
+    window.click_cell(2, 1, false)?;
+    window.key_with(Modifiers::SHIFT, Key::F10);
+    assert!(window.menu_keys.borrow().is_empty(), "Shift+F10: none");
+    window.key(Key::Menu);
+    let want = centre(window.cell(2, 1)?);
+    assert_eq!(
+        *window.menu_keys.borrow(),
+        [want],
+        "after a click on (2, 1)"
+    );
+    assert!(
+        want != window.cell(2, 1)?.center(),
+        "egui's centre is another point"
+    );
+    window.menu_keys.borrow_mut().clear();
+    window.key(Key::ArrowDown);
+    window.key(Key::ArrowRight);
+    window.settle(moved(egui::pos2(5.0, 5.0)));
+    window.key(Key::Menu);
+    let want = centre(window.cell(3, 2)?);
+    assert_eq!(
+        *window.menu_keys.borrow(),
+        [want],
+        "(3, 2), the pointer away"
+    );
+    window.menu_keys.borrow_mut().clear();
+    window.focus_button(0)?;
+    window.key(Key::Menu);
+    assert!(
+        window.menu_keys.borrow().is_empty(),
+        "the focus on a button"
+    );
     Ok(())
 }
 

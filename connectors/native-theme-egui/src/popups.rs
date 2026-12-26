@@ -43,6 +43,28 @@ pub fn context_menu_place(
     context::place(ctx, pointer, size)
 }
 
+/// Where a context menu the keyboard opened stands, in points in the window, as KDE's Qt opens
+/// one by the Menu key on X11 (kde-more.md K1185, K1186), where the installed theme states
+/// `layout.popup_placement` `GlobalRounded` and egui knows the window's place on the screen;
+/// `None` elsewhere.
+///
+/// `point` is the event's point, in points in the window: an item view's, the centre of its
+/// current item ([`ListInteraction::QtItemView`](native_theme::ListInteraction)); `pointer` the
+/// pointer's last place the window saw, `None` where it saw none; `size` the menu's, as egui
+/// laid it in the last pass. The menu's top left corner stands at `point` as
+/// [`context_menu_place`] puts it at a pointer there left to right, and right to left too: it
+/// opens to the right of the point, unless `pointer` lies from 3 left or above to 2 right or
+/// below of it, where it stands before `pointer` as [`context_menu_place`] puts a menu right to
+/// left, its top at the point's height.
+pub fn context_menu_place_by_key(
+    ctx: &Context,
+    point: egui::Pos2,
+    pointer: Option<egui::Pos2>,
+    size: Option<Vec2>,
+) -> Option<egui::Pos2> {
+    context::place_by_key(ctx, point, pointer, size)
+}
+
 /// Record, for the next pass, that the context menu `popup` drawn in `rect` (points in the
 /// window) is open, where the installed theme states `layout.context_menu_dismissal`
 /// `OutsidePressConsumed`; whether the theme states it. The install plugin then takes a press

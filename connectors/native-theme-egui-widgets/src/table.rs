@@ -1349,6 +1349,7 @@ fn show_themed<R>(
             ring,
             row_pressed: Cell::new(false),
             current_cell: Cell::new(None),
+            menu_key: Cell::new(None),
             refocus: Cell::new(false),
             laid_rows: RefCell::new(Vec::new()),
             disabled_pressed: Cell::new(false),
@@ -2716,6 +2717,8 @@ pub struct Look {
     row_pressed: Cell<bool>,
     /// The cell of the current item, where this pass laid it in a row that is not disabled.
     current_cell: Cell<Option<egui::Id>>,
+    /// Where the Menu key asked for the view's context menu this pass ([`Look::menu_key_point`]).
+    menu_key: Cell<Option<egui::Pos2>>,
     /// Whether a double click's second press or its release on a row this pass leaves egui's
     /// focus on [`Look::current_cell`] rather than on the row's cell.
     refocus: Cell<bool>,
@@ -2971,6 +2974,7 @@ impl Look {
             ring: None,
             row_pressed: Cell::new(false),
             current_cell: Cell::new(None),
+            menu_key: Cell::new(None),
             refocus: Cell::new(false),
             laid_rows: RefCell::new(Vec::new()),
             disabled_pressed: Cell::new(false),
@@ -3149,6 +3153,19 @@ impl Look {
     #[must_use]
     pub fn pressed_row(&self) -> Option<(usize, egui::PointerButton)> {
         self.by_press.get().map(|(row, button, _)| (row, button))
+    }
+
+    /// The point, in points in the window, at which the Menu key pressed in this pass on the
+    /// focused view asks for its context menu, read once the body is laid: the centre of the
+    /// current item's cell as Qt's `QRect::center` gives it, `floor((left + right − 1) / 2)`
+    /// across and down, whatever the pointer's place, as KDE's view sends its context menu event
+    /// (kde-more.md K1185); an application opens its menu there
+    /// ([`ContextMenu::by_key`](crate::menu::ContextMenu::by_key)). Shift+F10 asks for none
+    /// (K1185). Where the theme states `list.interaction` `QtItemView`; `None` in every other
+    /// pass, with no current item laid, on a disabled row and without an atlas.
+    #[must_use]
+    pub fn menu_key_point(&self) -> Option<egui::Pos2> {
+        self.menu_key.get()
     }
 
     /// The row a press chose in this pass, read once the body is laid, for an application that
@@ -4857,6 +4874,18 @@ impl Rows<'_> {
         };
         if !dead {
             self.look.current_cell.set(Some(cell));
+            // the Menu key on the focused view: its context menu event at the current item's
+            // centre, `QRect::center` (K1185)
+            if self.look.qt
+                && self.look.focused
+                && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Menu))
+            {
+                let centre = |low: f32, high: f32| ((low + high - 1.0) / 2.0).floor();
+                self.look.menu_key.set(Some(egui::pos2(
+                    centre(rect.left(), rect.right()),
+                    centre(rect.top(), rect.bottom()),
+                )));
+            }
         }
         // a disabled row's cell takes no focus: the view's own stop holds it
         // ([`show_themed`]), the keys acting from the row

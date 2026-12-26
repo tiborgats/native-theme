@@ -906,9 +906,13 @@ fn lay(entry: &mut egui::style::WidgetVisuals, part: &PartStyle, text: Option<eg
 /// is egui's own. Its rows are the caller's ([`Item`], [`SubMenu`], [`separator`]).
 ///
 /// egui's own `Response::context_menu` keeps egui's place and lets the press through.
+///
+/// The keyboard opens it where the application asks ([`ContextMenu::by_key`]), as an item view
+/// does at its Menu key ([`crate::table::Look::menu_key_point`]).
 pub struct ContextMenu<'a> {
     target: &'a egui::Response,
     style: Option<egui::style::StyleModifier>,
+    by_key: Option<egui::Pos2>,
 }
 
 impl<'a> ContextMenu<'a> {
@@ -917,7 +921,18 @@ impl<'a> ContextMenu<'a> {
         Self {
             target,
             style: None,
+            by_key: None,
         }
+    }
+
+    /// Opens the menu in this pass where `point` is `Some`, a key's event at that point in the
+    /// window: where the theme states `layout.popup_placement` `GlobalRounded`, at the place
+    /// `native_theme_egui::context_menu_place_by_key` gives for it and the pointer's last place
+    /// the window saw (kde-more.md K1185, K1186), elsewhere its top left corner at `point`.
+    #[must_use]
+    pub fn by_key(mut self, point: Option<egui::Pos2>) -> Self {
+        self.by_key = point;
+        self
     }
 
     /// The menu's style, as `egui::Popup::style`: the connector's `Role::Menu` modifier frames
@@ -938,14 +953,34 @@ impl<'a> ContextMenu<'a> {
         let id = popup.get_id();
         // where the pointer was when the menu opened, as egui's own anchor keeps it
         let key = id.with("native-theme-egui-widgets/context-pointer");
+        // the point a key opened it at, and the pointer's last place the window saw then
+        let by_key = id.with("native-theme-egui-widgets/context-key");
+        let seen = id.with("native-theme-egui-widgets/context-seen");
+        if let Some(at) = ctx.input(|i| i.pointer.latest_pos()) {
+            ctx.data_mut(|d| d.insert_temp(seen, at));
+        }
         if self.target.secondary_clicked()
             && let Some(at) = ctx.pointer_hover_pos()
         {
-            ctx.data_mut(|d| d.insert_temp(key, at));
+            ctx.data_mut(|d| {
+                d.insert_temp(key, at);
+                d.remove_temp::<(egui::Pos2, Option<egui::Pos2>)>(by_key);
+            });
+        } else if let Some(point) = self.by_key {
+            let pointer = ctx.data(|d| d.get_temp::<egui::Pos2>(seen));
+            ctx.data_mut(|d| d.insert_temp(by_key, (point, pointer)));
+            popup = popup.open_memory(egui::SetOpenCommand::Bool(true));
         }
-        let pointer = ctx.data(|d| d.get_temp::<egui::Pos2>(key));
         let size = egui::AreaState::load(ctx, id).and_then(|state| state.size);
-        let place = pointer.and_then(|at| native_theme_egui::context_menu_place(ctx, at, size));
+        let place = match ctx.data(|d| d.get_temp::<(egui::Pos2, Option<egui::Pos2>)>(by_key)) {
+            Some((point, pointer)) => {
+                native_theme_egui::context_menu_place_by_key(ctx, point, pointer, size)
+                    .or(Some(point))
+            }
+            None => ctx
+                .data(|d| d.get_temp::<egui::Pos2>(key))
+                .and_then(|at| native_theme_egui::context_menu_place(ctx, at, size)),
+        };
         if let Some(at) = place {
             popup = popup
                 .anchor(egui::PopupAnchor::Position(at))
