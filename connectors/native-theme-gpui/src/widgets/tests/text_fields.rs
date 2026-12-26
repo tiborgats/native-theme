@@ -1522,7 +1522,8 @@ fn the_field_menu_labels_are_english_unless_set(cx: &mut TestAppContext) {
 }
 
 /// A label set reaches the menu a right click opens: Select All lettered
-/// "All" is narrower than in English.
+/// past the widest English row widens the menu, whose labels share one
+/// column at least its least width wide.
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 #[gpui::test]
 fn a_label_set_letters_the_fields_menu(cx: &mut TestAppContext) {
@@ -1534,15 +1535,16 @@ fn a_label_set_letters_the_fields_menu(cx: &mut TestAppContext) {
         false,
     );
     let at = bounds(cx, FIELD).center();
+    let long = "Select All of the Text in This Field";
     let mut widths = Vec::new();
-    for labels in [None, Some(InputMenuLabels::default().select_all("All"))] {
+    for labels in [None, Some(InputMenuLabels::default().select_all(long))] {
         if let Some(labels) = labels {
             cx.update(|_, cx| InputMenuLabels::set_global(cx, labels));
         }
         cx.simulate_mouse_down(at, gpui::MouseButton::Right, gpui::Modifiers::default());
         cx.simulate_mouse_up(at, gpui::MouseButton::Right, gpui::Modifiers::default());
         menu_shown(cx);
-        widths.push(bounds(cx, "native-menu-label-0-4").size.width);
+        widths.push(bounds(cx, "native-menu-panel-0").size.width);
         cx.simulate_keystrokes("escape");
         redraw(cx);
         assert!(
@@ -1554,8 +1556,8 @@ fn a_label_set_letters_the_fields_menu(cx: &mut TestAppContext) {
         panic!("not two widths: {widths:?}");
     };
     assert!(
-        set < english,
-        "the label set ({set:?}) is not narrower than the English one ({english:?})"
+        set > english,
+        "the menu with the label set ({set:?}) is not wider than the English one ({english:?})"
     );
 }
 

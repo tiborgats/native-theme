@@ -1162,11 +1162,22 @@ fn adjacent_selected_rows_are_drawn_apart(cx: &mut TestAppContext) {
         "kde-breeze's highlight margin above and below"
     );
     let cx = selected_run(Some(&r), cx);
+    // The pointer off the rows, which a hovered selected row would show.
+    cx.simulate_mouse_move(point(px(500.), px(400.)), None, Modifiers::default());
     redraw(cx);
     let scale = cx.update(|window, _| window.scale_factor());
     let fills = ROWS.map(|name| {
         let row = bounds(cx, name);
-        let quad = filled(cx, row, fill).unwrap_or_else(|| panic!("{name}: no selected fill"));
+        let quad = filled(cx, row, fill).unwrap_or_else(|| {
+            let seen: Vec<_> = quads_in(cx, row)
+                .iter()
+                .map(|q| (q.bounds, q.background.as_solid(), q.border_widths.top))
+                .collect();
+            panic!(
+                "{name}: no selected fill {fill:?} among {seen:?}, paths {:?}",
+                crate::widgets::frame::take_paths()
+            )
+        });
         assert_eq!(
             quad.bounds,
             inset(row, margin, scale),

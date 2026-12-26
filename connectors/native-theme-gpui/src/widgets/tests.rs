@@ -3072,6 +3072,11 @@ fn a_click_asks_for_the_reveal_before_the_handler(cx: &mut TestAppContext) {
     let (_, name) = half_hidden_tab(cx);
     let tab = bounds(cx, name);
     let visible = point((tab.left() + bar.right()) / 2., tab.center().y);
+    // kde-breeze's press focuses a tab only in a bar that has the focus
+    // (kde-more.md K1009): Tab gives it the bar, on its current tab.
+    focus_next(cx);
+    redraw(cx);
+    assert_eq!(handle.offset().x, px(0.), "the current tab is in view");
     cx.simulate_click(visible, Modifiers::default());
     redraw(cx);
     assert_eq!(
