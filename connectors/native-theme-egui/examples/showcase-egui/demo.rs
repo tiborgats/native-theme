@@ -3468,15 +3468,27 @@ struct NotebookShown {
 /// selected tab and the room, on egui's layout grid, it showed them for.
 type NotebookKept = (usize, Option<usize>, i64);
 
-/// The end of a notebook row a scroll button stands at ([`notebook_button`]). The row is laid
-/// from the left in both directions of reading ([`step_tab`]), so the button that scrolls back
-/// to the first tab stands at the left end in both, its arrow pointing to its own end.
+/// The end of a notebook row a scroll button stands at ([`notebook_button`]), its arrow pointing
+/// to its own end. The row is laid from the reading's start, mirrored from right to left as
+/// GTK's strip is (GN-81a, [`notebook_layout`]): the button that scrolls back to the first tab
+/// stands at the left end from left to right and at the right end from right to left.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum NotebookEnd {
-    /// The left end: scrolls back to the first tab.
+    /// The reading's start: scrolls back to the first tab.
     Back,
-    /// The right end: scrolls on to the last tab.
+    /// The reading's end: scrolls on to the last tab.
     Forward,
+}
+
+/// The layout a notebook row lays its tabs in: from the left, or from the right where the strip
+/// is `mirrored`, as GTK mirrors it from right to left (gnome-black-box.md GN-81a: the arrow on
+/// the side of the last tab goes forward, the left one from right to left).
+fn notebook_layout(mirrored: bool) -> egui::Layout {
+    if mirrored {
+        egui::Layout::right_to_left(egui::Align::Center)
+    } else {
+        egui::Layout::left_to_right(egui::Align::Center)
+    }
 }
 
 /// `bar`'s tabs as GTK's notebook lays them (`tab.layout` `TabLayout::GtkNotebook`) in a row
@@ -3702,10 +3714,14 @@ fn notebook_press(
 /// while it has the focus, the selected `tab` at `index` of `count` holding it
 /// (gnome-black-box.md GN-81e): Left the previous tab and Right the next, Ctrl+Page Up the
 /// previous and Ctrl+Page Down the next, each going round at the ends; Home the first tab and End
-/// the last. The row is laid from the left in both directions of reading ([`step_tab`]), so Left
-/// and Right are not mirrored: each goes to the tab drawn on its side, as GTK's mirrored strip
-/// does.
-fn notebook_key(ui: &egui::Ui, tab: &egui::Response, index: usize, count: usize) -> Option<usize> {
+/// the last. Left and Right go to the tab drawn on their side: from right to left, where the
+/// strip is `mirrored` (GN-81a), Left the next tab and Right the previous.
+fn notebook_key(
+    ui: &egui::Ui,
+    tab: &egui::Response,
+    (index, count): (usize, usize),
+    mirrored: bool,
+) -> Option<usize> {
     if !tab.has_focus() {
         tab.request_focus();
     }
@@ -3721,9 +3737,14 @@ fn notebook_key(ui: &egui::Ui, tab: &egui::Response, index: usize, count: usize)
     let next = if index >= last { 0 } else { index + 1 };
     let pressed = |modifiers, key| ui.input_mut(|i| i.consume_key(modifiers, key));
     use egui::{Key, Modifiers};
-    if pressed(Modifiers::NONE, Key::ArrowLeft) || pressed(Modifiers::CTRL, Key::PageUp) {
+    let (back, on) = if mirrored {
+        (Key::ArrowRight, Key::ArrowLeft)
+    } else {
+        (Key::ArrowLeft, Key::ArrowRight)
+    };
+    if pressed(Modifiers::NONE, back) || pressed(Modifiers::CTRL, Key::PageUp) {
         Some(previous)
-    } else if pressed(Modifiers::NONE, Key::ArrowRight) || pressed(Modifiers::CTRL, Key::PageDown) {
+    } else if pressed(Modifiers::NONE, on) || pressed(Modifiers::CTRL, Key::PageDown) {
         Some(next)
     } else if pressed(Modifiers::NONE, Key::Home) {
         Some(0)
@@ -3741,14 +3762,15 @@ fn notebook_key(ui: &egui::Ui, tab: &egui::Response, index: usize, count: usize)
 /// layer of the window text hovered and pressed, GN-77) at its stated corners, egui's own
 /// button fill and corners for that interaction where the theme states none; its arrow, where
 /// the theme states `tab.scroll_arrow(<state>).size` and `icons` is given, the chosen set's
-/// `NavBack` or `NavForward` icon, pointing to its own end, as the page menu's caret is the
-/// set's `NavDown` (`chrome::page_tabs`), at that size in the arrow's colour (the text colour
-/// where it states none) and at its opacity (adwaita 0.3 disabled, GN-77). A set that has no
-/// such icon leaves the button without an arrow.
+/// `NavBack` or `NavForward` icon, pointing to its own end (in a `mirrored` strip, from right to
+/// left, the back button at the right shows `NavForward`'s glyph and the forward one
+/// `NavBack`'s), as the page menu's caret is the set's `NavDown` (`chrome::page_tabs`), at that
+/// size in the arrow's colour (the text colour where it states none) and at its opacity (adwaita
+/// 0.3 disabled, GN-77). A set that has no such icon leaves the button without an arrow.
 fn notebook_button(
     ui: &egui::Ui,
     rect: egui::Rect,
-    end: NotebookEnd,
+    (end, mirrored): (NotebookEnd, bool),
     enabled: bool,
     icons: Option<(IconSet, Option<&str>)>,
 ) -> egui::Response {
@@ -3804,9 +3826,9 @@ fn notebook_button(
     if let Some(arrow) = arrow.filter(|arrow| arrow.stated.contains(IconStated::SIZE))
         && let Some((set, icon_theme)) = icons
     {
-        let role = match end {
-            NotebookEnd::Back => IconRole::NavBack,
-            NotebookEnd::Forward => IconRole::NavForward,
+        let role = match (end, mirrored) {
+            (NotebookEnd::Back, false) | (NotebookEnd::Forward, true) => IconRole::NavBack,
+            (NotebookEnd::Forward, false) | (NotebookEnd::Back, true) => IconRole::NavForward,
         };
         let colour = if arrow.stated.contains(IconStated::COLOR) {
             native_theme_egui::to_color32(arrow.color)
@@ -4032,6 +4054,10 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
             // focus stop, its selected tab's, as the notebook holds the focus and no tab does
             let gtk_keys = value(ui, |r| r.tab.interaction).flatten()
                 == Some(native_theme::TabInteraction::GtkNotebook);
+            // GTK mirrors the notebook's strip from right to left: its tabs from the right,
+            // the arrow that goes forward at the left (GN-81a)
+            let mirrored = notebook
+                && value(ui, |r| r.context.direction) == Some(native_theme::Direction::Rtl);
             let one_stop = look.one_stop || gtk_keys;
             // the selected tab's response, which takes the focus a scroll button's press gives
             // the notebook
@@ -4259,7 +4285,7 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                     }
                     if let Some((index, tab)) = stop.filter(|_| one_stop && held) {
                         let to = if gtk_keys {
-                            notebook_key(ui, &tab, index, bar.tabs.len())
+                            notebook_key(ui, &tab, (index, bar.tabs.len()), mirrored)
                         } else {
                             step_tab(ui, &tab, index)
                         };
@@ -4299,29 +4325,23 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                         let selected = bar.tabs.iter().position(|(value, _)| *value == bar.current);
                         let key = egui::Id::unique(bar.kind).with("notebook first tab");
                         let shown = notebook_shown(ui, key, row, room, selected);
-                        // from the left in both directions of reading, as the scrolling row
-                        // lays its tabs, in a row, so the layout takes the row's height
+                        // from the reading's start, mirrored from right to left as GTK's strip
+                        // (GN-81a), in a row, so the layout takes the row's height
                         ui.horizontal(|ui| {
-                            ui.with_layout(
-                                egui::Layout::left_to_right(egui::Align::Center),
-                                |ui| {
-                                    ui.add_space(lead);
-                                    tabs(ui, reg, Some(&shown));
-                                },
-                            );
+                            ui.with_layout(notebook_layout(mirrored), |ui| {
+                                ui.add_space(lead);
+                                tabs(ui, reg, Some(&shown));
+                            });
                         });
                         shown_tabs = Some(shown);
                     }
-                    // GTK's notebook with room for its tabs: from the bar's padding, the rest of
-                    // the bar left free, no menu (GN-80, GN-77)
+                    // GTK's notebook with room for its tabs: from the bar's padding at the
+                    // reading's start, the rest of the bar left free, no menu (GN-80, GN-77)
                     Some(_) => {
                         ui.horizontal(|ui| {
-                            ui.with_layout(
-                                egui::Layout::left_to_right(egui::Align::Center),
-                                |ui| {
-                                    tabs(ui, reg, None);
-                                },
-                            );
+                            ui.with_layout(notebook_layout(mirrored), |ui| {
+                                tabs(ui, reg, None);
+                            });
                         });
                     }
                     None if bar.scroll => {
@@ -4401,13 +4421,17 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                     (Some(index), NotebookEnd::Forward) => index + 1 < count,
                     (None, _) => false,
                 };
+                // the button that goes back at the reading's start, at the right from right to
+                // left (GN-81a)
+                let (start, finish) = (place.left(), place.right() - row.button);
+                let (back_at, forward_at) = if mirrored {
+                    (finish, start)
+                } else {
+                    (start, finish)
+                };
                 let ends = [
-                    (NotebookEnd::Back, place.left(), shown.range.start > 0),
-                    (
-                        NotebookEnd::Forward,
-                        place.right() - row.button,
-                        shown.range.end < count,
-                    ),
+                    (NotebookEnd::Back, back_at, shown.range.start > 0),
+                    (NotebookEnd::Forward, forward_at, shown.range.end < count),
                 ];
                 for (end, left, moves) in ends {
                     let enabled = if gtk_keys { reached(end) } else { moves };
@@ -4415,7 +4439,7 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                         egui::Rangef::new(left, left + row.button),
                         place.y_range(),
                     );
-                    let response = notebook_button(ui, rect, end, enabled, bar.icons);
+                    let response = notebook_button(ui, rect, (end, mirrored), enabled, bar.icons);
                     tab.record(reg, &response, NOTEBOOK_BUTTON_KIND);
                     let Some(index) = current.filter(|_| gtk_keys) else {
                         continue;

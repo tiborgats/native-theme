@@ -21641,9 +21641,10 @@ fn the_chrome_strips_take_kdes_bar_paddings_and_lines() -> Result<(), String> {
 
 /// Every tab row stands from its tab widget's own place, padded by `tab.bar(NONE).padding`, not
 /// by `layout.container_margin`: under kde-breeze the first tab 1 in from the row's leading edge
-/// (kde-more.md K814: `tabRect(0)` at window x 1 framed, the tab widget at x 0), in the page tabs,
-/// the inspector's and the Basic page's; and a row with a page under it one line taller than its
-/// tabs, the line in a row of its own (K813: 31 at scale 1).
+/// (kde-more.md K814: `tabRect(0)` at window x 1 framed, the tab widget at x 0), in the page tabs
+/// and the Basic page's; the inspector's row in the side panel's content margin, whatever the tab
+/// bar's padding (ruling T-1); and a row with a page under it one line taller than its tabs, the
+/// line in a row of its own (K813: 31 at scale 1).
 #[test]
 fn the_tab_rows_stand_from_their_widgets_place_and_the_bars_padding() -> Result<(), String> {
     use native_theme::WidgetState;
@@ -21664,19 +21665,32 @@ fn the_tab_rows_stand_from_their_widgets_place_and_the_bars_padding() -> Result<
         Some(1.0),
         "the margin tells nothing apart"
     );
-    for (row, first) in [
-        ("chrome.page_tabs", "chrome.page_tabs.basic"),
+    // the side panel's content margin: none where the panel states its own padding, else
+    // `layout.container_margin` (`chrome::side_panel`)
+    let sidebar = native_theme_egui::padding_of(&r.sidebar.container(WidgetState::NONE));
+    let inspector = if sidebar.iter().any(Option::is_some) {
+        0.0
+    } else {
+        r.layout.container_margin.unwrap_or_default()
+    };
+    assert!(
+        (inspector - 1.0).abs() > 0.01,
+        "the inspector's margin tells nothing apart"
+    );
+    for (row, first, at) in [
+        ("chrome.page_tabs", "chrome.page_tabs.basic", 1.0),
         (
             "chrome.side_panel.inspector_tabs",
             "chrome.side_panel.inspector_tabs.widget",
+            inspector,
         ),
-        ("basic.tabs.bar", "basic.tabs.one"),
+        ("basic.tabs.bar", "basic.tabs.one", 1.0),
     ] {
         let bar = place_of(&harness, row);
         let tab = place_of(&harness, first);
         assert!(
-            (tab.left() - bar.left() - 1.0).abs() < 0.01,
-            "{row}: the first tab {} in, not 1 (K814)",
+            (tab.left() - bar.left() - at).abs() < 0.01,
+            "{row}: the first tab {} in, not {at}",
             tab.left() - bar.left()
         );
     }
@@ -22888,6 +22902,58 @@ fn notebooks_keys() -> Result<(), String> {
             notebook_focused(&harness)?,
             "{modifiers:?} {key:?}: the focus on the new current tab"
         );
+    }
+    Ok(())
+}
+
+/// GN-81a: GTK mirrors the notebook's strip from right to left: the first tab at the right, the
+/// arrow on the side of the last tab, the left one, goes forward and the right one back; Left and
+/// Right go to the tab drawn on their side, Left the next. adwaita's theme read from right to
+/// left (its context's direction turned), the row in overflow.
+#[test]
+fn under_adwaita_from_right_to_left_the_notebook_row_is_mirrored() -> Result<(), String> {
+    on_big_stack(notebook_mirrored)
+}
+
+/// [`under_adwaita_from_right_to_left_the_notebook_row_is_mirrored`]'s body.
+fn notebook_mirrored() -> Result<(), String> {
+    use egui::{Key, Modifiers};
+    let (mut harness, _, _) = adwaita_notebook_in_overflow()?;
+    let rtl = harness
+        .state()
+        .atlas
+        .edited(|r| r.context.direction = native_theme::Direction::Rtl)?;
+    let ctx = harness.ctx.clone();
+    harness.state_mut().adopt_pair(&ctx, rtl);
+    harness.run_steps(SETTLE);
+    let (bar, ends, tabs, _) = notebook_page_row(&harness)?;
+    let [back, forward] = ends.as_slice() else {
+        return Err(format!("one scroll button at each end, not {ends:?}"));
+    };
+    assert!(
+        (forward.left() - bar.left()).abs() < 0.01 && (back.right() - bar.right()).abs() < 0.01,
+        "forward at the left end, back at the right: {back:?} {forward:?} in {bar:?}"
+    );
+    assert!(
+        tabs.windows(2)
+            .all(|pair| pair[1].right() <= pair[0].left() + 0.01),
+        "each tab left of the one before: {tabs:?}"
+    );
+    let (back, forward) = (*back, *forward);
+    press_at(&mut harness, forward.center());
+    assert_eq!(page_index(&harness)?, 1, "the left arrow goes forward");
+    press_at(&mut harness, back.center());
+    assert_eq!(page_index(&harness)?, 0, "the right arrow goes back");
+    press_down(&mut harness, back.center(), egui::PointerButton::Middle);
+    release(&mut harness, back.center(), egui::PointerButton::Middle);
+    assert!(
+        notebook_focused(&harness)?,
+        "the premise: the notebook focused"
+    );
+    for (key, want) in [(Key::ArrowLeft, 1), (Key::ArrowRight, 0)] {
+        harness.key_press_modifiers(Modifiers::NONE, key);
+        harness.run_steps(SETTLE);
+        assert_eq!(page_index(&harness)?, want, "{key:?}");
     }
     Ok(())
 }

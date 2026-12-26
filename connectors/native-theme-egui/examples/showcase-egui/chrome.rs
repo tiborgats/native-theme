@@ -1691,11 +1691,12 @@ fn setting<T: Clone + PartialEq>(
 
 /// The inspector's two tabs, drawn as the page tabs are (`demo::tab_bar`), their rule from edge
 /// to edge: the gpui showcase's inspector `TabBar` (`showcase-gpui/inspector.rs:958-973`). Laid
-/// from the panel's edge, padded by `tab.bar(NONE).padding` where the theme states it (kde-breeze:
-/// the first tab 1 in, kde-more.md K814), a side it leaves unstated by `container_margin`.
+/// in the side panel's content margin `margin` across, whatever `tab.bar(NONE).padding` and
+/// `sidebar.container(NONE).padding` state: only the central page tabs start at the tab bar's
+/// padding (ruling T-1, 2026-12-25).
 fn inspector_tabs(app: &mut App, ui: &mut egui::Ui, margin: Option<f32>) {
     let look = demo::TabLook::of(app.atlas.shown(ui.ctx()));
-    let padding = demo::tab_bar_padding(ui, margin);
+    let padding = [None, margin, None, margin];
     let picked = demo::tab_bar(
         &mut app.registry,
         ui,
