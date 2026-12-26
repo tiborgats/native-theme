@@ -2889,6 +2889,52 @@ fn a_notebook_without_its_interaction_steps_nothing_at_a_press() -> TestResult {
     Ok(())
 }
 
+/// A held scroll button lets go where the window loses the focus (iced w3
+/// review, MINOR 4): no press held, no repeat due.
+#[test]
+fn a_held_notebook_arrow_lets_go_at_unfocus() -> TestResult {
+    held_notebook_arrow_lets_go(true)
+}
+
+/// A held scroll button lets go where the buttons go, the tabs fitting
+/// again (iced w3 review, MINOR 5): no press held, no repeat due.
+#[test]
+fn a_held_notebook_arrow_lets_go_when_the_buttons_go() -> TestResult {
+    held_notebook_arrow_lets_go(false)
+}
+
+/// Holds adwaita's notebook's button forward, then unfocuses the window
+/// (`unfocus`) or builds the bar again with three tabs, which fit: the
+/// press must be let go.
+fn held_notebook_arrow_lets_go(unfocus: bool) -> TestResult {
+    let r = adwaita(false);
+    let chosen = Chosen::default();
+    let mut window = notebook_window(&r, 5, &chosen)?;
+    let [_, forward] = notebook_buttons(&window)?;
+    let cursor = at(forward.center());
+    let _ = send(&mut window, left_press(), cursor);
+    let held = bar_state(&window).map(|state| (state.scrolling, state.due.is_some()));
+    assert_eq!(held, Some((Some(true), true)), "not held");
+    if unfocus {
+        let _ = send(
+            &mut window,
+            Event::Window(iced_core::window::Event::Unfocused),
+            cursor,
+        );
+    } else {
+        let labels = (0..3).map(|_| label("Tab")).collect();
+        let bar = TabBar::new(&r, labels, 1, |_| {})?
+            .width(Length::Fixed(300.0))
+            .id(widget::Id::new(ID));
+        window.rebuild(framed(bar, None));
+        window.relayout();
+        let _ = window.frame(Instant::now(), cursor);
+    }
+    let held = bar_state(&window).map(|state| (state.scrolling, state.due.is_some()));
+    assert_eq!(held, Some((None, false)), "still held");
+    Ok(())
+}
+
 /// A middle or a right press on a scroll button leaves no ring, also on a
 /// bar a key focused (GN-81c: after a press no focus ring is shown).
 #[test]

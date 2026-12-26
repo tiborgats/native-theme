@@ -1325,6 +1325,9 @@ fn two_space_break(r: &ResolvedTheme) -> Result<LaidBreak, String> {
     })
 }
 
+/// A pixel's column and row.
+type Pixel = (i32, i32);
+
 /// The stem's column and row of the caret at byte `column` of `text`, in
 /// an area of `r` whose text box is `width` wide, and the column and row
 /// of the caret iced reports, floored as the area floors a caret it
@@ -1334,7 +1337,7 @@ fn stem_at(
     text: &str,
     column: usize,
     width: f32,
-) -> Result<((i32, i32), (i32, i32)), String> {
+) -> Result<(Pixel, Pixel), String> {
     let mut content = Content::with_text(text);
     content.move_to(text_editor::Cursor {
         position: Position { line: 0, column },

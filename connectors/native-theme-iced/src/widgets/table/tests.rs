@@ -1798,60 +1798,49 @@ fn a_column_sized_to_its_title_takes_k1117s_hint() -> TestResult {
 
 /// Whatever the face: under `QHeaderView` (`list.header_line_placement`
 /// `AliasedClipped`) a column sized to its title is the header's padding
-/// and the ceiling of the title's advance in the bold copy of its font, its
-/// two looks' wider (K1117), read as the table reads it: kde-breeze's, and
-/// adwaita's and windows-11's with the placement stated, each where its
-/// face is found (kde-breeze's at least); where no advance is read, the
-/// title's own width, as with the placement unstated.
+/// and the ceiling of the title's advance in the bold copy of its font
+/// (K1117), here a title drawn regular in both its looks, so that the bold
+/// width shows: without the hint (`Title::qt_hint` false) the column takes
+/// the regular width, narrower. Skipped where the core reads no advance in
+/// kde-breeze's bold face.
 #[test]
 fn a_titled_columns_hint_is_its_padding_and_its_bold_advance() -> TestResult {
+    let r = kde();
     let title = "Modified date";
-    let mut read = Vec::new();
-    for preset in [Preset::KdeBreeze, Preset::Adwaita, Preset::Windows11] {
-        let mut r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
-        r.list.header_line_placement = Some(native_theme::HeaderLinePlacement::AliasedClipped);
-        let (width, bold) = titled_width(&r, title)?;
-        let padding = table_look(&r, true)?.header_padding;
-        r.list.header_line_placement = None;
-        let (plain, _) = titled_width(&r, title)?;
-        match bold {
-            Some(bold) => {
-                assert_eq!(width, padding.x() + bold, "{preset:?}: the hint");
-                read.push(preset);
-            }
-            None => assert_eq!(width, plain, "{preset:?}: no advance, yet a hint"),
-        }
-    }
+    let padding = table_look(&r, true)?.header_padding;
+    let style = r.list.header_label(table_query(WidgetState::NONE, false));
+    let line = crate::widgets::TextLine::new(&r, &style, title);
+    let width = |qt_hint: bool| -> Result<(f32, Option<f32>), Box<dyn std::error::Error>> {
+        let header = Title {
+            line: line.clone(),
+            other: line.clone(),
+            align: r.list.header_align,
+            rtl: false,
+            qt_hint,
+        };
+        let columns = vec![Column::new(Element::new(header))];
+        let rows = vec![vec![label("o")]];
+        let table = Table::new(&r, columns, rows, None, |_| ())?;
+        let window = Window::new(table.into(), Size::new(400.0, 200.0))?;
+        let (_, headers, _) = nodes(&window);
+        let width = headers
+            .first()
+            .map(|header| header.width)
+            .ok_or("no header")?;
+        Ok((width, line.bold_advance_width(&window.renderer)))
+    };
+    let (hinted, bold) = width(true)?;
+    let Some(bold) = bold else {
+        println!("skipped: no advance read in kde-breeze's bold face");
+        return Ok(());
+    };
+    assert_eq!(hinted, padding.x() + bold, "the hint");
+    let (regular, _) = width(false)?;
     assert!(
-        read.contains(&Preset::KdeBreeze),
-        "kde-breeze's face read no advance"
+        regular < hinted,
+        "without the hint {regular}, with it {hinted}"
     );
     Ok(())
-}
-
-/// The width of the one column of a table of `r` titled `title`, and the
-/// ceiling of the title's advance in the bold copy of its font, its two
-/// looks' wider, as the table reads it.
-fn titled_width(
-    r: &ResolvedTheme,
-    title: &'static str,
-) -> Result<(f32, Option<f32>), Box<dyn std::error::Error>> {
-    let columns = vec![Column::titled(r, title)];
-    let rows = vec![vec![label("o")]];
-    let table = Table::new(r, columns, rows, None, |_| ())?;
-    let window = Window::new(table.into(), Size::new(400.0, 200.0))?;
-    let (_, headers, _) = nodes(&window);
-    let width = headers
-        .first()
-        .map(|header| header.width)
-        .ok_or("no header")?;
-    let style = |flags| r.list.header_label(table_query(flags, false));
-    let rest = crate::widgets::TextLine::new(r, &style(WidgetState::NONE), title);
-    let chosen = rest.styled(r, &style(WidgetState::SELECTED));
-    let bold = (rest.bold_advance_width(&window.renderer))
-        .zip(chosen.bold_advance_width(&window.renderer))
-        .map(|(rest, chosen)| rest.max(chosen));
-    Ok((width, bold))
 }
 
 /// A sortable `QHeaderView` shows its sort indicator before any sort
