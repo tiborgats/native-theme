@@ -1727,9 +1727,12 @@ impl HeadCell {
     /// states Qt's item view (`list.interaction` `QtItemView`) the cell then
     /// answers the pointer with the header's hovered and pressed fills, and
     /// the click goes no further: a sorting click does not select the
-    /// column, as a `QTableView` with sorting on selects none (not measured;
-    /// K273's click on a section, which selects its column, names no
-    /// sorting). Elsewhere the cell keeps its resting fill and the click
+    /// column. In a `QTableView` that selects rows, with sorting on, a click
+    /// on a section sorts, the current item following its item, and
+    /// changes nothing else (kde-more.md K300, K276 (1)); in one that
+    /// selects cells a sorting click is not measured (K273's click on a
+    /// section, which selects its column, names no sorting). Elsewhere the
+    /// cell keeps its resting fill and the click
     /// goes on to gpui-component's header cell.
     #[must_use]
     pub fn on_sort(

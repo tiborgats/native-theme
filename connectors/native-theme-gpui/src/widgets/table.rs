@@ -275,7 +275,9 @@ impl Element for Layered {
 /// current and selected. A press in the room on no enabled cell, on the
 /// empty area, a scroll bar, a column's header or a disabled row, keeps the
 /// current cell and the selection, and makes none current where none is,
-/// while the table keeps the focus (K274 (3), (6), K276); in a table that
+/// while the table keeps the focus, or takes it where it had it not, and so
+/// does a press on a column's header with Control or Shift (K274 (3), (6),
+/// K276, K299, K300); in a table that
 /// selects rows and not cells the place turns component's column selection
 /// off at the first press (`TableState::col_selectable`), as a click on a
 /// column's header there selects nothing.

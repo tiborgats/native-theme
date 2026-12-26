@@ -1010,7 +1010,8 @@ impl<S: TableSource> TableMirror<S> {
     /// which it lays over the rows' far end where Qt's stands beside the
     /// viewport, keeps its own press. A press on a
     /// disabled row gives the table the focus and changes neither the
-    /// current cell nor the selection (kde-more.md K274 (6), K276 (3)). In a
+    /// current cell nor the selection (kde-more.md K274 (6), K276 (3)), in
+    /// a table that had not the focus too (K299). In a
     /// table that selects rows a press makes its cell current with the
     /// focus, as Qt's view does on the press, with Shift as without
     /// (K282): with Control it turns the cell's row over, unselected where

@@ -3624,10 +3624,13 @@ fn padded(cx: &mut VisualTestContext, cell: &'static str) -> gpui::Point<Pixels>
 /// K274 (3), (6), K276 (1), (3): a click on a column's header gives a
 /// table that selects rows, with component's defaults, the focus and
 /// nothing else, with no current cell, with one whose row is selected and
-/// with one unselected; with row 1 disabled
+/// with one unselected; with Control or Shift too it changes nothing
+/// (K300); with row 1 disabled
 /// Down and Up step over it, and a press on it, in a cell's padding too,
 /// gives the focus and changes neither the current cell nor the
-/// selection, none current where none was.
+/// selection, none current where none was; so does a press on the header
+/// or on the disabled row of a table that has not the focus, which then
+/// takes it (K299).
 #[gpui::test]
 fn a_row_tables_header_and_disabled_row(base: &mut TestAppContext) {
     use gpui_component::table::TableSelection::{None as Nothing, Row};
@@ -3659,6 +3662,18 @@ fn a_row_tables_header_and_disabled_row(base: &mut TestAppContext) {
         (Some((0, 1)), Nothing, true),
         "the header with a cell current"
     );
+    cx.simulate_keystrokes("down");
+    for (what, modifiers) in [
+        ("Control", Modifiers::control()),
+        ("Shift", Modifiers::shift()),
+    ] {
+        cx.simulate_click(title, modifiers);
+        assert_eq!(
+            shown_rows(cx, &state),
+            (Some((1, 1)), Row(1), false),
+            "{what} and a click on the header"
+        );
+    }
 
     let mut app = base.clone();
     let (cx, state) = rows_window(&mut app, Some(1));
@@ -5354,6 +5369,134 @@ fn a_removed_current_rows_successor_out_of_view_is_scrolled_to_its_old_place(
             (scrolled - want).abs() < 0.5,
             "row {start} removed, row {disabled:?} disabled: scrolled {scrolled}, not {want}, rows {high} high"
         );
+    }
+}
+
+/// A window under kde-breeze light drawing [`PartedThree`]'s 12 rows in a
+/// [`TablePlace`] inside a [`ViewFrame`] of its table, `height` high, after
+/// its first frames, its window active; the frame and the table's parts
+/// disabled while the flag it gives holds.
+fn framed_rows_window(
+    cx: &mut TestAppContext,
+    height: Pixels,
+) -> (&mut VisualTestContext, PartedState, Rc<Cell<bool>>) {
+    cx.update(|cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+    let held: Rc<RefCell<Option<PartedState>>> = Rc::default();
+    let disabled: Rc<Cell<bool>> = Rc::default();
+    let (kept, off) = (held.clone(), disabled.clone());
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |window, cx| framed_rows_element(off.get(), height, &kept, window, cx)),
+    );
+    let state = held.borrow().clone().expect("the table was drawn");
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    redraw(cx);
+    (cx, state, disabled)
+}
+
+/// What [`framed_rows_window`] draws, disabled where `disabled`.
+fn framed_rows_element(
+    disabled: bool,
+    height: Pixels,
+    kept: &Rc<RefCell<Option<PartedState>>>,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let parts = TableParts::of(cx, gpui_component::Size::default()).disabled(disabled);
+    let source_parts = parts.clone();
+    let state = window.use_keyed_state("rows", cx, |window, cx| {
+        let source = PartedThree {
+            parts: source_parts,
+            sorted: false,
+            selected: None,
+            weights: Rc::default(),
+            disabled: None,
+            rows: Some(12),
+        };
+        TableMirror::state(source, window, cx)
+    });
+    *kept.borrow_mut() = Some(state.clone());
+    let table = TableMirror::data_table(&state, cx);
+    let view = gpui::Focusable::focus_handle(state.read(cx), cx);
+    ViewFrame::new("view")
+        .of_view(&view)
+        .disabled(disabled)
+        .w(px(400.))
+        .h(height)
+        .child(TablePlace::new(&state, &parts, table, cx))
+        .into_any_element()
+}
+
+/// K288 (M13): in a disabled view the current row removed passes on as in
+/// an enabled one (K275 (7), K277 (M5)): 12 rows in a [`ViewFrame`], row 5
+/// current, selected, or unselected by Control and Space, the frame and
+/// the table's parts then disabled; row 5 removed: the old row 6 current
+/// and selected, from either start. In a viewport of 5.72 rows' height with
+/// row 1 on top (Page Down to row 5 scrolled one row) the body scrolls to
+/// two, the old row 6 having lain below the view, as K288's table scrolls
+/// from 1 to 2; in one of 8.5 rows' height with row 0 on top, the old row 6
+/// in view, nothing scrolls.
+#[gpui::test]
+fn a_removed_current_row_in_a_disabled_view_passes_on_as_in_an_enabled_one(
+    base: &mut TestAppContext,
+) {
+    use gpui_component::table::TableSelection::{None as Nothing, Row};
+    let mut first = base.clone();
+    let (cx, state, _) = framed_rows_window(&mut first, px(200.));
+    let (high, view, _) = body_of(cx, &state);
+    assert!(high > 0.0, "the rows were laid");
+    // (the rows in view, the keys that reach row 5, the rows scrolled
+    // before and after the removal).
+    let downs = ["down"; 5];
+    for (rows_in_view, keys, (before, after)) in [
+        (5.72, &["pagedown"][..], (1.0, 2.0)),
+        (8.5, &downs[..], (0.0, 0.0)),
+    ] {
+        for unselected in [false, true] {
+            let mut app = base.clone();
+            let height = px(200.0 - view + rows_in_view * high);
+            let (cx, state, disabled) = framed_rows_window(&mut app, height);
+            cx.update(|window, cx| {
+                gpui::Focusable::focus_handle(state.read(cx), cx).focus(window, cx)
+            });
+            for key in keys {
+                cx.simulate_keystrokes(key);
+            }
+            if unselected {
+                cx.simulate_keystrokes("ctrl-space");
+            }
+            let selection = if unselected { Nothing } else { Row(5) };
+            let (at, chosen, _) = shown_rows(cx, &state);
+            assert_eq!(
+                (at, chosen),
+                (Some((5, 0)), selection),
+                "{rows_in_view} rows in view, unselected {unselected}: before"
+            );
+            let (_, _, down) = body_of(cx, &state);
+            assert!(
+                (down - before * high).abs() < 0.5,
+                "{rows_in_view} rows in view: scrolled {down} before, rows {high} high"
+            );
+            disabled.set(true);
+            repaint(cx);
+            state.update(cx, |table, cx| {
+                table.delegate_mut().source_mut().rows = Some(11);
+                TableMirror::rows_removed(table, 5, 1, cx);
+            });
+            let (at, chosen, _) = shown_rows(cx, &state);
+            assert_eq!(
+                (at, chosen),
+                (Some((5, 0)), Row(5)),
+                "{rows_in_view} rows in view, unselected {unselected}: row 5 removed"
+            );
+            let (_, _, down) = body_of(cx, &state);
+            assert!(
+                (down - after * high).abs() < 0.5,
+                "{rows_in_view} rows in view, unselected {unselected}: scrolled {down} after, rows {high} high"
+            );
+        }
     }
 }
 
