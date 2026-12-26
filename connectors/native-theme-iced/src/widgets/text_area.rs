@@ -20,8 +20,8 @@ use native_theme::{CaretDirectionMark, CaretTyping, ResolvedTheme, WidgetState};
 
 use super::blink::Typed;
 use super::caret_flag::{
-    LineFlag, WrapMove, caret_line, draw_flag, first_highlighted, line_caret_flag, qt_wrap_press,
-    visual_lines,
+    LineFlag, WrapMove, caret_line, draw_flag, first_highlighted, highlight_start, line_caret_flag,
+    qt_wrap_press, visual_lines,
 };
 use super::text_field::{
     FieldFades, TextLook, field_rings, field_state, field_status, state_mut, state_of, text_look,
@@ -747,7 +747,15 @@ where
     /// for the cursor as it stands (on the cursor's visual line, or, with a
     /// selection, on the first visual line it highlights, as iced's editor
     /// reports either), the lines between laid as the editor lays them.
-    /// `None` where the press is not such a press, or below the last line.
+    /// `None` where the press is not such a press, or below the last line;
+    /// where a selection's anchor is its caret, a line or a word a click
+    /// chose (iced's `SelectLine`, `SelectWord`), whose caret iced reports
+    /// on the highlight's first line, not the cursor's; where iced's
+    /// selection does not start at the anchor or the caret, whichever comes
+    /// first (such a line or word that Shift moved on, iced's highlight
+    /// starting at the line's or the word's start), or the caret it reports
+    /// is not where that highlight starts; and where reaching the line under the press from
+    /// the caret's lays more lines than the text box shows, and one more.
     fn press_target(
         &self,
         renderer: &Renderer,
@@ -762,55 +770,105 @@ where
             let runs = visual_lines(&paragraph)?;
             Some((runs.len(), runs.first()?.line_height))
         };
-        // The top of a line of the text in the box, from the caret.
-        let (mut index, mut top) =
-            match cursor.selection.filter(|&anchor| anchor != cursor.position) {
-                None => {
-                    let position = cursor.position;
-                    let (_, paragraph) = self.laid_line(renderer, position.line, width)?;
-                    let runs = visual_lines(&paragraph)?;
-                    let on = caret_line(&runs, position.column, caret.x - text_box.x)?;
-                    let height = runs.get(on)?.line_height;
-                    (position.line, caret.y - text_box.y - on as f32 * height)
+        // How many lines a walk may lay: those the box shows, and one.
+        let most = |height: f32| -> Option<usize> {
+            let shown = (text_box.height / height).ceil();
+            (shown.is_finite() && shown >= 0.0)
+                .then_some(shown as usize)?
+                .checked_add(1)
+        };
+        let iced_x = caret.x - text_box.x;
+        // The top of a line of the text in the box, from the caret, and how
+        // many lines a walk from it may lay.
+        let (mut index, mut top, cap) = match cursor.selection {
+            Some(anchor) if anchor == cursor.position => return None,
+            None => {
+                let position = cursor.position;
+                let (_, paragraph) = self.laid_line(renderer, position.line, width)?;
+                let runs = visual_lines(&paragraph)?;
+                let on = caret_line(&runs, position.column, iced_x)?;
+                let height = runs.get(on)?.line_height;
+                (
+                    position.line,
+                    caret.y - text_box.y - on as f32 * height,
+                    most(height)?,
+                )
+            }
+            Some(anchor) => {
+                let ends = |p: Position| (p.line, p.column);
+                let (start, end) = if ends(anchor) < ends(cursor.position) {
+                    (anchor, cursor.position)
+                } else {
+                    (cursor.position, anchor)
+                };
+                // The text iced's selection holds starts at `start`: a line
+                // or a word a click chose and Shift moved on holds more.
+                let first = self.content.line(start.line)?.text;
+                let chosen = self.content.selection()?;
+                let from_start = if start.line == end.line {
+                    first.get(start.column..end.column)? == chosen
+                } else {
+                    chosen.split('\n').next() == first.get(start.column..)
+                };
+                if !from_start {
+                    return None;
                 }
-                Some(anchor) => {
-                    let ends = |p: Position| (p.line, p.column);
-                    let (start, end) = if ends(anchor) < ends(cursor.position) {
-                        (anchor, cursor.position)
-                    } else {
-                        (cursor.position, anchor)
+                let mut before = 0_usize;
+                let mut line = start.line;
+                let mut limit = None;
+                let height = loop {
+                    let (text, paragraph) = self.laid_line(renderer, line, width)?;
+                    let runs = visual_lines(&paragraph)?;
+                    let most = match limit {
+                        Some(most) => most,
+                        None => *limit.insert(most(runs.first()?.line_height)?),
                     };
-                    let mut before = 0_usize;
-                    let mut line = start.line;
-                    let height = loop {
-                        let (text, paragraph) = self.laid_line(renderer, line, width)?;
-                        let runs = visual_lines(&paragraph)?;
-                        let from = if line == start.line { start.column } else { 0 };
-                        let to = if line == end.line {
-                            end.column
-                        } else {
-                            text.len()
-                        };
-                        if let Some(on) = first_highlighted(&runs, from, to) {
-                            before = before.checked_add(on)?;
-                            break runs.get(on)?.line_height;
-                        }
-                        if line >= end.line {
+                    if line.checked_sub(start.line)? > most {
+                        return None;
+                    }
+                    let from = if line == start.line { start.column } else { 0 };
+                    let to = if line == end.line {
+                        end.column
+                    } else {
+                        text.len()
+                    };
+                    if let Some(on) = first_highlighted(&runs, from, to) {
+                        let run = runs.get(on)?;
+                        // Half a pixel apart or more: a glyph apart, not
+                        // the sums' rounding.
+                        if (highlight_start(run, from, to) - iced_x).abs() >= 0.5 {
                             return None;
                         }
-                        before = before.checked_add(runs.len())?;
-                        line = line.checked_add(1)?;
-                    };
-                    (start.line, caret.y - text_box.y - before as f32 * height)
-                }
-            };
+                        before = before.checked_add(on)?;
+                        break run.line_height;
+                    }
+                    if line >= end.line {
+                        return None;
+                    }
+                    before = before.checked_add(runs.len())?;
+                    line = line.checked_add(1)?;
+                };
+                (
+                    start.line,
+                    caret.y - text_box.y - before as f32 * height,
+                    most(height)?,
+                )
+            }
+        };
         // The line under the press, and its top.
+        let mut walked = 0_usize;
+        let mut walk = || -> Option<()> {
+            walked = walked.checked_add(1)?;
+            (walked <= cap).then_some(())
+        };
         while at.y < top {
+            walk()?;
             index = index.checked_sub(1)?;
             let (count, height) = lines_of(index)?;
             top -= count as f32 * height;
         }
         loop {
+            walk()?;
             let (count, height) = lines_of(index)?;
             let bottom = top + count as f32 * height;
             if at.y < bottom {

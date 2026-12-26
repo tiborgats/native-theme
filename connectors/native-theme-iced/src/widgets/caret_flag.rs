@@ -267,7 +267,9 @@ pub(crate) enum WrapMove {
 /// right-to-left character, where iced's own End and press already stop
 /// before the space (cosmic-text lays no glyph for it, and its End and a
 /// press past the line's glyphs go to the last one's end); on the
-/// paragraph's last visual line; at a line that wraps at another character
+/// paragraph's last visual line, but for End from a caret shown there,
+/// where the line before wraps at one space, which goes to the paragraph's
+/// end, where Qt's does (K1147 to K1149); at a line that wraps at another character
 /// (a hyphen, two spaces), which K1093 did not read; a press elsewhere on
 /// the line; and where the hit does not give the place.
 pub(crate) fn qt_wrap_press<P: text::Paragraph + 'static>(
@@ -310,6 +312,41 @@ pub(crate) fn qt_wrap_press<P: text::Paragraph + 'static>(
     }
     let wrapped = wrapped as usize;
     let below_it = wrapped.checked_add(1)?;
+    // End from a caret shown on the paragraph's last visual line, which the
+    // line before wraps onto at one space: the paragraph's end (K1147 to
+    // K1149), where iced's own End from the place after the space (K1093's,
+    // drawn there by the flag or by iced) goes elsewhere. The point is
+    // checked by the hit.
+    if let WrapMove::End = moved
+        && runs.get(below_it).is_none()
+    {
+        let (before, run) = (runs.get(wrapped.checked_sub(1)?)?, runs.get(wrapped)?);
+        let end = before.glyphs.iter().map(|glyph| glyph.end).max()?;
+        let start = run.glyphs.iter().map(|glyph| glyph.start).min()?;
+        let laid_last = line.get(..end).and_then(|laid| laid.chars().next_back());
+        if line.get(end..start) != Some(" ") || laid_last.is_none_or(char::is_whitespace) {
+            return None;
+        }
+        // Inside the paragraph's last character, in the half cosmic-text
+        // takes to its end, as for the press below.
+        let last = (run.glyphs.iter()).find(|glyph| glyph.end == line.len())?;
+        let quarter = last.w / 4.0;
+        let inside = if last.level.is_rtl() {
+            quarter
+        } else {
+            last.w - quarter
+        };
+        let line_top = top + (wrapped as f32 - iced as f32) * height;
+        let point = Point::new(
+            (last.x + inside + shifted(wrapped)?).trunc(),
+            (line_top + height / 2.0).trunc(),
+        );
+        let hit = buffer.hit(
+            point.x - shifted(wrapped)?,
+            run.line_top + point.y - line_top,
+        )?;
+        return (hit.line == 0 && hit.index == line.len()).then_some((line.len(), point, false));
+    }
     let (run, next) = (runs.get(wrapped)?, runs.get(below_it)?);
     let end = run.glyphs.iter().map(|glyph| glyph.end).max()?;
     let start = next.glyphs.iter().map(|glyph| glyph.start).min()?;
@@ -416,6 +453,30 @@ pub(crate) fn first_highlighted(
             .sum();
         width > 0.0
     })
+}
+
+/// Where iced's highlight of the bytes `from..to` starts on `run`, from
+/// the line's left, as its editor lays the rectangle (iced_graphics 0.14.0
+/// `src/text/editor.rs`, `highlight_line`): at the line's left where it
+/// covers the whole line or where no glyph stands at or past `from`, else
+/// past the glyphs before the first one that does.
+pub(crate) fn highlight_start(
+    run: &graphics::cosmic_text::LayoutRun<'_>,
+    from: usize,
+    to: usize,
+) -> f32 {
+    let (Some(first), Some(last)) = (run.glyphs.first(), run.glyphs.last()) else {
+        return 0.0;
+    };
+    let (start, end) = (first.start, last.end);
+    let range = start.max(from)..end.min(to);
+    if range.is_empty() || (range.start == start && range.end == end) {
+        return 0.0;
+    }
+    let Some(before) = (run.glyphs.iter()).position(|glyph| range.start <= glyph.start) else {
+        return 0.0;
+    };
+    run.glyphs.iter().take(before).map(|glyph| glyph.w).sum()
 }
 
 /// Where the caret at `start`, the first character of `run`, a visual

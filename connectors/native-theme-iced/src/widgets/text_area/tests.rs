@@ -1002,37 +1002,96 @@ fn text_box_room(r: &ResolvedTheme) -> Result<f32, String> {
 /// Where End from inside the word before each of [`k1093_breaks`]'s
 /// breaks leaves the caret, in an area of `r`: the byte, for each break.
 fn ends_at(r: &ResolvedTheme, breaks: &[LaidBreak]) -> Result<Vec<usize>, String> {
-    let room = text_box_room(r)?;
     let mut ends = Vec::new();
     for b in breaks {
         let before = (b.text.char_indices())
             .nth(b.position - 2)
             .map(|(at, _)| at)
             .ok_or("no p - 2")?;
-        let mut content = Content::with_text(&b.text);
-        content.move_to(text_editor::Cursor {
-            position: Position {
-                line: 0,
-                column: before,
-            },
-            selection: None,
-        });
-        let sent = Sent::default();
-        let mut window = Window::new(
-            logged(r, &content, &sent)?,
-            Size::new(b.width + room, SIZE.height),
-        )?;
-        window.focus(ID);
-        let _ = window.redraw_at(Instant::now());
-        let _ = window.event(
-            key_event(keyboard::Key::Named(Named::End), None, false),
-            mouse::Cursor::Unavailable,
-        );
-        drop(window);
-        performed(&mut content, &sent);
-        ends.push(content.cursor().position.column);
+        ends.push(end_from(r, b, before)?);
     }
     Ok(ends)
+}
+
+/// Where End from the caret at byte `column` of `b`'s paragraph leaves it,
+/// in an area of `r` that lays the paragraph as `b` was laid, the caret
+/// shown by a redraw before the key.
+fn end_from(r: &ResolvedTheme, b: &LaidBreak, column: usize) -> Result<usize, String> {
+    let room = text_box_room(r)?;
+    let mut content = Content::with_text(&b.text);
+    content.move_to(text_editor::Cursor {
+        position: Position { line: 0, column },
+        selection: None,
+    });
+    let sent = Sent::default();
+    let mut window = Window::new(
+        logged(r, &content, &sent)?,
+        Size::new(b.width + room, SIZE.height),
+    )?;
+    window.focus(ID);
+    let _ = window.redraw_at(Instant::now());
+    let _ = window.event(
+        key_event(keyboard::Key::Named(Named::End), None, false),
+        mouse::Cursor::Unavailable,
+    );
+    drop(window);
+    performed(&mut content, &sent);
+    Ok(content.cursor().position.column)
+}
+
+/// K1147 to K1149 (kde-more.md, Q59a): End stays on
+/// the visual line the caret is shown on. From the caret after each of
+/// [`k1093_breaks`]'s wrapped spaces, which K1093 shows at the next line's
+/// start: on the paragraph's last visual line End goes to the paragraph's
+/// end; on any other line, to that line's end before its own wrapped space.
+#[test]
+fn end_from_after_a_wrapped_space_stays_on_the_shown_line_as_k1147_reads() -> TestResult {
+    use iced_core::text::{Paragraph as _, Renderer as _};
+    use iced_widget::graphics::text::Paragraph as Laid;
+    let r = kde();
+    let (breaks, _) = k1093_breaks(&r)?;
+    assert_eq!(breaks.len(), 8);
+    let renderer = crate::widgets::text_field::tests::renderer()?;
+    let mut last_lines = 0;
+    for b in &breaks {
+        let laid = Laid::with_text(text::Text {
+            content: b.text.as_str(),
+            bounds: Size::new(b.width, f32::INFINITY),
+            size: Pixels(14.0),
+            line_height: text::LineHeight::default(),
+            font: renderer.default_font(),
+            align_x: text::Alignment::Default,
+            align_y: alignment::Vertical::Top,
+            shaping: text::Shaping::Advanced,
+            wrapping: text::Wrapping::default(),
+        });
+        let runs: Vec<_> = laid.buffer().layout_runs().collect();
+        let on = (runs.iter())
+            .position(|run| run.glyphs.iter().map(|g| g.start).min() == Some(b.column))
+            .ok_or("no line starts after the space")?;
+        let want = match runs.get(on + 1) {
+            Some(next) => next
+                .glyphs
+                .iter()
+                .map(|g| g.start)
+                .min()
+                .and_then(|start| start.checked_sub(1))
+                .ok_or("no next line's start")?,
+            None => {
+                last_lines += 1;
+                b.text.len()
+            }
+        };
+        assert_eq!(
+            end_from(&r, b, b.column)?,
+            want,
+            "{:?} p {}",
+            b.text,
+            b.position
+        );
+    }
+    assert!(last_lines > 0, "no break before a last line");
+    Ok(())
 }
 
 /// K1093: End on a visual line that wraps at one space stops before the
@@ -1138,6 +1197,16 @@ enum PressFrom {
     Selected,
     /// The area focused, a line `abc` below the paragraph, the caret in it.
     Below,
+    /// The area focused, its one line the break's paragraph, the whole
+    /// line selected as a triple click selects it (iced's `SelectLine`,
+    /// its anchor at the caret) with the caret on the visual line after
+    /// the break, at `next`.
+    TripleClicked,
+    /// As `TripleClicked`, a line `abc` below the paragraph, the selection
+    /// then moved on to it by Shift+Down (iced's `Select(Down)`): its
+    /// anchor stays at `next`, iced's highlight starting at the line's
+    /// start.
+    LineExtended,
 }
 
 /// The line and byte where a single press past the trailing end of the
@@ -1156,6 +1225,8 @@ fn pressed_in(r: &ResolvedTheme, b: &LaidBreak, from: PressFrom) -> Result<(usiz
             Some((at(0, 2), Some(at(0, 0)))),
         ),
         PressFrom::Below => (format!("{}\nabc", b.text), 0, Some((at(1, 1), None))),
+        PressFrom::TripleClicked => (b.text.clone(), 0, Some((at(0, b.next), None))),
+        PressFrom::LineExtended => (format!("{}\nabc", b.text), 0, Some((at(0, b.next), None))),
     };
     let mut content = Content::with_text(&text);
     if let Some((position, selection)) = cursor {
@@ -1164,12 +1235,30 @@ fn pressed_in(r: &ResolvedTheme, b: &LaidBreak, from: PressFrom) -> Result<(usiz
             selection,
         });
     }
+    if let PressFrom::TripleClicked | PressFrom::LineExtended = from {
+        content.perform(text_editor::Action::SelectLine);
+        let cursor = content.cursor();
+        if cursor.selection != Some(cursor.position) {
+            return Err(format!("not a line selection: {cursor:?}"));
+        }
+    }
+    if let PressFrom::LineExtended = from {
+        content.perform(text_editor::Action::Select(Motion::Down));
+        let cursor = content.cursor();
+        if cursor.selection != Some(at(0, b.next)) || cursor.position.line != 1 {
+            return Err(format!("not a line selection moved on: {cursor:?}"));
+        }
+    }
     let sent = Sent::default();
     // Two lines higher under the paragraph, where the editor would scroll
     // to show the caret on its last line, so the press lands where laid.
     let more = match from {
         PressFrom::Below => 2.0 * b.line_height,
-        PressFrom::Unfocused | PressFrom::Above | PressFrom::Selected => 0.0,
+        PressFrom::Unfocused
+        | PressFrom::Above
+        | PressFrom::Selected
+        | PressFrom::TripleClicked
+        | PressFrom::LineExtended => 0.0,
     };
     let size = Size::new(b.width + room, SIZE.height + more);
     let mut window = Window::new(logged_high(r, &content, &sent, 100.0 + more)?, size)?;
@@ -1222,7 +1311,10 @@ fn a_press_past_a_wrapped_lines_end_goes_where_k1095_reads() -> TestResult {
     for from in [PressFrom::Above, PressFrom::Selected, PressFrom::Below] {
         let line = match from {
             PressFrom::Above | PressFrom::Selected => 1,
-            PressFrom::Unfocused | PressFrom::Below => 0,
+            PressFrom::Unfocused
+            | PressFrom::Below
+            | PressFrom::TripleClicked
+            | PressFrom::LineExtended => 0,
         };
         for (b, &want) in breaks.iter().zip(&want) {
             assert_eq!(
@@ -1241,6 +1333,124 @@ fn a_press_past_a_wrapped_lines_end_goes_where_k1095_reads() -> TestResult {
         own.iter().zip(&want).any(|(own, want)| own != want),
         "iced's own press: {own:?}"
     );
+    Ok(())
+}
+
+/// Review 57's M1: after a triple click, the whole line selected and the
+/// caret on the visual line after the break, iced reports the caret on the
+/// highlight's first line, not the cursor's, so the press is iced's own:
+/// the caret goes where it goes under a theme stating no mark, never to a
+/// place read off another visual line; and so after Shift moved such a
+/// selection on a line, iced's highlight starting at the line's start.
+#[test]
+fn a_press_after_a_triple_click_is_iceds_own() -> TestResult {
+    let r = kde();
+    let mut none = kde();
+    none.caret.direction_mark = None;
+    let (breaks, _) = k1093_breaks(&r)?;
+    for from in [PressFrom::TripleClicked, PressFrom::LineExtended] {
+        for b in &breaks {
+            assert_eq!(
+                pressed_in(&r, b, from)?,
+                pressed_in(&none, b, from)?,
+                "{from:?}: {:?} p {}",
+                b.text,
+                b.position
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Review 57's S2: the press is found from the caret by laying no more
+/// lines than the text box shows, and one more. A break's paragraph and
+/// 200 lines `abc` under it, in a box 100 high, the press past the
+/// paragraph's line before the break: from a caret on the line after the
+/// paragraph it goes where K1095 reads, from one on the last line, 200
+/// lines down, it is iced's own (`None`).
+#[test]
+fn a_press_found_past_more_lines_than_the_box_shows_is_iceds_own() -> TestResult {
+    let r = kde();
+    let (breaks, _) = k1093_breaks(&r)?;
+    let b = breaks.iter().find(|b| !b.rtl).ok_or("no break")?;
+    let renderer = crate::widgets::text_field::tests::renderer()?;
+    let mut content = Content::with_text(&format!("{}{}", b.text, "\nabc".repeat(200)));
+    let text_box = Rectangle::new(
+        Point::new(ICED_EDITOR_PADDING, ICED_EDITOR_PADDING),
+        Size::new(b.width, 100.0 - 2.0 * ICED_EDITOR_PADDING),
+    );
+    let at = Point::new(
+        text_box.x + (b.above.1 + b.width + ICED_EDITOR_PADDING) / 2.0,
+        text_box.y + b.above_top + b.line_height / 2.0,
+    );
+    let paragraph_lines = {
+        let area = TextArea::new(&r, &content)?.on_action(|_| ()).size(14.0);
+        let (_, paragraph) = area.laid_line(&renderer, 0, b.width).ok_or("not laid")?;
+        visual_lines(&paragraph).ok_or("no runs")?.len()
+    };
+    for (line, found) in [(1, true), (200, false)] {
+        content.move_to(text_editor::Cursor {
+            position: Position { line, column: 1 },
+            selection: None,
+        });
+        let area = TextArea::new(&r, &content)?.on_action(|_| ()).size(14.0);
+        let above = (paragraph_lines + line - 1) as f32 * b.line_height;
+        let caret = Rectangle::new(
+            Point::new(text_box.x, text_box.y + above),
+            Size::new(1.0, b.line_height),
+        );
+        assert_eq!(
+            area.press_target(&renderer, text_box, caret, at).is_some(),
+            found,
+            "the caret on line {line}"
+        );
+    }
+    Ok(())
+}
+
+/// Review 57's M1: a line a triple click chose, moved on by Shift+Down,
+/// holds more than from the selection's start, so no press is found from
+/// it, whatever caret iced reports: here one on the visual line after the
+/// break, at its left end, at K1093's place and at its right end.
+#[test]
+fn a_line_selection_moved_on_finds_no_press_target() -> TestResult {
+    let r = kde();
+    let (breaks, _) = k1093_breaks(&r)?;
+    let renderer = crate::widgets::text_field::tests::renderer()?;
+    for b in &breaks {
+        let mut content = Content::with_text(&format!("{}\nabc", b.text));
+        content.move_to(text_editor::Cursor {
+            position: Position {
+                line: 0,
+                column: b.next,
+            },
+            selection: None,
+        });
+        content.perform(text_editor::Action::SelectLine);
+        content.perform(text_editor::Action::Select(Motion::Down));
+        let text_box = Rectangle::new(
+            Point::new(ICED_EDITOR_PADDING, ICED_EDITOR_PADDING),
+            Size::new(b.width, 100.0 - 2.0 * ICED_EDITOR_PADDING),
+        );
+        let at = Point::new(
+            text_box.x + (b.above.1 + b.width + ICED_EDITOR_PADDING) / 2.0,
+            text_box.y + b.above_top + b.line_height / 2.0,
+        );
+        let area = TextArea::new(&r, &content)?.on_action(|_| ()).size(14.0);
+        for x in [0.0, b.x, b.width - 1.0] {
+            let caret = Rectangle::new(
+                Point::new(text_box.x + x, text_box.y + b.above_top + b.line_height),
+                Size::new(1.0, b.line_height),
+            );
+            assert_eq!(
+                area.press_target(&renderer, text_box, caret, at),
+                None,
+                "{:?} p {}, the caret at {x}",
+                b.text,
+                b.position
+            );
+        }
+    }
     Ok(())
 }
 
