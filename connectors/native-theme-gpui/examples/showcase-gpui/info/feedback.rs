@@ -185,13 +185,13 @@ pub fn progress(t: &Theme, label: &str, value: Option<f32>, reduce_motion: bool)
             "bar",
             "progress_bar",
             t.progress_bar,
-            "gpui-component/progress/progress.rs:92",
+            "gpui-component/progress/progress.rs:100",
         ))
         .color(claim(
-            "track, progress_bar at 20% (progress/progress.rs:142)",
+            "track, progress_bar at 20% (progress/progress.rs:151)",
             "progress_bar",
             t.progress_bar.opacity(0.2),
-            "gpui-component/progress/progress.rs:92",
+            "gpui-component/progress/progress.rs:100",
         ))
         .not_themeable("animation", "not hardcoded upstream: the fill transitions over the theme's duration_normal and easing_move (progress/progress.rs, Progress). native_theme_gpui::apply writes the duration from the theme's motion_tokens.standard where stated; the curve is gpui-component's, which has one curve for every move where the theme states one for each part");
     let Some(value) = value else {
@@ -488,7 +488,7 @@ pub fn progress_circle(
 ) -> WidgetInfo {
     let info = WidgetInfo::new("ProgressCircle").variant(kind.name());
     // Under reduced motion an indeterminate circle holds its loop's start,
-    // where both ends are at 0 (progress_circle.rs:191-195), and an arc of
+    // where both ends are at 0 (progress_circle.rs:200-204), and an arc of
     // no length is not painted (:113): only the track shows.
     let arc_drawn = kind != CircleKind::Indeterminate || !reduce_motion;
     let info = if arc_drawn {
@@ -496,16 +496,16 @@ pub fn progress_circle(
             "arc",
             "progress_bar",
             t.progress_bar,
-            "gpui-component/progress/progress_circle.rs:166",
+            "gpui-component/progress/progress_circle.rs:174",
         ))
     } else {
         info
     };
     let info = info.color(claim(
-        "track, progress_bar at 20% (progress/progress_circle.rs:108)",
+        "track, progress_bar at 20% (progress/progress_circle.rs:116)",
         "progress_bar",
         t.progress_bar.opacity(0.2),
-        "gpui-component/progress/progress_circle.rs:166",
+        "gpui-component/progress/progress_circle.rs:174",
     ));
     let determinate_size = "size_2 to size_5 per Size, rems, so it follows the platform font; the model carries no circular-progress diameter";
     let info = match kind {
@@ -880,14 +880,14 @@ pub fn badge(
     let info = match count {
         Some(count) => info
             .variant("count")
-            .color(claim("fill", "red", t.red, "gpui-component/badge.rs:126"))
-            .not_themeable("text", "white() whatever the fill, not a theme field: the fill is red, which the connector writes from its danger colour, so the count reads only where that colour is dark enough for white (gpui-component/badge.rs, Badge::render)")
+            .color(claim("fill", "red", t.red, "gpui-component/badge.rs:90"))
+            .not_themeable("text", "white() on the default fill, not a theme field: the fill is red, which the connector writes from its danger colour, so the count reads only where that colour is dark enough for white; a fill Badge::color sets gets black or white, whichever contrasts more with it (gpui-component/badge.rs, content_color)")
             .not_themeable("size", "none: a count badge is as wide as its digits, at least 0.875rem, with its text at a 10px literal at every Size. px(10) / px(16) / px(24) per Size is an icon badge's, which this demo does not show (gpui-component/badge.rs, Badge::render)")
             .not_themeable("padding", "0.125rem on a count badge at every Size, on a pill no caller can reach: Badge applies its refinement to the wrapper around the badged element, and the pill is an absolute child built after it (gpui-component/badge.rs, Badge::render). Where a theme states a badge, widgets::Badge draws it (native-theme-gpui/widgets/badge.rs, Badge)")
             .instance("count", count.to_string()),
         None => info
             .variant("dot")
-            .color(claim("dot fill", "red", t.red, "gpui-component/badge.rs:126"))
+            .color(claim("dot fill", "red", t.red, "gpui-component/badge.rs:90"))
             .not_themeable("size", "a 6px literal at every Size, on a pill no caller can reach: Badge applies its refinement to the wrapper around the badged element, and the pill is an absolute child built after it (gpui-component/badge.rs, Badge::render). Where a theme states a badge, widgets::Badge draws it (native-theme-gpui/widgets/badge.rs, Badge)"),
     };
     info.not_themeable("fill, overridden", "Badge::color replaces it; red is only the default")
@@ -900,7 +900,7 @@ pub fn badge(
                 next,
                 if overhang > px(0.) {
                     format!(
-                        "the {}px its count stands past the Button's right edge, BADGE_COUNT_OVERHANG a character (gpui-component/badge.rs:137-141, Size::Medium)",
+                        "the {}px its count stands past the Button's right edge, BADGE_COUNT_OVERHANG a character (gpui-component/badge.rs:157-161, Size::Medium)",
                         px_text(overhang.as_f32())
                     )
                 } else {
@@ -948,7 +948,7 @@ pub fn marker(
         "text",
         "muted_foreground",
         t.muted_foreground,
-        "gpui-component/marker.rs:222",
+        "gpui-component/marker.rs:247",
     ));
     let info = match plain_icon {
         Some(icon) => info.instance("icon", icon.note("the Marker shows its text alone")),
@@ -963,7 +963,7 @@ pub fn marker(
                 "icon, the row's text colour",
                 "muted_foreground",
                 t.muted_foreground,
-                "gpui-component/marker.rs:222",
+                "gpui-component/marker.rs:247",
             ))
         }
         MarkerKind::Plain => info,
@@ -971,13 +971,13 @@ pub fn marker(
             "separator line",
             "border",
             t.border,
-            "gpui-component/marker.rs:240",
+            "gpui-component/marker.rs:265",
         )),
         MarkerKind::Border => info.color(claim(
             "bottom border",
             "border",
             t.border,
-            "gpui-component/marker.rs:229",
+            "gpui-component/marker.rs:254",
         )),
         MarkerKind::Spinner => info
             .not_themeable(
@@ -988,7 +988,7 @@ pub fn marker(
                 "spinner, the row's text colour",
                 "muted_foreground",
                 t.muted_foreground,
-                "gpui-component/marker.rs:222",
+                "gpui-component/marker.rs:247",
             ))
             .instance("spinner", if reduce_motion {
                 "added by the Marker itself, loading with no icon slot: an XSmall Spinner, standing still at its start angle while reduced motion is on (marker.rs, Marker::render; gpui/elements/animation.rs, AnimationExt)"
@@ -1148,13 +1148,13 @@ pub fn notification(t: &Theme, severity: Severity, label: &str, message: &str) -
             "bg",
             "popover",
             t.popover,
-            "gpui-component/notification.rs:438",
+            "gpui-component/notification.rs:451",
         ))
         .color(claim(
             "border",
             "border",
             t.border,
-            "gpui-component/notification.rs:437",
+            "gpui-component/notification.rs:450",
         ))
         .color(icon)
         .not_themeable("icon place", format!("in the text's flow before the title, in a box one first line tall, {}, the title's line height, so centred on the first line (gpui-component/notification.rs, first_line_height and Render for Notification)", super::rems_text(crate::demo::NOTIFICATION_FIRST_LINE, t)))

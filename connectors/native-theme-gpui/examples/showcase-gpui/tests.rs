@@ -5868,7 +5868,7 @@ fn the_selected_page_tab_curves_out_where_the_theme_states_it(cx: &mut TestAppCo
                 }
                 // The radius the engine paints: the theme's on official GPUI; on
                 // GPUI Fast the theme's clamped to half the side of the bounds it
-                // snaps to device pixels (gpui-fast 0.1.23 `src/window.rs:4127`,
+                // snaps to device pixels (gpui-fast 0.1.24 `src/window.rs:4123`,
                 // `snap_corner_radii`).
                 for q in painted {
                     let side = q.bounds.size.width.0.min(q.bounds.size.height.0);
@@ -11104,7 +11104,7 @@ fn a_list_rows_text_is_the_list_font(cx: &mut TestAppContext) {
     } else {
         assert_eq!(
             text_claim.map(|c| c.cited_at),
-            Some("gpui-component/list/list_item.rs:207"),
+            Some("gpui-component/list/list_item.rs:217"),
             "the unstyled row's text is ListItem's foreground: {info:?}"
         );
     }
@@ -21687,7 +21687,7 @@ fn each_family_of_the_stack_is_named_where_it_is_drawn() {
 /// The showcase's copies of gpui's fallback stack are each engine's, at the lines their docs
 /// cite: `inspector::OFFICIAL_GPUI_FALLBACK_STACK` official GPUI's, gpui 0.3.0
 /// `src/text_system.rs:264-275`, and `inspector::GPUI_FAST_FALLBACK_STACK` GPUI Fast's,
-/// gpui-fast 0.1.23 `:330-341`, read from the sources `cargo metadata` names; the copy the
+/// gpui-fast 0.1.24 `:330-341`, read from the sources `cargo metadata` names; the copy the
 /// showcase draws with (`inspector::GPUI_FALLBACK_STACK`) is the one of the engine it is built
 /// on. The field is private in both, so the source is the only place to read it whole. Each
 /// core is found by its name,
@@ -21722,7 +21722,7 @@ fn the_fallback_stack_copy_is_gpuis() {
         .expect("cargo metadata lists packages");
     for (core, version, first, last, copy) in [
         ("gpui", "0.3.0", 264, 275, OFFICIAL_GPUI_FALLBACK_STACK),
-        ("gpui-fast", "0.1.23", 330, 341, GPUI_FAST_FALLBACK_STACK),
+        ("gpui-fast", "0.1.24", 330, 341, GPUI_FAST_FALLBACK_STACK),
     ] {
         let held: Vec<(&str, &str)> = packages
             .iter()

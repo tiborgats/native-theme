@@ -197,7 +197,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "native-theme-gpui/colors.rs:623",
             ),
             |i| {
-                i.config("model", "colors.scrim").config("derived", "transparent black where reduced transparency is asked for: upstream's own colour for no overlay (dialog/dialog.rs:373-375), so no scrim is drawn; else colors.scrim where the theme states it (kde-breeze: kde-more.md K63), and gpui-component's own overlay where not (gpui-component/theme/default-theme.json, overlay; native-theme-gpui/colors.rs, assign_misc_slice)")
+                i.config("model", "colors.scrim").config("derived", "transparent black where reduced transparency is asked for: upstream's own colour for no overlay (dialog/dialog.rs:374-376), so no scrim is drawn; else colors.scrim where the theme states it (kde-breeze: kde-more.md K63), and gpui-component's own overlay where not (gpui-component/theme/default-theme.json, overlay; native-theme-gpui/colors.rs, assign_misc_slice)")
             },
         ),
         ThemeToken::Primary => (
@@ -1640,7 +1640,7 @@ pub fn swatch(t: &Theme, token: ThemeToken, native: Option<&NtTheme>) -> WidgetI
             "label",
             "foreground",
             t.foreground,
-            "gpui-component/label.rs:244",
+            "gpui-component/label.rs:265",
         ))
         .not_themeable(
             "geometry",

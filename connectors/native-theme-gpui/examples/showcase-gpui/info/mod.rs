@@ -435,7 +435,7 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "accordion",
-        "expander.container(NONE).stroke.color on the Accordion's card and on each item's line under it, over the border token upstream draws both in first (gpui-component/accordion.rs, RenderOnce for Accordion and AccordionItem::render), and a width of 0 where the stroke is stated as none. A stated visible width is not set: the one refinement lands on the Accordion, edged on every side, and on each AccordionItem, edged only at the bottom and not the last (gpui-component/accordion.rs:116-122, :406-410), so a width on every side would frame each item, and upstream's border_1 and border_b_1 stand (native-theme-gpui mapping/builders.rs, accordion; the crate README, Limits)",
+        "expander.container(NONE).stroke.color on the Accordion's card and on each item's line under it, over the border token upstream draws both in first (gpui-component/accordion.rs, RenderOnce for Accordion and AccordionItem::render), and a width of 0 where the stroke is stated as none. A stated visible width is not set: the one refinement lands on the Accordion, edged on every side, and on each AccordionItem, edged only at the bottom and not the last (gpui-component/accordion.rs:116-122, :415-419), so a width on every side would frame each item, and upstream's border_1 and border_b_1 stand (native-theme-gpui mapping/builders.rs, accordion; the crate README, Limits)",
     ),
     (
         "accordion_hover",
@@ -609,7 +609,7 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "input",
-        "input.field(NONE).min_size[1], or the line, the vertical padding and the stroke the theme states where they come to more, by the control-height rule (the text's stated line as the line height, else typography.line_height_multiplier; that height at a text scale of 1 or less, a minimum with an automatic height above 1; upstream's height where the theme states none), the padding sides input.field(NONE) states -- which reach the field, because upstream pads it before the refinement (input/input.rs, Input::render: input_px then refine_style) --, its corner radius and stroke width, and input.text(NONE)'s font including its colour -- the root sets foreground before the refinement and the editor paints the field's text in the root's, so foreground without it (gpui-component/input/input.rs:957, text_color; gpui-base/input/base/element.rs, prepaint)",
+        "input.field(NONE).min_size[1], or the line, the vertical padding and the stroke the theme states where they come to more, by the control-height rule (the text's stated line as the line height, else typography.line_height_multiplier; that height at a text scale of 1 or less, a minimum with an automatic height above 1; upstream's height where the theme states none), the padding sides input.field(NONE) states -- which reach the field, because upstream pads it before the refinement (input/input.rs, Input::render: input_px then refine_style) --, its corner radius and stroke width, and input.text(NONE)'s font including its colour -- the root sets foreground before the refinement and the editor paints the field's text in the root's, so foreground without it (gpui-component/input/input.rs:969, text_color; gpui-base/input/base/element.rs, prepaint)",
     ),
     (
         "input_height",
@@ -765,7 +765,7 @@ pub fn own_icons(icons: &str) -> String {
 /// `FocusIndicator`: `PartStyle.focus`), that it is not mapped:
 /// gpui-component draws its own ring round the widget, from `ThemeColor`
 /// ring, the global ring's colour, and takes no ring of a part's
-/// (gpui-component/styled.rs:181-186, focus_ring_style; :263-323,
+/// (gpui-component/styled.rs:188-193, focus_ring_style; :263-323,
 /// focus_style), so the part's own is drawn nowhere (0.8.0 spec §10, rule 0).
 /// Where `keyboard_only`, the widget is one of gpui-component's that draw
 /// their ring only while the last input was the keyboard (a `Button`,
@@ -788,7 +788,7 @@ pub fn own_ring_not_drawn(
         part,
         home,
         &format!(
-            "which gpui cannot hand to gpui-component: the widget draws its own ring, ThemeColor ring 3px wide at alpha 0.5, the global ring's colour (gpui-component/styled.rs:181-186, focus_ring_style; :263-323, focus_style){when}"
+            "which gpui cannot hand to gpui-component: the widget draws its own ring, ThemeColor ring 3px wide at alpha 0.5, the global ring's colour (gpui-component/styled.rs:188-193, focus_ring_style; :263-323, focus_style){when}"
         ),
     )
 }

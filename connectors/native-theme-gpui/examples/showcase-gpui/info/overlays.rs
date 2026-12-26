@@ -137,7 +137,7 @@ pub fn dialog(
         )
         .instance(
             "closes",
-            "from its Close Button or the close button in its corner, on Escape, or on a click on the backdrop 34px or more below the window's top -- TITLE_BAR_HEIGHT, whether or not a title bar is drawn there (title_bar.rs:21; dialog/dialog.rs:802; gpui-base/dialog.rs:667). Under client-side decorations upstream anchors the dialog's host and backdrop inside window_paddings, the inset of the client decoration's shadow (gpui-component/dialog/dialog.rs:790-796)",
+            "from its Close Button or the close button in its corner, on Escape, or on a click on the backdrop 34px or more below the window's top -- TITLE_BAR_HEIGHT, whether or not a title bar is drawn there (title_bar.rs:21; dialog/dialog.rs:803; gpui-base/dialog.rs:722). Under client-side decorations upstream anchors the dialog's host and backdrop inside window_paddings, the inset of the client decoration's shadow (gpui-component/dialog/dialog.rs:791-797)",
         )
         .instance(
             "focus",
@@ -284,20 +284,20 @@ fn popover_surface(info: WidgetInfo, t: &Theme, native: Option<&NtTheme>) -> Wid
             "bg",
             "popover",
             t.popover,
-            "gpui-component/styled.rs:192",
+            "gpui-component/styled.rs:199",
         ))
         .color(claim(
             "text",
             "popover_foreground",
             t.popover_foreground,
-            "gpui-component/styled.rs:193",
+            "gpui-component/styled.rs:200",
         ))
         // POPOVER_RING_INK, a literal 0.1 (styled.rs:30).
         .color(claim(
             "edge ring, at 10%",
             "foreground",
             t.foreground.alpha(0.1),
-            "gpui-component/styled.rs:39",
+            "gpui-component/styled.rs:46",
         ))
         .color(claim(
             "secondary text",

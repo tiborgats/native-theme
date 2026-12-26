@@ -85,14 +85,14 @@ pub fn data_table(
             "frame",
             "border",
             t.border,
-            "gpui-component/table/data_table.rs:264",
+            "gpui-component/table/data_table.rs:309",
         )),
     }
     .color(claim(
         "bg",
         "table",
         t.table,
-        "gpui-component/table/data_table.rs:260",
+        "gpui-component/table/data_table.rs:305",
     ));
     // Below the last row a striped table fills its height with a decoration
     // of its body, which takes no pointer and so reports nothing itself.
@@ -128,25 +128,25 @@ pub fn data_table(
             "sort button icon",
             "secondary_foreground",
             t.secondary_foreground,
-            "gpui-component/table/state.rs:2401",
+            "gpui-component/table/state.rs:2891",
         ))
         .color(claim(
             "sort button hover",
             "secondary",
             t.secondary,
-            "gpui-component/table/state.rs:2393",
+            "gpui-component/table/state.rs:2883",
         ))
         .color(claim(
             "sort button pressed",
             "secondary_active",
             t.secondary_active,
-            "gpui-component/table/state.rs:2394",
+            "gpui-component/table/state.rs:2884",
         ))
         .color(claim(
             "sort button keyboard focus",
             "secondary_active",
             t.secondary_active,
-            "gpui-component/table/state.rs:2374",
+            "gpui-component/table/state.rs:2863",
         ))
         .config("border-radius", format!("radius: {}px", t.radius.as_f32()))
         .config(
@@ -194,7 +194,7 @@ fn data_table_rest(
     let info = if framed {
         info.config("keyboard focus", "its frame's: list.container(FOCUSED)'s line where the theme states one for it, and its focus indicator; where it states neither, focus_ring round the frame while the focus followed a key (native-theme-gpui/widgets/view_frame.rs, ViewFrame); gpui-component's own, `ring` round the table, is turned off (table/data_table.rs, DataTable::focus_ring)")
     } else {
-        info.config("keyboard focus", "a focused DataTable takes `ring` while the last input was a key press, so a click alone shows none of it, an arrow key after the click does, and a mouse move takes it away: its edge in `ring`, with the focus ring outside it where the theme's focus_ring is on (gpui-component/styled.rs:263-296, focus_style); DataTable::new turns it on (table/data_table.rs:117, 267-274)")
+        info.config("keyboard focus", "a focused DataTable takes `ring` while the last input was a key press, so a click alone shows none of it, an arrow key after the click does, and a mouse move takes it away: its edge in `ring`, with the focus ring outside it where the theme's focus_ring is on (gpui-component/styled.rs:270-303, focus_style); DataTable::new turns it on (table/data_table.rs:135, 312-319)")
     };
     info.instance("rows", format!("{rows} rows of {columns} columns from the delegate, each reporting itself; a click selects a row"))
         .instance("columns", "a click on a header selects its column, whose cells then take table_active (table/state.rs, TableState::render_col_wrap)")
@@ -355,16 +355,16 @@ pub fn data_table_header(t: &Theme, columns: &str, native: Option<&NtTheme>) -> 
             "bg",
             "table_head",
             t.table_head,
-            "gpui-component/table/state.rs:2627",
+            "gpui-component/table/state.rs:3124",
         ))
         .color(claim(
             "text",
             "table_head_foreground",
             t.table_head_foreground,
-            "gpui-component/table/state.rs:2628",
+            "gpui-component/table/state.rs:3125",
         ))
         .instance("columns", columns.to_string())
-        .instance("corners", "a bordered DataTable rounds the header's parts at its top corners at the theme's radius less 1px, so the head's fill meets the inside of the border (gpui-component/table/state.rs:2285-2289, header_corner_radius); the Data page's table is bordered where no frame of the connector's holds it (native_theme_gpui::widgets::TablePlace::bordered)")
+        .instance("corners", "a bordered DataTable rounds the header's parts at its top corners at the theme's radius less 1px, so the head's fill meets the inside of the border (gpui-component/table/state.rs:2776-2780, header_corner_radius); the Data page's table is bordered where no frame of the connector's holds it (native_theme_gpui::widgets::TablePlace::bordered)")
 }
 
 /// One of the delegate's rows of the `DataTable` as the table paints it,
@@ -407,21 +407,21 @@ pub fn data_table_row(
             "selected bg",
             "table_active",
             t.table_active,
-            "gpui-component/table/state.rs:3142",
+            "gpui-component/table/state.rs:3644",
         ))
     } else if body.striped {
         info.color(claim(
             "stripe",
             "table_even",
             t.table_even,
-            "gpui-component/table/state.rs:3096",
+            "gpui-component/table/state.rs:3598",
         ))
     } else {
         info.color(claim(
             "bg, the table's",
             "table",
             t.table,
-            "gpui-component/table/data_table.rs:260",
+            "gpui-component/table/data_table.rs:305",
         ))
     };
     let info = match parted {
@@ -461,7 +461,7 @@ pub fn data_table_row(
             "hover",
             "table_hover",
             t.table_hover,
-            "gpui-component/table/state.rs:3102",
+            "gpui-component/table/state.rs:3604",
         ))
     };
     let info = if body.right_clicked {
@@ -469,7 +469,7 @@ pub fn data_table_row(
             "right-click frame",
             "selection",
             t.selection,
-            "gpui-component/table/state.rs:3158",
+            "gpui-component/table/state.rs:3682",
         ))
         .not_themeable("bottom border", "transparent while the row is right-clicked, under the frame drawn around it (table/state.rs, TableState::render_table_row)")
     } else if grid_off {
@@ -479,7 +479,7 @@ pub fn data_table_row(
             "bottom border",
             "table_row_border",
             t.table_row_border,
-            "gpui-component/table/state.rs:3094",
+            "gpui-component/table/state.rs:3596",
         ));
         if body.last && !body.selected {
             info.not_themeable("last border", "the last row's bottom border is drawn only while the rows leave room below them or the row is selected (table/state.rs, TableState::render_table_row)")
@@ -507,7 +507,7 @@ pub fn table(t: &Theme, rows: usize) -> WidgetInfo {
             "bg",
             "table",
             t.table,
-            "gpui-component/table/table.rs:126",
+            "gpui-component/table/table.rs:135",
         ))
         .not_themeable("cell padding", "inner (Tier U)")
         .instance("rows", format!("a header and {rows} body rows, written out rather than driven by a delegate; each reports itself"))
@@ -520,19 +520,19 @@ pub fn table_header(t: &Theme, columns: &str) -> WidgetInfo {
             "header bg",
             "table_head",
             t.table_head,
-            "gpui-component/table/table.rs:278",
+            "gpui-component/table/table.rs:287",
         ))
         .color(claim(
             "header text",
             "table_head_foreground",
             t.table_head_foreground,
-            "gpui-component/table/table.rs:279",
+            "gpui-component/table/table.rs:288",
         ))
         .color(claim(
             "row border",
             "table_row_border",
             t.table_row_border,
-            "gpui-component/table/table.rs:282",
+            "gpui-component/table/table.rs:291",
         ))
         .instance("columns", columns.to_string())
 }
@@ -545,7 +545,7 @@ pub fn table_row(t: &Theme, first: bool, cells: &str) -> WidgetInfo {
             "bg, the table's",
             "table",
             t.table,
-            "gpui-component/table/table.rs:126",
+            "gpui-component/table/table.rs:135",
         ))
         // Neither the Table nor the row sets a text colour, and
         // geometry::table carries no colour (native-theme-gpui geometry.rs,
@@ -563,7 +563,7 @@ pub fn table_row(t: &Theme, first: bool, cells: &str) -> WidgetInfo {
             "top border",
             "table_row_border",
             t.table_row_border,
-            "gpui-component/table/table.rs:513",
+            "gpui-component/table/table.rs:522",
         ))
     };
     info.instance("cells", cells.to_string())
@@ -853,7 +853,7 @@ pub fn native_table_row(r: &NtTheme, t: &Theme, selected: bool, cells: &str) -> 
                     "hovered bg",
                     "list_hover",
                     t.list_hover,
-                    "gpui-component/list/list_item.rs:233",
+                    "gpui-component/list/list_item.rs:243",
                 ))
                 .config(
                     "hovered bg",
@@ -1273,14 +1273,14 @@ fn list_item(
             "hover",
             "list_hover",
             t.list_hover,
-            "gpui-component/list/list_item.rs:233",
+            "gpui-component/list/list_item.rs:243",
         )),
         ListRowState::Selected => info
             .color(claim(
                 "selected bg",
                 "list_active",
                 t.list_active,
-                "gpui-component/list/list_item.rs:262",
+                "gpui-component/list/list_item.rs:272",
             ))
             .not_themeable(
                 "hover",
@@ -1291,7 +1291,7 @@ fn list_item(
                 "outline, 1px",
                 "selection",
                 t.selection,
-                "gpui-component/list/list_item.rs:274",
+                "gpui-component/list/list_item.rs:294",
             ))
             .not_themeable(
                 "fill",
@@ -1302,13 +1302,13 @@ fn list_item(
                 "selected bg",
                 "list_active",
                 t.list_active,
-                "gpui-component/list/list_item.rs:262",
+                "gpui-component/list/list_item.rs:272",
             ))
             .color(claim(
                 "outline, 1px, over the fill",
                 "selection",
                 t.selection,
-                "gpui-component/list/list_item.rs:274",
+                "gpui-component/list/list_item.rs:294",
             ))
             .not_themeable(
                 "hover",
@@ -1319,7 +1319,7 @@ fn list_item(
         .not_themeable("fill at rest", NO_LIST_FILL)
         .instance("right margin", room);
     // The label is plain text, so it takes the row's own text style: the
-    // foreground and text_base ListItem sets (list/list_item.rs:206-207),
+    // foreground and text_base ListItem sets (list/list_item.rs:216-217),
     // which geometry::list_item then refines with list.item_label(NONE),
     // colour included -- a colour no ThemeColor field holds. A selected row
     // is refined by geometry::list_item_selected after it, over that colour.
@@ -1336,7 +1336,7 @@ fn list_item(
             "text",
             "foreground",
             t.foreground,
-            "gpui-component/list/list_item.rs:207",
+            "gpui-component/list/list_item.rs:217",
         ))
         .not_themeable("text size", "text_base, ListItem's own: no native theme is installed, or it states no value gpui can take at a home geometry::list_item reads, so geometry::list_item gives the row no font (list/list_item.rs, ListItem::render)")
     }
@@ -1945,19 +1945,19 @@ pub fn message_scroller(t: &Theme, messages: usize) -> WidgetInfo {
             "jump button",
             "background",
             t.background,
-            "gpui-component/message_scroller.rs:672",
+            "gpui-component/message_scroller.rs:703",
         ))
         .color(claim(
             "jump button edge",
             "border",
             t.border,
-            "gpui-component/message_scroller.rs:671",
+            "gpui-component/message_scroller.rs:702",
         ))
         .color(claim(
             "jump button icon",
             "foreground",
             t.foreground,
-            "gpui-component/message_scroller.rs:673",
+            "gpui-component/message_scroller.rs:704",
         ))
         .color(claim("frame", "border", t.border, "showcase"))
         .not_themeable("jump button", "appears once the user scrolls away from the tail, fading over a 200ms module const rather than the theme's motion tokens (message_scroller.rs, JUMP_BUTTON_TRANSITION)")

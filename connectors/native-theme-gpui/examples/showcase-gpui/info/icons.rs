@@ -25,7 +25,7 @@ fn name_label(info: WidgetInfo, t: &Theme) -> WidgetInfo {
         "name",
         "foreground",
         t.foreground,
-        "gpui-component/label.rs:244",
+        "gpui-component/label.rs:265",
     ))
 }
 
@@ -126,7 +126,7 @@ pub fn widget_icon_row(t: &Theme) -> WidgetInfo {
             "a mask's colour",
             "foreground",
             t.foreground,
-            "gpui-component/root.rs:994",
+            "gpui-component/root.rs:1003",
         ))
         .config(
             "set",
