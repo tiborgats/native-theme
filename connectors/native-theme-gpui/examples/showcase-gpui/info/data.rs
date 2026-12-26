@@ -1182,9 +1182,9 @@ fn view_frame(info: WidgetInfo, r: &NtTheme, parts: bool) -> WidgetInfo {
         None => "over the transition the theme states for the state it goes to",
     };
     let cut = if parts {
-        "the view, its rows at the frame's full inner width, is cut by the line's inner edge: by GPUI Fast's rounded clip, and on official GPUI, which clips to rectangles only, by its rows cutting their fills by that edge (ViewFrame::rows_cut)"
+        "the view, its rows at the frame's full inner width, is cut by the line's inner edge: by GPUI Fast's rounded clip, and on official GPUI, which clips to rectangles only, by its rows cutting their fills by that edge (ViewFrame::rows_cut) and the frame's corners drawn again over the page's colors.window.background (ViewFrame::ground)"
     } else {
-        "the view is cut by the line's inner edge on GPUI Fast, and on official GPUI, which clips to rectangles only and cannot cut the view's own square fills, moved in until its corners touch it"
+        "the view, at the frame's full inner width, is cut by the line's inner edge: by GPUI Fast's rounded clip, and on official GPUI, which clips to rectangles only and cannot cut the view's own square fills, by the frame's round corners drawn again after the view, past the curve in the page's colors.window.background and the line over it (ViewFrame::ground)"
     };
     info.colors(stated_claim(
         "fill",

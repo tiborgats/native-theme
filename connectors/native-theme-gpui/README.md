@@ -1270,9 +1270,15 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   edge, its rows at the frame's full inner width: GPUI Fast clips it there.
   Official GPUI clips to rectangles only: there a view of the connector's
   rows alone (`ViewFrame::rows_cut`, a list of `ListRow`s) has them cut their
-  fills by that edge, and any other view, whose own square fills nothing can
-  cut there, is moved in until its corners touch that edge, by 2.3 px under
-  `adwaita`.
+  fills by that edge. Any other view, whose own square fills (a `DataTable`'s
+  ground, a `Tree`'s rows) nothing can cut there, runs the full inner width
+  where the frame is told what lies round it (`ViewFrame::ground`, the
+  showcase's `colors.window.background`): the frame draws its round corners
+  again after the view, past the curve in that ground and its line over it.
+  Told no ground, such a view is moved in until its corners touch that edge,
+  by 2.3 px under `adwaita`. Not measured: whether GTK draws a line on a
+  boxed list's first or last row (a focus ring) at the round corner, which a
+  `ListRow`'s square focus line would cross under `rows_cut` alone.
 - **Disabled views:** a view is disabled as a whole: every part of it is asked
   with `DISABLED`, its selected row with `SELECTED` too, and with `HOVER` where
   the pointer is over it, as Qt draws a disabled view. `Sidebar`, `TabBar`,

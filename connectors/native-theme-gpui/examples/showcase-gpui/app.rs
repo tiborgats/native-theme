@@ -2660,7 +2660,7 @@ impl Showcase {
             contrast_held,
             palette_set_aside,
         });
-        cx.set_global(crate::support::Inactive(inactive));
+        cx.set_global(crate::support::Inactive(Rc::new(inactive)));
         Ok(())
     }
 

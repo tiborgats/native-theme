@@ -3,7 +3,7 @@
 //! colour of its own.
 
 use gpui::{
-    AnyElement, App, Bounds, Div, Element, ElementId, FocusHandle, GlobalElementId,
+    AnyElement, App, Bounds, Div, Element, ElementId, FocusHandle, GlobalElementId, Hsla,
     InspectorElementId, InteractiveElement as _, IntoElement, LayoutId, MouseButton, ParentElement,
     Pixels, RenderOnce, StyleRefinement, Styled, Window, canvas, div, prelude::FluentBuilder as _,
     px,
@@ -43,10 +43,13 @@ const HOME: &str = "list.container";
 /// there a view of [`PartFrame`]s alone ([`ViewFrame::rows_cut`]) has each
 /// of them whose fill reaches a round corner (a row's hover and selection)
 /// paint that fill cut by the edge, a row scrolled half past the corner
-/// too, the frame's curve and line staying as drawn; any other view, whose
+/// too, the frame's curve and line staying as drawn. Any other view, whose
 /// own square fills (a `DataTable`'s ground, a `Tree`'s rows) nothing can
-/// cut there, is moved in until its corners touch that edge, the frame's
-/// fill round it.
+/// cut there, runs the full inner width where the caller states what lies
+/// round the frame ([`ViewFrame::ground`]): the frame draws its round
+/// corners again after the view, past the curve in that ground and its line
+/// over it. Without a ground it is moved in until its corners touch that
+/// edge, the frame's fill round it.
 ///
 /// Its `Styled` style refines the frame, after the widget's own. Without a
 /// native theme, or where the theme states a frame gpui cannot draw
@@ -57,6 +60,7 @@ pub struct ViewFrame {
     focused: bool,
     disabled: bool,
     rows_cut: bool,
+    ground: Option<Hsla>,
     style: StyleRefinement,
     children: Vec<AnyElement>,
 }
@@ -71,21 +75,39 @@ impl ViewFrame {
             focused: false,
             disabled: false,
             rows_cut: false,
+            ground: None,
             style: StyleRefinement::default(),
             children: Vec::new(),
         }
     }
 
     /// The view's every fill that can reach a round corner of the frame is
-    /// a [`PartFrame`]'s (a list of [`ListRow`](super::ListRow)s, its scroll
-    /// bars [`ScrollBars`](super::ScrollBars)): on official GPUI the view
-    /// then runs the frame's full inner width too, those parts cutting their
-    /// fills by the line's inner edge, where it is otherwise moved in from
-    /// round corners. On GPUI Fast, which cuts any view so, it changes
-    /// nothing.
+    /// a fill alone the connector paints cut: a [`PartFrame`]'s with no line
+    /// and no shadow, or a [`ListRow`](super::ListRow)'s stripe or ground
+    /// (a list of `ListRow`s, its scroll bars
+    /// [`ScrollBars`](super::ScrollBars)): on official GPUI the view then
+    /// runs the frame's full inner width too, those fills cut by the line's
+    /// inner edge, where it is otherwise moved in from round corners. A
+    /// part's look with a line or a shadow is not cut. On GPUI Fast, which
+    /// cuts any view so, it changes nothing.
     #[must_use]
     pub fn rows_cut(mut self) -> Self {
         self.rows_cut = true;
+        self
+    }
+
+    /// What lies round the frame, `ground` (the window's background where
+    /// the frame stands on it): on official GPUI any view, a `DataTable` or
+    /// a `Tree` with square fills of its own too, then runs the frame's full
+    /// inner width, and after the view the frame's round corners are drawn
+    /// again over it, past the curve in `ground` and the line over the
+    /// frame's fill over `ground`, so nothing shows past the line's inner
+    /// edge whoever painted it. Without it such a view is moved in from
+    /// round corners. On GPUI Fast, which cuts any view to that edge, it
+    /// changes nothing.
+    #[must_use]
+    pub fn ground(mut self, ground: impl Into<Hsla>) -> Self {
+        self.ground = Some(ground.into());
         self
     }
 
@@ -390,8 +412,14 @@ impl RenderOnce for ViewFrame {
                 _ => frame,
             };
             let rest = container(r, WidgetState::NONE);
-            let cuts = cfg!(feature = "gpui-fast") || self.rows_cut;
-            Some((frame, Room::of(&rest, cuts)))
+            let over = self.ground.filter(|_| !cfg!(feature = "gpui-fast"));
+            let cuts = cfg!(feature = "gpui-fast") || self.rows_cut || over.is_some();
+            let room = Room::of(&rest, cuts);
+            let frame = match over {
+                Some(ground) if room.cut.is_some() => frame.corners_over(ground),
+                _ => frame,
+            };
+            Some((frame, room))
         });
         let ring = seen.and_then(|by_key| {
             let theme = ThemeSource::of(cx)?;
@@ -444,17 +472,18 @@ impl RenderOnce for ViewFrame {
         // GPUI Fast clips the content to the line's inner edge; official
         // GPUI's content masks are rectangles, so there the parts inside a
         // view of parts alone cut their own fills by that edge
-        // ([`RoundClipped`]).
+        // ([`RoundClipped`]), and with a ground stated the frame draws its
+        // corners again over the view ([`PartFrame::corners_over`]).
         let content = match room.cut {
             Some(radii) if cfg!(feature = "gpui-fast") => {
                 rounded(content.overflow_hidden(), radii).into_any_element()
             }
-            Some(radii) => RoundClipped {
+            Some(radii) if self.rows_cut => RoundClipped {
                 child: content.into_any_element(),
                 radii,
             }
             .into_any_element(),
-            None => content.into_any_element(),
+            Some(_) | None => content.into_any_element(),
         };
         let frame = rounded(frame, room.corners)
             .flex()

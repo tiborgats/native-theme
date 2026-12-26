@@ -1683,7 +1683,7 @@ fn under_client_decorations_the_frame_borders_are_drawn_in_the_bars_fill(cx: &mu
     let Some(inactive_fill) = inactive_fill else {
         return;
     };
-    cx.update(|_, cx| cx.set_global(crate::support::Inactive(inactive_r.clone())));
+    cx.update(|_, cx| cx.set_global(crate::support::Inactive(Rc::new(inactive_r.clone()))));
     cx.deactivate_window();
     cx.run_until_parked();
     draw(&mut cx);
@@ -19741,7 +19741,7 @@ fn an_inactive_windows_tools_area_takes_the_inactive_theme(cx: &mut TestAppConte
     app.update(gpui_kit::init);
     let (_, cx) = app.add_window_view(|_, _| InactiveToolsSample);
     cx.simulate_scale_factor_change(1.);
-    cx.update(|_, cx| cx.set_global(crate::support::Inactive(inactive.clone())));
+    cx.update(|_, cx| cx.set_global(crate::support::Inactive(Rc::new(inactive.clone()))));
     install_next(cx, &active);
     let quads = cx.update(|window, _| scene_quads(window));
     let blocks = |colour: gpui::Hsla| {

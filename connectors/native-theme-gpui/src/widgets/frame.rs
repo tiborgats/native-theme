@@ -174,6 +174,9 @@ pub struct PartFrame {
     /// The box with round top corners it is drawn inside
     /// ([`PartFrame::within`]).
     within: Option<Within>,
+    /// What lies round the frame, its round corners drawn again over the
+    /// content in ([`PartFrame::corners_over`]).
+    ground: Option<Hsla>,
 }
 
 /// A box whose top corners are round, and their radius, asked when a
@@ -590,6 +593,18 @@ impl PartFrame {
         Ok(self)
     }
 
+    /// Its round corners drawn again after the content, over `ground`, what
+    /// lies round the frame: at each round corner what lies past the line's
+    /// inner edge (a square row reaching into the corner) is covered, past
+    /// the box's curve in `ground` and on the line in the line over the fill
+    /// over `ground`, as the frame drew them before the content. Only a look
+    /// of one line colour on quarter circles, one look painted (no passes);
+    /// any other is left as drawn.
+    pub(crate) fn corners_over(mut self, ground: Hsla) -> Self {
+        self.ground = Some(ground);
+        self
+    }
+
     /// Whether it can be drawn inside a box whose top corners are round
     /// ([`PartFrame::within`]).
     ///
@@ -628,6 +643,7 @@ impl PartFrame {
             fading: None,
             tint: None,
             within: None,
+            ground: None,
         }
     }
 
@@ -866,6 +882,10 @@ impl Element for PartFrame {
         };
         let qt_corners = qt_corners(cx);
         let clip = RoundClip::current(cx);
+        let over = match (self.ground, looks.as_slice(), &top) {
+            (Some(ground), [look], None) => Some((ground, look.clone())),
+            _ => None,
+        };
         for mut look in looks {
             look.qt_corners = qt_corners;
             if let Some(top) = &top {
@@ -888,6 +908,10 @@ impl Element for PartFrame {
             ..Default::default()
         });
         window.with_text_style(lettered, |window| laid.content.paint(window, cx));
+        if let Some((ground, mut look)) = over {
+            look.qt_corners = qt_corners;
+            look.paint_corners_over(bounds, ground, laid.shown, window);
+        }
     }
 }
 
@@ -1227,6 +1251,93 @@ impl Look {
         }
         let own = self.fill_radii.unwrap_or(self.radii);
         RoundClip::fill(clip, bounds, own, faded(fill), window)
+    }
+
+    /// Paints the look's round corners on `bounds` again, over what was
+    /// painted inside it, `ground` round it ([`PartFrame::corners_over`]),
+    /// faded as [`Look::paint`] fades it: inside each round corner's square,
+    /// everything past the line's inner edge in `ground` (a ring whose inner
+    /// edge is that edge, so what lay there shows in no pixel past it), then
+    /// the line in the line over the fill over `ground`, opaque where the
+    /// ground is (a ring on the line's box as wide as the line), so a pixel
+    /// past that edge is as the frame drew it round nothing. Nothing where
+    /// a corner is a quarter ellipse.
+    fn paint_corners_over(
+        &self,
+        bounds: Bounds<Pixels>,
+        ground: Hsla,
+        shown: Option<f32>,
+        window: &mut Window,
+    ) {
+        let fade = match shown {
+            Some(shown) => (self.opacity * shown).clamp(0.0, 1.0),
+            None => self.opacity,
+        };
+        let faded = |colour: Hsla| Hsla {
+            a: colour.a * fade,
+            ..colour
+        };
+        let Some(radii) = RoundBox::new(bounds, self.radii, self.qt_corners).circular() else {
+            return;
+        };
+        let scale = window.scale_factor();
+        let under = match self.fill {
+            Some(fill) => crate::colors::over(ground, faded(fill)),
+            None => ground,
+        };
+        let line = border_colour(&self.sides)
+            .filter(|(_, width)| *width > 0.0)
+            .map(|(colour, width)| {
+                let colour = faded(pixel_share(colour, width, scale));
+                (crate::colors::over(under, colour), width)
+            });
+        let by = self.line_offsets();
+        let (line_box, line_radii) = (moved(bounds, by), adjusted(radii, by));
+        // The ring reaches this far out of the line's box, so its inner
+        // edge, the line's, alone lies in a corner's square; it is as much
+        // wider as the line, whose inner edge is then its own.
+        let out = line_radii.iter().copied().fold(1.0_f32, f32::max) + 1.0;
+        let across = match line {
+            Some((_, width)) => out + width,
+            None => out,
+        };
+        let [l, t, r, b] = sides_of(bounds);
+        let [line_l, line_t, line_r, line_b] = sides_of(line_box);
+        let ring = from_sides(line_l - out, line_t - out, line_r + out, line_b + out);
+        let [top_left, top_right, bottom_right, bottom_left] = radii;
+        let squares = [
+            (from_sides(l, t, l + top_left, t + top_left), top_left),
+            (from_sides(r - top_right, t, r, t + top_right), top_right),
+            (
+                from_sides(r - bottom_right, b - bottom_right, r, b),
+                bottom_right,
+            ),
+            (
+                from_sides(l, b - bottom_left, l + bottom_left, b),
+                bottom_left,
+            ),
+        ];
+        for (square, radius) in squares {
+            if radius <= 0.0 {
+                continue;
+            }
+            window.with_content_mask(Some(gpui::ContentMask { bounds: square }), |window| {
+                window.paint_quad(
+                    gpui::fill(ring, gpui::transparent_black())
+                        .corner_radii(corners(line_radii.map(|radius| radius + out)))
+                        .border_widths(edges([across; 4]))
+                        .border_color(ground),
+                );
+                if let Some((colour, width)) = line {
+                    window.paint_quad(
+                        gpui::fill(line_box, gpui::transparent_black())
+                            .corner_radii(corners(line_radii))
+                            .border_widths(edges([width; 4]))
+                            .border_color(colour),
+                    );
+                }
+            });
+        }
     }
 }
 

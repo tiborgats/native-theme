@@ -3027,7 +3027,8 @@ fn an_inactive_windows_close_button_hovers_in_the_inactive_look(cx: &mut TestApp
         cx,
         &r,
         Box::new(move |_, _| {
-            let mut bar = crate::widgets::TitleBar::new().inactive(&inactive);
+            let mut bar =
+                crate::widgets::TitleBar::new().inactive(std::rc::Rc::new(inactive.clone()));
             if let Ok(style) = crate::geometry::title_bar(&laid) {
                 *bar.style() = style;
             }

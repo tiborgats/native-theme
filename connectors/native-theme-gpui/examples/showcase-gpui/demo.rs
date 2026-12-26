@@ -406,7 +406,7 @@ pub(crate) fn title_bar(
     );
     // The caption buttons' looks of an inactive window (K1125).
     #[cfg(feature = "widgets")]
-    let bar = match inactive_theme {
+    let bar = match crate::support::inactive_shared(cx) {
         Some(theme) => bar.inactive(theme),
         None => bar,
     };
@@ -2866,6 +2866,7 @@ pub(crate) fn disabled_widgets(
     });
     let list = widgets::ViewFrame::new("layout-disabled-list-view")
         .rows_cut()
+        .when_some(crate::support::page_ground(cx), widgets::ViewFrame::ground)
         .disabled(true)
         .children(rows);
     let data = widgets::TableMirror::data_table(&table, cx)
@@ -2876,6 +2877,7 @@ pub(crate) fn disabled_widgets(
     let data = widgets::TablePlace::new(&table, &parts, data, cx);
     let data = widgets::ViewFrame::new("layout-disabled-table-view")
         .of_view(&table_focus)
+        .when_some(crate::support::page_ground(cx), widgets::ViewFrame::ground)
         .disabled(true)
         .size_full()
         .child(
@@ -7277,6 +7279,7 @@ pub(crate) fn data_table(
             .child(
                 widgets::ViewFrame::new(SharedString::from(format!("{id}-view")))
                     .of_view(&focus)
+                    .when_some(crate::support::page_ground(cx), widgets::ViewFrame::ground)
                     .size_full()
                     .child(div().flex_1().min_h_0().w_full().child(barred)),
             )
@@ -7564,7 +7567,7 @@ pub(crate) fn list(
 /// `ViewFrame::rows_cut`), a Tree's own square rows moved in from them.
 #[cfg(feature = "widgets")]
 fn framed_rows(
-    _: &App,
+    cx: &App,
     id: &'static str,
     focus: &gpui::FocusHandle,
     [width, height]: [Pixels; 2],
@@ -7575,6 +7578,7 @@ fn framed_rows(
         widgets::ViewFrame::new(SharedString::from(format!("{id}-view")))
             .of_view(focus)
             .when(parts, widgets::ViewFrame::rows_cut)
+            .when_some(crate::support::page_ground(cx), widgets::ViewFrame::ground)
             .size_full()
             .child(div().flex_1().min_h_0().w_full().child(rows)),
     )

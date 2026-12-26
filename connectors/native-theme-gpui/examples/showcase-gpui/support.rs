@@ -252,7 +252,7 @@ The model's lengths are logical pixels (px<sub>logical</sub>), its areas px<sup>
 /// The 0.8.0 theme of the installed choice resolved for an inactive window
 /// (`ThemeContext::window_active` false), beside the one installed, for the
 /// views of an inactive window (`native_theme_gpui::geometry::title_bar_inactive`).
-pub(crate) struct Inactive(pub(crate) native_theme::ResolvedTheme);
+pub(crate) struct Inactive(pub(crate) Rc<native_theme::ResolvedTheme>);
 
 impl gpui::Global for Inactive {}
 
@@ -402,7 +402,25 @@ pub(crate) fn ghost_variant(cx: &App) -> ButtonCustomVariant {
 /// ([`Inactive`]), or `None` before `native_theme_gpui::apply` ran.
 pub(crate) fn inactive(cx: &App) -> Option<&native_theme::ResolvedTheme> {
     resolved(cx)?;
-    cx.try_global::<Inactive>().map(|inactive| &inactive.0)
+    cx.try_global::<Inactive>().map(|inactive| &*inactive.0)
+}
+
+/// [`inactive`], shared: what `TitleBar::inactive` keeps.
+#[cfg(feature = "widgets")]
+pub(crate) fn inactive_shared(cx: &App) -> Option<Rc<native_theme::ResolvedTheme>> {
+    resolved(cx)?;
+    cx.try_global::<Inactive>()
+        .map(|inactive| inactive.0.clone())
+}
+
+/// The page's ground, the installed 0.8.0 theme's `colors.window.background`,
+/// which a framed view's round corners stand on (`widgets::ViewFrame::ground`);
+/// `None` before `native_theme_gpui::apply` ran or where the theme states none.
+#[cfg(feature = "widgets")]
+pub(crate) fn page_ground(cx: &App) -> Option<gpui::Hsla> {
+    value(cx, |r| r.colors.window.background)
+        .flatten()
+        .map(native_theme_gpui::to_hsla)
 }
 
 /// The value `build` gives for the installed 0.8.0 theme, or `None` before

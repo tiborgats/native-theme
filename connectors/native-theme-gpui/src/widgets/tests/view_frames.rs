@@ -7,6 +7,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use gpui::prelude::FluentBuilder as _;
 use gpui::{Modifiers, MouseButton};
 use gpui_component::table::{Column, DataTable, TableDelegate, TableState};
 
@@ -55,6 +56,12 @@ impl TableDelegate for Rows {
 /// The pixels of a frame round `held` under Adwaita at scale 1, from `rtl`
 /// right to left.
 fn drawn(held: Held, rtl: bool) -> impl Fn(u32, u32) -> [u8; 3] {
+    drawn_on(held, rtl, false)
+}
+
+/// [`drawn`], the frame told its ground, the window's blue, where `ground`
+/// ([`ViewFrame::ground`]).
+fn drawn_on(held: Held, rtl: bool, ground: bool) -> impl Fn(u32, u32) -> [u8; 3] {
     let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
     let build: Build = Box::new(move |window, cx| {
         use gpui_component::FocusableExt as _;
@@ -76,6 +83,7 @@ fn drawn(held: Held, rtl: bool) -> impl Fn(u32, u32) -> [u8; 3] {
             .p(px(AT as f32))
             .child(
                 ViewFrame::new("v")
+                    .when(ground, |frame| frame.ground(gpui::blue()))
                     .w(px(SIZE[0] as f32))
                     .h(px(SIZE[1] as f32))
                     .child(div().flex_1().min_h_0().child(content)),
@@ -120,6 +128,55 @@ fn a_view_stays_inside_its_frames_round_corners() {
                 if held == Held::Red {
                     let (x, y) = at(5, 5);
                     assert_eq!(filled(x, y), [255, 0, 0], "inside, rtl {rtl}: ({x}, {y})");
+                }
+            }
+        }
+    }
+}
+
+/// Review 36's S2, ruled: a frame told what lies round it
+/// ([`ViewFrame::ground`]) lays any view, a `DataTable` with its square
+/// ground too, at the full inner width, on either engine, and its four
+/// corners stay as they are drawn round nothing (the pixels past the line's
+/// inner edge), from left to right and from right to left; the view fills
+/// up to the line at a side's middle and inside the inner arc near a corner.
+#[test]
+fn a_view_on_a_stated_ground_runs_the_full_inner_width_inside_the_round_corners() {
+    if disabled::no_gpu() {
+        return;
+    }
+    for rtl in [false, true] {
+        let empty = drawn_on(Held::Nothing, rtl, true);
+        let unframed = drawn(Held::Nothing, rtl);
+        for held in [Held::Red, Held::Table] {
+            let filled = drawn_on(held, rtl, true);
+            for (right, bottom) in [(false, false), (true, false), (false, true), (true, true)] {
+                let at = |x: u32, y: u32| {
+                    (
+                        if right { SIZE[0] - 1 - x } else { x },
+                        if bottom { SIZE[1] - 1 - y } else { y },
+                    )
+                };
+                // Wholly outside the line's inner arc, 8 round about (9, 9):
+                // the pixel's nearest corner more than 8 from its centre.
+                for (x, y) in (0..5).flat_map(|x| (0..5).map(move |y| (x, y))) {
+                    let near = f32::hypot(8.0 - x as f32, 8.0 - y as f32);
+                    if near <= 8.0 {
+                        continue;
+                    }
+                    let (x, y) = at(x, y);
+                    assert_eq!(filled(x, y), empty(x, y), "{held:?}, rtl {rtl}: ({x}, {y})");
+                    assert_eq!(
+                        empty(x, y),
+                        unframed(x, y),
+                        "the ground changes the empty frame, rtl {rtl}: ({x}, {y})"
+                    );
+                }
+                if held == Held::Red {
+                    for (x, y) in [(1, SIZE[1] / 2), (SIZE[0] / 2, 1), (4, 4)] {
+                        let (x, y) = at(x, y);
+                        assert_eq!(filled(x, y), [255, 0, 0], "rtl {rtl}: ({x}, {y})");
+                    }
                 }
             }
         }

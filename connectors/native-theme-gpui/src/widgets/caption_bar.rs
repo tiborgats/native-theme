@@ -450,8 +450,8 @@ impl TitleBar {
     /// takes it: while the window is inactive the bar's own caption buttons
     /// take their looks from it. Without it they keep the installed theme's.
     #[must_use]
-    pub fn inactive(mut self, inactive: &native_theme::ResolvedTheme) -> Self {
-        self.inactive = Some(Rc::new(inactive.clone()));
+    pub fn inactive(mut self, inactive: Rc<native_theme::ResolvedTheme>) -> Self {
+        self.inactive = Some(inactive);
         self
     }
 
