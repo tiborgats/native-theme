@@ -2449,3 +2449,119 @@ fn without_a_qt_header_no_section_is_sized_to_its_label() {
     let parts = TableParts::new(&r, gpui_component::Size::default()).expect("kde-breeze maps");
     assert_eq!(parts.contents_width("", true, true), Some(px(48.)));
 }
+
+/// Three rows of two columns whose delegate gives each row a menu of one
+/// label, writing down the row it was asked for.
+struct RowMenus {
+    asked: Rc<Cell<Option<usize>>>,
+}
+
+impl TableDelegate for RowMenus {
+    fn columns_count(&self, _: &App) -> usize {
+        2
+    }
+
+    fn rows_count(&self, _: &App) -> usize {
+        3
+    }
+
+    fn column(&self, col_ix: usize, _: &App) -> Column {
+        Column::new(format!("c{col_ix}"), format!("Column {col_ix}")).width(px(120.))
+    }
+
+    fn render_td(
+        &mut self,
+        row_ix: usize,
+        col_ix: usize,
+        _: &mut Window,
+        _: &mut gpui::Context<TableState<Self>>,
+    ) -> impl IntoElement {
+        div().child(format!("Cell {row_ix} {col_ix}"))
+    }
+
+    fn context_menu(
+        &mut self,
+        row_ix: usize,
+        menu: gpui_component::menu::PopupMenu,
+        _: &mut Window,
+        _: &mut gpui::Context<TableState<Self>>,
+    ) -> gpui_component::menu::PopupMenu {
+        self.asked.set(Some(row_ix));
+        menu.label(format!("Row {row_ix}"))
+    }
+}
+
+/// GPUI Kit 1.1.0 binds Shift+F10 (`ShowContextMenu`) in every table: with
+/// a row selected it opens that row's menu, the delegate's, and the key goes
+/// no further; with none selected it goes on to what holds the table
+/// (gpui-component `table/state.rs`, `TableState::action_show_context_menu`).
+/// Where KDE opens a table's menu from the keyboard is not measured (probe
+/// Q63, KQ-63.6: offscreen Qt turns neither Shift+F10 nor the Menu key into
+/// a context-menu event), so upstream's place stands; the pointer's menu
+/// stays at the pointer (K701 to K703).
+#[gpui::test]
+fn shift_f10_opens_the_selected_rows_menu_and_goes_on_without_one(cx: &mut TestAppContext) {
+    use gpui::Focusable as _;
+    let asked: Rc<Cell<Option<usize>>> = Rc::default();
+    let reached = Rc::new(Cell::new(false));
+    let held: Rc<RefCell<Option<Entity<TableState<RowMenus>>>>> = Rc::default();
+    let (writes, hears, kept) = (asked.clone(), reached.clone(), held.clone());
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |window, cx| {
+            let asked = writes.clone();
+            let state = window.use_keyed_state("row-menus", cx, move |window, cx| {
+                TableState::new(RowMenus { asked }, window, cx)
+            });
+            *kept.borrow_mut() = Some(state.clone());
+            let hears = hears.clone();
+            div()
+                .w(px(300.))
+                .h(px(200.))
+                .on_action(move |_: &gpui_component::menu::ShowContextMenu, _, _| {
+                    hears.set(true);
+                })
+                .child(DataTable::new(&state))
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    redraw(cx);
+    let state = held.borrow().clone();
+    let Some(state) = state else {
+        panic!("the table was not built");
+    };
+    cx.update(|window, cx| {
+        let focus = state.read(cx).focus_handle(cx);
+        focus.focus(window, cx);
+    });
+    redraw(cx);
+    cx.dispatch_action(gpui_component::menu::ShowContextMenu);
+    cx.run_until_parked();
+    redraw(cx);
+    assert_eq!(
+        asked.get(),
+        None,
+        "a row's menu was built with no row selected"
+    );
+    assert!(
+        reached.get(),
+        "with no row selected Shift+F10 did not go on"
+    );
+
+    reached.set(false);
+    cx.update(|_, cx| state.update(cx, |state, cx| state.set_selected_row(1, cx)));
+    redraw(cx);
+    redraw(cx);
+    cx.dispatch_action(gpui_component::menu::ShowContextMenu);
+    cx.run_until_parked();
+    redraw(cx);
+    redraw(cx);
+    assert_eq!(
+        asked.get(),
+        Some(1),
+        "Shift+F10 did not open the selected row's menu"
+    );
+    assert!(!reached.get(), "Shift+F10 went on past the table");
+}

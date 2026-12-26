@@ -1806,3 +1806,68 @@ fn only_a_plain_tab_into_a_kde_line_field_selects_its_text(cx: &mut TestAppConte
         assert!(range.is_empty(), "{way}: the selection {range:?}");
     }
 }
+
+/// Probe Q63, KQ-63.1: in KDE's fields Ctrl+Insert copies, Shift+Insert
+/// pastes and Shift+Delete cuts, and Shift+Delete with nothing selected
+/// does nothing, the clipboard kept; GPUI Kit 1.1.0 binds the three so off
+/// macOS (gpui-base `input/base/state.rs`, `init`, and `InputState::cut`,
+/// which writes nothing without a selection), and the text field keeps them.
+#[cfg(not(target_os = "macos"))]
+#[gpui::test]
+fn the_text_field_keeps_the_insert_and_delete_clipboard_keys(cx: &mut TestAppContext) {
+    let (cx, state) = field_window(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        Some("alpha beta gamma"),
+        false,
+    );
+    cx.update(|window, cx| {
+        let handle = gpui::Focusable::focus_handle(state.read(cx), cx);
+        window.focus(&handle, cx);
+    });
+    redraw(cx);
+    let clipboard =
+        |cx: &mut VisualTestContext| cx.read_from_clipboard().and_then(|item| item.text());
+    let select = |cx: &mut VisualTestContext, range: std::ops::Range<usize>| {
+        cx.update(|_, cx| state.update(cx, |state, cx| state.set_selected_range(range, cx)));
+    };
+    let value = |cx: &mut VisualTestContext| cx.update(|_, cx| state.read(cx).value().to_string());
+
+    select(cx, 6..10);
+    cx.simulate_keystrokes("ctrl-insert");
+    cx.run_until_parked();
+    assert_eq!(clipboard(cx).as_deref(), Some("beta"), "Ctrl+Insert copies");
+    assert_eq!(value(cx), "alpha beta gamma", "Ctrl+Insert keeps the text");
+
+    cx.write_to_clipboard(gpui::ClipboardItem::new_string("CLIP".to_string()));
+    select(cx, 6..6);
+    cx.simulate_keystrokes("shift-delete");
+    cx.run_until_parked();
+    assert_eq!(
+        value(cx),
+        "alpha beta gamma",
+        "Shift+Delete with nothing selected"
+    );
+    assert_eq!(clipboard(cx).as_deref(), Some("CLIP"), "the clipboard kept");
+
+    select(cx, 6..10);
+    cx.simulate_keystrokes("shift-insert");
+    cx.run_until_parked();
+    assert_eq!(
+        value(cx),
+        "alpha CLIP gamma",
+        "Shift+Insert pastes over the selection"
+    );
+
+    cx.write_to_clipboard(gpui::ClipboardItem::new_string("X".to_string()));
+    select(cx, 6..10);
+    cx.simulate_keystrokes("shift-delete");
+    cx.run_until_parked();
+    assert_eq!(value(cx), "alpha  gamma", "Shift+Delete cuts");
+    assert_eq!(
+        clipboard(cx).as_deref(),
+        Some("CLIP"),
+        "the cut text on the clipboard"
+    );
+}
