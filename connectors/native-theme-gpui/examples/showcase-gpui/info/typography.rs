@@ -551,7 +551,7 @@ pub fn markdown(
             "list marker",
             "rich_text.bullet.fill",
             fill_of(&r.rich_text.bullet, "rich_text.bullet.fill"),
-            "native-theme-gpui/mapping/builders.rs:1180",
+            "native-theme-gpui/mapping/builders.rs:1205",
         ));
     }
     if let Some(r) = r.filter(|_| refined.quote_text) {
@@ -559,10 +559,11 @@ pub fn markdown(
             "quote text",
             "rich_text.quote_label.color",
             text_color_of(&r.rich_text.quote_label),
-            "native-theme-gpui/mapping/builders.rs:1174",
+            "native-theme-gpui/mapping/builders.rs:1198",
         ));
     }
-    info.not_themeable("list markers", "the glyph \"•\" or the number in a column 1.4 body sizes wide, its end 0.3 of that before the text, the items a quarter body size apart (gpui-base/text/node.rs, render_list_item_row): gpui-base has no seam for the marker's element, the indent or the gap between items, so rich_text.bullet's disc, list_indent, bullet_gap and block_spacing are not laid; the markers take rich_text.bullet's colour where rich_text.number states the same (native-theme-gpui geometry::list_marker)")
+    info.not_themeable("list markers", "the glyph \"•\" or the number, not rich_text.bullet's disc; a continuation paragraph and a nested list indented 1.4 body sizes and the items a quarter body size apart (gpui-base/text/node.rs, render_list_item_row), not rich_text.list_indent and block_spacing: gpui-base refines only the marker's column, where geometry::list_marker lays list_indent and bullet_gap on an item's first line, and a MarkdownExtensions entry of one's own cannot replace an item (native-theme-gpui widgets/tests/toolkit_trials.rs)")
+        .not_themeable("nested quotes", "where the theme states a quote's right margin, a quote inside a quote takes it again, where Qt keeps one (gpui-base/text/node.rs, BlockNode::Blockquote: the one refinement is every level's)")
 }
 
 /// [`markdown`]'s claims of upstream's own and of inline code, `code` the

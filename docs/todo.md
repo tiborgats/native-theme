@@ -3463,7 +3463,7 @@ connectors/native-theme-gpui/README.md*.
 
 #### Upstream PR candidates from v0.5.8 (Tier U)
 
-- [ ] [error 0.8.3] (backlog 2990) a `ghost_hover` / `ghost_hover_foreground` token pair separate from
+- [ ] [toolkit] (backlog 2990) a `ghost_hover` / `ghost_hover_foreground` token pair separate from
       `accent` / `accent_foreground` (0.6.4 hovers ghost buttons with the
       accent pair, which native themes map to the platform's selection
       colours, so a hovered ghost button becomes a selection-coloured pill;
@@ -3486,6 +3486,17 @@ connectors/native-theme-gpui/README.md*.
       `widgets/tests/button.rs`, f0441a2d4). Left: the flat buttons gpui-component builds inside its own widgets
       (a dialog's, a sheet's and a notification's close button, the date picker's, pagination) still hover in
       `accent` (README *Limits*); limits.md's L20 names this entry for it.
+      *gpui writer 9 (2026-12-26), ruled `[toolkit]` (the rationale's C13):* the dock's small buttons (zoom, the
+      panel's menu, a tab's close button, the fold buttons) cannot be drawn by a `TabGroupRenderer` of the
+      connector's in `DockSkin`: gpui-component's tab bar `TabGroupSkin` is `pub(crate)` and builds them
+      `.xsmall().ghost()` with no hook, and a bar of one's own would lose the dock-toggle event (`DockToggleEvent`,
+      made only by the `pub(crate)` `toggle_dock_by_user` and `report_user_toggle`), the skin's settings
+      (`SkinShared`, no getter), the drag preview (`DragPanelPreview`'s private `panel`) and gpui-component's
+      translated strings (gpui-component 1.0.0 and 1.1.0 `src/dock/tab_panel.rs`, `src/dock/mod.rs`). A per-frame
+      swap of the global `Theme` wakes every observer; `accent` set to the flat hover recolours every widget that
+      reads it. limits.md, *gpui's dock buttons and Markdown lists and quotes*, holds the row; the request to
+      GPUI Kit, not sent without the maintainer's approval, is
+      `docs/issues/upstream-gpui-kit_dock-small-buttons-rationale.md`.
 - [ ] [error 0.8.3] (backlog 3008) a menu-surface token. `PopupMenu` renders with `.popover_style(cx)`, i.e.
       `bg(theme.popover)` (`menu/popup_menu.rs:1476`, `styled.rs:193-199`), and
       there is no seam to override it. native-theme records
@@ -5018,6 +5029,52 @@ Checklist of likely needed PRs (discover exact gaps during connector work):
       state, or a caret the application draws. Crate: gpui; size -; checked: gpui-base 1.0.0 `input/base/element.rs`
       and `input/base/state.rs` read; release in the sorting: -. `[toolkit]`: class U with no release, what was
       tried and what stopped it being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-26: A Markdown list's marker is gpui-base's glyph or number)
+      native-theme-gpui README, Limits, *A Markdown `TextView`'s lists and quotes*: a list's marker is the text
+      "•" or the number, not `rich_text.bullet`'s 6 x 6 disc (K743) laid by `rich_text.layout` (K792 to K796).
+      gpui-base draws the marker's text in a column that `list_style` refines as a box only (gpui-base 1.0.0
+      `text/node.rs`, `render_list_item_row`). Tried in the connector: a `MarkdownExtensions` entry of its own for
+      the list item (drawn by gpui-base as an empty box) and for the whole list (one block, which a selection or
+      a range highlight takes whole), the trial
+      `a_markdown_entry_of_ours_draws_no_list_item_and_takes_a_list_or_quote_whole`
+      (`src/widgets/tests/toolkit_trials.rs`). The request, not sent without the maintainer's approval: the
+      marker's element given by the application. Crate: gpui; size -; checked: gpui-base 1.0.0 and 1.1.0
+      `text/node.rs` read, the trial written without a compile; release in the sorting: -. `[toolkit]`: class U
+      with no release, what was tried and what stopped it being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-26: A Markdown list item's continuation paragraph and a nested list keep gpui)
+      native-theme-gpui README, Limits, *A Markdown `TextView`'s lists and quotes*: an item's later paragraphs
+      and a nested list are indented gpui-base's 1.4 body sizes, not `rich_text.list_indent` (40, K743, K744,
+      K801). `geometry::list_marker` lays `list_indent` as the marker column's least width, which moves an item's
+      first line only; gpui-base indents the rest by a `pl` and an `ml` of its own (gpui-base 1.0.0
+      `text/node.rs`, `render_list_item_row`, `render_list_item`). Tried in the connector: the marker column, and
+      a `MarkdownExtensions` entry of its own (the trial
+      `a_markdown_entry_of_ours_draws_no_list_item_and_takes_a_list_or_quote_whole`). The request, not sent
+      without the maintainer's approval: the list's indent as a refinement. Crate: gpui; size -; checked:
+      gpui-base 1.0.0 and 1.1.0 `text/node.rs` read, the trial written without a compile; release in the
+      sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's own
+      (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-26: Markdown list items stand a quarter body size apart)
+      native-theme-gpui README, Limits, *A Markdown `TextView`'s lists and quotes*: list items stand a quarter
+      body size apart, not `rich_text.block_spacing` (6 at Noto Sans 10, K797, K798). gpui-base spaces items by
+      a `pt` of its own (gpui-base 1.0.0 `text/node.rs`, `render_list_item_row`), and the paragraph gap
+      `geometry::paragraph_gap` sets does not reach inside a list. Tried in the connector: `list_style`, which
+      refines the marker's column only, and a `MarkdownExtensions` entry of its own (the trial
+      `a_markdown_entry_of_ours_draws_no_list_item_and_takes_a_list_or_quote_whole`). The request, not sent
+      without the maintainer's approval: the items' gap as a style. Crate: gpui; size -; checked: gpui-base
+      1.0.0 and 1.1.0 `text/node.rs` read, the trial written without a compile; release in the sorting: -.
+      `[toolkit]`: class U with no release, what was tried and what stopped it being the row's own (the
+      rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-26: A Markdown quote inside a quote takes the stated right margin again)
+      native-theme-gpui README, Limits, *A Markdown `TextView`'s lists and quotes*: `geometry::blockquote` lays
+      `rich_text.quote`'s margins (40 either side, K745) by the quote's one refinement, which gpui-base applies
+      at every level (gpui-base 1.0.0 `text/node.rs`, `BlockNode::Blockquote`), so a nested quote narrows by the
+      right margin again, where Qt keeps one right margin at every level (K796). Tried in the connector: the
+      margins on the one refinement, and a `MarkdownExtensions` entry of its own (the trial
+      `a_markdown_entry_of_ours_draws_no_list_item_and_takes_a_list_or_quote_whole`). The request, not sent
+      without the maintainer's approval: the quote's level given to its style. Crate: gpui; size -; checked:
+      gpui-base 1.0.0 and 1.1.0 `text/node.rs` read, the trial written without a compile; release in the
+      sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's own
+      (the rationale's C13).
 - [ ] [toolkit] (limits L238) **A view whose scrolling can be made inert.** gpui README, Widgets, Disabled
       views: the scroll area round a disabled `List`, `Tree` or `DataTable` does not scroll by the wheel
       turned over the view, where a disabled Qt view keeps its place and its parent scroll area scrolls
@@ -7104,6 +7161,15 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       the font, the direction and the level, kde-more.md K792 to K796) and `block_spacing` with
       `RichTextLayout::block_spacing` (one margin between any two blocks, floor(pixel size / 2), K797 to K801); the
       connector lays them too.
+      *gpui writer 9 (2026-12-26), written without a compile:* `geometry::list_marker` lays `list_indent` as the
+      marker column's least width and `bullet_gap` as its trailing padding where `block_spacing` is stated,
+      `geometry::blockquote` lays `quote`'s margin sides (its width then auto), and the new
+      `geometry::paragraph_gap` gives `block_spacing` for `TextViewStyle::paragraph_gap`, divided by the window's
+      rem size (tests `lists_quotes_and_blocks_take_the_stated_metrics`, `mapping/geometry.rs`, and
+      `a_markdown_view_lays_the_stated_list_indent_quote_margin_and_block_spacing`, `tests/seams.rs`). What
+      gpui-base's refinements do not reach is `[toolkit]`: limits.md, *gpui's dock buttons and Markdown lists and
+      quotes*, four rows, each with its entry in this file's gpui section, after the trial
+      `a_markdown_entry_of_ours_draws_no_list_item_and_takes_a_list_or_quote_whole`.
 - [ ] [error 0.8.3] (backlog 5481) The egui connector does not account for `ResolvedTheme::rich_text`: the test
       `roles_are_the_widget_fields_of_resolved_theme` (`connectors/native-theme-egui/src/roles.rs`) compares the
       resolved theme's widget fields with `Role::all()` and `WIDGETS_WITHOUT_A_ROLE`, which holds no `rich_text`, so

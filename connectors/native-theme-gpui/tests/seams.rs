@@ -44,6 +44,10 @@
 //! at 1.1 and at 2, with their text inside them at all three. Beside a stated
 //! arrow column (kde-breeze, windows-11) a Select's and a Combobox's right
 //! inset is upstream's own, and without one the stated right side is drawn.
+//! Under kde-breeze a Markdown TextView refined by `geometry::list_marker`,
+//! `geometry::blockquote` and `geometry::paragraph_gap` starts a bulleted
+//! item's text at the stated list indent, moves a quote in by its stated
+//! margin and sets two paragraphs the stated block spacing apart.
 //! Every other builder rests on the source citation in its doc comment.
 
 // GPUI through gpui-kit, which re-exports the core it is built on: official
@@ -1658,5 +1662,205 @@ fn the_tooltip_bubble_keeps_to_the_themes_width_in(cx: &mut TestAppContext) -> T
              Tooltip::new no longer holds"
         );
     }
+    Ok(())
+}
+
+/// How a rich-text view of [`RichTextViews`] is refined.
+#[derive(Clone, Copy)]
+enum Refined {
+    /// Upstream's own look.
+    Upstream,
+    /// `geometry::list_marker`, `geometry::blockquote` and
+    /// `geometry::paragraph_gap`.
+    Theme,
+    /// As `Theme`, the quote's margins and its width taken away.
+    NoQuoteMargin,
+    /// As `Theme`, the paragraph gap 0.
+    NoGap,
+}
+
+/// A Markdown view's state.
+type TextState = gpui::Entity<gpui_component::text::TextViewState>;
+
+/// Markdown views one over another in a column 600 wide, each of its state
+/// and refined as it says.
+struct RichTextViews(Vec<(TextState, Refined)>);
+
+impl Render for RichTextViews {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        use gpui::prelude::FluentBuilder as _;
+        use gpui_component::text::{TextView, TextViewStyle};
+        // As `Harness`: gpui-component's root makes the installed font size
+        // the rem.
+        window.set_rem_size(cx.theme().font_size);
+        let rem = window.rem_size();
+        let marker = installed(cx, geometry::list_marker);
+        let quote = installed(cx, geometry::blockquote);
+        let gap = installed(cx, geometry::paragraph_gap).flatten();
+        let family = cx.theme().font_family.clone();
+        div()
+            .w(px(600.))
+            .flex()
+            .flex_col()
+            .font_family(family)
+            .children(self.0.iter().map(|(state, refined)| {
+                let view = TextView::new(state);
+                let view = match refined {
+                    Refined::Upstream => view,
+                    Refined::Theme | Refined::NoQuoteMargin | Refined::NoGap => {
+                        let quote = match refined {
+                            Refined::NoQuoteMargin => quote.as_ref().map(without_margins),
+                            _ => quote.clone(),
+                        };
+                        let gap = match refined {
+                            Refined::NoGap => Some(gpui::rems(0.)),
+                            _ => gap.map(|gap| gpui::rems(gap / rem)),
+                        };
+                        view.when_some(marker.clone(), TextView::list_style)
+                            .when_some(quote, TextView::blockquote_style)
+                            .when_some(gap, |view, gap| {
+                                view.style(TextViewStyle::default().paragraph_gap(gap))
+                            })
+                    }
+                };
+                div().w_full().child(view)
+            }))
+    }
+}
+
+/// `style` with no margin and no width of its own.
+fn without_margins(style: &StyleRefinement) -> StyleRefinement {
+    let mut style = style.clone();
+    style.margin = Default::default();
+    style.size.width = None;
+    style
+}
+
+/// Where a caret before the first `word` of `source` showed in `state`'s
+/// view.
+fn caret_at(
+    cx: &mut gpui::VisualTestContext,
+    state: &TextState,
+    source: &str,
+    word: &str,
+) -> TestResult<Bounds<Pixels>> {
+    let offset = source
+        .find(word)
+        .ok_or_else(|| format!("{word:?} is not in {source:?}"))?;
+    state
+        .read_with(cx, |state, _| {
+            state.bounds_for_source_offset(offset, gpui_component::text::CaretAffinity::Downstream)
+        })
+        .ok_or_else(|| format!("{word:?} was not painted"))
+}
+
+/// 5481: under kde-breeze a Markdown `TextView` lays three of the theme's
+/// rich-text metrics through upstream's refinements: a bulleted item's text
+/// starts `rich_text.list_indent` (40, K743) after the paragraph's, by
+/// `geometry::list_marker`'s least width of the marker's column (gpui-base
+/// `text/node.rs`, `render_list_item_row`, which refines the column after
+/// its own `min_w` 1.4 body sizes); a quote's text starts its left margin
+/// (40, K745) further in than the same quote without its margins, by
+/// `geometry::blockquote`'s margin on the quote's box (`BlockNode::Blockquote`,
+/// refined after its `w_full`); and two paragraphs stand
+/// `rich_text.block_spacing` (6, K797, K798) further apart than with no
+/// paragraph gap, by `geometry::paragraph_gap` divided by the window's rem
+/// size into `TextViewStyle::paragraph_gap` (gpui-component
+/// `text/compat.rs`, `resolve_component_style`). Upstream's own view
+/// differs in the indent and the gap, or the inputs prove nothing.
+#[gpui::test]
+fn a_markdown_view_lays_the_stated_list_indent_quote_margin_and_block_spacing(
+    cx: &mut TestAppContext,
+) {
+    passes(a_markdown_view_lays_the_stated_list_indent_quote_margin_and_block_spacing_in(cx));
+}
+
+fn a_markdown_view_lays_the_stated_list_indent_quote_margin_and_block_spacing_in(
+    cx: &mut TestAppContext,
+) -> TestResult {
+    const RICH: &str = "a\n\n- one\n\n> four\n";
+    const PARAGRAPHS: &str = "a\n\nb\n";
+    let r = resolved("kde-breeze")?;
+    let indent = r
+        .rich_text
+        .list_indent
+        .ok_or("kde-breeze states no list indent")?;
+    let margin = px_of(built(&r, geometry::blockquote)?.margin.left)?;
+    let spacing =
+        built(&r, geometry::paragraph_gap)?.ok_or("kde-breeze states no block spacing")?;
+    install(cx, &r)?;
+    let views = [
+        (RICH, Refined::Upstream),
+        (RICH, Refined::Theme),
+        (RICH, Refined::NoQuoteMargin),
+        (PARAGRAPHS, Refined::Upstream),
+        (PARAGRAPHS, Refined::Theme),
+        (PARAGRAPHS, Refined::NoGap),
+    ];
+    let (root, cx) = cx.add_window_view(|_, cx| {
+        RichTextViews(
+            views
+                .map(|(source, refined)| {
+                    let state = cx.new(|cx| {
+                        gpui_component::text::TextViewState::markdown(source, cx).hit_testable(true)
+                    });
+                    (state, refined)
+                })
+                .to_vec(),
+        )
+    });
+    for _ in 0..3 {
+        cx.run_until_parked();
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+    }
+    let states = root.read_with(cx, |root, _| {
+        root.0
+            .iter()
+            .map(|(state, _)| state.clone())
+            .collect::<Vec<_>>()
+    });
+    let [
+        rich_upstream,
+        rich_theme,
+        rich_no_margin,
+        upstream,
+        theme,
+        no_gap,
+    ] = &states[..]
+    else {
+        return Err(format!("{} views, not six", states.len()));
+    };
+
+    let indented = |cx: &mut gpui::VisualTestContext, state: &TextState| -> TestResult<Pixels> {
+        Ok(caret_at(cx, state, RICH, "one")?.left() - caret_at(cx, state, RICH, "a")?.left())
+    };
+    let upstream_indent = indented(cx, rich_upstream)?;
+    let theme_indent = indented(cx, rich_theme)?;
+    assert_seam(
+        upstream_indent,
+        theme_indent,
+        px(indent),
+        "a list item's text",
+    );
+
+    let quote_moved = caret_at(cx, rich_theme, RICH, "four")?.left()
+        - caret_at(cx, rich_no_margin, RICH, "four")?.left();
+    assert!(margin > px(0.), "kde-breeze states no quote margin");
+    assert_eq!(
+        quote_moved, margin,
+        "a quote's text: its margin moves it {quote_moved:?}, not the stated {margin:?}"
+    );
+
+    let apart = |cx: &mut gpui::VisualTestContext, state: &TextState| -> TestResult<Pixels> {
+        Ok(caret_at(cx, state, PARAGRAPHS, "b")?.top()
+            - caret_at(cx, state, PARAGRAPHS, "a")?.top())
+    };
+    let lines = apart(cx, no_gap)?;
+    assert_seam(
+        apart(cx, upstream)? - lines,
+        apart(cx, theme)? - lines,
+        spacing,
+        "two paragraphs' gap",
+    );
     Ok(())
 }

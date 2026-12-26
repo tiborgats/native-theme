@@ -253,6 +253,7 @@ fn failures(
             icon_size_panel,
             scrollbar_gutter,
             dialog_max_width,
+            paragraph_gap,
             input_height,
             button_disabled,
             button_checked,

@@ -89,8 +89,10 @@
 //! under [`data_table_size`] holding its cell's text at the same scales. It
 //! also checks that [`select`] and [`combobox`]
 //! keep upstream's right padding beside a stated arrow column and apply a
-//! stated one without it. The other builders rest on the source citations in
-//! their doc comments.
+//! stated one without it, and that a Markdown `TextView` under
+//! [`list_marker`], [`blockquote`] and [`paragraph_gap`] lays kde-breeze's
+//! list indent, quote margin and block spacing. The other builders rest on
+//! the source citations in their doc comments.
 //!
 //! Upstream citations in this module are verified against gpui-component 1.0.0,
 //! gpui-base 1.0.0 and gpui 0.3.0, unless a citation names another version.
@@ -276,24 +278,40 @@ builders! {
     /// transparent), its line (none: no line, which takes away upstream's
     /// 2 px bar at the leading side) and its padding sides, and
     /// `rich_text.quote_label`'s colour, family, size, weight and slant, each
-    /// where stated; what is unstated stays upstream's. The quote's margin
-    /// (kde-breeze's 40 at either side, K745) is not laid: upstream lays the
-    /// quote `w_full`, and a margin on that box would carry it past the
-    /// text's edge.
+    /// where stated; what is unstated stays upstream's. And the quote's
+    /// margin sides where stated (kde-breeze's 40 at either side, K745):
+    /// upstream lays the quote `w_full` and refines it after
+    /// (gpui-base `text/node.rs`, `BlockNode::Blockquote`), so with a side
+    /// margin the width goes back to `auto` and the margins narrow the
+    /// quote inside the text's width. A quote inside a quote takes its right
+    /// margin again, where Qt keeps one (K796; the README's Limits).
     blockquote -> StyleRefinement;
     /// A list item's marker in a `TextView`, for `TextView::list_style`
     /// (`src/text/compat.rs`; gpui-base `text/style.rs`, `with_list_style`):
     /// the colour of `rich_text.bullet`'s fill where it is the colour
     /// `rich_text.number` states too, as one style colours both kinds of
     /// marker; nothing where either is unstated or they differ (upstream's
-    /// `muted_foreground` then). The marker stays upstream's: the glyph "•"
-    /// or the number in a column `1.4` body sizes wide, its end `0.3` of
-    /// that before the text, the items a quarter body size apart
-    /// (gpui-base `text/node.rs`, `render_list_item_row`), as gpui-base has
-    /// no seam for the marker's element, the indent or the gap between
-    /// items, so `rich_text.bullet`'s disc, `list_indent`, `bullet_gap` and
-    /// `block_spacing` are not laid (the README's Limits).
+    /// `muted_foreground` then). Where the theme states
+    /// `rich_text.block_spacing`, as a list of the theme's needs (the
+    /// model's `RichTextWidget::block_spacing`), the marker's column takes
+    /// `rich_text.list_indent` as its least width and `rich_text.bullet_gap`
+    /// as its trailing padding, each where stated: gpui-base lays the column
+    /// `min_w` 1.4 body sizes, `pr` 0.3 of that, and refines it after
+    /// (`text/node.rs`, `render_list_item_row`), so an item's first line
+    /// starts its text at the indent, the marker `bullet_gap` before it. A
+    /// continuation paragraph and a nested list keep upstream's 1.4 body
+    /// sizes, the items a quarter body size apart, and the marker is the
+    /// glyph "•" or the number, not the theme's disc (the README's Limits).
     list_marker -> StyleRefinement;
+    /// For `TextViewStyle::paragraph_gap` (gpui-component `src/text/style.rs`,
+    /// folded onto the theme's style by `TextView::style`):
+    /// `rich_text.block_spacing`, the space between two blocks at the
+    /// theme's body font, or `None` where the theme states none and the
+    /// view keeps upstream's `0.75` rem. The gap is a `Rems`, which gpui-base
+    /// turns into pixels by the window's rem size as it lays the view out
+    /// (`text/node.rs`, `paragraph_gap().to_pixels(window.rem_size())`), so
+    /// the caller divides this by that rem size (`Window::rem_size`).
+    paragraph_gap -> Option<Pixels>;
     /// An unselected `InputToken` chip's paint (`src/input/token.rs`,
     /// `InputToken::render`, which refines the caller's style last):
     /// `tag.container(NONE)`'s fill, line (none stated draws none) and
@@ -1791,10 +1809,10 @@ mod tests {
         names
     }
 
-    /// The fewest builders this file declares: the 56 entries of its
+    /// The fewest builders this file declares: the 60 entries of its
     /// `builders!` invocation and its 12 explicit functions, so a scan that
     /// reads none of either cannot pass.
-    const LEAST_BUILDERS: usize = 68;
+    const LEAST_BUILDERS: usize = 72;
 
     /// 5481: where `rich_text.code` states no fill (adwaita), inline code is
     /// filled in the `Theme::muted` the connector installs, a code block's
@@ -1895,6 +1913,58 @@ mod tests {
                 StyleRefinement::default(),
                 "adwaita's markers"
             );
+        }
+        Ok(())
+    }
+
+    /// 5481, kde-more.md K743, K745, K797, K798: under kde-breeze a list
+    /// marker's column is `rich_text.list_indent` wide at least with
+    /// `rich_text.bullet_gap` after the marker, a quote has
+    /// `rich_text.quote`'s margin at either side with its width `auto`, and
+    /// the paragraph gap is `rich_text.block_spacing`; with no block spacing
+    /// stated the list keeps upstream's column and the gap is `None`.
+    #[test]
+    fn lists_quotes_and_blocks_take_the_stated_metrics() -> Mapped<()> {
+        use gpui::px;
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let mut r = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+            let rich = r.rich_text.clone();
+            let (Some(indent), Some(gap), Some(spacing)) =
+                (rich.list_indent, rich.bullet_gap, rich.block_spacing)
+            else {
+                panic!("kde-breeze states the list's indent and gap and the block spacing");
+            };
+            let marker = list_marker(&r)?;
+            assert_eq!(marker.min_size.width, Some(px(indent).into()), "the indent");
+            assert_eq!(marker.padding.right, Some(px(gap).into()), "the gap");
+            assert_eq!(paragraph_gap(&r)?, Some(px(spacing)), "the block spacing");
+
+            let quote = blockquote(&r)?;
+            let margin = &rich.quote.margin;
+            assert!(margin.left > 0.0 && margin.right > 0.0, "precondition");
+            assert_eq!(
+                quote.margin.left,
+                Some(px(margin.left).into()),
+                "its left margin"
+            );
+            assert_eq!(
+                quote.margin.right,
+                Some(px(margin.right).into()),
+                "its right margin"
+            );
+            assert_eq!(quote.size.width, Some(gpui::Length::Auto), "its width");
+
+            r.rich_text.block_spacing = None;
+            let marker = list_marker(&r)?;
+            assert_eq!(
+                marker.min_size.width, None,
+                "no block spacing: upstream's column"
+            );
+            assert_eq!(
+                marker.padding.right, None,
+                "no block spacing: upstream's gap"
+            );
+            assert_eq!(paragraph_gap(&r)?, None, "no block spacing: upstream's gap");
         }
         Ok(())
     }

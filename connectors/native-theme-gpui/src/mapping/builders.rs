@@ -1171,18 +1171,71 @@ pub(crate) fn blockquote(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     if let Some(left) = left {
         style = style.pl(px(left));
     }
+    let [top, right, bottom, left] = super::stated_margin_of(
+        quote,
+        [
+            "rich_text.quote.margin.top",
+            "rich_text.quote.margin.right",
+            "rich_text.quote.margin.bottom",
+            "rich_text.quote.margin.left",
+        ],
+    )?;
+    if let Some(top) = top {
+        style = style.mt(px(top));
+    }
+    if let Some(bottom) = bottom {
+        style = style.mb(px(bottom));
+    }
+    if right.is_some() || left.is_some() {
+        style = style.w_auto();
+    }
+    if let Some(right) = right {
+        style = style.mr(px(right));
+    }
+    if let Some(left) = left {
+        style = style.ml(px(left));
+    }
     let colour = text_color(&r.rich_text.quote_label, "rich_text.quote_label.color").ok();
     Ok(text_refined(style, &r.rich_text.quote_label, colour))
 }
 
 /// [`super::geometry::list_marker`].
 pub(crate) fn list_marker(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
-    let bullet = fill_of(&r.rich_text.bullet, "rich_text.bullet.fill")?;
-    let number = text_color_of(&r.rich_text.number);
-    Ok(match bullet.zip(number) {
+    let rich = &r.rich_text;
+    let bullet = fill_of(&rich.bullet, "rich_text.bullet.fill")?;
+    let number = text_color_of(&rich.number);
+    let mut style = match bullet.zip(number) {
         Some((bullet, number)) if bullet == number => StyleRefinement::default().text_color(bullet),
         _ => StyleRefinement::default(),
-    })
+    };
+    if rich.block_spacing.is_none() {
+        return Ok(style);
+    }
+    if let Some(indent) = stated_length(rich.list_indent, "rich_text.list_indent")? {
+        style = style.min_w(px(indent));
+    }
+    if let Some(gap) = stated_length(rich.bullet_gap, "rich_text.bullet_gap")? {
+        style = style.pr(px(gap));
+    }
+    Ok(style)
+}
+
+/// [`super::geometry::paragraph_gap`].
+pub(crate) fn paragraph_gap(r: &ResolvedTheme) -> Mapped<Option<Pixels>> {
+    Ok(stated_length(r.rich_text.block_spacing, "rich_text.block_spacing")?.map(px))
+}
+
+/// `length`, where stated, as a refinement takes it.
+///
+/// # Errors
+///
+/// [`Unmapped`] at `home` where the theme states a length that is not
+/// finite or is below 0.
+fn stated_length(length: Option<f32>, home: &'static str) -> Mapped<Option<f32>> {
+    match length {
+        Some(length) if !(length.is_finite() && length >= 0.0) => Err(Unmapped(home)),
+        length => Ok(length),
+    }
 }
 
 /// `style` with `colour`, `label`'s where stated, and what `label`, a

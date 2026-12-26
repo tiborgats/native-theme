@@ -275,7 +275,7 @@ Key builders in `geometry` (see the API reference on docs.rs for the full list):
 
 - **Controls:** `button`, `button_label`, `button_disabled`, `button_checked`,
   `toggle`, `input`, `input_height`, `input_fill`, `text_area`, `editor`,
-  `inline_code`, `input_token`, `select`, `combobox`, `combo_box_fill`, `checkbox`, `radio`, `link`,
+  `inline_code`, `blockquote`, `list_marker`, `paragraph_gap`, `input_token`, `select`, `combobox`, `combo_box_fill`, `checkbox`, `radio`, `link`,
   `progress`, `input_group_button`.
 - **Chrome & containers:** `title_bar`, `title_bar_inactive`, `toolbar`,
   `toolbar_button_rest`, `toolbar_button_checked`, `status_bar`, `list`,
@@ -1030,10 +1030,15 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   the buttons that fold a dock) are gpui-component's ghost buttons, hovered in
   `accent`. Its tab groups build them with no hook, and a panel hands in
   gpui-component's `Button` alone (`Panel::toolbar_buttons`), whose size and
-  variant the group then sets; drawing them otherwise takes a
-  `TabGroupRenderer` of one's own for the whole bar, with its tabs, title,
-  menu and drag and drop. A panel's own buttons can be `widgets::Button`s in
-  `Panel::title_suffix`.
+  variant the group then sets. A `TabGroupRenderer` of one's own does not
+  draw them as gpui-component does: its tab bar (`TabGroupSkin`) is
+  crate-private, so the whole bar would be one's own, and what it needs is
+  private too: only gpui-component makes `DockToggleEvent`, which tells an
+  application that the user folded or unfolded a dock; the skin's close
+  button setting and GPUI Kit 1.1.0's tab variant setting have no getter; the drag preview
+  (`DragPanelPreview`) has a private field; and the tooltips and menu
+  entries are translated through gpui-component's own locale. A panel's own
+  buttons can be `widgets::Button`s in `Panel::title_suffix`.
 - **`DataTable` scroll bar width & cell selection:** `DataTable` sizes its own
   scroll bars' box at a fixed 16 px, so a wider groove (21 px under
   `kde-breeze`) is cut to 16 px with its thumb off centre; turn them off with
@@ -1455,17 +1460,24 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   theme states them.
 - **A Markdown `TextView`'s lists and quotes:** the connector refines inline
   code (`geometry::inline_code`: `rich_text.code` and `code_label`), a
-  quote's fill, line, padding and text (`geometry::blockquote`) and the
-  markers' colour (`geometry::list_marker`), each where the theme states it.
-  The list itself stays gpui-base's: the glyph "•" or the number in a column
-  1.4 body sizes wide, its end 0.3 of that before the text, the items a
-  quarter body size apart, no paragraph gap inside a list (gpui-base 1.0.0
-  `text/node.rs`, `render_list_item_row`). gpui-base has no seam for the
-  marker's element, the indent or the gap between items, so
-  `rich_text.bullet`'s disc (kde-breeze's 6 x 6, K743), `list_indent`,
-  `bullet_gap` and `block_spacing` are not laid; nor is a quote's margin
-  (kde-breeze's 40 at either side, K745), as gpui-base lays a quote full
-  width.
+  quote's fill, line, padding, text and margins (`geometry::blockquote`;
+  kde-breeze's 40 at either side, K745), the markers' colour and, where the
+  theme states `block_spacing`, the marker's column (`geometry::list_marker`:
+  `list_indent` its least width, `bullet_gap` after the marker, kde-breeze's
+  40 and 3, K743), each where the theme states it, and `geometry::paragraph_gap`
+  gives `block_spacing` (kde-breeze's 6, K797) for
+  `TextViewStyle::paragraph_gap`, divided by the window's rem size. gpui-base
+  refines only the marker's column of an item's first line (gpui-base 1.0.0
+  `text/node.rs`, `render_list_item_row`), so the rest of the list stays its
+  own: the glyph "•" or the number, not `rich_text.bullet`'s disc
+  (kde-breeze's 6 x 6, K743); a continuation paragraph and a nested list
+  indented 1.4 body sizes, not `list_indent`; the items a quarter body size
+  apart, not `block_spacing`. One refinement serves every level of quote,
+  so a quote inside a quote takes its right margin again, where Qt keeps
+  one (K796). A `MarkdownExtensions` entry of one's own does not reach these
+  either: gpui-base draws a block of one's own that stands for a list item
+  as an empty box, and a whole list or quote of one's own is one block, so
+  a selection or a range highlight inside it takes all of it.
 - **A struck-out text's line:** gpui draws a strike-through at its own
   place in the line, worked out from the line's height and the font's ascent
   (gpui 0.3.0 `text_system/line.rs`, the strikethrough's origin in

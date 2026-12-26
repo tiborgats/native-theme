@@ -105,7 +105,7 @@ use gpui_component::{
     tab::{Tab, TabBar},
     table::{DataTable, Table, TableBody, TableCell, TableHead, TableHeader, TableRow},
     tag::{Tag, TagVariant},
-    text::TextView,
+    text::{TextView, TextViewStyle},
     time_field::{TimeField, TimeFieldState},
     toolbar::{Toolbar, ToolbarGroup},
     tooltip::Tooltip,
@@ -8640,6 +8640,12 @@ pub(crate) fn message(
 /// The `MessageScroller` over `messages`, following `state`, in the
 /// showcase's frame `height` tall, its bottom faded into the window's
 /// background.
+///
+/// Its rows kept clear of the scrollbar by `geometry::scrollbar_gutter`: the
+/// scroller lays its bar over the viewport that holds the rows
+/// (message_scroller.rs, `MessageScroller::render`, `vertical_scrollbar`),
+/// absolutely placed, so the viewport's own right padding, which
+/// `with_content_style` refines, narrows the rows and not the bar.
 pub(crate) fn message_scroller(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -8649,6 +8655,13 @@ pub(crate) fn message_scroller(
     height: Pixels,
 ) -> Stateful<Div> {
     let t = cx.theme();
+    let mut scroller_info = info::data::message_scroller(t, messages.len());
+    let gutter = info::native_value(
+        cx,
+        native_theme_gpui::geometry::scrollbar_gutter,
+        "scrollbar_gutter",
+        &mut scroller_info,
+    );
     // The data stays with the caller; the state owns only the virtual
     // list's bookkeeping (message_scroller.rs:20-22).
     let rows = messages.to_vec();
@@ -8662,12 +8675,13 @@ pub(crate) fn message_scroller(
         }
     })
     .with_bottom_fade(t.background)
+    .with_content_style(gutter.unwrap_or_default())
     .size_full();
     div()
         .h(height)
         .demo_frame(cx)
         .child(scroller)
-        .info(ui, id, info::data::message_scroller(t, messages.len()))
+        .info(ui, id, scroller_info)
         .debug_selector(move || id.into())
 }
 
@@ -10382,16 +10396,26 @@ pub(crate) fn editor(
 }
 
 /// A Markdown `TextView` of `source`, selectable, its inline code refined
-/// by `geometry::inline_code` under a 0.8.0 theme.
+/// by `geometry::inline_code`, its quotes by `geometry::blockquote`, its
+/// list markers by `geometry::list_marker` and its paragraph gap set by
+/// `geometry::paragraph_gap` under a 0.8.0 theme. The gap is a `Rems`,
+/// which gpui-base turns back into pixels by the window's rem size as it
+/// lays the view out, so it is the stated pixels divided by `rem_size`, the
+/// window's.
 pub(crate) fn markdown(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     id: &'static str,
     source: &'static str,
+    rem_size: Pixels,
 ) -> Stateful<Div> {
     let code = geometry(cx, native_theme_gpui::geometry::inline_code).and_then(Result::ok);
     let quote = geometry(cx, native_theme_gpui::geometry::blockquote).and_then(Result::ok);
     let marker = geometry(cx, native_theme_gpui::geometry::list_marker).and_then(Result::ok);
+    let gap = value(cx, |r| {
+        native_theme_gpui::geometry::paragraph_gap(r).ok().flatten()
+    })
+    .flatten();
     let refined = info::typography::MarkdownRefined {
         inline_code: code.is_some(),
         marker: marker
@@ -10406,6 +10430,7 @@ pub(crate) fn markdown(
         ("inline_code", code.is_some()),
         ("blockquote", quote.is_some()),
         ("list_marker", marker.is_some()),
+        ("paragraph_gap", gap.is_some()),
     ] {
         if built {
             info = info.geometry(name);
@@ -10415,6 +10440,9 @@ pub(crate) fn markdown(
         .when_some(code, TextView::inline_code_style)
         .when_some(quote, TextView::blockquote_style)
         .when_some(marker, TextView::list_style)
+        .when_some(gap, |view, gap| {
+            view.style(TextViewStyle::default().paragraph_gap(rems(gap / rem_size)))
+        })
         .selectable(true)
         .info(ui, id, info)
         .debug_selector(move || id.into())
