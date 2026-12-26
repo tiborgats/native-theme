@@ -30,7 +30,7 @@ on:
         required: false
         default: '["macos-15", "macos-26", "windows-11-arm"]'
       winui_plan:
-        description: "The winui-host job's plan (tools/winui-host/run.ps1 -Plan): all (the settings sets), rw (the 0.8.4 specification's runs RW0 to RW7; on windows-2025 its RW2c part), rw2b (rw's set HC-W alone), or rw5 (rw's set TB-ACC alone)"
+        description: "The winui-host job's plan (tools/winui-host/run.ps1 -Plan): all (the settings sets), rw (the 0.8.4 specification's runs RW0 to RW7; on windows-2025 its RW2c part), rw1d (the effects read before and after a set's writes), rw2b (rw's set HC-W alone), or rw5 (rw's set TB-ACC alone)"
         required: false
         default: "all"
       kde_accent_pairs:

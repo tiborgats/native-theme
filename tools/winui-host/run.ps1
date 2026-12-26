@@ -54,7 +54,8 @@
 # the sets and after them, Windows PowerShell's UISettings read of
 # AdvancedEffectsEnabled goes to run.txt (RW1d). With -Image windows-2025,
 # plan rw is rw2c: set L alone with every pass (RW2c, animations off from the
-# image's start). -Plan rw2b runs plan rw's set HC-W alone, -Plan rw5 its set TB-ACC alone.
+# image's start). -Plan rw2b runs plan rw's set HC-W alone, -Plan rw5 its set TB-ACC alone; -Plan rw1d
+# the effects read with no write before the host, then after set L's.
 param(
     [Parameter(Mandatory = $true)] [string] $Out,
     [string] $Plan = 'all',
@@ -68,7 +69,7 @@ $log = Join-Path $Out 'run.txt'
 function Note([string] $text) { $text | Tee-Object -FilePath $log -Append | Out-Host }
 
 if ($Plan -eq 'rw' -and $Image -eq 'windows-2025') { $Plan = 'rw2c' }
-if ($Plan -notin @('all', 'rw', 'rw2b', 'rw2c', 'rw5')) { Note "unknown plan $Plan"; exit 1 }
+if ($Plan -notin @('all', 'rw', 'rw1d', 'rw2b', 'rw2c', 'rw5')) { Note "unknown plan $Plan"; exit 1 }
 Note "plan: $Plan (image '$Image')"
 
 $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'ARM64' } else { 'x64' }
@@ -335,11 +336,19 @@ $rw0Sets = @(
     @{ Name = 'L'; Writes = $lightKeys; Args = @('--expect-theme', 'light') },
     @{ Name = 'D'; Writes = $darkKeys; Args = @('--expect-theme', 'dark'); Restart = $true }
 )
+# RW1d's cause: the host's effects read with no write and no broadcast before
+# it (E0), then after set L's writes and broadcast (E1). Every job read
+# AdvancedEffectsEnabled True before its first set's writes and False after
+# its sets (runs 51932506419, 51940198031), and the host starts after them.
+$rw1dSets = @(
+    @{ Name = 'E0'; Writes = @(); Args = @('--rw-case', 'effects') },
+    @{ Name = 'E1'; Writes = $lightKeys; Args = @('--expect-theme', 'light', '--rw-case', 'effects') }
+)
 # RW2c: every pass under L on windows-2025.
 $rw2cSets = @(
     @{ Name = 'L'; Writes = $lightKeys; Args = @('--expect-theme', 'light') }
 )
-$sets = switch ($Plan) { 'rw' { $rwSets } 'rw2b' { @($rwSets | Where-Object { $_.Name -eq 'HC-W' }) } 'rw5' { @($rwSets | Where-Object { $_.Name -eq 'TB-ACC' }) } 'rw2c' { $rw2cSets } default { $allSets } }
+$sets = switch ($Plan) { 'rw' { $rwSets } 'rw2b' { @($rwSets | Where-Object { $_.Name -eq 'HC-W' }) } 'rw5' { @($rwSets | Where-Object { $_.Name -eq 'TB-ACC' }) } 'rw1d' { $rw1dSets } 'rw2c' { $rw2cSets } default { $allSets } }
 
 # The out-of-box page comes back a few seconds after explorer restarts (run
 # 51630994831: it covered the host from set D on): its processes are watched
@@ -556,6 +565,7 @@ foreach ($set in $sets) {
         Note 'set L run1 failed: the other sets are not run'
         break
     }
+    if ($Plan -eq 'rw1d') { Effects-Read "after set $($set.Name) and its restore" }
 }
 
 # RW0 (plan rw): the host at Windows App SDK 2.7.2, every pass under L and D.
