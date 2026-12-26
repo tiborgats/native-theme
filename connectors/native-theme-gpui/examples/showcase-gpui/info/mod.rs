@@ -459,11 +459,15 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "blockquote",
-        "rich_text.quote's fill (none: transparent), line (none: upstream's 2px bar taken away) and padding sides and rich_text.quote_label's text, each where stated, over upstream's muted text, bar and 0.9 body padding, through TextView::blockquote_style (gpui-component/text/compat.rs); its margin is not laid, as upstream lays the quote full width (gpui-base/text/node.rs, BlockNode::Blockquote)",
+        "rich_text.quote's fill (none: transparent), line (none: upstream's 2px bar taken away) and padding sides and rich_text.quote_label's text, each where stated, over upstream's muted text, bar and 0.9 body padding, and rich_text.quote's margin sides where stated, the width then auto so the margins narrow the quote inside the text's width (upstream lays it full width and refines it after: gpui-base/text/node.rs, BlockNode::Blockquote), through TextView::blockquote_style (gpui-component/text/compat.rs); a quote inside a quote takes its right margin again",
     ),
     (
         "list_marker",
-        "rich_text.bullet's fill as the markers' colour where rich_text.number states the same colour, over upstream's muted_foreground, through TextView::list_style (gpui-component/text/compat.rs); the marker, its column, its gap and the items' gap stay upstream's (gpui-base/text/node.rs, render_list_item_row)",
+        "rich_text.bullet's fill as the markers' colour where rich_text.number states the same colour, over upstream's muted_foreground, and where rich_text.block_spacing is stated, rich_text.list_indent as the marker column's least width and rich_text.bullet_gap as its trailing padding, each where stated, over upstream's 1.4 and 0.3 x 1.4 body sizes, through TextView::list_style (gpui-component/text/compat.rs; gpui-base/text/node.rs, render_list_item_row); the marker's glyph, a continuation paragraph's and a nested list's indent and the items' gap stay upstream's",
+    ),
+    (
+        "paragraph_gap",
+        "rich_text.block_spacing, the space between two blocks at the theme's body font, divided by the window's rem size into TextViewStyle::paragraph_gap, which gpui-base turns back into pixels by that rem size (gpui-component/text/compat.rs, resolve_component_style; gpui-base/text/node.rs); none where the theme states none, upstream's 0.75 rem",
     ),
     (
         "input_token",

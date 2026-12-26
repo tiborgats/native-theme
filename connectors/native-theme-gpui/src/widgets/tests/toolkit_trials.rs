@@ -328,10 +328,12 @@ fn replacing(
 /// but as one block: a part of its source stands for the whole block in the
 /// view's text (`RenderedText::range_for_source`), so a selection or a range
 /// highlight inside it takes all of it, where gpui-base's own list and quote
-/// take the word. The disc (K743), `list_indent`, `bullet_gap`, the markers
-/// by `layout` (K792 to K796), `block_spacing` (K797 to K801) and a quote's
-/// margins (K745) are therefore laid either nowhere or by taking the list's
-/// and the quote's text out of the document's selection.
+/// take the word. What upstream's refinements leave of the list and the
+/// quote (`geometry::list_marker`, `blockquote`, `paragraph_gap`), the disc
+/// (K743) in place of the glyph, `list_indent` past an item's first line,
+/// `block_spacing` between items (K797 to K801) and one right margin for
+/// nested quotes (K796), is therefore laid either nowhere or by taking the
+/// list's and the quote's text out of the document's selection.
 #[gpui::test]
 fn a_markdown_entry_of_ours_draws_no_list_item_and_takes_a_list_or_quote_whole(
     cx: &mut TestAppContext,

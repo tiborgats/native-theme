@@ -3118,7 +3118,7 @@ impl Render for Showcase {
                                 .debug_selector(|| PAGE_ROOT.into())
                                 .into_any_element(),
                             Page::Typography => self
-                                .render_typography_page(cx)
+                                .render_typography_page(window, cx)
                                 .debug_selector(|| PAGE_ROOT.into())
                                 .into_any_element(),
                             Page::Layout => self

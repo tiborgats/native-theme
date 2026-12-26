@@ -275,7 +275,7 @@ Key builders in `geometry` (see the API reference on docs.rs for the full list):
 
 - **Controls:** `button`, `button_label`, `button_disabled`, `button_checked`,
   `toggle`, `input`, `input_height`, `input_fill`, `text_area`, `editor`,
-  `inline_code`, `input_token`, `select`, `combobox`, `combo_box_fill`, `checkbox`, `radio`, `link`,
+  `inline_code`, `blockquote`, `list_marker`, `paragraph_gap`, `input_token`, `select`, `combobox`, `combo_box_fill`, `checkbox`, `radio`, `link`,
   `progress`, `input_group_button`.
 - **Chrome & containers:** `title_bar`, `title_bar_inactive`, `toolbar`,
   `toolbar_button_rest`, `toolbar_button_checked`, `status_bar`, `list`,
@@ -1443,17 +1443,21 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   theme states them.
 - **A Markdown `TextView`'s lists and quotes:** the connector refines inline
   code (`geometry::inline_code`: `rich_text.code` and `code_label`), a
-  quote's fill, line, padding and text (`geometry::blockquote`) and the
-  markers' colour (`geometry::list_marker`), each where the theme states it.
-  The list itself stays gpui-base's: the glyph "•" or the number in a column
-  1.4 body sizes wide, its end 0.3 of that before the text, the items a
-  quarter body size apart, no paragraph gap inside a list (gpui-base 1.0.0
-  `text/node.rs`, `render_list_item_row`). gpui-base has no seam for the
-  marker's element, the indent or the gap between items, so
-  `rich_text.bullet`'s disc (kde-breeze's 6 x 6, K743), `list_indent`,
-  `bullet_gap` and `block_spacing` are not laid; nor is a quote's margin
-  (kde-breeze's 40 at either side, K745), as gpui-base lays a quote full
-  width. A `MarkdownExtensions` entry of one's own does not reach them
+  quote's fill, line, padding, text and margins (`geometry::blockquote`;
+  kde-breeze's 40 at either side, K745), the markers' colour and, where the
+  theme states `block_spacing`, the marker's column (`geometry::list_marker`:
+  `list_indent` its least width, `bullet_gap` after the marker, kde-breeze's
+  40 and 3, K743), each where the theme states it, and `geometry::paragraph_gap`
+  gives `block_spacing` (kde-breeze's 6, K797) for
+  `TextViewStyle::paragraph_gap`, divided by the window's rem size. gpui-base
+  refines only the marker's column of an item's first line (gpui-base 1.0.0
+  `text/node.rs`, `render_list_item_row`), so the rest of the list stays its
+  own: the glyph "•" or the number, not `rich_text.bullet`'s disc
+  (kde-breeze's 6 x 6, K743); a continuation paragraph and a nested list
+  indented 1.4 body sizes, not `list_indent`; the items a quarter body size
+  apart, not `block_spacing`. One refinement serves every level of quote,
+  so a quote inside a quote takes its right margin again, where Qt keeps
+  one (K796). A `MarkdownExtensions` entry of one's own does not reach these
   either: gpui-base draws a block of one's own that stands for a list item
   as an empty box, and a whole list or quote of one's own is one block, so
   a selection or a range highlight inside it takes all of it.

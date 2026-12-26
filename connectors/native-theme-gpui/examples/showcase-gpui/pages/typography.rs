@@ -1,6 +1,6 @@
 //! The Typography page.
 
-use gpui::{Context, IntoElement, ParentElement, Styled, prelude::*, px};
+use gpui::{Context, IntoElement, ParentElement, Styled, Window, prelude::*, px};
 use gpui_component::{h_flex, v_flex};
 
 use crate::app::Showcase;
@@ -116,6 +116,7 @@ impl Showcase {
     // -----------------------------------------------------------------------
     pub(crate) fn render_typography_page(
         &self,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + InteractiveElement {
         let ui = &self.info_ui;
@@ -254,6 +255,7 @@ impl Showcase {
                 cx,
                 "typography-markdown",
                 MARKDOWN_SAMPLE,
+                window.rem_size(),
             ))
             .child(demo::heading(ui, cx, "typography-heading-diff", "Diff"))
             .child(demo::diff(

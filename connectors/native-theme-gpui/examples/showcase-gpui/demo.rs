@@ -105,7 +105,7 @@ use gpui_component::{
     tab::{Tab, TabBar},
     table::{DataTable, Table, TableBody, TableCell, TableHead, TableHeader, TableRow},
     tag::{Tag, TagVariant},
-    text::TextView,
+    text::{TextView, TextViewStyle},
     time_field::{TimeField, TimeFieldState},
     toolbar::{Toolbar, ToolbarGroup},
     tooltip::Tooltip,
@@ -10378,16 +10378,26 @@ pub(crate) fn editor(
 }
 
 /// A Markdown `TextView` of `source`, selectable, its inline code refined
-/// by `geometry::inline_code` under a 0.8.0 theme.
+/// by `geometry::inline_code`, its quotes by `geometry::blockquote`, its
+/// list markers by `geometry::list_marker` and its paragraph gap set by
+/// `geometry::paragraph_gap` under a 0.8.0 theme. The gap is a `Rems`,
+/// which gpui-base turns back into pixels by the window's rem size as it
+/// lays the view out, so it is the stated pixels divided by `rem_size`, the
+/// window's.
 pub(crate) fn markdown(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     id: &'static str,
     source: &'static str,
+    rem_size: Pixels,
 ) -> Stateful<Div> {
     let code = geometry(cx, native_theme_gpui::geometry::inline_code).and_then(Result::ok);
     let quote = geometry(cx, native_theme_gpui::geometry::blockquote).and_then(Result::ok);
     let marker = geometry(cx, native_theme_gpui::geometry::list_marker).and_then(Result::ok);
+    let gap = value(cx, |r| {
+        native_theme_gpui::geometry::paragraph_gap(r).ok().flatten()
+    })
+    .flatten();
     let refined = info::typography::MarkdownRefined {
         inline_code: code.is_some(),
         marker: marker
@@ -10402,6 +10412,7 @@ pub(crate) fn markdown(
         ("inline_code", code.is_some()),
         ("blockquote", quote.is_some()),
         ("list_marker", marker.is_some()),
+        ("paragraph_gap", gap.is_some()),
     ] {
         if built {
             info = info.geometry(name);
@@ -10411,6 +10422,9 @@ pub(crate) fn markdown(
         .when_some(code, TextView::inline_code_style)
         .when_some(quote, TextView::blockquote_style)
         .when_some(marker, TextView::list_style)
+        .when_some(gap, |view, gap| {
+            view.style(TextViewStyle::default().paragraph_gap(rems(gap / rem_size)))
+        })
         .selectable(true)
         .info(ui, id, info)
         .debug_selector(move || id.into())
