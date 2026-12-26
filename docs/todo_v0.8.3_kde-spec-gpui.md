@@ -5,6 +5,27 @@ shared part"), which holds the scope, the rules, the model's additions and the t
 of [backlog.md](todo_v0.8.3_correct-values-facts/backlog.md), [limits.md](todo_v0.8.3_correct-values-facts/limits.md)
 (`L` and the row's line) and [exceptions.md](todo_v0.8.3_correct-values-facts/exceptions.md); `K` and `S` rows are
 [kde-more.md](todo_v0.8.3_correct-values-facts/kde-more.md)'s.
+Approved with the plan on 2026-12-15 at 11:17 (the ledger). Built on `v0.8.3-gpui` from 2026-12-15: GPUI Kit 1.0.0's move
+first (`c120cb0c2`, U1a), T0 with G1's first step (`46351300f`), and every unit G1 to G18 in commits that name it on
+2026-12-15 and 2026-12-16, partly by a second builder on `v0.8.3-gpui-b` (merged back on 2026-12-16, `b0a3d7994`); then
+rounds 1 to 35, from 2026-12-21, on the rows measured during the build and the datums decided after the units. Not
+finished. Checked on 2026-12-26 against gpui `aa06b84a6`, with core `80c50b6d6` for the model: every public item the
+units name in the crate (`PartFrame`, `FrameParts`, `FrameLook`, `shadows_of`, `stroke_sides_of`, `Mark`, `Tooltip`,
+`dropped_shadows`, `Button`, `ButtonIcon`, `Link`, `root_text`, `inline_code`, `TextField`, `splitter_handle`,
+`splitter_reserve`, `h_resizable`, `DockSkin`, `ScrollBar`, `ScrollBars`, `scroll_area`, `WheelChain`, `ListRow`,
+`TableParts`, `DropDown`, `ColorField`, `EditableDropDown`, `Menu`, `MenuBar`, `ContextMenuExt`, `Expander`,
+`WidgetIcons`, `Dialog`, `Toast`, `Pagination`, `Slider::ticks`, `TickSide`, `Spinner`, `set_motion_preference`,
+`hosted_tooltip`, the widgets of G17, `highlight_style_of`) was found in it; of the names in backticks, those not found
+are gpui-component's, gpui-base's and gpui's own. What the build did otherwise than written is marked *As built*.
+
+*As built, beyond the units:* the rounds drew the model's later fields (the shared part's §2.6, *As built*) and the
+orchestrator's rulings, which this document does not list. Ruling R-1 (`prep/rounds-1225b.md`) is built: the tab
+bar's scroll arrows, where the theme states no mark, are the chosen set's `NavBack` and `NavForward` through
+`icons::icon_name` (`widgets/tab_bar/scroll.rs`). Ruling R-5 there, that a frame's round corner is drawn right on
+official GPUI and "engine limit" is not accepted, is not built at the head checked: `widgets::ViewFrame` still moves
+its view in from the corners on official GPUI and calls that an engine limit, and round 35 (`8b748d791`, 2026-12-26)
+kept it so with a test. Of the later datums, `tooltip.dismissal`, `toolbar.layout` and `window.tools_area()` are read
+by no library source of the crate at the head checked.
 
 **What was read.** The connector as it is on this day, and gpui-component 0.13.0, gpui-base 0.13.0, gpui-pre 0.3.16
 and gpui-pre-wgpu 0.3.16. Below, *component*, *base* and *gpui* name the first three. Nothing was built or run: every
@@ -350,6 +371,10 @@ the stated 5), through `TextField::area` and through a `Textarea` sized `Size::X
 step arrows at a bound: these on GPUI Fast alone, whose scene hands glyphs and paths to a test (official GPUI hands
 quads and underlines only). On both engines: the ring at a click and a key; the step column's place; a misspelled
 word's wave in the spelling colour; the selection's decoration kept beside the application's.
+
+*As built:* besides `TextField::number` over base's `NumberInput`, a number field of the crate's own:
+`NumberFieldState` and `TextField::number_field` (`widgets/number_field.rs`; `e282ec4fc`, 2026-12-22), which judges
+typed text as KDE's `QSpinBox` and `QDoubleSpinBox` do (K243 and the validator rows).
 
 ### G5. Splitter, dock, settings
 
@@ -1126,6 +1151,9 @@ Ends 2878, exceptions 267, 493, 548, 615, 662, 698, 723. What the layout dump se
    backs. At 9 pt the tab's and the drop-down's stand 1 px
    above it (row 19, Qt's 20): open, not built. A text field's, which component lays, stands on 18 at 9 pt where the
    rule gives 19; K188 was not measured on a line edit, so which is Breeze's is open.
+   *As built:* the tab's and the drop-down's label were moved onto Qt's row on 2026-12-22 (`f42dd2b5c`: one device
+   pixel lower where the spare height is odd, row 20 at 9 pt), and a tab's label whose theme states `centre_baseline`
+   takes K259's rule in the window's device rows (`2fcc3c372`). The text field's row was not rechecked here.
 
 ## How KDE's new properties are drawn here
 
@@ -1279,3 +1307,11 @@ already.
     `WheelChain`'s child, in the capture phase, runs after the areas inside and before the page's, on both engines
     (`with_no_chaining_the_page_stays_at_an_inner_end`, `with_no_chaining_an_area_inside_an_inner_end_scrolls`); in
     the bubble phase it runs after the page has moved.
+
+*As built (checked 2026-12-26, gpui `aa06b84a6`):* 1 by the first way, `widgets::diff_sized`, which letters the `Diff` at
+the theme's monospace size whatever the window's rem (`ce8a1cb9f`, 2026-12-16; L171); 2 and 3 tried on 2026-12-16
+(`32ea1e597`): a line of ours over Settings' and the dock's dividers and one thumb style on base's bars, none of which
+can be mended from outside the toolkit, so they stay `[toolkit]`; 5's trial passed, and `widgets::CodeEditor` carries
+the search panel of ours (`cbdc449f7`, 2026-12-16). For 8, 9 and 11 no commit of the lane names a trial or a result,
+and none was found here; G16 sets the text rendering mode from `typography.rendering` (`bcd2ac0b0`), which is not 8's
+trial.
