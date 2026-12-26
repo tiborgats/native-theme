@@ -255,6 +255,17 @@ pub(crate) fn read_breezerc() -> Option<configparser::ini::Ini> {
     ))
 }
 
+/// `kcmfontsrc`, where Plasma's font settings write a forced font DPI, as
+/// KConfig reads it, cascaded as [`read_kwinrc`] cascades `kwinrc`; `None`
+/// when none of the files can be read.
+pub(crate) fn read_kcmfontsrc() -> Option<configparser::ini::Ini> {
+    read_kconfig_files(&kconfig_files_pure(
+        "kcmfontsrc",
+        std::env::var("XDG_CONFIG_DIRS").ok().as_deref(),
+        crate::detect::xdg_config_home().map(|dir| dir.join("kcmfontsrc")),
+    ))
+}
+
 /// The KConfig files `files` layered in order, later files overriding
 /// earlier keys ([`read_kconfig`]). A file that cannot be read is skipped,
 /// and its bytes are decoded lossily; `None` when no file can be read.

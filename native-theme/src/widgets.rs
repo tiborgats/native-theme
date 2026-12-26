@@ -984,6 +984,12 @@ pub struct ListWidget {
     /// A connector draws the lines by its rule where it is stated, whatever
     /// the header's line colours, and not where it is `None`.
     pub header_line_placement: Option<HeaderLinePlacement>,
+    /// The least width of a table's column header section, in logical
+    /// pixels: a section sized to its contents is never narrower (the
+    /// greater of it and the label's own width, as
+    /// [`HeaderLinePlacement::AliasedClipped`] states the hint); `None`
+    /// where no source states it (the toolkit's own).
+    pub header_min_section_size: Option<f32>,
     /// How the view answers the keyboard and the pointer: its current item,
     /// its keys and its pairing of presses; `None` where no source states it
     /// (the toolkit's own). A connector runs the stated model whatever the
@@ -1073,6 +1079,7 @@ impl ListWidget {
             rows_end_at_last_column: None,
             selected_edge_fills: None,
             header_line_placement: None,
+            header_min_section_size: None,
             interaction: None,
             container,
             row,
