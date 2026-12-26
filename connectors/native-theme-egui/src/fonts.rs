@@ -729,6 +729,47 @@ pub fn weight_coords(css_weight: u16) -> VariationCoords {
     VariationCoords::new([(Tag::new(b"wght"), f32::from(css_weight))])
 }
 
+/// The faces epaint draws `ctx`'s text in `family` in, in a `FontDefinitions` of their own that
+/// binds `family` alone, for the measures of this module ([`bounding_width`], [`advance_width`]
+/// and the others), which read a family's faces from definitions: the chain of `ctx`'s
+/// `FontDefinitions`, then the faces this crate's font provider hands a family an atlas named
+/// (`ThemeFonts`), as epaint builds a family's chain, the configured fonts first and then each
+/// provider's (`epaint-0.38.0/src/text/family.rs`, `Family::new`). A family an atlas named is
+/// in no `FontDefinitions`, so the `Context`'s definitions alone reach none of its faces. `None`
+/// where neither has a face for `family`. Not to be called inside `Context::fonts`, nor inside
+/// the install plugin's hooks.
+#[must_use]
+pub fn family_definitions(ctx: &egui::Context, family: &FontFamily) -> Option<FontDefinitions> {
+    let mut one = ctx.fonts(|f| {
+        let defs = f.definitions();
+        let mut one = FontDefinitions::empty();
+        let mut names = Vec::new();
+        for name in defs.families.get(family).into_iter().flatten() {
+            if let Some(data) = defs.font_data.get(name) {
+                one.font_data.insert(name.clone(), Arc::clone(data));
+                names.push(name.clone());
+            }
+        }
+        one.families.insert(family.clone(), names);
+        one
+    });
+    let provided = egui::epaint::text::FontProvider::fonts_for_family(&ThemeFonts::of(ctx), family);
+    for insert in provided {
+        if one.font_data.contains_key(&insert.name) {
+            continue;
+        }
+        one.families
+            .entry(family.clone())
+            .or_default()
+            .push(insert.name.clone());
+        one.font_data.insert(insert.name, Arc::new(insert.data));
+    }
+    one.families
+        .get(family)
+        .is_some_and(|names| !names.is_empty())
+        .then_some(one)
+}
+
 /// egui's row height for the head face of `defs`' `Proportional` chain at `size` points,
 /// computed as epaint computes it (spec §6.15): the face's unscaled metrics at the default
 /// variation location (`epaint/src/text/font.rs:397-400`), scaled by

@@ -235,13 +235,11 @@ pub(crate) fn qt_width(
     if !qt_metrics(ctx) {
         return None;
     }
-    // the face by its name and its data, which an application may replace under the same name
-    let (face, data) = ctx.fonts(|f| {
-        let defs = f.definitions();
-        let face = defs.families.get(&font.family)?.first()?;
-        let data = Arc::as_ptr(defs.font_data.get(face)?);
-        Some((face.clone(), data))
-    })?;
+    // the face by its name and its data, which an application may replace under the same name,
+    // in a family of the `Context`'s definitions or one an atlas named
+    let defs = native_theme_egui::fonts::family_definitions(ctx, &font.family)?;
+    let face = defs.families.get(&font.family)?.first()?.clone();
+    let data = Arc::as_ptr(defs.font_data.get(&face)?);
     let scale = ctx.pixels_per_point();
     let key = egui::Id::unique((rule, face, data, font, scale.to_bits(), text));
     let store = egui::Id::unique("native_theme_egui_widgets::text::Measured");
@@ -262,16 +260,13 @@ pub(crate) fn qt_width(
     if let Some(known) = known {
         return known;
     }
-    let width = ctx.fonts(|f| {
-        let defs = f.definitions();
-        match rule {
-            QtWidth::Bounding => native_theme_egui::fonts::bounding_width(defs, font, text, scale),
-            QtWidth::Natural => native_theme_egui::fonts::natural_width(defs, font, text, scale),
-            QtWidth::Space => native_theme_egui::fonts::space_advance(defs, font),
-            #[cfg(feature = "tables")]
-            QtWidth::Advance => native_theme_egui::fonts::advance_width(defs, font, text),
-        }
-    });
+    let width = match rule {
+        QtWidth::Bounding => native_theme_egui::fonts::bounding_width(&defs, font, text, scale),
+        QtWidth::Natural => native_theme_egui::fonts::natural_width(&defs, font, text, scale),
+        QtWidth::Space => native_theme_egui::fonts::space_advance(&defs, font),
+        #[cfg(feature = "tables")]
+        QtWidth::Advance => native_theme_egui::fonts::advance_width(&defs, font, text),
+    };
     ctx.data_mut(|d| {
         let measured = d.get_temp_mut_or_default::<Measured>(store);
         measured.now.insert(key, width);

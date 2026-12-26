@@ -300,10 +300,12 @@ impl Marked {
         // Qt's baseline, unrounded: the line box's top, where the galley's row is laid (before
         // the tessellator moves it to a whole device pixel, as Qt's glyphs move and its line
         // does not), and the label's face's ascent below it (K672, K673)
-        let Some(ascent) = ui
-            .ctx()
-            .fonts(|f| native_theme_egui::fonts::line_ascent(f.definitions(), font))
+        // the label's faces, in a family of the `Context`'s definitions or one an atlas named
+        let Some(defs) = native_theme_egui::fonts::family_definitions(ui.ctx(), &font.family)
         else {
+            return;
+        };
+        let Some(ascent) = native_theme_egui::fonts::line_ascent(&defs, font) else {
             return;
         };
         let baseline = pos.y + row.pos.y + ascent;
@@ -318,31 +320,18 @@ impl Marked {
                 continue;
             };
             let piece = pen_before(from)..pen_before(from.saturating_add(count));
-            let line = ui.ctx().fonts(|f| {
-                native_theme_egui::fonts::mnemonic_line(
-                    f.definitions(),
-                    font,
-                    glyph.chr,
-                    ppp,
-                    host,
-                    baseline,
-                    piece,
-                )
-            });
+            let line = native_theme_egui::fonts::mnemonic_line(
+                &defs, font, glyph.chr, ppp, host, baseline, piece,
+            );
             let Some(mut line) = line else {
                 continue;
             };
             // the mark kerns with a neighbour, so the pieces are drawn wider than the text is
             // laid out (K637, K670), in the face the mark is drawn in; a case no rule covers is
             // not cut
-            let wider = ui.ctx().fonts(|f| {
-                native_theme_egui::fonts::mark_kerns(
-                    f.definitions(),
-                    font,
-                    glyph.chr,
-                    (drawn, whole),
-                )
-            }) == Some(true);
+            let wider =
+                native_theme_egui::fonts::mark_kerns(&defs, font, glyph.chr, (drawn, whole))
+                    == Some(true);
             let cut = match how {
                 // a push button cuts its line inside its rect, kerning or not (K708)
                 Cut::PushButton(button) => {
