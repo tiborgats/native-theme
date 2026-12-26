@@ -102,7 +102,7 @@ use gpui_component::{
     status_bar::StatusBar,
     stepper::{Stepper, StepperItem},
     switch::Switch,
-    tab::{Tab, TabBar},
+    tab::{Tab, TabBar, TabVariant},
     table::{DataTable, Table, TableBody, TableCell, TableHead, TableHeader, TableRow},
     tag::{Tag, TagVariant},
     text::TextView,
@@ -11659,6 +11659,186 @@ pub(crate) fn grid_layout_sample(
         }))
         .info(ui, id, info::layout::grid_layout(cx.theme()))
         .self_start()
+        .debug_selector(move || id.into())
+}
+
+// ---------------------------------------------------------------------------
+// The Layout page's DockArea
+// ---------------------------------------------------------------------------
+
+/// The tab variants the Layout page's DockArea can draw its tab bars in, as
+/// `(label, variant)`: every `TabVariant` (tab/tab.rs, `TabVariant`), which
+/// GPUI Kit 1.1.0's `DockSkin::set_tab_variant` hands every tab bar of the
+/// area (dock/mod.rs, `DockSkin::set_tab_variant`).
+pub(crate) const DOCK_TAB_VARIANTS: [(&str, TabVariant); 6] = [
+    ("Tab", TabVariant::Tab),
+    ("Outline", TabVariant::Outline),
+    ("Pill", TabVariant::Pill),
+    ("Segmented", TabVariant::Segmented),
+    ("Underline", TabVariant::Underline),
+    ("Folder", TabVariant::Folder),
+];
+
+/// The panels of the DockArea's centre, one tab group: nine, so that its
+/// tabs are meant to be wider than the centre at the showcase's window size
+/// and its tab bar to show GPUI Kit 1.1.0's overflow button (tab/tab_bar.rs,
+/// `menu_when_overflowing`); the looks on the hidden display check it.
+pub(crate) const DOCK_CENTER_PANELS: [&str; 9] = [
+    "Overview",
+    "Colours",
+    "Fonts",
+    "Spacing",
+    "Icons",
+    "Widgets",
+    "Motion",
+    "Accessibility",
+    "Platform facts",
+];
+
+/// The DockArea's left dock's one panel.
+pub(crate) const DOCK_LEFT_PANEL: &str = "Files";
+
+/// The DockArea's right dock's one panel.
+pub(crate) const DOCK_RIGHT_PANEL: &str = "Outline";
+
+/// The DockArea's bottom dock's panels, one tab group.
+pub(crate) const DOCK_BOTTOM_PANELS: [&str; 2] = ["Terminal", "Problems"];
+
+/// The DockArea's height: the showcase's own, as the theme states no dock.
+/// Room for the bottom dock at the size a new dock takes, gpui-base's
+/// `PANEL_MIN_SIZE` twice (dock/dock_area.rs, `DockArea::set_dock`), and a
+/// centre above it taller than the least it keeps, `PANEL_MIN_SIZE`
+/// (dock/dock_area.rs, `center_min_size`).
+pub(crate) const DOCK_HEIGHT: Pixels = px(360.);
+
+/// One panel of the Layout page's DockArea: its name, which its tab or title
+/// shows, over a line of text naming it. The sample keeps every panel, so
+/// none can be closed.
+pub(crate) struct DockSamplePanel {
+    name: &'static str,
+    focus: gpui::FocusHandle,
+}
+
+impl gpui_component::dock::BasePanel for DockSamplePanel {
+    fn panel_name(&self) -> &'static str {
+        self.name
+    }
+
+    fn closable(&self, _: &App) -> bool {
+        false
+    }
+}
+
+impl gpui_component::dock::Panel for DockSamplePanel {
+    fn title(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        self.name
+    }
+}
+
+impl gpui::EventEmitter<gpui_component::dock::PanelEvent> for DockSamplePanel {}
+
+impl gpui::Focusable for DockSamplePanel {
+    fn focus_handle(&self, _: &App) -> gpui::FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl gpui::Render for DockSamplePanel {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .track_focus(&self.focus)
+            .size_full()
+            .text_sm()
+            .text_color(cx.theme().muted_foreground)
+            .child(self.name)
+    }
+}
+
+/// A tab group's view of the panel `name`.
+fn dock_panel(
+    name: &'static str,
+    cx: &mut App,
+) -> std::sync::Arc<dyn gpui_component::dock::BasePanelView> {
+    gpui_component::dock::panel_handle(cx.new(|cx| DockSamplePanel {
+        name,
+        focus: cx.focus_handle(),
+    }))
+}
+
+/// A tab group of the panels `names`.
+fn dock_tabs(names: &[&'static str], cx: &mut App) -> gpui_component::dock::DockLayout {
+    let mut layout = gpui_component::dock::DockLayout::tabs();
+    for &name in names {
+        let panel = dock_panel(name, cx);
+        layout = layout.panel_view(panel, cx);
+    }
+    layout
+}
+
+/// The Layout page's DockArea, `id`, and the gpui-component skin whose tab
+/// variant it draws: its centre a tab group of DOCK_CENTER_PANELS, a left and
+/// a right dock of one panel each and a bottom dock of DOCK_BOTTOM_PANELS,
+/// each dock at the size a new dock takes; the bottom dock spans the area
+/// beneath the side docks where `bottom_spans_sides`, and every tab bar is
+/// drawn in `variant`. Under the theme-drawn widgets the connector's
+/// `widgets::DockSkin` wears gpui-component's, so the splits take the
+/// theme's splitter; without them, gpui-component's skin alone.
+pub(crate) fn dock_sample_area(
+    id: &'static str,
+    variant: TabVariant,
+    bottom_spans_sides: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> (
+    Entity<gpui_component::dock::DockArea>,
+    Rc<gpui_component::dock::DockSkin>,
+) {
+    #[cfg(feature = "widgets")]
+    let (area, skin) = widgets::DockSkin::dock_area(id, None, window, cx);
+    #[cfg(not(feature = "widgets"))]
+    let (area, skin) = gpui_component::dock::DockSkin::dock_area(id, None, window, cx);
+    skin.set_tab_variant(variant, cx);
+    let center = dock_tabs(&DOCK_CENTER_PANELS, cx);
+    let left = dock_tabs(&[DOCK_LEFT_PANEL], cx);
+    let right = dock_tabs(&[DOCK_RIGHT_PANEL], cx);
+    let bottom = dock_tabs(&DOCK_BOTTOM_PANELS, cx);
+    area.update(cx, |area, cx| {
+        use gpui_component::dock::DockPlacement;
+        area.set_center(center, window, cx);
+        area.set_dock(DockPlacement::Left, left, window, cx);
+        area.set_dock(DockPlacement::Right, right, window, cx);
+        area.set_dock(DockPlacement::Bottom, bottom, window, cx);
+        area.set_bottom_dock_spans_sides(bottom_spans_sides, cx);
+    });
+    (area, skin)
+}
+
+/// The Layout page's DockArea `area`, `id`, [`DOCK_HEIGHT`] tall and as wide
+/// as the page, in the showcase's frame, its tab bars in the variant
+/// `DOCK_TAB_VARIANTS` holds at `variant`, its bottom dock beneath the side
+/// docks where `bottom_spans_sides`. The area draws its panels, tabs and
+/// overflow buttons itself, so it reports for them.
+pub(crate) fn dock_area(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    area: &Entity<gpui_component::dock::DockArea>,
+    variant: usize,
+    bottom_spans_sides: bool,
+) -> Stateful<Div> {
+    let label = DOCK_TAB_VARIANTS
+        .get(variant)
+        .map_or("Tab", |(label, _)| *label);
+    div()
+        .h(DOCK_HEIGHT)
+        .w_full()
+        .demo_frame(cx)
+        .child(area.clone())
+        .info(
+            ui,
+            id,
+            info::layout::dock_area(cx.theme(), label, bottom_spans_sides),
+        )
         .debug_selector(move || id.into())
 }
 

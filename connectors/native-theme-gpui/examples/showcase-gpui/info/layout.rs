@@ -2699,6 +2699,44 @@ pub fn grid_layout(t: &Theme) -> WidgetInfo {
     .instance("editing", "drag a card to move it and its bottom-right corner to resize it; a click selects one; with the grid focused the arrow keys move it, Shift with them resizes it, Tab moves the selection (gpui-base/grid_layout/grid_layout.rs, GridLayout)")
 }
 
+/// The Layout page's `DockArea`, gpui-component's `DockSkin` drawing its
+/// tab bars in the `TabVariant` named `variant`, its bottom dock beneath the
+/// side docks where `bottom_spans_sides` (`demo::dock_sample_area`).
+pub fn dock_area(t: &Theme, variant: &str, bottom_spans_sides: bool) -> WidgetInfo {
+    let info = WidgetInfo::new("DockArea")
+        .variant(format!("{variant} tabs"))
+        .color(claim(
+            "panel ground",
+            "background",
+            t.background,
+            "gpui-component/dock/tab_panel.rs:934",
+        ));
+    // Only the Tab variant joins the bar's buttons to the tabs, in the bar's
+    // fill with its rule under them (dock/tab_panel.rs, `joined`); the other
+    // variants are drawn as their TabBar draws them.
+    let info = if variant == "Tab" {
+        upstream_tab_row(t, info).color(claim(
+            "button area's rule",
+            "border",
+            t.border,
+            "gpui-component/dock/tab_panel.rs:909",
+        ))
+    } else {
+        info.not_themeable("tabs", format!("drawn as gpui-component's TabBar of the {variant} variant draws them, in that variant's tokens, and the bar's buttons stand on the bar's own ground with no rule of their own (gpui-component/tab/tab.rs, TabVariant; gpui-component/dock/tab_panel.rs, joined)"))
+    };
+    let bottom = if bottom_spans_sides {
+        "beneath the left and right docks, the area's whole width: DockArea::set_bottom_dock_spans_sides(true), GPUI Kit 1.1.0's (gpui-base/dock/dock_area.rs, set_bottom_dock_spans_sides)"
+    } else {
+        "in the centre's column, between the left and right docks: upstream's default (gpui-base/dock/dock_area.rs, bottom_dock_spans_sides)"
+    };
+    info.instance("panels", format!("a centre of one tab group, {}; a left dock, {}; a right dock, {}; a bottom dock of one tab group, {}. Each is a panel of the showcase's own, its name in muted_foreground; none can be closed", crate::demo::DOCK_CENTER_PANELS.join(", "), crate::demo::DOCK_LEFT_PANEL, crate::demo::DOCK_RIGHT_PANEL, crate::demo::DOCK_BOTTOM_PANELS.join(", ")))
+        .instance("tab variant", format!("{variant}: the radio buttons above choose it, and DockSkin::set_tab_variant, GPUI Kit 1.1.0's, hands it to every tab bar of the area (gpui-component/dock/mod.rs, set_tab_variant)"))
+        .instance("overflow button", "while a tab group's tabs are wider than its bar (the centre holds nine for that), an extra-small ghost Button with a caret stands at the bar's end, and its menu lists the group's tabs, the shown one checked; a group whose tabs fit shows none (gpui-component/tab/tab_bar.rs, menu_when_overflowing). Its colours are a ghost Button's and the menu's, which the Buttons page and the menus state")
+        .instance("bottom dock", bottom)
+        .not_themeable("dock sizes", "each dock at the size a new dock takes, gpui-base's PANEL_MIN_SIZE twice, until a drag of its edge (gpui-base/dock/dock_area.rs, set_dock), and a centre of at least PANEL_MIN_SIZE (gpui-base/dock/dock_area.rs, center_min_size): px literals, and native-theme states no dock")
+        .not_themeable("dock edges", "a dock's outer edge is gpui-component's own resize handle, a 1px line in border and a pill in muted_foreground under the pointer, built inside the skin's render_dock where no hook reaches it (gpui-component/resizable.rs, render_resize_handle_with). The README's Limits say so")
+}
+
 /// One of the Layout page's `Sidebar` samples (showcase-layout S5), `collapsed` to its
 /// icon rail or expanded, its header reading `header`.
 pub fn sidebar(t: &Theme, collapsed: bool, header: &str) -> WidgetInfo {
