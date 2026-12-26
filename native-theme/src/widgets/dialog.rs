@@ -114,7 +114,9 @@ pub enum DialogInteraction {
     ///   Tab key reached; in a line field they only submit the field, and in
     ///   a multi-line field Enter and Return make a new line and Ctrl with
     ///   either does nothing; the dialog stays open in every case (K234,
-    ///   K377, K940).
+    ///   K377, K940). With the focus in a table or list view of the content
+    ///   they are the view's, and the dialog is neither accepted nor closed
+    ///   (K1102 to K1105).
     /// * **Space** holds a focused button down at the key's press and acts
     ///   at its release: the accepting button (OK) accepts the dialog, the
     ///   rejecting one (Cancel) and both close buttons, the footer's and the
@@ -136,6 +138,19 @@ pub enum DialogInteraction {
     ///   button. Of the footer's buttons a custom action's comes before the
     ///   standard ones (K377). A multi-line field keeps Tab, which types a
     ///   tab there; Shift+Tab leaves it.
+    /// * **A table or list view in the content** (K1099, K1100, K1104) is a
+    ///   Tab stop in the content's place of the Tab order, after
+    ///   the content's controls before it, so Shift+Tab from the dialog
+    ///   itself goes first to a view standing last. A view that keeps Tab
+    ///   (a table under [`ListInteraction::QtItemView`](crate::ListInteraction::QtItemView))
+    ///   keeps it in the dialog too: once the focus is in it, Tab and
+    ///   Shift+Tab stay there. From a view that lets Tab out, Tab goes to the
+    ///   content's next stop, else round to the footer's first button, and
+    ///   Shift+Tab to the stop before it; the view keeps its current item
+    ///   and gives it back when the focus returns. How the view answers its
+    ///   own keys is [`ListWidget::interaction`](crate::ListWidget::interaction)'s.
+    ///   Not measured: Escape, Space, Home, End and the page keys with the
+    ///   focus in a view.
     /// * **Right to left** (K958) the dialog is mirrored: the footer's
     ///   accepting button at the right and the rejecting one at the left, the
     ///   title's close button at the left and the title at the right; the

@@ -71,6 +71,43 @@ pub enum TabInteraction {
     /// Not measured: the repeat under Plasma's own key repeat settings (K975
     /// read the X server's).
     QTabBar,
+    /// GTK 4's scrollable `GtkNotebook`, as libadwaita 1.10 runs it
+    /// (gnome-black-box.md GN-81, GTK 4.24.2, left to right and right to
+    /// left; the overflow's arrows are [`TabLayout::GtkNotebook`]'s scroll
+    /// buttons):
+    ///
+    /// * **A left press on a scroll button** makes the next tab current (the
+    ///   button at the trailing end) or the previous one (at the leading
+    ///   end) at the press, before the release; it never goes round: at the
+    ///   strip's end its button is disabled and a press on it changes no tab
+    ///   (GN-81a).
+    /// * **The focus**: every press on a scroll button, a disabled one
+    ///   included, gives the focus to the notebook, its focused tab the
+    ///   current one; the buttons themselves and the tabs never hold the
+    ///   focus. After a press the focus ring is not shown (GN-81a).
+    /// * **A held left button** on a scroll button repeats: the first step
+    ///   at the press, the next about 500 ms later, then one tab about every
+    ///   250 ms, until the strip's end, where it stops (GN-81b: the shortest
+    ///   intervals 500.4 and 249.8 ms, read under load).
+    /// * **A middle press** on a scroll button changes no tab and only moves
+    ///   the focus to the notebook; **a right press** makes the first tab
+    ///   current (the leading button) or the last one (the trailing button)
+    ///   at once (GN-81c, with the tab menu off, GTK's default).
+    /// * **The wheel** over the tabs changes no tab and scrolls nothing
+    ///   (GN-81d).
+    /// * **The keys**, with the focus on the notebook: Left and Right make
+    ///   the previous and the next tab current, swapped from right to left,
+    ///   and go round at the ends; Ctrl+Page Up and Ctrl+Page Down the
+    ///   previous and the next in tab order, in both directions, going round
+    ///   too; Home the first tab and End the last (GN-81e). Each key moves
+    ///   the current tab, not only the focus.
+    ///
+    /// Not measured: a press on a tab; Tab and Shift+Tab; the keys with the
+    /// focus on a scroll button; the times on an idle machine; a press
+    /// dragged off its button before the release; a touchpad's scrolling;
+    /// the wheel over the scroll buttons themselves; dark, high contrast and
+    /// other scales.
+    GtkNotebook,
 }
 
 /// How a tab bar lays its line and the tabs that do not fit
@@ -149,8 +186,10 @@ pub enum TabLayout {
     /// * **The tabs' places**: as many as fit, from the bar's padding at its
     ///   leading end, [`item_gap`](TabWidget::item_gap) apart, the rest of
     ///   the bar left free at the trailing end (GN-80).
-    /// * **The overflow**: tabs that do not fit are not elided, and no menu
-    ///   button is shown. One scroll button
+    /// * **The overflow** of GTK's scrollable notebook: tabs that do not fit
+    ///   are not elided, and no menu button is shown. (A notebook that is not
+    ///   scrollable shows no arrows and grows to its tabs, GN-77.) One scroll
+    ///   button
     ///   ([`scroll_button`](TabWidget::scroll_button)) stands at each end of
     ///   the bar, the bar's full height, reaching 1 past the bar's end over
     ///   the frame's side line where the bar is framed; the one at the
@@ -164,9 +203,16 @@ pub enum TabLayout {
     ///   has a button (GN-77's dumps: 358 between the frame's lines, buttons
     ///   32 wide, four tabs shown at text scale 1, each widened by 6 at the
     ///   strip's start and by 1, 2, 2 and 2 at its end; two at text scale 2).
+    /// * **The strip's motion** (GN-81a, GN-81e, GN-81f): the strip moves
+    ///   only when the new current tab was not shown, by whole tabs, as far
+    ///   as puts it in the slot at the end it came in from (from tabs 3 to 6
+    ///   shown, the 7th current: tabs 4 to 7); a new current tab already
+    ///   shown moves nothing; the first or the last tab made current shows
+    ///   the strip's first or last tabs. Each move is drawn whole in one
+    ///   frame, with no animation.
     ///
-    /// Not measured: the scrolling's motion; a hover on a disabled button; a
-    /// bar with its tabs at the side or below.
+    /// Not measured: a hover on a disabled button; a bar with its tabs at the
+    /// side or below.
     GtkNotebook,
 }
 
@@ -370,8 +416,8 @@ impl TabWidget {
         self.close_icon.eval(&query.into())
     }
 
-    /// The style for `query` of a scroll button, one of the two at the end of
-    /// a strip of tabs that do not fit ([`TabLayout`]'s overflow): its box
+    /// The style for `query` of a scroll button, one of the two scroll
+    /// buttons [`TabLayout`] places for a strip of tabs that do not fit: its box
     /// (`min_size[0]` and `max_size[0]` its width) and its fill; its height
     /// is the bar's. The button at an end of the strip is asked with
     /// `DISABLED`.

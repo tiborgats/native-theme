@@ -66,7 +66,8 @@ const UNNAMED_SCHEME: &str = "KDE";
 /// `kwinrc` as KConfig cascades it (`kde::read_kwinrc`), its window border
 /// size ([`decoration_border_size`]) and title bar layout
 /// ([`caption_layout`]); `breezerc` as KConfig cascades it
-/// (`kde::read_breezerc`), Breeze's animations and busy bars
+/// (`kde::read_breezerc`), the decoration's button size
+/// ([`decoration_button_size`]), Breeze's animations and busy bars
 /// ([`breeze_style`]); the environment's session type and Qt's double-click
 /// distance ([`lay_environment`]); fontconfig's hint style for the UI
 /// font ([`fontconfig_hinting`]); with `system-fonts`, the system font
@@ -94,6 +95,11 @@ pub(crate) fn read(with_portal_accent: bool) -> Result<SystemSnapshot, Error> {
     let mut snapshot = snapshot_from_kdeglobals(&ini, icon_sizes, portal_accent);
     lay_hinting(&mut snapshot.overrides, &fontconfig_hinting);
     #[cfg(feature = "system-fonts")]
+    {
+        snapshot.overrides.kde_title_font_m_height =
+            title_m_height(&ini, &snapshot.overrides, &system_m_height);
+    }
+    #[cfg(feature = "system-fonts")]
     name_faces(
         &ini,
         &mut snapshot.overrides,
@@ -111,6 +117,7 @@ pub(crate) fn read(with_portal_accent: bool) -> Result<SystemSnapshot, Error> {
     }
     if let Some(breezerc) = read_breezerc() {
         breeze_style(&breezerc, &ini, &mut snapshot.overrides);
+        snapshot.overrides.kde_decoration_button_size = decoration_button_size(&breezerc);
     }
     lay_environment(&mut snapshot.overrides, |name| std::env::var_os(name));
     let data_dirs = data_dirs();
@@ -237,6 +244,8 @@ pub(crate) fn overrides_from_kdeglobals(
         menu_font: font(ini, "General", "menuFont"),
         toolbar_font: font(ini, "General", "toolBarFont"),
         title_bar_font: font(ini, "WM", "activeFont"),
+        kde_title_bar_font_unread: ini.get("WM", "activeFont").is_some()
+            && font(ini, "WM", "activeFont").is_none(),
         font_dpi: Some(crate::detect::LINUX_FONT_DPI),
         text_rendering: text_rendering(ini),
         kde_icon_theme_empty: ini
@@ -467,6 +476,7 @@ pub(crate) fn scheme_file(text: &str) -> KdeSchemeFile {
     }
     let mut colors = os_colors(&written);
     colors.kde_title_bars_from_wm = !has_header;
+    colors.kde_no_header_group = !has_header;
     // Neither a Header group nor `[WM]`: Plasma writes KColorScheme's Header colours into `[WM]`,
     // which are the Window set's active keys, the inactive pair through the Inactive effects
     // (`[Colors:Window][Inactive]` not read); KWin takes `[WM]` as written.
@@ -1072,7 +1082,7 @@ fn os_colors(ini: &Ini) -> OsColors {
         foreground: color(ini, "Colors:Selection", "ForegroundNormal"),
         ..OsSelectionColors::default()
     };
-    OsColors {
+    let colors = OsColors {
         surfaces: stated(surfaces),
         selection: stated(selection),
         link: view("ForegroundLink"),
@@ -1101,6 +1111,11 @@ fn os_colors(ini: &Ini) -> OsColors {
         kde_wm_frame: color(ini, "WM", "frame"),
         kde_wm_inactive_frame: color(ini, "WM", "inactiveFrame"),
         ..OsColors::default()
+    };
+    // A file that states nothing of the scheme leaves the preset's, which has a Header group.
+    OsColors {
+        kde_no_header_group: colors != OsColors::default() && !has_group(ini, HEADER),
+        ..colors
     }
 }
 
@@ -1389,6 +1404,16 @@ pub(crate) fn decoration_border_size(kwinrc: &Ini) -> (Option<bool>, Option<Arc<
             .get(GROUP, "BorderSize")
             .map(|value| Arc::from(value.trim())),
     )
+}
+
+/// The Breeze decoration's button size `breezerc` states, `[Windeco]`
+/// `ButtonSize` (trimmed), as written, `None` where absent: the key that
+/// sizes the title bar's buttons (kde-more.md K1133, probe Q55); what it
+/// means for the title bar the `kde-breeze` builder decides.
+pub(crate) fn decoration_button_size(breezerc: &Ini) -> Option<Arc<str>> {
+    breezerc
+        .get("Windeco", "ButtonSize")
+        .map(|value| Arc::from(value.trim()))
 }
 
 /// The source of the reports [`caption_layout`] makes.
@@ -1995,6 +2020,76 @@ fn measure_faces(
         font.line_metrics = regular.ok();
         font.bold_line_metrics = bold.and_then(Result::ok);
     }
+}
+
+/// The title bar font's "M" height T (`SystemOverrides::kde_title_font_m_height`):
+/// `m_height`'s for the family, the weight and the size `[WM] activeFont`
+/// states in `ini`, as `overrides` reads it, before a style name's face is
+/// laid ([`name_faces`]); `None` where the font is not read, states no
+/// family or size, states a style name (whose face Q54 did not read) or a
+/// slant (Q54 read upright fonts alone; kde-more.md K1119). A weight other
+/// than [`QFONT_DEFAULT_WEIGHT`] gives T only where its T and the default
+/// weight's are one: a bold `activeFont` lays the bar of weight 400 (K1111,
+/// read where the two agree), and which of the two KWin takes where they
+/// differ was not read.
+#[cfg(any(test, feature = "system-fonts"))]
+fn title_m_height(
+    ini: &Ini,
+    overrides: &SystemOverrides,
+    m_height: &impl Fn(&str, u16, FontSize) -> Option<u32>,
+) -> Option<u32> {
+    let fields = qfont_from_string(&ini.get("WM", "activeFont")?)?;
+    if fields
+        .style_name
+        .as_deref()
+        .is_some_and(|name| !name.is_empty())
+    {
+        return None;
+    }
+    let font = overrides.title_bar_font.as_ref()?;
+    if font.style.is_some_and(|style| style != FontStyle::Normal) {
+        return None;
+    }
+    let family = font.family.as_deref()?;
+    let size = font.size?;
+    let regular = m_height(family, QFONT_DEFAULT_WEIGHT, size)?;
+    match font.weight {
+        None | Some(QFONT_DEFAULT_WEIGHT) => Some(regular),
+        Some(weight) => (m_height(family, weight, size)? == regular).then_some(regular),
+    }
+}
+
+/// T of the system's upright face for `family` at `weight` and `size`
+/// ([`crate::fonts::system_face`], the face of fontconfig's substitute where
+/// the family has none, as [`system_line_metrics`] finds it), by Q54's rule
+/// ([`crate::fonts::qt_tight_m::qt_tight_m_height`]; kde-more.md K1120): a
+/// point size drawn at its 96 DPI pixel size, a pixel size at itself where
+/// whole; the face counted emboldened where the weight asked is bold and the
+/// face's own is not, as [`with_named_face`] counts it. `None` where no face
+/// is found or the rule does not hold for it.
+#[cfg(feature = "system-fonts")]
+fn system_m_height(family: &str, weight: u16, size: FontSize) -> Option<u32> {
+    use crate::fonts::qt_tight_m::{qt_pixel_size_of_points, qt_tight_m_height};
+    let px = match size {
+        FontSize::Pt(points) => qt_pixel_size_of_points(points)?,
+        FontSize::Px(pixels) => {
+            let whole = pixels.is_finite() && pixels >= 1.0 && pixels.fract() == 0.0;
+            u16::try_from(whole.then_some(pixels as i64)?)
+                .ok()
+                .map(u32::from)?
+        }
+    };
+    let face = crate::fonts::system_face(family, weight, FontStyle::Normal).or_else(|| {
+        crate::fonts::substitute_family_cached(family).and_then(|substitute| {
+            crate::fonts::system_face(&substitute, weight, FontStyle::Normal)
+        })
+    })?;
+    let own = ttf_parser::Face::parse(&face.data, face.index)
+        .ok()?
+        .weight()
+        .to_number();
+    let emboldened = weight >= QFONT_BOLD_WEIGHT && own < QFONT_BOLD_WEIGHT;
+    qt_tight_m_height(&face.data, face.index, px, emboldened)
 }
 
 /// The source of the diagnostics of a font without line metrics

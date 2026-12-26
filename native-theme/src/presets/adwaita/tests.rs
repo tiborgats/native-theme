@@ -123,8 +123,8 @@ fn the_notebook_s_arrows_and_the_status_bar_s_gap_are_gn_77_s_and_gn_76_s() {
 
 /// The notebook's tab bar is laid as GTK's notebook (GN-46, GN-77, GN-78, GN-80): its line a 1 px
 /// bottom side of the bar's stroke in the window text at 15 %, translucent (#0000061f light,
-/// #ffffff26 dark), which an unselected tab at rest, having no fill, shows; the scroll buttons
-/// square, 32 wide.
+/// #ffffff26 dark), which a tab at rest, selected or not, having no fill, shows (GN-46: no fill
+/// node for either); a hovered selected tab takes the hover fill.
 #[test]
 fn the_notebook_s_bar_is_laid_as_gtk_s_notebook() {
     use crate::widgets::TabLayout;
@@ -141,7 +141,202 @@ fn the_notebook_s_bar_is_laid_as_gtk_s_notebook() {
         let tab = theme.tab.tab(WidgetState::NONE);
         assert_eq!(tab.fill, Paint::None);
         assert!(tab.stated.contains(crate::style::PartStated::FILL));
-        assert_ne!(theme.tab.tab(WidgetState::SELECTED).fill, Paint::None);
+        assert_eq!(theme.tab.tab(WidgetState::SELECTED).fill, Paint::None);
+        assert_eq!(
+            theme
+                .tab
+                .tab(WidgetState::SELECTED | WidgetState::HOVER)
+                .fill,
+            theme.tab.tab(WidgetState::HOVER).fill
+        );
+        assert_ne!(theme.tab.tab(WidgetState::HOVER).fill, Paint::None);
+    }
+}
+
+/// GN-81: the scrollable notebook's presses, keys and wheel are GTK's notebook's, light and dark,
+/// both directions, under both contrasts.
+#[test]
+fn the_notebook_answers_as_gn_81_reads_it() {
+    use crate::widgets::{TabInteraction, TabLayout};
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        for direction in [Direction::Ltr, Direction::Rtl] {
+            for contrast in [Contrast::Normal, Contrast::High] {
+                let theme = Theme::preset(Preset::Adwaita).resolve(
+                    &ctx.clone()
+                        .with_direction(direction)
+                        .with_contrast(contrast),
+                );
+                assert_eq!(theme.tab.layout, Some(TabLayout::GtkNotebook));
+                assert_eq!(
+                    theme.tab.interaction,
+                    Some(TabInteraction::GtkNotebook),
+                    "{:?} {direction:?} {contrast:?}",
+                    ctx.scheme
+                );
+            }
+        }
+    }
+}
+
+/// Under `Contrast::High` GN-46's dumps draw the notebook's line under its tabs and a hovered
+/// tab's line at 50 % of the window text (rgba(0,0,6,0.4) light, rgba(255,255,255,0.5) dark),
+/// against 15 % at normal contrast, and its frame the same, `layout.border_opacity` 0.5.
+#[test]
+fn under_high_contrast_the_notebook_s_lines_are_the_text_at_half() {
+    for (ctx, high_line) in [
+        (ThemeContext::light(), 0x0000_0666),
+        (ThemeContext::dark(), 0xffff_ff80),
+    ] {
+        let theme = Theme::preset(Preset::Adwaita);
+        let high = theme.resolve(&ctx.clone().with_contrast(Contrast::High));
+        let normal = theme.resolve(&ctx);
+        let line = StrokeSide {
+            width: 1.0,
+            paint: Paint::Solid(srgb8(high_line)),
+        };
+        let none = StrokeSide::default;
+        let sides = Stroke::sides(none(), none(), line, none(), StrokeAlign::Inside);
+        assert_eq!(high.tab.bar(WidgetState::NONE).stroke, sides);
+        assert_ne!(normal.tab.bar(WidgetState::NONE).stroke, sides);
+        for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+            assert_eq!(
+                high.tab.indicator(state).fill,
+                Paint::Solid(srgb8(high_line)),
+                "{state:?}"
+            );
+        }
+        assert_eq!(high.layout.border_opacity, 0.5);
+        assert_eq!(normal.layout.border_opacity, 0.15);
+    }
+}
+
+/// Under `Contrast::High` GN-46's high-contrast dumps draw every `$border_color` line, a GtkFrame's,
+/// the notebook's frame, the boxed list's outline and row lines, the column view's separators, the
+/// separator, the paned's line, the menu bar's line, the menu's separators and an unchecked box's
+/// and circle's outline, at 50 % of the window text, rgba(0,0,6,0.4) light and
+/// rgba(255,255,255,0.5) dark: the default border colour, the separator's and the splitter's lines
+/// and the unchecked outline; a palette's `border` slot stays its own.
+#[test]
+fn under_high_contrast_the_default_border_is_the_text_at_half() {
+    for (ctx, high_line) in [
+        (ThemeContext::light(), 0x0000_0666),
+        (ThemeContext::dark(), 0xffff_ff80),
+    ] {
+        let theme = Theme::preset(Preset::Adwaita);
+        let high = theme.resolve(&ctx.clone().with_contrast(Contrast::High));
+        let normal = theme.resolve(&ctx);
+        let line = srgb8(high_line);
+        assert_eq!(high.colors.window.border, Some(line));
+        assert_ne!(normal.colors.window.border, Some(line));
+        assert_eq!(high.list.grid_color, line);
+        assert_eq!(
+            high.list
+                .container(ListQuery::new(WidgetState::NONE))
+                .stroke,
+            Stroke::uniform(1.0, line)
+        );
+        assert_eq!(high.separator.color, line);
+        assert_ne!(normal.separator.color, line);
+        for state in [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED] {
+            assert_eq!(high.splitter.handle(state).fill, Paint::Solid(line));
+        }
+        assert_eq!(
+            high.segmented_control.separator(WidgetState::NONE).fill,
+            Paint::Solid(line)
+        );
+        assert_eq!(
+            high.menu.separator(WidgetState::NONE).fill,
+            Paint::Solid(line)
+        );
+        let bar_line = StrokeSide {
+            width: 1.0,
+            paint: Paint::Solid(line),
+        };
+        let none = StrokeSide::default;
+        assert_eq!(
+            high.menu_bar.bar(WidgetState::NONE).stroke,
+            Stroke::sides(none(), none(), bar_line, none(), StrokeAlign::Inside)
+        );
+        for indicator in [
+            high.checkbox.indicator(WidgetState::NONE),
+            high.radio.indicator(WidgetState::NONE),
+        ] {
+            assert_eq!(indicator.stroke, Stroke::uniform(1.0, line));
+        }
+        let p = distinct_palette(ctx.scheme);
+        let laid = Theme::preset(Preset::Adwaita)
+            .with_palette(p.clone())
+            .preserve_palette_in_high_contrast(true)
+            .resolve(&ctx.clone().with_contrast(Contrast::High));
+        assert_eq!(laid.colors.window.border, Some(p.border));
+        assert_eq!(laid.separator.color, line);
+    }
+}
+
+/// `layout.border_opacity` is the share of the window text folded into every stated border colour
+/// (review 76, S2): at both contrasts, light and dark, each line drawn in `$border_color` (the
+/// default border colour, the list's grid, the separator, the splitter, the unchecked outline, the
+/// notebook's and the menu bar's lines) laid over the window is the window text at
+/// `border_opacity` laid over it, within one 8-bit level.
+#[test]
+fn every_border_colour_is_the_text_at_the_border_opacity() {
+    let over = |top: Color, ground: Color| {
+        let [r, g, b, a] = top.to_srgb8();
+        let [gr, gg, gb, _] = ground.to_srgb8();
+        let share = f32::from(a) / 255.0;
+        [(r, gr), (g, gg), (b, gb)]
+            .map(|(t, u)| (f32::from(t) * share + f32::from(u) * (1.0 - share)).round() as i32)
+    };
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        for contrast in [Contrast::Normal, Contrast::High] {
+            let theme =
+                Theme::preset(Preset::Adwaita).resolve(&ctx.clone().with_contrast(contrast));
+            let ground = theme.colors.window.background.unwrap_or_default();
+            // libadwaita's window text, `window_fg_color`
+            let text = match ctx.scheme {
+                Scheme::Light => LIGHT.row_foreground,
+                Scheme::Dark => DARK.row_foreground,
+            };
+            let want = over(text.mul_alpha(theme.layout.border_opacity), ground);
+            let solid = |paint: &Paint| match paint {
+                Paint::Solid(color) => Some(*color),
+                _ => None,
+            };
+            let bottom = |stroke: Stroke| match stroke {
+                Stroke::Complex(sides) => solid(&sides.bottom.paint),
+                _ => None,
+            };
+            let lines = [
+                ("border", theme.colors.window.border),
+                ("grid", Some(theme.list.grid_color)),
+                ("separator", Some(theme.separator.color)),
+                (
+                    "splitter",
+                    solid(&theme.splitter.handle(WidgetState::NONE).fill),
+                ),
+                (
+                    "unchecked",
+                    match theme.checkbox.indicator(WidgetState::NONE).stroke {
+                        Stroke::Uniform { color, .. } => Some(color),
+                        _ => None,
+                    },
+                ),
+                ("tab bar", bottom(theme.tab.bar(WidgetState::NONE).stroke)),
+                (
+                    "menu bar",
+                    bottom(theme.menu_bar.bar(WidgetState::NONE).stroke),
+                ),
+            ];
+            for (name, line) in lines {
+                let got = over(line.unwrap_or_default(), ground);
+                let near = got.iter().zip(want).all(|(g, w)| (g - w).abs() <= 1);
+                assert!(
+                    near,
+                    "{:?} {contrast:?} {name}: {got:?}, the text at the opacity {want:?}",
+                    ctx.scheme
+                );
+            }
+        }
     }
 }
 
@@ -177,11 +372,12 @@ fn a_table_shows_no_grid_as_gn_49_reads_it() {
 }
 
 /// GN-49, read again from its dumps: no row of a `GtkColumnView` or a `GtkListBox` has a fill
-/// but the selected one's, so an alternate row states no fill, and a selected one shows the
-/// selection over the view alone.
+/// but the selected one's, so the rows do not alternate, an alternate row states no fill, and a
+/// selected one shows the selection over the view alone.
 #[test]
 fn an_alternate_row_has_no_stripe_as_gn_49_reads_it() {
     for theme in both_schemes() {
+        assert_eq!(theme.list.alternate_rows, Some(false));
         let row = theme
             .list
             .row(ListQuery::new(WidgetState::NONE).alternate(true));
@@ -210,7 +406,8 @@ fn the_constant_colours_are_their_8_bit_channels() {
 
 /// Under `Contrast::High` the focus ring, and the focused text field's
 /// outline with it, is the ring's colour at alpha 0.8, and the disabled
-/// opacity, the disabled switch label's too, is 0.4; nothing else changes.
+/// opacity, the disabled switch label's too, is 0.4; nothing else changes
+/// but the lines the two tests before check.
 #[test]
 fn under_high_contrast_the_focus_ring_is_at_alpha_0_8() {
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
@@ -281,11 +478,17 @@ fn under_high_contrast_the_focus_ring_is_at_alpha_0_8() {
             WidgetState::PRESSED | WidgetState::CHECKED,
             WidgetState::DISABLED | WidgetState::CHECKED,
         ];
+        // The button's outline, 0 wide, is in the default border colour, which
+        // `under_high_contrast_the_default_border_is_the_text_at_half` checks.
+        let unlined = |mut part: PartStyle| {
+            part.stroke = Stroke::None;
+            unringed(part)
+        };
         for state in states {
             for query in [ButtonQuery::new(state), ButtonQuery::primary().state(state)] {
                 assert_eq!(
-                    unringed(high.button.body(query)),
-                    unringed(normal.button.body(query)),
+                    unlined(high.button.body(query)),
+                    unlined(normal.button.body(query)),
                     "{state:?}"
                 );
             }
@@ -309,6 +512,29 @@ fn under_high_contrast_the_focus_ring_is_at_alpha_0_8() {
         same.switch.track = normal.switch.track.clone();
         same.input = normal.input.clone();
         same.text_area = normal.text_area.clone();
+        // the notebook's lines and the border opacity, which
+        // `under_high_contrast_the_notebook_s_lines_are_the_text_at_half` checks
+        same.tab = normal.tab.clone();
+        same.layout.border_opacity = normal.layout.border_opacity;
+        // the parts drawn in the default border colour, the separator's, the splitter's or the
+        // unchecked outline's line, which
+        // `under_high_contrast_the_default_border_is_the_text_at_half` checks
+        same.colors.window.border = normal.colors.window.border;
+        same.list = normal.list.clone();
+        same.tooltip = normal.tooltip.clone();
+        same.window = normal.window.clone();
+        same.sidebar = normal.sidebar.clone();
+        same.dialog = normal.dialog.clone();
+        same.menu = normal.menu.clone();
+        same.menu_bar = normal.menu_bar.clone();
+        same.separator = normal.separator.clone();
+        same.splitter = normal.splitter.clone();
+        same.segmented_control = normal.segmented_control.clone();
+        same.checkbox = normal.checkbox.clone();
+        same.radio = normal.radio.clone();
+        same.combo_box = normal.combo_box.clone();
+        same.progress_bar = normal.progress_bar.clone();
+        same.toolbar = normal.toolbar.clone();
         same.context = normal.context.clone();
         assert_eq!(same, normal);
     }
@@ -432,6 +658,9 @@ fn a_hovered_or_pressed_checked_control_lays_libadwaita_s_layer_over_the_accent(
     }
 }
 
+/// The list's row, the sidebar's item and the segment keep their selected look under the
+/// pointer; a tab, which has no selected fill, takes the hover fill there (GN-46,
+/// `the_notebook_s_bar_is_laid_as_gtk_s_notebook`).
 #[test]
 fn a_selected_item_wins_over_the_pointer() {
     for theme in both_schemes() {
@@ -441,7 +670,10 @@ fn a_selected_item_wins_over_the_pointer() {
         assert_ne!(row(WidgetState::HOVER), row(selected));
         assert_eq!(row(hovered), row(selected));
         assert_eq!(theme.sidebar.item(hovered), theme.sidebar.item(selected));
-        assert_eq!(theme.tab.tab(hovered), theme.tab.tab(selected));
+        assert_eq!(
+            theme.tab.tab(hovered).fill,
+            theme.tab.tab(WidgetState::HOVER).fill
+        );
         assert_eq!(
             theme.segmented_control.segment(hovered),
             theme.segmented_control.segment(selected)

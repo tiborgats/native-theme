@@ -292,13 +292,24 @@ pub enum HeaderLinePlacement {
     ///   size hint, and the room left is split equally among the stretching
     ///   sections, the remainder `r` giving one more pixel to the first `r`
     ///   of them in logical order (three at 301: 101, 100, 100), right to
-    ///   left alike. Not measured: the hint's rule from the text's advance.
-    /// * **A dragged section's edge** (K1087, left to right): the section is
-    ///   its size at the press plus `r(x) − r(x₀)`, `x` and `x₀` the
-    ///   pointer's logical x now and at the press, `r(v)` = `floor(v + 0.5)`
-    ///   (36 of 36 moves at each scale and start): below 1 a device pixel
-    ///   moves the edge by 1 or 2 logical pixels. Not measured: right to
-    ///   left.
+    ///   left alike.
+    /// * **A section sized to its contents** (K1117, probe Q56, 3,774 of
+    ///   3,774 readings at 1 and 0.75, both directions): its size is its
+    ///   hint, the greater of the header's least section size, 49, and
+    ///   `12 + w`, plus 14 on every section while the sort indicator is
+    ///   shown and 26 with an icon (22 where the label is empty); `w` is the
+    ///   label's width in the **bold** copy of the header's font (its widest
+    ///   line), though the header draws the label at its own weight. `w` is
+    ///   the ceiling of the bold text's advance for 32 of 34 labels read
+    ///   (`fonts::qt_advance` on the bold face, rounded up from its 1/64
+    ///   px), not for 2 (a wider `QFontMetrics::size`, not explained).
+    /// * **A dragged section's edge** (K1087, left to right; K1118, right to
+    ///   left): the section is its size at the press plus `r(x) − r(x₀)`
+    ///   from left to right and `r(x₀) − r(x)` from right to left, `x` and
+    ///   `x₀` the pointer's logical x in the view, not mirrored, now and at
+    ///   the press, `r(v)` = `floor(v + 0.5)` (36 of 36 moves left to right,
+    ///   108 of 108 right to left, at each scale and start): below 1 a device
+    ///   pixel moves the edge by 1 or 2 logical pixels.
     ///
     /// In the light scheme; in the dark one only left to right at scales 1
     /// and 2 (K163: the separator on device columns 197 to 198 at 2, as in
@@ -419,8 +430,8 @@ impl PopupPlacement {
     /// [`GlobalRounded`](Self::GlobalRounded) (K408, K410), the scale taken
     /// as [`laid_size`](Self::laid_size) takes it, the product taken in
     /// `f64` (the scale the `f64` nearest its decimal) and rounded half up,
-    /// as Qt does (kde-more.md K1096, K1097: 3588 of 3588 half-pixel
-    /// products at 0.7 to 0.95). So a decimal product of a half pixel whose
+    /// as Qt does (kde-more.md K1096, K1097: 3588 of 3588 readings per run,
+    /// about 184 distinct half-pixel products, at 0.7 to 0.95). So a decimal product of a half pixel whose
     /// `f64` product falls just below it rounds down (0.7 × 165 = 115.5,
     /// 115.4999… in `f64`: 115), one that is a half in `f64` too rounds up
     /// (0.75 × 42 = 31.5: 32). `None` where `scale` is not a positive finite

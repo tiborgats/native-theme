@@ -805,7 +805,7 @@
         "fill": "#303034",
         "stroke": {
           "width": 1.0,
-          "color": "#4a4a4e"
+          "color": "#ffffff26"
         },
         "corners": 6.0,
         "shadows": "none",
@@ -996,7 +996,7 @@
         "fill": "#303034",
         "stroke": {
           "width": 1.0,
-          "color": "#4a4a4e"
+          "color": "#ffffff26"
         },
         "shadows": "none",
         "padding": {
@@ -1532,7 +1532,7 @@
     "indicator_side": "bottom",
     "active_outward_corner_radius": null,
     "layout": "gtk_notebook",
-    "interaction": null,
+    "interaction": "gtk_notebook",
     "bar": {
       "base": {
         "fill": "#222226",
@@ -1614,14 +1614,6 @@
           ],
           "tab": {
             "stroke": "none"
-          }
-        },
-        {
-          "states": [
-            "selected"
-          ],
-          "tab": {
-            "fill": "#222226"
           }
         }
       ]
@@ -1938,7 +1930,7 @@
     "grid_color": "#434347",
     "grid_shown": false,
     "grid_width": null,
-    "alternate_rows": null,
+    "alternate_rows": false,
     "ascending_arrow_up": null,
     "icon_inset": null,
     "icon_text_gap": null,
@@ -2896,7 +2888,7 @@
   },
   "separator": {
     "origin": "native",
-    "color": "#4a4a4e",
+    "color": "#ffffff26",
     "thickness": 1.0,
     "inset": null,
     "margin": null

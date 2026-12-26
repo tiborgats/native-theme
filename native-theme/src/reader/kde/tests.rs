@@ -187,6 +187,7 @@ fn minimal() {
             )),
             ..window_title_bars(rgb(49, 54, 59), rgb(239, 240, 241))
         }),
+        kde_no_header_group: true,
         ..OsColors::default()
     };
     assert_eq!(got, expected(Scheme::Dark, Some(colors)));
@@ -221,6 +222,7 @@ fn partial() {
             ..window_title_bars(rgb(49, 54, 59), rgb(239, 240, 241))
         }),
         kde_decoration_focus: rgb(61, 174, 233),
+        kde_no_header_group: true,
         ..OsColors::default()
     };
     let want = SystemOverrides {
@@ -252,6 +254,7 @@ fn malformed() {
             ..window_title_bars(rgb(49, 54, 59), rgb(35, 38, 41))
         }),
         kde_decoration_focus: rgb(61, 174, 233),
+        kde_no_header_group: true,
         ..OsColors::default()
     };
     let want = SystemOverrides {
@@ -2221,6 +2224,19 @@ fn a_scheme_without_a_header_group_keeps_wm() {
         Some(false)
     );
     assert_eq!(from_wm(window), Some(false));
+    let no_header = |content: &str| os_colors_of(content).map(|c| c.kde_no_header_group);
+    assert_eq!(no_header(&format!("{wm}{window}")), Some(true));
+    assert_eq!(no_header(window), Some(true));
+    assert_eq!(
+        no_header(&format!(
+            "{window}[Colors:Header][Inactive]\nBackgroundNormal=20,30,40\n"
+        )),
+        Some(false)
+    );
+    assert_eq!(
+        no_header(&format!("{wm}[Colors:Header]\nBackgroundNormal=20,30,40\n")),
+        Some(false)
+    );
 }
 
 /// kde.md R1: a scheme with neither a Header group nor `[WM]` has the Window set's title bars in
@@ -2539,6 +2555,102 @@ fn kwinrc_s_border_size_is_read() {
         (None, Some(Arc::from("Large")))
     );
     assert_eq!(read("[Windows]\nBorderSize=None\n"), (None, None));
+}
+
+/// kde-more.md K1133 (probe Q55): `breezerc`'s `[Windeco]` `ButtonSize` sizes the title bar's
+/// buttons; the reader keeps it as written, trimmed, `None` where absent or in another group.
+#[test]
+fn breezerc_s_button_size_is_read() {
+    let read = |content: &str| decoration_button_size(&parsed(content));
+    assert_eq!(
+        read("[Windeco]\nButtonSize= ButtonLarge \n"),
+        Some(Arc::from("ButtonLarge"))
+    );
+    assert_eq!(read("[Windeco]\nDrawBorderOnMaximizedWindows=true\n"), None);
+    assert_eq!(
+        read("[org.kde.kdecoration2]\nButtonSize=ButtonLarge\n"),
+        None
+    );
+}
+
+/// kde-more.md K1119 to K1123 (probe Q54) with K1111: the title font's "M" height is asked for
+/// the family, weight 400 and the size `[WM] activeFont` states, and given as the face gives it:
+/// `None` where the face gives none (outside group A, or no face); a bold font only where its
+/// T and weight 400's are one; nothing for a style name, a slant, an unread font or none.
+#[test]
+fn the_title_font_s_m_height_is_asked_of_its_face() {
+    let asked = std::cell::RefCell::new(Vec::new());
+    let m_height = |family: &str, weight: u16, size: FontSize| {
+        asked.borrow_mut().push((family.to_owned(), weight, size));
+        match (family, weight) {
+            ("Noto Sans", _) => Some(14),
+            ("DejaVu Sans", 400) => Some(10),
+            ("DejaVu Sans", _) => Some(11),
+            _ => None,
+        }
+    };
+    let read = |kdeglobals: &str| {
+        let ini = parsed(kdeglobals);
+        let overrides = overrides_from_kdeglobals(&ini, None, None);
+        title_m_height(&ini, &overrides, &m_height)
+    };
+    let active = |font: &str| format!("[WM]\nactiveFont={font}\n");
+    assert_eq!(
+        read(&active("Noto Sans,14,-1,5,400,0,0,0,0,0,0,0,0,0,0,1")),
+        Some(14)
+    );
+    assert_eq!(
+        asked.take(),
+        [("Noto Sans".to_owned(), 400, FontSize::Pt(14.0))]
+    );
+    assert_eq!(
+        read(&active("Noto Sans,-1,19,5,400,0,0,0,0,0,0,0,0,0,0,1")),
+        Some(14)
+    );
+    assert_eq!(asked.take()[0].2, FontSize::Px(19.0));
+    assert_eq!(
+        read(&active("Noto Sans,14,-1,5,700,0,0,0,0,0,0,0,0,0,0,1")),
+        Some(14)
+    );
+    assert_eq!(asked.take().len(), 2);
+    assert_eq!(
+        read(&active("DejaVu Sans,10,-1,5,700,0,0,0,0,0,0,0,0,0,0,1")),
+        None
+    );
+    assert_eq!(
+        read(&active("DejaVu Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1")),
+        Some(10)
+    );
+    assert_eq!(
+        read(&active("Linux Biolinum,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1")),
+        None
+    );
+    asked.take();
+    for refused in [
+        active("Noto Sans,14,-1,5,400,1,0,0,0,0,0,0,0,0,0,1"),
+        active("Noto Sans,14,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,Light"),
+        active("Noto Sans,14,-1"),
+        String::new(),
+    ] {
+        assert_eq!(read(&refused), None, "{refused:?}");
+    }
+    assert!(asked.take().is_empty());
+}
+
+/// kde-more.md K1119, K1120: the system's face for the title font is asked at the point size's
+/// 96 DPI pixel size (10 pt at 13 px, as a 13 px font) and gives what `qt_tight_m_height` gives
+/// for that face; a pixel size that is not whole gives none. Where the system has no face for
+/// the family, there is nothing to compare.
+#[cfg(feature = "system-fonts")]
+#[test]
+fn the_title_font_s_m_height_is_its_system_face_s() {
+    let Some(face) = crate::fonts::system_face("Noto Sans", 400, FontStyle::Normal) else {
+        return;
+    };
+    let want = crate::fonts::qt_tight_m::qt_tight_m_height(&face.data, face.index, 13, false);
+    assert_eq!(system_m_height("Noto Sans", 400, FontSize::Pt(10.0)), want);
+    assert_eq!(system_m_height("Noto Sans", 400, FontSize::Px(13.0)), want);
+    assert_eq!(system_m_height("Noto Sans", 400, FontSize::Px(13.5)), None);
 }
 
 /// kde-more.md K986 (probe Q44): `kwinrc`'s `ButtonsOnLeft` and `ButtonsOnRight` laid letter by
@@ -3138,6 +3250,7 @@ fn a_scheme_file_s_accent_keys_are_read() -> TestResult {
     assert_eq!(file.tint_factor, None);
     assert!(!file.titlebar_is_accent_colored);
     assert!(file.colors.kde_title_bars_from_wm);
+    assert!(file.colors.kde_no_header_group);
     // K157: without `TintFactor` Plasma writes the Window keys into `[Colors:Header][Inactive]`;
     // with it, it tints the file's own, which the colours keep.
     let groups = "[Colors:Window]\nBackgroundNormal=1,2,3\n\n[Colors:Header]\nBackgroundNormal=4,5,6\n\n\
@@ -3149,6 +3262,7 @@ fn a_scheme_file_s_accent_keys_are_read() -> TestResult {
             .and_then(|t| t.background)
     };
     assert_eq!(inactive(scheme_file(groups)), rgb(1, 2, 3));
+    assert!(!scheme_file(groups).colors.kde_no_header_group);
     // Neither a Header group nor `[WM]`: the title bars Plasma writes into `[WM]`, the Window
     // set's active keys, the inactive pair through the file's Inactive effects, not its
     // `[Colors:Window][Inactive]`.

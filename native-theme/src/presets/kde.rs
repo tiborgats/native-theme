@@ -296,7 +296,7 @@ use crate::style::{
     TextDecoration, TextStated, TextStyle,
 };
 use crate::typography::{
-    FontHinting, MnemonicLinePlacement, MnemonicUnderline, TextMetrics, Typography,
+    Antialiasing, FontHinting, MnemonicLinePlacement, MnemonicUnderline, TextMetrics, Typography,
 };
 use crate::widgets::{
     BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, DateTablePlacement, GroupBoxWidget,
@@ -615,6 +615,11 @@ struct SchemeColors {
     /// (decorationpalette.cpp at kwin v6.8.4); `None` where the title bars
     /// are the Header's or the Window set's, whose backgrounds it mixes then.
     wm_frames: Option<[Color; 2]>,
+    /// Whether the scheme has a `[Colors:Header]` group: true in the
+    /// constants, false where the system's scheme has none
+    /// ([`OsColors::kde_no_header_group`], or its title bars `[WM]`'s), where
+    /// a monochrome window icon's colour is not measured (kde-more.md K970).
+    header_group: bool,
 }
 
 /// The light scheme's constants.
@@ -1361,6 +1366,7 @@ const LIGHT: SchemeColors = SchemeColors {
     disabled_effects: BREEZE_DISABLED_EFFECTS,
     tools_area_drawn: true,
     wm_frames: None,
+    header_group: true,
 };
 
 /// The dark scheme's constants.
@@ -2044,6 +2050,7 @@ const DARK: SchemeColors = SchemeColors {
     disabled_effects: BREEZE_DISABLED_EFFECTS,
     tools_area_drawn: true,
     wm_frames: None,
+    header_group: true,
 };
 
 /// The UI font's family.
@@ -2722,12 +2729,34 @@ const WINDOW_ICON_BOX: f32 = 20.0;
 // box then 4 from the right edge (x 616..635 of 640)
 const WINDOW_ICON_MARGIN: f32 = 4.0;
 
+/// The side of a minimize, maximize or close button's square in the title bar.
+// `window.caption_button(Minimize | Maximize | Close)` least and most size: kde-more.md K1109
+// (measured, probe Q52, KWin 6.8.4's Breeze decoration, default kwinrc and button layout, light,
+// scale 1): each button 2g square, the maximize button's hover area stepped at 20 x 20 under
+// Noto Sans 10 (g 10)
+const CAPTION_BUTTON_SIDE: f32 = 20.0;
+
+/// The room above a minimize, maximize or close button and after it, toward the trailing end.
+// `window.caption_button(Minimize | Maximize | Close)` margin top and trailing: kde-more.md K1109
+// (measured, probe Q52): the top 2s below the bar's top (the maximize button's hover area from
+// y 4 under Noto Sans 10, s 2); the pitch between the three buttons' hover shapes 2g + 2s, 24,
+// both gaps equal, so 4 after the minimize and the maximize button; the maximize button's right
+// edge 2s + 2g + 2s (28) from the frame's right edge, so the close button's right edge 4 from it
+// (derived from the stepped maximize button and the pitch, the close button not stepped itself)
+const CAPTION_BUTTON_MARGIN: f32 = 4.0;
+
 /// The title bar's height, normal and maximized.
 // `window.title_bar` and `window.title_bar(maximized)` least height: kde-more.md K914, K988
 // (measured, the private KWin 6.8.4, default kwinrc, light and dark, active and inactive, scale 1;
 // as corrected 2026-12-25, KWin under Noto Sans 10, gridUnit 10): client top − frame top 28;
-// K1036, K1050 (measured, the desktop pass on a real Plasma session): 28, normal and maximized
+// K1036, K1050 (measured, the desktop pass on a real Plasma session): 28, normal and maximized;
+// K1107 (measured, probe Q52): 2g + 4s, g 10 and s 2 under the default title font
 const TITLE_BAR_HEIGHT: f32 = 28.0;
+
+/// The bold title font's weight, which draws the default font's title bar.
+// kde-more.md K1111 (measured, probe Q52): `[WM] activeFont=Noto Sans,10` at weight 700, which
+// KWin reports as such, gives the bar, icon box and buttons of weight 400
+const TITLE_FONT_BOLD_WEIGHT: u16 = 700;
 
 /// The line under a segment.
 // `segmented_control.segment` shadows: kde-more.md K31: a filled rectangle of the segment's size
@@ -5761,6 +5790,7 @@ fn lay_system_over(c: &mut SchemeColors, os: &OsColors) {
         [frame, os.kde_wm_inactive_frame.unwrap_or(frame)]
     });
     let frames = c.wm_frames;
+    c.header_group = !(os.kde_no_header_group || os.kde_title_bars_from_wm);
 
     derive(
         c,
@@ -6336,6 +6366,10 @@ fn lay_inactive_effects_over(
     }
 }
 
+/// `[org.kde.kdecoration2] BorderSize` where unset (kde.md R9:
+/// `Helper::shouldDrawToolsArea`, breezehelper.cpp at breeze v6.8.4).
+const DECORATION_BORDER_SIZE_DEFAULT: &str = "Normal";
+
 /// Whether Breeze draws the tools area under `system`'s window border size
 /// (kde.md R9): `Helper::shouldDrawToolsArea` reads `[org.kde.kdecoration2]`
 /// `BorderSizeAuto`, default true, and `BorderSize`, default `Normal`, and
@@ -6346,7 +6380,7 @@ fn tools_area_drawn(system: &SystemOverrides) -> bool {
     let size = system
         .kde_decoration_border_size
         .as_deref()
-        .unwrap_or("Normal");
+        .unwrap_or(DECORATION_BORDER_SIZE_DEFAULT);
     auto || size == "None" || size == "NoSides"
 }
 
@@ -7803,6 +7837,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             c,
             &colors,
             &title_font,
+            kwin_title_bar(system, ctx),
             &layout,
             ctx.window_active,
             ctx.title_bar_direction(),
@@ -10870,6 +10905,219 @@ fn tooltip(
     tooltip
 }
 
+/// Whether `font`, the title bar font the system states (`[WM] activeFont`),
+/// is KWin's default one, under which the title bar's sizes are stated: Noto
+/// Sans 10 pt, upright, at the default weight or bold, which draws the same
+/// bar (kde-more.md K1106, K1107, K1111; [`FONT_FAMILY`], [`FONT_SIZE_PT`]).
+fn is_kwin_default_title_font(font: &OsFont) -> bool {
+    font.family.as_deref() == Some(FONT_FAMILY)
+        && font.size == Some(FontSize::Pt(FONT_SIZE_PT))
+        && font
+            .weight
+            .is_none_or(|weight| weight == FONT_WEIGHT || weight == TITLE_FONT_BOLD_WEIGHT)
+        && font.style.is_none_or(|style| style == FontStyle::Normal)
+}
+
+/// KWin's Breeze title bar's sizes by its title font (kde-more.md K1107 to
+/// K1109): the bar's least height; the window icon's box and its margin
+/// from the top and the leading side; each minimize, maximize and close
+/// button's square and its margin from the top and toward the trailing end.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct KwinTitleBar {
+    height: f32,
+    side: f32,
+    margin: f32,
+    button_side: f32,
+    button_margin: f32,
+}
+
+/// The title bar under KWin's default title font: 28, the box 20 at 4, the
+/// buttons 20 at 4 (K1106, K952, K1109; K1107's fit at T 9).
+const KWIN_DEFAULT_TITLE_BAR: KwinTitleBar = KwinTitleBar {
+    height: TITLE_BAR_HEIGHT,
+    side: WINDOW_ICON_BOX,
+    margin: WINDOW_ICON_MARGIN,
+    button_side: CAPTION_BUTTON_SIDE,
+    button_margin: CAPTION_BUTTON_MARGIN,
+};
+
+/// The display scale probes Q52 and Q54 ran at (kde-more.md K1107, K1119):
+/// the only one the title bar's fit from the "M" height was measured at.
+const TITLE_BAR_FIT_SCALE: f32 = 1.0;
+
+/// The pixel size KWin's default title font, Noto Sans 10 pt, is drawn at
+/// at 96 DPI (kde-more.md K1119: 10 pt at 13 px).
+const KWIN_TITLE_FONT_PX: f32 = 13.0;
+
+/// The "M" height T of KWin's default title font (kde-more.md K1107: Noto
+/// Sans 10, T 9).
+const KWIN_TITLE_FONT_M_HEIGHT: u32 = 9;
+
+/// The DPI a title font's point size is drawn at, as probes Q54 and Q55
+/// ran it (kde-more.md K1119: px = round(pt · 96 / 72)).
+const TITLE_FONT_DPI: f32 = 96.0;
+
+/// Points per inch, a point being 1/72 inch.
+const POINTS_PER_INCH: f32 = 72.0;
+
+/// breezerc's `[Windeco] ButtonSize` as the button's side in half grid
+/// units (kde-more.md K1133, probe Q55: B = k g): `ButtonTiny` (or 0) k 1,
+/// `ButtonSmall` (1) 1.5, `ButtonDefault` (2) and unset 2, `ButtonLarge` (3)
+/// 2.5, `ButtonVeryLarge` (4) 3.5; `ButtonHuge`, `ButtonVeryHuge`,
+/// `ButtonOversized`, `Tiny`, `Huge`, 5, 6 and 7 take no effect and leave
+/// the default's; `None` for any other value, which was not tried.
+fn button_side_halves(value: Option<&str>) -> Option<u32> {
+    match value {
+        Some("ButtonTiny" | "0") => Some(2),
+        Some("ButtonSmall" | "1") => Some(3),
+        None | Some("ButtonDefault" | "2") => Some(DEFAULT_BUTTON_SIDE_HALVES),
+        Some("ButtonLarge" | "3") => Some(5),
+        Some("ButtonVeryLarge" | "4") => Some(7),
+        Some(
+            "ButtonHuge" | "ButtonVeryHuge" | "ButtonOversized" | "Tiny" | "Huge" | "5" | "6" | "7",
+        ) => Some(DEFAULT_BUTTON_SIDE_HALVES),
+        Some(_) => None,
+    }
+}
+
+impl KwinTitleBar {
+    /// The title bar of a title font whose "M" is `t` pixels high as Qt
+    /// hints it and whose height Qt gives as `heights`, the least and the
+    /// most of `QFontMetrics::height()` and `lineSpacing()`, under a button
+    /// size of `halves` half grid units ([`button_side_halves`]), by the fit
+    /// of probes Q52 and Q55 (kde-more.md K1107, K1133, K1135: fits to their
+    /// readings, traced in no source): g = 2 · ceil(t / 2), s = floor(g / 4),
+    /// the button B = k g; the bar max(B, H) + 4s, the icon's box and each
+    /// button B square with the margin 2s (K1108, K1109). Where the two
+    /// heights differ and either passes B, which of them KWin takes was not
+    /// read (equal in the fonts Q55 ran): `None`; `None` too where a figure
+    /// leaves 16 bits.
+    fn of_m_height(t: u32, halves: u32, heights: (f32, f32)) -> Option<Self> {
+        let g = t.checked_add(1)?.checked_div(2)?.checked_mul(2)?;
+        let s = g.checked_div(4)?;
+        let pixels = |value: Option<u32>| value.and_then(|v| u16::try_from(v).ok()).map(f32::from);
+        let side = pixels(g.checked_mul(halves).and_then(|b| b.checked_div(2)))?;
+        let margin = pixels(s.checked_mul(2))?;
+        let rows = pixels(s.checked_mul(4))?;
+        let (least, most) = heights;
+        let text = if most <= side {
+            side
+        } else if least == most {
+            most
+        } else {
+            return None;
+        };
+        Some(Self {
+            height: text + rows,
+            side,
+            margin,
+            button_side: side,
+            button_margin: margin,
+        })
+    }
+}
+
+/// Qt's `QFontMetrics::height()` and `lineSpacing()` of the face of
+/// `metrics` at the whole pixel size `px`, the least and the most, under
+/// slight hinting (the ascent and the descent not rounded to whole pixels,
+/// [`qt_metrics`]): the ascent and the descent each rounded, halves up, and
+/// summed ([`font_height_px`], K173), and the ascent, the descent and a
+/// leading above 0 summed and rounded up (as [`text_area_line_px`]
+/// lays a line).
+fn title_font_heights(metrics: &FaceLineMetrics, px: f32) -> (f32, f32) {
+    let face = Face {
+        metrics: metrics.clone(),
+        whole_metrics: false,
+    };
+    let height = font_height_px(&face, px);
+    let (spacing, _) = text_area_line_px(&face, px);
+    (height.min(spacing), height.max(spacing))
+}
+
+/// The whole pixel size a title font of `size` is drawn at (kde-more.md
+/// K1119: a point size at round(pt · 96 / 72), halves up; a pixel size as
+/// it is); `None` for a pixel size that is not whole and above 0.
+fn title_font_px(size: FontSize) -> Option<f32> {
+    let px = match size {
+        FontSize::Pt(points) => (points * TITLE_FONT_DPI / POINTS_PER_INCH).round(),
+        FontSize::Px(pixels) => pixels,
+    };
+    (px.is_finite() && px >= 1.0 && px.fract() == 0.0).then_some(px)
+}
+
+/// KWin's title bar under `system` and `ctx`, where its sizes are known: a
+/// window without side borders (kwinrc's `BorderSizeAuto` true or unset, or
+/// `BorderSize` one of [`BORDER_SIZES_WITHOUT_SIDES`]; K1134: with side
+/// borders b the icon and the buttons move in by b, which the model has no
+/// place for yet), breezerc's `ButtonSize` one Q55 read
+/// ([`button_side_halves`]), and a `[WM] activeFont` the reader read (one it
+/// refused is not known to be the default,
+/// `SystemOverrides::kde_title_bar_font_unread`). Under KWin's default title
+/// font or none written at the default button size,
+/// [`KWIN_DEFAULT_TITLE_BAR`]; else the fit ([`KwinTitleBar::of_m_height`])
+/// from the font's "M" height, the default font's 9 or the one the reader
+/// computed (`SystemOverrides::kde_title_font_m_height`, K1119 to K1123),
+/// and its heights from its line metrics, only where it was measured: the
+/// system's hint style unread or slight, its antialiasing unread or on (Q54
+/// ran fontconfig's slight hinting with antialiasing), and the display's
+/// scale known and [`TITLE_BAR_FIT_SCALE`]. `None` everywhere else.
+fn kwin_title_bar(system: Option<&SystemOverrides>, ctx: &ThemeContext) -> Option<KwinTitleBar> {
+    let Some(s) = system else {
+        return Some(KWIN_DEFAULT_TITLE_BAR);
+    };
+    let sideless = s.kde_decoration_border_size_auto.is_none_or(|auto| auto)
+        || s.kde_decoration_border_size
+            .as_deref()
+            .is_some_and(|size| BORDER_SIZES_WITHOUT_SIDES.contains(&size));
+    if !sideless || s.kde_title_bar_font_unread {
+        return None;
+    }
+    let halves = button_side_halves(s.kde_decoration_button_size.as_deref())?;
+    let default_font = s
+        .title_bar_font
+        .as_ref()
+        .is_none_or(is_kwin_default_title_font);
+    if default_font && halves == DEFAULT_BUTTON_SIDE_HALVES {
+        return Some(KWIN_DEFAULT_TITLE_BAR);
+    }
+    let rendering = s.text_rendering.as_ref();
+    let slight = rendering
+        .and_then(|rendering| rendering.hinting)
+        .is_none_or(|hinting| hinting == FontHinting::Slight);
+    let smoothed = rendering
+        .and_then(|rendering| rendering.antialiasing)
+        .is_none_or(|antialiasing| antialiasing != Antialiasing::None);
+    let measured_scale = ctx
+        .display_scale
+        .is_some_and(|scale| scale == TITLE_BAR_FIT_SCALE);
+    if !(slight && smoothed && measured_scale) {
+        return None;
+    }
+    let (t, heights) = if default_font {
+        (
+            KWIN_TITLE_FONT_M_HEIGHT,
+            title_font_heights(&FONT_FACE, KWIN_TITLE_FONT_PX),
+        )
+    } else {
+        let font = s.title_bar_font.as_ref()?;
+        let metrics = font.line_metrics.as_ref().filter(|m| usable_face(m))?;
+        let px = title_font_px(font.size?)?;
+        (s.kde_title_font_m_height?, title_font_heights(metrics, px))
+    };
+    KwinTitleBar::of_m_height(t, halves, heights)
+}
+
+/// The button size unset or `ButtonDefault`, in half grid units: 2g
+/// (kde-more.md K1133; [`button_side_halves`]).
+const DEFAULT_BUTTON_SIDE_HALVES: u32 = 4;
+
+/// kwinrc's `BorderSize` values under which a window has no side borders,
+/// so that the icon and the buttons stand 2s from the frame's edges
+/// (kde-more.md K1134: `None` and `NoSides` 0, every other size k s; with
+/// `BorderSizeAuto` true or unset `BorderSize` is not taken, the borders
+/// `None`'s).
+const BORDER_SIZES_WITHOUT_SIDES: [&str; 2] = ["None", "NoSides"];
+
 /// The window's chrome, in the active window or, where `active` is false,
 /// in an inactive one: the frame in the window's background with the large
 /// radius, in the decoration's line, active or inactive (kde.md B16:
@@ -10886,21 +11134,31 @@ fn tooltip(
 /// no line at its foot (kde-more.md K914). The main window's tools area, a
 /// block in the Header colour ([`bar_background`]), which the bars show, with
 /// the tools area's line at its foot, is the window's own paint (K950, K951).
-/// The title bar is 28 high (K914, K1036). The caption layout
-/// is a default kwinrc's, the window's icon leading (K915, K952): its box
-/// and size are stated, and its margin 4 from the top and the leading side,
-/// both laid out in the title bar's direction `direction`
+/// The title bar's least height, the window icon's box and size with its
+/// margin from the top and the leading side, and the minimize, maximize and
+/// close buttons' square with its margin from the top and toward the
+/// trailing end are `bar`'s ([`kwin_title_bar`]: 28, 20 and 4 under KWin's
+/// default title font, Noto Sans 10, K914, K952, K1109; under another title
+/// font or button size the fit from its "M" height, K1107 to K1109, K1119
+/// to K1123, K1133 to K1135), the
+/// buttons under KWin's own button layout alone; none of them where `bar`
+/// is `None`. The maximized window's bar is 28 high under the default title
+/// font alone (K988; under another it was not read). The caption layout is
+/// a default kwinrc's, the window's icon leading (K915, K952), both laid
+/// out in the title bar's direction `direction`
 /// (`ThemeContext::title_bar_direction`), as the bar mirrors with KWin's own
 /// locale and not with the application's direction (K972); a monochrome
-/// icon's ink (K970); no caption button's look.
+/// icon's ink (K970), under a scheme with a Header group alone; no caption
+/// button's look.
 #[allow(
     clippy::too_many_arguments,
-    reason = "the scheme's inputs, the window's state and direction, and the system's caption layout with whether it was read"
+    reason = "the scheme's inputs, the title font and KWin's title bar by it, the window's state and direction, and the system's caption layout with whether it was read"
 )]
 fn window(
     c: &SchemeColors,
     roles: &ColorRoles,
     font: &TextStyle,
+    bar: Option<KwinTitleBar>,
     layout: &LayoutMetrics,
     active: bool,
     direction: Direction,
@@ -10952,9 +11210,16 @@ fn window(
     // fill; the line under it, #b9bbbd / #535659, is the `QMainWindow`'s own first row, the tools
     // area's line below
     title_bar.apply(&PartProp::Stroke(Stroke::None));
-    // `window.title_bar` least height: [`TITLE_BAR_HEIGHT`]
-    title_bar.apply(&PartProp::MinSize([None, Some(TITLE_BAR_HEIGHT)]));
     let mut title_bar_maximized = title_bar.clone();
+    // `window.title_bar` least height: `bar`'s, [`TITLE_BAR_HEIGHT`] under KWin's default title
+    // font (K1106, K1107: Noto Sans 14 draws 40, 2g + 4s); the maximized bar's under that font
+    // alone (K988), as no maximized window was read under another
+    if let Some(bar) = bar {
+        title_bar.apply(&PartProp::MinSize([None, Some(bar.height)]));
+    }
+    if bar == Some(KWIN_DEFAULT_TITLE_BAR) {
+        title_bar_maximized.apply(&PartProp::MinSize([None, Some(TITLE_BAR_HEIGHT)]));
+    }
     // kde-more.md K105: corners 0 on the title bar of a maximized window too
     // (breezedecoration.cpp `paintTitleBar` at breeze v6.8.4); K988 (measured, probe Q44, a
     // window maximized under KWin, light and dark, active and inactive; as corrected 2026-12-25):
@@ -10983,43 +11248,105 @@ fn window(
     // the icon's 20 x 20 box at (4, 4) of a left-to-right title bar; K972 (measured, probe Q43, as
     // corrected): with KWin in C.UTF-8 the same whatever the application's direction, with KWin in
     // he_IL or ar_EG the box at x 616..635 of 640, 4 from the right edge, rows 4..23; both laid out
-    // in the title bar's direction
-    let icon_margin = match direction {
+    // in the title bar's direction; K1108 (measured, probe Q52): under another title font 2g square
+    // at (2s, 2s)
+    let icon_margin = |margin: f32| match direction {
         Direction::Ltr => PartProp::MarginSides(
-            Edges::new(WINDOW_ICON_MARGIN, 0.0, 0.0, WINDOW_ICON_MARGIN),
+            Edges::new(margin, 0.0, 0.0, margin),
             EdgeFlags::TOP | EdgeFlags::LEFT,
         ),
         Direction::Rtl => PartProp::MarginSides(
-            Edges::new(WINDOW_ICON_MARGIN, WINDOW_ICON_MARGIN, 0.0, 0.0),
+            Edges::new(margin, margin, 0.0, 0.0),
             EdgeFlags::TOP | EdgeFlags::RIGHT,
         ),
     };
+    // the box and its margin where `bar` is known alone (K1106)
+    let window_icon =
+        || RuleSelector::on(WidgetState::NONE).matcher(Some(CaptionButtonKind::WindowIcon));
+    // KWin's own caption layout (kde-more.md K915, K952, K972, K986: see `window.caption_layout`)
+    let kwin_layout = CaptionLayout::new(
+        Arc::from([CaptionButtonKind::WindowIcon]),
+        Arc::from([
+            CaptionButtonKind::Minimize,
+            CaptionButtonKind::Maximize,
+            CaptionButtonKind::Close,
+        ]),
+    );
+    let kwin_buttons = !caption_layout_unread
+        && caption_layout
+            .as_ref()
+            .is_none_or(|layout| *layout == kwin_layout);
+    // `window.caption_button(Minimize | Maximize | Close)`: kde-more.md K1109 (measured, probe
+    // Q52): each 2g square, 2s below the bar's top and 2s before the next button or the frame's
+    // trailing edge, at the trailing end of the title bar's direction (K972); 20 and 4 under KWin's
+    // default title font ([`CAPTION_BUTTON_SIDE`], [`CAPTION_BUTTON_MARGIN`]); where `bar` is
+    // known (K1107 to K1111, K1119 to K1123) and under KWin's own button layout alone, the two
+    // read. The restore button, a maximized window's, was not read
+    let button_margin = |margin: f32| match direction {
+        Direction::Ltr => PartProp::MarginSides(
+            Edges::new(margin, margin, 0.0, 0.0),
+            EdgeFlags::TOP | EdgeFlags::RIGHT,
+        ),
+        Direction::Rtl => PartProp::MarginSides(
+            Edges::new(margin, 0.0, 0.0, margin),
+            EdgeFlags::TOP | EdgeFlags::LEFT,
+        ),
+    };
+    let buttons = [
+        CaptionButtonKind::Minimize,
+        CaptionButtonKind::Maximize,
+        CaptionButtonKind::Close,
+    ]
+    .map(|kind| RuleSelector::on(WidgetState::NONE).matcher(Some(kind)));
     let caption_button = RuleBuilder::new(PartStyle::default())
-        .rule(
-            RuleSelector::on(WidgetState::NONE).matcher(Some(CaptionButtonKind::WindowIcon)),
-            [
-                PartProp::MinSize([Some(WINDOW_ICON_BOX), Some(WINDOW_ICON_BOX)]),
-                PartProp::MaxSize([Some(WINDOW_ICON_BOX), Some(WINDOW_ICON_BOX)]),
-                icon_margin,
-            ],
+        .rules(
+            bar.is_some().then(window_icon),
+            bar.map(|bar| {
+                [
+                    PartProp::MinSize([Some(bar.side), Some(bar.side)]),
+                    PartProp::MaxSize([Some(bar.side), Some(bar.side)]),
+                    icon_margin(bar.margin),
+                ]
+            })
+            .into_iter()
+            .flatten(),
+        )
+        .rules(
+            buttons
+                .into_iter()
+                .filter(|_| kwin_buttons && bar.is_some()),
+            bar.map(|bar| {
+                [
+                    PartProp::MinSize([Some(bar.button_side), Some(bar.button_side)]),
+                    PartProp::MaxSize([Some(bar.button_side), Some(bar.button_side)]),
+                    button_margin(bar.button_margin),
+                ]
+            })
+            .into_iter()
+            .flatten(),
         )
         .build();
     // `window.caption_icon(WindowIcon)` size: kde-more.md K952 (measured, as corrected 2026-12-25):
-    // an icon at least as large drawn at 20; colour: K970 (measured, probe Q43, as corrected): a
+    // an icon at least as large drawn at 20, under KWin's default title font (K1106); under another
+    // at its box, 2g (K1108, Q42's 64 px pattern read in the box), where `bar` is known alone;
+    // colour: K970 (measured, probe Q43, as corrected): a
     // monochrome theme icon's ink the Header set's ForegroundNormal, its Inactive group's in an
     // inactive window (#232629 light, #fcfcfc dark; `cfg-lightmark` #2828fa active, #fafa28
     // inactive), the inactive one being the inactive title's colour (kde.md D35); measured only
-    // under schemes with a Header group; K953: a colour icon in its own colours
-    let icon_ink = if active {
+    // under schemes with a Header group, so under one with none it is not stated; K953: a colour
+    // icon in its own colours
+    let icon_ink = c.header_group.then_some(if active {
         c.header_foreground
     } else {
         c.title_bar_inactive_foreground
-    };
+    });
+    let icon_props: Vec<IconProp> = bar
+        .map(|bar| IconProp::Size(bar.side))
+        .into_iter()
+        .chain(icon_ink.map(IconProp::Color))
+        .collect();
     let caption_icon = RuleBuilder::new(IconStyle::default())
-        .rule(
-            RuleSelector::on(WidgetState::NONE).matcher(Some(CaptionButtonKind::WindowIcon)),
-            [IconProp::Size(WINDOW_ICON_BOX), IconProp::Color(icon_ink)],
-        )
+        .rules((!icon_props.is_empty()).then(window_icon), icon_props)
         .build();
     let mut chrome = WindowChrome::new(
         WidgetOrigin::Native,
@@ -11057,18 +11384,8 @@ fn window(
     // reader read one (`reader::kde::caption_layout`); none where the reader found a layout it
     // could not read (`SystemOverrides::caption_layout_unread`), which K986 shows KWin draws as
     // the user wrote it, not as this one
-    chrome.caption_layout = caption_layout.or_else(|| {
-        (!caption_layout_unread).then(|| {
-            CaptionLayout::new(
-                Arc::from([CaptionButtonKind::WindowIcon]),
-                Arc::from([
-                    CaptionButtonKind::Minimize,
-                    CaptionButtonKind::Maximize,
-                    CaptionButtonKind::Close,
-                ]),
-            )
-        })
-    });
+    chrome.caption_layout =
+        caption_layout.or_else(|| (!caption_layout_unread).then_some(kwin_layout));
     chrome
 }
 
@@ -11479,7 +11796,8 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: KdeMotion) -> SliderWidg
             engine_fade(CONTROL_TRANSITION, motion),
             // kde-more.md K195 (measured, design run 8): the hover and the focus each fade both
             // ways in 100 ms, the hover first (breezestyle.cpp `drawSliderComplexControl`,
-            // breezehelper.cpp `sliderOutlineColor` at breeze v6.8.4)
+            // breezehelper.cpp `sliderOutlineColor` at breeze v6.8.4); K1116 (measured, probe Q53:
+            // the hover's fade in and out, none ending before 94 ms, through blended steps)
             flag_fades(
                 motion,
                 &[
@@ -11586,7 +11904,9 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: KdeMotion) -> SliderWidg
     // `slider.interaction`: kde-more.md K918 (measured: the keys' steps, both directions, K246's
     // swap from right to left), K919 (measured: the wheel, Ctrl and Shift a page), K920 (measured:
     // every press gives the focus, the groove's paging, the middle press's jump), K206, K921
-    // (measured: the held handle keeps its pressed look)
+    // (measured: the held handle keeps its pressed look), K1113 to K1116 (measured, probe Q53: the
+    // hover on the handle's whole square box and nowhere else, its fade both ways in about 100 ms,
+    // the focused handle's look the hovered one)
     slider.interaction = Some(SliderInteraction::QSlider);
     slider
 }
