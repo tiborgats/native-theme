@@ -22,15 +22,15 @@ on:
   workflow_dispatch:
     inputs:
       jobs:
-        description: "The jobs to run, comma-separated without spaces (probe, gnome-container, gnome-harness, gnome-vectors, kde-container, kde-accent, kde-render, android-host, winui-host, ios-host, gpui-title-bar); empty runs every job but gpui-title-bar"
+        description: "The jobs to run, comma-separated without spaces (probe, gnome-container, gnome-harness, gnome-vectors, kde-container, kde-accent, kde-render, android-host, winui-host, ios-host, gpui-title-bar, os-probe-live, font-lookup); empty runs every job but gpui-title-bar, os-probe-live and font-lookup"
         required: false
         default: ""
       images:
-        description: "The probe, winui-host and ios-host jobs' runner images, a JSON list (winui-host does nothing on macOS, ios-host nothing on Windows); the default is the 0.8.0 release set's"
+        description: "The probe, winui-host, ios-host, os-probe-live and font-lookup jobs' runner images, a JSON list (winui-host does nothing on macOS, ios-host nothing on Windows; os-probe-live and font-lookup are for Windows images only); the default is the 0.8.0 release set's"
         required: false
         default: '["macos-15", "macos-26", "windows-11-arm"]'
       winui_plan:
-        description: "The winui-host job's plan (tools/winui-host/run.ps1 -Plan): all (the settings sets), rw (the 0.8.4 specification's runs RW0 to RW7; on windows-2025 its RW2c part), rw1d (the effects read before and after a set's writes), rw2b (rw's set HC-W alone), or rw5 (rw's set TB-ACC alone)"
+        description: "The winui-host job's plan (tools/winui-host/run.ps1 -Plan): all (the settings sets), rw (the 0.8.4 specification's runs RW0 to RW7; on windows-2025 its RW2c part), rw1d (the effects read before and after a set's writes), rw2b (rw's set HC-W alone), rw5 (rw's set TB-ACC alone), or rwo (the RW runs' open items: the dialog's and the scroll bar's causes, the accent title bar in dark mode)"
         required: false
         default: "all"
       kde_accent_pairs:
@@ -890,6 +890,9 @@ jobs:
     name: WinUI host (${{ matrix.os }})
     if: inputs.jobs == '' || contains(format(',{0},', inputs.jobs), ',winui-host,')
     runs-on: ${{ matrix.os }}
+    # Plan rwo's cases are new: their failure is read from the artifact and
+    # does not fail the run.
+    continue-on-error: ${{ inputs.winui_plan == 'rwo' }}
     strategy:
       fail-fast: false
       matrix:
@@ -952,6 +955,97 @@ jobs:
         with:
           name: gpui-title-bar
           path: gpui-title-bar-out
+
+  # RW6 live and RW6's scales (the 0.8.4 specification's §7, backlog 277 and
+  # 1041, G372): the core lane's watcher (tools/lane-probes/core_live.rs,
+  # copied into the lane as native-theme/examples/probe_live.rs and built
+  # with the lane's own Cargo.lock) while tools/winui-host/live-run.ps1
+  # changes fonts, high contrast, the caret's blink time and more, with a
+  # hidden top-level and a message-only window logging what Windows sends;
+  # then tools/winui-host/scale.ps1: the display scale set to 150 and 200 %
+  # in the session, if the runner lets it, and the WinUI host and the icon
+  # loader at each. Windows images only; runs only when named in `jobs`, and
+  # its failure does not fail the run (the artifact says what failed).
+  os-probe-live:
+    name: Live settings and scales (${{ matrix.os }})
+    if: contains(format(',{0},', inputs.jobs), ',os-probe-live,')
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.images) }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6
+        with:
+          ref: v0.8.3-core
+          path: core-lane
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.403
+      - name: Build probe_live in the core lane
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path live-out | Out-Null
+          git -C core-lane rev-parse HEAD | Set-Content live-out/core-lane-commit.txt
+          Copy-Item tools/lane-probes/core_live.rs core-lane/native-theme/examples/probe_live.rs
+          cargo build --manifest-path core-lane/Cargo.toml -p native-theme --example probe_live --features "watch system-icons windows" *>&1 | Tee-Object -FilePath live-out/build.txt
+          exit $LASTEXITCODE
+      - name: Change settings while the watcher runs
+        continue-on-error: true
+        shell: pwsh
+        run: ./tools/winui-host/live-run.ps1 -Out live-out/live -Probe core-lane/target/debug/examples/probe_live.exe
+      - name: Set the display scale
+        continue-on-error: true
+        shell: pwsh
+        run: ./tools/winui-host/scale.ps1 -Out live-out/scale -Probe core-lane/target/debug/examples/probe_live.exe
+      - name: Upload the readings
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: live-${{ matrix.os }}
+          path: live-out
+
+  # RW4 (the 0.8.4 specification's §7, backlog 5961): what gpui, iced and egui
+  # each find for the system UI font: tools/lane-probes/<toolkit>_fonts.rs,
+  # copied into the toolkit's lane as
+  # connectors/native-theme-<toolkit>/examples/probe_fonts.rs and run there
+  # with the lane's own Cargo.lock. Windows images only; runs only when named
+  # in `jobs`, and its failure does not fail the run (the artifact holds the
+  # build's output).
+  font-lookup:
+    name: Font lookup, ${{ matrix.toolkit }} (${{ matrix.os }})
+    if: contains(format(',{0},', inputs.jobs), ',font-lookup,')
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.images) }}
+        toolkit: [gpui, iced, egui]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6
+        with:
+          ref: v0.8.3-${{ matrix.toolkit }}
+          path: lane
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build and run probe_fonts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path fonts-out | Out-Null
+          git -C lane rev-parse HEAD | Set-Content fonts-out/lane-commit.txt
+          Copy-Item tools/lane-probes/${{ matrix.toolkit }}_fonts.rs lane/connectors/native-theme-${{ matrix.toolkit }}/examples/probe_fonts.rs
+          cargo run --manifest-path lane/Cargo.toml -p native-theme-${{ matrix.toolkit }} --example probe_fonts -- "$PWD/fonts-out/${{ matrix.toolkit }}.txt" *>&1 | Tee-Object -FilePath fonts-out/build-run.txt
+          exit $LASTEXITCODE
+      - name: Upload the readings
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fonts-${{ matrix.toolkit }}-${{ matrix.os }}
+          path: fonts-out
 
   # The iOS host (D3, D4, spike I): tools/ios-host, a Swift app and its UI
   # test built by the image's default Xcode, run in a simulator of the image's

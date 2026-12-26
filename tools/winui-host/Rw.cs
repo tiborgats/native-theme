@@ -76,6 +76,7 @@
 //                      the default font and in named families: sizes and a
 //                      hash of their rendered pixels, the families whose
 //                      pixels equal the default's; DWrite's fallback runs
+//   title_bar_dark, dialog_modes, scroll_states  plan rwo (Rwo.cs)
 using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
@@ -222,6 +223,9 @@ public partial class App
         await RwCase("hover_read", HoverReadCase);
         await RwCase("submenu", SubmenuFoundCase);
         await RwCase("title_bar", TitleBarCase);
+        await RwCase("title_bar_dark", TitleBarDarkCase);
+        await RwCase("dialog_modes", DialogModesCase);
+        await RwCase("scroll_states", ScrollStatesCase);
         await RwCase("menu_item_boxes", MenuItemBoxesCase);
         await RwCase("tab_lines", TabLinesCase);
         await RwCase("disabled_parts", DisabledPartsCase);
@@ -1508,4 +1512,7 @@ internal static class NativeRw
 
     [DllImport("dwmapi.dll")]
     public static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out uint value, int size);
+
+    [DllImport("dwmapi.dll")]
+    public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref uint value, int size);
 }

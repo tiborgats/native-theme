@@ -56,6 +56,14 @@
 # plan rw is rw2c: set L alone with every pass (RW2c, animations off from the
 # image's start). -Plan rw2b runs plan rw's set HC-W alone, -Plan rw5 its set TB-ACC alone; -Plan rw1d
 # the effects read with no write before the host, then after set L's.
+#
+# -Plan rwo (the open items of the RW runs; Rwo.cs) runs, each host run twice:
+#   L         the cases dialog_modes and scroll_states (RW1c's and RW2a's
+#             causes)
+#   D-TB      D, explorer restarted: the cases title_bar and title_bar_dark
+#             (the host's window given DWMWA_USE_IMMERSIVE_DARK_MODE 1)
+#   TB-ACC-D  D with DWM ColorPrevalence = 1, explorer restarted: the same
+#             two cases (RW5 dark)
 param(
     [Parameter(Mandatory = $true)] [string] $Out,
     [string] $Plan = 'all',
@@ -69,7 +77,7 @@ $log = Join-Path $Out 'run.txt'
 function Note([string] $text) { $text | Tee-Object -FilePath $log -Append | Out-Host }
 
 if ($Plan -eq 'rw' -and $Image -eq 'windows-2025') { $Plan = 'rw2c' }
-if ($Plan -notin @('all', 'rw', 'rw1d', 'rw2b', 'rw2c', 'rw5')) { Note "unknown plan $Plan"; exit 1 }
+if ($Plan -notin @('all', 'rw', 'rw1d', 'rw2b', 'rw2c', 'rw5', 'rwo')) { Note "unknown plan $Plan"; exit 1 }
 Note "plan: $Plan (image '$Image')"
 
 $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'ARM64' } else { 'x64' }
@@ -348,7 +356,13 @@ $rw1dSets = @(
 $rw2cSets = @(
     @{ Name = 'L'; Writes = $lightKeys; Args = @('--expect-theme', 'light') }
 )
-$sets = switch ($Plan) { 'rw' { $rwSets } 'rw2b' { @($rwSets | Where-Object { $_.Name -eq 'HC-W' }) } 'rw5' { @($rwSets | Where-Object { $_.Name -eq 'TB-ACC' }) } 'rw1d' { $rw1dSets } 'rw2c' { $rw2cSets } default { $allSets } }
+# Plan rwo's sets (the header).
+$rwoSets = @(
+    @{ Name = 'L'; Writes = $lightKeys; Args = @('--expect-theme', 'light', '--rw-case', 'dialog_modes', '--rw-case', 'scroll_states') },
+    @{ Name = 'D-TB'; Writes = $darkKeys; Args = @('--expect-theme', 'dark', '--rw-case', 'title_bar', '--rw-case', 'title_bar_dark'); Restart = $true },
+    @{ Name = 'TB-ACC-D'; Writes = $darkKeys + @(@{ Path = $dwm; Name = 'ColorPrevalence'; Value = 1 }); Args = @('--expect-theme', 'dark', '--rw-case', 'title_bar', '--rw-case', 'title_bar_dark'); Restart = $true }
+)
+$sets = switch ($Plan) { 'rw' { $rwSets } 'rwo' { $rwoSets } 'rw2b' { @($rwSets | Where-Object { $_.Name -eq 'HC-W' }) } 'rw5' { @($rwSets | Where-Object { $_.Name -eq 'TB-ACC' }) } 'rw1d' { $rw1dSets } 'rw2c' { $rw2cSets } default { $allSets } }
 
 # The out-of-box page comes back a few seconds after explorer restarts (run
 # 51630994831: it covered the host from set D on): its processes are watched
