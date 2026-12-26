@@ -669,7 +669,7 @@ fn line(
     line_hinted(underline, px, false, scale, host, baseline, piece)
 }
 
-/// [`line`] with the face's descent rounded to a whole pixel where `whole`
+/// [`line()`] with the face's descent rounded to a whole pixel where `whole`
 /// ([`Underline::at_hinted`]).
 fn line_hinted(
     underline: Underline,
