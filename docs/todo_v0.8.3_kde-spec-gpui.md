@@ -7,7 +7,7 @@ of [backlog.md](todo_v0.8.3_correct-values-facts/backlog.md), [limits.md](todo_v
 [kde-more.md](todo_v0.8.3_correct-values-facts/kde-more.md)'s.
 Approved with the plan on 2026-12-15 at 11:17 (the ledger). Built on `v0.8.3-gpui` from 2026-12-15: GPUI Kit 1.0.0's move
 first (`c120cb0c2`, U1a), T0 with G1's first step (`46351300f`), and every unit G1 to G18 in commits that name it on
-2026-12-15 and 2026-12-16, partly by a second builder on `v0.8.3-gpui-b` (merged back on 2026-12-16, `b0a3d7994`); then
+2026-12-15 and 2026-12-16, partly by a second builder on `v0.8.3-gpui-b` (all of it in the lane, the branch's head `f42dd2b5c`, 2026-12-22); then
 rounds 1 to 35, from 2026-12-21, on the rows measured during the build and the datums decided after the units. Not
 finished. Checked on 2026-12-26 against gpui `aa06b84a6`, with core `80c50b6d6` for the model: every public item the
 units name in the crate (`PartFrame`, `FrameParts`, `FrameLook`, `shadows_of`, `stroke_sides_of`, `Mark`, `Tooltip`,

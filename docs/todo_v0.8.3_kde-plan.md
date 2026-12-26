@@ -53,8 +53,8 @@ lanes built in rounds (§2, *As built*).
 - **Ledger:** `record.md` in the maintainer's scratch-keep folder, `todo_v0.8.3_correct-values/`.
 - **CI:** one draft pull request from `v0.8.3-rc1`, opened with the first gate, closed or merged with the release.
 
-*As built:* more branches than these. Second builders worked on `v0.8.3-gpui-b`, `v0.8.3-egui-b` and `v0.8.3-iced-b`, merged
-back into their lanes (gpui's on 2026-12-16, `b0a3d7994`; egui's on 2026-12-22, `9672814f0`), held work on
+*As built:* more branches than these. Second builders worked on `v0.8.3-gpui-b`, `v0.8.3-egui-b` and `v0.8.3-iced-b`, all of
+whose work is in their lanes (gpui-b's head `f42dd2b5c`, 2026-12-22; egui-b merged on 2026-12-22, `9672814f0`), held work on
 `v0.8.3-iced-held`, agents that wrote code without cargo on `v0.8.3-gpui-w6`, `-w7`, `v0.8.3-egui-w10` to `-w13`,
 `v0.8.3-iced-w3` and `v0.8.3-core-p2`, and the documents on a docs lane (`v0.8.3-docs-sync`, then `v0.8.3-docs`). From
 2026-12-23 the merges and gates run on an integration branch, `v0.8.3-merge` (made at 01:00 in its own worktree; its
