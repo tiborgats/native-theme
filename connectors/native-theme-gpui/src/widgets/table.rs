@@ -42,6 +42,30 @@ fn paint_in_layer(
     }
 }
 
+/// What `paint` paints over `bounds`, in a layer of its own inside a
+/// [`TableLayer`], as a [`Layered`] part is; outside one, in place.
+pub(super) fn paint_over(
+    bounds: Bounds<Pixels>,
+    window: &mut Window,
+    cx: &App,
+    paint: impl FnOnce(&mut Window),
+) {
+    if !cx
+        .try_global::<TableLayerDepth>()
+        .is_some_and(|depth| depth.0 > 0)
+    {
+        paint(window);
+        return;
+    }
+    #[cfg(feature = "gpui-fast")]
+    window.paint_layer(bounds, paint);
+    #[cfg(not(feature = "gpui-fast"))]
+    {
+        let _ = bounds;
+        window.paint_layer(paint);
+    }
+}
+
 /// `child`, a table, painted in one of gpui's layers (*Open* 13).
 ///
 /// gpui draws a layer's own shapes at one place in the drawing order, by

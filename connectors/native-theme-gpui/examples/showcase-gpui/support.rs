@@ -30,7 +30,7 @@ use native_theme_gpui::icons::{IconUse, load_gpui_icon_with_scheme, mask_drawabl
 use native_theme_gpui::{AccessibilityPreferences, ActiveNativeTheme};
 use native_theme_showcase_support::rows;
 
-use crate::demo::{self, BodyRow, DataTableRow};
+use crate::demo::{self, BodyRow};
 use crate::info::InfoRegistry;
 use crate::info::buttons::ToolVariant;
 
@@ -1615,35 +1615,24 @@ sample_table_delegate! {
         let stripes = self.parts.stripes();
         #[cfg(not(feature = "widgets"))]
         let stripes = data_table_stripes(cx);
-        let striped = stripes && !row_ix.is_multiple_of(2);
-        let (row, cells) = match self.rows.get(row_ix) {
-            Some(cells) => (
-                DataTableRow::Body(BodyRow {
-                    striped,
-                    last: row_ix.saturating_add(1) == self.rows.len(),
-                    selected: self.selected_row == Some(row_ix),
-                    selection_shown: self.selection_shown,
-                    right_clicked: self.right_clicked_row == Some(row_ix),
-                    unfocused: self.unfocused(),
-                }),
-                Some(cells.join(", ")),
-            ),
-            None => (DataTableRow::Filler { striped }, None),
+        let row = BodyRow {
+            striped: stripes && !row_ix.is_multiple_of(2),
+            last: row_ix.saturating_add(1) == self.rows.len(),
+            selected: self.selected_row == Some(row_ix),
+            selection_shown: self.selection_shown,
+            right_clicked: self.right_clicked_row == Some(row_ix),
+            unfocused: self.unfocused(),
         };
-        let filler = cells.is_none();
+        let cells = self.rows.get(row_ix).map(|cells| cells.join(", "));
         let tr = demo::data_table_row(&self.ui, cx, row_ix, row, cells);
         // A row of data outlined under the pointer and its grid as the theme
-        // states them (`widgets::TableParts::row_in`); the rows filling the
-        // table's height below the data are no rows a pointer marks.
+        // states them (`widgets::TableParts::row_in`).
         #[cfg(feature = "widgets")]
-        let tr = if filler {
-            self.parts.filler(row_ix, tr)
-        } else {
-            self.parts
-                .row_in(row_ix, tr, self.row_shown_selected(row_ix), window)
-        };
+        let tr = self
+            .parts
+            .row_in(row_ix, tr, self.row_shown_selected(row_ix), window);
         #[cfg(not(feature = "widgets"))]
-        let _ = (filler, window);
+        let _ = window;
         tr
     }
 
@@ -1746,12 +1735,8 @@ impl native_theme_gpui::widgets::TableSource for DisabledTableDelegate {
         _cx: &mut native_theme_gpui::widgets::TableCx<'_, Self>,
     ) -> Stateful<Div> {
         use gpui::InteractiveElement as _;
-        let tr = gpui::div().id(("row", row_ix));
-        if row_ix < Self::ROWS.len() {
-            self.parts.row(row_ix, tr, row_ix == 0)
-        } else {
-            self.parts.filler(row_ix, tr)
-        }
+        self.parts
+            .row(row_ix, gpui::div().id(("row", row_ix)), row_ix == 0)
     }
 
     fn render_td(

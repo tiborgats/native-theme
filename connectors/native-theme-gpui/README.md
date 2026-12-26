@@ -1285,9 +1285,11 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   where Qt's does: the kit's views take the wheel themselves (a
   `DataTable`'s `ScrollableMask` stops it in the capture phase), and GPUI
   Kit has no way to make their scrolling inert. A disabled
-  `DataTable` needs all of `TableParts`' parts, `header` and `filler`
-  included, inside a `TableLayer`, and `striped` where the application
-  stripes it; its own scroll bars stay as they are, so lay `ScrollBars` there.
+  `DataTable` needs all of `TableParts`' parts, `header` included, which
+  paints the room below its last row in the disabled colours, inside a
+  `TableLayer`, and `striped` where the application stripes it
+  (`TableParts::filler` changes nothing since GPUI Kit 1.1.0, which no
+  longer asks the delegate for those rows); its own scroll bars stay as they are, so lay `ScrollBars` there.
   A `Tree` takes the rows as `ListItem::from(ListRow)`.
 - **Labels of several lines:** a `Button`, `Checkbox`, `Radio`, `Switch`,
   `SegmentedControl`, `Expander` title, `Message`, tooltip, dialog title and

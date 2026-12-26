@@ -7283,17 +7283,11 @@ pub(crate) fn data_table(
     .debug_selector(move || id.into())
 }
 
-/// What a row of the Data page's `DataTable` is, as the table paints it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum DataTableRow {
-    /// One of the delegate's rows.
-    Body(BodyRow),
-    /// A row the table draws below the data to fill its height.
-    Filler { striped: bool },
-}
-
 /// The state of one of the `DataTable`'s own rows, as the table's events
-/// reported it to the delegate.
+/// reported it to the delegate. The table asks for its data's rows alone:
+/// a decoration of its body fills the room below them
+/// (gpui-component/table/stripe_fill.rs), which `info::data::data_table`
+/// reports.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct BodyRow {
     /// An odd row of a striped table (table/state.rs:3059).
@@ -7328,14 +7322,13 @@ pub(crate) fn data_table_header(
         .debug_selector(|| DATA_TABLE_HEADER.into())
 }
 
-/// The `DataTable`'s row `ix`, reading `cells` where it is one of the
-/// delegate's rows, as `render_tr` hands it to the table: an empty row the
-/// table fills with its cells.
+/// The `DataTable`'s row `ix`, reading `cells`, as `render_tr` hands it to
+/// the table: an empty row the table fills with its cells.
 pub(crate) fn data_table_row(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     ix: usize,
-    row: DataTableRow,
+    row: BodyRow,
     cells: Option<String>,
 ) -> Stateful<Div> {
     let id = format!("data-table-row-{ix}");

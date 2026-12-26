@@ -22,7 +22,7 @@ use native_theme::{
 };
 
 use super::frame::{Fading, FramePointer, Group, Within, device_scale, pixel_share, thin_pen};
-use super::table::Layered;
+use super::table::{Layered, paint_over};
 use super::{FrameLook, FrameParts, Mark, PartFrame, ThemeSource};
 use crate::Mapped;
 
@@ -574,6 +574,82 @@ struct HeaderSpan {
 /// The span of the header [`TableParts::header`] draws, `None` without it.
 type HeaderPlace = Rc<Cell<Option<HeaderSpan>>>;
 
+/// The lowest row a disabled view's table laid out in the frame being drawn
+/// ([`TableParts::row`]), known before anything of it is painted.
+#[derive(Clone, Copy, Debug)]
+struct RowEnd {
+    ix: usize,
+    /// Its top edge.
+    top: Pixels,
+    /// The room the rows are shown in: the body's clip.
+    view: Bounds<Pixels>,
+}
+
+/// What a disabled view's striped table paints below its last row
+/// ([`TableParts::filler_look`]).
+#[derive(Clone, Copy, Debug)]
+struct FillerLook {
+    rows: DisabledRows,
+    /// The grid's colour, where the theme shows the grid.
+    line: Option<Hsla>,
+    /// component's row height, the filling rows' too.
+    row_height: Pixels,
+}
+
+/// The room below `end`, the lowest row of a disabled view's striped table,
+/// painted as gpui-component 1.1.0 fills it (`table/stripe_fill.rs`,
+/// `StripeFill::compute`) but in the disabled view's colours: the rule
+/// along the last row's lower edge and a row's height at a time below it,
+/// each row in the view's ground, an alternate one's on every other row
+/// counted on from the last, and its line along its lower edge, down to
+/// the bottom of the room the rows are shown in. Painted in a layer of its
+/// own inside a [`super::TableLayer`], over that fill.
+fn paint_filler(look: FillerLook, end: RowEnd, window: &mut Window, cx: &App) {
+    let step = f32::from(look.row_height);
+    let view = end.view;
+    let (left, width) = (f32::from(view.left()), f32::from(view.size.width));
+    let bottom = f32::from(view.bottom());
+    let below = f32::from(end.top) + step;
+    if step <= 0.0 || below >= bottom || width <= 0.0 {
+        return;
+    }
+    let band = |top: f32, height: f32| {
+        Bounds::new(
+            gpui::point(px(left), px(top)),
+            gpui::size(px(width), px(height)),
+        )
+    };
+    let room = band(below - GRID_LINE, bottom - below + GRID_LINE);
+    window.with_content_mask(Some(ContentMask { bounds: view }), |window| {
+        paint_over(room, window, cx, |window| {
+            if let Some(line) = look.line {
+                window.paint_quad(gpui::fill(band(below - GRID_LINE, GRID_LINE), line));
+            }
+            let mut ix = end.ix;
+            let mut top = below;
+            while top < bottom {
+                ix = ix.saturating_add(1);
+                let alternate = !ix.is_multiple_of(2);
+                let ground = look
+                    .rows
+                    .alternate
+                    .filter(|_| alternate)
+                    .or(look.rows.ground);
+                if let Some(ground) = ground {
+                    window.paint_quad(gpui::fill(band(top, step), ground));
+                }
+                if let Some(line) = look.line {
+                    window.paint_quad(gpui::fill(band(top + step - GRID_LINE, GRID_LINE), line));
+                }
+                top += step;
+            }
+        });
+    });
+}
+
+/// The [`RowEnd`] of a table's frame, taken when its header paints.
+type RowEnds = Rc<Cell<Option<RowEnd>>>;
+
 /// The header of `place` as the box with round top corners its parts are
 /// drawn inside ([`PartFrame::within`]), where its corners are round.
 fn header_corners(place: &HeaderPlace) -> Within {
@@ -608,12 +684,15 @@ pub struct TableParts {
     /// The looks in an enabled view and in a disabled one.
     looks: Option<[Rc<TableLook>; 2]>,
     padding: Edges<Pixels>,
+    /// component's row height for the table's size.
+    row_height: Pixels,
     header_row_height: Option<Pixels>,
     unfocused: bool,
     disabled: bool,
     /// Whether the table stripes its rows, where the application says so.
     striped: Option<bool>,
     place: HeaderPlace,
+    ends: RowEnds,
 }
 
 impl Clone for TableParts {
@@ -621,11 +700,13 @@ impl Clone for TableParts {
         Self {
             looks: self.looks.clone(),
             padding: self.padding,
+            row_height: self.row_height,
             header_row_height: self.header_row_height,
             unfocused: self.unfocused,
             disabled: self.disabled,
             striped: self.striped,
             place: HeaderPlace::default(),
+            ends: RowEnds::default(),
         }
     }
 }
@@ -655,11 +736,13 @@ impl TableParts {
         Self {
             looks: None,
             padding: size.table_cell_padding(),
+            row_height: size.table_row_height(),
             header_row_height: None,
             unfocused: false,
             disabled: false,
             striped: None,
             place: HeaderPlace::default(),
+            ends: RowEnds::default(),
         }
     }
 
@@ -683,9 +766,11 @@ impl TableParts {
     /// the pointer still answers it, as a disabled view's does in Qt.
     ///
     /// component has no such table: the parts paint over its own fills and
-    /// lines, the ground below the last row from [`TableParts::header`]. So
-    /// the table needs all of them, the rows that fill its height included
-    /// ([`TableParts::filler`]).
+    /// lines, the ground below the last row from [`TableParts::header`], and
+    /// in a striped table the rows that fill its height below the data from
+    /// it too, over component's fill there, which lies under them only in a
+    /// [`super::TableLayer`]. So the table needs all of them, the header
+    /// included, in a `TableLayer`.
     #[must_use]
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
@@ -858,7 +943,11 @@ impl TableParts {
     /// `DataTable` bordered outside a place keeps them square.
     ///
     /// In a disabled view it paints `list.container(DISABLED)`'s fill below
-    /// the header too, over component's own.
+    /// the header too, over component's own; in a striped one, inside a
+    /// [`super::TableLayer`], the room below the last row as component
+    /// fills it, a row's height at a time, in that view's ground, an
+    /// alternate row's on every other row, and its grid's line
+    /// ([`TableParts::row`] tells where the last row lies).
     pub fn header(&self, header: Stateful<Div>) -> Stateful<Div> {
         let Some(look) = self.look() else {
             return header;
@@ -868,6 +957,7 @@ impl TableParts {
         place.set(place.get().or(Some(HeaderSpan::default())));
         let ground = look.disabled.and_then(|rows| rows.ground);
         let corner = HEADER_CORNER.get();
+        let filler = self.filler_look(look).map(|look| (look, self.ends.clone()));
         let behind = canvas(
             move |bounds, _, _| {
                 place.set(Some(HeaderSpan {
@@ -876,7 +966,12 @@ impl TableParts {
                     corner,
                 }));
             },
-            move |bounds, (), window, _| {
+            move |bounds, (), window, cx| {
+                if let Some((look, ends)) = filler
+                    && let Some(end) = ends.take()
+                {
+                    paint_filler(look, end, window, cx);
+                }
                 let Some(ground) = ground else {
                     return;
                 };
@@ -1089,6 +1184,7 @@ impl TableParts {
             });
         row.group(ROW_GROUP)
             .relative()
+            .children(self.row_end(look, row_ix))
             .when(look.grid == Some(false), |row| row.border_b_0())
             .when(look.disabled.is_some() && thin.is_none(), |row| {
                 row.border_color(look.grid_colour)
@@ -1122,30 +1218,49 @@ impl TableParts {
         with_row(state, || self.row(row_ix, row, selected))
     }
 
-    /// `row`, the `row_ix`th, one that fills a striped table's height below
-    /// its data (`render_tr` past the last row): in a disabled view it
-    /// draws that view's ground and line, as [`TableParts::row`] does; in
-    /// any other it is component's own.
-    pub fn filler(&self, row_ix: usize, row: Stateful<Div>) -> Stateful<Div> {
-        let Some(look) = self.look().filter(|look| look.disabled.is_some()) else {
-            return row;
-        };
-        let line = (look.grid != Some(false)).then_some(look.grid_colour);
-        let ground = self.ground(look, row_ix);
-        // component puts its line's width and colour on such a row after the
-        // delegate's own style (`table/state.rs`, `render_table_row`).
-        row.relative().child(Layered::new(
-            div()
-                .absolute()
-                .top_0()
-                .left_0()
-                .right_0()
-                .bottom(px(-GRID_LINE))
-                .when_some(ground, |over, ground| over.bg(ground))
-                .when_some(line, |over, line| {
-                    over.border_b(px(GRID_LINE)).border_color(line)
-                }),
-        ))
+    /// `row` as it is: component no longer asks its delegate for the rows
+    /// that fill a striped table's height below its data (since
+    /// gpui-component 1.1.0 `render_tr` is called for the data's rows
+    /// alone, and a decoration of the body paints the room below them,
+    /// `table/stripe_fill.rs`), and in a disabled view [`TableParts::header`]
+    /// paints that room in the view's ground and line itself.
+    pub fn filler(&self, _row_ix: usize, row: Stateful<Div>) -> Stateful<Div> {
+        row
+    }
+
+    /// What a disabled view's striped table paints below its last row,
+    /// where it paints it ([`paint_filler`]).
+    fn filler_look(&self, look: &TableLook) -> Option<FillerLook> {
+        let rows = look.disabled?;
+        self.striped.unwrap_or(look.stripes).then_some(FillerLook {
+            rows,
+            line: (look.grid != Some(false)).then_some(look.grid_colour),
+            row_height: self.row_height,
+        })
+    }
+
+    /// A child of the row `row_ix` that tells, as it is laid out, where the
+    /// lowest row of a disabled view's striped table lies
+    /// ([`TableParts::header`] paints the room below it).
+    fn row_end(&self, look: &TableLook, row_ix: usize) -> Option<impl IntoElement + use<>> {
+        self.filler_look(look)?;
+        let ends = self.ends.clone();
+        Some(
+            canvas(
+                move |bounds, window, _| {
+                    if ends.get().is_none_or(|end| end.ix <= row_ix) {
+                        ends.set(Some(RowEnd {
+                            ix: row_ix,
+                            top: bounds.top(),
+                            view: window.content_mask().bounds,
+                        }));
+                    }
+                },
+                |_, (), _, _| {},
+            )
+            .absolute()
+            .inset_0(),
+        )
     }
 
     /// The ground a disabled view's row `row_ix` draws.

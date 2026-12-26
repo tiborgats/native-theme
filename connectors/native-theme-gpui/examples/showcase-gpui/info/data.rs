@@ -12,7 +12,7 @@ use super::{
     stroke_color_of, stroke_width_of,
 };
 use crate::demo::{
-    BubbleKind, DataTableRow, HeadState, ListRowState, TableLineWidths, inactive_selection_differs,
+    BodyRow, BubbleKind, HeadState, ListRowState, TableLineWidths, inactive_selection_differs,
 };
 use crate::support::SampleIcon;
 
@@ -94,6 +94,25 @@ pub fn data_table(
         t.table,
         "gpui-component/table/data_table.rs:260",
     ));
+    // Below the last row a striped table fills its height with a decoration
+    // of its body, which takes no pointer and so reports nothing itself.
+    let info = if striped {
+        info.color(claim(
+            "stripe below the rows",
+            "table_even",
+            t.table_even,
+            "gpui-component/table/state.rs:3897",
+        ))
+        .color(claim(
+            "line below the rows",
+            "table_row_border",
+            t.table_row_border,
+            "gpui-component/table/state.rs:3898",
+        ))
+        .not_themeable("rows below the data", "a striped table fills the room below its last row a row's height at a time, the last cut off at the body's bottom: every other row in the stripe, each with the line along its lower edge, and the line along the last row's lower edge where that row draws none (table/stripe_fill.rs, StripeFill); no cells, no hover, no press")
+    } else {
+        info
+    };
     if parted.is_some() {
         return data_table_rest(
             info.config("parts", "the header cells, rows and cells are native_theme_gpui::widgets::TableParts' (native-theme-gpui/widgets/table_parts.rs, TableParts), each reporting itself; striped where list.alternate_rows is true (TableParts::stripes)")
@@ -348,47 +367,14 @@ pub fn data_table_header(t: &Theme, columns: &str, native: Option<&NtTheme>) -> 
         .instance("corners", "a bordered DataTable rounds the header's parts at its top corners at the theme's radius less 1px, so the head's fill meets the inside of the border (gpui-component/table/state.rs:2285-2289, header_corner_radius); the Data page's table is bordered where no frame of the connector's holds it (native_theme_gpui::widgets::TablePlace::bordered)")
 }
 
-/// A row of the `DataTable` as the table paints it, reading `cells` where it
-/// is one of the delegate's rows.
+/// One of the delegate's rows of the `DataTable` as the table paints it,
+/// reading `cells`.
 pub fn data_table_row(
     t: &Theme,
-    row: DataTableRow,
+    body: BodyRow,
     cells: Option<String>,
     native: Option<&NtTheme>,
 ) -> WidgetInfo {
-    let body = match row {
-        DataTableRow::Filler { striped } => {
-            let info = WidgetInfo::new("DataTable row").variant(if striped {
-                "empty, striped"
-            } else {
-                "empty"
-            });
-            let info = if striped {
-                info.color(claim(
-                    "stripe",
-                    "table_even",
-                    t.table_even,
-                    "gpui-component/table/state.rs:3186",
-                ))
-            } else {
-                info.color(claim(
-                    "bg, the table's",
-                    "table",
-                    t.table,
-                    "gpui-component/table/data_table.rs:260",
-                ))
-            };
-            return info
-                .color(claim(
-                    "bottom border",
-                    "table_row_border",
-                    t.table_row_border,
-                    "gpui-component/table/state.rs:3185",
-                ))
-                .not_themeable("purpose", "a row a striped table draws below its data to fill its height: no cells, and no hover (table/state.rs, TableState::render_table_row)");
-        }
-        DataTableRow::Body(body) => body,
-    };
     let shown = body.selected && body.selection_shown;
     let mut states = Vec::new();
     if body.striped {
