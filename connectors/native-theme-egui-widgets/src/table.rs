@@ -969,6 +969,7 @@ fn show_themed<R>(
             ..Default::default()
         };
         ctx.memory_mut(|memory| memory.set_focus_lock_filter(holder, escape));
+        crate::dialog::keep_tab(&ctx, holder);
     }
     // a view of no rows has no cell to take the focus a Tab gave a cell of its header, a title:
     // its own stop takes it, so that the next Tab or Shift+Tab goes on past the view (kde-more.md

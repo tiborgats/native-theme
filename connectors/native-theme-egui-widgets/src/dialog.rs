@@ -458,6 +458,16 @@ fn kirigami_keys(
             (None, true) => order.last(),
         }
         .copied();
+        // a view that keeps Tab, both ways, takes it in the body: the dialog's round takes the
+        // focus out of it only where the view leaves the key (kde-more.md K1099)
+        if let Some(view) = focused.filter(|focused| keeps_tab(ctx, *focused)) {
+            return Some(HeldTab {
+                field: view,
+                cursor: None,
+                target,
+                view: true,
+            });
+        }
         let field =
             focused.filter(|focused| !back && egui::TextEdit::load_state(ctx, *focused).is_some());
         if let Some(field) = field {
@@ -466,6 +476,7 @@ fn kirigami_keys(
                 field,
                 cursor: cursor_of(ctx, field),
                 target,
+                view: false,
             });
         }
         tab_to(ctx, target);
@@ -490,6 +501,28 @@ fn kirigami_keys(
         ctx.memory_mut(|m| m.request_focus(button));
     }
     None
+}
+
+/// The key [`keep_tab`] records under.
+fn keeps_tab_key() -> egui::Id {
+    egui::Id::unique("native_theme_egui_widgets::dialog::keeps_tab")
+}
+
+/// Record, for the next pass, that `holder`, which holds the focus in a view that takes Tab and
+/// Shift+Tab itself (a table under `list.interaction` `QtItemView`, K271), keeps them: a dialog
+/// under `KirigamiDialog` leaves the keys to it and moves the focus on only where the view leaves
+/// them (kde-more.md K1099).
+pub(crate) fn keep_tab(ctx: &egui::Context, holder: egui::Id) {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data_mut(|d| d.insert_temp(keeps_tab_key(), Some((pass, holder))));
+}
+
+/// Whether `focused` was recorded by [`keep_tab`] in the last pass or this one.
+fn keeps_tab(ctx: &egui::Context, focused: egui::Id) -> bool {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data(|d| d.get_temp::<Option<(u64, egui::Id)>>(keeps_tab_key()))
+        .flatten()
+        .is_some_and(|(at, holder)| holder == focused && at.saturating_add(1) >= pass)
 }
 
 /// Uses this pass's Tab and Shift+Tab and gives the focus to `target`, egui's own move stopped.
@@ -519,17 +552,23 @@ struct HeldTab {
     cursor: Option<egui::text::CCursorRange>,
     /// Where the Tab gives the focus, where the field does not keep it.
     target: Option<egui::Id>,
+    /// Whether the focus is in a view that keeps Tab ([`keep_tab`]), not a text field.
+    view: bool,
 }
 
 impl HeldTab {
     /// After the body: where the field's cursor has not moved, the field typed no tab, and the
     /// Tab gives the focus to the target; else the field keeps the focus and the Tab is its own.
     /// A field that had no cursor before the body (focused after its last layout) counts as
-    /// unmoved: egui stores one for every focused field it lays, a tab typed or not.
+    /// unmoved: egui stores one for every focused field it lays, a tab typed or not. A view
+    /// keeps the Tab where it took the key out of the pass's input.
     fn after_body(self, ctx: &egui::Context) {
-        let moved = self
-            .cursor
-            .is_some_and(|before| cursor_of(ctx, self.field) != Some(before));
+        let moved = if self.view {
+            last_move(ctx).is_none_or(|(key, _)| key != egui::Key::Tab)
+        } else {
+            self.cursor
+                .is_some_and(|before| cursor_of(ctx, self.field) != Some(before))
+        };
         if !moved {
             tab_to(ctx, self.target);
             ctx.request_repaint();

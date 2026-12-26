@@ -1796,6 +1796,117 @@ fn under_kirigami_tab_goes_to_the_footer_the_close_button_and_the_body_round() -
     Ok(())
 }
 
+/// A Kirigami dialog whose body is a table of three rows and two columns, shown in `ctx` at `ms`
+/// with `events`: its cells' places.
+fn table_dialog_pass(ctx: &egui::Context, ms: f64, events: Vec<egui::Event>) -> Vec<egui::Rect> {
+    use crate::table::{self as tables, Rows, Table};
+    let mut cells = Vec::new();
+    let _ = run(ctx, ms, events, |ui| {
+        let _ = Dialog::new(egui::Id::unique("table dialog"))
+            .title("Table")
+            .on_close(|| {})
+            .show(
+                ui.ctx(),
+                |ui| {
+                    Table::new(ui).row_count(3).show(|builder, look| {
+                        let builder = builder
+                            .sense(egui::Sense::click())
+                            .min_scrolled_height(120.0)
+                            .max_scroll_height(120.0);
+                        look.columns(builder, [tables::Column::exact(80.0); 2])
+                            .header(look.header_height(), |mut row| {
+                                let _ = look.title(&mut row, "0", None);
+                                let _ = look.title(&mut row, "1", None);
+                            })
+                            .body(|mut body| {
+                                let rows: Rows<'_> = look.body(&mut body);
+                                body.rows(look.row_height(), 3, |row| {
+                                    let i = row.index();
+                                    let _ = rows.row(row, false, |row| {
+                                        look.each_col(row, 2, |row, j| {
+                                            let (_, cell) = row.col(|ui| {
+                                                ui.label(format!("{i}, {j}"));
+                                            });
+                                            cells.push(cell.rect);
+                                        });
+                                    });
+                                });
+                            });
+                    });
+                },
+                |ui| {
+                    let _ = buttons(ui, "Yes", "No");
+                },
+            );
+    });
+    cells
+}
+
+/// Q51 (kde-more.md K1099): under `KirigamiDialog` a table under `list.interaction`
+/// `QtItemView` keeps Tab and Shift+Tab: the dialog's round never takes the focus out of it, as
+/// it does from every other widget of the body.
+#[test]
+fn under_kirigami_a_table_in_the_dialog_keeps_tab() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let mut ms = 0.0;
+    let mut step = |events: Vec<egui::Event>| {
+        ms += 20.0;
+        let mut shown = table_dialog_pass(&ctx, ms, events);
+        for _ in 0..3 {
+            ms += 20.0;
+            shown = table_dialog_pass(&ctx, ms, vec![]);
+        }
+        shown
+    };
+    let cells = step(vec![]);
+    let cell = cells
+        .iter()
+        .filter(|cell| cell.is_finite())
+        .nth(2)
+        .copied()
+        .ok_or(format!("the table's cells, laid: {cells:?}"))?;
+    let press = |pressed: bool| egui::Event::PointerButton {
+        pos: cell.center(),
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    let _ = step(vec![egui::Event::PointerMoved(cell.center()), press(true)]);
+    let _ = step(vec![press(false)]);
+    // the table's body: every cell laid, finite
+    let body = cells
+        .iter()
+        .filter(|cell| cell.is_finite())
+        .fold(egui::Rect::NOTHING, |all, cell| all.union(*cell));
+    let in_table = |ctx: &egui::Context| {
+        ctx.memory(|m| m.focused())
+            .and_then(|id| ctx.read_response(id))
+            .map(|r| r.rect)
+            .filter(|rect| body.contains(rect.center()))
+    };
+    in_table(&ctx).ok_or("the click focuses the table")?;
+    for (i, events) in [
+        strike(egui::Key::Tab, true),
+        strike(egui::Key::Tab, true),
+        shifted(egui::Key::Tab),
+        strike(egui::Key::Tab, true),
+        strike(egui::Key::Tab, true),
+        strike(egui::Key::Tab, true),
+        strike(egui::Key::Tab, true),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let _ = step(events);
+        let focused = ctx.memory(|m| m.focused());
+        assert!(
+            in_table(&ctx).is_some(),
+            "key {i}: the focus stays in the table {body:?}, not on {focused:?}"
+        );
+    }
+    Ok(())
+}
+
 /// Under `KirigamiDialog` Left and Right step the footer's current button, the first at the
 /// opening, which Tab does not move, toward that side, with no going round, and focus it; on the
 /// close button or in the body no arrow moves the focus (kde-more.md K964: Cancel focused by
