@@ -54,7 +54,7 @@
 # the sets and after them, Windows PowerShell's UISettings read of
 # AdvancedEffectsEnabled goes to run.txt (RW1d). With -Image windows-2025,
 # plan rw is rw2c: set L alone with every pass (RW2c, animations off from the
-# image's start). -Plan rw2b runs plan rw's set HC-W alone.
+# image's start). -Plan rw2b runs plan rw's set HC-W alone, -Plan rw5 its set TB-ACC alone.
 param(
     [Parameter(Mandatory = $true)] [string] $Out,
     [string] $Plan = 'all',
@@ -68,7 +68,7 @@ $log = Join-Path $Out 'run.txt'
 function Note([string] $text) { $text | Tee-Object -FilePath $log -Append | Out-Host }
 
 if ($Plan -eq 'rw' -and $Image -eq 'windows-2025') { $Plan = 'rw2c' }
-if ($Plan -notin @('all', 'rw', 'rw2b', 'rw2c')) { Note "unknown plan $Plan"; exit 1 }
+if ($Plan -notin @('all', 'rw', 'rw2b', 'rw2c', 'rw5')) { Note "unknown plan $Plan"; exit 1 }
 Note "plan: $Plan (image '$Image')"
 
 $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'ARM64' } else { 'x64' }
@@ -318,13 +318,15 @@ $whiteScheme = 'High Contrast White'
 $rwSets = @(
     @{ Name = 'L'; Writes = $lightKeys; Args = @('--expect-theme', 'light', '--rw-only') },
     @{ Name = 'D'; Writes = $darkKeys; Args = @('--expect-theme', 'dark', '--rw-only'); Restart = $true },
-    @{ Name = 'HC-W'; Writes = @(); Args = @('--require-high-contrast', '--require-high-contrast-scheme', ('"' + $whiteScheme + '"')); HighContrast = $true; Scheme = $whiteScheme },
     @{ Name = 'TB-ACC'; Writes = $lightKeys + @(@{ Path = $dwm; Name = 'ColorPrevalence'; Value = 1 }); Args = @('--expect-theme', 'light', '--rw-case', 'title_bar'); Restart = $true },
     @{ Name = 'MSD-100'; Writes = $lightKeys; Args = @('--expect-theme', 'light', '--rw-case', 'submenu'); MenuShowDelay = 100 }
 )
 foreach ($tag in 'ja-JP', 'ko-KR', 'zh-CN', 'ru-RU', 'el-GR', 'ar-SA') {
     $rwSets += @{ Name = "LANG-$tag"; Writes = $lightKeys; Args = @('--expect-theme', 'light', '--rw-case', 'language', '--language', $tag) }
 }
+# HC-W comes last: in run 51932506419 the DWM values AccentColor and
+# ColorizationColor and the effects read were gone in the sets after it.
+$rwSets += @{ Name = 'HC-W'; Writes = @(); Args = @('--require-high-contrast', '--require-high-contrast-scheme', ('"' + $whiteScheme + '"')); HighContrast = $true; Scheme = $whiteScheme }
 # RW0: every pass at Windows App SDK 2.7.2, under L and D.
 $rw0Sets = @(
     @{ Name = 'L'; Writes = $lightKeys; Args = @('--expect-theme', 'light') },
@@ -334,7 +336,7 @@ $rw0Sets = @(
 $rw2cSets = @(
     @{ Name = 'L'; Writes = $lightKeys; Args = @('--expect-theme', 'light') }
 )
-$sets = switch ($Plan) { 'rw' { $rwSets } 'rw2b' { @($rwSets | Where-Object { $_.Name -eq 'HC-W' }) } 'rw2c' { $rw2cSets } default { $allSets } }
+$sets = switch ($Plan) { 'rw' { $rwSets } 'rw2b' { @($rwSets | Where-Object { $_.Name -eq 'HC-W' }) } 'rw5' { @($rwSets | Where-Object { $_.Name -eq 'TB-ACC' }) } 'rw2c' { $rw2cSets } default { $allSets } }
 
 # The out-of-box page comes back a few seconds after explorer restarts (run
 # 51630994831: it covered the host from set D on): its processes are watched
