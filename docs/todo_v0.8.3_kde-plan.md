@@ -206,11 +206,12 @@ lanes (2026-12-24, 18:56; the ledger).
 7. **The maintainer approves the release.** Only then `scripts/publish_release.sh`.
 8. Lane branches, worktrees and their build folders removed; `sweep-target.sh`; `v0.8.4-rc1` from `main`.
 
-*As built:* not begun at 2026-12-26; its steps are listed in `prep/close-out-checklist.md` beside the ledger. Item 4
-does not fit the check as built (that list's §3): it moves the two KDE fact files alone, while `check_known_errors.py`
-reads `kde.md` and `kde-more.md` from the one fact folder it requires. The close-out's design reading settles it, not
-this note. Of item 2, the CHANGELOG and the platform-facts cells of kde.md's section 6 are the docs lane's work in
-progress.
+*As built:* not begun at 2026-12-26; its steps are listed in `prep/close-out-checklist.md` beside the ledger. Of
+item 2, the CHANGELOG and the platform-facts cells of kde.md's section 6 are the docs lane's work in progress. Item 4,
+decided on 2026-12-26 (`prep/release-decisions-1226.md`, option A): the two KDE fact files stay in
+`docs/todo_v0.8.3_correct-values-facts/` with the other fact files until 0.8.5, when the whole folder moves to
+`docs/archive/` as one. `check_known_errors.py` reads the fact files from exactly one folder, and the KDE entries of
+`docs/value-findings.toml` name kde.md's and kde-more.md's rows, which it reads in every later release's check.
 
 ## 5. Beside it, for 0.8.4 and 0.8.5
 

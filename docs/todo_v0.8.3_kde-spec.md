@@ -886,12 +886,6 @@ all five crates use already; it takes plain numbers and comes with N1's first co
 4. **Where it runs:** whole in `check_release.sh`'s full run, in `publish_release.sh` before the tag and in
    `publish.yml`'s gate, which fetches the last release's tag for it (the gate's checkout has no history);
    with `--form` in `--quick`, `--commit` and CI.
-   *As built (checked 2026-12-26, core `80c50b6d6`):* items 1 to 7 stand as written (`value_findings.rs` with
-   `CARGO_PKG_VERSION`; `check_known_errors.py` in `check_release.sh`, `publish_release.sh`, `publish.yml` and, with
-   `--form` and `--self-test`, `ci.yml`; `check_preset_citations.py`'s `CORRECTED` holds `kde.rs`; `check_release.sh`
-   fails a semver break of a patch version). Item 1's list was N2's, 830 entries on 2026-12-15, kept beside the ledger
-   while the values changed and committed into `docs/value-findings.toml` from 2026-12-23 (`a22f2c739`): 3,088
-   entries and 176 `[[not_taken]]` at the head checked.
 5. **The classes in `docs/todo.md`:** `[error 0.8.3]`, `[error 0.8.4]`, `[error 0.8.5]`, `[measure …]`
    with the same numbers, `[toolkit]`, `[unknown]`, `[wish]`, instead of today's tags. The rows of
    limits.md marked NEW and the exceptions that are errors get an entry there first. A script writes
@@ -902,6 +896,22 @@ all five crates use already; it takes plain numbers and comes with N1's first co
    source`, with its reason, only beside a value left unstated, beside "none" or beside one made by a rule of the
    rationale's C2.
 7. **`cargo semver-checks`** fails for a patch version instead of warning (C6).
+
+*As built (checked 2026-12-26, core `80c50b6d6`):* items 1 to 7 stand as written (`value_findings.rs` with
+`CARGO_PKG_VERSION`; `check_known_errors.py` in `check_release.sh`, `publish_release.sh`, `publish.yml` and, with
+`--form` and `--self-test`, `ci.yml`; `check_preset_citations.py`'s `CORRECTED` holds `kde.rs`; `check_release.sh`
+fails a semver break of a patch version). Item 1's list was N2's, 830 entries on 2026-12-15, kept beside the ledger
+while the values changed and committed into `docs/value-findings.toml` from 2026-12-23 (`a22f2c739`): 3,088
+entries and 176 `[[not_taken]]` at the head checked.
+
+*As built, item 7:* the rule covers the published crates' own items, which `semver-checks` and
+`check_api_compat.py` compare. A connector's move to a new toolkit release (gpui: GPUI Kit 1.0.0 on `gpui` 0.3.0)
+changes the package its signatures' types come from. 0.8.3 carries that, as 0.8.1 and 0.8.2 did, by the maintainer's
+approval of the GPUI Kit plan, marked **breaking** in the CHANGELOG with the `=0.8.2` pin
+(`prep/release-decisions-1226.md`, 2026-12-26). Of the crates' own items, the same reading (textual, no tool run) found
+one break at the heads, `native_theme_gpui::widgets::TabLook::min_width`, `Pixels` in 0.8.2 and `Option<Pixels>` since
+gpui round 33 (`2c7cf2653`); it is to be undone in the gpui lane as `e9396e112` undid `padding_left` and
+`padding_right`'s.
 
 ## 6. The comparison with Breeze
 
