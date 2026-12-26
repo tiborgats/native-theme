@@ -387,9 +387,18 @@ fn disabled(variant: RoleVariant) -> bool {
     )
 }
 
+/// Whether `part` states that it draws no line in the state it was asked in: a line a cell holds
+/// there is then not that part's frame (kde-breeze's hovered disabled combo row draws nothing,
+/// kde-more.md K219, while the disabled list cell keeps the enabled hover's line; egui draws no
+/// disabled widget hovered).
+fn states_no_line(part: &PartStyle) -> bool {
+    part.stated.contains(PartStated::STROKE) && matches!(part.stroke, native_theme::Stroke::None)
+}
+
 /// Every frame of `src`'s parts the compiled `cells` and `base` style draw, with the line, the
-/// corners and the path; a line that draws nothing is left out. A part that states no corners
-/// lies on egui's own path.
+/// corners and the path; a line that draws nothing is left out, and so is an entry whose part
+/// states no line in its state ([`states_no_line`]). A part that states no corners lies on
+/// egui's own path.
 pub(crate) fn named(
     cells: &[[Arc<egui::Style>; 4]; 27],
     base: &egui::Style,
@@ -406,6 +415,9 @@ pub(crate) fn named(
                 let Some(Some(asked)) = by_slot.get(slot) else {
                     continue;
                 };
+                if states_no_line(&asked.1) {
+                    continue;
+                }
                 let (stroke, radius, fill) = field.read(style, kind.drawn);
                 if stroke.is_empty() {
                     continue;
@@ -435,6 +447,9 @@ pub(crate) fn named(
                 let Some(Some(asked)) = by_slot.get(slot) else {
                     continue;
                 };
+                if states_no_line(&asked.1) {
+                    continue;
+                }
                 let stroke = field_line(widgets, frame.focus, frame.own.as_ref(), *drawn);
                 let radius = field_corners(widgets, frame.own.as_ref(), *drawn);
                 if stroke.is_empty() {
