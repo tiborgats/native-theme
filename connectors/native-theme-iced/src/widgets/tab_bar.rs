@@ -10,7 +10,7 @@ use iced_core::widget::operation::Focusable as _;
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
     Background, Clipboard, Color, Element, Event, Length, Padding, Point, Rectangle, Shell, Size,
-    Theme, Vector, keyboard, mouse, overlay, touch, window,
+    Theme, Vector, image, keyboard, mouse, overlay, svg, touch, window,
 };
 use iced_widget::button;
 use native_theme::{
@@ -20,6 +20,7 @@ use native_theme::{
 use native_theme::fonts::{MnemonicControl, MnemonicControlKind, MnemonicEffect};
 
 use super::MnemonicLine;
+use super::button::Icon;
 use super::drop_down::bounding::{NaturalWidths, label_paragraph};
 use super::mark::MarkPaint;
 use super::mnemonic::{Spot, owner};
@@ -656,12 +657,15 @@ fn reveal_start(
 /// and no menu button is shown; where the theme states a scroll button's
 /// width (`tab.scroll_button(NONE).min_size[0]`), one scroll button stands at each end, the bar's full height, in
 /// `tab.scroll_button` at rest, hovered, pressed, and disabled at the end
-/// the strip has reached, its arrow iced's own glyph pointing to its own end
-/// in both directions, in `tab.scroll_arrow`'s colour, opacity and size
-/// where stated; between them only whole tabs show, as many as fit from
+/// the strip has reached, its arrow the icon [`TabBar::scroll_arrows`]
+/// gives, pointing to its own end in both directions, in
+/// `tab.scroll_arrow`'s colour, opacity and size where stated (none where
+/// no icon is given); between them only whole tabs show, as many as fit from
 /// the first shown, widened to share the room left, the first and the last
 /// running 1 under the buttons, the bar's padding not laid at an end with a
-/// button (GN-77). Not measured: a hover on a disabled button.
+/// button (GN-77). Not measured: a hover on a disabled button. Unless the
+/// theme states the interaction below, a press on a disabled button is
+/// left to what lies round the bar.
 ///
 /// Where the theme states `tab.interaction` `GtkNotebook` (adwaita), the
 /// bar answers as GTK's notebook (gnome-black-box.md GN-81): a left press
@@ -681,9 +685,10 @@ fn reveal_start(
 /// round at the ends; Home chooses the first tab and End the last. The
 /// wheel chooses no tab. The strip moves only where the chosen tab is not
 /// shown, by whole tabs, as far as puts it at the end it came in from, in
-/// one frame. Not measured, and so as without the interaction: a press on a
-/// tab and a touchpad's scrolling; nor a press held while the pointer
-/// leaves its button, which goes on repeating here.
+/// one frame. A held button goes on repeating while the pointer is off
+/// it, in its pressed look, and a release off it steps no tab (GN-82). Not
+/// measured, and so as without the interaction: a press on a tab and a
+/// touchpad's scrolling.
 ///
 /// The wheel over the strip chooses tabs (as read of KDE's tab bar, not
 /// measured: the `[measure 0.8.3] (KDE K243)` entry, item 6, holds the
@@ -728,6 +733,9 @@ pub struct TabBar<'a, Message, Renderer> {
     /// The look while `enabled` and the one while not.
     looks: [Arc<TabBarLook>; 2],
     enabled: bool,
+    /// The scroll buttons' arrows, the one pointing left and the one
+    /// pointing right ([`TabBar::scroll_arrows`]).
+    arrows: [Option<Icon>; 2],
 }
 
 impl<'a, Message, Renderer> TabBar<'a, Message, Renderer>
@@ -763,7 +771,24 @@ where
                 Arc::new(tab_bar_look(r, false)?),
             ],
             enabled: true,
+            arrows: [None, None],
         })
+    }
+
+    /// The arrows of GTK's notebook's scroll buttons, where the theme lays
+    /// them (`tab.layout` `GtkNotebook`): `left`, an icon pointing left, on
+    /// the button at the left end and `right` on the one at the right end,
+    /// in both directions of reading, so that each points to its own end;
+    /// the chosen icon set's `IconRole::NavBack` and `IconRole::NavForward`,
+    /// as a page menu's caret is its `IconRole::NavDown`. Each is drawn
+    /// `tab.scroll_arrow`'s size square where stated, else at its own size,
+    /// in the arrow's paint for the button's state as a [`Icon`] on a
+    /// [`super::Button`] is in the button's. A button whose icon is `None`,
+    /// and every button where this is unset, draws no arrow.
+    #[must_use]
+    pub fn scroll_arrows(mut self, left: Option<Icon>, right: Option<Icon>) -> Self {
+        self.arrows = [left, right];
+        self
     }
 
     /// Whether the bar takes the pointer and the keys. A disabled one is
@@ -1180,7 +1205,7 @@ impl<Message, Renderer> TabBar<'_, Message, Renderer> {
 impl<Message, Renderer> iced_core::Widget<Message, Theme, Renderer>
     for TabBar<'_, Message, Renderer>
 where
-    Renderer: iced_core::text::Renderer,
+    Renderer: iced_core::text::Renderer + svg::Renderer + image::Renderer<Handle = image::Handle>,
 {
     fn tag(&self) -> tree::Tag {
         tree::Tag::of::<State>()
@@ -1570,7 +1595,11 @@ where
                             shell.publish((self.on_select)(i));
                         }
                         shell.capture_event();
-                    } else if let Some(forward) = at_button {
+                    } else if let Some(forward) = at_button.filter(|&forward| {
+                        // A disabled button's press is left to what lies
+                        // round the bar, but under GTK's notebook (GN-81a).
+                        self.look().gtk_notebook || !self.at_the_end(state, forward)
+                    }) {
                         state.scrolling = Some(forward);
                         state.due = None;
                         if self.look().gtk_notebook {
@@ -1937,7 +1966,11 @@ where
                 for (ahead, bounds) in [(false, back), (true, forward)] {
                     let index = if !self.enabled || self.at_the_end(state, ahead) {
                         3
-                    } else if over == Some(ahead) && state.scrolling == Some(ahead) {
+                    } else if state.scrolling == Some(ahead)
+                        && (over == Some(ahead) || look.gtk_notebook)
+                    {
+                        // GTK's notebook keeps a held button's pressed look
+                        // while the pointer is off it (GN-82b).
                         2
                     } else if over == Some(ahead) && state.scrolling.is_none() {
                         1
@@ -1949,36 +1982,25 @@ where
                     };
                     paint_part(renderer, bounds, part);
                     // Each arrow points to its own end, in both directions.
-                    let glyph = if ahead == look.rtl {
-                        Renderer::SCROLL_LEFT_ICON
-                    } else {
-                        Renderer::SCROLL_RIGHT_ICON
+                    let [left, right] = &self.arrows;
+                    let icon = if ahead == look.rtl { left } else { right };
+                    let Some(icon) = icon else {
+                        continue;
                     };
-                    let color = paint.over(style.text_color);
-                    let color = match paint.opacity {
-                        Some(opacity) => color.scale_alpha(opacity),
-                        None => color,
+                    let side = match size {
+                        Some(size) => Size::new(*size, *size),
+                        None => {
+                            let own = renderer.measure_svg(&icon.handle);
+                            Size::new(own.width as f32, own.height as f32)
+                        }
                     };
-                    let text_size = match size {
-                        Some(size) => iced_core::Pixels(*size),
-                        None => renderer.default_size(),
-                    };
-                    renderer.fill_text(
-                        iced_core::text::Text {
-                            content: glyph.to_string(),
-                            bounds: bounds.size(),
-                            size: text_size,
-                            line_height: iced_core::text::LineHeight::default(),
-                            font: Renderer::ICON_FONT,
-                            align_x: iced_core::text::Alignment::Center,
-                            align_y: iced_core::alignment::Vertical::Center,
-                            shaping: iced_core::text::Shaping::Basic,
-                            wrapping: iced_core::text::Wrapping::None,
-                        },
-                        bounds.center(),
-                        color,
-                        *viewport,
+                    let middle = bounds.center();
+                    let place = Rectangle::new(
+                        Point::new(middle.x - side.width / 2.0, middle.y - side.height / 2.0),
+                        side,
                     );
+                    let text = (!icon.own_colors).then_some(style.text_color);
+                    paint.draw_icon(renderer, &icon.handle, text, place, *viewport);
                 }
             });
         }
@@ -2099,7 +2121,8 @@ impl<'a, Message, Renderer> From<TabBar<'a, Message, Renderer>>
     for Element<'a, Message, Theme, Renderer>
 where
     Message: 'a,
-    Renderer: iced_core::text::Renderer + 'a,
+    Renderer:
+        iced_core::text::Renderer + svg::Renderer + image::Renderer<Handle = image::Handle> + 'a,
 {
     fn from(bar: TabBar<'a, Message, Renderer>) -> Self {
         Element::new(bar)

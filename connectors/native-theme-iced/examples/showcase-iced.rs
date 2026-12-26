@@ -5500,6 +5500,11 @@ struct ChromeIcons {
     folders: [Option<IconData>; 3],
     /// `IconRole::NavDown`: the page tabs' menu.
     caret: Option<IconData>,
+    /// `IconRole::NavBack` and `NavForward`: the arrows of GTK's notebook's
+    /// scroll buttons, the one pointing left and the one pointing right
+    /// (`widgets::TabBar::scroll_arrows`), at `tab.scroll_arrow(NONE).size`
+    /// where stated.
+    arrows: [Option<IconData>; 2],
     /// Whether they are an OS icon theme's, drawn in their own colours;
     /// otherwise a bundled set's, drawn in their label's colour.
     system: bool,
@@ -5577,6 +5582,14 @@ fn load_chrome_icons(
         folders: [sizes.small, sizes.toolbar, sizes.large]
             .map(|size| by_role(IconRole::FolderOpen, looked_up_at(size, scale))),
         caret: by_role(IconRole::NavDown, small),
+        arrows: [IconRole::NavBack, IconRole::NavForward].map(|role| {
+            let arrow = r.tab.scroll_arrow(WidgetState::NONE);
+            let size = arrow
+                .stated
+                .contains(IconStated::SIZE)
+                .then_some(arrow.size);
+            by_role(role, looked_up_at(size, scale))
+        }),
         system: matches!(
             set,
             IconSet::Freedesktop | IconSet::SfSymbols | IconSet::SegoeFluent
@@ -6627,6 +6640,45 @@ fn tool_button_widget<'a>(
     })
 }
 
+/// A toolbar's button showing its text alone where the theme draws such a
+/// button as a push button (`toolbar.text_button_as_push_button`, adwaita,
+/// GN-51): the connector's `widgets::Button` of `ButtonKind::Toolbar`,
+/// which draws that form (the plain button's look, padding and least size),
+/// checked while selected, in the tool button's margin
+/// (`widgets::button_margin`) and recorded as its frame inside it. Where
+/// the connector maps no such button (`native_theme_iced::Unmapped`), the
+/// button is not drawn and a line naming why stands in its place.
+fn text_tool_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Message> {
+    use native_theme_iced::widgets::{Button, ButtonKind, button_margin};
+    let r = state.shown();
+    let label = TextLine::new(r, &spec.font, spec.label);
+    let made = Button::new(r, ButtonKind::Toolbar, label)
+        .and_then(|button| Ok((button, button_margin(r, ButtonKind::Toolbar)?)));
+    let (button, frame): (Element<'a, Message>, _) = match made {
+        Ok((button, margin)) => (
+            container(button.checked(spec.selected).on_press_maybe(spec.action))
+                .padding(margin)
+                .into(),
+            Some(margin),
+        ),
+        Err(unmapped) => (
+            text(format!("{}: {unmapped}", spec.label)).body(r).into(),
+            None,
+        ),
+    };
+    let button: Element<'a, Message> = match spec.tags {
+        Some((button_id, _)) => tagged(button_id, button).framed(frame).into(),
+        None => button,
+    };
+    showcase_tooltip(
+        state,
+        button,
+        chrome_tip(spec.label, spec.key),
+        spec.tip,
+        probed_tip(probes::CHROME_TIP),
+    )
+}
+
 /// The innermost first node of `layout`: the content of a
 /// `widgets::Button` that shows an icon alone, its icon.
 fn first_leaf(layout: iced::advanced::Layout<'_>) -> iced::advanced::Layout<'_> {
@@ -6699,20 +6751,7 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
             }
         }
         None if spec.toolbar && r.toolbar.text_button_as_push_button == Some(true) => {
-            // A text button in the bar drawn as a push button, as a
-            // `widgets::Button` of `ButtonKind::Toolbar` draws one where
-            // the theme says so (adwaita, GN-51): the plain button's look,
-            // padding and least size, in the tool button's margin.
-            let push = native_theme_iced::widgets::ButtonKind::Plain;
-            button(at_least_axes(
-                TextLine::new(r, &spec.font, spec.label),
-                button_floor(r, push),
-            ))
-            .padding(button_padding(r, push))
-            .themed_style(
-                native_theme_iced::styles::button_toggle(r, spec.selected),
-                |b, s| b.style(s),
-            )
+            return text_tool_button(state, spec);
         }
         None => {
             let button = button(TextLine::new(r, &spec.font, spec.label)).padding(padding);
@@ -7509,6 +7548,25 @@ fn side_panel(state: &State) -> Element<'_, Message> {
     .into()
 }
 
+/// The arrows of a tab bar's notebook scroll buttons
+/// (`widgets::TabBar::scroll_arrows`): the chosen icon set's `NavBack`,
+/// pointing left, and `NavForward`, pointing right, as the page menu's caret
+/// is its `NavDown` ([`page_menu`]), an OS theme's in their own colours, a
+/// bundled set's in the arrow's paint. `None` for one the set lacks or that
+/// is an image: that button draws no arrow.
+fn scroll_arrows(state: &State) -> [Option<native_theme_iced::widgets::Icon>; 2] {
+    use native_theme_iced::widgets::Icon;
+    let system = state.chrome_icons.system;
+    state.chrome_icons.arrows.each_ref().map(|icon| {
+        let handle = native_theme_iced::icons::to_svg_handle(icon.as_ref()?, None)?;
+        Some(if system {
+            Icon::in_own_colors(handle)
+        } else {
+            Icon::in_text_color(handle)
+        })
+    })
+}
+
 /// A tab bar of the window, the page tabs' or the inspector's: the
 /// connector's `widgets::TabBar` of `labels` in `tab.label(NONE)`
 /// ([`TextLine`]), the one at `open` open (none past the last),
@@ -7539,7 +7597,8 @@ fn chrome_tabs<'a>(
     let bar: Element<'a, Message> =
         match native_theme_iced::widgets::TabBar::new(r, labels, open, on_select) {
             Ok(bar) => {
-                let bar = bar.id(id);
+                let [left, right] = scroll_arrows(state);
+                let bar = bar.id(id).scroll_arrows(left, right);
                 // The page tabs' trailing menu and rule: the open tab runs
                 // on over the rule under the bar.
                 match trailing {
@@ -15490,11 +15549,17 @@ fn basic_tab_row(state: &State) -> Element<'_, Message> {
         Message::BasicTabSelected,
     ) {
         // The tabs are the bar's nodes, one per label.
-        Ok(bar) => tagged("basic.tabs.bar", bar.width(Length::Shrink))
+        Ok(bar) => {
+            let [left, right] = scroll_arrows(state);
+            tagged(
+                "basic.tabs.bar",
+                bar.width(Length::Shrink).scroll_arrows(left, right),
+            )
             .loose()
             .node("basic.tabs.one", &[0])
             .node("basic.tabs.two", &[1])
-            .into(),
+            .into()
+        }
         Err(unmapped) => text(format!("The tabs are not drawn: {unmapped}"))
             .body(r)
             .into(),

@@ -532,13 +532,16 @@ let controls: Column<'_, Message> = column![
   (adwaita, GN-46, GN-77), the bar is laid as GTK's notebook: the line
   under the tabs takes no room, the tabs standing over its row; tabs that
   do not fit take one scroll button at each end (`tab.scroll_button`,
-  `tab.scroll_arrow`), the bar's full height, each arrow pointing to its
-  own end, and between them only whole tabs, widened to fill the room.
+  `tab.scroll_arrow`), the bar's full height, each arrow the icon
+  `scroll_arrows` gives (the chosen set's `NavBack` and `NavForward`; none
+  where none is given) pointing to its own end, and between them only
+  whole tabs, widened to fill the room.
   Where it states `tab.interaction` `GtkNotebook` (adwaita, GN-81), a left
   press on a scroll button chooses the next or the previous tab at the
   press, never going round, the button that would choose none disabled
   (its arrow faint, no hover); held, it steps again after 500 ms and then
-  every 250 ms, and a release ends it wherever it lands, also one another
+  every 250 ms, going on in its pressed look while the pointer is off it
+  (GN-82); a release steps no tab and ends it wherever it lands, also one another
   widget takes (not one an open overlay takes, which iced never hands the
   bar), as do the window losing the focus and the buttons going; a middle press only focuses the bar, a right press chooses the
   first or the last tab; every press gives the bar the focus, a disabled
@@ -703,8 +706,9 @@ let controls: Column<'_, Message> = column![
   where the theme lays the header as Qt's `QHeaderView`
   (`list.header_line_placement` `AliasedClipped`, kde-breeze) a column sized
   to its title asks its padding, the title's text as wide as in the bold
-  copy of its font (the ceiling of its advance) and, while a column is
-  sorted, the sort arrow's room (K1117); no least section size is laid, as
+  copy of its font (the ceiling of its advance) and, on every column of a
+  table that sorts (`on_sort`) or has a sorted column, the sort arrow's
+  room (K1117); no least section size is laid, as
   no theme states one; the line between two titles in `list.header_separator`, the title aligned by
   `list.header_align` and the sort arrow `marks.arrow` at `list.sort_arrow`'s
   size and stroke (kde-breeze 10 and 1.0, K817; else the chevron's), turned by `list.ascending_arrow_up` (none where unstated);

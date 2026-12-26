@@ -45,10 +45,31 @@ fn bar_of(
     })?
     .width(width)
     .id(widget::Id::new(ID));
+    let [left, right] = arrows();
+    bar = bar.scroll_arrows(left, right);
     if let Some(trailing) = trailing {
         bar = bar.trailing(trailing);
     }
     Ok((Window::new(framed(bar, None), SIZE)?, chosen))
+}
+
+/// Lucide's `IconRole::NavBack` and `IconRole::NavForward`, the chevrons
+/// left and right, as the scroll buttons' arrows in the text colour.
+fn arrows() -> [Option<crate::widgets::Icon>; 2] {
+    #[cfg(feature = "lucide-icons")]
+    {
+        use native_theme::icons::{IconRole, LucideLoader};
+        [IconRole::NavBack, IconRole::NavForward].map(|role| {
+            LucideLoader::new(role)
+                .load()
+                .and_then(|icon| crate::icons::to_svg_handle(&icon, None))
+                .map(crate::widgets::Icon::in_text_color)
+        })
+    }
+    #[cfg(not(feature = "lucide-icons"))]
+    {
+        [None, None]
+    }
 }
 
 /// [`bar_of`] of [`LABELS`], the bar 400 wide.
@@ -2492,9 +2513,11 @@ fn a_tab_chosen_past_the_notebooks_strip_comes_into_view() -> TestResult {
     let last = *tabs.get(11).ok_or("no tab 11")?;
     assert!(last.x >= forward.x, "the last tab starts out of view");
     let labels = (0..12).map(|_| label("Tab")).collect();
+    let [left, right] = arrows();
     let bar = TabBar::new(&r, labels, 11, |_| {})?
         .width(Length::Fixed(300.0))
-        .id(widget::Id::new(ID));
+        .id(widget::Id::new(ID))
+        .scroll_arrows(left, right);
     window.rebuild(framed(bar, None));
     let _ = window.redraw_at(iced_core::time::Instant::now());
     window.relayout();
@@ -2551,8 +2574,8 @@ fn a_notebook_whose_tabs_fit_lays_no_scroll_button() -> TestResult {
 
 /// Whether the arrow in `button` points left: of its ink (the pixels of
 /// the arrow's square darker than halfway from the ground to the darkest),
-/// the column at the apex holds fewer rows than the column at the other
-/// side, a chevron's and a triangle's alike.
+/// the middle rows lie further left on average than the top and the bottom
+/// row, a chevron's and a triangle's alike.
 fn arrow_points_left(window: &Window<'_>, shot: &[u8], button: Rectangle) -> Result<bool, String> {
     let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
     let size = r.tab.scroll_arrow(WidgetState::NONE).size;
@@ -2576,22 +2599,60 @@ fn arrow_points_left(window: &Window<'_>, shot: &[u8], button: Rectangle) -> Res
             }
         }
     }
-    let (Some(left), Some(right)) = (
-        ink.iter().map(|&(x, _)| x).min(),
-        ink.iter().map(|&(x, _)| x).max(),
+    let (Some(top), Some(bottom)) = (
+        ink.iter().map(|&(_, y)| y).min(),
+        ink.iter().map(|&(_, y)| y).max(),
     ) else {
         return Err("no ink".into());
     };
-    let rows = |column: u32| ink.iter().filter(|&&(x, _)| x == column).count();
-    if rows(left) == rows(right) {
+    let mean_x = |rows: &[u32]| {
+        let xs: Vec<f32> = (ink.iter())
+            .filter(|(_, y)| rows.contains(y))
+            .map(|&(x, _)| x as f32)
+            .collect();
+        (!xs.is_empty()).then(|| xs.iter().sum::<f32>() / xs.len() as f32)
+    };
+    let middle = (top + bottom) / 2;
+    let (Some(apex), Some(ends)) = (
+        mean_x(&[middle, (top + bottom).div_ceil(2)]),
+        mean_x(&[top, bottom]),
+    ) else {
+        return Err(format!("no ink at the middle or the ends: {ink:?}"));
+    };
+    if apex == ends {
         return Err(format!("no apex: {ink:?}"));
     }
-    Ok(rows(left) < rows(right))
+    Ok(apex < ends)
+}
+
+/// The rulings of 2026-12-26, R-1: the scroll buttons' arrows are the icons
+/// the caller gives (the chosen set's `NavBack` and `NavForward`), not
+/// iced's glyphs; with none given, each button is its fill alone, no pixel
+/// of the arrow's square off the ground.
+#[test]
+fn a_notebook_given_no_arrow_icons_draws_no_arrow() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let labels = (0..12).map(|_| label("Tab")).collect();
+    let bar = TabBar::new(&r, labels, 3, |_| {})?
+        .width(Length::Fixed(300.0))
+        .id(widget::Id::new(ID));
+    let mut window = Window::new(framed(bar, None), SIZE)?;
+    let ground = over(
+        Color::WHITE,
+        crate::fill_of(&r.tab.bar(WidgetState::NONE), "fill")?.ok_or("no bar fill")?,
+    );
+    let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+    for button in notebook_buttons(&window)? {
+        let ink = darkest(&window, &shot, button).ok_or("no pixel")?;
+        assert!(near(Some(ink), ground, 2.0), "{button:?}: {ink:?}");
+    }
+    Ok(())
 }
 
 /// GN-77: each scroll button's arrow points to its own end, from left to
 /// right the one back left and the one forward right, from right to left
-/// the other way round.
+/// the other way round: the icon pointing left on the button at the left
+/// end, the one pointing right on the button at the right end.
 #[test]
 fn each_notebook_arrow_points_to_its_own_end() -> TestResult {
     for rtl in [false, true] {
@@ -2810,6 +2871,32 @@ fn a_press_on_a_notebook_arrow_steps_one_tab_and_never_goes_round() -> TestResul
     Ok(())
 }
 
+/// Review 57's MINOR 5: under `tab.interaction` `GtkNotebook` the focus a
+/// press gives shows nothing (GN-81a). kde-breeze, whose bar shows a
+/// pointer's focus, with the interaction set to GTK's notebook: its focus
+/// shows for a key's focus alone.
+#[test]
+fn under_the_notebook_interaction_a_pointers_focus_shows_nothing() -> TestResult {
+    let pointer_shown = |focus: TabFocus| match focus {
+        TabFocus::Ring(pointer, _) => pointer.is_some(),
+        TabFocus::Underline(line) => !line.keyboard_only,
+        TabFocus::None => false,
+    };
+    let mut r = kde();
+    assert!(
+        pointer_shown(tab_bar_look(&r, true)?.focus),
+        "precondition: kde-breeze's bar shows a pointer's focus"
+    );
+    r.tab.interaction = Some(native_theme::TabInteraction::GtkNotebook);
+    let focus = tab_bar_look(&r, true)?.focus;
+    assert!(!pointer_shown(focus), "{focus:?}");
+    assert!(
+        !matches!(focus, TabFocus::None),
+        "the key's focus kept: {focus:?}"
+    );
+    Ok(())
+}
+
 /// GN-81a and GN-81b: the scroll buttons are disabled at the first and the
 /// last tab, not at the strip's ends: tab 1 open, its strip at its start,
 /// the button back still chooses tab 0.
@@ -2889,6 +2976,52 @@ fn a_notebook_without_its_interaction_steps_nothing_at_a_press() -> TestResult {
     Ok(())
 }
 
+/// Review 57's MINOR 1 (review 56's MINOR 2): with no `tab.interaction`
+/// stated, a press on the scroll button at the strip's end, which is
+/// disabled, is not the bar's: it records no press and is left to what
+/// lies round the bar.
+#[test]
+fn a_press_on_a_disabled_scroll_button_without_the_interaction_is_left_to_the_parent() -> TestResult
+{
+    let mut r = adwaita(false);
+    r.tab.interaction = None;
+    let chosen = Chosen::default();
+    let mut window = notebook_window(&r, 0, &chosen)?;
+    let [back, _] = notebook_buttons(&window)?;
+    let (taken, _) = send_told(&mut window, left_press(), at(back.center()));
+    assert!(!taken, "the bar took the press");
+    assert_eq!(bar_state(&window).and_then(|state| state.scrolling), None);
+    Ok(())
+}
+
+/// Review 57's MINOR 2: GN-81c's middle and right presses are read under
+/// `tab.interaction` `GtkNotebook` alone: with no interaction stated, a
+/// middle or a right press on a scroll button is not the bar's, chooses no
+/// tab and gives no focus.
+#[test]
+fn a_middle_or_right_press_without_the_interaction_is_not_the_bars() -> TestResult {
+    let mut r = adwaita(false);
+    r.tab.interaction = None;
+    for button in [mouse::Button::Middle, mouse::Button::Right] {
+        let chosen = Chosen::default();
+        let mut window = notebook_window(&r, 5, &chosen)?;
+        let [_, forward] = notebook_buttons(&window)?;
+        let (taken, _) = send_told(
+            &mut window,
+            Event::Mouse(mouse::Event::ButtonPressed(button)),
+            at(forward.center()),
+        );
+        assert!(!taken, "{button:?}: the bar took the press");
+        assert!(
+            chosen.borrow().is_empty(),
+            "{button:?}: chose {:?}",
+            chosen.borrow()
+        );
+        assert!(!window.holds_focus(), "{button:?}: the bar took the focus");
+    }
+    Ok(())
+}
+
 /// A held scroll button lets go where the window loses the focus (iced w3
 /// review, MINOR 4): no press held, no repeat due.
 #[test]
@@ -2962,6 +3095,66 @@ fn a_middle_or_right_press_on_a_notebook_arrow_leaves_no_ring() -> TestResult {
             "{button:?}: the focus by a key kept"
         );
     }
+    Ok(())
+}
+
+/// GN-82 (gnome-black-box.md): adwaita's held scroll
+/// button with the pointer moved off it, onto a tab: the repeat goes on
+/// unchanged (GN-82a), the button keeps its pressed fill (GN-82b), and the
+/// release there steps no tab and ends the repeat (GN-82c).
+#[test]
+fn a_held_notebook_arrow_off_its_button_repeats_pressed_and_its_release_steps_none() -> TestResult {
+    let r = adwaita(false);
+    let chosen = Chosen::default();
+    let mut window = notebook_window(&r, 5, &chosen)?;
+    let [_, forward] = notebook_buttons(&window)?;
+    let _ = send(&mut window, left_press(), at(forward.center()));
+    assert_eq!(*chosen.borrow(), vec![6], "the step at the press");
+    let due = bar_state(&window)
+        .and_then(|state| state.due)
+        .ok_or("no repeat due")?;
+    let off = at(Point::new(forward.x - 40.0, forward.center_y()));
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::CursorMoved {
+            position: Point::new(forward.x - 40.0, forward.center_y()),
+        }),
+        off,
+    );
+    window.rebuild(notebook_bar(&r, 6, &chosen)?);
+    let _ = window.frame(due, off);
+    assert_eq!(*chosen.borrow(), vec![6, 7], "the repeat off the button");
+    window.rebuild(notebook_bar(&r, 7, &chosen)?);
+    let _ = window.frame(due + Duration::from_millis(1), off);
+    let [_, forward] = notebook_buttons(&window)?;
+    let ground = over(
+        Color::WHITE,
+        crate::fill_of(&r.tab.bar(WidgetState::NONE), "fill")?.ok_or("no bar fill")?,
+    );
+    let pressed = over(
+        ground,
+        crate::fill_of(
+            &r.tab
+                .scroll_button(WidgetState::PRESSED | WidgetState::HOVER),
+            "fill",
+        )?
+        .ok_or("no pressed fill")?,
+    );
+    // Two in from its leading side, past the tab that runs 1 under it,
+    // hovered under the pointer.
+    let shot = shot_at(&mut window, off);
+    let inside = px(&window, &shot, forward.x + 2.0, forward.y);
+    assert!(
+        near(inside, pressed, 2.0),
+        "the held button off it: {inside:?}, not {pressed:?} (the ground {ground:?})"
+    );
+    let _ = send(&mut window, left_release(), off);
+    let _ = window.frame(due + Duration::from_secs(2), off);
+    assert_eq!(
+        *chosen.borrow(),
+        vec![6, 7],
+        "a step at or after the release"
+    );
     Ok(())
 }
 
