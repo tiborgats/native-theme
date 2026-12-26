@@ -752,7 +752,18 @@ struct State<P: text::Paragraph> {
     fades: Fades,
     /// Whether the last key's press or pointer's press the field saw was
     /// Tab, with no modifier: a focus the field gains then came by Tab.
+    /// It lasts until the first frame after an operation reached the field
+    /// past the Tab ([`State::tab_operated`]).
     tab_last: bool,
+    /// Whether an operation reached the field since its Tab. iced hands
+    /// the Tab's focus move to the application by a subscription, whose
+    /// message comes back after the key's own frame (iced_winit 0.14.1
+    /// `src/lib.rs`: the window's events go to the subscriptions after its
+    /// interface takes them, through iced_futures 0.14.0
+    /// `subscription::Tracker::broadcast`'s channel), so a frame can come
+    /// between the key and the move; the move's operation always reaches
+    /// every field, so the frame after it ends the Tab's focus.
+    tab_operated: bool,
 }
 
 impl<P: text::Paragraph> State<P> {
@@ -771,6 +782,7 @@ impl<P: text::Paragraph> State<P> {
             composing: false,
             fades: Fades::default(),
             tab_last: false,
+            tab_operated: false,
         }
     }
 
@@ -963,6 +975,7 @@ where
         let input = input_of::<Renderer::Paragraph>(tree);
         if let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) {
             state.observe(input, false, false);
+            state.tab_operated |= state.tab_last;
         }
     }
 
@@ -988,7 +1001,13 @@ where
                     state.window = false;
                     state.typed.clear();
                 }
-                window::Event::RedrawRequested(now) => state.now = *now,
+                window::Event::RedrawRequested(now) => {
+                    state.now = *now;
+                    if state.tab_operated {
+                        state.tab_last = false;
+                        state.tab_operated = false;
+                    }
+                }
                 _ => {}
             }
         }
@@ -998,8 +1017,12 @@ where
                 Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) => {
                     state.tab_last = *key == keyboard::Key::Named(keyboard::key::Named::Tab)
                         && modifiers.is_empty();
+                    state.tab_operated = false;
                 }
-                Event::Mouse(mouse::Event::ButtonPressed(_)) => state.tab_last = false,
+                Event::Mouse(mouse::Event::ButtonPressed(_)) => {
+                    state.tab_last = false;
+                    state.tab_operated = false;
+                }
                 _ => {}
             }
         }

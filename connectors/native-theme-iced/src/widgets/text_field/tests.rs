@@ -640,6 +640,77 @@ fn tab_into_a_qt_field_selects_all_its_text() -> TestResult {
     Ok(())
 }
 
+/// Two of [`ours`] under kde-breeze, ids `a` and `b`, each holding "abc",
+/// one over the other.
+fn two_fields() -> Result<El<'static>, Unmapped> {
+    let r = kde();
+    let field = |id: &'static str| -> Result<El<'static>, Unmapped> {
+        Ok(Element::new(
+            TextField::new(&r, "", "abc")?
+                .on_input(|_| ())
+                .id(id)
+                .width(160.0)
+                .size(14.0),
+        ))
+    };
+    Ok(iced_widget::column![field("a")?, field("b")?].into())
+}
+
+/// The focus and cursor state of field `index` of [`two_fields`].
+fn field_of(window: &Window<'_>, index: usize) -> Option<(bool, cursor::State)> {
+    let value = Value::new("abc");
+    let tree = window.tree.children.get(index)?;
+    input_of::<Paragraph>(tree).map(|(focused, cursor)| (focused, cursor.state(&value)))
+}
+
+/// The rulings of 2026-12-26, R-2: K957's Tab does not outlive the focus
+/// move it caused. Tab moves the focus to field `a`, which selects all its
+/// text; after the next frame a focus by code of field `b` leaves iced's
+/// caret at its end, not all of it selected.
+#[test]
+fn a_focus_by_code_after_a_tabs_move_and_a_frame_selects_nothing() -> TestResult {
+    let all = cursor::State::Selection { start: 0, end: 3 };
+    let end = cursor::State::Index(3);
+    let mut window = Window::new(two_fields()?, SIZE)?;
+    let _ = window.event(
+        crate::widgets::drop_down::tests::held_key(
+            keyboard::Key::Named(keyboard::key::Named::Tab),
+            None,
+            false,
+            keyboard::Modifiers::default(),
+        ),
+        mouse::Cursor::Unavailable,
+    );
+    window.operate_chained(focusable::focus_next());
+    assert_eq!(field_of(&window, 0), Some((true, all)), "Tab into a");
+    let _ = window.redraw_at(Instant::now());
+    window.focus("b");
+    assert_eq!(field_of(&window, 1), Some((true, end)), "b by code");
+    Ok(())
+}
+
+/// iced's Tab reaches the application by a subscription, its focus move a
+/// task that can run after the key's frame ([`State::tab_operated`]): Tab,
+/// a frame, and then the move into the field still selects all its text.
+#[test]
+fn a_frame_between_the_tab_and_its_move_keeps_k957() -> TestResult {
+    let all = cursor::State::Selection { start: 0, end: 3 };
+    let mut window = Window::new(two_fields()?, SIZE)?;
+    let _ = window.event(
+        crate::widgets::drop_down::tests::held_key(
+            keyboard::Key::Named(keyboard::key::Named::Tab),
+            None,
+            false,
+            keyboard::Modifiers::default(),
+        ),
+        mouse::Cursor::Unavailable,
+    );
+    let _ = window.redraw_at(Instant::now());
+    window.operate_chained(focusable::focus_next());
+    assert_eq!(field_of(&window, 0), Some((true, all)), "Tab into a");
+    Ok(())
+}
+
 /// Escape with the focus in the field, its caret at 3 or characters 2 to 7
 /// selected: the key goes on to the parent, and the focus, the text, the
 /// caret and the selection stay, after one press and after a second, as
