@@ -340,10 +340,10 @@ pub struct OsColors {
     /// KDE `[Colors:Header][Inactive] ForegroundNegative` as KColorScheme
     /// reads it: the colour KWin's Breeze close button is lit from, in an
     /// active window too (kde-more.md K1150). Without the `[Inactive]`
-    /// subgroup the Header group's, and the Window set's where the Header set
-    /// lacks the key or its group (K1152); `None` where none of them is
-    /// written, or the title bars are the Window set's (a scheme with neither
-    /// a Header group nor `[WM]`, not read).
+    /// subgroup the Header group's; the Window set's where the group read
+    /// lacks the key, or without both Header groups, with or without `[WM]`
+    /// (K1152, K1167 to K1169, measured); `None` where the Window set lacks
+    /// it too (not read).
     pub kde_title_bar_inactive_negative: Option<Color>,
 }
 

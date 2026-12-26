@@ -612,6 +612,66 @@
             },
             "fades": "none"
           }
+        },
+        {
+          "states": [
+            "hover"
+          ],
+          "variant": "minimize",
+          "caption_button": {
+            "fill": "#232629",
+            "corners": "pill"
+          }
+        },
+        {
+          "states": [
+            "hover"
+          ],
+          "variant": "maximize",
+          "caption_button": {
+            "fill": "#232629",
+            "corners": "pill"
+          }
+        },
+        {
+          "states": [
+            "hover"
+          ],
+          "variant": "restore",
+          "caption_button": {
+            "fill": "#232629",
+            "corners": "pill"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "variant": "minimize",
+          "caption_button": {
+            "fill": "#2326294d",
+            "corners": "pill"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "variant": "maximize",
+          "caption_button": {
+            "fill": "#2326294d",
+            "corners": "pill"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "variant": "restore",
+          "caption_button": {
+            "fill": "#2326294d",
+            "corners": "pill"
+          }
         }
       ]
     },

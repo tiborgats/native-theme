@@ -1258,22 +1258,21 @@ fn title_bars(ini: &Ini) -> (Option<SurfaceColors>, Option<SurfaceColors>) {
 /// The inactive Header set's `ForegroundNegative` `ini` states, which KWin's
 /// Breeze close button is lit from in an active window too (kde-more.md
 /// K1150): `[Colors:Header][Inactive]`'s where the file has that subgroup,
-/// else the Header group's, as the inactive title bar is ([`title_bars`]),
-/// each read as [`header_value`] reads it, so the Window set's where the
-/// Header set lacks the key or its group (K1152, measured, probe Q60, one
-/// case each: without the subgroup the Header group's, without both groups
-/// the Window set's). A file with neither a Header group nor `[WM]`, whose
-/// title bars are the Window set's, was not read: none there.
+/// else the Header group's, as the inactive title bar is ([`title_bars`]);
+/// where the chosen group lacks the key or there is none, the Window set's,
+/// never the Header group's (measured: K1152 and K1167 without both Header
+/// groups, with and without `[WM]`, light; K1168 the subgroup without the
+/// key, K1169 the Header group without the key and without the subgroup,
+/// light and dark). None where the Window set lacks the key too, as that was
+/// not read.
 fn inactive_header_negative(ini: &Ini) -> Option<Color> {
-    if title_bar_source(ini) == TitleBarSource::Window {
-        return None;
-    }
+    const KEY: &str = "ForegroundNegative";
     let section = if has_group(ini, HEADER_INACTIVE) {
         HEADER_INACTIVE
     } else {
         HEADER
     };
-    header_value(ini, section, "ForegroundNegative")
+    color(ini, section, KEY).or_else(|| color(ini, WINDOW, KEY))
 }
 
 /// The Window set's `key` in `section` (its group or its `[Inactive]`
