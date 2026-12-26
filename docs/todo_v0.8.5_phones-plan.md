@@ -78,4 +78,6 @@ As in 0.8.4's plan, with these differences:
    that list, and what is `[unknown]`, with the request to release.
 4. ROADMAP: the three releases are done; what is left are wishes.
 5. To `docs/archive/` move all that is left, before the release commit as there: the rationale, the specification, this
-   plan, `ios.md`, `material.md`, `phones-more.md`, `backlog.md`, `exceptions.md` and `limits.md`.
+   plan, and the folder `docs/todo_v0.8.3_correct-values-facts/` whole (to
+   `docs/archive/todo_v0.8.3_correct-values-facts/`, which the check reads), with every path that cites it
+   corrected in the same commit.
