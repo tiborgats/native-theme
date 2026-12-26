@@ -251,6 +251,30 @@ impl<'a> TextLine<'a> {
         self.size_of(&self.content, renderer)
     }
 
+    /// The width Qt gives this line's text in the bold copy of its font
+    /// (weight 700), in whole logical pixels: the ceiling of the text's
+    /// advance ([`native_theme::fonts::qt_advance`], read as
+    /// [`super::drop_down::bounding::advance`] reads it) in the face iced
+    /// takes for that copy, as a `QHeaderView` section sized to its contents
+    /// measures its label (`HeaderLinePlacement::AliasedClipped`, kde-more.md
+    /// K1117: 32 of 34 labels). `None` where no advance is read.
+    pub(crate) fn bold_advance_width<Renderer: text::Renderer<Font = Font>>(
+        &self,
+        renderer: &Renderer,
+    ) -> Option<f32> {
+        let line = self.line_of(&self.content, renderer);
+        let bold = text::Text {
+            font: Font {
+                weight: iced_core::font::Weight::Bold,
+                ..line.font
+            },
+            ..line
+        };
+        let paragraph = <Renderer::Paragraph as text::Paragraph>::with_text(bold);
+        let advance = super::drop_down::bounding::advance(&paragraph)?;
+        u16::try_from(advance.div_ceil(64)).ok().map(f32::from)
+    }
+
     /// What lies between two lines of a text of `size`, negative where they
     /// overlap; nothing where that left them no height.
     fn gap(&self, size: Pixels) -> f32 {
