@@ -1059,6 +1059,31 @@ fn the_sort_arrow_falls_back_to_the_headers_text(cx: &mut TestAppContext) {
     );
 }
 
+/// Review 35's MINOR 1 and 2: `list.header_min_section_size` not finite or
+/// below 0 is refused where the header is laid as `QHeaderView`'s
+/// (kde-breeze, `AliasedClipped`), and left unread, the table's look
+/// kept, under a theme that lays no Qt header (adwaita).
+#[test]
+fn a_bad_least_section_is_refused_only_under_a_qt_header() {
+    for (preset, refused) in [(Preset::KdeBreeze, true), (Preset::Adwaita, false)] {
+        for least in [f32::NAN, f32::INFINITY, -1.0] {
+            let mut r = preset_resolved(preset, &ThemeContext::light());
+            r.list.header_min_section_size = Some(least);
+            let parts = TableParts::new(&r, gpui_component::Size::default());
+            let want = if refused {
+                Some("list.header_min_section_size")
+            } else {
+                None
+            };
+            assert_eq!(
+                parts.err().map(|e| e.home()),
+                want,
+                "{preset:?}, a least section of {least}"
+            );
+        }
+    }
+}
+
 /// Every preset's tables map, in light and dark at every contrast, in an
 /// active and an inactive window, enabled and disabled (`TableParts::new`
 /// takes both looks).

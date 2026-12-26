@@ -522,13 +522,11 @@ impl TableLook {
                     (label.family, label.size_px, label.style)
                 }),
             least_section: match l.header_min_section_size {
+                _ if l.header_line_placement != Some(HeaderLinePlacement::AliasedClipped) => None,
                 Some(least) if !least.is_finite() || least < 0.0 => {
                     return Err(crate::Unmapped("list.header_min_section_size"));
                 }
-                least if l.header_line_placement == Some(HeaderLinePlacement::AliasedClipped) => {
-                    least.map(px)
-                }
-                _ => None,
+                least => least.map(px),
             },
             qt_item_view: l.interaction == Some(ListInteraction::QtItemView),
             edges: l.selected_edge_fills.is_some().then(|| Rc::new(l.clone())),
