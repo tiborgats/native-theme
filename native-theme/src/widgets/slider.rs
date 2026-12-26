@@ -60,6 +60,15 @@ pub enum SliderInteraction {
     ///   dragging; a right press changes nothing. A vertical slider's groove
     ///   has the greatest value at its top; from right to left a press on the
     ///   groove towards the left end raises the value (K246).
+    /// * **The hover** (K1113, K1114, probe Q53, light and dark, both
+    ///   orientations): the handle takes its hovered look, the thumb's
+    ///   `HOVER` query, wherever a press would hold it, on every point of
+    ///   its square box, the corners outside the round knob drawn included,
+    ///   and nowhere outside it: 1 outside the box, on the groove, the
+    ///   handle is at rest though the slider is under the pointer, and the
+    ///   groove has no hover look. The look fades in and out as the thumb's
+    ///   fades state, from a corner as from the centre (K1116), and a
+    ///   focused handle at rest already has it (K1115, K921).
     /// * **A held handle** keeps its pressed look until the release, wherever
     ///   the pointer is (K206, K921). After the release it has the focused
     ///   look, as the press gave the focus, which is the hovered one; with
