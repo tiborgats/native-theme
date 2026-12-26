@@ -436,7 +436,7 @@ pub(crate) fn tools_area(
                 let first = (s * (row - width / 2.) - 0.5).floor() + 1.;
                 [first, ((s * (row + width / 2.) - 0.5).floor()).max(first)]
             });
-            let at = gpui::point(bounds.origin.x, bounds.origin.y + px(first / s));
+            let at = gpui::point(bounds.origin.x, px(f32::from(bounds.origin.y) + first / s));
             let size = gpui::size(bounds.size.width, px((last - first + 1.) / s));
             window.paint_quad(gpui::fill(gpui::Bounds::new(at, size), color));
         },

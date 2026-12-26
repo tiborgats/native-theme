@@ -126,8 +126,8 @@ const EDIT_RINGS: RingHomes = RingHomes {
 type MenuRows = Rc<dyn Fn(MenuBuilder, &mut Window, &mut App) -> MenuBuilder>;
 
 enum Field {
-    Input(Entity<InputState>, Input),
-    Area(Entity<TextareaState>, Textarea),
+    Input(Entity<InputState>, Box<Input>),
+    Area(Entity<TextareaState>, Box<Textarea>),
     Number(Entity<InputState>, Option<SharedString>),
     Spin(Entity<NumberFieldState>, Option<SharedString>),
     Time(Entity<TimeFieldState>),
@@ -140,13 +140,13 @@ impl TextField {
     /// [`context_menu`](Self::context_menu), as component hands out neither
     /// the builder an `Input` holds nor the rows it builds.
     pub fn input(state: &Entity<InputState>, input: Input) -> Self {
-        Self::of(Field::Input(state.clone(), input))
+        Self::of(Field::Input(state.clone(), Box::new(input)))
     }
 
     /// The text area `area` over `state`, sized `Size::XSmall`; its own
     /// `Textarea::context_menu` opens where [`input`](Self::input)'s does.
     pub fn area(state: &Entity<TextareaState>, area: Textarea) -> Self {
-        Self::of(Field::Area(state.clone(), area))
+        Self::of(Field::Area(state.clone(), Box::new(area)))
     }
 
     /// A number field over `state`, with the `min` and `max` of the state:
@@ -766,7 +766,7 @@ impl RenderOnce for TextField {
             Field::Time(state) => time_field(&state, disabled, window, cx),
             Field::Input(state, input) => {
                 tab_selects_all(&state, window, cx);
-                let mut input = input
+                let mut input = (*input)
                     .bordered(false)
                     .focus_bordered(false)
                     .disabled(disabled);
@@ -801,7 +801,7 @@ impl RenderOnce for TextField {
                 })
             }
             Field::Area(state, area) => {
-                let area = area
+                let area = (*area)
                     .with_size(Size::XSmall)
                     .bordered(false)
                     .disabled(disabled);

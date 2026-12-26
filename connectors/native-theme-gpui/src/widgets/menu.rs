@@ -3916,7 +3916,7 @@ impl Render for MenuBar {
                 Some([along, down]) => {
                     let along = if rtl { -along } else { along };
                     let moved = Bounds {
-                        origin: gpui::point(title.origin.x + px(along), title.origin.y),
+                        origin: gpui::point(px(f32::from(title.origin.x) + along), title.origin.y),
                         ..title
                     };
                     Positioner::side(moved).offset(px(down))

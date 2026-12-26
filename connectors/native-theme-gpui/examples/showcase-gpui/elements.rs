@@ -490,7 +490,10 @@ fn widest_line(text: &str, width: gpui::Pixels, window: &Window) -> Option<gpui:
     // Each line ends where its last character other than a space does.
     let mut rows: Vec<(gpui::Pixels, gpui::Pixels)> = Vec::new();
     for (at, ch) in text.char_indices().filter(|(_, ch)| !ch.is_whitespace()) {
-        let Some(end) = line.position_for_index(at + ch.len_utf8(), line_height) else {
+        let Some(end) = at
+            .checked_add(ch.len_utf8())
+            .and_then(|after| line.position_for_index(after, line_height))
+        else {
             continue;
         };
         match rows.iter_mut().find(|(y, _)| *y == end.y) {

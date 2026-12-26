@@ -10451,7 +10451,9 @@ pub(crate) fn markdown(
         .when_some(quote, TextView::blockquote_style)
         .when_some(marker, TextView::list_style)
         .when_some(gap, |view, gap| {
-            view.style(TextViewStyle::default().paragraph_gap(rems(gap / rem_size)))
+            view.style(
+                TextViewStyle::default().paragraph_gap(rems(f32::from(gap) / f32::from(rem_size))),
+            )
         })
         .selectable(true)
         .info(ui, id, info)

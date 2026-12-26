@@ -3235,10 +3235,14 @@ impl Render for Showcase {
         // by the window's less the border's width.
         let inner = match borders {
             Some((widths, _)) => gpui::Corners {
-                bottom_left: (corners.bottom_left - widths.left.max(widths.bottom))
-                    .max(gpui::px(0.)),
-                bottom_right: (corners.bottom_right - widths.right.max(widths.bottom))
-                    .max(gpui::px(0.)),
+                bottom_left: gpui::px(
+                    (f32::from(corners.bottom_left) - f32::from(widths.left.max(widths.bottom)))
+                        .max(0.),
+                ),
+                bottom_right: gpui::px(
+                    (f32::from(corners.bottom_right) - f32::from(widths.right.max(widths.bottom)))
+                        .max(0.),
+                ),
                 ..corners
             },
             None => corners,
