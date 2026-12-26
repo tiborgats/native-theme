@@ -1117,8 +1117,8 @@ impl LayoutPatch {
 
 sparse! {
     /// A sparse [`UiTimings`]: the timings it states of the tooltip, of a
-    /// submenu, of a number field's arrows, of a view's row reveal and of a
-    /// long press.
+    /// submenu, of a number field's arrows, of a view's row reveal, of a
+    /// long press and of a tab bar's slide.
     pub struct TimingsPatch {
         /// `tooltip_reshow_delay_ms`.
         tooltip_reshow_delay_ms: opt u32,
@@ -1136,6 +1136,8 @@ sparse! {
         row_reveal_extra_ms: opt u32,
         /// `long_press_clicks`.
         long_press_clicks: opt bool,
+        /// `tab_slide`.
+        tab_slide: opt Transition,
     }
 }
 
@@ -1159,6 +1161,7 @@ impl TimingsPatch {
         );
         set_some(&mut timings.row_reveal_extra_ms, self.row_reveal_extra_ms);
         set_some(&mut timings.long_press_clicks, self.long_press_clicks);
+        set_some(&mut timings.tab_slide, self.tab_slide);
     }
 }
 
@@ -3350,6 +3353,9 @@ impl ThemePatch {
             check::decoration("typography.composition_underline", decoration)?;
         }
         self.color_overrides.check("colors")?;
+        if let Some(slide) = &self.timings.tab_slide {
+            check::transition("timings.tab_slide", slide)?;
+        }
         self.marks.check_shapes("marks")?;
         self.widget_rules.check("widgets")?;
         for (key, color) in &self.custom_colors {

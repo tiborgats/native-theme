@@ -13626,6 +13626,14 @@ fn rich_text_is_qt_s_markdown_view() {
                 .contains(PartStated::MARGIN_LEFT | PartStated::MARGIN_RIGHT)
         );
         assert!(!r.quote.stated.contains(PartStated::MARGIN_TOP));
+        // K745: the text at 44, the margin 40 and the document's 4: no padding
+        assert_eq!(r.quote.padding, Edges::ZERO);
+        assert!(r.quote.stated.contains(
+            PartStated::PADDING_TOP
+                | PartStated::PADDING_RIGHT
+                | PartStated::PADDING_BOTTOM
+                | PartStated::PADDING_LEFT
+        ));
         assert_eq!(r.quote_label.family, theme.typography.body.family);
         assert_eq!(r.quote_label.weight, 400);
         assert_eq!(r.quote_label.style, FontStyle::Normal);
@@ -18786,7 +18794,8 @@ fn side_borders_move_the_outermost_items_in_and_lay_the_frame_s_borders() {
 /// #da4453 in the inactive one, #6d2229 pressed; the glyphs in the foreground at rest and in the
 /// bar's own fill hovered and pressed; no fade. None of the foreground's looks where the Window
 /// set's text is another colour than the Header's, the Button set's changing nothing (K1170),
-/// and no close colour under another negative text.
+/// and no close colour under another negative text; under `[WM]` its title text as written
+/// (K1191).
 #[test]
 fn the_caption_buttons_hover_and_press_as_q55_read() {
     use crate::window::CaptionButtonKind;
@@ -18951,7 +18960,7 @@ fn the_caption_buttons_hover_and_press_as_q55_read() {
     assert_eq!([minimize_glyph, close_glyph], [[None, None], [bar, bar]]);
     // K1152: no Header group, the title bars `[WM]`'s, its active text the Window and the Button
     // set's: the minimize fill, no lit minimize glyph, the lit close glyph in `[WM]`'s bar (K1164);
-    // another `[WM] activeForeground`, no fill
+    // K1191: another `[WM] activeForeground` lights it as written
     let wm = |ink: u32| {
         move |os: &mut OsColors| {
             os.kde_title_bars_from_wm = true;
@@ -18980,9 +18989,9 @@ fn the_caption_buttons_hover_and_press_as_q55_read() {
         [[None, None], [wm_bar, wm_bar]]
     );
     let (minimize, ..) = other(&wm(0x102030));
-    assert_eq!(minimize, Paint::None);
-    // review 80, S1: `[WM] activeForeground` the Window set's text alone, then the Button set's
-    // alone: no fill either way
+    assert_eq!(minimize, Paint::Solid(hex(0x102030)));
+    // review 80, S1, settled by K1191: `[WM] activeForeground` the Window set's text alone, then
+    // the Button set's alone: `[WM]`'s text either way
     let ink = |set: fn(&mut OsSurfaceOverrides) -> &mut Option<SurfaceColors>| {
         move |os: &mut OsColors| {
             wm(0x232629)(os);
@@ -18992,19 +19001,19 @@ fn the_caption_buttons_hover_and_press_as_q55_read() {
             });
         }
     };
+    let wm_ink = Paint::Solid(hex(0x232629));
     let (window_text_alone, ..) = other(&ink(|surfaces| &mut surfaces.button));
-    assert_eq!(window_text_alone, Paint::None);
+    assert_eq!(window_text_alone, wm_ink);
     let (button_text_alone, ..) = other(&ink(|surfaces| &mut surfaces.window));
-    assert_eq!(button_text_alone, Paint::None);
-    // review 80, MINOR 4: the Button set's text not stated, so not compared (K1170: what KWin
-    // compares without the Header groups not read): no fill
+    assert_eq!(button_text_alone, wm_ink);
+    // review 80, MINOR 4, settled by K1191: the Button set's text not stated, `[WM]`'s text
     let (unstated, ..) = other(&|os| {
         wm(0x232629)(os);
         if let Some(surfaces) = os.surfaces.as_mut() {
             surfaces.button = None;
         }
     });
-    assert_eq!(unstated, Paint::None);
+    assert_eq!(unstated, wm_ink);
 }
 
 /// K1150, K1151 (probe Q60), K1165, K1166 (probe Q62): the close button is lit from
@@ -19105,7 +19114,8 @@ fn the_close_colours_are_qcolor_s_lighter_and_darker_over_qt_s_vector() -> TestR
 /// window's; without both Header groups (with Q60's `[WM]`) they follow `[Colors:Window]
 /// ForegroundNegative` (30,140,200), the bar #e3e5e7 / #eff0f1, minimize hovered #232629 /
 /// #707d8a and pressed #a9acae / #c9ced2, active / inactive; the lit close glyph in the bar's
-/// fill under both (K1164), the lit minimize glyph with the Header group alone.
+/// fill under both (K1164), the lit minimize glyph with the Header group alone; `[WM]`'s title
+/// text lights minimize as written, whatever the Window and Button sets hold (K1191).
 #[cfg(all(target_os = "linux", feature = "kde"))]
 #[test]
 fn without_the_inactive_header_group_the_close_colours_follow_k1152_s_keys() -> TestResult {
@@ -19210,7 +19220,7 @@ fn without_the_inactive_header_group_the_close_colours_follow_k1152_s_keys() -> 
         }
     }
     // without both Header groups, `[WM] inactiveForeground` another colour than the Window set's
-    // ForegroundInactive: which is read is not separated, so no inactive minimize fill
+    // ForegroundInactive: `[WM]`'s, as written (K1191)
     let mut ini = crate::kde::create_kde_parser();
     crate::kde::read_kconfig(&mut ini, &file);
     for group in ["Colors:Header][Inactive", "Colors:Header"] {
@@ -19218,7 +19228,10 @@ fn without_the_inactive_header_group_the_close_colours_follow_k1152_s_keys() -> 
     }
     ini.set("WM", "inactiveForeground", Some("100,100,100".to_owned()));
     let snapshot = snapshot_from_kdeglobals(&ini, None, None);
-    for (active, want) in [(true, Paint::Solid(hex(0x232629))), (false, Paint::None)] {
+    for (active, want) in [
+        (true, Paint::Solid(hex(0x232629))),
+        (false, Paint::Solid(hex(0x646464))),
+    ] {
         let theme = Theme::preset(Preset::KdeBreeze)
             .with_system_overrides(snapshot.overrides.clone())
             .resolve(&snapshot.context.clone().with_window_active(active));
@@ -19228,12 +19241,11 @@ fn without_the_inactive_header_group_the_close_colours_follow_k1152_s_keys() -> 
             .fill;
         assert_eq!(hovered, want, "{active}");
     }
-    // review 80, MINOR 4: the Window set without ForegroundInactive, the Button set without
-    // ForegroundNormal: the key not stated is not compared, so no minimize fill (K1170: what KWin
-    // compares without the Header groups not read)
-    for (group, key, active) in [
-        ("Colors:Window", "ForegroundInactive", false),
-        ("Colors:Button", "ForegroundNormal", true),
+    // review 80, MINOR 4, settled by K1191: the Window set without ForegroundInactive, the Button
+    // set without ForegroundNormal: `[WM]`'s text as written
+    for (group, key, active, ink) in [
+        ("Colors:Window", "ForegroundInactive", false, 0x707d8a),
+        ("Colors:Button", "ForegroundNormal", true, 0x232629),
     ] {
         let mut ini = crate::kde::create_kde_parser();
         crate::kde::read_kconfig(&mut ini, &file);
@@ -19249,7 +19261,7 @@ fn without_the_inactive_header_group_the_close_colours_follow_k1152_s_keys() -> 
             .window
             .caption_button(CaptionButtonKind::Minimize, WidgetState::HOVER)
             .fill;
-        assert_eq!(hovered, Paint::None, "{group} {key}");
+        assert_eq!(hovered, Paint::Solid(hex(ink)), "{group} {key}");
     }
     Ok(())
 }
@@ -19352,6 +19364,237 @@ fn without_header_groups_and_wm_the_title_bar_is_the_window_set_s() -> TestResul
                 assert_eq!(icon.color, hex(bar), "{at} {state:?}");
             }
         }
+    }
+    Ok(())
+}
+
+/// Probe Q66's schemes (`tests/fixtures/kde-q66/`, its `inputs` files), each without both
+/// Header groups, read by the reader and laid by the preset, active and inactive (K1187 to
+/// K1193): the bar, the title and the minimize hover, its press (the 30 % over the bar), the
+/// close fills and the lit close glyph in the bar's fill. Within 1 a channel where the inactive
+/// effects are on and for every press (K1190, K1192); exact elsewhere.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn q66_s_title_bars_without_header_groups_are_laid_as_read() -> TestResult {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::{CaptionButtonKind, WindowState};
+
+    /// One reading: the bar, the title (the minimize hover's too), the minimize press over the
+    /// bar, and the close button's hover and press (`None` where none is stated).
+    struct Q66Bar {
+        bar: u32,
+        title: u32,
+        pressed: u32,
+        close: Option<(u32, u32)>,
+    }
+    let r = |bar, title, pressed, close| Q66Bar {
+        bar,
+        title,
+        pressed,
+        close,
+    };
+    let blue = |hover| Some((hover, 0x0f4664));
+    // (file, effects on, active, inactive)
+    let cases = [
+        (
+            "nowm_window_dark",
+            false,
+            r(0x2d233c, 0xe6d296, 0x655857, blue(0x53c2ff)),
+            r(0x2d233c, 0xe6d296, 0x655857, blue(0x1e8cc8)),
+        ),
+        (
+            "inact_full_light",
+            false,
+            r(0xeff0f1, 0x232629, 0xb2b3b5, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "inact_full_dark",
+            false,
+            r(0x202326, 0xfcfcfc, 0x626466, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xdcaa6e, 0x694f36, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "inact_part_light",
+            false,
+            r(0xeff0f1, 0x232629, 0xb2b3b5, None),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, None),
+        ),
+        (
+            "fx_light",
+            true,
+            r(0xeff0f1, 0x232629, 0xb2b3b5, Some((0xffa8b6, 0x672e38))),
+            r(0xe59794, 0xb95f49, 0xd8867e, Some((0xcd5c6f, 0x672e38))),
+        ),
+        (
+            "fx_dark",
+            true,
+            r(0x202326, 0xfcfcfc, 0x626466, Some((0xffb0bb, 0x692f37))),
+            r(0xb24735, 0xdd7157, 0xbf5440, Some((0xd35f6f, 0x692f37))),
+        ),
+        (
+            "fx_nosub_light",
+            true,
+            r(0xeff0f1, 0x232629, 0xb2b3b5, Some((0xf2a9c3, 0x513841))),
+            r(0xe99999, 0x9f5051, 0xd38384, Some((0xa17182, 0x513841))),
+        ),
+        (
+            "fx_nosub_dark",
+            true,
+            r(0x202326, 0xfcfcfc, 0x626466, Some((0xbba0d4, 0x3e3547))),
+            r(0x964c53, 0xdd8e8e, 0xab6065, Some((0x7d6b8d, 0x3e3547))),
+        ),
+        (
+            "fxwm_light",
+            false,
+            r(0xd2e6d7, 0x143c78, 0x99b3bb, blue(0x53c2ff)),
+            r(0xebd7e1, 0xc82878, 0xe1a3c2, blue(0x1e8cc8)),
+        ),
+        (
+            "fxwm_dark",
+            false,
+            r(0x1e3c2d, 0xb4dcff, 0x4b6c6c, blue(0x53c2ff)),
+            r(0x3c1e2d, 0xff8cc8, 0x773f5c, blue(0x1e8cc8)),
+        ),
+    ];
+    let near = |got: Color, want: u32, within: u8, at: &str| {
+        let (got, want) = (got.to_srgb8(), hex(want).to_srgb8());
+        for channel in 0..4 {
+            assert!(
+                got[channel].abs_diff(want[channel]) <= within,
+                "{at}: {got:?} {want:?}"
+            );
+        }
+    };
+    let solid = |paint: Paint, at: &str| match paint {
+        Paint::Solid(color) => color,
+        other => panic!("{at}: {other:?}"),
+    };
+    for (name, effects, active_bar, inactive_bar) in cases {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/kde-q66")
+            .join(format!("{name}.kdeglobals"));
+        let mut ini = crate::kde::create_kde_parser();
+        crate::kde::read_kconfig(&mut ini, &std::fs::read_to_string(path)?);
+        let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+        let within = u8::from(effects);
+        for (active, want) in [(true, active_bar), (false, inactive_bar)] {
+            let at = format!("{name} {active}");
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(snapshot.overrides.clone())
+                .resolve(&snapshot.context.clone().with_window_active(active));
+            let window = &theme.window;
+            let fill = |kind, state| window.caption_button(kind, state).fill;
+            let bar = solid(window.title_bar(WindowState::default()).fill, &at);
+            near(bar, want.bar, within, &format!("{at} bar"));
+            near(
+                window.title(WindowState::default()).color,
+                want.title,
+                within,
+                &format!("{at} title"),
+            );
+            let hover = solid(fill(CaptionButtonKind::Minimize, WidgetState::HOVER), &at);
+            near(hover, want.title, within, &format!("{at} minimize"));
+            let held = solid(fill(CaptionButtonKind::Minimize, WidgetState::PRESSED), &at);
+            for kind in [CaptionButtonKind::Maximize, CaptionButtonKind::Restore] {
+                assert_eq!(fill(kind, WidgetState::HOVER), Paint::Solid(hover), "{at}");
+                assert_eq!(fill(kind, WidgetState::PRESSED), Paint::Solid(held), "{at}");
+            }
+            near(
+                held.composite_over(bar),
+                want.pressed,
+                1,
+                &format!("{at} press"),
+            );
+            match want.close {
+                Some((hover, pressed)) => {
+                    let close = |state| solid(fill(CaptionButtonKind::Close, state), &at);
+                    near(
+                        close(WidgetState::HOVER),
+                        hover,
+                        within,
+                        &format!("{at} close"),
+                    );
+                    near(
+                        close(WidgetState::PRESSED),
+                        pressed,
+                        within,
+                        &format!("{at} close pressed"),
+                    );
+                    for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+                        let icon = window.caption_icon(CaptionButtonKind::Close, state);
+                        assert!(icon.stated.contains(IconStated::COLOR), "{at} {state:?}");
+                        assert_eq!(icon.color, bar, "{at} {state:?}");
+                    }
+                }
+                None => {
+                    for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+                        assert_eq!(
+                            fill(CaptionButtonKind::Close, state),
+                            Paint::None,
+                            "{at} {state:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Review 81, M1: under a palette KWin's `[WM]` title text was not read, so BreezeLight without
+/// both Header groups and with its `[WM]` group, whose minimize is lit #232629 (K1152), states
+/// no minimize fill under a palette, in either window, and no window icon colour.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn under_a_palette_a_wm_title_bar_states_no_title_text() -> TestResult {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::CaptionButtonKind;
+
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/kde/BreezeLight.colors");
+    let file = std::fs::read_to_string(path)?;
+    let mut ini = crate::kde::create_kde_parser();
+    crate::kde::read_kconfig(&mut ini, &file);
+    for group in ["Colors:Header][Inactive", "Colors:Header"] {
+        ini.remove_section(group).ok_or("no such group")?;
+    }
+    let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+    for active in [true, false] {
+        let theme = |palette: bool| {
+            let theme =
+                Theme::preset(Preset::KdeBreeze).with_system_overrides(snapshot.overrides.clone());
+            if palette {
+                theme.with_palette(distinct_palette())
+            } else {
+                theme
+            }
+            .resolve(&snapshot.context.clone().with_window_active(active))
+        };
+        let (system, palette) = (theme(false), theme(true));
+        let minimize = |theme: &ResolvedTheme, state| {
+            theme
+                .window
+                .caption_button(CaptionButtonKind::Minimize, state)
+                .fill
+        };
+        assert_ne!(
+            minimize(&system, WidgetState::HOVER),
+            Paint::None,
+            "{active}"
+        );
+        for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+            assert_eq!(minimize(&palette, state), Paint::None, "{active} {state:?}");
+        }
+        let icon = |theme: &ResolvedTheme| {
+            theme
+                .window
+                .caption_icon(CaptionButtonKind::WindowIcon, WidgetState::NONE)
+                .stated
+                .contains(IconStated::COLOR)
+        };
+        assert!(icon(&system), "{active}");
+        assert!(!icon(&palette), "{active}");
     }
     Ok(())
 }

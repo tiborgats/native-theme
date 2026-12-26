@@ -133,6 +133,14 @@ pub enum InputInteraction {
     ///   offscreen). A Tab or Shift+Tab that lands on the field already
     ///   focused, its window's only focusable widget, changes nothing: the
     ///   caret and any selection stay (K1163).
+    /// * **Ctrl+Insert, Shift+Insert and Shift+Delete** (kde-more.md K1171,
+    ///   probe Q63, the field and both text areas, editable and read-only)
+    ///   copy, paste and cut as Ctrl+C, Ctrl+V and Ctrl+X do: with a
+    ///   selection Ctrl+Insert copies it, Shift+Insert replaces it by the
+    ///   clipboard and Shift+Delete cuts it; with none Shift+Insert inserts
+    ///   at the caret and the other two do nothing (Shift+Delete deletes no
+    ///   character). Read-only, Ctrl+Insert copies a selection and the other
+    ///   two do nothing. The focus stays on the field.
     ///
     /// Not this variant: Qt Quick's fields, whose spin box K243 reads apart.
     /// Not measured: a text field's or a text area's Escape at other scales

@@ -67,9 +67,27 @@ pub enum TabInteraction {
     ///   scrolls it to 8 the same way. A held button repeats, as a Qt tool
     ///   button set to repeat after 300 ms every 100 ms (`autoRepeat` read
     ///   on the buttons; the times read, under load, agree), until the end.
+    /// * **A drag**, where the application lets the tabs be moved
+    ///   (`QTabBar::setMovable`; kde-more.md K1175, K1178 to K1180, probes
+    ///   Q63 and Q64, a bar alone): the dragged tab, current from the press,
+    ///   is drawn in its selected look at the pointer's offset over the other
+    ///   tabs, its focus line not drawn while dragging; its slot is left in
+    ///   the window's ground, no tab shape and no line; no drag preview and
+    ///   no drop marker. When the dragged tab's leading edge passes a
+    ///   neighbour's middle the two swap places: the neighbour slides by the
+    ///   dragged tab's width into its old slot, over
+    ///   [`UiTimings::tab_slide`](crate::UiTimings::tab_slide), the other
+    ///   tabs still. At the release the dragged tab slides from where it was
+    ///   dropped into its slot, the slide's duration times the distance over
+    ///   the tab's width, the same curve; a release short of a swap slides it
+    ///   back the same way. The focus line comes back at the release: after a
+    ///   slide to the right it fades in once the tab reaches its slot (about
+    ///   112 ms), after one to the left it is drawn throughout; what decides
+    ///   this is not settled (K1180).
     ///
     /// Not measured: the repeat under Plasma's own key repeat settings (K975
-    /// read the X server's).
+    /// read the X server's); a drag in a `QTabWidget` or in document mode,
+    /// a release past the bar's end, and a drag above scale 1.
     QTabBar,
     /// GTK 4's scrollable `GtkNotebook`, as libadwaita 1.10 runs it
     /// (gnome-black-box.md GN-81, GTK 4.24.2, left to right and right to

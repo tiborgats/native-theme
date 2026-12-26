@@ -1255,24 +1255,41 @@ fn title_bars(ini: &Ini) -> (Option<SurfaceColors>, Option<SurfaceColors>) {
     }
 }
 
-/// The inactive Header set's `ForegroundNegative` `ini` states, which KWin's
-/// Breeze close button is lit from in an active window too (kde-more.md
-/// K1150): `[Colors:Header][Inactive]`'s where the file has that subgroup,
-/// else the Header group's, as the inactive title bar is ([`title_bars`]);
-/// where the chosen group lacks the key or there is none, the Window set's,
-/// never the Header group's (measured: K1152 and K1167 without both Header
-/// groups, with and without `[WM]`, light; K1168 the subgroup without the
-/// key, K1169 the Header group without the key and without the subgroup,
-/// light and dark). None where the Window set lacks the key too, as that was
-/// not read.
+/// The `ForegroundNegative` KWin's Breeze close button is lit from, in an
+/// active window too, as `ini` states it, by the title bars' source
+/// ([`title_bar_source`]):
+///
+/// * the Header set: `[Colors:Header][Inactive]`'s where the file has that
+///   subgroup, else the Header group's, as the inactive title bar is
+///   ([`title_bars`]) (kde-more.md K1150); where the chosen group lacks the
+///   key, the Window set's, never the Header group's (K1168 the subgroup
+///   without the key, K1169 the Header group without the key and without
+///   the subgroup, light and dark);
+/// * the Window set: `[Colors:Window][Inactive]`'s where the file has that
+///   subgroup (K1189, light and dark), else the Window group's (K1167,
+///   K1187); none where the subgroup lacks the key, as KWin then lights the
+///   button in a colour no group of the file holds, whose source was not
+///   traced (K1189);
+/// * `[WM]`: the Window group's, a `[Colors:Window][Inactive]` subgroup's
+///   changing nothing (K1152; K1191, light and dark).
+///
+/// None where the group read lacks the key, as that was not read.
 fn inactive_header_negative(ini: &Ini) -> Option<Color> {
     const KEY: &str = "ForegroundNegative";
-    let section = if has_group(ini, HEADER_INACTIVE) {
-        HEADER_INACTIVE
-    } else {
-        HEADER
-    };
-    color(ini, section, KEY).or_else(|| color(ini, WINDOW, KEY))
+    match title_bar_source(ini) {
+        TitleBarSource::Header => {
+            let section = if has_group(ini, HEADER_INACTIVE) {
+                HEADER_INACTIVE
+            } else {
+                HEADER
+            };
+            color(ini, section, KEY).or_else(|| color(ini, WINDOW, KEY))
+        }
+        TitleBarSource::Window if has_group(ini, WINDOW_INACTIVE) => {
+            color(ini, WINDOW_INACTIVE, KEY)
+        }
+        TitleBarSource::Window | TitleBarSource::Wm => color(ini, WINDOW, KEY),
+    }
 }
 
 /// The Window set's `key` in `section` (its group or its `[Inactive]`
