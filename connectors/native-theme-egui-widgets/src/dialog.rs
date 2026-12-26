@@ -503,7 +503,7 @@ fn kirigami_keys(
     None
 }
 
-/// The key [`keep_tab`] records under.
+/// The key `keep_tab` records under (with the `tables` feature).
 fn keeps_tab_key() -> egui::Id {
     egui::Id::unique("native_theme_egui_widgets::dialog::keeps_tab")
 }
@@ -512,12 +512,13 @@ fn keeps_tab_key() -> egui::Id {
 /// Shift+Tab itself (a table under `list.interaction` `QtItemView`, K271), keeps them: a dialog
 /// under `KirigamiDialog` leaves the keys to it and moves the focus on only where the view leaves
 /// them (kde-more.md K1099).
+#[cfg(feature = "tables")]
 pub(crate) fn keep_tab(ctx: &egui::Context, holder: egui::Id) {
     let pass = ctx.cumulative_pass_nr();
     ctx.data_mut(|d| d.insert_temp(keeps_tab_key(), Some((pass, holder))));
 }
 
-/// Whether `focused` was recorded by [`keep_tab`] in the last pass or this one.
+/// Whether `focused` was recorded by `keep_tab` in the last pass or this one.
 fn keeps_tab(ctx: &egui::Context, focused: egui::Id) -> bool {
     let pass = ctx.cumulative_pass_nr();
     ctx.data(|d| d.get_temp::<Option<(u64, egui::Id)>>(keeps_tab_key()))
@@ -552,7 +553,7 @@ struct HeldTab {
     cursor: Option<egui::text::CCursorRange>,
     /// Where the Tab gives the focus, where the field does not keep it.
     target: Option<egui::Id>,
-    /// Whether the focus is in a view that keeps Tab ([`keep_tab`]), not a text field.
+    /// Whether the focus is in a view that keeps Tab (`keep_tab`), not a text field.
     view: bool,
 }
 

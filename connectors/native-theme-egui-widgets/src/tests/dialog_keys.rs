@@ -1798,6 +1798,7 @@ fn under_kirigami_tab_goes_to_the_footer_the_close_button_and_the_body_round() -
 
 /// A Kirigami dialog whose body is a table of three rows and two columns, shown in `ctx` at `ms`
 /// with `events`: its cells' places.
+#[cfg(feature = "tables")]
 fn table_dialog_pass(ctx: &egui::Context, ms: f64, events: Vec<egui::Event>) -> Vec<egui::Rect> {
     use crate::table::{self as tables, Rows, Table};
     let mut cells = Vec::new();
@@ -1845,6 +1846,7 @@ fn table_dialog_pass(ctx: &egui::Context, ms: f64, events: Vec<egui::Event>) -> 
 /// Q51 (kde-more.md K1099): under `KirigamiDialog` a table under `list.interaction`
 /// `QtItemView` keeps Tab and Shift+Tab: the dialog's round never takes the focus out of it, as
 /// it does from every other widget of the body.
+#[cfg(feature = "tables")]
 #[test]
 fn under_kirigami_a_table_in_the_dialog_keeps_tab() -> TestResult {
     let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
