@@ -137,9 +137,33 @@ impl egui::Widget for LineField<'_> {
             response.focused_via(),
             Some(egui::FocusDirection::Next | egui::FocusDirection::Previous)
         );
+        // a Tab move that lands on the field already focused, its window's only focus stop,
+        // changes nothing (the q59-rows addendum, k957-single.py): egui lets the focus go in
+        // that pass and gives it back by Tab in the next, so the field held it two passes ago,
+        // and its selection, which egui cuts to the cursor while the field is without the
+        // focus, is given back as it was then
+        let ctx = ui.ctx().clone();
+        let held_key = id.with("native_theme_egui_widgets::line_field::held");
+        let pass = ctx.cumulative_pass_nr();
+        let held = ctx
+            .data(|d| d.get_temp::<(u64, Option<egui::text::CCursorRange>)>(held_key))
+            .filter(|(at, _)| at.saturating_add(2) >= pass);
         if qt && response.gained_focus() && by_tab {
-            field::select_all(ui.ctx(), id, self.text);
-            ui.ctx().request_repaint();
+            match held {
+                None => field::select_all(&ctx, id, self.text),
+                Some((_, kept)) => {
+                    let mut state =
+                        egui::text_edit::TextEditState::load(&ctx, id).unwrap_or_default();
+                    state.cursor.set_char_range(kept);
+                    state.store(&ctx, id);
+                }
+            }
+            ctx.request_repaint();
+        }
+        if response.has_focus() {
+            let range = egui::text_edit::TextEditState::load(&ctx, id)
+                .and_then(|state| state.cursor.char_range());
+            ctx.data_mut(|d| d.insert_temp(held_key, (pass, range)));
         }
         response
     }

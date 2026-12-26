@@ -187,3 +187,67 @@ fn under_kde_the_wrap_round_into_a_line_field_selects_all_and_a_click_selects_no
     }
     Ok(())
 }
+
+/// K957's single-field addendum (`kde-measure/batch/q59-rows.md`, `k957-single.py`, offscreen
+/// Qt 6.12.1, Breeze): in a window whose only focus stop is a `QLineEdit` "hello" (beside a
+/// label), Tab and Shift+Tab keep the caret at 2 and keep a selection "ll" (2..4): a move that
+/// lands on the widget already focused selects nothing. kde-breeze states `input.interaction`
+/// `QLineEdit`: the crate's line field, the only focus stop, keeps both.
+#[test]
+fn under_kde_tab_in_a_line_field_that_is_the_only_stop_changes_nothing() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let mut text = "hello".to_owned();
+    let mut lay = |input: egui::RawInput, focus: bool| {
+        let mut shown = None;
+        let _ = pass(&ctx, input, |ui| {
+            let _ = ui.label("Name");
+            let field = ui.add(LineField::new(&mut text).id_salt("field"));
+            if focus {
+                field.request_focus();
+            }
+            shown = Some(field);
+        });
+        shown
+    };
+    let field = lay(idle(), true).ok_or("no field")?;
+    for _ in 0..2 {
+        let _ = lay(idle(), false);
+    }
+    let ends = |ctx: &egui::Context| {
+        egui::TextEdit::load_state(ctx, field.id)
+            .and_then(|state| state.cursor.char_range())
+            .map(|range| (range.secondary.index.0, range.primary.index.0))
+    };
+    for (from, to) in [(2, 2), (2, 4)] {
+        for shift in [false, true] {
+            let mut state = egui::TextEdit::load_state(&ctx, field.id).unwrap_or_default();
+            state
+                .cursor
+                .set_char_range(Some(egui::text::CCursorRange::two(
+                    egui::text::CCursor::new(from),
+                    egui::text::CCursor::new(to),
+                )));
+            state.store(&ctx, field.id);
+            let _ = lay(idle(), false);
+            let modifiers = egui::Modifiers {
+                shift,
+                ..egui::Modifiers::NONE
+            };
+            let _ = lay(key(egui::Key::Tab, modifiers), false);
+            for _ in 0..3 {
+                let _ = lay(idle(), false);
+            }
+            let now = lay(idle(), false).ok_or("no field")?;
+            assert!(
+                now.has_focus(),
+                "{from}..{to}, shift {shift}: the focus left"
+            );
+            assert_eq!(
+                ends(&ctx),
+                Some((from, to)),
+                "{from}..{to}, shift {shift}: Tab changed the field"
+            );
+        }
+    }
+    Ok(())
+}
