@@ -1116,6 +1116,36 @@ pub(crate) fn assert_kept_in_the_corners(
     Ok(())
 }
 
+/// adwaita's list frame under `Contrast::High` is the window text at 50 %,
+/// #00000666 light and #ffffff80 dark, kept translucent and drawn over the
+/// list's fill, as GN-46's high-contrast dumps draw a frame: #969699 over
+/// #fafafb light, #919193 over #222226 dark; the pane grid's line at rest
+/// is the splitter's translucent line too, handed to iced as stated.
+#[test]
+fn adwaitas_high_contrast_list_frame_is_drawn_translucent() -> TestResult {
+    let high = |ctx: ThemeContext| ctx.with_contrast(native_theme::Contrast::High);
+    for (ctx, line, drawn) in [
+        (high(ThemeContext::light()), "#00000666", "#969699"),
+        (high(ThemeContext::dark()), "#ffffff80", "#919193"),
+    ] {
+        let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ctx);
+        let hex = |value: &str| -> Result<Color, Box<dyn std::error::Error>> {
+            Ok(crate::to_color(native_theme::Color::from_hex(value)?))
+        };
+        let (line, drawn) = (hex(line)?, hex(drawn)?);
+        let at = format!("{ctx:?}");
+        let look = list_look(&r, true)?;
+        assert_eq!(look.frame.rest().border().color, line, "{at}");
+        assert_eq!(crate::widgets::pane_grid_line(&r)?, Some(line), "{at}");
+        let (mut window, _) = rows_of(&r, 3, None, Length::Fixed(100.0))?;
+        let (list, _) = nodes(&window);
+        let shot = window.shot(1.0);
+        let edge = px(&window, &shot, list.x, list.center_y());
+        assert!(near(edge, drawn, 2.0), "{at}: the frame drawn {edge:?}");
+    }
+    Ok(())
+}
+
 /// Every preset's list keeps its rows and its bar inside its frame's
 /// rounded corners, the first row selected and the last, the second scrolled
 /// part of the way into the corners, the bar beside the rows and over them.
