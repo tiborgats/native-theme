@@ -6971,12 +6971,13 @@ fn menu_panel_padding(r: &native_theme::ResolvedTheme) -> Padding {
 }
 
 /// The fill of the menu bar's row round the bar, its margins too
-/// ([`menu_bar`]): the tool bar's, `toolbar.bar(NONE).fill`, on the
-/// installed 0.8.0 theme, none where it states none (kde-breeze, K971: the
-/// window's tools area under it shows); `None`, iced's own container,
-/// which fills nothing, where unstated.
+/// ([`menu_bar`]): the menu bar's own, `menu_bar.bar(NONE).fill`, on the
+/// installed 0.8.0 theme, as the gpui showcase's row (`menu_bar`), none
+/// where it states none (kde-breeze, K971: the window's tools area under it
+/// shows); `None`, iced's own container, which fills nothing, where
+/// unstated.
 fn menu_bar_row(r: &native_theme::ResolvedTheme) -> Option<Color> {
-    drawn_fill(&r.toolbar.bar(WidgetState::NONE))
+    drawn_fill(&r.menu_bar.bar(WidgetState::NONE))
 }
 
 /// The window's toolbar (showcase-app spec §2.3, platform-facts §2.13): three flat
@@ -8395,7 +8396,7 @@ fn info_title(info: &str) -> Option<&str> {
 /// `status_bar.label.color`; a container in no style where the connector
 /// cannot draw the bar), lettered in `status_bar.label` ([`Typeset::text`]),
 /// a side `status_bar.bar.padding` leaves unstated padded by
-/// [`status_bar_padding`], its items `layout.widget_gap` apart (a row's own
+/// [`status_bar_padding`], its items [`status_item_gap`] apart (a row's own
 /// spacing, none, where that is unstated).
 fn status_bar(state: &State) -> Element<'_, Message> {
     let r = state.shown();
@@ -8426,7 +8427,7 @@ fn status_bar(state: &State) -> Element<'_, Message> {
     };
     let items = || {
         let items = row![toggle(), environment()];
-        let mut items = match r.layout.widget_gap {
+        let mut items = match status_item_gap(r) {
             Some(gap) => items.spacing(gap),
             None => items,
         }
@@ -8551,6 +8552,16 @@ fn gpui_rounded(length: f32, scale: f32) -> f32 {
     }
     let device = length * scale;
     (device.abs() - 0.5).ceil().copysign(device) / scale
+}
+
+/// The space between the status bar's toggle and its environment text, as
+/// the gpui showcase's bar lays them: `status_bar.item_gap` (kde-more.md
+/// K811: 6 between a `QStatusBar`'s items), `layout.widget_gap` where the
+/// theme leaves that unstated; `None`, where both are, a row's own spacing.
+fn status_item_gap(r: &native_theme::ResolvedTheme) -> Option<f32> {
+    (r.status_bar.item_gap)
+        .filter(|gap| gap.is_finite() && *gap >= 0.0)
+        .or(r.layout.widget_gap)
 }
 
 /// The status bar's padding on a side `status_bar.bar.padding` leaves
@@ -11784,8 +11795,8 @@ fn menu_home_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Opt
     let route = match home {
         "menu_bar.bar(NONE).fill" => {
             "widgets::menu::style: bar_background, menu_bar.bar(NONE).fill; menu_bar_row: the \
-             row container's background round the bar, its margins too, toolbar.bar(NONE).fill \
-             (none, iced's own container, where unstated)"
+             row container's background round the bar, its margins too, \
+             menu_bar.bar(NONE).fill (none, iced's own container, where unstated)"
                 .to_owned()
         }
         "layout.container_margin" if id == "chrome.menu_bar" => format!(
@@ -13264,8 +13275,8 @@ fn chrome_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Option
             .into()
         }
         "layout.widget_gap" if id == "chrome.status_bar" => {
-            "Row::spacing between the items, layout.widget_gap; a row's own, none, where \
-             unstated"
+            "Row::spacing between the items, status_bar.item_gap, layout.widget_gap where that \
+             is unstated (status_item_gap); a row's own, none, where both are"
                 .into()
         }
         "layout.container_margin" if id == "chrome.status_bar" => {
@@ -48441,6 +48452,82 @@ mod tests {
                  its line, want {want}px"
             );
         }
+    }
+
+    /// kde-more.md K811: the status bar's toggle and environment text stand
+    /// `status_bar.item_gap` apart where the theme states it, not
+    /// `layout.widget_gap`, which the showcase took before: under every
+    /// bundled preset in both modes the gap from the toggle's slot (its
+    /// frame and its button's margin) to the environment is
+    /// [`status_item_gap`],
+    /// and under one preset at least the two gaps differ, so the test tells
+    /// them apart.
+    #[test]
+    fn the_status_bars_items_stand_its_item_gap_apart() {
+        let mut differing = 0;
+        let mut faults = Vec::new();
+        for (preset, dark) in every_preset_in_both_modes() {
+            let state = loaded(preset, dark);
+            let r = state.shown();
+            let Some(item_gap) = r.status_bar.item_gap else {
+                continue;
+            };
+            if r.layout.widget_gap != Some(item_gap) {
+                differing += 1;
+            }
+            let (drawn, _) = drawn_frame(&state);
+            let (Some(toggle), Some(environment)) = (
+                drawn.get("chrome.status_bar.toggle"),
+                drawn.get("chrome.status_bar.environment"),
+            ) else {
+                faults.push(format!(
+                    "{preset} {dark}: the toggle or the environment is not drawn"
+                ));
+                continue;
+            };
+            // The toggle is recorded as its frame, inside the margin its
+            // button lays it in (`icon_button`): its slot ends that far on.
+            let Ok(margin) = native_theme_iced::widgets::button_margin(
+                r,
+                native_theme_iced::widgets::ButtonKind::Flat,
+            ) else {
+                faults.push(format!("{preset} {dark}: no flat button's margin"));
+                continue;
+            };
+            let gap = environment.x - (toggle.x + toggle.width + margin.right);
+            if (gap - item_gap).abs() > 0.001 {
+                faults.push(format!(
+                    "{preset} {dark}: {gap} apart, want {item_gap}: {toggle:?}, {environment:?}"
+                ));
+            }
+        }
+        assert!(faults.is_empty(), "{faults:#?}");
+        assert!(
+            differing > 0,
+            "no preset states a status_bar.item_gap other than its layout.widget_gap"
+        );
+    }
+
+    /// K811's iced part, as the gpui showcase's row: the menu bar's row
+    /// takes the menu bar's own fill, `menu_bar.bar(NONE).fill`, not the
+    /// tool bar's, under every bundled preset in both modes; under one
+    /// preset at least the two differ, so the test tells them apart.
+    #[test]
+    fn the_menu_bar_row_takes_the_menu_bars_fill() {
+        let mut differing = 0;
+        for (preset, dark) in every_preset_in_both_modes() {
+            let state = loaded(preset, dark);
+            let r = state.shown();
+            let own = drawn_fill(&r.menu_bar.bar(WidgetState::NONE));
+            if own != drawn_fill(&r.toolbar.bar(WidgetState::NONE)) {
+                differing += 1;
+            }
+            assert_eq!(menu_bar_row(r), own, "{preset} {dark}");
+        }
+        assert!(
+            differing > 0,
+            "no preset's menu bar fill differs from its tool bar's"
+        );
     }
 
     /// M9b Step 8 round 4, A1 (parity): the status bar's text lies on a
