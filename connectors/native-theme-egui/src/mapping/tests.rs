@@ -3792,7 +3792,7 @@ fn disabled_line_holds(theme: &Theme) -> Result<(), Box<dyn std::error::Error>> 
     Ok(())
 }
 
-/// adwaita's lines (core round 77, item 2; gnome-black-box.md GN-46, §I): under
+/// adwaita's lines (core round 77, item 2; gnome-black-box.md GN-46): under
 /// `Contrast::High` the default border, the separator and the splitter's line are the window
 /// text at half its alpha (#00000666 light, #ffffff80 dark), at normal contrast the separator at
 /// 0.12 / 0.15 (#0000061f, #ffffff26), all translucent, laid over what lies under them. The atlas
