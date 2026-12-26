@@ -4036,7 +4036,7 @@ What is still open on the iced side:
       carries no selected flag, so a hovered *selected* tab loses its selected
       look and no style function can prevent it (`SelectionList` tests the
       selection first and is fine).
-- [ ] [error 0.8.3] (backlog 3635) File upstream iced_aw issue: Card close button ignores the caller's
+- [ ] [toolkit] (backlog 3635) File upstream iced_aw issue: Card close button ignores the caller's
       class. `Card::on_close` styles its button with a closure that reads
       `<Theme as Catalog>::default()` rather than the card's `class`
       (iced_aw 0.14.1 `widget/card.rs:193-206`), and an iced button draws its
@@ -4046,7 +4046,14 @@ What is still open on the iced side:
       (`style/card.rs:78-80`, `:141-149`), so `card::Style::close_color` never
       reaches the icon. The connector lists it as `UNREACHABLE` and the iced
       showcase dismisses its card with its own button; both go once upstream
-      reads the card's class.
+      reads the card's class. Tried (iced round 62, 2026-12-26): the
+      connector's style is the card's class, which the button's closure does
+      not read, and a card of our own would copy an `iced_aw` widget for one
+      glyph's colour; the README's advice (`widgets::close_button` in the
+      card's head) gives the themed look. The options and the decision:
+      docs/issues/iced-aw-upstream_card-close-button-class-rationale.md; the
+      upstream draft beside it, not posted. Closed when iced_aw's close
+      button reads the card's class.
 
 #### Research
 
@@ -5964,6 +5971,16 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       iced_graphics 0.14.0 `highlight_line`, iced_widget 0.14.2 `input_method`; release in the sorting: closed
       when iced highlights such a selection. `[toolkit]`: class U with no release, what was tried and what
       stopped it being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-26: `[toolkit]`: End after iced's triple click goes to the visual line's end, not the paragraph's)
+      native-theme-iced `TextArea`, iced's `text_editor`: Qt's third click selects the whole paragraph, its cursor
+      at the paragraph's end, and End stays there (K1160); iced's third click performs `Action::SelectLine`, which
+      keeps the cursor inside the paragraph, the anchor at it (iced_graphics 0.14.0 `src/text/editor.rs`,
+      `perform`), and End from there is iced's own, to that cursor's visual line's end. Tried: the area can change
+      the actions iced's editor sends, but iced's `Action` holds no move to a paragraph's end and no way to set a
+      selection's anchor and cursor (`Content::move_to` is the application's call). Ask iced for a paragraph-end
+      motion or a selection action that sets both ends. Crate: iced; size -; checked: iced_graphics 0.14.0
+      `perform`, the test `end_with_a_selection_goes_from_the_cursor_as_k1162_reads`; release in the sorting:
+      closed when iced's actions can put the cursor at a paragraph's end with the line selected.
 - [ ] [error 0.8.3] (limits, 2026-12-24: Alt and a letter: no group box that can be checked, another toolkit's disabled widget not told, no control with a mnemonic in the showcase)
       native-theme-iced `widgets::mnemonic`: slice 2's window dispatch is built for push buttons, check boxes and
       radio buttons (iced round 42), group boxes (`group_box_mnemonic`, `FocusFirstChild`, K619, K657), labels with

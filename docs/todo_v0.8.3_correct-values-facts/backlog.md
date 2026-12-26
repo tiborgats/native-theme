@@ -8,15 +8,15 @@ size, so the sizes add up to more than the work.
 
 | class | meaning | first sorting | now |
 |---|---|---|---|
-| E | errors in what we ship, what a toolkit's own widget draws wrongly and what no showcase shows included | 128 | 178 |
+| E | errors in what we ship, what a toolkit's own widget draws wrongly and what no showcase shows included | 128 | 177 |
 | V | values a row of the other fact files covers, the row ending in the right drawing | 51 | 34 |
 | M | cannot be judged without a measurement or a source not read yet; the last column names it | 17 | 27 |
-| U | cause below the widget (named in the row), or a fix the project forbids | 36 | 2 |
+| U | cause below the widget (named in the row), or a fix the project forbids | 36 | 3 |
 | D | already fixed, with the place in the code | 36 | 41 |
 | F | wishes: nothing shipped is wrong or unseen without them | 55 | 41 |
 | all | | 323 | 323 |
 
-The errors by size: S 60, M 67, L 51 (first sorting: S 45, M 48, L 35).
+The errors by size: S 59, M 67, L 51 (first sorting: S 45, M 48, L 35).
 
 | line | entry | class | what is wrong | crates | size | checked how | release |
 |---|---|---|---|---|---|---|---|
@@ -187,7 +187,7 @@ The errors by size: S 60, M 67, L 51 (first sorting: S 45, M 48, L 35).
 | 3593 | iced `geometry` gap | D | The connector now has `button_padding`, `input_padding`, `combo_box_padding`, `control_line_height`, `at_least`, `pick_list_handle`, `switch`, `radio`. | native-theme-iced | - | `src/mapping.rs` and README "Metrics, fonts & kerning". Only the wish for a mechanical list of fields without a receiver is left (F). | - |
 | 3606 | Unreachable in iced 0.14 / iced_aw 0.14.1 | E | Under iced the scroll handle's least length, the table's separators, the splitter's line at rest, the corners of list and sidebar, the stripes and outline of list rows and a menu bar's text are iced's, not the theme's. | native-theme-iced | L | iced_widget 0.14.2 scrollable.rs (`.max(2.0)`), table.rs:719, pane_grid.rs:950; iced_aw style/selection_list.rs, style/menu_bar.rs; iced README *Limits*. Way round: widgets of our own for scrollable, table, pane grid, list, sidebar and menu bar. Stale in the entry: the font family and the tooltip's width are solved (`font`, showcase `tip.max_width`) | 0.8.3 |
 | 3622 | iced_aw 0.14.1 defects found by the self-tests | E | In iced_aw's `TabBar` and `Sidebar` the selected item loses its selected look while the pointer is on it. | native-theme-iced | L | iced_aw `tab_bar.rs:589-595` still tests the pointer first; our style function gets `Hovered` only. Upstream, workaround possible only as a tab bar and sidebar of our own (as gpui's `widgets::TabBar`); if that does not count, U. The `operate` defects touch tests only (U). | 0.8.3 |
-| 3635 | iced_aw Card close button | E | The close icon of an `iced_aw` card is white on every theme, so it vanishes on a light header. | native-theme-iced | S | iced_aw card.rs:193-206 reads the default class. The README tells the application to build its own button; a close button of ours in the connector, as the showcase has, replaces it | 0.8.3 |
+| 3635 | iced_aw Card close button | U | The close icon of an `iced_aw` card is white on every theme, so it vanishes on a light header. | native-theme-iced | S | iced_aw card.rs:193-206 reads the default class. The README tells the application to build its own button; a close button of ours in the connector, as the showcase has, replaces it. *iced round 62, 2026-12-26:* `[toolkit]`, the trial and the options in docs/issues/iced-aw-upstream_card-close-button-class-rationale.md | - |
 | 3649 | 174 of 512 pairs below AA | M | Both named suspects are corrected (Material's selected tab label, Nord's muted text), but the report over all presets and palettes was not run again, and 0.8.3 changes many of its colours. | native-theme | S | `presets/material.rs` `fn tab`, `palette/bundled.rs`. Run: the contrast report of the connectors' contract tests on this machine, after the values; each pair below 4.5:1 compared with its platform's own | 0.8.3+0.8.4+0.8.5 |
 | 3664 | kde-breeze `#93cee9` hover | V | Only `sidebar.hover_background` still has it (dark `#2e4a5e`); KDE draws Highlight at 0.3. | native-theme | S | kde.md U21 (WRONG). Button, list, check box, combo box and slider are corrected. The Solarized and Tokyo Night button labels are upstream's palette colours. | - |
 | 3723 | Hover and pressed label equal the idle one | D | The builders now state the label per state with a source, and equal is what the platforms draw. | native-theme | - | Label rules in the seven light snapshots (Windows and macOS 12-15 differ when pressed); material.md 42, kde.md D7. | - |
