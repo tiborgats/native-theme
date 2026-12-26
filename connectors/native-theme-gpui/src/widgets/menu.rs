@@ -3314,8 +3314,10 @@ impl BarMenu {
 /// the theme states none for the titles; at rest, under the pointer, and `OPEN` while
 /// its menu is open, under the pointer too; where the theme states no fill
 /// under the pointer or `OPEN`, gpui-component's own, as its `AppMenuBar`
-/// draws a title) `menu_bar.item_gap` apart, each opening its [`Menu`] under
-/// it. Left and Right move between the open
+/// draws a title) `menu_bar.item_gap` apart, inside `menu_bar.bar`'s
+/// padding, each opening its [`Menu`] under it, `menu_bar.menu_offset` from
+/// it where the theme states that (kde-more.md K809, K810). Left and Right
+/// move between the open
 /// menus. Escape closes the open menu and hands the focus back at once: the
 /// bar keeps no title current and takes no keys of its own, as Qt's menu bar
 /// under Plasma's platform theme, which states no menu-bar keyboard
@@ -3901,10 +3903,27 @@ impl Render for MenuBar {
                 });
             titles.push(A11yDisabled::new(title, disabled).into_any_element());
         }
+        // Where the theme states it, the menu's place against its title
+        // (`menu_bar.menu_offset`, kde-more.md K810): its leading edge that
+        // far from the title's, mirrored right to left, and its top that far
+        // below the title's bottom; else gpui-base's own place.
+        let offset = theme.as_ref().and_then(|r| r.menu_bar.menu_offset);
+        let rtl = LayoutDirection::global(cx).is_rtl();
         let under = |ix: usize| {
             let title = self.titles_at.borrow().get(ix).copied().flatten()?;
+            let positioner = match offset {
+                Some([along, down]) => {
+                    let along = if rtl { -along } else { along };
+                    let moved = Bounds {
+                        origin: gpui::point(title.origin.x + px(along), title.origin.y),
+                        ..title
+                    };
+                    Positioner::side(moved).offset(px(down))
+                }
+                None => Positioner::side(title),
+            };
             Some(
-                Positioner::side(title)
+                positioner
                     .placement(Placement::Bottom)
                     .align(Align::Start)
                     .margin(px(VIEWPORT_MARGIN)),
@@ -3936,6 +3955,14 @@ impl Render for MenuBar {
                 .flatten()
         });
         let gap = theme.as_ref().and_then(|r| r.menu_bar.item_gap);
+        // The room round the titles, each side where the theme states it
+        // (`menu_bar.bar`'s padding: kde-breeze 0, the first title at the
+        // bar's corner, kde-more.md K809; adwaita 0, gnome-black-box.md
+        // GN-48).
+        let [pad_top, pad_right, pad_bottom, pad_left] = theme
+            .as_ref()
+            .map(|r| crate::padding_of(&r.menu_bar.bar(at)))
+            .unwrap_or_default();
         // The bar's focus, in an element of no size that a press cannot
         // reach.
         let qmenu = theme.as_ref().is_some_and(|r| r.menu.interaction.is_some());
@@ -3994,6 +4021,10 @@ impl Render for MenuBar {
             .flex_row_dir(cx)
             .items_center()
             .when_some(gap, |bar, gap| bar.gap(px(gap)))
+            .when_some(pad_top, |bar, v| bar.pt(px(v)))
+            .when_some(pad_right, |bar, v| bar.pr(px(v)))
+            .when_some(pad_bottom, |bar, v| bar.pb(px(v)))
+            .when_some(pad_left, |bar, v| bar.pl(px(v)))
             .when_some(fill, |bar, fill| bar.bg(fill))
             .child(recorder(move |bounds| bar_at.set(Some(bounds))))
             // A left press on the bar's empty part lets a lit title go, the

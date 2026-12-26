@@ -64,6 +64,7 @@ pub struct DropDownLook {
     label: Hsla,
     /// `combo_box.label(state | HOVER).color`, the label's where unstated.
     hover_label: Hsla,
+    /// `combo_box.placeholder(state).color` (kde-more.md K820), else
     /// `input.placeholder(state).color`.
     placeholder: Option<Hsla>,
     /// `combo_box.chevron(state).color`; `None` where unstated, for the
@@ -131,7 +132,8 @@ impl DropDownLook {
             field,
             label,
             hover_label,
-            placeholder: crate::text_color_of(&r.input.placeholder(state)),
+            placeholder: crate::text_color_of(&r.combo_box.placeholder(state))
+                .or_else(|| crate::text_color_of(&r.input.placeholder(state))),
             chevron: chevron_colour,
             hover_chevron,
             arrow,
@@ -1526,7 +1528,8 @@ pub(super) fn match_ranges(text: &str, query: &str) -> Vec<std::ops::Range<usize
 ///   box, which takes the pointer there and from whose field the list hangs
 ///   (K250, K254); the chosen title in `combo_box.label`'s font
 ///   and colour, under the pointer `combo_box.label(HOVER)`'s, or the
-///   placeholder in `input.placeholder`'s; the arrow `marks.arrow` at
+///   placeholder in `combo_box.placeholder`'s colour (K820), else
+///   `input.placeholder`'s; the arrow `marks.arrow` at
 ///   `combo_box.chevron`'s size and stroke in its colour, under the pointer
 ///   its HOVER colour, centred in a column `combo_box.arrow_area_width` wide
 ///   at the line's inner edge (mirrored right to left), else component's

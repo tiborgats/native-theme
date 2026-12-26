@@ -5781,3 +5781,78 @@ fn without_qmenu_a_menu_has_no_scrollers(cx: &mut TestAppContext) {
     redraw(cx);
     assert!(laid(cx, up_selector(0)).is_none() && laid(cx, down_selector(0)).is_none());
 }
+
+/// K809, K810: the bar's titles stand inside `menu_bar.bar`'s padding, and a
+/// title's menu opens `menu_bar.menu_offset` from it. Under kde-breeze,
+/// which pads the bar 0 and opens a menu at [0, 0], the first title is at
+/// the bar's corner and the bar as high as its titles (K809); the same bar
+/// padded 2, 3, 4 and 5 (top, right, bottom, left) has its first title 5
+/// right of the corner and 2 below it and is 6 higher; with an offset of
+/// [3, 5] Help's menu opens 3 right of and 5 lower than at [0, 0], the
+/// titles where they were.
+#[gpui::test]
+fn the_bar_reads_its_padding_and_its_menus_offset(base: &mut TestAppContext) {
+    use native_theme::{Edges, MenuBarRule, PartPatch, ThemePatch};
+    let laid_out = |base: &mut TestAppContext, r: &ResolvedTheme| {
+        let (cx, _, _) = bar_stage_under(base, r, |bar| {
+            bar.menu("File", |b| b.item(MenuItem::new("Quit")))
+                .menu("Help", |b| b.item(MenuItem::new("About")))
+        });
+        let bar = bounds(cx, "native-menu-bar");
+        let file = bounds(cx, "native-menu-title-0");
+        // Help's menu, clear of the window's edge, where the viewport's
+        // margin would hold a menu at File's.
+        let help = bounds(cx, "native-menu-title-1");
+        cx.simulate_click(centre(help), Modifiers::default());
+        faded_in(cx);
+        let Some(menu) = panel(cx, 0) else {
+            panic!("a click on Help opened no menu");
+        };
+        (bar, file, menu)
+    };
+    let r = kde();
+    assert_eq!(
+        crate::padding_of(&r.menu_bar.bar(WidgetState::NONE)),
+        [Some(0.0); 4],
+        "kde-breeze pads its menu bar 0"
+    );
+    assert_eq!(r.menu_bar.menu_offset, Some([0.0, 0.0]), "K810");
+    let (bar, file, menu) = laid_out(base, &r);
+    assert_eq!(
+        file.origin, bar.origin,
+        "K809: the first title at the bar's corner"
+    );
+    assert_eq!(
+        file.size.height, bar.size.height,
+        "K809: the bar as high as its titles"
+    );
+
+    let mut padded = r.clone();
+    padded.apply_patch(&ThemePatch::new().menu_bar(
+        MenuBarRule::new().bar(PartPatch::new().padding(Edges::new(2.0, 3.0, 4.0, 5.0))),
+    ));
+    let (padded_bar, padded_file, _) = laid_out(base, &padded);
+    assert_eq!(
+        (
+            padded_file.left() - padded_bar.left(),
+            padded_file.top() - padded_bar.top()
+        ),
+        (px(5.0), px(2.0)),
+        "the first title inside the bar's padding"
+    );
+    assert_eq!(
+        padded_bar.size.height - padded_file.size.height,
+        px(6.0),
+        "the bar's padding above and below"
+    );
+
+    let mut offset = r.clone();
+    offset.menu_bar.menu_offset = Some([3.0, 5.0]);
+    let (_, moved_file, moved) = laid_out(base, &offset);
+    assert_eq!(moved_file.origin, file.origin, "the title stays");
+    assert_eq!(
+        (moved.left() - menu.left(), moved.top() - menu.top()),
+        (px(3.0), px(5.0)),
+        "the menu opened at the stated offset"
+    );
+}
