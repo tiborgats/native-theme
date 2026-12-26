@@ -2470,6 +2470,143 @@ fn navigation_buttons(icons: bool) -> TestResult {
     Ok(())
 }
 
+/// The lines and the fills of the rectangles painted in `rect` that draw no picture.
+fn frames_in(picker: &Picker, rect: egui::Rect) -> (Vec<egui::Color32>, Vec<egui::Color32>) {
+    let (mut lines, mut fills) = (Vec::new(), Vec::new());
+    for shape in flat(&picker.out.shapes) {
+        let egui::Shape::Rect(shape) = shape else {
+            continue;
+        };
+        if shape.brush.is_some() || !rect.expand(1.0).contains_rect(shape.rect) {
+            continue;
+        }
+        if !shape.stroke.is_empty() {
+            lines.push(shape.stroke.color);
+        }
+        if shape.fill.a() > 0 {
+            fills.push(shape.fill);
+        }
+    }
+    (lines, fills)
+}
+
+/// `fill`, premultiplied, laid over the opaque `ground`, each channel rounded.
+fn over(fill: egui::Color32, ground: egui::Color32) -> egui::Color32 {
+    let rest = 1.0 - f32::from(fill.a()) / 255.0;
+    let channel = |own: u8, under: u8| {
+        let laid = (f32::from(own) + f32::from(under) * rest).round();
+        u8::try_from(laid as u32).unwrap_or(u8::MAX)
+    };
+    egui::Color32::from_rgb(
+        channel(fill.r(), ground.r()),
+        channel(fill.g(), ground.g()),
+        channel(fill.b(), ground.b()),
+    )
+}
+
+/// kde-more.md K328 (M50): the year button clicked is checked while its field is open, drawn
+/// with a frame #d1d1d2 on the fill #d5d7d8 in light, #535659 on #3c3f41 in dark, the fills as
+/// they lie on the window's ground K328 measured them on (#eff0f1 / #202326); the pointer gone
+/// from it. Fails on a picker whose year button is not drawn checked while its field is open,
+/// or is drawn in another look than a checked tool button's.
+#[test]
+fn the_open_years_button_is_drawn_checked() -> TestResult {
+    let rgb = egui::Color32::from_rgb;
+    let cases = [
+        (
+            egui::Theme::Light,
+            rgb(0xef, 0xf0, 0xf1),
+            rgb(0xd1, 0xd1, 0xd2),
+            rgb(0xd5, 0xd7, 0xd8),
+        ),
+        (
+            egui::Theme::Dark,
+            rgb(0x20, 0x23, 0x26),
+            rgb(0x53, 0x56, 0x59),
+            rgb(0x3c, 0x3f, 0x41),
+        ),
+    ];
+    for (scheme, ground, line, fill) in cases {
+        let mut picker = Picker::open(&breeze(), scheme, TODAY);
+        let place = picker.named("2026")?;
+        let (lines, fills) = frames_in(&picker, place);
+        assert!(lines.is_empty() && fills.is_empty(), "{scheme:?} at rest");
+        picker.click_named("2026")?;
+        let away = place.right_bottom() + egui::vec2(200.0, 0.0);
+        picker.frame(moved(away), |p| p);
+        picker.rest(|p| p);
+        let place = picker.named("2026")?;
+        let (lines, fills) = frames_in(&picker, place);
+        assert_eq!(lines, [line], "{scheme:?}: the checked frame");
+        let laid: Vec<_> = fills.iter().map(|f| over(*f, ground)).collect();
+        assert_eq!(
+            laid,
+            [fill],
+            "{scheme:?}: the checked fill on the ground, {fills:?}"
+        );
+    }
+    Ok(())
+}
+
+/// kde-more.md K328 (M50): the today button, not auto-raised: at rest a frame #d1d1d2 on
+/// #fcfcfc in light, #535659 on #292c30 in dark; hovered the frame #3daee9; pressed the fill
+/// #c3e5f6 / #2f5368 with the #3daee9 line. The icon themes are fixtures in a child process
+/// ([`breeze_icons`]). Fails on a today button drawn as the auto-raised arrows (no frame or fill
+/// at rest), K328's wrong case.
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+#[test]
+fn the_today_button_takes_its_three_looks() -> TestResult {
+    use native_theme_test_fixtures::{Child, in_child, run};
+    const NAME: &str = "tests::date_picker::the_today_button_takes_its_three_looks";
+    if !in_child() {
+        run(NAME, Child::kde("breeze"), breeze_icons)?;
+        return Ok(());
+    }
+    let rgb = egui::Color32::from_rgb;
+    let highlight = rgb(0x3d, 0xae, 0xe9);
+    let cases = [
+        (
+            egui::Theme::Light,
+            rgb(0xd1, 0xd1, 0xd2),
+            rgb(0xfc, 0xfc, 0xfc),
+            rgb(0xc3, 0xe5, 0xf6),
+        ),
+        (
+            egui::Theme::Dark,
+            rgb(0x53, 0x56, 0x59),
+            rgb(0x29, 0x2c, 0x30),
+            rgb(0x2f, 0x53, 0x68),
+        ),
+    ];
+    for (scheme, frame, rest, pressed) in cases {
+        let ctx = installed_still(&breeze());
+        ctx.set_theme(scheme);
+        ctx.add_image_loader(std::sync::Arc::new(Blank));
+        let mut picker = Picker::of(ctx, TODAY, |picker| picker);
+        let place = picker.named("Select the current day")?;
+        let (lines, fills) = frames_in(&picker, place);
+        assert!(
+            lines.contains(&frame) && fills.contains(&rest),
+            "{scheme:?} at rest: {lines:?} {fills:?}"
+        );
+        picker.frame(moved(place.center()), |p| p);
+        picker.rest(|p| p);
+        let (lines, fills) = frames_in(&picker, place);
+        assert!(
+            lines.contains(&highlight) && !lines.contains(&frame) && fills.contains(&rest),
+            "{scheme:?} hovered: {lines:?} {fills:?}"
+        );
+        picker.frame(pointer(place.center(), true), |p| p);
+        picker.frame(idle(), |p| p);
+        let (lines, fills) = frames_in(&picker, place);
+        assert!(
+            lines.contains(&highlight) && fills.contains(&pressed),
+            "{scheme:?} pressed: {lines:?} {fills:?}"
+        );
+    }
+    Ok(())
+}
+
 /// Review O, must 1, review P, should 3: no white picture is drawn untinted on the Today button,
 /// where it would not show on kde-breeze light's button. Breeze's `go-jump-today` is drawn in
 /// two colours (its `ColorScheme-Text` and its `ColorScheme-PositiveText` parts), so it keeps
