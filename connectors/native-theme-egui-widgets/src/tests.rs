@@ -2896,7 +2896,8 @@ fn literals(code: &str) -> Vec<String> {
 /// 1/1024 px lengths are taken to (frame-pen design §5), the percent in a
 /// whole, the spin box's ten steps and its group separators' reach, a selected row's edge
 /// share's hundredths, a table row's pieces, Qt's header section sides and sort indicator room
-/// (K1117), the passes a text link gives the focus back within, and
+/// (K1117), the passes a text link gives the focus back within, those a line field is taken to
+/// hold the focus within across a Tab (K1163), and
 /// egui_extras' shrinkage a frame.
 #[test]
 fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
@@ -2947,11 +2948,12 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
 /// matched to (`table::HUNDREDTHS`), the pieces a table's body row lays in shapes of their own
 /// (`table::ROW_PIECES`), egui_extras' allowance for a column narrower than its cells used
 /// (`table::resize::MAX_SHRINKAGE_PER_FRAME`).
-const NAMED_LITERALS: [(&str, &str, &str); 18] = [
+const NAMED_LITERALS: [(&str, &str, &str); 19] = [
     ("combo_box.rs", "EMPTY_TEXT: f32", "7.0"),
     ("date_picker.rs", "MONTHS: usize", "12"),
     ("date_picker/grid.rs", "COLUMNS: usize", "7"),
     ("indicator.rs", "GRID: f32", "1024.0"),
+    ("line_field.rs", "HELD_PASSES: u64", "2"),
     ("links.rs", "BACK_PASSES: u64", "2"),
     ("marks.rs", "MITRE_LIMIT: f32", "2.0"),
     ("menu.rs", "EGUI_SEPARATOR_SPACING: f32", "6.0"),

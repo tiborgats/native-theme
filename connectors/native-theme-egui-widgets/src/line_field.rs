@@ -7,6 +7,11 @@ use native_theme_egui::native_theme::InputInteraction;
 
 use crate::field::{self, Field};
 
+/// The passes before a Tab's within which a [`LineField`] that held the focus is taken to hold
+/// it still: egui lets the only focus stop's focus go in the Tab's pass and gives it back in the
+/// next (`Focus::begin_pass`).
+const HELD_PASSES: u64 = 2;
+
 /// A field of one line of text.
 ///
 /// **Tier W.** egui's `TextEdit` in `input.field`'s frame, its line fading as the field's
@@ -148,7 +153,7 @@ impl egui::Widget for LineField<'_> {
         let pass = ctx.cumulative_pass_nr();
         let held = ctx
             .data(|d| d.get_temp::<(u64, Option<egui::text::CCursorRange>)>(held_key))
-            .filter(|(at, _)| at.saturating_add(2) >= pass);
+            .filter(|(at, _)| at.saturating_add(HELD_PASSES) >= pass);
         if qt && response.gained_focus() && by_tab {
             match held {
                 None => field::select_all(&ctx, id, self.text),

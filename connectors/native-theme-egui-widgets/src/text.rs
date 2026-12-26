@@ -266,7 +266,7 @@ pub(crate) fn qt_width(
         QtWidth::Natural => native_theme_egui::fonts::natural_width(&defs, font, text, scale),
         QtWidth::Space => native_theme_egui::fonts::space_advance(&defs, font),
         #[cfg(feature = "tables")]
-        QtWidth::Section => text.split('\n').try_fold(0.0_f32, |widest, line| {
+        QtWidth::Section => text.split('\n').try_fold(0.0, |widest: f32, line| {
             let line = as_qt_label(line);
             native_theme_egui::fonts::natural_width(&defs, font, &line, 1.0)
                 .map(|width| widest.max(width))
