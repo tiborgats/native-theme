@@ -1530,9 +1530,14 @@ const CLIENT_SIDE: gpui::Decorations = gpui::Decorations::Client {
 /// Granted client-side decorations -- where a compositor draws none, as
 /// GNOME's Mutter does for a Wayland client -- the TitleBar is the window's
 /// title bar (showcase-layout S8): the first thing in the window, across its whole
-/// width, with the menus inside it where the platform has no menu bar
-/// of its own, and no menu-bar row. The Layout page then draws no TitleBar
-/// sample: the window's own title bar is one.
+/// width. Where the theme states no title bar height (adwaita), the bar is
+/// gpui-component's, with the menus inside it where the platform has no
+/// menu bar of its own, and no menu-bar row. Where it states one, the bar
+/// is the window manager's own (kde-breeze: KWin's, 28 high, kde-more.md
+/// K914, K1109) and holds only the window's icon, its caption and its
+/// buttons; the menus stand in the menu-bar row right under it (K809), the
+/// toolbar under that. The Layout page then draws no TitleBar sample: the
+/// window's own title bar is one.
 ///
 /// The test platform grants server-side decorations only, so the grant is
 /// the test's (`Showcase::frame_for_test`). In a window really granted
@@ -1545,8 +1550,39 @@ const CLIENT_SIDE: gpui::Decorations = gpui::Decorations::Client {
 fn under_client_decorations_the_title_bar_holds_the_menus(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     grant(&mut cx, &showcase, CLIENT_SIDE);
-    let bar = bounds_of(&mut cx, CHROME_TITLE_BAR);
-    let toolbar = bounds_of(&mut cx, CHROME_TOOLBAR);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    client_chrome(&mut cx, true);
+    use_preset(&mut cx, &showcase, "adwaita");
+    client_chrome(&mut cx, false);
+
+    show(&mut cx, &showcase, Page::Layout);
+    assert_eq!(
+        cx.debug_bounds(LAYOUT_TITLE_BAR),
+        None,
+        "the Layout page draws a TitleBar sample under the window's own TitleBar"
+    );
+}
+
+/// The chrome of a window granted client-side decorations
+/// (`under_client_decorations_the_title_bar_holds_the_menus`): the title
+/// bar first, across the content's width; under the window manager's own
+/// bar (`kwin`) the menu-bar row right under it, holding the menus, and the
+/// toolbar under the row; else the menus inside the bar, no menu-bar row,
+/// and the toolbar right under the bar.
+fn client_chrome(cx: &mut VisualTestContext, kwin: bool) {
+    let stated = cx.update(|_, cx| {
+        crate::support::resolved(cx).and_then(|r| {
+            r.window
+                .title_bar_height(native_theme::WindowState::default())
+        })
+    });
+    assert_eq!(
+        stated.is_some(),
+        kwin,
+        "precondition: the theme states the title bar's height {stated:?}"
+    );
+    let bar = bounds_of(cx, CHROME_TITLE_BAR);
+    let toolbar = bounds_of(cx, CHROME_TOOLBAR);
     let (paddings, viewport) = cx.update(|window, _cx| {
         (
             gpui_component::window_paddings(window),
@@ -1569,36 +1605,64 @@ fn under_client_decorations_the_title_bar_holds_the_menus(cx: &mut TestAppContex
         "the title bar at {bar:?} is not as wide as the content, the toolbar at {toolbar:?}"
     );
     assert!(bar.size.height > px(0.), "the title bar has no height");
-    assert_eq!(
-        cx.debug_bounds(CHROME_MENU_BAR),
-        None,
-        "a menu-bar row is drawn beside a title bar"
+    if let Some(height) = stated {
+        assert_eq!(
+            bar.size.height,
+            px(height),
+            "the window manager's bar at the stated height"
+        );
+    }
+    if cfg!(target_os = "macos") {
+        assert_eq!(cx.debug_bounds(CHROME_MENU_BAR), None, "no menu-bar row");
+        assert_eq!(toolbar.top(), bar.bottom(), "the toolbar under the bar");
+        return;
+    }
+    let menus = bounds_of(cx, CHROME_APP_MENU_BAR);
+    assert!(
+        menus.size.width > px(0.) && menus.size.height > px(0.),
+        "the menu bar laid out at {:?}",
+        menus.size
     );
-    assert_eq!(
-        toolbar.top(),
-        bar.bottom(),
-        "the toolbar is not right under the title bar"
-    );
-
-    if cfg!(not(target_os = "macos")) {
-        let menus = bounds_of(&mut cx, CHROME_APP_MENU_BAR);
+    if kwin {
+        let row = bounds_of(cx, CHROME_MENU_BAR);
+        assert_eq!(
+            row.top(),
+            bar.bottom(),
+            "the menu-bar row right under the title bar"
+        );
         assert!(
-            menus.size.width > px(0.) && menus.size.height > px(0.),
-            "the menu bar laid out at {:?}",
-            menus.size
+            row.left() == bar.left() && row.right() == bar.right(),
+            "the menu-bar row at {row:?} as wide as the title bar at {bar:?}"
+        );
+        assert!(
+            within(menus, row),
+            "the menus at {menus:?} inside the menu-bar row at {row:?}"
+        );
+        assert!(
+            menus.top() >= bar.bottom(),
+            "the menus at {menus:?} not in the title bar at {bar:?}"
+        );
+        assert_eq!(
+            toolbar.top(),
+            row.bottom(),
+            "the toolbar right under the menu-bar row"
+        );
+    } else {
+        assert_eq!(
+            cx.debug_bounds(CHROME_MENU_BAR),
+            None,
+            "a menu-bar row is drawn beside a title bar"
+        );
+        assert_eq!(
+            toolbar.top(),
+            bar.bottom(),
+            "the toolbar is not right under the title bar"
         );
         assert!(
             bar.contains(&menus.origin) && menus.bottom() <= bar.bottom(),
             "the menu bar at {menus:?} is not inside the title bar at {bar:?}"
         );
     }
-
-    show(&mut cx, &showcase, Page::Layout);
-    assert_eq!(
-        cx.debug_bounds(LAYOUT_TITLE_BAR),
-        None,
-        "the Layout page draws a TitleBar sample under the window's own TitleBar"
-    );
 }
 
 /// While the window manager draws the window's frame, the Layout page shows
@@ -7920,10 +7984,12 @@ fn the_chrome_bars_report_themselves(cx: &mut TestAppContext) {
     grant(&mut cx, &showcase, CLIENT_SIDE);
     let title_bar = bounds_of(&mut cx, CHROME_TITLE_BAR);
     if cfg!(not(target_os = "macos")) {
-        // The title bar's middle is empty only while the menus sit right of it.
+        // The title bar's middle is empty only while the menus it holds sit
+        // right of it; under the window manager's own bar they stand in the
+        // menu-bar row below it.
         let menus = bounds_of(&mut cx, CHROME_APP_MENU_BAR);
         assert!(
-            menus.left() > title_bar.center().x,
+            menus.top() >= title_bar.bottom() || menus.left() > title_bar.center().x,
             "the menu bar at {menus:?} reaches the title bar's middle"
         );
     }

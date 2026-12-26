@@ -362,8 +362,9 @@ fn window_icon_lead(
 
 /// A `TitleBar` refined by `native_theme_gpui::geometry::title_bar`, reading `label`,
 /// holding the application's menus (`app_menus`) where the platform has no
-/// menu bar of its own, and quitting the application from its close button:
-/// the window's title bar, where the window was granted client-side
+/// menu bar of its own and the bar is not the window manager's own
+/// ([`title_bar_holds_menus`]), and quitting the application from its close
+/// button: the window's title bar, where the window was granted client-side
 /// decorations (showcase-layout S8). While the window is not `active` it is refined by
 /// `native_theme_gpui::geometry::title_bar_inactive` as well, from the theme resolved for
 /// an inactive window (`support::inactive`).
@@ -375,6 +376,7 @@ pub(crate) fn title_bar(
     active: bool,
     icon: Option<&native_theme_gpui::icons::WindowIcon>,
 ) -> Stateful<Div> {
+    let holds_menus = cfg!(not(target_os = "macos")) && title_bar_holds_menus(cx);
     let label: SharedString = label.into();
     let inactive_theme = inactive(cx);
     // After `native_theme_gpui::geometry::title_bar`: the inactive window's fill and
@@ -425,11 +427,26 @@ pub(crate) fn title_bar(
         // element (label.rs:244), which would hide the title-bar font's colour
         // `native_theme_gpui::geometry::title_bar` just gave the bar.
         .child(label)
-        .when(cfg!(not(target_os = "macos")), |bar| {
+        .when(holds_menus, |bar| {
             bar.child(app_menus(ui, cx, info::MenuHost::TitleBar, menus))
         })
         .children(last);
     bar.info(ui, "chrome-title-bar", bar_info)
+}
+
+/// Whether the window's title bar holds the application's menus under
+/// client-side decorations: not where the theme states the title bar's
+/// height (`WindowChrome::title_bar_height`), the window manager's own bar
+/// (kde-breeze: KWin's 28-high bar, kde-more.md K914, K1109), which holds
+/// only the window's icon, its caption and its buttons, the menus in a
+/// menu-bar row of their own under it (K809); else, as gpui-component's bar
+/// lets them, in it.
+pub(crate) fn title_bar_holds_menus(cx: &App) -> bool {
+    !resolved(cx).is_some_and(|r| {
+        r.window
+            .title_bar_height(native_theme::WindowState::default())
+            .is_some()
+    })
 }
 
 /// The window's title bar: the connector's, which lays the caption buttons

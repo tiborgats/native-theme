@@ -238,8 +238,9 @@ fn a_held_scroll_button_repeats_after_300_ms_every_100(cx: &mut TestAppContext) 
     assert!(near(offset(&handle), third), "the release ended the repeat");
 }
 
-/// A release over another element that takes it for itself (stopping its
-/// propagation) still ends a held button's repeat.
+/// A release on a held button that a layer painted over it takes for
+/// itself (stopping its propagation, the layer not occluding the button,
+/// so the press reached it) still ends the button's repeat.
 #[gpui::test]
 fn a_release_another_element_takes_ends_the_repeat(cx: &mut TestAppContext) {
     let handle = gpui::ScrollHandle::new();
@@ -251,8 +252,7 @@ fn a_release_another_element_takes_ends_the_repeat(cx: &mut TestAppContext) {
         |_| {},
         Box::new(move |_, _| {
             div()
-                .flex()
-                .flex_col()
+                .relative()
                 .child(
                     TabBar::new("t")
                         .w_full()
@@ -263,7 +263,10 @@ fn a_release_another_element_takes_ends_the_repeat(cx: &mut TestAppContext) {
                 )
                 .child(
                     div()
-                        .h(px(40.))
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size_full()
                         .debug_selector(|| "catcher".into())
                         .on_mouse_up(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
                 )
@@ -273,13 +276,16 @@ fn a_release_another_element_takes_ends_the_repeat(cx: &mut TestAppContext) {
     redraw(cx);
     repaint(cx);
     let at = bounds(cx, SCROLL_FORWARD_SELECTOR).center();
-    let away = bounds(cx, "catcher").center();
+    let layer = bounds(cx, "catcher");
+    assert!(
+        layer.contains(&at),
+        "precondition: the layer over the button"
+    );
     let offset = |handle: &gpui::ScrollHandle| f32::from(handle.offset().x);
     cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
     redraw(cx);
     assert!(offset(&handle) < 0.0, "a step at the press");
-    cx.simulate_mouse_move(away, MouseButton::Left, Modifiers::default());
-    cx.simulate_mouse_up(away, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
     redraw(cx);
     let released = offset(&handle);
     after(cx, 1000);
@@ -369,10 +375,18 @@ fn a_frame_after_a_step_keeps_the_strip_where_it_is(cx: &mut TestAppContext) {
 /// tabs overflowing, and the row's height may change in the one after
 /// that (`tab_bar::scroll::paging_probe`).
 fn notebook_window(cx: &mut TestAppContext) -> &mut VisualTestContext {
+    notebook_window_in(cx, &ThemeContext::light())
+}
+
+/// [`notebook_window`] under adwaita's theme for `context`.
+fn notebook_window_in<'a>(
+    cx: &'a mut TestAppContext,
+    context: &ThemeContext,
+) -> &'a mut VisualTestContext {
     let cx = window_with_resolved(
         cx,
         Preset::Adwaita,
-        ThemeContext::light(),
+        context.clone(),
         |_| {},
         Box::new(|_, _| {
             TabBar::new("t")
@@ -502,28 +516,62 @@ fn right_to_left_the_notebooks_back_button_stands_at_the_right(cx: &mut TestAppC
 }
 
 /// GN-77: the forward button of a strip at its start, which can scroll, is
-/// filled under the pointer as `tab.scroll_button(HOVER)` states.
+/// filled over its whole box, square, under the pointer as
+/// `tab.scroll_button(HOVER)` states and pressed as `PRESSED` does, in
+/// light and dark; at rest it has no fill.
 #[gpui::test]
 fn the_notebooks_forward_button_lights_under_the_pointer(cx: &mut TestAppContext) {
-    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
-    let lit = crate::fill_color(&r.tab.scroll_button(native_theme::WidgetState::HOVER));
-    assert!(lit.is_some(), "adwaita states the hovered button's fill");
-    let Some(lit) = lit else {
-        return;
-    };
-    let cx = notebook_window(cx);
-    let forward = bounds(cx, SCROLL_FORWARD_SELECTOR);
-    let filled = |cx: &mut VisualTestContext| {
-        cx.update(|window, _| {
-            super::scene_read::scene_quads(window).into_iter().any(|q| {
-                q.background.as_solid() == Some(lit)
-                    && near(q.bounds.origin.x.0, f32::from(forward.left()))
-                    && near(q.bounds.size.width.0, f32::from(forward.size.width))
+    for dark in [false, true] {
+        let context = if dark {
+            ThemeContext::dark()
+        } else {
+            ThemeContext::light()
+        };
+        let r = preset_resolved(Preset::Adwaita, &context);
+        let fill = |at| crate::fill_color(&r.tab.scroll_button(at));
+        let fills = (
+            fill(native_theme::WidgetState::HOVER),
+            fill(native_theme::WidgetState::PRESSED),
+        );
+        assert!(
+            fills.0.is_some() && fills.1.is_some(),
+            "adwaita states the hovered and pressed button's fills (dark {dark})"
+        );
+        let (Some(hovered), Some(pressed)) = fills else {
+            return;
+        };
+        let cx = notebook_window_in(cx, &context);
+        let forward = bounds(cx, SCROLL_FORWARD_SELECTOR);
+        let filled = |cx: &mut VisualTestContext, colour: gpui::Hsla| {
+            cx.update(|window, _| {
+                let box_ = forward.scale(window.scale_factor());
+                super::scene_read::scene_quads(window).into_iter().any(|q| {
+                    q.background.as_solid() == Some(colour)
+                        && near(q.bounds.origin.x.0, box_.origin.x.0)
+                        && near(q.bounds.origin.y.0, box_.origin.y.0)
+                        && near(q.bounds.size.width.0, box_.size.width.0)
+                        && near(q.bounds.size.height.0, box_.size.height.0)
+                        && q.corner_radii.top_left.0 == 0.0
+                        && q.corner_radii.top_right.0 == 0.0
+                        && q.corner_radii.bottom_right.0 == 0.0
+                        && q.corner_radii.bottom_left.0 == 0.0
+                })
             })
-        })
-    };
-    assert!(!filled(cx), "no fill at rest");
-    cx.simulate_mouse_move(forward.center(), None, Modifiers::default());
-    redraw(cx);
-    assert!(filled(cx), "the hovered fill over the button");
+        };
+        assert!(!filled(cx, hovered), "no fill at rest (dark {dark})");
+        cx.simulate_mouse_move(forward.center(), None, Modifiers::default());
+        redraw(cx);
+        assert!(
+            filled(cx, hovered),
+            "the hovered fill over the button (dark {dark})"
+        );
+        cx.simulate_mouse_down(forward.center(), MouseButton::Left, Modifiers::default());
+        redraw(cx);
+        assert!(
+            filled(cx, pressed),
+            "the pressed fill over the button (dark {dark})"
+        );
+        cx.simulate_mouse_up(forward.center(), MouseButton::Left, Modifiers::default());
+        redraw(cx);
+    }
 }

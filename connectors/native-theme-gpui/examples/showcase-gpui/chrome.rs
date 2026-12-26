@@ -216,8 +216,10 @@ pub(crate) fn window_top(
 
 /// The window's top and its toolbar: under client-side decorations the
 /// TitleBar ([`window_top`]), standing for the window manager's frame, over
-/// the toolbar on the tools area; elsewhere the menu-bar row and the
-/// toolbar on it ([`tools_area`]).
+/// the toolbar on the tools area, and between them the menu-bar row where
+/// the bar is the window manager's own and holds no menus
+/// (`demo::title_bar_holds_menus`; none on macOS); elsewhere the menu-bar
+/// row and the toolbar on it ([`tools_area`]).
 pub(crate) fn window_top_and_tools(
     app: &Showcase,
     frame: Decorations,
@@ -226,7 +228,11 @@ pub(crate) fn window_top_and_tools(
 ) -> Vec<AnyElement> {
     let top = window_top(app, frame, active, cx);
     let (title, menu) = match frame {
-        Decorations::Client { .. } => (top, None),
+        Decorations::Client { .. } => (
+            top,
+            (cfg!(not(target_os = "macos")) && !demo::title_bar_holds_menus(cx))
+                .then(|| menu_bar(app, cx).into_any_element()),
+        ),
         Decorations::Server => (None, top),
     };
     let tools = toolbar(app, cx).into_any_element();
