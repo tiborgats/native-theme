@@ -104,7 +104,7 @@ pub(super) fn bounding_width(
 /// and, for a text holding U+200E or U+200F, where the shaper gives a space
 /// no one glyph.
 fn items_shaped(face: &Kept, text: &str, items: &[Range<usize>]) -> Option<Vec<Vec<ShapedGlyph>>> {
-    let language = native_theme::fonts::qt_shaping_language().parse().ok()?;
+    let language: harfrust::Language = native_theme::fonts::qt_shaping_language().parse().ok()?;
     let space = if text.contains(['\u{200e}', '\u{200f}']) {
         match shaped(face, " ")?[..] {
             [one] => Some(one.glyph_id),
@@ -531,7 +531,8 @@ pub(super) mod tests {
     /// Skipped where the system's Adwaita Sans Regular is not the measured
     /// file (its `head` `fontRevision` 0x00040042 and `checkSumAdjustment`
     /// 0x4cfd0caf, the fixture's), its reason printed after "K323 gpui check
-    /// skipped:", on which `scripts/check_release.sh` fails.
+    /// skipped:", which `scripts/check_release.sh` shows and passes: a
+    /// release is not held to one font file's version.
     #[test]
     fn a_variable_face_at_its_default_instance_is_measured() {
         let family: Arc<str> = Arc::from("Adwaita Sans");
