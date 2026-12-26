@@ -162,10 +162,19 @@ fn drawn_at_default(data: &FontData) -> Option<(u16, u16, native_theme::FontStyl
 /// takes it (K323, M45: Adwaita Sans Regular), its tweak setting no coordinate but a `wght` at
 /// the axis's default.
 ///
-/// `None` where the rule was not measured or cannot be followed: text of more than one script
-/// (Common and Inherited characters, such as spaces, digits and marks, belong to any), or with a
-/// right-to-left character or a bidi control (Qt lays each such part as a text item of its
-/// own), no face heads the family, and every case the core's `qt_bounding_width` refuses: a
+/// A text that is not one run as K251 measured it (of more than one script, Common and
+/// Inherited characters such as spaces, digits and marks belonging to any, or with a
+/// right-to-left character or a bidi control) is measured as Qt lays it out, item by item
+/// (K323, M45): in the items the core's `native_theme::fonts::qt_text_items` gives (a new item
+/// where Latin, Greek or Cyrillic letters change script; a U+200F an item of its own, the
+/// characters after it another), each shaped alone, by the core's
+/// `TextWidthFace::qt_bounding_width_items`: "Echo Ελλάδα" in Noto Sans Regular is 77 px at
+/// 13 px, where one item gives 76.
+///
+/// `None` where the rule was not measured or cannot be followed: a text the core's
+/// `qt_text_items` does not split (a right-to-left character, a bidi control but U+200E and
+/// U+200F, a character of another script than those three, among others: its documentation
+/// lists each), no face heads the family, and every case the core's `qt_bounding_width` refuses: a
 /// face that does not parse, has no `glyf` outlines or has variation axes epaint does not draw
 /// at their defaults or the core does not take there, a character the face
 /// lacks (drawn in a fallback face, which Qt lays as a text item of its own too), a size that
@@ -179,8 +188,17 @@ pub fn bounding_width(
     scale: f32,
 ) -> Option<f32> {
     let data = heading(defs, font)?;
-    let glyphs = shaped_as_qt(data, text)?;
-    let width = kept(data)?.qt_bounding_width(font.size, scale, glyphs)?;
+    let width = if one_run(text) {
+        let glyphs = shaped_as_qt(data, text)?;
+        kept(data)?.qt_bounding_width(font.size, scale, glyphs)?
+    } else {
+        let language = native_theme::fonts::qt_shaping_language();
+        let items = native_theme::fonts::qt_text_items(text)?
+            .into_iter()
+            .map(|item| Some(shaped_alone(data, text.get(item)?, language)?.0))
+            .collect::<Option<Vec<_>>>()?;
+        kept(data)?.qt_bounding_width_items(font.size, scale, items)?
+    };
     // a text's width in pixels lies far inside f32's exact integers
     Some(width as f32)
 }
@@ -400,6 +418,20 @@ fn shaped_with_clusters(
     if !one_run(text) {
         return None;
     }
+    shaped_alone(data, text, language)
+}
+
+/// `text` shaped in the face `data` holds as one run, whatever its characters, in `language`, as
+/// [`shaped_with_clusters`] shapes it: an item of a text Qt lays out as several
+/// (`native_theme::fonts::qt_text_items`), shaped alone as Qt shapes it, so that no kerning pair
+/// spans two items; a U+200F or U+200E alone the face's space glyph at no advance, which harfrust
+/// gives a default-ignorable character where the face maps the space, as Qt lays it out (K323).
+/// `None` where the face does not parse, `language` is empty, or a glyph's id is beyond 16 bits.
+fn shaped_alone(
+    data: &FontData,
+    text: &str,
+    language: &str,
+) -> Option<(Vec<ShapedGlyph>, Vec<u32>)> {
     let face = harfrust::Font::new(harfrust::font::Blob::from(data.font.clone()), data.index)?;
     let language = language.parse::<harfrust::Language>().ok()?;
 
@@ -470,32 +502,78 @@ fn one_run(text: &str) -> bool {
 mod runs {
     use super::*;
 
-    /// Text K251 did not measure is refused before any face is read: more than one script, a
-    /// right-to-left character, a bidi control. One script with spaces, digits and marks is
-    /// measured.
+    /// Text neither K251 nor K323 measured is not measured: a right-to-left character, a bidi
+    /// control but U+200E and U+200F. One script with spaces, digits and marks is one run;
+    /// Latin, Greek and Cyrillic mixed, and a U+200F after a letter, are measured item by item
+    /// (K323); their natural width, not measured for more than one item, is none.
     #[test]
     fn mixed_scripts_and_right_to_left_text_are_not_measured() {
         let defs = FontDefinitions::default();
         let font = egui::FontId::proportional(13.0);
-        for text in [
-            "Wolf Привет",
-            "Wolf α",
-            "שלום",
-            "Wolf שלום",
-            "مرحبا",
-            "Wolf \u{200F}",
-            "Wolf \u{2067}x\u{2069}",
-            "؟",
-        ] {
+        for text in ["שלום", "Wolf שלום", "مرحبا", "Wolf \u{2067}x\u{2069}", "؟"] {
             assert_eq!(bounding_width(&defs, &font, text, 1.0), None, "{text:?}");
         }
         for text in ["Wolf", "Wolf 12, (x)", "Привет 12", "e\u{301}te", ""] {
             assert!(one_run(text), "{text:?}");
         }
         assert!(bounding_width(&defs, &font, "Wolf 12", 1.0).is_some());
-        for text in ["Wolf Привет", "&Wolf α", "שלום"] {
+        for text in ["Wolf Привет", "Wolf α", "Wolf \u{200F}"] {
+            assert!(!one_run(text), "{text:?}");
+            assert!(
+                bounding_width(&defs, &font, text, 1.25).is_some(),
+                "{text:?}"
+            );
+        }
+        for text in ["Wolf Привет", "&Wolf α", "שלום", "a\u{200F}b"] {
             assert_eq!(natural_width(&defs, &font, text, 1.0), None, "{text:?}");
         }
+    }
+
+    /// K323 (M45): a text Qt lays out as several items is boxed item by item: the core's
+    /// `qt_bounding_width_items` of the core's `qt_text_items`, each item shaped alone, a U+200F
+    /// alone the face's space glyph at no advance, as Qt lays it out.
+    #[test]
+    fn a_text_of_several_items_is_boxed_item_by_item() -> Result<(), &'static str> {
+        let defs = FontDefinitions::default();
+        let font = egui::FontId::proportional(13.0);
+        let data = heading(&defs, &font).ok_or("no face")?;
+        let face = kept(data).ok_or("not measured in")?;
+        let language = native_theme::fonts::qt_shaping_language();
+        let space = shaped(data, " ", language).ok_or("no space")?;
+        let space = space.first().ok_or("no space glyph")?.glyph_id;
+        let mark = shaped_alone(data, "\u{200f}", language).ok_or("U+200F not shaped")?;
+        assert_eq!(
+            mark.0
+                .iter()
+                .map(|g| (g.glyph_id, g.x_advance))
+                .collect::<Vec<_>>(),
+            [(space, 0)],
+            "U+200F alone"
+        );
+        for text in [
+            "Echo \u{395}\u{3bb}\u{3bb}\u{3ac}\u{3b4}\u{3b1}",
+            "Echo \u{41f}\u{440}\u{438}\u{432}\u{435}\u{442}",
+            "a\u{200f}b",
+            "a\u{200e}b\u{200f}",
+            "Wolf\u{200f} Wolf",
+        ] {
+            let items = native_theme::fonts::qt_text_items(text).ok_or("not split")?;
+            assert!(items.len() > 1, "{text:?}: {items:?}");
+            let shaped = items
+                .into_iter()
+                .map(|item| Some(shaped_alone(data, text.get(item)?, language)?.0))
+                .collect::<Option<Vec<_>>>()
+                .ok_or("an item not shaped")?;
+            // at 1.25, where the core takes every glyph whatever the auto-hinter files it under
+            let core = face.qt_bounding_width_items(font.size, 1.25, shaped);
+            assert!(core.is_some(), "{text:?}");
+            assert_eq!(
+                bounding_width(&defs, &font, text, 1.25),
+                core.map(|w| w as f32),
+                "{text:?}"
+            );
+        }
+        Ok(())
     }
 
     /// A label's natural width is of the text Qt shows: each `&` dropped and the character after
@@ -948,6 +1026,57 @@ mod tests {
             None,
             "at wght 700"
         );
+        Ok(())
+    }
+
+    /// K323's check of texts Qt lays out as several items (M45): kde-breeze's body face from the
+    /// system, where it is static Noto Sans Regular of the revision measured, gives them the
+    /// widths Qt 6.12.1 gave them at 12, 13 and 18 px, the same at the scales 1 and 1.25
+    /// (`native-theme/tests/fixtures/qt-bounding-width-items.txt`, its `regular` rows): "Echo
+    /// Ελλάδα" 77 at 13 px, where one item gives 76.
+    #[test]
+    fn kde_s_texts_of_several_items_are_as_wide_as_qt_measures_them()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // the fixture's `face regular fontRevision`
+        let (defs, body, measured) = kde_body(Some(0x0002_03d7))?;
+        // text; Qt's width at 12, 13 and 18 px
+        let texts = [
+            (
+                "Echo \u{395}\u{3bb}\u{3bb}\u{3ac}\u{3b4}\u{3b1}",
+                [71.0, 77.0, 106.0],
+            ),
+            (
+                "\u{395}\u{3bb}\u{3bb}\u{3ac}\u{3b4}\u{3b1} Echo",
+                [70.0, 77.0, 105.0],
+            ),
+            (
+                "Echo, \u{395}\u{3bb}\u{3bb}\u{3ac}\u{3b4}\u{3b1}!",
+                [76.0, 83.0, 115.0],
+            ),
+            (
+                "Echo \u{41f}\u{440}\u{438}\u{432}\u{435}\u{442}",
+                [72.0, 78.0, 109.0],
+            ),
+            ("a\u{200f}b", [13.0, 14.0, 20.0]),
+            ("a\u{200e}b\u{200f}", [14.0, 16.0, 22.0]),
+        ];
+        let mut wrong = Vec::new();
+        for (text, qt) in texts {
+            for (i, px) in [12.0, 13.0, 18.0].into_iter().enumerate() {
+                let font = egui::FontId::new(px, body.family.clone());
+                for scale in [1.0, 1.25] {
+                    let width = bounding_width(&defs, &font, text, scale);
+                    if !measured {
+                        println!("{text:?} at {px} px, scale {scale}: {width:?}");
+                    } else if width != qt.get(i).copied() {
+                        wrong.push(format!(
+                            "{text:?} at {px} px, {scale}: {width:?}, Qt {qt:?}"
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
         Ok(())
     }
 
