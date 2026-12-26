@@ -21727,8 +21727,8 @@ fn press_at(harness: &mut Harness<'_, App>, at: egui::Pos2) {
 /// them are GTK's notebook's: no menu button; a scroll button at each end of the bar, its full
 /// height and `tab.scroll_button(NONE).min_size[0]` wide; no bar padding at those ends, the
 /// first and the last tab shown 1 under the buttons; between them only whole tabs, `item_gap`
-/// apart, widened to fill the room. A press on a button changes no page; what it moves is not
-/// stated (the GNOME probe GN-81 is measuring it), so it is not tested.
+/// apart, widened to fill the room. What a press on a button does is GN-81's
+/// ([`under_adwaita_a_left_press_on_a_scroll_button_steps_the_page_at_the_press`]).
 #[test]
 fn under_adwaita_the_page_tabs_overflow_as_gtks_notebook() -> Result<(), String> {
     use native_theme::WidgetState;
@@ -21799,14 +21799,6 @@ fn under_adwaita_the_page_tabs_overflow_as_gtks_notebook() -> Result<(), String>
         .copied()
         .ok_or("the Basic tab, the open page's, is shown")?;
     assert!(near(basic.left(), first.left()), "{basic:?} first");
-
-    // what a press moves is not stated (GN-81 is measuring it): only that it changes no page
-    press_at(&mut harness, forward.center());
-    assert_eq!(
-        harness.state().settings.page,
-        Page::Basic,
-        "a scroll button changes no page"
-    );
     Ok(())
 }
 
@@ -22114,6 +22106,511 @@ fn newly_selected_tab_brought_into_view() -> Result<(), String> {
         tint,
         egui::Color32::WHITE.gamma_multiply(opacity),
         "the forward button at the strip's end: insensitive"
+    );
+    Ok(())
+}
+
+/// The index in `Page::ALL` of the page the showcase shows.
+fn page_index(harness: &Harness<'_, App>) -> Result<usize, String> {
+    let page = harness.state().settings.page;
+    Page::ALL
+        .iter()
+        .position(|p| *p == page)
+        .ok_or(format!("{page:?} is not among the pages"))
+}
+
+/// The rectangle of the widget that holds the focus, if one does.
+fn focused_rect(harness: &Harness<'_, App>) -> Option<egui::Rect> {
+    harness
+        .ctx
+        .memory(|m| m.focused())
+        .and_then(|id| harness.ctx.read_response(id))
+        .map(|r| r.rect)
+}
+
+/// The selected page tab as the page tab row last laid it.
+fn selected_page_tab(harness: &Harness<'_, App>) -> Result<egui::Rect, String> {
+    harness
+        .ctx
+        .data(|d| d.get_temp::<egui::Rect>(crate::demo::selected_tab_id("chrome.page_tabs")))
+        .ok_or_else(|| "no selected tab laid".to_owned())
+}
+
+/// Whether the focus is the selected page tab's: the notebook's, its focused tab the current one.
+fn notebook_focused(harness: &Harness<'_, App>) -> Result<bool, String> {
+    let tab = selected_page_tab(harness)?;
+    Ok(focused_rect(harness).is_some_and(|rect| {
+        (rect.min - tab.min).length() < 0.5 && (rect.max - tab.max).length() < 0.5
+    }))
+}
+
+/// A press of `button` at `at`, the pointer there the pass before, and one pass after it, the
+/// button still down.
+fn press_down(harness: &mut Harness<'_, App>, at: egui::Pos2, button: egui::PointerButton) {
+    harness.hover_at(at);
+    harness.run_steps(1);
+    harness.event(egui::Event::PointerButton {
+        pos: at,
+        button,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.run_steps(1);
+}
+
+/// The release of `button` at `at`, and the passes that settle it.
+fn release(harness: &mut Harness<'_, App>, at: egui::Pos2, button: egui::PointerButton) {
+    harness.event(egui::Event::PointerButton {
+        pos: at,
+        button,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.run_steps(SETTLE);
+}
+
+/// Whether the notebook's scroll button at `place` draws its arrow disabled: the tint of
+/// `tab.scroll_arrow(DISABLED)`'s opacity, which differs from `NONE`'s (GN-77).
+fn scroll_arrow_disabled(
+    harness: &Harness<'_, App>,
+    r: &native_theme::ResolvedTheme,
+    place: egui::Rect,
+) -> Result<bool, String> {
+    use native_theme::WidgetState as S;
+    let tint = |state| {
+        egui::Color32::WHITE.gamma_multiply(native_theme_egui::convert::unit_interval(
+            r.tab.scroll_arrow(state).opacity,
+        ))
+    };
+    assert_ne!(
+        tint(S::DISABLED),
+        tint(S::NONE),
+        "the premise: the disabled arrow fades"
+    );
+    let (_, drawn) = icons_in(harness, place)
+        .first()
+        .copied()
+        .ok_or(format!("no arrow in {place:?}"))?;
+    Ok(drawn == tint(S::DISABLED))
+}
+
+/// GN-81a, under adwaita (`tab.interaction` `TabInteraction::GtkNotebook`): a left press on a
+/// notebook scroll button makes the next tab current (forward) or the previous one (back) at the
+/// press, before the release, which moves nothing more; it never goes round: the button is
+/// disabled where the current tab is at its end, even with the strip at its start and the current
+/// tab past the first, and a press on a disabled button changes no tab. Every press, on a
+/// disabled button too, gives the focus to the notebook, its selected tab's, never to the button.
+#[test]
+fn under_adwaita_a_left_press_on_a_scroll_button_steps_the_page_at_the_press() -> Result<(), String>
+{
+    on_big_stack(left_press_on_a_scroll_button_steps_the_page)
+}
+
+/// [`under_adwaita_a_left_press_on_a_scroll_button_steps_the_page_at_the_press`]'s body.
+fn left_press_on_a_scroll_button_steps_the_page() -> Result<(), String> {
+    use egui::PointerButton::Primary;
+    let (mut harness, r, [back, forward]) = adwaita_notebook_in_overflow()?;
+    assert_eq!(
+        r.tab.interaction,
+        Some(native_theme::TabInteraction::GtkNotebook),
+        "the premise: adwaita states GTK's notebook's interaction"
+    );
+    let count = Page::ALL.len();
+    assert_eq!(page_index(&harness)?, 0, "the premise: the first page");
+    assert!(
+        scroll_arrow_disabled(&harness, &r, back)?,
+        "at the first tab the back button is disabled"
+    );
+    assert!(
+        !scroll_arrow_disabled(&harness, &r, forward)?,
+        "forward enabled"
+    );
+
+    let (_, _, start, _) = notebook_page_row(&harness)?;
+    assert!(start.len() >= 2, "the premise: the second tab shown");
+    press_down(&mut harness, forward.center(), Primary);
+    assert_eq!(
+        page_index(&harness)?,
+        1,
+        "the next tab current at the press"
+    );
+    release(&mut harness, forward.center(), Primary);
+    assert_eq!(page_index(&harness)?, 1, "the release moves nothing more");
+    assert!(
+        notebook_focused(&harness)?,
+        "the press gives the notebook the focus: {:?}",
+        focused_rect(&harness)
+    );
+    let (_, _, tabs, _) = notebook_page_row(&harness)?;
+    assert_eq!(tabs, start, "the strip at its start");
+    assert!(
+        !scroll_arrow_disabled(&harness, &r, back)?,
+        "the back button enabled at the second tab, the strip at its start"
+    );
+
+    press_at(&mut harness, back.center());
+    assert_eq!(page_index(&harness)?, 0, "back to the first tab");
+    // a press on the disabled button: no tab changed, the focus given to the notebook
+    harness.ctx.memory_mut(|m| {
+        if let Some(id) = m.focused() {
+            m.surrender_focus(id);
+        }
+    });
+    harness.run_steps(SETTLE);
+    assert!(!notebook_focused(&harness)?, "the premise: no focus");
+    press_at(&mut harness, back.center());
+    assert_eq!(page_index(&harness)?, 0, "never round from the first tab");
+    assert!(
+        notebook_focused(&harness)?,
+        "a disabled button's press focuses the notebook"
+    );
+    for rect in [back, forward] {
+        assert_ne!(
+            focused_rect(&harness),
+            Some(rect),
+            "a button never holds the focus"
+        );
+    }
+
+    let last = Page::ALL.last().copied().ok_or("no page")?;
+    harness.state_mut().settings.page = last;
+    harness.run_steps(SETTLE);
+    assert!(
+        scroll_arrow_disabled(&harness, &r, forward)?,
+        "at the last tab the forward button is disabled"
+    );
+    assert!(!scroll_arrow_disabled(&harness, &r, back)?, "back enabled");
+    press_at(&mut harness, forward.center());
+    assert_eq!(
+        page_index(&harness)?,
+        count - 1,
+        "never round from the last tab"
+    );
+    press_at(&mut harness, back.center());
+    assert_eq!(page_index(&harness)?, count - 2, "back from the last tab");
+    Ok(())
+}
+
+/// GN-81b: a left press held on a notebook scroll button makes the next tab current at the
+/// press, the next 500 ms later, then one every 250 ms (`TabInteraction::GtkNotebook`, "A held
+/// left button"), held past egui's longest click, until the strip's end, where it stops until
+/// the release; held on the disabled button it changes no tab.
+#[test]
+fn under_adwaita_a_held_scroll_button_repeats_after_500_then_every_250_ms() -> Result<(), String> {
+    on_big_stack(held_scroll_button_repeats)
+}
+
+/// [`under_adwaita_a_held_scroll_button_repeats_after_500_then_every_250_ms`]'s body.
+fn held_scroll_button_repeats() -> Result<(), String> {
+    use egui::PointerButton::Primary;
+    let (mut harness, _, [back, forward]) = adwaita_notebook_in_overflow()?;
+    let count = Page::ALL.len();
+    let at = forward.center();
+    harness.hover_at(at);
+    harness.step();
+    let pressed = harness.ctx.input(|i| i.time) + 0.05;
+    harness.event(egui::Event::PointerButton {
+        pos: at,
+        button: Primary,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.input_mut().time = Some(pressed);
+    harness.step();
+    assert_eq!(page_index(&harness)?, 1, "the first step at the press");
+    // seconds after the press, and the page index then: at 0.5 the first repeat, then one a
+    // 0.25; past 0.8, egui's longest click, the hold goes on
+    for (after, want) in [
+        (0.2, 1),
+        (0.45, 1),
+        (0.51, 2),
+        (0.7, 2),
+        (0.76, 3),
+        (0.95, 3),
+        (1.01, 4),
+        (1.26, 5),
+    ] {
+        harness.input_mut().time = Some(pressed + after);
+        harness.step();
+        assert_eq!(page_index(&harness)?, want, "{after} s after the press");
+    }
+    let mut after = 1.26;
+    for _ in 0..count {
+        after += 0.25;
+        harness.input_mut().time = Some(pressed + after);
+        harness.step();
+    }
+    assert_eq!(
+        page_index(&harness)?,
+        count - 1,
+        "the hold reaches the last tab"
+    );
+    for _ in 0..4 {
+        after += 0.25;
+        harness.input_mut().time = Some(pressed + after);
+        harness.step();
+    }
+    assert_eq!(
+        page_index(&harness)?,
+        count - 1,
+        "and stops there, never round"
+    );
+    harness.event(egui::Event::PointerButton {
+        pos: at,
+        button: Primary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.input_mut().time = Some(pressed + after + 0.05);
+    harness.step();
+
+    // held on the disabled forward button: nothing, for longer than a repeat
+    let held = pressed + after + 0.5;
+    harness.event(egui::Event::PointerButton {
+        pos: at,
+        button: Primary,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.input_mut().time = Some(held);
+    harness.step();
+    for after in [0.3, 0.6, 0.9, 1.2] {
+        harness.input_mut().time = Some(held + after);
+        harness.step();
+        assert_eq!(
+            page_index(&harness)?,
+            count - 1,
+            "held on the disabled button, {after} s"
+        );
+    }
+    harness.event(egui::Event::PointerButton {
+        pos: at,
+        button: Primary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.input_mut().time = Some(held + 1.3);
+    harness.step();
+    // back from the last tab, released before the first repeat: one step
+    let start = held + 1.5;
+    harness.hover_at(back.center());
+    harness.input_mut().time = Some(start);
+    harness.step();
+    harness.event(egui::Event::PointerButton {
+        pos: back.center(),
+        button: Primary,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.input_mut().time = Some(start + 0.05);
+    harness.step();
+    harness.event(egui::Event::PointerButton {
+        pos: back.center(),
+        button: Primary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.input_mut().time = Some(start + 0.3);
+    harness.step();
+    harness.input_mut().time = Some(start + 1.0);
+    harness.step();
+    harness.input_mut().time = None;
+    harness.run_steps(SETTLE);
+    assert_eq!(
+        page_index(&harness)?,
+        count - 2,
+        "a press released before 500 ms: one step"
+    );
+    Ok(())
+}
+
+/// GN-81c, GN-81d: a middle press on a notebook scroll button changes no tab and only gives the
+/// focus to the notebook; a right press makes the first tab current at the back button and the
+/// last at the forward one, at the press; the wheel over the tabs changes no tab and moves no tab.
+#[test]
+fn under_adwaita_a_middle_press_focuses_a_right_press_jumps_and_the_wheel_does_nothing()
+-> Result<(), String> {
+    on_big_stack(middle_right_and_wheel)
+}
+
+/// [`under_adwaita_a_middle_press_focuses_a_right_press_jumps_and_the_wheel_does_nothing`]'s
+/// body.
+fn middle_right_and_wheel() -> Result<(), String> {
+    use egui::PointerButton::{Middle, Secondary};
+    let (mut harness, _, [back, forward]) = adwaita_notebook_in_overflow()?;
+    let count = Page::ALL.len();
+    assert!(!notebook_focused(&harness)?, "the premise: no focus");
+    for (place, what) in [(forward, "forward"), (back, "back")] {
+        press_down(&mut harness, place.center(), Middle);
+        release(&mut harness, place.center(), Middle);
+        assert_eq!(page_index(&harness)?, 0, "a middle press on {what}: no tab");
+        assert!(
+            notebook_focused(&harness)?,
+            "a middle press on {what} focuses the notebook"
+        );
+    }
+
+    harness.ctx.memory_mut(|m| {
+        if let Some(id) = m.focused() {
+            m.surrender_focus(id);
+        }
+    });
+    press_down(&mut harness, forward.center(), Secondary);
+    assert_eq!(
+        page_index(&harness)?,
+        count - 1,
+        "a right press on forward: the last tab, at the press"
+    );
+    release(&mut harness, forward.center(), Secondary);
+    assert_eq!(
+        page_index(&harness)?,
+        count - 1,
+        "the release moves nothing more"
+    );
+    assert!(
+        notebook_focused(&harness)?,
+        "a right press focuses the notebook"
+    );
+    press_down(&mut harness, back.center(), Secondary);
+    assert_eq!(
+        page_index(&harness)?,
+        0,
+        "a right press on back: the first tab"
+    );
+    release(&mut harness, back.center(), Secondary);
+
+    let (_, _, tabs, _) = notebook_page_row(&harness)?;
+    let second = tabs.get(1).copied().ok_or("two tabs shown")?;
+    let gap = tabs
+        .get(2)
+        .map(|third| egui::pos2((second.right() + third.left()) / 2.0, second.center().y))
+        .ok_or("three tabs shown")?;
+    for at in [second.center(), gap] {
+        harness.hover_at(at);
+        harness.run_steps(1);
+        for delta in [
+            egui::vec2(0.0, -40.0),
+            egui::vec2(0.0, 40.0),
+            egui::vec2(-40.0, 0.0),
+            egui::vec2(40.0, 0.0),
+        ] {
+            harness.event(egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta,
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Unknown,
+                modifiers: egui::Modifiers::NONE,
+            });
+            harness.run_steps(SETTLE);
+            assert_eq!(
+                page_index(&harness)?,
+                0,
+                "the wheel {delta:?} at {at:?}: no tab"
+            );
+            let (_, _, now, _) = notebook_page_row(&harness)?;
+            assert_eq!(now, tabs, "the wheel {delta:?} at {at:?}: no tab moved");
+        }
+    }
+    Ok(())
+}
+
+/// GN-81e: with the focus on the notebook, Left and Right make the previous and the next tab
+/// current and Ctrl+Page Up and Ctrl+Page Down too, each going round at the ends; Home the first
+/// tab and End the last; the focus stays the notebook's, on the new current tab. The row is laid
+/// from the left in both directions of reading, so each arrow goes to the tab drawn on its side.
+#[test]
+fn under_adwaita_the_notebooks_keys_go_round_and_to_the_ends() -> Result<(), String> {
+    on_big_stack(notebooks_keys)
+}
+
+/// [`under_adwaita_the_notebooks_keys_go_round_and_to_the_ends`]'s body.
+fn notebooks_keys() -> Result<(), String> {
+    use egui::{Key, Modifiers};
+    let (mut harness, _, [back, _]) = adwaita_notebook_in_overflow()?;
+    let last = Page::ALL.len() - 1;
+    // the notebook given the focus by a middle press (GN-81c)
+    press_down(&mut harness, back.center(), egui::PointerButton::Middle);
+    release(&mut harness, back.center(), egui::PointerButton::Middle);
+    assert!(
+        notebook_focused(&harness)?,
+        "the premise: the notebook focused"
+    );
+    for (modifiers, key, want) in [
+        (Modifiers::NONE, Key::ArrowRight, 1),
+        (Modifiers::NONE, Key::ArrowLeft, 0),
+        (Modifiers::NONE, Key::ArrowLeft, last),
+        (Modifiers::NONE, Key::ArrowRight, 0),
+        (Modifiers::CTRL, Key::PageUp, last),
+        (Modifiers::CTRL, Key::PageUp, last - 1),
+        (Modifiers::CTRL, Key::PageDown, last),
+        (Modifiers::CTRL, Key::PageDown, 0),
+        (Modifiers::NONE, Key::End, last),
+        (Modifiers::NONE, Key::Home, 0),
+    ] {
+        harness.key_press_modifiers(modifiers, key);
+        harness.run_steps(SETTLE);
+        assert_eq!(page_index(&harness)?, want, "{modifiers:?} {key:?}");
+        assert!(
+            notebook_focused(&harness)?,
+            "{modifiers:?} {key:?}: the focus on the new current tab"
+        );
+    }
+    Ok(())
+}
+
+/// GN-81a, GN-81f (`TabLayout::GtkNotebook`, "The strip's motion"): a press that makes a shown
+/// tab current moves no tab; one that makes the first hidden tab current moves the strip by one
+/// whole tab, the new current tab in the last slot, drawn there in the next pass with no motion
+/// after it.
+#[test]
+fn under_adwaita_the_strip_moves_by_whole_tabs_only_for_a_hidden_tab() -> Result<(), String> {
+    on_big_stack(strip_moves_by_whole_tabs)
+}
+
+/// [`under_adwaita_the_strip_moves_by_whole_tabs_only_for_a_hidden_tab`]'s body.
+fn strip_moves_by_whole_tabs() -> Result<(), String> {
+    use egui::PointerButton::Primary;
+    let (mut harness, _, [_, forward]) = adwaita_notebook_in_overflow()?;
+    let (_, _, start, _) = notebook_page_row(&harness)?;
+    let shown = start.len();
+    assert!(
+        shown >= 2 && shown < Page::ALL.len(),
+        "the premise: some tabs shown, not all: {start:?}"
+    );
+    for index in 1..shown {
+        press_at(&mut harness, forward.center());
+        assert_eq!(page_index(&harness)?, index);
+        let (_, _, now, _) = notebook_page_row(&harness)?;
+        assert_eq!(now, start, "tab {index} was shown: no tab moved");
+    }
+    press_down(&mut harness, forward.center(), Primary);
+    assert_eq!(page_index(&harness)?, shown, "the first hidden tab current");
+    harness.run_steps(1);
+    let selected = selected_page_tab(&harness)?;
+    let (_, _, moved, _) = notebook_page_row(&harness)?;
+    release(&mut harness, forward.center(), Primary);
+    let (_, _, settled, _) = notebook_page_row(&harness)?;
+    assert_eq!(
+        moved, settled,
+        "drawn whole in one pass, no motion after it"
+    );
+    let laid = moved.last().copied().ok_or("no tab shown")?;
+    assert!(
+        (selected.min - laid.min).length() < 0.5 && (selected.max - laid.max).length() < 0.5,
+        "the new current tab in the last slot: {selected:?}, {moved:?}"
+    );
+    let second = harness
+        .state()
+        .registry
+        .places()
+        .get("chrome.page_tabs.buttons")
+        .copied()
+        .ok_or("the second tab shown first")?;
+    assert!(
+        moved
+            .first()
+            .is_some_and(|tab| (tab.left() - second.left()).abs() < 0.5),
+        "one whole tab moved: the second tab first, {moved:?}"
     );
     Ok(())
 }
