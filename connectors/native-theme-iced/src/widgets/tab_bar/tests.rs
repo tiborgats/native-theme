@@ -2459,6 +2459,32 @@ fn the_notebooks_buttons_take_their_states() -> TestResult {
         "the button forward held: {:?}",
         px(&window, &shot, forward.x, forward.y)
     );
+    // The release over it ends the press: hovered again, not held; the
+    // press moved nothing (pending GN-81).
+    let (_, tabs_before) = nodes(&window);
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+        at(corner(forward)),
+    );
+    let shot = shot_at(&mut window, at(corner(forward)));
+    assert!(
+        near(
+            px(&window, &shot, forward.x, forward.y),
+            fill_in(WidgetState::HOVER)?,
+            2.0
+        ),
+        "the button forward let go: {:?}",
+        px(&window, &shot, forward.x, forward.y)
+    );
+    window.relayout();
+    let (_, tabs_after) = nodes(&window);
+    assert_eq!(
+        bar_state(&window).map(|state| state.start),
+        Some(0),
+        "a press scrolls nothing"
+    );
+    assert_eq!(tabs_after, tabs_before, "the tabs in their places");
     let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
     assert!(
         near(px(&window, &shot, back.x + 1.0, back.y + 1.0), ground, 2.0),
@@ -2490,13 +2516,191 @@ fn a_tab_chosen_past_the_notebooks_strip_comes_into_view() -> TestResult {
         last.x >= back.x + back.width - 1.0 - 0.01 && last.x + last.width <= forward.x + 1.0 + 0.01,
         "the chosen tab at {last:?}, between {back:?} and {forward:?}"
     );
+    // The strip at its end: the button forward disabled, no fill under the
+    // pointer, its arrow at `scroll_arrow(DISABLED)`'s opacity.
+    let ground = over(
+        Color::WHITE,
+        crate::fill_of(&r.tab.bar(WidgetState::NONE), "fill")?.ok_or("no bar fill")?,
+    );
+    let corner = mouse::Cursor::Available(Point::new(forward.x + 0.5, forward.y + 0.5));
+    let shot = shot_at(&mut window, corner);
+    assert!(
+        near(px(&window, &shot, forward.x, forward.y), ground, 2.0),
+        "the button forward at the strip's end takes no hover: {:?}",
+        px(&window, &shot, forward.x, forward.y)
+    );
+    let style = r.tab.scroll_arrow(WidgetState::DISABLED);
+    let faint = over(
+        ground,
+        crate::to_color(style.color).scale_alpha(style.opacity),
+    );
+    let ink = darkest(&window, &shot, forward).ok_or("no arrow forward")?;
+    assert!(
+        near(Some(ink), faint, 4.0),
+        "the arrow forward at 0.3: {ink:?}"
+    );
+    Ok(())
+}
+
+/// GN-77: a notebook whose tabs fit lays no scroll button, and its tabs
+/// keep their own widths.
+#[test]
+fn a_notebook_whose_tabs_fit_lays_no_scroll_button() -> TestResult {
+    let (_, window) = notebook(false, 3, 400.0)?;
+    let state = bar_state(&window).ok_or("no state")?;
+    assert!(state.buttons.is_none(), "buttons: {:?}", state.buttons);
+    let (_, tabs) = nodes(&window);
+    let widths: Vec<f32> = tabs.iter().take(3).map(|tab| tab.width).collect();
+    assert!(
+        widths
+            .windows(2)
+            .all(|pair| matches!(pair, [a, b] if a == b)),
+        "three like tabs, one width: {widths:?}"
+    );
+    Ok(())
+}
+
+/// Whether the arrow in `button` points left: of its ink (the pixels of
+/// the arrow's square darker than halfway from the ground to the darkest),
+/// the column at the apex holds fewer rows than the column at the other
+/// side, a chevron's and a triangle's alike.
+fn arrow_points_left(window: &Window<'_>, shot: &[u8], button: Rectangle) -> Result<bool, String> {
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let size = r.tab.scroll_arrow(WidgetState::NONE).size;
+    let middle = button.center();
+    let (x0, y0) = (
+        (middle.x - size / 2.0) as u32,
+        (middle.y - size / 2.0) as u32,
+    );
+    let sum = |p: [u8; 3]| p.iter().map(|&c| u32::from(c)).sum::<u32>();
+    let ground = window
+        .pixel(shot, 1.0, button.x as u32 + 1, button.y as u32 + 1)
+        .map(sum)
+        .ok_or("no ground")?;
+    let darkest = darkest(window, shot, button).map(sum).ok_or("no ink")?;
+    let line = (ground + darkest) / 2;
+    let mut ink = Vec::new();
+    for y in y0..y0 + size as u32 {
+        for x in x0..x0 + size as u32 {
+            if window.pixel(shot, 1.0, x, y).is_some_and(|p| sum(p) < line) {
+                ink.push((x, y));
+            }
+        }
+    }
+    let (Some(left), Some(right)) = (
+        ink.iter().map(|&(x, _)| x).min(),
+        ink.iter().map(|&(x, _)| x).max(),
+    ) else {
+        return Err("no ink".into());
+    };
+    let rows = |column: u32| ink.iter().filter(|&&(x, _)| x == column).count();
+    if rows(left) == rows(right) {
+        return Err(format!("no apex: {ink:?}"));
+    }
+    Ok(rows(left) < rows(right))
+}
+
+/// GN-77: each scroll button's arrow points to its own end, from left to
+/// right the one back left and the one forward right, from right to left
+/// the other way round.
+#[test]
+fn each_notebook_arrow_points_to_its_own_end() -> TestResult {
+    for rtl in [false, true] {
+        let (_, mut window) = notebook(rtl, 12, 300.0)?;
+        let [back, forward] = notebook_buttons(&window)?;
+        let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+        assert_eq!(
+            arrow_points_left(&window, &shot, back)?,
+            !rtl,
+            "rtl {rtl}: the arrow back"
+        );
+        assert_eq!(
+            arrow_points_left(&window, &shot, forward)?,
+            rtl,
+            "rtl {rtl}: the arrow forward"
+        );
+    }
+    Ok(())
+}
+
+/// A release another widget takes ends the scroll button's press too
+/// (review 56's S4): pressed, the pointer moves onto the trailing element,
+/// which takes the release; back over the button it is hovered, not held.
+#[test]
+fn a_release_another_widget_takes_ends_the_scroll_buttons_press() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let labels = (0..12).map(|_| label("Tab")).collect();
+    let taker =
+        iced_widget::container(El::new(crate::widgets::slider::tests::TakesReleases)).width(40.0);
+    let bar = TabBar::new(&r, labels, 0, |_| {})?
+        .width(Length::Fixed(340.0))
+        .trailing(taker)
+        .id(widget::Id::new(ID));
+    let mut window = Window::new(framed(bar, None), SIZE)?;
+    let ground = over(
+        Color::WHITE,
+        crate::fill_of(&r.tab.bar(WidgetState::NONE), "fill")?.ok_or("no bar fill")?,
+    );
+    let hover = over(
+        ground,
+        crate::fill_of(&r.tab.scroll_button(WidgetState::HOVER), "fill")?.ok_or("no hover fill")?,
+    );
+    let [_, forward] = notebook_buttons(&window)?;
+    let (bar_box, _) = nodes(&window);
+    let on = mouse::Cursor::Available(Point::new(forward.x + 1.5, forward.y + 1.5));
+    let trailing = mouse::Cursor::Available(Point::new(
+        bar_box.x + bar_box.width - 20.0,
+        bar_box.y + bar_box.height / 2.0,
+    ));
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        on,
+    );
+    let (taken, _) = send_told(
+        &mut window,
+        Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+        trailing,
+    );
+    assert!(taken, "the trailing element takes the release");
+    assert_eq!(bar_state(&window).and_then(|state| state.scrolling), None);
+    let shot = shot_at(&mut window, on);
+    assert!(
+        near(
+            px(&window, &shot, forward.x + 1.0, forward.y + 1.0),
+            hover,
+            2.0
+        ),
+        "back over the button: {:?}",
+        px(&window, &shot, forward.x + 1.0, forward.y + 1.0)
+    );
+    Ok(())
+}
+
+/// A press on the scroll button at the strip's end, which is disabled,
+/// is not the bar's (review 56's MINOR 2): it records no press and is
+/// left to what lies round the bar.
+#[test]
+fn a_press_on_a_disabled_scroll_button_is_left_to_the_parent() -> TestResult {
+    let (_, mut window) = notebook(false, 12, 300.0)?;
+    let [back, _] = notebook_buttons(&window)?;
+    let on = mouse::Cursor::Available(Point::new(back.x + 1.5, back.y + 1.5));
+    let (taken, _) = send_told(
+        &mut window,
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        on,
+    );
+    assert!(!taken, "the bar took the press");
+    assert_eq!(bar_state(&window).and_then(|state| state.scrolling), None);
     Ok(())
 }
 
 /// GTK's scroll buttons take presses alone: no row says they take the
-/// focus, so the notebook's bar is one Tab stop, as a bar without them.
+/// focus, so the notebook's bar with its buttons laid is one Tab stop, as a
+/// bar without them (a guard: the buttons are drawn by the bar, no widgets
+/// of their own).
 #[test]
-fn the_notebooks_buttons_are_no_tab_stops() -> TestResult {
+fn a_notebook_with_its_scroll_buttons_is_one_tab_stop() -> TestResult {
     struct Count(usize);
     impl widget::Operation for Count {
         fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn widget::Operation)) {

@@ -1140,7 +1140,7 @@ fn a_held_press_released_while_disabled_or_unthemed_repeats_no_more() -> TestRes
 
 /// A widget 10 high that captures every mouse release, as one that takes
 /// the release for itself does.
-struct TakesReleases;
+pub(crate) struct TakesReleases;
 
 impl iced_core::Widget<(), Theme, iced::Renderer> for TakesReleases {
     fn size(&self) -> Size<iced_core::Length> {

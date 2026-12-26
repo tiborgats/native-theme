@@ -1444,6 +1444,13 @@ where
         {
             state.focus.unfocus();
         }
+        // A release ends a tab's or a scroll button's press wherever it
+        // lands, also where another widget took it.
+        let held = matches!(
+            event,
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+                | Event::Touch(touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. })
+        ) && (state.pressed.take().is_some() | state.scrolling.take().is_some());
         if self.enabled && !shell.is_event_captured() {
             match event {
                 Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
@@ -1454,11 +1461,15 @@ where
                             shell.publish((self.on_select)(i));
                         }
                         shell.capture_event();
-                    } else if let Some(forward) = at_button {
+                    } else if let Some(forward) =
+                        at_button.filter(|&forward| !Self::at_the_end(state, forward))
+                    {
                         // A press on a scroll button shows it pressed and
                         // moves nothing: what GTK's press does (a page, the
                         // strip's motion, a repeat while held) is pending the
-                        // probe GN-81, GN-77 having read the look alone.
+                        // probe GN-81, GN-77 having read the look alone. One
+                        // on the disabled button is left to the bar's parent,
+                        // as a disabled widget takes no pointer.
                         state.scrolling = Some(forward);
                         shell.request_redraw();
                         shell.capture_event();
@@ -1468,7 +1479,6 @@ where
                 | Event::Touch(
                     touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. },
                 ) => {
-                    let held = state.pressed.take().is_some() | state.scrolling.take().is_some();
                     if held {
                         shell.capture_event();
                     }
