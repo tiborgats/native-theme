@@ -33394,6 +33394,53 @@ mod tests {
         Ok(())
     }
 
+    /// Under adwaita, which states `toolbar.text_button_as_push_button`
+    /// `true` (GN-51), the toolbar's button without an icon, its label
+    /// alone, is drawn as a push button (review 56 S2): at rest its box
+    /// shows a fill the bar's ground beside it does not, and it is at least
+    /// the plain button's least content height in its padding.
+    #[test]
+    fn adwaitas_text_tool_button_is_drawn_as_a_push_button() -> Result<(), String> {
+        use native_theme_iced::widgets::ButtonKind;
+        let mut state = loaded("adwaita", false);
+        state.chrome_icons.palette = None;
+        let r = state.shown();
+        assert_eq!(r.toolbar.text_button_as_push_button, Some(true));
+        let control = "chrome.toolbar.command_palette";
+        let size = Size::new(WINDOW_SIZE.0, WINDOW_SIZE.1);
+        let (rest, rects, scale) = frame_of(&state, view(&state), size);
+        let button = rects
+            .get(control)
+            .copied()
+            .ok_or(format!("{control} is not drawn"))?;
+        let padding = native_theme_iced::widgets::button_kind_padding(r, ButtonKind::Plain);
+        let floor = native_theme_iced::widgets::button_kind_content_min_size(r, ButtonKind::Plain)
+            [1]
+        .ok_or("adwaita states no least content height for its button")?;
+        assert!(
+            button.height >= floor + padding.y(),
+            "{button:?}: under {floor} + {}",
+            padding.y()
+        );
+        // The box's line inside its rounded side, at mid height, and the
+        // ground a pixel left of its margin.
+        let margin = native_theme_iced::widgets::button_margin(r, ButtonKind::Toolbar)
+            .map_err(|unmapped| format!("the tool button's margin: {unmapped}"))?;
+        let at = |x: f32| {
+            pixels_in(
+                &rest,
+                Rectangle::new(Point::new(x, button.center_y()), Size::new(1.0, 1.0)),
+                scale,
+            )
+        };
+        assert_ne!(
+            at(button.x + 2.0),
+            at(button.x - margin.left - 1.0),
+            "{button:?}: no push button's fill"
+        );
+        Ok(())
+    }
+
     /// The chrome's tooltips stand [`tooltip_gap`] from their control too
     /// (M9-083), the toolbar's below its button and the status bar's
     /// side-panel toggle's above it: below, at the window's bottom edge, the
