@@ -39,7 +39,9 @@ const HOME: &str = "list.container";
 /// its line (Adwaita's), GPUI Fast cuts the children by the line's inner
 /// edge. Official GPUI clips to a rectangle alone, so there the children are
 /// moved in until their corners touch that edge, the frame's fill round
-/// them, unless they round their own ([`ViewFrame::rounds_own_corners`]).
+/// them: a list's rows there do not run the frame's full inner width as
+/// GTK's boxed list lays them, as a row scrolled to the frame's corner would
+/// show past its curve (an engine limit; GPUI Fast lays them so).
 ///
 /// Its `Styled` style refines the frame, after the widget's own. Without a
 /// native theme, or where the theme states a frame gpui cannot draw
@@ -49,7 +51,6 @@ pub struct ViewFrame {
     view: Option<FocusHandle>,
     focused: bool,
     disabled: bool,
-    rounds_own: bool,
     style: StyleRefinement,
     children: Vec<AnyElement>,
 }
@@ -63,21 +64,9 @@ impl ViewFrame {
             view: None,
             focused: false,
             disabled: false,
-            rounds_own: false,
             style: StyleRefinement::default(),
             children: Vec::new(),
         }
-    }
-
-    /// Whether the view rounds its own outer corners by the line's inner
-    /// edge, as a list whose first and last rows take that radius on their
-    /// outer corners, as GTK's boxed list draws them: it then runs the
-    /// frame's full inner width and height under official GPUI too, never
-    /// moved in from round corners. By default it is moved in there.
-    #[must_use]
-    pub fn rounds_own_corners(mut self, rounds: bool) -> Self {
-        self.rounds_own = rounds;
-        self
     }
 
     /// The view inside takes the keyboard focus by `handle`: the frame is
@@ -318,7 +307,7 @@ impl RenderOnce for ViewFrame {
                 _ => frame,
             };
             let rest = container(r, WidgetState::NONE);
-            let cuts = cfg!(feature = "gpui-fast") || self.rounds_own;
+            let cuts = cfg!(feature = "gpui-fast");
             Some((frame, Room::of(&rest, cuts)))
         });
         let ring = seen.and_then(|by_key| {

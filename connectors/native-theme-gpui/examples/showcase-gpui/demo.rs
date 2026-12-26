@@ -435,17 +435,16 @@ pub(crate) fn title_bar(
 }
 
 /// Whether the window's title bar holds the application's menus under
-/// client-side decorations: not where the theme states the title bar's
-/// height (`WindowChrome::title_bar_height`), the window manager's own bar
-/// (kde-breeze: KWin's 28-high bar, kde-more.md K914, K1109), which holds
-/// only the window's icon, its caption and its buttons, the menus in a
-/// menu-bar row of their own under it (K809); else, as gpui-component's bar
-/// lets them, in it.
+/// client-side decorations: not where the theme states KWin's decoration
+/// (`window.window_icon_rule` `KWinDecoration`, whose doc states the whole
+/// bar KWin draws), the window manager's own bar (kde-breeze: KWin's bar,
+/// kde-more.md K914, K1109, its height stated under the default title font
+/// alone), which holds only the window's icon, its caption and its
+/// buttons, the menus in a menu-bar row of their own under it (K809); else,
+/// as gpui-component's bar lets them, in it.
 pub(crate) fn title_bar_holds_menus(cx: &App) -> bool {
     !resolved(cx).is_some_and(|r| {
-        r.window
-            .title_bar_height(native_theme::WindowState::default())
-            .is_some()
+        r.window.window_icon_rule == Some(native_theme::WindowIconRule::KWinDecoration)
     })
 }
 
@@ -3241,7 +3240,7 @@ fn native_tab_bar(
         .instance(
             "click",
             if r.tab.layout == Some(native_theme::TabLayout::GtkNotebook) {
-                "selects the tab; the showcase keeps the state. A tab hidden in a later row of whole tabs between the notebook's scroll buttons brings its row into view when selected or focused, the strip moving by whole tabs (widgets::TabBar, scroll::Reveal, ScrollHandle::scroll_to_top_of_item; gnome-black-box.md GN-77)"
+                "selects the tab; the showcase keeps the state. Where the current tab becomes one the strip of whole tabs between the notebook's scroll buttons does not show, the strip moves by whole tabs as far as puts it in the slot at the end it came in from, in the frame that draws it; a tab already shown, or a focus alone, moves nothing (widgets::TabBar, scroll::Paging::follow; TabLayout::GtkNotebook, gnome-black-box.md GN-81a, GN-81e, GN-81f)"
             } else {
                 "selects the tab; the showcase keeps the state. A tab the bar clips is scrolled just into view, as is a tab the menu selects, as QTabBar makes its current tab visible (widgets::TabBar, ScrollHandle::scroll_to_item)"
             },
@@ -7545,16 +7544,16 @@ pub(crate) fn list(
     let mut list_info = info::data::list(state.read(cx).delegate().items.len(), resolved(cx));
     let focus = state.focus_handle(cx);
     let rows = list_with_bars(id, state, cx);
-    framed_rows(cx, id, &focus, [width, height], rows, true, &mut list_info)
+    framed_rows(cx, id, &focus, [width, height], rows, &mut list_info)
         .info(ui, id, list_info)
         .self_start()
         .debug_selector(move || selector.into())
 }
 
 /// A box `size` around `rows`, a list's or a tree's, which take the focus by
-/// `focus`: the connector's `widgets::ViewFrame`. A list's rows, which
-/// round their own outer corners (`ListRow::at_edges`), run its full inner
-/// width (`rounds_own`).
+/// `focus`: the connector's `widgets::ViewFrame`, which runs the rows the
+/// frame's full inner width on GPUI Fast and moves them in from its round
+/// corners on official GPUI.
 #[cfg(feature = "widgets")]
 fn framed_rows(
     _: &App,
@@ -7562,13 +7561,11 @@ fn framed_rows(
     focus: &gpui::FocusHandle,
     [width, height]: [Pixels; 2],
     rows: impl IntoElement,
-    rounds_own: bool,
     _: &mut WidgetInfo,
 ) -> Div {
     div().w(width).h(height).child(
         widgets::ViewFrame::new(SharedString::from(format!("{id}-view")))
             .of_view(focus)
-            .rounds_own_corners(rounds_own)
             .size_full()
             .child(div().flex_1().min_h_0().w_full().child(rows)),
     )
@@ -7582,7 +7579,6 @@ fn framed_rows(
     _: &gpui::FocusHandle,
     [width, height]: [Pixels; 2],
     rows: impl IntoElement,
-    _: bool,
     rows_info: &mut WidgetInfo,
 ) -> Div {
     native_info(
@@ -7922,7 +7918,8 @@ impl ListRow {
     /// (gpui-pre 0.3.12 src/window.rs:2453-2461, ContentMask), so a square
     /// fill would show past the curve there. The List does not tell a row
     /// where its view is scrolled to, so a row cut by the view's edge
-    /// mid-scroll keeps its square corners.
+    /// mid-scroll keeps its square corners: `widgets::ViewFrame` therefore
+    /// moves the rows in from the round corners on official GPUI.
     pub(crate) fn at_edges(mut self, first: bool, last: bool) -> Self {
         self.edges = [first, last];
         self
@@ -8410,7 +8407,7 @@ pub(crate) fn tree(
     let tree = Tree::new(state, move |ix, entry, selected, _window, cx| {
         tree_row(&rows, cx, ix, entry.item().label.clone(), selected)
     });
-    framed_rows(cx, id, &focus, [width, height], tree, false, &mut tree_info)
+    framed_rows(cx, id, &focus, [width, height], tree, &mut tree_info)
         .info(ui, id, tree_info)
         .self_start()
         .debug_selector(|| TREE_DEMO.into())

@@ -59,7 +59,7 @@ impl TableSource for Three {
     fn column(&self, col_ix: usize, _: &App) -> Column {
         let width = self.room.widths.get(col_ix).copied().unwrap_or_default();
         let column = Column::new(format!("c{col_ix}"), format!("Column {col_ix}")).width(px(width));
-        let column = if self.room.sortable {
+        let column = if self.room.sortable || (self.room.last_sorts && col_ix + 1 == WIDTHS.len()) {
             column.sortable()
         } else {
             column
@@ -239,6 +239,10 @@ struct Room {
     /// The width of every column's content a fit asks, [`FIT`] unless a
     /// test says otherwise.
     fit: f32,
+    /// Whether the last column alone sorts, where `sortable` is not set.
+    last_sorts: bool,
+    /// `list.header_min_section_size` patched into the preset, where given.
+    least_section: Option<f32>,
 }
 
 impl Room {
@@ -264,6 +268,8 @@ impl Room {
             strip: true,
             widths: WIDTHS,
             fit: FIT,
+            last_sorts: false,
+            least_section: None,
         }
     }
 }
@@ -283,9 +289,9 @@ fn mirror_window_asked(
         gpui_base::LayoutDirection::Ltr
     };
     cx.update(|cx| direction.set_global(cx));
-    window_with(
+    room_window(
         cx,
-        (!room.unthemed).then_some((room.preset, ThemeContext::light())),
+        room,
         Box::new(move |window, cx| {
             let asked = asked.clone();
             let state = window.use_keyed_state("mirror", cx, |window, cx| {
@@ -328,6 +334,26 @@ fn mirror_window_asked(
                 .into_any_element()
         }),
     )
+}
+
+/// A window drawing `build` under `room`'s preset, light, its
+/// `least_section` patched in where given; with no theme where `room` is
+/// unthemed.
+fn room_window(cx: &mut TestAppContext, room: Room, build: Build) -> &mut VisualTestContext {
+    match room.least_section {
+        Some(least) if !room.unthemed => window_with_resolved(
+            cx,
+            room.preset,
+            ThemeContext::light(),
+            |r| r.list.header_min_section_size = Some(least),
+            build,
+        ),
+        _ => window_with(
+            cx,
+            (!room.unthemed).then_some((room.preset, ThemeContext::light())),
+            build,
+        ),
+    }
 }
 
 /// [`mirror_window_asked`], what the table is asked not told.
@@ -2227,6 +2253,60 @@ fn a_fit_under_a_qt_header_keeps_the_sections_room(base: &mut TestAppContext) {
             assert!(
                 (width - want).abs() < 1e-3,
                 "rtl {rtl}, content {fit}: {width}, want {want}"
+            );
+        }
+    }
+}
+
+/// K1146: a fit under kde-breeze's `QHeaderView` header lays a column of
+/// narrow contents at the section's size hint, the header's least section
+/// size (`list.header_min_section_size`) included: patched to 150, wider
+/// than "Column 0"'s label, the column is 150. K1145: where one column of
+/// the table sorts, every section counts the sort indicator's 14, so column
+/// 0, which does not sort, fits at its hint with the indicator's room. Left
+/// to right and right to left; skipped where the header's label cannot be
+/// measured, its reason printed after "K1146 gpui check skipped:".
+#[gpui::test]
+fn a_fit_counts_the_least_section_and_a_sortable_tables_indicator(base: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let sorted_hint = TableParts::new(&r, gpui_component::Size::default())
+        .ok()
+        .and_then(|parts| parts.contents_width("Column 0", true, false));
+    let Some(sorted_hint) = sorted_hint else {
+        println!("K1146 gpui check skipped: the header's label is not measured here");
+        return;
+    };
+    assert!(sorted_hint < px(150.), "precondition: {sorted_hint:?}");
+    let least = Room {
+        least_section: Some(150.),
+        fit: 1.,
+        ..Room::placed(400.)
+    };
+    let sorting = Room {
+        last_sorts: true,
+        fit: 1.,
+        ..Room::placed(400.)
+    };
+    for rtl in [false, true] {
+        for (what, room, want) in [
+            ("the least section", least, 150.),
+            ("a sortable table", sorting, f32::from(sorted_hint)),
+        ] {
+            let mut app = base.clone();
+            let held = Held::default();
+            let cx = mirror_window(&mut app, Room { rtl, ..room }, held.clone());
+            redraw(cx);
+            let state = state_of(&held);
+            let fitted = cx.update(|window, cx| {
+                state.update(cx, |table, cx| TableMirror::fit_col(table, 0, window, cx))
+            });
+            redraw(cx);
+            redraw(cx);
+            assert!(fitted, "{what}, rtl {rtl}: fitted");
+            let width = f32::from(head(cx, 0).size.width);
+            assert!(
+                (width - want).abs() < 1e-3,
+                "{what}, rtl {rtl}: {width}, want {want}"
             );
         }
     }
@@ -6297,4 +6377,136 @@ fn a_click_on_a_cells_content_makes_its_cell_current(cx: &mut TestAppContext) {
     assert!(checked.get(), "the box was toggled");
     assert_eq!(clicks.get(), 1, "the button was clicked");
     assert_eq!(doubles.get(), 0, "no double click told");
+}
+
+/// A page under a dialog: nothing.
+struct Blank;
+
+impl Render for Blank {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size_full()
+    }
+}
+
+/// Q51 (kde-more.md K1099, K1102): under kde-breeze, which states
+/// `dialog.interaction` `KirigamiDialog` and `list.interaction`
+/// `QtItemView`, a table in a dialog's content keeps Tab and Shift+Tab, the
+/// focus never leaving it as its current cell moves along the rows and
+/// wraps (K271 (5)); Return and Enter there neither accept nor close the
+/// dialog.
+#[gpui::test]
+fn in_a_kirigami_dialog_a_table_keeps_tab_and_return_accepts_nothing(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(
+        (r.dialog.interaction, r.list.interaction),
+        (
+            Some(native_theme::DialogInteraction::KirigamiDialog),
+            Some(native_theme::ListInteraction::QtItemView)
+        ),
+        "precondition: kde-breeze's dialog and view rules"
+    );
+    let applied = cx.update(|cx| {
+        gpui_component::init(cx);
+        crate::apply(&r, cx)
+    });
+    assert_eq!(applied, Ok(()), "the theme maps");
+    let handle = cx.add_window(|window, cx| {
+        let page = cx.new(|_| Blank);
+        gpui_component::Root::new(page, window, cx)
+    });
+    let mut cx = VisualTestContext::from_window(handle.into(), cx);
+    let cx = &mut cx;
+    cx.simulate_resize(gpui::size(px(1000.), px(800.)));
+    let room = Room {
+        cells: true,
+        rtl: false,
+        ..Room::placed(400.)
+    };
+    let state = cx.update(|window, cx| {
+        let source = Three {
+            room,
+            asked: Rc::default(),
+        };
+        cx.new(|cx| TableMirror::state(source, window, cx).cell_selectable(true))
+    });
+    let held: Held = Rc::new(RefCell::new(Some(state.clone())));
+    let log: Rc<RefCell<Vec<&'static str>>> = Rc::default();
+    let (said, table) = (log.clone(), state.clone());
+    let shown = cx.update(|window, cx| {
+        open_dialog(window, cx, move |dialog, _, cx| {
+            let (ok, no) = (said.clone(), said.clone());
+            let parts = TableParts::of(cx, gpui_component::Size::default());
+            let data = TableMirror::data_table(&table, cx).bordered(true);
+            dialog
+                .title("Title")
+                .child(
+                    div()
+                        .w(px(300.))
+                        .h(px(150.))
+                        .child(TablePlace::new(&table, &parts, data, cx)),
+                )
+                .buttons(
+                    DialogButton::new("OK").on_click(move |_, _| {
+                        ok.borrow_mut().push("ok");
+                        true
+                    }),
+                    DialogButton::new("Cancel").on_click(move |_, _| {
+                        no.borrow_mut().push("cancel");
+                        true
+                    }),
+                )
+        })
+    });
+    assert_ne!(
+        shown,
+        crate::widgets::overlay::Shown::Nowhere,
+        "the dialog opens"
+    );
+    super::overlay::settle(cx);
+    let in_table = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| {
+            gpui::Focusable::focus_handle(state.read(cx), cx).contains_focused(window, cx)
+        })
+    };
+    // K1100: a click on a cell gives the view the focus and makes the cell
+    // current.
+    let cell = bounds(cx, CELLS[0]);
+    cx.simulate_click(cell.center(), Modifiers::none());
+    super::overlay::settle(cx);
+    let entered = in_table(cx);
+    assert_eq!(
+        (entered, mirrors_current(cx, &held)),
+        (true, Some((0, 0))),
+        "the focus in the table, its first cell current"
+    );
+    let steps = [
+        ("tab", (0, 1)),
+        ("tab", (0, 2)),
+        ("tab", (1, 0)),
+        ("tab", (1, 1)),
+        ("shift-tab", (1, 0)),
+        ("shift-tab", (0, 2)),
+        ("shift-tab", (0, 1)),
+        ("shift-tab", (0, 0)),
+        ("shift-tab", (2, 2)),
+        ("tab", (0, 0)),
+    ];
+    for (key, at) in steps {
+        super::overlay::press(cx, key);
+        assert!(in_table(cx), "{key} to {at:?}: the focus left the table");
+        assert_eq!(mirrors_current(cx, &held), Some(at), "{key}");
+        assert!(
+            super::overlay::shown(cx, "native-dialog-0"),
+            "{key}: the dialog open"
+        );
+    }
+    for key in ["enter", "shift-enter", "alt-enter"] {
+        super::overlay::press(cx, key);
+        assert!(log.borrow().is_empty(), "{key}: {:?}", log.borrow());
+        assert!(
+            super::overlay::shown(cx, "native-dialog-0"),
+            "{key}: the dialog open"
+        );
+        assert!(in_table(cx), "{key}: the focus kept in the table");
+    }
 }

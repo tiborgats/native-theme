@@ -1650,13 +1650,14 @@ impl<S: TableSource> TableMirror<S> {
 
     /// The content width a fit lays the application's column `col` to:
     /// [`TableSource::fit_column`]'s, and where the theme lays the header as
-    /// `QHeaderView` does, at least its section's contents
-    /// ([`super::TableParts::section_hint`], kde-more.md K1117) less the
-    /// cell's padding, as a double click on a `QHeaderView` section's edge
-    /// sizes it to the greater of the section's size hint and its column's
-    /// contents. A column whose header shows a sort indicator
-    /// ([`Column::sort`]) counts its room; no column shows an icon. The
-    /// header's least section size is not counted.
+    /// `QHeaderView` does, at least its section's size hint
+    /// ([`super::TableParts::contents_width`], kde-more.md K1117, the
+    /// header's least section size included) less the cell's padding, as a
+    /// double click on a `QHeaderView` section's edge sizes it to the
+    /// greater of the section's size hint and its column's contents
+    /// (K1146). Where any column sorts ([`Column::sort`]) the table is
+    /// sortable and every section counts the sort indicator's room (K1145);
+    /// no column shows an icon.
     fn fitted_content(
         &mut self,
         col: usize,
@@ -1666,11 +1667,9 @@ impl<S: TableSource> TableMirror<S> {
         let content = self.source.fit_column(col, window, cx)?;
         let column = self.source.column(col, cx);
         let size = self.source.size(cx);
-        let hint = super::TableParts::of(cx, size).section_hint(
-            &column.name,
-            column.sort.is_some(),
-            false,
-        );
+        let sortable =
+            (0..self.source.columns_count(cx)).any(|at| self.source.column(at, cx).sort.is_some());
+        let hint = super::TableParts::of(cx, size).contents_width(&column.name, sortable, false);
         let padding = column.paddings.unwrap_or_else(|| size.table_cell_padding());
         Some(match hint {
             Some(hint) => content.max(hint - padding.left - padding.right),

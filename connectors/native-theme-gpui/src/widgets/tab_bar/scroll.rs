@@ -68,8 +68,8 @@ pub(crate) const SCROLL_BACK_SELECTOR: &str = "native-tab-scroll-back";
 /// towards its last tab.
 pub(crate) const SCROLL_FORWARD_SELECTOR: &str = "native-tab-scroll-forward";
 
-/// The debug selector of gpui-component's chevron in a scroll button, where
-/// no mark is drawn ([`ButtonsLook`]).
+/// The debug selector of the chosen icon set's NavBack or NavForward in a
+/// scroll button, where no mark is drawn ([`ButtonsLook`]).
 pub(crate) const SCROLL_ARROW_SELECTOR: &str = "native-tab-scroll-arrow";
 
 /// The two scroll buttons' look, from `tab.scroll_button` and
@@ -87,14 +87,15 @@ pub(crate) struct ButtonsLook {
     /// (adwaita's, GN-77).
     lit: [Option<Hsla>; 2],
     /// The arrow: `marks.arrow`, at `tab.scroll_arrow`'s size and stroke,
-    /// where the three are stated; else gpui-component's chevron.
+    /// where the three are stated; else the chosen icon set's NavBack or
+    /// NavForward.
     arrow: Option<(MarkShape, Pixels, Pixels)>,
-    /// `tab.scroll_arrow`'s size where stated: gpui-component's chevron is
-    /// laid at it where no mark is drawn (adwaita's 16, GN-77).
+    /// `tab.scroll_arrow`'s size where stated: the icon is laid at it where
+    /// no mark is drawn (adwaita's 16, GN-77).
     size: Option<Pixels>,
     /// The arrow's colour at rest, under the pointer, pressed and at an end
-    /// of the strip, where `tab.scroll_arrow` states it.
-    colours: [Option<Hsla>; 4],
+    /// of the strip, where `tab.scroll_arrow` states it, at its opacity.
+    pub(crate) colours: [Option<Hsla>; 4],
     /// Whether a press steps as `QTabBar`'s and a held one repeats
     /// (`tab.interaction` `QTabBar`).
     qt: bool,
@@ -451,8 +452,8 @@ pub(crate) fn buttons(
 /// `look`, enabled or at an end of the strip, and enabled, under the
 /// pointer and pressed, those states' arrow colour and ground where stated.
 /// The arrow points to the button's own end: [`Mark`] turns an arrow to
-/// one side to the other from right to left, and gpui-component's chevron
-/// is chosen so.
+/// one side to the other from right to left, and the icon's role is chosen
+/// so.
 fn button_box(
     look: &ButtonsLook,
     forward: bool,
@@ -474,16 +475,22 @@ fn button_box(
                 Placement::Left
             })
             .into_any_element(),
+        // The chosen set's NavForward and NavBack through the connector's
+        // icon path (`icons::icon_name`, served by `icons::WidgetIcons`),
+        // empty where the set has no such icon (ruling R-1).
         None => div()
             .flex_none()
             .debug_selector(|| SCROLL_ARROW_SELECTOR.into())
-            .child(
-                gpui_component::Icon::new(if forward != rtl {
-                    gpui_component::IconName::ChevronRight
+            .children(
+                crate::icons::icon_name(if forward != rtl {
+                    native_theme::icons::IconRole::NavForward
                 } else {
-                    gpui_component::IconName::ChevronLeft
+                    native_theme::icons::IconRole::NavBack
                 })
-                .when_some(look.size, |icon, size| icon.size(size)),
+                .map(|name| {
+                    gpui_component::Icon::new(name)
+                        .when_some(look.size, |icon, size| icon.size(size))
+                }),
             )
             .into_any_element(),
     };
@@ -880,6 +887,9 @@ pub(crate) struct Press {
     /// The current tab a held button steps from: the bar's, kept as each
     /// frame draws it, and the one a step last made current.
     pub(crate) current: Entity<usize>,
+    /// How many tabs the bar holds as each frame draws it: a held button
+    /// steps within them.
+    pub(crate) count: Entity<usize>,
     /// The application's handler that makes a tab current; without one no
     /// press changes the current tab.
     pub(crate) on_click: Option<super::TabClick>,
@@ -949,7 +959,9 @@ impl Press {
     /// button comes up (gnome-black-box.md GN-81b). The pointer moved off
     /// the arrow changes nothing: the repeat runs on, the arrow keeps its
     /// pressed look (gpui's `active` style, held to the release), and the
-    /// release off it ends the repeat and steps no page (GN-82).
+    /// release off it ends the repeat and steps no page (gnome-black-box.md
+    /// GN-82a to GN-82c). Each step
+    /// lies within the tabs the bar holds then.
     fn hold(&self, forward: bool, window: &mut Window, cx: &mut App) {
         let press = self.clone();
         let repeat = window.spawn(cx, async move |cx| {
@@ -959,7 +971,8 @@ impl Press {
                 wait = PAGE_REPEAT_INTERVAL;
                 let stepped = cx.update(|window, cx| {
                     let from = *press.current.read(cx);
-                    let Some(to) = page_step(from, press.total, forward) else {
+                    let total = *press.count.read(cx);
+                    let Some(to) = page_step(from, total, forward) else {
                         return false;
                     };
                     if let Some(probe) = press.probes.get(to) {

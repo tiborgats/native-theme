@@ -518,9 +518,132 @@ fn closing_tabs_past_a_notebooks_held_end_lays_the_tabs_left(cx: &mut TestAppCon
     assert_eq!(shown_names(cx), TAB_NAMES[..2], "both tabs left shown");
 }
 
-/// GN-82: a held notebook arrow with the pointer moved off it keeps its
-/// pressed look and its repeat runs on unchanged; the release off the arrow
-/// ends the repeat and steps no page.
+/// An adwaita window, `edit` applied, of a bar of the first `count` of
+/// [`TAB_NAMES`], `selected` current, with a handler that changes nothing,
+/// settled.
+fn counted_notebook<'a>(
+    cx: &'a mut TestAppContext,
+    count: &Rc<Cell<usize>>,
+    selected: &Rc<Cell<usize>>,
+    edit: impl FnOnce(&mut native_theme::ResolvedTheme),
+) -> &'a mut VisualTestContext {
+    let (tabs, current) = (count.clone(), selected.clone());
+    let cx = window_with_resolved(
+        cx,
+        Preset::Adwaita,
+        ThemeContext::light(),
+        edit,
+        Box::new(move |_, _| {
+            TabBar::new("t")
+                .w_full()
+                .children(
+                    TAB_NAMES
+                        .into_iter()
+                        .take(tabs.get())
+                        .map(|name| Tab::new(name).debug_selector(|| name.into())),
+                )
+                .selected_index(current.get())
+                .on_click(|_, _, _| {})
+                .into_any_element()
+        }),
+    );
+    settle(cx);
+    settle(cx);
+    cx
+}
+
+/// Review 34's sequence (a): with `tab.interaction` unstated, the strip
+/// scrolled by the buttons to its end, then back once, so held to a tab
+/// at its leading end past the second, the current tab 0 throughout; cut
+/// to two tabs, the strip lays both and the buttons go (without
+/// `Paging::within` it lays none and stays stuck).
+#[gpui::test]
+fn a_notebook_cut_below_its_leading_tab_lays_the_tabs_left(cx: &mut TestAppContext) {
+    let count = Rc::new(Cell::new(TAB_NAMES.len()));
+    let selected = Rc::new(Cell::new(0));
+    let cx = counted_notebook(cx, &count, &selected, |r| r.tab.interaction = None);
+    for _ in 0..TAB_NAMES.len() {
+        click(cx, SCROLL_FORWARD_SELECTOR);
+        settle(cx);
+    }
+    assert_eq!(
+        shown_names(cx).last(),
+        TAB_NAMES.last(),
+        "precondition: the strip at its end"
+    );
+    click(cx, SCROLL_BACK_SELECTOR);
+    settle(cx);
+    settle(cx);
+    let first = shown_names(cx)
+        .first()
+        .and_then(|name| TAB_NAMES.iter().position(|n| n == name));
+    assert!(
+        first.is_some_and(|first| first >= 2),
+        "precondition: held to a tab past the second: {first:?}"
+    );
+    count.set(2);
+    settle(cx);
+    settle(cx);
+    settle(cx);
+    assert!(
+        cx.debug_bounds(SCROLL_BACK_SELECTOR).is_none()
+            && cx.debug_bounds(SCROLL_FORWARD_SELECTOR).is_none(),
+        "the buttons gone once the tabs left fit"
+    );
+    assert_eq!(shown_names(cx), TAB_NAMES[..2], "both tabs left shown");
+}
+
+/// Review w7's MUST 2, review 34's sequence (b), under `tab.interaction`
+/// `GtkNotebook`: a bar of n tabs of which k fit between the buttons, n =
+/// 2k − 1; the last made current holds the strip at its trailing end, the
+/// first one shown then made current moves nothing; the tabs after it
+/// closed, the k left fit: the buttons go and every tab shows (without
+/// `Paging::within` the stale anchor keeps both buttons over them).
+#[gpui::test]
+fn a_notebook_cut_after_its_shown_current_tab_drops_its_buttons(cx: &mut TestAppContext) {
+    let count = Rc::new(Cell::new(TAB_NAMES.len()));
+    let selected = Rc::new(Cell::new(0));
+    let cx = counted_notebook(cx, &count, &selected, |_| {});
+    let fit = shown_names(cx).len();
+    assert!(
+        (2..TAB_NAMES.len()).contains(&fit) && 2 * fit - 1 <= TAB_NAMES.len(),
+        "precondition: {fit} tabs fit"
+    );
+    let n = 2 * fit - 1;
+    count.set(n);
+    selected.set(n - 1);
+    settle(cx);
+    settle(cx);
+    let held = shown_names(cx);
+    assert!(
+        held.last() == TAB_NAMES.get(n - 1) && held.len() == fit,
+        "precondition: held at the trailing end: {held:?}"
+    );
+    let first = n - fit;
+    assert_eq!(held.first(), TAB_NAMES.get(first), "precondition");
+    selected.set(first);
+    settle(cx);
+    settle(cx);
+    assert_eq!(
+        shown_names(cx),
+        held,
+        "precondition: a shown tab moves nothing"
+    );
+    count.set(first + 1);
+    settle(cx);
+    settle(cx);
+    settle(cx);
+    assert!(
+        cx.debug_bounds(SCROLL_BACK_SELECTOR).is_none()
+            && cx.debug_bounds(SCROLL_FORWARD_SELECTOR).is_none(),
+        "the buttons gone once the tabs left fit"
+    );
+    assert_eq!(shown_names(cx), TAB_NAMES[..=first], "every tab left shown");
+}
+
+/// gnome-black-box.md GN-82a to GN-82c: a held notebook arrow with the
+/// pointer moved off it keeps its pressed look and its repeat runs on
+/// unchanged; the release off the arrow ends the repeat and steps no page.
 #[gpui::test]
 fn a_held_notebook_arrow_left_by_the_pointer_repeats_on_pressed(cx: &mut TestAppContext) {
     let [_, pressed] = lit_fills();
@@ -568,6 +691,82 @@ fn a_held_notebook_arrow_left_by_the_pointer_repeats_on_pressed(cx: &mut TestApp
     after(cx, 1000);
     assert_eq!(*chosen.borrow(), [1, 2, 3], "the release ended the repeat");
     assert!(!lit(cx), "the pressed look gone after the release");
+}
+
+/// Review 34's MINOR 1: a held notebook arrow repeats no more once the bar
+/// turns disabled, or once the theme states no notebook's press
+/// (`tab.interaction` unstated); and a repeat steps within the tabs the
+/// bar holds at that step: cut so the current tab is its last, the next
+/// step there is none.
+#[gpui::test]
+fn a_held_notebook_arrow_ends_with_its_press_and_steps_within_the_tabs_left(
+    base: &mut TestAppContext,
+) {
+    for case in ["disabled", "no interaction", "cut"] {
+        let mut app = base.clone();
+        let count = Rc::new(Cell::new(TAB_NAMES.len()));
+        let selected = Rc::new(Cell::new(if case == "cut" { 5 } else { 0 }));
+        let disabled = Rc::new(Cell::new(false));
+        let chosen: Rc<RefCell<Vec<usize>>> = Rc::default();
+        let (tabs, now, off, seen) = (
+            count.clone(),
+            selected.clone(),
+            disabled.clone(),
+            chosen.clone(),
+        );
+        let cx = window_with_resolved(
+            &mut app,
+            Preset::Adwaita,
+            ThemeContext::light(),
+            |_| {},
+            Box::new(move |_, _| {
+                let (now, seen) = (now.clone(), seen.clone());
+                TabBar::new("t")
+                    .w_full()
+                    .children(
+                        TAB_NAMES
+                            .into_iter()
+                            .take(tabs.get())
+                            .map(|name| Tab::new(name).debug_selector(|| name.into())),
+                    )
+                    .selected_index(now.get())
+                    .disabled(off.get())
+                    .on_click(move |ix, _, _| {
+                        now.set(*ix);
+                        seen.borrow_mut().push(*ix);
+                    })
+                    .into_any_element()
+            }),
+        );
+        settle(cx);
+        settle(cx);
+        let first = selected.get() + 1;
+        let at = bounds(cx, SCROLL_FORWARD_SELECTOR).center();
+        cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+        redraw(cx);
+        assert_eq!(*chosen.borrow(), [first], "{case}: the step at the press");
+        match case {
+            "disabled" => disabled.set(true),
+            "no interaction" => {
+                let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+                r.tab.interaction = None;
+                let applied = cx.update(|_, cx| crate::apply(&r, cx));
+                assert_eq!(applied, Ok(()), "the theme maps");
+            }
+            _ => count.set(first + 1),
+        }
+        settle(cx);
+        if case == "cut" {
+            assert!(
+                cx.debug_bounds(SCROLL_FORWARD_SELECTOR).is_some(),
+                "precondition: the cut strip still pages"
+            );
+        }
+        after(cx, 1000);
+        assert_eq!(*chosen.borrow(), [first], "{case}: no step after it");
+        cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+        redraw(cx);
+    }
 }
 
 /// A held notebook button whose strip stops paging, here as the bar is
@@ -639,23 +838,215 @@ fn without_a_notebooks_rule_its_keys_choose_no_tab(cx: &mut TestAppContext) {
 /// GN-77: the notebook's arrow is laid at the size `tab.scroll_arrow`
 /// states, adwaita stating no stroke and no mark for it, so gpui-component's
 /// chevron stands for it.
+/// The size is patched to 20, not gpui-component's own 16, so a chevron
+/// laid at its own size fails.
 #[gpui::test]
 fn the_notebooks_arrow_takes_the_stated_size(cx: &mut TestAppContext) {
+    use native_theme::{IconPatch, TabRule, ThemePatch};
     let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
     let arrow = r.tab.scroll_arrow(native_theme::WidgetState::NONE);
     assert!(
         arrow.stated.contains(native_theme::IconStated::SIZE),
         "precondition: adwaita states the arrow's size"
     );
-    let cx = notebook_window(cx);
+    let size = 20.0;
+    let cx = window_with_resolved(
+        cx,
+        Preset::Adwaita,
+        ThemeContext::light(),
+        move |r| {
+            r.apply_patch(
+                &ThemePatch::new().tab(TabRule::new().scroll_arrow(IconPatch::new().size(size))),
+            );
+        },
+        Box::new(|_, _| {
+            TabBar::new("t")
+                .w_full()
+                .children(TAB_NAMES.map(|name| Tab::new(name).debug_selector(|| name.into())))
+                .selected_index(0)
+                .on_click(|_, _, _| {})
+                .into_any_element()
+        }),
+    );
+    settle(cx);
+    settle(cx);
     let laid = bounds(cx, SCROLL_ARROW_SELECTOR);
     assert!(
-        near(f32::from(laid.size.width), arrow.size)
-            && near(f32::from(laid.size.height), arrow.size),
-        "the arrow {:?}, stated {}",
-        laid.size,
-        arrow.size
+        near(f32::from(laid.size.width), size) && near(f32::from(laid.size.height), size),
+        "the arrow {:?}, stated {size}",
+        laid.size
     );
+}
+
+/// Review 34's S2: a `tab.bar` stroke whose bottom is a paint gpui cannot
+/// draw as one colour (a gradient of no stops) leaves the bar to
+/// gpui-component's, under `tab.layout` `QTabBar` (kde-breeze) and
+/// `GtkNotebook` (adwaita), as any look gpui cannot draw (`BarLine::of`).
+#[gpui::test]
+fn an_undrawable_bar_line_leaves_the_bar_to_gpui_component(base: &mut TestAppContext) {
+    use native_theme::{
+        BlendMode, Paint, PaintLayer, PartPatch, Stroke, StrokeAlign, StrokeSide, TabRule,
+        ThemePatch,
+    };
+    let gradient = Paint::layers(vec![PaintLayer::LinearGradient {
+        angle_deg: 90.0,
+        stops: Vec::new().into(),
+        blend: BlendMode::Normal,
+    }]);
+    let side = |paint: Paint| StrokeSide { width: 1.0, paint };
+    let stroke = Stroke::sides(
+        side(Paint::None),
+        side(Paint::None),
+        side(gradient),
+        side(Paint::None),
+        StrokeAlign::default(),
+    );
+    for preset in [Preset::KdeBreeze, Preset::Adwaita] {
+        for undrawable in [false, true] {
+            let stroke = stroke.clone();
+            let mut app = base.clone();
+            let cx = window_with_resolved(
+                &mut app,
+                preset,
+                ThemeContext::light(),
+                move |r| {
+                    if undrawable {
+                        r.apply_patch(
+                            &ThemePatch::new()
+                                .tab(TabRule::new().bar(PartPatch::new().stroke(stroke))),
+                        );
+                    }
+                },
+                Box::new(|_, _| {
+                    TabBar::new("t")
+                        .w_full()
+                        .children(
+                            TAB_NAMES
+                                .into_iter()
+                                .take(2)
+                                .map(|name| Tab::new(name).debug_selector(|| name.into())),
+                        )
+                        .selected_index(0)
+                        .into_any_element()
+                }),
+            );
+            settle(cx);
+            assert_eq!(
+                cx.debug_bounds("native-tab-bar").is_some(),
+                !undrawable,
+                "{preset:?}, undrawable {undrawable}: the connector's bar"
+            );
+            assert!(
+                cx.debug_bounds(TAB_NAMES[0]).is_some(),
+                "{preset:?}, undrawable {undrawable}: the tabs drawn"
+            );
+        }
+    }
+}
+
+/// Review 34's S2: under any other layout a notebook's paging is
+/// forgotten. With `tab.interaction` unstated, adwaita's strip scrolled by
+/// its buttons to its end, the current tab 0 kept; kde-breeze installed
+/// and adwaita again, the strip starts from its first tab.
+#[gpui::test]
+fn another_layout_forgets_a_notebooks_paging(cx: &mut TestAppContext) {
+    let count = Rc::new(Cell::new(TAB_NAMES.len()));
+    let selected = Rc::new(Cell::new(0));
+    let cx = counted_notebook(cx, &count, &selected, |r| r.tab.interaction = None);
+    for _ in 0..TAB_NAMES.len() {
+        click(cx, SCROLL_FORWARD_SELECTOR);
+        settle(cx);
+    }
+    assert_eq!(
+        shown_names(cx).last(),
+        TAB_NAMES.last(),
+        "precondition: the strip at its end"
+    );
+    let install = |cx: &mut VisualTestContext, preset: Preset| {
+        let mut r = preset_resolved(preset, &ThemeContext::light());
+        r.tab.interaction = None;
+        let applied = cx.update(|_, cx| crate::apply(&r, cx));
+        assert_eq!(applied, Ok(()), "{preset:?} maps");
+        cx.update(|window, _| window.refresh());
+        settle(cx);
+        settle(cx);
+    };
+    assert_eq!(
+        preset_resolved(Preset::KdeBreeze, &ThemeContext::light())
+            .tab
+            .layout,
+        Some(native_theme::TabLayout::QTabBar),
+        "precondition: kde-breeze lays a QTabBar"
+    );
+    install(cx, Preset::KdeBreeze);
+    install(cx, Preset::Adwaita);
+    assert_eq!(
+        shown_names(cx).first(),
+        TAB_NAMES.first(),
+        "the strip from its first tab again"
+    );
+}
+
+/// Ruling R-1 (2026-12-26): the notebook's arrows are the icons the
+/// connector's icon path gives for `IconRole::NavBack` and `NavForward`
+/// (`icons::icon_name`: `ChevronLeft`, `ChevronRight`), asked of the icon
+/// resolver an installed `icons::WidgetIcons` answers from the chosen set,
+/// which draws an icon the set lacks empty.
+#[gpui::test]
+fn the_notebooks_arrows_ask_the_icon_path_for_nav_back_and_forward(cx: &mut TestAppContext) {
+    use gpui_component::IconNamed as _;
+    use native_theme::icons::IconRole;
+    let cx = notebook_window(cx);
+    let record = super::recording_resolver(cx);
+    redraw(cx);
+    for role in [IconRole::NavBack, IconRole::NavForward] {
+        let path = crate::icons::icon_name(role).map(|name| name.path().to_string());
+        assert!(path.is_some(), "{role:?} has an icon name");
+        assert!(
+            path.is_some_and(|path| record.borrow().contains(&path)),
+            "{role:?}: asked {:?}",
+            record.borrow()
+        );
+    }
+}
+
+/// GN-77: adwaita's notebook arrow is the window text (#000006 at 0.8 /
+/// #ffffff) at rest, hovered and pressed, and the disabled one the same
+/// under an opacity 0.3 (`tab.scroll_arrow(DISABLED)`), light and dark, on
+/// an enabled bar and a disabled one.
+#[test]
+fn the_notebooks_arrow_takes_its_stated_colour_and_disabled_opacity() {
+    use crate::widgets::tab_bar::scroll::ButtonsLook;
+    for (ctx, ink) in [
+        (ThemeContext::light(), gpui::rgba(0x0000_06cc)),
+        (ThemeContext::dark(), gpui::rgba(0xffff_ffff)),
+    ] {
+        let r = preset_resolved(Preset::Adwaita, &ctx);
+        let ink = gpui::Hsla::from(ink);
+        let faded = gpui::Hsla {
+            a: ink.a * 0.3,
+            ..ink
+        };
+        for disabled in [false, true] {
+            let look = ButtonsLook::of(&r, disabled);
+            let colours = look.map(|look| look.colours);
+            let want = if disabled {
+                [Some(faded); 4]
+            } else {
+                [Some(ink), Some(ink), Some(ink), Some(faded)]
+            };
+            let same_all = colours.is_some_and(|colours| {
+                colours
+                    .iter()
+                    .zip(want)
+                    .all(|(got, want)| match (got, want) {
+                        (Some(g), Some(w)) => super::button::same(*g, w),
+                        _ => false,
+                    })
+            });
+            assert!(same_all, "{ctx:?}, disabled {disabled}: {colours:?}");
+        }
+    }
 }
 
 /// GN-77, GN-80: a bar whose tabs overflowed and then fit once it is

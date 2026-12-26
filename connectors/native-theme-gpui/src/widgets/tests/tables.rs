@@ -2432,7 +2432,8 @@ fn a_qt_header_sizes_a_section_to_its_label_in_bold() {
 /// The sizing to a header label is `QHeaderView`'s alone: with
 /// `list.header_line_placement` unstated a table states none, an empty
 /// label included; with it, an empty label with the indicator and an icon
-/// is the least section size, 49, not 12 + 14 + 26.
+/// is the least section size, `list.header_min_section_size` 49 (K1117,
+/// K1146), not 12 + 14 + 22; with no least size stated it is 48.
 #[test]
 fn without_a_qt_header_no_section_is_sized_to_its_label() {
     let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
@@ -2440,7 +2441,11 @@ fn without_a_qt_header_no_section_is_sized_to_its_label() {
     let parts = TableParts::new(&r, gpui_component::Size::default()).expect("kde-breeze maps");
     assert_eq!(parts.contents_width("Name", false, false), None);
     assert_eq!(parts.contents_width("", true, true), None);
-    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(r.list.header_min_section_size, Some(49.), "K1117");
     let parts = TableParts::new(&r, gpui_component::Size::default()).expect("kde-breeze maps");
     assert_eq!(parts.contents_width("", true, true), Some(px(49.)));
+    r.list.header_min_section_size = None;
+    let parts = TableParts::new(&r, gpui_component::Size::default()).expect("kde-breeze maps");
+    assert_eq!(parts.contents_width("", true, true), Some(px(48.)));
 }

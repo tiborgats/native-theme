@@ -65,8 +65,8 @@ use crate::support::{
     load_all_icons, load_gpui_icons, parse_icon_set_choice, release_sources, role_for_gpui_icon,
 };
 use crate::{
-    CHROME_HANDLE, CONTENT_ALERT, CONTENT_PANEL, CONTENT_SCROLL, LEFT_PANEL_WIDTH, PAGE_ROOT,
-    POINTER_SHIELD, Page, demo,
+    CHROME_CLIENT_AREA, CHROME_HANDLE, CONTENT_ALERT, CONTENT_PANEL, CONTENT_SCROLL,
+    LEFT_PANEL_WIDTH, PAGE_ROOT, POINTER_SHIELD, Page, demo,
 };
 
 /// gpui-component's mode for the showcase's light/dark flag.
@@ -3227,6 +3227,22 @@ impl Render for Showcase {
         // one by the theme's `window_radius` (gpui-component 0.9.1
         // window_border.rs:19-27); the status bar rounds the bottom two.
         let corners = gpui_component::window_corner_radii(window, cx);
+        let frame = self.frame(window);
+        let active = window.is_window_active();
+        let (title, tools) = chrome::window_top_and_tools(self, frame, active, cx);
+        let borders = chrome::frame_borders(frame, active, cx);
+        // Inside the frame's borders the status bar rounds its bottom corners
+        // by the window's less the border's width.
+        let inner = match borders {
+            Some((widths, _)) => gpui::Corners {
+                bottom_left: (corners.bottom_left - widths.left.max(widths.bottom))
+                    .max(gpui::px(0.)),
+                bottom_right: (corners.bottom_right - widths.right.max(widths.bottom))
+                    .max(gpui::px(0.)),
+                ..corners
+            },
+            None => corners,
+        };
         div()
             .relative()
             .size_full()
@@ -3239,32 +3255,40 @@ impl Render for Showcase {
             .track_focus(&self.focus_handle)
             .child(elements::record(&self.info_ui, "chrome.window"))
             .child(
-                v_flex()
-                    .size_full()
-                    .children(chrome::window_top_and_tools(
-                        self,
-                        self.frame(window),
-                        window.is_window_active(),
-                        cx,
-                    ))
-                    .child(
-                        h_flex()
-                            .w_full()
-                            .flex_1()
-                            // A flex item's minimum height is its content's
-                            // unless it clips; the body has to fit under the
-                            // toolbar, not push the window taller.
-                            .overflow_hidden()
-                            .child(div().flex_1().min_w_0().h_full().child(body)),
-                    )
-                    .child(chrome::status_bar(
-                        self,
-                        cx,
-                        &environment,
-                        environment_text,
-                        shown,
-                        corners,
-                    )),
+                v_flex().size_full().children(title).child(
+                    v_flex()
+                        .debug_selector(|| CHROME_CLIENT_AREA.into())
+                        .w_full()
+                        .flex_1()
+                        .min_h_0()
+                        .when_some(borders, |area, (widths, fill)| {
+                            area.border_l(widths.left)
+                                .border_r(widths.right)
+                                .border_b(widths.bottom)
+                                .border_color(fill)
+                                .rounded_bl(corners.bottom_left)
+                                .rounded_br(corners.bottom_right)
+                        })
+                        .child(tools)
+                        .child(
+                            h_flex()
+                                .w_full()
+                                .flex_1()
+                                // A flex item's minimum height is its content's
+                                // unless it clips; the body has to fit under the
+                                // toolbar, not push the window taller.
+                                .overflow_hidden()
+                                .child(div().flex_1().min_w_0().h_full().child(body)),
+                        )
+                        .child(chrome::status_bar(
+                            self,
+                            cx,
+                            &environment,
+                            environment_text,
+                            shown,
+                            inner,
+                        )),
+                ),
             )
             // Deferred at the highest priority, so it is the topmost hitbox:
             // dialogs, menus and popovers paint deferred themselves (gpui-base

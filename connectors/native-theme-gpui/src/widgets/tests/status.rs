@@ -2669,9 +2669,9 @@ fn the_caption_keeps_the_supported_buttons_and_restores_a_maximised_window() {
 /// and its size at rest; it refuses, at the part's or the icon's home, a
 /// property it does not draw, a most size other than the least, a fill of
 /// layers, a length that is no finite 0 or more, and an icon size under the
-/// pointer other than the resting one. No preset states a caption look, so
-/// `caption_unmapped` is empty under kde-breeze (a layout) and adwaita
-/// (none).
+/// pointer other than the resting one, a transition that is not at once and
+/// corners other than a pill. `caption_unmapped` is empty under kde-breeze
+/// (a layout and its looks, K1124 to K1128) and adwaita (none).
 #[test]
 fn a_caption_buttons_look_takes_its_values_and_refuses_what_it_does_not_draw() {
     use crate::widgets::caption_bar::ButtonLook;
@@ -2729,8 +2729,20 @@ fn a_caption_buttons_look_takes_its_values_and_refuses_what_it_does_not_draw() {
     assert_eq!(look.icon_color, [Some(black), Some(black), Some(green)]);
 
     type PartEdit = fn(&mut PartStyle);
-    let refused_parts: [(&str, PartEdit); 5] = [
+    let refused_parts: [(&str, PartEdit); 7] = [
         ("a stroke", |p| p.stated |= PartStated::STROKE),
+        ("a transition of 100 ms", |p| {
+            p.stated |= PartStated::TRANSITION;
+            p.transition = Some(native_theme::Transition {
+                duration_ms: 100,
+                delay_ms: 0,
+                timing: native_theme::Timing::Linear,
+            });
+        }),
+        ("corners other than a pill", |p| {
+            p.stated |= PartStated::CORNERS;
+            p.corners.radius = native_theme::CornerRadius::Uniform(4.);
+        }),
         ("a most size", |p| p.max_size = [Some(40.), None]),
         ("a fill of layers", |p| {
             p.fill = Paint::layers(vec![PaintLayer::Solid {
@@ -2781,9 +2793,157 @@ fn a_caption_buttons_look_takes_its_values_and_refuses_what_it_does_not_draw() {
         assert_eq!(
             crate::widgets::caption_unmapped(&r),
             [],
-            "{preset:?}: no preset states a caption look"
+            "{preset:?}: every caption look is drawn"
         );
     }
+}
+
+/// K1124 to K1128 (core round 78): kde-breeze's caption looks, light and
+/// dark. Minimise, maximise and restore are lit in the foreground
+/// (#232629 / #fcfcfc) hovered and at 30 % pressed, close #ff98a2 hovered
+/// and #6d2229 pressed in an active window; each lit fill a pill drawn on
+/// KWin's circle, 0.9 of the box, nothing at rest; the glyph in the
+/// foreground at rest and in the title bar's fill while lit.
+#[test]
+fn kde_breezes_caption_buttons_light_a_circle_in_their_stated_colours() {
+    use crate::widgets::caption_bar::ButtonLook;
+    use native_theme::{CaptionButtonKind as K, Color, WidgetState, WindowState};
+    let rgb = |hex: u32| {
+        let [r, g, b, a] = hex.to_be_bytes();
+        crate::hsla(Color::from_srgb8(r, g, b, a))
+    };
+    for (ctx, fg) in [
+        (ThemeContext::light(), 0x2326_29ff),
+        (ThemeContext::dark(), 0xfcfc_fcff),
+    ] {
+        let r = kde(&ctx);
+        let bar = crate::fill_of(
+            &r.window.title_bar(WindowState::default()),
+            "window.title_bar",
+        )
+        .ok()
+        .flatten();
+        assert!(bar.is_some(), "{ctx:?}: the bar's fill");
+        let fg = rgb(fg);
+        let faded = gpui::Hsla { a: 0.3, ..fg };
+        for (kind, hover, pressed) in [
+            (K::Minimize, fg, faded),
+            (K::Maximize, fg, faded),
+            (K::Restore, fg, faded),
+            (K::Close, rgb(0xff98_a2ff), rgb(0x6d22_29ff)),
+        ] {
+            let look = ButtonLook::of(&r, kind);
+            assert!(look.is_ok(), "{ctx:?} {kind:?}: {look:?}");
+            let Ok(look) = look else { continue };
+            let [rest, lit, held] = look.fill;
+            assert_eq!(rest, None, "{ctx:?} {kind:?}: no fill at rest");
+            assert!(
+                lit.is_some_and(|c| same(c, hover)) && held.is_some_and(|c| same(c, pressed)),
+                "{ctx:?} {kind:?}: {lit:?} {held:?}"
+            );
+            assert_eq!(look.pill, [false, true, true], "{ctx:?} {kind:?}");
+            assert_eq!(look.pill_share, 0.9, "{ctx:?} {kind:?}: K1124");
+            let ink = [Some(fg), bar, bar];
+            assert!(
+                look.icon_color
+                    .iter()
+                    .zip(ink)
+                    .all(|(got, want)| matches!((got, want), (Some(g), Some(w)) if same(*g, w))),
+                "{ctx:?} {kind:?}: the glyph {:?}",
+                look.icon_color
+            );
+        }
+        let at_once = r.window.caption_button(K::Close, WidgetState::HOVER);
+        assert_eq!(at_once.stated_fades(), Some(&[][..]), "K1127: no fade");
+    }
+}
+
+/// K1124, K1126: in a window that draws its own decoration, kde-breeze's
+/// close button lights a circle 18 across in its 20 box, centred, at 1 from
+/// each side, its corners round: #ff98a2 hovered, #6d2229 pressed and still
+/// pressed with the pointer moved off it, nothing once released off it; no
+/// fill of the whole box in any state.
+#[cfg(target_os = "linux")]
+#[gpui::test]
+fn kde_breezes_close_button_lights_kwins_circle(cx: &mut TestAppContext) {
+    let r = kde(&ThemeContext::light());
+    let laid = r.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| {
+            let mut bar = crate::widgets::TitleBar::new();
+            if let Ok(style) = crate::geometry::title_bar(&laid) {
+                *bar.style() = style;
+            }
+            div()
+                .w(px(640.))
+                .child(bar.child(div().child("Title")))
+                .into_any_element()
+        }),
+    );
+    let handle = cx.update(|window, _| window.window_handle());
+    let tiling = gpui::Tiling::default();
+    cx.simulate_window_decorations_change(handle, gpui::Decorations::Client { tiling });
+    cx.update(|window, _| window.refresh());
+    redraw(cx);
+    let close = bounds(cx, "native-caption-close");
+    assert_eq!(close.size, gpui::size(px(20.), px(20.)), "K1109");
+    let circle = Bounds::new(
+        close.origin + gpui::point(px(1.), px(1.)),
+        gpui::size(px(18.), px(18.)),
+    );
+    let colour = |hex: u32| {
+        let [r, g, b, a] = hex.to_be_bytes();
+        crate::hsla(native_theme::Color::from_srgb8(r, g, b, a))
+    };
+    let lit = |cx: &mut VisualTestContext| -> Vec<gpui::Hsla> {
+        let on_circle: Vec<gpui::Hsla> = quads_on(cx, circle)
+            .iter()
+            .filter(|q| {
+                let half = q.bounds.size.width.0 / 2.;
+                (q.corner_radii.top_left.0 - half).abs() < 1.
+                    && (q.corner_radii.bottom_right.0 - half).abs() < 1.
+            })
+            .filter_map(|q| q.background.as_solid())
+            .filter(|c| c.a > 0.)
+            .collect();
+        let on_box = quads_on(cx, close)
+            .iter()
+            .filter_map(|q| q.background.as_solid())
+            .filter(|c| c.a > 0.)
+            .count();
+        assert_eq!(on_box, 0, "no fill of the whole box");
+        on_circle
+    };
+    assert_eq!(lit(cx), [], "nothing at rest");
+    cx.simulate_mouse_move(close.center(), None, Modifiers::default());
+    settle(cx);
+    let hovered = lit(cx);
+    assert!(
+        hovered.len() == 1 && hovered.iter().all(|c| same(*c, colour(0xff98_a2ff))),
+        "hovered: {hovered:?}"
+    );
+    let left = gpui::MouseButton::Left;
+    cx.simulate_mouse_down(close.center(), left, Modifiers::default());
+    settle(cx);
+    let pressed_colour = colour(0x6d22_29ff);
+    let pressed = lit(cx);
+    assert!(
+        pressed.len() == 1 && pressed.iter().all(|c| same(*c, pressed_colour)),
+        "pressed: {pressed:?}"
+    );
+    let off = close.center() + gpui::point(px(0.), px(200.));
+    cx.simulate_mouse_move(off, Some(left), Modifiers::default());
+    settle(cx);
+    let held = lit(cx);
+    assert!(
+        held.len() == 1 && held.iter().all(|c| same(*c, pressed_colour)),
+        "held off the button: {held:?}"
+    );
+    cx.simulate_mouse_up(off, left, Modifiers::default());
+    settle(cx);
+    assert_eq!(lit(cx), [], "released off the button");
 }
 
 /// A caption button draws its look: the resting least size, margin and
@@ -2801,6 +2961,8 @@ fn a_caption_button_draws_its_size_margin_and_fill(cx: &mut TestAppContext) {
         ],
         margin: [[Some(px(2.)), None, None, Some(px(5.))]; 3],
         fill: [Some(red), Some(blue), Some(blue)],
+        pill: [false; 3],
+        pill_share: 1.0,
         icon_size: None,
         icon_color: [None; 3],
     };

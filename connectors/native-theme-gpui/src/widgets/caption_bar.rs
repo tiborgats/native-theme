@@ -8,7 +8,7 @@ use gpui::{
     AnyElement, App, ClickEvent, Corners, Decorations, DefiniteLength, Hsla,
     InteractiveElement as _, IntoElement, MouseButton, ParentElement, Pixels, RenderOnce, Role,
     SharedString, Stateful, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
-    prelude::FluentBuilder as _, px,
+    prelude::FluentBuilder as _, px, relative,
 };
 use gpui_component::{ActiveTheme as _, Icon, IconName, Sizable as _, TITLE_BAR_HEIGHT};
 use native_theme::{
@@ -63,20 +63,33 @@ impl CaptionLabels {
 }
 
 /// A caption button's look: `window.caption_button(kind, state)`'s least
-/// size, margin and solid fill, and `window.caption_icon(kind, state)`'s
-/// colour, at rest, under the pointer and pressed, and the icon's size at
-/// rest. Each one unstated is gpui-component's own (title_bar.rs,
-/// `WindowControl`). An icon size a state states apart from the resting
-/// one is refused ([`ButtonLook::from_states`]): gpui-component's `Icon`
-/// is drawn at one size.
+/// size, margin, solid fill and pill corners, and
+/// `window.caption_icon(kind, state)`'s colour, at rest, under the pointer
+/// and pressed, and the icon's size at rest. Each one unstated is
+/// gpui-component's own (title_bar.rs, `WindowControl`). An icon size a
+/// state states apart from the resting one is refused
+/// ([`ButtonLook::from_states`]): gpui-component's `Icon` is drawn at one
+/// size. gpui draws each state's look in the frame it begins, so a stated
+/// change at once (no fades, or a transition of 0 ms) is drawn as stated.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct ButtonLook {
     pub(super) size: [[Option<Pixels>; 2]; 3],
     pub(super) margin: [[Option<Pixels>; 4]; 3],
     pub(super) fill: [Option<Hsla>; 3],
+    /// Whether the state's fill is a pill (`CornerRadius::Pill`).
+    pub(super) pill: [bool; 3],
+    /// The share of the button's box a pill fill spans, centred: KWin's
+    /// circle, 0.9 of the box ([`KWIN_LIT_CIRCLE`]), where the theme states
+    /// `window.window_icon_rule` `KWinDecoration`; else the whole box.
+    pub(super) pill_share: f32,
     pub(super) icon_size: Option<Pixels>,
     pub(super) icon_color: [Option<Hsla>; 3],
 }
+
+/// The share of a caption button's box KWin's hover and press circle
+/// spans, centred (kde-more.md K1124: a filled circle 0.9 B across in a
+/// button B square), as `WindowIconRule::KWinDecoration` states it.
+pub(super) const KWIN_LIT_CIRCLE: f32 = 0.9;
 
 /// The pointer's states a caption button is drawn in: at rest, under the
 /// pointer, pressed.
@@ -112,10 +125,20 @@ impl ButtonLook {
     ///
     /// As [`from_states`](Self::from_states).
     pub(super) fn of(r: &native_theme::ResolvedTheme, kind: CaptionButtonKind) -> Mapped<Self> {
-        Self::from_states(
+        let look = Self::from_states(
             |state| r.window.caption_button(kind, state),
             |state| r.window.caption_icon(kind, state),
             homes(kind),
+        )?;
+        Ok(
+            if r.window.window_icon_rule == Some(native_theme::WindowIconRule::KWinDecoration) {
+                Self {
+                    pill_share: KWIN_LIT_CIRCLE,
+                    ..look
+                }
+            } else {
+                look
+            },
         )
     }
 
@@ -126,7 +149,9 @@ impl ButtonLook {
     ///
     /// [`Unmapped`] at the part's or the icon's home where it states a
     /// property the button does not draw (any but the least size, the
-    /// margin, a solid fill, the icon's size and colour), a most size other
+    /// margin, a solid fill, pill corners, the icon's size and colour, and
+    /// a change at once: no fades, or a transition of 0 ms where no fades
+    /// are stated), corners other than a circular pill, a most size other
     /// than its least, a fill of layers, a size that is not finite and 0 or
     /// more, or an icon size under the pointer or pressed other than the
     /// resting one.
@@ -139,8 +164,27 @@ impl ButtonLook {
             | PartStated::MARGIN_TOP
             | PartStated::MARGIN_RIGHT
             | PartStated::MARGIN_BOTTOM
-            | PartStated::MARGIN_LEFT;
-        let drawn_icon = IconStated::SIZE | IconStated::COLOR;
+            | PartStated::MARGIN_LEFT
+            | PartStated::CORNERS
+            | PartStated::TRANSITION
+            | PartStated::FADES;
+        let drawn_icon = IconStated::SIZE | IconStated::COLOR | IconStated::FADES;
+        let at_once = |part: &PartStyle| match part.stated_fades() {
+            Some(fades) => fades.is_empty(),
+            None => {
+                !part.stated.contains(PartStated::TRANSITION)
+                    || part
+                        .transition
+                        .as_ref()
+                        .is_none_or(|t| t.duration_ms == 0 && t.delay_ms == 0)
+            }
+        };
+        let pill = |part: &PartStyle| {
+            part.stated.contains(PartStated::CORNERS).then_some(
+                part.corners.radius == native_theme::CornerRadius::Pill
+                    && part.corners.curve == native_theme::CornerCurve::Circular,
+            )
+        };
         let length = |value: f32, home: &'static str| {
             if value.is_finite() && value >= 0.0 {
                 Ok(px(value))
@@ -158,6 +202,8 @@ impl ButtonLook {
             size: [[None; 2]; 3],
             margin: [[None; 4]; 3],
             fill: [None; 3],
+            pill: [false; 3],
+            pill_share: 1.0,
             icon_size,
             icon_color: [None; 3],
         };
@@ -165,13 +211,20 @@ impl ButtonLook {
             let part = part(state);
             let icon = icon(state);
             let undrawn = !part.stated.difference(drawn).is_empty()
+                || !at_once(&part)
+                || pill(&part) == Some(false)
                 || (part.max_size[0].is_some() && part.max_size[0] != part.min_size[0])
                 || (part.max_size[1].is_some() && part.max_size[1] != part.min_size[1]);
             if undrawn {
                 return Err(Unmapped(part_home));
             }
-            if !icon.stated.difference(drawn_icon).is_empty() {
+            if !icon.stated.difference(drawn_icon).is_empty()
+                || icon.stated_fades().is_some_and(|fades| !fades.is_empty())
+            {
                 return Err(Unmapped(icon_home));
+            }
+            if let Some(slot) = look.pill.get_mut(at) {
+                *slot = pill(&part) == Some(true);
             }
             if icon.stated.contains(IconStated::SIZE)
                 && Some(length(icon.size, icon_home)?) != look.icon_size
@@ -337,7 +390,12 @@ type OnClose = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// gpui-component's own (title_bar.rs, `WindowControl`: as wide as
 /// `TITLE_BAR_HEIGHT`, the bar's height, the hover and pressed colours
 /// `secondary_hover`, `secondary_active`, `danger` and `danger_active`
-/// for close, the icon `Small`). No preset states one.
+/// for close, the icon `Small`). A pill fill is drawn as a circle of 0.9
+/// of the box, centred, where the theme states
+/// `window.window_icon_rule` `KWinDecoration` (kde-breeze: the hover and
+/// press fills and the glyph in the bar's fill while lit, at once,
+/// kde-more.md K1124 to K1128), else on the whole box; the restore glyph
+/// stands in a maximised window (K1129).
 ///
 /// Under a theme that states no layout, a property the button does not
 /// draw (named by [`caption_unmapped`]), or none installed, and on every other platform or decoration, it
@@ -598,11 +656,43 @@ pub(super) fn caption_button(
         Some(size) => Icon::new(icon).with_size(size),
         None => Icon::new(icon).small(),
     };
+    // A pill fill is drawn on a circle of `pill_share` of the box, centred
+    // (KWin's, kde-more.md K1124), the box itself left clear in that state.
+    let [rest_pill, hover_pill, pressed_pill] = look.pill;
+    let clear = gpui::transparent_black();
+    let lit = (rest_pill || hover_pill || pressed_pill).then(|| {
+        let lit_id = match kind {
+            CaptionButtonKind::Minimize => "native-caption-minimize-lit",
+            CaptionButtonKind::Restore => "native-caption-restore-lit",
+            CaptionButtonKind::Close => "native-caption-close-lit",
+            _ => "native-caption-maximize-lit",
+        };
+        let share = look.pill_share;
+        div()
+            .id(lit_id)
+            .debug_selector(move || lit_id.into())
+            .absolute()
+            .top(relative((1.0 - share) / 2.0))
+            .left(relative((1.0 - share) / 2.0))
+            .size(relative(share))
+            .rounded_full()
+            .when(rest_pill, |lit| {
+                lit.when_some(rest_fill, |lit, fill| lit.bg(fill))
+            })
+            .group_hover(id, move |style| {
+                style.bg(if hover_pill { hover.0 } else { clear })
+            })
+            .group_active(id, move |style| {
+                style.bg(if pressed_pill { pressed.0 } else { clear })
+            })
+    });
     let button = div()
         .id(id)
         .debug_selector(move || id.into())
+        .group(id)
         .role(Role::Button)
         .aria_label(label)
+        .relative()
         .flex()
         .flex_shrink_0()
         .justify_center()
@@ -612,14 +702,21 @@ pub(super) fn caption_button(
     sized(button, rest_box)
         .rounded_tl(corners.top_left)
         .rounded_tr(corners.top_right)
-        .when_some(rest_fill, |button, fill| button.bg(fill))
+        .when(!rest_pill, |button| {
+            button.when_some(rest_fill, |button, fill| button.bg(fill))
+        })
         .when_some(rest_ink, |button, ink| button.text_color(ink))
-        .hover(move |style| sized(style, hover_box).bg(hover.0).text_color(hover.1))
+        .hover(move |style| {
+            sized(style, hover_box)
+                .bg(if hover_pill { clear } else { hover.0 })
+                .text_color(hover.1)
+        })
         .active(move |style| {
             sized(style, pressed_box)
-                .bg(pressed.0)
+                .bg(if pressed_pill { clear } else { pressed.0 })
                 .text_color(pressed.1)
         })
+        .children(lit)
         .on_mouse_down(MouseButton::Left, |_, window, cx| {
             window.prevent_default();
             cx.stop_propagation();

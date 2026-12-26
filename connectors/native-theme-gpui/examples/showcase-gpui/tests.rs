@@ -39,32 +39,32 @@ use crate::{
     BUTTONS_DANGER, BUTTONS_DISABLED_SECONDARY, BUTTONS_HEADING_VARIANTS, BUTTONS_PRIMARY,
     BUTTONS_TEXT, BUTTONS_TOGGLE_STAR, CHARTS_AREA_CHART, CHARTS_BAR_CHART,
     CHARTS_CANDLESTICK_CHART, CHARTS_LINE_CHART, CHARTS_PIE_CHART, CHARTS_RADAR_CHART,
-    CHARTS_SANKEY_CHART, CHROME_APP_MENU_BAR, CHROME_HANDLE, CHROME_LABEL_ICON_THEME,
-    CHROME_LABEL_MODE, CHROME_LABEL_PALETTE, CHROME_LABEL_THEME, CHROME_MENU_BAR, CHROME_PAGE_TABS,
-    CHROME_SIDE_PANEL, CHROME_SIDE_PANEL_CONTENT, CHROME_SIDE_PANEL_SEPARATOR,
-    CHROME_SIDE_PANEL_TOGGLE, CHROME_STATUS_BAR, CHROME_THEME_SETTINGS, CHROME_TITLE_BAR,
-    CHROME_TOOLBAR, CHROME_TOOLBAR_PALETTE, CHROME_TOOLBAR_PREFERENCES, CHROME_TOOLBAR_RELOAD,
-    CONTENT_ALERT, CONTENT_PANEL, CONTENT_SCROLL, DATA_PAGINATION, DATA_PAGINATION_COMPACT,
-    DATA_TABLE_HEADER, FEEDBACK_ALERT_INFO, FEEDBACK_BADGE_COUNT, FEEDBACK_BADGE_DOT,
-    FEEDBACK_CIRCLE_LOADING, FEEDBACK_LIVE_BUTTON, FEEDBACK_LIVE_REGION, FEEDBACK_SPINNER_SMALL,
-    FEEDBACK_TAG_DANGER, FEEDBACK_TAG_PRIMARY, INPUTS_CHECKBOX_AUTOSAVE,
-    INPUTS_CHECKBOX_NOTIFICATIONS, INPUTS_FIELD, INPUTS_FIELD_HEIGHT_ONLY, INPUTS_GROUP_COPY,
-    INPUTS_TEXTAREA, INSPECTOR_COPY, INSPECTOR_INFO, INSPECTOR_PANEL, INSPECTOR_TABS,
-    INSPECTOR_TITLE, INSPECTOR_TOKENS_NOTE, LAYOUT_BREADCRUMB, LAYOUT_COLLAPSIBLE,
-    LAYOUT_COLLAPSIBLE_CONTENT, LAYOUT_COLLAPSIBLE_TOGGLE, LAYOUT_FOLDER_TAB_DISABLED,
-    LAYOUT_FOLDER_TAB_LABELS, LAYOUT_FOLDER_TABS, LAYOUT_GROUP_BOX_NORMAL,
-    LAYOUT_GROUP_BOX_OUTLINE, LAYOUT_SEPARATOR_DASHED, LAYOUT_SEPARATOR_SOLID,
-    LAYOUT_SETTINGS_REVEAL, LAYOUT_SIDEBAR_COLLAPSED, LAYOUT_SIDEBAR_EXPANDED,
-    LAYOUT_SIDEBAR_ITEMS, LAYOUT_TITLE_BAR, LEFT_PANEL_WIDTH, LIST_DEMO, OVERLAY_ABOUT_LINK,
-    OVERLAY_ABOUT_NAME, OVERLAY_ABOUT_TEXT, OVERLAY_ABOUT_TITLE, OVERLAY_PALETTE,
-    OVERLAY_PALETTE_TITLE, OVERLAY_PREFERENCES, OVERLAYS_DIALOG_TRIGGER, OVERLAYS_SHEET_BOTTOM,
-    OVERLAYS_SHEET_BOTTOM_TITLE, OVERLAYS_SHEET_RIGHT, OVERLAYS_SHEET_RIGHT_TITLE, PAGE_ROOT,
-    PAGE_WIDTH_PX, POINTER_SHIELD, PREF_HIGH_CONTRAST, PREF_REDUCE_MOTION, PROBE_ALERT_DIALOG,
-    PROBE_ATTACHMENT, PROBE_CAROUSEL_LAST, PROBE_CHAT_SEND, PROBE_CLIPBOARD, PROBE_COLOR_MODE,
-    PROBE_COMBOBOX, PROBE_ICON_THEME, PROBE_NOTIFICATION, PROBE_PAGINATION, PROBE_PALETTE,
-    PROBE_RATING, PROBE_SETTINGS_ROW, PROBE_STEPPER, Page, STATUS_ENVIRONMENT, STATUS_HOVERED,
-    STATUS_MIDDLE, TREE_DEMO, TYPOGRAPHY_H1, TYPOGRAPHY_H2, TYPOGRAPHY_LABEL_PLAIN,
-    TYPOGRAPHY_LABEL_SECONDARY, WINDOW_SIZE, WINDOW_TITLE,
+    CHARTS_SANKEY_CHART, CHROME_APP_MENU_BAR, CHROME_CLIENT_AREA, CHROME_HANDLE,
+    CHROME_LABEL_ICON_THEME, CHROME_LABEL_MODE, CHROME_LABEL_PALETTE, CHROME_LABEL_THEME,
+    CHROME_MENU_BAR, CHROME_PAGE_TABS, CHROME_SIDE_PANEL, CHROME_SIDE_PANEL_CONTENT,
+    CHROME_SIDE_PANEL_SEPARATOR, CHROME_SIDE_PANEL_TOGGLE, CHROME_STATUS_BAR,
+    CHROME_THEME_SETTINGS, CHROME_TITLE_BAR, CHROME_TOOLBAR, CHROME_TOOLBAR_PALETTE,
+    CHROME_TOOLBAR_PREFERENCES, CHROME_TOOLBAR_RELOAD, CONTENT_ALERT, CONTENT_PANEL,
+    CONTENT_SCROLL, DATA_PAGINATION, DATA_PAGINATION_COMPACT, DATA_TABLE_HEADER,
+    FEEDBACK_ALERT_INFO, FEEDBACK_BADGE_COUNT, FEEDBACK_BADGE_DOT, FEEDBACK_CIRCLE_LOADING,
+    FEEDBACK_LIVE_BUTTON, FEEDBACK_LIVE_REGION, FEEDBACK_SPINNER_SMALL, FEEDBACK_TAG_DANGER,
+    FEEDBACK_TAG_PRIMARY, INPUTS_CHECKBOX_AUTOSAVE, INPUTS_CHECKBOX_NOTIFICATIONS, INPUTS_FIELD,
+    INPUTS_FIELD_HEIGHT_ONLY, INPUTS_GROUP_COPY, INPUTS_TEXTAREA, INSPECTOR_COPY, INSPECTOR_INFO,
+    INSPECTOR_PANEL, INSPECTOR_TABS, INSPECTOR_TITLE, INSPECTOR_TOKENS_NOTE, LAYOUT_BREADCRUMB,
+    LAYOUT_COLLAPSIBLE, LAYOUT_COLLAPSIBLE_CONTENT, LAYOUT_COLLAPSIBLE_TOGGLE,
+    LAYOUT_FOLDER_TAB_DISABLED, LAYOUT_FOLDER_TAB_LABELS, LAYOUT_FOLDER_TABS,
+    LAYOUT_GROUP_BOX_NORMAL, LAYOUT_GROUP_BOX_OUTLINE, LAYOUT_SEPARATOR_DASHED,
+    LAYOUT_SEPARATOR_SOLID, LAYOUT_SETTINGS_REVEAL, LAYOUT_SIDEBAR_COLLAPSED,
+    LAYOUT_SIDEBAR_EXPANDED, LAYOUT_SIDEBAR_ITEMS, LAYOUT_TITLE_BAR, LEFT_PANEL_WIDTH, LIST_DEMO,
+    OVERLAY_ABOUT_LINK, OVERLAY_ABOUT_NAME, OVERLAY_ABOUT_TEXT, OVERLAY_ABOUT_TITLE,
+    OVERLAY_PALETTE, OVERLAY_PALETTE_TITLE, OVERLAY_PREFERENCES, OVERLAYS_DIALOG_TRIGGER,
+    OVERLAYS_SHEET_BOTTOM, OVERLAYS_SHEET_BOTTOM_TITLE, OVERLAYS_SHEET_RIGHT,
+    OVERLAYS_SHEET_RIGHT_TITLE, PAGE_ROOT, PAGE_WIDTH_PX, POINTER_SHIELD, PREF_HIGH_CONTRAST,
+    PREF_REDUCE_MOTION, PROBE_ALERT_DIALOG, PROBE_ATTACHMENT, PROBE_CAROUSEL_LAST, PROBE_CHAT_SEND,
+    PROBE_CLIPBOARD, PROBE_COLOR_MODE, PROBE_COMBOBOX, PROBE_ICON_THEME, PROBE_NOTIFICATION,
+    PROBE_PAGINATION, PROBE_PALETTE, PROBE_RATING, PROBE_SETTINGS_ROW, PROBE_STEPPER, Page,
+    STATUS_ENVIRONMENT, STATUS_HOVERED, STATUS_MIDDLE, TREE_DEMO, TYPOGRAPHY_H1, TYPOGRAPHY_H2,
+    TYPOGRAPHY_LABEL_PLAIN, TYPOGRAPHY_LABEL_SECONDARY, WINDOW_SIZE, WINDOW_TITLE,
 };
 use native_theme::icons::IconSetChoice;
 
@@ -1563,6 +1563,144 @@ fn under_client_decorations_the_title_bar_holds_the_menus(cx: &mut TestAppContex
     );
 }
 
+/// K1134, K1138 (core round 78): under a kde-breeze read with kwinrc's
+/// `BorderSizeAuto` false and `BorderSize` `Normal`, a window granted
+/// client-side decorations draws `window.frame_borders` beside and below
+/// its client area, in the title bar's fill, the title bar across the
+/// whole width above them, and the close button's margin from the frame's
+/// right edge is the side border and 2s (4 under the default font, K1109).
+/// Under the preset as it is, which states no border (`BorderSizeAuto`
+/// unset), the client area is the title bar's width.
+#[gpui::test]
+fn under_client_decorations_the_frame_borders_are_drawn_in_the_bars_fill(cx: &mut TestAppContext) {
+    use native_theme::{Preset, SystemOverrides, Theme as NtTheme, ThemeContext, WindowState};
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    grant(&mut cx, &showcase, CLIENT_SIDE);
+    use_light_preset(&mut cx, &showcase, "kde-breeze");
+    let bar = bounds_of(&mut cx, CHROME_TITLE_BAR);
+    let area = bounds_of(&mut cx, CHROME_CLIENT_AREA);
+    assert!(
+        area.left() == bar.left() && area.right() == bar.right(),
+        "no borders: the client area {area:?} under the bar {bar:?}"
+    );
+
+    let mut system = SystemOverrides::default();
+    system.kde_decoration_border_size_auto = Some(false);
+    system.kde_decoration_border_size = Some("Normal".into());
+    let r = NtTheme::preset(Preset::KdeBreeze)
+        .with_system_overrides(system)
+        .resolve(&ThemeContext::light());
+    let edges = r.window.frame_borders;
+    assert!(
+        edges.is_some_and(|e| e.top == 0. && e.left > 0. && e.right > 0. && e.bottom > 0.),
+        "precondition: K1134's borders {edges:?}"
+    );
+    let fill = match r.window.title_bar(WindowState::default()).fill {
+        native_theme::Paint::Solid(c) => Some(native_theme_gpui::to_hsla(c)),
+        _ => None,
+    };
+    assert!(fill.is_some(), "precondition: the bar's fill one colour");
+    let (Some(edges), Some(fill)) = (edges, fill) else {
+        return;
+    };
+    assert_eq!(
+        native_theme_gpui::widgets::caption_unmapped(&r),
+        Vec::new(),
+        "every caption look drawn"
+    );
+    let applied = cx.update(|_, cx| native_theme_gpui::apply(&r, cx));
+    assert_eq!(applied, Ok(()), "the theme maps");
+    // The window's own decorations too, which the connector's title bar
+    // reads to draw its caption buttons.
+    let handle = cx.update(|window, _| window.window_handle());
+    cx.simulate_window_decorations_change(handle, CLIENT_SIDE);
+    activate(&mut cx);
+    cx.run_until_parked();
+    draw(&mut cx);
+    let bar = bounds_of(&mut cx, CHROME_TITLE_BAR);
+    let area = bounds_of(&mut cx, CHROME_CLIENT_AREA);
+    assert_eq!(area.top(), bar.bottom(), "the client area under the bar");
+    assert!(
+        area.left() == bar.left() && area.right() == bar.right(),
+        "the borders inside the area {area:?} under the bar {bar:?}"
+    );
+    let toolbar = bounds_of(&mut cx, CHROME_TOOLBAR);
+    assert_eq!(
+        (toolbar.left() - area.left(), area.right() - toolbar.right()),
+        (px(edges.left), px(edges.right)),
+        "the content inside the side borders"
+    );
+    let (bordered, edged) = cx.update(|window, _| {
+        let scale = window.scale_factor();
+        let a = area.scale(scale);
+        let quads = scene_quads(window);
+        let bordered = quads.iter().any(|q| {
+            let b = q.bounds;
+            (b.origin.x.0 - a.origin.x.0).abs() <= 1.
+                && (b.size.width.0 - a.size.width.0).abs() <= 1.
+                && (q.border_widths.left.0 - edges.left * scale).abs() < 0.01
+                && (q.border_widths.right.0 - edges.right * scale).abs() < 0.01
+                && (q.border_widths.bottom.0 - edges.bottom * scale).abs() < 0.01
+                && q.border_widths.top.0 == 0.
+                && q.border_color == fill
+        });
+        let edged: Vec<_> = quads
+            .iter()
+            .filter(|q| q.border_widths.left.0 > 0. && q.border_widths.top.0 == 0.)
+            .map(|q| (q.bounds, q.border_widths, q.border_color))
+            .collect();
+        (bordered, edged)
+    });
+    assert!(
+        bordered,
+        "the borders in the bar's fill {fill:?} on {area:?}: {edged:?}"
+    );
+    let close = bounds_of(&mut cx, "native-caption-close");
+    assert_eq!(
+        bar.right() - close.right(),
+        px(edges.right + 4.),
+        "K1134: the close button b + 2s from the frame's edge"
+    );
+}
+
+/// Review 34's MINOR 3: under kde-breeze read with a title font the reader
+/// could not read, which states no title bar height but still KWin's
+/// decoration (`WindowIconRule::KWinDecoration`), the bar is KWin's and
+/// holds no menus: they stand in the menu-bar row under it (K809).
+#[cfg(not(target_os = "macos"))]
+#[gpui::test]
+fn kwins_bar_holds_no_menus_where_its_height_is_unstated(cx: &mut TestAppContext) {
+    use native_theme::{Preset, SystemOverrides, Theme as NtTheme, ThemeContext, WindowState};
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    grant(&mut cx, &showcase, CLIENT_SIDE);
+    use_light_preset(&mut cx, &showcase, "kde-breeze");
+    let mut system = SystemOverrides::default();
+    system.kde_title_bar_font_unread = true;
+    let r = NtTheme::preset(Preset::KdeBreeze)
+        .with_system_overrides(system)
+        .resolve(&ThemeContext::light());
+    assert_eq!(
+        (
+            r.window.title_bar_height(WindowState::default()),
+            r.window.window_icon_rule
+        ),
+        (None, Some(native_theme::WindowIconRule::KWinDecoration)),
+        "precondition: no height, KWin's decoration"
+    );
+    let applied = cx.update(|_, cx| native_theme_gpui::apply(&r, cx));
+    assert_eq!(applied, Ok(()), "the theme maps");
+    cx.run_until_parked();
+    draw(&mut cx);
+    let bar = bounds_of(&mut cx, CHROME_TITLE_BAR);
+    let row = bounds_of(&mut cx, CHROME_MENU_BAR);
+    let menus = bounds_of(&mut cx, CHROME_APP_MENU_BAR);
+    assert_eq!(row.top(), bar.bottom(), "the menu-bar row under the bar");
+    assert!(
+        within(menus, row) && menus.top() >= bar.bottom(),
+        "the menus {menus:?} in the row {row:?}, not in the bar {bar:?}"
+    );
+}
+
 /// The chrome of a window granted client-side decorations
 /// (`under_client_decorations_the_title_bar_holds_the_menus`): the title
 /// bar first, across the content's width; under the window manager's own
@@ -1570,16 +1708,19 @@ fn under_client_decorations_the_title_bar_holds_the_menus(cx: &mut TestAppContex
 /// toolbar under the row; else the menus inside the bar, no menu-bar row,
 /// and the toolbar right under the bar.
 fn client_chrome(cx: &mut VisualTestContext, kwin: bool) {
-    let stated = cx.update(|_, cx| {
-        crate::support::resolved(cx).and_then(|r| {
-            r.window
-                .title_bar_height(native_theme::WindowState::default())
+    let (stated, rule) = cx.update(|_, cx| {
+        crate::support::resolved(cx).map_or((None, None), |r| {
+            (
+                r.window
+                    .title_bar_height(native_theme::WindowState::default()),
+                r.window.window_icon_rule,
+            )
         })
     });
     assert_eq!(
-        stated.is_some(),
+        rule == Some(native_theme::WindowIconRule::KWinDecoration),
         kwin,
-        "precondition: the theme states the title bar's height {stated:?}"
+        "precondition: the theme states KWin's decoration {rule:?}"
     );
     let bar = bounds_of(cx, CHROME_TITLE_BAR);
     let toolbar = bounds_of(cx, CHROME_TOOLBAR);
@@ -9138,11 +9279,133 @@ fn the_basic_icons_drop_down_and_list_frame_follow_the_installed_theme(cx: &mut 
     );
 }
 
-/// Under adwaita the Basic List's rows run the frame's full inner width,
-/// inset by its line alone, as GTK's boxed list lays them, and the fills
-/// of its first and last rows take the frame's inner radius on their outer
-/// corners (`list_inner_radius`), at each end of the list.
-#[cfg(feature = "widgets")]
+/// Review 34's M1: under adwaita on official GPUI, which clips to a
+/// rectangle alone, nothing the Basic List paints shows past its frame's
+/// round inner edge, scrolled to its top, a row and a half down and to its
+/// end, a row under the pointer each time (`widgets::ViewFrame` moves the
+/// view in: an engine limit). Each painted quad's visible part, its bounds
+/// within its content mask, keeps its corners (on its own rounding where
+/// the corner is its own) inside the frame's inner radius.
+#[cfg(all(feature = "widgets", not(feature = "gpui-fast")))]
+#[gpui::test]
+fn on_official_gpui_no_scrolled_list_row_shows_past_the_frames_curve(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_preset(&mut cx, &showcase, "adwaita");
+    show(&mut cx, &showcase, Page::Basic);
+    let r = theme(&mut cx, &showcase);
+    let line = r.as_ref().and_then(|r| {
+        native_theme_gpui::stroke_width_of(&r.list.container(native_theme::WidgetState::NONE))
+    });
+    let inner = r.as_ref().and_then(crate::demo::list_inner_radius);
+    assert!(
+        line.is_some() && inner.is_some_and(|inner| inner > px(0.)),
+        "precondition: adwaita states the list frame's line and round corners"
+    );
+    let (Some(line), Some(inner)) = (line, inner.map(f32::from)) else {
+        return;
+    };
+    let frame = bounds_of(&mut cx, "basic-list");
+    let height = f32::from(bounds_of(&mut cx, "basic-list-row-0").size.height);
+    let rows = read(&mut cx, &showcase, |this, cx| {
+        // a few rows, far inside f32's exact integers
+        #[allow(clippy::cast_precision_loss)]
+        let rows = this.basic_list.read(cx).delegate().items.len() as f32;
+        rows
+    });
+    let inside = f32::from(frame.size.height) - 2. * line;
+    for (offset, pointed) in [
+        (0., frame.top() + px(line + 2.)),
+        (-1.5 * height, frame.top() + px(line + 2.)),
+        (inside - rows * height, frame.bottom() - px(line + 2.)),
+    ] {
+        read(&mut cx, &showcase, |this, cx| {
+            let handle = this.basic_list.read(cx).scroll_handle().clone();
+            handle.set_offset(gpui::point(px(0.), px(offset)));
+        });
+        cx.run_until_parked();
+        draw(&mut cx);
+        hover(&mut cx, point(frame.center().x, pointed));
+        draw(&mut cx);
+        let outside = cx.update(|window, _| {
+            let s = window.scale_factor();
+            let [left, top, right, bottom] =
+                [frame.left(), frame.top(), frame.right(), frame.bottom()]
+                    .map(|edge| f32::from(edge) * s);
+            let (line, inner) = (line * s, inner * s);
+            let inset = [left + line, top + line, right - line, bottom - line];
+            let centres = [
+                (inset[0] + inner, inset[1] + inner),
+                (inset[2] - inner, inset[1] + inner),
+                (inset[2] - inner, inset[3] - inner),
+                (inset[0] + inner, inset[3] - inner),
+            ];
+            let beyond = |(x, y): (f32, f32)| {
+                centres.iter().enumerate().any(|(ix, &(ox, oy))| {
+                    let in_zone = (if ix == 0 || ix == 3 { x < ox } else { x > ox })
+                        && (if ix < 2 { y < oy } else { y > oy });
+                    in_zone && (x - ox).hypot(y - oy) > inner + 0.5 * s
+                })
+            };
+            scene_quads(window)
+                .into_iter()
+                .filter_map(|q| {
+                    let seen = q.bounds.intersect(&q.content_mask.bounds);
+                    let [l, t] = [seen.left().0, seen.top().0];
+                    let [rt, b] = [seen.right().0, seen.bottom().0];
+                    let within = l >= inset[0] - 0.5
+                        && rt <= inset[2] + 0.5
+                        && t >= inset[1] - 0.5
+                        && b <= inset[3] + 0.5;
+                    if !within || seen.size.width.0 <= 0. || seen.size.height.0 <= 0. {
+                        return None;
+                    }
+                    let own = |at: f32, of: f32| (at - of).abs() < 0.01;
+                    let c = q.corner_radii;
+                    let pull = |radius: f32| radius * (1. - std::f32::consts::FRAC_1_SQRT_2);
+                    let corner = |x: f32, y: f32, radius: gpui::ScaledPixels, sx: f32, sy: f32| {
+                        let edge_x = if sx > 0. {
+                            q.bounds.left().0
+                        } else {
+                            q.bounds.right().0
+                        };
+                        let edge_y = if sy > 0. {
+                            q.bounds.top().0
+                        } else {
+                            q.bounds.bottom().0
+                        };
+                        let by = if own(x, edge_x) && own(y, edge_y) {
+                            pull(radius.0)
+                        } else {
+                            0.
+                        };
+                        (x + sx * by, y + sy * by)
+                    };
+                    let points = [
+                        corner(l, t, c.top_left, 1., 1.),
+                        corner(rt, t, c.top_right, -1., 1.),
+                        corner(rt, b, c.bottom_right, -1., -1.),
+                        corner(l, b, c.bottom_left, 1., -1.),
+                    ];
+                    points
+                        .into_iter()
+                        .any(beyond)
+                        .then_some((seen, q.corner_radii))
+                })
+                .collect::<Vec<_>>()
+        });
+        assert!(
+            outside.is_empty(),
+            "scrolled to {offset}: painted past the frame's inner radius {inner}: {outside:?}"
+        );
+    }
+}
+
+/// Under adwaita on GPUI Fast, which clips to the frame's curve, the Basic
+/// List's rows run the frame's full inner width, inset by its line alone,
+/// as GTK's boxed list lays them, and the fills of its first and last rows
+/// take the frame's inner radius on their outer corners
+/// (`list_inner_radius`), at each end of the list.
+#[cfg(all(feature = "widgets", feature = "gpui-fast"))]
 #[gpui::test]
 fn adwaitas_list_rows_run_the_frames_inner_width(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);

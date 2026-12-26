@@ -219,13 +219,15 @@ pub(crate) fn window_top(
 /// the toolbar on the tools area, and between them the menu-bar row where
 /// the bar is the window manager's own and holds no menus
 /// (`demo::title_bar_holds_menus`; none on macOS); elsewhere the menu-bar
-/// row and the toolbar on it ([`tools_area`]).
+/// row and the toolbar on it ([`tools_area`]). The title bar, where there is
+/// one, apart from the rest, which stands inside the frame's borders
+/// ([`frame_borders`]).
 pub(crate) fn window_top_and_tools(
     app: &Showcase,
     frame: Decorations,
     active: bool,
     cx: &App,
-) -> Vec<AnyElement> {
+) -> (Option<AnyElement>, AnyElement) {
     let top = window_top(app, frame, active, cx);
     let (title, menu) = match frame {
         Decorations::Client { .. } => (
@@ -236,10 +238,48 @@ pub(crate) fn window_top_and_tools(
         Decorations::Server => (None, top),
     };
     let tools = toolbar(app, cx).into_any_element();
-    title
-        .into_iter()
-        .chain([tools_area(menu, Some(tools), active, cx)])
-        .collect()
+    (title, tools_area(menu, Some(tools), active, cx))
+}
+
+/// The frame's borders beside and below the client area under client-side
+/// decorations: `window.frame_borders`' widths (the top 0, the title bar
+/// standing there), in the title bar's fill, `window.title_bar(normal).fill`,
+/// of the theme resolved for an inactive window while the window is not
+/// `active` (kde-more.md K1134, K1136 to K1138: every border pixel the bar's
+/// fill). The caption buttons' outermost margins already count the side
+/// border (K1134, `window.caption_button`'s margin). `None` under the window
+/// manager's frame, where the theme states no borders, or where the bar's
+/// fill is not one colour.
+pub(crate) fn frame_borders(
+    frame: Decorations,
+    active: bool,
+    cx: &App,
+) -> Option<(gpui::Edges<Pixels>, gpui::Hsla)> {
+    if !matches!(frame, Decorations::Client { .. }) {
+        return None;
+    }
+    let r = crate::support::resolved(cx)?;
+    let edges = r.window.frame_borders?;
+    let theme = if active {
+        r
+    } else {
+        crate::support::inactive(cx)?
+    };
+    let fill = match theme
+        .window
+        .title_bar(native_theme::WindowState::default())
+        .fill
+    {
+        native_theme::Paint::Solid(c) => native_theme_gpui::to_hsla(c),
+        _ => return None,
+    };
+    let widths = gpui::Edges {
+        top: px(0.),
+        right: px(edges.right),
+        bottom: px(edges.bottom),
+        left: px(edges.left),
+    };
+    Some((widths, fill))
 }
 
 /// The window's first logical row, where the tools area's line stands with

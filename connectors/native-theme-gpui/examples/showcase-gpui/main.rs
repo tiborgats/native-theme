@@ -299,6 +299,10 @@ pub(crate) fn name_window(window: &mut gpui::Window) {
 /// was laid out.
 pub(crate) const CHROME_TITLE_BAR: &str = "chrome-title-bar";
 
+/// The debug selector the window's client area carries, under the title bar
+/// and inside the frame's borders (`chrome::frame_borders`).
+pub(crate) const CHROME_CLIENT_AREA: &str = "chrome-client-area";
+
 /// The debug selector the application's menus carry (`demo::app_menus`), in
 /// the menu-bar row or in the title bar.
 pub(crate) const CHROME_APP_MENU_BAR: &str = "chrome-app-menu-bar";

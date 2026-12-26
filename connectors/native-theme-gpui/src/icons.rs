@@ -3082,8 +3082,9 @@ mod tests {
     /// kde-more.md K970: under kde-breeze a monochrome theme icon in the
     /// title bar is drawn in `window.caption_icon(WindowIcon).color`, the
     /// Header set's text, #fcfcfc in the dark scheme, the file's #232629
-    /// gone; from an icon theme that does not follow the colour scheme it
-    /// keeps its own ink; under adwaita, which places no icon, there is
+    /// gone; under a scheme with no Header group and no `[WM]` group too, in
+    /// the colour then stated (K1144); from an icon theme that does not
+    /// follow the colour scheme it keeps its own ink; under adwaita, which places no icon, there is
     /// none. The themes are fixtures in a child process
     /// ([`crate::icon_fixture`]).
     #[cfg(all(
@@ -3142,30 +3143,38 @@ mod tests {
                 (native_theme::Scheme::Dark, native_theme::Contrast::Normal),
                 headless,
             )];
-            let unstated = Theme::preset(Preset::KdeBreeze)
+            let headless = Theme::preset(Preset::KdeBreeze)
                 .with_system_overrides(system)
                 .resolve(&ThemeContext::dark());
+            let headless_icon = headless
+                .window
+                .caption_icon(CaptionButtonKind::WindowIcon, WidgetState::NONE);
             assert!(
-                !unstated
-                    .window
-                    .caption_icon(CaptionButtonKind::WindowIcon, WidgetState::NONE)
+                headless_icon
                     .stated
                     .contains(native_theme::IconStated::COLOR),
-                "precondition: no Header group, no colour stated (K970)"
+                "K1144: with no Header group and no [WM] one, a colour is stated"
             );
-            let own_ink = WindowIcon::named(
-                &unstated,
+            let [red, green, blue, _] = headless_icon.color.to_srgb8();
+            assert_ne!(
+                [red, green, blue],
+                [0x23, 0x26, 0x29],
+                "precondition: the stated ink is not the file's"
+            );
+            let headless_drawn = WindowIcon::named(
+                &headless,
                 IconSet::Freedesktop,
                 "document-edit",
                 Some("follows"),
             )
             .map(|icon| icon.source)
             .ok_or("no icon under a scheme with no Header group")?;
-            let as_is =
-                as_drawn(MONOCHROME_EDIT.to_string()).ok_or("the icon does not rasterize")?;
+            let headless_inked =
+                MONOCHROME_EDIT.replace("#232629", &format!("#{red:02x}{green:02x}{blue:02x}"));
+            let expected = as_drawn(headless_inked).ok_or("the inked icon does not rasterize")?;
             assert!(
-                rendered(own_ink).as_bytes(0) == rendered(as_is).as_bytes(0),
-                "where no colour is stated the icon keeps its own ink"
+                rendered(headless_drawn).as_bytes(0) == rendered(expected).as_bytes(0),
+                "K1144: with no Header group the icon is drawn in the stated ink"
             );
             let adwaita = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::dark());
             assert!(

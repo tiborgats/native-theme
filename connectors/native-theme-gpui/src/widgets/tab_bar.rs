@@ -1441,11 +1441,21 @@ impl RenderOnce for TabBar {
         if *current_tab.read(cx) != selected {
             current_tab.update(cx, |current, _| *current = selected);
         }
+        let tab_count =
+            window.use_keyed_state(format!("{}-tab-count", self.id), cx, |_, _| self.tabs.len());
+        if *tab_count.read(cx) != self.tabs.len() {
+            tab_count.update(cx, |count, _| *count = self.tabs.len());
+        }
         let page_held = window.use_keyed_state(format!("{}-page-held", self.id), cx, |_, _| {
             None::<gpui::Task<()>>
         });
-        // A held button's repeat ends once the strip no longer pages.
-        if !followed.shown && page_held.read(cx).is_some() {
+        // A held button's repeat ends once the strip no longer pages, the
+        // bar turns disabled or the theme no longer states the notebook's
+        // press.
+        let notebook_press = ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
+            r.tab.interaction == Some(native_theme::TabInteraction::GtkNotebook)
+        });
+        if (!followed.shown || disabled || !notebook_press) && page_held.read(cx).is_some() {
             page_held.update(cx, |held, _| *held = None);
         }
         // Read again: the keyed handles took `cx` mutably.
@@ -2115,6 +2125,7 @@ impl RenderOnce for TabBar {
                             selected,
                             total,
                             current: current_tab.clone(),
+                            count: tab_count.clone(),
                             on_click: self.on_click.clone(),
                             probes: probes.clone(),
                             paging: paging_state.clone(),

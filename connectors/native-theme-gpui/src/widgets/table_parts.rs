@@ -336,6 +336,9 @@ pub(super) struct TableLook {
     /// `list.header_label`'s family, size and slant where the header is laid
     /// as `QHeaderView`'s ([`TableParts::contents_width`]).
     header_face: Option<(std::sync::Arc<str>, f32, native_theme::FontStyle)>,
+    /// `list.header_min_section_size` where the header is laid as
+    /// `QHeaderView`'s: a section's least width.
+    least_section: Option<Pixels>,
     /// `list.interaction` stated `QtItemView`: the table's current cell and
     /// its keys as a Qt item view's ([`super::CurrentItem`], K267).
     pub(super) qt_item_view: bool,
@@ -518,6 +521,15 @@ impl TableLook {
                     let label = l.header_label(table(view));
                     (label.family, label.size_px, label.style)
                 }),
+            least_section: match l.header_min_section_size {
+                Some(least) if !least.is_finite() || least < 0.0 => {
+                    return Err(crate::Unmapped("list.header_min_section_size"));
+                }
+                least if l.header_line_placement == Some(HeaderLinePlacement::AliasedClipped) => {
+                    least.map(px)
+                }
+                _ => None,
+            },
             qt_item_view: l.interaction == Some(ListInteraction::QtItemView),
             edges: l.selected_edge_fills.is_some().then(|| Rc::new(l.clone())),
         })
@@ -740,9 +752,10 @@ impl TableParts {
     /// width the application sets so (`Column::width`), where the theme lays
     /// the header as `QHeaderView` does (`list.header_line_placement`
     /// `AliasedClipped`, kde-more.md K1117: 3,774 of 3,774 readings): the
-    /// greater of 49, the header's least section size, and `12 + w`, plus 14
+    /// greater of `list.header_min_section_size`, the header's least section
+    /// size where the theme states it (K1117, K1146), and `12 + w`, plus 14
     /// where `sort_shown`, the header showing its sort indicator, on every
-    /// section alike, sorted or not, and where `icon` the section shows an
+    /// section alike, sorted or not (K1145), and where `icon` the section shows an
     /// icon 26, or 22 where `label` is empty. `w` is the widest line of
     /// `label` in the bold copy of `list.header_label`'s font (weight 700,
     /// Qt's `QFont::Bold`), though the header draws it at its own weight:
@@ -756,8 +769,11 @@ impl TableParts {
     /// no bold face of the family, and where a line cannot be measured
     /// (`bounding::advance`'s cases).
     pub fn contents_width(&self, label: &str, sort_shown: bool, icon: bool) -> Option<Pixels> {
-        self.section_hint(label, sort_shown, icon)
-            .map(|hint| hint.max(px(49.0)))
+        let hint = self.section_hint(label, sort_shown, icon)?;
+        Some(match self.look().and_then(|look| look.least_section) {
+            Some(least) => hint.max(least),
+            None => hint,
+        })
     }
 
     /// [`TableParts::contents_width`] short of the header's least section
