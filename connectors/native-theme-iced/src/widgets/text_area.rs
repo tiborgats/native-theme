@@ -280,6 +280,81 @@ struct State {
     fades: Fades,
     /// The last left press in the area, as iced's editor counts its clicks.
     last_click: Option<mouse::Click>,
+    /// Where the text stood in the text box at the last redraw request,
+    /// where known ([`Shown`]).
+    shown_at: Option<Shown>,
+    /// End's second step from a selection ([`TextArea::end_plan`]): the
+    /// cursor End collapsed the selection to, and its line's text.
+    end_pending: Option<(Position, String)>,
+}
+
+/// Where the text stands in the text box: the first line the box shows,
+/// at least in part, and its top from the box's, 0 or above it. iced's
+/// editor keeps its scroll as that line and that offset (cosmic-text 0.15
+/// `src/buffer.rs`, `Scroll`, `shape_until_scroll`), so this holds until
+/// a scroll of its own, a cursor its editor scrolls to, or text shorter
+/// than the box below it ([`TextArea::still_shown`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Shown {
+    line: usize,
+    top: f32,
+}
+
+/// What End does with a selection ([`TextArea::end_plan`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum EndPlan {
+    /// iced's own End.
+    Own,
+    /// A press at this point of the text box after iced's End, the editor
+    /// scrolled this many lines first ([`in_view`]).
+    At(i32, Point),
+    /// The selection collapsed to the cursor by this motion in place of
+    /// iced's End, the press at the next redraw request.
+    Collapse(text_editor::Motion),
+}
+
+/// The visual line of `runs` ([`visual_lines`]) iced's editor scrolls into
+/// view for its cursor at byte `index`, leaning back (`before`) or not: the
+/// first holding a glyph that ends there leaning back, or one that starts
+/// there not, else the first (cosmic-text 0.15 `src/buffer.rs`,
+/// `layout_cursor`, which `shape_until_cursor` scrolls by).
+fn scrolled_to_line(
+    runs: &[iced_widget::graphics::text::cosmic_text::LayoutRun<'_>],
+    index: usize,
+    before: bool,
+) -> usize {
+    (runs.iter())
+        .position(|run| {
+            (run.glyphs.iter()).any(|glyph| {
+                if before {
+                    glyph.end == index
+                } else {
+                    glyph.start == index
+                }
+            })
+        })
+        .unwrap_or_default()
+}
+
+/// A press at `point` of a text box `height` high, its visual lines
+/// `line_height` high, as iced's editor can take it: where the point lies
+/// above or below the box, the lines the editor is scrolled first, down
+/// for more than 0, and the point after that scroll, inside the box, where
+/// the editor finds its visual line (cosmic-text 0.15 `src/buffer.rs`,
+/// `hit`, which finds only lines inside the box); `None` where no scroll
+/// puts it inside, the box less high than a line.
+fn in_view(point: Point, height: f32, line_height: f32) -> Option<(i32, Point)> {
+    let lines = if point.y < 0.0 {
+        (point.y / line_height).floor()
+    } else if point.y > height {
+        ((point.y - height) / line_height).ceil()
+    } else {
+        0.0
+    };
+    let y = (point.y - lines * line_height).trunc();
+    (0.0..=height)
+        .contains(&y)
+        .then_some((lines as i32, Point::new(point.x, y)))
 }
 
 /// The caret's flag ([`TextArea::flag`]) and what it was laid for: the
@@ -312,6 +387,8 @@ impl State {
             shown: None,
             fades: Fades::default(),
             last_click: None,
+            shown_at: None,
+            end_pending: None,
         }
     }
 
@@ -456,12 +533,26 @@ impl Operation for Focusing {
 /// paragraph's end (K1147 to K1149); with a selection End goes as from a
 /// caret at the cursor alone, on the visual line Qt shows the cursor on
 /// (after a wrapped space, the next line's start), the anchor playing no
-/// part, and drops the selection (K1158 to K1162); where the caret iced
-/// reports does not stand where its highlight starts (a line or a word a
-/// click chose and Shift moved on), or iced highlights nothing of the
-/// selection (a part of a right-to-left run that ends its visual line, or
-/// the wrapped space alone, its caret then reported at the text box's
-/// corner whatever the scroll), End is iced's own. A single press past the
+/// part, and drops the selection (K1158 to K1162). The cursor's line is
+/// placed from where the text stood at the last frame: by the caret iced
+/// reported there (with a selection, where its highlight starts), or, where
+/// iced highlights nothing of the selection (a part of a right-to-left run
+/// that ends its visual line, or the wrapped space alone, its caret then
+/// reported at the text box's corner whatever the scroll), where an earlier
+/// frame placed it, while iced's editor cannot have scrolled since (no
+/// wheel over the area, the visual line the editor scrolls into view for
+/// the cursor inside the box, leaning back or not, the text reaching the
+/// box's bottom where it is scrolled; a scroll the application performs on
+/// the content itself is not seen). Where neither places it (no frame has,
+/// or the cursor's line lies more lines below the box's first than the box
+/// shows, and one), End collapses the selection to the cursor and goes to
+/// Qt's place at the next frame, the cursor shown for that one frame.
+/// Where Qt's place lies above or below the box, the area sends an
+/// `Action::Scroll` that brings it inside before the press, as iced's
+/// editor finds a press inside the box alone. A line or a word a click chose, its anchor at its
+/// cursor, or one Shift moved on, whose highlight starts before its anchor
+/// and its cursor, keeps iced's own End (iced's triple click leaves the
+/// cursor inside the paragraph, Qt's at its end). A single press past the
 /// line's trailing end puts the caret before the space in a left-to-right
 /// paragraph, after the space in a right-to-left one (K1095): the area
 /// sends [`Self::on_action`] an `Action::Click` at a point that puts iced's
@@ -528,6 +619,10 @@ where
     /// set while the editor takes the press, its `Action::Click` changed
     /// before the application performs it.
     press_to: Rc<Cell<Option<Point>>>,
+    /// The motion iced's End is changed to, where End collapses a
+    /// selection first ([`EndPlan::Collapse`]): set while the editor
+    /// takes the key.
+    end_to: Rc<Cell<Option<text_editor::Motion>>>,
 }
 
 impl<'a, Message, Renderer> TextArea<'a, Message, Renderer>
@@ -631,6 +726,7 @@ where
             line_height: text::LineHeight::default(),
             on_action: None,
             press_to: Rc::new(Cell::new(None)),
+            end_to: Rc::new(Cell::new(None)),
         })
     }
 
@@ -793,22 +889,10 @@ where
             let runs = visual_lines(&paragraph)?;
             Some((runs.len(), runs.first()?.line_height))
         };
-        let iced_x = caret.x - text_box.x;
         // The top of a line of the text in the box, from the caret, and how
         // many lines a walk from it may lay.
         let (mut index, mut top, cap) = match cursor.selection {
-            None => {
-                let position = cursor.position;
-                let (_, paragraph) = self.laid_line(renderer, position.line, width)?;
-                let runs = visual_lines(&paragraph)?;
-                let on = caret_line(&runs, position.column, iced_x)?;
-                let height = runs.get(on)?.line_height;
-                (
-                    position.line,
-                    caret.y - text_box.y - on as f32 * height,
-                    walk_cap(text_box, height)?,
-                )
-            }
+            None => self.caret_top(renderer, text_box, caret)?,
             Some(_) => self.selection_top(renderer, text_box, caret)?,
         };
         // The line under the press, and its top.
@@ -862,29 +946,8 @@ where
         caret: Rectangle,
     ) -> Option<(usize, f32, usize)> {
         let width = text_box.width;
-        let cursor = self.content.cursor();
-        let anchor = cursor
-            .selection
-            .filter(|anchor| *anchor != cursor.position)?;
+        let (start, end) = self.selection_from_start()?;
         let iced_x = caret.x - text_box.x;
-        let ends = |p: Position| (p.line, p.column);
-        let (start, end) = if ends(anchor) < ends(cursor.position) {
-            (anchor, cursor.position)
-        } else {
-            (cursor.position, anchor)
-        };
-        // The text iced's selection holds starts at `start`: a line or a
-        // word a click chose and Shift moved on holds more.
-        let first = self.content.line(start.line)?.text;
-        let chosen = self.content.selection()?;
-        let from_start = if start.line == end.line {
-            first.get(start.column..end.column)? == chosen
-        } else {
-            chosen.split('\n').next() == first.get(start.column..)
-        };
-        if !from_start {
-            return None;
-        }
         let mut before = 0_usize;
         let mut line = start.line;
         let mut limit = None;
@@ -927,34 +990,195 @@ where
         ))
     }
 
-    /// The point of `text_box` a press at which puts iced's caret where Qt
-    /// puts the caret End takes from a selection: as from a caret at the
-    /// cursor alone, on the visual line Qt shows the cursor on, the anchor
-    /// playing no part, and the selection dropped (K1158 to K1162),
-    /// under the rule End from a caret keeps ([`qt_wrap_press`]). The
-    /// cursor's line is found from `caret`, the caret iced reports where
-    /// its highlight starts ([`Self::selection_top`]), the lines down to it
-    /// laid as the editor lays them; `None` where that finds none, as
-    /// [`Self::selection_top`] says, or where reaching the cursor's line
-    /// lays more lines than the text box shows, and one.
-    fn selected_end_press(
+    /// The selection's start and end, where its anchor is not its cursor
+    /// and the text iced's selection holds starts at the start, whichever
+    /// of the anchor and the cursor comes first: not a line or a word a
+    /// click chose and Shift moved on, which holds more.
+    fn selection_from_start(&self) -> Option<(Position, Position)> {
+        let cursor = self.content.cursor();
+        let anchor = cursor
+            .selection
+            .filter(|anchor| *anchor != cursor.position)?;
+        let ends = |p: Position| (p.line, p.column);
+        let (start, end) = if ends(anchor) < ends(cursor.position) {
+            (anchor, cursor.position)
+        } else {
+            (cursor.position, anchor)
+        };
+        let first = self.content.line(start.line)?.text;
+        let chosen = self.content.selection()?;
+        let from_start = if start.line == end.line {
+            first.get(start.column..end.column)? == chosen
+        } else {
+            chosen.split('\n').next() == first.get(start.column..)
+        };
+        from_start.then_some((start, end))
+    }
+
+    /// The cursor's line, the top in `text_box` of its first visual line,
+    /// found from `caret`, the caret iced reports with no selection, on the
+    /// cursor's visual line ([`caret_line`]), and how many lines a walk
+    /// from there may lay ([`walk_cap`]).
+    fn caret_top(
         &self,
         renderer: &Renderer,
         text_box: Rectangle,
         caret: Rectangle,
-    ) -> Option<Point> {
-        let width = text_box.width;
+    ) -> Option<(usize, f32, usize)> {
         let position = self.content.cursor().position;
-        let (mut index, mut top, cap) = self.selection_top(renderer, text_box, caret)?;
-        if position.line.checked_sub(index)? > cap {
+        let (_, paragraph) = self.laid_line(renderer, position.line, text_box.width)?;
+        let runs = visual_lines(&paragraph)?;
+        let on = caret_line(&runs, position.column, caret.x - text_box.x)?;
+        let height = runs.get(on)?.line_height;
+        Some((
+            position.line,
+            caret.y - text_box.y - on as f32 * height,
+            walk_cap(text_box, height)?,
+        ))
+    }
+
+    /// How high line `index` of the text stands, laid `width` wide as the
+    /// editor lays it, and the height of one of its visual lines; `None`
+    /// past the text's last line.
+    fn line_extent(&self, renderer: &Renderer, index: usize, width: f32) -> Option<(f32, f32)> {
+        let (_, paragraph) = self.laid_line(renderer, index, width)?;
+        let runs = visual_lines(&paragraph)?;
+        let height = runs.first()?.line_height;
+        Some((runs.len() as f32 * height, height))
+    }
+
+    /// Where the text stands in `text_box` ([`Shown`]), from the top of
+    /// `line`, `top` below the box's: the line whose top lies no more than
+    /// half a pixel below the box's top and whose bottom lies more than
+    /// that below it (half a pixel: the sums' rounding), found walking no
+    /// more lines than `cap`.
+    fn first_shown(
+        &self,
+        renderer: &Renderer,
+        text_box: Rectangle,
+        (mut line, mut top, cap): (usize, f32, usize),
+    ) -> Option<Shown> {
+        let width = text_box.width;
+        for _ in 0..=cap {
+            if top > 0.5 {
+                line = line.checked_sub(1)?;
+                top -= self.line_extent(renderer, line, width)?.0;
+            } else {
+                let (extent, _) = self.line_extent(renderer, line, width)?;
+                if top + extent > 0.5 {
+                    return Some(Shown { line, top });
+                }
+                top += extent;
+                line = line.checked_add(1)?;
+            }
+        }
+        None
+    }
+
+    /// Where the text stands in `text_box` by the caret iced reported at a
+    /// redraw request, `caret`: with no selection, from the cursor's line
+    /// ([`Self::caret_top`]); with one, from the line its highlight starts
+    /// on ([`Self::selection_top`]). `None` where neither places it.
+    fn shown_by(
+        &self,
+        renderer: &Renderer,
+        text_box: Rectangle,
+        caret: Rectangle,
+    ) -> Option<Shown> {
+        let top = if self.content.selection().is_none() {
+            self.caret_top(renderer, text_box, caret)?
+        } else {
+            self.selection_top(renderer, text_box, caret)?
+        };
+        self.first_shown(renderer, text_box, top)
+    }
+
+    /// The top in `text_box` of line `index`, at or below the first line
+    /// `shown` shows, the lines between laid as the editor lays them;
+    /// `None` above that line, or more lines below it than the box shows,
+    /// and one ([`walk_cap`]).
+    fn top_of(
+        &self,
+        renderer: &Renderer,
+        text_box: Rectangle,
+        shown: Shown,
+        index: usize,
+    ) -> Option<f32> {
+        let width = text_box.width;
+        let (_, height) = self.line_extent(renderer, shown.line, width)?;
+        if index.checked_sub(shown.line)? > walk_cap(text_box, height)? {
             return None;
         }
-        while index < position.line {
-            let (_, paragraph) = self.laid_line(renderer, index, width)?;
-            let runs = visual_lines(&paragraph)?;
-            top += runs.len() as f32 * runs.first()?.line_height;
-            index = index.checked_add(1)?;
+        let (mut line, mut top) = (shown.line, shown.top);
+        while line < index {
+            top += self.line_extent(renderer, line, width)?.0;
+            line = line.checked_add(1)?;
         }
+        Some(top)
+    }
+
+    /// Whether `shown`, where the text stood at an earlier redraw request,
+    /// still holds for the text and the cursor as they stand: iced's editor
+    /// keeps its scroll (but for a wheel's, dropped as it comes,
+    /// [`Self::update`]) where the visual line it scrolls into view for the
+    /// cursor ([`scrolled_to_line`]), leaning back or not, which iced keeps
+    /// to itself, lies inside the box, and where the text, scrolled,
+    /// reaches from the first shown line down to the box's bottom, which it
+    /// scrolls back to (cosmic-text 0.15 `src/buffer.rs`,
+    /// `shape_until_cursor`, `shape_until_scroll`), each to half a pixel,
+    /// the sums' rounding.
+    fn still_shown(&self, renderer: &Renderer, text_box: Rectangle, shown: Shown) -> bool {
+        self.shown_holds(renderer, text_box, shown).is_some()
+    }
+
+    /// [`Self::still_shown`]'s answer, `None` for no.
+    fn shown_holds(&self, renderer: &Renderer, text_box: Rectangle, shown: Shown) -> Option<()> {
+        let (width, height) = (text_box.width, text_box.height);
+        let position = self.content.cursor().position;
+        let top = self.top_of(renderer, text_box, shown, position.line)?;
+        let (_, paragraph) = self.laid_line(renderer, position.line, width)?;
+        let runs = visual_lines(&paragraph)?;
+        for before in [true, false] {
+            let on = scrolled_to_line(&runs, position.column, before);
+            let line_height = runs.get(on)?.line_height;
+            let y = top + on as f32 * line_height;
+            if y < -0.5 || y + line_height > height + 0.5 {
+                return None;
+            }
+        }
+        if shown.line == 0 && shown.top >= -0.5 {
+            return Some(());
+        }
+        let cap = walk_cap(text_box, runs.first()?.line_height)?;
+        let (mut line, mut bottom) = (shown.line, shown.top);
+        for _ in 0..=cap {
+            if bottom >= height - 0.5 {
+                return Some(());
+            }
+            if line >= self.content.line_count() {
+                return None;
+            }
+            bottom += self.line_extent(renderer, line, width)?.0;
+            line = line.checked_add(1)?;
+        }
+        (bottom >= height - 0.5).then_some(())
+    }
+
+    /// The point of `text_box` a press at which puts iced's caret where Qt
+    /// puts the caret End takes from a selection whose cursor is at
+    /// `position`, its line's top `top` below the box's: as from a caret at
+    /// the cursor alone, on the visual line Qt shows the cursor on, the
+    /// anchor playing no part (K1158 to K1162), under the rule End from a
+    /// caret keeps ([`qt_wrap_press`]); `None` where that rule finds no
+    /// place, whatever the top.
+    fn selected_end_at(
+        &self,
+        renderer: &Renderer,
+        text_box: Rectangle,
+        position: Position,
+        top: f32,
+    ) -> Option<Point> {
+        let width = text_box.width;
         let (line, paragraph) = self.laid_line(renderer, position.line, width)?;
         qt_wrap_press(
             self.look.direction_mark,
@@ -965,6 +1189,53 @@ where
             move || paragraph,
         )
         .map(|(_, point, _)| point)
+    }
+
+    /// [`Self::selected_end_at`]'s point as iced's editor can take it
+    /// ([`in_view`]): the lines it is scrolled first, and the point.
+    fn selected_end_press(
+        &self,
+        renderer: &Renderer,
+        text_box: Rectangle,
+        position: Position,
+        top: f32,
+    ) -> Option<(i32, Point)> {
+        let point = self.selected_end_at(renderer, text_box, position, top)?;
+        let (_, line_height) = self.line_extent(renderer, position.line, text_box.width)?;
+        in_view(point, text_box.height, line_height)
+    }
+
+    /// What End does with a selection, where the text stood at the last
+    /// redraw request as `shown` says: a press where Qt puts the caret
+    /// ([`Self::selected_end_press`]), the cursor's line placed from `shown`;
+    /// where `shown` does not place it, the selection collapsed to the
+    /// cursor in place of iced's End and the press at the next redraw
+    /// request; iced's own End where the theme states no
+    /// `caret.direction_mark` `QtFlag`, where the selection does not start
+    /// at its anchor or its cursor ([`Self::selection_from_start`]), and
+    /// where the rule finds no place.
+    fn end_plan(&self, renderer: &Renderer, text_box: Rectangle, shown: Option<Shown>) -> EndPlan {
+        if self.look.direction_mark != Some(CaretDirectionMark::QtFlag) {
+            return EndPlan::Own;
+        }
+        let Some((_, end)) = self.selection_from_start() else {
+            return EndPlan::Own;
+        };
+        let position = self.content.cursor().position;
+        if self
+            .selected_end_at(renderer, text_box, position, 0.0)
+            .is_none()
+        {
+            return EndPlan::Own;
+        }
+        let at = shown
+            .and_then(|shown| self.top_of(renderer, text_box, shown, position.line))
+            .and_then(|top| self.selected_end_press(renderer, text_box, position, top));
+        match at {
+            Some((lines, point)) => EndPlan::At(lines, point),
+            None if position == end => EndPlan::Collapse(text_editor::Motion::Right),
+            None => EndPlan::Collapse(text_editor::Motion::Left),
+        }
     }
 
     /// `self` with its editor changed by `change`.
@@ -1007,11 +1278,15 @@ where
         let on_action: Rc<dyn Fn(text_editor::Action) -> Message + 'a> = Rc::new(on_action);
         self.on_action = Some(Rc::clone(&on_action));
         let press_to = Rc::clone(&self.press_to);
+        let end_to = Rc::clone(&self.end_to);
         self.with(|editor| {
             editor.on_action(move |action| {
                 on_action(match (action, press_to.take()) {
                     (text_editor::Action::Click(_), Some(point)) => {
                         text_editor::Action::Click(point)
+                    }
+                    (text_editor::Action::Move(text_editor::Motion::End), _) => {
+                        text_editor::Action::Move(end_to.take().unwrap_or(text_editor::Motion::End))
                     }
                     (action, _) => action,
                 })
@@ -1203,6 +1478,22 @@ where
             }
             _ => None,
         };
+        // A key, a press or the input method before the redraw request End's
+        // second step waits for moves the cursor on: no second step.
+        if matches!(
+            event,
+            Event::Keyboard(keyboard::Event::KeyPressed { .. })
+                | Event::Mouse(mouse::Event::ButtonPressed(_))
+                | Event::InputMethod(_)
+        ) {
+            state.end_pending = None;
+        }
+        // A wheel scrolls iced's editor with no caret reported.
+        if matches!(event, Event::Mouse(mouse::Event::WheelScrolled { .. }))
+            && cursor.is_over(layout.bounds())
+        {
+            state.shown_at = None;
+        }
         // A key the focused area receives, as `text_area.caret_typing`
         // states it.
         let typed = if let Event::Keyboard(key) = event
@@ -1239,7 +1530,10 @@ where
                 modifiers,
                 ..
             }) if was_focused && modifiers.is_empty() => {
-                end = true;
+                // A line or a word a click chose, not moved on, holds its
+                // anchor at its cursor: iced's own End.
+                let at = self.content.cursor();
+                end = at.selection.is_none_or(|anchor| anchor != at.position);
             }
             _ => {}
         }
@@ -1251,6 +1545,19 @@ where
             return;
         }
         let text_box = layout.bounds().shrink(self.padding);
+        // End with a selection, from where the text stood at the last redraw
+        // request ([`Self::end_plan`]).
+        let cursor_now = self.content.cursor();
+        let selected = (cursor_now.selection).is_some_and(|anchor| anchor != cursor_now.position);
+        let plan = if end && selected {
+            self.end_plan(renderer, text_box, state.shown_at)
+        } else {
+            EndPlan::Own
+        };
+        self.end_to.set(match plan {
+            EndPlan::Collapse(motion) => Some(motion),
+            EndPlan::Own | EndPlan::At(..) => None,
+        });
         // The caret iced reports for the cursor as it stands, before the
         // press moves it; an editor without the focus given it for the
         // asking, and the focus taken back.
@@ -1294,6 +1601,8 @@ where
         // The press's own action took the point: then the step over the
         // space, where the press goes past it.
         let spent = target.is_some() && self.press_to.take().is_none();
+        // iced's End took the collapse in its place.
+        let collapsed = matches!(plan, EndPlan::Collapse(_)) && self.end_to.take().is_none();
         if spent
             && let Some((_, true)) = target
             && let Some(on_action) = self.on_action.as_ref()
@@ -1319,34 +1628,36 @@ where
             shell.invalidate_layout();
             shell.request_redraw();
         }
-        // End takes the caret of the last redraw, which iced reports there
-        // alone.
-        let caret = state.caret_at.filter(|_| end);
+        // End with a selection goes from the cursor alone, the selection
+        // dropped (K1158 to K1162): at once where the cursor's line is
+        // placed, else after the collapse, at the next redraw request.
+        if collapsed {
+            let position = self.content.cursor().position;
+            state.end_pending =
+                (self.content.line(position.line)).map(|line| (position, line.text.into_owned()));
+        }
+        if let (EndPlan::At(lines, point), Some(on_action)) = (plan, self.on_action.as_ref()) {
+            if lines != 0 {
+                shell.publish(on_action(text_editor::Action::Scroll { lines }));
+            }
+            shell.publish(on_action(text_editor::Action::Click(point)));
+        }
+        // End from a caret takes the caret of the last redraw, which iced
+        // reports there alone.
+        let caret = (state.caret_at).filter(|_| end && !selected);
         if let (Some(at), Some(on_action)) = (caret, self.on_action.as_ref()) {
-            let cursor = self.content.cursor();
-            let point = if cursor
-                .selection
-                .is_some_and(|anchor| anchor != cursor.position)
-            {
-                // With a selection iced reports the caret where the
-                // highlight starts, not on the cursor's line: End goes from
-                // the cursor alone, the selection dropped (K1158 to K1162).
-                self.selected_end_press(renderer, text_box, at)
-            } else {
-                // The flag as the last redraw laid it, else (the area built
-                // again since) laid now for the same caret; with none,
-                // iced's own caret is shown, on its own line.
-                let laid = match state.flag.as_ref() {
-                    Some(laid) => laid.flag,
-                    None => self.flag(renderer, text_box, at.x - text_box.x, None).flag,
-                };
-                let below = match laid {
-                    Some(flag) => flag.below,
-                    None => 0.0,
-                };
-                self.wrap_press(renderer, text_box, at, below)
+            // The flag as the last redraw laid it, else (the area built
+            // again since) laid now for the same caret; with none, iced's
+            // own caret is shown, on its own line.
+            let laid = match state.flag.as_ref() {
+                Some(laid) => laid.flag,
+                None => self.flag(renderer, text_box, at.x - text_box.x, None).flag,
             };
-            if let Some(point) = point {
+            let below = match laid {
+                Some(flag) => flag.below,
+                None => 0.0,
+            };
+            if let Some(point) = self.wrap_press(renderer, text_box, at, below) {
                 shell.publish(on_action(text_editor::Action::Click(point)));
             }
         }
@@ -1356,6 +1667,31 @@ where
         state.caret_at = caret_at;
         state.flag = caret_at
             .map(|at| self.flag(renderer, text_box, at.x - text_box.x, state.flag.as_ref()));
+        // Where the text stands: by the caret iced reports, else as it
+        // stood, where that still holds ([`Self::still_shown`]); under
+        // `caret.direction_mark` `QtFlag` alone, whose End needs it.
+        if self.look.direction_mark == Some(CaretDirectionMark::QtFlag) {
+            let fresh = caret_at.and_then(|at| self.shown_by(renderer, text_box, at));
+            state.shown_at = fresh.or_else(|| {
+                (state.shown_at).filter(|&shown| self.still_shown(renderer, text_box, shown))
+            });
+        }
+        // End's second step: the press where Qt puts the caret, from the
+        // cursor the collapse left, its line unchanged.
+        if let Some((position, text)) = state.end_pending.take()
+            && focused
+            && self.content.selection().is_none()
+            && (self.content.line(position.line)).is_some_and(|line| line.text.as_ref() == text)
+            && let Some((lines, point)) = (state.shown_at)
+                .and_then(|shown| self.top_of(renderer, text_box, shown, position.line))
+                .and_then(|top| self.selected_end_press(renderer, text_box, position, top))
+            && let Some(on_action) = self.on_action.as_ref()
+        {
+            if lines != 0 {
+                shell.publish(on_action(text_editor::Action::Scroll { lines }));
+            }
+            shell.publish(on_action(text_editor::Action::Click(point)));
+        }
         let shown = field_state(self.enabled, focused, cursor.is_over(layout.bounds()));
         state.shown = Some(shown);
         self.fades.frame(&mut state.fades, shown, now, shell);

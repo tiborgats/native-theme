@@ -1095,78 +1095,221 @@ fn end_from_after_a_wrapped_space_stays_on_the_shown_line_as_k1147_reads() -> Te
 }
 
 /// Where End leaves the cursor of `b`'s paragraph with the selection
-/// `select` makes (an action, or the anchor and cursor bytes set), in an
-/// area of `r` laid as `b` was, the caret shown by a redraw before the key:
-/// the cursor's byte before End, after it, and the selection's after it.
+/// `select` makes, in an area of `r` laid as `b` was, `around` it: the
+/// first frame, what `around` puts between it and the key, a frame, End,
+/// the application performing the actions End sent, the area built again
+/// and its next frame, the application performing the actions that frame
+/// sent.
 fn end_after(
     r: &ResolvedTheme,
     b: &LaidBreak,
+    around: Around,
     select: Selected,
-) -> Result<(usize, usize, Option<usize>), String> {
+) -> Result<Ended, String> {
     let room = text_box_room(r)?;
-    let mut content = Content::with_text(&b.text);
-    let at = |column: usize| Position { line: 0, column };
-    match select {
-        Selected::By(column, action) => {
-            content.move_to(text_editor::Cursor {
-                position: at(column),
-                selection: None,
-            });
-            content.perform(action);
-        }
-        Selected::Set(anchor, cursor) => content.move_to(text_editor::Cursor {
-            position: at(cursor),
-            selection: Some(at(anchor)),
-        }),
-    }
-    let cursor = content.cursor();
-    if cursor
-        .selection
-        .is_none_or(|anchor| anchor == cursor.position)
-    {
-        return Err(format!("{:?}: nothing selected", b.text));
-    }
-    let before = cursor.position.column;
+    let text = format!(
+        "{}{}{}",
+        "abc\n".repeat(around.above),
+        b.text,
+        "\nabc".repeat(around.below)
+    );
+    let mut content = Content::with_text(&text);
+    let line = around.above;
     let sent = Sent::default();
-    let mut window = Window::new(
-        logged(r, &content, &sent)?,
-        Size::new(b.width + room, SIZE.height),
-    )?;
+    let size = |height: f32| Size::new(b.width + room, height);
+    let mut height = around.height;
+    let caret = match around.between {
+        Between::Nothing => None,
+        Between::Caret(at)
+        | Between::Wheel(at)
+        | Between::LastLineDeleted(at)
+        | Between::Taller(at, _) => Some(at),
+    };
+    match caret {
+        Some(position) => content.move_to(text_editor::Cursor {
+            position,
+            selection: None,
+        }),
+        None => select.make(&mut content, line),
+    }
+    let mut window = Window::new(logged_high(r, &content, &sent, height)?, size(height))?;
     window.focus(ID);
     let _ = window.redraw_at(Instant::now());
+    if caret.is_some() {
+        if let Between::Wheel(_) = around.between {
+            let over = mouse::Cursor::Available(window.node.bounds().center());
+            let wheel = mouse::Event::WheelScrolled {
+                delta: mouse::ScrollDelta::Lines { x: 0.0, y: -0.25 },
+            };
+            let _ = window.event(Event::Mouse(wheel), over);
+            if !(sent.borrow().iter()).any(|action| matches!(action, Action::Scroll { .. })) {
+                return Err("the wheel scrolled nothing".into());
+            }
+        }
+        let tree = std::mem::replace(&mut window.tree, Tree::empty());
+        drop(window);
+        performed(&mut content, &sent);
+        if let Between::LastLineDeleted(_) = around.between {
+            let last = content.line_count().checked_sub(1).ok_or("no line")?;
+            let above = last.checked_sub(1).ok_or("one line")?;
+            let end = |index: usize| content.line(index).map(|line| line.text.len());
+            let (last_end, above_end) = (end(last).ok_or("no line")?, end(above).ok_or("no line")?);
+            content.move_to(text_editor::Cursor {
+                position: Position {
+                    line: last,
+                    column: last_end,
+                },
+                selection: Some(Position {
+                    line: above,
+                    column: above_end,
+                }),
+            });
+            content.perform(Action::Edit(text_editor::Edit::Delete));
+        }
+        if let Between::Taller(_, more) = around.between {
+            height += more;
+        }
+        select.make(&mut content, line);
+        window = resumed(r, &content, &sent, height, size(height), tree)?;
+        let _ = window.redraw_at(Instant::now());
+    }
+    if content.selection().is_none() {
+        return Err(format!("{:?}: nothing selected", b.text));
+    }
+    let before = content.cursor().position;
+    let shown = state_of::<State>(&window.tree)
+        .and_then(|state| state.shown_at)
+        .map(|shown| shown.line);
     let _ = window.event(
         key_event(keyboard::Key::Named(Named::End), None, false),
         mouse::Cursor::Unavailable,
     );
+    let tree = std::mem::replace(&mut window.tree, Tree::empty());
     drop(window);
     performed(&mut content, &sent);
-    let cursor = content.cursor();
-    Ok((
+    let first = (content.cursor().position, content.cursor().selection);
+    let mut window = resumed(r, &content, &sent, height, size(height), tree)?;
+    let _ = window.redraw_at(Instant::now());
+    drop(window);
+    performed(&mut content, &sent);
+    let last = (content.cursor().position, content.cursor().selection);
+    Ok(Ended {
         before,
-        cursor.position.column,
-        cursor.selection.map(|s| s.column),
-    ))
+        first,
+        last,
+        shown,
+    })
 }
 
-/// A selection for [`end_after`].
+/// An area of `content` under `r`, `height` high, each action it sends
+/// pushed to `sent`, in a window `size`, its widgets' state `tree`, as
+/// iced's runtime keeps it across the application's update: built, the
+/// state put in, diffed and laid out.
+fn resumed<'a>(
+    r: &ResolvedTheme,
+    content: &'a Content<iced::Renderer>,
+    sent: &Sent,
+    height: f32,
+    size: Size,
+    tree: Tree,
+) -> Result<Window<'a>, String> {
+    let mut window = Window::new(logged_high(r, content, sent, height)?, size)?;
+    window.tree = tree;
+    window.rebuild(logged_high(r, content, sent, height)?);
+    Ok(window)
+}
+
+/// Where [`end_after`] left the cursor.
+#[derive(Debug)]
+struct Ended {
+    /// The cursor before End.
+    before: Position,
+    /// The cursor and the selection's anchor after End's own actions.
+    first: (Position, Option<Position>),
+    /// The same after the next frame's actions too.
+    last: (Position, Option<Position>),
+    /// The first line the area knew it showed before End.
+    shown: Option<usize>,
+}
+
+/// How [`end_after`] lays a break's paragraph and reaches End.
+#[derive(Clone, Copy, Debug)]
+struct Around {
+    /// Lines `abc` above the paragraph and below it.
+    above: usize,
+    below: usize,
+    /// The area's height.
+    height: f32,
+    between: Between,
+}
+
+impl Around {
+    /// The paragraph alone, 100 high, the selection made before the first
+    /// frame.
+    const ALONE: Self = Self {
+        above: 0,
+        below: 0,
+        height: 100.0,
+        between: Between::Nothing,
+    };
+}
+
+/// What comes between [`end_after`]'s first frame and the selection.
+#[derive(Clone, Copy, Debug)]
+enum Between {
+    /// Nothing: the selection made before the first frame.
+    Nothing,
+    /// The caret at this place in the first frame.
+    Caret(Position),
+    /// As `Caret`, then the wheel turned a line down over the area.
+    Wheel(Position),
+    /// As `Caret`, then the text's last line deleted by the application.
+    LastLineDeleted(Position),
+    /// As `Caret`, then the area this much higher.
+    Taller(Position, f32),
+}
+
+/// A selection for [`end_after`], on the paragraph's line but where it
+/// says.
 #[derive(Clone)]
 enum Selected {
     /// The caret at this byte, then the action.
     By(usize, Action),
     /// The anchor's byte and the cursor's.
     Set(usize, usize),
+    /// The anchor's place and the cursor's.
+    Across(Position, Position),
 }
 
-/// Where K1147 and K1148's rule puts End from the cursor at byte `column`
-/// of `b`'s paragraph, as K1162 reads it with a selection: on
-/// the visual line whose first character stands at or before the cursor
-/// (after a wrapped space, the next line's start), that line's last place
-/// before the next line's start, or on the last line the paragraph's end.
-fn qt_end_from(b: &LaidBreak, column: usize) -> Result<usize, String> {
+impl Selected {
+    /// The selection made in `content`, the paragraph its line `line`.
+    fn make(&self, content: &mut Content<iced::Renderer>, line: usize) {
+        let at = |column: usize| Position { line, column };
+        let (position, selection) = match self {
+            Self::By(column, action) => {
+                content.move_to(text_editor::Cursor {
+                    position: at(*column),
+                    selection: None,
+                });
+                content.perform(action.clone());
+                return;
+            }
+            Self::Set(anchor, cursor) => (at(*cursor), at(*anchor)),
+            Self::Across(anchor, cursor) => (*cursor, *anchor),
+        };
+        content.move_to(text_editor::Cursor {
+            position,
+            selection: Some(selection),
+        });
+    }
+}
+
+/// `b`'s paragraph laid as the area lays it.
+fn laid_paragraph(b: &LaidBreak) -> Result<iced_widget::graphics::text::Paragraph, String> {
     use iced_core::text::{Paragraph as _, Renderer as _};
     use iced_widget::graphics::text::Paragraph as Laid;
     let renderer = crate::widgets::text_field::tests::renderer()?;
-    let laid = Laid::with_text(text::Text {
+    Ok(Laid::with_text(text::Text {
         content: b.text.as_str(),
         bounds: Size::new(b.width, f32::INFINITY),
         size: Pixels(14.0),
@@ -1176,7 +1319,24 @@ fn qt_end_from(b: &LaidBreak, column: usize) -> Result<usize, String> {
         align_y: alignment::Vertical::Top,
         shaping: text::Shaping::Advanced,
         wrapping: text::Wrapping::default(),
-    });
+    }))
+}
+
+/// Whether iced highlights any of the bytes between `a` and `b` of the
+/// paragraph of `of` ([`first_highlighted`]).
+fn highlights(of: &LaidBreak, a: usize, b: usize) -> Result<bool, String> {
+    let laid = laid_paragraph(of)?;
+    let runs = visual_lines(&laid).ok_or("no runs")?;
+    Ok(first_highlighted(&runs, a.min(b), a.max(b)).is_some())
+}
+
+/// Where K1147 and K1148's rule puts End from the cursor at byte `column`
+/// of `b`'s paragraph, as K1162 reads it with a selection: on
+/// the visual line whose first character stands at or before the cursor
+/// (after a wrapped space, the next line's start), that line's last place
+/// before the next line's start, or on the last line the paragraph's end.
+fn qt_end_from(b: &LaidBreak, column: usize) -> Result<usize, String> {
+    let laid = laid_paragraph(b)?;
     let starts: Vec<usize> = (laid.buffer().layout_runs())
         .map(|run| run.glyphs.iter().map(|g| g.start).min().ok_or("no glyph"))
         .collect::<Result<_, _>>()?;
@@ -1194,36 +1354,35 @@ fn qt_end_from(b: &LaidBreak, column: usize) -> Result<usize, String> {
 /// alone, under K1147 and K1148's rule from the visual line Qt shows the
 /// cursor on, the anchor playing no part, and drops the
 /// selection; under kde-breeze's `caret.direction_mark` `QtFlag`, which
-/// states the rule for End, at all eight of [`k1093_breaks`]'s breaks, for
-/// the selections from the paragraph's start, which iced highlights from
-/// there and reports its caret at: the cursor at p (shown at the next
-/// line's start) from the paragraph's start (another line, as after
-/// Shift+Down), the whole paragraph (Qt's triple click, and iced's
-/// `Select(DocumentEnd)` from its start). A theme stating no mark leaves
-/// End to iced, which goes elsewhere at some. The other selections (the
-/// line p starts, `LineUnderCursor`; the cursor at p from p - 2 and from
-/// p + 1, at p - 1 from p + 1, at p - 2 from p - 1, at p from p - 1, at
-/// p - 1 from p) go where Qt's goes, or, where iced highlights nothing of
-/// them (a right-to-left run that ends its visual line, the wrapped space
-/// alone), so that the caret it reports stands at the text box's corner
-/// whatever the scroll, where iced's own End goes; at some of these, where
-/// Qt's goes.
+/// states the rule for End, at all eight of [`k1093_breaks`]'s breaks,
+/// each selection made before the area's first frame: those from the
+/// paragraph's start, which iced highlights from there and reports its
+/// caret at, at once (the cursor at p, shown at the next line's start,
+/// from the paragraph's start, another line, as after Shift+Down; the
+/// whole paragraph, Qt's triple click, and iced's `Select(DocumentEnd)`
+/// from its start); the short ones ([`short_selections`]) at once where
+/// iced highlights any of them, and where it highlights none (a
+/// right-to-left run that ends its visual line, the wrapped space alone),
+/// its caret then reported at the text box's corner whatever the scroll,
+/// collapsed to the cursor, then at the next frame where Qt's goes; the
+/// cursor at p on the line after `abc` from that line's second place, at
+/// once. A theme stating no mark leaves End to iced, which goes elsewhere
+/// at some. A line a triple click chose (iced's `SelectLine`), not moved
+/// on, its anchor at its cursor, leaves End to iced (review 60 M1: iced's
+/// triple click leaves the cursor inside the paragraph, Qt's at its end).
 #[test]
 fn end_with_a_selection_goes_from_the_cursor_as_k1162_reads() -> TestResult {
-    use Selected::{By, Set};
+    use Selected::{Across, By, Set};
     let r = kde();
     let (breaks, _) = k1093_breaks(&r)?;
     assert_eq!(breaks.len(), 8);
     let mut none = kde();
     none.caret.direction_mark = None;
-    let (mut iced_differs, mut short_qt) = (false, false);
+    let alone = Around::ALONE;
+    let at = |line: usize, column: usize| Position { line, column };
+    let (mut iced_differs, mut collapsed, mut at_once) = (false, 0, 0);
     for b in &breaks {
-        let before = (b.text.char_indices())
-            .nth(b.position - 2)
-            .map(|(at, _)| at)
-            .ok_or("no p - 2")?;
         let len = b.text.len();
-        let line_end = qt_end_from(b, b.column)?;
         let long = [
             (Set(0, b.column), "p from 0"),
             (Set(0, len), "the paragraph"),
@@ -1233,45 +1392,220 @@ fn end_with_a_selection_goes_from_the_cursor_as_k1162_reads() -> TestResult {
             ),
         ];
         for (select, what) in long {
-            let (cursor, end, selection) = end_after(&r, b, select.clone())?;
-            let want = qt_end_from(b, cursor)?;
-            assert_eq!(
-                (end, selection),
-                (want, None),
-                "{:?} p {}, {what}, cursor {cursor}",
-                b.text,
-                b.position
-            );
-            let (_, own, _) = end_after(&none, b, select)?;
-            iced_differs |= own != want;
+            let ended = end_after(&r, b, alone, select.clone())?;
+            let want = (at(0, qt_end_from(b, ended.before.column)?), None);
+            let case = format!("{:?} p {}, {what}, {ended:?}", b.text, b.position);
+            assert_eq!(ended.first, want, "{case}");
+            assert_eq!(ended.last, want, "{case}");
+            let own = end_after(&none, b, alone, select)?;
+            iced_differs |= own.first != want;
         }
-        let short = [
-            (Set(b.column, line_end), "the line p starts"),
-            (Set(before, b.column), "p from p - 2"),
-            (Set(b.next, b.column), "p from p + 1"),
-            (Set(b.next, b.space), "p - 1 from p + 1"),
-            (Set(b.space, before), "p - 2 from p - 1"),
-            (Set(b.space, b.column), "p from p - 1"),
-            (Set(b.column, b.space), "p - 1 from p"),
-        ];
-        for (select, what) in short {
-            let (cursor, end, selection) = end_after(&r, b, select.clone())?;
-            let want = qt_end_from(b, cursor)?;
-            let (_, own, own_selection) = end_after(&none, b, select)?;
-            assert!(
-                (end, selection) == (want, None) || (end, selection) == (own, own_selection),
-                "{:?} p {}, {what}, cursor {cursor}: {end}, neither Qt's {want} nor iced's {own}",
-                b.text,
-                b.position
-            );
-            short_qt |= end == want && own != want;
+        for (anchor, cursor, what) in short_selections(b)? {
+            let ended = end_after(&r, b, alone, Set(anchor, cursor))?;
+            let want = (at(0, qt_end_from(b, cursor)?), None);
+            let case = format!("{:?} p {}, {what}, {ended:?}", b.text, b.position);
+            if highlights(b, anchor, cursor)? {
+                at_once += 1;
+                assert_eq!(ended.first, want, "highlighted: {case}");
+            } else {
+                collapsed += 1;
+                assert_eq!(ended.first, (at(0, cursor), None), "unhighlighted: {case}");
+                assert_eq!(ended.last, want, "unhighlighted: {case}");
+            }
         }
+        let triple = By(b.column, Action::SelectLine);
+        let ended = end_after(&r, b, alone, triple.clone())?;
+        let own = end_after(&none, b, alone, triple)?;
+        assert_eq!(
+            (ended.first, ended.last),
+            (own.first, own.last),
+            "{:?} p {}, SelectLine",
+            b.text,
+            b.position
+        );
+        let earlier = Around { above: 1, ..alone };
+        let ended = end_after(&r, b, earlier, Across(at(0, 1), at(1, b.column)))?;
+        let want = (at(1, qt_end_from(b, b.column)?), None);
+        assert_eq!(
+            (ended.first, ended.last),
+            (want, want),
+            "{:?} p {}, from line 0",
+            b.text,
+            b.position
+        );
     }
     assert!(
         iced_differs,
         "iced's own End goes where Qt's does throughout"
     );
-    assert!(short_qt, "no short selection's End corrected");
+    assert!(
+        at_once > 0 && collapsed > 0,
+        "{at_once} at once, {collapsed} collapsed"
+    );
+    Ok(())
+}
+
+/// The short selections End is tried with, each the anchor's byte, the
+/// cursor's and a name: the line p starts (`LineUnderCursor`); the cursor
+/// at p from p - 2 and from p + 1, at p - 1 from p + 1, at p - 2 from
+/// p - 1, at p from p - 1, at p - 1 from p.
+fn short_selections(b: &LaidBreak) -> Result<[(usize, usize, &'static str); 7], String> {
+    let before = (b.text.char_indices())
+        .nth(b.position - 2)
+        .map(|(at, _)| at)
+        .ok_or("no p - 2")?;
+    let line_end = qt_end_from(b, b.column)?;
+    Ok([
+        (b.column, line_end, "the line p starts"),
+        (before, b.column, "p from p - 2"),
+        (b.next, b.column, "p from p + 1"),
+        (b.next, b.space, "p - 1 from p + 1"),
+        (b.space, before, "p - 2 from p - 1"),
+        (b.space, b.column, "p from p - 1"),
+        (b.column, b.space, "p - 1 from p"),
+    ])
+}
+
+/// End with a short selection ([`short_selections`]) iced highlights none
+/// of, under kde-breeze's `QtFlag`, at all eight of [`k1093_breaks`]'s
+/// breaks: at once where Qt's goes, from where a frame of the caret before
+/// placed the text, in a box 200 high: the paragraph alone, the caret at
+/// the anchor, and under 12 lines `abc` with 12 more below, the caret on the
+/// third line below it, the box scrolled to that line; and with the cursor
+/// at p on that paragraph from the second place of the first of the 12
+/// lines `abc` above it, 3 below it, the caret on the last, a line the box,
+/// scrolled to it, does not show, the highlight's start above the box
+/// (review 60 S2). The caret's frame shows the whole paragraph, so that
+/// iced's editor does not scroll for the cursor, whichever way it leans.
+#[test]
+fn end_with_a_selection_iced_highlights_nothing_of_goes_at_once_from_the_shown_text() -> TestResult
+{
+    use Selected::{Across, Set};
+    let r = kde();
+    let (breaks, _) = k1093_breaks(&r)?;
+    assert_eq!(breaks.len(), 8);
+    let at = |line: usize, column: usize| Position { line, column };
+    let scrolled = Around {
+        above: 12,
+        below: 12,
+        height: 200.0,
+        ..Around::ALONE
+    };
+    let alone = Around {
+        height: 200.0,
+        ..Around::ALONE
+    };
+    let mut unhighlighted = 0;
+    for b in &breaks {
+        for around in [alone, scrolled] {
+            let line = around.above;
+            for (anchor, cursor, what) in short_selections(b)? {
+                if highlights(b, anchor, cursor)? {
+                    continue;
+                }
+                unhighlighted += 1;
+                let caret = match line {
+                    0 => at(line, anchor),
+                    _ => at(line + 3, 1),
+                };
+                let around = Around {
+                    between: Between::Caret(caret),
+                    ..around
+                };
+                let ended = end_after(&r, b, around, Set(anchor, cursor))?;
+                let case = format!(
+                    "{:?} p {}, {what}, {around:?}, {ended:?}",
+                    b.text, b.position
+                );
+                assert_eq!(
+                    ended.first,
+                    (at(line, qt_end_from(b, cursor)?), None),
+                    "{case}"
+                );
+                assert_eq!(
+                    ended.shown.is_some_and(|shown| shown > 0),
+                    line > 0,
+                    "{case}"
+                );
+            }
+        }
+        let above = Around {
+            above: 12,
+            below: 3,
+            height: 200.0,
+            between: Between::Caret(at(15, 1)),
+        };
+        let ended = end_after(&r, b, above, Across(at(0, 1), at(12, b.column)))?;
+        let want = (at(12, qt_end_from(b, b.column)?), None);
+        let case = format!("{:?} p {}, from line 0, {ended:?}", b.text, b.position);
+        assert_eq!(ended.first, want, "{case}");
+        assert!(ended.shown.is_some_and(|shown| shown > 0), "{case}");
+    }
+    assert!(unhighlighted > 0, "every short selection highlighted");
+    Ok(())
+}
+
+/// Where the text stood at the frame of the caret before a short selection
+/// iced highlights none of ([`short_selections`]), End does not go from it
+/// once iced's editor may have scrolled since, under kde-breeze's `QtFlag`,
+/// at all eight of [`k1093_breaks`]'s breaks: after the wheel turned a line
+/// down (the paragraph under 12 lines `abc`, 12 more below, the caret at
+/// the anchor); after the caret on the first of 3 lines `abc` above the
+/// paragraph, the selection's cursor a line the box did not show; after the
+/// last of the paragraph and one line `abc` below it, 4 above, the caret on
+/// it, was deleted; and after the box, the caret at the paragraph's end
+/// under 4 lines `abc`, grew 20 higher. In each, End goes where Qt's does,
+/// after the collapse at the next frame.
+#[test]
+fn end_does_not_go_from_a_place_the_editor_may_have_scrolled_from() -> TestResult {
+    let r = kde();
+    let (breaks, _) = k1093_breaks(&r)?;
+    assert_eq!(breaks.len(), 8);
+    let at = |line: usize, column: usize| Position { line, column };
+    let mut tried = 0;
+    for b in &breaks {
+        for (anchor, cursor, what) in short_selections(b)? {
+            if highlights(b, anchor, cursor)? {
+                continue;
+            }
+            let ways = [
+                Around {
+                    above: 12,
+                    below: 12,
+                    between: Between::Wheel(at(12, anchor)),
+                    ..Around::ALONE
+                },
+                Around {
+                    above: 3,
+                    between: Between::Caret(at(0, 1)),
+                    ..Around::ALONE
+                },
+                Around {
+                    above: 4,
+                    below: 1,
+                    between: Between::LastLineDeleted(at(5, 1)),
+                    ..Around::ALONE
+                },
+                Around {
+                    above: 4,
+                    between: Between::Taller(at(4, b.text.len()), 20.0),
+                    ..Around::ALONE
+                },
+            ];
+            for around in ways {
+                tried += 1;
+                let ended = end_after(&r, b, around, Selected::Set(anchor, cursor))?;
+                assert_eq!(
+                    ended.last,
+                    (at(around.above, qt_end_from(b, cursor)?), None),
+                    "{:?} p {}, {what}, {around:?}, {ended:?}",
+                    b.text,
+                    b.position
+                );
+            }
+        }
+    }
+    assert!(tried > 0, "every short selection highlighted");
     Ok(())
 }
 

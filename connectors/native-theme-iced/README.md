@@ -788,10 +788,23 @@ let controls: Column<'_, Message> = column![
   goes to the paragraph's end (K1147 to K1149); with a selection End goes
   as from a caret at the cursor alone, on the visual line Qt shows the
   cursor on, the anchor playing no part, and drops the selection (K1158
-  to K1162), but where iced's highlight does not start at the caret it
-  reports (a line or a word a click chose, extended with Shift) or iced
-  highlights nothing of the selection (a part of a right-to-left run that
-  ends its visual line, or the wrapped space alone). A single
+  to K1162). The cursor's line is placed from the caret iced reported at
+  the last frame (with a selection, where its highlight starts); where
+  iced highlights nothing of the selection (a part of a right-to-left run
+  that ends its visual line, or the wrapped space alone), from where an
+  earlier frame placed the text, while iced's editor cannot have scrolled
+  since (no wheel over the area, the visual line the editor scrolls into
+  view for the cursor inside the box, the text reaching the box's bottom
+  where it is scrolled; a scroll the application performs on the content
+  itself is not seen). Where neither places it (no frame has, or the
+  cursor's line lies more lines below the box's first than the box shows,
+  and one), End collapses the selection to the cursor and goes to Qt's
+  place at the next frame, the cursor shown for that one frame. Where Qt's
+  place lies above or below the box, an `Action::Scroll` brings it inside
+  before the press. A line or a word a click chose, not moved on, or one
+  extended with Shift, whose highlight starts before its anchor and its
+  cursor, keeps iced's own End (iced's triple click leaves the cursor
+  inside the paragraph, Qt's at its end). A single
   press past the line's trailing end puts the caret before the space in a
   left-to-right paragraph, after it in a right-to-left one (K1095), the
   press's own action changed before the application performs it, so no
@@ -2143,7 +2156,8 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `popover.panel`'s and `menu.panel`'s are not drawn; what a picker focuses
   by its own keys keeps `iced_aw`'s mark; and the colour and the time picker
   take no text size: theirs is the application's default one. The colour
-  picker's bars, saturation and hue areas and the clock's hand are
+  picker's bars, saturation and hue areas and the clock's hand, dots and
+  chosen number (on its fill in iced's palette's strong primary) are
   `iced_aw`'s own: no part of the theme's model is theirs.
   - A press on a blank part of a shown picker goes through to what lies under
     it: give the element the picker is wrapped round, and what it covers, no
