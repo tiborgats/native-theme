@@ -701,6 +701,14 @@ What probe Q35 (kde-more.md K766 to K796) read but no datum states, and what it 
 | native-theme src/presets/kde.rs, the empty `[Icons] Theme` | Under an empty icon theme two colour icons differ from `Theme=breeze`'s | M | Under an empty `Theme=` Qt draws dialog-information and dialog-warning in other pixels than `Theme=breeze` (#31a1f1 against #4ab3ea, #f29038 against #f7831c; K726, K782), in both schemes; kde-breeze lays `breeze` there, so a connector draws breeze's two. The empty theme's pixels are breeze's as Qt's own loader draws them (K844); which loader draws `Theme=breeze`'s was not read | native-theme | S | NEW | K726, K782, K844 | 0.8.3 |
 | native-theme src/widgets/rich_text.rs, `RichTextLayout::QTextDocument` | Rich text's right-to-left bullet has no place stated | M | K794 read its ink at 354 to 360 beside a text ending at 352, K841 its first column moving by one device pixel with the text's width, but no rule was fitted; five levels, a quote holding lists, Arabic and a left-to-right bullet's height were read (K839, K840, K842, K843) | native-theme | S | NEW | K792 to K796, K839 to K843; the test `rich_text_s_markers_follow_q35_s_rules` | 0.8.3 |
 
+## iced's highlight of a selection in a right-to-left run (iced round 61, 2026-12-26)
+
+Read from iced's source while End with a selection was built (iced rounds 60 and 61); no pixels were compared.
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| native-theme-iced src/widgets/text_area.rs, `TextArea`; iced's `text_editor` | `[toolkit]`: iced draws no highlight for a selected part of a right-to-left run that ends its visual line | U | iced 0.14 lays the highlight of each visual line from the range between the line's first glyph's start and its last glyph's end, its glyphs in visual order (iced_graphics 0.14.0 `src/text/editor.rs`, `highlight_line`); where a right-to-left run ends the visual line, its last glyph in that order is the run's first character, so a selection inside the run lies past that end and the range is empty: no selection fill is drawn for it, in every theme. Seen: "ה" (p to p + 1), " ה", "ד" and "ד " in Q49's first paragraph laid at K1093's break, iced reporting its caret at the text box's corner, which it does for a selection with no highlight (iced_widget 0.14.2 `src/text_editor.rs`, `input_method`); the wrapped space alone gets none either, as in Qt (K1162). The connector's highlighter still paints such selected text in `text_selection.foreground`, with no fill behind it. The function is iced's own, drawn inside its `TextEditor`, which the connector cannot change; End with such a selection the connector builds Qt's way (iced round 61) | iced | - | NEW | iced_graphics 0.14.0 `highlight_line` and iced_widget 0.14.2 `input_method` read; iced round 60's debug run (the caret reported at (5, 5)); the connector's `first_highlighted`, which copies the check | - |
+
 ## Counts
 
 The second row of design run 13 is sized by part; four NEW rows of class E on gpui's tables (a screen reader, the rows
@@ -713,10 +721,10 @@ column.
 | E | 126 | 75 | 34 | 24 | 11 |
 | M | 26 | 19 | 16 | 2 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 41 | 38 | 0 | 0 | 0 |
+| U | 42 | 39 | 0 | 0 | 0 |
 | D | 97 | 84 | 18 | 0 | 1 |
 | F | 40 | 18 | 0 | 1 | 0 |
-| all | 335 | 234 | 68 | 27 | 13 |
+| all | 336 | 235 | 68 | 27 | 13 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

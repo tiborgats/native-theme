@@ -5952,6 +5952,18 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       alone (iced round 42). Ask iced for a way to list or register a window's shortcuts. Crate: iced;
       size -; checked: probe Q24 (K691), probe Q28 (K696 to K700), iced_runtime 0.14.0 `UserInterface::update`;
       release in the sorting: closed when iced lets a widget see the window's shortcuts.
+- [ ] [toolkit] (limits, 2026-12-26: `[toolkit]`: iced draws no highlight for a selected part of a right-to-left run that ends its visual line)
+      native-theme-iced `TextArea`, iced's `text_editor`: `[toolkit]`: iced draws no highlight for a selected part
+      of a right-to-left run that ends its visual line. iced 0.14 lays a visual line's highlight from the range
+      between its first glyph's start and its last glyph's end in visual order (iced_graphics 0.14.0
+      `src/text/editor.rs`, `highlight_line`); where a right-to-left run ends the line, that end is the run's first
+      character's, and a selection inside the run gets an empty range, so no fill, in every theme (seen in iced
+      round 60's debug run: "ה", " ה", "ד", "ד " at K1093's break, the caret reported at the text box's corner).
+      The function is drawn inside iced's `TextEditor`; the connector draws no highlight of its own (iced round
+      61's ruling). Ask iced to lay the range per run in logical order. Crate: iced; size -; checked:
+      iced_graphics 0.14.0 `highlight_line`, iced_widget 0.14.2 `input_method`; release in the sorting: closed
+      when iced highlights such a selection. `[toolkit]`: class U with no release, what was tried and what
+      stopped it being the row's own (the rationale's C13).
 - [ ] [error 0.8.3] (limits, 2026-12-24: Alt and a letter: no group box that can be checked, another toolkit's disabled widget not told, no control with a mnemonic in the showcase)
       native-theme-iced `widgets::mnemonic`: slice 2's window dispatch is built for push buttons, check boxes and
       radio buttons (iced round 42), group boxes (`group_box_mnemonic`, `FocusFirstChild`, K619, K657), labels with
