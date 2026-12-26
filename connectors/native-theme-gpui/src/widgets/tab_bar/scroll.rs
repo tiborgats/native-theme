@@ -455,20 +455,44 @@ pub(crate) fn buttons(
 /// and icon theme, as core names it for the set
 /// (`native_theme::icons::icon_name`; Material's `arrow_back`), drawn as a
 /// mask in the text colour at `size` (`tab.scroll_arrow`'s size where
-/// stated, else the text's), as gpui-component draws an `Icon`. Nothing
-/// where no theme is installed, the set has no such icon, or it is no SVG.
+/// stated, else the text's), as gpui-component draws an `Icon`; a raster
+/// icon (an SF Symbol, a Segoe glyph) as the image the set gives, at
+/// `size`, as iced and egui draw it. Nothing where no theme is installed or
+/// the set has no such icon.
 struct NavArrow {
     role: IconRole,
     size: Option<Pixels>,
 }
 
-/// A scroll arrow's SVG asked for: the theme shown, the role and the size.
+/// A scroll arrow's icon asked for: the theme shown, the role and the size.
 type NavArrowKey = (Option<(u64, bool)>, IconRole, Option<u32>);
 
-/// The scroll arrows' SVGs loaded, by the theme shown, the role and the
-/// size asked: each loaded once.
+/// A scroll arrow's icon loaded: an SVG, drawn as a mask in the text
+/// colour, or the image of a raster one.
+#[derive(Clone)]
+pub(crate) enum ArrowIcon {
+    Svg(Arc<[u8]>),
+    Raster(gpui::ImageSource),
+}
+
+impl ArrowIcon {
+    /// `data` as an arrow draws it; `None` where it is neither an SVG nor
+    /// an image gpui takes.
+    pub(crate) fn of(data: IconData) -> Option<Self> {
+        match data {
+            IconData::Svg(bytes) => Some(Self::Svg(Arc::<[u8]>::from(bytes.as_ref()))),
+            data @ IconData::Rgba(_) => {
+                crate::icons::into_image_source(data, None, None).map(Self::Raster)
+            }
+            _ => None,
+        }
+    }
+}
+
+/// The scroll arrows' icons loaded, by the theme shown, the role and the
+/// size asked: each loaded once, those of a theme no longer shown dropped.
 #[derive(Default)]
-struct NavArrows(HashMap<NavArrowKey, Option<Arc<[u8]>>>);
+pub(crate) struct NavArrows(pub(crate) HashMap<NavArrowKey, Option<ArrowIcon>>);
 
 impl gpui::Global for NavArrows {}
 
@@ -479,34 +503,39 @@ impl RenderOnce for NavArrow {
         let held = cx
             .try_global::<NavArrows>()
             .and_then(|arrows| arrows.0.get(&key).cloned());
-        let svg = match held {
-            Some(svg) => svg,
+        let icon = match held {
+            Some(icon) => icon,
             None => {
-                let svg = ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| {
-                    match crate::icons::themed_role_data(r, self.role, asked)? {
-                        IconData::Svg(bytes) => Some(Arc::<[u8]>::from(bytes.as_ref())),
-                        _ => None,
-                    }
+                let icon = ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| {
+                    ArrowIcon::of(crate::icons::themed_role_data(r, self.role, asked)?)
                 });
-                cx.default_global::<NavArrows>().0.insert(key, svg.clone());
-                svg
+                let arrows = &mut cx.default_global::<NavArrows>().0;
+                arrows.retain(|held, _| held.0 == key.0);
+                arrows.insert(key, icon.clone());
+                icon
             }
         };
         // The name core gives the icon in the set, which a test reads.
         let name = ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| {
             native_theme::icons::icon_name(self.role, r.icons.set)
         });
-        div().flex_none().children(svg.map(|svg| {
+        div().flex_none().children(icon.map(|icon| {
+            let drawn = match icon {
+                ArrowIcon::Svg(svg) => gpui_component::Icon::empty()
+                    .data(&svg)
+                    .when_some(self.size, |icon, size| icon.size(size))
+                    .into_any_element(),
+                ArrowIcon::Raster(image) => gpui::img(image)
+                    .flex_none()
+                    .when_some(self.size, |image, size| image.size(size))
+                    .into_any_element(),
+            };
             div()
                 .flex_none()
                 .when_some(name, |icon, name| {
                     icon.debug_selector(move || format!("native-tab-arrow-{name}"))
                 })
-                .child(
-                    gpui_component::Icon::empty()
-                        .data(&svg)
-                        .when_some(self.size, |icon, size| icon.size(size)),
-                )
+                .child(drawn)
         }))
     }
 }

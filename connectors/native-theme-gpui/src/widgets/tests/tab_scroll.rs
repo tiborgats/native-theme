@@ -1023,6 +1023,46 @@ fn the_notebooks_arrows_are_cores_nav_back_and_forward_of_the_set(cx: &mut TestA
     }
 }
 
+/// Review 36's S1: a set whose NavBack and NavForward are raster icons (SF
+/// Symbols', Segoe Fluent's, `IconData::Rgba`) has them drawn as their
+/// images, as iced and egui draw them, not left out. The arrows loaded
+/// under Material are swapped for a 2 x 2 image, as such a set would give
+/// them, and the bar drawn again: each image lies in its button.
+#[gpui::test]
+fn the_notebooks_arrows_of_a_raster_set_are_drawn(cx: &mut TestAppContext) {
+    use crate::widgets::tab_bar::scroll::{ArrowIcon, NavArrows};
+    use native_theme::icons::{IconData, IconSet};
+    let cx = notebook_window_edited(cx, &ThemeContext::light(), |r| {
+        r.icons.set = IconSet::Material;
+    });
+    let raster = IconData::rgba(2, 2, [255u8, 0, 0, 255].repeat(4));
+    let icon = raster.and_then(ArrowIcon::of);
+    assert!(
+        matches!(icon, Some(ArrowIcon::Raster(_))),
+        "an RGBA icon is an image"
+    );
+    cx.update(|_, cx| {
+        for held in cx.default_global::<NavArrows>().0.values_mut() {
+            *held = icon.clone();
+        }
+    });
+    redraw(cx);
+    repaint(cx);
+    let back = cx.debug_bounds("native-tab-arrow-arrow_back");
+    let forward = cx.debug_bounds("native-tab-arrow-arrow_forward");
+    let back_button = bounds(cx, SCROLL_BACK_SELECTOR);
+    let forward_button = bounds(cx, SCROLL_FORWARD_SELECTOR);
+    for (arrow, button, what) in [
+        (back, back_button, "back"),
+        (forward, forward_button, "forward"),
+    ] {
+        assert!(
+            arrow.is_some_and(|b| button.contains(&b.center()) && f32::from(b.size.width) > 0.0),
+            "the {what} image {arrow:?} in {button:?}"
+        );
+    }
+}
+
 /// GN-77: adwaita's notebook arrow is the window text (#000006 at 0.8 /
 /// #ffffff) at rest, hovered and pressed, and the disabled one the same
 /// under an opacity 0.3 (`tab.scroll_arrow(DISABLED)`), light and dark, on
