@@ -365,6 +365,12 @@ struct SliderReads {
 /// the range's end; a middle press puts the thumb under the pointer and
 /// holds it. A press anywhere on the thumb's square box holds the thumb.
 ///
+/// The thumb takes `slider.thumb(HOVER)` (kde-breeze's focused look, K1115)
+/// with the pointer anywhere on its square box, the corners outside the
+/// round thumb drawn included, and nowhere else, the rail taking none,
+/// fading as its fades state (K1113, K1114, K1116; native-theme
+/// `SliderInteraction`, "The hover"): its hitbox is that box.
+///
 /// Its length is the caller's (`Styled`): a horizontal slider's width, a
 /// vertical one's height, gpui-component's 120 px where not given. Without a
 /// native theme it renders gpui-component's `Slider`.

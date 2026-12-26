@@ -9138,6 +9138,96 @@ fn the_basic_icons_drop_down_and_list_frame_follow_the_installed_theme(cx: &mut 
     );
 }
 
+/// Under adwaita the Basic List's rows run the frame's full inner width,
+/// inset by its line alone, as GTK's boxed list lays them, and the fills
+/// of its first and last rows take the frame's inner radius on their outer
+/// corners (`list_inner_radius`), at each end of the list.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn adwaitas_list_rows_run_the_frames_inner_width(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_preset(&mut cx, &showcase, "adwaita");
+    show(&mut cx, &showcase, Page::Basic);
+    let r = theme(&mut cx, &showcase);
+    let line = r.as_ref().and_then(|r| {
+        native_theme_gpui::stroke_width_of(&r.list.container(native_theme::WidgetState::NONE))
+    });
+    let inner = r.as_ref().and_then(crate::demo::list_inner_radius);
+    assert!(
+        line.is_some() && inner.is_some_and(|inner| inner > px(0.)),
+        "precondition: adwaita states the list frame's line and round corners"
+    );
+    let (Some(line), Some(inner)) = (line, inner) else {
+        return;
+    };
+    let frame = bounds_of(&mut cx, "basic-list");
+    let first = bounds_of(&mut cx, "basic-list-row-0");
+    assert_eq!(first.left(), frame.left() + px(line), "the row's left");
+    assert_eq!(first.top(), frame.top() + px(line), "the first row's top");
+    assert_eq!(
+        first.size.width,
+        frame.size.width - px(2. * line),
+        "the row's width"
+    );
+    let rounded = |cx: &mut VisualTestContext, row: Bounds<Pixels>| {
+        cx.update(|window, _| {
+            let s = window.scale_factor();
+            let row = row.scale(s);
+            scene_quads(window)
+                .iter()
+                .filter(|q| {
+                    q.background.as_solid().is_some()
+                        && q.bounds.top() >= row.top() - px(1.).scale(s)
+                        && q.bounds.bottom() <= row.bottom() + px(1.).scale(s)
+                        && q.bounds.left() <= row.left()
+                        && q.bounds.right() >= row.right()
+                })
+                .map(|q| {
+                    let c = q.corner_radii;
+                    [c.top_left, c.top_right, c.bottom_right, c.bottom_left].map(|r| r.0 / s)
+                })
+                .collect::<Vec<_>>()
+        })
+    };
+    let at = |radii: &[f32; 4], corners: [usize; 2]| {
+        corners
+            .iter()
+            .all(|&ix| (radii[ix] - f32::from(inner)).abs() < 1e-3)
+    };
+    hover(&mut cx, first.center());
+    draw(&mut cx);
+    let painted = rounded(&mut cx, first);
+    assert!(
+        painted.iter().any(|radii| at(radii, [0, 1])),
+        "the first row's fill not rounded {inner:?} at its top: {painted:?}"
+    );
+    read(&mut cx, &showcase, |this, cx| {
+        let list = this.basic_list.read(cx);
+        let handle = list.scroll_handle().clone();
+        // a few rows, far inside f32's exact integers
+        #[allow(clippy::cast_precision_loss)]
+        let rows = list.delegate().items.len() as f32;
+        let inside = f32::from(frame.size.height) - 2. * line;
+        let height = f32::from(first.size.height);
+        handle.set_offset(gpui::point(px(0.), px(inside - rows * height)));
+    });
+    cx.run_until_parked();
+    draw(&mut cx);
+    let last = bounds_of(&mut cx, "basic-list-row-7");
+    assert_eq!(
+        last.bottom(),
+        frame.bottom() - px(line),
+        "the last row's bottom"
+    );
+    hover(&mut cx, last.center());
+    draw(&mut cx);
+    let painted = rounded(&mut cx, last);
+    assert!(
+        painted.iter().any(|radii| at(radii, [2, 3])),
+        "the last row's fill not rounded {inner:?} at its bottom: {painted:?}"
+    );
+}
+
 /// The Basic List shows three of its eight rows: its box is three rows and
 /// its frame tall, so the rest scroll.
 #[gpui::test]
@@ -13442,6 +13532,70 @@ fn the_overlays_dialog_is_the_themes_and_reports_itself(cx: &mut TestAppContext)
         click(&mut cx, button);
         draw(&mut cx);
         assert!(!a_dialog_is_open(&mut cx), "{button} did not close it");
+    }
+}
+
+/// K66's demo: the Overlays page's dialog of four roles, open under
+/// kde-breeze, shows Help, OK, Apply and Cancel (`native-dialog-button-` by
+/// the application's index) on one row, in the order the theme places
+/// their roles (`dialog.button_places`, K375), its content reported as
+/// `overlays-role-dialog-content`; OK and Cancel close it, Help and Apply
+/// leave it open.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_role_dialog_shows_its_four_roles_and_closes_by_two(cx: &mut TestAppContext) {
+    use native_theme::DialogButtonRole as Role;
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Overlays);
+    let roles = [Role::Help, Role::Accept, Role::Apply, Role::Reject];
+    let places = theme(&mut cx, &showcase).and_then(|r| r.dialog.button_places(&roles));
+    assert!(
+        places.is_some(),
+        "precondition: kde-breeze places the four roles"
+    );
+    let Some(places) = places else { return };
+    let buttons = [
+        "native-dialog-button-0",
+        "native-dialog-button-1",
+        "native-dialog-button-2",
+        "native-dialog-button-3",
+    ];
+    click(&mut cx, crate::OVERLAYS_ROLE_DIALOG_TRIGGER);
+    draw(&mut cx);
+    assert!(a_dialog_is_open(&mut cx), "the dialog did not open");
+    assert!(
+        cx.debug_bounds(crate::OVERLAYS_ROLE_DIALOG_CONTENT)
+            .is_some(),
+        "no content"
+    );
+    let laid: Vec<Bounds<Pixels>> = buttons.iter().map(|id| bounds_of(&mut cx, id)).collect();
+    assert_eq!(
+        places.main.len(),
+        roles.len(),
+        "every role placed in the row"
+    );
+    for pair in places.main.windows(2) {
+        let [before, after] = pair else { continue };
+        let (Some(before), Some(after)) = (laid.get(*before), laid.get(*after)) else {
+            continue;
+        };
+        assert!(
+            before.right() <= after.left(),
+            "{pair:?}: {before:?} before {after:?}"
+        );
+        assert_eq!(before.center().y, after.center().y, "{pair:?}: one row");
+    }
+    for (index, closes) in [(0, false), (1, true), (2, false), (3, true)] {
+        if !a_dialog_is_open(&mut cx) {
+            click(&mut cx, crate::OVERLAYS_ROLE_DIALOG_TRIGGER);
+            draw(&mut cx);
+        }
+        let button = bounds_of(&mut cx, buttons[index]);
+        click_at(&mut cx, button.center());
+        draw(&mut cx);
+        assert_eq!(!a_dialog_is_open(&mut cx), closes, "button {index}");
     }
 }
 
@@ -29967,7 +30121,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                     line(&r.slider.track(WidgetState::NONE)),
                     (
                         "slider.track(NONE).stroke.color",
-                        "native-theme-gpui/widgets/slider.rs:992",
+                        "native-theme-gpui/widgets/slider.rs:998",
                     ),
                 ),
                 (
@@ -29975,7 +30129,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                     line(&r.slider.active_track(WidgetState::NONE)),
                     (
                         "slider.active_track(NONE).stroke.color",
-                        "native-theme-gpui/widgets/slider.rs:999",
+                        "native-theme-gpui/widgets/slider.rs:1005",
                     ),
                 ),
                 (

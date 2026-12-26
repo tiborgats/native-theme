@@ -7545,14 +7545,16 @@ pub(crate) fn list(
     let mut list_info = info::data::list(state.read(cx).delegate().items.len(), resolved(cx));
     let focus = state.focus_handle(cx);
     let rows = list_with_bars(id, state, cx);
-    framed_rows(cx, id, &focus, [width, height], rows, &mut list_info)
+    framed_rows(cx, id, &focus, [width, height], rows, true, &mut list_info)
         .info(ui, id, list_info)
         .self_start()
         .debug_selector(move || selector.into())
 }
 
 /// A box `size` around `rows`, a list's or a tree's, which take the focus by
-/// `focus`: the connector's `widgets::ViewFrame`.
+/// `focus`: the connector's `widgets::ViewFrame`. A list's rows, which
+/// round their own outer corners (`ListRow::at_edges`), run its full inner
+/// width (`rounds_own`).
 #[cfg(feature = "widgets")]
 fn framed_rows(
     _: &App,
@@ -7560,11 +7562,13 @@ fn framed_rows(
     focus: &gpui::FocusHandle,
     [width, height]: [Pixels; 2],
     rows: impl IntoElement,
+    rounds_own: bool,
     _: &mut WidgetInfo,
 ) -> Div {
     div().w(width).h(height).child(
         widgets::ViewFrame::new(SharedString::from(format!("{id}-view")))
             .of_view(focus)
+            .rounds_own_corners(rounds_own)
             .size_full()
             .child(div().flex_1().min_h_0().w_full().child(rows)),
     )
@@ -7578,6 +7582,7 @@ fn framed_rows(
     _: &gpui::FocusHandle,
     [width, height]: [Pixels; 2],
     rows: impl IntoElement,
+    _: bool,
     rows_info: &mut WidgetInfo,
 ) -> Div {
     native_info(
@@ -8405,7 +8410,7 @@ pub(crate) fn tree(
     let tree = Tree::new(state, move |ix, entry, selected, _window, cx| {
         tree_row(&rows, cx, ix, entry.item().label.clone(), selected)
     });
-    framed_rows(cx, id, &focus, [width, height], tree, &mut tree_info)
+    framed_rows(cx, id, &focus, [width, height], tree, false, &mut tree_info)
         .info(ui, id, tree_info)
         .self_start()
         .debug_selector(|| TREE_DEMO.into())
@@ -11954,7 +11959,8 @@ pub(crate) fn confirm_dialog(
 /// The Overlays page's Dialog with a button row by roles: `dialog`, titled,
 /// over a line of text it reports itself on, with Help, OK, Apply and Cancel
 /// in the application's order, which the theme places
-/// (`Dialog::role_buttons`, kde-more.md K66, K375 to K377).
+/// (`Dialog::role_buttons`, kde-more.md K66, K375 to K377); OK and Cancel
+/// close it, Help and Apply leave it open, as K66's demo has them.
 #[cfg(feature = "widgets")]
 pub(crate) fn role_dialog(
     ui: &Entity<InfoRegistry>,
@@ -11978,7 +11984,10 @@ pub(crate) fn role_dialog(
     dialog
         .title("Settings")
         .role_buttons([
-            (Role::Help, widgets::DialogButton::new("Help")),
+            (
+                Role::Help,
+                widgets::DialogButton::new("Help").on_click(|_, _| false),
+            ),
             (Role::Accept, widgets::DialogButton::new("OK")),
             (
                 Role::Apply,
@@ -11988,7 +11997,7 @@ pub(crate) fn role_dialog(
         ])
         .child(
             div()
-                .child("Apply keeps the dialog open.")
+                .child("Help and Apply keep the dialog open.")
                 .info(ui, OVERLAYS_ROLE_DIALOG_CONTENT, body_info)
                 .debug_selector(|| OVERLAYS_ROLE_DIALOG_CONTENT.into()),
         )

@@ -270,18 +270,11 @@ fn at_a_fifth_the_focus_line_is_one_row_at_the_share_of_the_scale(base: &mut Tes
 
 /// Under `tab.interaction` `QTabBar` (kde-breeze's) Home and End do
 /// nothing (K231, K936): the focused tab stays selected, its line under its
-/// label; Right selects the next one. Under adwaita, which
-/// states none, gpui-base's `Tabs`: Right moves the focus and selects
-/// nothing.
+/// label; Right selects the next one. Under adwaita with its
+/// `tab.interaction` taken away, so stating none, gpui-base's `Tabs`:
+/// Right moves the focus and selects nothing.
 #[gpui::test]
 fn home_and_end_do_nothing_under_qtabbar(cx: &mut TestAppContext) {
-    assert!(
-        preset_resolved(Preset::Adwaita, &ThemeContext::light())
-            .tab
-            .interaction
-            .is_none(),
-        "precondition"
-    );
     for (preset, keys) in [
         (
             Preset::KdeBreeze,
@@ -311,7 +304,8 @@ fn home_and_end_do_nothing_under_qtabbar(cx: &mut TestAppContext) {
 
 /// Presses `keys` on a tab bar under `preset`, the first tab selected and
 /// focused, and checks the tabs asked for after each and, where a name is
-/// given, that its label has the line.
+/// given, that its label has the line. Under adwaita its `tab.interaction`
+/// is taken away.
 fn selecting_keys(
     cx: &mut TestAppContext,
     preset: Preset,
@@ -323,7 +317,11 @@ fn selecting_keys(
         cx,
         preset,
         ThemeContext::light(),
-        |_| {},
+        move |r| {
+            if preset == Preset::Adwaita {
+                r.tab.interaction = None;
+            }
+        },
         Box::new(move |_, _| {
             let log = log.clone();
             let at = log.borrow().last().copied();
@@ -1302,8 +1300,9 @@ fn under_qtabbar_a_notch_of_the_wheel_chooses_the_tab_beside(cx: &mut TestAppCon
     assert_eq!(chosen(&selected), last, "past the last tab, no wrap");
 }
 
-/// Without `tab.interaction` (adwaita) the wheel over the bar chooses no
-/// tab, as gpui-base's `Tabs` takes none.
+/// Under `tab.interaction` `GtkNotebook` (adwaita) the wheel over the bar
+/// chooses no tab (gnome-black-box.md GN-81d), as gpui-base's `Tabs` takes
+/// none.
 #[gpui::test]
 fn without_qtabbar_the_wheel_chooses_no_tab(cx: &mut TestAppContext) {
     let selected: Rc<RefCell<usize>> = Rc::default();

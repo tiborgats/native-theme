@@ -2332,6 +2332,125 @@ fn the_separator_is_the_stated_thickness(cx: &mut TestAppContext) {
     );
 }
 
+/// Adwaita's lines are translucent, libadwaita's `$border_color`
+/// (gnome-black-box.md GN-46's dumps: the window text at 15 % at normal
+/// contrast, at 50 % under High): the separator's line and an unchecked
+/// check box's outline are painted in the stated colour, its alpha kept,
+/// so the renderer lays them over whatever lies under them, never a grey
+/// made opaque over some ground first; and the colour gpui-component's own
+/// widgets take for their borders (`ThemeColor::border`) is the stated
+/// `colors.window.border`, its alpha kept too. Light and dark, at normal
+/// contrast and High. A list's frame and a splitter's line are painted in
+/// their stated colours too.
+#[gpui::test]
+fn adwaitas_translucent_lines_are_painted_translucent(base: &mut TestAppContext) {
+    use button::{quads_within, same};
+    use gpui_component::ActiveTheme as _;
+    use native_theme::Contrast;
+    for scheme in [ThemeContext::light(), ThemeContext::dark()] {
+        for contrast in [Contrast::Normal, Contrast::High] {
+            let ctx = scheme.clone().with_contrast(contrast);
+            let r = preset_resolved(Preset::Adwaita, &ctx);
+            let line = crate::hsla(r.separator.color);
+            assert!(
+                line.a > 0.0 && line.a < 1.0,
+                "precondition: {ctx:?}: adwaita's separator is translucent: {line:?}"
+            );
+            let look = CheckboxLook::of(&r, false, false);
+            assert!(look.is_ok(), "{ctx:?}: adwaita's check box maps");
+            let Ok(CheckboxLook {
+                border: outline, ..
+            }) = look
+            else {
+                return;
+            };
+            assert!(
+                outline.a < 1.0,
+                "precondition: {ctx:?}: the unchecked outline is translucent: {outline:?}"
+            );
+            let frame_line = crate::stroke_color_of(&r.list.container(WidgetState::NONE));
+            let handle = crate::fill_color(&r.splitter.handle(WidgetState::NONE));
+            assert!(
+                frame_line.is_some() && handle.is_some(),
+                "precondition: {ctx:?}: adwaita states the list frame's line and the splitter's"
+            );
+            let mut app = base.clone();
+            let cx = window_with_preset_resolved(
+                &mut app,
+                &r,
+                Box::new(|_, _| {
+                    gpui_component::v_flex()
+                        .w(px(200.))
+                        .child(Separator::horizontal())
+                        .child(Checkbox::new("c").label("C"))
+                        .child(
+                            div()
+                                .debug_selector(|| "framed".into())
+                                .child(ViewFrame::new("v").h(px(40.)).child(div().size_full())),
+                        )
+                        .child(
+                            div().h(px(40.)).child(
+                                crate::widgets::h_resizable("s")
+                                    .child(
+                                        gpui_base::resizable_panel()
+                                            .size(px(100.))
+                                            .child(div().size_full()),
+                                    )
+                                    .child(gpui_base::resizable_panel().child(div().size_full())),
+                            ),
+                        )
+                        .into_any_element()
+                }),
+            );
+            for (what, selector, stated) in [
+                ("list frame's line", "framed", frame_line),
+                ("splitter's line", "native-splitter-line", handle),
+            ] {
+                let Some(stated) = stated else {
+                    return;
+                };
+                let laid = bounds(cx, selector);
+                let quads = quads_within(cx, laid);
+                let painted = |q: &gpui::Quad| {
+                    (q.border_widths.top.0 > 0.0 && same(q.border_color, stated))
+                        || q.background.as_solid().is_some_and(|c| same(c, stated))
+                };
+                assert!(
+                    quads.iter().any(painted),
+                    "{ctx:?}: the {what} is not {stated:?}: {quads:?}"
+                );
+            }
+            let border = cx.update(|_, cx| cx.theme().border);
+            assert!(
+                r.colors
+                    .window
+                    .border
+                    .is_some_and(|stated| same(border, crate::hsla(stated))),
+                "{ctx:?}: ThemeColor::border {border:?}, stated {:?}",
+                r.colors.window.border
+            );
+            let laid = bounds(cx, "native-separator");
+            let separator = quads_within(cx, laid);
+            assert!(
+                separator
+                    .iter()
+                    .any(|q| q.background.as_solid().is_some_and(|c| same(c, line))),
+                "{ctx:?}: the separator's line is not {line:?}: {separator:?}"
+            );
+            let laid = bounds(cx, "native-checkbox-indicator");
+            let indicator = quads_within(cx, laid);
+            let painted = |q: &gpui::Quad| {
+                (q.border_widths.top.0 > 0.0 && same(q.border_color, outline))
+                    || q.background.as_solid().is_some_and(|c| same(c, outline))
+            };
+            assert!(
+                indicator.iter().any(painted),
+                "{ctx:?}: the unchecked outline is not {outline:?}: {indicator:?}"
+            );
+        }
+    }
+}
+
 /// 5420: a vertical line is as tall as its row, whatever the row's alignment
 /// of its items, where gpui-component's `h_full` took no height in a row
 /// whose height comes from its content: a row centring its items, a row
@@ -5653,11 +5772,13 @@ fn a_focused_tabs_ring_is_painted_over_its_fill(cx: &mut TestAppContext) {
     let Ok(look) = look else {
         return;
     };
+    // Its notebook's keys taken away, so the arrows move the focus alone
+    // (gpui-base's `Tabs`).
     let cx = window_with_resolved(
         cx,
         Preset::Adwaita,
         ThemeContext::light(),
-        |_| {},
+        |r| r.tab.interaction = None,
         Box::new(|_, _| {
             TabBar::new("t")
                 .w_full()

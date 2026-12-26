@@ -805,7 +805,7 @@
         "fill": "#ffffff",
         "stroke": {
           "width": 1.0,
-          "color": "#d5d5d5"
+          "color": "#0000061f"
         },
         "corners": 6.0,
         "shadows": "none",
@@ -996,7 +996,7 @@
         "fill": "#ffffff",
         "stroke": {
           "width": 1.0,
-          "color": "#d5d5d5"
+          "color": "#0000061f"
         },
         "shadows": "none",
         "padding": {
@@ -1532,7 +1532,7 @@
     "indicator_side": "bottom",
     "active_outward_corner_radius": null,
     "layout": "gtk_notebook",
-    "interaction": null,
+    "interaction": "gtk_notebook",
     "bar": {
       "base": {
         "fill": "#fafafb",
@@ -2888,7 +2888,7 @@
   },
   "separator": {
     "origin": "native",
-    "color": "#d5d5d5",
+    "color": "#0000061f",
     "thickness": 1.0,
     "inset": null,
     "margin": null

@@ -333,6 +333,9 @@ pub(super) struct TableLook {
     /// drawing none and the empty rest its own, right to left each section
     /// one column right.
     pub(super) qt_header_lines: bool,
+    /// `list.header_label`'s family, size and slant where the header is laid
+    /// as `QHeaderView`'s ([`TableParts::contents_width`]).
+    header_face: Option<(std::sync::Arc<str>, f32, native_theme::FontStyle)>,
     /// `list.interaction` stated `QtItemView`: the table's current cell and
     /// its keys as a Qt item view's ([`super::CurrentItem`], K267).
     pub(super) qt_item_view: bool,
@@ -510,6 +513,11 @@ impl TableLook {
             },
             raster_rule: r.layout.raster_rule,
             qt_header_lines: l.header_line_placement == Some(HeaderLinePlacement::AliasedClipped),
+            header_face: (l.header_line_placement == Some(HeaderLinePlacement::AliasedClipped))
+                .then(|| {
+                    let label = l.header_label(table(view));
+                    (label.family, label.size_px, label.style)
+                }),
             qt_item_view: l.interaction == Some(ListInteraction::QtItemView),
             edges: l.selected_edge_fills.is_some().then(|| Rc::new(l.clone())),
         })
@@ -725,6 +733,80 @@ impl TableParts {
     /// header (kde-more.md K152), each where the theme states it.
     pub(super) fn strip(&self) -> StripLook {
         self.look().map_or(StripLook::default(), |look| look.strip)
+    }
+
+    /// The width of a column sized to its header section's contents, as a
+    /// `QHeaderView` sizes a `ResizeToContents` section, for a column whose
+    /// width the application sets so (`Column::width`), where the theme lays
+    /// the header as `QHeaderView` does (`list.header_line_placement`
+    /// `AliasedClipped`, kde-more.md K1117: 3,774 of 3,774 readings): the
+    /// greater of 49, the header's least section size, and `12 + w`, plus 14
+    /// where `sort_shown`, the header showing its sort indicator, on every
+    /// section alike, sorted or not, and where `icon` the section shows an
+    /// icon 26, or 22 where `label` is empty. `w` is the widest line of
+    /// `label` in the bold copy of `list.header_label`'s font (weight 700,
+    /// Qt's `QFont::Bold`), though the header draws it at its own weight:
+    /// the ceiling of its advance there (the core's `qt_advance`, which K1117
+    /// matches for 32 of 34 labels; not the two whose `QFontMetrics::size`
+    /// is wider, which no rule found explains).
+    ///
+    /// `None` where the theme states no such header, for a label that is
+    /// not empty without the `system-fonts` feature or off Linux and
+    /// FreeBSD, where the system has
+    /// no bold face of the family, and where a line cannot be measured
+    /// (`bounding::advance`'s cases).
+    pub fn contents_width(&self, label: &str, sort_shown: bool, icon: bool) -> Option<Pixels> {
+        self.section_hint(label, sort_shown, icon)
+            .map(|hint| hint.max(px(49.0)))
+    }
+
+    /// [`TableParts::contents_width`] short of the header's least section
+    /// size: `12 + w`, the sort indicator's 14 and the icon's room alone.
+    pub(super) fn section_hint(&self, label: &str, sort_shown: bool, icon: bool) -> Option<Pixels> {
+        let look = self.look()?;
+        let face = look.header_face.as_ref()?;
+        let text = Self::widest_bold_line(face, label)?;
+        let sort = if sort_shown { 14.0 } else { 0.0 };
+        let icon = match (icon, label.is_empty()) {
+            (false, _) => 0.0,
+            (true, false) => 26.0,
+            (true, true) => 22.0,
+        };
+        Some(px(12.0 + text + sort + icon))
+    }
+
+    /// The widest line of `label` in the bold copy of `face`, in whole
+    /// pixels, the ceiling of its advance; 0 for an empty label.
+    #[cfg(all(
+        feature = "system-fonts",
+        any(target_os = "linux", target_os = "freebsd")
+    ))]
+    fn widest_bold_line(
+        (family, size, style): &(std::sync::Arc<str>, f32, native_theme::FontStyle),
+        label: &str,
+    ) -> Option<f32> {
+        label.split('\n').try_fold(0.0_f32, |widest, line| {
+            if line.is_empty() {
+                return Some(widest);
+            }
+            let advance = super::bounding::advance((family, 700, *style), *size, line)?;
+            // a line's width in pixels lies far inside f32's exact integers
+            #[allow(clippy::cast_precision_loss)]
+            let width = advance.div_ceil(64) as f32;
+            Some(widest.max(width))
+        })
+    }
+
+    /// Without the system's faces no label is measured but an empty one.
+    #[cfg(not(all(
+        feature = "system-fonts",
+        any(target_os = "linux", target_os = "freebsd")
+    )))]
+    fn widest_bold_line(
+        _: &(std::sync::Arc<str>, f32, native_theme::FontStyle),
+        label: &str,
+    ) -> Option<f32> {
+        label.is_empty().then_some(0.0)
     }
 
     /// Whether the table's view has the focus: a selected row of a view

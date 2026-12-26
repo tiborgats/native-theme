@@ -92,7 +92,7 @@ impl TableSource for Three {
         _: &mut Window,
         _: &mut TableCx<'_, Self>,
     ) -> Option<Pixels> {
-        Some(px(FIT))
+        Some(px(self.room.fit))
     }
 
     fn move_column(
@@ -236,6 +236,9 @@ struct Room {
     strip: bool,
     /// The columns' widths, [`WIDTHS`] unless a test says otherwise.
     widths: [f32; 3],
+    /// The width of every column's content a fit asks, [`FIT`] unless a
+    /// test says otherwise.
+    fit: f32,
 }
 
 impl Room {
@@ -260,6 +263,7 @@ impl Room {
             unthemed: false,
             strip: true,
             widths: WIDTHS,
+            fit: FIT,
         }
     }
 }
@@ -1363,6 +1367,76 @@ fn right_to_left_a_boundary_resizes_the_column_at_its_right(cx: &mut TestAppCont
     assert_eq!(seen.borrow().len(), 2, "the second release told");
 }
 
+/// The widths column 0 is told after drags of its handle in a table of
+/// `room`, right to left, each from a press at a half pixel of the header's
+/// view (the columns' scroll area), `by` pixels to the right, a negative
+/// `by` to the left, by way of a place 5 to the left of the press, each
+/// drag after the one before.
+fn half_pixel_drags(cx: &mut TestAppContext, room: Room, by: &[f32]) -> Vec<Pixels> {
+    let held = Held::default();
+    let cx = mirror_window(cx, room, held.clone());
+    redraw(cx);
+    let seen = widths_changed(cx, &held);
+    let state = state_of(&held);
+    for step in by {
+        let zero = head(cx, 0);
+        let left = cx.update(|_, cx| state.read(cx).horizontal_scroll_handle.bounds().left());
+        let inside = (f32::from(zero.left()) + 2.0 - f32::from(left)).floor();
+        let from = point(left + px(inside + 0.5), zero.center().y);
+        let to = point(from.x + px(*step), from.y);
+        // gpui starts a drag only past its threshold (gpui
+        // `elements/div.rs`, `DRAG_THRESHOLD`, 2 px): first 5 to the left.
+        let started = point(from.x - px(5.), from.y);
+        cx.simulate_mouse_move(from, None, Modifiers::default());
+        cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_move(started, Some(MouseButton::Left), Modifiers::default());
+        cx.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::default());
+        cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+        redraw(cx);
+        redraw(cx);
+    }
+    seen.borrow()
+        .iter()
+        .filter_map(|widths| widths.first().copied())
+        .collect()
+}
+
+/// K1118: under kde-breeze, whose header is laid as `QHeaderView`'s
+/// (`list.header_line_placement` `AliasedClipped`), right to left a dragged
+/// edge changes the column by `r(x₀) − r(x)`, `x₀` and `x` the pointer's x
+/// in the header's view at the press and now, not mirrored, `r(v)` =
+/// `floor(v + 0.5)`: from a half pixel, 10.2 to the left widens the column
+/// by 11, 0.4 to the right by none, 0.4 to the left by 1. Under a theme that
+/// states no such header (adwaita) the column follows the pointer itself.
+#[gpui::test]
+fn right_to_left_a_qt_headers_edge_moves_by_rounded_pointer_places(base: &mut TestAppContext) {
+    let moves = [-10.2, 0.4, -0.4];
+    let mut app = base.clone();
+    let rounded = half_pixel_drags(&mut app, Room::placed(400.), &moves);
+    assert_eq!(
+        rounded,
+        vec![
+            px(WIDTHS[0] + 11.),
+            px(WIDTHS[0] + 11.),
+            px(WIDTHS[0] + 12.)
+        ],
+        "kde-breeze: the widths told after each drag"
+    );
+    let mut app = base.clone();
+    let room = Room {
+        preset: Preset::Adwaita,
+        ..Room::placed(400.)
+    };
+    let followed = half_pixel_drags(&mut app, room, &[-10.2]);
+    assert_eq!(followed.len(), 1, "adwaita: one drag told: {followed:?}");
+    assert!(
+        followed
+            .first()
+            .is_some_and(|width| (f32::from(*width) - (WIDTHS[0] + 10.2)).abs() < 1e-3),
+        "adwaita: the column follows the pointer: {followed:?}"
+    );
+}
+
 /// Test 3's handles in a table whose columns sort and in one whose columns
 /// do not resize: right to left a boundary keeps no handle at its left
 /// beside a sort icon, which ends the cell there, and its own handle at
@@ -2108,6 +2182,54 @@ fn right_to_left_a_double_click_fits_as_left_to_right(base: &mut TestAppContext)
         "column 2's right edge moved"
     );
     assert_eq!(one_after, one, "column 1 moved");
+}
+
+/// K1117: under kde-breeze, whose header is laid as `QHeaderView`'s, a fit
+/// lays a column whose contents are narrower than its header section's at
+/// that section's width, left to right and right to left, and one whose
+/// contents are wider at the contents and the cell's padding. Skipped
+/// where the header's label cannot be measured, its reason printed after
+/// "K1117 gpui check skipped:".
+#[gpui::test]
+fn a_fit_under_a_qt_header_keeps_the_sections_room(base: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let hint = TableParts::new(&r, gpui_component::Size::default())
+        .ok()
+        .and_then(|parts| parts.section_hint("Column 0", false, false));
+    let Some(hint) = hint else {
+        println!("K1117 gpui check skipped: the header's label is not measured here");
+        return;
+    };
+    let pad = gpui_component::Size::default().table_cell_padding();
+    let padding = f32::from(pad.left) + f32::from(pad.right);
+    for rtl in [false, true] {
+        for (fit, want) in [
+            (1.0, f32::from(hint)),
+            (f32::from(hint), f32::from(hint) + padding),
+        ] {
+            let mut app = base.clone();
+            let held = Held::default();
+            let room = Room {
+                rtl,
+                fit,
+                ..Room::placed(400.)
+            };
+            let cx = mirror_window(&mut app, room, held.clone());
+            redraw(cx);
+            let state = state_of(&held);
+            let fitted = cx.update(|window, cx| {
+                state.update(cx, |table, cx| TableMirror::fit_col(table, 0, window, cx))
+            });
+            redraw(cx);
+            redraw(cx);
+            assert!(fitted, "rtl {rtl}, content {fit}: fitted");
+            let width = f32::from(head(cx, 0).size.width);
+            assert!(
+                (width - want).abs() < 1e-3,
+                "rtl {rtl}, content {fit}: {width}, want {want}"
+            );
+        }
+    }
 }
 
 /// The ruling's test 6 (K246): left to right column 0 resized by

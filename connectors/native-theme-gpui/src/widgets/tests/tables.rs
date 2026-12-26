@@ -2358,3 +2358,89 @@ fn a_selected_rows_edge_device_row_is_tinted_where_gpui_and_qt_give_it_to_the_ro
         }
     }
 }
+
+/// K1085, K1117: under kde-breeze, whose header is laid as `QHeaderView`'s
+/// (`list.header_line_placement` `AliasedClipped`), a column sized to its
+/// header label is Qt's `ResizeToContents` section: "Name" 51, "Size in
+/// bytes" 92, "Modified date" 103, a short label 49, the least section
+/// size; the sort indicator shown 14 more on every section, an icon 26
+/// more, 40 with both; an empty label 49, with the indicator and an icon
+/// 49 too (12 + 14 + 22). The label is measured in the bold Noto Sans, 13
+/// px, the header's font as Q56 read it. Skipped where the system's Noto
+/// Sans Regular or Bold is not the static face, its reason printed after
+/// "K1117 gpui check skipped:".
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+#[test]
+fn a_qt_header_sizes_a_section_to_its_label_in_bold() {
+    use crate::widgets::bounding::tests::noto_sans;
+    let family = match noto_sans() {
+        Ok(family) => family,
+        Err(reason) => {
+            println!("K1117 gpui check skipped: {reason}");
+            return;
+        }
+    };
+    let bold = (&family, 700, native_theme::FontStyle::Normal);
+    if crate::widgets::bounding::face_data(bold).is_none() {
+        println!("K1117 gpui check skipped: the system has no Noto Sans Bold the core measures");
+        return;
+    }
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let label = r
+        .list
+        .header_label(table_query(native_theme::WidgetState::NONE));
+    assert_eq!(
+        (label.family.as_ref(), label.size_px),
+        ("Noto Sans", 13.0),
+        "precondition: Q56's header font"
+    );
+    let parts = TableParts::new(&r, gpui_component::Size::default()).expect("kde-breeze maps");
+    let width = |text: &str, sort: bool, icon: bool| {
+        parts
+            .contents_width(text, sort, icon)
+            .map(f32::from)
+            .unwrap_or(f32::NAN)
+    };
+    let cases: [(&str, bool, bool, f32); 10] = [
+        ("Name", false, false, 51.0),
+        ("Size in bytes", false, false, 92.0),
+        ("Modified date", false, false, 103.0),
+        ("Kind", false, false, 49.0),
+        ("Name", true, false, 65.0),
+        ("Name", false, true, 77.0),
+        ("Name", true, true, 91.0),
+        ("", false, false, 49.0),
+        ("", false, true, 49.0),
+        ("", true, true, 49.0),
+    ];
+    let off: Vec<_> = cases
+        .iter()
+        .filter(|(text, sort, icon, want)| width(text, *sort, *icon) != *want)
+        .map(|(text, sort, icon, want)| {
+            format!(
+                "{text:?}, sort {sort}, icon {icon}: {}, Qt {want}",
+                width(text, *sort, *icon)
+            )
+        })
+        .collect();
+    assert!(off.is_empty(), "{off:#?}");
+}
+
+/// The sizing to a header label is `QHeaderView`'s alone: with
+/// `list.header_line_placement` unstated a table states none, an empty
+/// label included; with it, an empty label with the indicator and an icon
+/// is the least section size, 49, not 12 + 14 + 26.
+#[test]
+fn without_a_qt_header_no_section_is_sized_to_its_label() {
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    r.list.header_line_placement = None;
+    let parts = TableParts::new(&r, gpui_component::Size::default()).expect("kde-breeze maps");
+    assert_eq!(parts.contents_width("Name", false, false), None);
+    assert_eq!(parts.contents_width("", true, true), None);
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let parts = TableParts::new(&r, gpui_component::Size::default()).expect("kde-breeze maps");
+    assert_eq!(parts.contents_width("", true, true), Some(px(49.)));
+}

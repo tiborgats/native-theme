@@ -290,26 +290,37 @@ pub enum WindowIconRule {
     /// * **The title font** (kde-more.md K1106 to K1111): KWin lays its bar
     ///   by its decoration font, `[WM] activeFont` alone (unset Noto Sans 10;
     ///   an inactive window takes the active font too). A fit to 22 measured
-    ///   fonts, which reproduces all their readings and is traced in no
+    ///   cases, which reproduces all their readings and is traced in no
     ///   source: with T the height in pixels of the font's tight box round
     ///   "M" as Qt measures it, g = 2 · ceil(T / 2) and s = floor(g / 4), the
     ///   bar is 2g + 4s high, the icon's box and each button 2g square, the
     ///   box at (2s, 2s), and the buttons 2g + 2s apart (K1107 to K1109).
     ///   Under the default font (T 9) that is 28, 20 at (4, 4) and 24 (K952,
     ///   K972, K988, at scale 1); Noto Sans 14 gives 40, 28 at (6, 6) and 34.
-    ///   T is the hinted glyph's height, which this crate does not compute
-    ///   (the readings fit no rounding of the unhinted outline), so
-    ///   kde-breeze states the bar's height, the box and its margin under
-    ///   the default font alone, Noto Sans 10 at the default weight or bold,
-    ///   and none of them under another; so too the minimize, maximize and
-    ///   close buttons' 20 square, 4 below the bar's top and 4 before the
-    ///   next button or the trailing edge (pitch 24), under KWin's own
-    ///   button layout alone (K1109).
+    ///   T is the hinted glyph's height: a second fit (K1119 to K1123,
+    ///   2418 of 2418 readings) gives it from a face's own tables for a
+    ///   TrueType face whose "M" stands on the baseline and is as high as
+    ///   its "H", under fontconfig's slight hinting at the scale 1, and for
+    ///   no other face. Breeze's button size (breezerc `[Windeco]
+    ///   ButtonSize`) sets the button B = k g (k 1, 1.5, 2, 2.5 or 3.5), the
+    ///   bar then max(B, H) + 4s with H the font's height (K1133, K1135).
+    ///   kde-breeze states the bar's height, the box with its margin and the
+    ///   minimize, maximize and close buttons' square with theirs (under
+    ///   KWin's own button layout alone) by these fits: under the default
+    ///   font, Noto Sans 10 upright at the default weight or bold, at the
+    ///   default button size 28, 20 at 4 and 20 at 4 (pitch 24); under
+    ///   another font or button size only at the scale 1, the hint style
+    ///   slight or unread, and a face the reader computed T for; none of
+    ///   them under a `[WM] activeFont` the reader could not read, or with
+    ///   side borders (kwinrc `BorderSizeAuto=false` with a `BorderSize`
+    ///   other than `None` or `NoSides`), which move the icon and the
+    ///   buttons in (K1134).
     ///
     /// Not measured: a title font below 6 pt; a user's own font
     /// configuration (hinting); a
     /// title bar at a scale other than 1; what in KWin's locale turns the
-    /// direction; a left-aligned caption from right to left.
+    /// direction; a left-aligned caption from right to left; what KWin
+    /// draws for a title font string it cannot read.
     KWinDecoration,
 }
 

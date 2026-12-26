@@ -4,13 +4,14 @@
 //! [`ButtonsLook`], [`buttons`] and [`overflow_probe`]; under `tab.layout`
 //! `GtkNotebook` (`TabLayout::GtkNotebook`, gnome-black-box.md GN-77) one
 //! at each end of a strip of whole tabs: [`Paging`], [`paging_probe`] and
-//! [`end_buttons`].
+//! [`end_buttons`], their press under `tab.interaction` `GtkNotebook`
+//! (`TabInteraction::GtkNotebook`, GN-81): [`Press`].
 
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, Entity, EntityId, Hsla, InteractiveElement as _, IntoElement, MouseButton,
-    MouseDownEvent, MouseUpEvent, ParentElement as _, Pixels, ScrollHandle,
+    AnyElement, App, Entity, EntityId, FocusHandle, Hsla, InteractiveElement as _, IntoElement,
+    MouseButton, MouseDownEvent, MouseUpEvent, ParentElement as _, Pixels, ScrollHandle,
     StatefulInteractiveElement as _, Styled as _, Task, Window, canvas, div, point,
     prelude::FluentBuilder as _, px,
 };
@@ -46,6 +47,18 @@ const REPEAT_DELAY: Duration = Duration::from_millis(300);
 /// `autoRepeatInterval`, 100 ms (kde-more.md K1000; K1001 read a step about
 /// every 100 ms).
 const REPEAT_INTERVAL: Duration = Duration::from_millis(100);
+
+/// The wait from a press on a notebook's scroll button to its first repeat
+/// under `tab.interaction` `GtkNotebook`: about 500 ms (gnome-black-box.md
+/// GN-81b: 500.4 to 574.0 ms read under load, 13 of 16 within 500.4 to
+/// 510.9; native-theme `TabInteraction::GtkNotebook`).
+const PAGE_REPEAT_DELAY: Duration = Duration::from_millis(500);
+
+/// The wait between a held notebook scroll button's repeats after the
+/// first under `tab.interaction` `GtkNotebook`: about 250 ms
+/// (gnome-black-box.md GN-81b: from 249.8 ms, 75 of 100 within 250.0 to
+/// 260).
+const PAGE_REPEAT_INTERVAL: Duration = Duration::from_millis(250);
 
 /// The debug selector of the button that scrolls the strip back, towards
 /// its first tab.
@@ -85,6 +98,10 @@ pub(crate) struct ButtonsLook {
     /// Whether a press steps as `QTabBar`'s and a held one repeats
     /// (`tab.interaction` `QTabBar`).
     qt: bool,
+    /// Whether a press on a notebook's button makes another tab current as
+    /// GTK's notebook's does (`tab.interaction` `GtkNotebook`, GN-81),
+    /// not scrolls the strip by a tab ([`Press`]).
+    pages: bool,
     /// Whether one button stands at each end of the strip, as GTK's
     /// notebook's do (`tab.layout` `GtkNotebook`, GN-77), not the two at
     /// its trailing end, as `QTabBar`'s do.
@@ -149,6 +166,7 @@ impl ButtonsLook {
                 colour(base | WidgetState::DISABLED),
             ],
             qt: r.tab.interaction == Some(TabInteraction::QTabBar),
+            pages: r.tab.interaction == Some(TabInteraction::GtkNotebook),
             ends,
         })
     }
@@ -519,6 +537,42 @@ fn button_box(
         .child(arrow)
 }
 
+/// Which end of a notebook's strip of whole tabs is held to a tab
+/// ([`Paging::anchor`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Anchor {
+    /// The tab at the strip's leading end: it and the tabs after it are
+    /// laid, as many as fit whole.
+    Lead(usize),
+    /// The tab at the strip's trailing end: it and the tabs before it are
+    /// laid back from it, as many as fit whole.
+    Trail(usize),
+}
+
+impl Anchor {
+    /// Whether the strip lays the tab at `ix`: from the tab at its leading
+    /// end on, or up to the one at its trailing end.
+    pub(crate) fn lays(self, ix: usize) -> bool {
+        match self {
+            Self::Lead(first) => ix >= first,
+            Self::Trail(last) => ix <= last,
+        }
+    }
+
+    /// Whether the strip lays its tabs back from its trailing end, last
+    /// first.
+    pub(crate) fn lays_back(self) -> bool {
+        matches!(self, Self::Trail(_))
+    }
+}
+
+impl Default for Anchor {
+    /// The strip at its start, its first tab at its leading end.
+    fn default() -> Self {
+        Self::Lead(0)
+    }
+}
+
 /// Where a strip of whole tabs stands under `tab.layout` `GtkNotebook`
 /// ([`paging_probe`], [`end_buttons`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -526,12 +580,121 @@ pub(crate) struct Paging {
     /// Whether the tabs overflowed the bar, so the strip shows whole tabs
     /// between a scroll button at each end.
     pub(crate) shown: bool,
-    /// Whether a tab lies past the last one shown, so the forward button
-    /// can scroll.
-    pub(crate) more: bool,
     /// The height of the strip's one row of tabs while the buttons are
     /// shown: the tallest tab shown, read after the strip's layout.
     pub(crate) line: Option<f32>,
+    /// The tab the strip is held to, at its leading or its trailing end.
+    pub(crate) anchor: Anchor,
+    /// The first and the last tab shown, read after the strip's layout;
+    /// `None` before it has been read since the strip last moved.
+    pub(crate) seen: Option<(usize, usize)>,
+    /// The current tab the strip last followed ([`Paging::follow`]).
+    pub(crate) followed: Option<usize>,
+}
+
+impl Paging {
+    /// The strip of `total` tabs, as many as the bar now holds: where tabs
+    /// were removed past the one it is held to, it is held to the last tab
+    /// instead and read again, so it lays tabs and its buttons go where
+    /// those left fit; with no tab, no buttons.
+    pub(crate) fn within(self, total: usize) -> Self {
+        let Some(last) = total.checked_sub(1) else {
+            return Self::default();
+        };
+        let anchor = match self.anchor {
+            Anchor::Lead(first) if first > last => Anchor::Lead(last),
+            Anchor::Trail(held) if held > last => Anchor::Trail(last),
+            anchor => anchor,
+        };
+        let seen = self
+            .seen
+            .filter(|&(_, end)| end <= last && anchor == self.anchor);
+        Self {
+            anchor,
+            seen,
+            followed: self.followed.filter(|followed| *followed <= last),
+            ..self
+        }
+    }
+
+    /// The strip once the current tab is `selected` of `total`: where that
+    /// tab was not shown, it moves by whole tabs as far as puts the tab in
+    /// the slot at the end it came in from, held to it at its leading end
+    /// where it lay before the first tab shown and at its trailing end
+    /// where it lay past the last; a tab already shown moves nothing
+    /// (native-theme `TabLayout::GtkNotebook`, "The strip's motion";
+    /// gnome-black-box.md GN-81a, GN-81e). The move is laid in the frame
+    /// that draws the new current tab, with no animation (GN-81f). Before
+    /// the strip has been read since it last moved, it waits for that.
+    pub(crate) fn follow(self, selected: usize, total: usize) -> Self {
+        if !self.shown || selected >= total || self.followed == Some(selected) {
+            return self;
+        }
+        let anchor = match self.seen {
+            Some((first, _)) if selected < first => Anchor::Lead(selected),
+            Some((_, last)) if selected > last => Anchor::Trail(selected),
+            Some(_) => self.anchor,
+            None => return self,
+        };
+        Self {
+            anchor,
+            seen: if anchor == self.anchor {
+                self.seen
+            } else {
+                None
+            },
+            followed: Some(selected),
+            ..self
+        }
+    }
+
+    /// The strip moved by one tab towards its end (`forward`) or its start,
+    /// the current tab kept, by a press that scrolls it: the tab after the
+    /// last one shown put at its trailing end, or the one before the first
+    /// at its leading end; `None` at that end, or before the strip has been
+    /// read.
+    fn scrolled(self, forward: bool, total: usize) -> Option<Self> {
+        let (first, last) = self.seen?;
+        let anchor = if forward {
+            Anchor::Trail(last.checked_add(1).filter(|next| *next < total)?)
+        } else {
+            Anchor::Lead(first.checked_sub(1)?)
+        };
+        Some(Self {
+            anchor,
+            seen: None,
+            ..self
+        })
+    }
+
+    /// Whether a press that scrolls the strip ([`Paging::scrolled`]) can
+    /// move it towards its end (`forward`) or its start, of `total` tabs: a
+    /// tab lies past the last one shown, or before the first. The tab it is
+    /// held to is known at once; the other end once the strip has been
+    /// read.
+    fn can_scroll(self, forward: bool, total: usize) -> bool {
+        match (forward, self.anchor, self.seen) {
+            (false, Anchor::Lead(first), _) => first > 0,
+            (true, Anchor::Trail(last), _) => last.saturating_add(1) < total,
+            (false, _, Some((first, _))) => first > 0,
+            (true, _, Some((_, last))) => last.saturating_add(1) < total,
+            (_, _, None) => false,
+        }
+    }
+}
+
+/// The tab a left press on a notebook's forward scroll button (`forward`)
+/// or its back one makes current from `from` of `total` under
+/// `tab.interaction` `GtkNotebook`: the next or the previous, never going
+/// round, so `None` at that end, where the button is disabled
+/// (gnome-black-box.md GN-81a).
+pub(crate) fn page_step(from: usize, total: usize, forward: bool) -> Option<usize> {
+    let to = if forward {
+        from.checked_add(1)
+    } else {
+        from.checked_sub(1)
+    };
+    to.filter(|to| *to < total)
 }
 
 /// How far below the strip's bottom a tab's top may lie by a float's slack
@@ -543,13 +706,17 @@ const ROW_SLACK: f32 = 1.0e-3;
 /// `tab.layout` `GtkNotebook` and stores it in `paging`, asking for the
 /// next frame where it changed. With no buttons shown, the buttons come
 /// where the tabs overflow the strip ([`Strip::read`]), the row as high as
-/// the strip was. With them, the strip lays its tabs in rows of whole tabs,
-/// the first row alone in view ([`Paging::line`] high), each row's tabs
-/// widened to share it: a tab whose top lies at the strip's bottom or past
-/// it is in a later row, and [`Paging::more`] says whether there is one;
-/// the buttons go where none is and the room `freed` (the buttons' less
-/// the bar's padding laid in their place, [`ButtonsLook::freed`]) is not
-/// negative, so the tabs then fit at their own widths.
+/// the strip was. With them, the strip lays the tabs from the one it is
+/// held to ([`Paging::anchor`]) in rows of whole tabs, the first row alone
+/// in view ([`Paging::line`] high), each row's tabs widened to share it: a
+/// tab whose top lies at the strip's bottom or past it is in a later row,
+/// and the first row's tabs are the ones shown ([`Paging::seen`]). The
+/// buttons go where every tab is shown and the room `freed` (the buttons'
+/// less the bar's padding laid in their place, [`ButtonsLook::freed`]) is
+/// not negative, so the tabs then fit at their own widths. Where every tab
+/// from the one held to on fits and tabs are left out at the other end,
+/// as a wider bar gives, the strip is held at that end instead, which lays
+/// those too.
 pub(crate) fn paging_probe(
     laid: ScrollHandle,
     total: usize,
@@ -582,36 +749,70 @@ fn unpaged(laid: &ScrollHandle, total: usize, rtl: bool, now: Paging) -> Paging 
     match Strip::read(laid, total, rtl) {
         Some(strip) if strip.extent() > strip.view => Paging {
             shown: true,
-            more: true,
             line: Some(f32::from(laid.bounds().size.height)).filter(|line| *line > 0.0),
+            ..Paging::default()
         },
         _ => now,
     }
 }
 
-/// [`paging_probe`] with the buttons shown.
+/// [`paging_probe`] with the buttons shown: the strip's children are the
+/// tabs [`Anchor::lays`], in order from the one it is held to.
 fn paged(laid: &ScrollHandle, total: usize, now: Paging, freed: f32) -> Paging {
     let bottom = f32::from(laid.bounds().bottom());
-    let tabs: Vec<(f32, f32)> = (0..total)
-        .filter_map(|ix| laid.bounds_for_item(ix))
-        .map(|tab| (f32::from(tab.top()), f32::from(tab.size.height)))
-        .collect();
-    if tabs.is_empty() {
+    let laid_tabs = match now.anchor {
+        Anchor::Lead(first) => total.saturating_sub(first),
+        Anchor::Trail(last) => last.saturating_add(1).min(total),
+    };
+    let Some(tabs) = (0..laid_tabs)
+        .map(|child| {
+            laid.bounds_for_item(child)
+                .map(|tab| (f32::from(tab.top()), f32::from(tab.size.height)))
+        })
+        .collect::<Option<Vec<(f32, f32)>>>()
+    else {
+        return now;
+    };
+    let row = tabs
+        .iter()
+        .take_while(|&&(top, _)| top < bottom - ROW_SLACK)
+        .count();
+    if row == 0 {
         return now;
     }
-    let more = tabs.iter().any(|&(top, _)| top >= bottom - ROW_SLACK);
-    if !more && freed >= 0.0 {
+    let past_first = row.saturating_sub(1);
+    let seen = match now.anchor {
+        Anchor::Lead(first) => (first, first.saturating_add(past_first)),
+        Anchor::Trail(last) => (last.saturating_sub(past_first), last),
+    };
+    let last = total.saturating_sub(1);
+    if seen == (0, last) && freed >= 0.0 {
         return Paging::default();
+    }
+    if row == laid_tabs {
+        let other_end = match now.anchor {
+            Anchor::Lead(first) if first > 0 => Some(Anchor::Trail(last)),
+            Anchor::Trail(held) if held < last => Some(Anchor::Lead(0)),
+            _ => None,
+        };
+        if let Some(anchor) = other_end {
+            return Paging {
+                anchor,
+                seen: None,
+                ..now
+            };
+        }
     }
     let line = tabs
         .iter()
-        .filter(|&&(top, _)| top < bottom - ROW_SLACK)
+        .take(row)
         .map(|&(_, height)| height)
         .fold(0.0_f32, f32::max);
     Paging {
         shown: true,
-        more,
         line: if line > 0.0 { Some(line) } else { now.line },
+        seen: Some(seen),
+        ..now
     }
 }
 
@@ -620,28 +821,198 @@ fn paged(laid: &ScrollHandle, total: usize, now: Paging, freed: f32) -> Paging {
 /// over the first and the last tab shown by [`UNDER_BUTTON`]: the back one
 /// at the strip's leading end, the forward one at its trailing end, each
 /// arrow pointing to its own end in both directions (gnome-black-box.md
-/// GN-77; [`button_box`]). The one whose end the strip has reached is
-/// disabled, its arrow at `DISABLED`'s colour: the back one while the strip
-/// stands at its start, the forward one where no tab lies past the last
-/// one shown (`now.more`); both on a bar that is `inert`.
+/// GN-77; [`button_box`]), and a layer of no size by which a left release
+/// anywhere ends a held press. Both buttons are disabled on a bar that is
+/// `inert`, and take no press.
 ///
-/// A press does nothing yet: what a press on an arrow does under GTK's
-/// notebook (a step of the strip, a page, a repeat while held) is not
-/// measured; GNOME probe GN-81 measures it, and the strip stays at its
-/// start until then.
+/// Under `tab.interaction` `GtkNotebook` (gnome-black-box.md GN-81) a press
+/// pages ([`Press::page`]): the back button is disabled, its arrow at
+/// `DISABLED`'s colour, while the first tab is current, the forward one
+/// while the last is, and both on a bar with no handler that makes a tab
+/// current, where a press changes none. Under any other rule a left press scrolls the strip
+/// by a tab, the current tab kept ([`Press::scroll`]), and the button is
+/// disabled whose end the strip shows ([`Paging::can_scroll`]).
 pub(crate) fn end_buttons(
     look: &ButtonsLook,
     now: Paging,
     rtl: bool,
     inert: bool,
-) -> [AnyElement; 2] {
+    press: &Press,
+) -> [AnyElement; 3] {
+    let pages = look.pages;
     let button = |forward: bool| {
-        let enabled = !inert && forward && now.more;
+        let enabled = !inert
+            && if pages {
+                press.on_click.is_some()
+                    && page_step(press.selected, press.total, forward).is_some()
+            } else {
+                now.can_scroll(forward, press.total)
+            };
+        let on_press = {
+            let press = press.clone();
+            move |event: &MouseDownEvent, window: &mut Window, cx: &mut App| {
+                if pages {
+                    press.page(forward, event.button, window, cx);
+                } else if event.button == MouseButton::Left {
+                    press.scroll(forward, cx);
+                }
+            }
+        };
         button_box(look, forward, rtl, enabled)
             .occlude()
+            .when(!inert, |button| button.on_any_mouse_down(on_press))
             .into_any_element()
     };
-    [button(false), button(true)]
+    [
+        button(false),
+        button(true),
+        release_ends(&press.held).into_any_element(),
+    ]
+}
+
+/// What a press on a notebook's scroll button reaches ([`end_buttons`]).
+#[derive(Clone)]
+pub(crate) struct Press {
+    /// The current tab as the bar was last drawn.
+    pub(crate) selected: usize,
+    /// How many tabs the bar holds.
+    pub(crate) total: usize,
+    /// The current tab a held button steps from: the bar's, kept as each
+    /// frame draws it, and the one a step last made current.
+    pub(crate) current: Entity<usize>,
+    /// The application's handler that makes a tab current; without one no
+    /// press changes the current tab.
+    pub(crate) on_click: Option<super::TabClick>,
+    /// The tabs' focus probes, in tab order: the one of the current tab
+    /// takes the focus a press gives the notebook.
+    pub(crate) probes: Vec<FocusHandle>,
+    /// Where the strip stands.
+    pub(crate) paging: Entity<Paging>,
+    /// A held button's repeat, ended by a left release anywhere.
+    pub(crate) held: Entity<Option<Task<()>>>,
+    /// The view drawn again after a press.
+    pub(crate) view: EntityId,
+}
+
+impl Press {
+    /// A press of `button` on the forward scroll button (`forward`) or the
+    /// back one under `tab.interaction` `GtkNotebook` (native-theme
+    /// `TabInteraction::GtkNotebook`, gnome-black-box.md GN-81a to GN-81c):
+    /// a left press makes the next tab current, or the previous one, at the
+    /// press, never going round ([`page_step`]), and held repeats
+    /// ([`Press::hold`]); a right press makes the last tab current, or the
+    /// first; a middle press changes no tab. Every press of the three, on a
+    /// disabled button too, gives the focus to the notebook, on its current
+    /// tab, the new one where the press made one current: to that tab's
+    /// focus probe, so the buttons themselves never hold it, and as no key
+    /// moved it, no ring is drawn (`focus_followed_key`). The press goes to
+    /// nothing under the buttons.
+    fn page(&self, forward: bool, button: MouseButton, window: &mut Window, cx: &mut App) {
+        let from = *self.current.read(cx);
+        let last = self.total.saturating_sub(1);
+        let to = match button {
+            MouseButton::Left => page_step(from, self.total, forward),
+            MouseButton::Right => Some(if forward { last } else { 0 }).filter(|to| *to != from),
+            MouseButton::Middle => None,
+            _ => return,
+        };
+        window.prevent_default();
+        cx.stop_propagation();
+        let to = to.filter(|_| self.on_click.is_some());
+        if let Some(probe) = self.probes.get(to.unwrap_or(from)) {
+            window.focus(probe, cx);
+        }
+        let Some(to) = to else {
+            return;
+        };
+        self.select(to, window, cx);
+        if button == MouseButton::Left {
+            self.hold(forward, window, cx);
+        }
+    }
+
+    /// `to` made current by the application's handler, the view drawn
+    /// again.
+    fn select(&self, to: usize, window: &mut Window, cx: &mut App) {
+        let Some(on_click) = self.on_click.as_ref() else {
+            return;
+        };
+        self.current.update(cx, |current, _| *current = to);
+        cx.notify(self.view);
+        on_click(&to, window, cx);
+    }
+
+    /// A held left press on the forward button (`forward`) or the back one
+    /// repeats: [`PAGE_REPEAT_DELAY`] after the press the next step, then
+    /// one every [`PAGE_REPEAT_INTERVAL`], each from the current tab and
+    /// giving it the focus, until the strip's end, where it stops, or the
+    /// button comes up (gnome-black-box.md GN-81b). The pointer moved off
+    /// the arrow changes nothing: the repeat runs on, the arrow keeps its
+    /// pressed look (gpui's `active` style, held to the release), and the
+    /// release off it ends the repeat and steps no page (GN-82).
+    fn hold(&self, forward: bool, window: &mut Window, cx: &mut App) {
+        let press = self.clone();
+        let repeat = window.spawn(cx, async move |cx| {
+            let mut wait = PAGE_REPEAT_DELAY;
+            loop {
+                cx.background_executor().timer(wait).await;
+                wait = PAGE_REPEAT_INTERVAL;
+                let stepped = cx.update(|window, cx| {
+                    let from = *press.current.read(cx);
+                    let Some(to) = page_step(from, press.total, forward) else {
+                        return false;
+                    };
+                    if let Some(probe) = press.probes.get(to) {
+                        window.focus(probe, cx);
+                    }
+                    press.select(to, window, cx);
+                    true
+                });
+                if !matches!(stepped, Ok(true)) {
+                    break;
+                }
+            }
+        });
+        self.held.update(cx, |held, _| *held = Some(repeat));
+    }
+
+    /// A left press on the forward button (`forward`) or the back one where
+    /// the theme states no notebook's press: the strip scrolled by a tab,
+    /// the current tab kept, as a scroll button of the connector's own
+    /// scrolls on the press alone ([`Paging::scrolled`]).
+    fn scroll(&self, forward: bool, cx: &mut App) {
+        let total = self.total;
+        let moved = self
+            .paging
+            .update(cx, |now, _| match now.scrolled(forward, total) {
+                Some(next) => {
+                    *now = next;
+                    true
+                }
+                None => false,
+            });
+        if moved {
+            cx.notify(self.view);
+        }
+    }
+}
+
+/// A layer of no size by which a left release anywhere ends the press
+/// `held` keeps, heard before any element can take the release for itself.
+fn release_ends(held: &Entity<Option<Task<()>>>) -> impl IntoElement {
+    let held = held.clone();
+    canvas(
+        |_, _, _| (),
+        move |_, (), window, _| {
+            window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+                if phase == gpui::DispatchPhase::Capture && event.button == MouseButton::Left {
+                    held.update(cx, |held, _| *held = None);
+                }
+            });
+        },
+    )
+    .absolute()
+    .size(px(0.))
 }
 
 /// The room between the strip and the buttons ([`BEFORE_BUTTONS`]), where
