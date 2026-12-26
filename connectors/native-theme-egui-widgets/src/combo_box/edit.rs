@@ -7,7 +7,10 @@ use native_theme_egui::{
 };
 
 use super::items::{Item, close, closed_keys, grab, hold_focus, items, open_keys, opening, rows};
-use super::{ComboBox, EndRoom, Sides, popup_id, q_combo_box, rows_width, shown_height};
+use super::{
+    ComboBox, EndRoom, Sides, popup_id, q_combo_box, qt_list_inside, qt_rows, rows_width,
+    shown_height,
+};
 use crate::field::{Field, cursor_at_end};
 use crate::keys;
 use crate::marks::{self, Arrow};
@@ -159,15 +162,22 @@ impl ComboBox {
             let modifier = self.popup_style.or_else(|| {
                 native_theme_egui::role_modifier(ui, Role::ComboBoxList, RoleVariant::Normal)
             });
+            let list_style = modifier.as_ref().map(|modifier| {
+                let mut style = (*ctx.global_style()).clone();
+                modifier.apply(&mut style);
+                style
+            });
             let height = r
                 .and_then(|r| r.combo_box.max_rows)
-                .zip(modifier.as_ref())
-                .and_then(|(rows, modifier)| {
-                    let mut style = (*ctx.global_style()).clone();
-                    modifier.apply(&mut style);
-                    shown_height(ui, &style, rows)
-                })
+                .zip(list_style.as_ref())
+                .and_then(|(rows, style)| shown_height(ui, style, rows))
                 .unwrap_or(ui.spacing().combo_height);
+            // below scale 1 the list is laid at Qt's size (K410), the field's width asked
+            let inside = list_style.as_ref().and_then(|style| {
+                let margin = egui::Frame::popup(style).total_margin().sum();
+                let asked = (margin, response.rect.width(), height);
+                qt_list_inside(&ctx, r, popup, asked)
+            });
             let mut list = egui::Popup::menu(&arrow)
                 .id(popup)
                 .anchor(&response)
@@ -179,13 +189,19 @@ impl ComboBox {
             let laid = list.get_popup_rect();
             let clicked = list.show(|ui| {
                 register_popup(ui, Role::ComboBoxList);
-                ui.set_min_width(ui.available_width());
-                let area = egui::ScrollArea::vertical().max_height(height);
-                ui.native_scroll(area, true, |ui| {
-                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                    rows(ui, &items, chosen, qt)
-                })
-                .inner
+                let list = |ui: &mut egui::Ui, area: egui::ScrollArea| {
+                    ui.native_scroll(area, true, |ui| {
+                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                        rows(ui, &items, chosen, qt)
+                    })
+                };
+                match inside {
+                    Some(inside) => qt_rows(ui, popup, inside, list),
+                    None => {
+                        ui.set_min_width(ui.available_width());
+                        list(ui, egui::ScrollArea::vertical().max_height(height)).inner
+                    }
+                }
             });
             if let Some((out, laid)) = clicked.as_ref().zip(laid) {
                 // on whole device pixels as KDE's Qt puts a popup on X11 (K558)

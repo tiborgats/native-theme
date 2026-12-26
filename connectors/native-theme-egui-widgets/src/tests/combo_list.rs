@@ -532,3 +532,164 @@ fn a_rows_text_is_the_drop_downs_own() -> TestResult {
     }
     Ok(())
 }
+
+/// The open list of the crate's drop-down at `scale`, under `theme` in a window on X11
+/// ([`on_x11`]), opened by F4: the plain one with `n` rows drawn by [`combo_box::row`], `width`
+/// wide, or the editable one with `n` rows. The last pass's output, the drop-down's rectangle,
+/// the list's `Area`'s, the plain one's rows' rectangles and the list's frame margin, its popup
+/// style's.
+fn qt_list(
+    theme: &NtTheme,
+    scale: f32,
+    (width, n): (f32, usize),
+    editable: bool,
+) -> (
+    egui::FullOutput,
+    [Option<egui::Rect>; 2],
+    Vec<egui::Rect>,
+    egui::Vec2,
+) {
+    let ctx = installed_still(theme);
+    let window = egui::pos2(77.0, 51.0);
+    let rects = RefCell::new(Vec::new());
+    let margin = Cell::new(egui::Vec2::ZERO);
+    let mut words = "Row 1".to_owned();
+    let mut frame = |input| {
+        rects.borrow_mut().clear();
+        response(&ctx, on_x11(input, (scale, window)), |ui| {
+            let modifier =
+                native_theme_egui::role_modifier(ui, Role::ComboBoxList, RoleVariant::Normal);
+            if let Some(modifier) = modifier {
+                let mut style = (*ui.ctx().global_style()).clone();
+                modifier.apply(&mut style);
+                margin.set(egui::Frame::popup(&style).total_margin().sum());
+            }
+            let combo = ComboBox::from_id_salt("list").width(width);
+            if editable {
+                return combo
+                    .show_editable(ui, &mut words, n, |i| format!("Row {i}"))
+                    .response;
+            }
+            combo
+                .selected_text("Row 1")
+                .show_ui(ui, |ui| {
+                    for i in 0..n {
+                        let row = combo_box::row(ui, i == 1, format!("Row {i}"));
+                        rects.borrow_mut().push(row.rect);
+                    }
+                })
+                .response
+        })
+    };
+    let (_, field) = frame(idle());
+    ctx.memory_mut(|m| m.request_focus(field.id));
+    let _ = frame(idle());
+    let _ = frame(pressed(egui::Key::F4));
+    for _ in 0..4 {
+        let _ = frame(idle());
+    }
+    let (out, field) = frame(idle());
+    let rows = rects.borrow().clone();
+    let area = ctx.memory(|m| m.area_rect(field.id.with("popup")));
+    (out, [Some(field.rect), area], rows, margin.get())
+}
+
+/// kde-more.md K408, K410: below scale 1, under kde-breeze, which states
+/// `layout.popup_placement` `GlobalRounded`, the open list of the crate's drop-down, the plain
+/// one and the editable one, is laid `r(s × L)` device pixels on each axis
+/// (`PopupPlacement::device_size`), `L` what it asks: the drop-down's width, and its frame's
+/// margin and its rows' height up to `combo_box.max_rows` rows. It is never grown to fit its
+/// rows, so it is a device pixel narrower or lower than asked where `s × L` rounds down, and a
+/// list cut by less than a point shows no scroll bar. At 1 the list keeps egui's own size,
+/// which is what it asks.
+#[test]
+fn below_one_a_lists_size_is_qts_rounding_of_what_it_asks() -> TestResult {
+    use native_theme_egui::native_theme::{PartStated, PopupPlacement};
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let max = r
+        .combo_box
+        .max_rows
+        .ok_or("kde-breeze states no max_rows")?;
+    let max = usize::try_from(max)?;
+    let list = r.combo_box.list(WidgetState::NONE);
+    let menu = r.menu.panel(WidgetState::NONE);
+    let ground = [&list, &menu, &r.popover.panel]
+        .into_iter()
+        .find(|p| p.stated.contains(PartStated::FILL))
+        .ok_or("kde-breeze states no fill for the list")?;
+    let fill = native_theme_egui::fill_of(ground, "the list's fill")
+        .map_err(|e| format!("{e:?}"))?
+        .ok_or("no fill")?;
+    let thumbs = [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED]
+        .map(|state| crate::reads::fill_of(&r.scrollbar.thumb(state), "a handle"));
+    let mut cut = [0_u32; 2];
+    for scale in [0.5_f32, 0.6, 0.7, 0.75, 1.0] {
+        for width in [99.0_f32, 150.0, 151.0] {
+            let mut row = None;
+            for n in [2_usize, 3, 40] {
+                for editable in [false, true] {
+                    let (out, [field, area], rows, margin) =
+                        qt_list(&theme, scale, (width, n), editable);
+                    let field = field.ok_or("no drop-down")?;
+                    let area = area.ok_or("the list is not open")?;
+                    if let (Some(first), Some(last)) = (rows.first(), rows.last()) {
+                        row = Some((last.bottom() - first.top()) / rows.len() as f32);
+                    }
+                    let row = row.ok_or("the plain list's rows were not drawn")?;
+                    let shown = n.min(max) as f32 * row;
+                    let asked = egui::vec2(field.width(), margin.y + shown);
+                    let want = if scale < 1.0 {
+                        let device = |v| PopupPlacement::GlobalRounded.device_size(scale, v);
+                        let x = device(asked.x).ok_or("no device width")?;
+                        let y = device(asked.y).ok_or("no device height")?;
+                        egui::vec2(x, y)
+                    } else {
+                        asked
+                    };
+                    let case = format!("{scale} {width} {n} editable {editable}: asked {asked:?}");
+                    let frame = rects(&out)
+                        .into_iter()
+                        .filter(|s| s.fill == fill && s.rect.top() >= field.bottom() - 1.0)
+                        .filter(|s| s.rect.width() > 0.5 * field.width())
+                        .max_by(|a, b| a.rect.area().total_cmp(&b.rect.area()))
+                        .ok_or(format!("{case}: no frame filled {fill:?}"))?;
+                    let drawn = frame.rect.size() * scale;
+                    assert!(
+                        (drawn - want).abs().max_elem() < 0.01,
+                        "{case}: drawn {drawn:?} device pixels, want {want:?} ({:?})",
+                        frame.rect
+                    );
+                    // the size laid, which the install plugin's frame on whole pixels does not
+                    // show: the `Area`'s height, the frame's; its width the editable list's
+                    // frame's, while the plain one's frame lies in egui's emptied one, at least
+                    // as wide as the drop-down, round a row as wide as the frame's inside
+                    let laid_width = match (editable, n <= max, rows.first()) {
+                        (false, true, Some(first)) => Some(first.width() + margin.x),
+                        (false, _, _) => None,
+                        (true, _, _) => Some(area.width()),
+                    };
+                    // within egui's grid of 1/32 point (`round_ui`), at each of two edges
+                    let laid = egui::vec2(laid_width.unwrap_or(want.x / scale), area.height());
+                    assert!(
+                        (laid * scale - want).abs().max_elem() <= scale / 16.0,
+                        "{case}: laid {laid:?} points, want {want:?} device pixels"
+                    );
+                    cut[0] += u32::from(want.x < scale * asked.x - 0.01);
+                    cut[1] += u32::from(want.y < scale * asked.y - 0.01);
+                    let handle = rects(&out).into_iter().any(|s| {
+                        thumbs
+                            .iter()
+                            .any(|fill| matches!(fill, Ok(Some(f)) if *f == s.fill))
+                    });
+                    assert_eq!(handle, n > max, "{case}: a scroll bar shown");
+                }
+            }
+        }
+    }
+    assert!(
+        cut.iter().all(|&n| n > 0),
+        "no list laid smaller than asked on each axis: {cut:?}"
+    );
+    Ok(())
+}
