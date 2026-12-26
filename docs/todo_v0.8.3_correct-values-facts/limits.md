@@ -693,6 +693,12 @@ What probe Q35 (kde-more.md K766 to K796) read but no datum states, and what it 
 |---|---|---|---|---|---|---|---|---|
 | egui-widgets README, Limits | In a Kirigami dialog a field of many lines keeps Tab only where the application gives it `TextEdit::lock_focus(true)` | U | Kirigami's `TextArea` keeps Tab (K943). From outside the field egui tells neither whether the focused field has many lines nor which keys it locks: the filter is `Focus::focused_widget.filter`, private (egui 0.38.0 `src/memory/mod.rs`, `pub(crate) struct Focus`), and AccessKit's `MultilineTextInput` role exists only with AccessKit on. A field without `lock_focus` gives Tab to the dialog's order, as egui's own field does; the README tells an application to give a dialog's field of many lines `lock_focus(true)`. A locked field at its `char_limit` types no tab and the dialog then moves the focus; Kirigami's `TextArea` has no such limit, so no KDE case meets it | egui-widgets | - | NEW | egui 0.38.0 `src/memory/mod.rs`; egui-widgets `dialog.rs` `HeldTab::after_body`; README *Limits* | - |
 
+## egui: a raw TextEdit taking the focus by Tab (round AO, 2026-12-25)
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| egui README, Limits; egui-widgets README, `line_field::LineField` | Under `input.interaction` `QLineEdit` an egui `TextEdit` that takes the focus by Tab keeps egui's own caret at the end of its text; the widgets crate's `LineField` selects all of it, as `QLineEdit` does (K957) | U | egui's `TextEdit` keeps no single-line mark readable from outside: the install plugin sees a focused text field and how it got the focus (`Response::focused_via`), not whether it is K957's single-line field or a field of many lines, whose text Qt does not select; the mark lives in the `TextEdit` builder alone (egui 0.38.0 `src/widgets/text_edit/builder.rs`, `multiline`), and AccessKit's `MultilineTextInput` role exists only with AccessKit on. The crate's `LineField` is single-line by construction and selects all where the theme states the datum; the showcase's palette and Inputs page use it | egui | - | NEW | egui 0.38.0 `src/widgets/text_edit/builder.rs`, `src/response.rs` (`focused_via`); egui-widgets `tests::line_field` | - |
+
 ## egui: frames egui's own widgets draw, below scale 1 (audit 152, 2026-12-25)
 
 What the design of audit 152 (`reviews/design-audit-152.md`, section 6) leaves of the E row "At scale 1 and above a

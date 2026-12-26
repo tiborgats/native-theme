@@ -6636,6 +6636,13 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `validateAndInterpret` (qtbase v6.12.1), as `prep/number-field-qt-validator.md` describes it; release in
       the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's
       own (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-25: Under `input.interaction` `QLineEdit` an egui `TextEdit` that takes
+      the focus by Tab keeps egui's own caret at the end of its text) egui: egui's TextEdit keeps no
+      single-line mark readable from outside, so the install plugin cannot tell K957's single-line field from
+      a field of many lines, whose text Qt does not select; the widgets crate's `LineField` selects all its
+      text on a Tab where the theme states `QLineEdit` (K957), and the showcase uses it. Crate: egui; size -;
+      checked: egui 0.38.0 source; release in the sorting: -. `[toolkit]`: class U with no release, what was
+      tried and what stopped it being the row's own (the rationale's C13).
 - [ ] [toolkit] (limits, 2026-12-25: In a Kirigami dialog a field of many lines keeps Tab only where the
       application gives it `TextEdit::lock_focus(true)`) egui-widgets, `Dialog` under `KirigamiDialog`: a field of many lines keeps Tab (K943) only
       where the application gives it `TextEdit::lock_focus(true)`; one without gives Tab to the dialog's order,
