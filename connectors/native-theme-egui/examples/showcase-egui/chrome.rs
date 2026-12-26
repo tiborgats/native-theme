@@ -949,8 +949,9 @@ fn tooltip(
 /// `showcase-gpui/demo.rs:1123-1202`, `:1552-1605`): the side-panel toggle, a small Ghost button
 /// with gpui's `PanelLeft` icon at `icons.sizes.small` (its label where the theme states no such
 /// size), selected while the panel shows; then the environment as one line joined by " · ", cut
-/// short in the room the title leaves; the shown Widget Info's title flush right.
-/// A side `status_bar.bar.padding` leaves unstated is padded as gpui-component pads its
+/// short in the room the title leaves; the shown Widget Info's title flush right. The items
+/// stand `status_bar.item_gap` apart where the theme states it (kde-more.md K811), else egui's
+/// `item_spacing.x`, noted. A side `status_bar.bar.padding` leaves unstated is padded as gpui-component pads its
 /// `StatusBar`, which the gpui showcase's keeps ([`status_bar_padding`]), where the panel frame
 /// would keep egui's own (8 across, 2 down).
 pub(crate) fn status_bar(app: &mut App, ui: &mut egui::Ui) {
@@ -973,6 +974,11 @@ pub(crate) fn status_bar(app: &mut App, ui: &mut egui::Ui) {
         demo::inside_lines([vertical, horizontal, vertical, horizontal], lines),
     );
     let chosen = app.chosen_icons();
+    // the space between the bar's items, the toggle, the environment and the title, where the
+    // theme states it (`status_bar.item_gap`, kde-more.md K811), else egui's own
+    let stated_gap = demo::value(ui, |r| r.status_bar.item_gap);
+    let gap = stated_gap.flatten();
+    let gap_unstated = stated_gap == Some(None);
     let out = egui::Panel::bottom("status-bar")
         .frame(seams.frame)
         .show_separator_line(ui.native_separator_line(Surface::Panel(PanelSide::Bottom)))
@@ -1014,6 +1020,9 @@ pub(crate) fn status_bar(app: &mut App, ui: &mut egui::Ui) {
                 .map_or(line, |size| demo::tool_button_height(ui, size));
             ui.spacing_mut().interact_size.y = line.max(toggle);
             ui.horizontal(|ui| {
+                if let Some(gap) = gap {
+                    ui.spacing_mut().item_spacing.x = gap;
+                }
                 let label = "Toggle Side Panel";
                 let open = app.side_panel_visible;
                 let rest = open.then(|| toggle_checked(app.atlas.shown(ui.ctx())));
@@ -1120,6 +1129,14 @@ pub(crate) fn status_bar(app: &mut App, ui: &mut egui::Ui) {
         });
     seams.record(&mut app.registry, &out.response, "Status bar");
     app.registry.tag("chrome.status_bar", &out.response);
+    if gap_unstated {
+        app.registry.note_element(
+            "chrome.status_bar",
+            "item gap",
+            "not stated by the theme (status_bar.item_gap): egui's item_spacing.x between the \
+             toggle, the environment and the title",
+        );
+    }
     if let Some(sides) = demo::unstated_sides(stated) {
         app.registry.note_element(
             "chrome.status_bar",
