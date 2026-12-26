@@ -1,12 +1,18 @@
-//! Trials of the 0.8.3 spec's *Open* 2 and 3 that did not pass, kept so that
-//! a new gpui-component that lifts one shows it: its handle at a dock's outer
-//! edge, the divider in its `Settings`, and gpui-base's bar in its
-//! `Command`, `Tree`, `Settings` and `MessageScroller`.
+//! Trials of the 0.8.3 spec's *Open* 2, 3 and 6 that did not pass, kept so
+//! that a new gpui-component that lifts one shows it: its handle at a dock's
+//! outer edge, the divider in its `Settings`, gpui-base's bar in its
+//! `Command`, `Tree`, `Settings` and `MessageScroller`, and a Markdown list
+//! item or quote of ours in gpui-base's `TextView`.
 
-use gpui::{StatefulInteractiveElement as _, linear_color_stop, linear_gradient};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use gpui::{SharedString, StatefulInteractiveElement as _, linear_color_stop, linear_gradient};
 use gpui_base::dock::{
     DockArea, DockAreaRenderer, DockContext, DockLayout, DockPlacement, TabGroupRenderer,
 };
+use gpui_base::markdown_ast::Node;
+use gpui_base::{MarkdownExtensions, MarkdownNode, TextView, TextViewState};
 use gpui_base::{Scrollbar, ScrollbarMode, ScrollbarStyles, resizable_panel};
 use gpui_component::ActiveTheme as _;
 use gpui_component::setting::{SettingGroup, SettingItem, SettingPage, Settings, SettingsState};
@@ -279,4 +285,147 @@ fn one_clear_sided_thumb_style_does_not_serve_both_bars(cx: &mut TestAppContext)
         radii.top_left, radii.top_right,
         "the clear side takes the handle's corners"
     );
+}
+
+/// `extensions` with a block of ours, `name`, in place of every Markdown
+/// node `kind` takes: its text and its Markdown the node's source, drawn as
+/// that text in an element tagged `name`; `parsed` counts the nodes taken.
+fn replacing(
+    extensions: MarkdownExtensions,
+    kind: fn(&Node) -> bool,
+    name: &'static str,
+    parsed: Arc<AtomicUsize>,
+) -> MarkdownExtensions {
+    extensions
+        .block_parser(move |node, cx| {
+            if !kind(node) {
+                return None;
+            }
+            parsed.fetch_add(1, Ordering::Relaxed);
+            let source = cx.node_source(node).unwrap_or_default().to_string();
+            Some(
+                MarkdownNode::new(name, ())
+                    .text(source.clone())
+                    .markdown(source),
+            )
+        })
+        .block_renderer(
+            name,
+            move |node: &MarkdownNode, _: &mut Window, _: &mut gpui::App| {
+                div()
+                    .debug_selector(move || name.to_string())
+                    .child(SharedString::from(node.as_text().to_string()))
+            },
+        )
+}
+
+/// 5481, *Open* 6: a `MarkdownExtensions` entry of ours does not replace a
+/// list item. gpui-base hands every item to its block parsers (gpui-base
+/// `text/format/markdown.rs`, `ast_to_node`), but draws a list's child only
+/// where it is gpui-base's own item, and a block of ours there as an empty
+/// box (`text/node.rs`, `render_list_item`), so the item's renderer never
+/// runs and the item is not drawn. A whole list or a quote of ours is drawn,
+/// but as one block: a part of its source stands for the whole block in the
+/// view's text (`RenderedText::range_for_source`), so a selection or a range
+/// highlight inside it takes all of it, where gpui-base's own list and quote
+/// take the word. The disc (K743), `list_indent`, `bullet_gap`, the markers
+/// by `layout` (K792 to K796), `block_spacing` (K797 to K801) and a quote's
+/// margins (K745) are therefore laid either nowhere or by taking the list's
+/// and the quote's text out of the document's selection.
+#[gpui::test]
+fn a_markdown_entry_of_ours_draws_no_list_item_and_takes_a_list_or_quote_whole(
+    cx: &mut TestAppContext,
+) {
+    const SOURCE: &str = "- one two\n- three\n\n> four five\n";
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let items_parsed = Arc::new(AtomicUsize::new(0));
+    let blocks_parsed = Arc::new(AtomicUsize::new(0));
+    let slot: Rc<RefCell<Option<[Entity<TextViewState>; 3]>>> = Rc::default();
+    let built = slot.clone();
+    let (items_count, blocks_count) = (items_parsed.clone(), blocks_parsed.clone());
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, cx| {
+            let [plain, items, blocks] = built
+                .borrow_mut()
+                .get_or_insert_with(|| {
+                    [(); 3].map(|_| cx.new(|cx| TextViewState::markdown(SOURCE, cx)))
+                })
+                .clone();
+            let item_entry = replacing(
+                MarkdownExtensions::default(),
+                |node| matches!(node, Node::ListItem(_)),
+                "ours-item",
+                items_count.clone(),
+            );
+            let block_entry = replacing(
+                replacing(
+                    MarkdownExtensions::default(),
+                    |node| matches!(node, Node::List(_)),
+                    "ours-list",
+                    blocks_count.clone(),
+                ),
+                |node| matches!(node, Node::Blockquote(_)),
+                "ours-quote",
+                blocks_count.clone(),
+            );
+            div()
+                .w(px(400.))
+                .flex()
+                .flex_col()
+                .child(TextView::new(&plain))
+                .child(TextView::new(&items).markdown_extensions(item_entry))
+                .child(TextView::new(&blocks).markdown_extensions(block_entry))
+                .into_any_element()
+        }),
+    );
+    for _ in 0..3 {
+        cx.run_until_parked();
+        redraw(cx);
+    }
+    let [plain, _, blocks] = slot.borrow().clone().expect("the states were made");
+
+    assert!(
+        items_parsed.load(Ordering::Relaxed) >= 2,
+        "gpui-base hands each of the two list items to the entry"
+    );
+    assert!(
+        cx.debug_bounds("ours-item").is_none(),
+        "a list item of ours is drawn"
+    );
+    assert!(
+        blocks_parsed.load(Ordering::Relaxed) >= 2,
+        "gpui-base hands the list and the quote to the entry"
+    );
+    for drawn in ["ours-list", "ours-quote"] {
+        assert!(cx.debug_bounds(drawn).is_some(), "{drawn} is not drawn");
+    }
+
+    let at = |word: &str| {
+        let start = SOURCE.find(word).expect("the word is in the source");
+        start..start + word.len()
+    };
+    for (word, whole) in [("two", ["one two", "three"]), ("five", ["four", "five"])] {
+        let own = plain.read_with(cx, |state, _| {
+            let text = state.rendered_text();
+            text.range_for_source(at(word))
+                .and_then(|range| text.as_str().get(range).map(str::to_string))
+        });
+        assert_eq!(
+            own.as_deref(),
+            Some(word),
+            "gpui-base's own block takes the word"
+        );
+        let ours = blocks.read_with(cx, |state, _| {
+            let text = state.rendered_text();
+            text.range_for_source(at(word))
+                .and_then(|range| text.as_str().get(range).map(str::to_string))
+        });
+        assert!(
+            ours.as_deref()
+                .is_some_and(|taken| whole.iter().all(|part| taken.contains(part))),
+            "a block of ours takes all of {whole:?} for {word:?}: {ours:?}"
+        );
+    }
 }

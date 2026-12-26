@@ -1453,7 +1453,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `rich_text.bullet`'s disc (kde-breeze's 6 x 6, K743), `list_indent`,
   `bullet_gap` and `block_spacing` are not laid; nor is a quote's margin
   (kde-breeze's 40 at either side, K745), as gpui-base lays a quote full
-  width.
+  width. A `MarkdownExtensions` entry of one's own does not reach them
+  either: gpui-base draws a block of one's own that stands for a list item
+  as an empty box, and a whole list or quote of one's own is one block, so
+  a selection or a range highlight inside it takes all of it.
 - **A struck-out text's line:** gpui draws a strike-through at its own
   place in the line, worked out from the line's height and the font's ascent
   (gpui 0.3.0 `text_system/line.rs`, the strikethrough's origin in
