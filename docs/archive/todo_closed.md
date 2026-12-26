@@ -8065,3 +8065,14 @@ Core round 58 reworded four iced entries that the iced lane had built or was bui
       title is never narrower than `list.header_min_section_size` wherever the theme states it (K1117, K1146), the
       size validated (`Unmapped("list.header_min_section_size")` for an invalid one). Test
       `a_short_titles_column_is_the_least_section_size_wide`.
+
+- [x] [error 0.8.3] (limits, 2026-12-26: `[toolkit]`: End after iced's triple click goes to the visual line's end, not the paragraph's)
+      native-theme-iced `TextArea`, iced's `text_editor`: Qt's third click selects the whole paragraph, its cursor
+      at the paragraph's end, and End stays there (K1160); iced's third click performs `Action::SelectLine`, which
+      keeps the cursor inside the paragraph, and End from there was iced's own, to that cursor's visual line's end.
+      Refiled from `[toolkit]` (review 62 S4): iced's `Action::Move(Motion::Right)` with a selection sets the
+      cursor at the selection's end and drops it (iced_graphics 0.14.0 `src/text/editor.rs`, `perform`).
+  *Closed 2026-12-26, fixed (iced round 63, a2d6f617e; review 62 S4):* under `caret.direction_mark` `QtFlag`,
+      End from a paragraph a triple click chose sends `Move(Right)` in place of iced's End, so the cursor goes to
+      the paragraph's end and the selection drops (`TextArea::line_end`). Test
+      `end_with_a_selection_goes_from_the_cursor_as_k1162_reads`.
