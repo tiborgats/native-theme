@@ -739,6 +739,24 @@ edge cuts only where Qt and gpui both give that device row to it.
 | gpui `widgets/table_parts.rs`, a selected row's edge at a tie | A selected alternate row's edge that cuts a device row in half draws that device row in the selection's fill or the neighbour's, not the tint `list.selected_edge_fill` states for a bottom edge's tie | U | Qt gives a device row an edge cuts in half to the upper row (K715, K748), so a selected row's bottom edge at a tie takes that device row, tinted, and its top edge leaves it to the neighbour. gpui snaps a layout box's edges halves toward zero (`taffy.rs`, `round_half_toward_zero`), so it gives that device row to the lower row: under a selected row's bottom tie to the neighbour, at its top tie to the selected row, whose first device row Qt draws in the neighbour's colour. The connector tints neither. Needs of GPUI Kit a layout snap that gives a tie to the upper box | gpui | - | NEW | gpui 0.3.0 `taffy.rs` `layout_bounds`, `util.rs` `round_half_toward_zero` read; the test `a_selected_rows_edge_device_row_is_tinted_where_gpui_and_qt_give_it_to_the_row` | - |
 | gpui `widgets/table_parts.rs`, a selected row's edge where s × the row's height is not whole | Where the rows' height times the scale is no whole number of device pixels (30 at 0.75 and 1.25), a selected alternate row's edge that cuts a device row Qt gives the row is drawn untinted where gpui lays the row off that device row | U | Qt places each row at its unrounded logical place, so the device row an edge cuts follows `fract(s × y)` (K747). gpui snaps each row's box on its own (`taffy.rs`, `layout_bounds`), so a row's box drifts from its unrounded place by up to a device row: at 0.75 and 1.25 a 30 px row's box is laid a device row short of the bottom edge's cut device row, which then belongs to the next row in gpui, and the connector leaves it untinted. Needs of GPUI Kit rows laid at their unrounded places, or their edges given by the application | gpui | - | NEW | gpui 0.3.0 `taffy.rs` `layout_bounds` read; the test `a_selected_rows_edge_device_row_is_tinted_where_gpui_and_qt_give_it_to_the_row`, at 0.75 and 1.25 every bottom edge laid one or two device rows above its cut one | - |
 
+## gpui's dock buttons and Markdown lists and quotes (gpui writer 9, 2026-12-26)
+
+Not read from a comment: the ruling on backlog 2990 (`[toolkit]`, the rationale's C13) and the partial seams of
+backlog 5481 against gpui-component and gpui-base 1.0.0 and 1.1.0 (the same in both for what these rows name). The
+gpui connector lays a Markdown list's indent and gap on an item's first line, a quote's margins and the block spacing
+between paragraphs (`geometry::list_marker`, `blockquote`, `paragraph_gap`); the rows below are what is left. The
+trial `a_markdown_entry_of_ours_draws_no_list_item_and_takes_a_list_or_quote_whole`
+(`connectors/native-theme-gpui/src/widgets/tests/toolkit_trials.rs`) shows that a `MarkdownExtensions` entry of one's
+own reaches none of them: a list item of one's own is drawn as an empty box, a whole list or quote of one's own is
+one block that a selection takes whole. Written without a compile; the gpui builder runs the trial.
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| gpui README, Limits, A Markdown `TextView`'s lists and quotes | A Markdown list's marker is gpui-base's glyph or number, not `rich_text.bullet`'s disc | U | kde-breeze states a 6 x 6 disc (K743) laid by `rich_text.layout` (K792 to K796); gpui-base draws the text "•" or the number in the marker's column, and `list_style` refines only that column's box, not the element it holds | gpui | - | NEW | gpui-base 1.0.0 `text/node.rs` `render_list_item_row` read; the trial above | - |
+| gpui README, Limits, A Markdown `TextView`'s lists and quotes | A Markdown list item's continuation paragraph and a nested list keep gpui-base's indent of 1.4 body sizes, not `rich_text.list_indent` | U | `geometry::list_marker` lays `list_indent` (40, K743, K744) as the marker column's least width, which moves an item's first line only; gpui-base indents the item's later paragraphs by `pl` and a nested list by `ml` of its own indent, which nothing refines | gpui | - | NEW | gpui-base 1.0.0 `text/node.rs` `render_list_item_row` and `render_list_item` read; the trial above | - |
+| gpui README, Limits, A Markdown `TextView`'s lists and quotes | Markdown list items stand a quarter body size apart, not `rich_text.block_spacing` | U | kde-breeze states the space between blocks, items included (K797 to K801: 6 at Noto Sans 10); gpui-base spaces items by `pt` of a quarter body size, which nothing refines, and the paragraph gap `geometry::paragraph_gap` sets does not reach inside a list | gpui | - | NEW | gpui-base 1.0.0 `text/node.rs` `render_list_item_row` read; the trial above | - |
+| gpui README, Limits, A Markdown `TextView`'s lists and quotes | A Markdown quote inside a quote takes the stated right margin again | U | `geometry::blockquote` lays `rich_text.quote`'s margins (40 either side, K745) by the quote's one refinement, which gpui-base applies to every level, so each nested quote narrows by the right margin again where Qt keeps one (K796) | gpui | - | NEW | gpui-base 1.0.0 `text/node.rs` `BlockNode::Blockquote` read; the trial above | - |
+
 ## Counts
 
 The second row of design run 13 is sized by part, so it stands in no size column; the row of iced's shadow at a box's
@@ -750,10 +768,10 @@ it goes with, so it stands in no size column either.
 | E | 134 | 81 | 35 | 29 | 13 |
 | M | 27 | 21 | 17 | 2 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 53 | 49 | 0 | 0 | 0 |
+| U | 57 | 53 | 0 | 0 | 0 |
 | D | 84 | 71 | 14 | 0 | 0 |
 | F | 42 | 20 | 0 | 1 | 0 |
-| all | 345 | 242 | 66 | 32 | 14 |
+| all | 349 | 246 | 66 | 32 | 14 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

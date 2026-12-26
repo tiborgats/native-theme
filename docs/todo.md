@@ -5018,6 +5018,52 @@ Checklist of likely needed PRs (discover exact gaps during connector work):
       state, or a caret the application draws. Crate: gpui; size -; checked: gpui-base 1.0.0 `input/base/element.rs`
       and `input/base/state.rs` read; release in the sorting: -. `[toolkit]`: class U with no release, what was
       tried and what stopped it being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-26: A Markdown list's marker is gpui-base's glyph or number)
+      native-theme-gpui README, Limits, *A Markdown `TextView`'s lists and quotes*: a list's marker is the text
+      "•" or the number, not `rich_text.bullet`'s 6 x 6 disc (K743) laid by `rich_text.layout` (K792 to K796).
+      gpui-base draws the marker's text in a column that `list_style` refines as a box only (gpui-base 1.0.0
+      `text/node.rs`, `render_list_item_row`). Tried in the connector: a `MarkdownExtensions` entry of its own for
+      the list item (drawn by gpui-base as an empty box) and for the whole list (one block, which a selection or
+      a range highlight takes whole), the trial
+      `a_markdown_entry_of_ours_draws_no_list_item_and_takes_a_list_or_quote_whole`
+      (`src/widgets/tests/toolkit_trials.rs`). The request, not sent without the maintainer's approval: the
+      marker's element given by the application. Crate: gpui; size -; checked: gpui-base 1.0.0 and 1.1.0
+      `text/node.rs` read, the trial written without a compile; release in the sorting: -. `[toolkit]`: class U
+      with no release, what was tried and what stopped it being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-26: A Markdown list item's continuation paragraph and a nested list keep gpui)
+      native-theme-gpui README, Limits, *A Markdown `TextView`'s lists and quotes*: an item's later paragraphs
+      and a nested list are indented gpui-base's 1.4 body sizes, not `rich_text.list_indent` (40, K743, K744,
+      K801). `geometry::list_marker` lays `list_indent` as the marker column's least width, which moves an item's
+      first line only; gpui-base indents the rest by a `pl` and an `ml` of its own (gpui-base 1.0.0
+      `text/node.rs`, `render_list_item_row`, `render_list_item`). Tried in the connector: the marker column, and
+      a `MarkdownExtensions` entry of its own (the trial
+      `a_markdown_entry_of_ours_draws_no_list_item_and_takes_a_list_or_quote_whole`). The request, not sent
+      without the maintainer's approval: the list's indent as a refinement. Crate: gpui; size -; checked:
+      gpui-base 1.0.0 and 1.1.0 `text/node.rs` read, the trial written without a compile; release in the
+      sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's own
+      (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-26: Markdown list items stand a quarter body size apart)
+      native-theme-gpui README, Limits, *A Markdown `TextView`'s lists and quotes*: list items stand a quarter
+      body size apart, not `rich_text.block_spacing` (6 at Noto Sans 10, K797, K798). gpui-base spaces items by
+      a `pt` of its own (gpui-base 1.0.0 `text/node.rs`, `render_list_item_row`), and the paragraph gap
+      `geometry::paragraph_gap` sets does not reach inside a list. Tried in the connector: `list_style`, which
+      refines the marker's column only, and a `MarkdownExtensions` entry of its own (the trial
+      `a_markdown_entry_of_ours_draws_no_list_item_and_takes_a_list_or_quote_whole`). The request, not sent
+      without the maintainer's approval: the items' gap as a style. Crate: gpui; size -; checked: gpui-base
+      1.0.0 and 1.1.0 `text/node.rs` read, the trial written without a compile; release in the sorting: -.
+      `[toolkit]`: class U with no release, what was tried and what stopped it being the row's own (the
+      rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-26: A Markdown quote inside a quote takes the stated right margin again)
+      native-theme-gpui README, Limits, *A Markdown `TextView`'s lists and quotes*: `geometry::blockquote` lays
+      `rich_text.quote`'s margins (40 either side, K745) by the quote's one refinement, which gpui-base applies
+      at every level (gpui-base 1.0.0 `text/node.rs`, `BlockNode::Blockquote`), so a nested quote narrows by the
+      right margin again, where Qt keeps one right margin at every level (K796). Tried in the connector: the
+      margins on the one refinement, and a `MarkdownExtensions` entry of its own (the trial
+      `a_markdown_entry_of_ours_draws_no_list_item_and_takes_a_list_or_quote_whole`). The request, not sent
+      without the maintainer's approval: the quote's level given to its style. Crate: gpui; size -; checked:
+      gpui-base 1.0.0 and 1.1.0 `text/node.rs` read, the trial written without a compile; release in the
+      sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's own
+      (the rationale's C13).
 - [ ] [toolkit] (limits L238) **A view whose scrolling can be made inert.** gpui README, Widgets, Disabled
       views: the scroll area round a disabled `List`, `Tree` or `DataTable` does not scroll by the wheel
       turned over the view, where a disabled Qt view keeps its place and its parent scroll area scrolls
@@ -7104,6 +7150,15 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       the font, the direction and the level, kde-more.md K792 to K796) and `block_spacing` with
       `RichTextLayout::block_spacing` (one margin between any two blocks, floor(pixel size / 2), K797 to K801); the
       connector lays them too.
+      *gpui writer 9 (2026-12-26), written without a compile:* `geometry::list_marker` lays `list_indent` as the
+      marker column's least width and `bullet_gap` as its trailing padding where `block_spacing` is stated,
+      `geometry::blockquote` lays `quote`'s margin sides (its width then auto), and the new
+      `geometry::paragraph_gap` gives `block_spacing` for `TextViewStyle::paragraph_gap`, divided by the window's
+      rem size (tests `lists_quotes_and_blocks_take_the_stated_metrics`, `mapping/geometry.rs`, and
+      `a_markdown_view_lays_the_stated_list_indent_quote_margin_and_block_spacing`, `tests/seams.rs`). What
+      gpui-base's refinements do not reach is `[toolkit]`: limits.md, *gpui's dock buttons and Markdown lists and
+      quotes*, four rows, each with its entry in this file's gpui section, after the trial
+      `a_markdown_entry_of_ours_draws_no_list_item_and_takes_a_list_or_quote_whole`.
 - [ ] [error 0.8.3] (backlog 5481) The egui connector does not account for `ResolvedTheme::rich_text`: the test
       `roles_are_the_widget_fields_of_resolved_theme` (`connectors/native-theme-egui/src/roles.rs`) compares the
       resolved theme's widget fields with `Role::all()` and `WIDGETS_WITHOUT_A_ROLE`, which holds no `rich_text`, so
