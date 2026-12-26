@@ -38,6 +38,27 @@
 
 use crate::FontStyle;
 
+/// The logical DPI KDE's Qt draws a point size at (kde-more.md K1119:
+/// offscreen and on Xvfb).
+const QT_DPI: f64 = 96.0;
+/// Points per inch.
+const POINTS_PER_INCH: f64 = 72.0;
+
+/// The whole pixel size KDE's Qt draws `points` at at 96 DPI:
+/// `round(points × 96 / 72)`, halves up (kde-more.md K1119: 6 to 24 pt at 8,
+/// 9, 11, 12, 13, 15, 16, 17, 19, 20, 21, 23, 24, 25, 27, 28, 29, 31 and 32
+/// px, each reading the same as at that pixel size). `None` where `points`
+/// is not finite or not above 0, or the size is below 1 px or beyond `u32`.
+pub(crate) fn qt_pixel_size_of_points(points: f32) -> Option<u32> {
+    if !(points.is_finite() && points > 0.0) {
+        return None;
+    }
+    let px = (f64::from(points) * QT_DPI / POINTS_PER_INCH).round();
+    (1.0..=f64::from(u32::MAX))
+        .contains(&px)
+        .then_some(px as u32)
+}
+
 #[cfg(any(
     test,
     all(feature = "system-fonts", target_os = "linux", feature = "kde")

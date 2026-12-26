@@ -4,6 +4,8 @@
 
 use ttf_parser::{Face, OutlineBuilder, Tag};
 
+pub(crate) use super::qt_pixel_size_of_points;
+
 /// One pixel in 26.6 fixed point.
 const PIXEL: u64 = 64;
 /// Half of [`PIXEL`], added before a division by it rounds halves up.
@@ -16,10 +18,6 @@ const O_UP: u64 = 40;
 const FIXED_ONE: u64 = 65_536;
 /// Half of [`FIXED_ONE`], added before a division by it rounds halves up.
 const FIXED_HALF: u64 = 32_768;
-/// The logical DPI Qt draws a point size at (K1119: offscreen and on Xvfb).
-const DPI: f64 = 96.0;
-/// Points per inch.
-const POINTS_PER_INCH: f64 = 72.0;
 /// The largest magnitude to which an `f32` holds every whole number, 2^24.
 const F32_WHOLE: f32 = 16_777_216.0;
 
@@ -40,9 +38,10 @@ const F32_WHOLE: f32 = 16_777_216.0;
 /// autohint off) at a scale of 1. Under other hinting, another Qt or FreeType, or another scale,
 /// the rule was not measured, and the caller does not take it there.
 ///
-/// `None` unless the face is of the class the fit reproduces: TrueType outlines (a `glyf` table,
-/// no `CFF ` or `CFF2` table); the glyphs of "o", "M" and "H" present; the "M" box's bottom 0 and
-/// its top the "H" box's top. `None` where `emboldened`, the face drawn emboldened for a bold
+/// `None` unless the face is of the class the fit reproduces: TrueType outlines (no `CFF ` or
+/// `CFF2` table; ttf-parser outlines a glyph from `glyf`, `CFF ` or `CFF2` alone, so a face with
+/// none of them has no "M" to read); the glyphs of "o", "M" and "H" present; the "M" box's
+/// bottom 0 and its top the "H" box's top, above the baseline; T above 0. `None` where `emboldened`, the face drawn emboldened for a bold
 /// request it has no bold face for: Q54 saw such an "M" stand ceil(px / 24) higher, but did not
 /// trace when Qt emboldens. `None` for a face with variation axes (an `fvar` table): the boxes of
 /// the instance Qt draws were not checked against these. `None` where the face does not parse or
@@ -56,7 +55,7 @@ pub(crate) fn qt_tight_m_height(face: &[u8], index: u32, px: u32, emboldened: bo
     let face = Face::parse(face, index).ok()?;
     let raw = face.raw_face();
     let has = |tag: &[u8; 4]| raw.table(Tag::from_bytes(tag)).is_some();
-    if !tags_rise(&face) || !has(b"glyf") || has(b"CFF ") || has(b"CFF2") || has(b"fvar") {
+    if !tags_rise(&face) || has(b"CFF ") || has(b"CFF2") || has(b"fvar") {
         return None;
     }
     let (_, o_top) = extent(&face, 'o')?;
@@ -65,23 +64,9 @@ pub(crate) fn qt_tight_m_height(face: &[u8], index: u32, px: u32, emboldened: bo
     tight_m_height_of(face.units_per_em(), o_top, m, h_top, px)
 }
 
-/// The whole pixel size Qt draws `points` at at 96 DPI: `round(points × 96 / 72)`, halves up
-/// (K1119: 6 to 24 pt at 8, 9, 11, 12, 13, 15, 16, 17, 19, 20, 21, 23, 24, 25, 27, 28,
-/// 29, 31 and 32 px, each reading the same as at that pixel size). `None` where `points` is not
-/// finite or not above 0, or the size is below 1 px or beyond `u32`.
-pub(crate) fn qt_pixel_size_of_points(points: f32) -> Option<u32> {
-    if !(points.is_finite() && points > 0.0) {
-        return None;
-    }
-    let px = (f64::from(points) * DPI / POINTS_PER_INCH).round();
-    (1.0..=f64::from(u32::MAX))
-        .contains(&px)
-        .then_some(px as u32)
-}
-
 /// T from the units per em, the "o" box's top, the "M" box's bottom and top and the "H" box's
-/// top, at `px`: [`fit`] where the "M" stands on the baseline and is as high as the "H", `None`
-/// elsewhere.
+/// top, at `px`: [`fit`] where the "M" stands on the baseline, above it, and is as high as the
+/// "H", `None` elsewhere and where T is 0.
 fn tight_m_height_of(
     units_per_em: u16,
     o_top: i64,
@@ -98,6 +83,7 @@ fn tight_m_height_of(
         u64::try_from(m_top).ok()?,
         u64::from(px),
     )
+    .filter(|t| *t > 0)
 }
 
 /// Q54's fit ([`qt_tight_m_height`]) from the units per em, the "o"'s and the "M"'s tops and the
@@ -354,6 +340,10 @@ mod tests {
         assert_eq!(tight_m_height_of(1000, 0, (0, 714), 714, 13), None);
         assert_eq!(tight_m_height_of(1000, -546, (0, 714), 714, 13), None);
         assert_eq!(tight_m_height_of(1000, 546, (0, 714), 714, 0), None);
+        // review 77, MINOR 1: a degenerate "M" (no height, as the "H") and a T of 0 are refused
+        assert_eq!(tight_m_height_of(1000, 546, (0, 0), 0, 13), None);
+        assert_eq!(tight_m_height_of(1000, 546, (0, 10), 10, 13), None);
+        assert_eq!(fit(1000, 546, 10, 13), Some(0));
     }
 
     /// An outline's box is that of its on-curve points, where its control points stay within
@@ -422,7 +412,9 @@ mod tests {
     /// A face with a `CFF ` or a `CFF2` table, with an `fvar` table or with no `glyf` table, and
     /// one whose table records' tags do not rise, are refused: the fixture face with one record
     /// renamed, each new tag at a place where the records still rise (Fira Mono Medium's records:
-    /// DSIG, GDEF, GPOS, GSUB, OS/2, cmap, cvt, fpgm, gasp, glyf, head and on), but `zzzz`.
+    /// DSIG, GDEF, GPOS, GSUB, OS/2, cmap, cvt, fpgm, gasp, glyf, head and on), but `zzzz`. The
+    /// face with no `glyf` table is a backstop: no gate of its own refuses it, ttf-parser finds
+    /// no outline for its "M".
     #[test]
     fn a_cff_variable_or_glyf_less_face_is_refused() {
         let face = fira_mono();

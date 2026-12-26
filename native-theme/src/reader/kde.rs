@@ -35,7 +35,7 @@ use crate::icons::IconSizes;
 use crate::kde::colors::{get_color, kconfig_bool};
 use crate::kde::{
     caret_blink, create_kde_parser, icon_theme, parse_icon_sizes_from_index_theme, read_breezerc,
-    read_kconfig, read_kdeglobals, read_kwinrc,
+    read_kcmfontsrc, read_kconfig, read_kdeglobals, read_kwinrc,
 };
 use crate::platform::KdeRoleKind;
 use crate::platform::kde_accent::DEFAULT_TINT_FACTOR;
@@ -118,6 +118,9 @@ pub(crate) fn read(with_portal_accent: bool) -> Result<SystemSnapshot, Error> {
     if let Some(breezerc) = read_breezerc() {
         breeze_style(&breezerc, &ini, &mut snapshot.overrides);
         snapshot.overrides.kde_decoration_button_size = decoration_button_size(&breezerc);
+    }
+    if let Some(kcmfontsrc) = read_kcmfontsrc() {
+        snapshot.overrides.kde_forced_font_dpi = forced_font_dpi(&kcmfontsrc);
     }
     lay_environment(&mut snapshot.overrides, |name| std::env::var_os(name));
     let data_dirs = data_dirs();
@@ -1041,14 +1044,30 @@ fn hint_style(value: &str) -> Option<FontHinting> {
 
 /// `overrides` with the hint style `hinting` gives for the UI font's family,
 /// the preset's where the system states none, over the one of
-/// [`text_rendering`], which stays where `hinting` gives none.
+/// [`text_rendering`], which stays where `hinting` gives none; and the title
+/// bar font's the same way (`SystemOverrides::kde_title_font_hinting`): the
+/// one `hinting` gives for its family, KWin's default ([`FONT_FAMILY`],
+/// kde-more.md K1106) where kdeglobals states no `[WM] activeFont`, over
+/// [`text_rendering`]'s.
 fn lay_hinting(overrides: &mut SystemOverrides, hinting: &impl Fn(&str) -> Option<FontHinting>) {
-    let family = overrides
-        .ui_font
+    let family_of = |font: Option<&OsFont>| {
+        font.and_then(|font| font.family.clone())
+            .unwrap_or_else(|| Arc::from(FONT_FAMILY))
+    };
+    let family = family_of(overrides.ui_font.as_ref());
+    let title_family = family_of(overrides.title_bar_font.as_ref());
+    let written = overrides
+        .text_rendering
         .as_ref()
-        .and_then(|font| font.family.as_deref())
-        .unwrap_or(FONT_FAMILY);
-    if let Some(style) = hinting(family) {
+        .and_then(|rendering| rendering.hinting);
+    let style = hinting(&family);
+    let title_style = if title_family == family {
+        style
+    } else {
+        hinting(&title_family)
+    };
+    overrides.kde_title_font_hinting = title_style.or(written);
+    if let Some(style) = style {
         overrides.text_rendering.get_or_insert_default().hinting = Some(style);
     }
 }
@@ -1413,6 +1432,16 @@ pub(crate) fn decoration_border_size(kwinrc: &Ini) -> (Option<bool>, Option<Arc<
 pub(crate) fn decoration_button_size(breezerc: &Ini) -> Option<Arc<str>> {
     breezerc
         .get("Windeco", "ButtonSize")
+        .map(|value| Arc::from(value.trim()))
+}
+
+/// The font DPI Plasma's font settings force, `kcmfontsrc` `[General]
+/// forceFontDPI` (trimmed), as written, `None` where absent; the title bar's
+/// sizes were measured at 96 (kde-more.md K1119), and what another value
+/// means for them the `kde-breeze` builder decides.
+pub(crate) fn forced_font_dpi(kcmfontsrc: &Ini) -> Option<Arc<str>> {
+    kcmfontsrc
+        .get("General", "forceFontDPI")
         .map(|value| Arc::from(value.trim()))
 }
 
@@ -2079,17 +2108,36 @@ fn system_m_height(family: &str, weight: u16, size: FontSize) -> Option<u32> {
                 .map(u32::from)?
         }
     };
-    let face = crate::fonts::system_face(family, weight, FontStyle::Normal).or_else(|| {
-        crate::fonts::substitute_family_cached(family).and_then(|substitute| {
-            crate::fonts::system_face(&substitute, weight, FontStyle::Normal)
-        })
-    })?;
+    let face = face_or_substitute(
+        family,
+        &|family| crate::fonts::system_face(family, weight, FontStyle::Normal),
+        &crate::fonts::substitute_family_cached,
+    )?;
     let own = ttf_parser::Face::parse(&face.data, face.index)
         .ok()?
         .weight()
         .to_number();
-    let emboldened = weight >= QFONT_BOLD_WEIGHT && own < QFONT_BOLD_WEIGHT;
-    qt_tight_m_height(&face.data, face.index, px, emboldened)
+    qt_tight_m_height(&face.data, face.index, px, emboldened(weight, own))
+}
+
+/// The face `find` gives for `family`, else the one it gives for the family
+/// `substitute` names in its place (fontconfig's, as
+/// [`system_line_metrics`] finds a face); `None` where neither gives one.
+#[cfg(any(test, feature = "system-fonts"))]
+fn face_or_substitute<F>(
+    family: &str,
+    find: &impl Fn(&str) -> Option<F>,
+    substitute: &impl Fn(&str) -> Option<String>,
+) -> Option<F> {
+    find(family).or_else(|| substitute(family).and_then(|other| find(&other)))
+}
+
+/// Whether a face whose own weight is `own` is drawn emboldened for the
+/// weight `asked`, as [`with_named_face`] counts it: a bold request
+/// ([`QFONT_BOLD_WEIGHT`] or more) met by a face lighter than bold.
+#[cfg(any(test, feature = "system-fonts"))]
+fn emboldened(asked: u16, own: u16) -> bool {
+    asked >= QFONT_BOLD_WEIGHT && own < QFONT_BOLD_WEIGHT
 }
 
 /// The source of the diagnostics of a font without line metrics
