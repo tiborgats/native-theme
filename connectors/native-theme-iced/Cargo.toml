@@ -113,6 +113,12 @@ name = "trial-text"
 required-features = ["system-fonts"]
 
 [[example]]
+# The highlighter in a text of 5,000 lines while a drag selects, and the
+# input method beside the area's `Focused` (spec O4).
+name = "trial-editor"
+required-features = ["widgets"]
+
+[[example]]
 name = "showcase-iced"
 # `iced_aw`: the window's menus are the connector's `widgets::menu`, which
 # opens, closes and places them with `iced_aw`'s `MenuBar`. The showcase's
