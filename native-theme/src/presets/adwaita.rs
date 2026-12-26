@@ -68,11 +68,12 @@
 //! widget's `disabled_opacity` takes ([`DISABLED_OPACITY_HIGH`]); the border
 //! opacity 0.5 (`layout.border_opacity`, [`BORDER_OPACITY_HIGH`]); and the
 //! notebook's line under its tabs and a hovered tab's line at 0.5 of the
-//! window text ([`TAB_LINE_ALPHA_HIGH`]), the last two from GN-46's
-//! high-contrast dumps. Every other value at `High` is `Normal`'s. The same
-//! dumps draw the frames' line, the default border colour, at 0.5 of the
-//! text too, where the preset's colour stays the one at 0.15: not yet
-//! carried over. A query for anything else returns
+//! window text ([`TAB_LINE_ALPHA_HIGH`]); and the default border colour, the
+//! separator's line, the unchecked box's and circle's outline and the
+//! splitter's line, the window text at 0.5, translucent
+//! ([`lay_high_contrast_lines_over`]; a palette's `border` slot stays its
+//! own), the last three from GN-46's high-contrast dumps. Every other value
+//! at `High` is `Normal`'s. A query for anything else returns
 //! the part's base style. A maximized or full-screen window has no data of
 //! its own: its frame and title bar are the normal window's.
 //!
@@ -191,7 +192,7 @@ use crate::widgets::{
     InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuWidget, PopoverWidget,
     ProgressBarWidget, RadioWidget, ResolvedTheme, ScrollbarWidget, SegmentedControlWidget,
     SeparatorWidget, SidebarWidget, SliderWidget, SpinnerWidget, SplitterWidget, StatusBarWidget,
-    SwitchWidget, TabLayout, TabWidget, ToolbarWidget, TooltipWidget, WidgetOrigin,
+    SwitchWidget, TabInteraction, TabLayout, TabWidget, ToolbarWidget, TooltipWidget, WidgetOrigin,
 };
 use crate::window::WindowChrome;
 
@@ -368,9 +369,12 @@ const LIGHT: SchemeColors = SchemeColors {
     // background-color: $hover_color }`, the text at 7 % (_notebook.scss:127-129,
     // _colors.scss:268)
     hover_layer: srgb8(0x0000_060e),
-    // `checkbox.unchecked_border_color`, `separator.line_color`, `splitter.hover_color`: 0.7.2
-    // adwaita.toml (uncited)
-    frame: srgb8(0xd5d5_d5ff),
+    // `checkbox.unchecked_border_color`, `separator.line_color`: gnome-black-box.md GN-46's dumps
+    // (`out/sheet/run{1,2}/light_normal_t1/`, both runs alike): `separator__rest`'s line and the
+    // unchecked `check_off__rest` and `radio_off__rest` outlines rgba(0,0,6,0.12), libadwaita's
+    // $border_color, the window text at 15 %, translucent (0.12 × 255 = 30.6, 0x1f), where 0.7.2
+    // adwaita.toml stated #d5d5d5 without a source
+    frame: srgb8(0x0000_061f),
     // `list.hover_background`, `expander.hover_background`: 0.7.2 adwaita.toml (uncited)
     row_hover: srgb8(0xebeb_edff),
     // `input.placeholder_color`: 0.7.2 adwaita.toml (uncited)
@@ -520,9 +524,12 @@ const DARK: SchemeColors = SchemeColors {
     // background-color: $hover_color }`, the text at 7 % (_notebook.scss:127-129,
     // _colors.scss:268)
     hover_layer: srgb8(0xffff_ff12),
-    // `checkbox.unchecked_border_color`, `separator.line_color`, `splitter.hover_color`: 0.7.2
-    // adwaita.toml (uncited)
-    frame: srgb8(0x4a4a_4eff),
+    // `checkbox.unchecked_border_color`, `separator.line_color`: gnome-black-box.md GN-46's dumps
+    // (`out/sheet/run{1,2}/dark_normal_t1/`, both runs alike): `separator__rest`'s line and the
+    // unchecked `check_off__rest` and `radio_off__rest` outlines rgba(255,255,255,0.15), the
+    // window text at 15 %, translucent (0.15 × 255 = 38.25, 0x26), where 0.7.2 adwaita.toml stated
+    // #4a4a4e without a source
+    frame: srgb8(0xffff_ff26),
     // `list.hover_background`, `expander.hover_background`: 0.7.2 adwaita.toml (uncited)
     row_hover: srgb8(0x3030_34ff),
     // `input.placeholder_color`: 0.7.2 adwaita.toml (uncited)
@@ -1615,6 +1622,33 @@ fn lay_accent_over(c: &mut SchemeColors, accent: Color, scheme: Scheme) {
     c.focus_ring = translucent(Color::new(r, g, b, a), FOCUS_RING_ALPHA);
 }
 
+/// Lays `Contrast::High`'s lines over the scheme's colours `c`: the default
+/// border colour (every outline drawn in it, the list's grid, the menu's
+/// separator and the menu bar's line), the separator's line and the
+/// unchecked box's and circle's outline (`frame`), and the splitter's and the
+/// segmented control's line (`splitter_line`), each the window text at
+/// [`BORDER_OPACITY_HIGH`], translucent, as libadwaita's `$border_color`
+/// at `--border-opacity` 50 % draws them (gnome-black-box.md GN-46's
+/// high-contrast dumps).
+fn lay_high_contrast_lines_over(c: &mut SchemeColors) {
+    // `defaults.border.color`, `separator.line_color`, `checkbox.unchecked_border_color`,
+    // `splitter.handle` under high contrast: gnome-black-box.md GN-46's high-contrast dumps
+    // (`out/sheet/run{1,2}/{light,dark}_hc_t1/`, both runs alike): `frame__rest` (a GtkFrame's 1 px
+    // border), `notebook__rest` (the notebook's frame), `listbox_boxed__rest` (the boxed list's
+    // 1 px outline and the line under a row), `columnview__separators` (the lines between rows and
+    // columns), `separator__rest`, `paned__rest`, `menubar__rest` (the bar's bottom line),
+    // `menu__open@popup0` (the separators), `check_off__rest` and `radio_off__rest` (the outline)
+    // all draw rgba(0,0,6,0.4) light and rgba(255,255,255,0.5) dark, the window text
+    // (rgba(0,0,6,0.8), #ffffff) at 50 %, where at normal contrast the GtkFrame, the notebook, the
+    // separators and the outlines draw rgba(0,0,6,0.12) / rgba(255,255,255,0.15); `frame__rest`'s
+    // PNG reads #969699 light over #fafafb and #919193 dark over #222226, the layer laid over the
+    // window
+    let line = layer_of(c.row_foreground, BORDER_OPACITY_HIGH);
+    c.window_border = line;
+    c.frame = line;
+    c.splitter_line = line;
+}
+
 /// Lays the palette `p` over the scheme's colours `c` for `scheme`: each
 /// slot whose libadwaita colour has its name replaces that colour, and the
 /// accent is laid as the system's is ([`lay_accent_over`]), so the focus
@@ -1650,8 +1684,9 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, scheme: Scheme) {
 pub(crate) const CONTRAST_LEVELS: &[Contrast] = &[Contrast::Normal, Contrast::High];
 
 /// The theme of `adwaita` for `ctx.scheme` and `ctx.contrast`, from the
-/// preset's constants with the system's settings `inputs.system` laid over
-/// them (spec §8, "The GNOME part"): the accent ([`lay_accent_over`]), the
+/// preset's constants, under `Contrast::High` with its lines
+/// ([`lay_high_contrast_lines_over`]), with the system's settings
+/// `inputs.system` laid over them (spec §8, "The GNOME part"): the accent ([`lay_accent_over`]), the
 /// fonts ([`typography`]; the title bar's, [`window`]), the overlay scroll
 /// bars, the icon theme and the caret's blink; then the active palette
 /// ([`lay_palette_over`]) and the explicit accent, each over the layer below
@@ -1662,6 +1697,10 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         Scheme::Light => LIGHT,
         Scheme::Dark => DARK,
     };
+    match ctx.contrast {
+        Contrast::High => lay_high_contrast_lines_over(&mut scheme_colors),
+        Contrast::Normal | Contrast::Increased => {}
+    }
     if let Some(accent) = system.and_then(|s| s.accent) {
         lay_accent_over(&mut scheme_colors, accent, ctx.scheme);
     }
@@ -3138,7 +3177,8 @@ fn menu_bar(roles: &ColorRoles) -> MenuBarWidget {
 /// selected tab keep (`tab.hover_text_color`, `tab.active_text_color`); the
 /// selected tab's indicator in the accent along its bottom, a hovered or
 /// pressed one's in the window text, translucent; the bar's room at its ends
-/// (GN-80); the overflow's scroll buttons and arrows (GN-77). Under
+/// (GN-80); the overflow's scroll buttons and arrows (GN-77); the notebook's
+/// presses, keys and wheel (GN-81). Under
 /// `Contrast::High` the line under the tabs and the hovered tab's line are
 /// the window text at [`TAB_LINE_ALPHA_HIGH`] (GN-46).
 fn tab(
@@ -3255,6 +3295,12 @@ fn tab(
     // `tab.layout`: gnome-black-box.md GN-46, GN-77 to GN-80: GTK's notebook, its line under the
     // tabs, one scroll button at each end, no menu button
     tabs.layout = Some(TabLayout::GtkNotebook);
+    // `tab.interaction`: gnome-black-box.md GN-81 (a scrollable GtkNotebook of 12 tabs, both
+    // directions, real input, both runs alike): a press on an arrow steps one tab at the press and
+    // never goes round, the focus to the notebook; held, about 500 ms to the first repeat and
+    // about 250 ms after; a middle press nothing, a right press to the first or last tab; the
+    // wheel nothing; Left / Right and Ctrl+Page Up / Page Down go round, Home and End to the ends
+    tabs.interaction = Some(TabInteraction::GtkNotebook);
     // `tab.scroll_button`: gnome-black-box.md GN-77 (a scrollable GtkNotebook of 12 tabs, light and
     // dark, both directions): 32 wide, the bar's full height; no fill at rest or at the strip's end
     // (insensitive); hovered a fill over its whole box, square, the window text at 7 %, pressed at
