@@ -285,6 +285,7 @@ verdict = "direct"
 sinks   = [
   { path = "visuals.widgets.noninteractive.bg_stroke.width" },
   { path = "visuals.window_stroke.width" },
+  { path = "shadow.blur", surface = "window", when = "the carrier's blur, which marks the frame and is never drawn: one more where under layout.raster_rule QtRaster an earlier part of the theme has the same carrier and its line lies on another path (shadow::carrier, Entry::path)" },
   { path = "visuals.widgets.hovered.bg_stroke.width", scope = "menu", when = "a rule states the stroke for menu.item(HOVER) and menu.item(HOVER).stroke.width is unstated: the item's outline takes the base's window_stroke width (style::roles::menu)" },
   { path = "visuals.widgets.active.bg_stroke.width", scope = "menu", when = "a rule states the stroke for menu.item(HOVER) and menu.item(HOVER).stroke.width is unstated: the item's outline takes the base's window_stroke width (style::roles::menu)" },
   { path = "visuals.widgets.open.bg_stroke.width", scope = "menu", when = "a rule states the stroke for menu.item(HOVER) and menu.item(HOVER).stroke.width is unstated: the item's outline takes the base's window_stroke width (style::roles::menu)" },
@@ -1324,6 +1325,8 @@ sinks   = [
   { path = "visuals.widgets.open.corner_radius", scope = "menu", when = "the theme is not material-3, or states menu.item(NONE).corners (mapping::build::menu_outline)" },
   { path = "visuals.menu_corner_radius", scope = "menu" },
   { path = "visuals.menu_corner_radius", scope = "combo_box.list", when = "combo_box.list(NONE) states no corners (style::roles::popup_frame)" },
+  { path = "visuals.popup_shadow.blur", scope = "combo_box.list", when = "the carrier's blur, which marks the frame and is never drawn: one more where under layout.raster_rule QtRaster an earlier part of the theme has the same carrier and its line lies on another path (shadow::carrier, Entry::path)" },
+  { path = "shadow.blur", surface = "tooltip", when = "the carrier's blur, which marks the frame and is never drawn: one more where under layout.raster_rule QtRaster an earlier part of the theme has the same carrier and its line lies on another path (shadow::carrier, Entry::path)" },
 ]
 probe   = 4.0
 
@@ -1768,7 +1771,10 @@ probe     = 700
 ["tooltip.panel.corners"]
 leaf    = "tooltip.border.corner_radius"
 verdict = "scoped"
-sinks   = [{ path = "corner_radius", surface = "tooltip" }]
+sinks   = [
+  { path = "corner_radius", surface = "tooltip" },
+  { path = "shadow.blur", surface = "tooltip", when = "the carrier's blur, which marks the frame and is never drawn: one more where under layout.raster_rule QtRaster an earlier part of the theme has the same carrier and its line lies on another path (shadow::carrier, Entry::path)" },
+]
 
 ["tooltip.panel.fill"]
 leaf    = "tooltip.background_color"
@@ -1822,7 +1828,10 @@ sinks   = [{ path = "stroke.color", surface = "tooltip" }]
 ["tooltip.panel.stroke.width"]
 leaf    = "tooltip.border.line_width"
 verdict = "scoped"
-sinks   = [{ path = "stroke.width", surface = "tooltip" }]
+sinks   = [
+  { path = "stroke.width", surface = "tooltip" },
+  { path = "shadow.blur", surface = "tooltip", when = "the carrier's blur, which marks the frame and is never drawn: one more where under layout.raster_rule QtRaster an earlier part of the theme has the same carrier and its line lies on another path (shadow::carrier, Entry::path)" },
+]
 
 ["tooltip.text.color"]
 leaf    = "tooltip.font.color"

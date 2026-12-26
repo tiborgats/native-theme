@@ -10,8 +10,8 @@
 //! offset `[n, t]` names the part ([`Part`], from 1) and the compiled theme (0 to 3), and which
 //! paints nothing: egui reads a frame's shadow nowhere but `Frame::paint`, so it adds no margin
 //! and clips nothing. Each compiled theme keeps a table from carrier to part ([`Carriers`]); a
-//! part whose carrier equals an earlier part's and whose layers or sided lines differ gets its
-//! blur raised by one until it is its own.
+//! part whose carrier equals an earlier part's and whose layers, sided lines or line's path
+//! ([`Entry::path`]) differ gets its blur raised by one until it is its own.
 
 use native_theme::{
     PartStated, PartStyle, ResolvedTheme, ShadowLayer, Stroke, WidgetState, WindowState,
