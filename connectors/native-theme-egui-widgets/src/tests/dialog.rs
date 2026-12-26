@@ -1489,6 +1489,49 @@ fn a_kirigami_footer_share_below_the_least_width_holds_still() -> TestResult {
     Ok(())
 }
 
+/// K1070 after a label changed while the share holds: the width a button has without the share
+/// follows its label, so a row that fits once Restore Defaults reads Reset lays each button at its
+/// own width again, as a row laid with Reset from the start (kde-breeze, a window of 312).
+#[test]
+fn a_kirigami_footer_share_ends_when_a_shorter_label_makes_the_row_fit() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let row = |last: &'static str| -> Vec<DialogButton> {
+        [
+            (DialogButtonRole::Accept, "OK"),
+            (DialogButtonRole::Reject, "Cancel"),
+            (DialogButtonRole::Reset, last),
+        ]
+        .into_iter()
+        .map(|(role, text)| DialogButton::new(role, text))
+        .collect()
+    };
+    let own = |frame: &egui::Rect| frame.width() + 2.0;
+    let mut stage = Stage::of(&theme);
+    stage.window = egui::vec2(312.0, 600.0);
+    stage.body = egui::vec2(40.0, 40.0);
+    stage.roles = Some(row("Restore Defaults"));
+    let cut = stage.settled().button("Restore Defaults")?;
+    let mut fresh = Stage::of(&theme);
+    fresh.window = stage.window;
+    fresh.body = stage.body;
+    fresh.roles = Some(row("Reset"));
+    let alone = fresh.settled().button("Reset")?;
+    assert!(
+        own(&alone) < own(&cut),
+        "the premise: Reset laid alone narrower than the cut Restore Defaults: {alone:?} {cut:?}"
+    );
+    stage.roles = Some(row("Reset"));
+    let mut after = egui::Rect::NOTHING;
+    for ms in [0.0, 10.0, 20.0, 30.0, 40.0] {
+        after = stage.pass(ms, vec![]).button("Reset")?;
+    }
+    assert!(
+        close_to(own(&after), own(&alone)),
+        "Reset at its own width: {after:?}, not {alone:?} (the cut was {cut:?})"
+    );
+    Ok(())
+}
+
 /// The dialog is told to assistive technology as one, under its title.
 #[test]
 fn the_dialog_is_named_by_its_title() -> TestResult {

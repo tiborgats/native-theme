@@ -1943,6 +1943,18 @@ fn lay_row_at<T: Copy>(
                 accepting: accepts,
                 narrows: _,
             } = laid;
+            // the label's own width in the button's font, read every pass: what moves the
+            // width the button has without the share while the share holds that width still
+            let label = text
+                .clone()
+                .into_galley(
+                    ui,
+                    Some(egui::TextWrapMode::Extend),
+                    f32::INFINITY,
+                    egui::FontSelection::FontId(crate::text::button_font(ui.style())),
+                )
+                .size()
+                .x;
             let button = match icon {
                 Some((icon, tinted)) => {
                     Button::new((icon, text)).image_tint_follows_icon_color(tinted)
@@ -1956,9 +1968,12 @@ fn lay_row_at<T: Copy>(
             };
             // the box the frame stands in, its margin round it, which the footer's padding and
             // the gap reach (K261)
-            // the button's own width and its margin, in the pass before
+            // the button's own width, its margin and its label's width, in the pass before; a
+            // label or a font changed since moves that width by its label's change
             let own_key = key.with(("own", n));
-            let was = ui.ctx().data(|d| d.get_temp::<(f32, f32)>(own_key));
+            let kept = ui.ctx().data(|d| d.get_temp::<(f32, f32, f32)>(own_key));
+            let relabelled = kept.is_some_and(|(_, _, then)| (label - then).abs() >= 0.5 * pixel);
+            let was = kept.map(|(own, margin, then)| (own + (label - then), margin));
             let laid = ui.scope(|ui| match share {
                 // a label wider than its share is cut (whether Kirigami elides it is not
                 // measured; egui's cut does), with no least width, the button as wide as the
@@ -1986,8 +2001,11 @@ fn lay_row_at<T: Copy>(
                 (Some(_), Some((was, _))) => was,
                 _ => own,
             };
-            if share.is_none() && was.is_none_or(|(was, _)| (was - own).abs() >= 0.5 * pixel) {
-                ui.ctx().data_mut(|d| d.insert_temp(own_key, (own, margin)));
+            if (share.is_none() && was.is_none_or(|(was, _)| (was - own).abs() >= 0.5 * pixel))
+                || (share.is_some() && relabelled)
+            {
+                ui.ctx()
+                    .data_mut(|d| d.insert_temp(own_key, (own, margin, label)));
             }
             let between = if n > 0 { gap } else { 0.0 };
             natural += own + between;
