@@ -444,7 +444,7 @@ switches, RTL `LayoutDirection`, and theme focus rings, and falling back to
 | `PartFrame`, `FrameParts` | A part's box as stated: its shadow layers (cut out of the box, CSS's exact blur), fill, line inside the box or per side, the fill ending where its alignment says, inner shadows, opacity; rest, hovered and pressed looks mixed over the stated `transition`; a panel fading in |
 | `Mark` | A theme's check mark, half-checked mark or arrow (`Marks`), turned to each side and mirrored right to left |
 | `Tooltip`, `hosted_tooltip` | `tooltip.panel` drawn by a `PartFrame` with `tooltip.text` in it, for gpui's `.tooltip()`; `hosted_tooltip(element, text, window, cx)` gives any element with an id one at the theme's times (`timings.tooltip_*`), fading in and out as stated, the innermost control's under the pointer, its text as the element's description unless `aria_description` is called after it, and `Button::tooltip` uses it |
-| `h_resizable`, `v_resizable`, `splitter_handle`, `DockSkin` | `splitter.handle` at rest, under the pointer and held, `splitter.divider_width` thick, in gpui-base's resize handles and a dock's splits |
+| `h_resizable`, `v_resizable`, `splitter_handle`, `DockSkin` | `splitter.handle` at rest, under the pointer and held, `splitter.divider_width` thick, in gpui-base's resize handles, a dock's splits and its docks' outer edges |
 | `Expander`, `ExpanderItem` | `expander.*` on gpui-base's accordion parts: the title row `expander.header` at rest, hovered and pressed, at least its stated height and growing with its text, its padding, the arrow `marks.arrow` at `expander.arrow` on its `arrow_side`, `arrow_gap` from the title, the content `content_indent` in, each item framed, all in one frame or none by `frame_enabled`; each title row a Tab stop that Space and Enter turn, as KDE's `KCollapsibleGroupBox`, ringed by `expander.header(FOCUSED).focus` where stated (`ExpanderLook::ring_unmapped` names it where not); `disabled` as a whole, but for what its items hold |
 | `ScrollBar`, `ScrollBars`, `scroll_area`, `WheelChain` | `scrollbar.track` and `scrollbar.thumb` per orientation and state (the track's line per side, the handle's pen and corners, the pointer on the bar, a view without the focus), the handle at its full share and at least `min_thumb_length`, a strip beside the content where the bar does not float, `layout.overscroll` and `layout.scroll_chaining`; told its view by `of_view`, a bar is drawn focused with it and a press on the bar gives the view the focus; `disabled` with its view |
 | `diff_sized` | gpui-component's `Diff` with its code at `typography.monospace`'s size, which the `Diff` alone multiplies by the window's rem over 16; its headers and line numbers are then as large as gpui-component draws them at a rem of 16 px |
@@ -812,9 +812,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
 - **Out of the caller's reach:** parts gpui-component draws itself, after or
   inside the caller's style: checkbox and radio indicators (their unchecked
   border takes `muted_foreground`), the switch, the slider,
-  separator thickness, the splitter's width and colours in the handles
-  gpui-component draws inside its own widgets (a dock's outer edge,
-  `Settings`' divider), a button's icon gap, the hover of the
+  separator thickness, the splitter's width and colours in the handle
+  gpui-component draws inside its own `Settings` (its divider), a button's icon gap, the hover of the
   flat buttons it builds internally (`accent`), a `Tab`'s height, radius and
   text size, `PopupMenu` rows (a hovered item's outline, the pressed item, the
   rows' inset, gap, padding and height, and a shortcut's own colour,
@@ -837,7 +836,9 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   elsewhere, as a `DropdownButton`'s, a `TableDelegate::context_menu`, a
   dock's menus and an `Input`'s outside `widgets::TextField`, keeps the look
   above), and draws a splitter's line in the groups `widgets::h_resizable`
-  and `v_resizable` build and in a dock's splits (`widgets::DockSkin`), a
+  and `v_resizable` build and in a dock's splits and outer edges
+  (`widgets::DockSkin`; a drag of the edge reports through gpui-base's
+  `DockEvent::LayoutChanged`, not gpui-component's `DockToggleEvent`), a
   `Select`, a `Combobox`, a `DatePicker` and a `Pagination`
   (`widgets::DropDown`, `DateField`, `Pagination`), and the scroll bars
   round content whose handle the application holds

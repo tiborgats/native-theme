@@ -223,6 +223,81 @@ fn the_docks_split_has_the_themes_line(cx: &mut TestAppContext) {
     );
 }
 
+/// 5523, a dock's outer edge: in a dock area wearing `widgets::DockSkin`
+/// a left dock's edge is drawn in `splitter.handle`'s line, inside the
+/// dock's trailing side, at rest and under the pointer, and a drag of it
+/// sizes the dock. gpui-component's own edge, which the skin handed the
+/// dock to before, draws its hairline in `border` and no line of ours.
+#[gpui::test]
+fn a_docks_outer_edge_has_the_themes_line_and_sizes_the_dock(cx: &mut TestAppContext) {
+    use gpui_base::dock::{DockArea, DockLayout, DockPlacement};
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    three_fills(&mut r);
+    let area: Rc<RefCell<Option<Entity<DockArea>>>> = Rc::default();
+    let built = area.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |window, cx| {
+            let area = built
+                .borrow_mut()
+                .get_or_insert_with(|| {
+                    let (area, _) = crate::widgets::DockSkin::dock_area("dock", None, window, cx);
+                    let mut panel = || {
+                        let panel = cx.new(|cx| Plain(cx.focus_handle()));
+                        DockLayout::tabs().panel(panel)
+                    };
+                    let (centre, left) = (panel(), panel());
+                    area.update(cx, |area, cx| {
+                        area.set_center(centre, window, cx);
+                        area.set_dock(DockPlacement::Left, left, window, cx);
+                        area.set_dock_size(DockPlacement::Left, px(120.), window, cx);
+                        if !area.is_dock_open(DockPlacement::Left) {
+                            area.toggle_dock(DockPlacement::Left, window, cx);
+                        }
+                    });
+                    area
+                })
+                .clone();
+            div().size(px(400.)).child(area).into_any_element()
+        }),
+    );
+    redraw(cx);
+    let (edge, colour) = line(cx);
+    assert_eq!(edge.right(), px(120.), "inside the dock's trailing side");
+    assert_eq!(edge.size.width, px(WIDTH), "the theme's width, inward");
+    assert!(colour.is_some_and(|c| same(c, RED)), "at rest: {colour:?}");
+    let on = edge.center();
+    cx.simulate_mouse_move(on, None, Modifiers::default());
+    let (_, colour) = line(cx);
+    assert!(
+        colour.is_some_and(|c| same(c, GREEN)),
+        "hovered: {colour:?}"
+    );
+    let size = |cx: &mut VisualTestContext| {
+        let area = area.borrow().clone().expect("the area was made");
+        area.read_with(cx, |area, _| area.dock_size(DockPlacement::Left))
+    };
+    let before = size(cx);
+    cx.simulate_mouse_down(on, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(
+        on + point(px(10.), px(0.)),
+        MouseButton::Left,
+        Modifiers::default(),
+    );
+    redraw(cx);
+    let to = point(px(200.), on.y);
+    cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::default());
+    redraw(cx);
+    cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+    redraw(cx);
+    let after = size(cx);
+    assert!(
+        before.zip(after).is_some_and(|(b, a)| a > b),
+        "the drag widens the dock: {before:?} to {after:?}"
+    );
+}
+
 /// A dock area wearing `widgets::DockSkin`, its centre split in two panels.
 fn docked_area(window: &mut Window, cx: &mut gpui::App) -> Entity<gpui_base::dock::DockArea> {
     use gpui_base::dock::DockLayout;

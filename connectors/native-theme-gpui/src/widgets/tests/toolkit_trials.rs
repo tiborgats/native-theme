@@ -1,7 +1,7 @@
 //! Trials of the 0.8.3 spec's *Open* 2 and 3 that did not pass, kept so that
-//! a new gpui-component that lifts one shows it: its handle at a dock's outer
-//! edge, the divider in its `Settings`, and gpui-base's bar in its
-//! `Command`, `Tree`, `Settings` and `MessageScroller`.
+//! a new gpui-component that lifts one shows it: a line of ours over its
+//! handle at a dock's outer edge, the divider in its `Settings`, and
+//! gpui-base's bar in its `Command`, `Tree`, `Settings` and `MessageScroller`.
 
 use gpui::{StatefulInteractiveElement as _, linear_color_stop, linear_gradient};
 use gpui_base::dock::{
@@ -56,8 +56,10 @@ impl DockAreaRenderer for Overlaid {
 
 /// 5523, a dock's outer edge: our line laid over gpui-component's hides its
 /// hairline, but under the pointer its pill, which it paints after the whole
-/// tree, shows on both sides of ours. Nor can the handle be ours: what a drag
-/// reports, `DockToggleEvent`, only gpui-component can make.
+/// tree, shows on both sides of ours. So `widgets::DockSkin` lays a handle of
+/// its own at the edge (`a_docks_outer_edge_has_the_themes_line_and_sizes_the_dock`),
+/// whose drag reports through gpui-base, not by `DockToggleEvent`, which
+/// only gpui-component can make.
 #[gpui::test]
 fn a_line_over_a_docks_edge_leaves_the_toolkits_pill_beside_it(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
