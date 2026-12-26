@@ -1920,6 +1920,59 @@ fn the_sort_indicators_room_is_on_every_column_under_qheaderview_alone() -> Test
     Ok(())
 }
 
+/// Review 57's MINOR 3: `Column::titled` reads K1117's hint under
+/// `QHeaderView` alone. kde-breeze with the selected title in the resting
+/// title's weight, so that both looks are regular and the bold width
+/// shows: under `QHeaderView` the column is the padding and the bold
+/// advance's ceiling; with `list.header_line_placement` unstated it is the
+/// padding and the title's own regular width (within the pixel the laid
+/// title rounds it up to), narrower. Skipped where the
+/// core reads no advance in kde-breeze's bold face.
+#[test]
+fn a_titled_column_takes_the_hint_under_qheaderview_alone() -> TestResult {
+    let title = "Modified date";
+    let rest = kde()
+        .list
+        .header_label(table_query(WidgetState::NONE, false))
+        .weight;
+    let regular = ListRule::new()
+        .states(WidgetState::SELECTED)
+        .header_label(native_theme::TextPatch::new().weight(rest));
+    let mut r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(native_theme::ThemePatch::new().list(regular))
+        .resolve(&ThemeContext::light());
+    let padding = table_look(&r, true)?.header_padding;
+    let style = r.list.header_label(table_query(WidgetState::NONE, false));
+    let line = crate::widgets::TextLine::new(&r, &style, title);
+    let width = |r: &ResolvedTheme| -> Result<f32, Box<dyn std::error::Error>> {
+        let columns = vec![Column::titled(r, title)];
+        let rows = vec![vec![label("o")]];
+        let table = Table::new(r, columns, rows, None, |_| ())?;
+        let window = Window::new(table.into(), Size::new(400.0, 200.0))?;
+        let (_, headers, _) = nodes(&window);
+        Ok(headers
+            .first()
+            .map(|header| header.width)
+            .ok_or("no header")?)
+    };
+    let renderer = crate::widgets::text_field::tests::renderer()?;
+    let Some(bold) = line.bold_advance_width(&renderer) else {
+        println!("skipped: no advance read in kde-breeze's bold face");
+        return Ok(());
+    };
+    let own = line.whole_size(&renderer).width;
+    let hinted = width(&r)?;
+    assert_eq!(hinted, padding.x() + bold, "under QHeaderView");
+    r.list.header_line_placement = None;
+    let unstated = width(&r)?;
+    assert!(
+        unstated < hinted && (unstated - padding.x() - own).abs() < 1.0,
+        "unstated {unstated}: not the padding {} and the regular width {own}, under {hinted}",
+        padding.x()
+    );
+    Ok(())
+}
+
 /// From right to left the columns are mirrored: the first column on the
 /// right, its grid line on its left.
 #[test]
