@@ -823,9 +823,8 @@ fn continuous_radius<'a>(
 /// The properties and fields measured in logical pixels (docs/archive/v0.8.0-spec.md
 /// §§2, 4-5; `PartStyle`, `TextStyle`, `IconStyle` and the widgets' metrics
 /// document each "in logical pixels"), by their last segment.
-const LENGTHS: [&str; 79] = [
+const LENGTHS: [&str; 80] = [
     "arrow_room",
-    "menu_arrow_room",
     "step_column",
     "arrow_column",
     "label_inset",
@@ -903,6 +902,8 @@ const LENGTHS: [&str; 79] = [
     "grid_width",
     "title_close_gap",
     "thumb_inset",
+    "header_min_section_size",
+    "menu_arrow_room",
 ];
 
 /// The properties and fields shown without a unit: an opacity, a weight or
@@ -940,7 +941,8 @@ const UNITLESS: [&str; 19] = [
 /// The unit a number at `segments` is shown in, by its property's kind: `ms`
 /// for a field named `_ms`, `px` for one named `_px`; a font's source size
 /// in the unit it names (`defined_size.pt`); `px` for an icon size
-/// (`icons.sizes.*`), a padding's or a margin's side, a stroke's width, a
+/// (`icons.sizes.*`), a padding's, a margin's or a window frame border's
+/// side (`frame_borders`, in logical pixels), a stroke's width, a
 /// caret's width, the radius of corners in the serialised form's `{ radius,
 /// curve }` (`CornerRadius`, in logical pixels), a shadow layer's offsets,
 /// blur and spread (`ShadowLayer`, in logical pixels) and every name in
@@ -972,7 +974,8 @@ pub fn unit_of(segments: &[&str]) -> Result<Option<&'static str>, String> {
         (
             Some(
                 "padding" | "margin" | "row_padding" | "first_row_padding" | "header_padding"
-                | "footer_padding" | "title_padding" | "highlight_margin" | "field_inset",
+                | "footer_padding" | "title_padding" | "highlight_margin" | "field_inset"
+                | "frame_borders",
             ),
             "top" | "right" | "bottom" | "left",
         ) => Some("px"),

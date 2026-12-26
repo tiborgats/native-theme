@@ -35,7 +35,7 @@ use crate::icons::IconSizes;
 use crate::kde::colors::{get_color, kconfig_bool};
 use crate::kde::{
     caret_blink, create_kde_parser, icon_theme, parse_icon_sizes_from_index_theme, read_breezerc,
-    read_kcmfontsrc, read_kconfig, read_kdeglobals, read_kwinrc,
+    read_kcmfonts, read_kconfig, read_kdeglobals, read_kwinrc,
 };
 use crate::platform::KdeRoleKind;
 use crate::platform::kde_accent::DEFAULT_TINT_FACTOR;
@@ -119,8 +119,8 @@ pub(crate) fn read(with_portal_accent: bool) -> Result<SystemSnapshot, Error> {
         breeze_style(&breezerc, &ini, &mut snapshot.overrides);
         snapshot.overrides.kde_decoration_button_size = decoration_button_size(&breezerc);
     }
-    if let Some(kcmfontsrc) = read_kcmfontsrc() {
-        snapshot.overrides.kde_forced_font_dpi = forced_font_dpi(&kcmfontsrc);
+    if let Some(kcmfonts) = read_kcmfonts() {
+        snapshot.overrides.kde_forced_font_dpi = forced_font_dpi(&kcmfonts);
     }
     lay_environment(&mut snapshot.overrides, |name| std::env::var_os(name));
     let data_dirs = data_dirs();
@@ -907,6 +907,7 @@ fn unread_values(ini: &Ini) -> Vec<DiagnosticEntry> {
         ("Colors:View", &["ForegroundLink", "ForegroundVisited"][..]),
         (HEADER, PAIR),
         (HEADER_INACTIVE, PAIR),
+        (HEADER_INACTIVE, &["ForegroundNegative"][..]),
         ("Colors:Tooltip", PAIR),
         ("Colors:Button", PAIR),
         ("Colors:Button", &["DecorationHover"][..]),
@@ -1129,6 +1130,7 @@ fn os_colors(ini: &Ini) -> OsColors {
         kde_title_bars_from_wm: title_bar_source(ini) == TitleBarSource::Wm,
         kde_wm_frame: color(ini, "WM", "frame"),
         kde_wm_inactive_frame: color(ini, "WM", "inactiveFrame"),
+        kde_title_bar_inactive_negative: color(ini, HEADER_INACTIVE, "ForegroundNegative"),
         ..OsColors::default()
     };
     // A file that states nothing of the scheme leaves the preset's, which has a Header group.
@@ -1435,12 +1437,12 @@ pub(crate) fn decoration_button_size(breezerc: &Ini) -> Option<Arc<str>> {
         .map(|value| Arc::from(value.trim()))
 }
 
-/// The font DPI Plasma's font settings force, `kcmfontsrc` `[General]
+/// The font DPI Plasma's font settings force, `kcmfonts` `[General]
 /// forceFontDPI` (trimmed), as written, `None` where absent; the title bar's
 /// sizes were measured at 96 (kde-more.md K1119), and what another value
 /// means for them the `kde-breeze` builder decides.
-pub(crate) fn forced_font_dpi(kcmfontsrc: &Ini) -> Option<Arc<str>> {
-    kcmfontsrc
+pub(crate) fn forced_font_dpi(kcmfonts: &Ini) -> Option<Arc<str>> {
+    kcmfonts
         .get("General", "forceFontDPI")
         .map(|value| Arc::from(value.trim()))
 }
