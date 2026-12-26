@@ -214,8 +214,9 @@ pub struct SystemOverrides {
     /// is into [`text_rendering`](Self::text_rendering); `None` where neither
     /// states one, and from every other reader.
     pub kde_title_font_hinting: Option<FontHinting>,
-    /// KDE `kcmfontsrc` `[General] forceFontDPI`, as written (trimmed): the
-    /// DPI Plasma's font settings force fonts to; `None` where absent.
+    /// KDE `kcmfonts` `[General] forceFontDPI`, as written (trimmed): the
+    /// DPI Plasma 6.7's font settings force on X11 (0 meaning unset,
+    /// docs/platform-facts.md §1.3.7); `None` where absent.
     pub kde_forced_font_dpi: Option<Arc<str>>,
     /// KDE: whether the session is an X11 one (`$XDG_SESSION_TYPE` `x11`),
     /// `Some(false)` on a Wayland one (`wayland`); `None` where unset or
@@ -336,6 +337,14 @@ pub struct OsColors {
     pub kde_wm_frame: Option<Color>,
     /// KDE `[WM] inactiveFrame`: that colour for an inactive window.
     pub kde_wm_inactive_frame: Option<Color>,
+    /// KDE `[Colors:Header][Inactive] ForegroundNegative` as KColorScheme
+    /// reads it: the colour KWin's Breeze close button is lit from, in an
+    /// active window too (kde-more.md K1150). Without the `[Inactive]`
+    /// subgroup the Header group's, and the Window set's where the Header set
+    /// lacks the key or its group (K1152); `None` where none of them is
+    /// written, or the title bars are the Window set's (a scheme with neither
+    /// a Header group nor `[WM]`, not read).
+    pub kde_title_bar_inactive_negative: Option<Color>,
 }
 
 impl OsColors {
@@ -395,6 +404,7 @@ impl OsColors {
             kde_no_header_group: false,
             kde_wm_frame: None,
             kde_wm_inactive_frame: None,
+            kde_title_bar_inactive_negative: None,
         }
     }
 
@@ -430,6 +440,7 @@ impl OsColors {
             kde_no_header_group: _,
             kde_wm_frame,
             kde_wm_inactive_frame,
+            kde_title_bar_inactive_negative,
         } = self;
         surfaces
             .as_ref()
@@ -457,6 +468,7 @@ impl OsColors {
                 kde_window_decoration_hover,
                 kde_wm_frame,
                 kde_wm_inactive_frame,
+                kde_title_bar_inactive_negative,
             ]
             .into_iter()
             .any(Option::is_some)

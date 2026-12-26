@@ -314,14 +314,16 @@ pub enum WindowIconRule {
     ///   (fontconfig's for its own family) slight or unread, the
     ///   antialiasing greyscale or unread (Q54 ran greyscale; subpixel
     ///   rendering was not read), a pixel size of 6 to 48 (the sizes Q54
-    ///   read), and a face the reader computed T for; and not where H is
-    ///   past B and Qt's `height()` and `lineSpacing()` of the face differ
-    ///   (which of them KWin takes was not read; they are one for a face
-    ///   with no line gap, K1107's rows). None of them under a `[WM]
-    ///   activeFont` the reader could not read, under a forced font DPI
-    ///   other than 96 (kcmfontsrc `forceFontDPI`: ignored by a virtual KWin,
-    ///   the bar keeping its 96 DPI size, K1140 to K1142; a real session
-    ///   untested), or under a kwinrc border size Q55 did not read.
+    ///   read), and a face the reader computed T for; H is the face's
+    ///   `height()`, not its `lineSpacing()`, where the two differ (K1154,
+    ///   17 of 17 cases). None of them under a `[WM]
+    ///   activeFont` the reader could not read, under a font DPI forced to
+    ///   another than 96 in an X11 session (kcmfonts `forceFontDPI` above 0,
+    ///   which Plasma applies on X11 alone, 0 meaning unset,
+    ///   docs/platform-facts.md §1.3.7; how KWin on X11 lays its bar under it
+    ///   was not read: K1140 to K1142 forced the DPI in other ways, in a
+    ///   virtual KWin Wayland, which kept its 96 DPI size), or under a kwinrc border
+    ///   size Q55 did not read.
     ///
     /// * **The buttons' place** (K1131, K1134, K1135): every drawn item of
     ///   kwinrc's layout is B square, its top 2s below the bar's, 2s from its
@@ -341,10 +343,17 @@ pub enum WindowIconRule {
     ///   spacer (`_`) is floor(B / 2) wide with 2s on each side; keep above
     ///   (`F`) and keep below (`B`) are drawn as buttons; `S`, `H` and `N`
     ///   took no room where read, and `L` is dropped. The model has no kind
-    ///   for these, so the reader states no layout holding them. Side
-    ///   borders were read at the default button size alone, and kde-breeze
-    ///   states them there alone; a maximized window's margins with side
-    ///   borders were not read.
+    ///   for these and carries no layout holding them: where kwinrc's holds
+    ///   one, the reader states none
+    ///   ([`SystemOverrides::caption_layout_unread`](crate::SystemOverrides::caption_layout_unread)),
+    ///   the preset no [`caption_layout`](WindowChrome::caption_layout), and
+    ///   no field states these widths. Side
+    ///   borders were read at the default button size alone, and each border
+    ///   size at a few s alone (`Normal`, `Large` and `Oversized` at 2 and 3;
+    ///   `None`, `VeryLarge`, `Huge`, `VeryHuge` and `BorderSizeAuto` false
+    ///   with no size at 2; `Tiny` and `NoSides` at 2 to 6); kde-breeze
+    ///   states the borders and the outermost items' margins there alone; a
+    ///   maximized window's margins with side borders were not read.
     /// * **The input areas** (K1130, K1129): of a normal window, the button's
     ///   box (the 2s between two buttons answers to none); of a maximized
     ///   one, minimize and restore from the screen's top edge to the box's
@@ -355,9 +364,21 @@ pub enum WindowIconRule {
     ///   the fill is [`caption_button`](WindowChrome::caption_button)`(kind,
     ///   HOVER | PRESSED).fill` (corners a pill, drawn at 0.9 of the box).
     ///   Hovered: minimize, maximize and restore the foreground, close
-    ///   #ff98a2 active and #da4453 inactive; pressed: the foreground at 30 %
-    ///   over the bar, close #6d2229. The glyph is drawn in the bar's own
-    ///   fill while lit ([`caption_icon`](WindowChrome::caption_icon)). A
+    ///   n.lighter(150) active and n inactive; pressed: the foreground at
+    ///   30 % over the bar, close n.darker(200) (Qt's `QColor` calls, in
+    ///   its 16-bit HSV); n the scheme's `[Colors:Header][Inactive]
+    ///   ForegroundNegative`, in an active window too (K1150, K1151; Breeze's
+    ///   #da4453 gives #ff98a2, #da4453 and #6d2229), without that subgroup
+    ///   the Header group's, without both Header groups the Window set's
+    ///   (K1152, one case each). Without both Header groups (and with
+    ///   `[WM]`), the foreground is the title's: `[WM] activeForeground`,
+    ///   in an inactive window `inactiveForeground` (#707d8a read, held by
+    ///   the Window set's `ForegroundInactive` too; which of the keys holding
+    ///   the same value is read is not separated, so kde-breeze states it
+    ///   where they are one). The glyph is drawn in the bar's own
+    ///   fill while lit ([`caption_icon`](WindowChrome::caption_icon)), read
+    ///   under a Header group alone, the close glyph at n #da4453 alone
+    ///   (kde-breeze states no lit close glyph under another n). A
     ///   press stays drawn while held off the button, and a release off it
     ///   does nothing; a press leaves an inactive window inactive. No fade:
     ///   each look in the next frame.
@@ -386,7 +407,8 @@ pub enum WindowIconRule {
     /// direction; a left-aligned caption from right to left; what KWin
     /// draws for a title font string it cannot read; the caption's room
     /// under other fonts, button sizes and border sizes; an inactive
-    /// maximized window.
+    /// maximized window's buttons (its bar's fill and square corners were
+    /// read, K988, K1052).
     KWinDecoration,
 }
 

@@ -92,8 +92,9 @@ fn breeze_light() {
                 None,
                 None,
             )),
-            // kde.md R1: the Header set's, as the file has a `[Colors:Header]` group; without
-            // `[Colors:Header][Inactive]` the inactive title bar is the active one.
+            // kde.md R1: the Header set's, as the file has a `[Colors:Header]` group; the
+            // inactive one `[Colors:Header][Inactive]`'s, which the file writes as Plasma does
+            // (the Window set's keys, kde-more.md K156 to K158).
             title_bar: Some(SurfaceColors::new(
                 rgb(222, 224, 226),
                 rgb(35, 38, 41),
@@ -102,7 +103,7 @@ fn breeze_light() {
                 None,
             )),
             title_bar_inactive: Some(SurfaceColors::new(
-                rgb(222, 224, 226),
+                rgb(239, 240, 241),
                 rgb(35, 38, 41),
                 None,
                 None,
@@ -137,6 +138,7 @@ fn breeze_light() {
         kde_window_alternate_background: rgb(227, 229, 231),
         kde_window_decoration_focus: rgb(61, 174, 233),
         kde_window_decoration_hover: rgb(61, 174, 233),
+        kde_title_bar_inactive_negative: rgb(218, 68, 83),
         ..OsColors::default()
     };
     let want = SystemOverrides {
@@ -1095,6 +1097,9 @@ const COLOUR_KEYS: &[(&str, &str, Slot)] = &[
     }),
     ("WM", "frame", |c| c.kde_wm_frame),
     ("WM", "inactiveFrame", |c| c.kde_wm_inactive_frame),
+    ("Colors:Header][Inactive", "ForegroundNegative", |c| {
+        c.kde_title_bar_inactive_negative
+    }),
 ];
 
 /// A kdeglobals colour value, `R,G,B` of three bytes, as the test reads it.
@@ -1131,6 +1136,11 @@ fn every_fixture_carries_every_colour_it_states() -> TestResult {
                 continue;
             }
             let want = ini.get(section, key).as_deref().and_then(stated_colour);
+            // K1152: a file without the inactive Header's negative text states another's
+            // (`the_close_button_s_negative_text_is_the_inactive_header_s`).
+            if *section == HEADER_INACTIVE && want.is_none() {
+                continue;
+            }
             let have = active.as_ref().and_then(slot);
             assert_eq!(have, want, "{path:?}: [{section}] {key}");
         }
@@ -2172,7 +2182,66 @@ fn the_title_font_s_hint_style_is_fontconfig_s_for_its_own_family() {
     assert_eq!(laid(""), (None, None));
 }
 
-/// Core round 78: `kcmfontsrc` `[General] forceFontDPI` is read as written, trimmed.
+/// K1150 (probe Q60): the close button's colour is `[Colors:Header][Inactive]
+/// ForegroundNegative` where the subgroup is there, not the Header group's or the Window set's;
+/// K1152: without the subgroup the Header group's, without both Header groups (and a `[WM]`
+/// one) the Window set's; none where the title bars are the Window set's (not read).
+#[test]
+fn the_close_button_s_negative_text_is_the_inactive_header_s() {
+    let read = |content: &str| {
+        overrides_from_kdeglobals(&parsed(content), None, None)
+            .colors_for(Scheme::Light, Contrast::Normal)
+            .and_then(|colors| colors.kde_title_bar_inactive_negative)
+    };
+    let window = "[Colors:Window]\nBackgroundNormal=239,240,241\nForegroundNegative=1,2,3\n";
+    let groups = format!("{window}[Colors:Header]\nForegroundNegative=4,5,6\n");
+    assert_eq!(
+        read(&format!(
+            "{groups}[Colors:Header][Inactive]\nForegroundNegative=7,8,9\n"
+        )),
+        rgb(7, 8, 9)
+    );
+    assert_eq!(read(&groups), rgb(4, 5, 6));
+    assert_eq!(
+        read(&format!(
+            "{window}[Colors:Header]\nBackgroundNormal=222,224,226\n"
+        )),
+        rgb(1, 2, 3)
+    );
+    let wm = "[WM]\nactiveBackground=227,229,231\n";
+    assert_eq!(read(&format!("{window}{wm}")), rgb(1, 2, 3));
+    assert_eq!(read(window), None);
+}
+
+/// K1152: `[Colors:Header] ForegroundNegative`, read where the file has no
+/// `[Colors:Header][Inactive]`, is reported where it does not read, and not where the subgroup
+/// is there.
+#[test]
+fn the_header_group_s_negative_text_is_reported_where_it_is_read() {
+    let reported = |content: &str| {
+        overrides_from_kdeglobals(&parsed(content), None, None)
+            .diagnostics
+            .into_iter()
+            .map(|entry| entry.message)
+            .collect::<Vec<_>>()
+    };
+    let header = "[Colors:Header]\nForegroundNegative=no colour\n";
+    assert_eq!(
+        reported(header),
+        [
+            "[Colors:Header] ForegroundNegative \"no colour\" is not a colour the reader reads \
+             (red, green and blue, each 0 to 255, comma-separated); it is not read"
+        ]
+    );
+    assert_eq!(
+        reported(&format!(
+            "{header}[Colors:Header][Inactive]\nForegroundNegative=7,8,9\n"
+        )),
+        Vec::<String>::new()
+    );
+}
+
+/// Core round 78: `kcmfonts` `[General] forceFontDPI` is read as written, trimmed.
 #[test]
 fn a_forced_font_dpi_is_read_as_written() {
     let read = |content: &str| forced_font_dpi(&parsed(content));

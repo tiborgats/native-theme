@@ -52,15 +52,16 @@ pub struct LayoutMetrics {
     /// is centred on whole pixels; `None` where no source states it.
     pub overlay_dialog_placement: Option<OverlayDialogPlacement>,
     /// How the toolkit's painter lays a part's fill and its lines on device
-    /// pixels, its rasteriser and its pen at every scale; `None` where no
+    /// pixels, its rasteriser and its pen at every scale, and below scale 1
+    /// a text's row; `None` where no
     /// source states it (the toolkit's own). A connector paints by its rule
     /// where it is stated, whatever the scale or a stroke's width, and not
     /// where it is `None`.
     pub raster_rule: Option<RasterRule>,
 }
 
-/// How the toolkit's painter lays a part's fill and its lines on device
-/// pixels ([`LayoutMetrics::raster_rule`]).
+/// How the toolkit's painter lays a part's fill and its lines, and below
+/// scale 1 its text's row, on device pixels ([`LayoutMetrics::raster_rule`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 #[cfg_attr(
@@ -137,6 +138,19 @@ pub enum RasterRule {
     ///   y 53, h 22 do not, so no rule of `x + w` fits, and the fused
     ///   `fma(0.7, w, 0.7 × x)` in `f64`, which fits K409's six, misses
     ///   K718's.
+    /// * **Below scale 1, a text's row.** A control keeps its font's logical
+    ///   metrics and its own logical height at every scale (K1068: the font's
+    ///   height 18, ascent 14; the controls' 22, 22, 32 and 18). Its text's
+    ///   baseline lies on the device row `r(s × Lb)`, `Lb` the logical
+    ///   baseline: the control's top plus its contents' top, plus (the
+    ///   contents' height − the font's height) / 2, plus the ascent (K1068:
+    ///   a check box and a radio button, contents 0 and 22, and a label,
+    ///   contents 0 and 18, at window y 50 to 53, 112 of 112 each, light and
+    ///   dark, at 1, 0.9, 0.8, 0.75, 0.7, 0.6 and 0.5). A line edit's exact
+    ///   halves go down: `ceil(s × Lb − 1/2)` (K1068: contents 6 and 20, 112
+    ///   of 112). Not measured: other faces and sizes, other controls, an odd
+    ///   spare height (every one read left an even one); not settled: why
+    ///   the line edit's halves go down.
     /// * **At scale 1 and above**, an aliased pen of one logical pixel on the
     ///   logical row `Y`, from column `x0` to column `x1`, covers the device
     ///   pixels whose centre lies inside the half-open box `(s (x0 − 1/2),

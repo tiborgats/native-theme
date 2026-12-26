@@ -2638,6 +2638,7 @@ impl Rescale {
         window.edit_parts(|part| self.style(part), |text| self.style(text));
         self.rules(&mut window.caption_button);
         self.rules(&mut window.caption_icon);
+        self.optional_padding(&mut window.frame_borders);
     }
 }
 
