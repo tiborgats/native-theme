@@ -324,8 +324,11 @@ $rwSets = @(
 foreach ($tag in 'ja-JP', 'ko-KR', 'zh-CN', 'ru-RU', 'el-GR', 'ar-SA') {
     $rwSets += @{ Name = "LANG-$tag"; Writes = $lightKeys; Args = @('--expect-theme', 'light', '--rw-case', 'language', '--language', $tag) }
 }
-# HC-W comes last: in run 51932506419 the DWM values AccentColor and
-# ColorizationColor and the effects read were gone in the sets after it.
+# HC-W comes last, so that no set runs after the contrast theme's toggle:
+# in run 51932506419 Windows PowerShell read AdvancedEffectsEnabled True
+# before the sets and False after them (which set changed it is not
+# established). The DWM values AccentColor and ColorizationColor are absent
+# in TB-ACC run alone too (run 51940198031), so HC-W does not remove them.
 $rwSets += @{ Name = 'HC-W'; Writes = @(); Args = @('--require-high-contrast', '--require-high-contrast-scheme', ('"' + $whiteScheme + '"')); HighContrast = $true; Scheme = $whiteScheme }
 # RW0: every pass at Windows App SDK 2.7.2, under L and D.
 $rw0Sets = @(
