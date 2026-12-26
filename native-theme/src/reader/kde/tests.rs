@@ -2637,6 +2637,22 @@ fn the_title_font_s_m_height_is_asked_of_its_face() {
     assert!(asked.take().is_empty());
 }
 
+/// kde-more.md K1119, K1120: the system's face for the title font is asked at the point size's
+/// 96 DPI pixel size (10 pt at 13 px, as a 13 px font) and gives what `qt_tight_m_height` gives
+/// for that face; a pixel size that is not whole gives none. Where the system has no face for
+/// the family, there is nothing to compare.
+#[cfg(feature = "system-fonts")]
+#[test]
+fn the_title_font_s_m_height_is_its_system_face_s() {
+    let Some(face) = crate::fonts::system_face("Noto Sans", 400, FontStyle::Normal) else {
+        return;
+    };
+    let want = crate::fonts::qt_tight_m::qt_tight_m_height(&face.data, face.index, 13, false);
+    assert_eq!(system_m_height("Noto Sans", 400, FontSize::Pt(10.0)), want);
+    assert_eq!(system_m_height("Noto Sans", 400, FontSize::Px(13.0)), want);
+    assert_eq!(system_m_height("Noto Sans", 400, FontSize::Px(13.5)), None);
+}
+
 /// kde-more.md K986 (probe Q44): `kwinrc`'s `ButtonsOnLeft` and `ButtonsOnRight` laid letter by
 /// letter, the cases KWin was read under; what the model cannot lay is reported, no layout stated
 /// and the layout marked unread; a character K986 did not read is passed over and reported, one
