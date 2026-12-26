@@ -12185,19 +12185,45 @@ fn a_monochrome_window_icon_takes_the_header_set_s_text_colour_as_k970_read() ->
     Ok(())
 }
 
-/// kde-more.md K970 read a monochrome window icon's ink only under schemes with a Header group:
-/// under one with none, whose title bars are `[WM]`'s or, with no `[WM]` either, the Window set's
-/// (kde.md R1), the icon's colour is not stated, active or inactive; its size is (K952).
+/// kde-more.md K1143, K1144 (probe Q58, a virtual KWin on K970's marked schemes): under a scheme with no
+/// Header group a monochrome window icon's ink is `[WM] activeForeground`, #288cfa marked, in an
+/// active window and `inactiveForeground`, #8cfa28 marked, in an inactive one; with no `[WM]`
+/// either, the Window set's ForegroundNormal, #8c28fa marked, in both; its size K952's.
 #[cfg(all(target_os = "linux", feature = "kde"))]
 #[test]
-fn a_monochrome_window_icon_s_colour_is_not_stated_without_a_header_group() -> TestResult {
+fn a_monochrome_window_icon_without_a_header_group_takes_q58_s_colours() -> TestResult {
     use crate::reader::kde::snapshot_from_kdeglobals;
     use crate::window::CaptionButtonKind;
 
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/kde/BreezeLight.colors");
-    let file = std::fs::read_to_string(path)?;
-    for without_wm in [false, true] {
+    let mut file = std::fs::read_to_string(path)?;
+    for (group, old, new) in [
+        (
+            "[Colors:Window]\n",
+            "\nForegroundNormal=35,38,41\n",
+            "\nForegroundNormal=140,40,250\n",
+        ),
+        (
+            "[WM]\n",
+            "\nactiveForeground=35,38,41\n",
+            "\nactiveForeground=40,140,250\n",
+        ),
+        (
+            "[WM]\n",
+            "\ninactiveForeground=112,125,138\n",
+            "\ninactiveForeground=140,250,40\n",
+        ),
+    ] {
+        let start = file.find(group).ok_or("no group to mark")?;
+        let at = file
+            .get(start..)
+            .and_then(|rest| rest.find(old))
+            .map(|offset| start + offset)
+            .ok_or("no line to mark")?;
+        file.replace_range(at..at + old.len(), new);
+    }
+    for (without_wm, inks) in [(false, [0x288cfa, 0x8cfa28]), (true, [0x8c28fa, 0x8c28fa])] {
         let mut ini = crate::kde::create_kde_parser();
         crate::kde::read_kconfig(&mut ini, &file);
         for group in ["Colors:Header", "Colors:Header][Inactive"] {
@@ -12207,7 +12233,7 @@ fn a_monochrome_window_icon_s_colour_is_not_stated_without_a_header_group() -> T
             ini.remove_section("WM").ok_or("no [WM] group")?;
         }
         let snapshot = snapshot_from_kdeglobals(&ini, None, None);
-        for active in [true, false] {
+        for (active, ink) in [(true, inks[0]), (false, inks[1])] {
             let theme = Theme::preset(Preset::KdeBreeze)
                 .with_system_overrides(snapshot.overrides.clone())
                 .resolve(&snapshot.context.clone().with_window_active(active));
@@ -12215,9 +12241,10 @@ fn a_monochrome_window_icon_s_colour_is_not_stated_without_a_header_group() -> T
                 .window
                 .caption_icon(CaptionButtonKind::WindowIcon, WidgetState::NONE);
             assert!(
-                !icon.stated.contains(IconStated::COLOR),
+                icon.stated.contains(IconStated::COLOR),
                 "{without_wm} {active}"
             );
+            assert_eq!(icon.color, hex(ink), "{without_wm} {active}");
             assert!(
                 icon.stated.contains(IconStated::SIZE),
                 "{without_wm} {active}"
@@ -16396,9 +16423,11 @@ fn the_virtual_kwin_s_chrome_and_header_stand_as_read() {
 /// The title bar's icon (kde-more.md K952, K953 as corrected 2026-12-25): a 20 x 20 box at
 /// (4, 4) of the title bar, the icon drawn at 20, fitted by KWin's decoration, active and
 /// inactive alike; a monochrome one in the Header set's text colour, its Inactive one in an
-/// inactive window (K970 as corrected: #232629 light, #fcfcfc dark); no other caption button's
-/// look or icon, none being measured (their box and margins K1109's, tested by
-/// `the_caption_buttons_are_k1109_s_in_the_title_bar_s_direction`).
+/// inactive window (K970 as corrected: #232629 light, #fcfcfc dark); the other caption buttons
+/// at rest state no look but their box, margins, no fade and no transition, their glyphs a colour
+/// and no fade (their box and margins K1109's, tested by
+/// `the_caption_buttons_are_k1109_s_in_the_title_bar_s_direction`; their looks K1124 to K1127's,
+/// by `the_caption_buttons_hover_and_press_as_q55_read`).
 #[test]
 fn the_title_bar_s_icon_stands_as_k952_read() {
     use crate::window::{CaptionButtonKind, WindowIconRule};
@@ -16455,13 +16484,12 @@ fn the_title_bar_s_icon_stands_as_k952_read() {
                 let button = window.caption_button(kind, WidgetState::NONE);
                 let shape = PartStated::from_bits_truncate(u32::MAX)
                     .difference(PartStated::MIN_SIZE | PartStated::MAX_SIZE)
-                    .difference(PartStated::MARGIN_TOP | PartStated::MARGIN_RIGHT);
+                    .difference(PartStated::MARGIN_TOP | PartStated::MARGIN_RIGHT)
+                    .difference(PartStated::TRANSITION | PartStated::FADES);
                 assert!((button.stated & shape).is_empty(), "{kind:?}");
-                assert!(
-                    window
-                        .caption_icon(kind, WidgetState::NONE)
-                        .stated
-                        .is_empty(),
+                assert_eq!(
+                    window.caption_icon(kind, WidgetState::NONE).stated,
+                    IconStated::COLOR | IconStated::FADES,
                     "{kind:?}"
                 );
             }
@@ -17745,11 +17773,13 @@ fn the_title_bar_s_sizes_hold_under_kwin_s_default_title_font_alone_as_k1106_rea
     }
 }
 
-/// K1109 (probe Q52): under KWin's default title font and button layout, the minimize, maximize
-/// and close buttons are 20 square, 4 below the bar's top and 4 before the next button or the
-/// trailing edge, the pitch 24, laid in the title bar's direction (K972): the trailing side the
-/// right one from left to right, the left one from right to left; none of it under another title
-/// font, another layout read from kwinrc, or a refused one; the restore button not stated.
+/// K1109 (probe Q52), K1131 (probe Q55): under KWin's default title font the minimize, maximize
+/// and close buttons and the icon's box are 20 square, 4 below the bar's top and 4 from their
+/// neighbour or the frame's edge toward the end of the layout that holds them, the pitch 24, laid
+/// in the title bar's direction (K972): KWin's layout's buttons at the trailing end, a kwinrc
+/// layout's where it puts them (the icon at the trailing end too); under a refused layout their
+/// size and top margin alone; none of it under another title font the reader gave no T for. The
+/// restore button (K1129) at the maximize button's place.
 #[test]
 fn the_caption_buttons_are_k1109_s_in_the_title_bar_s_direction() {
     use crate::window::{CaptionButtonKind, CaptionLayout};
@@ -17769,27 +17799,28 @@ fn the_caption_buttons_are_k1109_s_in_the_title_bar_s_direction() {
         size: Some(FontSize::Pt(14.0)),
         ..OsFont::default()
     };
+    // (title font, layout, unread, sizes stated, the buttons at the leading end, the icon there)
     let cases = [
-        (None, None, false, true),
-        (None, Some(kwin), false, true),
-        (Some(large), None, false, false),
-        (None, Some(swapped), false, false),
-        (None, None, true, false),
+        (None, None, false, true, Some(false), Some(true)),
+        (None, Some(kwin), false, true, Some(false), Some(true)),
+        (Some(large), None, false, false, None, None),
+        (None, Some(swapped), false, true, Some(true), Some(false)),
+        (None, None, true, true, None, None),
     ];
-    for (title_font, layout, unread, stated) in cases {
+    for (title_font, layout, unread, stated, buttons_leading, icon_leading) in cases {
         for scheme in [Scheme::Light, Scheme::Dark] {
-            for (decoration, margin, sides) in [
-                (
-                    Direction::Ltr,
-                    Edges::new(4.0, 4.0, 0.0, 0.0),
-                    PartStated::MARGIN_TOP | PartStated::MARGIN_RIGHT,
-                ),
-                (
-                    Direction::Rtl,
-                    Edges::new(4.0, 0.0, 0.0, 4.0),
-                    PartStated::MARGIN_TOP | PartStated::MARGIN_LEFT,
-                ),
-            ] {
+            for decoration in [Direction::Ltr, Direction::Rtl] {
+                let want = |leading: Option<bool>| match leading {
+                    None => (Edges::new(4.0, 0.0, 0.0, 0.0), PartStated::MARGIN_TOP),
+                    Some(leading) if leading == (decoration == Direction::Ltr) => (
+                        Edges::new(4.0, 0.0, 0.0, 4.0),
+                        PartStated::MARGIN_TOP | PartStated::MARGIN_LEFT,
+                    ),
+                    Some(_) => (
+                        Edges::new(4.0, 4.0, 0.0, 0.0),
+                        PartStated::MARGIN_TOP | PartStated::MARGIN_RIGHT,
+                    ),
+                };
                 let ctx = ThemeContext::default()
                     .with_scheme(scheme)
                     .with_decoration_direction(decoration);
@@ -17803,13 +17834,19 @@ fn the_caption_buttons_are_k1109_s_in_the_title_bar_s_direction() {
                     })
                     .resolve(&ctx);
                 let at = format!("{title_font:?} {layout:?} {unread} {scheme:?} {decoration:?}");
-                for kind in kinds {
+                let placed = kinds
+                    .into_iter()
+                    .chain([CaptionButtonKind::Restore])
+                    .map(|kind| (kind, buttons_leading))
+                    .chain([(CaptionButtonKind::WindowIcon, icon_leading)]);
+                for (kind, leading) in placed {
                     for state in [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED] {
                         let button = theme.window.caption_button(kind, state);
                         let side = stated.then_some(CAPTION_BUTTON_SIDE);
                         assert_eq!(button.min_size, [side, side], "{at} {kind:?}");
                         assert_eq!(button.max_size, [side, side], "{at} {kind:?}");
                         if stated {
+                            let (margin, sides) = want(leading);
                             assert_eq!(button.margin, margin, "{at} {kind:?}");
                             assert_eq!(button.stated & margins, sides, "{at} {kind:?}");
                         } else {
@@ -17817,11 +17854,6 @@ fn the_caption_buttons_are_k1109_s_in_the_title_bar_s_direction() {
                         }
                     }
                 }
-                let restore = theme
-                    .window
-                    .caption_button(CaptionButtonKind::Restore, WidgetState::NONE);
-                assert_eq!(restore.min_size, [None, None], "{at}");
-                assert!((restore.stated & margins).is_empty(), "{at}");
             }
         }
     }
@@ -17833,11 +17865,11 @@ fn the_caption_buttons_are_k1109_s_in_the_title_bar_s_direction() {
 }
 
 /// K1107, K1133, K1134 (probes Q52, Q55): under the default title font the title bar's height, the
-/// icon's box and the caption buttons are stated where the window has no side borders
-/// (`BorderSizeAuto` true or unset, which ignores `BorderSize`; or `BorderSize` `None` or
-/// `NoSides`) and the button size is unset or one that takes no effect, and not where the system
-/// writes a `[WM] activeFont` the reader could not read (review 76, S1 and S3) or a button size
-/// Q55 did not read.
+/// icon's box and the caption buttons are stated where the border size is one Q55 read (with or
+/// without side borders; `BorderSizeAuto` true or unset ignores `BorderSize`, false with none is
+/// `Normal`) and the button size is unset or one that takes no effect, and not where the system
+/// writes a `[WM] activeFont` the reader could not read (review 76, S1 and S3), a button size or
+/// a border size Q55 did not read, or a forced font DPI other than 96.
 #[test]
 fn the_title_bar_s_sizes_hold_under_q52_s_decoration_settings_alone() {
     use crate::window::{CaptionButtonKind, WindowState};
@@ -17863,12 +17895,41 @@ fn the_title_bar_s_sizes_hold_under_q52_s_decoration_settings_alone() {
                 kde_decoration_border_size_auto: Some(false),
                 ..SystemOverrides::default()
             },
-            false,
+            true,
         ),
         (
             SystemOverrides {
                 kde_decoration_border_size_auto: Some(false),
                 kde_decoration_border_size: Some(Arc::from("Large")),
+                ..SystemOverrides::default()
+            },
+            true,
+        ),
+        (
+            SystemOverrides {
+                kde_decoration_border_size_auto: Some(false),
+                kde_decoration_border_size: Some(Arc::from("Gigantic")),
+                ..SystemOverrides::default()
+            },
+            false,
+        ),
+        (
+            SystemOverrides {
+                kde_forced_font_dpi: Some(Arc::from("96")),
+                ..SystemOverrides::default()
+            },
+            true,
+        ),
+        (
+            SystemOverrides {
+                kde_forced_font_dpi: Some(Arc::from("120")),
+                ..SystemOverrides::default()
+            },
+            false,
+        ),
+        (
+            SystemOverrides {
+                kde_forced_font_dpi: Some(Arc::from("0")),
                 ..SystemOverrides::default()
             },
             false,
@@ -17910,6 +17971,7 @@ fn the_title_bar_s_sizes_hold_under_q52_s_decoration_settings_alone() {
             kde_decoration_border_size_auto: overrides.kde_decoration_border_size_auto,
             kde_decoration_border_size: overrides.kde_decoration_border_size.clone(),
             kde_decoration_button_size: overrides.kde_decoration_button_size.clone(),
+            kde_forced_font_dpi: overrides.kde_forced_font_dpi.clone(),
             ..system(None)
         });
         let window = &theme.window;
@@ -17961,6 +18023,14 @@ fn another_title_font_lays_the_bar_by_its_m_height() {
         ..system(None)
     };
     let with = |m_height: Option<u32>, text_rendering| font_at(14.0, m_height, text_rendering);
+    let px_font = |pixels: f32, m_height: Option<u32>| SystemOverrides {
+        title_bar_font: Some(OsFont {
+            size: Some(FontSize::Px(pixels)),
+            ..noto(14.0)
+        }),
+        kde_title_font_m_height: m_height,
+        ..system(None)
+    };
     let sized = |overrides: SystemOverrides, size: &str| SystemOverrides {
         kde_decoration_button_size: Some(Arc::from(size)),
         ..overrides
@@ -18077,6 +18147,106 @@ fn another_title_font_lays_the_bar_by_its_m_height() {
         (
             SystemOverrides {
                 kde_decoration_border_size_auto: Some(false),
+                ..sized(with(Some(14), None), "ButtonLarge")
+            },
+            at_one.clone(),
+            None,
+        ),
+        (
+            SystemOverrides {
+                kde_decoration_border_size_auto: Some(false),
+                kde_decoration_border_size: Some(Arc::from("Gigantic")),
+                ..with(Some(14), None)
+            },
+            at_one.clone(),
+            None,
+        ),
+        // review 77, S1: K1107's Noto Sans 9 and 11 (12 and 15 px, T 9 and 10) draw the default's
+        // 28, 20 and 4, but no maximized bar was read under them; Q52 read Noto Sans 11's height()
+        // and lineSpacing() 20 and 20 (no line gap), so H is not ambiguous at B 20
+        (
+            font_at(9.0, Some(9), None),
+            at_one.clone(),
+            Some((28.0, 20.0, 4.0)),
+        ),
+        (
+            font_at(11.0, Some(10), None),
+            at_one.clone(),
+            Some((28.0, 20.0, 4.0)),
+        ),
+        // review 77, S2: only at the 6 to 48 px Q54 read
+        (px_font(5.0, Some(4)), at_one.clone(), None),
+        (px_font(49.0, Some(35)), at_one.clone(), None),
+        (
+            px_font(48.0, Some(34)),
+            at_one.clone(),
+            Some((100.0, 68.0, 16.0)),
+        ),
+        // review 77, S4: a pixel size that is not whole, none, and no usable line metrics
+        (px_font(13.5, Some(9)), at_one.clone(), None),
+        (
+            SystemOverrides {
+                title_bar_font: Some(OsFont {
+                    size: None,
+                    ..noto(14.0)
+                }),
+                ..with(Some(14), None)
+            },
+            at_one.clone(),
+            None,
+        ),
+        (
+            SystemOverrides {
+                title_bar_font: Some(OsFont {
+                    line_metrics: None,
+                    ..noto(14.0)
+                }),
+                ..with(Some(14), None)
+            },
+            at_one.clone(),
+            None,
+        ),
+        (
+            SystemOverrides {
+                title_bar_font: Some(OsFont {
+                    line_metrics: Some(FaceLineMetrics {
+                        units_per_em: 0,
+                        ..FONT_FACE
+                    }),
+                    ..noto(14.0)
+                }),
+                ..with(Some(14), None)
+            },
+            at_one.clone(),
+            None,
+        ),
+        // review 77, S3: Q54 ran greyscale antialiasing; subpixel was not read
+        (
+            with(Some(14), rendering(Some(Antialiasing::Subpixel), None)),
+            at_one.clone(),
+            None,
+        ),
+        // core round 78: the title font's own hint style wins over the UI font's
+        (
+            SystemOverrides {
+                kde_title_font_hinting: Some(FontHinting::Full),
+                ..with(Some(14), rendering(None, Some(FontHinting::Slight)))
+            },
+            at_one.clone(),
+            None,
+        ),
+        (
+            SystemOverrides {
+                kde_title_font_hinting: Some(FontHinting::Slight),
+                ..with(Some(14), rendering(None, Some(FontHinting::Full)))
+            },
+            at_one.clone(),
+            Some((40.0, 28.0, 6.0)),
+        ),
+        // core round 78: a forced font DPI other than 96 states nothing
+        (
+            SystemOverrides {
+                kde_forced_font_dpi: Some(Arc::from("120")),
                 ..with(Some(14), None)
             },
             at_one.clone(),
@@ -18095,8 +18265,9 @@ fn another_title_font_lays_the_bar_by_its_m_height() {
     for (overrides, ctx, sizes) in cases {
         let at = format!(
             "{:?} {:?} {:?}",
-            overrides.kde_title_font_m_height, overrides.text_rendering, ctx.display_scale
+            overrides.title_bar_font, overrides.text_rendering, ctx.display_scale
         );
+        let default_font = overrides.title_bar_font.is_none();
         let theme = Theme::preset(Preset::KdeBreeze)
             .with_system_overrides(overrides)
             .resolve(&ctx);
@@ -18112,7 +18283,7 @@ fn another_title_font_lays_the_bar_by_its_m_height() {
         };
         assert_eq!(
             window.title_bar_height(maximized),
-            (sizes == Some((28.0, 20.0, 4.0))).then_some(TITLE_BAR_HEIGHT),
+            (sizes == Some((28.0, 20.0, 4.0)) && default_font).then_some(TITLE_BAR_HEIGHT),
             "{at}"
         );
         let side = sizes.map(|(_, side, _)| side);
@@ -18282,4 +18453,414 @@ fn qt_s_line_boxes_are_k991_s() {
     assert_eq!(gaps(1.0), [18.0, 18.0]);
     assert_eq!(gaps(1.25), [23.0, 22.0]);
     assert_eq!(gaps(1.5), [27.0, 27.0]);
+}
+
+/// Review 77, MINOR 3: every breezerc `ButtonSize` value K1133 read, as the button's side in half
+/// grid units, and none for a value it did not read.
+#[test]
+fn every_button_size_q55_read_is_k1133_s() {
+    for (value, halves) in [
+        (None, Some(4)),
+        (Some("ButtonTiny"), Some(2)),
+        (Some("0"), Some(2)),
+        (Some("ButtonSmall"), Some(3)),
+        (Some("1"), Some(3)),
+        (Some("ButtonDefault"), Some(4)),
+        (Some("2"), Some(4)),
+        (Some("ButtonLarge"), Some(5)),
+        (Some("3"), Some(5)),
+        (Some("ButtonVeryLarge"), Some(7)),
+        (Some("4"), Some(7)),
+        (Some("ButtonHuge"), Some(4)),
+        (Some("ButtonVeryHuge"), Some(4)),
+        (Some("ButtonOversized"), Some(4)),
+        (Some("Tiny"), Some(4)),
+        (Some("Huge"), Some(4)),
+        (Some("5"), Some(4)),
+        (Some("6"), Some(4)),
+        (Some("7"), Some(4)),
+        (Some("Large"), None),
+        (Some("8"), None),
+        (Some(""), None),
+    ] {
+        assert_eq!(button_side_halves(value), halves, "{value:?}");
+    }
+}
+
+/// K1131, K1134: an item's margin lies toward the end that holds it, the outermost's b + 2s; a
+/// kind at both ends, at none, or at places of different margins has no side margin.
+#[test]
+fn a_caption_item_s_side_margin_follows_its_place() {
+    use crate::window::{CaptionButtonKind as K, CaptionLayout};
+    let layout = |leading: &[K], trailing: &[K]| {
+        CaptionLayout::new(Arc::from(leading.to_vec()), Arc::from(trailing.to_vec()))
+    };
+    let kwin = layout(&[K::WindowIcon], &[K::Minimize, K::Maximize, K::Close]);
+    assert_eq!(
+        caption_side_margin(&kwin, K::WindowIcon, 4.0, 4.0),
+        Some((true, 8.0))
+    );
+    assert_eq!(
+        caption_side_margin(&kwin, K::Minimize, 4.0, 4.0),
+        Some((false, 4.0))
+    );
+    assert_eq!(
+        caption_side_margin(&kwin, K::Close, 4.0, 4.0),
+        Some((false, 8.0))
+    );
+    assert_eq!(caption_side_margin(&kwin, K::Restore, 4.0, 4.0), None);
+    let both = layout(&[K::Close], &[K::Close]);
+    assert_eq!(caption_side_margin(&both, K::Close, 4.0, 0.0), None);
+    let twice = layout(&[K::Close, K::Minimize, K::Close], &[]);
+    assert_eq!(
+        caption_side_margin(&twice, K::Close, 4.0, 0.0),
+        Some((true, 4.0))
+    );
+    assert_eq!(caption_side_margin(&twice, K::Close, 4.0, 2.0), None);
+}
+
+/// K1134, K1136 to K1138 (probes Q55, Q57): with side borders the bar keeps its height, the
+/// outermost item of each end stands b + 2s in, b = k s, and the frame's borders are the sides and
+/// the bottom's rule: from `Normal` up the sides, `Tiny` max(s, 4), `NoSides` s + 3, those two at
+/// s 2 to 6 alone; none at another button size, under a border size Q55 did not read, and no
+/// maximized bar or restore button with borders.
+#[test]
+fn side_borders_move_the_outermost_items_in_and_lay_the_frame_s_borders() {
+    use crate::window::{CaptionButtonKind, WindowState};
+    let noto = |points: f32, m_height: u32| {
+        let mut font = OsFont::new(
+            Some(Arc::from("Noto Sans")),
+            Some(FontSize::Pt(points)),
+            None,
+            None,
+            None,
+        );
+        font.line_metrics = Some(FONT_FACE);
+        (Some(font), Some(m_height))
+    };
+    let at_one = ThemeContext::light().with_display_scale(1.0);
+    let default_font = (None, None);
+    // (font and T, BorderSize, button size, the bar, the margin 2s, b, the frame's borders)
+    let cases = [
+        (
+            default_font.clone(),
+            "Normal",
+            None,
+            Some((28.0, 4.0, 4.0)),
+            Some(4.0),
+        ),
+        (
+            default_font.clone(),
+            "Tiny",
+            None,
+            Some((28.0, 4.0, 2.0)),
+            Some(4.0),
+        ),
+        (
+            default_font.clone(),
+            "NoSides",
+            None,
+            Some((28.0, 4.0, 0.0)),
+            Some(5.0),
+        ),
+        (
+            default_font.clone(),
+            "None",
+            None,
+            Some((28.0, 4.0, 0.0)),
+            Some(0.0),
+        ),
+        (
+            default_font.clone(),
+            "Oversized",
+            None,
+            Some((28.0, 4.0, 20.0)),
+            Some(20.0),
+        ),
+        (
+            noto(14.0, 14),
+            "Tiny",
+            None,
+            Some((40.0, 6.0, 3.0)),
+            Some(4.0),
+        ),
+        (
+            noto(14.0, 14),
+            "NoSides",
+            None,
+            Some((40.0, 6.0, 0.0)),
+            Some(6.0),
+        ),
+        (
+            noto(14.0, 14),
+            "Normal",
+            None,
+            Some((40.0, 6.0, 6.0)),
+            Some(6.0),
+        ),
+        (
+            noto(24.0, 24),
+            "Tiny",
+            None,
+            Some((72.0, 12.0, 6.0)),
+            Some(6.0),
+        ),
+        (
+            noto(24.0, 24),
+            "NoSides",
+            None,
+            Some((72.0, 12.0, 0.0)),
+            Some(9.0),
+        ),
+        (
+            noto(24.0, 27),
+            "NoSides",
+            None,
+            Some((84.0, 14.0, 0.0)),
+            None,
+        ),
+        (noto(24.0, 27), "Tiny", None, Some((84.0, 14.0, 7.0)), None),
+        (
+            noto(24.0, 27),
+            "Large",
+            None,
+            Some((84.0, 14.0, 21.0)),
+            Some(21.0),
+        ),
+        (
+            default_font.clone(),
+            "Tiny",
+            Some("ButtonLarge"),
+            None,
+            None,
+        ),
+        (default_font.clone(), "Gigantic", None, None, None),
+    ];
+    for ((title_font, m_height), size, button_size, sizes, bottom) in cases {
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(SystemOverrides {
+                title_bar_font: title_font.clone(),
+                kde_title_font_m_height: m_height,
+                kde_decoration_border_size_auto: Some(false),
+                kde_decoration_border_size: Some(Arc::from(size)),
+                kde_decoration_button_size: button_size.map(Arc::from),
+                ..system(None)
+            })
+            .resolve(&at_one);
+        let window = &theme.window;
+        let at = format!("{m_height:?} {size} {button_size:?}");
+        assert_eq!(
+            window.title_bar_height(WindowState::default()),
+            sizes.map(|(bar, _, _)| bar),
+            "{at}"
+        );
+        let maximized = WindowState {
+            maximized: true,
+            ..WindowState::default()
+        };
+        let borderless = sizes.is_some_and(|(_, _, b)| b == 0.0) && size == "None";
+        assert_eq!(
+            window.title_bar_height(maximized),
+            (borderless && title_font.is_none()).then_some(TITLE_BAR_HEIGHT),
+            "{at}"
+        );
+        let restore = window.caption_button(CaptionButtonKind::Restore, WidgetState::NONE);
+        assert_eq!(
+            restore.min_size[0].is_some(),
+            borderless && title_font.is_none(),
+            "{at}"
+        );
+        assert_eq!(
+            window.frame_borders,
+            bottom.and_then(|bottom| sizes.map(|(_, _, b)| Edges::new(0.0, b, bottom, b))),
+            "{at}"
+        );
+        let Some((_, margin, b)) = sizes else {
+            continue;
+        };
+        let side = |kind| window.caption_button(kind, WidgetState::NONE).margin;
+        assert_eq!(
+            side(CaptionButtonKind::WindowIcon),
+            Edges::new(margin, 0.0, 0.0, b + margin),
+            "{at}"
+        );
+        assert_eq!(
+            side(CaptionButtonKind::Close),
+            Edges::new(margin, b + margin, 0.0, 0.0),
+            "{at}"
+        );
+        for kind in [CaptionButtonKind::Minimize, CaptionButtonKind::Maximize] {
+            assert_eq!(
+                side(kind),
+                Edges::new(margin, margin, 0.0, 0.0),
+                "{at} {kind:?}"
+            );
+        }
+    }
+    let plain = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    assert_eq!(plain.window.frame_borders, Some(Edges::ZERO));
+}
+
+/// K1124 to K1128 (probe Q55): a hovered minimize, maximize or restore button is a pill in the
+/// foreground, pressed the foreground at 30 % over the bar (light #a6a8ab active, #b2b3b5
+/// inactive; dark #686a6d, #626466, each within 1); close #ff98a2 hovered in the active window,
+/// #da4453 in the inactive one, #6d2229 pressed; the glyphs in the foreground at rest and in the
+/// bar's own fill hovered and pressed; no fade. None of the foreground's looks where the Button
+/// set's text is another colour than the Header's, and no close colour under another negative
+/// text.
+#[test]
+fn the_caption_buttons_hover_and_press_as_q55_read() {
+    use crate::window::CaptionButtonKind;
+    let pill = Corners {
+        radius: CornerRadius::Pill,
+        curve: CornerCurve::Circular,
+    };
+    let cases = [
+        (ThemeContext::light(), true, 0x232629, 0xdee0e2, 0xa6a8ab),
+        (ThemeContext::light(), false, 0x232629, 0xeff0f1, 0xb2b3b5),
+        (ThemeContext::dark(), true, 0xfcfcfc, 0x292c30, 0x686a6d),
+        (ThemeContext::dark(), false, 0xfcfcfc, 0x202326, 0x626466),
+    ];
+    for (ctx, active, foreground, bar, pressed) in cases {
+        let theme =
+            Theme::preset(Preset::KdeBreeze).resolve(&ctx.clone().with_window_active(active));
+        let window = &theme.window;
+        let at = format!("{:?} {active}", ctx.scheme);
+        assert_eq!(
+            window.title_bar(crate::window::WindowState::default()).fill,
+            Paint::Solid(hex(bar)),
+            "{at}"
+        );
+        for kind in [
+            CaptionButtonKind::Minimize,
+            CaptionButtonKind::Maximize,
+            CaptionButtonKind::Restore,
+            CaptionButtonKind::Close,
+        ] {
+            let rest = window.caption_button(kind, WidgetState::NONE);
+            assert_eq!(rest.fill, Paint::None, "{at} {kind:?}");
+            assert_eq!(rest.stated_fades(), Some(&[][..]), "{at} {kind:?}");
+            assert_eq!(
+                rest.transition.map(|t| t.duration_ms),
+                Some(0),
+                "{at} {kind:?}"
+            );
+            let icon = window.caption_icon(kind, WidgetState::NONE);
+            assert_eq!(icon.color, hex(foreground), "{at} {kind:?}");
+            assert!(icon.stated.contains(IconStated::COLOR), "{at} {kind:?}");
+            assert_eq!(icon.stated_fades(), Some(&[][..]), "{at} {kind:?}");
+            for state in [
+                WidgetState::HOVER,
+                WidgetState::PRESSED,
+                WidgetState::HOVER | WidgetState::PRESSED,
+            ] {
+                assert_eq!(
+                    window.caption_icon(kind, state).color,
+                    hex(bar),
+                    "{at} {kind:?} {state:?}"
+                );
+                assert_eq!(
+                    window.caption_button(kind, state).corners,
+                    pill,
+                    "{at} {kind:?} {state:?}"
+                );
+            }
+            let hovered = window.caption_button(kind, WidgetState::HOVER).fill;
+            let held = [
+                window.caption_button(kind, WidgetState::PRESSED).fill,
+                window
+                    .caption_button(kind, WidgetState::HOVER | WidgetState::PRESSED)
+                    .fill,
+            ];
+            if kind == CaptionButtonKind::Close {
+                let hover = if active { 0xff98a2 } else { 0xda4453 };
+                assert_eq!(hovered, Paint::Solid(hex(hover)), "{at}");
+                let close_pressed = Paint::Solid(hex(0x6d2229));
+                assert_eq!(held, [close_pressed.clone(), close_pressed], "{at}");
+            } else {
+                assert_eq!(hovered, Paint::Solid(hex(foreground)), "{at} {kind:?}");
+                for fill in held {
+                    let Paint::Solid(fill) = fill else {
+                        panic!("{at} {kind:?}: {fill:?}");
+                    };
+                    let got = fill.composite_over(hex(bar)).to_srgb8();
+                    let want = hex(pressed).to_srgb8();
+                    for channel in 0..3 {
+                        assert!(
+                            got[channel].abs_diff(want[channel]) <= 1,
+                            "{at} {kind:?}: {got:?} {want:?}"
+                        );
+                    }
+                }
+            }
+        }
+        assert!(
+            !window
+                .caption_icon(CaptionButtonKind::WindowIcon, WidgetState::HOVER)
+                .stated
+                .contains(IconStated::FADES),
+            "{at}"
+        );
+    }
+    let other = |edit: &dyn Fn(&mut OsColors)| {
+        let theme = light_with(system_with(edit));
+        (
+            theme
+                .window
+                .caption_button(CaptionButtonKind::Minimize, WidgetState::HOVER)
+                .fill,
+            theme
+                .window
+                .caption_button(CaptionButtonKind::Close, WidgetState::HOVER)
+                .fill,
+        )
+    };
+    let (minimize, close) = other(&|os| {
+        os.surfaces.get_or_insert_default().button = Some(SurfaceColors {
+            foreground: Some(hex(0x102030)),
+            ..SurfaceColors::default()
+        });
+    });
+    assert_eq!(minimize, Paint::None);
+    assert_eq!(close, Paint::Solid(hex(0xff98a2)));
+    let (minimize, close) = other(&|os| os.status = Some([Some(hex(0xe00000)), None, None, None]));
+    assert_eq!(minimize, Paint::Solid(hex(0x232629)));
+    assert_eq!(close, Paint::None);
+}
+
+/// K1117 (probe Q56): a table header section's least width 49 at Noto Sans 10 pt, 13 px, the
+/// font it was read at, light and dark; none at another family, size or text scale.
+#[test]
+fn the_header_s_least_section_is_k1117_s_at_the_font_it_was_read_at() {
+    let ui = |family: &str, points: f32| SystemOverrides {
+        ui_font: Some(OsFont::new(
+            Some(Arc::from(family)),
+            Some(FontSize::Pt(points)),
+            None,
+            None,
+            None,
+        )),
+        ..SystemOverrides::default()
+    };
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let of = |system: Option<SystemOverrides>, ctx: &ThemeContext| {
+            let theme = Theme::preset(Preset::KdeBreeze);
+            match system {
+                Some(system) => theme.with_system_overrides(system),
+                None => theme,
+            }
+            .resolve(ctx)
+            .list
+            .header_min_section_size
+        };
+        assert_eq!(of(None, &ctx), Some(49.0));
+        assert_eq!(of(Some(ui("Noto Sans", 10.0)), &ctx), Some(49.0));
+        assert_eq!(of(Some(ui("Noto Sans", 11.0)), &ctx), None);
+        assert_eq!(of(Some(ui("Inter", 10.0)), &ctx), None);
+        assert_eq!(
+            of(None, &ctx.clone().with_text_scale(1.5)),
+            None,
+            "text scale"
+        );
+    }
 }

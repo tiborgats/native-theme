@@ -16,7 +16,7 @@ use super::preset::Preset;
 use super::query::{Contrast, Scheme, ThemeContext};
 use super::roles::SurfaceColors;
 use super::style::{FontSize, FontStyle, FontWidth};
-use super::typography::{MnemonicUnderline, TextRendering};
+use super::typography::{FontHinting, MnemonicUnderline, TextRendering};
 use super::window::CaptionLayout;
 
 /// Returned by a reader: the detected preset, the initial live
@@ -208,6 +208,15 @@ pub struct SystemOverrides {
     /// no variation axes, not emboldened); `None` from every other reader,
     /// for every other face and where no face is found.
     pub kde_title_font_m_height: Option<u32>,
+    /// KDE: the hint style of the title bar font's family (`[WM]
+    /// activeFont`'s, KWin's default Noto Sans where unset), fontconfig's for
+    /// that family over kdeglobals' `XftHintStyle`, merged as the UI font's
+    /// is into [`text_rendering`](Self::text_rendering); `None` where neither
+    /// states one, and from every other reader.
+    pub kde_title_font_hinting: Option<FontHinting>,
+    /// KDE `kcmfontsrc` `[General] forceFontDPI`, as written (trimmed): the
+    /// DPI Plasma's font settings force fonts to; `None` where absent.
+    pub kde_forced_font_dpi: Option<Arc<str>>,
     /// KDE: whether the session is an X11 one (`$XDG_SESSION_TYPE` `x11`),
     /// `Some(false)` on a Wayland one (`wayland`); `None` where unset or
     /// another. X11 and KWin Wayland place a submenu differently

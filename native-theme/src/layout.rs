@@ -295,9 +295,20 @@ pub enum HeaderLinePlacement {
     ///   left alike.
     /// * **A section sized to its contents** (K1117, probe Q56, 3,774 of
     ///   3,774 readings at 1 and 0.75, both directions): its size is its
-    ///   hint, the greater of the header's least section size, 49, and
-    ///   `12 + w`, plus 14 on every section while the sort indicator is
-    ///   shown and 26 with an icon (22 where the label is empty); `w` is the
+    ///   hint, the greater of the header's least section size
+    ///   ([`ListWidget::header_min_section_size`](crate::ListWidget::header_min_section_size):
+    ///   49 at Noto Sans 10 pt, 13 px, as probe Q56 read it; 46 under Qt's
+    ///   own default font, K1146, so it follows the font)
+    ///   and `12 + w + i + a`, `i` 14 on every section while the sort
+    ///   indicator is shown, else 0, and `a` 26 with an icon (22 where the
+    ///   label is empty), else 0, both inside the greater-of (an empty label
+    ///   with the indicator and an icon: max(49, 12 + 0 + 14 + 22) = 49). A
+    ///   sortable table shows the indicator before any sort (Qt's
+    ///   `setSortingEnabled(true)` turns it on, at section 0: K1145),
+    ///   so its 14 is there on every section of a sortable table, sorted or
+    ///   not. A double click on a section's trailing handle sets the section
+    ///   to the greater of this hint and its column's contents' width
+    ///   (`sizeHintForColumn`; K1146, three cases, two runs). `w` is the
     ///   label's width in the **bold** copy of the header's font (its widest
     ///   line), though the header draws the label at its own weight. `w` is
     ///   the ceiling of the bold text's advance for 32 of 34 labels read

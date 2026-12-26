@@ -73,7 +73,9 @@
 //! splitter's line, the window text at 0.5, translucent
 //! ([`lay_high_contrast_lines_over`]; a palette's `border` slot stays its
 //! own), the last three from GN-46's high-contrast dumps. Every other value
-//! at `High` is `Normal`'s. A query for anything else returns
+//! at `High` is `Normal`'s, except what GN-46's section I lists beyond these
+//! lines (inset lines on buttons and fields, other alphas), a known error
+//! for 0.8.4 (docs/todo.md). A query for anything else returns
 //! the part's base style. A maximized or full-screen window has no data of
 //! its own: its frame and title bar are the normal window's.
 //!
@@ -290,8 +292,9 @@ const LIGHT: SchemeColors = SchemeColors {
     window_foreground_muted: srgb8(0x9292_92ff),
     // `defaults.border.color`: platform-facts.md (§2.1.3): $border_color, window fg RGB(0 0 6 /
     // 80%) at --border-opacity 15% over #fafafb (libadwaita 1.10.0 _colors.scss:32-33, :257,
-    // :263, :318)
-    window_border: srgb8(0xdcdc_deff),
+    // :263, :318); gnome-black-box.md GN-46 (measured: `frame__rest`'s PNG draws the line #dcdcdd
+    // over #fafafb, both runs, where §2.1.3's computed #dcdcde rounds the blue channel up)
+    window_border: srgb8(0xdcdc_ddff),
     // `defaults.surface_color`: platform-facts.md (§2.1.3): view_bg_color #ffffff (libadwaita
     // 1.10.0 _colors.scss:36)
     // `list.header_background`: platform-facts.md (§2.15): the header's buttons are transparent
@@ -453,8 +456,10 @@ const DARK: SchemeColors = SchemeColors {
     // `defaults.muted_color`: 0.7.2 adwaita.toml (uncited)
     window_foreground_muted: srgb8(0x9292_92ff),
     // `defaults.border.color`: platform-facts.md (§2.1.3): $border_color, white at
-    // --border-opacity 15% over #222226 (libadwaita 1.10.0 _colors.scss:95-96, :257, :263, :318)
-    window_border: srgb8(0x4343_47ff),
+    // --border-opacity 15% over #222226 (libadwaita 1.10.0 _colors.scss:95-96, :257, :263, :318);
+    // gnome-black-box.md GN-46 (measured: `frame__rest`'s PNG draws the line #434346 over
+    // #222226, both runs, where §2.1.3's computed #434347 rounds the blue channel up)
+    window_border: srgb8(0x4343_46ff),
     // `defaults.surface_color`: platform-facts.md (§2.1.3): view_bg_color #1d1d20 (libadwaita
     // 1.10.0 _colors.scss:99)
     // `list.header_background`: platform-facts.md (§2.15): the header's buttons are transparent
