@@ -7,6 +7,13 @@ which rules: the [rationale](todo_v0.8.3_correct-values-rationale.md). GPUI Kit 
 0.8.3 on 2026-12-14, has a plan of its own that runs inside this one:
 [todo_v0.8.3_gpui-kit-1.0.0-plan.md](todo_v0.8.3_gpui-kit-1.0.0-plan.md) (units U0 to U4).
 
+Approved by the maintainer on 2026-12-15 at 11:17 ("implement v0.8.3", both plans; the ledger). Built from 2026-12-15
+on the lane branches, from `9a09e373b` (N1a) and `180baafd2` (N3, on `v0.8.3-values`) in the core, `c120cb0c2` (U1a) in
+gpui, `b77cc6ee6` (T0) in egui and `ce87ea18b` (T0) in iced, and not finished: steps 1 and 2 are built, step 3 and the
+close-out are to come. Checked on 2026-12-26 against the ledger and the heads core `80c50b6d6`, gpui `aa06b84a6`, egui
+`067d6b118` (pushed; a round was running), iced `6ed977c28`, facts `v0.8.3-rc1` `bd9da5cb6` and the integration branch
+`v0.8.3-merge` `d357e46bd`: what the build did otherwise than written below is marked *As built*.
+
 ## 0. The cost check
 
 | question | answer |
@@ -20,6 +27,14 @@ which rules: the [rationale](todo_v0.8.3_correct-values-rationale.md). GPUI Kit 
 | Which tests, when? | §3: in a batch only the crate it changes; the gate of the whole workspace seven times, the last of them the full run, each on what several lanes have ready; the full run once more on the release commit. |
 | What did 0.8.2 show? | The egui move's units U1 to U4 took 2 h 55 min (05:01 to 07:56 on 2026-12-03), of which the gates named in its ledger took 93 min. Its agents wrote a unit or a fix in 10 to 16 min. So the number of gates decides the pace, and it is cut from about fifty to seven. |
 | Where is the conversation compacted? | Before step 1, after it, in the middle of step 2, before the close-out; and whenever it passes 300 k tokens. |
+
+*As built:* the refuting results came first, as planned, all on 2026-12-15: T3 (iced, `260e51e7e`: plain quads on cells
+of physical pixels, at most 0.76 steps of 255), T2 (egui, `0a9356537`: the mesh within one step at rings 0.09 sigma
+apart, not at 0.18), T1 (gpui, `fb6ecd129`: gpui's own shadow missed by up to 26.17 steps, so a mesh of its own, within
+0.71), and the first comparison at 13:19 (the shared part, §6). None refuted the design. What the table did not foresee
+was the work after the units: the rows measured on KDE's own controls during the build (kde-more.md K279 to K1163,
+probes Q1 to Q62, on the core lane) and the datums decided from them (the shared part's §2.6, *As built*), which the
+lanes built in rounds (§2, *As built*).
 
 ## 1. Places
 
@@ -37,6 +52,16 @@ which rules: the [rationale](todo_v0.8.3_correct-values-rationale.md). GPUI Kit 
   do not build; one Fable agent.
 - **Ledger:** `record.md` in the maintainer's scratch-keep folder, `todo_v0.8.3_correct-values/`.
 - **CI:** one draft pull request from `v0.8.3-rc1`, opened with the first gate, closed or merged with the release.
+
+*As built:* more branches than these. Second builders worked on `v0.8.3-gpui-b`, `v0.8.3-egui-b` and `v0.8.3-iced-b`, merged
+back into their lanes (gpui's on 2026-12-16, `b0a3d7994`; egui's on 2026-12-22, `9672814f0`), held work on
+`v0.8.3-iced-held`, agents that wrote code without cargo on `v0.8.3-gpui-w6`, `-w7`, `v0.8.3-egui-w10` to `-w13`,
+`v0.8.3-iced-w3` and `v0.8.3-core-p2`, and the documents on a docs lane (`v0.8.3-docs-sync`, then `v0.8.3-docs`). From
+2026-12-23 the merges and gates run on an integration branch, `v0.8.3-merge` (made at 01:00 in its own worktree; its
+first merge pushed at 02:20, `87a823f08`), and not on `v0.8.3-rc1`, which since holds the measured facts alone. The
+limit of four agents went on 2026-12-15 at 13:06: the maintainer allowed any number that do not build, the builds
+staying at two cargo processes (the ledger). On 2026-12-23 at 05:57 no pull request was open and CI had not run on
+`v0.8.3-merge` (the close-out checklist beside the ledger, its §3); not checked here since.
 
 ## 2. Order
 
@@ -96,6 +121,20 @@ not a question to the maintainer unless a decision of the rationale falls.
 | D2 | the second comparison with Breeze, every page; the window capture of KWin's title bar, announced first; the other six presets' snapshots and Basic pages read for changes no row explains; the contrast report over all presets and palettes (backlog 3649) | the session |
 | D3 | what D1 and D2 leave over, fixed | the lanes' builders |
 
+*As built:* step 1 on 2026-12-15, as the table has it: N1 in two parts, N1a (`9a09e373b`) and N1b (`6579388b7` to
+`0329d2a3f`); N3 on `v0.8.3-values` (`180baafd2`, 11:55, 34 minutes); A3's sheets on `v0.8.3-checks` (`f55434a80`,
+`113f07162`, 11:33); N2's list beside the ledger (830 entries, 11:37); A1 with its review's fixes (`f16cdfc54`,
+`3454199ea`, `d1a6d7bbb`, 12:15); T0 to T3 (§0, *As built*). Step 2's batches followed on 2026-12-15 and 2026-12-16:
+every unit of the core (N4 to N10), of the three lanes (G1 to G18, E1 to E22, I1 to I21) and of GPUI Kit 1.0.0 (U1a to
+U4) has its first commits, which name it, in those two days, the second builders of §1 beside the first. A batch took 22 to 39 minutes with its review, against the 45 to 60 of §6
+(measured 2026-12-15, 13:04). The work then went on otherwise than planned: after a pause for the weekly limit
+(2026-12-16, 22:16, to 2026-12-21) the lanes worked in **rounds**, one agent (fresh, but for rounds resumed after an interruption), one brief and one
+review each, the
+review's findings riding with the next round, until core round 80, gpui round 35, egui round AQ and iced round 59 at the
+heads checked. The rounds built what the measurements during the build and the decisions after the units asked for
+(§0, *As built*), with the core's rounds first and the lanes merging the core's pushes. Step 3 has not begun: the
+layout dump D1 and the second comparison D2 at the end are to come (the shared part, §6, *As built*).
+
 **Step 4: the close-out** (§4).
 
 ## 3. How a batch runs
@@ -140,6 +179,16 @@ not a question to the maintainer unless a decision of the rationale falls.
    looked for). `check_showcase_parity.py` reads those dumps too, so the parity check is clean before the asset run.
 7. A batch that fails its tests twice for the same reason goes to `implement-hard` or is specified again.
 
+*As built:* item 3 was narrowed twice at the maintainer's word (2026-12-23 at 01:00 and 19:31, and once more on
+2026-12-24 at 18:56): a lane's round runs the tests its change reaches, GPUI Fast only for engine code; the whole set and
+both gpui engines run on the merged tree, once for a batch of merges; the core keeps its whole suite, as the lanes take
+its pushes. Item 5's seven numbered gates were not run as numbered. Gate 1's list was read against the branches on
+2026-12-22 (`prep/gate-1-status.md` beside the ledger); from 2026-12-23 the lanes were merged into `v0.8.3-merge`, the
+first time with `--commit` (25 failing steps, sent to their lanes), then batch by batch with the merge gate on the
+merged tree, the last merge pushed on 2026-12-25 (`d357e46bd`). Gate 5's refresh and gate 7's full run belong to the
+close-out and have not been run. The CHANGELOG is written once at the close-out from the rounds' reports, not by the
+lanes (2026-12-24, 18:56; the ledger).
+
 ## 4. The close-out
 
 1. `check_known_errors.py --version 0.8.3` finds nothing open. What ended as `[toolkit]`, `[unknown]`, `[wish]` or *no longer
@@ -157,6 +206,12 @@ not a question to the maintainer unless a decision of the rationale falls.
 7. **The maintainer approves the release.** Only then `scripts/publish_release.sh`.
 8. Lane branches, worktrees and their build folders removed; `sweep-target.sh`; `v0.8.4-rc1` from `main`.
 
+*As built:* not begun at 2026-12-26; its steps are listed in `prep/close-out-checklist.md` beside the ledger. Item 4
+does not fit the check as built (that list's §3): it moves the two KDE fact files alone, while `check_known_errors.py`
+reads `kde.md` and `kde-more.md` from the one fact folder it requires. The close-out's design reading settles it, not
+this note. Of item 2, the CHANGELOG and the platform-facts cells of kde.md's section 6 are the docs lane's work in
+progress.
+
 ## 5. Beside it, for 0.8.4 and 0.8.5
 
 No builder is needed for these, so they run on GitHub's machines and by `worker` agents while the lanes build: the
@@ -172,6 +227,11 @@ before it, step 3 half a day. The close-out takes about 5 hours, as 0.8.2's did 
 commit of its assets (21:36 to 02:11), and longer where an asset run has to be repeated. Together **about two to four
 days**. The end of step 1 gives a measured figure, and the maintainer gets it then.
 
+*As built:* the batches were shorter than thought (22 to 39 minutes, §2), and steps 1 and 2's batches were done in two
+days, 2026-12-15 and 2026-12-16. The build as a whole was not: from 2026-12-15 at 11:22 to 2026-12-26 it has run eleven
+calendar days, with the pause of 2026-12-17 to 2026-12-20, and is not finished. The time went to the rounds after the
+units (§2): about 80 in the core, 35 in gpui, 43 in egui (A to AQ) and 59 in iced at the heads checked.
+
 ## 7. Risks
 
 - **The shadow test fails in one toolkit.** Then that lane goes on with everything else, and the shadows there get a
@@ -182,3 +242,6 @@ days**. The end of step 1 gives a measured figure, and the maintainer gets it th
   1 TB free (the maintainer, 2026-12-14). Folders of finished lanes go at once all the same.
 - **A toolkit releases a new version meanwhile.** It waits for after 0.8.3, unless it fixes one of the errors or the
   maintainer puts it in, as GPUI Kit 1.0.0 (2026-12-14; its own plan).
+  *As built:* GPUI Kit 1.1.0 was published on 2026-12-21; the gpui lane stays on 1.0.0, and a survey of 1.1.0 runs
+  beside the build (the ledger, 2026-12-26). Its caret requirement lets the close-out's `cargo update` take 1.1.0, so
+  the close-out decides it.
