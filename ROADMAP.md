@@ -356,6 +356,15 @@ as Qt does (`widgets::ToolbarItem`), sizes and places dialogs, tabs,
 drop-downs and buttons as Qt and Kirigami do, and gains a pagination and a
 date field drawn from the theme (`widgets::Pagination`, `widgets::DateField`).
 
+kde-breeze also states KWin's title bar: the bar, the window icon's box, the
+caption buttons and their margins by KWin's rule from the title font, the side
+borders `kwinrc` sets, and the caption buttons' hovered and pressed looks, the
+close button's lit from the colour scheme's negative text as KWin computes it;
+the gpui connector's caption buttons draw them. A Tab into a text field
+selects its text as `QLineEdit` does, and adwaita's page tabs follow
+`GtkNotebook`: arrows at the ends from the chosen icon set, which press, hold and
+repeat as GTK's.
+
 The gpui connector builds against GPUI Kit 1.0.0 and requires gpui-component,
 gpui-base and gpui-kit 1.0.0, on official GPUI 0.3.0 by default (the feature
 keeps the name `gpui-pre`) or, with `gpui-fast`, on GPUI Fast 0.1.23; Rust
