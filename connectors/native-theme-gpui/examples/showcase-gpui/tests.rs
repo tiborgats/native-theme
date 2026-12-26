@@ -12424,6 +12424,69 @@ fn a_tree_row_keeps_clear_of_a_scrollbar_that_is_no_overlay(cx: &mut TestAppCont
     }
 }
 
+/// A scrolled `MessageScroller`'s rows keep clear of its scrollbar where the
+/// theme's is not an overlay: the scroller lays its bar over the viewport
+/// that holds its rows (gpui-component `src/message_scroller.rs`,
+/// `MessageScroller::render`), and `geometry::scrollbar_gutter` pads that
+/// viewport by the groove, so every row laid out ends left of the groove
+/// inside the showcase's frame. kde-breeze's groove is no overlay.
+#[gpui::test]
+fn a_scrolled_message_row_keeps_clear_of_a_scrollbar_that_is_no_overlay(cx: &mut TestAppContext) {
+    const ROWS: [&str; 5] = [
+        "data-scroller-message-0",
+        "data-scroller-message-1",
+        "data-scroller-message-2",
+        "data-scroller-message-3",
+        "data-scroller-message-4",
+    ];
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Data);
+    let measured = scrollbar_of(&mut cx, &showcase);
+    assert!(
+        matches!(measured, Some((Some(g), false)) if g > px(0.)),
+        "kde-breeze: no native theme is installed, it states no groove width, or its \
+         scrollbar is an overlay: {measured:?}"
+    );
+    let Some((Some(groove), false)) = measured else {
+        return;
+    };
+
+    let scroller = bounds_of(&mut cx, "data-message-scroller");
+    let top = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| {
+            format!("{:?}", this.chat_scroller.read(cx).logical_scroll_top())
+        })
+    };
+    let before = top(&mut cx);
+    scroll_at(&mut cx, scroller.center(), scroller.size.height / 4.);
+    assert_ne!(
+        top(&mut cx),
+        before,
+        "the wheel did not scroll the MessageScroller, so no row was seen scrolled"
+    );
+
+    let border = read(&mut cx, &showcase, |_, cx| {
+        crate::support::demo_border_width(cx)
+    });
+    let groove_left = scroller.right() - border - groove;
+    let laid_out: Vec<_> = ROWS
+        .iter()
+        .filter_map(|&row| cx.debug_bounds(row).map(|bounds| (row, bounds)))
+        .collect();
+    assert!(
+        !laid_out.is_empty(),
+        "the scrolled MessageScroller laid out none of its rows"
+    );
+    for (row, bounds) in laid_out {
+        assert!(
+            bounds.right() <= groove_left,
+            "{row}: ends at {:?}, past the {groove:?} groove's left edge at {groove_left:?}",
+            bounds.right(),
+        );
+    }
+}
+
 /// A List's and a Tree's row's Widget Info names the room it keeps for the
 /// scrollbar (`demo::list_gutter`): the groove's width,
 /// `scrollbar.track(NONE; orientation=Vertical).min_size[0]`, where the

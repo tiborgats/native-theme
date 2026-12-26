@@ -8622,6 +8622,12 @@ pub(crate) fn message(
 /// The `MessageScroller` over `messages`, following `state`, in the
 /// showcase's frame `height` tall, its bottom faded into the window's
 /// background.
+///
+/// Its rows kept clear of the scrollbar by `geometry::scrollbar_gutter`: the
+/// scroller lays its bar over the viewport that holds the rows
+/// (message_scroller.rs, `MessageScroller::render`, `vertical_scrollbar`),
+/// absolutely placed, so the viewport's own right padding, which
+/// `with_content_style` refines, narrows the rows and not the bar.
 pub(crate) fn message_scroller(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -8631,6 +8637,13 @@ pub(crate) fn message_scroller(
     height: Pixels,
 ) -> Stateful<Div> {
     let t = cx.theme();
+    let mut scroller_info = info::data::message_scroller(t, messages.len());
+    let gutter = info::native_value(
+        cx,
+        native_theme_gpui::geometry::scrollbar_gutter,
+        "scrollbar_gutter",
+        &mut scroller_info,
+    );
     // The data stays with the caller; the state owns only the virtual
     // list's bookkeeping (message_scroller.rs:20-22).
     let rows = messages.to_vec();
@@ -8644,12 +8657,13 @@ pub(crate) fn message_scroller(
         }
     })
     .with_bottom_fade(t.background)
+    .with_content_style(gutter.unwrap_or_default())
     .size_full();
     div()
         .h(height)
         .demo_frame(cx)
         .child(scroller)
-        .info(ui, id, info::data::message_scroller(t, messages.len()))
+        .info(ui, id, scroller_info)
         .debug_selector(move || id.into())
 }
 
