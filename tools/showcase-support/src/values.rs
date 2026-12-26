@@ -425,8 +425,6 @@ pub fn ruled_style(
         ("menu", "item") => Styled::Part(theme.menu.item(q.style()?)),
         ("menu", "item_label") => Styled::Text(theme.menu.item_label(q.style()?)),
         ("menu", "shortcut") => Styled::Text(theme.menu.shortcut(q.style()?)),
-        ("menu", "scroller") => Styled::Part(theme.menu.scroller(q.style()?)),
-        ("menu", "scroller_arrow") => Styled::Icon(theme.menu.scroller_arrow(q.style()?)),
         ("menu", "icon") => Styled::Icon(theme.menu.icon(q.style()?)),
         ("menu", "submenu_arrow") => Styled::Icon(theme.menu.submenu_arrow(q.style()?)),
         ("menu", "separator") => Styled::Part(theme.menu.separator(q.style()?)),
