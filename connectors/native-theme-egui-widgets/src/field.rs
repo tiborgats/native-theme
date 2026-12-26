@@ -2,7 +2,9 @@
 //! field.
 
 use native_theme_egui::egui;
-use native_theme_egui::native_theme::{Direction, InputInteraction, ResolvedTheme, WidgetState};
+use native_theme_egui::native_theme::{
+    Direction, InputInteraction, RasterRule, ResolvedTheme, WidgetState,
+};
 use native_theme_egui::{
     Role, ThemeAtlas, edge_strokes_of, input_frame, paint_edges, stroke_width_of,
 };
@@ -170,7 +172,8 @@ impl Field {
 /// Where the top of `galley`, which egui has put at `top` in a field at `field`, is for its text
 /// to stand where Qt puts a field's (kde-more.md K240): in a box `input.text_box_height` high, in
 /// the field's middle, its top on the next whole point, the baseline `input.text`'s
-/// `centre_baseline` below that box's middle, on a whole pixel. Round the field's own middle where
+/// `centre_baseline` below that box's middle, on a whole pixel, the nearest, a half the lower one
+/// (below scale 1 under `RasterRule::QtRaster` the upper one, K1068). Round the field's own middle where
 /// the theme states no such height, and `None` where it states no baseline. An empty text is
 /// placed as a digit is, so that the caret stands still at the first letter.
 fn placed(
@@ -186,13 +189,23 @@ fn placed(
         None => field.center().y,
     };
     let ppp = ui.ctx().pixels_per_point();
+    // below scale 1 under Qt's raster engine the line edit's exact halves go up the screen
+    // (`RasterRule::QtRaster`, its bullet on a text's row below scale 1; kde-more.md K1068)
+    let halves_up = ppp < 1.0 && r.layout.raster_rule == Some(RasterRule::QtRaster);
+    let round = |v: f32| {
+        if halves_up {
+            (v - 0.5).ceil()
+        } else {
+            (v + 0.5).floor()
+        }
+    };
     if !galley.text().is_empty() {
-        return text::on_row(ppp, galley, top, middle, &style);
+        return text::on_row_by(ppp, galley, top, middle, &style, round);
     }
     let format = galley.job.sections.first()?.format.clone();
     let digit = egui::text::LayoutJob::single_section("0".to_owned(), format);
     let digit = ui.fonts_mut(|fonts| fonts.layout_job(digit));
-    text::on_row(ppp, &digit, top, middle, &style)
+    text::on_row_by(ppp, &digit, top, middle, &style, round)
 }
 
 /// Moves what egui's text field painted in its frame since `first` was the next shape, its text
@@ -214,7 +227,6 @@ fn lower(ui: &egui::Ui, first: egui::layers::ShapeIdx, down: f32) {
 /// theme states `layout.raster_rule` `QtRaster`: an editable combo box's frame is the whole
 /// widget, its strokes clipped to the widget's device rows (K254, K413); else nothing.
 pub(crate) fn cut_to_widget(ui: &egui::Ui, first: egui::layers::ShapeIdx, rect: egui::Rect) {
-    use native_theme_egui::native_theme::RasterRule;
     use native_theme_egui::pixels::DeviceBox;
     let ctx = ui.ctx();
     let qt = ThemeAtlas::from_ctx(ctx)

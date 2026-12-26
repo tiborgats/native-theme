@@ -443,3 +443,70 @@ fn a_fields_text_is_on_its_row() -> TestResult {
     }
     Ok(())
 }
+
+/// kde-more.md K1068 (`RasterRule::QtRaster`, its bullet on a text's row below scale 1): Qt keeps
+/// the controls' logical heights and the font's logical metrics at every scale, and lays a check
+/// box's and a radio button's label with its baseline on the device row `r(s × Lb)`,
+/// `r(v) = floor(v + 1/2)`, Lb the logical baseline (the label's middle and its
+/// `centre_baseline`), and a line edit's below 1 on `ceil(s × Lb − 1/2)`: K1068's grid, each
+/// control at window y 50 to 53 and s 1 to 0.5, under kde-breeze. kde-breeze's stated baselines
+/// leave the field's Lb 20.890625 below its top, so no exact half falls in the grid and the line
+/// edit's own rounding of one is not reached here.
+#[test]
+fn below_one_a_controls_text_stands_on_k1068s_row() -> TestResult {
+    use crate::line_field::LineField;
+    use native_theme_egui::native_theme::RasterRule;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    assert_eq!(r.layout.raster_rule, Some(RasterRule::QtRaster));
+    let high = r.input.text_box_height.ok_or("no text box stated")?;
+    let field_below = r.input.text(REST).centre_baseline;
+    let field_below = field_below.ok_or("no field baseline stated")?;
+    let at = |ui: &mut egui::Ui, y: f32| ui.add_space(y - ui.cursor().top());
+    for ppp in [1.0, 0.9, 0.8, 0.75, 0.7, 0.6, 0.5] {
+        for y in [50.0, 51.0, 52.0, 53.0] {
+            for words in ["Check", "Radio"] {
+                let style = if words == "Check" {
+                    r.checkbox.label(REST)
+                } else {
+                    r.radio.label(REST)
+                };
+                let below = style.centre_baseline.ok_or("no baseline stated")?;
+                let (out, control) = rows::settled(&theme, ppp, |ui| {
+                    at(ui, y);
+                    if words == "Check" {
+                        ui.add(CheckBox::new(&mut true, "Check"))
+                    } else {
+                        ui.add(RadioButton::new(true, "Radio"))
+                    }
+                });
+                let text = painted_text(&out, words)?;
+                let want = (ppp * (control.rect.center().y + below) + 0.5).floor();
+                let row = rows::row_of(&text, ppp);
+                assert!(
+                    (row - want).abs() < 0.01,
+                    "{words} at {ppp}, y {y}: on row {row}, not {want}"
+                );
+            }
+            let (out, field) = rows::settled(&theme, ppp, |ui| {
+                at(ui, y);
+                let mut words = "Hg".to_owned();
+                ui.add(LineField::new(&mut words).id_salt("field"))
+            });
+            let text = painted_text(&out, "Hg")?;
+            let top = field.rect.top() + (0.5 * (field.rect.height() - high)).ceil();
+            let exact = ppp * (top + 0.5 * high + field_below);
+            let want = if ppp < 1.0 {
+                (exact - 0.5).ceil()
+            } else {
+                (exact + 0.5).floor()
+            };
+            let row = rows::row_of(&text, ppp);
+            assert!(
+                (row - want).abs() < 0.01,
+                "the line edit at {ppp}, y {y}: on row {row}, not {want} ({exact})"
+            );
+        }
+    }
+    Ok(())
+}

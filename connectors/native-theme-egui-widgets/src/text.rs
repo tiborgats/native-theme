@@ -306,14 +306,31 @@ pub(crate) fn each_shape(ui: &egui::Ui, first: ShapeIdx, mut change: impl FnMut(
 
 /// `top`, where `galley` would be painted, moved by whole pixels so that its baseline is on the
 /// pixel row `text`'s `centre_baseline` below `middle` falls on, the nearest, a half the lower
-/// one. `None` where `text` states none, or `galley` is not one line in `text`'s size, which the
-/// figure belongs to.
+/// one, below scale 1 too, as Qt lays a check box's, a radio button's and a label's there
+/// (`RasterRule::QtRaster`, its bullet on a text's row below scale 1; kde-more.md K1068). `None`
+/// where `text` states none, or `galley` is not one line in `text`'s size, which the figure
+/// belongs to.
 pub(crate) fn on_row(
     ppp: f32,
     galley: &egui::Galley,
     top: f32,
     middle: f32,
     text: &TextStyle,
+) -> Option<f32> {
+    on_row_by(ppp, galley, top, middle, text, |v| (v + 0.5).floor())
+}
+
+/// [`on_row`], the baseline's device row taken from the exact one by `round`: Qt's line edit
+/// below scale 1 rounds its exact halves up the screen, `ceil(v - 1/2)`, where the theme states
+/// Qt's raster engine (`RasterRule::QtRaster`, its bullet on a text's row below scale 1;
+/// kde-more.md K1068).
+pub(crate) fn on_row_by(
+    ppp: f32,
+    galley: &egui::Galley,
+    top: f32,
+    middle: f32,
+    text: &TextStyle,
+    round: impl Fn(f32) -> f32,
 ) -> Option<f32> {
     let below = text.centre_baseline.filter(|below| below.is_finite())?;
     let [row] = galley.rows.as_slice() else {
@@ -326,7 +343,7 @@ pub(crate) fn on_row(
     // epaint paints a galley from the whole pixel its top is nearest to
     let from = (top * ppp).round();
     let own = from + (row.pos.y + glyph.pos.y) * ppp;
-    let wanted = ((middle + below) * ppp + 0.5).floor();
+    let wanted = round((middle + below) * ppp);
     Some((from + (wanted - own).round()) / ppp)
 }
 
