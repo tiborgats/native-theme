@@ -791,7 +791,11 @@ pub(super) fn handles(
         let j = if rtl { mirrored(count, k) } else { Some(k) };
         let given = j.and_then(|j| sizes.given.get(j).map(|given| (j, given)));
         // the column at the table's far edge: from right to left the first laid, else the last
-        let outer = if rtl { k == 0 } else { k + 1 == count };
+        let outer = if rtl {
+            k == 0
+        } else {
+            count.checked_sub(1) == Some(k)
+        };
         if let Some((j, given)) = given
             && resizes(given, j, count)
         {

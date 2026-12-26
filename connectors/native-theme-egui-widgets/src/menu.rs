@@ -908,7 +908,7 @@ fn lay(entry: &mut egui::style::WidgetVisuals, part: &PartStyle, text: Option<eg
 /// egui's own `Response::context_menu` keeps egui's place and lets the press through.
 ///
 /// The keyboard opens it where the application asks ([`ContextMenu::by_key`]), as an item view
-/// does at its Menu key ([`crate::table::Look::menu_key_point`]).
+/// does at its Menu key (the `tables` feature's `table::Look::menu_key_point`).
 pub struct ContextMenu<'a> {
     target: &'a egui::Response,
     style: Option<egui::style::StyleModifier>,

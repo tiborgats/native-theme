@@ -57,8 +57,8 @@ pub(crate) fn place_by_key(
     let rtl = placed_rtl(ctx)?;
     let (low, high) = KEY_POINTER_BOX;
     let near = |pointer: Pos2| {
-        let d = pointer - point;
-        (low..=high).contains(&d.x) && (low..=high).contains(&d.y)
+        let (dx, dy) = (pointer.x - point.x, pointer.y - point.y);
+        (low..=high).contains(&dx) && (low..=high).contains(&dy)
     };
     match pointer.filter(|&pointer| rtl && near(pointer)) {
         Some(pointer) => {

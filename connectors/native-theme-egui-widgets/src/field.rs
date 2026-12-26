@@ -296,7 +296,7 @@ fn caret_typed(
     if !cycle.is_finite() || cycle <= 0.0 {
         return;
     }
-    let phase = (now - started).max(0.0) % cycle;
+    let phase = (now - started).max(0.0).rem_euclid(cycle);
     let shown = phase < on;
     let wake = if shown { on - phase } else { cycle - phase };
     ctx.request_repaint_after_secs(wake as f32);

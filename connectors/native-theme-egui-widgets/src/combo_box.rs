@@ -1044,10 +1044,10 @@ pub(crate) fn qt_sized_frame<R>(
     let mut prepared = frame.begin(ui);
     let out = add(&mut prepared.content_ui);
     let content = prepared.content_ui.min_rect();
-    let margin = frame.total_margin();
-    let natural = content.size() + margin.sum();
+    let margin = frame.total_margin().sum();
+    let natural = egui::vec2(content.width() + margin.x, content.height() + margin.y);
     let laid = qt_popup_size(ui.ctx(), r, natural).unwrap_or(natural);
-    let inside = (laid - margin.sum()).max(egui::Vec2::ZERO);
+    let inside = egui::vec2((laid.x - margin.x).max(0.0), (laid.y - margin.y).max(0.0));
     let content = egui::Rect::from_min_size(content.min, inside);
     ui.painter().set(back, frame.paint(content));
     let _ = ui.allocate_rect(frame.outer_rect(content), egui::Sense::hover());
