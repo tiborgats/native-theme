@@ -5,6 +5,20 @@ Status: written 2026-12-14, not yet approved. Part of
 `v0.8.3-rc1` and in the sources of iced 0.14.0, iced_core 0.14.0, iced_widget 0.14.2, iced_wgpu 0.14.0,
 iced_tiny_skia 0.14.1 and iced_aw 0.14.1. Nothing was built, drawn or run: each "iced can" below was read, not
 tried. What needs a trial stands under "Open" (O1 to O13).
+Approved with the plan on 2026-12-15 at 11:17 (the ledger). Built on `v0.8.3-iced` from 2026-12-15: T0 (`ce87ea18b`),
+T3 (`260e51e7e`) and every unit I1 to I21 in commits that name it, on 2026-12-15 and 2026-12-16 but for later tails
+(I11 to 2026-12-22, I1 to 2026-12-25), partly by a second builder on `v0.8.3-iced-b`, all of whose work is in the lane;
+then rounds 1 to 59, from 2026-12-21, on the rows measured during the build and the datums decided after the units.
+Not finished. Checked on 2026-12-26 against iced `6ed977c28`, with core `80c50b6d6`: every public item this part
+names in a code block is in the crate; of the names in backticks, the seven not found are iced's, iced_aw's or the
+showcase's helpers since removed. I2's paragraph on the status classes was brought up to date by the lane itself
+(`ae73abe50`, round 26), which this branch does not yet hold. What the build did otherwise than written is marked
+*As built*.
+
+*As built, beyond the units:* the rounds drew the model's later fields (the shared part's §2.6, *As built*), which
+this part does not list. Of them, `tooltip.dismissal`, `scrollbar.interaction`, `toolbar.layout`,
+`window.window_icon_rule` and `ThemeContext::title_bar_direction` are read by no library source of the crate at the
+head checked, nor the calendar's `table_placement`: the calendar is iced_aw's `DatePicker`, with no date table of ours.
 
 "Connector" is `native-theme-iced`. A toolkit file without a crate name is iced_widget's. KDE rows with a letter D, U,
 B or R are those of `kde.md`, with K or S those of `kde-more.md`. "Own" means written by us, not copied. N1 to N10 are the
@@ -980,3 +994,13 @@ L118 and L144 are in no other row.
 | O11 | that hinting and LCD text are out of reach | one text through `graphics::text::Renderer::fill_raw` with a buffer whose attributes carry `DISABLE_HINTING`. That works for a text of ours, not for iced's widgets; then `[toolkit]` |
 | O12 | that the title bar's colour is out of reach: winit 0.30.13 was searched for a call, and only `set_theme` was found | under X11, whether KWin takes a colour scheme from a property of the window (to be looked up in KWin's source; not read here), set from outside on a showcase window; if so, whether a crate sets it without `unsafe`. What Wayland offers was not read |
 | O13 | whether a submenu can be held back by handing iced_aw an unavailable pointer, without its neighbours or the open menu flickering | a menu with two submenus, the pointer 100 ms and 200 ms on each row, moved between them and straight into an open one |
+
+*As built (checked 2026-12-26, iced `6ed977c28`):* O9, O11 and O12 were answered by I20's trials (`cc3646362`,
+2026-12-16; I20, *Results*). O13 was built (`b9f55c1cd`, 2026-12-16: a menu bar's submenus wait
+`timings.menu_hover_open_ms` under the pointer, timed from redraws, and a press opens at once). O3 and O5 have tests of
+their questions (`text_and_caret_at_icy_pixels` in `widgets/text_field/tests.rs`, `scroll_to_then_a_frame_sends_on_scroll`
+in `widgets/scroll/tests.rs`), which leave out kerning, an input method's text and right to left (O3) and a drag
+outside the window (O5). The O numbers of rounds 47 and 48 (`11605c9cb`, `e5fc91723`, 2026-12-24) are those of the
+round's sweep of values with no source (`reviews/sweep-unsourced-iced.md`, beside the ledger), which runs to O14, not
+this table's. No commit or test of the lane names a trial of O4, O6, O7, O8 or O10, and no result of them was found
+here.
