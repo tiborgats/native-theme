@@ -880,7 +880,7 @@ fn label_size_note(info: WidgetInfo) -> WidgetInfo {
 /// last input was the keyboard (gpui-component/styled.rs, is_focus_visible):
 /// its border in `ring`, with the band round it where the band is on, and
 /// with no border width and the band off a 1 px line inside the edge in the
-/// variant's text colour at 60 % (gpui-component/styled.rs:263-323, focus_style;
+/// variant's text colour at 60 % (gpui-component/styled.rs:270-330, focus_style;
 /// button/button.rs:23, FOCUS_LINE_OPACITY; :701-707). The trigger differs where a focus that did not
 /// follow a key, `button.body(FOCUSED; variant=Flat)`, gives a visible
 /// stroke, a colour whose alpha is above 0 (0.8.0 spec §2, `from_state`):
@@ -948,7 +948,7 @@ pub(crate) fn flat_focus_stroke(info: WidgetInfo, t: &Theme, r: &NtTheme) -> Wid
     info.config(
         "focus stroke",
         format!(
-            "not mapped: a rule states {home}, and gpui-component styles a focused Button after the caller's style, with no hook for it (gpui-component/button/button.rs:1006-1008), only while the last input was the keyboard (gpui-component/styled.rs, is_focus_visible): {line} (gpui-component/styled.rs:263-323, focus_style). So {}",
+            "not mapped: a rule states {home}, and gpui-component styles a focused Button after the caller's style, with no hook for it (gpui-component/button/button.rs:1006-1008), only while the last input was the keyboard (gpui-component/styled.rs, is_focus_visible): {line} (gpui-component/styled.rs:270-330, focus_style). So {}",
             why.join("; and ")
         ),
     )
@@ -1864,7 +1864,7 @@ pub fn dropdown_button(t: &Theme, kind: ButtonKind) -> WidgetInfo {
             "menu bg",
             "popover",
             t.popover,
-            "gpui-component/styled.rs:192",
+            "gpui-component/styled.rs:199",
         ))
         .instance("menu", "gpui-component's PopupMenu (button/dropdown_button.rs, DropdownButton::dropdown_menu); native_theme_gpui::widgets::Button::menu opens the theme-drawn one under a whole button")
         .not_themeable("dropdown arrow", "a Caret, not an icon the caller passes: the right half is a Button::dropdown_caret and the glyph comes from select.rs, Caret. The shape is fixed, but its colour is not -- upstream paints it with the button variant's own text colour at 75% (button/button.rs, Button::render dropdown_caret), so it follows the platform through the same token the label does")
@@ -1982,7 +1982,7 @@ pub fn clipboard(t: &Theme, value: &'static str, label: Option<&'static str>) ->
         Some(label) => info
             .variant("labelled")
             .colors(ghost_colours(t, GhostContent::TextAndIcon))
-            .instance("label", format!("{label}: text in the ghost Button's colours, as its icon, the Clipboard handing the label to the ghost Button it builds (gpui-component/clipboard.rs:52, label; Clipboard::render)")),
+            .instance("label", format!("{label}: text in the ghost Button's colours, as its icon, the Clipboard handing the label to the ghost Button it builds (gpui-component/clipboard.rs:54, label; Clipboard::render)")),
         None => info.colors(ghost_colours(t, GhostContent::Icon)),
     };
     info

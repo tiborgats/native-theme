@@ -18,8 +18,10 @@ use crate::millis;
 use crate::widgets::ThemeSource;
 
 /// gpui-base's priority of a tooltip's layer (`tooltip.rs`,
-/// `TOOLTIP_PRIORITY`), for one on its way out.
-const PRIORITY: usize = 200;
+/// `TOOLTIP_PRIORITY`, one above `TOP_PRIORITY`), for one on its way out:
+/// over every dialog, the popups inside it and the toasts.
+const PRIORITY: usize = gpui_base::TOP_PRIORITY.saturating_add(1);
+const _: () = assert!(PRIORITY > gpui_base::TOP_PRIORITY);
 
 /// The control a tooltip is of.
 #[derive(Clone)]

@@ -18,8 +18,8 @@ use gpui::{
     deferred, div, prelude::FluentBuilder as _, px, rems, svg,
 };
 use gpui_base::{
-    Align, DeferredPopover, GlobalState, LayoutDirection, LogicalStyledExt as _, POPUP_PRIORITY,
-    Placement, Positioner,
+    Align, DeferredPopover, GlobalState, LayoutDirection, LogicalStyledExt as _, Placement,
+    Positioner,
 };
 use gpui_component::{ActiveTheme as _, Icon, IconName, IconNamed as _};
 #[cfg(all(
@@ -542,7 +542,7 @@ fn vanishing_by(menu: Entity<Menu>, positioner: Positioner) -> AnyElement {
 /// one priority in the order they are laid out in.
 fn layer(popup: impl IntoElement) -> AnyElement {
     deferred(popup)
-        .with_priority(POPUP_PRIORITY)
+        .with_priority(super::popup::priority())
         .into_any_element()
 }
 
@@ -1233,9 +1233,10 @@ pub enum MenuEvent {
 /// menu vanishes over `menu.exit_transition`, where the theme states one,
 /// taking no press meanwhile; in an element that goes on drawing it, it
 /// draws nothing once it is gone. It is laid
-/// over the page at gpui-base's `POPUP_PRIORITY`, so a menu opened from an
-/// application's own `deferred` layer is over it only where that layer's
-/// priority is no higher.
+/// at gpui-base's `POPUP_PRIORITY` over the base of the dialog layer it
+/// opens in (`gpui_base::layer_priority`; over the page alone, `POPUP_PRIORITY`
+/// itself), so a menu opened from an application's own `deferred` layer is
+/// over it only where that layer's priority is no higher.
 pub struct Menu {
     rows: Vec<Row>,
     over: Option<OverRow>,
@@ -2718,7 +2719,7 @@ impl Render for Menu {
                         .occlude()
                         .child(QtPlaced::new(menu.clone()).cut_to_window()),
                 )
-                .with_priority(POPUP_PRIORITY),
+                .with_priority(super::popup::priority()),
             )
         });
         menu.role(Role::Menu)

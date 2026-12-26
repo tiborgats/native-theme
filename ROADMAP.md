@@ -318,7 +318,7 @@ and a superscript in Markdown, a revealed setting, a tooltip that names each
 icon-only toggle), its Widget Info read again at 0.13.0, and its Sankey chart
 draws its links in the chart.
 
-## v0.8.3 — KDE, and GPUI Kit 1.0.0
+## v0.8.3 — KDE, and GPUI Kit 1.1.0
 
 **Delivered:** the first of the three releases that fix every known error
 (below): what was wrong in an application under `kde-breeze`, and in the
@@ -356,9 +356,9 @@ as Qt does (`widgets::ToolbarItem`), sizes and places dialogs, tabs,
 drop-downs and buttons as Qt and Kirigami do, and gains a pagination and a
 date field drawn from the theme (`widgets::Pagination`, `widgets::DateField`).
 
-The gpui connector builds against GPUI Kit 1.0.0 and requires gpui-component,
-gpui-base and gpui-kit 1.0.0, on official GPUI 0.3.0 by default (the feature
-keeps the name `gpui-pre`) or, with `gpui-fast`, on GPUI Fast 0.1.23; Rust
+The gpui connector builds against GPUI Kit 1.1.0 and requires gpui-component,
+gpui-base and gpui-kit 1.1.0, on official GPUI 0.3.0 by default (the feature
+keeps the name `gpui-pre`) or, with `gpui-fast`, on GPUI Fast 0.1.24; Rust
 1.100.0 as before ([rationale](docs/todo_v0.8.3_gpui-kit-1.0.0-rationale.md),
 [spec](docs/todo_v0.8.3_gpui-kit-1.0.0-spec.md),
 [plan](docs/todo_v0.8.3_gpui-kit-1.0.0-plan.md)).

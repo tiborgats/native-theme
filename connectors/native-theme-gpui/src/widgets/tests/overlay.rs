@@ -3636,3 +3636,74 @@ fn an_unplaced_role_row_keeps_the_applications_order(cx: &mut TestAppContext) {
     settle(&mut cx);
     assert_eq!(*pressed.borrow(), ["Cancel"]);
 }
+
+/// A control of a dialog's body, its changes written into the cell.
+type Toggle = fn(Rc<Cell<bool>>) -> AnyElement;
+
+/// K177, K234 under GPUI Kit 1.1.0: gpui-base's check box, radio and switch
+/// now keep an unmodified Enter's press from a host's own fallback
+/// (gpui-base `actions.rs`, `claim_enter`), and under Qt's dialog rules
+/// Enter on each of them in a dialog of ours still accepts the dialog,
+/// toggling nothing: the dialog's `enter` binding is matched before any
+/// key-down listener runs (gpui 0.3.0 `window.rs`, `dispatch_key_event`).
+#[gpui::test]
+fn enter_on_a_check_box_radio_or_switch_still_accepts_a_dialog(cx: &mut TestAppContext) {
+    let (mut cx, _) = themed(cx, &qt_dialog());
+    let cx = &mut cx;
+    let builds: [(Toggle, &str); 3] = [
+        (
+            |on| {
+                Checkbox::new("c")
+                    .label("C")
+                    .on_change(move |next, _, _| on.set(*next))
+                    .into_any_element()
+            },
+            "check box",
+        ),
+        (
+            |on| {
+                Radio::new("r")
+                    .label("R")
+                    .on_change(move |next, _, _| on.set(*next))
+                    .into_any_element()
+            },
+            "radio",
+        ),
+        (
+            |on| {
+                Switch::new("s")
+                    .label("S")
+                    .on_change(move |next, _, _| on.set(*next))
+                    .into_any_element()
+            },
+            "switch",
+        ),
+    ];
+    for (build, what) in builds {
+        let log: Rc<RefCell<Vec<&str>>> = Rc::default();
+        let toggled = Rc::new(Cell::new(false));
+        let (said, on) = (log.clone(), toggled.clone());
+        open(cx, move |dialog| {
+            let say = |word: &'static str| {
+                let log = said.clone();
+                move |_: &mut Window, _: &mut App| {
+                    log.borrow_mut().push(word);
+                    true
+                }
+            };
+            dialog.title("Title").child(build(on.clone())).buttons(
+                DialogButton::new("OK").on_click(say("ok")),
+                DialogButton::new("Cancel").on_click(say("cancel")),
+            )
+        });
+        settle(cx);
+        assert_eq!(place(cx), "control", "{what}: the focus starts on it");
+        press(cx, "enter");
+        assert_eq!(*log.borrow(), ["ok"], "{what}: Enter accepts the dialog");
+        assert!(!toggled.get(), "{what}: Enter toggled it");
+        assert!(
+            !shown(cx, "native-dialog-0"),
+            "{what}: the accepted dialog closed"
+        );
+    }
+}

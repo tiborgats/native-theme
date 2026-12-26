@@ -62,7 +62,7 @@ fn hover(info: WidgetInfo, t: &Theme, guide: Guide) -> WidgetInfo {
             "tooltip bg",
             "popover",
             t.popover,
-            "gpui-component/styled.rs:192",
+            "gpui-component/styled.rs:199",
         ))
         .color(claim(
             "tooltip label",

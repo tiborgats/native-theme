@@ -292,11 +292,12 @@ fn a_disabled_sidebar_is_drawn_in_the_disabled_colours() {
     }
 }
 
-/// Three rows of two columns 50 wide drawn through [`TableParts`], the first
-/// row selected, the header's cells counting their presses.
+/// `rows` rows of two columns 50 wide drawn through [`TableParts`], the
+/// first row selected, the header's cells counting their presses.
 struct OffTable {
     parts: TableParts,
     sorts: Rc<Cell<usize>>,
+    rows: usize,
 }
 
 impl TableDelegate for OffTable {
@@ -305,7 +306,7 @@ impl TableDelegate for OffTable {
     }
 
     fn rows_count(&self, _: &App) -> usize {
-        3
+        self.rows
     }
 
     fn column(&self, col_ix: usize, _: &App) -> Column {
@@ -339,12 +340,8 @@ impl TableDelegate for OffTable {
         _: &mut gpui::Window,
         _: &mut gpui::Context<TableState<Self>>,
     ) -> gpui::Stateful<gpui::Div> {
-        let row = div().id(("row", row_ix));
-        if row_ix < 3 {
-            self.parts.row(row_ix, row, row_ix == 0)
-        } else {
-            self.parts.filler(row_ix, row)
-        }
+        self.parts
+            .row(row_ix, div().id(("row", row_ix)), row_ix == 0)
     }
 
     fn render_td(
@@ -358,13 +355,25 @@ impl TableDelegate for OffTable {
     }
 }
 
-/// A table of [`OffTable`] 150 by 115 in its frame, disabled or not.
+/// A table of [`OffTable`] of three rows 150 by 115 in its frame, disabled
+/// or not.
 fn off_table(parts: TableParts, striped: bool, disabled: bool, sorts: Rc<Cell<usize>>) -> Build {
+    off_table_of(parts, striped, disabled, sorts, 3)
+}
+
+/// [`off_table`] of `rows` rows.
+fn off_table_of(
+    parts: TableParts,
+    striped: bool,
+    disabled: bool,
+    sorts: Rc<Cell<usize>>,
+    rows: usize,
+) -> Build {
     let parts = parts.disabled(disabled).striped(striped);
     Box::new(move |window, cx| {
         let (parts, sorts) = (parts.clone(), sorts.clone());
         let state = window.use_keyed_state("off", cx, |window, cx| {
-            TableState::new(OffTable { parts, sorts }, window, cx)
+            TableState::new(OffTable { parts, sorts, rows }, window, cx)
         });
         let focus = gpui::Focusable::focus_handle(state.read(cx), cx);
         let table = DataTable::new(&state).bordered(false).stripe(striped);
@@ -463,6 +472,62 @@ fn a_disabled_table_is_drawn_in_the_disabled_colours() {
         assert_close(plain(20, y), section, "below the sections");
         assert_close(plain(20, y - 1), header, "above the line");
         assert_close(plain(130, y - 1), header, "above the empty part's");
+    }
+}
+
+/// Since GPUI Kit 1.1.0 a striped table fills the room below its data with
+/// a decoration in the enabled stripe and line (gpui-component
+/// `table/stripe_fill.rs`); in a disabled view [`TableParts::header`]
+/// paints over it in the view's colours (K222): below the one row, a row's
+/// height that is the alternate row's, then one of the ground, the grid's
+/// line between them.
+#[test]
+fn a_disabled_striped_tables_room_below_its_rows_is_the_disabled_one() {
+    if no_gpu() {
+        return;
+    }
+    // Ground, alternate row, selected row, grid: as in
+    // `a_disabled_table_is_drawn_in_the_disabled_colours`.
+    let light = [0xf3f3f3, 0xebebeb, 0xe3e5e7, 0xbbc0c5];
+    let dark = [0x131517, 0x1c1e20, 0x1f2124, 0x1b1d20];
+    for (context, [ground, alternate, selected, grid]) in
+        [(ThemeContext::light(), light), (ThemeContext::dark(), dark)]
+    {
+        let r = preset_resolved(Preset::KdeBreeze, &context);
+        let parts =
+            TableParts::new(&r, gpui_component::Size::default()).expect("the table's parts map");
+        let drawn = |disabled| {
+            let build = off_table_of(parts.clone(), true, disabled, Rc::default(), 1);
+            pixels(&r, false, None, build)
+        };
+        let off = drawn(true);
+        let on = drawn(false);
+        let x = 30;
+        let row = (0..120)
+            .filter(|&y| at_is(&off, x, y, selected))
+            .max()
+            .expect("the selected row");
+        // Past the row's line, the middle of the first row below it, a row
+        // being component's height for the size.
+        let step = f32::from(gpui_component::Size::default().table_row_height()) as u32;
+        let first = row + 2 + step / 2;
+        assert!(first < 112, "no room below the row: {row}");
+        assert_close(off(x, first), alternate, "the first row below the data");
+        assert!(
+            !at_is(&on, x, first, alternate),
+            "the enabled stripe is the disabled one: the test shows nothing"
+        );
+        let second = first + step;
+        if second < 113 {
+            assert_close(off(x, second), ground, "the second row below the data");
+            let apart = |a: u32, b: u32| rgb(a).iter().zip(rgb(b)).any(|(p, q)| p.abs_diff(q) > 1);
+            if apart(grid, alternate) && apart(grid, ground) {
+                assert!(
+                    (first..second).any(|y| at_is(&off, x, y, grid)),
+                    "the grid's line between them"
+                );
+            }
+        }
     }
 }
 

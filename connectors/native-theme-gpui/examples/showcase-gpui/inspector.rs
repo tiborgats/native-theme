@@ -318,7 +318,7 @@ pub(crate) const OFFICIAL_GPUI_FALLBACK_STACK: [&str; 10] = [
     "Arial",
 ];
 
-/// GPUI Fast's fallback stack (gpui-fast 0.1.23 `src/text_system.rs:330-341`, private), which
+/// GPUI Fast's fallback stack (gpui-fast 0.1.24 `src/text_system.rs:330-341`, private), which
 /// names Lilex and IBM Plex Sans themselves: its `gpui::font_name_with_fallbacks` maps
 /// `.SystemUIFont` alone (`:1453-1458`). Held against the engine's lines by
 /// `tests::the_fallback_stack_copy_is_gpuis`.

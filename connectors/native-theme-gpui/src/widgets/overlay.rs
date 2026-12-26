@@ -18,7 +18,7 @@ use gpui::{
     StatefulInteractiveElement as _, Style, Styled as _, Subscription, Window, WindowControlArea,
     div, point, prelude::FluentBuilder as _, px, relative,
 };
-use gpui_base::{GlobalState, LayoutDirection, LogicalStyledExt as _, POPUP_PRIORITY, Positioner};
+use gpui_base::{GlobalState, LayoutDirection, LogicalStyledExt as _, Positioner};
 use gpui_component::button::{Button as UpstreamButton, ButtonVariants as _};
 use gpui_component::dialog::{
     ANIMATION_DURATION, Dialog as UpstreamDialog, DialogAction, DialogClose, DialogFooter,
@@ -48,17 +48,16 @@ type Decide = Rc<dyn Fn(&mut Window, &mut App) -> bool>;
 /// What closing does.
 type Act = Rc<dyn Fn(&mut Window, &mut App)>;
 
-/// The layer our first dialog takes. gpui-base draws a dialog at 10 and its
-/// layer (gpui-base `dialog.rs`, `RenderOnce for Dialog`), gpui-component
-/// gives its own dialogs the layers from 0 up (`root.rs`,
-/// `WindowState::dialog_layer`) with its notifications over them, and
+/// The layer our first dialog takes. gpui-base draws the dialog of layer `n`
+/// at `(n + 1) × 1000 + 10`, and lays a popup rendered inside it at that
+/// layer's base and `POPUP_PRIORITY`, above it and under the dialog of the
+/// next layer (gpui-base `popup.rs`, `dialog_layer_base`, `layer_priority`;
+/// `dialog.rs`, `RenderOnce for Dialog`); gpui-component gives its own
+/// dialogs the layers from 0 up (`dialog/dialog.rs`, `stacked_layer`) with
+/// its notifications over every layer (`root.rs`, `TOP_PRIORITY`), and
 /// neither tells how many are open; so ours begin above any number an
 /// application opens, and a dialog keeps its layer while it is open.
 const FIRST_LAYER: usize = 40;
-
-/// The last layer a dialog may take, so that a drop-down list or a menu
-/// opened in a dialog ([`POPUP_PRIORITY`]) stays over it.
-const LAST_LAYER: usize = POPUP_PRIORITY - 12;
 
 /// gpui-component's dialog width where the theme states none
 /// (`dialog/dialog.rs`, `impl Default for DialogProps`).
@@ -1204,7 +1203,7 @@ pub fn open_dialog(
         }
         host.dialogs.push(OpenDialog {
             id,
-            layer: over.min(LAST_LAYER),
+            layer: over,
             build,
             focus: focus.clone(),
             before,
