@@ -66,6 +66,8 @@
 #             two cases (RW5 dark)
 # -Plan rwo2 runs set L alone with the case scroll_fresh (RW2a's hide from a
 # viewer whose indicators have not shown).
+# -Plan rw3 runs set L alone with the case dialog_first (why a popup dialog's
+# first show draws no transition).
 param(
     [Parameter(Mandatory = $true)] [string] $Out,
     [string] $Plan = 'all',
@@ -79,7 +81,7 @@ $log = Join-Path $Out 'run.txt'
 function Note([string] $text) { $text | Tee-Object -FilePath $log -Append | Out-Host }
 
 if ($Plan -eq 'rw' -and $Image -eq 'windows-2025') { $Plan = 'rw2c' }
-if ($Plan -notin @('all', 'rw', 'rw1d', 'rw2b', 'rw2c', 'rw5', 'rwo', 'rwo2')) { Note "unknown plan $Plan"; exit 1 }
+if ($Plan -notin @('all', 'rw', 'rw1d', 'rw2b', 'rw2c', 'rw5', 'rwo', 'rwo2', 'rw3')) { Note "unknown plan $Plan"; exit 1 }
 Note "plan: $Plan (image '$Image')"
 
 $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'ARM64' } else { 'x64' }
@@ -367,7 +369,10 @@ $rwoSets = @(
 $rwo2Sets = @(
     @{ Name = 'L'; Writes = $lightKeys; Args = @('--expect-theme', 'light', '--rw-case', 'scroll_fresh') }
 )
-$sets = switch ($Plan) { 'rw' { $rwSets } 'rwo' { $rwoSets } 'rwo2' { $rwo2Sets } 'rw2b' { @($rwSets | Where-Object { $_.Name -eq 'HC-W' }) } 'rw5' { @($rwSets | Where-Object { $_.Name -eq 'TB-ACC' }) } 'rw1d' { $rw1dSets } 'rw2c' { $rw2cSets } default { $allSets } }
+$rw3Sets = @(
+    @{ Name = 'L'; Writes = $lightKeys; Args = @('--expect-theme', 'light', '--rw-case', 'dialog_first') }
+)
+$sets = switch ($Plan) { 'rw' { $rwSets } 'rwo' { $rwoSets } 'rwo2' { $rwo2Sets } 'rw3' { $rw3Sets } 'rw2b' { @($rwSets | Where-Object { $_.Name -eq 'HC-W' }) } 'rw5' { @($rwSets | Where-Object { $_.Name -eq 'TB-ACC' }) } 'rw1d' { $rw1dSets } 'rw2c' { $rw2cSets } default { $allSets } }
 
 # The out-of-box page comes back a few seconds after explorer restarts (run
 # 51630994831: it covered the host from set D on): its processes are watched

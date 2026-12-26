@@ -22,7 +22,7 @@ on:
   workflow_dispatch:
     inputs:
       jobs:
-        description: "The jobs to run, comma-separated without spaces (probe, gnome-container, gnome-harness, gnome-vectors, kde-container, kde-accent, kde-render, android-host, winui-host, ios-host, gpui-title-bar, os-probe-live, font-lookup); empty runs every job but gpui-title-bar, os-probe-live and font-lookup"
+        description: "The jobs to run, comma-separated without spaces (probe, gnome-container, gnome-harness, gnome-vectors, kde-container, kde-accent, kde-render, android-host, winui-host, ios-host, gpui-title-bar, os-probe-live, font-lookup, egui-stems); empty runs every job but gpui-title-bar, os-probe-live, font-lookup and egui-stems"
         required: false
         default: ""
       images:
@@ -30,7 +30,7 @@ on:
         required: false
         default: '["macos-15", "macos-26", "windows-11-arm"]'
       winui_plan:
-        description: "The winui-host job's plan (tools/winui-host/run.ps1 -Plan): all (the settings sets), rw (the 0.8.4 specification's runs RW0 to RW7; on windows-2025 its RW2c part), rw1d (the effects read before and after a set's writes), rw2b (rw's set HC-W alone), rw5 (rw's set TB-ACC alone), or rwo (the RW runs' open items: the dialog's and the scroll bar's causes, the accent title bar in dark mode), or rwo2 (the scroll bar's hide from a fresh viewer)"
+        description: "The winui-host job's plan (tools/winui-host/run.ps1 -Plan): all (the settings sets), rw (the 0.8.4 specification's runs RW0 to RW7; on windows-2025 its RW2c part), rw1d (the effects read before and after a set's writes), rw2b (rw's set HC-W alone), rw5 (rw's set TB-ACC alone), or rwo (the RW runs' open items: the dialog's and the scroll bar's causes, the accent title bar in dark mode), rwo2 (the scroll bar's hide from a fresh viewer), or rw3 (a dialog's first show)"
         required: false
         default: "all"
       kde_accent_pairs:
@@ -892,7 +892,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     # Plan rwo's cases are new: their failure is read from the artifact and
     # does not fail the run.
-    continue-on-error: ${{ inputs.winui_plan == 'rwo' || inputs.winui_plan == 'rwo2' }}
+    continue-on-error: ${{ inputs.winui_plan == 'rwo' || inputs.winui_plan == 'rwo2' || inputs.winui_plan == 'rw3' }}
     strategy:
       fail-fast: false
       matrix:
@@ -1001,7 +1001,7 @@ jobs:
       - name: Set the display scale
         continue-on-error: true
         shell: pwsh
-        run: ./tools/winui-host/scale.ps1 -Out live-out/scale -Probe core-lane/target/debug/examples/probe_live.exe
+        run: ./tools/winui-host/scale.ps1 -Out live-out/scale -Probe core-lane/target/debug/examples/probe_live.exe -NoHost
       - name: Upload the readings
         if: always()
         uses: actions/upload-artifact@v7
@@ -1047,6 +1047,41 @@ jobs:
         with:
           name: fonts-${{ matrix.toolkit }}-${{ matrix.os }}
           path: fonts-out
+
+  # RW3 (1): whether egui draws Segoe UI Variable at the weight the connector
+  # asks for: tools/lane-probes/egui_stems.rs, copied into the egui lane and
+  # run with its own Cargo.lock; stem widths and ink from epaint's atlas.
+  # Runs only when named in `jobs`.
+  egui-stems:
+    name: egui stems (${{ matrix.os }})
+    if: contains(format(',{0},', inputs.jobs), ',egui-stems,')
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.images) }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6
+        with:
+          ref: v0.8.3-egui
+          path: lane
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build and run probe_stems
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path stems-out | Out-Null
+          git -C lane rev-parse HEAD | Set-Content stems-out/lane-commit.txt
+          Copy-Item tools/lane-probes/egui_stems.rs lane/connectors/native-theme-egui/examples/probe_stems.rs
+          cargo run --manifest-path lane/Cargo.toml -p native-theme-egui --example probe_stems -- "$PWD/stems-out" *>&1 | Tee-Object -FilePath stems-out/build-run.txt
+          exit $LASTEXITCODE
+      - name: Upload the readings
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: stems-${{ matrix.os }}
+          path: stems-out
 
   # The iOS host (D3, D4, spike I): tools/ios-host, a Swift app and its UI
   # test built by the image's default Xcode, run in a simulator of the image's

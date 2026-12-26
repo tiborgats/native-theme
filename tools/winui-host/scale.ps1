@@ -20,11 +20,20 @@
 #   icons-system-aware.txt  the same with the AppCompat layer
 #                "~ HIGHDPIAWARE" on probe_live.exe (system DPI aware),
 #                the layer removed after
+#   icons-per-monitor.txt   the same from a copy of probe_live.exe with an
+#                application manifest embedded by the SDK's mt.exe
+#                (dpiAwareness PerMonitorV2, dpiAware true/pm; RW3)
+# Each of the three processes' DPI awareness is read once, at 100 %, from a
+# `probe_live watch 4` run of it (GetProcessDpiAwareness and
+# GetDpiAwarenessContextForProcess on its handle): awareness.txt. With
+# -NoHost the host is not run (RW3: its 150 and 200 % runs are in run
+# 51989850919).
 # The scale and the resolution are put back at the end. Writes scale.txt
 # with every step.
 param(
     [Parameter(Mandatory = $true)] [string] $Out,
-    [Parameter(Mandatory = $true)] [string] $Probe
+    [Parameter(Mandatory = $true)] [string] $Probe,
+    [switch] $NoHost
 )
 
 $ErrorActionPreference = 'Continue'
@@ -476,7 +485,11 @@ function Measure-Scale([int] $percent, [bool] $withHost) {
     & $Probe icons (Join-Path $dir 'icons-system-aware.txt')
     Note "${percent}: probe_live icons with ~ HIGHDPIAWARE exit $LASTEXITCODE"
     Remove-ItemProperty -Path $layers -Name $Probe -ErrorAction SilentlyContinue
-    if ($withHost -and $null -ne $hostExe) {
+    if ($null -ne $perMonitor) {
+        & $perMonitor icons (Join-Path $dir 'icons-per-monitor.txt')
+        Note "${percent}: the per-monitor copy's icons exit $LASTEXITCODE"
+    }
+    if ($withHost -and -not $NoHost -and $null -ne $hostExe) {
         $hostDir = Join-Path $dir 'host'
         New-Item -ItemType Directory -Force -Path $hostDir | Out-Null
         Stop-Overlays
@@ -491,6 +504,92 @@ function Measure-Scale([int] $percent, [bool] $withHost) {
         }
     }
 }
+
+# RW3: a copy of probe_live with a PerMonitorV2 manifest embedded by mt.exe.
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+
+public static class Awareness
+{
+    [DllImport("shcore.dll")]
+    private static extern int GetProcessDpiAwareness(IntPtr process, out int value);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetDpiAwarenessContextForProcess(IntPtr process);
+
+    [DllImport("user32.dll")]
+    private static extern bool AreDpiAwarenessContextsEqual(IntPtr a, IntPtr b);
+
+    [DllImport("user32.dll")]
+    private static extern int GetAwarenessFromDpiAwarenessContext(IntPtr context);
+
+    // PROCESS_DPI_AWARENESS: 0 unaware, 1 system, 2 per monitor; the context
+    // compared with DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 (-4).
+    public static string Of(IntPtr process)
+    {
+        int value;
+        int hr = GetProcessDpiAwareness(process, out value);
+        IntPtr context = GetDpiAwarenessContextForProcess(process);
+        return "GetProcessDpiAwareness 0x" + hr.ToString("X8") + " value " + value
+            + "; context awareness " + GetAwarenessFromDpiAwarenessContext(context)
+            + ", PerMonitorV2 " + AreDpiAwarenessContextsEqual(context, new IntPtr(-4));
+    }
+}
+'@
+
+$perMonitor = $null
+$mt = Get-ChildItem -Path (Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin') -Recurse -Filter mt.exe -ErrorAction SilentlyContinue |
+    Sort-Object { if ($_.FullName -match '\\x64\\') { 0 } else { 1 } }, { $_.FullName } | Select-Object -First 1
+if ($null -eq $mt) {
+    Note 'no mt.exe under Windows Kits\10\bin: no per-monitor copy'
+} else {
+    Note "mt.exe: $($mt.FullName)"
+    $copyDir = Join-Path ([IO.Path]::GetTempPath()) 'probe-live-pm'
+    New-Item -ItemType Directory -Force -Path $copyDir | Out-Null
+    $copy = Join-Path $copyDir 'probe_live_pm.exe'
+    Copy-Item $Probe $copy -Force
+    $ownManifest = Join-Path $Out 'original.manifest'
+    $text = (& $mt.FullName -nologo "-inputresource:$Probe;#1" "-out:$ownManifest" 2>&1 | Out-String).Trim()
+    Note "the build's own manifest (mt -inputresource): exit $LASTEXITCODE '$text'"
+    $manifest = Join-Path $Out 'per-monitor.manifest'
+    @'
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>
+      <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2</dpiAwareness>
+    </windowsSettings>
+  </application>
+</assembly>
+'@ | Set-Content -Path $manifest -Encoding utf8
+    $text = (& $mt.FullName -nologo -manifest $manifest "-outputresource:$copy;#1" 2>&1 | Out-String).Trim()
+    Note "mt -outputresource: exit $LASTEXITCODE '$text'"
+    if ($LASTEXITCODE -eq 0) {
+        $perMonitor = $copy
+        $text = (& $mt.FullName -nologo "-inputresource:$copy;#1" "-out:$(Join-Path $Out 'embedded.manifest')" 2>&1 | Out-String).Trim()
+        Note "the copy's manifest read back: exit $LASTEXITCODE '$text'"
+    }
+}
+
+# Each variant's awareness, read from a running `probe_live watch 4`.
+function Read-Awareness([string] $label, [string] $exe, [bool] $layer) {
+    if ($layer) { Set-ItemProperty -Path $layers -Name $exe -Value '~ HIGHDPIAWARE' -Type String }
+    $file = Join-Path ([IO.Path]::GetTempPath()) "awareness-$label.txt"
+    $process = Start-Process -FilePath $exe -ArgumentList @('watch', '4', "`"$file`"") -PassThru -WindowStyle Hidden
+    $null = $process.Handle
+    Start-Sleep -Milliseconds 1500
+    $read = if ($process.HasExited) { "exited before the read ($($process.ExitCode))" } else { [Awareness]::Of($process.Handle) }
+    $null = $process.WaitForExit(20000)
+    if ($layer) { Remove-ItemProperty -Path $layers -Name $exe -ErrorAction SilentlyContinue }
+    "$label = `"$read`"" | Add-Content -Path (Join-Path $Out 'awareness.txt')
+    Note "awareness ${label}: $read"
+}
+if (-not (Test-Path $layers)) { New-Item -Path $layers -Force | Out-Null }
+Read-Awareness 'plain' $Probe $false
+Read-Awareness 'system_layer' $Probe $true
+if ($null -ne $perMonitor) { Read-Awareness 'per_monitor_manifest' $perMonitor $false }
 
 try {
     # The host at 100 % ran in run 51986932819 (1024 x 768): here only the

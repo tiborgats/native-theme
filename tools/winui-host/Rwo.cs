@@ -72,6 +72,76 @@ public partial class App
         }
     }
 
+    // RW3 (2): why a popup dialog's first show is drawn without its
+    // transition (W-98). Each a first show unless named: a new code dialog
+    // (first_plain), the same object again (first_again), another new code
+    // dialog after that warm-up (first_other_after_warmup), a new code dialog
+    // shown and hidden at once, unseen, before its measured show
+    // (first_after_hidden_show), a new dialog in the tree with its template
+    // applied and 30 XAML frames waited before the show
+    // (first_template_ready), and a new dialog in the tree shown InPlace
+    // (first_in_place). DialogShow records the XAML frames and Opened too.
+    private async Task DialogFirstCase()
+    {
+        ContentDialog a = NewDialog("first_a", true);
+        await DialogShow("first_plain", a, null, false);
+        await DialogShow("first_again", a, null, false);
+        await DialogShow("first_other_after_warmup", NewDialog("first_b", true), null, false);
+
+        ContentDialog ready = NewDialog("first_c", false);
+        root!.Children.Add(ready);
+        try
+        {
+            await Task.Delay(SettleMilliseconds);
+            Pass prep = new(Probe("rw", "dialog_first_template_prep"));
+            prep.Section.Bool("apply_template", ready.ApplyTemplate());
+            ready.UpdateLayout();
+            int frames = 0;
+            TaskCompletionSource thirty = new();
+            EventHandler<object> count = (_, _) =>
+            {
+                frames++;
+                if (frames >= 30)
+                {
+                    thirty.TrySetResult();
+                }
+            };
+            CompositionTarget.Rendering += count;
+            prep.Section.Bool("thirty_frames", await WithTimeout(thirty.Task, EventTimeoutMilliseconds));
+            CompositionTarget.Rendering -= count;
+            await DialogShow("first_template_ready", ready, null, true);
+        }
+        finally
+        {
+            root.Children.Remove(ready);
+            await Task.Delay(500);
+        }
+
+        ContentDialog inPlace = NewDialog("first_d", false);
+        root.Children.Add(inPlace);
+        try
+        {
+            await Task.Delay(SettleMilliseconds);
+            await DialogShow("first_in_place", inPlace, ContentDialogPlacement.InPlace, true);
+        }
+        finally
+        {
+            root.Children.Remove(inPlace);
+            await Task.Delay(500);
+        }
+
+        // Last: a Hide right after ShowAsync may leave the dialog open.
+        ContentDialog hidden = NewDialog("first_e", true);
+        TaskCompletionSource hiddenClosed = new();
+        hidden.Closed += (_, _) => hiddenClosed.TrySetResult();
+        _ = hidden.ShowAsync();
+        hidden.Hide();
+        Pass warm = new(Probe("rw", "dialog_first_hidden_warmup"));
+        warm.Section.Bool("closed_event", await WithTimeout(hiddenClosed.Task, EventTimeoutMilliseconds));
+        await Task.Delay(800);
+        await DialogShow("first_after_hidden_show", hidden, null, false);
+    }
+
     private ContentDialog NewDialog(string name, bool setRoot)
     {
         ContentDialog dialog = new()
@@ -110,9 +180,24 @@ public partial class App
         List<string> events = new();
         HashSet<VisualStateGroup> watched = new();
         List<(string Owner, VisualStateGroup Group)> groups = new();
+        // RW3: the XAML frames (CompositionTarget.Rendering) and the dialog's
+        // Opened event, on the pass's clock.
+        List<string> rendering = new();
+        string opened = "none";
+        EventHandler<object> onRendering = (_, _) =>
+        {
+            if (rendering.Count < 80)
+            {
+                rendering.Add(pass.Clock.Elapsed.TotalMilliseconds.ToString("F1", CultureInfo.InvariantCulture));
+            }
+        };
+        TypedEventHandler<ContentDialog, ContentDialogOpenedEventArgs> onOpened = (_, _) =>
+            opened = pass.Clock.Elapsed.TotalMilliseconds.ToString("F1", CultureInfo.InvariantCulture);
+        dialog.Opened += onOpened;
         pass.Clock.Start();
         Task<List<Frame>> recording = Record(pass, area, 1200);
         await Task.Delay(150);
+        CompositionTarget.Rendering += onRendering;
         pass.Act("ShowAsync");
         _ = placement is null ? dialog.ShowAsync() : dialog.ShowAsync(placement.Value);
         string? last = null;
@@ -162,7 +247,11 @@ public partial class App
             }
             await Task.Delay(1);
         }
+        CompositionTarget.Rendering -= onRendering;
+        dialog.Opened -= onOpened;
         List<Frame> frames = await recording;
+        pass.Section.StrArray("rendering", rendering);
+        pass.Section.Str("opened_at", opened);
         pass.Section.Str("poll", "the open popups, every visual state group's CurrentState and the named elements' opacity, render transform and Scale, polled on the UI thread (Task.Delay(1)); a line per change");
         pass.Section.StrArray("changes", changes);
         pass.Section.StrArray("state_events", events);
