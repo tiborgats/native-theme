@@ -6698,6 +6698,22 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
                 )
             }
         }
+        None if spec.toolbar && r.toolbar.text_button_as_push_button == Some(true) => {
+            // A text button in the bar drawn as a push button, as a
+            // `widgets::Button` of `ButtonKind::Toolbar` draws one where
+            // the theme says so (adwaita, GN-51): the plain button's look,
+            // padding and least size, in the tool button's margin.
+            let push = native_theme_iced::widgets::ButtonKind::Plain;
+            button(at_least_axes(
+                TextLine::new(r, &spec.font, spec.label),
+                button_floor(r, push),
+            ))
+            .padding(button_padding(r, push))
+            .themed_style(
+                native_theme_iced::styles::button_toggle(r, spec.selected),
+                |b, s| b.style(s),
+            )
+        }
         None => {
             let button = button(TextLine::new(r, &spec.font, spec.label)).padding(padding);
             if spec.toolbar {
@@ -8114,13 +8130,17 @@ impl LabelWidths {
 
 /// The content panel's tab row (showcase-layout S3): a tab per page, the shown one
 /// open, and at its right end a flat button opening a menu of every page
-/// (`iced_aw`'s `MenuBar`), as the gpui showcase's tab bar has; the bar
-/// from the tab widget's own place, the panel's edge, with no container
-/// margin, its first tab in by `tab.bar`'s padding alone (kde-breeze's
-/// framed tab 0 at x 1, kde-more.md K814; the T-1 ruling).
+/// (`iced_aw`'s `MenuBar`), as the gpui showcase's tab bar has, but under
+/// `tab.layout` `GtkNotebook`, whose notebook shows no menu button
+/// (gnome-black-box.md GN-77: `enable-popup` draws no node; core round 75);
+/// the bar from the tab widget's own place, the panel's edge, with no
+/// container margin, its first tab in by `tab.bar`'s padding alone
+/// (kde-breeze's framed tab 0 at x 1, kde-more.md K814; the T-1 ruling).
 fn page_tabs(state: &State) -> Element<'_, Message> {
     let shown = state.active_tab;
     let labels: Vec<&'static str> = Tab::ALL.iter().map(|&tab| tab.label()).collect();
+    let notebook = notebook_tabs(state.shown());
+    let menu = (!notebook).then(|| page_menu(state));
     chrome_tabs(
         state,
         ("chrome.page_tabs", TAB_STRIP_ID),
@@ -8131,7 +8151,7 @@ fn page_tabs(state: &State) -> Element<'_, Message> {
             .unwrap_or(Tab::ALL.len()),
         move |i| Message::TabSelected(Tab::ALL.get(i).copied().unwrap_or(shown)),
         0.0,
-        Some(page_menu(state)),
+        menu,
     )
     // The list names the two pages the three showcases open first.
     .node("chrome.page_tabs.basic", &[0, 0])
@@ -10597,6 +10617,18 @@ fn button_element(id: &str) -> bool {
         || ["command_palette", "reload_theme", "preferences"]
             .iter()
             .any(|tool| id.starts_with(&format!("chrome.toolbar.{tool}")))
+}
+
+/// The route of every home of the page tabs' menu button and its icon
+/// under a theme that states `tab.layout` `GtkNotebook` ([`page_tabs`],
+/// [`iced_route`]).
+const NOTEBOOK_NO_MENU: &str =
+    "not drawn: tab.layout GtkNotebook: GTK's notebook draws no page menu (GN-77)";
+
+/// Whether `r` lays its tab bars as GTK's notebook (`tab.layout`
+/// `GtkNotebook`), which draws no page menu (GN-77).
+fn notebook_tabs(r: &native_theme::ResolvedTheme) -> bool {
+    r.tab.layout == Some(native_theme::TabLayout::GtkNotebook)
 }
 
 /// The route of the home `home` of a [`button_element`] of the list's id
@@ -13354,6 +13386,9 @@ fn colour_home_route(
 fn iced_route(state: &State, element: &ShowcaseElement, home: &str) -> String {
     let id = element.id.as_str();
     let r = state.shown();
+    if id.starts_with("chrome.page_tabs.menu") && notebook_tabs(r) {
+        return NOTEBOOK_NO_MENU.to_owned();
+    }
     if let Some(line) = tab_open(Shown::of(state), id).and_then(|open| shown_tab_route(home, open))
     {
         return line.to_owned();
@@ -40644,10 +40679,18 @@ mod tests {
                 _ => {}
             }
         }
+        // GTK's notebook draws no page menu (GN-77): its button and icon
+        // are routed as not drawn, and nothing of them is laid.
+        let no_menu = id.starts_with("chrome.page_tabs.menu") && notebook_tabs(state.shown());
+        if no_menu && (!not_drawn || laid.contains_key(id)) {
+            fault("GTK's notebook draws no page menu");
+        }
         // A flat button's icon is checked as its button, a tool button's is not.
-        if let Some(&(id, icon)) = ICON_BUTTONS.iter().find(|(button, icon)| {
-            *button == id || (*icon == id && flat_element(button) && !tool_button(button))
-        }) {
+        if !no_menu
+            && let Some(&(id, icon)) = ICON_BUTTONS.iter().find(|(button, icon)| {
+                *button == id || (*icon == id && flat_element(button) && !tool_button(button))
+            })
+        {
             let selected = (id == "basic.icons.edit" && state.basic_edit)
                 || (id == "chrome.status_bar.toggle" && state.side_panel_visible);
             let shows = match (laid.contains_key(icon), state.chrome_icons.system) {
@@ -46170,38 +46213,63 @@ mod tests {
     }
 
     /// Issue #4's leftovers, E4 (S10): the page tabs' menu takes the shared
-    /// row height, [`menu_row_height`]. Under adwaita light, whose
-    /// 0.8.0 theme states `menu.item(NONE).max_size[1]`, the menu opened
+    /// row height, [`menu_row_height`]. Under a light theme whose 0.8.0
+    /// theme states `menu.item(NONE).max_size[1]`, the menu opened
     /// from its caret lays its rows out touching (`Menu::new`, iced_aw 0.14.1
     /// `src/widget/menu/menu_tree.rs:155`), each label centred in its row,
     /// so the Buttons and Inputs rows' labels, the last of each the
     /// interface lays out, lie that height apart; the rows' content alone,
     /// the line box and the padding, is another height, so a menu that
-    /// applied none would fail.
+    /// applied none would fail. adwaita's notebook shows no page menu
+    /// (GN-77), so the presets checked are those with a menu whose 0.8.0
+    /// theme states the row height apart from the rows' content; at least
+    /// one is.
     #[test]
     fn the_page_tab_menu_rows_take_the_menu_row_height() -> Result<(), String> {
-        let state = loaded("adwaita", false);
-        let r = state.shown();
-        if r.menu.item(WidgetState::NONE).max_size[1].is_none() {
-            return Err("adwaita states no menu row height".into());
+        let mut checked = Vec::new();
+        for preset in [
+            "adwaita",
+            "kde-breeze",
+            "material-3",
+            "macos-tahoe",
+            "windows-11",
+        ] {
+            let state = loaded(preset, false);
+            let r = state.shown();
+            if r.tab.layout == Some(native_theme::TabLayout::GtkNotebook)
+                || r.menu.item(WidgetState::NONE).max_size[1].is_none()
+            {
+                continue;
+            }
+            let pad = menu_row_padding(r);
+            let label = r.menu.item_label(WidgetState::NONE);
+            let content = line_box(&r.typography, &label) + pad.y();
+            let Some(want) = menu_row_height(r, pad) else {
+                continue;
+            };
+            if (content - want).abs() <= 0.5 {
+                continue;
+            }
+            page_menu_rows_in(&state, want).map_err(|e| format!("{preset}: {e}"))?;
+            checked.push(preset);
         }
-        let pad = menu_row_padding(r);
-        let label = r.menu.item_label(WidgetState::NONE);
-        let content = line_box(&r.typography, &label) + pad.y();
-        let want = menu_row_height(r, pad).ok_or("adwaita: no menu row height")?;
-        if (content - want).abs() <= 0.5 {
-            return Err(format!(
-                "adwaita's row content is {content} tall, its row {want}"
-            ));
+        if checked.is_empty() {
+            return Err("no preset with a page menu states a row height of its own".into());
         }
+        Ok(())
+    }
+
+    /// [`the_page_tab_menu_rows_take_the_menu_row_height`] under `state`,
+    /// whose rows are `want` high.
+    fn page_menu_rows_in(state: &State, want: f32) -> Result<(), String> {
         let size = Size::new(WINDOW_SIZE.0, WINDOW_SIZE.1);
-        let (_, rects, _) = frame_of(&state, view(&state), size);
+        let (_, rects, _) = frame_of(state, view(state), size);
         let caret = rects
             .get("chrome.page_tabs.menu")
             .copied()
             .ok_or("chrome.page_tabs.menu is not drawn")?;
         let mut apart = None;
-        let _ = frame_after(&state, view(&state), size, |ui| {
+        let _ = frame_after(state, view(state), size, |ui| {
             let at = caret.center();
             ui.point_at(at);
             let _ = ui.simulate([Event::Mouse(mouse::Event::CursorMoved { position: at })]);
@@ -49820,8 +49888,9 @@ mod tests {
     /// at its default size, the side panel shown, under kde-breeze and
     /// material-3 light and adwaita dark, with the Theme Map, the Icons and
     /// the Basic page open, the open tab's label lies whole between the
-    /// strip's start and the pages' menu, and under one of them at least a
-    /// tab's label runs past the menu's start. That the strip draws whole
+    /// strip's start and the pages' menu (under adwaita's notebook, which
+    /// shows no menu, between its scroll buttons), and under one of them at
+    /// least a tab's label runs past that end. That the strip draws whole
     /// tabs alone, scrolls by a touchpad's stroke, chooses tabs by the wheel
     /// and scrolls back as it grows is
     /// `widgets::TabBar`'s own tests'.
@@ -49843,16 +49912,26 @@ mod tests {
                     let found = texts(&mut ui);
                     (surveyed_layout(), found)
                 });
-                let (Some(row), Some(menu)) = (
-                    laid.get("chrome.page_tabs"),
-                    laid.get("chrome.page_tabs.menu"),
-                ) else {
+                // GTK's notebook shows no menu (GN-77): its strip lies
+                // between its scroll buttons, its tabs 1 under each.
+                let r = state.shown();
+                let notebook = (r.tab.layout == Some(native_theme::TabLayout::GtkNotebook))
+                    .then(|| r.tab.scroll_button(WidgetState::NONE).min_size[0]);
+                let bounds = match (laid.get("chrome.page_tabs"), notebook) {
+                    (Some(row), Some(Some(button))) => {
+                        Some((row, row.x + button - 1.0, row.x + row.width - button + 1.0))
+                    }
+                    (Some(row), None) => laid
+                        .get("chrome.page_tabs.menu")
+                        .map(|menu| (row, row.x, menu.x)),
+                    _ => None,
+                };
+                let Some((row, start, end)) = bounds else {
                     faults.push(format!(
-                        "{preset} {open:?}: the strip or its menu is not laid"
+                        "{preset} {open:?}: the strip, its menu or its scroll buttons not laid"
                     ));
                     continue;
                 };
-                let (start, end) = (row.x, menu.x);
                 for tab in Tab::ALL {
                     let label = tab.label();
                     let Some((_, at)) = found.iter().find(|(content, at)| {
@@ -49870,7 +49949,7 @@ mod tests {
                     if *tab == open && !(left >= start - 0.01 && right <= end + 0.01) {
                         faults.push(format!(
                             "{preset} {open:?}: the open tab runs from {left} to {right}, the \
-                             strip from {start} to the menu at {end}"
+                             strip from {start} to {end}"
                         ));
                     }
                 }
