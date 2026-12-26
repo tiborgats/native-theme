@@ -604,6 +604,59 @@ fn a_wheel_over_a_disabled_table_scrolls_nothing(base: &mut TestAppContext) {
     }
 }
 
+/// K776: a disabled `ViewFrame` given the area round it
+/// (`ViewFrame::wheel_to`) passes the wheel turned over its table on to that
+/// area, which moves by the wheel's step, 20 px here, while the table keeps
+/// its place, as Qt's scroll area round a disabled view scrolls; without it
+/// the area stays still (`a_wheel_over_a_disabled_table_scrolls_nothing`).
+#[gpui::test]
+fn a_wheel_over_a_disabled_table_scrolls_the_area_given(base: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let handle = gpui::ScrollHandle::new();
+    let parent = handle.clone();
+    let cx = window_with_preset_resolved(
+        base,
+        &r,
+        Box::new(move |window, cx| {
+            let state = window.use_keyed_state("long", cx, |window, cx| {
+                TableState::new(LongTable, window, cx)
+            });
+            let focus = gpui::Focusable::focus_handle(state.read(cx), cx);
+            let view = ViewFrame::new("view")
+                .of_view(&focus)
+                .disabled(true)
+                .wheel_to(&handle)
+                .w(px(150.))
+                .h(px(100.))
+                .child(DataTable::new(&state).bordered(false));
+            let content = div().w_full().h(px(400.)).child(view);
+            scroll_area("area", &handle, content)
+                .w(px(200.))
+                .h(px(200.))
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    redraw(cx);
+    let frame = bounds(cx, "view-frame");
+    let top = bounds(cx, "long-row-0").origin.y;
+    let at = centre(frame);
+    cx.simulate_mouse_move(at, None, gpui::Modifiers::default());
+    cx.simulate_event(gpui::ScrollEvent {
+        position: at,
+        delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-20.))),
+        ..Default::default()
+    });
+    redraw(cx);
+    assert_eq!(parent.offset().y, px(-20.), "the area by the wheel's step");
+    let row = bounds(cx, "long-row-0").origin.y;
+    assert_eq!(
+        top - row,
+        px(20.),
+        "the table moves with the area, not inside its frame"
+    );
+}
+
 /// The gate of K470's stop (the gpui audit's row 13): where the theme states
 /// no Qt item view (`list.interaction` `None`), a disabled `ViewFrame` leaves
 /// the wheel to the kit's table, which scrolls as an enabled one does. The

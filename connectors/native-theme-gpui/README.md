@@ -1282,10 +1282,11 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   the view, and, where the theme states `list.interaction` `QtItemView`
   (kde-breeze), stops the wheel over it, so the view keeps its place as a
   disabled Qt view does (K470), the kit's view scrolling elsewhere; the area
-  round it does not scroll either,
-  where Qt's does: the kit's views take the wheel themselves (a
-  `DataTable`'s `ScrollableMask` stops it in the capture phase), and GPUI
-  Kit has no way to make their scrolling inert. A disabled
+  round it scrolls by that wheel, as Qt's does (K776), only where the frame
+  is given its handle (`ViewFrame::wheel_to`): the kit's views take the
+  wheel themselves (a `DataTable`'s `ScrollableMask` stops it in the capture
+  phase), and GPUI Kit has no way to make their scrolling inert, so the
+  frame stops the wheel and steps that area itself. A disabled
   `DataTable` needs all of `TableParts`' parts, `header` and `filler`
   included, inside a `TableLayer`, and `striped` where the application
   stripes it; its own scroll bars stay as they are, so lay `ScrollBars` there.

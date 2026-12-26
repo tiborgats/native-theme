@@ -2826,10 +2826,13 @@ pub(crate) fn native_sidebar(
 const DISABLED_BOX: [f32; 2] = [240.0, 110.0];
 
 /// The connector's views and bars disabled, each whole: a sidebar, a list, a
-/// table, a scroll area, a tab bar and an expander.
+/// table, a scroll area, a tab bar and an expander. A wheel over the
+/// disabled list or table scrolls `page`, the page's scroll area round
+/// them, as Qt's area round a disabled view scrolls (kde-more.md K776).
 #[cfg(feature = "widgets")]
 pub(crate) fn disabled_widgets(
     ui: &Entity<InfoRegistry>,
+    page: &gpui::ScrollHandle,
     window: &mut Window,
     cx: &mut App,
 ) -> Vec<Stateful<Div>> {
@@ -2865,6 +2868,7 @@ pub(crate) fn disabled_widgets(
     });
     let list = widgets::ViewFrame::new("layout-disabled-list-view")
         .disabled(true)
+        .wheel_to(page)
         .children(rows);
     let data = widgets::TableMirror::data_table(&table, cx)
         .focus_ring(false)
@@ -2875,6 +2879,7 @@ pub(crate) fn disabled_widgets(
     let data = widgets::ViewFrame::new("layout-disabled-table-view")
         .of_view(&table_focus)
         .disabled(true)
+        .wheel_to(page)
         .size_full()
         .child(
             div()
@@ -2930,7 +2935,7 @@ pub(crate) fn disabled_widgets(
                 "List rows",
                 "native_theme_gpui::widgets::ViewFrame and ListRow::view_disabled",
                 "list.container, list.highlight, list.item_label, the selected row with SELECTED",
-                "none of its own",
+                "none of its own; under list.interaction QtItemView the wheel over it scrolls the page round it (native-theme-gpui/widgets/view_frame.rs, ViewFrame::wheel_to; kde-more.md K776)",
             ),
         ),
         boxed(
@@ -2940,7 +2945,7 @@ pub(crate) fn disabled_widgets(
                 "DataTable",
                 "native_theme_gpui::widgets::ViewFrame and TableParts::disabled, over gpui-component's DataTable, which has no disabled look",
                 "list.container, list.header, list.header_rest, list.highlight, list.item_label, and the grid in list.grid_color_disabled",
-                "no press, no focus and no sort; gpui-component's table, which has no such state, still takes the wheel",
+                "no press, no focus and no sort; under list.interaction QtItemView the wheel over it scrolls the page round it, the table kept still (native-theme-gpui/widgets/view_frame.rs, ViewFrame::wheel_to; kde-more.md K776), elsewhere gpui-component's table, which has no such state, takes it",
             ),
         ),
         boxed(
