@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, DefiniteLength, ElementId, Hsla, InteractiveElement as _, IntoElement,
-    ParentElement, Pixels, Rems, RenderOnce, StyleRefinement, Styled, Window, div,
+    ParentElement, Pixels, Rems, RenderOnce, StyleRefinement, Styled, Window, canvas, div,
     prelude::FluentBuilder as _, px, rems,
 };
 use gpui_base::{LayoutDirection, LogicalStyledExt as _};
@@ -17,7 +17,7 @@ use native_theme::{
     WidgetState,
 };
 
-use super::frame::{FramePointer, pointer_area};
+use super::frame::{FramePointer, RoundClip, pointer_area};
 use super::{BUTTON_ICON_SIZE, ButtonIcon, FrameParts, LabelFont, PartFrame, ThemeSource};
 use crate::Mapped;
 use crate::icons::OwnColours;
@@ -667,7 +667,22 @@ impl RenderOnce for ListRow {
             .flex_row_dir(cx)
             .items_center()
             .w_full()
-            .when_some(look.stripe.or(ground), |row, fill| row.bg(fill))
+            // Painted as a fill a `ViewFrame` cuts by its round corners
+            // (`ViewFrame::rows_cut`), a `bg` being square on official GPUI.
+            .when_some(look.stripe.or(ground), |row, fill| {
+                row.child(
+                    canvas(
+                        |_, _, _| {},
+                        move |bounds, (), window, cx| {
+                            RoundClip::paint_square(bounds, fill, window, cx);
+                        },
+                    )
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full(),
+                )
+            })
             .refine_style(&look.row)
             .when_some(icon_inset, |row, inset| {
                 if rtl {

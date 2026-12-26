@@ -404,6 +404,12 @@ pub(crate) fn title_bar(
         "title_bar",
         &mut bar_info,
     );
+    // The caption buttons' looks of an inactive window (K1125).
+    #[cfg(feature = "widgets")]
+    let bar = match inactive_theme {
+        Some(theme) => bar.inactive(theme),
+        None => bar,
+    };
     bar_info = match &inactive {
         Some(Ok(_)) => bar_info.geometry("title_bar_inactive"),
         Some(Err(unstated)) => bar_info.unmapped("title_bar_inactive", *unstated),
@@ -2859,6 +2865,7 @@ pub(crate) fn disabled_widgets(
             .child(label)
     });
     let list = widgets::ViewFrame::new("layout-disabled-list-view")
+        .rows_cut()
         .disabled(true)
         .children(rows);
     let data = widgets::TableMirror::data_table(&table, cx)
@@ -7544,28 +7551,37 @@ pub(crate) fn list(
     let mut list_info = info::data::list(state.read(cx).delegate().items.len(), resolved(cx));
     let focus = state.focus_handle(cx);
     let rows = list_with_bars(id, state, cx);
-    framed_rows(cx, id, &focus, [width, height], rows, &mut list_info)
-        .info(ui, id, list_info)
-        .self_start()
-        .debug_selector(move || selector.into())
+    framed_rows(
+        cx,
+        id,
+        &focus,
+        [width, height],
+        (rows, true),
+        &mut list_info,
+    )
+    .info(ui, id, list_info)
+    .self_start()
+    .debug_selector(move || selector.into())
 }
 
 /// A box `size` around `rows`, a list's or a tree's, which take the focus by
 /// `focus`: the connector's `widgets::ViewFrame`, which runs the rows the
-/// frame's full inner width on GPUI Fast and moves them in from its round
-/// corners on official GPUI.
+/// frame's full inner width, cut by its round corners; on official GPUI
+/// only those `parts` alone draw (the List's `ListRow`s,
+/// `ViewFrame::rows_cut`), a Tree's own square rows moved in from them.
 #[cfg(feature = "widgets")]
 fn framed_rows(
     _: &App,
     id: &'static str,
     focus: &gpui::FocusHandle,
     [width, height]: [Pixels; 2],
-    rows: impl IntoElement,
+    (rows, parts): (impl IntoElement, bool),
     _: &mut WidgetInfo,
 ) -> Div {
     div().w(width).h(height).child(
         widgets::ViewFrame::new(SharedString::from(format!("{id}-view")))
             .of_view(focus)
+            .when(parts, widgets::ViewFrame::rows_cut)
             .size_full()
             .child(div().flex_1().min_h_0().w_full().child(rows)),
     )
@@ -7578,7 +7594,7 @@ fn framed_rows(
     _: &'static str,
     _: &gpui::FocusHandle,
     [width, height]: [Pixels; 2],
-    rows: impl IntoElement,
+    (rows, _): (impl IntoElement, bool),
     rows_info: &mut WidgetInfo,
 ) -> Div {
     native_info(
@@ -7913,13 +7929,11 @@ impl ListRow {
     /// on its bottom ones where it is the last, where it meets
     /// `geometry::list`'s frame, as the egui and iced Basic lists round
     /// theirs. GPUI Fast clips the frame's children to its curved padding
-    /// edge (gpui-fast 0.1.15 src/fast/rounded_clip.rs:68-104), so a square
-    /// fill would be cut at the curve; official GPUI clips them to its rectangle
-    /// (gpui-pre 0.3.12 src/window.rs:2453-2461, ContentMask), so a square
-    /// fill would show past the curve there. The List does not tell a row
-    /// where its view is scrolled to, so a row cut by the view's edge
-    /// mid-scroll keeps its square corners: `widgets::ViewFrame` therefore
-    /// moves the rows in from the round corners on official GPUI.
+    /// edge (gpui-fast 0.1.15 src/fast/rounded_clip.rs:68-104); official
+    /// GPUI clips them to rectangles (gpui-pre 0.3.12
+    /// src/window.rs:2453-2461, ContentMask), so there `widgets::ViewFrame`
+    /// has the row's highlight cut its fill by that edge, a row scrolled
+    /// half past a round corner too.
     pub(crate) fn at_edges(mut self, first: bool, last: bool) -> Self {
         self.edges = [first, last];
         self
@@ -8407,10 +8421,17 @@ pub(crate) fn tree(
     let tree = Tree::new(state, move |ix, entry, selected, _window, cx| {
         tree_row(&rows, cx, ix, entry.item().label.clone(), selected)
     });
-    framed_rows(cx, id, &focus, [width, height], tree, &mut tree_info)
-        .info(ui, id, tree_info)
-        .self_start()
-        .debug_selector(|| TREE_DEMO.into())
+    framed_rows(
+        cx,
+        id,
+        &focus,
+        [width, height],
+        (tree, false),
+        &mut tree_info,
+    )
+    .info(ui, id, tree_info)
+    .self_start()
+    .debug_selector(|| TREE_DEMO.into())
 }
 
 /// Row `ix` of the Tree, reading `label`, `selected` or not: a `ListItem`

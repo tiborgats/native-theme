@@ -7,8 +7,8 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, App, ClickEvent, Corners, Decorations, DefiniteLength, Hsla,
     InteractiveElement as _, IntoElement, MouseButton, ParentElement, Pixels, RenderOnce, Role,
-    SharedString, Stateful, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
-    prelude::FluentBuilder as _, px, relative,
+    SharedString, Stateful, StatefulInteractiveElement as _, StyleRefinement, Styled, Window,
+    canvas, div, prelude::FluentBuilder as _, px,
 };
 use gpui_component::{ActiveTheme as _, Icon, IconName, Sizable as _, TITLE_BAR_HEIGHT};
 use native_theme::{
@@ -65,8 +65,10 @@ impl CaptionLabels {
 /// A caption button's look: `window.caption_button(kind, state)`'s least
 /// size, margin, solid fill and pill corners, and
 /// `window.caption_icon(kind, state)`'s colour, at rest, under the pointer
-/// and pressed, and the icon's size at rest. Each one unstated is
-/// gpui-component's own (title_bar.rs, `WindowControl`). An icon size a
+/// and pressed, and the icon's size at rest. Under KWin's decoration
+/// (`kwin`) a hovered or pressed state whose fill is unstated is drawn as
+/// the button at rest; elsewhere each one unstated is gpui-component's own
+/// (title_bar.rs, `WindowControl`). An icon size a
 /// state states apart from the resting one is refused
 /// ([`ButtonLook::from_states`]): gpui-component's `Icon` is drawn at one
 /// size. gpui draws each state's look in the frame it begins, so a stated
@@ -79,9 +81,16 @@ pub(super) struct ButtonLook {
     /// Whether the state's fill is a pill (`CornerRadius::Pill`).
     pub(super) pill: [bool; 3],
     /// The share of the button's box a pill fill spans, centred: KWin's
-    /// circle, 0.9 of the box ([`KWIN_LIT_CIRCLE`]), where the theme states
-    /// `window.window_icon_rule` `KWinDecoration`; else the whole box.
+    /// circle, 0.9 of the box's shorter side ([`KWIN_LIT_CIRCLE`]), where
+    /// the theme states `window.window_icon_rule` `KWinDecoration`; else
+    /// the whole box.
     pub(super) pill_share: f32,
+    /// Whether the theme states KWin's decoration
+    /// (`window.window_icon_rule` `KWinDecoration`): a hovered or pressed
+    /// state whose fill it leaves unstated is then drawn as the button at
+    /// rest, no fill and the resting glyph, as core states the glyph's lit
+    /// colour only beside a fill.
+    pub(super) kwin: bool,
     pub(super) icon_size: Option<Pixels>,
     pub(super) icon_color: [Option<Hsla>; 3],
 }
@@ -134,6 +143,7 @@ impl ButtonLook {
             if r.window.window_icon_rule == Some(native_theme::WindowIconRule::KWinDecoration) {
                 Self {
                     pill_share: KWIN_LIT_CIRCLE,
+                    kwin: true,
                     ..look
                 }
             } else {
@@ -204,6 +214,7 @@ impl ButtonLook {
             fill: [None; 3],
             pill: [false; 3],
             pill_share: 1.0,
+            kwin: false,
             icon_size,
             icon_color: [None; 3],
         };
@@ -386,16 +397,21 @@ type OnClose = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// Each button's size, margin and fill at rest, under the pointer and
 /// pressed are `window.caption_button(kind, state)`'s, its icon's colour
 /// `window.caption_icon(kind, state)`'s and its size the resting one's (a
-/// state's other size is refused); each one unstated is
-/// gpui-component's own (title_bar.rs, `WindowControl`: as wide as
-/// `TITLE_BAR_HEIGHT`, the bar's height, the hover and pressed colours
-/// `secondary_hover`, `secondary_active`, `danger` and `danger_active`
-/// for close, the icon `Small`). A pill fill is drawn as a circle of 0.9
-/// of the box, centred, where the theme states
-/// `window.window_icon_rule` `KWinDecoration` (kde-breeze: the hover and
-/// press fills and the glyph in the bar's fill while lit, at once,
-/// kde-more.md K1124 to K1128), else on the whole box; the restore glyph
-/// stands in a maximised window (K1129).
+/// state's other size is refused). Where the theme states
+/// `window.window_icon_rule` `KWinDecoration`, a hovered or pressed state
+/// whose fill is unstated is drawn as the button at rest (no fill, the
+/// resting glyph); elsewhere each one unstated is gpui-component's own
+/// (title_bar.rs, `WindowControl`: as wide as `TITLE_BAR_HEIGHT`, the
+/// bar's height, the hover and pressed colours `secondary_hover`,
+/// `secondary_active`, `danger` and `danger_active` for close, the icon
+/// `Small`). A pill fill is drawn as a circle of 0.9 of the box's shorter
+/// side, centred, where the theme states `KWinDecoration` (kde-breeze: the
+/// hover and press fills and the glyph in the bar's fill while lit, at
+/// once, kde-more.md K1124 to K1128), else on the whole box; the restore
+/// glyph stands in a maximised window (K1129). While the window is
+/// inactive the looks are those of the theme given to
+/// [`inactive`](Self::inactive), where one is (K1125: kde-breeze's close
+/// hovered #da4453 there).
 ///
 /// Under a theme that states no layout, a property the button does not
 /// draw (named by [`caption_unmapped`]), or none installed, and on every other platform or decoration, it
@@ -406,6 +422,7 @@ pub struct TitleBar {
     children: Vec<AnyElement>,
     on_close_window: Option<OnClose>,
     labels: CaptionLabels,
+    inactive: Option<Rc<native_theme::ResolvedTheme>>,
 }
 
 impl Default for TitleBar {
@@ -423,7 +440,19 @@ impl TitleBar {
             children: Vec::new(),
             on_close_window: None,
             labels: CaptionLabels::default(),
+            inactive: None,
         }
+    }
+
+    /// The theme resolved for an inactive window
+    /// (`ThemeContext::window_active` false), as
+    /// [`geometry::title_bar_inactive`](crate::geometry::title_bar_inactive)
+    /// takes it: while the window is inactive the bar's own caption buttons
+    /// take their looks from it. Without it they keep the installed theme's.
+    #[must_use]
+    pub fn inactive(mut self, inactive: &native_theme::ResolvedTheme) -> Self {
+        self.inactive = Some(Rc::new(inactive.clone()));
+        self
     }
 
     /// What the close button calls in place of `window.remove_window()`
@@ -463,9 +492,12 @@ impl RenderOnce for TitleBar {
             && matches!(window.window_decorations(), Decorations::Client { .. });
         let maximized = window.is_maximized();
         let supported = window.window_controls();
+        let inactive = self.inactive.clone().filter(|_| !window.is_window_active());
         let caption = own
             .then(|| {
-                ThemeSource::of(cx).and_then(|t| t.look(|r| Caption::of(r, maximized, supported)))
+                ThemeSource::of(cx).and_then(|t| {
+                    t.look(|r| Caption::of(inactive.as_deref().unwrap_or(r), maximized, supported))
+                })
             })
             .flatten()
             .flatten();
@@ -608,6 +640,28 @@ fn sized<S: Styled>(mut style: S, (size, margin): ButtonBox) -> S {
     style
 }
 
+/// A lit state's fill and glyph, of its stated `(fill, glyph)`, the glyph
+/// stated at rest and gpui-component's `(fill, glyph)` for the state. Under
+/// KWin's decoration (`kwin`) a state whose fill the theme leaves unstated
+/// is drawn as the button at rest, no fill and the resting glyph, and a
+/// stated fill whose glyph is unstated keeps the resting glyph (core's
+/// `caption_button`, `caption_icon`: the lit close glyph is stated at
+/// Breeze's #da4453 alone, the minimize glyph without a Header group not
+/// at all; kde-more.md K1152). Elsewhere what is unstated is
+/// gpui-component's.
+pub(super) fn lit_look(
+    kwin: bool,
+    (fill, ink): (Option<Hsla>, Option<Hsla>),
+    rest_ink: Option<Hsla>,
+    (own, own_ink): (Hsla, Hsla),
+) -> (Hsla, Hsla) {
+    match fill {
+        None if kwin => (gpui::transparent_black(), rest_ink.unwrap_or(own_ink)),
+        Some(fill) if kwin => (fill, ink.or(rest_ink).unwrap_or(own_ink)),
+        _ => (fill.unwrap_or(own), ink.unwrap_or(own_ink)),
+    }
+}
+
 /// The caption button `kind` drawn in `look`, read by `label`, its corners
 /// rounded `corners` where they meet the window's: it calls gpui's window
 /// action for `kind`, closing through `on_close` where given.
@@ -637,14 +691,8 @@ pub(super) fn caption_button(
     };
     let [rest_fill, hover_fill, pressed_fill] = look.fill;
     let [rest_ink, hover_ink, pressed_ink] = look.icon_color;
-    // Under KWin's decoration a state whose fill the theme leaves unstated
-    // is drawn as the button at rest: no fill and the resting glyph, the
-    // glyph's lit colour being stated only beside a fill (core's
-    // `caption_button`, `caption_icon`).
-    let kwin = look.pill_share < 1.0;
-    let lit_or_rest = |fill: Option<Hsla>, ink: Option<Hsla>, own: Hsla| match fill {
-        None if kwin => (gpui::transparent_black(), rest_ink.unwrap_or(own_ink)),
-        _ => (fill.unwrap_or(own), ink.unwrap_or(own_ink)),
+    let lit_or_rest = |fill: Option<Hsla>, ink: Option<Hsla>, own: Hsla| {
+        lit_look(look.kwin, (fill, ink), rest_ink, (own, own_ink))
     };
     let hover = lit_or_rest(hover_fill, hover_ink, own_hover);
     let pressed = lit_or_rest(pressed_fill, pressed_ink, own_pressed);
@@ -659,35 +707,56 @@ pub(super) fn caption_button(
         Some(size) => Icon::new(icon).with_size(size),
         None => Icon::new(icon).small(),
     };
-    // A pill fill is drawn on a circle of `pill_share` of the box, centred
-    // (KWin's, kde-more.md K1124), the box itself left clear in that state.
+    // A pill fill is drawn on a circle of `pill_share` of the box's shorter
+    // side, centred (KWin's, kde-more.md K1124), the box itself left clear
+    // in that state: one layer a state, shown while the button is in it.
     let [rest_pill, hover_pill, pressed_pill] = look.pill;
     let clear = gpui::transparent_black();
-    let lit = (rest_pill || hover_pill || pressed_pill).then(|| {
-        let lit_id = match kind {
-            CaptionButtonKind::Minimize => "native-caption-minimize-lit",
-            CaptionButtonKind::Restore => "native-caption-restore-lit",
-            CaptionButtonKind::Close => "native-caption-close-lit",
-            _ => "native-caption-maximize-lit",
-        };
-        let share = look.pill_share;
+    let share = look.pill_share;
+    let layer = |fill: Hsla, name: &'static str| {
         div()
-            .id(lit_id)
-            .debug_selector(move || lit_id.into())
+            .id(name)
+            .debug_selector(move || name.into())
             .absolute()
-            .top(relative((1.0 - share) / 2.0))
-            .left(relative((1.0 - share) / 2.0))
-            .size(relative(share))
-            .rounded_full()
-            .when(rest_pill, |lit| {
-                lit.when_some(rest_fill, |lit, fill| lit.bg(fill))
-            })
-            .group_hover(id, move |style| {
-                style.bg(if hover_pill { hover.0 } else { clear })
-            })
-            .group_active(id, move |style| {
-                style.bg(if pressed_pill { pressed.0 } else { clear })
-            })
+            .top_0()
+            .left_0()
+            .size_full()
+            .child(
+                canvas(
+                    |_, _, _| {},
+                    move |bounds, _, window, _| {
+                        let [width, height] =
+                            [bounds.size.width, bounds.size.height].map(f32::from);
+                        let side = width.min(height) * share;
+                        let circle = gpui::Bounds::centered_at(
+                            bounds.center(),
+                            gpui::size(px(side), px(side)),
+                        );
+                        window.paint_quad(gpui::fill(circle, fill).corner_radii(px(side / 2.0)));
+                    },
+                )
+                .size_full(),
+            )
+    };
+    // Hidden by its opacity, not its visibility: a hidden element registers
+    // no listener, the press its `group_active` needs among them, which a
+    // div registers only with a hitbox, which a `group_hover` gives it.
+    let rest_lit = rest_fill.filter(|_| rest_pill).map(|fill| {
+        layer(fill, "native-caption-lit-rest")
+            .group_hover(id, |style| style.opacity(0.))
+            .group_active(id, |style| style.opacity(0.))
+    });
+    let hover_lit = hover_pill.then(|| {
+        layer(hover.0, "native-caption-lit-hover")
+            .opacity(0.)
+            .group_hover(id, |style| style.opacity(1.))
+            .group_active(id, |style| style.opacity(0.))
+    });
+    let pressed_lit = pressed_pill.then(|| {
+        layer(pressed.0, "native-caption-lit-pressed")
+            .opacity(0.)
+            .group_hover(id, |style| style.opacity(0.))
+            .group_active(id, |style| style.opacity(1.))
     });
     let button = div()
         .id(id)
@@ -719,7 +788,9 @@ pub(super) fn caption_button(
                 .bg(if pressed_pill { clear } else { pressed.0 })
                 .text_color(pressed.1)
         })
-        .children(lit)
+        .children(rest_lit)
+        .children(hover_lit)
+        .children(pressed_lit)
         .on_mouse_down(MouseButton::Left, |_, window, cx| {
             window.prevent_default();
             cx.stop_propagation();

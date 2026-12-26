@@ -248,14 +248,16 @@ pub(crate) fn window_top_and_tools(
 /// `active` (kde-more.md K1134, K1136 to K1138: every border pixel the bar's
 /// fill). The caption buttons' outermost margins already count the side
 /// border (K1134, `window.caption_button`'s margin). `None` under the window
-/// manager's frame, where the theme states no borders, or where the bar's
-/// fill is not one colour.
+/// manager's frame, in a window that is not a normal one ([`normal_window`]:
+/// the datum states a normal window's borders alone), where the theme
+/// states no borders, or where the bar's fill is not one colour.
 pub(crate) fn frame_borders(
     frame: Decorations,
     active: bool,
+    window: &gpui::Window,
     cx: &App,
 ) -> Option<(gpui::Edges<Pixels>, gpui::Hsla)> {
-    if !matches!(frame, Decorations::Client { .. }) {
+    if !normal_window(frame, window.is_maximized(), window.is_fullscreen()) {
         return None;
     }
     let r = crate::support::resolved(cx)?;
@@ -265,14 +267,12 @@ pub(crate) fn frame_borders(
     } else {
         crate::support::inactive(cx)?
     };
-    let fill = match theme
-        .window
-        .title_bar(native_theme::WindowState::default())
-        .fill
-    {
-        native_theme::Paint::Solid(c) => native_theme_gpui::to_hsla(c),
-        _ => return None,
-    };
+    let fill = border_fill(
+        &theme
+            .window
+            .title_bar(native_theme::WindowState::default())
+            .fill,
+    )?;
     let widths = gpui::Edges {
         top: px(0.),
         right: px(edges.right),
@@ -280,6 +280,27 @@ pub(crate) fn frame_borders(
         left: px(edges.left),
     };
     Some((widths, fill))
+}
+
+/// The colour the frame's borders are drawn in, of the title bar's fill
+/// `paint`: `None` where it is not one colour (no fill, or layers).
+pub(crate) fn border_fill(paint: &native_theme::Paint) -> Option<gpui::Hsla> {
+    match paint {
+        native_theme::Paint::Solid(c) => Some(native_theme_gpui::to_hsla(*c)),
+        _ => None,
+    }
+}
+
+/// Whether a window of the decorations `frame`, `maximized` and
+/// `fullscreen` or not, is the normal window `window.frame_borders` states
+/// the borders of: client-decorated, neither maximised nor full screen,
+/// and tiled at no edge (a tiled window is laid by the window manager as a
+/// maximised one is along that edge).
+pub(crate) fn normal_window(frame: Decorations, maximized: bool, fullscreen: bool) -> bool {
+    match frame {
+        Decorations::Client { tiling } => !maximized && !fullscreen && !tiling.is_tiled(),
+        Decorations::Server => false,
+    }
 }
 
 /// The window's first logical row, where the tools area's line stands with

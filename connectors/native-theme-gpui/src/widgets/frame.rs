@@ -645,7 +645,7 @@ impl PartFrame {
     /// put on device pixels.
     #[cfg(test)]
     pub(super) fn paint_at(&self, bounds: Bounds<Pixels>, window: &mut Window) {
-        self.rest().paint(bounds, None, window);
+        self.rest().paint(bounds, None, None, window);
     }
 
     /// The look at rest.
@@ -865,12 +865,13 @@ impl Element for PartFrame {
             None => (bounds, None),
         };
         let qt_corners = qt_corners(cx);
+        let clip = RoundClip::current(cx);
         for mut look in looks {
             look.qt_corners = qt_corners;
             if let Some(top) = &top {
                 top.shape(&mut look);
             }
-            look.paint(bounds, laid.shown, window);
+            look.paint(bounds, laid.shown, clip, window);
         }
         if let (Some(hitbox), Some(pressed)) = (self.hitbox.clone(), self.pressed.clone()) {
             listen(hitbox, (pressed, self.outside()), picked, window);
@@ -1081,8 +1082,15 @@ impl Look {
     }
 
     /// Paints the look on the part's edge `bounds`, faded by its opacity
-    /// and by `shown`, the share of an appearing fade passed.
-    fn paint(&self, bounds: Bounds<Pixels>, shown: Option<f32>, window: &mut Window) {
+    /// and by `shown`, the share of an appearing fade passed, inside `clip`
+    /// where painting is inside one ([`Look::paint_within`]).
+    fn paint(
+        &self,
+        bounds: Bounds<Pixels>,
+        shown: Option<f32>,
+        clip: Option<RoundClip>,
+        window: &mut Window,
+    ) {
         let fade = match shown {
             Some(shown) => (self.opacity * shown).clamp(0.0, 1.0),
             None => self.opacity,
@@ -1094,6 +1102,11 @@ impl Look {
             a: colour.a * fade,
             ..colour
         };
+        if let Some(clip) = clip
+            && self.paint_within(bounds, clip, &faded, window)
+        {
+            return;
+        }
         let scale = window.scale_factor();
         // The radii as the box takes them ([`RoundBox::inside`]): a pill's
         // stated radius is far larger than any box, and gpui draws a quad
@@ -1195,6 +1208,81 @@ impl Look {
         }
     }
 
+    /// Paints the look's fill on `bounds` cut by `clip`, faded by `faded`
+    /// ([`RoundClip::fill`]): only a look that is a fill alone (no line, no
+    /// shadow); `false` for any other, and where the clip does not take
+    /// it, which is then painted as it is.
+    fn paint_within(
+        &self,
+        bounds: Bounds<Pixels>,
+        clip: RoundClip,
+        faded: &impl Fn(Hsla) -> Hsla,
+        window: &mut Window,
+    ) -> bool {
+        let Some(fill) = self.fill.filter(|fill| fill.a > 0.0) else {
+            return false;
+        };
+        if self.sides.iter().any(Option::is_some) || !self.shadows.is_empty() {
+            return false;
+        }
+        let own = self.fill_radii.unwrap_or(self.radii);
+        RoundClip::fill(clip, bounds, own, faded(fill), window)
+    }
+}
+
+impl RoundClip {
+    /// Paints `fill` on `bounds`, its corners rounded by `own` (top left,
+    /// top right, bottom right, bottom left), cut by the clip: the clip's
+    /// rounded box filled under a content mask of `bounds`, which leaves
+    /// `bounds` less what lies past the clip's curve, a sliver thinner than
+    /// the radius too. Only where `bounds` reaches one of the clip's round
+    /// corners, each of its own rounded corners standing at or past the
+    /// clip's same corner and no rounder (a view's first row rounded as the
+    /// frame); `false` where not, nothing painted.
+    fn fill(self, bounds: Bounds<Pixels>, own: [f32; 4], fill: Hsla, window: &mut Window) -> bool {
+        let clip = self;
+        let scale = window.scale_factor();
+        let edge = snapped(bounds, scale);
+        let sides = |b: Bounds<Pixels>| [b.left(), b.top(), b.right(), b.bottom()].map(f32::from);
+        let [left, top, right, bottom] = sides(edge);
+        let [c_left, c_top, c_right, c_bottom] = sides(clip.bounds);
+        if right <= c_left || left >= c_right || bottom <= c_top || top >= c_bottom {
+            return false;
+        }
+        // Within half a device pixel of the clip's side, or past it.
+        let half = 0.5 / scale;
+        let [tl, tr, br, bl] = clip.radii;
+        let reached = [
+            tl > 0.0 && left < c_left + tl && top < c_top + tl,
+            tr > 0.0 && right > c_right - tr && top < c_top + tr,
+            br > 0.0 && right > c_right - br && bottom > c_bottom - br,
+            bl > 0.0 && left < c_left + bl && bottom > c_bottom - bl,
+        ];
+        if !reached.contains(&true) {
+            return false;
+        }
+        let at_or_past = [
+            left <= c_left + half && top <= c_top + half,
+            right >= c_right - half && top <= c_top + half,
+            right >= c_right - half && bottom >= c_bottom - half,
+            left <= c_left + half && bottom >= c_bottom - half,
+        ];
+        let kept = own
+            .into_iter()
+            .zip(clip.radii)
+            .zip(at_or_past)
+            .all(|((own, radius), past)| own <= 0.0 || (past && own <= radius + half));
+        if !kept {
+            return false;
+        }
+        window.with_content_mask(Some(gpui::ContentMask { bounds: edge }), |window| {
+            window.paint_quad(gpui::fill(clip.bounds, fill).corner_radii(corners(clip.radii)));
+        });
+        true
+    }
+}
+
+impl Look {
     /// The alpha of what the look, faded by `fade`, lays over the share of
     /// an edge pixel that the part's box covers, which its outer shadows'
     /// edge cells are cut by (the shared spec's §4: everything drawn there,
@@ -1412,6 +1500,48 @@ impl Look {
             if let Some(band) = band {
                 window.paint_quad(gpui::fill(band, faded(partly(end))));
             }
+        }
+    }
+}
+
+/// The rounded box a view's frame cuts what is painted inside it by on
+/// official GPUI, whose content masks are rectangles: the line's inner
+/// edge, its box and its radii (top left, top right, bottom right, bottom
+/// left). A [`PartFrame`] painted inside it whose fill reaches one of its
+/// round corners paints that fill cut by it ([`Look::paint_within`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct RoundClip {
+    pub(crate) bounds: Bounds<Pixels>,
+    pub(crate) radii: [f32; 4],
+}
+
+/// The [`RoundClip`]s painting is inside, the innermost last.
+#[derive(Default)]
+struct RoundClips(Vec<RoundClip>);
+
+impl gpui::Global for RoundClips {}
+
+impl RoundClip {
+    /// Runs `paint` inside `clip`.
+    pub(crate) fn within<R>(clip: Self, cx: &mut App, paint: impl FnOnce(&mut App) -> R) -> R {
+        cx.default_global::<RoundClips>().0.push(clip);
+        let painted = paint(cx);
+        cx.default_global::<RoundClips>().0.pop();
+        painted
+    }
+
+    /// The innermost clip painting is inside.
+    fn current(cx: &App) -> Option<Self> {
+        cx.try_global::<RoundClips>()
+            .and_then(|clips| clips.0.last().copied())
+    }
+
+    /// Paints `fill` square on `bounds`, cut by the clip painting is inside
+    /// where it reaches one of its round corners ([`RoundClip::fill`]).
+    pub(crate) fn paint_square(bounds: Bounds<Pixels>, fill: Hsla, window: &mut Window, cx: &App) {
+        let cut = Self::current(cx).is_some_and(|clip| clip.fill(bounds, [0.0; 4], fill, window));
+        if !cut {
+            window.paint_quad(gpui::fill(bounds, fill));
         }
     }
 }

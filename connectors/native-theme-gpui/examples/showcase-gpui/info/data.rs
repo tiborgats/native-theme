@@ -80,7 +80,7 @@ pub fn data_table(
     let framed: Option<&NtTheme> = None;
     let info = match framed {
         #[cfg(feature = "widgets")]
-        Some(r) => view_frame(info, r),
+        Some(r) => view_frame(info, r, false),
         _ => info.color(claim(
             "frame",
             "border",
@@ -1157,11 +1157,13 @@ const NO_LIST_FILL: &str = "none: a ListItem paints no idle background (list/lis
 /// The fill of the box around a List's or a Tree's rows:
 /// `list.container(NONE).fill`, which `native_theme_gpui::geometry::list` paints on it,
 /// where the installed 0.8.0 theme `native` gives that builder all it reads.
-fn list_fill(info: WidgetInfo, native: Option<&NtTheme>) -> WidgetInfo {
+fn list_fill(info: WidgetInfo, native: Option<&NtTheme>, parts: bool) -> WidgetInfo {
     #[cfg(feature = "widgets")]
     if let Some(r) = framed_view(native) {
-        return view_frame(info, r);
+        return view_frame(info, r, parts);
     }
+    #[cfg(not(feature = "widgets"))]
+    let _ = parts;
     match native.filter(|r| native_theme_gpui::geometry::list(r).is_ok()) {
         Some(r) => info.colors(stated_claim(
             "fill",
@@ -1186,12 +1188,17 @@ pub fn framed_view(native: Option<&NtTheme>) -> Option<&NtTheme> {
 /// `info` with what `native_theme_gpui::widgets::ViewFrame` draws round a
 /// List, a Tree or a `DataTable` under `r`.
 #[cfg(feature = "widgets")]
-fn view_frame(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
+fn view_frame(info: WidgetInfo, r: &NtTheme, parts: bool) -> WidgetInfo {
     let width = stroke_width_of(&r.list.container(WidgetState::NONE));
     let changes = match r.list.container(WidgetState::NONE).stated_fades() {
         Some(fades) if !fades.is_empty() => "by the fades list.container(NONE).fades states",
         Some(_) => "at once, as list.container(NONE).fades states none",
         None => "over the transition the theme states for the state it goes to",
+    };
+    let cut = if parts {
+        "the view, its rows at the frame's full inner width, is cut by the line's inner edge: by GPUI Fast's rounded clip, and on official GPUI, which clips to rectangles only, by its rows cutting their fills by that edge (ViewFrame::rows_cut)"
+    } else {
+        "the view is cut by the line's inner edge on GPUI Fast, and on official GPUI, which clips to rectangles only and cannot cut the view's own square fills, moved in until its corners touch it"
     };
     info.colors(stated_claim(
         "fill",
@@ -1220,14 +1227,14 @@ fn view_frame(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
         width,
         "showcase",
     ))
-    .config("frame", format!("native_theme_gpui::widgets::ViewFrame round the view and its scroll bars: list.container's fill and line, inside them its padding; hovered with the pointer on the view, focused while the view has the focus, the look changing {changes}; at the frame's round corners the view is cut by the line's inner edge on GPUI Fast, and on official GPUI, which clips to a rectangle only, moved in until its corners touch it (native-theme-gpui/widgets/view_frame.rs, ViewFrame)"))
+    .config("frame", format!("native_theme_gpui::widgets::ViewFrame round the view and its scroll bars: list.container's fill and line, inside them its padding; hovered with the pointer on the view, focused while the view has the focus, the look changing {changes}; at the frame's round corners {cut} (native-theme-gpui/widgets/view_frame.rs, ViewFrame)"))
 }
 
 /// The List, with the box around it that is its frame and its fill. Its
 /// geometry line is recorded where `demo::list` applies the builder; its
 /// rows report themselves (`list_row`).
 pub fn list(rows: usize, native: Option<&NtTheme>) -> WidgetInfo {
-    let info = list_fill(WidgetInfo::new("List").variant("selectable"), native);
+    let info = list_fill(WidgetInfo::new("List").variant("selectable"), native, true);
     let info = match native {
         Some(r) => super::own_ring_not_drawn(
             info,
@@ -1723,7 +1730,7 @@ pub fn native_list_row(
 /// recorded where `demo::tree` applies the builder; its rows report
 /// themselves (`tree_row`).
 pub fn tree(native: Option<&NtTheme>) -> WidgetInfo {
-    list_fill(WidgetInfo::new("Tree"), native)
+    list_fill(WidgetInfo::new("Tree"), native, false)
         .not_themeable("indent", "none here, and none upstream: Tree::new takes a render_item closure and tree.rs draws no row content of its own (gpui-component/tree.rs, Tree), so a row's indent is whatever the application's closure applies -- this demo's applies none")
         .not_themeable("disclosure icon", "the same: tree.rs contains no icon, so a chevron would be the closure's to draw. The panel used to claim a hardcoded ChevronRight, which is in neither this demo nor upstream")
         .instance("frame", "a tree is a list view and the model gives it no theme of its own, so its frame is the list's: the box around it")

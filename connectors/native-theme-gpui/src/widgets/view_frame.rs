@@ -3,15 +3,16 @@
 //! colour of its own.
 
 use gpui::{
-    AnyElement, App, Div, ElementId, FocusHandle, InteractiveElement as _, IntoElement,
-    MouseButton, ParentElement, RenderOnce, StyleRefinement, Styled, Window, canvas, div,
-    prelude::FluentBuilder as _, px,
+    AnyElement, App, Bounds, Div, Element, ElementId, FocusHandle, GlobalElementId,
+    InspectorElementId, InteractiveElement as _, IntoElement, LayoutId, MouseButton, ParentElement,
+    Pixels, RenderOnce, StyleRefinement, Styled, Window, canvas, div, prelude::FluentBuilder as _,
+    px,
 };
 use gpui_component::StyledExt as _;
 use native_theme::{PartStated, PartStyle, ResolvedTheme, WidgetState};
 
 use super::button::bands_inside;
-use super::frame::{Fading, padding_inside};
+use super::frame::{Fading, RoundClip, padding_inside};
 use super::inert::keep_focus_out;
 use super::{
     FrameParts, OwnTrigger, PartFrame, RingHomes, ThemeSource, focus_seen, focus_state,
@@ -36,12 +37,16 @@ const HOME: &str = "list.container";
 /// `FocusableExt::focus_ring` take away.
 ///
 /// Where the frame's corners are so round that the view's own would lie over
-/// its line (Adwaita's), GPUI Fast cuts the children by the line's inner
-/// edge. Official GPUI clips to a rectangle alone, so there the children are
-/// moved in until their corners touch that edge, the frame's fill round
-/// them: a list's rows there do not run the frame's full inner width as
-/// GTK's boxed list lays them, as a row scrolled to the frame's corner would
-/// show past its curve (an engine limit; GPUI Fast lays them so).
+/// its line (Adwaita's), the children are cut by the line's inner edge, as
+/// GTK's boxed list cuts its rows, which run the frame's full inner width:
+/// GPUI Fast clips them to it. Official GPUI clips to rectangles alone, so
+/// there a view of [`PartFrame`]s alone ([`ViewFrame::rows_cut`]) has each
+/// of them whose fill reaches a round corner (a row's hover and selection)
+/// paint that fill cut by the edge, a row scrolled half past the corner
+/// too, the frame's curve and line staying as drawn; any other view, whose
+/// own square fills (a `DataTable`'s ground, a `Tree`'s rows) nothing can
+/// cut there, is moved in until its corners touch that edge, the frame's
+/// fill round it.
 ///
 /// Its `Styled` style refines the frame, after the widget's own. Without a
 /// native theme, or where the theme states a frame gpui cannot draw
@@ -51,6 +56,7 @@ pub struct ViewFrame {
     view: Option<FocusHandle>,
     focused: bool,
     disabled: bool,
+    rows_cut: bool,
     style: StyleRefinement,
     children: Vec<AnyElement>,
 }
@@ -64,9 +70,23 @@ impl ViewFrame {
             view: None,
             focused: false,
             disabled: false,
+            rows_cut: false,
             style: StyleRefinement::default(),
             children: Vec::new(),
         }
+    }
+
+    /// The view's every fill that can reach a round corner of the frame is
+    /// a [`PartFrame`]'s (a list of [`ListRow`](super::ListRow)s, its scroll
+    /// bars [`ScrollBars`](super::ScrollBars)): on official GPUI the view
+    /// then runs the frame's full inner width too, those parts cutting their
+    /// fills by the line's inner edge, where it is otherwise moved in from
+    /// round corners. On GPUI Fast, which cuts any view so, it changes
+    /// nothing.
+    #[must_use]
+    pub fn rows_cut(mut self) -> Self {
+        self.rows_cut = true;
+        self
     }
 
     /// The view inside takes the keyboard focus by `handle`: the frame is
@@ -190,6 +210,69 @@ fn wheel_stopped(content: Div) -> Div {
     )
 }
 
+/// `child`, a frame's content laid at the line's inner edge, painted with
+/// that edge, its box rounded by `radii` (top left, top right, bottom
+/// right, bottom left), as the rounded box the parts inside cut their fills
+/// by ([`RoundClip`]): official GPUI's content masks are rectangles, so a
+/// row's square fill would show past the frame's curve. Laid out as the
+/// child alone.
+struct RoundClipped {
+    child: AnyElement,
+    radii: [f32; 4],
+}
+
+impl Element for RoundClipped {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, Self::RequestLayoutState) {
+        (self.child.request_layout(window, cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        (): &mut Self::RequestLayoutState,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self::PrepaintState {
+        self.child.prepaint(window, cx);
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        (): &mut Self::RequestLayoutState,
+        (): &mut Self::PrepaintState,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let clip = RoundClip {
+            bounds,
+            radii: self.radii,
+        };
+        RoundClip::within(clip, cx, |cx| self.child.paint(window, cx));
+    }
+}
+
 /// Whether the theme states a line of its own for the focused frame.
 fn states_focused_line(r: &ResolvedTheme, by_key: bool) -> bool {
     container(r, focus_state(by_key))
@@ -219,8 +302,8 @@ pub(super) struct Room {
 }
 
 impl Room {
-    /// In the frame `part` draws; `cuts` where the engine clips to round
-    /// corners, else the view is moved in from them.
+    /// In the frame `part` draws; `cuts` where the view is cut by round
+    /// corners, else it is moved in from them.
     pub(super) fn of(part: &PartStyle, cuts: bool) -> Self {
         let line = bands_inside(part, HOME).map(Option::unwrap_or_default);
         let full = padding_inside(part, [0.0; 4], HOME);
@@ -307,7 +390,7 @@ impl RenderOnce for ViewFrame {
                 _ => frame,
             };
             let rest = container(r, WidgetState::NONE);
-            let cuts = cfg!(feature = "gpui-fast");
+            let cuts = cfg!(feature = "gpui-fast") || self.rows_cut;
             Some((frame, Room::of(&rest, cuts)))
         });
         let ring = seen.and_then(|by_key| {
@@ -344,6 +427,35 @@ impl RenderOnce for ViewFrame {
         };
         let [line_top, line_right, line_bottom, line_left] = room.line.map(px);
         let [top, right, bottom, left] = room.inside.map(px);
+        let content = div()
+            .relative()
+            .flex()
+            .flex_col()
+            .flex_auto()
+            .min_h_0()
+            .w_full()
+            .pt(top)
+            .pr(right)
+            .pb(bottom)
+            .pl(left)
+            .when(stopped, wheel_stopped)
+            .children(self.children)
+            .when(disabled, unpressed);
+        // GPUI Fast clips the content to the line's inner edge; official
+        // GPUI's content masks are rectangles, so there the parts inside a
+        // view of parts alone cut their own fills by that edge
+        // ([`RoundClipped`]).
+        let content = match room.cut {
+            Some(radii) if cfg!(feature = "gpui-fast") => {
+                rounded(content.overflow_hidden(), radii).into_any_element()
+            }
+            Some(radii) => RoundClipped {
+                child: content.into_any_element(),
+                radii,
+            }
+            .into_any_element(),
+            None => content.into_any_element(),
+        };
         let frame = rounded(frame, room.corners)
             .flex()
             .flex_col()
@@ -367,25 +479,7 @@ impl RenderOnce for ViewFrame {
                     })
                     .debug_selector(move || format!("{name}-frame")),
             )
-            .child(
-                div()
-                    .relative()
-                    .flex()
-                    .flex_col()
-                    .flex_auto()
-                    .min_h_0()
-                    .w_full()
-                    .pt(top)
-                    .pr(right)
-                    .pb(bottom)
-                    .pl(left)
-                    .when_some(room.cut, |content, radii| {
-                        rounded(content.overflow_hidden(), radii)
-                    })
-                    .when(stopped, wheel_stopped)
-                    .children(self.children)
-                    .when(disabled, unpressed),
-            )
+            .child(content)
             .refine_style(&self.style);
         match ring {
             Some(ring) => ring.draw(frame, window).into_any_element(),

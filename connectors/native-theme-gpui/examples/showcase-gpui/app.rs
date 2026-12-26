@@ -3230,7 +3230,7 @@ impl Render for Showcase {
         let frame = self.frame(window);
         let active = window.is_window_active();
         let (title, tools) = chrome::window_top_and_tools(self, frame, active, cx);
-        let borders = chrome::frame_borders(frame, active, cx);
+        let borders = chrome::frame_borders(frame, active, window, cx);
         // Inside the frame's borders the status bar rounds its bottom corners
         // by the window's less the border's width.
         let inner = match borders {

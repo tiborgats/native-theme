@@ -40,11 +40,17 @@ pub fn title_bar(
             super::own_icons("the window controls' WindowMinimize, WindowMaximize or WindowRestore, and WindowClose (title_bar.rs, ControlIcon)"),
         )
     };
+    let window = match native.and_then(|r| r.window.frame_borders) {
+        Some(edges) if cfg!(not(target_os = "macos")) => format!(
+            "the window asked the window manager to draw its frame, and was granted client-side decorations instead, so this bar is the window's title bar, and the showcase draws the rest of the frame: window.frame_borders' widths beside and below the client area ({}px left, {}px right, {}px bottom), in the title bar's fill, the inactive theme's while the window is inactive (kde-more.md K1134, K1136 to K1138), only in a normal window: none maximised, at full screen or tiled at an edge (showcase-gpui/chrome.rs, frame_borders)",
+            px_text(edges.left),
+            px_text(edges.right),
+            px_text(edges.bottom),
+        ),
+        _ => "the window asked the window manager to draw its frame, and was granted client-side decorations instead -- a Wayland compositor that offers none, as GNOME's Mutter, leaves the frame to the application -- so this bar is the window's title bar, and Root draws the rest of the frame (window_border.rs, WindowBorder)".to_string(),
+    };
     title_bar_notes(info, native, refined)
-    .instance(
-        "window",
-        "the window asked the window manager to draw its frame, and was granted client-side decorations instead -- a Wayland compositor that offers none, as GNOME's Mutter, leaves the frame to the application -- so this bar is the window's title bar, and Root draws the rest of the frame (window_border.rs, WindowBorder)",
-    )
+    .instance("window", window)
     .instance(
         "label",
         format!("\"{label}\", this crate's name and version: the same string, WINDOW_TITLE, is the title the OS shows and the one the Windows screenshot capture finds the window by. The installed preset and colour mode are in the status bar. Plain text rather than a Label: a Label paints foreground on its own element (gpui-component/label.rs, Label), which would hide the colour native_theme_gpui::geometry::title_bar gives the bar"),
@@ -58,7 +64,7 @@ pub fn title_bar(
         } else if cfg!(feature = "widgets")
             && native.is_some_and(|r| r.window.caption_layout.is_some())
         {
-            "the connector's widgets::TitleBar draws them, upstream's turned off (TitleBar::window_controls(false)): the theme's window.caption_layout, each end's buttons in its list's order from that end in the title bar's direction, close the leftmost from right to left (kde-more.md K915, K972), each where the window supports it (Window::window_controls), sized and coloured as upstream's where window.caption_button and window.caption_icon state nothing; the close button dispatches Quit. They are drawn only while the window is client-decorated: under server-side decorations the window manager draws its own"
+            "the connector's widgets::TitleBar draws them, upstream's turned off (TitleBar::window_controls(false)): the theme's window.caption_layout, each end's buttons in its list's order from that end in the title bar's direction, close the leftmost from right to left (kde-more.md K915, K972), each where the window supports it (Window::window_controls), sized and coloured as window.caption_button and window.caption_icon state them: under window.window_icon_rule KWinDecoration a hovered or pressed state whose fill they leave unstated is drawn as the button at rest, elsewhere what they leave unstated is upstream's; while the window is inactive the looks are those of the theme resolved for an inactive window (TitleBar::inactive; kde-more.md K1125); the close button dispatches Quit. They are drawn only while the window is client-decorated: under server-side decorations the window manager draws its own"
         } else {
             "the close button dispatches Quit, which quits the application (title_bar.rs, TitleBar::on_close_window); dragging the bar moves the window and a double click zooms it. They are drawn only while the window is client-decorated: under server-side decorations the window manager draws its own (title_bar.rs, WindowControls). Upstream reads the desktop's button layout with cx.button_layout(), else WindowButtonLayout::linux_default() -- Minimize, Maximize and Close at the right --, follows its changes, and renders the controls at the start of the bar (window-controls-start), at its end (window-controls) or both (gpui-component/title_bar.rs, window_button_layout). TitleBar::window_controls(false) hides them, on Windows and Linux (gpui-component/title_bar.rs, window_controls)"
         },
@@ -67,6 +73,10 @@ pub fn title_bar(
         "menus",
         if cfg!(target_os = "macos") {
             "in the system's menu bar, through cx.set_menus; the bar holds none"
+        } else if native.is_some_and(|r| {
+            r.window.window_icon_rule == Some(native_theme::WindowIconRule::KWinDecoration)
+        }) {
+            "in the menu-bar row under the bar: window.window_icon_rule KWinDecoration states the whole bar KWin's, which holds only the window's icon, its caption and its buttons (kde-more.md K809)"
         } else {
             "the showcase's menus are the bar's second child, after the label"
         },

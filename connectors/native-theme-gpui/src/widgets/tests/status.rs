@@ -2729,7 +2729,29 @@ fn a_caption_buttons_look_takes_its_values_and_refuses_what_it_does_not_draw() {
     assert_eq!(look.icon_color, [Some(black), Some(black), Some(green)]);
 
     type PartEdit = fn(&mut PartStyle);
-    let refused_parts: [(&str, PartEdit); 7] = [
+    let refused_parts: [(&str, PartEdit); 9] = [
+        ("a fade", |p| {
+            p.stated |= PartStated::FADES;
+            p.fades = Some(
+                vec![native_theme::FlagFade::new(
+                    WidgetState::HOVER,
+                    WidgetState::NONE,
+                    PartStated::FILL,
+                    native_theme::FadeDrawn::Both,
+                    native_theme::Transition {
+                        duration_ms: 100,
+                        delay_ms: 0,
+                        timing: native_theme::Timing::Linear,
+                    },
+                )]
+                .into(),
+            );
+        }),
+        ("a pill whose curve is not circular", |p| {
+            p.stated |= PartStated::CORNERS;
+            p.corners.radius = native_theme::CornerRadius::Pill;
+            p.corners.curve = native_theme::CornerCurve::Continuous;
+        }),
         ("a stroke", |p| p.stated |= PartStated::STROKE),
         ("a transition of 100 ms", |p| {
             p.stated |= PartStated::TRANSITION;
@@ -2768,8 +2790,25 @@ fn a_caption_buttons_look_takes_its_values_and_refuses_what_it_does_not_draw() {
         assert_eq!(refused, Err(crate::Unmapped("part")), "{what}");
     }
     type IconEdit = fn(&mut IconStyle, WidgetState);
-    let refused_icons: [(&str, IconEdit); 2] = [
+    let refused_icons: [(&str, IconEdit); 3] = [
         ("an icon opacity", |i, _| i.stated |= IconStated::OPACITY),
+        ("an icon fade", |i, _| {
+            i.stated |= IconStated::FADES;
+            i.fades = Some(
+                vec![native_theme::FlagFade::new(
+                    WidgetState::HOVER,
+                    WidgetState::NONE,
+                    IconStated::COLOR,
+                    native_theme::FadeDrawn::Both,
+                    native_theme::Transition {
+                        duration_ms: 100,
+                        delay_ms: 0,
+                        timing: native_theme::Timing::Linear,
+                    },
+                )]
+                .into(),
+            );
+        }),
         ("a hover icon size", |i, state| {
             if state.contains(WidgetState::HOVER) {
                 i.size = 20.;
@@ -2843,6 +2882,7 @@ fn kde_breezes_caption_buttons_light_a_circle_in_their_stated_colours() {
             );
             assert_eq!(look.pill, [false, true, true], "{ctx:?} {kind:?}");
             assert_eq!(look.pill_share, 0.9, "{ctx:?} {kind:?}: K1124");
+            assert!(look.kwin, "{ctx:?} {kind:?}: KWin's decoration");
             let ink = [Some(fg), bar, bar];
             assert!(
                 look.icon_color
@@ -2946,6 +2986,196 @@ fn kde_breezes_close_button_lights_kwins_circle(cx: &mut TestAppContext) {
     assert_eq!(lit(cx), [], "released off the button");
 }
 
+/// Review 35's M1 (K1125, core 79's Q60): in an inactive window the bar
+/// given the theme resolved for an inactive window (`TitleBar::inactive`)
+/// lights kde-breeze's hovered close button #da4453, not the active
+/// window's #ff98a2, and a hovered minimise button's glyph is lit in the
+/// inactive bar's fill.
+#[cfg(target_os = "linux")]
+#[gpui::test]
+fn an_inactive_windows_close_button_hovers_in_the_inactive_look(cx: &mut TestAppContext) {
+    use crate::widgets::caption_bar::ButtonLook;
+    use native_theme::CaptionButtonKind as K;
+    let r = kde(&ThemeContext::light());
+    let inactive = kde(&ThemeContext::light().with_window_active(false));
+    let colour = |hex: u32| {
+        let [r, g, b, a] = hex.to_be_bytes();
+        crate::hsla(native_theme::Color::from_srgb8(r, g, b, a))
+    };
+    let looks = (
+        ButtonLook::of(&inactive, K::Close),
+        ButtonLook::of(&inactive, K::Minimize),
+    );
+    let bar = crate::fill_of(
+        &inactive
+            .window
+            .title_bar(native_theme::WindowState::default()),
+        "window.title_bar",
+    )
+    .ok()
+    .flatten();
+    assert!(
+        looks
+            .0
+            .as_ref()
+            .is_ok_and(|l| l.fill[1].is_some_and(|c| same(c, colour(0xda44_53ff))))
+            && matches!((&looks.1, bar), (Ok(l), Some(bar)) if l.icon_color[1].is_some_and(|c| same(c, bar))),
+        "the inactive looks: {looks:?}, the bar {bar:?}"
+    );
+    let laid = r.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| {
+            let mut bar = crate::widgets::TitleBar::new().inactive(&inactive);
+            if let Ok(style) = crate::geometry::title_bar(&laid) {
+                *bar.style() = style;
+            }
+            div()
+                .w(px(640.))
+                .child(bar.child(div().child("Title")))
+                .into_any_element()
+        }),
+    );
+    let handle = cx.update(|window, _| window.window_handle());
+    let tiling = gpui::Tiling::default();
+    cx.simulate_window_decorations_change(handle, gpui::Decorations::Client { tiling });
+    cx.deactivate_window();
+    cx.update(|window, _| window.refresh());
+    redraw(cx);
+    let close = bounds(cx, "native-caption-close");
+    let circle = Bounds::new(
+        close.origin + gpui::point(px(1.), px(1.)),
+        gpui::size(px(18.), px(18.)),
+    );
+    cx.simulate_mouse_move(close.center(), None, Modifiers::default());
+    settle(cx);
+    let lit: Vec<gpui::Hsla> = quads_on(cx, circle)
+        .iter()
+        .filter_map(|q| q.background.as_solid())
+        .filter(|c| c.a > 0.)
+        .collect();
+    assert!(
+        lit.len() == 1 && lit.iter().all(|c| same(*c, colour(0xda44_53ff))),
+        "inactive, hovered: {lit:?}"
+    );
+}
+
+/// Core 80 (kde-more.md K1152): under KWin's decoration a lit state whose
+/// fill is stated and whose glyph is not (the close glyph under a negative
+/// colour other than #da4453, minimize without a Header group) keeps the
+/// resting glyph, gpui-component's where none is stated at rest; an
+/// unstated fill is the button at rest. Elsewhere what is unstated is
+/// gpui-component's.
+#[test]
+fn a_kwin_lit_state_without_a_glyph_keeps_the_resting_one() {
+    use crate::widgets::caption_bar::lit_look;
+    let hex = |hex: u32| {
+        let [r, g, b, a] = hex.to_be_bytes();
+        crate::hsla(native_theme::Color::from_srgb8(r, g, b, a))
+    };
+    let (fill, glyph, rest) = (hex(0xff98_a2ff), hex(0xffff_ffff), hex(0x2326_29ff));
+    let own = (hex(0x0000_ffff), hex(0x00ff_00ff));
+    let clear = gpui::transparent_black();
+    let cases = [
+        (
+            "kwin, no glyph",
+            true,
+            (Some(fill), None),
+            Some(rest),
+            (fill, rest),
+        ),
+        (
+            "kwin, nothing at rest",
+            true,
+            (Some(fill), None),
+            None,
+            (fill, own.1),
+        ),
+        (
+            "kwin, a glyph",
+            true,
+            (Some(fill), Some(glyph)),
+            Some(rest),
+            (fill, glyph),
+        ),
+        (
+            "kwin, no fill",
+            true,
+            (None, Some(glyph)),
+            Some(rest),
+            (clear, rest),
+        ),
+        (
+            "elsewhere, no glyph",
+            false,
+            (Some(fill), None),
+            Some(rest),
+            (fill, own.1),
+        ),
+        ("elsewhere, no fill", false, (None, None), Some(rest), own),
+    ];
+    for (what, kwin, stated, at_rest, want) in cases {
+        assert_eq!(lit_look(kwin, stated, at_rest, own), want, "{what}");
+    }
+}
+
+/// Review 35's S2: a pill fill under KWin's decoration is a circle 0.9 of
+/// the box's shorter side, centred, in a box that is not square: 18
+/// across in a 30 x 20 box, 6 in from its sides and 1 from its top.
+#[gpui::test]
+fn kwins_lit_circle_takes_the_boxs_shorter_side(cx: &mut TestAppContext) {
+    use crate::widgets::caption_bar::{ButtonLook, caption_button};
+    use native_theme::CaptionButtonKind;
+    let blue = gpui::blue();
+    let look = ButtonLook {
+        size: [[Some(px(30.)), Some(px(20.))]; 3],
+        margin: [[None; 4]; 3],
+        fill: [None, Some(blue), Some(blue)],
+        pill: [false, true, true],
+        pill_share: crate::widgets::caption_bar::KWIN_LIT_CIRCLE,
+        kwin: true,
+        icon_size: None,
+        icon_color: [None; 3],
+    };
+    let cx = window_with(
+        cx,
+        None,
+        Box::new(move |_, cx| {
+            div()
+                .flex()
+                .h(px(40.))
+                .child(caption_button(
+                    CaptionButtonKind::Maximize,
+                    look.clone(),
+                    "Maximize".into(),
+                    None,
+                    gpui::Corners::default(),
+                    cx,
+                ))
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    let button = bounds(cx, "native-caption-maximize");
+    cx.simulate_mouse_move(button.center(), None, Modifiers::default());
+    settle(cx);
+    let circle = Bounds::new(
+        button.origin + gpui::point(px(6.), px(1.)),
+        gpui::size(px(18.), px(18.)),
+    );
+    let lit = cx.update(|window, _| {
+        let s = window.scale_factor();
+        let want = circle.scale(s);
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| q.background.as_solid() == Some(blue))
+            .map(|q| (q.bounds == want, q.corner_radii.top_left.0 / s))
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(lit, [(true, 9.)], "the hovered circle on {circle:?}");
+}
+
 /// A caption button draws its look: the resting least size, margin and
 /// fill, and under the pointer the hover look's size and fill.
 #[gpui::test]
@@ -2963,6 +3193,7 @@ fn a_caption_button_draws_its_size_margin_and_fill(cx: &mut TestAppContext) {
         fill: [Some(red), Some(blue), Some(blue)],
         pill: [false; 3],
         pill_share: 1.0,
+        kwin: false,
         icon_size: None,
         icon_color: [None; 3],
     };
@@ -3021,12 +3252,15 @@ fn a_kwin_caption_button_without_a_stated_lit_fill_draws_nothing_extra(cx: &mut 
     assert!(
         stated
             .as_ref()
-            .is_ok_and(|look| look.pill_share < 1.0 && look.fill[1].is_some()),
+            .is_ok_and(|look| look.kwin && look.fill[1].is_some()),
         "precondition: kde-breeze's close button lit in KWin's circle"
     );
     let Ok(stated) = stated else { return };
+    // As core states an unlit state: no fill, no pill corners, no glyph
+    // colour (review 35's MINOR 3).
     let look = ButtonLook {
         fill: [stated.fill[0], None, None],
+        pill: [stated.pill[0], false, false],
         icon_color: [stated.icon_color[0], None, None],
         ..stated
     };

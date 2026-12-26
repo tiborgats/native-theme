@@ -127,8 +127,10 @@ fn a_view_stays_inside_its_frames_round_corners() {
 }
 
 /// A view keeps Breeze's two pixels from the frame's edge, its corner 0.24
-/// over the line's inner arc as Breeze's viewport is, and one whose corners
-/// would lie over the line is cut by the engine or moved in.
+/// over the line's inner arc as Breeze's viewport is, uncut; one whose
+/// corners would lie over the line (Adwaita's) is cut by the line's inner
+/// edge, 8 round, at that edge, where it is cut (GPUI Fast, or rows of
+/// parts alone: ruling R-5), else moved in until its corners touch it.
 #[test]
 fn a_view_is_moved_in_only_from_corners_it_would_lie_over() {
     use crate::widgets::view_frame::Room;

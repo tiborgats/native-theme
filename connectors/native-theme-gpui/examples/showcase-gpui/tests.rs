@@ -1661,6 +1661,127 @@ fn under_client_decorations_the_frame_borders_are_drawn_in_the_bars_fill(cx: &mu
         px(edges.right + 4.),
         "K1134: the close button b + 2s from the frame's edge"
     );
+
+    // Review 35's MINOR 5: in an inactive window the borders take the bar's
+    // fill of the theme resolved for an inactive window.
+    let inactive_r = NtTheme::preset(Preset::KdeBreeze)
+        .with_system_overrides({
+            let mut system = SystemOverrides::default();
+            system.kde_decoration_border_size_auto = Some(false);
+            system.kde_decoration_border_size = Some("Normal".into());
+            system
+        })
+        .resolve(&ThemeContext::light().with_window_active(false));
+    let inactive_fill = match inactive_r.window.title_bar(WindowState::default()).fill {
+        native_theme::Paint::Solid(c) => Some(native_theme_gpui::to_hsla(c)),
+        _ => None,
+    };
+    assert!(
+        inactive_fill.is_some_and(|f| f != fill),
+        "precondition: the inactive bar's fill one colour, not the active one's"
+    );
+    let Some(inactive_fill) = inactive_fill else {
+        return;
+    };
+    cx.update(|_, cx| cx.set_global(crate::support::Inactive(inactive_r.clone())));
+    cx.deactivate_window();
+    cx.run_until_parked();
+    draw(&mut cx);
+    let area = bounds_of(&mut cx, CHROME_CLIENT_AREA);
+    let border_colours = |cx: &mut VisualTestContext| {
+        cx.update(|window, _| {
+            let a = area.scale(window.scale_factor());
+            scene_quads(window)
+                .iter()
+                .filter(|q| {
+                    (q.bounds.origin.x.0 - a.origin.x.0).abs() <= 1.
+                        && q.border_widths.left.0 > 0.
+                        && q.border_widths.top.0 == 0.
+                })
+                .map(|q| q.border_color)
+                .collect::<Vec<_>>()
+        })
+    };
+    let inactive_borders = border_colours(&mut cx);
+    assert!(
+        inactive_borders.contains(&inactive_fill) && !inactive_borders.contains(&fill),
+        "inactive: the borders in {inactive_fill:?}: {inactive_borders:?}"
+    );
+
+    // Review 35's M2: the datum states a normal window's borders alone: none
+    // at full screen, nor in a window tiled at an edge.
+    activate(&mut cx);
+    let no_borders = |cx: &mut VisualTestContext, what: &str| {
+        cx.run_until_parked();
+        draw(cx);
+        let bar = bounds_of(cx, CHROME_TITLE_BAR);
+        let toolbar = bounds_of(cx, CHROME_TOOLBAR);
+        assert_eq!(
+            (toolbar.left(), toolbar.right()),
+            (bar.left(), bar.right()),
+            "{what}: no borders beside the content"
+        );
+    };
+    cx.update(|window, _| window.toggle_fullscreen());
+    no_borders(&mut cx, "full screen");
+    cx.update(|window, _| window.toggle_fullscreen());
+    cx.run_until_parked();
+    let tiling = gpui::Tiling {
+        left: true,
+        ..gpui::Tiling::default()
+    };
+    let tiled = gpui::Decorations::Client { tiling };
+    cx.simulate_window_decorations_change(handle, tiled);
+    grant(&mut cx, &showcase, tiled);
+    no_borders(&mut cx, "tiled at the left edge");
+}
+
+/// Review 35's MINOR 1: the frame's borders are drawn only in a title bar
+/// fill of one colour: none for no fill, nor for layers.
+#[test]
+fn the_frame_borders_take_a_bar_fill_of_one_colour_alone() {
+    use native_theme::{BlendMode, Color, Paint, PaintLayer};
+    let red = Color::from_srgb8(255, 0, 0, 255);
+    assert_eq!(
+        crate::chrome::border_fill(&Paint::Solid(red)),
+        Some(native_theme_gpui::to_hsla(red)),
+        "one colour"
+    );
+    assert_eq!(crate::chrome::border_fill(&Paint::None), None, "no fill");
+    let layers = Paint::layers(vec![PaintLayer::Solid {
+        color: red,
+        blend: BlendMode::default(),
+    }]);
+    assert_eq!(crate::chrome::border_fill(&layers), None, "layers");
+}
+
+/// Review 35's M2: `window.frame_borders` states a normal window's borders:
+/// a client-decorated window neither maximised nor full screen nor tiled.
+#[test]
+fn only_a_normal_window_takes_the_frame_borders() {
+    use gpui::{Decorations, Tiling};
+    let client = Decorations::Client {
+        tiling: Tiling::default(),
+    };
+    let tiled = Decorations::Client {
+        tiling: Tiling {
+            bottom: true,
+            ..Tiling::default()
+        },
+    };
+    for (frame, maximized, fullscreen, normal) in [
+        (client, false, false, true),
+        (client, true, false, false),
+        (client, false, true, false),
+        (tiled, false, false, false),
+        (Decorations::Server, false, false, false),
+    ] {
+        assert_eq!(
+            crate::chrome::normal_window(frame, maximized, fullscreen),
+            normal,
+            "{frame:?}, maximized {maximized}, full screen {fullscreen}"
+        );
+    }
 }
 
 /// Review 34's MINOR 3: under kde-breeze read with a title font the reader
@@ -9279,13 +9400,15 @@ fn the_basic_icons_drop_down_and_list_frame_follow_the_installed_theme(cx: &mut 
     );
 }
 
-/// Review 34's M1: under adwaita on official GPUI, which clips to a
-/// rectangle alone, nothing the Basic List paints shows past its frame's
-/// round inner edge, scrolled to its top, a row and a half down and to its
-/// end, a row under the pointer each time (`widgets::ViewFrame` moves the
-/// view in: an engine limit). Each painted quad's visible part, its bounds
-/// within its content mask, keeps its corners (on its own rounding where
-/// the corner is its own) inside the frame's inner radius.
+/// Ruling R-5 (review 34's M1): under adwaita on official GPUI, which clips
+/// to rectangles alone, nothing the Basic List paints shows past its
+/// frame's round inner edge, scrolled to its top, a row and a half down and
+/// to its end, a row under the pointer each time (`widgets::ViewFrame`'s
+/// rows cut by the edge, at the frame's full inner width). Every device
+/// pixel wholly outside the line's inner arc at the frame's four corners
+/// (the line, its curve and the ground past it) is the colour the scene
+/// gives it up to the frame's own quad: composited from the quads in paint
+/// order, translucent ones over what lies under them, at 16 points a pixel.
 #[cfg(all(feature = "widgets", not(feature = "gpui-fast")))]
 #[gpui::test]
 fn on_official_gpui_no_scrolled_list_row_shows_past_the_frames_curve(cx: &mut TestAppContext) {
@@ -9339,73 +9462,152 @@ fn on_official_gpui_no_scrolled_list_row_shows_past_the_frames_curve(cx: &mut Te
                 (inset[2] - inner, inset[3] - inner),
                 (inset[0] + inner, inset[3] - inner),
             ];
-            let beyond = |(x, y): (f32, f32)| {
-                centres.iter().enumerate().any(|(ix, &(ox, oy))| {
-                    let in_zone = (if ix == 0 || ix == 3 { x < ox } else { x > ox })
-                        && (if ix < 2 { y < oy } else { y > oy });
-                    in_zone && (x - ox).hypot(y - oy) > inner + 0.5 * s
+            let quads = scene_quads(window);
+            // The frame's own quad, its fill and its line: the last painted on
+            // its box, before the view inside it.
+            let near = |a: f32, b: f32| (a - b).abs() <= 1.;
+            let framed = quads.iter().rposition(|q| {
+                near(q.bounds.left().0, left)
+                    && near(q.bounds.top().0, top)
+                    && near(q.bounds.right().0, right)
+                    && near(q.bounds.bottom().0, bottom)
+                    && q.border_widths.top.0 > 0.
+            });
+            let Some(framed) = framed else {
+                return Err(format!("no quad of the frame's line on {frame:?}"));
+            };
+            // Each device pixel lying wholly outside the line's inner arc, in
+            // the squares from the frame's corners to the arcs' centres: the
+            // line, its curve and what lies past it.
+            let mut pixels = Vec::new();
+            for (ix, &(ox, oy)) in centres.iter().enumerate() {
+                let xs = if ix == 0 || ix == 3 {
+                    (left, ox)
+                } else {
+                    (ox, right)
+                };
+                let ys = if ix < 2 { (top, oy) } else { (oy, bottom) };
+                let mut y = ys.0.floor();
+                while y < ys.1 {
+                    let mut x = xs.0.floor();
+                    while x < xs.1 {
+                        // The pixel's point nearest the arc's centre.
+                        let dx = ox - ox.clamp(x, x + 1.);
+                        let dy = oy - oy.clamp(y, y + 1.);
+                        if dx.hypot(dy) > inner {
+                            pixels.push((x, y));
+                        }
+                        x += 1.;
+                    }
+                    y += 1.;
+                }
+            }
+            // A point's colour where `quads` are painted over black, in
+            // paint order: each one's fill inside its rounded box and its
+            // content mask, its line over the fill outside the line's inner
+            // edge.
+            let rounded_in = |b: gpui::Bounds<gpui::ScaledPixels>, r: [f32; 4], x: f32, y: f32| {
+                let [l, t, rt, bm] = [b.left().0, b.top().0, b.right().0, b.bottom().0];
+                if x < l || x >= rt || y < t || y >= bm {
+                    return false;
+                }
+                let corner = |cx: f32, cy: f32, radius: f32, inside: bool| {
+                    !inside || (x - cx).hypot(y - cy) <= radius
+                };
+                corner(l + r[0], t + r[0], r[0], x < l + r[0] && y < t + r[0])
+                    && corner(rt - r[1], t + r[1], r[1], x > rt - r[1] && y < t + r[1])
+                    && corner(rt - r[2], bm - r[2], r[2], x > rt - r[2] && y > bm - r[2])
+                    && corner(l + r[3], bm - r[3], r[3], x < l + r[3] && y > bm - r[3])
+            };
+            let over = |dst: [f32; 3], src: gpui::Hsla| {
+                let c = src.to_rgb();
+                [
+                    c.r * c.a + dst[0] * (1. - c.a),
+                    c.g * c.a + dst[1] * (1. - c.a),
+                    c.b * c.a + dst[2] * (1. - c.a),
+                ]
+            };
+            let colour = |quads: &[gpui::Quad], x: f32, y: f32| {
+                quads.iter().fold([0.; 3], |dst, q| {
+                    let mask = q.content_mask.bounds;
+                    let masked = x >= mask.left().0
+                        && x < mask.right().0
+                        && y >= mask.top().0
+                        && y < mask.bottom().0;
+                    let c = q.corner_radii;
+                    let radii = [
+                        c.top_left.0,
+                        c.top_right.0,
+                        c.bottom_right.0,
+                        c.bottom_left.0,
+                    ];
+                    if !masked || !rounded_in(q.bounds, radii, x, y) {
+                        return dst;
+                    }
+                    let dst = q.background.as_solid().map_or(dst, |fill| over(dst, fill));
+                    let w = q.border_widths;
+                    let widest = [w.top.0, w.right.0, w.bottom.0, w.left.0]
+                        .into_iter()
+                        .fold(0., f32::max);
+                    if widest <= 0. {
+                        return dst;
+                    }
+                    let inner_box = gpui::Bounds::from_corners(
+                        point(q.bounds.left() + w.left, q.bounds.top() + w.top),
+                        point(q.bounds.right() - w.right, q.bounds.bottom() - w.bottom),
+                    );
+                    if rounded_in(inner_box, radii.map(|r| (r - widest).max(0.)), x, y) {
+                        dst
+                    } else {
+                        over(dst, q.border_color)
+                    }
                 })
             };
-            scene_quads(window)
-                .into_iter()
-                .filter_map(|q| {
-                    let seen = q.bounds.intersect(&q.content_mask.bounds);
-                    let [l, t] = [seen.left().0, seen.top().0];
-                    let [rt, b] = [seen.right().0, seen.bottom().0];
-                    let within = l >= inset[0] - 0.5
-                        && rt <= inset[2] + 0.5
-                        && t >= inset[1] - 0.5
-                        && b <= inset[3] + 0.5;
-                    if !within || seen.size.width.0 <= 0. || seen.size.height.0 <= 0. {
-                        return None;
+            // Averaged over 4 x 4 points of the pixel.
+            let pixel = |quads: &[gpui::Quad], (x, y): (f32, f32)| {
+                let mut sum = [0.; 3];
+                let steps = [0.125, 0.375, 0.625, 0.875];
+                for i in steps {
+                    for j in steps {
+                        let at = colour(quads, x + i, y + j);
+                        for (s, a) in sum.iter_mut().zip(at) {
+                            *s += a / 16.;
+                        }
                     }
-                    let own = |at: f32, of: f32| (at - of).abs() < 0.01;
-                    let c = q.corner_radii;
-                    let pull = |radius: f32| radius * (1. - std::f32::consts::FRAC_1_SQRT_2);
-                    let corner = |x: f32, y: f32, radius: gpui::ScaledPixels, sx: f32, sy: f32| {
-                        let edge_x = if sx > 0. {
-                            q.bounds.left().0
-                        } else {
-                            q.bounds.right().0
-                        };
-                        let edge_y = if sy > 0. {
-                            q.bounds.top().0
-                        } else {
-                            q.bounds.bottom().0
-                        };
-                        let by = if own(x, edge_x) && own(y, edge_y) {
-                            pull(radius.0)
-                        } else {
-                            0.
-                        };
-                        (x + sx * by, y + sy * by)
-                    };
-                    let points = [
-                        corner(l, t, c.top_left, 1., 1.),
-                        corner(rt, t, c.top_right, -1., 1.),
-                        corner(rt, b, c.bottom_right, -1., -1.),
-                        corner(l, b, c.bottom_left, 1., -1.),
-                    ];
-                    points
-                        .into_iter()
-                        .any(beyond)
-                        .then_some((seen, q.corner_radii))
+                }
+                sum
+            };
+            let before = quads.get(..=framed).unwrap_or_default();
+            let changed: Vec<_> = pixels
+                .iter()
+                .filter_map(|&at| {
+                    let (want, got) = (pixel(before, at), pixel(&quads, at));
+                    want.iter()
+                        .zip(got)
+                        .any(|(w, g)| (w - g).abs() > 0.5 / 255.)
+                        .then_some((at, want, got))
                 })
-                .collect::<Vec<_>>()
+                .collect();
+            Ok((pixels.len(), changed))
         });
         assert!(
-            outside.is_empty(),
-            "scrolled to {offset}: painted past the frame's inner radius {inner}: {outside:?}"
+            outside
+                .as_ref()
+                .is_ok_and(|(read, changed)| *read > 0 && changed.is_empty()),
+            "scrolled to {offset}: the frame's corner pixels changed by what the view paints \
+             past its inner radius {inner}: {outside:?}"
         );
     }
 }
 
-/// Under adwaita on GPUI Fast, which clips to the frame's curve, the Basic
-/// List's rows run the frame's full inner width, inset by its line alone,
-/// as GTK's boxed list lays them, and the fills of its first and last rows
-/// take the frame's inner radius on their outer corners
-/// (`list_inner_radius`), at each end of the list.
-#[cfg(all(feature = "widgets", feature = "gpui-fast"))]
+/// Ruling R-5: under adwaita, on either engine, the Basic List's rows run
+/// the frame's full inner width, inset by its line alone, as GTK's boxed
+/// list lays them, and the fills of its first and last rows take the
+/// frame's inner radius on their outer corners (`list_inner_radius`), at
+/// each end of the list: on GPUI Fast their own quads, on official GPUI the
+/// frame's inner box filled under a mask of the row (`ViewFrame`'s cut),
+/// read by the part of each quad its mask shows.
+#[cfg(feature = "widgets")]
 #[gpui::test]
 fn adwaitas_list_rows_run_the_frames_inner_width(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
@@ -9439,11 +9641,12 @@ fn adwaitas_list_rows_run_the_frames_inner_width(cx: &mut TestAppContext) {
             scene_quads(window)
                 .iter()
                 .filter(|q| {
+                    let seen = q.bounds.intersect(&q.content_mask.bounds);
                     q.background.as_solid().is_some()
-                        && q.bounds.top() >= row.top() - px(1.).scale(s)
-                        && q.bounds.bottom() <= row.bottom() + px(1.).scale(s)
-                        && q.bounds.left() <= row.left()
-                        && q.bounds.right() >= row.right()
+                        && seen.top() >= row.top() - px(1.).scale(s)
+                        && seen.bottom() <= row.bottom() + px(1.).scale(s)
+                        && seen.left() <= row.left()
+                        && seen.right() >= row.right()
                 })
                 .map(|q| {
                     let c = q.corner_radii;
