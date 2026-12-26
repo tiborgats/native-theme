@@ -917,7 +917,9 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// Qt does (`typography.text_metrics`), a label is as wide as Qt's natural
 /// width of its text in the system's face of its font (feature `system-fonts`, Linux
 /// and FreeBSD; kde-more.md K257), so a text-only kde-breeze tab is
-/// max(80, W + 16) wide; else as gpui lays the text out. The tabs scroll sideways where they
+/// max(80, W + 16) wide, and where the theme states the label's baseline
+/// too, its text starts where Qt starts the pen of a text it centres across
+/// the tab, on Qt's advance of it (K325); else as gpui lays the text out. The tabs scroll sideways where they
 /// do not fit, a clicked tab into view
 /// ([`track_scroll`](Self::track_scroll)), or wrap onto a further row with
 /// [`wrap`](Self::wrap); a [`suffix`](Self::suffix) follows them. A vertical
@@ -1600,6 +1602,28 @@ impl RenderOnce for TabBar {
             any(target_os = "linux", target_os = "freebsd")
         )))]
         let natural: Option<fn(&str) -> Option<f32>> = None;
+        // Where the theme measures text as Qt does, a label's advance as Qt
+        // lays it, on which Qt starts the pen of the text it centres across
+        // the tab (kde-more.md K325).
+        #[cfg(all(
+            feature = "system-fonts",
+            any(target_os = "linux", target_os = "freebsd")
+        ))]
+        let advance = {
+            let text = r.tab.label(state);
+            let family = std::sync::Arc::<str>::from(font.family.as_ref());
+            let size = f32::from(font.size);
+            (r.typography.text_metrics == Some(native_theme::TextMetrics::QtFontMetrics)).then_some(
+                move |label: &str| {
+                    super::bounding::advance((&family, text.weight, text.style), size, label)
+                },
+            )
+        };
+        #[cfg(not(all(
+            feature = "system-fonts",
+            any(target_os = "linux", target_os = "freebsd")
+        )))]
+        let advance: Option<fn(&str) -> Option<u32>> = None;
         let total = self.tabs.len();
         // Under `tab.layout` `GtkNotebook`, where the strip stands: once its
         // tabs overflow, whole tabs between a scroll button at each end
@@ -1648,6 +1672,7 @@ impl RenderOnce for TabBar {
                 let line = lines.get(ix).copied().flatten();
                 let label_box = super::underline::TextBox::default();
                 let natural_width = natural.as_ref().and_then(|natural| natural(&tab.label));
+                let qt_advance = advance.as_ref().and_then(|advance| advance(&tab.label));
                 // The tab's border, as `edged` sets it and a selected tab that
                 // curves out clears its bottom.
                 let [top, right, edge, left] = look.border_sides.unwrap_or([look.border_width; 4]);
@@ -1849,7 +1874,8 @@ impl RenderOnce for TabBar {
                             })
                             .map(|label| match (below_top, written) {
                                 (Some(below_top), Some(written)) => {
-                                    let text = OnQtRow::new(tab.label, edge_of, below_top);
+                                    let text = OnQtRow::new(tab.label, edge_of, below_top)
+                                        .centred_by(qt_advance);
                                     let shaped = text.shaped.clone();
                                     label.child(super::mnemonic::lined(
                                         &written,
@@ -1858,9 +1884,10 @@ impl RenderOnce for TabBar {
                                         super::mnemonic::LabelOwner::Tab,
                                     ))
                                 }
-                                (Some(below_top), None) => {
-                                    label.child(OnQtRow::new(tab.label, edge_of, below_top))
-                                }
+                                (Some(below_top), None) => label.child(
+                                    OnQtRow::new(tab.label, edge_of, below_top)
+                                        .centred_by(qt_advance),
+                                ),
                                 (None, Some(written)) => {
                                     let text = gpui::StyledText::new(tab.label);
                                     let shaped = text.layout().clone();
@@ -2455,12 +2482,17 @@ type TabEdge = Rc<Cell<Option<Bounds<Pixels>>>>;
 /// `paint_glyph`; gpui-fast 0.1.23 fast/glyphs.rs, `quantize_axis`), its
 /// baseline where the line's ascent and descent centred in the line put it
 /// (text_system/line.rs, `paint_line`); the label is laid by the whole
-/// device pixels between the two rows.
+/// device pixels between the two rows. Where its advance as Qt lays it is
+/// known ([`centred_by`](Self::centred_by)), the label starts across where Qt
+/// starts the pen of a text it centres in the tab (K325).
 struct OnQtRow {
     text: AnyElement,
     shaped: gpui::TextLayout,
     tab: TabEdge,
     below_top: f32,
+    /// The label's advance as KDE's Qt lays it, in 1/64 logical px
+    /// (`bounding::advance`), where it is known.
+    advance: Option<u32>,
 }
 
 impl OnQtRow {
@@ -2471,7 +2503,33 @@ impl OnQtRow {
             text: text.into_any_element(),
             tab,
             below_top,
+            advance: None,
         }
+    }
+
+    /// The label whose advance as KDE's Qt lays it is `advance`, in 1/64
+    /// logical px, started where Qt starts the pen of a text it centres
+    /// across the tab: the core's `qt_centred_pen_x` in the tab's outer
+    /// bounds, `box_x + trunc((W × 64 − advance) / 2) / 64` (kde-more.md
+    /// K325, K350: a `QTabBar` tab among the 280 of 280 at scales 1, 1.25,
+    /// 1.5 and 2), not at its box's left edge, which gpui lays on a device
+    /// pixel; laid as gpui lays it where `None`.
+    fn centred_by(mut self, advance: Option<u32>) -> Self {
+        self.advance = advance;
+        self
+    }
+
+    /// How far right of the left edge of `bounds`, where the label is laid,
+    /// Qt starts its pen ([`centred_by`](Self::centred_by)); `None` where
+    /// nothing records the tab or no advance is known.
+    fn across(&self, bounds: Bounds<Pixels>) -> Option<f32> {
+        let tab = self.tab.get()?;
+        let pen = native_theme::fonts::qt_centred_pen_x(
+            f32::from(tab.left()),
+            f32::from(tab.size.width),
+            self.advance?,
+        );
+        Some(pen - f32::from(bounds.left())).filter(|x| x.is_finite() && *x != 0.0)
     }
 
     /// The device rows from where gpui would put the baseline of the label,
@@ -2532,7 +2590,8 @@ impl gpui::Element for OnQtRow {
     ) {
         let scale = window.scale_factor();
         let rows = self.shift(bounds, scale).unwrap_or_default();
-        window.with_element_offset(point(px(0.), px(rows / scale)), |window| {
+        let across = self.across(bounds).unwrap_or_default();
+        window.with_element_offset(point(px(across), px(rows / scale)), |window| {
             self.text.prepaint(window, cx);
         });
     }
