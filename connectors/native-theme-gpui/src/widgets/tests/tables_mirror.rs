@@ -1363,6 +1363,76 @@ fn right_to_left_a_boundary_resizes_the_column_at_its_right(cx: &mut TestAppCont
     assert_eq!(seen.borrow().len(), 2, "the second release told");
 }
 
+/// The widths column 0 is told after drags of its handle in a table of
+/// `room`, right to left, each from a press at a half pixel of the header's
+/// view (the columns' scroll area), `by` pixels to the right, a negative
+/// `by` to the left, by way of a place 5 to the left of the press, each
+/// drag after the one before.
+fn half_pixel_drags(cx: &mut TestAppContext, room: Room, by: &[f32]) -> Vec<Pixels> {
+    let held = Held::default();
+    let cx = mirror_window(cx, room, held.clone());
+    redraw(cx);
+    let seen = widths_changed(cx, &held);
+    let state = state_of(&held);
+    for step in by {
+        let zero = head(cx, 0);
+        let left = cx.update(|_, cx| state.read(cx).horizontal_scroll_handle.bounds().left());
+        let inside = (f32::from(zero.left()) + 2.0 - f32::from(left)).floor();
+        let from = point(left + px(inside + 0.5), zero.center().y);
+        let to = point(from.x + px(*step), from.y);
+        // gpui starts a drag only past its threshold (gpui
+        // `elements/div.rs`, `DRAG_THRESHOLD`, 2 px): first 5 to the left.
+        let started = point(from.x - px(5.), from.y);
+        cx.simulate_mouse_move(from, None, Modifiers::default());
+        cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_move(started, Some(MouseButton::Left), Modifiers::default());
+        cx.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::default());
+        cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+        redraw(cx);
+        redraw(cx);
+    }
+    seen.borrow()
+        .iter()
+        .filter_map(|widths| widths.first().copied())
+        .collect()
+}
+
+/// K1118: under kde-breeze, whose header is laid as `QHeaderView`'s
+/// (`list.header_line_placement` `AliasedClipped`), right to left a dragged
+/// edge changes the column by `r(x₀) − r(x)`, `x₀` and `x` the pointer's x
+/// in the header's view at the press and now, not mirrored, `r(v)` =
+/// `floor(v + 0.5)`: from a half pixel, 10.2 to the left widens the column
+/// by 11, 0.4 to the right by none, 0.4 to the left by 1. Under a theme that
+/// states no such header (adwaita) the column follows the pointer itself.
+#[gpui::test]
+fn right_to_left_a_qt_headers_edge_moves_by_rounded_pointer_places(base: &mut TestAppContext) {
+    let moves = [-10.2, 0.4, -0.4];
+    let mut app = base.clone();
+    let rounded = half_pixel_drags(&mut app, Room::placed(400.), &moves);
+    assert_eq!(
+        rounded,
+        vec![
+            px(WIDTHS[0] + 11.),
+            px(WIDTHS[0] + 11.),
+            px(WIDTHS[0] + 12.)
+        ],
+        "kde-breeze: the widths told after each drag"
+    );
+    let mut app = base.clone();
+    let room = Room {
+        preset: Preset::Adwaita,
+        ..Room::placed(400.)
+    };
+    let followed = half_pixel_drags(&mut app, room, &[-10.2]);
+    assert_eq!(followed.len(), 1, "adwaita: one drag told: {followed:?}");
+    assert!(
+        followed
+            .first()
+            .is_some_and(|width| (f32::from(*width) - (WIDTHS[0] + 10.2)).abs() < 1e-3),
+        "adwaita: the column follows the pointer: {followed:?}"
+    );
+}
+
 /// Test 3's handles in a table whose columns sort and in one whose columns
 /// do not resize: right to left a boundary keeps no handle at its left
 /// beside a sort icon, which ends the cell there, and its own handle at
