@@ -23,8 +23,7 @@ use std::fmt::Write as _;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use native_theme::IconData;
-use native_theme::icons::SegoeFluentLoader;
+use native_theme::icons::{IconData, SegoeFluentLoader};
 
 const STOCK: [&str; 16] = [
     "SIID_WARNING",
