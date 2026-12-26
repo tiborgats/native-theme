@@ -22659,6 +22659,105 @@ fn held_scroll_button_off_it() -> Result<(), String> {
     Ok(())
 }
 
+/// A hold whose row leaves overflow before the release keeps its record unread
+/// (`demo::notebook_press` is not called without the buttons); a later press, held elsewhere
+/// while the row comes back into overflow, is not that hold: no repeat and no pressed look
+/// (the record matched to its press, `PointerState::press_start_time`, writer 13's MINOR 1).
+#[test]
+fn under_adwaita_a_hold_left_behind_by_the_buttons_never_holds_a_later_press() -> Result<(), String>
+{
+    on_big_stack(stale_hold_record)
+}
+
+/// [`under_adwaita_a_hold_left_behind_by_the_buttons_never_holds_a_later_press`]'s body.
+fn stale_hold_record() -> Result<(), String> {
+    use egui::PointerButton::Primary;
+    use native_theme::WidgetState;
+    let (mut harness, r, [_, forward]) = adwaita_notebook_in_overflow()?;
+    let pressed_look = crate::demo::drawn_fill(&r.tab.scroll_button(WidgetState::PRESSED))
+        .ok_or("the premise: adwaita fills a pressed button")?;
+    let at = forward.center();
+    harness.hover_at(at);
+    harness.step();
+    let pressed = harness.ctx.input(|i| i.time) + 0.05;
+    harness.event(egui::Event::PointerButton {
+        pos: at,
+        button: Primary,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.input_mut().time = Some(pressed);
+    harness.step();
+    assert_eq!(page_index(&harness)?, 1, "the first step at the press");
+    // held, the row leaves overflow: no buttons, the hold's record left unread
+    harness.set_size(egui::vec2(crate::WINDOW_SIZE.x * 3.0, crate::WINDOW_SIZE.y));
+    harness.input_mut().time = Some(pressed + 0.1);
+    harness.step();
+    harness.input_mut().time = Some(pressed + 0.15);
+    harness.step();
+    let (_, ends, tabs, _) = notebook_page_row(&harness)?;
+    assert!(
+        ends.is_empty(),
+        "the premise: no buttons out of overflow, {ends:?}"
+    );
+    harness.event(egui::Event::PointerButton {
+        pos: at,
+        button: Primary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.input_mut().time = Some(pressed + 0.2);
+    harness.step();
+    // a press held on the current tab, and the row back in overflow while it is held
+    let current = *tabs.get(1).ok_or("the premise: every tab shown")?;
+    let later = current.center();
+    harness.event(egui::Event::PointerMoved(later));
+    harness.input_mut().time = Some(pressed + 0.3);
+    harness.step();
+    harness.event(egui::Event::PointerButton {
+        pos: later,
+        button: Primary,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.input_mut().time = Some(pressed + 0.35);
+    harness.step();
+    harness.set_size(egui::vec2(crate::WINDOW_SIZE.x / 2.0, crate::WINDOW_SIZE.y));
+    for after in [0.4, 0.6, 0.8, 1.0, 1.3] {
+        harness.input_mut().time = Some(pressed + after);
+        harness.step();
+        assert_eq!(
+            page_index(&harness)?,
+            1,
+            "{after} s: the hold left behind repeats nothing"
+        );
+        let (_, ends, _, _) = notebook_page_row(&harness)?;
+        let [_, forward] = ends.as_slice() else {
+            return Err(format!("{after} s: the buttons back, not {ends:?}"));
+        };
+        let looks: Vec<egui::Color32> = fills_over(&harness, *forward)
+            .into_iter()
+            .map(|(fill, _)| fill)
+            .collect();
+        assert!(
+            !looks.contains(&pressed_look),
+            "{after} s: the forward button not pressed, {looks:?}"
+        );
+    }
+    harness.event(egui::Event::PointerButton {
+        pos: later,
+        button: Primary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.input_mut().time = Some(pressed + 1.4);
+    harness.step();
+    harness.input_mut().time = None;
+    harness.run_steps(SETTLE);
+    assert_eq!(page_index(&harness)?, 1, "the current tab pressed: no step");
+    Ok(())
+}
+
 /// GN-81c, GN-81d: a middle press on a notebook scroll button changes no tab and only gives the
 /// focus to the notebook; a right press makes the first tab current at the back button and the
 /// last at the forward one, at the press; the wheel over the tabs changes no tab and moves no tab.
