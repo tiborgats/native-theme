@@ -399,6 +399,20 @@ not look for one.
       (`docs/archive/todo_v0.7.1_gpui-widget-icons-rationale.md` W3). A role for a disclosure
       caret, read from each platform, would let all three draw one icon.
 
+### Icons: no role for GTK's notebook arrows
+
+- [ ] [error 0.8.4] (GNOME GN-77) presets/adwaita.rs, icons and the three connectors, a chevron role pair (start
+      and end) or an icon identity on `tab.scroll_arrow`, with every icon set's genuine icon: GTK's notebook draws
+      its overflow arrows as `pan-start-symbolic` and `pan-end-symbolic`, chevrons (gnome-black-box.md GN-77), and
+      the model has neither: `tab.scroll_arrow` states no icon identity, and `IconRole::NavBack` / `NavForward`
+      load freedesktop's `go-previous` / `go-next` (`icons/types.rs`, `freedesktop_name`), arrows with a shaft, so
+      no kit can draw GTK's glyph today. For 0.8.3 all three kits draw the chosen set's `NavBack` / `NavForward`
+      there, as the page menu's caret is `NavDown`, and a set without the icon draws no arrow (ruled 2026-12-26,
+      R-1). A GNOME model gap, so 0.8.4 under the maintainer's split of 2026-12-14 (0.8.3 KDE, 0.8.4 the other
+      desktops). Crate: native-theme, native-theme-gpui, native-theme-iced, native-theme-egui; size M; checked:
+      gnome-black-box.md GN-77, `IconRole`, `TabWidget::scroll_arrow`. Run: none, GN-77 names the icons; release in
+      the sorting: 0.8.4.
+
 ### Icons: StatusCheck's and StatusBusy's freedesktop names
 
 - [ ] [measure 0.8.4] (backlog 544) Adwaita's names for `StatusCheck` and `StatusBusy`. KDE's part is built and
@@ -2666,6 +2680,10 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       Plasma session, nor under a scheme with no Header group. Crate: native-theme; size S; checked: K970, K953,
       D35. Run: the close-out desktop pass on the real session, a window with the theme icon `document-edit`,
       light and dark, active and inactive (the ink in the icon's box against K970's); release in the sorting: 0.8.3.
+      *Core round 78 (2026-12-26):* a scheme without a Header group is measured now, under the private KWin
+      (kde-more.md K1143, K1144, probe Q58): `[WM] activeForeground` / `inactiveForeground` where the scheme has a
+      `[WM]` group, else the Window set's ForegroundNormal in both states; kde-breeze states both since core round
+      78. What stays open is the real Plasma session above.
 - [ ] [error 0.8.3] (KDE K950) The gpui connector draws the window's tools area (core round 68): where
       `window.tools_area_placement` is `Some(ToolsAreaPlacement::QtMainWindow)`, the showcase's `chrome::window_top`
       and `menu_bar` and the toolbar rows (`geometry`'s toolbar refinement) draw `window.tools_area(_)`: row F from
