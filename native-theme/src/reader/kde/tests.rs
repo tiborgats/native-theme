@@ -190,6 +190,8 @@ fn minimal() {
             ..window_title_bars(rgb(49, 54, 59), rgb(239, 240, 241))
         }),
         kde_no_header_group: true,
+        // K1225 to K1227: the Window group without ForegroundNegative, the built-in 218,68,83
+        kde_title_bar_inactive_negative: rgb(218, 68, 83),
         ..OsColors::default()
     };
     assert_eq!(got, expected(Scheme::Dark, Some(colors)));
@@ -225,6 +227,7 @@ fn partial() {
         }),
         kde_decoration_focus: rgb(61, 174, 233),
         kde_no_header_group: true,
+        kde_title_bar_inactive_negative: rgb(218, 68, 83),
         ..OsColors::default()
     };
     let want = SystemOverrides {
@@ -257,6 +260,7 @@ fn malformed() {
         }),
         kde_decoration_focus: rgb(61, 174, 233),
         kde_no_header_group: true,
+        kde_title_bar_inactive_negative: rgb(218, 68, 83),
         ..OsColors::default()
     };
     let want = SystemOverrides {
@@ -2212,6 +2216,24 @@ fn the_close_button_s_negative_text_is_the_inactive_header_s() {
         )),
         rgb(1, 2, 3)
     );
+    // K1169 read that stand-in with the inactive effects off alone, K1213 to K1215 (probe Q71)
+    // the Header group's own key with them on: none where they are on
+    for (enable, want) in [("false", rgb(1, 2, 3)), ("true", None)] {
+        assert_eq!(
+            read(&format!(
+                "{window}[Colors:Header]\nBackgroundNormal=222,224,226\n\
+                 [ColorEffects:Inactive]\nEnable={enable}\n"
+            )),
+            want,
+            "{enable}"
+        );
+    }
+    assert_eq!(
+        read(&format!(
+            "{groups}[ColorEffects:Inactive]\nEnable=true\nColorEffect=2\n"
+        )),
+        rgb(4, 5, 6)
+    );
     assert_eq!(
         read(&format!(
             "{groups}[Colors:Header][Inactive]\nBackgroundNormal=239,240,241\n"
@@ -2226,20 +2248,25 @@ fn the_close_button_s_negative_text_is_the_inactive_header_s() {
             "[Colors:Window]\nBackgroundNormal=239,240,241\n\
              [Colors:Header][Inactive]\nBackgroundNormal=239,240,241\n"
         ),
-        None
+        rgb(218, 68, 83)
     );
     // K1189 (probe Q66): without both Header groups and `[WM]`, a `[Colors:Window][Inactive]`
-    // subgroup's key, and none where the subgroup lacks it (its colour not traced); K1191: under
-    // `[WM]` the Window group's raw key, a subgroup or not
+    // subgroup's key; where the subgroup lacks it the built-in 218,68,83 (K1225, K1226), not the
+    // Window group's; K1191: under `[WM]` the Window group's raw key, a subgroup or not
     let inactive = "[Colors:Window][Inactive]\nForegroundNegative=10,11,12\n";
     assert_eq!(read(&format!("{window}{inactive}")), rgb(10, 11, 12));
     assert_eq!(
         read(&format!(
             "{window}[Colors:Window][Inactive]\nForegroundNormal=140,90,40\n"
         )),
-        None
+        rgb(218, 68, 83)
     );
     assert_eq!(read(&format!("{window}{inactive}{wm}")), rgb(1, 2, 3));
+    // K1226, K1227: a Window group without the key, the subgroup absent, the built-in value too
+    assert_eq!(
+        read("[Colors:Window]\nBackgroundNormal=239,240,241\n"),
+        rgb(218, 68, 83)
+    );
 }
 
 /// K1152: `[Colors:Header] ForegroundNegative`, read where the file has no
@@ -2345,6 +2372,38 @@ fn title_bars_of(content: &str) -> [(Option<Color>, Option<Color>); 2] {
         let bar = bar.unwrap_or_default();
         (bar.background, bar.foreground)
     })
+}
+
+/// K1227 (probe Q70): a Window group without BackgroundNormal and ForegroundNormal, in a dark
+/// file, gives the client's Window and WindowText Breeze Light's #eff0f1 and #232629; a key
+/// stated is kept; no Window group, no window colour.
+#[test]
+fn a_missing_window_key_is_breeze_light_s() {
+    let window = |content: &str| {
+        os_colors_of(content)
+            .and_then(|c| c.surfaces)
+            .and_then(|s| s.window)
+            .map(|s| (s.background, s.foreground, s.foreground_muted))
+    };
+    let view = "[Colors:View]\nBackgroundNormal=20,22,24\n";
+    assert_eq!(
+        window(&format!(
+            "[Colors:Window]\nForegroundInactive=1,2,3\n{view}"
+        )),
+        Some((rgb(239, 240, 241), rgb(35, 38, 41), rgb(1, 2, 3)))
+    );
+    assert_eq!(
+        window(&format!(
+            "[Colors:Window]\nBackgroundNormal=32,35,38\n{view}"
+        )),
+        Some((rgb(32, 35, 38), rgb(35, 38, 41), None))
+    );
+    // a key there in a form not read stays unread (reported), a malformed value not measured
+    assert_eq!(
+        window(&format!("[Colors:Window]\nBackgroundNormal=1,2\n{view}")),
+        Some((None, rgb(35, 38, 41), None))
+    );
+    assert_eq!(window(view), None);
 }
 
 /// kde.md R1: where the file has a `[Colors:Header]` group the title bars are the Header set's
