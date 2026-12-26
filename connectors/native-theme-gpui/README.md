@@ -1527,15 +1527,20 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `typography.text_metrics` `QtFontMetrics` (kde-breeze), a
   `widgets::DropDown` sized to its rows measures each row and its placeholder as KDE's Qt does
   (`QFontMetrics::boundingRect`, kde-more.md K251, through
-  `native_theme::fonts::qt_bounding_width`) on Linux and FreeBSD with feature
-  `system-fonts`, from the face `native_theme::fonts::system_face` chooses
-  for the family, weight and slant gpui is asked for: gpui gives no face's
-  bytes, so where gpui draws another face (a family of several widths, fonts
-  the application added) the width is that face's. Elsewhere, and for a text
-  of more than one script or with a right-to-left character, a face of
-  another weight or slant than asked, a variable face, a character the face
-  lacks, or at a scale of 1 a glyph FreeType's auto-hinter does not hint as
-  Latin, it takes the text's advance, up to a few pixels off Qt's.
+  `native_theme::fonts::qt_bounding_width`; a text of Latin, Greek and
+  Cyrillic items, or with U+200F, item by item as Qt boxes it, through
+  `native_theme::fonts::qt_bounding_width_items`, K323) on Linux and FreeBSD
+  with feature `system-fonts`, from the face `native_theme::fonts::system_face`
+  chooses for the family, weight and slant gpui is asked for, a variable face
+  at its default instance where that is the weight and slant asked
+  (`TextWidthFace::at_default_instance`, K323): gpui gives no face's bytes, so
+  where gpui draws another face (a family of several widths, fonts the
+  application added) the width is that face's. Elsewhere, and for a text of
+  other scripts mixed or with a right-to-left character, a face of another
+  weight or slant than asked, a variable face at another instance, a
+  character the face lacks, or at a scale of 1 a glyph FreeType's
+  auto-hinter does not hint as Latin, it takes the text's advance, up to a
+  few pixels off Qt's.
 - **Observer assumptions:** `apply` assumes it owns `gpui_base::Theme` and the
   12 private base-palette fields; loading a theme via `ThemeRegistry` under the
   same display name replaces the connector's colours.
