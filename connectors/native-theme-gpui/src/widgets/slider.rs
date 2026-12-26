@@ -364,6 +364,12 @@ struct SliderReads {
 /// towards the pointer and, held, repeats after 500 ms and every 50 ms to
 /// the range's end; a middle press puts the thumb under the pointer and
 /// holds it. A press anywhere on the thumb's square box holds the thumb.
+/// The thumb takes its hovered look, `slider.thumb(HOVER)` (which kde-breeze
+/// states as its focused one, K1115), with the pointer anywhere on the same
+/// square box, its corners outside the round thumb drawn included, and
+/// nowhere outside it, the rail taking none, fading in and out as the
+/// thumb's fades state (K1113, K1114, K1116; native-theme
+/// `SliderInteraction::QSlider`, "The hover"): its hitbox is that box.
 ///
 /// Its length is the caller's (`Styled`): a horizontal slider's width, a
 /// vertical one's height, gpui-component's 120 px where not given. Without a

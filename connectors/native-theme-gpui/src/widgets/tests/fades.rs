@@ -379,6 +379,70 @@ fn a_sliders_thumb_fades_by_each_flag(cx: &mut TestAppContext) {
     assert!(lined(cx, b, rest), "at rest");
 }
 
+/// Q53 (kde-more.md K1113 to K1116, `SliderInteraction::QSlider`, "The
+/// hover"): under kde-breeze the thumb takes its hovered look, which is its
+/// focused one (K1115), with the pointer on a corner of its square box
+/// outside the round thumb drawn, fading in over 100 ms, half way at 50, and
+/// out the same from there (K1116); 1 outside the box, over the rail, the
+/// thumb stays at rest.
+#[gpui::test]
+fn a_sliders_thumb_answers_the_pointer_over_its_whole_box(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(
+        r.slider.interaction,
+        Some(native_theme::SliderInteraction::QSlider),
+        "precondition: kde-breeze's slider is Qt's"
+    );
+    let at = |state| line(&r.slider.thumb(state));
+    let (rest, hovered) = (at(WidgetState::NONE), at(WidgetState::HOVER));
+    assert!(
+        same(hovered, at(WidgetState::FOCUSED)),
+        "K1115: the hovered look is the focused one"
+    );
+    assert!(!same(rest, hovered), "precondition: the hover is seen");
+    let state = cx.new(|_| SliderState::new().default_value(50.));
+    let shown = state.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| Slider::new(&shown).w(px(140.)).into_any_element()),
+    );
+    off(cx);
+    pass(cx, 200);
+    let b = bounds(cx, "native-slider-thumb");
+    let beside = point(b.left() - px(1.), b.center().y);
+    cx.simulate_mouse_move(beside, None, Modifiers::default());
+    redraw(cx);
+    pass(cx, 200);
+    assert!(
+        lined(cx, b, rest),
+        "1 outside the box: at rest, {:?}",
+        strokes(cx, b)
+    );
+    let corner = b.origin + point(px(0.5), px(0.5));
+    cx.simulate_mouse_move(corner, None, Modifiers::default());
+    redraw(cx);
+    assert!(lined(cx, b, rest), "the fade in starts at rest");
+    pass(cx, 50);
+    assert!(
+        lined(cx, b, mixed(rest, hovered, 0.5)),
+        "half hovered from the corner: {:?}",
+        strokes(cx, b)
+    );
+    pass(cx, 50);
+    assert!(lined(cx, b, hovered), "hovered from the corner");
+    cx.simulate_mouse_move(beside, None, Modifiers::default());
+    redraw(cx);
+    pass(cx, 50);
+    assert!(
+        lined(cx, b, mixed(hovered, rest, 0.5)),
+        "half way back: {:?}",
+        strokes(cx, b)
+    );
+    pass(cx, 50);
+    assert!(lined(cx, b, rest), "at rest again");
+}
+
 /// Kde-breeze states no corners for a slider's thumb, which is then the
 /// circle gpui-component draws, at rest, in a fade, held and disabled: the
 /// fill and the line of both thumbs of a range. Its shade takes the radii
