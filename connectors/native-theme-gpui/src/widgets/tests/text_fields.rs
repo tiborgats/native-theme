@@ -1760,13 +1760,14 @@ fn tab_into_a_kde_line_field_selects_its_text(cx: &mut TestAppContext) {
     }
 }
 
-/// kde-more.md K957 measured a plain Tab alone: under kde-breeze a focus by
-/// Shift+Tab, by a click (after a Tab that moved no focus too), after
-/// Escape (a popup handing the focus back) or after a mnemonic's Alt+letter
-/// (its buddy field) keeps gpui-component's caret, nothing selected.
+/// kde-more.md K957 and K1157 measured Tab and Shift+Tab
+/// alone: under kde-breeze a focus by Ctrl+Tab, by a click (after a Tab
+/// that moved no focus too), after Escape (a popup handing the focus back)
+/// or after a mnemonic's Alt+letter (its buddy field) keeps
+/// gpui-component's caret, nothing selected.
 #[gpui::test]
 fn only_a_plain_tab_into_a_kde_line_field_selects_its_text(cx: &mut TestAppContext) {
-    for way in ["shift-tab", "click", "tab then click", "escape", "alt-f"] {
+    for way in ["ctrl-tab", "click", "tab then click", "escape", "alt-f"] {
         let mut app = cx.clone();
         let (cx, state) = field_window(
             &mut app,
@@ -1786,8 +1787,8 @@ fn only_a_plain_tab_into_a_kde_line_field_selects_its_text(cx: &mut TestAppConte
         } else {
             cx.simulate_keystrokes(way);
             cx.update(|window, cx| {
-                if way == "shift-tab" {
-                    window.focus_prev(cx);
+                if way == "ctrl-tab" {
+                    window.focus_next(cx);
                 } else {
                     let handle = gpui::Focusable::focus_handle(state.read(cx), cx);
                     window.focus(&handle, cx);
@@ -1804,5 +1805,93 @@ fn only_a_plain_tab_into_a_kde_line_field_selects_its_text(cx: &mut TestAppConte
         });
         assert!(focused, "{way}: the field focused");
         assert!(range.is_empty(), "{way}: the selection {range:?}");
+    }
+}
+
+/// kde-more.md K1157: under kde-breeze three
+/// fields in a column, the middle one focused by code: Shift+Tab focuses
+/// the first and selects all its text, Shift+Tab again wraps to the last
+/// and selects all of it, and Tab from there wraps to the first and
+/// selects all. The field focused by code selects nothing.
+#[gpui::test]
+fn shift_tab_and_the_wrap_into_a_kde_line_field_select_its_text(cx: &mut TestAppContext) {
+    let held: Rc<RefCell<Vec<Entity<InputState>>>> = Rc::default();
+    let kept = held.clone();
+    let texts = ["alpha one", "beta two", "gamma three"];
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |window, cx| {
+            let states = texts.map(|text| {
+                window.use_keyed_state(text, cx, |window, cx| {
+                    InputState::new(window, cx).default_value(text)
+                })
+            });
+            *kept.borrow_mut() = states.to_vec();
+            div()
+                .flex()
+                .flex_col()
+                .children(
+                    states
+                        .iter()
+                        .map(|state| TextField::input(state, Input::new(state))),
+                )
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    let states = held.borrow().clone();
+    assert_eq!(states.len(), 3, "the three fields built");
+    let (Some(first), Some(middle), Some(last)) = (states.first(), states.get(1), states.get(2))
+    else {
+        return;
+    };
+    cx.update(|window, _| window.activate_window());
+    cx.update(|window, cx| {
+        let handle = gpui::Focusable::focus_handle(middle.read(cx), cx);
+        window.focus(&handle, cx);
+    });
+    cx.run_until_parked();
+    redraw(cx);
+    let selected = |cx: &mut VisualTestContext, state: &Entity<InputState>| {
+        cx.update(|window, cx| {
+            (
+                gpui::Focusable::focus_handle(state.read(cx), cx).is_focused(window),
+                state.read(cx).selected_range(),
+            )
+        })
+    };
+    let (focused, range) = selected(cx, middle);
+    assert!(focused, "code: the middle field focused");
+    assert!(range.is_empty(), "code: the selection {range:?}");
+    for (keys, from, to, length, what) in [
+        ("shift-tab", middle, first, 9, "Shift+Tab to the first"),
+        (
+            "shift-tab",
+            first,
+            last,
+            11,
+            "Shift+Tab wrapping to the last",
+        ),
+        ("tab", last, first, 9, "Tab wrapping to the first"),
+    ] {
+        // The test window binds no Tab, so the key reaches the focused
+        // field as text, which would replace its selection: left at a caret.
+        from.update(cx, |input, cx| input.set_selected_range(0..0, cx));
+        to.update(cx, |input, cx| input.set_selected_range(0..0, cx));
+        // The key is pressed, and the focus moved as the key would move it.
+        cx.simulate_keystrokes(keys);
+        cx.update(|window, cx| {
+            if keys == "tab" {
+                window.focus_next(cx);
+            } else {
+                window.focus_prev(cx);
+            }
+        });
+        cx.run_until_parked();
+        redraw(cx);
+        let (focused, range) = selected(cx, to);
+        assert!(focused, "{what}: the field focused");
+        assert_eq!(range, 0..length, "{what}: the selection");
     }
 }

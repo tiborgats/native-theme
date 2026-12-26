@@ -713,10 +713,12 @@ impl Steps {
 
 /// Under `input.interaction` `QLineEdit` a focus by Tab selects all the
 /// single-line field's text (kde-more.md K957: Tab into a `QLineEdit`
-/// selected its whole text). Only a plain Tab, the last keystroke before
-/// the focus, with no modifier: Shift+Tab, a click, Escape handing the
-/// focus back from a popup, a mnemonic's buddy and the other ways in were
-/// not measured, so they keep gpui-component's own caret.
+/// selected its whole text), and so does Shift+Tab, the wrap round past
+/// the last or the first stop included (K1157); a Tab or Shift+Tab that
+/// lands on the field already focused changes nothing (K1163), as no focus
+/// comes. Only Tab or Shift+Tab, the last keystroke before the focus, with no
+/// other modifier: a click, Escape handing the focus back from a popup, a
+/// mnemonic's buddy and the other ways in keep gpui-component's own caret.
 fn tab_selects_all(state: &Entity<InputState>, window: &mut Window, cx: &mut App) {
     let stated = ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
         r.input.interaction == Some(native_theme::InputInteraction::QLineEdit)
@@ -732,7 +734,8 @@ fn tab_selects_all(state: &Entity<InputState>, window: &mut Window, cx: &mut App
         // moves.
         let keys = cx.intercept_keystrokes(move |event, _, _| {
             let modifiers = event.keystroke.modifiers;
-            seen.set(event.keystroke.key == "tab" && !modifiers.modified());
+            let plain = !modifiers.modified() || modifiers == gpui::Modifiers::shift();
+            seen.set(event.keystroke.key == "tab" && plain);
         });
         let focus = cx.subscribe_in(
             state,
