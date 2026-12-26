@@ -785,8 +785,13 @@ let controls: Column<'_, Message> = column![
   stands where iced stands it. There, too, End stays on the visual line
   the caret is drawn on: on a visual line that wraps at one space it stops
   before the space (K1093), on a wrapped paragraph's last visual line it
-  goes to the paragraph's end (K1147 to K1149); with a selection End is
-  iced's own, as K1093 and K1147 read End from a caret alone. A single
+  goes to the paragraph's end (K1147 to K1149); with a selection End goes
+  as from a caret at the cursor alone, on the visual line Qt shows the
+  cursor on, the anchor playing no part, and drops the selection (K1158
+  to K1162), but where iced's highlight does not start at the caret it
+  reports (a line or a word a click chose, extended with Shift) or iced
+  highlights nothing of the selection (a part of a right-to-left run that
+  ends its visual line, or the wrapped space alone). A single
   press past the line's trailing end puts the caret before the space in a
   left-to-right paragraph, after it in a right-to-left one (K1095), the
   press's own action changed before the application performs it, so no
@@ -794,10 +799,12 @@ let controls: Column<'_, Message> = column![
   triple click and such a selection extended with Shift, where iced's
   highlight does not start at the caret it reports, and where the caret is
   more lines from the press than the box shows, and one. Where the theme states `input.interaction`
-  `QLineEdit` (kde-breeze), Tab into a field selects all its text (K957),
-  where the application moves the focus for Tab with
-  `widgets::focus_next_by_tab` (below); a focus by code, iced's own
-  `focus_next`, Shift+Tab and a press leave iced's caret at the end.
+  `QLineEdit` (kde-breeze), Tab and Shift+Tab into a field select all its
+  text, the wrap-round both ways too (K957, K1157), where the application
+  moves the focus for the keys with `widgets::focus_next_by_tab` and
+  `widgets::focus_previous_by_tab` (below); a move that lands on the field
+  already focused changes nothing (K1163); a focus by code, iced's own
+  `focus_next` and a press leave iced's caret at the end.
   Where the
   theme states `input.interaction` (the field) and `text_area.interaction`
   (the area), `QLineEdit` (kde-breeze), both leave Escape to their parent,
@@ -810,9 +817,10 @@ let controls: Column<'_, Message> = column![
   and Shift+Tab's moves of the keyboard focus, for an application that
   runs its own operation for those keys (iced has no Tab navigation of its
   own): iced's `focus_next` and `focus_previous`, but wrapping straight
-  round from the last widget to the first and back, as Qt and the other
-  platforms' toolkits do, where iced's leave none focused. The field
-  `focus_next_by_tab` reaches learns that Tab brought the focus, so a
+  round from the last widget to the first and back, as Qt does (K933,
+  K1157), where iced's leave none focused; a move that lands on the
+  widget already focused, its only one, changes nothing (K1163). The field they
+  reach learns that Tab or Shift+Tab brought the focus, so a
   `widgets::TextField` of a theme stating `input.interaction` `QLineEdit`
   selects all its text (K957); an application that wants K957 uses them,
   for example `iced::advanced::widget::operate(focus_next_by_tab())` for

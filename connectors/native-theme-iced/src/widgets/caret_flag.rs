@@ -237,6 +237,10 @@ pub(crate) fn line_caret_flag<P: text::Paragraph + 'static>(
 pub(crate) enum WrapMove {
     /// End, on the visual line the caret is shown on.
     End,
+    /// End with a selection, from the cursor alone, on the visual line Qt
+    /// shows it on ([`selection_line`]), the selection dropped (K1158 to
+    /// K1162).
+    SelectedEnd,
     /// A single press at this point of the text box, from its top left,
     /// before iced's editor takes it.
     Press(Point),
@@ -257,7 +261,9 @@ pub(crate) enum WrapMove {
 /// right-to-left character, laid as [`line_caret_flag`] lays it. For End,
 /// iced's caret stands at `iced_x` from the box's left on the visual line
 /// whose top is `top` from the box's, and the caret is shown `below` that
-/// line ([`LineFlag::below`]; 0 where iced's own caret is shown); for a
+/// line ([`LineFlag::below`]; 0 where iced's own caret is shown); for End
+/// with a selection, `column` is the cursor's, `top` the top of the line's
+/// first visual line, and `iced_x` and `below` are not read; for a
 /// press, `line` is the line under it, `top` its first visual line's top,
 /// and `column`, `iced_x` and `below` are not read. The point is
 /// in whole pixels, as iced's editor hands a press to cosmic-text, inside
@@ -299,11 +305,12 @@ pub(crate) fn qt_wrap_press<P: text::Paragraph + 'static>(
     let shifted = |index: usize| runs.get(index).map(|run| if run.rtl { shift } else { 0.0 });
     let iced = match moved {
         WrapMove::End => iced_line(&runs, column, iced_x)?,
-        WrapMove::Press(_) => 0,
+        WrapMove::SelectedEnd | WrapMove::Press(_) => 0,
     };
     let height = runs.get(iced)?.line_height;
     let lines = match moved {
         WrapMove::End => (below / height).round(),
+        WrapMove::SelectedEnd => selection_line(&runs, column)? as f32,
         WrapMove::Press(at) => ((at.y - top) / height).floor(),
     };
     let wrapped = iced as f32 + lines;
@@ -317,9 +324,7 @@ pub(crate) fn qt_wrap_press<P: text::Paragraph + 'static>(
     // K1149), where iced's own End from the place after the space (K1093's,
     // drawn there by the flag or by iced) goes elsewhere. The point is
     // checked by the hit.
-    if let WrapMove::End = moved
-        && runs.get(below_it).is_none()
-    {
+    if matches!(moved, WrapMove::End | WrapMove::SelectedEnd) && runs.get(below_it).is_none() {
         let (before, run) = (runs.get(wrapped.checked_sub(1)?)?, runs.get(wrapped)?);
         let end = before.glyphs.iter().map(|glyph| glyph.end).max()?;
         let start = run.glyphs.iter().map(|glyph| glyph.start).min()?;
@@ -361,7 +366,7 @@ pub(crate) fn qt_wrap_press<P: text::Paragraph + 'static>(
             (l.min(g.x), r.max(g.x + g.w))
         });
     let (target, step) = match moved {
-        WrapMove::End => (end, false),
+        WrapMove::End | WrapMove::SelectedEnd => (end, false),
         WrapMove::Press(at) if !rtl && at.x > right + shifted(wrapped)? => (end, false),
         WrapMove::Press(at) if rtl && at.x < left + shifted(wrapped)? => (start, true),
         WrapMove::Press(_) => return None,
@@ -413,6 +418,22 @@ pub(crate) fn caret_line(
         return Some(0);
     }
     iced_line(runs, column, iced_x)
+}
+
+/// The visual line of `runs` ([`visual_lines`]) on which Qt shows the
+/// cursor at byte `column` of a selection: the last whose first character
+/// stands at or before it, so that the place after a wrapped space is the
+/// next line's start (K1162, as K1093 reads it for a caret). `None`
+/// where a line holds no glyph.
+fn selection_line(runs: &[graphics::cosmic_text::LayoutRun<'_>], column: usize) -> Option<usize> {
+    let mut on = None;
+    for (line, run) in runs.iter().enumerate() {
+        let start = run.glyphs.iter().map(|glyph| glyph.start).min()?;
+        if start <= column {
+            on = Some(line);
+        }
+    }
+    on
 }
 
 /// The first visual line of `runs` ([`visual_lines`]) on which iced

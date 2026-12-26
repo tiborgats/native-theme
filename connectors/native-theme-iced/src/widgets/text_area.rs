@@ -337,6 +337,15 @@ fn edits<Message>(binding: &text_editor::Binding<Message>) -> bool {
     }
 }
 
+/// How many lines of the text a walk from the caret's may lay, in
+/// `text_box`, lines `height` high: those the box shows, and one.
+fn walk_cap(text_box: Rectangle, height: f32) -> Option<usize> {
+    let shown = (text_box.height / height).ceil();
+    (shown.is_finite() && shown >= 0.0)
+        .then_some(shown as usize)?
+        .checked_add(1)
+}
+
 /// Whether iced's area in `tree`, the first child of ours, holds the focus.
 fn focused(tree: &Tree) -> bool {
     tree.children
@@ -444,8 +453,15 @@ impl Operation for Focusing {
 /// (K1093). There, too, End stays on the visual line the caret is drawn
 /// on: on a visual line that wraps at one space it stops before the space
 /// (K1093), on a wrapped paragraph's last visual line it goes to the
-/// paragraph's end (K1147 to K1149); with a selection End is iced's own, as
-/// K1093 and K1147 read End from a caret alone. A single press past the
+/// paragraph's end (K1147 to K1149); with a selection End goes as from a
+/// caret at the cursor alone, on the visual line Qt shows the cursor on
+/// (after a wrapped space, the next line's start), the anchor playing no
+/// part, and drops the selection (K1158 to K1162); where the caret iced
+/// reports does not stand where its highlight starts (a line or a word a
+/// click chose and Shift moved on), or iced highlights nothing of the
+/// selection (a part of a right-to-left run that ends its visual line, or
+/// the wrapped space alone, its caret then reported at the text box's
+/// corner whatever the scroll), End is iced's own. A single press past the
 /// line's trailing end puts the caret before the space in a left-to-right
 /// paragraph, after the space in a right-to-left one (K1095): the area
 /// sends [`Self::on_action`] an `Action::Click` at a point that puts iced's
@@ -777,18 +793,10 @@ where
             let runs = visual_lines(&paragraph)?;
             Some((runs.len(), runs.first()?.line_height))
         };
-        // How many lines a walk may lay: those the box shows, and one.
-        let most = |height: f32| -> Option<usize> {
-            let shown = (text_box.height / height).ceil();
-            (shown.is_finite() && shown >= 0.0)
-                .then_some(shown as usize)?
-                .checked_add(1)
-        };
         let iced_x = caret.x - text_box.x;
         // The top of a line of the text in the box, from the caret, and how
         // many lines a walk from it may lay.
         let (mut index, mut top, cap) = match cursor.selection {
-            Some(anchor) if anchor == cursor.position => return None,
             None => {
                 let position = cursor.position;
                 let (_, paragraph) = self.laid_line(renderer, position.line, width)?;
@@ -798,69 +806,10 @@ where
                 (
                     position.line,
                     caret.y - text_box.y - on as f32 * height,
-                    most(height)?,
+                    walk_cap(text_box, height)?,
                 )
             }
-            Some(anchor) => {
-                let ends = |p: Position| (p.line, p.column);
-                let (start, end) = if ends(anchor) < ends(cursor.position) {
-                    (anchor, cursor.position)
-                } else {
-                    (cursor.position, anchor)
-                };
-                // The text iced's selection holds starts at `start`: a line
-                // or a word a click chose and Shift moved on holds more.
-                let first = self.content.line(start.line)?.text;
-                let chosen = self.content.selection()?;
-                let from_start = if start.line == end.line {
-                    first.get(start.column..end.column)? == chosen
-                } else {
-                    chosen.split('\n').next() == first.get(start.column..)
-                };
-                if !from_start {
-                    return None;
-                }
-                let mut before = 0_usize;
-                let mut line = start.line;
-                let mut limit = None;
-                let height = loop {
-                    let (text, paragraph) = self.laid_line(renderer, line, width)?;
-                    let runs = visual_lines(&paragraph)?;
-                    let most = match limit {
-                        Some(most) => most,
-                        None => *limit.insert(most(runs.first()?.line_height)?),
-                    };
-                    if line.checked_sub(start.line)? > most {
-                        return None;
-                    }
-                    let from = if line == start.line { start.column } else { 0 };
-                    let to = if line == end.line {
-                        end.column
-                    } else {
-                        text.len()
-                    };
-                    if let Some(on) = first_highlighted(&runs, from, to) {
-                        let run = runs.get(on)?;
-                        // Half a pixel apart or more: a glyph apart, not
-                        // the sums' rounding.
-                        if (highlight_start(run, from, to) - iced_x).abs() >= 0.5 {
-                            return None;
-                        }
-                        before = before.checked_add(on)?;
-                        break run.line_height;
-                    }
-                    if line >= end.line {
-                        return None;
-                    }
-                    before = before.checked_add(runs.len())?;
-                    line = line.checked_add(1)?;
-                };
-                (
-                    start.line,
-                    caret.y - text_box.y - before as f32 * height,
-                    most(height)?,
-                )
-            }
+            Some(_) => self.selection_top(renderer, text_box, caret)?,
         };
         // The line under the press, and its top.
         let mut walked = 0_usize;
@@ -894,6 +843,128 @@ where
             move || paragraph,
         )
         .map(|(_, point, step)| (point, step))
+    }
+
+    /// The selection's first line, the top in `text_box` of its first
+    /// visual line, found from `caret`, the caret iced reports with a
+    /// selection, on the first visual line it highlights, and how many
+    /// lines a walk from there may lay ([`walk_cap`]). `None` without a
+    /// selection, or one whose anchor is its caret; where iced's selection
+    /// does not start at the anchor or the caret, whichever comes first (a
+    /// line or a word a click chose and Shift moved on, iced's highlight
+    /// starting at the line's or the word's start), or the caret it reports
+    /// is not where that highlight starts; and where its first highlighted
+    /// visual line lies more lines from the first than the walk may lay.
+    fn selection_top(
+        &self,
+        renderer: &Renderer,
+        text_box: Rectangle,
+        caret: Rectangle,
+    ) -> Option<(usize, f32, usize)> {
+        let width = text_box.width;
+        let cursor = self.content.cursor();
+        let anchor = cursor
+            .selection
+            .filter(|anchor| *anchor != cursor.position)?;
+        let iced_x = caret.x - text_box.x;
+        let ends = |p: Position| (p.line, p.column);
+        let (start, end) = if ends(anchor) < ends(cursor.position) {
+            (anchor, cursor.position)
+        } else {
+            (cursor.position, anchor)
+        };
+        // The text iced's selection holds starts at `start`: a line or a
+        // word a click chose and Shift moved on holds more.
+        let first = self.content.line(start.line)?.text;
+        let chosen = self.content.selection()?;
+        let from_start = if start.line == end.line {
+            first.get(start.column..end.column)? == chosen
+        } else {
+            chosen.split('\n').next() == first.get(start.column..)
+        };
+        if !from_start {
+            return None;
+        }
+        let mut before = 0_usize;
+        let mut line = start.line;
+        let mut limit = None;
+        let height = loop {
+            let (text, paragraph) = self.laid_line(renderer, line, width)?;
+            let runs = visual_lines(&paragraph)?;
+            let most = match limit {
+                Some(most) => most,
+                None => *limit.insert(walk_cap(text_box, runs.first()?.line_height)?),
+            };
+            if line.checked_sub(start.line)? > most {
+                return None;
+            }
+            let from = if line == start.line { start.column } else { 0 };
+            let to = if line == end.line {
+                end.column
+            } else {
+                text.len()
+            };
+            if let Some(on) = first_highlighted(&runs, from, to) {
+                let run = runs.get(on)?;
+                // Half a pixel apart or more: a glyph apart, not the sums'
+                // rounding.
+                if (highlight_start(run, from, to) - iced_x).abs() >= 0.5 {
+                    return None;
+                }
+                before = before.checked_add(on)?;
+                break run.line_height;
+            }
+            if line >= end.line {
+                return None;
+            }
+            before = before.checked_add(runs.len())?;
+            line = line.checked_add(1)?;
+        };
+        Some((
+            start.line,
+            caret.y - text_box.y - before as f32 * height,
+            walk_cap(text_box, height)?,
+        ))
+    }
+
+    /// The point of `text_box` a press at which puts iced's caret where Qt
+    /// puts the caret End takes from a selection: as from a caret at the
+    /// cursor alone, on the visual line Qt shows the cursor on, the anchor
+    /// playing no part, and the selection dropped (K1158 to K1162),
+    /// under the rule End from a caret keeps ([`qt_wrap_press`]). The
+    /// cursor's line is found from `caret`, the caret iced reports where
+    /// its highlight starts ([`Self::selection_top`]), the lines down to it
+    /// laid as the editor lays them; `None` where that finds none, as
+    /// [`Self::selection_top`] says, or where reaching the cursor's line
+    /// lays more lines than the text box shows, and one.
+    fn selected_end_press(
+        &self,
+        renderer: &Renderer,
+        text_box: Rectangle,
+        caret: Rectangle,
+    ) -> Option<Point> {
+        let width = text_box.width;
+        let position = self.content.cursor().position;
+        let (mut index, mut top, cap) = self.selection_top(renderer, text_box, caret)?;
+        if position.line.checked_sub(index)? > cap {
+            return None;
+        }
+        while index < position.line {
+            let (_, paragraph) = self.laid_line(renderer, index, width)?;
+            let runs = visual_lines(&paragraph)?;
+            top += runs.len() as f32 * runs.first()?.line_height;
+            index = index.checked_add(1)?;
+        }
+        let (line, paragraph) = self.laid_line(renderer, position.line, width)?;
+        qt_wrap_press(
+            self.look.direction_mark,
+            &line,
+            position.column,
+            (0.0, top, 0.0, width),
+            WrapMove::SelectedEnd,
+            move || paragraph,
+        )
+        .map(|(_, point, _)| point)
     }
 
     /// `self` with its editor changed by `change`.
@@ -1168,10 +1239,7 @@ where
                 modifiers,
                 ..
             }) if was_focused && modifiers.is_empty() => {
-                // With a selection iced reports the caret where the
-                // highlight starts, not on the cursor's line, and K1093 and
-                // K1147 read End from a caret alone: iced's own End.
-                end = self.content.cursor().selection.is_none();
+                end = true;
             }
             _ => {}
         }
@@ -1255,18 +1323,30 @@ where
         // alone.
         let caret = state.caret_at.filter(|_| end);
         if let (Some(at), Some(on_action)) = (caret, self.on_action.as_ref()) {
-            // The flag as the last redraw laid it, else (the area built
-            // again since) laid now for the same caret; with none, iced's
-            // own caret is shown, on its own line.
-            let laid = match state.flag.as_ref() {
-                Some(laid) => laid.flag,
-                None => self.flag(renderer, text_box, at.x - text_box.x, None).flag,
+            let cursor = self.content.cursor();
+            let point = if cursor
+                .selection
+                .is_some_and(|anchor| anchor != cursor.position)
+            {
+                // With a selection iced reports the caret where the
+                // highlight starts, not on the cursor's line: End goes from
+                // the cursor alone, the selection dropped (K1158 to K1162).
+                self.selected_end_press(renderer, text_box, at)
+            } else {
+                // The flag as the last redraw laid it, else (the area built
+                // again since) laid now for the same caret; with none,
+                // iced's own caret is shown, on its own line.
+                let laid = match state.flag.as_ref() {
+                    Some(laid) => laid.flag,
+                    None => self.flag(renderer, text_box, at.x - text_box.x, None).flag,
+                };
+                let below = match laid {
+                    Some(flag) => flag.below,
+                    None => 0.0,
+                };
+                self.wrap_press(renderer, text_box, at, below)
             };
-            let below = match laid {
-                Some(flag) => flag.below,
-                None => 0.0,
-            };
-            if let Some(point) = self.wrap_press(renderer, text_box, at, below) {
+            if let Some(point) = point {
                 shell.publish(on_action(text_editor::Action::Click(point)));
             }
         }
