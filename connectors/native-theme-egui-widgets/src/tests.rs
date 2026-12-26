@@ -2895,7 +2895,8 @@ fn literals(code: &str) -> Vec<String> {
 /// drop-down's advances, the calendar's, Qt's mitre limit `2.0`, egui's separator room `6.0`, the
 /// 1/1024 px lengths are taken to (frame-pen design §5), the percent in a
 /// whole, the spin box's ten steps and its group separators' reach, a selected row's edge
-/// share's hundredths, a table row's pieces, and
+/// share's hundredths, a table row's pieces, Qt's header section sides and sort indicator room
+/// (K1117), the passes a text link gives the focus back within, and
 /// egui_extras' shrinkage a frame.
 #[test]
 fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
@@ -2946,11 +2947,12 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
 /// matched to (`table::HUNDREDTHS`), the pieces a table's body row lays in shapes of their own
 /// (`table::ROW_PIECES`), egui_extras' allowance for a column narrower than its cells used
 /// (`table::resize::MAX_SHRINKAGE_PER_FRAME`).
-const NAMED_LITERALS: [(&str, &str, &str); 15] = [
+const NAMED_LITERALS: [(&str, &str, &str); 18] = [
     ("combo_box.rs", "EMPTY_TEXT: f32", "7.0"),
     ("date_picker.rs", "MONTHS: usize", "12"),
     ("date_picker/grid.rs", "COLUMNS: usize", "7"),
     ("indicator.rs", "GRID: f32", "1024.0"),
+    ("links.rs", "BACK_PASSES: u64", "2"),
     ("marks.rs", "MITRE_LIMIT: f32", "2.0"),
     ("menu.rs", "EGUI_SEPARATOR_SPACING: f32", "6.0"),
     ("progress_bar.rs", "EGUI_PROGRESS_BAR_FLOOR: f32", "96.0"),
@@ -2960,6 +2962,8 @@ const NAMED_LITERALS: [(&str, &str, &str); 15] = [
     ("spin_box.rs", "PAGE: f64", "10.0"),
     ("spin_box/numbers.rs", "GROUPED_FROM: f64", "1000.0"),
     ("table.rs", "HUNDREDTHS: f64", "100.0"),
+    ("table.rs", "QT_SECTION_SIDES: f32", "12.0"),
+    ("table.rs", "QT_SECTION_SORT_INDICATOR: f32", "14.0"),
     ("table.rs", "ROW_PIECES: usize", "4"),
     ("table/resize.rs", "MAX_SHRINKAGE_PER_FRAME: f32", "8.0"),
 ];
