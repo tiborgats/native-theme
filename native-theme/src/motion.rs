@@ -303,7 +303,12 @@ pub struct UiTimings {
     /// to 256.8 ms in one run and 243.8 to 257.1, 247.4 to 251.0 and 244.9
     /// to 256.2 ms in the other, 250 their round figure; K1179: the release
     /// slides of 9 distances and widths each hold 250 × distance / width,
-    /// InOutQuad fitting 104 of 108). How the look of the drag is drawn is
+    /// InOutQuad fitting 104 of 108). The preset states it under the motion
+    /// setting as its other transitions: 0 ms under
+    /// [`MotionPreference::None`](crate::MotionPreference::None) or an
+    /// animation scale of 0, the duration times the scale otherwise; K1178
+    /// read it at the default speed alone, with no changed
+    /// `AnimationDurationFactor`. How the look of the drag is drawn is
     /// the tab bar's interaction's
     /// ([`TabInteraction::QTabBar`](crate::TabInteraction::QTabBar)).
     pub tab_slide: Option<Transition>,

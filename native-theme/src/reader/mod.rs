@@ -340,15 +340,19 @@ pub struct OsColors {
     /// KDE `[Colors:Header][Inactive] ForegroundNegative` as KColorScheme
     /// reads it: the colour KWin's Breeze close button is lit from, in an
     /// active window too (kde-more.md K1150). Without the `[Inactive]`
-    /// subgroup the Header group's; the Window set's where the group read
-    /// lacks the key (K1168, K1169). Without both Header groups KWin reads
+    /// subgroup the Header group's (K1213 to K1215); the Window set's where
+    /// the group read lacks the key (K1168, K1169), but none where the Header
+    /// group lacks it without the subgroup and the inactive effects are on
+    /// (not read). Without both Header groups KWin reads
     /// the Window set instead: with `[WM]` the `[Colors:Window]` key, an
     /// `[Inactive]` subgroup changing nothing (K1152, K1191); without `[WM]`
     /// the `[Colors:Window][Inactive]` key where the file has that subgroup,
     /// else the `[Colors:Window]` one (K1167, K1187, K1189), light and dark.
-    /// `None` where the key read is missing (not read; a
-    /// `[Colors:Window][Inactive]` subgroup without it lights the button in a
-    /// colour whose source was not traced, K1189).
+    /// A Window key missing where the file has a Window group, the
+    /// subgroup's included, is the built-in 218,68,83 KWin lights the button
+    /// from (K1189, K1225 to K1227, probes Q66 and Q70, light and dark: no
+    /// colour of the file near it moving it); `None` where the file has no
+    /// Window group.
     pub kde_title_bar_inactive_negative: Option<Color>,
 }
 

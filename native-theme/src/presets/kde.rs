@@ -6262,20 +6262,26 @@ fn stated_surface(surface: SurfaceColors) -> Option<SurfaceColors> {
 
 /// The `[ColorEffects:Inactive]` group `effects` laid over the close
 /// button's negative in `c`, active window and inactive alike, where KWin
-/// takes the title bars from the Window set: through KColorScheme's Inactive
-/// group as the inactive title's text, against the inactive title bar's
-/// background as read (kde-more.md K1190, measured, probe Q66, light and
-/// dark, with and without `[Colors:Window][Inactive]`: the colours KWin
-/// lights the button in within 1 in one channel of K1165's and K1166's rule
-/// from it). Where the title bars are `[WM]`'s KWin takes the negative as
-/// written (K1191); under the Header set's this was not read, and the
-/// negative stays as read.
+/// takes the title bars from the Window or the Header set: through
+/// KColorScheme's Inactive group as the inactive title's text, against the
+/// inactive title bar's background as read (kde-more.md K1190, measured,
+/// probe Q66, light and dark, with and without `[Colors:Window][Inactive]`;
+/// K1207 to K1209, probe Q69, light and dark, the Header groups: the
+/// colours KWin lights the button in within 1 in one channel of K1165's and
+/// K1166's rule from it). Without that subgroup the Header group's own key
+/// goes through the effects against the Header group's background, the
+/// inactive title bar's then (K1213 to K1215, probe Q71, light and dark);
+/// where the Header group lacks the key there, the reader states none under
+/// the effects (not read). Where `[Colors:Header][Inactive]` lacks the key
+/// the Window set's negative the reader gives stands in and goes through the
+/// effects the same way, against the subgroup's background (K1209). Where
+/// the title bars are `[WM]`'s KWin takes the negative as written (K1191).
 fn lay_close_negative_effects_over(
     c: &mut SchemeColors,
     effects: &KdeStateEffects,
     title_bar_from_wm: bool,
 ) {
-    if title_bar_from_wm || c.header_group {
+    if title_bar_from_wm {
         return;
     }
     let ground = rgba(c.title_bar_inactive_background);
@@ -7793,7 +7799,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             // released inside clicks once, 96 of 96 holds of a push button, a tool button and a
             // check box
             long_press_clicks: Some(true),
-            tab_slide: Some(TAB_SLIDE),
+            tab_slide: Some(transition(TAB_SLIDE, motion.motion)),
         },
         motion_tokens: motion_tokens(
             MotionTokens {
@@ -11739,17 +11745,27 @@ fn window(
     // K1126: pressed, the foreground at 30 % over the bar, close #6d2229, active and inactive, the
     // look kept while the press is held off the button; K1127: no fade, every change in the next
     // frame. The foreground (#232629 / #fcfcfc) is the Header and the Window set's
-    // ForegroundNormal alike in both schemes read, the inactive Header's too, so it is stated where
-    // they are one alone; K1170 (measured, probe Q62, light and dark): with the Header groups the
-    // Button set's text, `[WM] activeForeground` and a missing Window ForegroundInactive change
-    // nothing. K1150 (measured, probe Q60): the close colours come from
+    // ForegroundNormal alike in both schemes read, the inactive Header's too; K1207, K1208, K1210
+    // (measured, probe Q69, light and dark, Header's ForegroundNormal unlike Window's) separate
+    // them: the title's text, Header's in the active window, the inactive title's in an inactive
+    // one, `[Colors:Header][Inactive]`'s through the inactive effects where they are on; K1213 to
+    // K1216 (measured, probe Q71, light and dark, without that subgroup): Header's own in both,
+    // through the effects over Header's background where they are on, the glyphs at rest in it
+    // too; the title's colour as read, the Header set's text where no title colour was read (the
+    // preset's own; review 83, MINOR 2); K1170
+    // (measured, probe Q62, light and dark): with the Header groups the Button set's text, `[WM]
+    // activeForeground` and a missing Window ForegroundInactive change nothing, nor `[WM]` with
+    // the effects on (K1211). K1150 (measured, probe Q60): the close colours come from
     // `[Colors:Header][Inactive] ForegroundNegative` n in the active window too, the Window,
     // Header, Button and View sets' and `[WM]`'s keys changing nothing; K1151, K1165, K1166
     // (probe Q62: darker(200), not floor(n / 2)): hovered active n.lighter(150), hovered inactive
     // n, pressed n.darker(200) ([`close_hover_active`], [`close_pressed`]); stated where the
     // system states n, by the title bars' source ([`OsColors::kde_title_bar_inactive_negative`]:
-    // K1152, K1167 to K1169, K1187, K1189, K1191), under the Window set's through the inactive
-    // effects ([`lay_inactive_effects_over`], K1190). K1152, without both Header groups and with
+    // K1152, K1167 to K1169, K1187, K1189, K1191), through the inactive effects under the Window
+    // set's and the Header set's ([`lay_close_negative_effects_over`], K1190, K1207 to K1209;
+    // K1213 to K1215: without `[Colors:Header][Inactive]` the Header group's own key, over its
+    // background).
+    // K1152, without both Header groups and with
     // a `[WM]` one: minimize hovered #232629 and pressed #a9acae over the bar #e3e5e7 in the
     // active window, #707d8a and #c9ced2 over #eff0f1 in an inactive one: the foreground and its
     // 30 % over the bar as above; K1191 (probe Q66, light and dark, the inactive effects on and a
@@ -11762,13 +11778,17 @@ fn window(
     // on (K1190); the press the same 30 % over the bar (K1192: within 1 over 11 schemes, maximize
     // and restore as minimize). Without the subgroup alone, the inactive window's the active
     // one's (#a6a8ab over Header's #dee0e2), as the inactive Header keys are then
-    let foreground = if c.header_group {
-        (c.window_foreground == c.header_foreground
-            && (active || c.title_bar_inactive_foreground == c.header_foreground))
-            .then_some(c.header_foreground)
-    } else if let Some([active_ink, inactive_ink]) = c.wm_title_foregrounds {
-        if active { active_ink } else { inactive_ink }
+    let title_ink = if c.header_group {
+        Some(Some(if active {
+            c.title_bar_foreground.unwrap_or(c.header_foreground)
+        } else {
+            c.title_bar_inactive_foreground
+        }))
     } else {
+        c.wm_title_foregrounds
+            .map(|[active_ink, inactive_ink]| if active { active_ink } else { inactive_ink })
+    };
+    let foreground = title_ink.unwrap_or_else(|| {
         c.title_bar_foreground.map(|ink| {
             if active {
                 ink
@@ -11776,7 +11796,7 @@ fn window(
                 c.title_bar_inactive_foreground
             }
         })
-    };
+    });
     let close_colors = c.close_negative.and_then(|n| {
         let lit = close_hover_active(n)?;
         let hover = if active { lit } else { n };
@@ -11853,22 +11873,13 @@ fn window(
     // colour: K970 (measured, probe Q43, as corrected): a
     // monochrome theme icon's ink the Header set's ForegroundNormal, its Inactive group's in an
     // inactive window (#232629 light, #fcfcfc dark; `cfg-lightmark` #2828fa active, #fafa28
-    // inactive), the inactive one being the inactive title's colour (kde.md D35); kde-more.md
+    // inactive), the inactive one being the inactive title's colour (kde.md D35), both the title's
+    // text as the caption buttons take it above; kde-more.md
     // K1143 (measured, probe Q58, a virtual KWin on marked schemes, light and dark): with no Header group
     // and a `[WM]` one, `[WM] activeForeground`, its `inactiveForeground` in an inactive window,
     // each where stated; K1144: with neither, the Window set's ForegroundNormal in both states;
     // K953: a colour icon in its own colours
-    let icon_ink = if c.header_group {
-        Some(if active {
-            c.header_foreground
-        } else {
-            c.title_bar_inactive_foreground
-        })
-    } else if let Some([active_ink, inactive_ink]) = c.wm_title_foregrounds {
-        if active { active_ink } else { inactive_ink }
-    } else {
-        Some(c.window_foreground)
-    };
+    let icon_ink = title_ink.unwrap_or(Some(c.window_foreground));
     let icon_props: Vec<IconProp> = bar
         .map(|bar| IconProp::Size(bar.side))
         .into_iter()
@@ -13192,7 +13203,9 @@ fn tab(
             // (`TabBarData::updateState`'s `restart()`); a tab that stops being the selected one,
             // or is disabled, loses it at once (`drawTabBarTabLabelControl`: `hasFocus = enabled &&
             // selected && State_HasFocus`, `animated` the same gate) (breezetabbardata.cpp at
-            // breeze v6.8.4)
+            // breeze v6.8.4); K1228 (measured, probe Q70, light and dark, every frame of 120
+            // fades): the line's fade-in after a movable tab's release slide, linear over 100 ms
+            // from the arriving tick, the only easing within 1.5 colour steps of every sample
             flag_fades(
                 motion,
                 &[

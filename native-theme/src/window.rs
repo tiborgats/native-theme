@@ -369,19 +369,30 @@ pub enum WindowIconRule {
     ///   `QColor` calls, in its 16-bit HSV; K1165, K1166); n the scheme's
     ///   `[Colors:Header][Inactive] ForegroundNegative`, in an active window
     ///   too (K1150, K1151; Breeze's #da4453 gives #ff98a2, #da4453 and
-    ///   #6d2229), without that subgroup the Header group's; the Window
-    ///   set's where the group read lacks the key (K1168, K1169). Without
+    ///   #6d2229), without that subgroup the Header group's (K1213 to
+    ///   K1215); the Window set's where the group read lacks the key (K1168,
+    ///   K1169); taken through the inactive effects where they are on, in an
+    ///   active window too, against the inactive title bar's ground: with
+    ///   the subgroup its background, the Window set's stand-in too (K1207
+    ///   to K1209), without it the Header group's (K1213 to K1215, probe
+    ///   Q71), light and dark; the Header group without the key and without
+    ///   the subgroup, the effects on, was not read, and none is stated. Without
     ///   both Header groups n is the Window set's: with `[WM]` the
     ///   `[Colors:Window]` one, as written (K1152, K1191); without `[WM]` the
     ///   `[Colors:Window][Inactive]` subgroup's where the scheme has it, else
     ///   the `[Colors:Window]` one (K1167, K1187, K1189), taken through the
     ///   inactive effects where they are on, in an active window too (K1190;
-    ///   the fills within 1 of the rule); a subgroup without the key lights
-    ///   the button in a colour whose source was not traced, and none is
-    ///   stated. The foreground is the Header set's text, the Button set's
-    ///   changing nothing (K1170), stated where the Window set's text is the
-    ///   Header set's, and in an inactive window where the inactive title's
-    ///   text is it too. Without both Header groups and with `[WM]`, it is
+    ///   the fills within 1 of the rule); where the Window group or its
+    ///   subgroup lacks the key, n is the built-in 218,68,83 (Breeze's own
+    ///   #da4453), whatever the file holds near it (K1189, K1225 to K1227,
+    ///   light and dark; not read with the effects on, which take it as
+    ///   they take the key). The foreground is the title's text: the Header set's, in an
+    ///   inactive window the inactive title's (`[Colors:Header][Inactive]`'s
+    ///   where the scheme has it, else the Header group's own, through the
+    ///   inactive effects over its own background where they are on), the
+    ///   Window and Button sets' and `[WM]` changing nothing (K1170, K1207
+    ///   to K1211; K1213 to K1217 without the subgroup, the resting glyphs
+    ///   in it too). Without both Header groups and with `[WM]`, it is
     ///   the title's: `[WM] activeForeground`, in an inactive window
     ///   `inactiveForeground`, as written, each where stated, the other sets'
     ///   text and the inactive effects changing nothing (K1152, K1191);

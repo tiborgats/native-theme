@@ -399,7 +399,8 @@ pub enum PopupPlacement {
     /// [`ContextMenuDismissal`]'s, a datum of its own.
     ///
     /// A context menu opened by the Menu key (kde-more.md K1186, probe Q65,
-    /// X11, a table's menu at its current cell's centre,
+    /// X11, a table's menu at its current cell's centre; K1223, probe Q72, a
+    /// list's and a tree's at their current index's,
     /// [`ListInteraction::QtItemView`](crate::ListInteraction::QtItemView)):
     /// its top left corner stands at the event's point `g` left to right,
     /// and right to left too, unlike a menu at the pointer, unless the
@@ -408,8 +409,11 @@ pub enum PopupPlacement {
     /// does, its logical x that pointer's less its width. A pointer that left
     /// the window from there still counts; one moved elsewhere in the window
     /// first does not. A menu for a cell scrolled out of view stands at its
-    /// point, outside the window. Measured at scale 1, light, one menu 79 x
-    /// 153 opened by `QMenu::popup`; not measured near the screen's edges.
+    /// point, outside the window. `g` is the point the menu is opened at
+    /// (the event's, or another a handler maps it to): the 3 and 2 pixels
+    /// are counted from that point (K1223, lists and trees, both ways of
+    /// asking for the menu). Measured at scale 1, light, one menu 79 x 153
+    /// opened by `QMenu::popup`; not measured near the screen's edges.
     ///
     /// Measured on one screen with no window manager (Xvfb), in the light
     /// scheme, one menu 76 x 153 logical, opened by `QMenu::exec` at the
