@@ -923,7 +923,12 @@ fn a_tab_bar_paints_tab_theme() -> crate::Mapped<()> {
             radius(&selected, "tab.tab(SELECTED).corners")?
         };
         assert_eq!(look.radius, px(corners), "{preset:?}");
-        assert_eq!(look.min_width, tab.min_size[0].map(px), "{preset:?}");
+        assert_eq!(look.min_width_stated, tab.min_size[0].map(px), "{preset:?}");
+        assert_eq!(
+            look.min_width,
+            px(tab.min_size[0].unwrap_or_default()),
+            "{preset:?}: 0.8.2's field, 0 where unstated"
+        );
         assert_eq!(Some(look.min_height), tab.min_size[1].map(px), "{preset:?}");
         if let Some(gap) = t.item_gap {
             assert_eq!(look.gap, px(gap), "{preset:?}: tab.item_gap");
@@ -1546,6 +1551,47 @@ fn an_unstated_tab_padding_is_three_quarters_of_a_rem(cx: &mut TestAppContext) {
     assert!(
         within(native, upstream),
         "the connector's: {native} against {upstream}"
+    );
+}
+
+/// The tab bar draws a tab at least [`TabLook::min_width_stated`] wide: a
+/// tab whose label is far narrower than a stated least width of 200 is
+/// 200 wide (0.8.2's `min_width` holds the same 200 here, and 0 where the
+/// theme states none, which the bar does not draw).
+#[gpui::test]
+fn the_tab_bar_draws_the_stated_least_width(cx: &mut TestAppContext) {
+    use native_theme::{PartPatch, TabRule, ThemePatch};
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    r.apply_patch(
+        &ThemePatch::new().tab(TabRule::new().tab(PartPatch::new().min_size([Some(200.), None]))),
+    );
+    let look = mapped(TabLook::of(&r), "kde-breeze's tab bar");
+    let Some(look) = look else {
+        return;
+    };
+    assert_eq!(
+        (look.min_width_stated, look.min_width),
+        (Some(px(200.)), px(200.)),
+        "both forms of the stated least width"
+    );
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(|_, _| {
+            div()
+                .w(px(600.))
+                .child(
+                    TabBar::new("t")
+                        .child(Tab::new("A").debug_selector(|| "a".into()))
+                        .selected_index(0),
+                )
+                .into_any_element()
+        }),
+    );
+    let tab = bounds(cx, "a");
+    assert!(
+        (f32::from(tab.size.width) - 200.).abs() <= 0.5,
+        "the tab is {tab:?}, under a stated least width of 200"
     );
 }
 
@@ -2420,6 +2466,26 @@ fn adwaitas_translucent_lines_are_painted_translucent(base: &mut TestAppContext)
                     "{ctx:?}: the {what} is not {stated:?}: {quads:?}"
                 );
             }
+            // The frame's own line: every quad on the frame's box that draws
+            // a line draws it in the stated colour, its alpha kept.
+            let edge = bounds(cx, "v-frame");
+            let scaled = cx.update(|window, _| edge.scale(window.scale_factor()));
+            let lined: Vec<gpui::Quad> = quads_within(cx, edge)
+                .into_iter()
+                .filter(|q| {
+                    let (s, e) = (q.bounds, scaled);
+                    q.border_widths.top.0 > 0.0
+                        && (s.origin.x.0 - e.origin.x.0).abs() <= 1.0
+                        && (s.size.width.0 - e.size.width.0).abs() <= 2.0
+                })
+                .collect();
+            assert!(
+                !lined.is_empty()
+                    && frame_line.is_some_and(|stated| {
+                        lined.iter().all(|q| same(q.border_color, stated))
+                    }),
+                "{ctx:?}: the list frame's own line is not {frame_line:?}: {lined:?}"
+            );
             let border = cx.update(|_, cx| cx.theme().border);
             assert!(
                 r.colors

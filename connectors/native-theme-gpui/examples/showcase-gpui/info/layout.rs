@@ -1225,44 +1225,44 @@ pub fn native_tab_row(t: &Theme, r: &NtTheme, variant: &'static str) -> WidgetIn
             "bar",
             "tab.bar(NONE).fill",
             fill_of(&r.tab.bar(WidgetState::NONE), "tab.bar(NONE).fill"),
-            "native-theme-gpui/widgets/tab_bar.rs:303",
+            "native-theme-gpui/widgets/tab_bar.rs:306",
         ))
         .colors(stated_claim(
             "unselected tab",
             "tab.tab(NONE).fill",
             fill_of(&r.tab.tab(WidgetState::NONE), "tab.tab(NONE).fill"),
-            "native-theme-gpui/widgets/tab_bar.rs:304",
+            "native-theme-gpui/widgets/tab_bar.rs:307",
         ))
         .colors(stated_claim(
             "label",
             "tab.label(NONE).color",
             text_color_of(&r.tab.label(WidgetState::NONE)),
-            "native-theme-gpui/widgets/tab_bar.rs:305",
+            "native-theme-gpui/widgets/tab_bar.rs:308",
         ))
         .colors(stated_claim(
             "selected tab",
             "tab.tab(SELECTED).fill",
             fill_of(&r.tab.tab(WidgetState::SELECTED), "tab.tab(SELECTED).fill"),
-            "native-theme-gpui/widgets/tab_bar.rs:308",
+            "native-theme-gpui/widgets/tab_bar.rs:311",
         ))
         .colors(stated_claim(
             "selected label",
             "tab.label(SELECTED).color",
             text_color_of(&r.tab.label(WidgetState::SELECTED)),
-            "native-theme-gpui/widgets/tab_bar.rs:309",
+            "native-theme-gpui/widgets/tab_bar.rs:312",
         ))
         .colors(edge_claim(
             "selected tab's outline",
             "tab.tab(SELECTED).stroke.color",
             stroke_color_of(&r.tab.tab(WidgetState::SELECTED)),
             Some(f32::from(look.border_width)),
-            "native-theme-gpui/widgets/tab_bar.rs:472",
+            "native-theme-gpui/widgets/tab_bar.rs:476",
         ))
         .colors(stated_claim(
             "hovered unselected tab, in place of its fill, over the bar",
             "tab.tab(HOVER).fill",
             state_fill_of(&r.tab.tab(WidgetState::HOVER), "tab.tab(HOVER).fill"),
-            "native-theme-gpui/widgets/tab_bar.rs:306",
+            "native-theme-gpui/widgets/tab_bar.rs:309",
         ))
         .colors(
             // With no rule for HOVER, gpui-component's own hovered label,
@@ -1272,13 +1272,13 @@ pub fn native_tab_row(t: &Theme, r: &NtTheme, variant: &'static str) -> WidgetIn
                     "hovered label",
                     "tab.label(HOVER).color",
                     state_text_color_of(&r.tab.label(WidgetState::HOVER)),
-                    "native-theme-gpui/widgets/tab_bar.rs:307",
+                    "native-theme-gpui/widgets/tab_bar.rs:310",
                 ),
                 None => stated_claim(
                     "hovered label, none stated: the selected tab's, gpui-component's own",
                     "tab.label(SELECTED).color",
                     text_color_of(&r.tab.label(WidgetState::SELECTED)),
-                    "native-theme-gpui/widgets/tab_bar.rs:491",
+                    "native-theme-gpui/widgets/tab_bar.rs:495",
                 ),
             },
         )
@@ -1291,7 +1291,7 @@ pub fn native_tab_row(t: &Theme, r: &NtTheme, variant: &'static str) -> WidgetIn
                 "tab.indicator(SELECTED).fill",
             )
             .map(|fill| look.indicator.and(fill)),
-            "native-theme-gpui/widgets/tab_bar.rs:324",
+            "native-theme-gpui/widgets/tab_bar.rs:327",
         ));
     let [top, right, bottom, left] = padding_of(&r.tab.tab(WidgetState::NONE));
     let across = |stated: Option<f32>| match stated {
@@ -1331,7 +1331,7 @@ pub fn native_tab_row(t: &Theme, r: &NtTheme, variant: &'static str) -> WidgetIn
     let info = info
         .config(
             "size",
-            match look.min_width {
+            match look.min_width_stated {
                 Some(width) => format!(
                     "each tab at least tab.tab(NONE).min_size[0], {}px, by tab.tab(NONE).min_size[1], {}px",
                     px_text(width.as_f32()),

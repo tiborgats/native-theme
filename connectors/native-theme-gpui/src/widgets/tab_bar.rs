@@ -63,9 +63,12 @@ pub struct TabLook {
     pub border_sides: Option<[Pixels; 4]>,
     /// `tab.tab(SELECTED).corners`, on the selected tab's top corners.
     pub radius: Pixels,
-    /// `tab.tab(NONE).min_size[0]`, `None` where unstated: no least width,
-    /// as gpui-component's tab keeps none.
-    pub min_width: Option<Pixels>,
+    /// `tab.tab(NONE).min_size[0]`, 0 where unstated, as 0.8.2 gave it; the bar draws
+    /// [`min_width_stated`](Self::min_width_stated).
+    pub min_width: Pixels,
+    /// `tab.tab(NONE).min_size[0]`, `None` where unstated: no least width, as
+    /// gpui-component's tab keeps none.
+    pub min_width_stated: Option<Pixels>,
     /// `tab.tab(NONE).min_size[1]`.
     pub min_height: Pixels,
     /// `tab.tab(NONE).padding` left, gpui-component's 12px where unstated,
@@ -364,7 +367,8 @@ impl TabLook {
             border_width,
             border_sides,
             radius: length(t.radius)?,
-            min_width: side(t.min_width).ok()?,
+            min_width: side(t.min_width).ok()?.unwrap_or_default(),
+            min_width_stated: side(t.min_width).ok()?,
             min_height: length(t.min_height)?,
             padding_left: left.unwrap_or(px(TAB_PADDING_0_8_2)),
             padding_right: right.unwrap_or(px(TAB_PADDING_0_8_2)),
@@ -1747,7 +1751,7 @@ impl RenderOnce for TabBar {
                     .set_position(ix.saturating_add(1), total)
                     .accessibility_label(tab.label.clone())
                     .flex_none()
-                    .when_some(look.min_width, |tab, least| tab.min_w(least))
+                    .when_some(look.min_width_stated, |tab, least| tab.min_w(least))
                     .min_h(look.min_height)
                     // Every tab keeps the outline's width, so a label sits where
                     // it sits whichever tab is selected; only the selected one's
