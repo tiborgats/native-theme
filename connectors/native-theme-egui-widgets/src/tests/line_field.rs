@@ -70,8 +70,8 @@ fn after_tab(preset: Preset, back: bool) -> Result<(Option<(usize, usize)>, Stri
 }
 
 /// K957: in KDE's dialog Tab into a `QLineEdit` "abc" selected all of it, and the Space then
-/// replaced it (" "); Shift+Tab into one selects all of it too (K957's addendum,
-/// `kde-measure/batch/q59-rows.md`). kde-breeze states `input.interaction` `QLineEdit`: the
+/// replaced it (" "); Shift+Tab into one selects all of it too (kde-more.md K1157). kde-breeze
+/// states `input.interaction` `QLineEdit`: the
 /// crate's line field does the same both ways; adwaita, which states no interaction, keeps
 /// egui's caret at the end, where the Space goes after the text.
 #[test]
@@ -168,7 +168,7 @@ fn focused_by(how: Entry) -> Result<Option<(usize, usize)>, String> {
         .map(|range| (range.secondary.index.0, range.primary.index.0)))
 }
 
-/// K957's addendum (`kde-measure/batch/q59-rows.md`, offscreen Qt 6.12.1, Breeze): the wrap round
+/// kde-more.md K1157 (offscreen Qt 6.12.1, Breeze): the wrap round
 /// past either end of the focus chain into a `QLineEdit` selects all its text, as Tab and
 /// Shift+Tab do. kde-breeze states `input.interaction` `QLineEdit`: the crate's line field does
 /// the same; a click or the application's focus selects nothing.
@@ -188,8 +188,7 @@ fn under_kde_the_wrap_round_into_a_line_field_selects_all_and_a_click_selects_no
     Ok(())
 }
 
-/// K957's single-field addendum (`kde-measure/batch/q59-rows.md`, `k957-single.py`, offscreen
-/// Qt 6.12.1, Breeze): in a window whose only focus stop is a `QLineEdit` "hello" (beside a
+/// kde-more.md K1163 (offscreen Qt 6.12.1, Breeze): in a window whose only focus stop is a `QLineEdit` "hello" (beside a
 /// label), Tab and Shift+Tab keep the caret at 2 and keep a selection "ll" (2..4): a move that
 /// lands on the widget already focused selects nothing. kde-breeze states `input.interaction`
 /// `QLineEdit`: the crate's line field, the only focus stop, keeps both.

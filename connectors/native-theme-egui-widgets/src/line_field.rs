@@ -15,10 +15,11 @@ use crate::field::{self, Field};
 /// [`spin_box::SpinBox`](crate::spin_box::SpinBox)'s field. Where the theme states
 /// `input.interaction` `QLineEdit`, Tab or Shift+Tab into the field, the wrap round past either
 /// end of the focus chain too, selects all its text, as KDE's `QLineEdit` does in a dialog
-/// (kde-more.md K957; Shift+Tab and the wrap measured in K957's addendum,
-/// `kde-measure/batch/q59-rows.md`), so that what is typed then replaces it, and Escape passes on
-/// and leaves the focus and the text in the field (K264); a field that takes the focus another
-/// way (a click, the application) keeps egui's caret. Where it states none, egui's `TextEdit` keeps its own: the caret at the end of the
+/// (kde-more.md K957; Shift+Tab and the wrap: K1157), so that what is typed then replaces it, and
+/// Escape passes on and leaves the focus and the text in the field (K264); a Tab that lands on
+/// the field already focused, its window's only focus stop, changes nothing, its caret and its
+/// selection kept (K1163); a field that takes the focus another way (a click, the application)
+/// keeps egui's caret. Where it states none, egui's `TextEdit` keeps its own: the caret at the end of the
 /// text, and Escape lets go of the focus. An egui `TextEdit` the application adds itself keeps
 /// egui's own, as no plugin can tell a field of one line from a text area.
 ///
@@ -132,13 +133,13 @@ impl egui::Widget for LineField<'_> {
         let (response, _) = field.show_hinted(ui, self.text, &[], self.hint, |_, _, _| {});
         // egui gives a field the focus by Tab or Shift+Tab while it lays it, the wrap round
         // past either end too, and puts its caret at the end: the whole text selected from the
-        // next pass on (K957; Shift+Tab and the wrap: the q59-rows addendum)
+        // next pass on (K957; Shift+Tab and the wrap: K1157)
         let by_tab = matches!(
             response.focused_via(),
             Some(egui::FocusDirection::Next | egui::FocusDirection::Previous)
         );
         // a Tab move that lands on the field already focused, its window's only focus stop,
-        // changes nothing (the q59-rows addendum, k957-single.py): egui lets the focus go in
+        // changes nothing (kde-more.md K1163): egui lets the focus go in
         // that pass and gives it back by Tab in the next, so the field held it two passes ago,
         // and its selection, which egui cuts to the cursor while the field is without the
         // focus, is given back as it was then
