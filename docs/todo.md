@@ -5971,16 +5971,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       iced_graphics 0.14.0 `highlight_line`, iced_widget 0.14.2 `input_method`; release in the sorting: closed
       when iced highlights such a selection. `[toolkit]`: class U with no release, what was tried and what
       stopped it being the row's own (the rationale's C13).
-- [ ] [toolkit] (limits, 2026-12-26: `[toolkit]`: End after iced's triple click goes to the visual line's end, not the paragraph's)
-      native-theme-iced `TextArea`, iced's `text_editor`: Qt's third click selects the whole paragraph, its cursor
-      at the paragraph's end, and End stays there (K1160); iced's third click performs `Action::SelectLine`, which
-      keeps the cursor inside the paragraph, the anchor at it (iced_graphics 0.14.0 `src/text/editor.rs`,
-      `perform`), and End from there is iced's own, to that cursor's visual line's end. Tried: the area can change
-      the actions iced's editor sends, but iced's `Action` holds no move to a paragraph's end and no way to set a
-      selection's anchor and cursor (`Content::move_to` is the application's call). Ask iced for a paragraph-end
-      motion or a selection action that sets both ends. Crate: iced; size -; checked: iced_graphics 0.14.0
-      `perform`, the test `end_with_a_selection_goes_from_the_cursor_as_k1162_reads`; release in the sorting:
-      closed when iced's actions can put the cursor at a paragraph's end with the line selected.
 - [ ] [error 0.8.3] (limits, 2026-12-24: Alt and a letter: no group box that can be checked, another toolkit's disabled widget not told, no control with a mnemonic in the showcase)
       native-theme-iced `widgets::mnemonic`: slice 2's window dispatch is built for push buttons, check boxes and
       radio buttons (iced round 42), group boxes (`group_box_mnemonic`, `FocusFirstChild`, K619, K657), labels with

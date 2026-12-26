@@ -812,6 +812,49 @@ pub(crate) struct CaretPlace {
     pub(crate) set: Option<cursor::State>,
 }
 
+/// What iced's field is handed for the press of `key` with `modifiers`
+/// held, where it is Ctrl+Insert, Shift+Insert or Shift+Delete, which Qt's
+/// line edit takes as copy, paste and cut, as Ctrl+C, Ctrl+V and Ctrl+X
+/// (kde-more.md K1171): iced's field takes those three by their letters
+/// with Control as it last saw the modifiers (iced_widget 0.14.2
+/// `src/text_input.rs`, `update`), so it is handed Control, the letter,
+/// and the modifiers as they are. Shift+Delete with nothing selected
+/// (`selected` false) hands it nothing, as Qt's deletes no character there
+/// and iced's Delete would. `None` for any other key.
+fn clipboard_keys(
+    key: &keyboard::Key,
+    modifiers: keyboard::Modifiers,
+    selected: bool,
+) -> Option<Vec<Event>> {
+    use keyboard::key::Named;
+    let letter = match (key.as_ref(), modifiers) {
+        (keyboard::Key::Named(Named::Insert), keyboard::Modifiers::CTRL) => "c",
+        (keyboard::Key::Named(Named::Insert), keyboard::Modifiers::SHIFT) => "v",
+        (keyboard::Key::Named(Named::Delete), keyboard::Modifiers::SHIFT) if selected => "x",
+        (keyboard::Key::Named(Named::Delete), keyboard::Modifiers::SHIFT) => {
+            return Some(Vec::new());
+        }
+        _ => return None,
+    };
+    let held = |modifiers| Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers));
+    let letter = keyboard::Key::Character(letter.into());
+    Some(vec![
+        held(keyboard::Modifiers::CTRL),
+        Event::Keyboard(keyboard::Event::KeyPressed {
+            key: letter.clone(),
+            modified_key: letter,
+            physical_key: keyboard::key::Physical::Unidentified(
+                keyboard::key::NativeCode::Unidentified,
+            ),
+            location: keyboard::Location::Standard,
+            modifiers: keyboard::Modifiers::CTRL,
+            text: None,
+            repeat: false,
+        }),
+        held(modifiers),
+    ])
+}
+
 /// The focus and cursor of iced's field in its tree, the first child of
 /// the field's.
 pub(crate) fn input_of<P: text::Paragraph + 'static>(
@@ -1049,22 +1092,37 @@ where
                 return;
             }
         }
+        let events = match event {
+            Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. })
+                if self.qt_keys
+                    && input_of::<Renderer::Paragraph>(tree)
+                        .is_some_and(|(focused, _)| focused) =>
+            {
+                let selected = input_of::<Renderer::Paragraph>(tree).is_some_and(|(_, caret)| {
+                    matches!(caret.state(&self.shown()), cursor::State::Selection { .. })
+                });
+                clipboard_keys(key, *modifiers, selected).unwrap_or_else(|| vec![event.clone()])
+            }
+            _ => vec![event.clone()],
+        };
         let Some(child) = tree.children.first_mut() else {
             return;
         };
         let mut messages = Vec::new();
         let mut inner = Shell::new(&mut messages);
-        Widget::update(
-            &mut self.input,
-            child,
-            event,
-            layout,
-            cursor,
-            renderer,
-            clipboard,
-            &mut inner,
-            viewport,
-        );
+        for event in &events {
+            Widget::update(
+                &mut self.input,
+                child,
+                event,
+                layout,
+                cursor,
+                renderer,
+                clipboard,
+                &mut inner,
+                viewport,
+            );
+        }
         let published = !inner.is_empty();
         shell.merge(inner, |message| message);
 

@@ -92,10 +92,12 @@ fn plain_format<Font>(_: &(), _: &Theme) -> highlighter::Format<Font> {
 /// What [`Paint`] colours by: the text's ink, the selected text's colour,
 /// and the selected range, from its start to its end, while the area holds
 /// the focus (none while it does not, as iced then paints no selection);
-/// on the range's first and last lines, where laid, the selected bytes
-/// iced fills ([`filled_bytes`]), as iced draws no fill under the others
-/// (a part of a right-to-left run that ends its visual line), where the
-/// selected colour would stand on nothing.
+/// on the range's first and last lines and on the lines between that run
+/// both ways, where laid, the selected bytes iced fills ([`filled_bytes`]),
+/// as iced draws no fill under the others (a part of a right-to-left run
+/// that ends its visual line, a visual line of a run against its
+/// paragraph's direction alone), where the selected colour would stand on
+/// nothing.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Settings {
     text: Ink,
@@ -106,9 +108,8 @@ pub(crate) struct Settings {
 
 impl Settings {
     /// The bytes of line `index` painted in the selected colour, in order,
-    /// `usize::MAX` standing for the line's end: on the range's first and
-    /// last lines those iced fills where laid ([`Self::filled`]), else the
-    /// selected bytes.
+    /// `usize::MAX` standing for the line's end: on the lines
+    /// [`Self::filled`] holds those iced fills, else the selected bytes.
     fn selected_bytes(&self, index: usize) -> Vec<Range<usize>> {
         let Some((start, end)) = self.range else {
             return Vec::new();
@@ -130,10 +131,11 @@ impl Settings {
 
     /// The first line `self` colours otherwise than `other`; `usize::MAX`
     /// where none does. The colouring of a range is the same on every line
-    /// before its first, on every line between its first and last, and on
-    /// every line after its last, so the first line that differs is a first
-    /// line, the line after it, a last line or the line after that, of
-    /// either range.
+    /// before its first, on every line between its first and last but those
+    /// with bytes iced fills of their own ([`Self::filled`]), and on every
+    /// line after its last, so the first line that differs is a first line,
+    /// the line after it, a last line or the line after that, of either
+    /// range, or a line with filled bytes of its own in either.
     fn first_change(&self, other: &Self) -> usize {
         if self.text != other.text || self.selected != other.selected {
             return 0;
@@ -149,6 +151,7 @@ impl Settings {
                     end.line.saturating_add(1),
                 ]
             })
+            .chain((self.filled.iter().chain(&other.filled)).map(|(line, _)| *line))
             .collect();
         lines.sort_unstable();
         (lines.into_iter())
@@ -219,6 +222,15 @@ impl text::Highlighter for Paint {
     fn current_line(&self) -> usize {
         self.line
     }
+}
+
+/// Whether the paragraph `text` holds characters of both directions, as
+/// the Unicode bidirectional algorithm resolves their levels
+/// (`unicode_bidi`, as [`crate::widgets::caret_flag`] reads a line's).
+fn runs_both_ways(text: &str) -> bool {
+    let info = unicode_bidi::BidiInfo::new(text, None);
+    let rtl = |level: &unicode_bidi::Level| level.is_rtl();
+    info.levels.iter().any(rtl) && !info.levels.iter().all(rtl)
 }
 
 /// The selected range of `content`, from its start to its end, in bytes of
@@ -337,6 +349,11 @@ struct State {
     /// End's press still to come, at the next redraw request
     /// ([`EndPending`]).
     end_pending: Option<EndPending>,
+    /// The area sent a scroll since the last redraw request, which the
+    /// application performs only after the events of the same batch
+    /// (iced_winit 0.14.1 `src/lib.rs`, `run_instance`, `AboutToWait`):
+    /// the caret that request reported no longer stands where it did.
+    scrolled: bool,
 }
 
 /// What End does ([`TextArea::end_plan`], [`TextArea::caret_end`]).
@@ -353,6 +370,14 @@ enum EndPlan {
     /// The editor scrolled this many lines in place of iced's End, the
     /// press at the next redraw request.
     Scroll(i32),
+    /// iced's `Move(Right)` in place of its End, to the end of the
+    /// paragraph a triple click chose ([`TextArea::line_end`]).
+    Line,
+    /// End from a caret after a scroll the application has not performed
+    /// yet ([`State::scrolled`]): a scroll of no line in place of iced's
+    /// End, which moves nothing, and the press at the next redraw request,
+    /// from the caret reported there.
+    Wait,
 }
 
 /// End's press still to come ([`TextArea::update`]): the cursor it goes
@@ -435,6 +460,7 @@ impl State {
             fades: Fades::default(),
             last_click: None,
             end_pending: None,
+            scrolled: false,
         }
     }
 
@@ -720,6 +746,29 @@ where
         let editor = TextEditor::new(content)
             .key_binding(move |press| {
                 let ctrl = press.modifiers.control();
+                // Ctrl+Insert, Shift+Insert and Shift+Delete copy, paste and
+                // cut as Ctrl+C, Ctrl+V and Ctrl+X, where the theme states
+                // `QLineEdit` (kde-more.md K1171); Shift+Delete with nothing
+                // selected deletes nothing, as iced's cut of no selection.
+                let focused = matches!(press.status, text_editor::Status::Focused { .. });
+                let clip = match (press.key.as_ref(), press.modifiers) {
+                    (
+                        keyboard::Key::Named(keyboard::key::Named::Insert),
+                        keyboard::Modifiers::CTRL,
+                    ) => Some(text_editor::Binding::Copy),
+                    (
+                        keyboard::Key::Named(keyboard::key::Named::Insert),
+                        keyboard::Modifiers::SHIFT,
+                    ) => Some(text_editor::Binding::Paste),
+                    (
+                        keyboard::Key::Named(keyboard::key::Named::Delete),
+                        keyboard::Modifiers::SHIFT,
+                    ) => Some(text_editor::Binding::Cut),
+                    _ => None,
+                };
+                if let Some(binding) = clip.filter(|_| qt && focused) {
+                    return (!(reads.get() && edits(&binding))).then_some(binding);
+                }
                 text_editor::Binding::from_key_press(press).filter(|binding| {
                     !(reads.get() && edits(binding))
                         && match binding {
@@ -1035,6 +1084,25 @@ where
         ))
     }
 
+    /// Whether End goes to the end of the paragraph a triple click chose
+    /// (iced's `SelectLine`, not moved on: its anchor at its cursor and its
+    /// text the whole paragraph's), as Qt's End from the paragraph its
+    /// triple click chose stays at its end and drops the selection
+    /// (kde-more.md K1160), under a theme stating `caret.direction_mark`
+    /// `QtFlag`, which states Qt's End. iced's `Move(Right)` takes it
+    /// there: with a selection it sets the cursor at the selection's end,
+    /// which a line selection bounds at its last line's length, and drops
+    /// the selection (iced_graphics 0.14.0 `src/text/editor.rs`, `perform`;
+    /// cosmic-text 0.15 `src/edit/mod.rs`, `selection_bounds`).
+    fn line_end(&self) -> bool {
+        let cursor = self.content.cursor();
+        self.look.direction_mark == Some(CaretDirectionMark::QtFlag)
+            && cursor.selection == Some(cursor.position)
+            && (self.content.selection())
+                .zip(self.content.line(cursor.position.line))
+                .is_some_and(|(chosen, line)| !chosen.is_empty() && chosen == line.text)
+    }
+
     /// The selection's start and end, where its anchor is not its cursor
     /// and the text iced's selection holds starts at the start, whichever
     /// of the anchor and the cursor comes first: not a line or a word a
@@ -1295,22 +1363,29 @@ where
     }
 
     /// The selected bytes iced fills ([`filled_bytes`]) on the first and
-    /// last lines of the selection from `start` to `end`, each laid `width`
-    /// wide as the editor lays it; a line that cannot be laid left out (its
-    /// selected bytes then all painted selected). Every line between is
-    /// selected whole, and iced fills its every visual line.
+    /// last lines of the selection from `start` to `end`, and on each line
+    /// between whose text runs both ways ([`runs_both_ways`]), each laid
+    /// `width` wide as the editor lays it; a line that cannot be laid left
+    /// out (its selected bytes then all painted selected). A line between
+    /// is selected whole, and iced fills a visual line of it from its
+    /// leftmost glyph's start to its rightmost glyph's end, which is every
+    /// glyph of it where the line runs one way; a visual line holding only
+    /// a run against its paragraph's direction, whose glyphs stand in
+    /// visual order, it may fill not at all (review 62 S1).
     fn filled(
         &self,
         renderer: &Renderer,
         width: f32,
         (start, end): (Position, Position),
     ) -> Vec<(usize, Vec<Range<usize>>)> {
-        let ends = if start.line == end.line {
-            vec![start.line]
-        } else {
-            vec![start.line, end.line]
-        };
-        (ends.into_iter())
+        let mut lines = vec![start.line];
+        lines.extend((start.line.saturating_add(1)..end.line).filter(|&index| {
+            (self.content.line(index)).is_some_and(|line| runs_both_ways(&line.text))
+        }));
+        if end.line != start.line {
+            lines.push(end.line);
+        }
+        (lines.into_iter())
             .filter_map(|index| {
                 let (text, paragraph) = self.laid_line(renderer, index, width)?;
                 let runs = visual_lines(&paragraph)?;
@@ -1543,14 +1618,12 @@ where
             }
             _ => None,
         };
-        // A key, a press or the input method before the redraw request End's
-        // second step waits for moves the cursor on: no second step.
-        if matches!(
-            event,
-            Event::Keyboard(keyboard::Event::KeyPressed { .. })
-                | Event::Mouse(mouse::Event::ButtonPressed(_))
-                | Event::InputMethod(_)
-        ) {
+        // A press before the redraw request End's second step waits for: no
+        // second step. A key or the input method that moves the cursor on or
+        // changes its line leaves none either, as the second step checks
+        // both; one that changes neither (a modifier) keeps it (review 62,
+        // minor 2).
+        if matches!(event, Event::Mouse(mouse::Event::ButtonPressed(_))) {
             state.end_pending = None;
         }
         // A key the focused area receives, as `text_area.caret_typing`
@@ -1574,6 +1647,7 @@ where
         // iced's editor takes it ([`Self::press_target`]), so that no frame
         // shows iced's place; a drag from the press selects from there.
         let mut end = false;
+        let mut line_end = false;
         let mut press = None;
         match event {
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
@@ -1590,9 +1664,11 @@ where
                 ..
             }) if was_focused && modifiers.is_empty() => {
                 // A line or a word a click chose, not moved on, holds its
-                // anchor at its cursor: iced's own End.
+                // anchor at its cursor: iced's own End, but for a line
+                // ([`Self::line_end`]).
                 let at = self.content.cursor();
                 end = at.selection.is_none_or(|anchor| anchor != at.position);
+                line_end = !end && self.line_end();
             }
             _ => {}
         }
@@ -1611,12 +1687,21 @@ where
         let selected = (cursor_now.selection).is_some_and(|anchor| anchor != cursor_now.position);
         let plan = match (end, state.caret_at) {
             (true, _) if selected => self.end_plan(renderer, text_box),
-            (true, Some(caret)) => self.caret_end(renderer, text_box, caret, state.flag.as_ref()),
+            (true, Some(caret)) => {
+                match self.caret_end(renderer, text_box, caret, state.flag.as_ref()) {
+                    EndPlan::Own => EndPlan::Own,
+                    _ if state.scrolled => EndPlan::Wait,
+                    plan => plan,
+                }
+            }
+            _ if line_end => EndPlan::Line,
             _ => EndPlan::Own,
         };
         self.end_to.set(match plan {
+            EndPlan::Line => Some(text_editor::Action::Move(text_editor::Motion::Right)),
             EndPlan::Collapse(motion) => Some(text_editor::Action::Move(motion)),
             EndPlan::Scroll(lines) => Some(text_editor::Action::Scroll { lines }),
+            EndPlan::Wait => Some(text_editor::Action::Scroll { lines: 0 }),
             EndPlan::Own | EndPlan::At(..) => None,
         });
         // The caret iced reports for the cursor as it stands, before the
@@ -1663,8 +1748,12 @@ where
         // space, where the press goes past it.
         let spent = target.is_some() && self.press_to.take().is_none();
         // iced's End took the collapse or the scroll in its place.
-        let replaced = matches!(plan, EndPlan::Collapse(_) | EndPlan::Scroll(_))
-            && self.end_to.take().is_none();
+        let unused = self.end_to.take().is_some();
+        let replaced = !unused
+            && matches!(
+                plan,
+                EndPlan::Collapse(_) | EndPlan::Scroll(_) | EndPlan::Wait
+            );
         if spent
             && let Some((_, true)) = target
             && let Some(on_action) = self.on_action.as_ref()
@@ -1677,8 +1766,9 @@ where
             InputMethod::Enabled { cursor, .. } => Some(*cursor),
             InputMethod::Disabled => None,
         };
-        let published =
-            !inner.is_empty() && !matches!(event, Event::Mouse(mouse::Event::WheelScrolled { .. }));
+        let wheel = matches!(event, Event::Mouse(mouse::Event::WheelScrolled { .. }));
+        let published = !inner.is_empty() && !wheel;
+        let wheeled = !inner.is_empty() && wheel;
         shell.merge(inner, |message| message);
 
         let focused = focused(tree);
@@ -1686,6 +1776,9 @@ where
             return;
         };
         observe(state, focused, published && !typed);
+        state.scrolled |= wheeled
+            || matches!(plan, EndPlan::Scroll(_))
+            || matches!(plan, EndPlan::At(lines, _) if lines != 0);
         if state.key() != state.laid {
             shell.invalidate_layout();
             shell.request_redraw();
@@ -1712,6 +1805,7 @@ where
         let Some(now) = redraw else {
             return;
         };
+        state.scrolled = false;
         state.caret_at = caret_at;
         state.flag = caret_at
             .map(|at| self.flag(renderer, text_box, at.x - text_box.x, state.flag.as_ref()));

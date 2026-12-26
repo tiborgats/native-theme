@@ -1100,7 +1100,8 @@ fn end_from_after_a_wrapped_space_stays_on_the_shown_line_as_k1147_reads() -> Te
 /// the application performing the actions End sent, then the next redraw
 /// request's rounds as iced_winit runs them ([`REDRAW_ROUNDS`]): the area
 /// built again and the request handed to it, the application performing
-/// the actions it sent.
+/// the actions it sent; an error where the last round sends any, which
+/// iced_winit would not perform before it draws (review 62, minor 3).
 fn end_after(
     r: &ResolvedTheme,
     b: &LaidBreak,
@@ -1186,11 +1187,14 @@ fn end_after(
     drop(window);
     performed(&mut content, &sent);
     let first = (content.cursor().position, content.cursor().selection);
-    for _ in 0..REDRAW_ROUNDS {
+    for round in 1..=REDRAW_ROUNDS {
         let mut window = resumed(r, &content, &sent, height, size(height), tree)?;
         let _ = window.redraw_at(Instant::now());
         tree = std::mem::replace(&mut window.tree, Tree::empty());
         drop(window);
+        if round == REDRAW_ROUNDS && !sent.borrow().is_empty() {
+            return Err(format!("the last round sent {:?}", sent.borrow()));
+        }
         performed(&mut content, &sent);
     }
     let last = (content.cursor().position, content.cursor().selection);
@@ -1411,6 +1415,19 @@ fn the_highlighter_lays_the_text_again_from_the_first_changed_line() {
         paint.update(&to);
         assert_eq!(paint.current_line(), want, "{:?}", to.range);
     }
+    // Review 62 S1: under a selection from line 10 to line 14, the bytes
+    // iced fills on middle line 12 changed (the area laid at another
+    // width) lay it again from line 12.
+    let filled = |bytes: Range<usize>| Settings {
+        filled: vec![(12, vec![bytes])],
+        ..settings(Some((at(10, 2), at(14, 3))), white)
+    };
+    let mut paint = Paint::new(&filled(0..4));
+    for _ in 0..50 {
+        let _ = paint.highlight_line("abc").count();
+    }
+    paint.update(&filled(0..2));
+    assert_eq!(paint.current_line(), 12, "a middle line's filled bytes");
 }
 
 /// Review 61 S3: a selected part of a right-to-left run that ends its
@@ -1471,6 +1488,85 @@ fn selected_text_iced_fills_nothing_under_keeps_the_texts_colour() -> TestResult
     Ok(())
 }
 
+/// Review 62 S1: a selection across three paragraphs whose middle one, left
+/// to right, holds a right-to-left run that wraps onto a visual line of
+/// its own, which iced fills nothing under (its leftmost glyph, the run's
+/// glyphs standing in visual order, starts after its rightmost one ends):
+/// that line's text keeps the text's colour, not the selected text's,
+/// which under kde-breeze light is white on the white field. The width is
+/// the first from 60 that lays such a line.
+#[test]
+fn a_selected_middle_paragraphs_line_iced_fills_nothing_under_keeps_the_texts_colour() -> TestResult
+{
+    use iced_core::text::{Paragraph as _, Renderer as _};
+    use iced_widget::graphics::text::Paragraph as Laid;
+    let r = kde();
+    let (a, b, c) = ("אבגד", "הוזח", "שלום");
+    let middle = format!("abcd {a} {b} {c} {a} {b} {c} {a} {b} {c} efgh");
+    let renderer = crate::widgets::text_field::tests::renderer()?;
+    let lay = |width: f32| {
+        Laid::with_text(text::Text {
+            content: middle.as_str(),
+            bounds: Size::new(width, f32::INFINITY),
+            size: Pixels(14.0),
+            line_height: text::LineHeight::default(),
+            font: renderer.default_font(),
+            align_x: text::Alignment::Default,
+            align_y: alignment::Vertical::Top,
+            shaping: text::Shaping::Advanced,
+            wrapping: text::Wrapping::default(),
+        })
+    };
+    // The visual line iced fills nothing of, its box in the paragraph.
+    let unfilled = |laid: &Laid| {
+        (laid.buffer().layout_runs()).find_map(|run| {
+            let (first, last) = (run.glyphs.first()?, run.glyphs.last()?);
+            (first.start >= last.end).then(|| Rectangle {
+                x: run.glyphs.iter().map(|g| g.x).fold(f32::INFINITY, f32::min),
+                y: run.line_top,
+                width: run.line_w,
+                height: run.line_height,
+            })
+        })
+    };
+    let (width, line) = (60..300)
+        .map(|width| width as f32)
+        .find_map(|width| unfilled(&lay(width)).map(|line| (width, line)))
+        .ok_or("no width lays a line iced fills nothing under")?;
+    let room = text_box_room(&r)?;
+    let mut content = Content::with_text(&format!("abc\n{middle}\nabc"));
+    content.move_to(text_editor::Cursor {
+        position: Position { line: 2, column: 1 },
+        selection: Some(Position { line: 0, column: 1 }),
+    });
+    let sent = Sent::default();
+    let mut window = Window::new(
+        logged_high(&r, &content, &sent, 400.0)?,
+        Size::new(width + room, 420.0),
+    )?;
+    window.focus(ID);
+    window.relayout();
+    let _ = window.redraw_at(Instant::now());
+    let shot = window.shot(1.0);
+    let text = (window.node.bounds()).shrink(Padding::new(ICED_EDITOR_PADDING));
+    if text.height < line.y + 2.0 * line.height {
+        return Err(format!("the line below the box at width {width}").into());
+    }
+    // The first paragraph's one visual line above it.
+    let top = text.y + line.height + line.y;
+    let mut dark = 0;
+    for y in (top as u32)..((top + line.height) as u32) {
+        for x in ((text.x + line.x) as u32)..((text.x + line.x + line.width) as u32) {
+            let pixel = window.pixel(&shot, 1.0, x, y).ok_or("outside the shot")?;
+            if pixel.iter().all(|&c| c < 100) {
+                dark += 1;
+            }
+        }
+    }
+    assert!(dark > 0, "width {width}: {line:?}");
+    Ok(())
+}
+
 /// K1158 to K1162: End with a selection goes as from a caret at the cursor
 /// alone, under K1147 and K1148's rule from the visual line Qt shows the
 /// cursor on, the anchor playing no part, and drops the
@@ -1485,10 +1581,11 @@ fn selected_text_iced_fills_nothing_under_keeps_the_texts_colour() -> TestResult
 /// right-to-left run that ends its visual line, the wrapped space alone)
 /// too; the cursor at p on the line after `abc` from that line's second
 /// place, another line, as after Shift+Down. A theme stating no mark leaves
-/// End to iced, which goes elsewhere at some. A line a triple click chose
-/// (iced's `SelectLine`), not moved on, its anchor at its cursor, leaves
-/// End to iced (review 60 M1: iced's triple click leaves the cursor inside
-/// the paragraph, Qt's at its end).
+/// End to iced, which goes elsewhere at some. From a line a triple click
+/// chose (iced's `SelectLine`), not moved on, its anchor at its cursor, End
+/// goes to the paragraph's end at once and drops the selection, as Qt's
+/// from its triple click's paragraph (K1160; review 62 S4), where iced's
+/// own End goes elsewhere at some.
 #[test]
 fn end_with_a_selection_goes_from_the_cursor_as_k1162_reads() -> TestResult {
     use Selected::{Across, By, Set};
@@ -1499,7 +1596,7 @@ fn end_with_a_selection_goes_from_the_cursor_as_k1162_reads() -> TestResult {
     none.caret.direction_mark = None;
     let alone = Around::ALONE;
     let at = |line: usize, column: usize| Position { line, column };
-    let (mut iced_differs, mut unhighlighted) = (false, 0);
+    let (mut iced_differs, mut triple_differs, mut unhighlighted) = (false, false, 0);
     for b in &breaks {
         let len = b.text.len();
         let long = [
@@ -1531,14 +1628,16 @@ fn end_with_a_selection_goes_from_the_cursor_as_k1162_reads() -> TestResult {
         }
         let triple = By(b.column, Action::SelectLine);
         let ended = end_after(&r, b, alone, triple.clone())?;
-        let own = end_after(&none, b, alone, triple)?;
+        let paragraph_end = (at(0, len), None);
         assert_eq!(
             (ended.first, ended.last),
-            (own.first, own.last),
+            (paragraph_end, paragraph_end),
             "{:?} p {}, SelectLine",
             b.text,
             b.position
         );
+        let own = end_after(&none, b, alone, triple)?;
+        triple_differs |= own.last != paragraph_end;
         let earlier = Around { above: 1, ..alone };
         let ended = end_after(&r, b, earlier, Across(at(0, 1), at(1, b.column)))?;
         let want = (at(1, qt_end_from(b, b.column)?), None);
@@ -1553,6 +1652,10 @@ fn end_with_a_selection_goes_from_the_cursor_as_k1162_reads() -> TestResult {
     assert!(
         iced_differs,
         "iced's own End goes where Qt's does throughout"
+    );
+    assert!(
+        triple_differs,
+        "iced's own End from a chosen paragraph goes to its end throughout"
     );
     assert!(unhighlighted > 0, "every short selection highlighted");
     Ok(())
@@ -1716,20 +1819,38 @@ enum OffBefore {
 /// caret's top and the text box's height.
 type EndedOff = ((Position, Option<Position>), f32, f32);
 
+/// A turn of the wheel before End in [`end_off_the_box`]: by `y` lines
+/// (`ScrollDelta::Lines`), with a frame after it, or where `with_end`, in
+/// the same batch of events as End, the application performing neither
+/// before End (iced_winit 0.14.1 `src/lib.rs`, `run_instance`,
+/// `AboutToWait`; review 62 minor 1).
+#[derive(Clone, Copy, Debug)]
+struct Turn {
+    y: f32,
+    with_end: bool,
+}
+
+impl Turn {
+    /// A turn with a frame after it.
+    const fn framed(y: f32) -> Self {
+        Self { y, with_end: false }
+    }
+}
+
 /// Where End leaves the cursor of `b`'s paragraph under 12 lines `abc`, 12
 /// more below, in an area 100 high laid as `b` was, from `before`, made
 /// before the first frame, which scrolls the box to the cursor; then, where
 /// `wheel` is `Some`, the wheel turned over the area by that much (the `y`
 /// of `ScrollDelta::Lines`) and a frame; then End and the next redraw
 /// request's rounds ([`REDRAW_ROUNDS`]), the application performing the
-/// actions after each: the cursor and the
-/// selection's anchor, the top of the caret iced reported at the frame
+/// actions after each but the last, which must send none: the cursor and
+/// the selection's anchor, the top of the caret iced reported at the frame
 /// before End from the text box's, and the text box's height.
 fn end_off_the_box(
     r: &ResolvedTheme,
     b: &LaidBreak,
     before: OffBefore,
-    wheel: Option<f32>,
+    wheel: Option<Turn>,
 ) -> Result<EndedOff, String> {
     let room = text_box_room(r)?;
     let text = format!("{}{}{}", "abc\n".repeat(12), b.text, "\nabc".repeat(12));
@@ -1749,17 +1870,19 @@ fn end_off_the_box(
     let mut window = Window::new(logged_high(r, &content, &sent, height)?, size)?;
     window.focus(ID);
     let _ = window.redraw_at(Instant::now());
-    if let Some(y) = wheel {
+    if let Some(turn) = wheel {
         let over = mouse::Cursor::Available(window.node.bounds().center());
         let wheel = mouse::Event::WheelScrolled {
-            delta: mouse::ScrollDelta::Lines { x: 0.0, y },
+            delta: mouse::ScrollDelta::Lines { x: 0.0, y: turn.y },
         };
         let _ = window.event(Event::Mouse(wheel), over);
-        let tree = std::mem::replace(&mut window.tree, Tree::empty());
-        drop(window);
-        performed(&mut content, &sent);
-        window = resumed(r, &content, &sent, height, size, tree)?;
-        let _ = window.redraw_at(Instant::now());
+        if !turn.with_end {
+            let tree = std::mem::replace(&mut window.tree, Tree::empty());
+            drop(window);
+            performed(&mut content, &sent);
+            window = resumed(r, &content, &sent, height, size, tree)?;
+            let _ = window.redraw_at(Instant::now());
+        }
     }
     let text_box = (window.node.bounds()).shrink(Padding::new(ICED_EDITOR_PADDING));
     let caret = state_of::<State>(&window.tree)
@@ -1777,7 +1900,9 @@ fn end_off_the_box(
         let _ = window.redraw_at(Instant::now());
     }
     drop(window);
-    performed(&mut content, &sent);
+    if !sent.borrow().is_empty() {
+        return Err(format!("the last round sent {:?}", sent.borrow()));
+    }
     let cursor = content.cursor();
     Ok((
         (cursor.position, cursor.selection),
@@ -1795,7 +1920,10 @@ fn end_off_the_box(
 /// cursor leaning back) and the line p starts, on which K1093 shows the
 /// caret, below it; and after the wheel turned 12 lines down, the paragraph
 /// wholly above the box. End goes where Qt's does (K1147), below the box
-/// at once, above it at the frame after the editor scrolled to it.
+/// at once, above it at the frame after the editor scrolled to it; and so
+/// too where the wheel turned in the same batch of events as End, the
+/// caret of the frame before then no longer where it stood (review 62
+/// minor 1).
 #[test]
 fn end_from_a_caret_goes_where_qt_goes_from_a_line_off_the_box() -> TestResult {
     let r = kde();
@@ -1816,12 +1944,19 @@ fn end_from_a_caret_goes_where_qt_goes_from_a_line_off_the_box() -> TestResult {
             "{case}: the caret at {caret} in a box {height} high"
         );
         assert_eq!(ended, want, "{case}, below the box");
-        let (ended, caret, _) = end_off_the_box(&r, b, OffBefore::Caret(b.column), Some(-3.0))?;
+        let turn = Turn::framed(-3.0);
+        let (ended, caret, _) = end_off_the_box(&r, b, OffBefore::Caret(b.column), Some(turn))?;
         assert!(
             caret + 2.0 * b.line_height < 0.5,
             "{case}: the caret at {caret}"
         );
         assert_eq!(ended, want, "{case}, above the box");
+        let turn = Turn {
+            with_end: true,
+            ..turn
+        };
+        let (ended, _, _) = end_off_the_box(&r, b, OffBefore::Caret(b.column), Some(turn))?;
+        assert_eq!(ended, want, "{case}, the wheel in End's batch");
     }
     Ok(())
 }
@@ -1845,7 +1980,7 @@ fn end_with_a_selection_goes_where_qt_goes_from_a_line_above_the_box() -> TestRe
         selections.extend(short_selections(b)?);
         for (anchor, cursor, what) in selections {
             let before = OffBefore::Selection(anchor, cursor);
-            let (ended, _, _) = end_off_the_box(&r, b, before, Some(-3.0))?;
+            let (ended, _, _) = end_off_the_box(&r, b, before, Some(Turn::framed(-3.0)))?;
             assert_eq!(
                 ended,
                 (at(qt_end_from(b, cursor)?), None),
@@ -1950,6 +2085,153 @@ fn end_after_the_cursor_moved_on_before_the_next_redraw_request_presses_nothing(
         drop(window);
         performed(&mut content, &sent);
         assert_eq!(content.cursor().position, left, "{case}");
+        assert_eq!(content.cursor().selection, None, "{case}");
+    }
+    Ok(())
+}
+
+/// kde-more.md K1171, under kde-breeze's `text_area.interaction`
+/// `QLineEdit`: in an area holding "alpha beta gamma", "beta" (6..10)
+/// selected, the clipboard "CLIP", Ctrl+Insert copies "beta" and sends
+/// nothing; Shift+Insert pastes "CLIP"; Shift+Delete cuts "beta". With the
+/// caret at 6 and nothing selected Shift+Delete sends nothing. Read-only,
+/// Ctrl+Insert copies and the other two send nothing. Under a theme stating
+/// no interaction (adwaita) Ctrl+Insert copies nothing.
+#[test]
+fn ctrl_insert_shift_insert_and_shift_delete_copy_paste_and_cut() -> TestResult {
+    use crate::widgets::drop_down::tests::held_key;
+    use crate::widgets::text_field::tests::Clip;
+    let (ctrl, shift) = (keyboard::Modifiers::CTRL, keyboard::Modifiers::SHIFT);
+    // What a press leaves: the actions sent and the clipboard.
+    let pressed = |r: &ResolvedTheme,
+                   read_only: bool,
+                   selected: bool,
+                   named: Named,
+                   modifiers: keyboard::Modifiers|
+     -> Result<(Vec<Action>, Option<String>), String> {
+        let mut content = Content::with_text("alpha beta gamma");
+        if selected {
+            Selected::Set(6, 10).make(&mut content, 0);
+        } else {
+            content.move_to(text_editor::Cursor {
+                position: Position { line: 0, column: 6 },
+                selection: None,
+            });
+        }
+        let sent = Sent::default();
+        let logged = Rc::clone(&sent);
+        let area = TextArea::new(r, &content)
+            .map_err(|e| format!("{e:?}"))?
+            .on_action(move |action| logged.borrow_mut().push(action))
+            .id(ID)
+            .size(14.0)
+            .height(Length::Fixed(100.0));
+        let area = if read_only { area.read_only() } else { area };
+        let mut window = Window::new(Element::new(area), SIZE)?;
+        window.focus(ID);
+        let mut clip = Clip(Some("CLIP".to_owned()));
+        let key = held_key(keyboard::Key::Named(named), None, false, modifiers);
+        let _ = window.event_with(key, mouse::Cursor::Unavailable, &mut clip);
+        drop(window);
+        let actions = sent.take();
+        Ok((actions, clip.0))
+    };
+    let r = kde();
+    let clip = |text: &str| Some(text.to_owned());
+    let edits = |actions: &[Action]| {
+        (actions.iter())
+            .filter(|action| matches!(action, Action::Edit(_)))
+            .count()
+    };
+    let (sent, copied) = pressed(&r, false, true, Named::Insert, ctrl)?;
+    assert_eq!((edits(&sent), copied), (0, clip("beta")), "Ctrl+Insert");
+    let (sent, copied) = pressed(&r, false, true, Named::Insert, shift)?;
+    assert!(
+        matches!(sent.as_slice(), [Action::Edit(text_editor::Edit::Paste(text))] if text.as_str() == "CLIP"),
+        "Shift+Insert: {sent:?}"
+    );
+    assert_eq!(copied, clip("CLIP"), "Shift+Insert");
+    let (sent, copied) = pressed(&r, false, true, Named::Delete, shift)?;
+    assert!(
+        matches!(sent.as_slice(), [Action::Edit(text_editor::Edit::Delete)]),
+        "Shift+Delete: {sent:?}"
+    );
+    assert_eq!(copied, clip("beta"), "Shift+Delete");
+    let (sent, copied) = pressed(&r, false, false, Named::Delete, shift)?;
+    assert_eq!(
+        (edits(&sent), copied),
+        (0, clip("CLIP")),
+        "Shift+Delete, nothing selected"
+    );
+    let (sent, copied) = pressed(&r, true, true, Named::Insert, ctrl)?;
+    assert_eq!(
+        (edits(&sent), copied),
+        (0, clip("beta")),
+        "read-only Ctrl+Insert"
+    );
+    for named in [Named::Insert, Named::Delete] {
+        let (sent, copied) = pressed(&r, true, true, named, shift)?;
+        assert_eq!(
+            (edits(&sent), copied),
+            (0, clip("CLIP")),
+            "read-only {named:?}"
+        );
+    }
+    let adwaita = native_theme::Theme::preset(native_theme::Preset::Adwaita)
+        .resolve(&native_theme::ThemeContext::light());
+    let (_, copied) = pressed(&adwaita, false, true, Named::Insert, ctrl)?;
+    assert_eq!(copied, clip("CLIP"), "adwaita's Ctrl+Insert");
+    Ok(())
+}
+
+/// Review 62 minor 2: a key that moves nothing between End and the next
+/// redraw request (Shift pressed alone) keeps End's second step, which
+/// takes the cursor where Qt's End goes (K1158), the selection dropped. At
+/// all eight of [`k1093_breaks`]'s breaks, under kde-breeze's `QtFlag`,
+/// the cursor at p selected from the paragraph's start.
+#[test]
+fn end_after_a_key_that_moves_nothing_still_takes_its_second_step() -> TestResult {
+    let r = kde();
+    let (breaks, _) = k1093_breaks(&r)?;
+    assert_eq!(breaks.len(), 8);
+    let room = text_box_room(&r)?;
+    for b in &breaks {
+        let mut content = Content::with_text(&b.text);
+        Selected::Set(0, b.column).make(&mut content, 0);
+        let sent = Sent::default();
+        let size = Size::new(b.width + room, 100.0);
+        let mut window = Window::new(logged(&r, &content, &sent)?, size)?;
+        window.focus(ID);
+        let _ = window.redraw_at(Instant::now());
+        let _ = window.event(
+            key_event(keyboard::Key::Named(Named::End), None, false),
+            mouse::Cursor::Unavailable,
+        );
+        let _ = window.event(
+            key_event(keyboard::Key::Named(Named::Shift), None, false),
+            mouse::Cursor::Unavailable,
+        );
+        let mut tree = std::mem::replace(&mut window.tree, Tree::empty());
+        drop(window);
+        performed(&mut content, &sent);
+        let case = format!("{:?} p {}", b.text, b.position);
+        assert_eq!(
+            (content.cursor().position.column, content.cursor().selection),
+            (b.column, None),
+            "{case}: collapsed"
+        );
+        for _ in 1..REDRAW_ROUNDS {
+            let mut window = resumed(&r, &content, &sent, 100.0, size, tree)?;
+            let _ = window.redraw_at(Instant::now());
+            tree = std::mem::replace(&mut window.tree, Tree::empty());
+            drop(window);
+            performed(&mut content, &sent);
+        }
+        let want = Position {
+            line: 0,
+            column: qt_end_from(b, b.column)?,
+        };
+        assert_eq!(content.cursor().position, want, "{case}");
         assert_eq!(content.cursor().selection, None, "{case}");
     }
     Ok(())

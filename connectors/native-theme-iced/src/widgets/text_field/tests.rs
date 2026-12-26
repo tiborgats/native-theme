@@ -226,6 +226,16 @@ impl<'a> Window<'a> {
     }
 
     pub(crate) fn event(&mut self, event: Event, cursor: mouse::Cursor) -> Handled {
+        self.event_with(event, cursor, &mut clipboard::Null)
+    }
+
+    /// [`Self::event`] with `clipboard` as the window's clipboard.
+    pub(crate) fn event_with(
+        &mut self,
+        event: Event,
+        cursor: mouse::Cursor,
+        clipboard: &mut dyn clipboard::Clipboard,
+    ) -> Handled {
         let mut messages = Vec::new();
         let mut shell = Shell::new(&mut messages);
         self.element.as_widget_mut().update(
@@ -234,7 +244,7 @@ impl<'a> Window<'a> {
             Layout::new(&self.node),
             cursor,
             &self.renderer,
-            &mut clipboard::Null,
+            clipboard,
             &mut shell,
             &Rectangle::with_size(self.size),
         );
@@ -822,6 +832,100 @@ fn escape_leaves_the_field_as_it_is() -> TestResult {
             );
         }
     }
+    Ok(())
+}
+
+/// A clipboard of one text, the standard one.
+#[derive(Debug, Default)]
+pub(crate) struct Clip(pub(crate) Option<String>);
+
+impl clipboard::Clipboard for Clip {
+    fn read(&self, kind: clipboard::Kind) -> Option<String> {
+        (kind == clipboard::Kind::Standard)
+            .then(|| self.0.clone())
+            .flatten()
+    }
+
+    fn write(&mut self, kind: clipboard::Kind, contents: String) {
+        if kind == clipboard::Kind::Standard {
+            self.0 = Some(contents);
+        }
+    }
+}
+
+/// kde-more.md K1171, under kde-breeze's `input.interaction` `QLineEdit`:
+/// in a field holding "alpha beta gamma", "beta" (6..10) selected, the
+/// clipboard "CLIP", Ctrl+Insert copies "beta", the text kept; Shift+Insert
+/// replaces it by "CLIP"; Shift+Delete cuts it, "alpha  gamma" and "beta"
+/// on the clipboard. With the caret at 6 and nothing selected Shift+Delete
+/// deletes nothing. (The field has no read-only state.) Under a theme
+/// stating no interaction (adwaita) the three are iced's own: Ctrl+Insert
+/// copies nothing.
+#[test]
+fn ctrl_insert_shift_insert_and_shift_delete_copy_paste_and_cut() -> TestResult {
+    use crate::widgets::drop_down::tests::held_key;
+    use keyboard::key::Named;
+    let id = widget::Id::new(ID);
+    let key = |named: Named, modifiers: keyboard::Modifiers| {
+        held_key(keyboard::Key::Named(named), None, false, modifiers)
+    };
+    let (ctrl, shift) = (keyboard::Modifiers::CTRL, keyboard::Modifiers::SHIFT);
+    // What a press leaves: the values published and the clipboard.
+    let pressed = |r: &ResolvedTheme,
+                   range: Option<(usize, usize)>,
+                   named: Named,
+                   modifiers: keyboard::Modifiers|
+     -> Result<(Vec<String>, Option<String>), Box<dyn std::error::Error>> {
+        let values: Rc<std::cell::RefCell<Vec<String>>> = Rc::default();
+        let push = Rc::clone(&values);
+        let field = TextField::new(r, "", "alpha beta gamma")?
+            .on_input(move |value: String| push.borrow_mut().push(value))
+            .id(ID)
+            .width(240.0)
+            .size(14.0);
+        let mut window = Window::new(Element::new(field), SIZE)?;
+        window.focus(ID);
+        let mut place: Box<dyn Operation> = match range {
+            Some((start, end)) => Box::new(text_operation::select_range(id.clone(), start, end)),
+            None => Box::new(text_operation::move_cursor_to(id.clone(), 6)),
+        };
+        window.operate(place.as_mut());
+        let mut clip = Clip(Some("CLIP".to_owned()));
+        let held = Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers));
+        let _ = window.event_with(held, mouse::Cursor::Unavailable, &mut clip);
+        let _ = window.event_with(key(named, modifiers), mouse::Cursor::Unavailable, &mut clip);
+        let values = values.borrow().clone();
+        Ok((values, clip.0))
+    };
+    let r = kde();
+    let beta = Some((6, 10));
+    let clip = |text: &str| Some(text.to_owned());
+    assert_eq!(
+        pressed(&r, beta, Named::Insert, ctrl)?,
+        (vec![], clip("beta")),
+        "Ctrl+Insert"
+    );
+    assert_eq!(
+        pressed(&r, beta, Named::Insert, shift)?,
+        (vec!["alpha CLIP gamma".to_owned()], clip("CLIP")),
+        "Shift+Insert"
+    );
+    assert_eq!(
+        pressed(&r, beta, Named::Delete, shift)?,
+        (vec!["alpha  gamma".to_owned()], clip("beta")),
+        "Shift+Delete"
+    );
+    assert_eq!(
+        pressed(&r, None, Named::Delete, shift)?,
+        (vec![], clip("CLIP")),
+        "Shift+Delete, nothing selected"
+    );
+    let adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(
+        pressed(&adwaita, beta, Named::Insert, ctrl)?,
+        (vec![], clip("CLIP")),
+        "adwaita's Ctrl+Insert"
+    );
     Ok(())
 }
 
