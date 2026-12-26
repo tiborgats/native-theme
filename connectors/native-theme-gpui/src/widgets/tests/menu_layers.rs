@@ -71,7 +71,7 @@ fn kde_window(cx: &mut TestAppContext, popover: Option<Runs>) -> VisualTestConte
         let page = cx.new(|_| Page { popover });
         gpui_component::Root::new(page, window, cx)
     });
-    let mut cx = VisualTestContext::from_window(handle.into(), cx);
+    let cx = VisualTestContext::from_window(handle.into(), cx);
     cx.simulate_resize(size(px(900.), px(700.)));
     cx
 }
