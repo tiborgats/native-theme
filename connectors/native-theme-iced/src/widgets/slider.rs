@@ -316,8 +316,9 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
 /// value at the pointer and holds it, Up and Down with the pointer over it
 /// and the wheel with Ctrl move it a step (`shift_step` with Shift), and it
 /// takes no other key.
-/// The handle shows hovered while the pointer is over it, the other parts
-/// while it is over the slider. With [`Slider::ticks`] it draws marks
+/// The handle shows hovered while the pointer is over it, under `QSlider`
+/// over its whole square box, the corners outside the round knob included
+/// (K1113, K1114), the other parts while it is over the slider. With [`Slider::ticks`] it draws marks
 /// beside the groove. From right to left a horizontal one starts at its
 /// right end.
 pub struct Slider<'a, T, Message> {
@@ -780,15 +781,24 @@ where
     }
 
     /// The pointer's states, the slider's and the handle's, as indices of
-    /// [`POINTER`].
+    /// [`POINTER`]. Under `QSlider` the handle is hovered over its whole
+    /// square box, where a press holds it, the corners outside the round
+    /// knob included, and nowhere outside it ([`Self::handle_box`];
+    /// `SliderInteraction::QSlider`, "The hover": kde-more.md K1113,
+    /// K1114); else over its drawn rectangle.
     fn pointer(&self, state: &State, geometry: &Geometry, cursor: mouse::Cursor) -> [usize; 2] {
         if state.dragging {
             [2, 2]
         } else {
             let over = |bounds: Option<Rectangle>| bounds.is_some_and(|b| cursor.is_over(b));
+            let handle = if self.look().is_some_and(|look| look.qt) {
+                self.handle_box(geometry)
+            } else {
+                self.handle(geometry)
+            };
             [
                 usize::from(over(Some(geometry.bounds))),
-                usize::from(over(self.handle(geometry))),
+                usize::from(over(handle)),
             ]
         }
     }

@@ -254,6 +254,60 @@ fn the_handle_is_hovered_over_the_handle_alone() -> TestResult {
     Ok(())
 }
 
+/// Under kde-breeze's `QSlider` the handle takes its hovered look over its
+/// whole square box, where a press holds it, at the corners outside the
+/// round knob too, and is at rest 1 outside the box on the groove
+/// (`SliderInteraction::QSlider`, "The hover"; kde-more.md K1113, K1114).
+/// From 0 to 10 at 5 the handle's centre is 110 along the slider: the box
+/// from 100 to 120 along it and 0 to 20 across, the knob 1 inside it; read
+/// on the outline's pixel left of the knob's centre, as
+/// [`the_handle_is_hovered_over_the_handle_alone`] reads it.
+#[test]
+fn the_handle_is_hovered_over_its_whole_box_as_k1113_reads() -> TestResult {
+    let r = kde();
+    let outline = |flags: WidgetState| -> Result<Color, Box<dyn std::error::Error>> {
+        match r.slider.thumb(flags).stroke {
+            native_theme::Stroke::Uniform { color, .. } => {
+                Ok(over(fill(&r.slider.thumb(flags))?, to_color(color)))
+            }
+            _ => Err("no uniform outline".into()),
+        }
+    };
+    let rest = outline(WidgetState::NONE)?;
+    let hovered = outline(WidgetState::HOVER)?;
+    // How far `pixel` is from `color`, the largest channel's difference.
+    let off = |pixel: Option<[u8; 3]>, color: Color| -> f32 {
+        let want = [color.r, color.g, color.b].map(|c| c * 255.0);
+        pixel.map_or(f32::INFINITY, |got| {
+            got.iter()
+                .zip(want)
+                .map(|(&got, want)| (f32::from(got) - want).abs())
+                .fold(0.0, f32::max)
+        })
+    };
+    for (along, across, want, other) in [
+        (100.5, 0.5, hovered, rest),
+        (119.5, 0.5, hovered, rest),
+        (100.5, 19.5, hovered, rest),
+        (119.5, 19.5, hovered, rest),
+        (99.5, 10.0, rest, hovered),
+        (120.5, 10.0, rest, hovered),
+    ] {
+        let seen = Rc::new(Cell::new(5.0));
+        let mut window = Window::new(framed(slider(&r, 5.0, &seen)?), WIDE)?;
+        let b = bounds(&window).ok_or("no slider")?;
+        let cursor = mouse::Cursor::Available(Point::new(b.x + along, b.y + across));
+        redraw(&mut window, cursor);
+        let shot = window.shot(1.0);
+        let edge = window.pixel(&shot, 1.0, (b.x + 110.0 - 9.0) as u32, b.center_y() as u32);
+        assert!(
+            off(edge, want) < off(edge, other),
+            "pointer at ({along}, {across}): {edge:?}"
+        );
+    }
+    Ok(())
+}
+
 /// The ring round the handle shows for a focus by a key and not for a
 /// focus by a press (`focus_ring.trigger` keyboard-only in `kde-breeze`).
 #[test]
@@ -1690,6 +1744,32 @@ fn the_hover_fade_shows_before_the_focus_fade() -> TestResult {
     assert_eq!(s.at(500, over).px(line), focused, "without the pointer");
     assert_between(s.at(550, over).px(line), focused, hovered, 0.5, "both");
     assert_eq!(s.at(600, over).px(line), hovered);
+    Ok(())
+}
+
+/// K1116: with the pointer at a corner of the handle's box, outside the
+/// round knob, the hovered line fades in and out over 100 ms as from the
+/// knob's centre.
+#[test]
+fn the_hover_fades_from_a_corner_of_the_box() -> TestResult {
+    let (mut s, centre, line) = followed(MotionPreference::Full)?;
+    let mouse::Cursor::Available(at) = centre else {
+        return Err("no pointer".into());
+    };
+    let corner = mouse::Cursor::Available(Point::new(at.x - 9.5, at.y - 9.5));
+    let none = mouse::Cursor::Unavailable;
+    let rest = s.at(0, none).px(line);
+    assert_eq!(s.at(100, corner).px(line), rest, "the fade's start");
+    assert!(s.redraw, "no fade from the corner");
+    let midway = s.at(150, corner).px(line);
+    let hovered = s.at(200, corner).px(line);
+    assert!(hovered != rest, "no hovered line from the corner");
+    assert!(
+        midway != rest && midway != hovered,
+        "no fade midway from the corner: {midway:?}"
+    );
+    let _ = s.at(300, none);
+    assert_between(s.at(350, none).px(line), hovered, rest, 0.5, "leaving");
     Ok(())
 }
 
