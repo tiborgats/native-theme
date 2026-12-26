@@ -23,6 +23,7 @@ use native_theme::{
 use super::baseline::FieldText;
 use super::blink::{Blink, Typed};
 use super::caret_flag::{caret_flag, draw_flag};
+use super::tab_moves::{TabFocus, TabMove};
 use crate::LineAlign;
 use crate::fade::{Fades, FlagRuns, faded_look};
 use crate::focus_ring::{FocusRing, RingLook};
@@ -404,9 +405,11 @@ where
 /// drawn round the field while it holds the focus, as
 /// [`crate::focus_rings_with`] draws it, so it needs no ring round it.
 /// Where the theme states `input.interaction` `QLineEdit`, the focus that
-/// Tab gives the field (iced's `focus_next` after a Tab the field saw)
-/// selects all its text, as Qt's line edit (K957); any other way in, and
-/// under any other theme, the caret stands at the end, as iced puts it.
+/// Tab gives the field ([`super::focus_next_by_tab`], which the application
+/// runs for Tab) selects all its text, as Qt's line edit (K957); any other
+/// way in (iced's own `focus_next`, a focus by code, Shift+Tab's
+/// [`super::focus_previous_by_tab`], a press), and under any other theme,
+/// the caret stands at the end, as iced puts it.
 ///
 /// Requires the `widgets` feature (on by default).
 pub struct TextField<'a, Message, Renderer>
@@ -750,20 +753,6 @@ struct State<P: text::Paragraph> {
     composing: bool,
     /// The line's fades.
     fades: Fades,
-    /// Whether the last key's press or pointer's press the field saw was
-    /// Tab, with no modifier: a focus the field gains then came by Tab.
-    /// It lasts until the first frame after an operation reached the field
-    /// past the Tab ([`State::tab_operated`]).
-    tab_last: bool,
-    /// Whether an operation reached the field since its Tab. iced hands
-    /// the Tab's focus move to the application by a subscription, whose
-    /// message comes back after the key's own frame (iced_winit 0.14.1
-    /// `src/lib.rs`: the window's events go to the subscriptions after its
-    /// interface takes them, through iced_futures 0.14.0
-    /// `subscription::Tracker::broadcast`'s channel), so a frame can come
-    /// between the key and the move; the move's operation always reaches
-    /// every field, so the frame after it ends the Tab's focus.
-    tab_operated: bool,
 }
 
 impl<P: text::Paragraph> State<P> {
@@ -781,8 +770,6 @@ impl<P: text::Paragraph> State<P> {
             shown: None,
             composing: false,
             fades: Fades::default(),
-            tab_last: false,
-            tab_operated: false,
         }
     }
 
@@ -942,8 +929,6 @@ where
         renderer: &Renderer,
         operation: &mut dyn Operation,
     ) {
-        let by_tab =
-            state_of::<State<Renderer::Paragraph>>(tree).is_some_and(|state| state.tab_last);
         let Some(child) = tree.children.first_mut() else {
             return;
         };
@@ -951,15 +936,19 @@ where
             let mut disabled = super::mnemonic::Disabled(self.id.clone());
             operation.custom(self.id.as_ref(), layout.bounds(), &mut disabled);
         }
-        let was_focused = state_mut::<text_input::State<Renderer::Paragraph>>(child)
-            .is_some_and(|input| input.is_focused());
         Widget::operate(&mut self.input, child, layout, renderer, operation);
         if let Some(input) = state_mut::<text_input::State<Renderer::Paragraph>>(child) {
             // Tab into the field selects all its text (K957), where the
-            // theme states `input.interaction` `QLineEdit`; iced's field puts
-            // the caret at the end.
-            if self.qt_keys && by_tab && !was_focused && input.is_focused() {
-                input.select_all();
+            // theme states `input.interaction` `QLineEdit`: the focus that
+            // `focus_next_by_tab` has just given it. iced's field puts the
+            // caret at the end, and keeps it there for any other way in,
+            // Shift+Tab among them, which K957 did not read.
+            if self.qt_keys {
+                let mut tab = TabFocus(None);
+                operation.custom(None, layout.bounds(), &mut tab);
+                if tab.0 == Some(TabMove::Forward) && input.is_focused() {
+                    input.select_all();
+                }
             }
             let mut place = CaretPlace {
                 now: input.cursor().state(&self.value),
@@ -975,7 +964,6 @@ where
         let input = input_of::<Renderer::Paragraph>(tree);
         if let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) {
             state.observe(input, false, false);
-            state.tab_operated |= state.tab_last;
         }
     }
 
@@ -1001,28 +989,7 @@ where
                     state.window = false;
                     state.typed.clear();
                 }
-                window::Event::RedrawRequested(now) => {
-                    state.now = *now;
-                    if state.tab_operated {
-                        state.tab_last = false;
-                        state.tab_operated = false;
-                    }
-                }
-                _ => {}
-            }
-        }
-        // Whether a focus the field gains next came by Tab (K957).
-        if let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) {
-            match event {
-                Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) => {
-                    state.tab_last = *key == keyboard::Key::Named(keyboard::key::Named::Tab)
-                        && modifiers.is_empty();
-                    state.tab_operated = false;
-                }
-                Event::Mouse(mouse::Event::ButtonPressed(_)) => {
-                    state.tab_last = false;
-                    state.tab_operated = false;
-                }
+                window::Event::RedrawRequested(now) => state.now = *now,
                 _ => {}
             }
         }

@@ -601,38 +601,45 @@ fn focused_shot(
 }
 
 /// K957: Tab into a field of a theme stating `input.interaction`
-/// `QLineEdit` (kde-breeze) selects all its text; Shift+Tab, which K957 did
-/// not read, a press before the focus, and a theme stating no interaction
-/// (adwaita) leave iced's caret at the end.
+/// `QLineEdit` (kde-breeze), `focus_next_by_tab`, selects all its text;
+/// Shift+Tab's `focus_previous_by_tab`, which K957 did not read, iced's own
+/// `focus_next`, a Tab key the field saw before it, and a theme stating no
+/// interaction (adwaita) leave iced's caret at the end.
 #[test]
 fn tab_into_a_qt_field_selects_all_its_text() -> TestResult {
-    use iced_core::widget::operation::focusable;
     let adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
     let value = Value::new("abc");
     let all = cursor::State::Selection { start: 0, end: 3 };
     let end = cursor::State::Index(3);
-    let tab = |shift: bool| {
+    let tab_key = || {
         crate::widgets::drop_down::tests::held_key(
             keyboard::Key::Named(keyboard::key::Named::Tab),
             None,
             false,
-            if shift {
-                keyboard::Modifiers::SHIFT
-            } else {
-                keyboard::Modifiers::default()
-            },
+            keyboard::Modifiers::default(),
         )
     };
-    let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
-    for (r, before, want, what) in [
-        (kde(), tab(false), all, "Tab, QLineEdit"),
-        (kde(), tab(true), end, "Shift+Tab"),
-        (kde(), press, end, "a press, then the focus by code"),
-        (adwaita, tab(false), end, "Tab, no interaction stated"),
+    type Move = fn() -> Box<dyn Operation>;
+    let next: Move = || Box::new(super::super::focus_next_by_tab());
+    let previous: Move = || Box::new(super::super::focus_previous_by_tab());
+    let iced_next: Move = || Box::new(focusable::focus_next());
+    for (r, key, operation, want, what) in [
+        (kde(), false, next, all, "Tab, QLineEdit"),
+        (kde(), false, previous, end, "Shift+Tab"),
+        (
+            kde(),
+            true,
+            iced_next,
+            end,
+            "a Tab key, then iced's focus_next",
+        ),
+        (adwaita, false, next, end, "Tab, no interaction stated"),
     ] {
         let mut window = Window::new(ours(&r, "abc", |f| f)?, SIZE)?;
-        let _ = window.event(before, mouse::Cursor::Unavailable);
-        window.operate_chained(focusable::focus_next());
+        if key {
+            let _ = window.event(tab_key(), mouse::Cursor::Unavailable);
+        }
+        window.operate_chained(operation());
         let (focused, cursor) = input_of::<Paragraph>(&window.tree).ok_or("no field")?;
         assert!(focused, "{what}: focused");
         assert_eq!(cursor.state(&value), want, "{what}");
@@ -663,51 +670,79 @@ fn field_of(window: &Window<'_>, index: usize) -> Option<(bool, cursor::State)> 
     input_of::<Paragraph>(tree).map(|(focused, cursor)| (focused, cursor.state(&value)))
 }
 
-/// The rulings of 2026-12-26, R-2: K957's Tab does not outlive the focus
-/// move it caused. Tab moves the focus to field `a`, which selects all its
-/// text; after the next frame a focus by code of field `b` leaves iced's
-/// caret at its end, not all of it selected.
+/// The Tab operations move as iced's `focus_next` and `focus_previous`,
+/// but wrap straight round (the rulings of 2026-12-26, R-2b): from field
+/// `b`, the last, Tab focuses `a`, the first, which selects all its text
+/// (K957) and leaves `b`; from `a`, Shift+Tab focuses `b`, its caret at the
+/// end (K957 did not read Shift+Tab), and leaves `a`; Tab from `a` focuses
+/// `b`, all selected.
 #[test]
-fn a_focus_by_code_after_a_tabs_move_and_a_frame_selects_nothing() -> TestResult {
+fn a_tab_wraps_round_and_selects_all_in_the_field_it_reaches() -> TestResult {
     let all = cursor::State::Selection { start: 0, end: 3 };
     let end = cursor::State::Index(3);
     let mut window = Window::new(two_fields()?, SIZE)?;
-    let _ = window.event(
-        crate::widgets::drop_down::tests::held_key(
-            keyboard::Key::Named(keyboard::key::Named::Tab),
-            None,
-            false,
-            keyboard::Modifiers::default(),
-        ),
-        mouse::Cursor::Unavailable,
-    );
-    window.operate_chained(focusable::focus_next());
-    assert_eq!(field_of(&window, 0), Some((true, all)), "Tab into a");
-    let _ = window.redraw_at(Instant::now());
     window.focus("b");
-    assert_eq!(field_of(&window, 1), Some((true, end)), "b by code");
+    window.operate_chained(super::super::focus_next_by_tab());
+    assert_eq!(field_of(&window, 0), Some((true, all)), "Tab round into a");
+    assert_eq!(field_of(&window, 1).map(|f| f.0), Some(false), "b left");
+    window.operate_chained(super::super::focus_previous_by_tab());
+    assert_eq!(
+        field_of(&window, 1),
+        Some((true, end)),
+        "Shift+Tab round into b"
+    );
+    assert_eq!(field_of(&window, 0).map(|f| f.0), Some(false), "a left");
+    window.focus("a");
+    window.operate_chained(super::super::focus_next_by_tab());
+    assert_eq!(field_of(&window, 1), Some((true, all)), "Tab into b");
     Ok(())
 }
 
-/// iced's Tab reaches the application by a subscription, its focus move a
-/// task that can run after the key's frame ([`State::tab_operated`]): Tab,
-/// a frame, and then the move into the field still selects all its text.
+/// A Tab's select-all ends with its move (the rulings of 2026-12-26,
+/// R-2b): after Tab's move into `a` or Shift+Tab's into `b`, or a Tab key
+/// that started no move, then 0, 1 or 5 frames, a focus by code of the
+/// other field leaves iced's caret at its end.
 #[test]
-fn a_frame_between_the_tab_and_its_move_keeps_k957() -> TestResult {
-    let all = cursor::State::Selection { start: 0, end: 3 };
-    let mut window = Window::new(two_fields()?, SIZE)?;
-    let _ = window.event(
-        crate::widgets::drop_down::tests::held_key(
-            keyboard::Key::Named(keyboard::key::Named::Tab),
-            None,
-            false,
-            keyboard::Modifiers::default(),
-        ),
-        mouse::Cursor::Unavailable,
-    );
-    let _ = window.redraw_at(Instant::now());
-    window.operate_chained(focusable::focus_next());
-    assert_eq!(field_of(&window, 0), Some((true, all)), "Tab into a");
+fn a_focus_by_code_after_a_tab_selects_nothing() -> TestResult {
+    let end = cursor::State::Index(3);
+    type Move = fn() -> Box<dyn Operation>;
+    let next: Move = || Box::new(super::super::focus_next_by_tab());
+    let previous: Move = || Box::new(super::super::focus_previous_by_tab());
+    for (before, (id, index), what) in [
+        (Some(next), ("b", 1), "Tab"),
+        (Some(previous), ("a", 0), "Shift+Tab"),
+        (None, ("b", 1), "a Tab key alone"),
+    ] {
+        for frames in [0, 1, 5] {
+            let mut window = Window::new(two_fields()?, SIZE)?;
+            let _ = window.event(
+                crate::widgets::drop_down::tests::held_key(
+                    keyboard::Key::Named(keyboard::key::Named::Tab),
+                    None,
+                    false,
+                    keyboard::Modifiers::default(),
+                ),
+                mouse::Cursor::Unavailable,
+            );
+            if let Some(operation) = before {
+                window.operate_chained(operation());
+                assert_eq!(
+                    field_of(&window, 1 - index).map(|f| f.0),
+                    Some(true),
+                    "{what}: precondition, the move focuses the field"
+                );
+            }
+            for _ in 0..frames {
+                let _ = window.redraw_at(Instant::now());
+            }
+            window.focus(id);
+            assert_eq!(
+                field_of(&window, index),
+                Some((true, end)),
+                "{what}, {frames} frames, then {id} by code"
+            );
+        }
+    }
     Ok(())
 }
 

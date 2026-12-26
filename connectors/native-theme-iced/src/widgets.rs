@@ -55,6 +55,7 @@ mod sizes;
 mod slider;
 mod steps;
 mod tab_bar;
+mod tab_moves;
 mod table;
 mod text_area;
 mod text_field;
@@ -137,6 +138,7 @@ pub(crate) use steps::{StepColors, StepColumn};
 pub use tab_bar::TabBar;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use tab_bar::{tab_bar_look, tab_states};
+pub use tab_moves::{focus_next_by_tab, focus_previous_by_tab};
 pub use table::{Column, Sort, Table};
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use table::{cell_states as table_cell_states, header_states, table_look};
