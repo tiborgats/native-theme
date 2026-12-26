@@ -946,16 +946,19 @@ pub enum ListInteraction {
     /// * **A right click** (K300, a table; K1224, probe Q72, a list and a
     ///   tree): the right press makes the row under it current and selects
     ///   it alone before the context menu opens (in a tree the cell
-    ///   clicked current, its row selected); where several rows may be
-    ///   selected, a right click on a selected row makes it current and
+    ///   clicked current, its row selected); with `ExtendedSelection` (a
+    ///   list, a tree), a right click on a selected row makes it current and
     ///   keeps the selection, one on an unselected row selects it alone; on
     ///   the current row nothing changes.
     ///
     /// Not measured: a tree's keys; the look of several selected rows above
     /// scale 1 and their text colours; the Shift keys in dark; the
     /// context-menu keys on Wayland or above scale 1, with several rows
-    /// selected, or for an item partly in view; a right click with Shift or
-    /// Ctrl, on the empty area or a header; a column-selecting or
+    /// selected, for an item partly in view, in a `QListView` in icon mode,
+    /// a list of several columns or a tree without root decoration; a right
+    /// click with Shift or Ctrl, on the empty area or a header, under
+    /// `MultiSelection` or `ContiguousSelection`, or on a selected row of a
+    /// table with `ExtendedSelection`; a column-selecting or
     /// empty-selecting table in light, unfocused, right to left or above
     /// scale 1.
     QtItemView,
