@@ -433,6 +433,9 @@ not look for one.
       `docs/platform-facts.md` §2.1.5, and state the ring on that part in each preset; adwaita's rings the model
       cannot place are `[error 0.8.4] (backlog 5784)`.
 - [ ] [error 0.8.5] (backlog 558) The same for material-3 and ios-13, as `[error 0.8.4] (backlog 558)` says.
+      *2026-12-26:* Material's part read from Compose Material 3 1.5.0: focus shows as the state layer, 40 round for
+      the check box, the radio button and the switch (`StateLayerSize = 40.0.dp`), and a slider's handle narrows to
+      `FocusHandleWidth = 2.0.dp` (the work folder's `platform-measure/material/rows.md`, MAT-5); ios-13's is open.
 - [ ] [measure 0.8.4] (backlog 576) Open question: does a Windows 11 text box show the system focus
       visual at all? `docs/platform-facts.md` §2.1.5 gives WinUI's focus
       visual (`focus_ring_*`) and §2.4 Text Input (`:1219`), for the
@@ -6106,6 +6109,11 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       looked up. Crate: native-theme, gpui, egui, iced; size L; checked: material.rs:2483 ("its pressed state
       layer is drawn around the handle"); platform-facts §2.5 (the 40 dp halo). Needs a part in the model;
       material.md has no row; release in the sorting: 0.8.5.
+      *2026-12-26:* Compose Material 3 1.5.0 answers the radio button and the switch too: a 40 dp round state layer
+      round the check box, the radio button and the switch (`StateLayerSize = 40.0.dp` in `CheckboxTokens.kt`,
+      `RadioButtonTokens.kt`, `SwitchTokens.kt`), and none on the slider, whose handle narrows from 4 to 2 when
+      pressed (`SliderTokens.kt`); the selected box's hover layer colour was not read (the work folder's
+      `platform-measure/material/rows.md`, MAT-22).
 - [ ] [error 0.8.5] (limits L210) presets/material.rs, `splitter`: The pressed handle's size (12 x 52) and
       corners "are not stated". The handle does not change its size when dragged. Crate: native-theme,
       connectors; size S; checked: the comment; the handle's part is the divider's. Goes with the grip the
@@ -7285,6 +7293,53 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
 - [ ] [error 0.8.5] (backlog 5858) material-3's and ios-13's motion tokens: both state none, as `[error 0.8.4]
       (backlog 5858)` says for the desktops; Material 3's duration and easing tokens and UIKit's are to be
       researched first.
+
+### material-3: values Compose Material 3 1.5.0 refutes (2026-12-26)
+
+Read from Compose Material 3 1.5.0's own files (androidx 919e948e, Apache-2.0), the model 0.8.5 follows (decision C2 of
+docs/todo_v0.8.5_phones-spec.md), each value read twice, and where named on the Android host's runs 51607729928 and
+51652468417 (Android 17, SwiftShader, 320 dpi); the draft rows MAT-1 to MAT-49 are in the work folder's
+`platform-measure/material/rows.md` (the advance report of 2026-12-26). The preset cites Google's web components
+(`v0_192`, material-web) for each value below, which is why material.md's rows did not refute them.
+
+- [ ] [error 0.8.5] (Material 34) presets/material.rs, `radio.dot`: 10 (`RADIO_DOT_SIZE`), where Compose draws the
+      dot 12 (`RadioButtonDotSize = 12.dp`, `tokens/RadioButtonTokens.kt`; draft row MAT-24). material.md's row 34
+      calls the 10 `FIXED ALREADY` against material-web, not against Compose. Crate: native-theme; size not
+      estimated; checked: `RADIO_DOT_SIZE` in material.rs, the work folder's `platform-measure/material/rows.md`
+      MAT-24. Run: none, the token states it; release in the sorting: 0.8.5.
+- [ ] [error 0.8.5] (Material, menu) presets/material.rs, the menu's row: `menu.icon_text_gap` 16
+      (`MENU_ICON_TEXT_GAP`), `menu.item` padding left and right 16 (`MENU_ITEM_PADDING_HORIZONTAL`) and 48 as the
+      row's most height (`MENU_ROW_HEIGHT` in `max_size`), where Compose's `DropdownMenuItem` pads its content 12
+      on each side and 12 between a leading icon and the text (`DropdownMenuItemHorizontalPadding = 12.dp`, default
+      content padding 12 across, 0 down) and makes 48 the row's least height (`sizeIn(minHeight =
+      MenuListItemContainerHeight)`, `MenuListItemContainerHeight = 48.dp`; `Menu.kt`, `MenuDefaults.kt`; draft row
+      MAT-29). Not settled there: which items an application's context menu on a phone uses (the expressive
+      selectable items pad otherwise). Crate: native-theme; size not estimated; checked: the three constants in
+      material.rs, MAT-29. Run: none for the plain item; release in the sorting: 0.8.5.
+- [ ] [error 0.8.5] (Material 1) presets/material.rs, `list.item_label`: 14 (`typography.body`), where Compose's list
+      row sets its label in body-large, 16 (`ItemLabelTextFont = BodyLarge`, `tokens/ListTokens.kt`; draft row
+      MAT-31), as material.md's *Body size* says ("If the body stays 14, `list.item_label` still needs its own
+      16"). Not settled: the row's padding, where `ListItem.kt` (8 above and below, 16 at the sides, 16 after the
+      leading content) and `ListTokens.kt` (10 above and below, 12 between) disagree; which one a `ListItem` lays
+      out was not traced (the Android probe pass P-4 measures it). Crate: native-theme; size not estimated; checked:
+      the material-3 snapshot's `list.item_label` (14 px), MAT-31. Run: P-4 for the padding; release in the
+      sorting: 0.8.5.
+- [ ] [error 0.8.5] (Material, state layer) presets/material.rs, the pressed state layer 0.12
+      (`PRESSED_STATE_LAYER_OPACITY`, material-web's), which the snapshot's pressed fills of check box, tab, list and
+      side bar carry, where Compose's is 0.1 (`PressedStateLayerOpacity = 0.1f`, `tokens/StateTokens.kt`, beside
+      hover 0.08, focus 0.1 and dragged 0.16; draft row MAT-8), and the Android host drew 0.082 to 0.088 on a
+      filled button held 1500 ms (run 51607729928, both runs). Not settled: the other parts' layers on a device
+      (check box, list and tab were not drawn there). Crate: native-theme; size not estimated; checked:
+      `PRESSED_STATE_LAYER_OPACITY` in material.rs, MAT-8. Run: the Android probe passes for the other parts;
+      release in the sorting: 0.8.5.
+- [ ] [error 0.8.5] (Material, focus) presets/material.rs, `focus_ring`: a ring 3 wide, offset 2, keyboard only
+      (`FOCUS_RING_WIDTH`, `FOCUS_RING_OFFSET`, `FOCUS_RING_KEYBOARD_ONLY`, material-web's), where Compose draws no
+      ring by default: its `RippleDefaults.ThemeConfiguration` is `Focus.Opacity`, a focus state layer at 0.1
+      (`Ripple.kt`, `tokens/StateTokens.kt`), the inset ring (outer 2, inner 3) being an option (draft row MAT-5);
+      on the Android host a Tab focus changed no pixel outside the button's bounds (run 51607729928, both runs).
+      Keyboard only agrees. Not settled: which focus configuration Android's own applications set. Crate:
+      native-theme and the connectors' focus drawing; size not estimated; checked: the three constants in
+      material.rs, MAT-5. Run: none for Compose's default; release in the sorting: 0.8.5.
 
 ### 0.8.0's checked buttons: what the parked facts leave pending (2026-11-23)
 
