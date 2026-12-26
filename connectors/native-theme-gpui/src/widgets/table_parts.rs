@@ -148,8 +148,9 @@ const ROW_GROUP: &str = "native-table-row";
 
 /// The width of a cell's grid line down its right edge: 1 px, the width
 /// component draws a row's line along its lower edge at (`border_b_1`,
-/// `table/state.rs`, `TableState::render_table_row`); the model states no
-/// width for the grid.
+/// `table/state.rs`, `TableState::render_table_row`). The model's
+/// `list.grid_width` is not read here yet: kde-breeze, the one preset that
+/// states it, states 1 (kde-more.md K818).
 const GRID_LINE: f32 = 1.0;
 
 /// How far right of its column a reversed `QHeaderView` draws a section,
