@@ -788,20 +788,15 @@ let controls: Column<'_, Message> = column![
   goes to the paragraph's end (K1147 to K1149); with a selection End goes
   as from a caret at the cursor alone, on the visual line Qt shows the
   cursor on, the anchor playing no part, and drops the selection (K1158
-  to K1162). The cursor's line is placed from the caret iced reported at
-  the last frame (with a selection, where its highlight starts); where
-  iced highlights nothing of the selection (a part of a right-to-left run
-  that ends its visual line, or the wrapped space alone), from where an
-  earlier frame placed the text, while iced's editor cannot have scrolled
-  since (no wheel over the area, the visual line the editor scrolls into
-  view for the cursor inside the box, the text reaching the box's bottom
-  where it is scrolled; a scroll the application performs on the content
-  itself is not seen). Where neither places it (no frame has, or the
-  cursor's line lies more lines below the box's first than the box shows,
-  and one), End collapses the selection to the cursor and goes to Qt's
-  place at the next frame, the cursor shown for that one frame. Where Qt's
-  place lies above or below the box, an `Action::Scroll` brings it inside
-  before the press. A line or a word a click chose, not moved on, or one
+  to K1162): End collapses the selection to the cursor and presses at
+  Qt's place at the next redraw request, from the caret iced reports
+  there; iced_winit 0.14.1 performs that request's messages and lays the
+  window again before it draws (three rounds at most), so no frame shows
+  the collapsed cursor. Where no place is found there, iced's own End from
+  the collapsed cursor. Where Qt's place lies outside the box, an
+  `Action::Scroll` brings it inside before the press; on a line wholly
+  above the box, the scroll comes first and the press at the next redraw
+  request. A line or a word a click chose, not moved on, or one
   extended with Shift, whose highlight starts before its anchor and its
   cursor, keeps iced's own End (iced's triple click leaves the cursor
   inside the paragraph, Qt's at its end). A single

@@ -1097,9 +1097,10 @@ fn end_from_after_a_wrapped_space_stays_on_the_shown_line_as_k1147_reads() -> Te
 /// Where End leaves the cursor of `b`'s paragraph with the selection
 /// `select` makes, in an area of `r` laid as `b` was, `around` it: the
 /// first frame, what `around` puts between it and the key, a frame, End,
-/// the application performing the actions End sent, the area built again
-/// and its next frame, the application performing the actions that frame
-/// sent.
+/// the application performing the actions End sent, then the next redraw
+/// request's rounds as iced_winit runs them ([`REDRAW_ROUNDS`]): the area
+/// built again and the request handed to it, the application performing
+/// the actions it sent.
 fn end_after(
     r: &ResolvedTheme,
     b: &LaidBreak,
@@ -1177,29 +1178,34 @@ fn end_after(
         return Err(format!("{:?}: nothing selected", b.text));
     }
     let before = content.cursor().position;
-    let shown = state_of::<State>(&window.tree)
-        .and_then(|state| state.shown_at)
-        .map(|shown| shown.line);
     let _ = window.event(
         key_event(keyboard::Key::Named(Named::End), None, false),
         mouse::Cursor::Unavailable,
     );
-    let tree = std::mem::replace(&mut window.tree, Tree::empty());
+    let mut tree = std::mem::replace(&mut window.tree, Tree::empty());
     drop(window);
     performed(&mut content, &sent);
     let first = (content.cursor().position, content.cursor().selection);
-    let mut window = resumed(r, &content, &sent, height, size(height), tree)?;
-    let _ = window.redraw_at(Instant::now());
-    drop(window);
-    performed(&mut content, &sent);
+    for _ in 0..REDRAW_ROUNDS {
+        let mut window = resumed(r, &content, &sent, height, size(height), tree)?;
+        let _ = window.redraw_at(Instant::now());
+        tree = std::mem::replace(&mut window.tree, Tree::empty());
+        drop(window);
+        performed(&mut content, &sent);
+    }
     let last = (content.cursor().position, content.cursor().selection);
     Ok(Ended {
         before,
         first,
         last,
-        shown,
     })
 }
+
+/// How many times iced_winit 0.14.1 hands a redraw request to the
+/// interface before it draws, while the request publishes messages, the
+/// application's update run on them and the interface built again between
+/// (`src/lib.rs`, `run_instance`, `RedrawRequested`).
+const REDRAW_ROUNDS: usize = 3;
 
 /// An area of `content` under `r`, `height` high, each action it sends
 /// pushed to `sent`, in a window `size`, its widgets' state `tree`, as
@@ -1226,10 +1232,9 @@ struct Ended {
     before: Position,
     /// The cursor and the selection's anchor after End's own actions.
     first: (Position, Option<Position>),
-    /// The same after the next frame's actions too.
+    /// The same after the next redraw request's rounds too
+    /// ([`REDRAW_ROUNDS`]), before anything is drawn.
     last: (Position, Option<Position>),
-    /// The first line the area knew it showed before End.
-    shown: Option<usize>,
 }
 
 /// How [`end_after`] lays a break's paragraph and reaches End.
@@ -1355,21 +1360,19 @@ fn qt_end_from(b: &LaidBreak, column: usize) -> Result<usize, String> {
 /// cursor on, the anchor playing no part, and drops the
 /// selection; under kde-breeze's `caret.direction_mark` `QtFlag`, which
 /// states the rule for End, at all eight of [`k1093_breaks`]'s breaks,
-/// each selection made before the area's first frame: those from the
-/// paragraph's start, which iced highlights from there and reports its
-/// caret at, at once (the cursor at p, shown at the next line's start,
-/// from the paragraph's start, another line, as after Shift+Down; the
-/// whole paragraph, Qt's triple click, and iced's `Select(DocumentEnd)`
-/// from its start); the short ones ([`short_selections`]) at once where
-/// iced highlights any of them, and where it highlights none (a
-/// right-to-left run that ends its visual line, the wrapped space alone),
-/// its caret then reported at the text box's corner whatever the scroll,
-/// collapsed to the cursor, then at the next frame where Qt's goes; the
-/// cursor at p on the line after `abc` from that line's second place, at
-/// once. A theme stating no mark leaves End to iced, which goes elsewhere
-/// at some. A line a triple click chose (iced's `SelectLine`), not moved
-/// on, its anchor at its cursor, leaves End to iced (review 60 M1: iced's
-/// triple click leaves the cursor inside the paragraph, Qt's at its end).
+/// each selection made before the area's first frame, collapsed to its
+/// cursor by End itself and taken to Qt's place by the next redraw
+/// request's press, before anything is drawn: the cursor at p, shown at the
+/// next line's start, from the paragraph's start; the whole paragraph,
+/// Qt's triple click, and iced's `Select(DocumentEnd)` from its start; the
+/// short ones ([`short_selections`]), those iced highlights none of (a
+/// right-to-left run that ends its visual line, the wrapped space alone)
+/// too; the cursor at p on the line after `abc` from that line's second
+/// place, another line, as after Shift+Down. A theme stating no mark leaves
+/// End to iced, which goes elsewhere at some. A line a triple click chose
+/// (iced's `SelectLine`), not moved on, its anchor at its cursor, leaves
+/// End to iced (review 60 M1: iced's triple click leaves the cursor inside
+/// the paragraph, Qt's at its end).
 #[test]
 fn end_with_a_selection_goes_from_the_cursor_as_k1162_reads() -> TestResult {
     use Selected::{Across, By, Set};
@@ -1380,7 +1383,7 @@ fn end_with_a_selection_goes_from_the_cursor_as_k1162_reads() -> TestResult {
     none.caret.direction_mark = None;
     let alone = Around::ALONE;
     let at = |line: usize, column: usize| Position { line, column };
-    let (mut iced_differs, mut collapsed, mut at_once) = (false, 0, 0);
+    let (mut iced_differs, mut unhighlighted) = (false, 0);
     for b in &breaks {
         let len = b.text.len();
         let long = [
@@ -1395,7 +1398,7 @@ fn end_with_a_selection_goes_from_the_cursor_as_k1162_reads() -> TestResult {
             let ended = end_after(&r, b, alone, select.clone())?;
             let want = (at(0, qt_end_from(b, ended.before.column)?), None);
             let case = format!("{:?} p {}, {what}, {ended:?}", b.text, b.position);
-            assert_eq!(ended.first, want, "{case}");
+            assert_eq!(ended.first, (ended.before, None), "{case}");
             assert_eq!(ended.last, want, "{case}");
             let own = end_after(&none, b, alone, select)?;
             iced_differs |= own.first != want;
@@ -1404,14 +1407,11 @@ fn end_with_a_selection_goes_from_the_cursor_as_k1162_reads() -> TestResult {
             let ended = end_after(&r, b, alone, Set(anchor, cursor))?;
             let want = (at(0, qt_end_from(b, cursor)?), None);
             let case = format!("{:?} p {}, {what}, {ended:?}", b.text, b.position);
-            if highlights(b, anchor, cursor)? {
-                at_once += 1;
-                assert_eq!(ended.first, want, "highlighted: {case}");
-            } else {
-                collapsed += 1;
-                assert_eq!(ended.first, (at(0, cursor), None), "unhighlighted: {case}");
-                assert_eq!(ended.last, want, "unhighlighted: {case}");
+            if !highlights(b, anchor, cursor)? {
+                unhighlighted += 1;
             }
+            assert_eq!(ended.first, (at(0, cursor), None), "{case}");
+            assert_eq!(ended.last, want, "{case}");
         }
         let triple = By(b.column, Action::SelectLine);
         let ended = end_after(&r, b, alone, triple.clone())?;
@@ -1428,7 +1428,7 @@ fn end_with_a_selection_goes_from_the_cursor_as_k1162_reads() -> TestResult {
         let want = (at(1, qt_end_from(b, b.column)?), None);
         assert_eq!(
             (ended.first, ended.last),
-            (want, want),
+            ((at(1, b.column), None), want),
             "{:?} p {}, from line 0",
             b.text,
             b.position
@@ -1438,10 +1438,7 @@ fn end_with_a_selection_goes_from_the_cursor_as_k1162_reads() -> TestResult {
         iced_differs,
         "iced's own End goes where Qt's does throughout"
     );
-    assert!(
-        at_once > 0 && collapsed > 0,
-        "{at_once} at once, {collapsed} collapsed"
-    );
+    assert!(unhighlighted > 0, "every short selection highlighted");
     Ok(())
 }
 
@@ -1466,68 +1463,47 @@ fn short_selections(b: &LaidBreak) -> Result<[(usize, usize, &'static str); 7], 
     ])
 }
 
-/// End with a short selection ([`short_selections`]) iced highlights none
-/// of, under kde-breeze's `QtFlag`, at all eight of [`k1093_breaks`]'s
-/// breaks: at once where Qt's goes, from where a frame of the caret before
-/// placed the text, in a box 200 high: the paragraph alone, the caret at
-/// the anchor, and under 12 lines `abc` with 12 more below, the caret on the
-/// third line below it, the box scrolled to that line; and with the cursor
-/// at p on that paragraph from the second place of the first of the 12
-/// lines `abc` above it, 3 below it, the caret on the last, a line the box,
-/// scrolled to it, does not show, the highlight's start above the box
-/// (review 60 S2). The caret's frame shows the whole paragraph, so that
-/// iced's editor does not scroll for the cursor, whichever way it leans.
+/// End with a selection in a scrolled box, under kde-breeze's `QtFlag`, at
+/// all eight of [`k1093_breaks`]'s breaks, in a box 200 high: each short
+/// selection ([`short_selections`]) iced highlights none of, under 12 lines
+/// `abc` with 12 more below, the caret on the third line below it in the
+/// frame before, the box scrolled to that line; and the cursor at p on that
+/// paragraph from the second place of the first of the 12 lines `abc`
+/// above it, 3 below it, the caret on the last in the frame before, the
+/// highlight's start above the box (review 60 S2). End collapses the
+/// selection to its cursor and the next redraw request's press takes it
+/// where Qt's goes.
 #[test]
-fn end_with_a_selection_iced_highlights_nothing_of_goes_at_once_from_the_shown_text() -> TestResult
-{
+fn end_with_a_selection_goes_where_qt_goes_in_a_scrolled_box() -> TestResult {
     use Selected::{Across, Set};
     let r = kde();
     let (breaks, _) = k1093_breaks(&r)?;
     assert_eq!(breaks.len(), 8);
     let at = |line: usize, column: usize| Position { line, column };
-    let scrolled = Around {
-        above: 12,
-        below: 12,
-        height: 200.0,
-        ..Around::ALONE
-    };
-    let alone = Around {
-        height: 200.0,
-        ..Around::ALONE
-    };
     let mut unhighlighted = 0;
     for b in &breaks {
-        for around in [alone, scrolled] {
-            let line = around.above;
-            for (anchor, cursor, what) in short_selections(b)? {
-                if highlights(b, anchor, cursor)? {
-                    continue;
-                }
-                unhighlighted += 1;
-                let caret = match line {
-                    0 => at(line, anchor),
-                    _ => at(line + 3, 1),
-                };
-                let around = Around {
-                    between: Between::Caret(caret),
-                    ..around
-                };
-                let ended = end_after(&r, b, around, Set(anchor, cursor))?;
-                let case = format!(
-                    "{:?} p {}, {what}, {around:?}, {ended:?}",
-                    b.text, b.position
-                );
-                assert_eq!(
-                    ended.first,
-                    (at(line, qt_end_from(b, cursor)?), None),
-                    "{case}"
-                );
-                assert_eq!(
-                    ended.shown.is_some_and(|shown| shown > 0),
-                    line > 0,
-                    "{case}"
-                );
+        for (anchor, cursor, what) in short_selections(b)? {
+            if highlights(b, anchor, cursor)? {
+                continue;
             }
+            unhighlighted += 1;
+            let around = Around {
+                above: 12,
+                below: 12,
+                height: 200.0,
+                between: Between::Caret(at(15, 1)),
+            };
+            let ended = end_after(&r, b, around, Set(anchor, cursor))?;
+            let case = format!(
+                "{:?} p {}, {what}, {around:?}, {ended:?}",
+                b.text, b.position
+            );
+            assert_eq!(ended.first, (at(12, cursor), None), "{case}");
+            assert_eq!(
+                ended.last,
+                (at(12, qt_end_from(b, cursor)?), None),
+                "{case}"
+            );
         }
         let above = Around {
             above: 12,
@@ -1538,26 +1514,26 @@ fn end_with_a_selection_iced_highlights_nothing_of_goes_at_once_from_the_shown_t
         let ended = end_after(&r, b, above, Across(at(0, 1), at(12, b.column)))?;
         let want = (at(12, qt_end_from(b, b.column)?), None);
         let case = format!("{:?} p {}, from line 0, {ended:?}", b.text, b.position);
-        assert_eq!(ended.first, want, "{case}");
-        assert!(ended.shown.is_some_and(|shown| shown > 0), "{case}");
+        assert_eq!(ended.first, (at(12, b.column), None), "{case}");
+        assert_eq!(ended.last, want, "{case}");
     }
     assert!(unhighlighted > 0, "every short selection highlighted");
     Ok(())
 }
 
-/// Where the text stood at the frame of the caret before a short selection
-/// iced highlights none of ([`short_selections`]), End does not go from it
-/// once iced's editor may have scrolled since, under kde-breeze's `QtFlag`,
-/// at all eight of [`k1093_breaks`]'s breaks: after the wheel turned a line
-/// down (the paragraph under 12 lines `abc`, 12 more below, the caret at
-/// the anchor); after the caret on the first of 3 lines `abc` above the
-/// paragraph, the selection's cursor a line the box did not show; after the
-/// last of the paragraph and one line `abc` below it, 4 above, the caret on
-/// it, was deleted; and after the box, the caret at the paragraph's end
-/// under 4 lines `abc`, grew 20 higher. In each, End goes where Qt's does,
-/// after the collapse at the next frame.
+/// End with a short selection iced highlights none of
+/// ([`short_selections`]) after iced's editor scrolled or its text changed
+/// since the frame of the caret, under kde-breeze's `QtFlag`, at all eight
+/// of [`k1093_breaks`]'s breaks: after the wheel turned a line down (the
+/// paragraph under 12 lines `abc`, 12 more below, the caret at the anchor);
+/// after the caret on the first of 3 lines `abc` above the paragraph, the
+/// selection's cursor a line the box did not show; after the last of the
+/// paragraph and one line `abc` below it, 4 above, the caret on it, was
+/// deleted; and after the box, the caret at the paragraph's end under 4
+/// lines `abc`, grew 20 higher. In each, End collapses the selection to its
+/// cursor and the next redraw request's press takes it where Qt's goes.
 #[test]
-fn end_does_not_go_from_a_place_the_editor_may_have_scrolled_from() -> TestResult {
+fn end_goes_where_qt_goes_after_the_editor_scrolled_or_its_text_changed() -> TestResult {
     let r = kde();
     let (breaks, _) = k1093_breaks(&r)?;
     assert_eq!(breaks.len(), 8);
@@ -1595,17 +1571,225 @@ fn end_does_not_go_from_a_place_the_editor_may_have_scrolled_from() -> TestResul
             for around in ways {
                 tried += 1;
                 let ended = end_after(&r, b, around, Selected::Set(anchor, cursor))?;
+                let case = format!(
+                    "{:?} p {}, {what}, {around:?}, {ended:?}",
+                    b.text, b.position
+                );
+                assert_eq!(ended.first, (at(around.above, cursor), None), "{case}");
                 assert_eq!(
                     ended.last,
                     (at(around.above, qt_end_from(b, cursor)?), None),
-                    "{:?} p {}, {what}, {around:?}, {ended:?}",
-                    b.text,
-                    b.position
+                    "{case}"
                 );
             }
         }
     }
     assert!(tried > 0, "every short selection highlighted");
+    Ok(())
+}
+
+/// What stands on the paragraph before End in [`end_off_the_box`]: the
+/// caret at this byte, or a selection, its anchor's byte and its cursor's.
+#[derive(Clone, Copy, Debug)]
+enum OffBefore {
+    Caret(usize),
+    Selection(usize, usize),
+}
+
+/// Where End leaves the cursor of `b`'s paragraph under 12 lines `abc`, 12
+/// more below, in an area 100 high laid as `b` was, from `before`, made
+/// before the first frame, which scrolls the box to the cursor; then, where
+/// `wheel` is `Some`, the wheel turned over the area by that much (the `y`
+/// of `ScrollDelta::Lines`) and a frame; then End and the next redraw
+/// request's rounds ([`REDRAW_ROUNDS`]), the application performing the
+/// actions after each: the cursor and the
+/// selection's anchor, the top of the caret iced reported at the frame
+/// before End from the text box's, and the text box's height.
+fn end_off_the_box(
+    r: &ResolvedTheme,
+    b: &LaidBreak,
+    before: OffBefore,
+    wheel: Option<f32>,
+) -> Result<((Position, Option<Position>), f32, f32), String> {
+    let room = text_box_room(r)?;
+    let text = format!("{}{}{}", "abc\n".repeat(12), b.text, "\nabc".repeat(12));
+    let mut content = Content::with_text(&text);
+    let at = |column: usize| Position { line: 12, column };
+    let (position, selection) = match before {
+        OffBefore::Caret(column) => (at(column), None),
+        OffBefore::Selection(anchor, cursor) => (at(cursor), Some(at(anchor))),
+    };
+    content.move_to(text_editor::Cursor {
+        position,
+        selection,
+    });
+    let sent = Sent::default();
+    let height = 100.0;
+    let size = Size::new(b.width + room, height);
+    let mut window = Window::new(logged_high(r, &content, &sent, height)?, size)?;
+    window.focus(ID);
+    let _ = window.redraw_at(Instant::now());
+    if let Some(y) = wheel {
+        let over = mouse::Cursor::Available(window.node.bounds().center());
+        let wheel = mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Lines { x: 0.0, y },
+        };
+        let _ = window.event(Event::Mouse(wheel), over);
+        let tree = std::mem::replace(&mut window.tree, Tree::empty());
+        drop(window);
+        performed(&mut content, &sent);
+        window = resumed(r, &content, &sent, height, size, tree)?;
+        let _ = window.redraw_at(Instant::now());
+    }
+    let text_box = (window.node.bounds()).shrink(Padding::new(ICED_EDITOR_PADDING));
+    let caret = state_of::<State>(&window.tree)
+        .and_then(|state| state.caret_at)
+        .ok_or("no caret reported")?;
+    let _ = window.event(
+        key_event(keyboard::Key::Named(Named::End), None, false),
+        mouse::Cursor::Unavailable,
+    );
+    for _ in 0..REDRAW_ROUNDS {
+        let tree = std::mem::replace(&mut window.tree, Tree::empty());
+        drop(window);
+        performed(&mut content, &sent);
+        window = resumed(r, &content, &sent, height, size, tree)?;
+        let _ = window.redraw_at(Instant::now());
+    }
+    drop(window);
+    performed(&mut content, &sent);
+    let cursor = content.cursor();
+    Ok((
+        (cursor.position, cursor.selection),
+        caret.y - text_box.y,
+        text_box.height,
+    ))
+}
+
+/// End from a caret whose place under Qt's rule lies off the box (round
+/// 61's open item), at all eight of [`k1093_breaks`]'s breaks, under
+/// kde-breeze's `QtFlag`: the caret at p, on the paragraph under 12 lines
+/// `abc` with 12 more below, in a box 100 high, where the first frame,
+/// scrolling the box to the cursor, puts the paragraph's first visual line
+/// at the box's bottom (cosmic-text finds no glyph that ends at p for the
+/// cursor leaning back) and the line p starts, on which K1093 shows the
+/// caret, below it; and after the wheel turned 12 lines down, the paragraph
+/// wholly above the box. End goes where Qt's does (K1147), below the box
+/// at once, above it at the frame after the editor scrolled to it.
+#[test]
+fn end_from_a_caret_goes_where_qt_goes_from_a_line_off_the_box() -> TestResult {
+    let r = kde();
+    let (breaks, _) = k1093_breaks(&r)?;
+    assert_eq!(breaks.len(), 8);
+    for b in &breaks {
+        let want = (
+            Position {
+                line: 12,
+                column: qt_end_from(b, b.column)?,
+            },
+            None,
+        );
+        let case = format!("{:?} p {}", b.text, b.position);
+        let (ended, caret, height) = end_off_the_box(&r, b, OffBefore::Caret(b.column), None)?;
+        assert!(
+            caret > height - b.line_height - 0.5,
+            "{case}: the caret at {caret} in a box {height} high"
+        );
+        assert_eq!(ended, want, "{case}, below the box");
+        let (ended, caret, _) = end_off_the_box(&r, b, OffBefore::Caret(b.column), Some(-3.0))?;
+        assert!(
+            caret + 2.0 * b.line_height < 0.5,
+            "{case}: the caret at {caret}"
+        );
+        assert_eq!(ended, want, "{case}, above the box");
+    }
+    Ok(())
+}
+
+/// End with a selection whose cursor's line the box no longer shows at all
+/// (round 61's open item: End's second step pressed nothing there), at all
+/// eight of [`k1093_breaks`]'s breaks, under kde-breeze's `QtFlag`: the
+/// paragraph under 12 lines `abc` with 12 more below, in a box 100 high,
+/// the selection made before the first frame, then the wheel turned 12
+/// lines down, the paragraph wholly above the box; the cursor at p from the
+/// paragraph's start, and each of [`short_selections`]. End goes where Qt's
+/// does, the editor scrolled to the cursor's line first.
+#[test]
+fn end_with_a_selection_goes_where_qt_goes_from_a_line_above_the_box() -> TestResult {
+    let r = kde();
+    let (breaks, _) = k1093_breaks(&r)?;
+    assert_eq!(breaks.len(), 8);
+    let at = |column: usize| Position { line: 12, column };
+    for b in &breaks {
+        let mut selections = vec![(0, b.column, "p from 0")];
+        selections.extend(short_selections(b)?);
+        for (anchor, cursor, what) in selections {
+            let before = OffBefore::Selection(anchor, cursor);
+            let (ended, _, _) = end_off_the_box(&r, b, before, Some(-3.0))?;
+            assert_eq!(
+                ended,
+                (at(qt_end_from(b, cursor)?), None),
+                "{:?} p {}, {what}",
+                b.text,
+                b.position
+            );
+        }
+    }
+    Ok(())
+}
+
+/// End's second step where it finds no place (review 61 M1): the window in
+/// the background by the next redraw request, iced reports no caret there,
+/// and the collapsed cursor goes where iced's own End takes it from there,
+/// never left where the collapse put it. At all eight of
+/// [`k1093_breaks`]'s breaks, under kde-breeze's `QtFlag`, the cursor at p
+/// selected from the paragraph's start; iced's own End from p moves the
+/// cursor at some of them.
+#[test]
+fn end_with_no_caret_at_the_next_redraw_request_is_iceds_own_from_the_collapsed_cursor()
+-> TestResult {
+    let r = kde();
+    let (breaks, _) = k1093_breaks(&r)?;
+    assert_eq!(breaks.len(), 8);
+    let mut none = kde();
+    none.caret.direction_mark = None;
+    let room = text_box_room(&r)?;
+    let mut moved = 0;
+    for b in &breaks {
+        let mut content = Content::with_text(&b.text);
+        Selected::Set(0, b.column).make(&mut content, 0);
+        let sent = Sent::default();
+        let size = Size::new(b.width + room, 100.0);
+        let mut window = Window::new(logged(&r, &content, &sent)?, size)?;
+        window.focus(ID);
+        let _ = window.redraw_at(Instant::now());
+        let _ = window.event(
+            key_event(keyboard::Key::Named(Named::End), None, false),
+            mouse::Cursor::Unavailable,
+        );
+        let tree = std::mem::replace(&mut window.tree, Tree::empty());
+        drop(window);
+        performed(&mut content, &sent);
+        let case = format!("{:?} p {}", b.text, b.position);
+        let collapsed = Position {
+            line: 0,
+            column: b.column,
+        };
+        assert_eq!(content.cursor().position, collapsed, "{case}");
+        let mut window = resumed(&r, &content, &sent, 100.0, size, tree)?;
+        let _ = window.event(
+            Event::Window(window::Event::Unfocused),
+            mouse::Cursor::Unavailable,
+        );
+        let _ = window.redraw_at(Instant::now());
+        drop(window);
+        performed(&mut content, &sent);
+        let own = end_from(&none, b, b.column)?;
+        assert_eq!(content.cursor().position.column, own, "{case}");
+        assert_eq!(content.cursor().selection, None, "{case}");
+        moved += usize::from(own != b.column);
+    }
+    assert!(moved > 0, "iced's own End from p moves the cursor nowhere");
     Ok(())
 }
 
