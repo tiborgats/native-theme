@@ -102,11 +102,11 @@ pub enum Note {
     },
     /// Two parts whose frames egui's own widgets draw lie on different paths (their stated
     /// stroke insets or corners differ), but the atlas wrote both frames with one line width,
-    /// one corner radius and one line colour. Below scale 1, where the theme states
-    /// `layout.raster_rule` `QtRaster`, the install plugin names a frame's part by those three to
-    /// lay its line on the part's stated path; it cannot tell these two apart, so a frame drawn
-    /// with them keeps egui's place, its line half its width inside the box and egui's whole
-    /// radius.
+    /// one corner radius, one line colour and one fill. Below scale 1, where the theme states
+    /// `layout.raster_rule` `QtRaster`, the install plugin names a frame's part by its line, and
+    /// by its fill where the line is shared, to lay its line on the part's stated path; it cannot
+    /// tell these two apart, so a frame drawn with them keeps egui's place, its line half its
+    /// width inside the box and egui's whole radius.
     #[non_exhaustive]
     FramePathShared {
         /// The homes of the two parts, as `"menu.item"` and `"combo_box.item"`.

@@ -339,8 +339,8 @@ pub(crate) fn note_text(note: &native_theme_egui::Note) -> String {
             format!("{path}: stated in a form egui cannot draw")
         }
         Note::FramePathShared { parts: [a, b], .. } => format!(
-            "{a} and {b}: frames written alike on different paths, so below scale 1 such a frame \
-             keeps egui's place"
+            "{a} and {b}: frames written alike, line and fill, on different paths, so below \
+             scale 1 such a frame keeps egui's place"
         ),
         _ => format!("{note:?}"),
     }
@@ -3834,10 +3834,9 @@ fn step_tab(ui: &egui::Ui, tab: &egui::Response, index: usize) -> Option<usize> 
 /// after its last, inside that clip, so the end tabs' flares show.
 /// Where the theme's focus is always the selected tab's ([`TabLook::one_stop`]), the bar is one
 /// focus stop and Left and Right select ([`step_tab`]); else egui's own keys stay.
-/// `trailing` adds what follows the tabs. Where the theme lays its bar as GTK's notebook
-/// (`tab.layout` `TabLayout::GtkNotebook`) and states its scroll buttons' width, a row that
-/// scrolls is the notebook's ([`notebook_row`]): no trailing widgets (GN-77: no menu button);
-/// with room for its tabs, they stand from the bar's padding; without, a scroll button at each
+/// `trailing` adds what follows the tabs, none where the theme lays its bar as GTK's notebook
+/// (`tab.layout` `TabLayout::GtkNotebook`; GN-77: no menu button). Where it does and states its
+/// scroll buttons' width, a row that scrolls is the notebook's ([`notebook_row`]): with room for its tabs, they stand from the bar's padding; without, a scroll button at each
 /// end ([`notebook_button`]), no bar padding at those ends, and between them only whole tabs,
 /// widened to share the room ([`notebook_shown`]). Returns the tab clicked or stepped to.
 pub(crate) fn tab_bar<T: Copy + PartialEq>(
@@ -4112,8 +4111,12 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                     }
                 };
                 // The trailing widgets are the showcase's own tool buttons, which no tab leaf
-                // states: Ghost, transparent at rest.
+                // states: Ghost, transparent at rest. None under GTK's notebook, whatever its
+                // scroll buttons state (GN-77: no menu button).
                 let trailing = |ui: &mut egui::Ui, reg: &mut Registry| {
+                    if notebook {
+                        return;
+                    }
                     ui.scope(|ui| {
                         ghost(ui);
                         trailing(ui, tab, reg);

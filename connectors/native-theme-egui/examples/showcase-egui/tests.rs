@@ -21810,6 +21810,34 @@ fn under_adwaita_the_page_tabs_overflow_as_gtks_notebook() -> Result<(), String>
     Ok(())
 }
 
+/// GN-77: under `TabLayout::GtkNotebook` the page tabs have no menu button whatever the scroll
+/// buttons state: adwaita patched to a scroll button 1 wide, too narrow to stand over a tab
+/// (`demo::notebook_row` lays no notebook row then), in a window too narrow for the tabs, shows
+/// none.
+#[test]
+fn under_gtks_notebook_no_menu_button_whatever_the_scroll_button_states() -> Result<(), String> {
+    use native_theme::{PartPatch, TabRule, ThemePatch, WidgetState};
+    let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, "adwaita", |_| {
+        Some(
+            ThemePatch::new()
+                .tab(TabRule::new().scroll_button(PartPatch::new().min_size([Some(1.0), None]))),
+        )
+    })?;
+    assert_eq!(r.tab.layout, Some(native_theme::TabLayout::GtkNotebook));
+    assert_eq!(
+        r.tab.scroll_button(WidgetState::NONE).min_size[0],
+        Some(1.0),
+        "the patch"
+    );
+    harness.set_size(egui::vec2(crate::WINDOW_SIZE.x / 2.0, crate::WINDOW_SIZE.y));
+    harness.run_steps(SETTLE);
+    let (_, ends, tabs, menu) = notebook_page_row(&harness)?;
+    assert!(!tabs.is_empty(), "the page tabs are shown");
+    assert!(ends.is_empty(), "no notebook row: {ends:?}");
+    assert!(!menu, "GTK's notebook shows no menu button");
+    Ok(())
+}
+
 /// The Text page's link inside a text (`links::text_link`, kde-more.md K990): shown, in
 /// `link.color`, and no Tab stop: Tab round the window never focuses it, where the page's own
 /// links are Tab stops.

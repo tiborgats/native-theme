@@ -7,10 +7,12 @@
 //! own lies half the pen inside with egui's whole radius (`pixels::thin_strokes`).
 //!
 //! egui 0.38 builds a `Button`'s, a `ComboBox`'s and a `TextEdit`'s frame with no shadow
-//! (`theme/default_style.rs`), so nothing but the three values carries the part: a frame drawn
-//! with values two parts of different paths share names neither, and a
-//! [`Note::FramePathShared`] says so. The surface and popup frames are named by their carriers
-//! instead (`shadow::carrier`).
+//! (`theme/default_style.rs`), so nothing but the three values and the fill under the line
+//! carries the part: where two parts of different paths share the line, the fill the atlas wrote
+//! for each tells them apart (`reviews/design-audit-152b.md`; [`Drawn`]); a line and a fill they
+//! share names neither, and a [`Note::FramePathShared`] says so. The base style's
+//! `noninteractive` line is egui's group frame (`Frame::group`, `Ui::group`), the group box's
+//! part. The surface and popup frames are named by their carriers instead (`shadow::carrier`).
 
 use std::sync::Arc;
 
@@ -42,17 +44,52 @@ pub(crate) enum Field {
 }
 
 impl Field {
-    /// The line and the corners `style` holds in this field.
-    fn read(self, style: &egui::Style) -> (egui::Stroke, egui::CornerRadius) {
+    /// The line, the corners and the fill `style` holds in this field for a frame `drawn` draws.
+    fn read(
+        self,
+        style: &egui::Style,
+        drawn: Drawn,
+    ) -> (egui::Stroke, egui::CornerRadius, egui::Color32) {
         let w = &style.visuals.widgets;
-        let entry = |e: &egui::style::WidgetVisuals| (e.bg_stroke, e.corner_radius);
-        match self {
+        let entry = |e: &egui::style::WidgetVisuals| (e.bg_stroke, e.corner_radius, e.weak_bg_fill);
+        let (stroke, radius, weak) = match self {
             Self::Noninteractive => entry(&w.noninteractive),
             Self::Inactive => entry(&w.inactive),
             Self::Hovered => entry(&w.hovered),
             Self::Active => entry(&w.active),
             Self::Open => entry(&w.open),
-            Self::Selection => (style.visuals.selection.stroke, w.active.corner_radius),
+            Self::Selection => (
+                style.visuals.selection.stroke,
+                w.active.corner_radius,
+                w.active.weak_bg_fill,
+            ),
+        };
+        (stroke, radius, drawn.fill(style, weak))
+    }
+}
+
+/// The egui widget a part's frame is drawn by, which decides the fill egui paints under the
+/// frame's line (egui 0.38.0 `theme/default_style.rs`; `Frame::paint` puts both in one
+/// `RectShape`): where two parts of different paths share a line, the fill tells them apart
+/// (audit 152b, [`FramePaths::of`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Drawn {
+    /// A `Button`'s frame (`ButtonStyle`): the field's `weak_bg_fill`.
+    Button,
+    /// A `TextEdit`'s frame (`TextEditStyle`): `visuals.text_edit_bg_color()`.
+    TextEdit,
+    /// `Frame::group` (`Ui::group`), which sets no fill.
+    Group,
+}
+
+impl Drawn {
+    /// The fill a frame of this kind is painted with in `style`, `weak` the field's
+    /// `weak_bg_fill`.
+    fn fill(self, style: &egui::Style, weak: egui::Color32) -> egui::Color32 {
+        match self {
+            Self::Button => weak,
+            Self::TextEdit => style.visuals.text_edit_bg_color(),
+            Self::Group => egui::Color32::TRANSPARENT,
         }
     }
 }
@@ -76,24 +113,27 @@ fn asked(at: &dyn Fn(WidgetState) -> PartStyle, state: WidgetState) -> Asked {
 }
 
 /// One part whose frame egui's own widgets draw from a compiled style's fields: its home, the
-/// role whose cells hold it (`None`: the base style), and the fields with the part each one's
-/// state asks.
+/// role whose cells hold it (`None`: the base style), the egui widget that draws it, and the
+/// fields with the part each one's state asks.
 struct Kind {
     part: &'static str,
     role: Option<Role>,
+    drawn: Drawn,
     fields: Vec<(Field, Asked)>,
 }
 
 impl Kind {
-    /// The kind of `part` in `role`'s cells, each field asked of `at` in its state.
+    /// The kind of `part` in `role`'s cells, drawn by `drawn`, each field asked of `at` in its
+    /// state.
     fn new(
-        (part, role): (&'static str, Option<Role>),
+        (part, role, drawn): (&'static str, Option<Role>, Drawn),
         at: &dyn Fn(WidgetState) -> PartStyle,
         fields: &[(Field, WidgetState)],
     ) -> Self {
         Self {
             part,
             role,
+            drawn,
             fields: fields
                 .iter()
                 .map(|&(field, state)| (field, asked(at, state)))
@@ -204,10 +244,18 @@ impl FramePathSource {
         let list = |s: S| r.list.container(s);
         let row = |s: S| r.combo_box.item(s);
         let item = |s: S| r.menu.item(s);
+        let group = |s: S| r.group_box.container(s);
         let kinds = vec![
+            // the base style's `noninteractive` line: egui's group frame (`Frame::group`,
+            // `Ui::group`), the group box (`style::base`; `style::mod`'s `Surface::GroupBox`)
+            Kind::new(
+                ("group_box.container", None, Drawn::Group),
+                &group,
+                &[(Noninteractive, none)],
+            ),
             // the base style's interactive entries: `theme.button` (`style::base`)
             Kind::new(
-                ("button.body", None),
+                ("button.body", None, Drawn::Button),
                 &button,
                 &[
                     (Inactive, none),
@@ -217,7 +265,7 @@ impl FramePathSource {
                 ],
             ),
             Kind::new(
-                ("button.body", Some(Role::Button)),
+                ("button.body", Some(Role::Button), Drawn::Button),
                 &button,
                 &[
                     (Noninteractive, none),
@@ -228,7 +276,7 @@ impl FramePathSource {
                 ],
             ),
             Kind::new(
-                ("toolbar.button", Some(Role::Toolbar)),
+                ("toolbar.button", Some(Role::Toolbar), Drawn::Button),
                 &tool,
                 &[
                     (Inactive, none),
@@ -238,7 +286,7 @@ impl FramePathSource {
                 ],
             ),
             Kind::new(
-                ("combo_box.field", Some(Role::ComboBox)),
+                ("combo_box.field", Some(Role::ComboBox), Drawn::Button),
                 &combo,
                 &[
                     (Noninteractive, none),
@@ -249,7 +297,7 @@ impl FramePathSource {
                 ],
             ),
             Kind::new(
-                ("input.field", Some(Role::Input)),
+                ("input.field", Some(Role::Input), Drawn::TextEdit),
                 &input,
                 &[
                     (Noninteractive, none),
@@ -259,21 +307,22 @@ impl FramePathSource {
                     (Selection, S::FOCUSED),
                 ],
             ),
-            // the list's frame: its width and corners, the grid's colour (`style::roles`, `list`)
+            // the list's frame: its width and corners, the grid's colour (`style::roles`, `list`),
+            // egui's group frame in a List scope
             Kind::new(
-                ("list.container", Some(Role::List)),
+                ("list.container", Some(Role::List), Drawn::Group),
                 &list,
                 &[(Noninteractive, none)],
             ),
             // the open list's current row, hovered and pressed (`style::roles`, `row_look`)
             Kind::new(
-                ("combo_box.item", Some(Role::ComboBoxList)),
+                ("combo_box.item", Some(Role::ComboBoxList), Drawn::Button),
                 &row,
                 &[(Hovered, S::HOVER), (Active, S::HOVER | S::PRESSED)],
             ),
             // a menu's items: `active` and `open` hold the hovered look (`style::roles`, `menu`)
             Kind::new(
-                ("menu.item", Some(Role::Menu)),
+                ("menu.item", Some(Role::Menu), Drawn::Button),
                 &item,
                 &[
                     (Inactive, none),
@@ -291,15 +340,10 @@ impl FramePathSource {
     }
 }
 
-/// The fields whose frames are egui's own, on no part: the base style's `noninteractive` line,
-/// a group's frame (`layout.border_width`, `layout.corner_radius`; `style::base`). Their paths
-/// are egui's, and keep a signature they share with a part's out of the table.
-const OWN: [(Option<Role>, Field); 1] = [(None, Field::Noninteractive)];
-
-/// One frame the table could name: the part's home (`"egui"` for egui's own), the role whose
-/// cell holds it (`None`: the base style), the cell's variant, the field (`None`: a field's
-/// frame, [`crate::input_frame`]'s or [`crate::text_area_frame`]'s), the state the part was
-/// asked in (`None` for egui's own), the line's width, corners and colour, and the path.
+/// One frame the table could name: the part's home, the role whose cell holds it (`None`: the
+/// base style), the cell's variant, the field (`None`: a field's frame, [`crate::input_frame`]'s
+/// or [`crate::text_area_frame`]'s), the state the part was asked in, the line's width, corners
+/// and colour, the fill egui paints under the frame as written ([`Drawn`]), and the path.
 #[derive(Clone, Debug)]
 pub(crate) struct Named {
     pub(crate) part: &'static str,
@@ -310,8 +354,9 @@ pub(crate) struct Named {
     #[cfg(test)]
     pub(crate) field: Option<Field>,
     #[cfg(test)]
-    pub(crate) state: Option<WidgetState>,
+    pub(crate) state: WidgetState,
     pub(crate) signature: Signature,
+    pub(crate) fill: egui::Color32,
     pub(crate) path: FramePath,
 }
 
@@ -361,7 +406,7 @@ pub(crate) fn named(
                 let Some(Some(asked)) = by_slot.get(slot) else {
                     continue;
                 };
-                let (stroke, radius) = field.read(style);
+                let (stroke, radius, fill) = field.read(style, kind.drawn);
                 if stroke.is_empty() {
                     continue;
                 }
@@ -374,8 +419,9 @@ pub(crate) fn named(
                     #[cfg(test)]
                     field: Some(*field),
                     #[cfg(test)]
-                    state: Some(asked.0),
+                    state: asked.0,
                     signature: signature(stroke, radius),
+                    fill,
                     path: path_of(&asked.1, stroke, radius),
                 });
             }
@@ -403,33 +449,11 @@ pub(crate) fn named(
                     #[cfg(test)]
                     field: None,
                     #[cfg(test)]
-                    state: Some(asked.0),
+                    state: asked.0,
                     signature: signature(stroke, radius),
+                    // `accessors::field_frame` fills it as egui's own `TextEdit` frame
+                    fill: style.visuals.text_edit_bg_color(),
                     path: path_of(&asked.1, stroke, radius),
-                });
-            }
-        }
-    }
-    // egui's own frames only where some part's are named
-    if !out.is_empty() {
-        for (role, field) in OWN {
-            for styled in styles_of(role, cells, base) {
-                let (stroke, radius) = field.read(styled.1);
-                if stroke.is_empty() {
-                    continue;
-                }
-                out.push(Named {
-                    part: "egui",
-                    #[cfg(test)]
-                    role,
-                    #[cfg(test)]
-                    variant: styled.0,
-                    #[cfg(test)]
-                    field: Some(field),
-                    #[cfg(test)]
-                    state: None,
-                    signature: signature(stroke, radius),
-                    path: FramePath::egui(stroke.width, radius),
                 });
             }
         }
@@ -437,9 +461,10 @@ pub(crate) fn named(
     out
 }
 
-/// The table of one scheme's frames ([`named`]): each signature with its path, once; a
-/// signature two parts of different paths share is left out and reported
-/// ([`Note::FramePathShared`]).
+/// The table of one scheme's frames ([`named`]): each line, fill and path once; a line and a
+/// fill two parts of different paths share is reported ([`Note::FramePathShared`]), and
+/// [`FramePaths::of`] names neither by them. Nothing is left out: a third entry of the same line
+/// would name such a frame wrongly.
 pub(crate) fn frame_paths(
     cells: &[[Arc<egui::Style>; 4]; 27],
     base: &egui::Style,
@@ -447,28 +472,28 @@ pub(crate) fn frame_paths(
     notes: &mut Vec<Note>,
 ) -> FramePaths {
     let named = named(cells, base, src);
-    let mut table: Vec<(Signature, FramePath)> = Vec::new();
-    let mut shared: Vec<Signature> = Vec::new();
+    let mut table: Vec<(Signature, egui::Color32, FramePath)> = Vec::new();
+    let mut shared: Vec<(Signature, egui::Color32)> = Vec::new();
     for (i, one) in named.iter().enumerate() {
-        let key = one.signature;
-        if shared.contains(&key) || table.iter().any(|(signature, _)| *signature == key) {
+        let entry = (one.signature, one.fill, one.path);
+        if !table.contains(&entry) {
+            table.push(entry);
+        }
+        let key = (one.signature, one.fill);
+        if shared.contains(&key) {
             continue;
         }
-        let other = named
-            .iter()
-            .skip(i.saturating_add(1))
-            .find(|other| other.signature == key && other.path != one.path);
-        match other {
-            Some(other) => {
-                shared.push(key);
-                push_note(
-                    notes,
-                    Note::FramePathShared {
-                        parts: [one.part, other.part],
-                    },
-                );
-            }
-            None => table.push((key, one.path)),
+        let other = named.iter().skip(i.saturating_add(1)).find(|other| {
+            other.signature == one.signature && other.fill == one.fill && other.path != one.path
+        });
+        if let Some(other) = other {
+            shared.push(key);
+            push_note(
+                notes,
+                Note::FramePathShared {
+                    parts: [one.part, other.part],
+                },
+            );
         }
     }
     FramePaths(table)
@@ -486,16 +511,18 @@ mod tests {
     use super::*;
     use native_theme::{Preset, Theme};
 
-    /// Audit 152's result that could refute the design (`reviews/design-audit-152.md`, section
+    /// Audit 152b's result that could refute the design (`reviews/design-audit-152b.md`, section
     /// 5): for every bundled preset whose theme states `layout.raster_rule` `QtRaster`, light
-    /// and dark, for an active and an inactive window, no width, corners and colour the atlas
-    /// writes for a frame egui's own widget draws is shared by two frames whose paths differ, so
-    /// the table names every frame it lists. Every entry is printed: the part, the role and
-    /// variant of its cell, the field, the state, the width, the corners, the colour, the inset
-    /// and the outline's radii (the limits row's evidence where it fails). The atlas noted no
-    /// such pair either.
+    /// and dark, for an active and an inactive window, no width, corners, line colour and fill
+    /// the atlas writes for a frame egui's own widget draws is shared by two frames whose paths
+    /// differ, and the atlas noted no such pair; and every entry, as a `RectShape` of its own
+    /// line, corners and fill, `Inside`, is named its own path by the compiled table
+    /// ([`FramePaths::of`], the fill deciding where the line is shared). Every entry is printed:
+    /// the part, the role and variant of its cell, the field, the state, the width, the corners,
+    /// the colour, the fill, the inset and the outline's radii; then each line whose entries lie
+    /// on more than one path, with the fills that part them.
     #[test]
-    fn no_two_parts_of_different_paths_share_a_signature() -> Result<(), String> {
+    fn no_two_frames_of_different_paths_share_a_line_and_a_fill() -> Result<(), String> {
         let mut checked = 0_u32;
         for &preset in Preset::ALL {
             let themes = crate::install_tests::schemes(&Theme::preset(preset));
@@ -528,37 +555,64 @@ mod tests {
                     let (bits, radius, color) = n.signature;
                     println!(
                         "{at}: {} in {:?} {:?}, {:?} at {:?}: width {}, corners {radius:?}, \
-                         colour {color:?}; inset {}, outline radii {:?}",
+                         colour {color:?}, fill {:?}; inset {}, outline radii {:?}",
                         n.part,
                         n.role,
                         n.variant,
                         n.field,
                         n.state,
                         f32::from_bits(bits),
+                        n.fill,
                         n.path.inset,
                         n.path.radii
                     );
                 }
-                let shared: Vec<(&str, &str, Signature)> = named
+                // the lines whose entries lie on more than one path, and the fills that part them
+                let mut lines: Vec<Signature> = Vec::new();
+                for a in &named {
+                    let split = named
+                        .iter()
+                        .any(|b| b.signature == a.signature && b.path != a.path);
+                    if split && !lines.contains(&a.signature) {
+                        lines.push(a.signature);
+                    }
+                }
+                for line in &lines {
+                    let mut parted: Vec<(&str, egui::Color32, FramePath)> = Vec::new();
+                    for n in named.iter().filter(|n| n.signature == *line) {
+                        if !parted.contains(&(n.part, n.fill, n.path)) {
+                            parted.push((n.part, n.fill, n.path));
+                        }
+                    }
+                    println!("{at}: the line {line:?} on more than one path: {parted:?}");
+                }
+                let shared: Vec<(&str, &str, Signature, egui::Color32)> = named
                     .iter()
                     .flat_map(|a| {
                         named
                             .iter()
-                            .filter(move |b| b.signature == a.signature && b.path != a.path)
-                            .map(move |b| (a.part, b.part, a.signature))
+                            .filter(move |b| {
+                                b.signature == a.signature && b.fill == a.fill && b.path != a.path
+                            })
+                            .map(move |b| (a.part, b.part, a.signature, a.fill))
                     })
                     .collect();
                 assert!(shared_note.is_none(), "{preset:?}: {shared_note:?}");
-                assert!(shared.is_empty(), "{at}: shared signatures {shared:?}");
-                // the compiled table holds every signature named, each with its path
+                assert!(shared.is_empty(), "{at}: shared lines and fills {shared:?}");
+                // the lookup on real data: each entry's own frame is named its own path
                 for n in &named {
-                    let found = styles
-                        .frame_paths
-                        .0
-                        .iter()
-                        .find(|(signature, _)| *signature == n.signature)
-                        .map(|(_, path)| *path);
-                    assert_eq!(found, Some(n.path), "{at}: {n:?}");
+                    let (bits, radius, color) = n.signature;
+                    let stroke = egui::Stroke::new(f32::from_bits(bits), color);
+                    let rect =
+                        egui::Rect::from_min_size(egui::pos2(8.0, 8.0), egui::vec2(40.0, 20.0));
+                    let frame = egui::epaint::RectShape::new(
+                        rect,
+                        radius,
+                        n.fill,
+                        stroke,
+                        egui::StrokeKind::Inside,
+                    );
+                    assert_eq!(styles.frame_paths.of(&frame), Some(n.path), "{at}: {n:?}");
                 }
                 checked += 1;
             }

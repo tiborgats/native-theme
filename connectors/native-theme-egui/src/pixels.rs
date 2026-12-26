@@ -349,7 +349,8 @@ impl FramePath {
 }
 
 /// What names the part of a frame egui's own widget draws: the exact pen width (its bits), the
-/// corners and the colour the atlas wrote into the compiled style for that part's frame.
+/// corners and the colour the atlas wrote into the compiled style for that part's frame; where
+/// two parts of different paths share it, the fill under the line decides ([`FramePaths::of`]).
 pub(crate) type Signature = (u32, egui::CornerRadius, egui::Color32);
 
 /// The [`Signature`] of a line `stroke` round a box of `radius` corners.
@@ -357,25 +358,43 @@ pub(crate) fn signature(stroke: egui::Stroke, radius: egui::CornerRadius) -> Sig
     (stroke.width.to_bits(), radius, stroke.color)
 }
 
-/// One compiled theme's frames of egui's own widgets, each by its [`Signature`] with its
-/// part's [`FramePath`] (`style::frame_paths`): empty where the theme states no
-/// `layout.raster_rule` `QtRaster`.
+/// One compiled theme's frames of egui's own widgets, each by its [`Signature`] with the fill
+/// egui paints under that frame as the atlas wrote it and its part's [`FramePath`]
+/// (`style::frame_paths`): empty where the theme states no `layout.raster_rule` `QtRaster`.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct FramePaths(pub(crate) Vec<(Signature, FramePath)>);
+pub(crate) struct FramePaths(pub(crate) Vec<(Signature, egui::Color32, FramePath)>);
 
 impl FramePaths {
     /// The path of the part whose frame `rect` is, by its line's width, its corners and its
-    /// line's colour; `None` where no entry is the rectangle's, or two that are differ (the
-    /// table holds neither then: a guard).
+    /// line's colour; where entries of that line lie on different paths, by the rectangle's fill
+    /// among them (audit 152b: a text field's and a list row's frame share a line under
+    /// kde-breeze, not a fill). `None` where no entry is the rectangle's, or those its line and
+    /// its fill keep still differ.
     pub(crate) fn of(&self, rect: &egui::epaint::RectShape) -> Option<FramePath> {
         let key = signature(rect.stroke, rect.corner_radius);
-        let mut found = self
+        let one_path = |mut paths: std::vec::IntoIter<FramePath>| {
+            let first = paths.next()?;
+            paths.all(|path| path == first).then_some(first)
+        };
+        let lined: Vec<(egui::Color32, FramePath)> = self
             .0
             .iter()
-            .filter(|(signature, _)| *signature == key)
-            .map(|(_, path)| *path);
-        let first = found.next()?;
-        found.all(|path| path == first).then_some(first)
+            .filter(|(signature, _, _)| *signature == key)
+            .map(|&(_, fill, path)| (fill, path))
+            .collect();
+        if lined.is_empty() {
+            return None;
+        }
+        let paths: Vec<FramePath> = lined.iter().map(|&(_, path)| path).collect();
+        if let Some(path) = one_path(paths.into_iter()) {
+            return Some(path);
+        }
+        let filled: Vec<FramePath> = lined
+            .into_iter()
+            .filter(|&(fill, _)| fill == rect.fill)
+            .map(|(_, path)| path)
+            .collect();
+        one_path(filled.into_iter())
     }
 }
 
@@ -505,7 +524,8 @@ fn box_path(
 /// whole radius. `carried` names the part of the top-level shapes at those indices, the pairs
 /// `shadow::carrier::draw_carried` matched to a carrier (the surface and popup frames); else
 /// `frames`, the tables of the pass's theme in turn, name it by its line's width, corners and
-/// colour ([`FramePaths::of`], a widget's frame). A frame named by neither keeps egui's path.
+/// colour, and where those are shared by its fill ([`FramePaths::of`], a widget's frame). A
+/// frame named by neither keeps egui's path.
 pub(crate) fn thin_strokes(
     shapes: &mut Vec<egui::epaint::ClippedShape>,
     pixels_per_point: f32,
@@ -589,7 +609,8 @@ fn thin_shape(shape: &mut egui::Shape, on: &Surface<'_>) {
 /// rectangle, on its edge or half the width outside it, by its stroke kind), its corners per
 /// axis as Qt cuts them ([`box_path`]); a line inside the rectangle whose part `on` names on
 /// that part's stated path instead ([`FramePath`]: the carrier's part, else the part the
-/// tables name by the line's width, corners and colour); a circle's and an unrotated
+/// tables name by the line's width, corners and colour, and its fill where those are shared); a
+/// circle's and an unrotated
 /// ellipse's half the width outside its radius, where epaint lays it, on Qt's ellipse (`QtPath::ellipse`); a solid line
 /// in the middle of a path's points, closed where the path is; a solid line in the middle of a
 /// Bézier curve, on the curve itself as Qt cuts a cubic (`QtPath::cubic_to`, `quad_to`), not on
@@ -1612,22 +1633,17 @@ mod tests {
     }
 
     /// The thin line [`thin_strokes`] lays at `ppp` for the frame egui draws on `rect` with the
-    /// signature's width, corners and colour (`Frame::paint`: a `RectShape`, `Inside`, here
-    /// with no fill), with `frames` naming its part.
+    /// signature's width, corners and colour and with `fill` (`Frame::paint`: a `RectShape`,
+    /// `Inside`), with `frames` naming its part.
     fn laid_through(
         rect: Rect,
-        (bits, radius, color): Signature,
+        ((bits, radius, color), fill): (Signature, egui::Color32),
         ppp: f32,
         frames: &[&FramePaths],
     ) -> Option<egui::Shape> {
         let stroke = egui::Stroke::new(f32::from_bits(bits), color);
-        let shape = egui::epaint::RectShape::new(
-            rect,
-            radius,
-            egui::Color32::TRANSPARENT,
-            stroke,
-            egui::StrokeKind::Inside,
-        );
+        let shape =
+            egui::epaint::RectShape::new(rect, radius, fill, stroke, egui::StrokeKind::Inside);
         let mut shapes = vec![egui::epaint::ClippedShape {
             clip_rect: frame_window(),
             shape: egui::Shape::Rect(shape),
@@ -1640,17 +1656,77 @@ mod tests {
         }
     }
 
+    /// Audit 152b (`reviews/design-audit-152b.md`, section 5): [`FramePaths::of`] names a frame
+    /// by its line, and by its fill only where entries of that line lie on different paths. A
+    /// line one entry holds is named whatever the fill; a line two entries hold on one path is
+    /// named whatever the fill; a line on two paths is named by the fill; a line and a fill on
+    /// two paths, or a line no entry holds, are not named. egui's named colours are plain keys.
+    #[test]
+    fn a_shared_line_is_told_apart_by_its_fill() {
+        use egui::Color32 as C;
+        let one = FramePath::egui(1.0, egui::CornerRadius::same(5));
+        let two = FramePath { inset: 0.25, ..one };
+        let line = |color: C| signature(egui::Stroke::new(1.0, color), egui::CornerRadius::same(5));
+        let table = FramePaths(vec![
+            (line(C::RED), C::WHITE, one),
+            (line(C::GREEN), C::WHITE, one),
+            (line(C::GREEN), C::BLACK, one),
+            (line(C::BLUE), C::WHITE, one),
+            (line(C::BLUE), C::BLACK, two),
+            (line(C::YELLOW), C::WHITE, one),
+            (line(C::YELLOW), C::WHITE, two),
+        ]);
+        let frame = |color: C, fill: C| {
+            egui::epaint::RectShape::new(
+                Rect::from_min_size(egui::pos2(8.0, 8.0), egui::vec2(40.0, 20.0)),
+                egui::CornerRadius::same(5),
+                fill,
+                egui::Stroke::new(1.0, color),
+                egui::StrokeKind::Inside,
+            )
+        };
+        assert_eq!(table.of(&frame(C::RED, C::GRAY)), Some(one), "one entry");
+        assert_eq!(table.of(&frame(C::GREEN, C::GRAY)), Some(one), "one path");
+        assert_eq!(
+            table.of(&frame(C::BLUE, C::WHITE)),
+            Some(one),
+            "by the fill"
+        );
+        assert_eq!(
+            table.of(&frame(C::BLUE, C::BLACK)),
+            Some(two),
+            "by the fill"
+        );
+        assert_eq!(
+            table.of(&frame(C::BLUE, C::GRAY)),
+            None,
+            "no fill of the line"
+        );
+        assert_eq!(
+            table.of(&frame(C::YELLOW, C::WHITE)),
+            None,
+            "line and fill shared"
+        );
+        assert_eq!(table.of(&frame(C::BROWN, C::WHITE)), None, "no entry");
+    }
+
     /// The kinds of frame egui's own widgets draw under kde-breeze, from the compiled tables of
-    /// both schemes and window states: each signature once, with its part's path and the table
-    /// that holds it.
-    fn kde_kinds(atlas: &crate::ThemeAtlas) -> Vec<(Signature, FramePath, FramePaths)> {
-        let mut kinds: Vec<(Signature, FramePath, FramePaths)> = Vec::new();
+    /// both schemes and window states: each signature and fill once, with its part's path and
+    /// the table that holds it.
+    #[allow(clippy::type_complexity, reason = "a test's list of tuples")]
+    fn kde_kinds(
+        atlas: &crate::ThemeAtlas,
+    ) -> Vec<(Signature, egui::Color32, FramePath, FramePaths)> {
+        let mut kinds: Vec<(Signature, egui::Color32, FramePath, FramePaths)> = Vec::new();
         for theme in [egui::Theme::Light, egui::Theme::Dark] {
             for active in [true, false] {
                 let table = &atlas.scheme_in(theme, active).frame_paths;
-                for &(signature, path) in &table.0 {
-                    if !kinds.iter().any(|(s, _, _)| *s == signature) {
-                        kinds.push((signature, path, table.clone()));
+                for &(signature, fill, path) in &table.0 {
+                    if !kinds
+                        .iter()
+                        .any(|(s, f, _, _)| *s == signature && *f == fill)
+                    {
+                        kinds.push((signature, fill, path, table.clone()));
                     }
                 }
             }
@@ -1675,7 +1751,7 @@ mod tests {
         assert!(!kinds.is_empty(), "kde-breeze names its frames");
         let window = frame_window();
         let mut differed = 0_u32;
-        for (signature, path, table) in &kinds {
+        for (signature, fill, path, table) in &kinds {
             let (bits, radius, color) = *signature;
             let stroke = egui::Stroke::new(f32::from_bits(bits), color);
             let own = FramePath::egui(stroke.width, radius);
@@ -1697,9 +1773,9 @@ mod tests {
                 let at = format!("{signature:?} on {path:?} at {ppp}, {rect:?}");
                 let stated = line_on(rect, *path, stroke, on);
                 assert!(stated.is_some(), "{at}: a thin line");
-                let named = laid_through(rect, *signature, ppp, &[table]);
+                let named = laid_through(rect, (*signature, *fill), ppp, &[table]);
                 assert_eq!(named, stated, "{at}: named, on the stated path");
-                let bare = laid_through(rect, *signature, ppp, &[]);
+                let bare = laid_through(rect, (*signature, *fill), ppp, &[]);
                 assert_eq!(
                     bare,
                     line_on(rect, own, stroke, on),
@@ -1736,7 +1812,7 @@ mod tests {
         let window = frame_window();
         let mut differ = Vec::new();
         let mut compared = 0_u32;
-        for (signature, path, table) in &kinds {
+        for (signature, fill, path, table) in &kinds {
             let (bits, _, color) = *signature;
             let stroke = egui::Stroke::new(f32::from_bits(bits), color);
             for (ppp, steps) in [(0.75_f32, 128_u8), (0.5, 64)] {
@@ -1746,7 +1822,7 @@ mod tests {
                         compared += 1;
                         let stated = line_on(rect, *path, stroke, (ppp, window, window));
                         if stated.is_none()
-                            || laid_through(rect, *signature, ppp, &[table]) != stated
+                            || laid_through(rect, (*signature, *fill), ppp, &[table]) != stated
                         {
                             differ.push((*signature, ppp, rect.min));
                         }

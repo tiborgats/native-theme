@@ -18,8 +18,10 @@ use super::{Outputs, TestResult, at_time, bare_context, pass, preset_atlas};
 use crate::pixels::{FramePath, line_on};
 use crate::{NativeThemeUiExt as _, Role, RoleVariant, Surface};
 
-/// The scale the frames are drawn at: below one, where Qt's thin pen lays a 1 px line.
-const SCALE: f32 = 0.75;
+/// The scales the frames are drawn at: below one, where Qt's thin pen lays a 1 px line; at 0.5
+/// every box of the paths audit 152b parts lays other pixels (`reviews/design-audit-152b.md`,
+/// section 3).
+const SCALES: [f32; 2] = [0.75, 0.5];
 
 /// The passes each case runs, a second apart, so every fade has ended (as the carrier tests run
 /// them).
@@ -93,6 +95,29 @@ fn resting_text_edit(ui: &mut egui::Ui) -> Vec<Shown> {
 /// [`text_edit`] with the focus.
 fn focused_text_edit(ui: &mut egui::Ui) -> Vec<Shown> {
     text_edit(ui, true)
+}
+
+/// [`text_edit`] without the focus, the pointer on it: its line is the hovered combo row's
+/// under kde-breeze, its fill not (audit 152b, collision 2).
+fn hovered_text_edit(ui: &mut egui::Ui) -> Vec<Shown> {
+    text_edit(ui, false)
+        .into_iter()
+        .map(|shown| Shown {
+            name: "hovered text edit",
+            part: |r| r.input.field(WidgetState::HOVER),
+            hover: true,
+            ..shown
+        })
+        .collect()
+}
+
+/// egui's own group frame (`Ui::group`), unscoped: the base style's `noninteractive` line, the
+/// group box's part (audit 152b, collision 1).
+fn egui_group(ui: &mut egui::Ui) -> Vec<Shown> {
+    let rect = ui.group(|ui| ui.label("in a group")).response.rect;
+    vec![Shown::new("egui group", rect, |r| {
+        r.group_box.container(WidgetState::NONE)
+    })]
 }
 
 /// [`combo_box`] closed.
@@ -234,10 +259,12 @@ fn tooltip(ui: &mut egui::Ui) -> Vec<Shown> {
 }
 
 /// Every case of tests 3 and 4, by name.
-const CASES: [(&str, Case); 9] = [
+const CASES: [(&str, Case); 11] = [
     ("button", button),
     ("text edit", resting_text_edit),
     ("focused text edit", focused_text_edit),
+    ("hovered text edit", hovered_text_edit),
+    ("egui group", egui_group),
     ("closed combo box", closed_combo_box),
     ("open combo box", open_combo_box),
     ("menu", menu),
@@ -254,9 +281,13 @@ struct Ran {
     after: Vec<ClippedShape>,
 }
 
-/// `case` run [`PASSES`] times at [`SCALE`] on a bare context with `preset` installed between two
+/// `case` run [`PASSES`] times at `scale` on a bare context with `preset` installed between two
 /// recorders, the pointer on the frame the last pass marked `hover`.
-fn run(preset: Preset, case: Case) -> Result<(egui::Context, Ran), Box<dyn std::error::Error>> {
+fn run(
+    preset: Preset,
+    case: Case,
+    scale: f32,
+) -> Result<(egui::Context, Ran), Box<dyn std::error::Error>> {
     let ctx = bare_context();
     let before = Before::default();
     ctx.add_plugin(before.clone());
@@ -268,7 +299,7 @@ fn run(preset: Preset, case: Case) -> Result<(egui::Context, Ran), Box<dyn std::
     for step in 0..PASSES {
         let mut input = at_time(f64::from(step));
         if let Some(viewport) = input.viewports.get_mut(&egui::ViewportId::ROOT) {
-            viewport.native_pixels_per_point = Some(SCALE);
+            viewport.native_pixels_per_point = Some(scale);
         }
         if let Some(at) = pointer {
             input.events.push(egui::Event::PointerMoved(at));
@@ -341,21 +372,26 @@ fn frame_of(before: &[(egui::Rect, RectShape)], shown: &Shown) -> Option<(egui::
         .cloned()
 }
 
-/// Audit 152, test 3: at 0.75 under kde-breeze, a `Button`, a `TextEdit` unfocused and focused, a
-/// closed `ComboBox`, an open one with its list and a hovered row, a menu's panel, a group box's
-/// and a card's frame and a tool tip: after the install plugin each frame's thin line is the line
-/// on its part's stated path (its `stroke_inset`, else half the pen, and its stated corners; egui's
-/// own where it states no corners), at the frame's width and colour as egui drew them; and where
-/// that line differs from egui's, egui's is gone. This catches a colour the atlas writes otherwise
-/// than the table reads and a frame no entry and no carrier names (break check: an empty table, or
+/// Audit 152, test 3 (with audit 152b's cases): at 0.75 and 0.5 under kde-breeze, a `Button`, a
+/// `TextEdit` unfocused, focused and hovered, egui's own group frame, a closed `ComboBox`, an
+/// open one with its list and a hovered row, a menu's panel, a group box's and a card's frame and
+/// a tool tip: after the install plugin each frame's thin line is the line on its part's stated
+/// path (its `stroke_inset`, else half the pen, and its stated corners; egui's own where it states
+/// no corners), at the frame's width and colour as egui drew them; and where that line differs
+/// from egui's, egui's is gone. This catches a colour the atlas writes otherwise than the table
+/// reads and a frame no entry and no carrier names (break check: an empty table, or
 /// `draw_carried` returning nothing, fails it).
 #[test]
 fn below_one_kde_breezes_frames_lie_on_their_parts_stated_paths() -> TestResult {
-    for (name, case) in CASES {
-        let (ctx, ran) = run(Preset::KdeBreeze, case)?;
+    let runs = CASES
+        .iter()
+        .flat_map(|&(name, case)| SCALES.map(|scale| (name, case, scale)));
+    for (case_name, case, scale) in runs {
+        let name = format!("{case_name} at {scale}");
+        let (ctx, ran) = run(Preset::KdeBreeze, case, scale)?;
         assert!(
-            (ctx.pixels_per_point() - SCALE).abs() < f32::EPSILON,
-            "{name}: drawn at {SCALE}"
+            (ctx.pixels_per_point() - scale).abs() < f32::EPSILON,
+            "{name}: drawn at {scale}"
         );
         let atlas = crate::ThemeAtlas::from_ctx(&ctx).ok_or("the installed atlas")?;
         let r = atlas.resolved(&ctx).ok_or("the resolved theme")?;
@@ -371,7 +407,7 @@ fn below_one_kde_breezes_frames_lie_on_their_parts_stated_paths() -> TestResult 
                 Some(path) => path,
                 None => FramePath::egui(width, frame.corner_radius),
             };
-            let on = (SCALE, window, clip);
+            let on = (scale, window, clip);
             let stated = line_on(frame.rect, path, frame.stroke, on)
                 .ok_or(format!("{at}: a thin line on {path:?}"))?;
             assert!(
@@ -389,20 +425,22 @@ fn below_one_kde_breezes_frames_lie_on_their_parts_stated_paths() -> TestResult 
     Ok(())
 }
 
-/// Audit 152, test 4: the same cases at 0.75 under adwaita, which states no raster rule: every
-/// frame egui drew is in the output after the install plugin as egui drew it, its line not
+/// Audit 152, test 4: the same cases at 0.75 and 0.5 under adwaita, which states no raster rule:
+/// every frame egui drew is in the output after the install plugin as egui drew it, its line not
 /// hidden and not moved (no `thin_strokes`, no table).
 #[test]
 fn without_qts_raster_rule_the_plugin_leaves_the_frames_as_egui_drew_them() -> TestResult {
     let mut checked = 0_u32;
     for (name, case) in CASES {
-        let (_, ran) = run(Preset::Adwaita, case)?;
-        for (_, frame) in frames_in(&ran.before) {
-            assert!(
-                holds(&ran.after, &egui::Shape::Rect(frame.clone())),
-                "{name}: {frame:?} as egui drew it"
-            );
-            checked += 1;
+        for scale in SCALES {
+            let (_, ran) = run(Preset::Adwaita, case, scale)?;
+            for (_, frame) in frames_in(&ran.before) {
+                assert!(
+                    holds(&ran.after, &egui::Shape::Rect(frame.clone())),
+                    "{name} at {scale}: {frame:?} as egui drew it"
+                );
+                checked += 1;
+            }
         }
     }
     println!("adwaita: {checked} frames as egui drew them");

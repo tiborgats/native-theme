@@ -49,6 +49,7 @@ mod field_escape;
 mod field_heights;
 mod focus_line;
 mod focus_ring;
+mod frames;
 mod group_box;
 mod indicator;
 mod keys;
