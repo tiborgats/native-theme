@@ -1167,6 +1167,7 @@ pub(crate) fn nothing_stated(preset: Preset, context: ThemeContext) -> ResolvedT
             spin_repeat_interval_ms: None,
             row_reveal_extra_ms: None,
             long_press_clicks: None,
+            tab_slide: None,
         },
         motion_tokens: MotionTokens {
             fast: None,

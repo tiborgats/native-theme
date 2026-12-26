@@ -289,6 +289,24 @@ pub struct UiTimings {
     /// 3 and 10 s released inside (kde-more.md K759: 96 of 96 holds, real X
     /// input, light and dark, scales 1 and 2).
     pub long_press_clicks: Option<bool>,
+    /// How a tab slides into its place while the tabs of a bar are dragged
+    /// to a new order; `None` where no source states it (the toolkit's
+    /// own). Its duration is that of a tab passed by the dragged one, which
+    /// slides by the dragged tab's width into the dragged tab's old slot;
+    /// at the release the dragged tab slides from where it was dropped into
+    /// its slot over the duration times the distance over its width, on the
+    /// same curve. Of the bundled presets only `kde-breeze` states it: 250
+    /// ms, Qt's `QEasingCurve::InOutQuad` ([`Timing::QuadInOut`]), no delay
+    /// (kde-more.md K1178, probe Q64, a movable `QTabBar`, light and dark,
+    /// scale 1: InOutQuad alone fits every one of 36 slides within 1 px, the
+    /// duration fitted per case to 241.7 to 258.3, 246.5 to 247.8 and 251.7
+    /// to 256.8 ms in one run and 243.8 to 257.1, 247.4 to 251.0 and 244.9
+    /// to 256.2 ms in the other, 250 their round figure; K1179: the release
+    /// slides of 9 distances and widths each hold 250 × distance / width,
+    /// InOutQuad fitting 104 of 108). How the look of the drag is drawn is
+    /// the tab bar's interaction's
+    /// ([`TabInteraction::QTabBar`](crate::TabInteraction::QTabBar)).
+    pub tab_slide: Option<Transition>,
 }
 
 impl UiTimings {
@@ -465,8 +483,10 @@ mod tests {
             spin_repeat_interval_ms,
             row_reveal_extra_ms,
             long_press_clicks,
+            tab_slide,
         } = UiTimings::default();
         assert_eq!(long_press_clicks, None);
+        assert_eq!(tab_slide, None);
         assert_eq!(tooltip_hide_per_char, None);
         for ms in [
             tooltip_show_ms,

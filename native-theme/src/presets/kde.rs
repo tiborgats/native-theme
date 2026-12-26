@@ -618,17 +618,11 @@ struct SchemeColors {
     /// are the Header's or the Window set's, whose backgrounds it mixes then.
     wm_frames: Option<[Color; 2]>,
     /// `[WM] activeForeground` and `inactiveForeground`, each where stated,
-    /// where KWin takes the title bars from `[WM]`; `None` elsewhere.
+    /// where KWin takes the title bars from `[WM]`, a monochrome window icon
+    /// and a lit minimize, maximize or restore button taking them as written
+    /// (kde-more.md K1143, K1191); `[None, None]` there under a palette, whose
+    /// title text there was not read; `None` elsewhere.
     wm_title_foregrounds: Option<[Option<Color>; 2]>,
-    /// Where KWin takes the title bars from `[WM]`, its title text a
-    /// minimize, maximize or restore button is lit in, active and inactive,
-    /// each where the system states the keys K1152 read holding the same
-    /// value with that value: `[WM] activeForeground` where the Window and
-    /// the Button sets' ForegroundNormal are it, `inactiveForeground` where
-    /// the Window set's ForegroundInactive is (which of them KWin reads is
-    /// not separated, and where one is missing not read: kde-more.md K1152,
-    /// K1170); `None` elsewhere.
-    wm_button_foregrounds: Option<[Option<Color>; 2]>,
     /// Whether the scheme has a `[Colors:Header]` group: true in the
     /// constants, false where the system's scheme has none
     /// ([`OsColors::kde_no_header_group`], or its title bars `[WM]`'s), where
@@ -1390,7 +1384,6 @@ const LIGHT: SchemeColors = SchemeColors {
     tools_area_drawn: true,
     wm_frames: None,
     wm_title_foregrounds: None,
-    wm_button_foregrounds: None,
     header_group: true,
     // `close_negative`: kde-more.md K1150 (measured, probe Q60): `[Colors:Header][Inactive]
     // ForegroundNegative`; K1125: #da4453 in BreezeLight's groups but Selection
@@ -2079,7 +2072,6 @@ const DARK: SchemeColors = SchemeColors {
     tools_area_drawn: true,
     wm_frames: None,
     wm_title_foregrounds: None,
-    wm_button_foregrounds: None,
     header_group: true,
     // `close_negative`: kde-more.md K1150 (measured, probe Q60): `[Colors:Header][Inactive]
     // ForegroundNegative`; K1125: #da4453 in BreezeDark's groups but Selection
@@ -2631,6 +2623,18 @@ const KIRIGAMI_TRANSITION: Transition = Transition {
 // qtdeclarative v6.12.1)
 const SWITCH_TRANSITION: Transition = Transition {
     duration_ms: 90,
+    delay_ms: 0,
+    timing: Timing::QuadInOut,
+};
+
+/// A movable tab bar's slide: about 250 ms, ease-in-out quad.
+// `timings.tab_slide`: kde-more.md K1178 (measured, probe Q64, a movable `QTabBar`, light and
+// dark, scale 1): the neighbour's slide fits InOutQuad alone, 36 of 36 within 1 px, the duration
+// per case 241.7 to 258.3, 246.5 to 247.8 and 251.7 to 256.8 ms (run 1), 243.8 to 257.1, 247.4
+// to 251.0 and 244.9 to 256.2 ms (run 2), 250 their round figure, the start within a 16 ms tick
+// of the swap; K1179: the release slides hold 250 ms x distance / width in each of 9 groups
+const TAB_SLIDE: Transition = Transition {
+    duration_ms: 250,
     delay_ms: 0,
     timing: Timing::QuadInOut,
 };
@@ -5835,16 +5839,6 @@ fn lay_system_over(c: &mut SchemeColors, os: &OsColors) {
     c.wm_title_foregrounds = os
         .kde_title_bars_from_wm
         .then_some([title_bar.foreground, title_bar_inactive.foreground]);
-    c.wm_button_foregrounds = os.kde_title_bars_from_wm.then(|| {
-        [
-            title_bar
-                .foreground
-                .filter(|ink| window_fg == Some(*ink) && button_fg == Some(*ink)),
-            title_bar_inactive
-                .foreground
-                .filter(|ink| window.foreground_muted == Some(*ink)),
-        ]
-    });
     c.header_group = !(os.kde_no_header_group || os.kde_title_bars_from_wm);
     c.close_negative = os.kde_title_bar_inactive_negative;
 
@@ -6001,6 +5995,9 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette) {
     c.button_foreground = p.foreground;
     c.list_alternate_row = mix(p.view_bg, p.foreground, PALETTE_ALTERNATE_MIX);
     c.window_alternate = mix(p.window_bg, p.foreground, PALETTE_ALTERNATE_MIX);
+    // KWin's `[WM]` title text under a palette was not read (K1143, K1191 read the system's
+    // keys): the title bars stay `[WM]`'s, their text unstated
+    c.wm_title_foregrounds = c.wm_title_foregrounds.map(|_| [None, None]);
 }
 
 /// The explicit accent `accent` laid over the settings in `c` (spec §8, "The
@@ -6261,6 +6258,36 @@ fn set_unset(sets: &mut AccentSets<AccentSetInput>, set: AccentSet, has_group: b
 /// `surface`, or `None` where it states no colour.
 fn stated_surface(surface: SurfaceColors) -> Option<SurfaceColors> {
     (surface != SurfaceColors::default()).then_some(surface)
+}
+
+/// The `[ColorEffects:Inactive]` group `effects` laid over the close
+/// button's negative in `c`, active window and inactive alike, where KWin
+/// takes the title bars from the Window set: through KColorScheme's Inactive
+/// group as the inactive title's text, against the inactive title bar's
+/// background as read (kde-more.md K1190, measured, probe Q66, light and
+/// dark, with and without `[Colors:Window][Inactive]`: the colours KWin
+/// lights the button in within 1 in one channel of K1165's and K1166's rule
+/// from it). Where the title bars are `[WM]`'s KWin takes the negative as
+/// written (K1191); under the Header set's this was not read, and the
+/// negative stays as read.
+fn lay_close_negative_effects_over(
+    c: &mut SchemeColors,
+    effects: &KdeStateEffects,
+    title_bar_from_wm: bool,
+) {
+    if title_bar_from_wm || c.header_group {
+        return;
+    }
+    let ground = rgba(c.title_bar_inactive_background);
+    c.close_negative = c.close_negative.map(|n| {
+        eight_bit(kde_effects(
+            rgba(n),
+            ground,
+            KdeGroup::Inactive,
+            KdeRoleKind::Foreground,
+            effects,
+        ))
+    });
 }
 
 /// The `[ColorEffects:Inactive]` group `effects` laid over the settings in
@@ -7582,6 +7609,13 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             .kde_effects
             .and_then(|e| e.inactive)
             .filter(|e| e.enabled);
+        if let Some(effects) = inactive {
+            lay_close_negative_effects_over(
+                &mut scheme_colors,
+                &effects,
+                os.kde_title_bars_from_wm,
+            );
+        }
         if let Some(effects) = inactive.filter(|_| !ctx.window_active) {
             lay_inactive_effects_over(
                 &mut scheme_colors,
@@ -7759,6 +7793,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             // released inside clicks once, 96 of 96 holds of a push button, a tool button and a
             // check box
             long_press_clicks: Some(true),
+            tab_slide: Some(TAB_SLIDE),
         },
         motion_tokens: motion_tokens(
             MotionTokens {
@@ -11712,25 +11747,26 @@ fn window(
     // Header, Button and View sets' and `[WM]`'s keys changing nothing; K1151, K1165, K1166
     // (probe Q62: darker(200), not floor(n / 2)): hovered active n.lighter(150), hovered inactive
     // n, pressed n.darker(200) ([`close_hover_active`], [`close_pressed`]); stated where the
-    // system states n, with its fallbacks to the Window set's (K1152, K1167 to K1169;
-    // [`OsColors::kde_title_bar_inactive_negative`]), under every title-bar source. K1152,
-    // without both Header groups and with a `[WM]` one: minimize hovered #232629 and pressed
-    // #a9acae over the bar #e3e5e7 in the active window, #707d8a and #c9ced2 over #eff0f1 in an
-    // inactive one: the foreground and its 30 % over the bar as above, the foreground `[WM]
-    // activeForeground`, the Window and the Button set's ForegroundNormal alike (#232629), and in
-    // an inactive window `[WM] inactiveForeground` and the Window set's ForegroundInactive alike
-    // (#707d8a); which of the keys holding the same value is read is not separated, so it is
-    // stated where the system states them as one alone (`wm_button_foregrounds`). K1167 (probe
-    // Q62), with neither Header group nor `[WM]`: the title's text, the Window set's
-    // ForegroundNormal, active and inactive alike, its press within 1 of the same 30 % over the
-    // bar (#b2b3b5 over #eff0f1, #b3a0a7 over #e6dcc8). Without the subgroup alone, the inactive
-    // window's the active one's (#a6a8ab over Header's #dee0e2), as the inactive Header keys are
-    // then
+    // system states n, by the title bars' source ([`OsColors::kde_title_bar_inactive_negative`]:
+    // K1152, K1167 to K1169, K1187, K1189, K1191), under the Window set's through the inactive
+    // effects ([`lay_inactive_effects_over`], K1190). K1152, without both Header groups and with
+    // a `[WM]` one: minimize hovered #232629 and pressed #a9acae over the bar #e3e5e7 in the
+    // active window, #707d8a and #c9ced2 over #eff0f1 in an inactive one: the foreground and its
+    // 30 % over the bar as above; K1191 (probe Q66, light and dark, the inactive effects on and a
+    // `[WM]` group whose keys differ from the Window set's) separates the keys: `[WM]
+    // activeForeground` and `inactiveForeground`, as written, each where stated, the Window and
+    // Button sets' text and the effects changing nothing. K1167 (probe Q62, light) and K1187
+    // (probe Q66, dark), with neither Header group nor `[WM]`: the title's text, the Window set's
+    // ForegroundNormal; in an inactive window the inactive title's text, `[Colors:Window]
+    // [Inactive]`'s where the file has it (K1188) and through the inactive effects where they are
+    // on (K1190); the press the same 30 % over the bar (K1192: within 1 over 11 schemes, maximize
+    // and restore as minimize). Without the subgroup alone, the inactive window's the active
+    // one's (#a6a8ab over Header's #dee0e2), as the inactive Header keys are then
     let foreground = if c.header_group {
         (c.window_foreground == c.header_foreground
             && (active || c.title_bar_inactive_foreground == c.header_foreground))
             .then_some(c.header_foreground)
-    } else if let Some([active_ink, inactive_ink]) = c.wm_button_foregrounds {
+    } else if let Some([active_ink, inactive_ink]) = c.wm_title_foregrounds {
         if active { active_ink } else { inactive_ink }
     } else {
         c.title_bar_foreground.map(|ink| {
@@ -11848,7 +11884,9 @@ fn window(
     // stated: K1164 (read by core round 81 from Q60's and Q62's captures, 264 of them) the X's
     // centre the bar's colour at 0.93 to 0.96 coverage under every n, active and inactive, light
     // and dark, without the inactive Header group, and without both Header groups with and
-    // without `[WM]`
+    // without `[WM]` (K1164 light; K1193, probe Q66: the state's bar fill over the disc at 0.92
+    // to 1 in eleven schemes without both Header groups, light and dark, the `[Colors:Window]
+    // [Inactive]` subgroup's, the effects' and `[WM]`'s bars among them)
     let glyph_foreground = foreground.filter(|_| c.header_group);
     let lit_glyph = |kind: CaptionButtonKind| match kind {
         CaptionButtonKind::Close => close_colors.is_some(),
@@ -15130,7 +15168,9 @@ fn rich_text(
         bullet.apply(&prop);
     }
     // `rich_text.quote`: kde-more.md K745 (measured): the left and right margin 40, no line and no
-    // fill, the margins' pixels Base
+    // fill, the margins' pixels Base; no padding: the block format read holds margins alone, the
+    // quote's text stands at logical 44, the margin 40 and the document's own 4 (a list item's
+    // text stands there too), and its block rect is one text line high (L(4, 100, 308, 18))
     for prop in [
         PartProp::Fill(Paint::None),
         PartProp::Stroke(Stroke::None),
@@ -15138,6 +15178,7 @@ fn rich_text(
             Edges::new(0.0, RICH_TEXT_QUOTE_INDENT, 0.0, RICH_TEXT_QUOTE_INDENT),
             EdgeFlags::LEFT | EdgeFlags::RIGHT,
         ),
+        PartProp::Padding(Edges::ZERO),
     ] {
         quote.apply(&prop);
     }
