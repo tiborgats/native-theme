@@ -300,6 +300,7 @@
     "fullscreen_title_bar": null,
     "tools_area_placement": null,
     "window_icon_rule": null,
+    "frame_borders": null,
     "frame": {
       "fill": "#ececec",
       "stroke": {
@@ -1710,6 +1711,7 @@
     "rows_end_at_last_column": null,
     "selected_edge_fills": null,
     "header_line_placement": null,
+    "header_min_section_size": null,
     "interaction": null,
     "container": {
       "base": {

@@ -263,6 +263,16 @@ fn under_high_contrast_the_default_border_is_the_text_at_half() {
         ] {
             assert_eq!(indicator.stroke, Stroke::uniform(1.0, line));
         }
+        // the tooltip's and the dialog's panel and the window's frame outline in the default
+        // border colour (0.7.2's `resolve_border_inheritance`, the preset's `border`), so at high
+        // contrast in its line too
+        for (part, outline) in [
+            ("tooltip", &high.tooltip.panel.stroke),
+            ("dialog", &high.dialog.panel.stroke),
+            ("frame", &high.window.frame(WindowState::default()).stroke),
+        ] {
+            assert_eq!(outline, &Stroke::uniform(1.0, line), "{part}");
+        }
         let p = distinct_palette(ctx.scheme);
         let laid = Theme::preset(Preset::Adwaita)
             .with_palette(p.clone())
@@ -409,7 +419,7 @@ fn the_constant_colours_are_their_8_bit_channels() {
 /// opacity, the disabled switch label's too, is 0.4; nothing else changes
 /// but the lines the two tests before check.
 #[test]
-fn under_high_contrast_the_focus_ring_is_at_alpha_0_8() {
+fn under_high_contrast_the_focus_ring_is_at_alpha_0_8() -> TestResult {
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
         let theme = Theme::preset(Preset::Adwaita);
         let normal = theme.resolve(&ctx);
@@ -518,7 +528,20 @@ fn under_high_contrast_the_focus_ring_is_at_alpha_0_8() {
         same.layout.border_opacity = normal.layout.border_opacity;
         // the parts drawn in the default border colour, the separator's, the splitter's or the
         // unchecked outline's line, which
-        // `under_high_contrast_the_default_border_is_the_text_at_half` checks
+        // `under_high_contrast_the_default_border_is_the_text_at_half` checks: with those line
+        // colours left out (the default border and the separator's at normal contrast, the one
+        // line at high), the same ([`widgets_but_line_colours_differ`])
+        #[cfg(feature = "serde")]
+        {
+            let normal_lines = [normal.colors.window.border, Some(normal.separator.color)];
+            assert_eq!(
+                widgets_but_line_colours_differ(
+                    (&same, &[high.colors.window.border]),
+                    (&normal, &normal_lines),
+                )?,
+                Vec::<String>::new()
+            );
+        }
         same.colors.window.border = normal.colors.window.border;
         same.list = normal.list.clone();
         same.tooltip = normal.tooltip.clone();
@@ -538,6 +561,78 @@ fn under_high_contrast_the_focus_ring_is_at_alpha_0_8() {
         same.context = normal.context.clone();
         assert_eq!(same, normal);
     }
+    Ok(())
+}
+
+/// The paths at which the widgets whose lines take the default border colour (list, tooltip,
+/// window, sidebar, dialog, menu, menu bar, separator, splitter, segmented control, check box,
+/// radio, combo box, progress bar, tool bar) differ between `a` and `b` once each theme's own line
+/// colours (`a_lines`, `b_lines`), wherever they stand, are left out.
+#[cfg(feature = "serde")]
+fn widgets_but_line_colours_differ(
+    (a, a_lines): (&ResolvedTheme, &[Option<Color>]),
+    (b, b_lines): (&ResolvedTheme, &[Option<Color>]),
+) -> Result<Vec<String>, serde_json::Error> {
+    use serde_json::Value;
+    fn unlined(value: &mut Value, lines: &[Value]) {
+        match value {
+            Value::Object(map) => map.values_mut().for_each(|item| unlined(item, lines)),
+            Value::Array(items) => items.iter_mut().for_each(|item| unlined(item, lines)),
+            _ if lines.contains(value) => *value = Value::Null,
+            _ => {}
+        }
+    }
+    fn differ(a: &Value, b: &Value, at: &str, found: &mut Vec<String>) {
+        match (a, b) {
+            (Value::Object(x), Value::Object(y)) => {
+                for key in x.keys().chain(y.keys().filter(|k| !x.contains_key(*k))) {
+                    let null = Value::Null;
+                    let (p, q) = (x.get(key).unwrap_or(&null), y.get(key).unwrap_or(&null));
+                    differ(p, q, &format!("{at}.{key}"), found);
+                }
+            }
+            (Value::Array(x), Value::Array(y)) if x.len() == y.len() => {
+                for (i, (p, q)) in x.iter().zip(y).enumerate() {
+                    differ(p, q, &format!("{at}[{i}]"), found);
+                }
+            }
+            _ if a != b => found.push(format!("{at}: {a} / {b}")),
+            _ => {}
+        }
+    }
+    let widgets = [
+        "list",
+        "tooltip",
+        "window",
+        "sidebar",
+        "dialog",
+        "menu",
+        "menu_bar",
+        "separator",
+        "splitter",
+        "segmented_control",
+        "checkbox",
+        "radio",
+        "combo_box",
+        "progress_bar",
+        "toolbar",
+    ];
+    let (mut x, mut y) = (serde_json::to_value(a)?, serde_json::to_value(b)?);
+    let colours = |lines: &[Option<Color>]| -> Result<Vec<Value>, serde_json::Error> {
+        lines.iter().flatten().map(serde_json::to_value).collect()
+    };
+    unlined(&mut x, &colours(a_lines)?);
+    unlined(&mut y, &colours(b_lines)?);
+    let mut found = Vec::new();
+    for widget in widgets {
+        let null = Value::Null;
+        let (p, q) = (
+            x.get(widget).unwrap_or(&null),
+            y.get(widget).unwrap_or(&null),
+        );
+        differ(p, q, widget, &mut found);
+    }
+    Ok(found)
 }
 
 #[test]

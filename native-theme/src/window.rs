@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use super::geometry::{CornerRadius, Corners, ShadowLayer};
+use super::geometry::{CornerRadius, Corners, Edges, ShadowLayer};
 use super::query::{ControlSize, GroupPosition, Orientation, StyleQuery, Surface, WidgetState};
 use super::rules::{IconProp, PartProp, RuleBuilder, RuleSet};
 use super::style::{IconStyle, PartStyle, TextStyle};
@@ -278,8 +278,10 @@ pub enum WindowIconRule {
     ///   #fcfcfc dark); a colour icon (`wayland`, an application's pixmap)
     ///   in its own colours (K953). Under a scheme with no Header group
     ///   (KWin's title bars then `[WM]`'s or the Window set's) the
-    ///   monochrome icon's colour is not measured, and kde-breeze states
-    ///   none: the colour's bit in the icon's `stated` is clear.
+    ///   monochrome icon takes `[WM] activeForeground`, its
+    ///   `inactiveForeground` in an inactive window, each where the scheme
+    ///   states it (K1143), and with no `[WM]` group either the Window
+    ///   set's text colour in both (K1144).
     /// * The box and the place are the same active and inactive (K952).
     /// * **A press** on the icon opens the window manager's window menu at
     ///   its release, nothing at the press, its top left corner at the box's
@@ -305,22 +307,86 @@ pub enum WindowIconRule {
     ///   ButtonSize`) sets the button B = k g (k 1, 1.5, 2, 2.5 or 3.5), the
     ///   bar then max(B, H) + 4s with H the font's height (K1133, K1135).
     ///   kde-breeze states the bar's height, the box with its margin and the
-    ///   minimize, maximize and close buttons' square with theirs (under
-    ///   KWin's own button layout alone) by these fits: under the default
-    ///   font, Noto Sans 10 upright at the default weight or bold, at the
-    ///   default button size 28, 20 at 4 and 20 at 4 (pitch 24); under
-    ///   another font or button size only at the scale 1, the hint style
-    ///   slight or unread, and a face the reader computed T for; none of
-    ///   them under a `[WM] activeFont` the reader could not read, or with
-    ///   side borders (kwinrc `BorderSizeAuto=false` with a `BorderSize`
-    ///   other than `None` or `NoSides`), which move the icon and the
-    ///   buttons in (K1134).
+    ///   buttons' square with theirs by these fits: under the default font,
+    ///   Noto Sans 10 upright at the default weight or bold, at the default
+    ///   button size 28, 20 at 4 and 20 at 4 (pitch 24); under another font
+    ///   or button size only at the scale 1, the title font's hint style
+    ///   (fontconfig's for its own family) slight or unread, the
+    ///   antialiasing greyscale or unread (Q54 ran greyscale; subpixel
+    ///   rendering was not read), a pixel size of 6 to 48 (the sizes Q54
+    ///   read), and a face the reader computed T for; and not where H is
+    ///   past B and Qt's `height()` and `lineSpacing()` of the face differ
+    ///   (which of them KWin takes was not read; they are one for a face
+    ///   with no line gap, K1107's rows). None of them under a `[WM]
+    ///   activeFont` the reader could not read, under a forced font DPI
+    ///   other than 96 (kcmfontsrc `forceFontDPI`: ignored by a virtual KWin,
+    ///   the bar keeping its 96 DPI size, K1140 to K1142; a real session
+    ///   untested), or under a kwinrc border size Q55 did not read.
     ///
-    /// Not measured: a title font below 6 pt; a user's own font
+    /// * **The buttons' place** (K1131, K1134, K1135): every drawn item of
+    ///   kwinrc's layout is B square, its top 2s below the bar's, 2s from its
+    ///   neighbours on either side, and the outermost of each end b + 2s from
+    ///   the frame's edge, b the side border, k · s for kwinrc's
+    ///   `BorderSize` (k: `None` and `NoSides` 0, `Tiny` 1, `Normal` 2,
+    ///   `Large` 3, `VeryLarge` 4, `Huge` 5, `VeryHuge` 6, `Oversized` 10;
+    ///   `BorderSizeAuto` true or unset takes none, false with no size
+    ///   `Normal`); the bar stays max(B, H) + 4s. So each kind's margin lies
+    ///   toward the end that holds it, stated where the layout holds the kind
+    ///   at one end alone. The bottom border equals the sides from `Normal`
+    ///   up, `None`'s is 0, `Tiny`'s max(s, 4) and `NoSides`' s + 3 (K1136,
+    ///   K1137: fits over s 2 to 6, stated there alone); every border pixel is
+    ///   the bar's fill, opaque, the outer corners rounded as the top ones, a
+    ///   1 px outline just outside them (K1138):
+    ///   [`frame_borders`](WindowChrome::frame_borders). A
+    ///   spacer (`_`) is floor(B / 2) wide with 2s on each side; keep above
+    ///   (`F`) and keep below (`B`) are drawn as buttons; `S`, `H` and `N`
+    ///   took no room where read, and `L` is dropped. The model has no kind
+    ///   for these, so the reader states no layout holding them. Side
+    ///   borders were read at the default button size alone, and kde-breeze
+    ///   states them there alone; a maximized window's margins with side
+    ///   borders were not read.
+    /// * **The input areas** (K1130, K1129): of a normal window, the button's
+    ///   box (the 2s between two buttons answers to none); of a maximized
+    ///   one, minimize and restore from the screen's top edge to the box's
+    ///   foot, close from the top and the trailing edge.
+    /// * **Hover and press** (K1124 to K1127): a filled circle 0.9 B across,
+    ///   centred in the button's box, no outline (its pixel box
+    ///   floor(c − 0.45 B) to ceil(c + 0.45 B) − 1 about the centre c);
+    ///   the fill is [`caption_button`](WindowChrome::caption_button)`(kind,
+    ///   HOVER | PRESSED).fill` (corners a pill, drawn at 0.9 of the box).
+    ///   Hovered: minimize, maximize and restore the foreground, close
+    ///   #ff98a2 active and #da4453 inactive; pressed: the foreground at 30 %
+    ///   over the bar, close #6d2229. The glyph is drawn in the bar's own
+    ///   fill while lit ([`caption_icon`](WindowChrome::caption_icon)). A
+    ///   press stays drawn while held off the button, and a release off it
+    ///   does nothing; a press leaves an inactive window inactive. No fade:
+    ///   each look in the next frame.
+    /// * **The glyphs** (K1128, at B 20, boxes in the button's): minimize a
+    ///   chevron down 12 × 7 at (4..15, 7..13); maximize a chevron up 12 × 7
+    ///   at (4..15, 6..12); close an X 10 × 10 at (5..14, 5..14); restore a
+    ///   square on its corner 12 × 12 at (4..15, 4..15); strokes about 1 px
+    ///   wide (1.03 measured); in the foreground at rest, the inactive
+    ///   window's the same. At other B they were read by eye alone.
+    /// * **A maximized window** (K1129): the bar as high as the normal one
+    ///   (28 under the default font), no rounded corners, the buttons at the
+    ///   normal offsets from the trailing edge, restore in maximize's place.
+    /// * **The caption** (K1132, 1360 widths read): its text in the title
+    ///   font, centred on the whole bar, start c = (W − advance) / 2, within
+    ///   the room [L, R): L the leading group's last drawn item's far edge +
+    ///   2s (the frame's edge + 2s where it draws none; 2s more where a hidden
+    ///   `S` ends that group), R the trailing group's first item's near edge
+    ///   − 2s. Where c < L it starts at L; else where it would end past R it
+    ///   ends at R; the text is elided in the middle with "…" to R − L
+    ///   (Qt's `ElideMiddle`), from 120 to 132 wide "…" alone and at 116 and
+    ///   less nothing (at the default font).
+    ///
+    /// Not measured: a title font below 6 pt or above 48 px; a user's own font
     /// configuration (hinting); a
     /// title bar at a scale other than 1; what in KWin's locale turns the
     /// direction; a left-aligned caption from right to left; what KWin
-    /// draws for a title font string it cannot read.
+    /// draws for a title font string it cannot read; the caption's room
+    /// under other fonts, button sizes and border sizes; an inactive
+    /// maximized window.
     KWinDecoration,
 }
 
@@ -394,6 +460,12 @@ pub struct WindowChrome {
     /// none; `None`: the toolkit's own title bar, and the theme places no
     /// icon.
     pub window_icon_rule: Option<WindowIconRule>,
+    /// The widths of a normal window's frame borders beside and below its
+    /// client area, in logical pixels (`top` 0: the title bar stands there),
+    /// drawn in the title bar's [`fill`](PartStyle::fill) inside the frame's
+    /// outline, their outer corners rounded as the frame's; `None` where no
+    /// source states them. A maximized window's are not stated here.
+    pub frame_borders: Option<Edges>,
     frame: FrameStyle,
     frame_maximized: FrameStyle,
     title_bar: PartStyle,
@@ -431,6 +503,7 @@ impl WindowChrome {
             fullscreen_title_bar: None,
             tools_area_placement: None,
             window_icon_rule: None,
+            frame_borders: None,
             frame: FrameStyle::new(frame),
             frame_maximized: FrameStyle::new(frame_maximized),
             title_bar,
@@ -640,6 +713,7 @@ impl serde::Serialize for WindowChrome {
         map.serialize_entry("fullscreen_title_bar", &self.fullscreen_title_bar)?;
         map.serialize_entry("tools_area_placement", &self.tools_area_placement)?;
         map.serialize_entry("window_icon_rule", &self.window_icon_rule)?;
+        map.serialize_entry("frame_borders", &self.frame_borders)?;
         map.serialize_entry("frame", &self.frame.style)?;
         map.serialize_entry("frame_maximized", &self.frame_maximized.style)?;
         map.serialize_entry("title_bar", &self.title_bar)?;

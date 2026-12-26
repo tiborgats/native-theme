@@ -391,6 +391,12 @@
     "fullscreen_title_bar": false,
     "tools_area_placement": "qt_main_window",
     "window_icon_rule": "k_win_decoration",
+    "frame_borders": {
+      "top": 0.0,
+      "right": 0.0,
+      "bottom": 0.0,
+      "left": 0.0
+    },
     "frame": {
       "fill": "#31363b",
       "stroke": {
@@ -545,6 +551,67 @@
               20.0
             ]
           }
+        },
+        {
+          "variant": "restore",
+          "caption_button": {
+            "margin": {
+              "top": 4.0,
+              "right": 4.0
+            },
+            "min_size": [
+              20.0,
+              20.0
+            ],
+            "max_size": [
+              20.0,
+              20.0
+            ]
+          }
+        },
+        {
+          "variant": "minimize",
+          "caption_button": {
+            "transition": {
+              "duration_ms": 0,
+              "delay_ms": 0,
+              "timing": "linear"
+            },
+            "fades": "none"
+          }
+        },
+        {
+          "variant": "maximize",
+          "caption_button": {
+            "transition": {
+              "duration_ms": 0,
+              "delay_ms": 0,
+              "timing": "linear"
+            },
+            "fades": "none"
+          }
+        },
+        {
+          "variant": "restore",
+          "caption_button": {
+            "transition": {
+              "duration_ms": 0,
+              "delay_ms": 0,
+              "timing": "linear"
+            },
+            "fades": "none"
+          }
+        },
+        {
+          "variant": "close",
+          "caption_button": {
+            "transition": {
+              "duration_ms": 0,
+              "delay_ms": 0,
+              "timing": "linear"
+            },
+            "fades": "none"
+          }
         }
       ]
     },
@@ -554,7 +621,32 @@
         {
           "variant": "window_icon",
           "caption_icon": {
-            "size": 20.0
+            "size": 20.0,
+            "color": "#eff0f1"
+          }
+        },
+        {
+          "variant": "minimize",
+          "caption_icon": {
+            "fades": "none"
+          }
+        },
+        {
+          "variant": "maximize",
+          "caption_icon": {
+            "fades": "none"
+          }
+        },
+        {
+          "variant": "restore",
+          "caption_icon": {
+            "fades": "none"
+          }
+        },
+        {
+          "variant": "close",
+          "caption_icon": {
+            "fades": "none"
           }
         }
       ]
@@ -5808,6 +5900,7 @@
       }
     ],
     "header_line_placement": "aliased_clipped",
+    "header_min_section_size": 49.0,
     "interaction": "qt_item_view",
     "container": {
       "exclusive": [
