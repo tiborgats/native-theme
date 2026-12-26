@@ -2000,11 +2000,11 @@ pub fn status_bar(t: &Theme, styled: bool, edge: bool, environment: &str) -> Wid
     let info = info
         .not_themeable(
             "region gap",
-            "gap_2, 0.5rem, between the regions: upstream sets it on the bar before refine_style (status_bar.rs:97, :105), so a refinement could replace it, but the model states no status-bar item gap and native_theme_gpui::geometry::status_bar sets none",
+            "gap_2, 0.5rem, between the regions: upstream sets it on the bar before refine_style (status_bar.rs:97, :105), so a refinement could replace it, but native_theme_gpui::geometry::status_bar sets none, and the regions' own gap_2 inside them stays (item gap)",
         )
         .not_themeable(
             "item gap",
-            "gap_2, 0.5rem, between the items of each region, on the region elements the refinement does not reach (status_bar.rs:86-92); the middle region opens with one item, the side-panel toggle and the environment text, which demo::status_bar spaces by layout.widget_gap, none where it is unstated",
+            "gap_2, 0.5rem, between the items of each region, on the region elements the refinement does not reach (status_bar.rs:86-92); the middle region opens with one item, the side-panel toggle and the environment text, which demo::status_bar spaces by status_bar.item_gap, by layout.widget_gap where that is unstated, none where both are",
         );
     // Where the theme states it, native_theme_gpui::geometry::status_bar
     // draws status_bar.bar.stroke's sides over upstream's border_t_1, and

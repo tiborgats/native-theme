@@ -1668,6 +1668,10 @@ pub(crate) fn status_bar(
     // What `native_info` applies the builder under.
     let built = value(cx, native_theme_gpui::geometry::status_bar).and_then(Result::ok);
     let styled = built.is_some();
+    let item_gap = value(cx, |r| r.status_bar.item_gap)
+        .flatten()
+        .filter(|gap| gap.is_finite() && *gap >= 0.0)
+        .map(px);
     // The sides `native_theme_gpui::geometry::status_bar` draws, the
     // theme's `status_bar.bar.stroke`, over upstream's `border_t_1`
     // (status_bar.rs, `RenderOnce for StatusBar`), which the bar's style is
@@ -1716,8 +1720,9 @@ pub(crate) fn status_bar(
     )
     // Its text one line of `status_bar.label` tall (`line_box`).
     .when_some(text_line, |bar, line| bar.line_height(line))
-    // The toggle and the environment as one item, `layout.widget_gap`
-    // apart: a region spaces its items by a `gap_2` of its own (status_bar.rs,
+    // The toggle and the environment as one item, `status_bar.item_gap`
+    // apart, `layout.widget_gap` where the theme leaves that unstated
+    // (kde-more.md K811): a region spaces its items by a `gap_2` of its own (status_bar.rs,
     // `RenderOnce for StatusBar`), which no style reaches. Plain text, not
     // Labels, as in the title bar: a Label would paint foreground over the
     // colour `native_theme_gpui::geometry::status_bar` gives the bar.
@@ -1734,7 +1739,7 @@ pub(crate) fn status_bar(
     // and the bar's info carries the whole text. With no left region the
     // middle one starts at the bar's left padding, where the left one did.
     .child(
-        with_gap(h_flex(), widget_gap)
+        with_gap(h_flex(), item_gap.or(widget_gap))
             .min_w_0()
             .items_center()
             .child(div().flex_shrink_0().child(toggle))

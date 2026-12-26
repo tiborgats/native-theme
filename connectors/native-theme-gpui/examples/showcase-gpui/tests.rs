@@ -6883,9 +6883,9 @@ fn the_inspectors_theme_tab_lays_out(cx: &mut TestAppContext) {
 }
 
 /// The status bar's "item gap" note names the gap inside its middle
-/// region's first item, the toggle and the environment `layout.widget_gap` apart
-/// (demo::status_bar), beside upstream's `gap_2` between a region's items
-/// (M9-032).
+/// region's first item, the toggle and the environment `status_bar.item_gap`
+/// apart, `layout.widget_gap` where that is unstated (demo::status_bar),
+/// beside upstream's `gap_2` between a region's items (M9-032).
 #[gpui::test]
 fn the_status_bars_item_gap_note_names_the_widget_gap(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
@@ -6895,9 +6895,37 @@ fn the_status_bars_item_gap_note_names_the_widget_gap(cx: &mut TestAppContext) {
         .and_then(|info| info.not_themeable.iter().find(|n| n.what == "item gap"));
     assert!(
         note.is_some_and(|n| n.text.contains("gap_2")
+            && n.text.contains("status_bar.item_gap")
             && n.text.contains("layout.widget_gap")
             && n.text.contains("demo::status_bar")),
-        "the status bar's item gap note does not name the toggle item's layout.widget_gap: {note:?}"
+        "the status bar's item gap note does not name the toggle item's status_bar.item_gap: {note:?}"
+    );
+}
+
+/// The status bar's toggle and environment text stand `status_bar.item_gap`
+/// apart where the theme states it (kde-more.md K811), not
+/// `layout.widget_gap`, which the showcase took before: under adwaita,
+/// whose status bar states 4 (GN-76) and whose layout 6, the two differ.
+#[gpui::test]
+fn the_status_bars_items_stand_its_item_gap_apart(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_preset(&mut cx, &showcase, "adwaita");
+    let gaps = read(&mut cx, &showcase, |_this, cx| {
+        crate::support::value(cx, |r| (r.status_bar.item_gap, r.layout.widget_gap))
+    });
+    let (item_gap, widget_gap) = gaps.unwrap_or_default();
+    assert!(
+        item_gap.is_some() && item_gap != widget_gap,
+        "adwaita states no status_bar.item_gap, or one equal to layout.widget_gap, so this \
+         tells nothing: {item_gap:?}, {widget_gap:?}"
+    );
+    let item_gap = px(item_gap.unwrap_or_default());
+    let toggle = bounds_of(&mut cx, CHROME_SIDE_PANEL_TOGGLE);
+    let env = bounds_of(&mut cx, STATUS_ENVIRONMENT);
+    let slack = device_pixel(&mut cx);
+    assert!(
+        (env.left() - toggle.right() - item_gap).abs() <= slack,
+        "the toggle at {toggle:?} and the environment at {env:?} are not {item_gap:?} apart"
     );
 }
 
@@ -7632,7 +7660,8 @@ fn status_text_width(cx: &mut VisualTestContext, text: &str) -> Option<Pixels> {
 /// toggle, the environment text, the empty middle region, and the shown
 /// title where one is shown (showcase-layout S4), each next to the one before it by the
 /// bar's `gap_2` (status_bar.rs:86-92, :97), the toggle and the environment by
-/// `layout.widget_gap`, the last ending the bar's right padding in. So
+/// `status_bar.item_gap`, or `layout.widget_gap` where that is unstated, the
+/// last ending the bar's right padding in. So
 /// nothing else is drawn between them, none overlaps the next, and they keep
 /// their order. The environment draws `environment`, the text the showcase
 /// names (`chrome::status_environment`), whole and as wide as gpui's text
@@ -7708,10 +7737,17 @@ fn the_status_bar_items_abut(
             );
             drawn.push(("shown title", label));
         }
-        // The toggle and the environment are one item, `layout.widget_gap`
-        // apart (demo::status_bar); the bar's regions stay `gap_2` apart.
-        let widget_gap =
-            layout_metric(cx, showcase, native_theme_gpui::geometry::widget_gap).unwrap_or(px(0.));
+        // The toggle and the environment are one item, `status_bar.item_gap`
+        // apart, `layout.widget_gap` where that is unstated
+        // (demo::status_bar); the bar's regions stay `gap_2` apart.
+        let item_gap = read(cx, showcase, |_this, cx| {
+            crate::support::value(cx, |r| r.status_bar.item_gap)
+        })
+        .flatten()
+        .map(px);
+        let widget_gap = item_gap
+            .or_else(|| layout_metric(cx, showcase, native_theme_gpui::geometry::widget_gap))
+            .unwrap_or(px(0.));
         for (ix, pair) in drawn.windows(2).enumerate() {
             if let [(a, before), (b, after)] = pair {
                 let expected = if ix == 0 { widget_gap } else { gap };
