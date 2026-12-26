@@ -514,7 +514,9 @@ fn predict_shadow(
 }
 
 /// T4 (a): every hostile theme builds, every value finite ([`finite_everywhere`]), and reports
-/// exactly the notes its values predict: the preset's own notes, and [`predicted`]'s.
+/// exactly the notes its values predict: the preset's own notes, and [`predicted`]'s; where every
+/// length is at one bound, a frame shared by two paths (`Note::FramePathShared`) aside, which
+/// lengths made alike may give or take away.
 #[test]
 fn t4a_hostile_themes_build_finite_and_report_exactly_the_predicted_notes()
 -> Result<(), Box<dyn std::error::Error>> {
@@ -536,10 +538,15 @@ fn t4a_hostile_themes_build_finite_and_report_exactly_the_predicted_notes()
                 baseline.difference(&prediction.replaced).cloned().collect();
             want.extend(prediction.notes);
             reported += got.difference(&baseline).count();
-            for n in got.difference(&want) {
+            // every length at one bound gives parts whose lines and corners differed the same
+            // ones, so the frame table may find a line and a fill shared by two paths that the
+            // preset's own values keep apart, or no longer find one they share: allowed there,
+            // not predicted (`style::frame_paths`' own tests hold the rule)
+            let loose = |n: &&String| case.bound.is_some() && n.starts_with("FramePathShared");
+            for n in got.difference(&want).filter(|n| !loose(n)) {
                 problems.push(format!("{}: unexpected {n}", case.what));
             }
-            for n in want.difference(&got) {
+            for n in want.difference(&got).filter(|n| !loose(n)) {
                 problems.push(format!("{}: missing {n}", case.what));
             }
         }
