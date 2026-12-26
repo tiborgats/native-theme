@@ -175,7 +175,9 @@ impl Field {
 /// `centre_baseline` below that box's middle, on a whole pixel, the nearest, a half the lower one
 /// (below scale 1 under `RasterRule::QtRaster` the upper one, K1068). Round the field's own middle where
 /// the theme states no such height, and `None` where it states no baseline. An empty text is
-/// placed as a digit is, so that the caret stands still at the first letter.
+/// placed as a digit is, so that the caret stands still at the first letter. The spin box's, the
+/// year box's and the editable drop-down's fields take it too: Qt draws their text in a
+/// `QLineEdit` (`QAbstractSpinBox::lineEdit()`, `QComboBox::lineEdit()`, doc.qt.io).
 fn placed(
     ui: &egui::Ui,
     r: &ResolvedTheme,
