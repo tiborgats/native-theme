@@ -195,6 +195,10 @@ pub(crate) enum QtWidth {
     /// `QFontMetrics::horizontalAdvance(u' ')` (K258), the space a text tool button keeps two of
     /// beside its label (`native_theme_egui::fonts::space_advance`), whatever the text.
     Space,
+    /// The ceiling of `QFontMetricsF::horizontalAdvance(text)`, the widest line's (K1117), what
+    /// a header section sized to its contents measures its label by in the bold copy of the
+    /// header's font (`native_theme_egui::fonts::advance_width`).
+    Advance,
 }
 
 /// The widths [`qt_width`] measured in the last pass and in this one, by rule, face (its name and
@@ -263,6 +267,7 @@ pub(crate) fn qt_width(
             QtWidth::Bounding => native_theme_egui::fonts::bounding_width(defs, font, text, scale),
             QtWidth::Natural => native_theme_egui::fonts::natural_width(defs, font, text, scale),
             QtWidth::Space => native_theme_egui::fonts::space_advance(defs, font),
+            QtWidth::Advance => native_theme_egui::fonts::advance_width(defs, font, text),
         }
     });
     ctx.data_mut(|d| {

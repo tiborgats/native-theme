@@ -5970,7 +5970,10 @@ fn a_title_over_a_selected_cell_is_in_its_selected_face() -> TestResult {
         let mut shown = |input| {
             pass(&ctx, input, |ui| {
                 Table::new(ui).show(|builder, look| {
-                    widths = (look.title_width("Name", None), look.title_width("", None));
+                    widths = (
+                        look.title_width("Modified date", None),
+                        look.title_width("", None),
+                    );
                     builder
                         .column(Column::exact(80.0))
                         .header(look.header_height(), |mut row| {
@@ -6003,20 +6006,144 @@ fn a_title_over_a_selected_cell_is_in_its_selected_face() -> TestResult {
         };
         assert_eq!(&family, want, "{selected:?}");
         let size = title.galley.job.sections[0].format.font_id.size;
-        let in_bold = ctx.fonts_mut(|f| {
-            f.layout_no_wrap(
-                "Name".into(),
-                egui::FontId::new(size, bold_family.clone()),
-                egui::Color32::PLACEHOLDER,
-            )
-            .size()
-            .x
-        });
+        // kde-breeze states Qt's sections: a title is its section's hint, 12 more than its
+        // label's width in the bold face, the empty one at the floor of 49 (K1117)
+        let in_bold = ctx
+            .fonts(|f| {
+                native_theme_egui::fonts::advance_width(
+                    f.definitions(),
+                    &egui::FontId::new(size, bold_family.clone()),
+                    "Modified date",
+                )
+            })
+            .ok_or("Qt's advance reaches the bold face")?;
+        let over_floor = (12.0 + in_bold).max(49.0) - 49.0;
+        assert!(over_floor > 0.0, "{in_bold}");
         assert!(
-            (widths.0 - widths.1 - in_bold).abs() < 0.01,
+            (widths.0 - widths.1 - over_floor).abs() < 0.01,
             "{selected:?}: {widths:?} {in_bold}"
         );
     }
+    Ok(())
+}
+
+/// The widths [`tables::Look::title_width`] gives under `theme`, with a face for the header's
+/// weight and another for the selected title's (K248's bold), in a table whose header shows the
+/// sort indicator where `shown`: of "Modified date", of "", of "ID", of "Modified date" sorted;
+/// and Qt's advance of "Modified date" in the bold title's face, rounded up
+/// (`native_theme_egui::fonts::advance_width`).
+fn title_widths(theme: &NtTheme, shown: bool) -> Result<([f32; 4], Option<f32>), String> {
+    use native_theme_egui::fonts::{FontBytes, FontPlan};
+    let [light, light_inactive, dark, dark_inactive] = [
+        ThemeContext::light(),
+        ThemeContext::light().with_window_active(false),
+        ThemeContext::dark(),
+        ThemeContext::dark().with_window_active(false),
+    ]
+    .map(|ctx| theme.resolve(&ctx));
+    let own = egui::FontDefinitions::default();
+    let bytes = |name: &str| FontBytes::Shared(std::sync::Arc::from(own.font_data[name].bytes()));
+    let (rest, bold) = (
+        light.list.header_label(q(S::NONE, false)),
+        light.list.header_label(q(S::SELECTED, false)),
+    );
+    let plan = FontPlan::new()
+        .face(&rest.family, rest.weight, rest.style, bytes("Ubuntu-Light"))
+        .face(&bold.family, bold.weight, bold.style, bytes("Hack"));
+    let atlas = ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive)
+        .fonts(plan)
+        .build()
+        .map_err(|e| format!("{e:?}"))?;
+    let header = atlas
+        .list_header_font(egui::Theme::Light)
+        .map_err(|e| format!("{e:?}"))?;
+    let font = egui::FontId::new(header.size, atlas.font_family(&bold));
+    let ctx = installed_atlas(&atlas);
+    let mut widths = [0.0; 4];
+    for time in [0.0, 0.1] {
+        let _ = pass(&ctx, at(time), |ui| {
+            Table::new(ui).sort_indicator(shown).show(|builder, look| {
+                widths = [
+                    look.title_width("Modified date", None),
+                    look.title_width("", None),
+                    look.title_width("ID", None),
+                    look.title_width("Modified date", Some(Sort::Ascending)),
+                ];
+                builder
+                    .column(Column::exact(80.0))
+                    .header(look.header_height(), |mut row| {
+                        let _ = look.title(&mut row, "Name", None);
+                    })
+                    .body(|_| {});
+            });
+        });
+    }
+    let wb = ctx.fonts(|f| {
+        native_theme_egui::fonts::advance_width(f.definitions(), &font, "Modified date")
+    });
+    Ok((widths, wb))
+}
+
+/// kde-more.md K1117 (probe Q56): where the theme states Qt's header sections (kde-breeze,
+/// `list.header_line_placement` `AliasedClipped`), a title's section is its size hint: the larger
+/// of 49 and 12 + Wb, Wb the ceiling of Qt's advance of the label in the bold face, 14 more on
+/// every title while the header shows the sort indicator, a title not sorted too, a sorted title
+/// counting it shown; an empty label and a short one at the floor. Where the theme does not
+/// (adwaita), the indicator shown changes no title that is not sorted.
+#[test]
+fn where_the_theme_states_qts_sections_a_title_is_its_sections_hint() -> TestResult {
+    let kde = NtTheme::preset(Preset::KdeBreeze);
+    assert_eq!(
+        light(&kde).list.header_line_placement,
+        Some(native_theme_egui::native_theme::HeaderLinePlacement::AliasedClipped)
+    );
+    let ([long, empty, short, sorted], wb) = title_widths(&kde, false)?;
+    let wb = wb.ok_or("Qt's advance reaches the bold face")?;
+    let ([long_shown, empty_shown, short_shown, sorted_shown], _) = title_widths(&kde, true)?;
+    assert_eq!(empty, short, "both at the floor of 49");
+    let over_floor = (12.0 + wb).max(49.0) - 49.0;
+    assert!(over_floor > 0.0, "{wb}");
+    assert!(
+        (long - empty - over_floor).abs() < 0.001,
+        "12 + Wb: {long} {empty} {wb}"
+    );
+    assert!(
+        (sorted - long - 14.0).abs() < 0.001,
+        "a sorted title: {sorted} {long}"
+    );
+    assert!(
+        (sorted_shown - sorted).abs() < 0.001,
+        "sorted, shown or not"
+    );
+    assert!(
+        (long_shown - sorted).abs() < 0.001,
+        "every title while it is shown"
+    );
+    assert!(
+        (empty_shown - empty).abs() < 0.001 && (short_shown - short).abs() < 0.001,
+        "12 + 14 stays under the floor: {empty_shown} {short_shown}"
+    );
+    let ctx = installed(&NtTheme::preset(Preset::Adwaita));
+    let mut own = [0.0; 2];
+    for (time, shown) in [(0.0, false), (0.1, false), (0.2, true), (0.3, true)] {
+        let _ = pass(&ctx, at(time), |ui| {
+            Table::new(ui).sort_indicator(shown).show(|builder, look| {
+                let at = usize::from(shown);
+                if let Some(width) = own.get_mut(at) {
+                    *width = look.title_width("Modified date", None);
+                }
+                builder
+                    .column(Column::exact(80.0))
+                    .header(look.header_height(), |mut row| {
+                        let _ = look.title(&mut row, "Name", None);
+                    })
+                    .body(|_| {});
+            });
+        });
+    }
+    let [hidden, shown] = own;
+    assert!(hidden > 0.0, "{own:?}");
+    assert_eq!(hidden, shown, "adwaita: the indicator shown adds nothing");
     Ok(())
 }
 

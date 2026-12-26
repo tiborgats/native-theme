@@ -155,6 +155,29 @@ pub fn natural_width(
     Some(width as f32)
 }
 
+/// The width of `text` in `font` as the ceiling of Qt's `QFontMetricsF::horizontalAdvance`, in
+/// whole pixels: each line of `text` shaped as [`bounding_width`] shapes a text, its advance the
+/// core's `native_theme::fonts::qt_advance` at `font.size` (each glyph's linear advance cut to
+/// 1/64 px, with the shaper's adjustment; logical, the same at every device-pixel ratio) rounded
+/// up to a whole pixel, and the widest line's taken. What a header section sized to its contents
+/// measures its label by in the bold copy of the header's font
+/// (`HeaderLinePlacement::AliasedClipped`; kde-more.md K1117: 32 of 34 labels).
+///
+/// `None` where no face heads the family, a line is not one run as [`bounding_width`] says, and
+/// where the core's `qt_advance` refuses the face, the size or a glyph.
+pub fn advance_width(defs: &FontDefinitions, font: &egui::FontId, text: &str) -> Option<f32> {
+    let data = heading(defs, font)?;
+    let face = kept(data)?;
+    let mut widest: u32 = 0;
+    for line in text.split('\n') {
+        let glyphs = shaped_as_qt(data, line)?;
+        let advance = face.qt_advance(font.size, glyphs)?;
+        widest = widest.max(advance.div_ceil(64));
+    }
+    // a text's width in pixels lies far inside f32's exact integers
+    Some(widest as f32)
+}
+
 /// The space's advance in `font` as Qt's `QFontMetrics::horizontalAdvance(u' ')` gives it, in
 /// whole pixels (K258): what a text-only tool button adds two of beside its label's
 /// [`natural_width`]. The space's glyph is the one epaint's shaper gives U+0020 in the face that
