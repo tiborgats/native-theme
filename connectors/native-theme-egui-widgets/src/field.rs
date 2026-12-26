@@ -3,7 +3,7 @@
 
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    Direction, InputInteraction, RasterRule, ResolvedTheme, WidgetState,
+    CaretTyping, Direction, InputInteraction, RasterRule, ResolvedTheme, WidgetState,
 };
 use native_theme_egui::{
     Role, ThemeAtlas, edge_strokes_of, input_frame, paint_edges, stroke_width_of,
@@ -150,8 +150,22 @@ impl Field {
                     ..filter
                 });
             }
+            let typed = r
+                .is_some_and(|r| r.input.caret_typing == Some(CaretTyping::SolidUntilRelease))
+                && ui.visuals().text_cursor.blink;
             let first = next_shape(ui);
-            let out = edit.show(ui);
+            // egui's caret drawn in every pass, [`caret_typed`] hiding it where its clock says
+            let out = if typed {
+                ui.visuals_mut().text_cursor.blink = false;
+                let out = edit.show(ui);
+                ui.visuals_mut().text_cursor.blink = true;
+                out
+            } else {
+                edit.show(ui)
+            };
+            if typed {
+                caret_typed(ui, &out.response.response, out.cursor_range, first);
+            }
             let mut words = egui::Rect::from_min_size(out.galley_pos, out.galley.size());
             let response = out.response.response;
             let top = words.top();
@@ -206,6 +220,98 @@ fn placed(
     let digit = egui::text::LayoutJob::single_section("0".to_owned(), format);
     let digit = ui.fonts_mut(|fonts| fonts.layout_job(digit));
     text::on_row_by(ppp, &digit, top, middle, &style, round)
+}
+
+/// The clock of a focused field's caret blink, where the theme states `input.caret_typing`
+/// `SolidUntilRelease`.
+#[derive(Clone, Copy, Debug)]
+struct CaretClock {
+    /// When the blink last started, shown, in egui's seconds.
+    started: f64,
+    /// The selection after the last pass.
+    range: Option<egui::text::CCursorRange>,
+    /// The modifiers held in the last pass.
+    modifiers: egui::Modifiers,
+}
+
+/// The caret of the focused field of `response`, whose selection is `range`, by its own clock
+/// where the theme states `input.caret_typing` `SolidUntilRelease` (kde-more.md K806, K954, K955):
+/// its blink starts again, shown, at each key's press, a repeat a press too, and at each key's
+/// release, a modifier's release among them, while a modifier's press leaves it alone; and where
+/// egui starts its own again, at a change of the text or the selection and at a press on the
+/// field. Hidden at the blink's hidden half, egui's caret painted since `first` was the next shape
+/// is taken away; the blink's halves are egui's `text_cursor.on_duration` and `off_duration`.
+fn caret_typed(
+    ui: &egui::Ui,
+    response: &egui::Response,
+    range: Option<egui::text::CCursorRange>,
+    first: egui::layers::ShapeIdx,
+) {
+    let key = response.id.with("caret clock");
+    let ctx = ui.ctx();
+    if !response.has_focus() {
+        ctx.data_mut(|d| d.remove::<CaretClock>(key));
+        return;
+    }
+    let (now, modifiers, keyed) = ui.input(|i| {
+        let keyed = i
+            .events
+            .iter()
+            .any(|event| matches!(event, egui::Event::Key { .. }));
+        (i.time, i.modifiers, keyed)
+    });
+    let last = ctx.data(|d| d.get_temp::<CaretClock>(key));
+    let released = last.is_some_and(|last| {
+        let was = last.modifiers;
+        (was.alt && !modifiers.alt)
+            || (was.ctrl && !modifiers.ctrl)
+            || (was.shift && !modifiers.shift)
+            || (was.mac_cmd && !modifiers.mac_cmd)
+    });
+    let egui_s = response.changed()
+        || response.is_pointer_button_down_on()
+        || last.is_some_and(|last| last.range != range);
+    let started = match last {
+        Some(last) if !(keyed || released || egui_s) => last.started,
+        _ => now,
+    };
+    ctx.data_mut(|d| {
+        d.insert_temp(
+            key,
+            CaretClock {
+                started,
+                range,
+                modifiers,
+            },
+        );
+    });
+    let cursor = ui.visuals().text_cursor;
+    let (on, off) = (
+        f64::from(cursor.on_duration),
+        f64::from(cursor.off_duration),
+    );
+    let cycle = on + off;
+    if !cycle.is_finite() || cycle <= 0.0 {
+        return;
+    }
+    let phase = (now - started).max(0.0) % cycle;
+    let shown = phase < on;
+    let wake = if shown { on - phase } else { cycle - phase };
+    ctx.request_repaint_after_secs(wake as f32);
+    if shown {
+        return;
+    }
+    each_shape(ui, first, |shape| {
+        if let egui::Shape::LineSegment {
+            points: [top, bottom],
+            stroke,
+        } = shape
+            && top.x == bottom.x
+            && *stroke == cursor.stroke
+        {
+            *shape = egui::Shape::Noop;
+        }
+    });
 }
 
 /// Moves what egui's text field painted in its frame since `first` was the next shape, its text
