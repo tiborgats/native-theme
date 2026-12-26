@@ -2332,6 +2332,82 @@ fn the_separator_is_the_stated_thickness(cx: &mut TestAppContext) {
     );
 }
 
+/// Adwaita's lines are translucent, libadwaita's `$border_color`
+/// (gnome-black-box.md GN-46's dumps: the window text at 15 % at normal
+/// contrast, at 50 % under High): the separator's line and an unchecked
+/// check box's outline are painted in the stated colour, its alpha kept,
+/// so the renderer lays them over whatever lies under them, never a grey
+/// made opaque over some ground first; and the colour gpui-component's own
+/// widgets take for their borders (`ThemeColor::border`) is the stated
+/// `colors.window.border`, its alpha kept too. Light and dark, at normal
+/// contrast and High.
+#[gpui::test]
+fn adwaitas_translucent_lines_are_painted_translucent(base: &mut TestAppContext) {
+    use button::{quads_within, same};
+    use gpui_component::ActiveTheme as _;
+    use native_theme::Contrast;
+    for scheme in [ThemeContext::light(), ThemeContext::dark()] {
+        for contrast in [Contrast::Normal, Contrast::High] {
+            let ctx = scheme.clone().with_contrast(contrast);
+            let r = preset_resolved(Preset::Adwaita, &ctx);
+            let line = crate::hsla(r.separator.color);
+            assert!(
+                line.a > 0.0 && line.a < 1.0,
+                "precondition: {ctx:?}: adwaita's separator is translucent: {line:?}"
+            );
+            let look = CheckboxLook::of(&r, false, false);
+            assert!(look.is_ok(), "{ctx:?}: adwaita's check box maps");
+            let Ok(CheckboxLook {
+                border: outline, ..
+            }) = look
+            else {
+                return;
+            };
+            assert!(
+                outline.a < 1.0,
+                "precondition: {ctx:?}: the unchecked outline is translucent: {outline:?}"
+            );
+            let mut app = base.clone();
+            let cx = window_with_preset_resolved(
+                &mut app,
+                &r,
+                Box::new(|_, _| {
+                    gpui_component::v_flex()
+                        .w(px(200.))
+                        .child(Separator::horizontal())
+                        .child(Checkbox::new("c").label("C"))
+                        .into_any_element()
+                }),
+            );
+            let border = cx.update(|_, cx| cx.theme().border);
+            assert!(
+                r.colors
+                    .window
+                    .border
+                    .is_some_and(|stated| same(border, crate::hsla(stated))),
+                "{ctx:?}: ThemeColor::border {border:?}, stated {:?}",
+                r.colors.window.border
+            );
+            let separator = quads_within(cx, bounds(cx, "native-separator"));
+            assert!(
+                separator
+                    .iter()
+                    .any(|q| q.background.as_solid().is_some_and(|c| same(c, line))),
+                "{ctx:?}: the separator's line is not {line:?}: {separator:?}"
+            );
+            let indicator = quads_within(cx, bounds(cx, "native-checkbox-indicator"));
+            let painted = |q: &gpui::Quad| {
+                (q.border_widths.top.0 > 0.0 && same(q.border_color, outline))
+                    || q.background.as_solid().is_some_and(|c| same(c, outline))
+            };
+            assert!(
+                indicator.iter().any(painted),
+                "{ctx:?}: the unchecked outline is not {outline:?}: {indicator:?}"
+            );
+        }
+    }
+}
+
 /// 5420: a vertical line is as tall as its row, whatever the row's alignment
 /// of its items, where gpui-component's `h_full` took no height in a row
 /// whose height comes from its content: a row centring its items, a row
