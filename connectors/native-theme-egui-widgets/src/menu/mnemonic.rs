@@ -174,7 +174,9 @@ impl Marked {
     /// for the face the marked character is drawn in (K640) and its section's size (K667 to
     /// K673), under Qt's unrounded baseline, the label's face's ascent
     /// (`native_theme_egui::fonts::line_ascent`) below the top of the row the galley is laid
-    /// at, whatever device row the glyphs stand on (K672, K673), across the marked character's
+    /// at, whatever device row the glyphs stand on (K672, K673), both under the theme's
+    /// `typography.rendering.hinting` (whole metrics at medium or full at 1, K783), across the
+    /// marked character's
     /// pen and advance; a split label drawn wider than the
     /// unsplit text it is laid out by (its mark kerns) cuts the band as Qt cuts it at the
     /// label's rect, its start plus that text's advance rounded up to a whole logical pixel
@@ -305,7 +307,8 @@ impl Marked {
         else {
             return;
         };
-        let Some(ascent) = native_theme_egui::fonts::line_ascent(&defs, font) else {
+        let hinting = r.typography.rendering.hinting;
+        let Some(ascent) = native_theme_egui::fonts::line_ascent(&defs, font, ppp, hinting) else {
             return;
         };
         let baseline = pos.y + row.pos.y + ascent;
@@ -321,7 +324,7 @@ impl Marked {
             };
             let piece = pen_before(from)..pen_before(from.saturating_add(count));
             let line = native_theme_egui::fonts::mnemonic_line(
-                &defs, font, glyph.chr, ppp, host, baseline, piece,
+                &defs, font, glyph.chr, ppp, hinting, host, baseline, piece,
             );
             let Some(mut line) = line else {
                 continue;

@@ -7,8 +7,8 @@ use super::*;
 use std::cell::{Cell, RefCell};
 
 use native_theme_egui::egui::containers::menu::MenuConfig;
-use native_theme_egui::native_theme::WidgetState;
 use native_theme_egui::native_theme::fonts::{MnemonicLineHost, QtMnemonicLine};
+use native_theme_egui::native_theme::{FontHinting, WidgetState};
 
 use crate::menu::{BarTitle, Item, SubMenu};
 
@@ -744,13 +744,24 @@ pub(super) fn qt_line(
     text: &egui::epaint::TextShape,
     host: MnemonicLineHost,
 ) -> Result<QtMnemonicLine, String> {
+    // the bundled kde-breeze states no hinting: the system reader's
+    qt_line_hinted(ctx, text, host, None)
+}
+
+/// [`qt_line`] under the system's font hinting `hinting` (K783).
+fn qt_line_hinted(
+    ctx: &egui::Context,
+    text: &egui::epaint::TextShape,
+    host: MnemonicLineHost,
+    hinting: Option<FontHinting>,
+) -> Result<QtMnemonicLine, String> {
     let ppp = ctx.pixels_per_point();
     let row = text.galley.rows.first().ok_or("no row")?;
     let glyph = row.row.glyphs.first().ok_or("no glyph")?;
     let section = text.galley.job.sections.first().ok_or("no section")?;
     let font = &section.format.font_id;
     let ascent = ctx
-        .fonts(|f| native_theme_egui::fonts::line_ascent(f.definitions(), font))
+        .fonts(|f| native_theme_egui::fonts::line_ascent(f.definitions(), font, ppp, hinting))
         .ok_or("the core's ascent reaches egui's face")?;
     let base = text.pos.y + row.pos.y + ascent;
     let start = (text.pos.x * ppp).round() / ppp + row.pos.x + section.leading_space;
@@ -760,12 +771,60 @@ pub(super) fn qt_line(
             font,
             glyph.chr,
             ppp,
+            hinting,
             host,
             base,
             start..start + glyph.advance_width,
         )
     })
     .ok_or_else(|| "the core's rule reaches egui's face".to_owned())
+}
+
+/// K783: under hinting medium or full at scale 1 a title's line lies under Qt's hinted
+/// baseline, the face's ascent and descent each whole; the theme's
+/// `typography.rendering.hinting` reaches the band. Slight keeps light's band.
+#[test]
+fn a_titles_line_follows_the_systems_hinting() -> TestResult {
+    let band_under = |hinting: Option<FontHinting>| -> Result<_, Box<dyn std::error::Error>> {
+        let [light, light_inactive, dark, dark_inactive] = [
+            ThemeContext::light(),
+            ThemeContext::light().with_window_active(false),
+            ThemeContext::dark(),
+            ThemeContext::dark().with_window_active(false),
+        ]
+        .map(|ctx| {
+            let mut r = NtTheme::preset(Preset::KdeBreeze).resolve(&ctx);
+            r.typography.rendering.hinting = hinting;
+            r
+        });
+        let atlas = ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive).build()?;
+        let window = Window::with_ctx(installed_atlas(&atlas));
+        let _ = window.pass(Vec::new());
+        let _ = window.pass(Vec::new());
+        window.modifiers.set(egui::Modifiers::ALT);
+        let _ = window.pass(Vec::new());
+        let out = window.pass(Vec::new());
+        let title = *window.seen.borrow().titles.first().ok_or("no title")?;
+        let lines = lines_in(&out, title.expand2(egui::vec2(0.0, 8.0)));
+        let [line] = <[_; 1]>::try_from(lines).map_err(|l| format!("{hinting:?}: {l:?}"))?;
+        let text = text_shape(&out, "File").ok_or("no text")?;
+        let qt = qt_line_hinted(&window.ctx, &text, MnemonicLineHost::MenuBarTitle, hinting)?;
+        let band = egui::Rect::from_min_max(
+            egui::pos2(qt.left, qt.top),
+            egui::pos2(qt.right, qt.top + qt.height),
+        );
+        assert_eq!(line.rect, band, "{hinting:?}: the core's hinted band");
+        Ok(line.rect)
+    };
+    let light = band_under(None)?;
+    assert_eq!(band_under(Some(FontHinting::Slight))?, light);
+    let full = band_under(Some(FontHinting::Full))?;
+    assert_ne!(
+        full, light,
+        "the case this covers: the hinted baseline moves the band"
+    );
+    assert_eq!(band_under(Some(FontHinting::Medium))?, full);
+    Ok(())
 }
 
 /// K613, K668, K669: an entry's line with Alt held: the core's band for the face egui draws the
@@ -971,7 +1030,7 @@ fn an_entry_whose_mark_ends_it_is_cut_at_its_whole_pixel_rect() -> TestResult {
         let pen = left + row.pos.x + section.leading_space + before;
         let ascent = window
             .ctx
-            .fonts(|f| native_theme_egui::fonts::line_ascent(f.definitions(), font))
+            .fonts(|f| native_theme_egui::fonts::line_ascent(f.definitions(), font, ppp, None))
             .ok_or("the core's ascent reaches egui's face")?;
         let base = text.pos.y + row.pos.y + ascent;
         let band = window
@@ -982,6 +1041,7 @@ fn an_entry_whose_mark_ends_it_is_cut_at_its_whole_pixel_rect() -> TestResult {
                     font,
                     o.chr,
                     ppp,
+                    None,
                     MnemonicLineHost::MenuEntry,
                     base,
                     pen..pen + o.advance_width,

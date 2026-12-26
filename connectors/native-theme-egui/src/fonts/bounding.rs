@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use egui::FontData;
 use egui::FontDefinitions;
 use egui::epaint::text::VariationCoords;
+use native_theme::FontHinting;
 use native_theme::fonts::{MnemonicLineHost, QtMnemonicLine, ShapedGlyph, TextWidthFace};
 
 /// A face's bytes as epaint shares them (`FontData::font`).
@@ -301,35 +302,43 @@ pub fn space_advance(defs: &FontDefinitions, font: &egui::FontId) -> Option<f32>
 }
 
 /// Where KDE's Qt draws a mnemonic's line under a label in `font`, and how thick
-/// (kde-more.md K667 to K673): the core's `native_theme::fonts::qt_mnemonic_line` in the face
-/// the marked character `mark` is shaped in, the first face of `font`'s family that holds a
+/// (kde-more.md K667 to K673): the core's `native_theme::fonts::qt_mnemonic_line_hinted` in the
+/// face the marked character `mark` is shaped in, the first face of `font`'s family that holds a
 /// glyph for it, as epaint falls back (K640: a fallback face's line lies where its own position
-/// puts it), at `font.size` and `scale` device pixels to a point (`pixels_per_point`), for a
-/// label of `host`. `baseline` is the label's unrounded baseline ([`line_ascent`] below its line
-/// box's top) and `piece` the left and right edges of the piece holding the marked character,
-/// in points from the window's top left corner; the band comes back in device pixels, and
-/// whether Qt antialiases it.
+/// puts it), at `font.size` and `scale` device pixels to a point (`pixels_per_point`), under the
+/// system's font hinting `hinting` (`TextRendering::hinting`: medium or full at a scale of 1
+/// rounds the face's descent to a whole pixel, K783), for a label of `host`. `baseline` is the
+/// label's unrounded baseline ([`line_ascent`] below its line box's top, at the same scale and
+/// hinting) and `piece` the left and right edges of the piece holding the marked character, in
+/// points from the window's top left corner; the band comes back in device pixels, and whether
+/// Qt antialiases it.
 ///
 /// `None` where no face of the family holds the character, and every case the core refuses (its
 /// documentation lists each): a face that does not parse, has no `post` table, an underline
 /// thickness of 0 or less or an odd one, or embedded bitmaps; a size or a `scale` it refuses, a
 /// baseline that is not finite, a piece starting left of the window's edge or not ending at or
 /// after its start.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the core's qt_mnemonic_line_hinted inputs, the face read from the definitions"
+)]
 pub fn mnemonic_line(
     defs: &FontDefinitions,
     font: &egui::FontId,
     mark: char,
     scale: f32,
+    hinting: Option<FontHinting>,
     host: MnemonicLineHost,
     baseline: f32,
     piece: std::ops::Range<f32>,
 ) -> Option<QtMnemonicLine> {
     let data = holding(defs, font, mark)?;
-    native_theme::fonts::qt_mnemonic_line(
+    native_theme::fonts::qt_mnemonic_line_hinted(
         (*data.font).as_ref(),
         data.index,
         font.size,
         scale,
+        hinting,
         host,
         baseline,
         piece,
@@ -337,17 +346,29 @@ pub fn mnemonic_line(
 }
 
 /// How far below the top of a label's line box in `font` KDE's Qt lays its baseline, unrounded,
-/// in points: the core's `native_theme::fonts::qt_line_ascent` in the face that heads `font`'s
-/// family, the label's own, at `font.size` (kde-more.md K672, K673). A label whose line box egui
-/// lays at a top `y` has Qt's baseline at `y` plus this, whatever device row epaint draws its
-/// glyphs on.
+/// in points: the core's `native_theme::fonts::qt_line_ascent_hinted` in the face that heads
+/// `font`'s family, the label's own, at `font.size`, `scale` device pixels to a point and the
+/// system's font hinting `hinting` (kde-more.md K672, K673; K783: medium or full at a scale of 1
+/// takes the ascent rounded to a whole pixel). A label whose line box egui lays at a top `y` has
+/// Qt's baseline at `y` plus this, whatever device row epaint draws its glyphs on.
 ///
 /// `None` where no face heads the family, and every case the core refuses: a face that does not
 /// parse, has embedded bitmaps, no ascent and descent pair or one that sums to 0 or less, or 0
-/// units per em; a size it refuses.
-pub fn line_ascent(defs: &FontDefinitions, font: &egui::FontId) -> Option<f32> {
+/// units per em; a size it refuses, a scale that is not a positive number.
+pub fn line_ascent(
+    defs: &FontDefinitions,
+    font: &egui::FontId,
+    scale: f32,
+    hinting: Option<FontHinting>,
+) -> Option<f32> {
     let data = heading(defs, font)?;
-    native_theme::fonts::qt_line_ascent((*data.font).as_ref(), data.index, font.size)
+    native_theme::fonts::qt_line_ascent_hinted(
+        (*data.font).as_ref(),
+        data.index,
+        font.size,
+        scale,
+        hinting,
+    )
 }
 
 /// Whether a label's marked character kerns, so that KDE's Qt cuts its mnemonic's line at the
@@ -789,7 +810,36 @@ mod runs {
         let head = heading(&defs, &font).ok_or("no face")?;
         let core = native_theme::fonts::qt_line_ascent(head.bytes(), head.index, font.size);
         assert!(core.is_some());
-        assert_eq!(line_ascent(&defs, &font), core);
+        assert_eq!(line_ascent(&defs, &font, 1.0, None), core);
+        // the system's hinting reaches the core: medium or full at 1 takes the ascent whole
+        // (K783), slight and none light's cut, as does medium at another scale
+        let light = core.ok_or("no ascent")?;
+        let hinted = native_theme::fonts::qt_line_ascent_hinted(
+            head.bytes(),
+            head.index,
+            font.size,
+            1.0,
+            Some(FontHinting::Medium),
+        )
+        .ok_or("no hinted ascent")?;
+        assert_ne!(
+            hinted, light,
+            "egui's head face at 13 px has no whole ascent"
+        );
+        assert_eq!(hinted, hinted.round());
+        for (scale, hinting, want) in [
+            (1.0, Some(FontHinting::Medium), hinted),
+            (1.0, Some(FontHinting::Full), hinted),
+            (1.0, Some(FontHinting::Slight), light),
+            (1.0, Some(FontHinting::None), light),
+            (1.5, Some(FontHinting::Medium), light),
+        ] {
+            assert_eq!(
+                line_ascent(&defs, &font, scale, hinting),
+                Some(want),
+                "{scale} {hinting:?}"
+            );
+        }
         let held = holding(&defs, &font, 'F').ok_or("no face holds F")?;
         assert!(std::ptr::eq(held, head), "F in the head");
         // a character egui's head face lacks and a later face of the family holds
@@ -807,29 +857,35 @@ mod runs {
         let held = holding(&defs, &font, lacking).ok_or("no fallback holds it")?;
         assert!(!std::ptr::eq(held, head), "{lacking:?}: a fallback");
         let piece = 10.0..20.0;
-        let own = native_theme::fonts::qt_mnemonic_line(
-            held.bytes(),
-            held.index,
-            font.size,
-            1.0,
-            MnemonicLineHost::MenuEntry,
-            20.0,
-            piece.clone(),
-        );
-        assert_eq!(
-            mnemonic_line(
-                &defs,
-                &font,
-                lacking,
+        for hinting in [None, Some(FontHinting::Slight), Some(FontHinting::Full)] {
+            let own = native_theme::fonts::qt_mnemonic_line_hinted(
+                held.bytes(),
+                held.index,
+                font.size,
                 1.0,
+                hinting,
                 MnemonicLineHost::MenuEntry,
                 20.0,
-                piece
-            ),
-            own
-        );
+                piece.clone(),
+            );
+            assert!(own.is_some(), "{hinting:?}");
+            assert_eq!(
+                mnemonic_line(
+                    &defs,
+                    &font,
+                    lacking,
+                    1.0,
+                    hinting,
+                    MnemonicLineHost::MenuEntry,
+                    20.0,
+                    piece.clone()
+                ),
+                own,
+                "{hinting:?}"
+            );
+        }
         let nameless = egui::FontId::new(13.0, egui::FontFamily::Name("no such family".into()));
-        assert_eq!(line_ascent(&defs, &nameless), None);
+        assert_eq!(line_ascent(&defs, &nameless, 1.0, None), None);
         Ok(())
     }
 
