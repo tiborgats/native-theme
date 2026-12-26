@@ -4423,6 +4423,13 @@ where
 /// edge on its own side and flipping to the pointer's other side at the
 /// opposite edge and at the bottom; under another theme `iced_aw` places
 /// it, its corner at the pointer, flipped to stay in the window. Where the
+/// underlay holds a [`crate::widgets::List`] or a [`crate::widgets::Table`]
+/// under Qt's item view model (`list.interaction` `QtItemView`) that holds
+/// the focus and a current item, the Menu key opens it at that item's
+/// centre as the view shows it, wherever the pointer is (kde-more.md
+/// K1185), placed as KDE places it (K1186: to the right of the centre,
+/// right to left too, unless the pointer was last seen near it); Shift+F10
+/// opens nothing, as in KDE. Where the
 /// theme states that a press outside the menu is used up
 /// (`layout.context_menu_dismissal` `OutsidePressConsumed`, kde-breeze's)
 /// a press outside it, right or left, closes it and goes no further: it
@@ -4638,13 +4645,19 @@ struct ContextWait {
     pressed: Option<usize>,
     alt: bool,
     at: Point,
+    /// Where the window last saw the pointer, in the window.
+    seen: Option<Point>,
+    /// The menu was opened by the Menu key, the pointer then last seen
+    /// where this holds.
+    by_key: Option<Option<Point>>,
 }
 
 impl ContextWait {
-    /// The wait of a closed menu, Alt as it is.
+    /// The wait of a closed menu, Alt and the pointer as they are.
     fn closed(&self) -> Self {
         Self {
             alt: self.alt,
+            seen: self.seen,
             ..Self::default()
         }
     }
@@ -4732,9 +4745,16 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        let menu_key = crate::scale::is_menu_key(event);
+        if menu_key {
+            let _ = crate::scale::take_menu_key_at();
+        }
         if let Some(wait) = state_mut::<ContextWait>(tree) {
             if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = event {
                 wait.alt = modifiers.alt();
+            }
+            if let Event::Mouse(mouse::Event::CursorMoved { position }) = event {
+                wait.seen = Some(*position);
             }
             // `iced_aw` opens the menu, or closes it, at the same press
             // (iced_aw 0.14.1 `src/widget/context_menu.rs`, `update`).
@@ -4752,6 +4772,40 @@ where
             self.inner.as_widget_mut().update(
                 child, event, layout, cursor, renderer, clipboard, shell, viewport,
             );
+        }
+        // The Menu key an item view under it took with a current item
+        // (`list.interaction` `QtItemView`, kde-more.md K1185): the menu
+        // opened at that item's centre by a press of the right button there,
+        // as `iced_aw` opens it; `iced_aw` takes the press before its
+        // underlay sees it, so no row is chosen by it.
+        let Some(at) = menu_key.then(crate::scale::take_menu_key_at).flatten() else {
+            return;
+        };
+        let opened = match state_mut::<ContextWait>(tree) {
+            Some(wait) if !wait.open && layout.bounds().contains(at) => {
+                *wait = ContextWait {
+                    open: true,
+                    at,
+                    by_key: Some(wait.seen),
+                    ..wait.closed()
+                };
+                true
+            }
+            _ => false,
+        };
+        if opened && let Some(child) = tree.children.first_mut() {
+            let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right));
+            self.inner.as_widget_mut().update(
+                child,
+                &press,
+                layout,
+                mouse::Cursor::Available(at),
+                renderer,
+                clipboard,
+                shell,
+                viewport,
+            );
+            shell.capture_event();
         }
     }
 
@@ -4858,7 +4912,40 @@ fn context_place(pointer: Point, size: Size, bounds: Size, rtl: bool) -> Point {
     Point::new(x.max(0.0), y.max(0.0))
 }
 
+/// Whether the pointer last seen at `seen` lies near enough to `point`, the
+/// item's centre a Menu key's menu opens at, for a right-to-left menu to
+/// open to its left: from 3 px left of it or above it to 2 px right of it or
+/// below it, both ways at once (kde-more.md K1186, at scale 1).
+fn seen_near(seen: Point, point: Point) -> bool {
+    let near = |d: f32| (-3.0..=2.0).contains(&d);
+    near(seen.x - point.x) && near(seen.y - point.y)
+}
+
 impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, Message, Renderer> {
+    /// The point the menu is placed from and whether it is placed right to
+    /// left ([`context_place`]): a menu the pointer opened from the pointer
+    /// in the context's direction; one the Menu key opened (kde-more.md
+    /// K1186) from the item's centre to its right in either direction,
+    /// right to left to the left of the pointer's x where the pointer was
+    /// last seen near the centre ([`seen_near`]), its y the centre's. The
+    /// slide and the flip of a Menu key's menu at the window's edges were
+    /// not measured: they are a pointer's menu's of the side it opens to.
+    fn placed_from(&self) -> (Point, bool) {
+        let Some(seen) = self.wait.by_key else {
+            return (self.pointer, self.look.rtl);
+        };
+        let (dx, dy) = (
+            self.pointer.x - self.wait.at.x,
+            self.pointer.y - self.wait.at.y,
+        );
+        match seen.map(|seen| Point::new(seen.x + dx, seen.y + dy)) {
+            Some(seen) if self.look.rtl && seen_near(seen, self.pointer) => {
+                (Point::new(seen.x, self.pointer.y), true)
+            }
+            _ => (self.pointer, false),
+        }
+    }
+
     /// Whether the theme places a popup as KDE on X11
     /// (`layout.popup_placement` `GlobalRounded`), whose doc states where a
     /// context menu opens, slides and flips (K701 to K703).
@@ -5071,8 +5158,9 @@ where
         let Some(content) = node.children().first().filter(|_| self.kde()) else {
             return node;
         };
-        let pointer = crate::scale::pointer_on_screen(self.pointer, crate::scale::current());
-        let at = context_place(pointer, content.size(), bounds, self.look.rtl);
+        let (from, rtl) = self.placed_from();
+        let pointer = crate::scale::pointer_on_screen(from, crate::scale::current());
+        let at = context_place(pointer, content.size(), bounds, rtl);
         let content = content.clone().move_to(at);
         layout::Node::with_children(node.size(), vec![content])
     }

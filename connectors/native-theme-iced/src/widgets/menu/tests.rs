@@ -5837,3 +5837,160 @@ fn a_bar_s_titles_and_the_window_s_buttons_share_a_letter() -> TestResult {
     assert_eq!(window.focused(), Some(widget::Id::new("find")));
     Ok(())
 }
+
+/// The choices a list or a table published, in order.
+type Chosen = Rc<RefCell<Vec<usize>>>;
+
+/// A window of a context menu of `&Copy` over a kde-breeze list of 12
+/// rows, each choice pushed to the list returned.
+fn context_over_list(
+    r: &ResolvedTheme,
+) -> Result<(Window<'static>, Chosen), Box<dyn std::error::Error>> {
+    let chosen: Rc<RefCell<Vec<usize>>> = Rc::default();
+    let push = Rc::clone(&chosen);
+    let rows: Vec<crate::widgets::ListRow<'static, (), iced::Renderer>> = (0..12)
+        .map(|_| crate::widgets::ListRow::new(iced_widget::text("Row")))
+        .collect();
+    let list = crate::widgets::List::new(r, rows, None, move |i| push.borrow_mut().push(i))?
+        .height(Length::Fill);
+    let entries = vec![Entry::mnemonic(r, "&Copy").on_press_maybe(Some(()))];
+    let menu = context(r, list, entries, Vec::new())?;
+    Ok((Window::new(Element::from(menu), SIZE)?, chosen))
+}
+
+/// kde-more.md K1185, K1186: in a list under Qt's item view model, row 3
+/// made current by a click, whose choice the application does not take
+/// (the list built with none chosen), the Menu key opens the context menu
+/// at the row's centre wherever the pointer is: left to right its corner
+/// there; right to left too, to the right of it, with the pointer last
+/// seen far from it, and to the left of the pointer's x where the pointer
+/// was last seen within 3 px left and 2 px right of it (one px off it
+/// here, over the row). The opening press reaches no row: row 3 is not
+/// chosen again, as a press of the right button on it would choose it.
+/// Shift+F10 opens nothing; nor does the Menu key with no current row.
+#[test]
+fn the_menu_key_opens_the_context_menu_at_the_current_rows_centre() -> TestResult {
+    use crate::widgets::drop_down::tests::{held_key, key_event};
+    use keyboard::key::Named;
+    let menu_key = || key_event(keyboard::Key::Named(Named::ContextMenu), None, false);
+    let rtl = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(native_theme::Direction::Rtl));
+    let far = Point::new(SIZE.width - 10.0, SIZE.height - 10.0);
+    for (r, right_to_left) in [(kde(), false), (rtl, true)] {
+        let what = format!("right to left {right_to_left}");
+        let (mut window, chosen) = context_over_list(&r)?;
+        let _ = send(&mut window, menu_key(), mouse::Cursor::Unavailable);
+        assert!(
+            context_open(&mut window).is_none(),
+            "{what}: no current row"
+        );
+        let centre_of = |window: &Window<'_>, index: usize| {
+            crate::widgets::rows::content(Layout::new(&window.node))
+                .and_then(|rows| rows.children().nth(index))
+                .map(|row| row.bounds().center())
+                .ok_or("no row")
+        };
+        let three = centre_of(&window, 3)?;
+        hover(&mut window, three);
+        for event in [
+            mouse::Event::ButtonPressed(mouse::Button::Left),
+            mouse::Event::ButtonReleased(mouse::Button::Left),
+        ] {
+            let _ = send(&mut window, Event::Mouse(event), at(three));
+        }
+        assert_eq!(*chosen.borrow(), vec![3], "{what}: the click");
+        let centre = three;
+        hover(&mut window, far);
+        let shift_f10 = held_key(
+            keyboard::Key::Named(Named::F10),
+            None,
+            false,
+            keyboard::Modifiers::SHIFT,
+        );
+        let _ = send(&mut window, shift_f10, at(far));
+        assert!(context_open(&mut window).is_none(), "{what}: Shift+F10");
+        let _ = send(&mut window, menu_key(), at(far));
+        let (panel, _) = context_open(&mut window).ok_or("not open")?;
+        let r = |v: f32| (v + 0.5).floor();
+        assert_eq!(
+            (panel.x, panel.y),
+            (r(centre.x), r(centre.y)),
+            "{what}: the pointer far"
+        );
+        let escape = held_key(
+            keyboard::Key::Named(Named::Escape),
+            None,
+            false,
+            keyboard::Modifiers::empty(),
+        );
+        let _ = send(&mut window, escape, at(far));
+        assert!(context_open(&mut window).is_none(), "{what}: Escape");
+        let near = Point::new(centre.x + 1.0, centre.y);
+        hover(&mut window, near);
+        let _ = send(&mut window, menu_key(), at(near));
+        let (panel, _) = context_open(&mut window).ok_or("not open")?;
+        let want = if right_to_left {
+            (r(near.x) - panel.width, r(centre.y))
+        } else {
+            (r(centre.x), r(centre.y))
+        };
+        assert_eq!((panel.x, panel.y), want, "{what}: the pointer near");
+        assert_eq!(*chosen.borrow(), vec![3], "{what}: the opening press");
+    }
+    Ok(())
+}
+
+/// kde-more.md K1185: in a kde-breeze table of 6 rows and 2 columns, cell
+/// (2, 1) made current by a click, whose choice the application does not
+/// take (the table built with none chosen), the Menu key opens the context
+/// menu with its corner at that cell's centre, the pointer there; the
+/// opening press reaches no row: row 2 is not chosen again, as a press of
+/// the right button on it would choose it.
+#[test]
+fn the_menu_key_opens_the_context_menu_at_the_current_cells_centre() -> TestResult {
+    use crate::widgets::drop_down::tests::key_event;
+    use crate::widgets::{Column, Table};
+    let r = kde();
+    let chosen: Rc<RefCell<Vec<usize>>> = Rc::default();
+    let push = Rc::clone(&chosen);
+    let cell =
+        || -> Element<'static, (), Theme, iced::Renderer> { iced_widget::text("Cell").into() };
+    let columns = vec![
+        Column::new(iced_widget::text("Name")).width(Length::Fixed(100.0)),
+        Column::new(iced_widget::text("Size")).width(Length::Fixed(100.0)),
+    ];
+    let rows = (0..6).map(|_| vec![cell(), cell()]).collect();
+    let table = Table::new(&r, columns, rows, None, move |i| push.borrow_mut().push(i))?
+        .height(Length::Fill);
+    let entries = vec![Entry::mnemonic(&r, "&Copy").on_press_maybe(Some(()))];
+    let menu = context(&r, table, entries, Vec::new())?;
+    let mut window = Window::new(Element::from(menu), SIZE)?;
+    let centre_of = |window: &Window<'_>, row: usize| {
+        crate::widgets::table::body(Layout::new(&window.node))
+            .and_then(|body| body.children().nth(row))
+            .and_then(|row| row.children().nth(1))
+            .map(|cell| cell.bounds().center())
+            .ok_or("no cell")
+    };
+    let clicked = centre_of(&window, 2)?;
+    hover(&mut window, clicked);
+    for event in [
+        mouse::Event::ButtonPressed(mouse::Button::Left),
+        mouse::Event::ButtonReleased(mouse::Button::Left),
+    ] {
+        let _ = send(&mut window, Event::Mouse(event), at(clicked));
+    }
+    assert_eq!(*chosen.borrow(), vec![2], "the click");
+    let centre = clicked;
+    let menu_key = key_event(
+        keyboard::Key::Named(keyboard::key::Named::ContextMenu),
+        None,
+        false,
+    );
+    let _ = send(&mut window, menu_key, at(centre));
+    let (panel, _) = context_open(&mut window).ok_or("not open")?;
+    let r = |v: f32| (v + 0.5).floor();
+    assert_eq!((panel.x, panel.y), (r(centre.x), r(centre.y)));
+    assert_eq!(*chosen.borrow(), vec![2], "the opening press");
+    Ok(())
+}

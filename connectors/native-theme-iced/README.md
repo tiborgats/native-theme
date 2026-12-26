@@ -409,7 +409,14 @@ let controls: Column<'_, Message> = column![
   and panel a bar's menu's, its keys a bar's menu's and Escape closing
   it; its rows' letters are taken as `fonts::mnemonic_in_context_menu`
   has them, the window bar's titles passed as core asks, a letter no row
-  takes used up (K643). `Context::id` names its panel as drawn.
+  takes used up (K643). `Context::id` names its panel as drawn. Over a
+  focused `List` or `Table` under `list.interaction` `QtItemView` with a
+  current item, the Menu key opens it at that item's centre, wherever
+  the pointer is, the item's choice unchanged (K1185); under KDE's
+  placement to the centre's right, right to left too, unless the pointer
+  was last seen from 3 px left or above to 2 px right or below of it,
+  then to the left of the pointer's x (K1186; its slide and flip at the
+  window's edges not measured). Shift+F10 opens nothing, as in KDE.
 - Mnemonics (opt-in): `widgets::menu::mnemonic_bar` takes its titles and
   `Entry::mnemonic` a row's label as Qt reads them, `&File` marking the F
   and `&&` a literal `&`; the marks are not shown. Where the theme states

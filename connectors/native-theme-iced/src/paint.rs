@@ -2240,7 +2240,13 @@ fn qt_part<Renderer: iced_core::Renderer>(
     pen: bool,
     scale: f32,
 ) -> bool {
-    let mut passes = Vec::with_capacity(2);
+    let mut passes = Vec::with_capacity(3);
+    // Over the ground its painter states, the box's every pixel that
+    // colour first, so that the brush and the pen are laid on it in Qt's
+    // 8 bits where they cover a pixel in part ([`crate::scale::with_ground`]).
+    if let Some(ground) = crate::scale::ground() {
+        passes.push(qt_fill(physical(bounds, [0.0; 4], scale), ground, scale));
+    }
     let line = match line {
         Some((width, color, align)) => {
             match qt_line(bounds, radii, (width, align, inset), color, scale) {

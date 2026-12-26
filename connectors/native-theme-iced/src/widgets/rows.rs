@@ -1400,6 +1400,10 @@ struct View {
     double: Cell<Option<Candidate>>,
     doubled: Cell<bool>,
     frame: Rc<Cell<Rectangle>>,
+    /// The frame's fill as drawn, the ground under the rows; none while
+    /// the list is drawn at an opacity below 1, the ground then not one
+    /// colour.
+    ground: Cell<Option<Color>>,
     scrolled: Cell<Vector>,
     current: Cell<Option<(usize, bool)>>,
     deselected: Cell<bool>,
@@ -1930,6 +1934,20 @@ where
                 shell.capture_event();
             }
         }
+        // The Menu key opens the context menu round the list at the current
+        // row's centre, as it lies in the view, whatever the pointer's place
+        // (kde-more.md K1185); with none current it asks nothing.
+        if held
+            && list
+            && crate::scale::is_menu_key(event)
+            && let Some(row) = self.current(state)
+            && let Some(bounds) = content(layout)
+                .and_then(|rows| rows.children().nth(row))
+                .map(|row| row.bounds())
+        {
+            let (centre, scrolled) = (bounds.center(), scrolled.unwrap_or(Vector::ZERO));
+            crate::scale::menu_key_at(Point::new(centre.x - scrolled.x, centre.y - scrolled.y));
+        }
         // Left and Right make the first row current in a list with none
         // current (K293, K349); a list with a current row passes them on,
         // changing nothing, with Control too (probe Q35, K790).
@@ -2082,13 +2100,15 @@ where
         self.view
             .deselected
             .set(state.deselected.is_some() && state.deselected == self.selected);
+        let frame_look = look.frame.look(&state.fades, focused, state.over);
+        self.view.ground.set(
+            frame_look
+                .fill()
+                .filter(|_| crate::opacity::current() >= 1.0),
+        );
         let frame = |renderer: &mut Renderer| {
             crate::scale::with_widget(bounds, || {
-                paint_part(
-                    renderer,
-                    bounds,
-                    &look.frame.look(&state.fades, focused, state.over),
-                );
+                paint_part(renderer, bounds, &frame_look);
             });
         };
         // A side bar is K167's page list: its frame a column of its own.
@@ -2589,14 +2609,22 @@ where
             if let Some(under) = &paint.under {
                 under.paint(renderer, bounds, clip, frame, look.inner_radius);
             }
-            paint_list_row(
-                renderer,
-                bounds,
-                clip,
-                frame,
-                look.inner_radius,
-                (&paint.look, None),
-            );
+            // Over the frame's fill where nothing lies under the row's
+            // highlight, which Qt lays over it ([`crate::scale::with_ground`]),
+            // a highlight with corners of its own: one fitted to the frame's
+            // round corners may reach past its fill.
+            let ground =
+                (self.view.ground.get()).filter(|_| paint.under.is_none() && paint.look.corners);
+            crate::scale::with_ground(ground, || {
+                paint_list_row(
+                    renderer,
+                    bounds,
+                    clip,
+                    frame,
+                    look.inner_radius,
+                    (&paint.look, None),
+                );
+            });
             let color = paint.look.text().map_or(style.text_color, ink);
             let mut parts = node.children();
             let label = parts.next();

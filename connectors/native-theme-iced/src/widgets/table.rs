@@ -2417,6 +2417,22 @@ where
             }
         }
         let held = state.focus.field && state.focus.window && !shell.is_event_captured();
+        // The Menu key opens the context menu round the table at the
+        // current cell's centre, as it lies in the view, whatever the
+        // pointer's place (kde-more.md K1185); with none current it asks
+        // nothing.
+        if held
+            && self.look.qt
+            && crate::scale::is_menu_key(event)
+            && let Some((row, column)) = self.current(state)
+            && let Some(cell) = body(layout)
+                .and_then(|body| body.children().nth(row))
+                .and_then(|row| row.children().nth(column))
+                .map(|cell| cell.bounds())
+        {
+            let (centre, offset) = (cell.center(), offset.unwrap_or(Vector::ZERO));
+            crate::scale::menu_key_at(Point::new(centre.x - offset.x, centre.y - offset.y));
+        }
         let step = if held {
             self.key_cell(event, self.current(state), layout)
         } else {

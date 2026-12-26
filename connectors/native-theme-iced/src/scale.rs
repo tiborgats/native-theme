@@ -11,8 +11,8 @@ use iced_core::layout::{self, Layout};
 use iced_core::widget::operation::Focusable;
 use iced_core::widget::{Id, Operation, Tree, tree};
 use iced_core::{
-    Clipboard, Element, Event, Length, Point, Rectangle, Shell, Size, Theme, Vector, keyboard,
-    mouse, overlay, renderer, window,
+    Clipboard, Color, Element, Event, Length, Point, Rectangle, Shell, Size, Theme, Vector,
+    keyboard, mouse, overlay, renderer, window,
 };
 use iced_futures::Subscription;
 use native_theme::{PopupPlacement, RasterRule};
@@ -62,6 +62,55 @@ thread_local! {
     /// The device origin of the window's client area on the screen, as the
     /// innermost [`window_scale_at`] states it ([`origin`]).
     static ORIGIN: Cell<Option<Point>> = const { Cell::new(None) };
+    /// The opaque colour under the part being painted, where its painter
+    /// knows it ([`with_ground`]).
+    static GROUND: Cell<Option<Color>> = const { Cell::new(None) };
+    /// Where the item view that took the Menu key now asks the context
+    /// menu round it to open ([`menu_key_at`]).
+    static MENU_KEY_AT: Cell<Option<Point>> = const { Cell::new(None) };
+}
+
+/// Whether `event` is a press of the Menu key (iced's `Named::ContextMenu`),
+/// a repeat too.
+pub(crate) fn is_menu_key(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::Keyboard(keyboard::Event::KeyPressed {
+            key: keyboard::Key::Named(keyboard::key::Named::ContextMenu),
+            ..
+        })
+    )
+}
+
+/// States `point`, in the window, as where the context menu round the item
+/// view that takes the Menu key now opens, as Qt's item view opens it at
+/// the current item's centre (kde-more.md K1185); read and cleared by the
+/// context menu round it ([`take_menu_key_at`]).
+pub(crate) fn menu_key_at(point: Point) {
+    MENU_KEY_AT.with(|at| at.set(Some(point)));
+}
+
+/// The point [`menu_key_at`] stated, cleared.
+pub(crate) fn take_menu_key_at() -> Option<Point> {
+    MENU_KEY_AT.with(Cell::take)
+}
+
+/// `draw` with `ground` stated as the opaque colour under the part it
+/// paints, where its painter knows it (an item view's row over the view's
+/// own fill), none where `None` or not opaque, restored after it as
+/// [`with_scale`] does: a part Qt's raster engine lays ([`qt_raster`]) is
+/// then laid over that colour in Qt's 8-bit arithmetic on every pixel of
+/// its box, as Qt paints it over what the view drew, so that a pixel its
+/// brush and its pen cover in part holds Qt's colour (kde-more.md K306,
+/// K461: a hovered row's corner pixels).
+pub(crate) fn with_ground<R>(ground: Option<Color>, draw: impl FnOnce() -> R) -> R {
+    with(&GROUND, ground.filter(|ground| ground.a >= 1.0), draw)
+}
+
+/// The colour [`with_ground`] states now, where one does and [`qt_raster`]
+/// holds.
+pub(crate) fn ground() -> Option<Color> {
+    GROUND.with(Cell::get).filter(|_| qt_raster())
 }
 
 /// The room the innermost [`window_scale`] laying out its content or an

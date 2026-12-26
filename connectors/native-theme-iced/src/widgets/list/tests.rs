@@ -4106,3 +4106,62 @@ fn a_waits_end_shows_the_row_current_then_after_a_removals_place() -> TestResult
     assert_eq!(scrolled_y(&window)?, 0.0, "the wait ended with no interval");
     Ok(())
 }
+
+/// kde-more.md K306, K461 (probe H4 (a), measured): a hovered disabled
+/// row at scale 1, its hover box 1 inside a row 24 high, shows at its
+/// rounded corners the pixels Qt's raster lays where two pieces of a
+/// corner's curve meet, over the alternate row's ground (#1c1e20 dark,
+/// #ebebeb light, which the list's ground is patched to here, as the
+/// list draws no alternate rows): #1d2124 at (3, 2) and (2, 3) from the
+/// row's top left corner in dark, #e5e7e9 at (3, 21) in light (the probe's
+/// row at (2, 74): its pixels (5, 76), (4, 77) and (5, 95)).
+/// Read as one layer of the pen's coverage, those pixels are the straight
+/// sides' #1e2124 and #e4e6e8 (K461), so this fails on a box not laid as
+/// Qt lays it.
+#[test]
+fn a_hovered_disabled_rows_corner_pixels_are_qts() -> TestResult {
+    use native_theme::{Paint, PartPatch, ThemePatch};
+    for (context, ground, pixels) in [
+        (
+            ThemeContext::dark(),
+            "#1c1e20",
+            &[
+                ((3.0, 2.0), [0x1d, 0x21, 0x24]),
+                ((2.0, 3.0), [0x1d, 0x21, 0x24]),
+            ][..],
+        ),
+        (
+            ThemeContext::light(),
+            "#ebebeb",
+            &[((3.0, 21.0), [0xe5, 0xe7, 0xe9])][..],
+        ),
+    ] {
+        let fill = native_theme::Color::from_hex(ground)?;
+        let patch = ThemePatch::new()
+            .list(ListRule::new().container(PartPatch::new().fill(Paint::Solid(fill))));
+        let r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .with_patch(patch)
+            .resolve(&context);
+        let chosen: Chosen = Rc::default();
+        let element = row_1_disabled(&r, None, &chosen, (true, true))?;
+        let element = crate::widgets::window_scale_ruled(Some(1.0), r.layout.raster_rule, element);
+        let mut window = Window::new(element, SIZE)?;
+        let row = nodes(&window).1.get(1).ok_or("no row")?.bounds();
+        assert_eq!(
+            (row.x.fract(), row.y.fract(), row.height),
+            (0.0, 0.0, 24.0),
+            "{ground}: the row on whole pixels, 24 high: {row:?}"
+        );
+        let cursor = at(row.center());
+        let moved = Event::Mouse(mouse::Event::CursorMoved {
+            position: row.center(),
+        });
+        let _ = send(&mut window, moved, cursor);
+        let shot = shot_at(&mut window, cursor);
+        for &((dx, dy), want) in pixels {
+            let got = px(&window, &shot, row.x + dx, row.y + dy);
+            assert_eq!(got, Some(want), "{ground}: the row's pixel ({dx}, {dy})");
+        }
+    }
+    Ok(())
+}
