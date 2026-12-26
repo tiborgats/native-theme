@@ -56,8 +56,9 @@ impl Render for Page {
     }
 }
 
-/// A 900 by 700 window under kde-breeze with `host` open.
-fn open_in(cx: &mut TestAppContext, host: Host) -> (VisualTestContext, Runs) {
+/// A 900 by 700 window under kde-breeze, its page showing the content in a
+/// popover where `popover` is given.
+fn kde_window(cx: &mut TestAppContext, popover: Option<Runs>) -> VisualTestContext {
     let applied = cx.update(|cx| {
         gpui_component::init(cx);
         crate::apply(
@@ -66,14 +67,20 @@ fn open_in(cx: &mut TestAppContext, host: Host) -> (VisualTestContext, Runs) {
         )
     });
     assert_eq!(applied, Ok(()), "the theme maps");
-    let runs = Runs::default();
-    let popover = (host == Host::Popover).then(|| runs.clone());
     let handle = cx.add_window(|window, cx| {
         let page = cx.new(|_| Page { popover });
         gpui_component::Root::new(page, window, cx)
     });
     let mut cx = VisualTestContext::from_window(handle.into(), cx);
     cx.simulate_resize(size(px(900.), px(700.)));
+    cx
+}
+
+/// A 900 by 700 window under kde-breeze with `host` open.
+fn open_in(cx: &mut TestAppContext, host: Host) -> (VisualTestContext, Runs) {
+    let runs = Runs::default();
+    let popover = (host == Host::Popover).then(|| runs.clone());
+    let mut cx = kde_window(cx, popover);
     let shown = runs.clone();
     cx.update(|window, cx| match host {
         Host::Dialog => {
@@ -302,4 +309,105 @@ fn a_buttons_menu_keeps_in_the_window(cx: &mut TestAppContext) {
         "{menu:?} is not over {button:?}"
     );
     assert_eq!(menu.right(), area.width - px(4.));
+}
+
+/// Our dialog open in a [`kde_window`], `body` in it.
+fn ours_with(
+    base: &mut TestAppContext,
+    body: impl Fn(&mut Window, &mut App) -> AnyElement + 'static,
+) -> VisualTestContext {
+    let mut cx = kde_window(base, None);
+    cx.update(|window, cx| {
+        let shown = open_dialog(window, cx, move |dialog, window, cx| {
+            dialog.title("Title").child(body(window, cx))
+        });
+        assert_eq!(shown, Shown::Ours);
+    });
+    settled(&mut cx);
+    cx
+}
+
+/// Whether what is painted on top at the middle of `selector`'s box lies in
+/// that box.
+fn uppermost(cx: &mut VisualTestContext, selector: &'static str) -> bool {
+    let held = bounds(cx, selector);
+    let top = on_top(cx, held.center());
+    assert!(!top.is_empty(), "nothing is painted over {selector}");
+    lies_in(top, held)
+}
+
+/// A drop-down's list opened in our dialog is painted over the dialog and
+/// its scrim: gpui-base paints the dialog of layer `n` at
+/// `(n + 1) × 1000 + 10` and a popup inside it at that layer's base and
+/// `POPUP_PRIORITY` (`popup.rs`, `layer_priority`), so a list at
+/// `POPUP_PRIORITY` alone lies under every dialog of ours.
+#[gpui::test]
+fn a_drop_down_list_lies_over_our_dialog(base: &mut TestAppContext) {
+    use gpui_component::searchable_list::SearchableVec;
+    let mut cx = ours_with(base, |window, cx| {
+        let state = window.use_keyed_state("dd-state", cx, |window, cx| {
+            DropDownState::new(
+                SearchableVec::new(vec!["One", "Two", "Three"]),
+                Vec::new(),
+                window,
+                cx,
+            )
+        });
+        div()
+            .w(px(150.))
+            .child(DropDown::new(&state).id("dd").placeholder("Pick one"))
+            .into_any_element()
+    });
+    let cx = &mut cx;
+    let trigger = bounds(cx, "dd");
+    cx.simulate_click(trigger.center(), Modifiers::default());
+    settled(cx);
+    assert!(
+        uppermost(cx, "native-drop-down-panel"),
+        "the list lies under the dialog"
+    );
+}
+
+/// A date field's calendar opened in our dialog is painted over the dialog
+/// and its scrim, as [`a_drop_down_list_lies_over_our_dialog`].
+#[gpui::test]
+fn a_date_fields_calendar_lies_over_our_dialog(base: &mut TestAppContext) {
+    let mut cx = ours_with(base, |window, cx| {
+        let state = window.use_keyed_state("df", cx, crate::widgets::DateFieldState::new);
+        div()
+            .w(px(200.))
+            .child(crate::widgets::DateField::new(&state).id("date").w_full())
+            .into_any_element()
+    });
+    let cx = &mut cx;
+    let field = bounds(cx, "date");
+    cx.simulate_click(field.center(), Modifiers::default());
+    settled(cx);
+    assert!(
+        uppermost(cx, "date-calendar"),
+        "the calendar lies under the dialog"
+    );
+}
+
+/// A toast shown while gpui-component's dialog and ours are open is painted
+/// over both and their scrims, at the priority of gpui-component's
+/// notifications (`root.rs`, `TOP_PRIORITY`): a toast under
+/// `POPUP_PRIORITY` lies under every dialog of gpui-base's stack.
+#[gpui::test]
+fn a_toast_lies_over_every_dialog(base: &mut TestAppContext) {
+    let (mut cx, _) = open_in(base, Host::ComponentDialog);
+    let cx = &mut cx;
+    cx.update(|window, cx| {
+        let shown = open_dialog(window, cx, |dialog, _, _| {
+            dialog.title("Over").child(div().size(px(80.)))
+        });
+        assert_eq!(shown, Shown::Ours);
+        let shown = show_toast(Toast::new("Saved"), window, cx);
+        assert_eq!(shown, Shown::Ours);
+    });
+    settled(cx);
+    assert!(
+        uppermost(cx, "native-toast"),
+        "the toast lies under a dialog"
+    );
 }

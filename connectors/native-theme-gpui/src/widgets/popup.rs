@@ -17,6 +17,20 @@ use super::frame::{Fade, Motion, padding_inside};
 use super::{PartFrame, ThemeSource};
 use crate::Mapped;
 
+/// The priority of the deferred layer of a popup, a menu or a drop-down's
+/// list, read while the element that opens it is laid out: `POPUP_PRIORITY`
+/// over the base of the dialog layer it is laid out in, so that it paints
+/// over the dialog it opened in and under one opened after that, and over
+/// the page alone where no dialog holds it (gpui-base `popup.rs`,
+/// `layer_priority`, as gpui-component's `Select` and `PopupMenu` lay theirs).
+/// `layer_priority` is gpui-base's `#[doc(hidden)]` export: the base it adds
+/// is a private value its dialogs set while they lay out their content, and
+/// its one public user, `gpui_base::Popup`, owns the trigger and the placing
+/// these widgets do themselves.
+pub(super) fn priority() -> usize {
+    gpui_base::layer_priority(gpui_base::POPUP_PRIORITY)
+}
+
 /// What is on its way out, painted in full and heard by nobody: laid out
 /// behind a mask that lets nothing through, so that no pointer is on any part
 /// of it, and a move, a press or the wheel goes to what lies under it.
@@ -481,8 +495,7 @@ impl Popup {
         let positioner = Positioner::side(self.under)
             .placement(Placement::Bottom)
             .align(Align::Start);
-        let layer = deferred(positioner.child(QtPlaced::new(surface)))
-            .with_priority(gpui_base::POPUP_PRIORITY);
+        let layer = deferred(positioner.child(QtPlaced::new(surface))).with_priority(priority());
         #[cfg(feature = "gpui-fast")]
         let layer = if gpui_base::popups_beyond_window(cx) {
             layer.beyond_window()
