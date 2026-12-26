@@ -138,8 +138,8 @@ pub enum DialogInteraction {
     ///   button. Of the footer's buttons a custom action's comes before the
     ///   standard ones (K377). A multi-line field keeps Tab, which types a
     ///   tab there; Shift+Tab leaves it.
-    /// * **A table or list view in the content** (K1099, K1100, K1104,
-    ///   K1105) is a Tab stop in the content's place of the Tab order, after
+    /// * **A table or list view in the content** (K1099, K1100, K1104) is a
+    ///   Tab stop in the content's place of the Tab order, after
     ///   the content's controls before it, so Shift+Tab from the dialog
     ///   itself goes first to a view standing last. A view that keeps Tab
     ///   (a table under [`ListInteraction::QtItemView`](crate::ListInteraction::QtItemView))

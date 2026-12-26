@@ -63,15 +63,17 @@ struct Drag {
 /// The width the drag `drag` gives its column with the pointer at `x`: as wide as at the drag's
 /// start and as much wider as the pointer went toward the column's far side since the press,
 /// from right to left (`rtl`) left of where it was pressed, from left to right right of it;
-/// from left to right where the theme states Qt's sections (`qt`, [`Sizes::qt`]) by the whole
-/// logical pixels the pointer's place went over, as Qt's `QHeaderView` takes it: the size at the
-/// press plus `r(x) − r(x₀)`, `r(v)` being `floor(v + 0.5)` (kde-more.md K1087, 36 of 36 moves
-/// at every scale and start: below scale 1 a device pixel moves the edge by 1 or 2). Right to
-/// left Qt's is not measured: egui_extras' own, mirrored.
+/// where the theme states Qt's sections (`qt`, [`Sizes::qt`]) by the whole logical pixels the
+/// pointer's place went over, as Qt's `QHeaderView` takes it: from left to right the size at the
+/// press plus `r(x) − r(x₀)`, from right to left plus `r(x₀) − r(x)`, `x` and `x₀` the pointer's
+/// logical x, not mirrored, `r(v)` being `floor(v + 0.5)` (`HeaderLinePlacement::AliasedClipped`;
+/// kde-more.md K1087, 36 of 36 moves at every scale and start, K1118, 108 of 108 right to left:
+/// below scale 1 a device pixel moves the edge by 1 or 2).
 fn dragged(drag: Drag, x: f32, rtl: bool, qt: bool) -> f32 {
     let whole = |v: f32| (v + 0.5).floor();
     let moved = match (rtl, qt) {
-        (true, _) => drag.from - x,
+        (true, true) => whole(drag.from) - whole(x),
+        (true, false) => drag.from - x,
         (false, true) => whole(x) - whole(drag.from),
         (false, false) => x - drag.from,
     };
@@ -143,8 +145,8 @@ pub(super) struct Sizes {
     /// (`list.header_line_placement` `AliasedClipped`, kde-more.md K1085), as this pass takes
     /// it ([`Sizes::qt_sections`]): the table then keeps the widths from left to right too
     /// ([`Sizes::owns`]), the room the others leave is shared out in whole logical pixels
-    /// ([`stretched`]), and from left to right a handle's drag follows the pointer's whole
-    /// logical pixels ([`dragged`], K1087).
+    /// ([`stretched`]), and a handle's drag follows the pointer's whole logical pixels in both
+    /// directions ([`dragged`], K1087, K1118).
     qt: bool,
 }
 
@@ -949,8 +951,8 @@ mod sections {
     /// kde-more.md K1087: a section 100 wide, its edge dragged from left to right by k device
     /// pixels from x₀ = the edge − 0.5, the edge and the edge + 0.5, is 100 + r(x) − r(x₀): at
     /// 0.75 one device pixel moves it by 1 or 2 logical pixels, at 1 by one. Where the theme does
-    /// not state Qt's sections, egui_extras' own, by the pointer's move as it is; from right to
-    /// left, not measured, the same mirrored.
+    /// not state Qt's sections, egui_extras' own, by the pointer's move as it is, from right to
+    /// left mirrored.
     #[test]
     fn a_dragged_edge_follows_the_pointers_whole_pixels() {
         let at = |from: f32| Drag {
@@ -974,7 +976,37 @@ mod sections {
         let x = 100.0 + 1.0 / s;
         assert_eq!(dragged(at(100.0), x, false, false), 100.0 + (x - 100.0));
         let x = 100.0 - 1.0 / s;
-        assert_eq!(dragged(at(100.0), x, true, true), 100.0 + (100.0 - x));
+        assert_eq!(dragged(at(100.0), x, true, false), 100.0 + (100.0 - x));
+    }
+
+    /// kde-more.md K1118: right to left, the section 100 wide whose moving edge stands at x 200
+    /// dragged outward (to the left) by k device pixels from x₀ = 199.5, 200 and 200.5 is
+    /// 100 + r(x₀) − r(x), x not mirrored: at 0.75 one device pixel moves it by 1 or 2 logical
+    /// pixels, at 1 by one; never between whole pixels.
+    #[test]
+    fn right_to_left_a_dragged_edge_follows_the_pointers_whole_pixels() {
+        let at = |from: f32| Drag {
+            column: 0,
+            width: 100.0,
+            from,
+        };
+        let s = 0.75_f32;
+        let sizes = |from: f32| -> Vec<f32> {
+            (1..=4_u8)
+                .map(|k| dragged(at(from), from - f32::from(k) / s, true, true))
+                .collect()
+        };
+        assert_eq!(sizes(200.0), vec![101.0, 103.0, 104.0, 105.0]);
+        assert_eq!(sizes(199.5), vec![102.0, 103.0, 104.0, 106.0]);
+        assert_eq!(sizes(200.5), vec![102.0, 103.0, 104.0, 106.0]);
+        for k in 1..=12_u8 {
+            let x = 200.0 - f32::from(k);
+            assert_eq!(
+                dragged(at(200.0), x, true, true),
+                100.0 + f32::from(k),
+                "at 1, {k}"
+            );
+        }
     }
 
     /// Qt's `QHeaderView` shares the room the other sections leave among its stretching ones in

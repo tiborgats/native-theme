@@ -1713,11 +1713,27 @@ a_theme_file_states! {
     "widgets.tooltip", "dismissal = \"q_tool_tip\""; "glides = false"
 }
 
-a_theme_file_states! {
-    /// `tab.interaction`; a gap between the tabs alone states none.
-    a_theme_file_states_the_tab_interaction:
-    tab.interaction = crate::TabInteraction::QTabBar;
-    "widgets.tab", "interaction = \"q_tab_bar\""; "item_gap = 2.0"
+/// `tab.interaction`; a gap between the tabs alone states none (on Windows 11, which states no
+/// tab interaction, as adwaita now does, GN-81).
+#[test]
+fn a_theme_file_states_the_tab_interaction() -> TestResult {
+    let file =
+        |key: &str| format!("name = \"stated\"\nbase = \"windows-11\"\n\n[widgets.tab]\n{key}\n");
+    let resolved = Theme::from_toml(&file("interaction = \"q_tab_bar\""))?.resolve_current();
+    assert_eq!(
+        resolved.tab.interaction,
+        Some(crate::TabInteraction::QTabBar)
+    );
+    let base = Theme::preset(Preset::Windows11).resolve_current();
+    assert_eq!(base.tab.interaction, None);
+    let resolved = Theme::from_toml(&file("item_gap = 2.0"))?.resolve_current();
+    assert_eq!(resolved.tab.interaction, None);
+    let resolved = Theme::from_toml(&file("interaction = \"gtk_notebook\""))?.resolve_current();
+    assert_eq!(
+        resolved.tab.interaction,
+        Some(crate::TabInteraction::GtkNotebook)
+    );
+    Ok(())
 }
 
 a_theme_file_states! {

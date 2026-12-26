@@ -248,6 +248,50 @@ fn slider_knob_hover_first_then_focus() -> TestResult {
     Ok(())
 }
 
+/// Q53 (kde-more.md K1113 to K1116, `SliderInteraction::QSlider`'s "The hover"): kde-breeze's
+/// knob takes its hovered line with the pointer anywhere in its square box, a corner outside the
+/// drawn circle included, and not a point past the square on the rail; the hovered line is the
+/// focused one (K1115); it comes and leaves over 100 ms (K1116).
+#[test]
+fn under_qslider_the_knob_s_square_hovers_it_and_fades_in_100_ms() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let line = |state| crate::reads::stroke_color_of(&r.slider.thumb(state)).ok_or("no line");
+    let (rest, hovered, focused) = (line(S::NONE)?, line(S::HOVER)?, line(S::FOCUSED)?);
+    assert_ne!(rest, hovered);
+    assert_eq!(
+        hovered, focused,
+        "K1115: the hover look is the focused look"
+    );
+    let mut value = 50.0;
+    let mut scene = Scene::new(&theme, |ui: &mut egui::Ui| {
+        ui.add(Slider::new(&mut value, 0.0..=100.0))
+    });
+    let (_, resp) = scene.at(-900.0, vec![]);
+    let square = Parts::of(&resp)
+        .and_then(|parts| parts.get("thumb"))
+        .ok_or("no knob")?;
+    let corner = square.right_bottom() - egui::vec2(0.25, 0.25);
+    assert!(
+        corner.distance(square.center()) > 0.5 * square.width(),
+        "the corner lies outside the drawn knob"
+    );
+    let past = egui::pos2(square.right() + 1.0, square.center().y);
+    assert!(resp.rect.contains(past), "past the square, on the slider");
+    assert_eq!(scene.knob_line(0.0, enter(past)), rest, "past the square");
+    let _ = scene.knob_line(100.0, enter(corner));
+    assert_eq!(
+        scene.knob_line(150.0, vec![]),
+        rest.part_way(&hovered, 0.5),
+        "the corner hovers the knob, half way at 50 ms"
+    );
+    assert_eq!(scene.knob_line(200.0, vec![]), hovered);
+    let _ = scene.knob_line(300.0, enter(past));
+    assert_eq!(scene.knob_line(350.0, vec![]), rest.part_way(&hovered, 0.5));
+    assert_eq!(scene.knob_line(400.0, vec![]), rest);
+    Ok(())
+}
+
 /// K195: each knob of a range fades by its own state.
 #[test]
 fn the_knobs_of_a_range_fade_apart() -> TestResult {

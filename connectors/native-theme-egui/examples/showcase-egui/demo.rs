@@ -3462,8 +3462,6 @@ struct NotebookShown {
     /// The room each shown tab is widened by, an equal share of what they leave between the
     /// buttons (GN-77: the tabs shown widened to share it).
     extra: f32,
-    /// Where the first shown tab is kept from one pass to the next ([`NotebookKept`]).
-    key: egui::Id,
 }
 
 /// What a notebook row keeps from one pass to the next: the first tab it shows, and the
@@ -3535,9 +3533,12 @@ fn whole_tabs(widths: &[f32], gap: f32, room: f32) -> usize {
 
 /// The tabs `row` shows in overflow in `room`, between its buttons: from the first tab kept
 /// under `key` from the pass before; where the `selected` tab or the room changed since, moved
-/// the least that shows the selected tab whole, once each time, as [`reveal_selected_tab`]
-/// scrolls a scrolling row (the notebook's own motion is not measured, GN-77); never past the
-/// first from which the last tab shows, so the strip's end shows as many tabs as fit.
+/// the least that shows the selected tab whole, once each time, by whole tabs and in one pass,
+/// so a selected tab already shown moves nothing and one that was not comes in at the end it
+/// came in from (`TabLayout::GtkNotebook`, "The strip's motion"; gnome-black-box.md GN-81a,
+/// GN-81e, GN-81f: from tabs 3 to 6 shown, the 7th selected shows tabs 4 to 7, drawn whole in
+/// one frame); never past the first from which the last tab shows, so the strip's end shows as
+/// many tabs as fit.
 fn notebook_shown(
     ui: &egui::Ui,
     key: egui::Id,
@@ -3577,24 +3578,129 @@ fn notebook_shown(
     NotebookShown {
         range: first..first + shown,
         extra,
-        key,
     }
 }
 
-/// How many tabs a press on a notebook row's scroll button moves the strip by: not measured
-/// (GN-77 read no motion; the GNOME probe GN-81 is measuring the click, the held repeat, the
-/// wheel and the keys), so `None`, and a press moves nothing, until a datum states it.
-const NOTEBOOK_PRESS_STEP: Option<usize> = None;
+/// The seconds from a left press held on a notebook row's scroll button to its first repeat:
+/// about 500 ms (`TabInteraction::GtkNotebook`, "A held left button"; gnome-black-box.md GN-81b,
+/// the shortest 500.4 ms, read under load).
+const NOTEBOOK_REPEAT_DELAY: f64 = 0.5;
 
-/// Keeps `first` as the first tab the notebook row under `key` shows from the next pass, after a
-/// press on one of its scroll buttons ([`NOTEBOOK_PRESS_STEP`]), with the selected tab and the
-/// room it was kept with, so that no reveal undoes the press ([`notebook_shown`]).
-fn notebook_step(ui: &egui::Ui, key: egui::Id, first: usize) {
-    ui.data_mut(|d| {
-        if let Some((_, selected, grid)) = d.get_temp::<NotebookKept>(key) {
-            d.insert_temp::<NotebookKept>(key, (first, selected, grid));
-        }
+/// The seconds from one repeat of a held scroll button to the next: about 250 ms (GN-81b, the
+/// shortest 249.8 ms), as [`NOTEBOOK_REPEAT_DELAY`].
+const NOTEBOOK_REPEAT_INTERVAL: f64 = 0.25;
+
+/// What a press on a notebook row's scroll button at `end` does this pass where the theme states
+/// `tab.interaction` `TabInteraction::GtkNotebook` (gnome-black-box.md GN-81), `response` the
+/// button's, `enabled` whether the current tab, `index` of `count`, is not at the button's end
+/// of the strip: the tab it makes current, if any, and whether it gives the focus to the
+/// notebook. A left press makes the tab next to the current one current at the press, the
+/// previous one at the back button and the next at the forward one, never going round (GN-81a);
+/// held, the next step [`NOTEBOOK_REPEAT_DELAY`] after the press, then one every
+/// [`NOTEBOOK_REPEAT_INTERVAL`], one a pass however late it comes, until the strip's end, where
+/// the button is disabled (GN-81b); a middle press makes none current, a right press the first
+/// tab at the back button and the last at the forward one (GN-81c). Every press, on a disabled
+/// button too, gives the focus to the notebook. A hold dragged off its button is not measured
+/// (GN-81a): it repeats until the release, as the slider's held rail does.
+fn notebook_press(
+    ui: &egui::Ui,
+    response: &egui::Response,
+    end: NotebookEnd,
+    enabled: bool,
+    (index, count): (usize, usize),
+) -> (Option<usize>, bool) {
+    use egui::PointerButton as B;
+    let id = response.id.with("notebook held");
+    let step = match end {
+        NotebookEnd::Back => index.checked_sub(1),
+        NotebookEnd::Forward => index.checked_add(1).filter(|&next| next < count),
+    };
+    let step = step.filter(|_| enabled);
+    let (pressed, now, down) = ui.input(|i| {
+        let pressed = [B::Primary, B::Middle, B::Secondary]
+            .into_iter()
+            .find(|b| i.pointer.button_pressed(*b));
+        (pressed, i.time, i.pointer.button_down(B::Primary))
     });
+    if let Some(button) = pressed.filter(|_| response.hovered()) {
+        let to = match button {
+            B::Primary => {
+                if step.is_some() {
+                    ui.data_mut(|d| d.insert_temp(id, now + NOTEBOOK_REPEAT_DELAY));
+                    ui.ctx()
+                        .request_repaint_after_secs(NOTEBOOK_REPEAT_DELAY as f32);
+                }
+                step
+            }
+            B::Secondary if enabled => match end {
+                NotebookEnd::Back => Some(0),
+                NotebookEnd::Forward => count.checked_sub(1),
+            },
+            _ => None,
+        };
+        return (to, true);
+    }
+    // held until the release, wherever the pointer is: egui's own press on the button ends at
+    // its longest click (`InputOptions::max_click_duration`), before GTK's hold does
+    let held = ui.data(|d| d.get_temp::<f64>(id));
+    let Some(next) = held.filter(|_| down) else {
+        ui.data_mut(|d| d.remove::<f64>(id));
+        return (None, false);
+    };
+    if step.is_none() {
+        // at the strip's end the repeat stops until the release
+        return (None, false);
+    }
+    if now < next {
+        ui.ctx().request_repaint_after_secs((next - now) as f32);
+        return (None, false);
+    }
+    let on_time = next + NOTEBOOK_REPEAT_INTERVAL;
+    let next = if on_time > now {
+        on_time
+    } else {
+        now + NOTEBOOK_REPEAT_INTERVAL
+    };
+    ui.data_mut(|d| d.insert_temp(id, next));
+    ui.ctx()
+        .request_repaint_after_secs(NOTEBOOK_REPEAT_INTERVAL as f32);
+    (step, false)
+}
+
+/// The tab the keys of a bar under `tab.interaction` `TabInteraction::GtkNotebook` make current
+/// while it has the focus, the selected `tab` at `index` of `count` holding it
+/// (gnome-black-box.md GN-81e): Left the previous tab and Right the next, Ctrl+Page Up the
+/// previous and Ctrl+Page Down the next, each going round at the ends; Home the first tab and End
+/// the last. The row is laid from the left in both directions of reading ([`step_tab`]), so Left
+/// and Right are not mirrored: each goes to the tab drawn on its side, as GTK's mirrored strip
+/// does.
+fn notebook_key(ui: &egui::Ui, tab: &egui::Response, index: usize, count: usize) -> Option<usize> {
+    if !tab.has_focus() {
+        tab.request_focus();
+    }
+    ui.memory_mut(|m| {
+        let arrows = egui::EventFilter {
+            horizontal_arrows: true,
+            ..Default::default()
+        };
+        m.set_focus_lock_filter(tab.id, arrows);
+    });
+    let last = count.checked_sub(1)?;
+    let previous = index.checked_sub(1).unwrap_or(last);
+    let next = if index >= last { 0 } else { index + 1 };
+    let pressed = |modifiers, key| ui.input_mut(|i| i.consume_key(modifiers, key));
+    use egui::{Key, Modifiers};
+    if pressed(Modifiers::NONE, Key::ArrowLeft) || pressed(Modifiers::CTRL, Key::PageUp) {
+        Some(previous)
+    } else if pressed(Modifiers::NONE, Key::ArrowRight) || pressed(Modifiers::CTRL, Key::PageDown) {
+        Some(next)
+    } else if pressed(Modifiers::NONE, Key::Home) {
+        Some(0)
+    } else if pressed(Modifiers::NONE, Key::End) {
+        Some(last)
+    } else {
+        None
+    }
 }
 
 /// A scroll button of a notebook row at `rect`, the bar's full height and
@@ -3619,7 +3725,7 @@ fn notebook_button(
     let response = ui.interact(
         rect,
         ui.scope_id().with(("notebook scroll button", end)),
-        // press only, no focus stop: no row states that GTK's arrows take the focus
+        // press only, no focus stop: GTK's arrows never take the focus (GN-81a)
         egui::Sense::CLICK,
     );
     let state = if !enabled {
@@ -3838,7 +3944,10 @@ fn step_tab(ui: &egui::Ui, tab: &egui::Response, index: usize) -> Option<usize> 
 /// (`tab.layout` `TabLayout::GtkNotebook`; GN-77: no menu button). Where it does and states its
 /// scroll buttons' width, a row that scrolls is the notebook's ([`notebook_row`]): with room for its tabs, they stand from the bar's padding; without, a scroll button at each
 /// end ([`notebook_button`]), no bar padding at those ends, and between them only whole tabs,
-/// widened to share the room ([`notebook_shown`]). Returns the tab clicked or stepped to.
+/// widened to share the room ([`notebook_shown`]). Where the theme states GTK's notebook's
+/// interaction (`tab.interaction` `TabInteraction::GtkNotebook`), the bar is one focus stop, its
+/// keys GTK's ([`notebook_key`]), and the scroll buttons move the current tab and are disabled
+/// at the end it has reached ([`notebook_press`]). Returns the tab clicked or stepped to.
 pub(crate) fn tab_bar<T: Copy + PartialEq>(
     reg: &mut Registry,
     ui: &mut egui::Ui,
@@ -3876,6 +3985,14 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
             let layout = value(ui, |r| r.tab.layout).flatten();
             let qt_bar = layout == Some(native_theme::TabLayout::QTabBar);
             let notebook = layout == Some(native_theme::TabLayout::GtkNotebook);
+            // GTK's notebook's keys and presses where the theme states them (GN-81): the bar one
+            // focus stop, its selected tab's, as the notebook holds the focus and no tab does
+            let gtk_keys = value(ui, |r| r.tab.interaction).flatten()
+                == Some(native_theme::TabInteraction::GtkNotebook);
+            let one_stop = look.one_stop || gtk_keys;
+            // the selected tab's response, which takes the focus a scroll button's press gives
+            // the notebook
+            let mut notebook_tab: Option<egui::Id> = None;
             // GTK's notebook where the row scrolls: its own row in place of the scroll area and
             // the trailing widgets, with no bar padding at an end with a button (GN-77)
             let gtk_row = if notebook && bar.scroll {
@@ -3946,7 +4063,7 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                             continue;
                         }
                         let selected = *value == bar.current;
-                        let other = look.one_stop && !selected;
+                        let other = one_stop && !selected;
                         // egui takes the focus from a tab that takes none
                         held |= ui.memory(|m| m.has_focus(ui.next_auto_id()));
                         let sense = if other {
@@ -4085,6 +4202,7 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                                 d.insert_temp(selected_tab_id(bar.element), shown);
                             });
                             stop = Some((index, r.clone()));
+                            notebook_tab = Some(r.id);
                             if scrolls {
                                 reveal_selected_tab(ui, bar.kind, index, r.rect, flare);
                             }
@@ -4096,10 +4214,15 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                             picked = Some(*value);
                         }
                     }
-                    if let Some((index, tab)) = stop.filter(|_| look.one_stop && held)
-                        && let Some(to) = step_tab(ui, &tab, index)
-                    {
-                        picked = bar.tabs.get(to).map(|(value, _)| *value).or(picked);
+                    if let Some((index, tab)) = stop.filter(|_| one_stop && held) {
+                        let to = if gtk_keys {
+                            notebook_key(ui, &tab, index, bar.tabs.len())
+                        } else {
+                            step_tab(ui, &tab, index)
+                        };
+                        if let Some(to) = to {
+                            picked = bar.tabs.get(to).map(|(value, _)| *value).or(picked);
+                        }
                     }
                     if let Some(r) = flare {
                         // `r` after the last tab, whose spacing has moved the cursor `gap` on.
@@ -4224,34 +4347,42 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                 ui.ctx().data_mut(|d| d.insert_temp(line_id, row));
             }
             // GTK's notebook in overflow: a scroll button at each end of the bar, its full
-            // height, over the tabs; the one at the end the strip has reached disabled (GN-77)
+            // height, over the tabs; the one at the end the strip has reached disabled (GN-77),
+            // where the theme states GTK's presses the end the current tab has reached (GN-81a)
             if let (Some(row), Some(shown)) = (&gtk_row, &shown_tabs) {
                 let place = out.response.rect;
+                let count = bar.tabs.len();
+                let current = bar.tabs.iter().position(|(value, _)| *value == bar.current);
+                let reached = |end| match (current, end) {
+                    (Some(index), NotebookEnd::Back) => index > 0,
+                    (Some(index), NotebookEnd::Forward) => index + 1 < count,
+                    (None, _) => false,
+                };
                 let ends = [
                     (NotebookEnd::Back, place.left(), shown.range.start > 0),
                     (
                         NotebookEnd::Forward,
                         place.right() - row.button,
-                        shown.range.end < bar.tabs.len(),
+                        shown.range.end < count,
                     ),
                 ];
-                for (end, left, enabled) in ends {
+                for (end, left, moves) in ends {
+                    let enabled = if gtk_keys { reached(end) } else { moves };
                     let rect = egui::Rect::from_x_y_ranges(
                         egui::Rangef::new(left, left + row.button),
                         place.y_range(),
                     );
                     let response = notebook_button(ui, rect, end, enabled, bar.icons);
                     tab.record(reg, &response, NOTEBOOK_BUTTON_KIND);
-                    if enabled
-                        && response.clicked()
-                        && let Some(step) = NOTEBOOK_PRESS_STEP
-                    {
-                        let first = match end {
-                            NotebookEnd::Back => shown.range.start.saturating_sub(step),
-                            NotebookEnd::Forward => shown.range.start.saturating_add(step),
-                        };
-                        notebook_step(ui, shown.key, first);
-                        ui.ctx().request_repaint();
+                    let Some(index) = current.filter(|_| gtk_keys) else {
+                        continue;
+                    };
+                    let (to, focus) = notebook_press(ui, &response, end, enabled, (index, count));
+                    if focus && let Some(id) = notebook_tab {
+                        ui.memory_mut(|m| m.request_focus(id));
+                    }
+                    if let Some(to) = to {
+                        picked = bar.tabs.get(to).map(|(value, _)| *value).or(picked);
                     }
                 }
             }

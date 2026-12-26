@@ -73,6 +73,7 @@ pub struct Table<'a> {
     across: bool,
     row_count: Option<usize>,
     rows_key: Option<u64>,
+    sort_indicator: bool,
     changes: Vec<Change>,
 }
 
@@ -90,6 +91,7 @@ impl<'a> Table<'a> {
             across: false,
             row_count: None,
             rows_key: None,
+            sort_indicator: false,
             changes: Vec::new(),
         }
     }
@@ -250,6 +252,16 @@ impl<'a> Table<'a> {
         self
     }
 
+    /// Whether the header shows the sort indicator, as Qt's `QHeaderView::setSortIndicatorShown`:
+    /// where the theme states Qt's header sections (`list.header_line_placement`
+    /// `AliasedClipped`), every title keeps the indicator's room while it is shown, on a title
+    /// that is not sorted, and on every title while none is, too ([`Look::title_width`];
+    /// kde-more.md K1117). A title given a sort counts it shown. Unset, `false`.
+    pub fn sort_indicator(mut self, shown: bool) -> Self {
+        self.sort_indicator = shown;
+        self
+    }
+
     /// The colour behind the table, which fills the frame's two lower corners outside its arcs
     /// after the body; the calling `Ui`'s background (`UiStack::bg_color`) where not given.
     pub fn backdrop(mut self, backdrop: egui::Color32) -> Self {
@@ -271,6 +283,7 @@ impl<'a> Table<'a> {
             across,
             row_count,
             rows_key,
+            sort_indicator,
             changes,
         } = self;
         let given = Given {
@@ -281,6 +294,7 @@ impl<'a> Table<'a> {
             across,
             row_count,
             rows_key,
+            sort_indicator,
         };
         let atlas =
             ThemeAtlas::from_ctx(ui.ctx()).filter(|atlas| atlas.resolved(ui.ctx()).is_some());
@@ -326,6 +340,8 @@ struct Given {
     row_count: Option<usize>,
     /// [`Table::rows_key`], hashed.
     rows_key: Option<u64>,
+    /// [`Table::sort_indicator`].
+    sort_indicator: bool,
 }
 
 impl Given {
@@ -1280,7 +1296,7 @@ fn show_themed<R>(
             body_painter: RefCell::new(None),
             #[cfg(test)]
             title_strokes: RefCell::new(Vec::new()),
-            themed: Some(Themed::of(ui, id, atlas, r)),
+            themed: Some(Themed::of(ui, id, atlas, r, given.sort_indicator)),
             row_height: row_height(ui, r),
             header_height: header.0,
             header_overrun: header.1,
@@ -1782,6 +1798,21 @@ fn show_themed<R>(
 fn aliased_clipped(r: &ResolvedTheme) -> bool {
     r.list.header_line_placement == Some(HeaderLinePlacement::AliasedClipped)
 }
+
+/// A header section's least size where the theme states Qt's sections: Breeze's
+/// `minimumSectionSize`, 49, the floor of a section sized to its contents
+/// (`HeaderLinePlacement::AliasedClipped`, "A section sized to its contents"; kde-more.md K1117:
+/// an empty label 49).
+const QT_SECTION_FLOOR: f32 = 49.0;
+
+/// What a section sized to its contents takes beside its label's width in the bold copy of the
+/// header's font, where the theme states Qt's sections: 12 (`AliasedClipped`; K1117, 34 of 34
+/// labels).
+const QT_SECTION_SIDES: f32 = 12.0;
+
+/// What every section sized to its contents takes more while the header shows the sort
+/// indicator, where the theme states Qt's sections: 14, sorted or not (`AliasedClipped`; K1117).
+const QT_SECTION_SORT_INDICATOR: f32 = 14.0;
 
 /// Whether `r` lays a line thinner than a device pixel as Qt's raster engine does
 /// (`layout.raster_rule` `QtRaster`, K252): the grid's lines below scale 1 ([`grid_line`]).
@@ -2515,10 +2546,18 @@ struct Themed {
     header_line: f32,
     /// The header's fill (`TableStyle::header_fill`), under a section's own.
     header_fill: egui::Color32,
+    /// Whether the header shows the sort indicator ([`Table::sort_indicator`]).
+    sort_indicator: bool,
 }
 
 impl Themed {
-    fn of(ui: &egui::Ui, id: egui::Id, atlas: &ThemeAtlas, r: &ResolvedTheme) -> Self {
+    fn of(
+        ui: &egui::Ui,
+        id: egui::Id,
+        atlas: &ThemeAtlas,
+        r: &ResolvedTheme,
+        sort_indicator: bool,
+    ) -> Self {
         let sort = r.list.sort_arrow(query(WidgetState::NONE, false));
         let v = ui.visuals();
         let font = atlas
@@ -2546,6 +2585,7 @@ impl Themed {
             pen: v.widgets.inactive.fg_stroke.width,
             header_line: v.table.header_stroke.width,
             header_fill: v.table.header_fill,
+            sort_indicator,
         }
     }
 
@@ -3152,7 +3192,15 @@ impl Look {
     /// (`list.header_label(SELECTED)`, kde-more.md K248), the arrow's room where `sorted` draws
     /// one, and what
     /// `list.header`'s left and right padding exceed the cell margin by (less where they fall
-    /// short of it), at least 0. Without an atlas, egui's own label's width.
+    /// short of it), at least 0. Where the theme states Qt's header sections
+    /// (`list.header_line_placement` `AliasedClipped`), the title's section is its size hint
+    /// and the inner width that less the cell margins, at least 0: the larger of Breeze's least
+    /// section size, 49, and 12 plus the label's width in that face, the ceiling of Qt's advance
+    /// of its widest line (`native_theme_egui::fonts::advance_width`, where the theme states
+    /// `typography.text_metrics` `QtFontMetrics` and the rule reaches the face; egui's own width
+    /// else), plus 14 while the header shows the sort indicator ([`Table::sort_indicator`], or
+    /// `sorted` given), as `AliasedClipped` states them (kde-more.md K1117). Without an atlas,
+    /// egui's own label's width.
     #[must_use]
     pub fn title_width(&self, text: &str, sorted: Option<Sort>) -> f32 {
         let font = self.themed.as_ref().map_or_else(
@@ -3161,7 +3209,7 @@ impl Look {
         );
         let size = self
             .measure
-            .layout_no_wrap(text.to_string(), font, egui::Color32::PLACEHOLDER)
+            .layout_no_wrap(text.to_string(), font.clone(), egui::Color32::PLACEHOLDER)
             .size();
         let Some((themed, r)) = self
             .themed
@@ -3171,6 +3219,16 @@ impl Look {
             return size.x;
         };
         let m = themed.margin;
+        if aliased_clipped(r) {
+            let label =
+                text::qt_width(&themed.ctx, &font, text, text::QtWidth::Advance).unwrap_or(size.x);
+            let mut hint = QT_SECTION_SIDES + label;
+            if themed.sort_indicator || sorted.is_some() {
+                hint += QT_SECTION_SORT_INDICATOR;
+            }
+            let margins = f32::from(m.left) + f32::from(m.right);
+            return (hint.max(QT_SECTION_FLOOR) - margins).max(0.0);
+        }
         let [_, right, _, left] =
             native_theme_egui::padding_of(&r.list.header(query(WidgetState::NONE, false)));
         let side = |v: Option<f32>, own: i8| {

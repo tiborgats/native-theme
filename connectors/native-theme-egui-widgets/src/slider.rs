@@ -209,7 +209,8 @@ impl Ticks {
 ///   in its fill; while hovered in `slider.thumb(HOVER)`'s fill where a rule for `HOVER`
 ///   states it, taken as it is. Where the theme states the thumb's stroke width, the outline
 ///   is that wide inside the knob: at rest in `slider.thumb(NONE)`'s stroke colour, with the
-///   pointer on the knob or while it is dragged in `slider.thumb(HOVER)`'s, while the slider
+///   pointer on the knob (under `slider.interaction` `QSlider` anywhere in its square box,
+///   corners included, K1113 to K1116) or while it is dragged in `slider.thumb(HOVER)`'s, while the slider
 ///   has the focus in `slider.thumb(FOCUSED)`'s (each where a rule states it, else the rest
 ///   colour; hover wins over focus), a disabled knob in the rest colour; a width of 0, or no
 ///   colour for the state, draws no line. egui gives a slider the focus by keyboard only, so
@@ -1559,10 +1560,18 @@ fn slider_ui(
             ),
             None => response.dragged(),
         };
+        // under `QSlider` the knob answers to the pointer over its whole square box, its corners
+        // outside the drawn circle included, and nowhere outside it (`SliderInteraction::QSlider`,
+        // "The hover"; kde-more.md K1113 to K1116); else over its drawn circle
+        let grip = Grip {
+            centre,
+            radius: knob_radius,
+        };
         let on_knob = pressed
-            || response
-                .hover_pos()
-                .is_some_and(|p| p.distance(centre) <= knob_radius);
+            || response.hover_pos().is_some_and(|at| match p.qt {
+                Some(_) => grip.holds(at),
+                None => at.distance(centre) <= knob_radius,
+            });
         let knob = Knob {
             id: response.id,
             slider: rect,
