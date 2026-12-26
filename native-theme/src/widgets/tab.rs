@@ -88,7 +88,10 @@ pub enum TabInteraction {
     /// * **A held left button** on a scroll button repeats: the first step
     ///   at the press, the next about 500 ms later, then one tab about every
     ///   250 ms, until the strip's end, where it stops (GN-81b: the shortest
-    ///   intervals 500.4 and 249.8 ms, read under load).
+    ///   intervals 500.4 and 249.8 ms, read under load). The repeat goes on
+    ///   unchanged while the pointer is off the button, the button keeps its
+    ///   pressed look there, and a release, on the button or off it, changes
+    ///   no tab (GN-82a to GN-82c).
     /// * **A middle press** on a scroll button changes no tab and only moves
     ///   the focus to the notebook; **a right press** makes the first tab
     ///   current (the leading button) or the last one (the trailing button)
@@ -103,8 +106,8 @@ pub enum TabInteraction {
     ///   the current tab, not only the focus.
     ///
     /// Not measured: a press on a tab; Tab and Shift+Tab; the keys with the
-    /// focus on a scroll button; the times on an idle machine; a press
-    /// dragged off its button before the release; a touchpad's scrolling;
+    /// focus on a scroll button; the times on an idle machine; a press that
+    /// starts off a button and slides onto it; a touchpad's scrolling;
     /// the wheel over the scroll buttons themselves; dark, high contrast and
     /// other scales.
     GtkNotebook,

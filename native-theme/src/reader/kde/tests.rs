@@ -2118,8 +2118,7 @@ fn the_hint_style_is_fontconfigs() {
     let laid = |content: &str, family: &str, style: Option<FontHinting>| {
         let mut overrides = overrides_from_kdeglobals(&parsed(content), None, None);
         lay_hinting(&mut overrides, &|asked| {
-            assert_eq!(asked, family);
-            style
+            (asked == family).then_some(style)?
         });
         overrides.text_rendering
     };
@@ -2130,6 +2129,89 @@ fn the_hint_style_is_fontconfigs() {
     assert_eq!(laid(slight, "Inter", None), hinting(FontHinting::Slight));
     assert_eq!(laid("", "Noto Sans", full), hinting(FontHinting::Full));
     assert_eq!(laid("", "Noto Sans", None), None);
+}
+
+/// Core round 78 (round 77's "Not settled"): the title bar font's hint style is merged as the UI
+/// font's, fontconfig's for its own family (KWin's default Noto Sans where `[WM] activeFont` is
+/// unset) over kdeglobals' `XftHintStyle`, apart from the UI font's.
+#[test]
+fn the_title_font_s_hint_style_is_fontconfig_s_for_its_own_family() {
+    let laid = |content: &str| {
+        let mut overrides = overrides_from_kdeglobals(&parsed(content), None, None);
+        lay_hinting(&mut overrides, &|asked| match asked {
+            "Inter" => Some(FontHinting::Full),
+            "DejaVu Serif" => Some(FontHinting::Medium),
+            _ => None,
+        });
+        (
+            overrides.kde_title_font_hinting,
+            overrides
+                .text_rendering
+                .and_then(|rendering| rendering.hinting),
+        )
+    };
+    let ui = "font=Inter,10,-1,5,400,0,0,0,0,0\n";
+    let title = "[WM]\nactiveFont=DejaVu Serif,10,-1,5,400,0,0,0,0,0\n";
+    let slight = "XftHintStyle=hintslight\n";
+    assert_eq!(
+        laid(&format!("[General]\n{slight}{ui}{title}")),
+        (Some(FontHinting::Medium), Some(FontHinting::Full))
+    );
+    assert_eq!(
+        laid(&format!("[General]\n{slight}{ui}")),
+        (Some(FontHinting::Slight), Some(FontHinting::Full))
+    );
+    assert_eq!(
+        laid(&format!("[General]\n{ui}")),
+        (None, Some(FontHinting::Full))
+    );
+    assert_eq!(
+        laid(&format!("[General]\n{slight}{title}")),
+        (Some(FontHinting::Medium), Some(FontHinting::Slight))
+    );
+    assert_eq!(laid(""), (None, None));
+}
+
+/// Core round 78: `kcmfontsrc` `[General] forceFontDPI` is read as written, trimmed.
+#[test]
+fn a_forced_font_dpi_is_read_as_written() {
+    let read = |content: &str| forced_font_dpi(&parsed(content));
+    assert_eq!(
+        read("[General]\nforceFontDPI= 120 \n").as_deref(),
+        Some("120")
+    );
+    assert_eq!(read("[General]\nforceFontDPI=96\n").as_deref(), Some("96"));
+    assert_eq!(read("[General]\nforceFontDPIWayland=120\n"), None);
+    assert_eq!(read(""), None);
+}
+
+/// Review 77, S4: a face is counted emboldened where a bold request (700 or more) meets a face
+/// lighter than bold, and the title font's face is fontconfig's substitute's where the family
+/// has none.
+#[test]
+fn the_title_font_s_face_is_its_own_or_its_substitute_s_and_counted_emboldened_as_asked() {
+    for (asked, own, want) in [
+        (400, 400, false),
+        (700, 400, true),
+        (700, 699, true),
+        (700, 700, false),
+        (900, 700, false),
+        (699, 400, false),
+        (400, 700, false),
+    ] {
+        assert_eq!(emboldened(asked, own), want, "{asked} {own}");
+    }
+    let find = |family: &str| (family == "Noto Sans").then(|| family.to_owned());
+    let substitute = |family: &str| (family == "Helvetica").then(|| "Noto Sans".to_owned());
+    assert_eq!(
+        face_or_substitute("Noto Sans", &find, &substitute).as_deref(),
+        Some("Noto Sans")
+    );
+    assert_eq!(
+        face_or_substitute("Helvetica", &find, &substitute).as_deref(),
+        Some("Noto Sans")
+    );
+    assert_eq!(face_or_substitute("Courier", &find, &substitute), None);
 }
 
 /// The builder lays the font rendering the reader read over the preset's,
