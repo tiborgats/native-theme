@@ -1162,6 +1162,37 @@ fn the_spacing_scale_scales_the_new_lengths_but_not_a_negative_padding() {
     );
 }
 
+/// Review 78, MINOR 4: the spacing scale scales the window's frame borders as it scales the
+/// outermost caption item's margin, which holds the side border (K1134: b + 2s).
+#[test]
+fn the_spacing_scale_scales_the_frame_borders_with_the_caption_margin() {
+    use crate::window::CaptionButtonKind;
+    let normal = crate::SystemOverrides {
+        kde_decoration_border_size_auto: Some(false),
+        kde_decoration_border_size: Some(std::sync::Arc::from("Normal")),
+        ..crate::SystemOverrides::default()
+    };
+    let of = |scaled: bool| {
+        let theme = Theme::preset(Preset::KdeBreeze).with_system_overrides(normal.clone());
+        let theme = if scaled {
+            theme.with_patch(ThemePatch::new().spacing_scale(SCALE))
+        } else {
+            theme
+        };
+        let window = theme.resolve_current().window;
+        let close = window
+            .caption_button(CaptionButtonKind::Close, WidgetState::NONE)
+            .margin;
+        (window.frame_borders, close)
+    };
+    let (borders, close) = of(false);
+    assert_eq!(borders, Some(Edges::new(0.0, 4.0, 4.0, 4.0)));
+    assert_eq!(close.right, 8.0);
+    let (borders, close) = of(true);
+    assert_eq!(borders, Some(scaled_edges(Edges::new(0.0, 4.0, 4.0, 4.0))));
+    assert_eq!(close.right, 8.0 * SCALE);
+}
+
 /// The spacing scale scales kde-breeze's gaps of probe Q37 (the status bar's items K811, the
 /// menu's shortcut K816, the dialog's title K833), the menu's trailing padding without shortcuts
 /// (K873, K902), the menu's width columns (K900: each an icon's or an indicator's size and the

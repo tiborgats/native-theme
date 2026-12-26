@@ -17869,7 +17869,9 @@ fn the_caption_buttons_are_k1109_s_in_the_title_bar_s_direction() {
 /// without side borders; `BorderSizeAuto` true or unset ignores `BorderSize`, false with none is
 /// `Normal`) and the button size is unset or one that takes no effect, and not where the system
 /// writes a `[WM] activeFont` the reader could not read (review 76, S1 and S3), a button size or
-/// a border size Q55 did not read, or a forced font DPI other than 96.
+/// a border size Q55 did not read, or a font DPI forced to another than 96 in an X11 session
+/// (review 78, M1: Plasma applies kcmfonts' `forceFontDPI` on X11 alone, and one of 0 or below or
+/// no number forces none, docs/platform-facts.md §1.3.7).
 #[test]
 fn the_title_bar_s_sizes_hold_under_q52_s_decoration_settings_alone() {
     use crate::window::{CaptionButtonKind, WindowState};
@@ -17916,6 +17918,23 @@ fn the_title_bar_s_sizes_hold_under_q52_s_decoration_settings_alone() {
         (
             SystemOverrides {
                 kde_forced_font_dpi: Some(Arc::from("96")),
+                kde_x11_session: Some(true),
+                ..SystemOverrides::default()
+            },
+            true,
+        ),
+        (
+            SystemOverrides {
+                kde_forced_font_dpi: Some(Arc::from("120")),
+                kde_x11_session: Some(true),
+                ..SystemOverrides::default()
+            },
+            false,
+        ),
+        (
+            SystemOverrides {
+                kde_forced_font_dpi: Some(Arc::from("120")),
+                kde_x11_session: Some(false),
                 ..SystemOverrides::default()
             },
             true,
@@ -17925,14 +17944,31 @@ fn the_title_bar_s_sizes_hold_under_q52_s_decoration_settings_alone() {
                 kde_forced_font_dpi: Some(Arc::from("120")),
                 ..SystemOverrides::default()
             },
-            false,
+            true,
         ),
         (
             SystemOverrides {
                 kde_forced_font_dpi: Some(Arc::from("0")),
+                kde_x11_session: Some(true),
                 ..SystemOverrides::default()
             },
-            false,
+            true,
+        ),
+        (
+            SystemOverrides {
+                kde_forced_font_dpi: Some(Arc::from("-1")),
+                kde_x11_session: Some(true),
+                ..SystemOverrides::default()
+            },
+            true,
+        ),
+        (
+            SystemOverrides {
+                kde_forced_font_dpi: Some(Arc::from("off")),
+                kde_x11_session: Some(true),
+                ..SystemOverrides::default()
+            },
+            true,
         ),
         (
             SystemOverrides {
@@ -17972,6 +18008,7 @@ fn the_title_bar_s_sizes_hold_under_q52_s_decoration_settings_alone() {
             kde_decoration_border_size: overrides.kde_decoration_border_size.clone(),
             kde_decoration_button_size: overrides.kde_decoration_button_size.clone(),
             kde_forced_font_dpi: overrides.kde_forced_font_dpi.clone(),
+            kde_x11_session: overrides.kde_x11_session,
             ..system(None)
         });
         let window = &theme.window;
@@ -17996,8 +18033,9 @@ fn the_title_bar_s_sizes_hold_under_q52_s_decoration_settings_alone() {
 /// (g = 2 · ceil(T / 2), s = floor(g / 4)) and the font's height H from its line metrics; the
 /// readings of K1107 (Noto Sans 6, 14 and 24 pt: 24, 40, 72) and K1133 (each button size at g 10
 /// and 14); only at the scale 1, the hint style unread or slight, antialiasing unread or on, and
-/// no side borders; nothing where the reader gave no T (a face outside group A, or none found),
-/// where H is ambiguous past B, under a button size Q55 did not read, and no maximized bar.
+/// no side borders; H the font's `height()`, with a line gap too (K1154); nothing where the reader
+/// gave no T (a face outside group A, or none found), under a button size Q55 did not read, and no
+/// maximized bar.
 #[test]
 fn another_title_font_lays_the_bar_by_its_m_height() {
     use crate::typography::{Antialiasing, TextRendering};
@@ -18115,6 +18153,7 @@ fn another_title_font_lays_the_bar_by_its_m_height() {
             None,
         ),
         (sized(system(None), "Large"), at_one.clone(), None),
+        // K1154 (probe Q60): the bar follows height(), a line gap or not: H + 4s past B
         (
             sized(
                 SystemOverrides {
@@ -18125,7 +18164,7 @@ fn another_title_font_lays_the_bar_by_its_m_height() {
                 "ButtonTiny",
             ),
             at_one.clone(),
-            None,
+            Some((38.0, 14.0, 6.0)),
         ),
         (with(None, None), at_one.clone(), None),
         (with(Some(14), None), ThemeContext::light(), None),
@@ -18134,8 +18173,18 @@ fn another_title_font_lays_the_bar_by_its_m_height() {
             ThemeContext::light().with_display_scale(2.0),
             None,
         ),
+        // review 78, MINOR 1: the UI font's hint style does not gate the title bar; the title
+        // font's own (`kde_title_font_hinting`) alone does
         (
             with(Some(14), rendering(None, Some(FontHinting::Full))),
+            at_one.clone(),
+            Some((40.0, 28.0, 6.0)),
+        ),
+        (
+            SystemOverrides {
+                kde_title_font_hinting: Some(FontHinting::Full),
+                ..with(Some(14), None)
+            },
             at_one.clone(),
             None,
         ),
@@ -18243,14 +18292,25 @@ fn another_title_font_lays_the_bar_by_its_m_height() {
             at_one.clone(),
             Some((40.0, 28.0, 6.0)),
         ),
-        // core round 78: a forced font DPI other than 96 states nothing
+        // core round 78, review 78 M1: a font DPI forced to another than 96 states nothing in an
+        // X11 session, and is not applied on Wayland or where the session is unknown
         (
             SystemOverrides {
                 kde_forced_font_dpi: Some(Arc::from("120")),
+                kde_x11_session: Some(true),
                 ..with(Some(14), None)
             },
             at_one.clone(),
             None,
+        ),
+        (
+            SystemOverrides {
+                kde_forced_font_dpi: Some(Arc::from("120")),
+                kde_x11_session: Some(false),
+                ..with(Some(14), None)
+            },
+            at_one.clone(),
+            Some((40.0, 28.0, 6.0)),
         ),
         (
             SystemOverrides {
@@ -18497,33 +18557,41 @@ fn a_caption_item_s_side_margin_follows_its_place() {
     };
     let kwin = layout(&[K::WindowIcon], &[K::Minimize, K::Maximize, K::Close]);
     assert_eq!(
-        caption_side_margin(&kwin, K::WindowIcon, 4.0, 4.0),
+        caption_side_margin(&kwin, K::WindowIcon, 4.0, Some(4.0)),
         Some((true, 8.0))
     );
     assert_eq!(
-        caption_side_margin(&kwin, K::Minimize, 4.0, 4.0),
+        caption_side_margin(&kwin, K::Minimize, 4.0, Some(4.0)),
         Some((false, 4.0))
     );
     assert_eq!(
-        caption_side_margin(&kwin, K::Close, 4.0, 4.0),
+        caption_side_margin(&kwin, K::Close, 4.0, Some(4.0)),
         Some((false, 8.0))
     );
-    assert_eq!(caption_side_margin(&kwin, K::Restore, 4.0, 4.0), None);
+    assert_eq!(caption_side_margin(&kwin, K::Restore, 4.0, Some(4.0)), None);
     let both = layout(&[K::Close], &[K::Close]);
-    assert_eq!(caption_side_margin(&both, K::Close, 4.0, 0.0), None);
+    assert_eq!(caption_side_margin(&both, K::Close, 4.0, Some(0.0)), None);
     let twice = layout(&[K::Close, K::Minimize, K::Close], &[]);
     assert_eq!(
-        caption_side_margin(&twice, K::Close, 4.0, 0.0),
+        caption_side_margin(&twice, K::Close, 4.0, Some(0.0)),
         Some((true, 4.0))
     );
-    assert_eq!(caption_side_margin(&twice, K::Close, 4.0, 2.0), None);
+    assert_eq!(caption_side_margin(&twice, K::Close, 4.0, Some(2.0)), None);
+    // review 78, M3: a side border not read at the bar's s places no outermost item
+    assert_eq!(caption_side_margin(&kwin, K::Close, 4.0, None), None);
+    assert_eq!(
+        caption_side_margin(&kwin, K::Minimize, 4.0, None),
+        Some((false, 4.0))
+    );
 }
 
 /// K1134, K1136 to K1138 (probes Q55, Q57): with side borders the bar keeps its height, the
 /// outermost item of each end stands b + 2s in, b = k s, and the frame's borders are the sides and
-/// the bottom's rule: from `Normal` up the sides, `Tiny` max(s, 4), `NoSides` s + 3, those two at
-/// s 2 to 6 alone; none at another button size, under a border size Q55 did not read, and no
-/// maximized bar or restore button with borders.
+/// the bottom's rule: from `Normal` up the sides, `Tiny` max(s, 4), `NoSides` s + 3, each border
+/// size at the s it was read at alone (review 78, M3: `Tiny` and `NoSides` 2 to 6, `Normal`,
+/// `Large` and `Oversized` 2 and 3, the others 2), elsewhere neither the frame's borders nor the
+/// outermost items' margins; none at another button size, under a border size Q55 did not read,
+/// and no maximized bar or restore button with borders.
 #[test]
 fn side_borders_move_the_outermost_items_in_and_lay_the_frame_s_borders() {
     use crate::window::{CaptionButtonKind, WindowState};
@@ -18540,93 +18608,102 @@ fn side_borders_move_the_outermost_items_in_and_lay_the_frame_s_borders() {
     };
     let at_one = ThemeContext::light().with_display_scale(1.0);
     let default_font = (None, None);
-    // (font and T, BorderSize, button size, the bar, the margin 2s, b, the frame's borders)
+    // (font and T, BorderSize, button size, the bar and the margin 2s, b and the bottom border)
     let cases = [
         (
             default_font.clone(),
             "Normal",
             None,
-            Some((28.0, 4.0, 4.0)),
-            Some(4.0),
+            Some((28.0, 4.0)),
+            Some((4.0, 4.0)),
         ),
         (
             default_font.clone(),
             "Tiny",
             None,
-            Some((28.0, 4.0, 2.0)),
-            Some(4.0),
+            Some((28.0, 4.0)),
+            Some((2.0, 4.0)),
         ),
         (
             default_font.clone(),
             "NoSides",
             None,
-            Some((28.0, 4.0, 0.0)),
-            Some(5.0),
+            Some((28.0, 4.0)),
+            Some((0.0, 5.0)),
         ),
         (
             default_font.clone(),
             "None",
             None,
-            Some((28.0, 4.0, 0.0)),
-            Some(0.0),
+            Some((28.0, 4.0)),
+            Some((0.0, 0.0)),
         ),
         (
             default_font.clone(),
             "Oversized",
             None,
-            Some((28.0, 4.0, 20.0)),
-            Some(20.0),
+            Some((28.0, 4.0)),
+            Some((20.0, 20.0)),
+        ),
+        (
+            default_font.clone(),
+            "VeryHuge",
+            None,
+            Some((28.0, 4.0)),
+            Some((12.0, 12.0)),
         ),
         (
             noto(14.0, 14),
             "Tiny",
             None,
-            Some((40.0, 6.0, 3.0)),
-            Some(4.0),
+            Some((40.0, 6.0)),
+            Some((3.0, 4.0)),
         ),
         (
             noto(14.0, 14),
             "NoSides",
             None,
-            Some((40.0, 6.0, 0.0)),
-            Some(6.0),
+            Some((40.0, 6.0)),
+            Some((0.0, 6.0)),
         ),
         (
             noto(14.0, 14),
             "Normal",
             None,
-            Some((40.0, 6.0, 6.0)),
-            Some(6.0),
+            Some((40.0, 6.0)),
+            Some((6.0, 6.0)),
         ),
+        (
+            noto(14.0, 14),
+            "Oversized",
+            None,
+            Some((40.0, 6.0)),
+            Some((30.0, 30.0)),
+        ),
+        // review 78, M3: VeryHuge and None read at s 2 alone
+        (noto(14.0, 14), "VeryHuge", None, Some((40.0, 6.0)), None),
+        (noto(14.0, 14), "None", None, Some((40.0, 6.0)), None),
         (
             noto(24.0, 24),
             "Tiny",
             None,
-            Some((72.0, 12.0, 6.0)),
-            Some(6.0),
+            Some((72.0, 12.0)),
+            Some((6.0, 6.0)),
         ),
         (
             noto(24.0, 24),
             "NoSides",
             None,
-            Some((72.0, 12.0, 0.0)),
-            Some(9.0),
+            Some((72.0, 12.0)),
+            Some((0.0, 9.0)),
         ),
-        (
-            noto(24.0, 27),
-            "NoSides",
-            None,
-            Some((84.0, 14.0, 0.0)),
-            None,
-        ),
-        (noto(24.0, 27), "Tiny", None, Some((84.0, 14.0, 7.0)), None),
-        (
-            noto(24.0, 27),
-            "Large",
-            None,
-            Some((84.0, 14.0, 21.0)),
-            Some(21.0),
-        ),
+        (noto(24.0, 24), "Normal", None, Some((72.0, 12.0)), None),
+        (noto(24.0, 27), "NoSides", None, Some((84.0, 14.0)), None),
+        (noto(24.0, 27), "Tiny", None, Some((84.0, 14.0)), None),
+        (noto(24.0, 27), "Large", None, Some((84.0, 14.0)), None),
+        // review 78, MINOR 2: s 1, below the s 2 to 6 Tiny and NoSides were read at
+        (noto(6.0, 5), "Tiny", None, Some((16.0, 2.0)), None),
+        (noto(6.0, 5), "NoSides", None, Some((16.0, 2.0)), None),
         (
             default_font.clone(),
             "Tiny",
@@ -18636,7 +18713,7 @@ fn side_borders_move_the_outermost_items_in_and_lay_the_frame_s_borders() {
         ),
         (default_font.clone(), "Gigantic", None, None, None),
     ];
-    for ((title_font, m_height), size, button_size, sizes, bottom) in cases {
+    for ((title_font, m_height), size, button_size, sizes, borders) in cases {
         let theme = Theme::preset(Preset::KdeBreeze)
             .with_system_overrides(SystemOverrides {
                 title_bar_font: title_font.clone(),
@@ -18651,44 +18728,42 @@ fn side_borders_move_the_outermost_items_in_and_lay_the_frame_s_borders() {
         let at = format!("{m_height:?} {size} {button_size:?}");
         assert_eq!(
             window.title_bar_height(WindowState::default()),
-            sizes.map(|(bar, _, _)| bar),
+            sizes.map(|(bar, _)| bar),
             "{at}"
         );
         let maximized = WindowState {
             maximized: true,
             ..WindowState::default()
         };
-        let borderless = sizes.is_some_and(|(_, _, b)| b == 0.0) && size == "None";
+        let default_bar = sizes.is_some() && size == "None" && title_font.is_none();
         assert_eq!(
             window.title_bar_height(maximized),
-            (borderless && title_font.is_none()).then_some(TITLE_BAR_HEIGHT),
+            default_bar.then_some(TITLE_BAR_HEIGHT),
             "{at}"
         );
         let restore = window.caption_button(CaptionButtonKind::Restore, WidgetState::NONE);
-        assert_eq!(
-            restore.min_size[0].is_some(),
-            borderless && title_font.is_none(),
-            "{at}"
-        );
+        assert_eq!(restore.min_size[0].is_some(), default_bar, "{at}");
         assert_eq!(
             window.frame_borders,
-            bottom.and_then(|bottom| sizes.map(|(_, _, b)| Edges::new(0.0, b, bottom, b))),
+            borders.map(|(b, bottom)| Edges::new(0.0, b, bottom, b)),
             "{at}"
         );
-        let Some((_, margin, b)) = sizes else {
+        let Some((_, margin)) = sizes else {
             continue;
         };
         let side = |kind| window.caption_button(kind, WidgetState::NONE).margin;
-        assert_eq!(
-            side(CaptionButtonKind::WindowIcon),
-            Edges::new(margin, 0.0, 0.0, b + margin),
-            "{at}"
-        );
-        assert_eq!(
-            side(CaptionButtonKind::Close),
-            Edges::new(margin, b + margin, 0.0, 0.0),
-            "{at}"
-        );
+        let (icon, close) = match borders {
+            Some((b, _)) => (
+                Edges::new(margin, 0.0, 0.0, b + margin),
+                Edges::new(margin, b + margin, 0.0, 0.0),
+            ),
+            None => (
+                Edges::new(margin, 0.0, 0.0, 0.0),
+                Edges::new(margin, 0.0, 0.0, 0.0),
+            ),
+        };
+        assert_eq!(side(CaptionButtonKind::WindowIcon), icon, "{at}");
+        assert_eq!(side(CaptionButtonKind::Close), close, "{at}");
         for kind in [CaptionButtonKind::Minimize, CaptionButtonKind::Maximize] {
             assert_eq!(
                 side(kind),
@@ -18802,20 +18877,30 @@ fn the_caption_buttons_hover_and_press_as_q55_read() {
             "{at}"
         );
     }
+    // review 78, M2: a lit glyph is stated where its kind's fill is alone
     let other = |edit: &dyn Fn(&mut OsColors)| {
-        let theme = light_with(system_with(edit));
+        let theme = light_with(system_with(|os| {
+            os.kde_title_bar_inactive_negative = Some(hex(0xda4453));
+            edit(os);
+        }));
+        let fill = |kind| theme.window.caption_button(kind, WidgetState::HOVER).fill;
+        let lit = |kind| {
+            [WidgetState::HOVER, WidgetState::PRESSED].map(|state| {
+                let icon = theme.window.caption_icon(kind, state);
+                icon.stated
+                    .contains(IconStated::COLOR)
+                    .then_some(icon.color)
+            })
+        };
         (
-            theme
-                .window
-                .caption_button(CaptionButtonKind::Minimize, WidgetState::HOVER)
-                .fill,
-            theme
-                .window
-                .caption_button(CaptionButtonKind::Close, WidgetState::HOVER)
-                .fill,
+            fill(CaptionButtonKind::Minimize),
+            fill(CaptionButtonKind::Close),
+            lit(CaptionButtonKind::Minimize),
+            lit(CaptionButtonKind::Close),
         )
     };
-    let (minimize, close) = other(&|os| {
+    let bar = Some(hex(0xdee0e2));
+    let (minimize, close, minimize_glyph, close_glyph) = other(&|os| {
         os.surfaces.get_or_insert_default().button = Some(SurfaceColors {
             foreground: Some(hex(0x102030)),
             ..SurfaceColors::default()
@@ -18823,9 +18908,76 @@ fn the_caption_buttons_hover_and_press_as_q55_read() {
     });
     assert_eq!(minimize, Paint::None);
     assert_eq!(close, Paint::Solid(hex(0xff98a2)));
-    let (minimize, close) = other(&|os| os.status = Some([Some(hex(0xe00000)), None, None, None]));
+    assert_eq!(minimize_glyph, [None, None]);
+    assert_eq!(close_glyph, [bar, bar]);
+    // K1150 (probe Q60): the Window set's negative text changes nothing
+    let (minimize, close, minimize_glyph, close_glyph) =
+        other(&|os| os.status = Some([Some(hex(0xe00000)), None, None, None]));
     assert_eq!(minimize, Paint::Solid(hex(0x232629)));
+    assert_eq!(close, Paint::Solid(hex(0xff98a2)));
+    assert_eq!(minimize_glyph, [bar, bar]);
+    assert_eq!(close_glyph, [bar, bar]);
+    // a scheme that does not write `[Colors:Header][Inactive] ForegroundNegative`: no fill, and
+    // the glyph keeps its rest colour, not the bar's
+    let (_, close, _, close_glyph) = other(&|os| os.kde_title_bar_inactive_negative = None);
     assert_eq!(close, Paint::None);
+    let rest = Some(hex(0x232629));
+    assert_eq!(close_glyph, [rest, rest]);
+    // review 78, MINOR 2: no Header group, no fill and no lit glyph
+    let (minimize, close, minimize_glyph, close_glyph) = other(&|os| os.kde_no_header_group = true);
+    assert_eq!([minimize, close], [Paint::None, Paint::None]);
+    assert_eq!([minimize_glyph, close_glyph], [[None, None], [None, None]]);
+}
+
+/// K1150, K1151 (probe Q60): the close button is lit from `[Colors:Header][Inactive]
+/// ForegroundNegative` n: hovered in the active window n.lighter(150), in an inactive one n,
+/// pressed floor(n / 2) per channel; every n Q60 read, with its readings.
+#[test]
+fn the_close_button_is_lit_from_the_inactive_header_s_negative_text() {
+    use crate::window::CaptionButtonKind;
+    // (n, hovered active, pressed)
+    let readings = [
+        (0xda4453, 0xff98a2, 0x6d2229),
+        (0x787828, 0xb4b43c, 0x3c3c14),
+        (0x6428dc, 0xa679ff, 0x32146e),
+        (0xf0f0e6, 0xffffff, 0x787873),
+        (0x0000ff, 0x7f7fff, 0x00007f),
+        (0x323232, 0x4b4b4b, 0x191919),
+        (0xc87814, 0xffad46, 0x643c0a),
+        (0x1e8cc8, 0x53c2ff, 0x0f4664),
+    ];
+    for (n, hovered, pressed) in readings {
+        assert_eq!(close_hover_active(hex(n)), Some(hex(hovered)), "{n:06x}");
+        assert_eq!(close_pressed(hex(n)), hex(pressed), "{n:06x}");
+        for active in [true, false] {
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(system_with(|os| {
+                    os.kde_title_bar_inactive_negative = Some(hex(n));
+                }))
+                .resolve(&ThemeContext::light().with_window_active(active));
+            let close = |state| {
+                theme
+                    .window
+                    .caption_button(CaptionButtonKind::Close, state)
+                    .fill
+            };
+            let hover = if active { hovered } else { n };
+            assert_eq!(
+                close(WidgetState::HOVER),
+                Paint::Solid(hex(hover)),
+                "{n:06x}"
+            );
+            assert_eq!(
+                close(WidgetState::PRESSED),
+                Paint::Solid(hex(pressed)),
+                "{n:06x}"
+            );
+        }
+    }
+    assert_eq!(
+        close_hover_active(Color::from_srgb8(218, 68, 83, 128)),
+        None
+    );
 }
 
 /// K1117 (probe Q56): a table header section's least width 49 at Noto Sans 10 pt, 13 px, the
@@ -18857,6 +19009,24 @@ fn the_header_s_least_section_is_k1117_s_at_the_font_it_was_read_at() {
         assert_eq!(of(Some(ui("Noto Sans", 10.0)), &ctx), Some(49.0));
         assert_eq!(of(Some(ui("Noto Sans", 11.0)), &ctx), None);
         assert_eq!(of(Some(ui("Inter", 10.0)), &ctx), None);
+        // review 78, MINOR 2: Q56 read the regular upright face alone
+        let face = |weight, style| SystemOverrides {
+            ui_font: Some(OsFont::new(
+                Some(Arc::from("Noto Sans")),
+                Some(FontSize::Pt(10.0)),
+                weight,
+                style,
+                None,
+            )),
+            ..SystemOverrides::default()
+        };
+        assert_eq!(of(Some(face(Some(400), None)), &ctx), Some(49.0));
+        assert_eq!(of(Some(face(Some(700), None)), &ctx), None, "bold");
+        assert_eq!(
+            of(Some(face(None, Some(FontStyle::Italic))), &ctx),
+            None,
+            "italic"
+        );
         assert_eq!(
             of(None, &ctx.clone().with_text_scale(1.5)),
             None,
