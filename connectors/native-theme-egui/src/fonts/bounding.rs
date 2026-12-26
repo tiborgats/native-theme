@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use egui::FontData;
 use egui::FontDefinitions;
+use egui::epaint::text::VariationCoords;
 use native_theme::fonts::{MnemonicLineHost, QtMnemonicLine, ShapedGlyph, TextWidthFace};
 
 /// A face's bytes as epaint shares them (`FontData::font`).
@@ -28,53 +29,117 @@ impl AsRef<[u8]> for Bytes {
 /// A face kept for measuring, `None` where the core cannot measure in it.
 type Kept = Option<Arc<TextWidthFace<Bytes>>>;
 
-/// A face measured in: its bytes, its index and what was read of it.
+/// A face measured in: its bytes, its index, the variation coordinates epaint draws it at
+/// (`FontTweak::coords`) and what was read of it.
 struct Face {
     bytes: Shared,
     index: u32,
+    coords: VariationCoords,
     kept: Kept,
 }
 
 impl Face {
-    /// Whether anything but this holds the face's bytes: epaint, while the face is among its
-    /// fonts.
-    fn in_use(&self) -> bool {
-        let own = if self.kept.is_some() { 2 } else { 1 };
-        Arc::strong_count(&self.bytes) > own
+    /// How many holds on its bytes this entry has: its own, and its kept face's.
+    fn holds(&self) -> usize {
+        if self.kept.is_some() { 2 } else { 1 }
     }
 }
 
 /// The faces measured in so far, each read once, so that the core prepares each once
 /// (`TextWidthFace`): found by their bytes (the same allocation, which a kept face holds, so it
-/// names no other face meanwhile) and index, and dropped once epaint holds their bytes no more,
-/// its fonts changed.
+/// names no other face meanwhile), index and variation coordinates, and dropped once epaint
+/// holds their bytes no more, its fonts changed.
 static FACES: Mutex<Vec<Face>> = Mutex::new(Vec::new());
+
+/// Drops from `faces` each face whose bytes nothing holds but the entries of `faces`: epaint
+/// holds them no more.
+fn retain_in_use(faces: &mut Vec<Face>) {
+    let in_use: Vec<bool> = faces
+        .iter()
+        .map(|face| {
+            let own: usize = faces
+                .iter()
+                .filter(|other| Arc::ptr_eq(&other.bytes, &face.bytes))
+                .map(Face::holds)
+                .sum();
+            Arc::strong_count(&face.bytes) > own
+        })
+        .collect();
+    let mut in_use = in_use.into_iter();
+    faces.retain(|_| in_use.next().unwrap_or(false));
+}
 
 /// Drops the kept faces epaint holds no more ([`FACES`]): at the start of every pass the
 /// connector's plugin runs, so that a face is not held after the fonts changed until a text is
 /// measured again, which may never come.
 pub(crate) fn release_dropped_faces() {
     let mut faces = FACES.lock().unwrap_or_else(PoisonError::into_inner);
-    faces.retain(Face::in_use);
+    retain_in_use(&mut faces);
 }
 
 /// The face `data` holds, kept for measuring ([`FACES`]).
 fn kept(data: &FontData) -> Kept {
     let mut faces = FACES.lock().unwrap_or_else(PoisonError::into_inner);
-    faces.retain(Face::in_use);
-    if let Some(face) = faces
-        .iter()
-        .find(|face| Arc::ptr_eq(&face.bytes, &data.font) && face.index == data.index)
-    {
+    retain_in_use(&mut faces);
+    if let Some(face) = faces.iter().find(|face| {
+        Arc::ptr_eq(&face.bytes, &data.font)
+            && face.index == data.index
+            && face.coords == data.tweak.coords
+    }) {
         return face.kept.clone();
     }
-    let kept = TextWidthFace::new(Bytes(data.font.clone()), data.index).map(Arc::new);
+    let kept = read(data).map(Arc::new);
     faces.push(Face {
         bytes: data.font.clone(),
         index: data.index,
+        coords: data.tweak.coords.clone(),
         kept: kept.clone(),
     });
     kept
+}
+
+/// The face `data` holds, read for the rules: as it is where it has no variation axes; else at
+/// its default instance where epaint draws it there ([`drawn_at_default`],
+/// `TextWidthFace::at_default_instance`, K323, M45); `None` where the core cannot measure in it.
+fn read(data: &FontData) -> Option<TextWidthFace<Bytes>> {
+    if let Some(face) = TextWidthFace::new(Bytes(data.font.clone()), data.index) {
+        return Some(face);
+    }
+    let (weight, width, style) = drawn_at_default(data)?;
+    TextWidthFace::at_default_instance(Bytes(data.font.clone()), data.index, weight, width, style)
+}
+
+/// The font epaint draws the face `data` holds as, for `TextWidthFace::at_default_instance`:
+/// its weight, width class and slant. epaint varies a face by its tweak's coordinates alone
+/// (`FontTweak::coords`, a text laid from a `FontId` setting none: `TextFormat::simple`;
+/// `epaint-0.38.0` `src/text/text_layout.rs`, `shape_text`, and `src/text/font_face.rs`,
+/// `styled_metrics`), and never slants or widens one: so the weight is the last `wght`
+/// coordinate, the face's own `usWeightClass` where none is set, and the width class and the
+/// slant are the face's own (`usWidthClass`; the italic bit of `fsSelection`, else from `OS/2`
+/// version 4 its oblique bit), which the core then checks the face's default instance against.
+/// `None` where the tweak sets another axis than `wght`, or a `wght` that is not a whole weight
+/// of 1 to 1000, where the face does not parse or has no `OS/2` table.
+fn drawn_at_default(data: &FontData) -> Option<(u16, u16, native_theme::FontStyle)> {
+    use skrifa::raw::TableProvider as _;
+    use skrifa::raw::tables::os2::SelectionFlags;
+    let face = skrifa::FontRef::from_index((*data.font).as_ref(), data.index).ok()?;
+    let os2 = face.os2().ok()?;
+    let mut weight = os2.us_weight_class();
+    for &(tag, value) in data.tweak.coords.as_ref() {
+        if tag != egui::epaint::text::Tag::new(b"wght") {
+            return None;
+        }
+        weight = (1..=1000_u16).find(|&whole| f32::from(whole) == value)?;
+    }
+    let selection = os2.fs_selection();
+    let style = if selection.contains(SelectionFlags::ITALIC) {
+        native_theme::FontStyle::Italic
+    } else if os2.version() >= 4 && selection.contains(SelectionFlags::OBLIQUE) {
+        native_theme::FontStyle::Oblique
+    } else {
+        native_theme::FontStyle::Normal
+    };
+    Some((weight, os2.us_width_class(), style))
 }
 
 /// The width of `text` in `font` as Qt's `QFontMetrics::boundingRect` gives it, in whole
@@ -92,14 +157,17 @@ fn kept(data: &FontData) -> Kept {
 /// (`TextFormat::simple`): one run, at the start and the end of its text; but in the language
 /// Qt shapes in, its locale's (`native_theme::fonts::qt_shaping_language`, K260), which epaint
 /// gives its shaper none of: under a Serbian or a Macedonian locale the width is of Noto Sans'
-/// local б, a little wider than the б epaint draws. A face with variation axes gives `None`
-/// from the core, so its coordinates take no part.
+/// local б, a little wider than the б epaint draws. A face with variation axes is measured where
+/// epaint draws it at its default instance, as the core's `TextWidthFace::at_default_instance`
+/// takes it (K323, M45: Adwaita Sans Regular), its tweak setting no coordinate but a `wght` at
+/// the axis's default.
 ///
 /// `None` where the rule was not measured or cannot be followed: text of more than one script
 /// (Common and Inherited characters, such as spaces, digits and marks, belong to any), or with a
 /// right-to-left character or a bidi control (Qt lays each such part as a text item of its
 /// own), no face heads the family, and every case the core's `qt_bounding_width` refuses: a
-/// face that does not parse, has no `glyf` outlines or has variation axes, a character the face
+/// face that does not parse, has no `glyf` outlines or has variation axes epaint does not draw
+/// at their defaults or the core does not take there, a character the face
 /// lacks (drawn in a fallback face, which Qt lays as a text item of its own too), a size that
 /// is not a positive number of pixels or a `scale` that is not a positive number, a glyph
 /// without metrics, and at a `scale` of 1 a glyph FreeType's auto-hinter does not hint as
@@ -780,6 +848,107 @@ mod tests {
             );
         }
         Ok((defs, font, measured))
+    }
+
+    /// adwaita's body font from the system, and whether its face is Adwaita Sans Regular of the
+    /// `fontRevision` and `checkSumAdjustment` K323 measured
+    /// (`native-theme/tests/fixtures/qt-width-adwaita.txt`, its `face` line); where not, why,
+    /// printed.
+    fn adwaita_body() -> Result<(FontDefinitions, egui::FontId, bool), Box<dyn std::error::Error>> {
+        use native_theme::{Preset, Theme, ThemeContext};
+        use skrifa::MetadataProvider as _;
+        use skrifa::raw::TableProvider as _;
+        use skrifa::string::StringId;
+
+        let t = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+        let (defs, _) = crate::font_definitions(&t, &crate::font_plan_from_system(&t));
+        let font = egui::FontId::proportional(crate::font_size(&t));
+        let data = heading(&defs, &font).ok_or("no body face")?;
+        let face = skrifa::FontRef::from_index(data.bytes(), data.index)?;
+        let named = |id| {
+            let strings = face.localized_strings(id);
+            strings.english_or_first().map(|s| s.to_string())
+        };
+        let (family, style) = (
+            named(StringId::FAMILY_NAME),
+            named(StringId::SUBFAMILY_NAME),
+        );
+        let head = face.head()?;
+        let stamp = (
+            head.font_revision().to_bits().cast_unsigned(),
+            head.checksum_adjustment(),
+        );
+        let measured = family.as_deref() == Some("Adwaita Sans")
+            && style.as_deref() == Some("Regular")
+            && stamp == (0x0004_0042, 0x4cfd_0caf);
+        if !measured {
+            println!(
+                "skipped: the body face is {family:?} {style:?} revision {:#010x} checksum \
+                 {:#010x}, not Adwaita Sans Regular 0x00040042 0x4cfd0caf, which was measured",
+                stamp.0, stamp.1
+            );
+        }
+        Ok((defs, font, measured))
+    }
+
+    /// K323's check of a face with variation axes (M45): adwaita's body face from the system,
+    /// where it is the Adwaita Sans Regular measured, which epaint draws at its default instance
+    /// (`wght` 400, `opsz` at its least, 14), gives K323's labels the bounding widths (K251) and
+    /// natural widths (K257) Qt 6.12.1 gave them at 12, 13 and 18 px and the scales 1 and 1.25
+    /// (`native-theme/tests/fixtures/qt-width-adwaita.txt`); the same face drawn at `wght` 700,
+    /// not its default instance, gives none.
+    #[test]
+    fn a_variable_face_at_its_default_instance_is_measured_as_qt_measures_it()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let (defs, body, measured) = adwaita_body()?;
+        if !measured {
+            return Ok(());
+        }
+        // text; bounding width at 12, 13, 18 px; natural width at 12, 13, 18 px
+        let labels = [
+            ("Echo", [28.0, 30.0, 41.0], [29.0, 31.0, 43.0]),
+            ("First", [24.0, 26.0, 37.0], [25.0, 27.0, 38.0]),
+            ("Apply", [34.0, 36.0, 50.0], [33.0, 36.0, 50.0]),
+            ("Settings", [46.0, 51.0, 68.0], [47.0, 51.0, 70.0]),
+            ("Echo\u{301}", [28.0, 30.0, 41.0], [29.0, 31.0, 43.0]),
+        ];
+        let mut wrong = Vec::new();
+        for (text, bounding, natural) in labels {
+            for (i, px) in [12.0, 13.0, 18.0].into_iter().enumerate() {
+                let font = egui::FontId::new(px, body.family.clone());
+                let qt = (bounding.get(i).copied(), natural.get(i).copied());
+                for scale in [1.0, 1.25] {
+                    let found = (
+                        bounding_width(&defs, &font, text, scale),
+                        natural_width(&defs, &font, text, scale),
+                    );
+                    if found != qt {
+                        wrong.push(format!(
+                            "{text:?} at {px} px, {scale}: {found:?}, Qt {qt:?}"
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+        let name = defs
+            .families
+            .get(&body.family)
+            .and_then(|chain| chain.first())
+            .ok_or("no body face")?
+            .clone();
+        let mut bold = defs.clone();
+        let data = bold.font_data.get(&name).ok_or("no body face's data")?;
+        let mut varied = FontData::clone(data);
+        varied.tweak.coords = crate::fonts::weight_coords(700);
+        bold.font_data.insert(name, Arc::new(varied));
+        let font = egui::FontId::new(13.0, body.family.clone());
+        assert_eq!(
+            bounding_width(&bold, &font, "Echo", 1.0),
+            None,
+            "at wght 700"
+        );
+        Ok(())
     }
 
     /// K257's check: kde-breeze's body face from the system, where it is static Noto Sans
