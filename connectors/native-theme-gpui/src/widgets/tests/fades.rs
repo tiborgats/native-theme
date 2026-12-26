@@ -41,7 +41,7 @@ fn told_apart() -> ResolvedTheme {
 }
 
 /// `share` of the way from `a` to `b`, in sRGB, each by its alpha.
-fn mixed(a: Hsla, b: Hsla, share: f32) -> Hsla {
+pub(super) fn mixed(a: Hsla, b: Hsla, share: f32) -> Hsla {
     let [a, b] = [a, b].map(|c| {
         let c = c.to_rgb();
         Color::new(c.r, c.g, c.b, c.a)

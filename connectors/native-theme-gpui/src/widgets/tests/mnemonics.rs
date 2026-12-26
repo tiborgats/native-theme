@@ -796,8 +796,9 @@ fn the_mnemonic_line_shows_while_alt_is_held(base: &mut TestAppContext) {
 /// line under the mark of a push button's, a check box's, a radio button's
 /// and a tab's label read with mnemonics shows only while Alt is held, one
 /// solid band (a control's is not antialiased), one device row at a scale
-/// of 1 and two at a scale of 2, inside the label's box; a check box's,
-/// a radio button's and a tab's from the label's left edge, their marks
+/// of 1 and two at a scale of 2, inside the label's box; a check box's and
+/// a radio button's from the label's left edge, a tab's from where Qt
+/// starts the pen of the text it centres across the tab (K325), their marks
 /// the first character (K639); a push button's text is centred in its even
 /// box (K180), its line inside it. Skipped as
 /// [`the_mnemonic_line_shows_while_alt_is_held`] is.
@@ -861,7 +862,26 @@ fn a_controls_mnemonic_line_shows_while_alt_is_held(base: &mut TestAppContext) {
             };
             assert_eq!(a, 1.0, "{scale} {name}: the line not solid");
             assert_eq!(bottom - top, scale, "{scale} {name}: K669: the line's rows");
-            let edge = f32::from(label.left()).floor() * scale;
+            // A tab's text starts where Qt starts the pen of a text it
+            // centres across the tab (K325), its mark the first character.
+            let pen = if name == "tab" {
+                let text = kde().tab.label(native_theme::WidgetState::NONE);
+                let advance = crate::widgets::bounding::advance(
+                    (&text.family, text.weight, text.style),
+                    text.size_px,
+                    "Alpha",
+                )
+                .expect("Noto Sans measures Alpha");
+                let tab = bounds(cx, "alpha");
+                native_theme::fonts::qt_centred_pen_x(
+                    f32::from(tab.left()),
+                    f32::from(tab.size.width),
+                    advance,
+                )
+            } else {
+                f32::from(label.left())
+            };
+            let edge = pen.floor() * scale;
             if from_left {
                 assert_eq!(l, edge, "{scale} {name}: K639: from the label's left edge");
             } else {

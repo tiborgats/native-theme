@@ -1262,6 +1262,91 @@ pub(super) mod baselines {
         assert!(off.is_empty(), "{off:#?}");
     }
 
+    /// K325: a kde-breeze tab's label starts where Qt starts the pen of a
+    /// text it centres across the tab, the core's `qt_centred_pen_x` on the
+    /// label's advance as Qt lays it (`bounding::advance`) in the tab's outer
+    /// bounds, at each of [`SCALES`], for K325's texts "H", "Ok", "Apply" and
+    /// "First" in 10 pt Noto Sans: the first glyph on the device pixel GPUI
+    /// Fast puts that pen on (the pixel at or below it, the last of four
+    /// steps within it carried into the next, gpui-fast 0.1.23
+    /// fast/glyphs.rs, `quantize_axis`). The old label started at its box's
+    /// left edge, on a whole device pixel: at least one case is checked to
+    /// lie elsewhere. Skipped without the system's static Noto Sans Regular,
+    /// its reason printed after "Noto Sans figures skipped:".
+    #[cfg(all(
+        feature = "gpui-fast",
+        feature = "system-fonts",
+        any(target_os = "linux", target_os = "freebsd")
+    ))]
+    #[gpui::test]
+    fn a_tabs_label_starts_at_qts_centred_pen(base: &mut TestAppContext) {
+        use crate::widgets::bounding::tests::noto_sans;
+        if let Err(reason) = noto_sans() {
+            println!("Noto Sans figures skipped: {reason}");
+            return;
+        }
+        let r = breeze_at(10.0);
+        let text = r.tab.label(WidgetState::NONE);
+        let mut apart = 0;
+        for label in ["H", "Ok", "Apply", "First"] {
+            let Some(advance) = crate::widgets::bounding::advance(
+                (&text.family, text.weight, text.style),
+                text.size_px,
+                label,
+            ) else {
+                panic!("Noto Sans gives {label:?} no advance");
+            };
+            let mut app = TestAppContext::build_with_text_system(
+                base.dispatcher.clone(),
+                None,
+                std::sync::Arc::new(NotoSansLines),
+            );
+            let shown = gpui::SharedString::from(label);
+            let cx = window_with_preset_resolved(
+                &mut app,
+                &r,
+                Box::new(move |_, _| {
+                    TabBar::new("t")
+                        .child(Tab::new(shown.clone()).debug_selector(|| "tab".into()))
+                        .into_any_element()
+                }),
+            );
+            for scale in SCALES {
+                cx.simulate_scale_factor_change(scale);
+                redraw(cx);
+                let tab = bounds(cx, "tab");
+                let laid = bounds(cx, "tab-label");
+                let pen = native_theme::fonts::qt_centred_pen_x(
+                    f32::from(tab.left()),
+                    f32::from(tab.size.width),
+                    advance,
+                ) * scale;
+                let whole = pen.floor();
+                let steps = ((pen - whole) * 4.0 - 0.5).ceil();
+                let expected = if steps >= 4.0 { whole + 1.0 } else { whole };
+                let [left, right] = [tab.left(), tab.right()].map(|v| f32::from(v) * scale);
+                let first = cx
+                    .update(|window, _| scene_read::scene_glyphs(window))
+                    .into_iter()
+                    .map(|(glyph, _)| glyph.origin.x.0)
+                    .filter(|x| (left..right).contains(x))
+                    .reduce(f32::min);
+                assert_eq!(
+                    first,
+                    Some(expected),
+                    "{label:?} at {scale}: Qt's pen at {pen} device px"
+                );
+                if expected != (f32::from(laid.left()) * scale).round() {
+                    apart += 1;
+                }
+            }
+        }
+        assert!(
+            apart > 0,
+            "no case tells Qt's pen from the label box's left edge"
+        );
+    }
+
     #[gpui::test]
     fn the_list_rows_baseline_is_qts(base: &mut TestAppContext) {
         on_qts(&rows(

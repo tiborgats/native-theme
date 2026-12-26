@@ -10,11 +10,19 @@
 //! slant gpui is asked for.
 
 use std::collections::HashMap;
+use std::ops::Range;
 use std::sync::{Arc, Mutex};
 
 use harfrust::{BufferFlags, FontRef, ShaperData, UnicodeBuffer};
 use native_theme::FontStyle;
 use native_theme::fonts::{ShapedGlyph, TextWidthFace, system_face};
+
+/// The width class a face is asked at, as the core's
+/// `TextWidthFace::at_default_instance` takes it: the normal width, `OS/2`
+/// `usWidthClass` 5 (OpenType's Medium (normal)), as gpui asks no width of
+/// a face (its `Font` names a family, a weight and a style, gpui 0.3.0
+/// `text_system.rs`).
+const NORMAL_WIDTH: u16 = 5;
 
 /// A system face kept for measuring: its file, its index in it, the
 /// shaper's tables read from it, and the core's reading of it, which keeps
@@ -34,22 +42,32 @@ type Faces = HashMap<(Arc<str>, u16, FontStyle), Option<Arc<Kept>>>;
 /// The width of `text` in the system's face of `family`, `weight` and
 /// `style` at `size_px` logical pixels, as Qt's `QFontMetrics::boundingRect`
 /// gives it, in whole pixels (K251), where it is drawn at `scale` device
-/// pixels to the logical one: the text shaped by harfrust as one run, at the
-/// start and the end of its text, and measured by the core's
-/// `qt_bounding_width`. Not its ink and not its advance: up to a few pixels
-/// off either.
+/// pixels to the logical one. Qt boxes a text item by item (kde-more.md
+/// K323): where the core's `qt_text_items` gives the items Qt lays the text
+/// in (Latin, Greek and Cyrillic, a new item where the script changes, and
+/// U+200F an item of its own), each item is shaped by harfrust alone, so no
+/// kerning pair spans two, U+200E and U+200F given the space glyph at no
+/// advance, as Qt lays them out, and the items are measured by the core's
+/// `qt_bounding_width_items` ("Echo Ελλάδα" at 13 px 77, where one run gives
+/// 76; "a", U+200F, "b" 13, 14 and 20 at 12, 13 and 18 px); elsewhere a text
+/// of one run is shaped as one, at the start and the end of its text, and
+/// measured by the core's `qt_bounding_width`. Not its ink and not its
+/// advance: up to a few pixels off either.
 ///
-/// `None` where the rule was not measured or cannot be followed: text of more
-/// than one script (Common and Inherited characters, such as spaces, digits
-/// and marks, belong to any), or with a right-to-left character or a bidi
-/// control (Qt lays each such part as a text item of its own); no system face
-/// of the family, or one whose own weight or slant is not the one asked for
-/// (gpui would draw another face, or synthesise one); and every case the
-/// core's `qt_bounding_width` refuses: a face that does not parse, has no
-/// `glyf` outlines or has variation axes, a character the face lacks (drawn
-/// in a fallback face, which Qt lays as a text item of its own too), a size
-/// that is not a positive number of pixels or a `scale` that is not a
-/// positive number, a glyph without metrics, and at a `scale` of 1 a glyph
+/// `None` where the rule was not measured or cannot be followed: a text
+/// `qt_text_items` refuses that is of more than one script (Common and
+/// Inherited characters, such as spaces, digits and marks, belong to any),
+/// or holds a right-to-left character or a bidi control; no system face of
+/// the family, or one whose own weight or slant is not the one asked for
+/// (gpui would draw another face, or synthesise one); a face with variation
+/// axes where it is not at its default instance the weight, the normal
+/// width and the slant asked for (the core's
+/// `TextWidthFace::at_default_instance`, K323's Adwaita Sans); and every
+/// case the core's `qt_bounding_width` refuses: a face that does not parse
+/// or has no `glyf` outlines, a character the face lacks (drawn in a
+/// fallback face, which Qt lays as a text item of its own too), a size that
+/// is not a positive number of pixels or a `scale` that is not a positive
+/// number, a glyph without metrics, and at a `scale` of 1 a glyph
 /// FreeType's auto-hinter does not hint as Latin.
 pub(super) fn bounding_width(
     (family, weight, style): (&Arc<str>, u16, FontStyle),
@@ -57,15 +75,67 @@ pub(super) fn bounding_width(
     text: &str,
     scale: f32,
 ) -> Option<f32> {
-    if !one_run(text) {
+    let items = native_theme::fonts::qt_text_items(text);
+    if items.is_none() && !one_run(text) {
         return None;
     }
     let face = face(family, weight, style)?;
-    let glyphs = shaped(&face, text)?;
-    let width = face.width.qt_bounding_width(size_px, scale, glyphs)?;
+    let width = match items {
+        Some(items) => {
+            let glyphs = items_shaped(&face, text, &items)?;
+            face.width.qt_bounding_width_items(size_px, scale, glyphs)?
+        }
+        None => face
+            .width
+            .qt_bounding_width(size_px, scale, shaped(&face, text)?)?,
+    };
     // a text's width in pixels lies far inside f32's exact integers
     #[allow(clippy::cast_precision_loss)]
     Some(width as f32)
+}
+
+/// The glyphs of each of `text`'s `items` (the core's `qt_text_items`), in
+/// their order, each item shaped alone as Qt shapes it, so that no kerning
+/// pair spans two items, the first at the start of the text and the last at
+/// its end, in the language [`shaped`] shapes in; U+200E and U+200F given
+/// the face's space glyph at no advance, as Qt lays them out (the core's
+/// `qt_bounding_width_items`). `None` where an item is no range of `text`,
+/// where a glyph id passes 16 bits or a cluster is no character of its item,
+/// and, for a text holding U+200E or U+200F, where the shaper gives a space
+/// no one glyph.
+fn items_shaped(face: &Kept, text: &str, items: &[Range<usize>]) -> Option<Vec<Vec<ShapedGlyph>>> {
+    let language = native_theme::fonts::qt_shaping_language().parse().ok()?;
+    let space = if text.contains(['\u{200e}', '\u{200f}']) {
+        match shaped(face, " ")?[..] {
+            [one] => Some(one.glyph_id),
+            _ => return None,
+        }
+    } else {
+        None
+    };
+    let last = items.len().saturating_sub(1);
+    items
+        .iter()
+        .enumerate()
+        .map(|(at, range)| {
+            let item = text.get(range.clone())?;
+            clustered_at(face, item, language.clone(), (at == 0, at == last))?
+                .into_iter()
+                .map(|(glyph, cluster)| {
+                    let first = item.get(usize::try_from(cluster).ok()?..)?.chars().next()?;
+                    if matches!(first, '\u{200e}' | '\u{200f}') {
+                        Some(ShapedGlyph {
+                            glyph_id: space?,
+                            x_advance: 0,
+                            x_offset: 0,
+                        })
+                    } else {
+                        Some(glyph)
+                    }
+                })
+                .collect()
+        })
+        .collect()
 }
 
 /// The natural width of `text` in the system's face of `family`, `weight`
@@ -189,10 +259,28 @@ fn clustered(
     text: &str,
     language: harfrust::Language,
 ) -> Option<Vec<(ShapedGlyph, u32)>> {
+    clustered_at(face, text, language, (true, true))
+}
+
+/// [`clustered`] for `text`, a part of a text: at the text's start where
+/// `start`, at its end where `end`.
+fn clustered_at(
+    face: &Kept,
+    text: &str,
+    language: harfrust::Language,
+    (start, end): (bool, bool),
+) -> Option<Vec<(ShapedGlyph, u32)>> {
     let font = FontRef::from_index(&face.data, face.index).ok()?;
     let shaper = face.shaping.shaper(&font).build();
     let mut buffer = UnicodeBuffer::new();
-    buffer.set_flags(BufferFlags::BEGINNING_OF_TEXT | BufferFlags::END_OF_TEXT);
+    let mut flags = BufferFlags::empty();
+    if start {
+        flags |= BufferFlags::BEGINNING_OF_TEXT;
+    }
+    if end {
+        flags |= BufferFlags::END_OF_TEXT;
+    }
+    buffer.set_flags(flags);
     buffer.set_language(language);
     buffer.push_str(text);
     buffer.guess_segment_properties();
@@ -225,7 +313,12 @@ pub(super) fn face_data(
 /// The system's face of `family`, `weight` and `style`, asked of the system
 /// and read by the core once per process: `None` where it has none, where
 /// the face it chooses is of another weight or slant, or where the core
-/// measures no text in it (`TextWidthFace::new`).
+/// measures no text in it (`TextWidthFace::new`), and for a face with
+/// variation axes, not at its default instance (`weight`, the normal width
+/// and `style`, `TextWidthFace::at_default_instance`, kde-more.md K323):
+/// such a face is taken as gpui draws it, asked its own default weight and
+/// slant, at that instance (how gpui's text system varies a face is not
+/// read here).
 fn face(family: &Arc<str>, weight: u16, style: FontStyle) -> Option<Arc<Kept>> {
     static FACES: Mutex<Option<Faces>> = Mutex::new(None);
     let key = (family.clone(), weight, style);
@@ -241,8 +334,17 @@ fn face(family: &Arc<str>, weight: u16, style: FontStyle) -> Option<Arc<Kept>> {
         .filter(|face| face.weight == weight && face.style == style)
         .and_then(|face| {
             let shaping = ShaperData::new(&FontRef::from_index(&face.data, face.index).ok()?);
+            let width = TextWidthFace::new(face.data.clone(), face.index).or_else(|| {
+                TextWidthFace::at_default_instance(
+                    face.data.clone(),
+                    face.index,
+                    weight,
+                    NORMAL_WIDTH,
+                    style,
+                )
+            })?;
             Some(Arc::new(Kept {
-                width: TextWidthFace::new(face.data.clone(), face.index)?,
+                width,
                 data: face.data,
                 index: face.index,
                 shaping,
@@ -349,31 +451,125 @@ pub(super) mod tests {
         assert_eq!(text_end("", &[]), None);
     }
 
-    /// Text K251 did not measure is refused before any face is read: more
-    /// than one script, a right-to-left character, a bidi control. One
+    /// Text neither K251 nor K323 measured is refused before any face is
+    /// read: a right-to-left character, a bidi control other than U+200E and
+    /// U+200F. More than one script, or a U+200F, is no one run, and is
+    /// measured by its items where the core's `qt_text_items` gives them
+    /// (K323: Latin, Greek and Cyrillic, U+200F an item of its own). One
     /// script with spaces, digits and marks is one run.
     #[test]
     fn mixed_scripts_and_right_to_left_text_are_not_measured() {
         let family: Arc<str> = Arc::from("Noto Sans");
-        for text in [
-            "Wolf Привет",
-            "Wolf α",
-            "שלום",
-            "Wolf שלום",
-            "مرحبا",
-            "Wolf \u{200F}",
-            "Wolf \u{2067}x\u{2069}",
-            "؟",
-        ] {
+        for text in ["שלום", "Wolf שלום", "مرحبا", "Wolf \u{2067}x\u{2069}", "؟"] {
             assert!(!one_run(text), "{text:?}");
+            assert_eq!(native_theme::fonts::qt_text_items(text), None, "{text:?}");
             assert_eq!(
                 bounding_width((&family, 400, FontStyle::Normal), 13.0, text, 1.0),
                 None,
                 "{text:?}"
             );
         }
+        for (text, items) in [
+            ("Wolf Привет", 2),
+            ("Wolf α", 2),
+            ("Wolf \u{200F}", 2),
+            ("a\u{200F}b", 3),
+        ] {
+            assert!(!one_run(text), "{text:?}");
+            assert_eq!(
+                native_theme::fonts::qt_text_items(text).map(|items| items.len()),
+                Some(items),
+                "{text:?}"
+            );
+        }
         for text in ["Wolf", "Wolf 12, (x)", "Привет 12", "e\u{301}te", ""] {
             assert!(one_run(text), "{text:?}");
+        }
+    }
+
+    /// K323 (M45): Qt boxes a text item by item. In static Noto Sans
+    /// Regular "Echo Ελλάδα", a Latin item and a Greek one, is 77 px wide
+    /// at 13 px, where one run gives 76, and "a", U+200F, "b", three items,
+    /// U+200F given the space glyph at no advance, 13, 14 and 20 px at 12,
+    /// 13 and 18 px, where one run is as wide as "ab" (the core's
+    /// `qt_bounding_width_items`, measured at scales 1 and 1.25). Skipped
+    /// where the face is not static Noto Sans Regular, its reason printed
+    /// after "Noto Sans figures skipped:", on which
+    /// `scripts/check_release.sh` fails.
+    #[test]
+    fn a_text_of_several_items_is_as_wide_as_qt_boxes_it() {
+        let family = match noto_sans() {
+            Ok(family) => family,
+            Err(reason) => {
+                println!("Noto Sans figures skipped: {reason}");
+                return;
+            }
+        };
+        let asked = (&family, 400, FontStyle::Normal);
+        for scale in [1.0, 1.25] {
+            assert_eq!(
+                bounding_width(asked, 13.0, "Echo Ελλάδα", scale),
+                Some(77.0),
+                "Echo Ελλάδα at scale {scale}"
+            );
+            for (size, qt) in [(12.0, 13.0), (13.0, 14.0), (18.0, 20.0)] {
+                assert_eq!(
+                    bounding_width(asked, size, "a\u{200F}b", scale),
+                    Some(qt),
+                    "a, U+200F, b at {size} px, scale {scale}"
+                );
+            }
+        }
+    }
+
+    /// K323 (M45): a face with variation axes drawn at its default instance
+    /// is measured as the core reads it there (`TextWidthFace::at_default_instance`):
+    /// "Echo" in Adwaita Sans Regular, the face K323 measured, is 28, 30 and
+    /// 41 px wide at 12, 13 and 18 px, at scales 1 and 1.25, as Qt measured
+    /// it (the core's `tests/fixtures/qt-width-adwaita.txt`), where
+    /// `TextWidthFace::new` alone, which refuses the face, gave none.
+    /// Skipped where the system's Adwaita Sans Regular is not the measured
+    /// file (its `head` `fontRevision` 0x00040042 and `checkSumAdjustment`
+    /// 0x4cfd0caf, the fixture's), its reason printed after "K323 gpui check
+    /// skipped:", on which `scripts/check_release.sh` fails.
+    #[test]
+    fn a_variable_face_at_its_default_instance_is_measured() {
+        let family: Arc<str> = Arc::from("Adwaita Sans");
+        let found = system_face(&family, 400, FontStyle::Normal).and_then(|face| {
+            let font = FontRef::from_index(&face.data, face.index).ok()?;
+            let head = font.table_data(harfrust::Tag::new(b"head"))?;
+            let number = |at: usize| {
+                let bytes: [u8; 4] = head
+                    .as_bytes()
+                    .get(at..at.checked_add(4)?)?
+                    .try_into()
+                    .ok()?;
+                Some(u32::from_be_bytes(bytes))
+            };
+            Some((
+                face.weight,
+                face.style,
+                number(4)?,
+                number(8)?,
+                static_face(&font),
+            ))
+        });
+        if found != Some((400, FontStyle::Normal, 0x0004_0042, 0x4cfd_0caf, false)) {
+            println!(
+                "K323 gpui check skipped: the system's Adwaita Sans Regular (weight, slant, \
+                 fontRevision, checkSumAdjustment, static) is {found:?}, not the measured face"
+            );
+            return;
+        }
+        let asked = (&family, 400, FontStyle::Normal);
+        for scale in [1.0, 1.25] {
+            for (size, qt) in [(12.0, 28.0), (13.0, 30.0), (18.0, 41.0)] {
+                assert_eq!(
+                    bounding_width(asked, size, "Echo", scale),
+                    Some(qt),
+                    "Echo at {size} px, scale {scale}"
+                );
+            }
         }
     }
 

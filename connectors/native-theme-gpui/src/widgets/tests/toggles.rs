@@ -695,6 +695,86 @@ fn unchecking_drops_the_mark_at_once_and_fades_the_fill(cx: &mut TestAppContext)
     );
 }
 
+/// A kde-breeze window drawing one disabled check box, or a radio where
+/// `round`, checked as `on` holds.
+fn disabled_window(
+    cx: &mut TestAppContext,
+    on: Rc<Cell<bool>>,
+    round: bool,
+) -> &mut VisualTestContext {
+    window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |_, _| {
+            if round {
+                Radio::new("r")
+                    .label("Label")
+                    .checked(on.get())
+                    .disabled(true)
+                    .into_any_element()
+            } else {
+                Checkbox::new("c")
+                    .label("Label")
+                    .checked(on.get())
+                    .disabled(true)
+                    .into_any_element()
+            }
+        }),
+    )
+}
+
+/// K319 (M41): a disabled box checked and unchecked by code fades its
+/// check as an enabled one: half-way through the indicator's transition
+/// its fill lies between the disabled unchecked fill and the disabled
+/// checked one (K319's light check box centre #f0f0f0, #dcddde, #d2d2d4 …),
+/// and at the end it is the other; a check box and a radio, both ways.
+#[gpui::test]
+fn a_disabled_box_fades_its_check_as_an_enabled_one(base: &mut TestAppContext) {
+    let r = breeze();
+    for round in [false, true] {
+        let part = |s: WidgetState| {
+            if round {
+                r.radio.indicator(s)
+            } else {
+                r.checkbox.indicator(s)
+            }
+        };
+        let fill = |s: WidgetState| crate::fill(&part(s), "fill").expect("a fill");
+        let off = fill(WidgetState::DISABLED);
+        let on = fill(WidgetState::DISABLED | WidgetState::CHECKED);
+        assert!(!same(off, on), "round {round}: the two fills differ");
+        let duration = part(WidgetState::DISABLED | WidgetState::CHECKED)
+            .transition
+            .map(|t| u64::from(t.duration_ms))
+            .expect("kde-breeze states the disabled indicator's transition");
+        assert!(duration > 0);
+        let mut app = base.clone();
+        let checked = Rc::new(Cell::new(false));
+        let cx = disabled_window(&mut app, checked.clone(), round);
+        after(cx, 200);
+        for (to, from, want) in [(true, off, on), (false, on, off)] {
+            checked.set(to);
+            cx.update(|window, _| window.refresh());
+            redraw(cx);
+            after(cx, duration / 2);
+            let drawn = indicator_quad(cx);
+            assert!(
+                drawn
+                    .background
+                    .as_solid()
+                    .is_some_and(|c| !same(c, from) && !same(c, want)),
+                "round {round}, checked {to}: half-way the fill between the two: {drawn:?}"
+            );
+            after(cx, 200);
+            let drawn = indicator_quad(cx);
+            assert!(
+                drawn.background.as_solid().is_some_and(|c| same(c, want)),
+                "round {round}, checked {to}: at the end: {drawn:?}"
+            );
+        }
+    }
+}
+
 /// A preset whose check box and radio state no fades for their indicator,
 /// the lines and fills checked and unchecked told apart, given a
 /// transition, so the box is drawn by it (`Passes` none): without `checkbox.check_reveal`

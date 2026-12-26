@@ -148,8 +148,9 @@ const ROW_GROUP: &str = "native-table-row";
 
 /// The width of a cell's grid line down its right edge: 1 px, the width
 /// component draws a row's line along its lower edge at (`border_b_1`,
-/// `table/state.rs`, `TableState::render_table_row`); the model states no
-/// width for the grid.
+/// `table/state.rs`, `TableState::render_table_row`). The model's
+/// `list.grid_width` is not read here yet: kde-breeze, the one preset that
+/// states it, states 1 (kde-more.md K818).
 const GRID_LINE: f32 = 1.0;
 
 /// How far right of its column a reversed `QHeaderView` draws a section,
@@ -1840,9 +1841,12 @@ impl HeadCell {
     /// states Qt's item view (`list.interaction` `QtItemView`) the cell then
     /// answers the pointer with the header's hovered and pressed fills, and
     /// the click goes no further: a sorting click does not select the
-    /// column, as a `QTableView` with sorting on selects none (not measured;
-    /// K273's click on a section, which selects its column, names no
-    /// sorting). Elsewhere the cell keeps its resting fill and the click
+    /// column. In a `QTableView` that selects rows, with sorting on, a click
+    /// on a section sorts, the current item following its item, and
+    /// changes nothing else (kde-more.md K300, K276 (1)); in one that
+    /// selects cells a sorting click is not measured (K273's click on a
+    /// section, which selects its column, names no sorting). Elsewhere the
+    /// cell keeps its resting fill and the click
     /// goes on to gpui-component's header cell.
     #[must_use]
     pub fn on_sort(

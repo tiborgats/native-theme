@@ -1339,8 +1339,9 @@ fn without_qcombobox_the_arrow_answers_the_shown_focus(cx: &mut TestAppContext) 
 }
 
 /// The trigger's text in both schemes: the title in `combo_box.label`'s
-/// colour, the placeholder in `input.placeholder`'s, disabled in the
-/// disabled ones', each once and with no fade on top. GPUI Fast alone, as the
+/// colour, the placeholder in `combo_box.placeholder`'s (K820, K896),
+/// disabled in the disabled ones', each once and with no fade on top. GPUI
+/// Fast alone, as the
 /// arrow's and the rows' colour tests: gpui's test API gives the painted
 /// quads and underlines, no glyph and no path.
 #[cfg(feature = "gpui-fast")]
@@ -1350,7 +1351,7 @@ fn the_triggers_text_is_in_its_own_colours(base: &mut TestAppContext) {
         let r = preset_resolved(Preset::KdeBreeze, &ctx);
         for (disabled, at) in [(false, WidgetState::NONE), (true, WidgetState::DISABLED)] {
             let label = crate::text_color_of(&r.combo_box.label(at));
-            let placeholder = crate::text_color_of(&r.input.placeholder(at));
+            let placeholder = crate::text_color_of(&r.combo_box.placeholder(at));
             for (chosen, want) in [(Some(0), label), (None, placeholder)] {
                 let what = format!("{:?} {at:?} {chosen:?}", ctx.scheme);
                 let want = want.expect("kde-breeze states the text's colour");
@@ -1385,6 +1386,56 @@ fn the_triggers_text_is_in_its_own_colours(base: &mut TestAppContext) {
             }
         }
     }
+}
+
+/// K820: the placeholder is in `combo_box.placeholder`'s colour where the
+/// theme states it. kde-breeze's is its line edit's (`input.placeholder`),
+/// so it is marked here to tell the two apart. GPUI Fast alone, as
+/// [`the_triggers_text_is_in_its_own_colours`].
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn the_placeholder_is_in_the_combo_boxs_colour(base: &mut TestAppContext) {
+    let mark = native_theme::Color::new(0.8, 0.1, 0.1, 1.0);
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(scene_read::PaintedGlyphs),
+    );
+    let (cx, _) = drop_window(
+        &mut app,
+        Setup {
+            chosen: None,
+            edit: |r| {
+                r.apply_patch(
+                    &native_theme::ThemePatch::new().combo_box(
+                        native_theme::ComboBoxRule::new().placeholder(
+                            native_theme::TextPatch::new()
+                                .color(native_theme::Color::new(0.8, 0.1, 0.1, 1.0)),
+                        ),
+                    ),
+                );
+            },
+            ..Setup::kde()
+        },
+    );
+    settle(cx);
+    let trigger = bounds(cx, "dd");
+    let arrow = bounds(cx, "dd-arrow");
+    let glyphs = cx.update(|window, _| {
+        let scale = window.scale_factor();
+        let (b, arrow) = (trigger.scale(scale), arrow.scale(scale));
+        scene_read::scene_glyphs(window)
+            .into_iter()
+            .filter(|(g, _)| b.contains(&g.center()) && !arrow.contains(&g.center()))
+            .map(|(_, c)| c)
+            .collect::<Vec<_>>()
+    });
+    let want = crate::to_hsla(mark);
+    assert!(!glyphs.is_empty(), "the placeholder is painted");
+    assert!(
+        glyphs.iter().all(|c| same(*c, want)),
+        "the placeholder in combo_box.placeholder's colour: {glyphs:?}"
+    );
 }
 
 /// The accessibility tree holds the trigger as a combo box with its value,
