@@ -519,29 +519,6 @@ fn button_box(
         .child(arrow)
 }
 
-/// How a tab is brought into view: in a strip that scrolls sideways, by
-/// gpui's `ScrollHandle::scroll_to_item`, just into view; in a strip of
-/// whole tabs in rows under `tab.layout` `GtkNotebook` ([`Paging`]), by
-/// bringing the tab's row to the top, the row alone in view, so the strip
-/// moves by whole tabs and only where the tab was hidden.
-#[derive(Clone)]
-pub(crate) enum Reveal {
-    /// The strip's sideways scroll.
-    Strip(ScrollHandle),
-    /// The handle a strip of whole tabs lays its rows under.
-    Rows(ScrollHandle),
-}
-
-impl Reveal {
-    /// Bring the tab at `ix` into view at the strip's next layout.
-    pub(crate) fn to(&self, ix: usize) {
-        match self {
-            Self::Strip(scroll) => scroll.scroll_to_item(ix),
-            Self::Rows(rows) => rows.scroll_to_top_of_item(ix),
-        }
-    }
-}
-
 /// Where a strip of whole tabs stands under `tab.layout` `GtkNotebook`
 /// ([`paging_probe`], [`end_buttons`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -552,9 +529,6 @@ pub(crate) struct Paging {
     /// Whether a tab lies past the last one shown, so the forward button
     /// can scroll.
     pub(crate) more: bool,
-    /// Whether a tab lies before the first one shown (a later row was
-    /// brought into view, [`Reveal`]), so the back button can scroll.
-    pub(crate) back: bool,
     /// The height of the strip's one row of tabs while the buttons are
     /// shown: the tallest tab shown, read after the strip's layout.
     pub(crate) line: Option<f32>,
@@ -570,12 +544,10 @@ const ROW_SLACK: f32 = 1.0e-3;
 /// next frame where it changed. With no buttons shown, the buttons come
 /// where the tabs overflow the strip ([`Strip::read`]), the row as high as
 /// the strip was. With them, the strip lays its tabs in rows of whole tabs,
-/// one row alone in view ([`Paging::line`] high), the first or the one a
-/// reveal brought there ([`Reveal`]), each row's tabs widened to share it:
-/// a tab whose top lies at the strip's bottom or past it is in a later row,
-/// and [`Paging::more`] says whether there is one, a tab whose top lies
-/// above the strip's top in an earlier row ([`Paging::back`]); the buttons
-/// go where neither is and the room `freed` (the buttons' less
+/// the first row alone in view ([`Paging::line`] high), each row's tabs
+/// widened to share it: a tab whose top lies at the strip's bottom or past
+/// it is in a later row, and [`Paging::more`] says whether there is one;
+/// the buttons go where none is and the room `freed` (the buttons' less
 /// the bar's padding laid in their place, [`ButtonsLook::freed`]) is not
 /// negative, so the tabs then fit at their own widths.
 pub(crate) fn paging_probe(
@@ -611,7 +583,6 @@ fn unpaged(laid: &ScrollHandle, total: usize, rtl: bool, now: Paging) -> Paging 
         Some(strip) if strip.extent() > strip.view => Paging {
             shown: true,
             more: true,
-            back: false,
             line: Some(f32::from(laid.bounds().size.height)).filter(|line| *line > 0.0),
         },
         _ => now,
@@ -620,34 +591,26 @@ fn unpaged(laid: &ScrollHandle, total: usize, rtl: bool, now: Paging) -> Paging 
 
 /// [`paging_probe`] with the buttons shown.
 fn paged(laid: &ScrollHandle, total: usize, now: Paging, freed: f32) -> Paging {
-    let (top, bottom) = (
-        f32::from(laid.bounds().top()),
-        f32::from(laid.bounds().bottom()),
-    );
-    // The handle keeps each tab's bounds as laid out, before its offset,
-    // which a reveal moved ([`Reveal::Rows`]).
-    let moved = f32::from(laid.offset().y);
+    let bottom = f32::from(laid.bounds().bottom());
     let tabs: Vec<(f32, f32)> = (0..total)
         .filter_map(|ix| laid.bounds_for_item(ix))
-        .map(|tab| (f32::from(tab.top()) + moved, f32::from(tab.size.height)))
+        .map(|tab| (f32::from(tab.top()), f32::from(tab.size.height)))
         .collect();
     if tabs.is_empty() {
         return now;
     }
-    let more = tabs.iter().any(|&(at, _)| at >= bottom - ROW_SLACK);
-    let back = tabs.iter().any(|&(at, _)| at < top - ROW_SLACK);
-    if !more && !back && freed >= 0.0 {
+    let more = tabs.iter().any(|&(top, _)| top >= bottom - ROW_SLACK);
+    if !more && freed >= 0.0 {
         return Paging::default();
     }
     let line = tabs
         .iter()
-        .filter(|&&(at, _)| at >= top - ROW_SLACK && at < bottom - ROW_SLACK)
+        .filter(|&&(top, _)| top < bottom - ROW_SLACK)
         .map(|&(_, height)| height)
         .fold(0.0_f32, f32::max);
     Paging {
         shown: true,
         more,
-        back,
         line: if line > 0.0 { Some(line) } else { now.line },
     }
 }
@@ -658,15 +621,14 @@ fn paged(laid: &ScrollHandle, total: usize, now: Paging, freed: f32) -> Paging {
 /// at the strip's leading end, the forward one at its trailing end, each
 /// arrow pointing to its own end in both directions (gnome-black-box.md
 /// GN-77; [`button_box`]). The one whose end the strip has reached is
-/// disabled, its arrow at `DISABLED`'s colour: the back one where no tab
-/// lies before the first one shown (`now.back`: the strip stands at its
-/// start), the forward one where no tab lies past the last one shown
-/// (`now.more`); both on a bar that is `inert`.
+/// disabled, its arrow at `DISABLED`'s colour: the back one while the strip
+/// stands at its start, the forward one where no tab lies past the last
+/// one shown (`now.more`); both on a bar that is `inert`.
 ///
 /// A press does nothing yet: what a press on an arrow does under GTK's
 /// notebook (a step of the strip, a page, a repeat while held) is not
-/// measured; GNOME probe GN-81 measures it. Until then only a tab brought
-/// into view ([`Reveal`]) moves the strip.
+/// measured; GNOME probe GN-81 measures it, and the strip stays at its
+/// start until then.
 pub(crate) fn end_buttons(
     look: &ButtonsLook,
     now: Paging,
@@ -674,7 +636,7 @@ pub(crate) fn end_buttons(
     inert: bool,
 ) -> [AnyElement; 2] {
     let button = |forward: bool| {
-        let enabled = !inert && if forward { now.more } else { now.back };
+        let enabled = !inert && forward && now.more;
         button_box(look, forward, rtl, enabled)
             .occlude()
             .into_any_element()
