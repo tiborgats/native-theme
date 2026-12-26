@@ -374,7 +374,11 @@ let controls: Column<'_, Message> = column![
   `menu.trailing_padding_without_shortcuts` after their text where stated
   (kde-breeze 14, K902; else the item's trailing padding), and the first entry
   drawn paints the panel, its fill, line and shadow (`iced_aw` paints none
-  under `style`). `bar` draws its titles in `menu_bar.item` and
+  under `style`). `bar` draws the bar's stroke on each side
+  `menu_bar.bar` states (adwaita's line along its bottom, GN-48) inside it
+  and over its fill, and the outer shadows the part states round it, under
+  it (no preset states one); an inner shadow is reported unmapped. It draws
+  its titles in `menu_bar.item` and
   `item_label`, the open one as such while the pointer is away, none a Tab
   stop, the bar padded by `menu_bar.bar(NONE).padding`, its titles
   `menu_bar.item_gap` apart and a title's menu `menu_bar.menu_offset`'s
@@ -499,8 +503,10 @@ let controls: Column<'_, Message> = column![
   indicators and WinUI 3 outward folder-tab bottom corners.
 - `widgets::TabBar` — a tab bar drawn as `tab.*` states it: the bar's fill,
   each tab in its state (the selected one under the pointer as the theme's
-  rules give it), the selected tab's top corners, its indicator line, cut
-  from the same outline, and its outward corners, the tabs `tab.item_gap`
+  rules give it), the selected tab's top corners, the indicator line of
+  every tab whose `tab.indicator` states one for its own state (adwaita's
+  hovered and pressed unselected tabs too, GN-78), cut from the same
+  outline, and its outward corners, the tabs `tab.item_gap`
   apart and at least
   `tab.tab(NONE).min_size`, inside the bar's line and padding, the line
   open under the selected tab (kde-breeze: the line under the tabs, the
@@ -521,7 +527,16 @@ let controls: Column<'_, Message> = column![
   right under the bar, `page_line` with its width lets the tab's fill and
   side lines run on over it. `trailing` stands at the far end, `width`
   defaults to `Fill`, and `TabBar::shrink_width` gives the width it takes
-  at `Shrink`. Tabs do not close: no preset states a tab's close button;
+  at `Shrink`. Where the theme states `tab.layout` `GtkNotebook`
+  (adwaita, GN-46, GN-77), the bar is laid as GTK's notebook: the line
+  under the tabs takes no room, the tabs standing over its row; tabs that
+  do not fit take one scroll button at each end (`tab.scroll_button`,
+  `tab.scroll_arrow`), the bar's full height, each arrow pointing to its
+  own end, the button at the end the strip has reached disabled (its arrow
+  faint, no hover, a press on it left to the bar's parent), and between
+  them only whole tabs, widened to fill the room; a press shows a button
+  pressed and moves nothing yet, and a release anywhere ends it. Tabs do
+  not close: no preset states a tab's close button;
   `iced_aw`'s `TabBar` with `styles::aw::tab_bar` stays for that.
 - `widgets::SideBar` (`ListRow`) — a side bar's panel and rows drawn as
   `sidebar.*` states them: the panel's fill and its line, each row in its
@@ -743,10 +758,18 @@ let controls: Column<'_, Message> = column![
   place, since iced's `text_editor` keeps its laid text to itself, and flags
   a wrapped paragraph as on one line (K1031). The caret after the space a
   line wraps at stands at the next line's start, never at the end of the
-  line before (K1093): where the space takes the next word's direction,
-  at the start of that word's run; where it takes the paragraph's and the
-  next word goes against it, in a left-to-right paragraph at the line's
-  full width, in a right-to-left one at the line's right text end. Where the
+  line before (K1093), at the start of the next word's run (cosmic-text
+  0.15 starts no line with a word against the paragraph's direction, so
+  K1093's caret at a line's full width or right text end does not occur);
+  after two spaces a line wraps at, which K1093 did not read, the caret
+  stands where iced stands it. There, too, End on a visual line that wraps
+  at one space stops before the space (K1093), and a single press past
+  the line's trailing end puts the caret before the space in a
+  left-to-right paragraph, after it in a right-to-left one (K1095), the
+  press's own action changed before the application performs it, so no
+  frame shows iced's place. Where the theme states `input.interaction`
+  `QLineEdit` (kde-breeze), Tab into a field selects all its text (K957).
+  Where the
   theme states `input.interaction` (the field) and `text_area.interaction`
   (the area), `QLineEdit` (kde-breeze), both leave Escape to their parent,
   as Qt's text fields do (elsewhere Escape is iced's own): the field keeps the focus,
@@ -823,7 +846,11 @@ let controls: Column<'_, Message> = column![
   by its own body at rest and keeps it at least that body's `min_size`;
   `widgets::button_kind_padding` and `widgets::button_kind_content_min_size`
   give an application's own iced `button` the same padding and floor, and
-  `widgets::button_kind_body` the body and home they read. A tool button pads its
+  `widgets::button_kind_body` the body and home they read. Where the theme
+  states `toolbar.text_button_as_push_button` `true` (adwaita, GN-51), a
+  toolbar button that shows its text and no icon is drawn as a
+  `ButtonKind::Plain` one, `button.body`'s and `button.label`'s look,
+  padding and least size in every state. A tool button pads its
   content by `toolbar.button(NONE).padding` inside its line and draws its
   box inside `toolbar.button(NONE).margin`, which takes the pointer, as
   Breeze's 34 x 34 tool button draws a 32 x 32 frame (K149), so a
