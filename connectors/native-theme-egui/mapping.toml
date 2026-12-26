@@ -285,7 +285,7 @@ verdict = "direct"
 sinks   = [
   { path = "visuals.widgets.noninteractive.bg_stroke.width" },
   { path = "visuals.window_stroke.width" },
-  { path = "shadow.blur", surface = "window", when = "the carrier's blur, which marks the frame and is never drawn: one more where under layout.raster_rule QtRaster an earlier part of the theme has the same carrier and its line lies on another path (shadow::carrier, Entry::path)" },
+  { path = "visuals.window_shadow.blur", when = "the carrier's blur, which marks the frame and is never drawn: one more where under layout.raster_rule QtRaster an earlier part of the theme has the same carrier and its line lies on another path (shadow::carrier, Entry::path)" },
   { path = "visuals.widgets.hovered.bg_stroke.width", scope = "menu", when = "a rule states the stroke for menu.item(HOVER) and menu.item(HOVER).stroke.width is unstated: the item's outline takes the base's window_stroke width (style::roles::menu)" },
   { path = "visuals.widgets.active.bg_stroke.width", scope = "menu", when = "a rule states the stroke for menu.item(HOVER) and menu.item(HOVER).stroke.width is unstated: the item's outline takes the base's window_stroke width (style::roles::menu)" },
   { path = "visuals.widgets.open.bg_stroke.width", scope = "menu", when = "a rule states the stroke for menu.item(HOVER) and menu.item(HOVER).stroke.width is unstated: the item's outline takes the base's window_stroke width (style::roles::menu)" },
