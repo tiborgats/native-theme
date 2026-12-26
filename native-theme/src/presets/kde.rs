@@ -11463,11 +11463,6 @@ fn qcolor_value_scaled(n: Color, scale: impl Fn(u32) -> Option<u32>) -> Option<C
     Some(Color::from_srgb8(r?, g?, b?, a))
 }
 
-/// The negative colour n the lit close glyph was read at (kde-more.md K1125,
-/// K1126, probe Q55: Breeze's #da4453, over every bar colour read); Q60 read
-/// the close fills alone at other n (K1150, K1151).
-const CLOSE_GLYPH_READ_NEGATIVE: Color = srgb8(0xda44_53ff);
-
 /// The foreground's alpha over the bar on a pressed minimize, maximize or
 /// restore button (kde-more.md K1126: a fit per reading 0.299 to 0.305 over
 /// 12 readings; 0.30 reproduces each within 1 per channel).
@@ -11820,18 +11815,16 @@ fn window(
     // where the foreground is stated above; K1125, K1126: hovered and pressed in the title bar's
     // own fill (its fully covered pixels the bar's colour, over every bar colour read), read with
     // the fill under it alone, so stated where the kind's fill is (review 78, M2); K1127: no fade.
-    // All of them read under a Header group alone (K1152 read the fills alone without one), and
-    // the lit close glyph at Breeze's n alone ([`CLOSE_GLYPH_READ_NEGATIVE`]; K1150, K1151 read
-    // the fills alone at other n): none under another n (review 79, MINOR 3)
+    // The rest and the lit minimize, maximize and restore glyphs read under a Header group alone
+    // (K1152 read the fills alone without one); the lit close glyph wherever the close fills are
+    // stated: K1164 (read by core round 81 from Q60's and Q62's captures, 264 of them) the X's
+    // centre the bar's colour at 0.93 to 0.96 coverage under every n, active and inactive, light
+    // and dark, without the inactive Header group, and without both Header groups with and
+    // without `[WM]`
     let glyph_foreground = foreground.filter(|_| c.header_group);
-    let lit_glyph = |kind: CaptionButtonKind| {
-        c.header_group
-            && match kind {
-                CaptionButtonKind::Close => {
-                    close_colors.is_some() && c.close_negative == Some(CLOSE_GLYPH_READ_NEGATIVE)
-                }
-                _ => foreground.is_some(),
-            }
+    let lit_glyph = |kind: CaptionButtonKind| match kind {
+        CaptionButtonKind::Close => close_colors.is_some(),
+        _ => c.header_group && foreground.is_some(),
     };
     let caption_icon = RuleBuilder::new(IconStyle::default())
         .rules((!icon_props.is_empty()).then(window_icon), icon_props)

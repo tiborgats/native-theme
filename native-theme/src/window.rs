@@ -376,9 +376,10 @@ pub enum WindowIconRule {
     ///   the Window set's `ForegroundInactive` too; which of the keys holding
     ///   the same value is read is not separated, so kde-breeze states it
     ///   where they are one). The glyph is drawn in the bar's own
-    ///   fill while lit ([`caption_icon`](WindowChrome::caption_icon)), read
-    ///   under a Header group alone, the close glyph at n #da4453 alone
-    ///   (kde-breeze states no lit close glyph under another n). A
+    ///   fill while lit ([`caption_icon`](WindowChrome::caption_icon)): the
+    ///   close glyph under every n and every title-bar source read (K1164,
+    ///   its centre the bar's colour at 0.93 to 0.96 coverage), the others
+    ///   read under a Header group alone. A
     ///   press stays drawn while held off the button, and a release off it
     ///   does nothing; a press leaves an inactive window inactive. No fade:
     ///   each look in the next frame.
