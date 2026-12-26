@@ -3186,6 +3186,12 @@ fn a_held_scroll_button_off_it_without_the_interaction_shows_its_rest_fill() -> 
     // The tab the press chose, else the one open before it.
     let shown = chosen.borrow().last().copied().unwrap_or(open);
     window.rebuild(notebook_bar(&r, shown, &chosen)?);
+    assert!(
+        bar_state(&window)
+            .and_then(|state| state.scrolling)
+            .is_some(),
+        "precondition: the button still held after the move off it"
+    );
     let [_, forward] = notebook_buttons(&window)?;
     let ground = over(
         Color::WHITE,
