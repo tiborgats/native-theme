@@ -2832,3 +2832,148 @@ fn a_heading_stands_in_its_stated_room() {
         }
     }
 }
+
+/// The frame a pass drew filled `fill` with a line, the largest.
+fn framed(out: &egui::FullOutput, fill: egui::Color32) -> Option<egui::epaint::RectShape> {
+    rects(out)
+        .into_iter()
+        .filter(|s| s.fill == fill && s.stroke.width > 0.0)
+        .max_by(|a, b| a.rect.area().total_cmp(&b.rect.area()))
+}
+
+/// kde-measure batch/q68-rows.md KQ-68.2 (a composited KWin, Breeze light and dark): above
+/// scale 1 Qt draws a menu's and a drop-down list's frame line 1 logical px wide, area
+/// antialiased: at the top and left edges the first device pixel is the whole line, the next is
+/// covered by the scale's fraction (0.245, 0.504, 0.748 light; 0.246, 0.500, 0.754 dark at
+/// 1.25, 1.5 and 1.75), the third is the fill. kde-breeze's menu, opened from a bar in a window
+/// on X11 at a whole device pixel, is drawn so, within 0.02.
+#[test]
+fn above_one_a_popups_frame_line_covers_its_edge_as_kwin_shows_qts() -> TestResult {
+    use super::pixels::{Picture, edge_cover};
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let window = egui::pos2(77.0, 51.0);
+    let mut content = |ui: &mut egui::Ui| {
+        for words in ["Open", "Save as…", "Close"] {
+            let _ = ui.add(Item::new(words));
+        }
+    };
+    for dark in [false, true] {
+        for (scale, fraction) in [(1.25_f32, 0.25_f32), (1.5, 0.5), (1.75, 0.75)] {
+            let ctx = installed_still(&theme);
+            if dark {
+                ctx.set_theme(egui::Theme::Dark);
+            }
+            let r = if dark {
+                theme.resolve(&ThemeContext::dark())
+            } else {
+                light(&theme)
+            };
+            let fill = stated_fill(&r.menu.panel(WidgetState::NONE)).ok_or("no menu fill")?;
+            let mut time = 0.0;
+            let mut tick = |events: Vec<egui::Event>| {
+                time += 0.25;
+                on_x11(at_with(time, events), (scale, window))
+            };
+            let (_, title) = bar(&ctx, tick(vec![]), &mut content);
+            let centre = title.rect.center();
+            let _ = bar(&ctx, tick(button(centre, true)), &mut content);
+            let _ = bar(&ctx, tick(button(centre, false)), &mut content);
+            let _ = bar(&ctx, tick(moved(egui::pos2(300.0, 250.0))), &mut content);
+            let (out, _) = bar(&ctx, tick(vec![]), &mut content);
+            let frame = framed(&out, fill).ok_or(format!("{scale}: no menu frame"))?;
+            let ground = ctx.global_style().visuals.panel_fill;
+            let cover = edge_cover(&Picture::of(&ctx, out.shapes), ground, &frame);
+            let case = format!("dark {dark}, {scale}");
+            for (edge, got) in ["top", "left"].iter().zip(&cover) {
+                let want = [1.0, fraction, 0.0];
+                assert!(
+                    got.iter().zip(want).all(|(g, w)| (g - w).abs() <= 0.02),
+                    "{case}, {edge}: covered {got:?}, want {want:?} ({:?})",
+                    frame.rect
+                );
+            }
+            println!(
+                "{case}: far sides {:?} {:?} ({:?})",
+                cover[2], cover[3], frame.rect
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The rectangle of the `Foreground` area holding `at`, the smallest.
+fn area_holding(ctx: &egui::Context, at: egui::Pos2) -> Option<egui::Rect> {
+    ctx.memory(|m| {
+        m.layer_ids()
+            .filter(|layer| layer.order == egui::Order::Foreground)
+            .filter_map(|layer| m.area_rect(layer.id))
+            .filter(|rect| rect.contains(at))
+            .min_by(|a, b| a.area().total_cmp(&b.area()))
+    })
+}
+
+/// kde-more.md K408, K410 (the ruling on popups below 1): below scale 1 under kde-breeze, which
+/// states `layout.popup_placement` `GlobalRounded`, Qt lays a popup `r(s × L)` device pixels on
+/// each axis (`PopupPlacement::device_size`), `L` its natural size. A menu opened from a bar, in
+/// a window on X11 at a whole device pixel, of entries of several widths, is drawn that size at
+/// 0.5, 0.6, 0.7 and 0.75, `L` the size egui lays its area at.
+#[test]
+fn below_one_a_menus_frame_is_qts_rounding_of_its_size() -> TestResult {
+    use native_theme_egui::native_theme::PopupPlacement;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let fill = stated_fill(&light(&theme).menu.panel(WidgetState::NONE)).ok_or("no menu fill")?;
+    let window = egui::pos2(77.0, 51.0);
+    let entries: [&[&str]; 4] = [
+        &["Open"],
+        &["Open", "Save as…", "Close"],
+        &["New window", "Print preview", "Quit"],
+        &["A rather longer entry of a menu", "B", "C", "D", "E"],
+    ];
+    let mut wrong = Vec::new();
+    let mut seen = 0;
+    for scale in [0.5_f32, 0.6, 0.7, 0.75] {
+        for labels in entries {
+            let ctx = installed_still(&theme);
+            let mut content = |ui: &mut egui::Ui| {
+                for words in labels {
+                    let _ = ui.add(Item::new(*words));
+                }
+            };
+            let mut time = 0.0;
+            let mut tick = |events: Vec<egui::Event>| {
+                time += 0.25;
+                on_x11(at_with(time, events), (scale, window))
+            };
+            let (_, title) = bar(&ctx, tick(vec![]), &mut content);
+            let centre = title.rect.center();
+            let _ = bar(&ctx, tick(button(centre, true)), &mut content);
+            let _ = bar(&ctx, tick(button(centre, false)), &mut content);
+            let _ = bar(&ctx, tick(moved(egui::pos2(300.0, 250.0))), &mut content);
+            let _ = bar(&ctx, tick(vec![]), &mut content);
+            let (out, _) = bar(&ctx, tick(vec![]), &mut content);
+            let case = format!("{scale} {labels:?}");
+            let frame = framed(&out, fill).ok_or(format!("{case}: no menu frame"))?;
+            let area = area_holding(&ctx, frame.rect.center()).ok_or(format!("{case}: no area"))?;
+            let device = |a: f32, b: f32| (b * scale).round() - (a * scale).round();
+            let drawn = egui::vec2(
+                device(frame.rect.left(), frame.rect.right()),
+                device(frame.rect.top(), frame.rect.bottom()),
+            );
+            let size = |v| PopupPlacement::GlobalRounded.device_size(scale, v);
+            let want = size(area.width())
+                .zip(size(area.height()))
+                .map(|(x, y)| egui::vec2(x, y))
+                .ok_or(format!("{case}: no device size"))?;
+            seen += 1;
+            if drawn != want {
+                wrong.push(format!(
+                    "{case}: drawn {drawn:?}, want {want:?} (laid {:?}, frame {:?})",
+                    area.size(),
+                    frame.rect
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} of {seen}: {wrong:#?}", wrong.len());
+    Ok(())
+}

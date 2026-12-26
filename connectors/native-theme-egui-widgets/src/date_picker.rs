@@ -435,10 +435,15 @@ impl DatePickerButton<'_> {
         let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ctx));
         let today = self.today.or_else(today);
         let calendar = id.with("calendar");
-        let popup = menu_popup(ui, opener, calendar)
+        let mut popup = menu_popup(ui, opener, calendar)
             .kind(egui::PopupKind::Popup)
             .open(true)
             .close_behavior(egui::PopupCloseBehavior::IgnoreClicks);
+        // below scale 1 the frame laid at Qt's size (K408, K410), egui's own emptied
+        let sized = crate::combo_box::qt_popup_size(ctx, r, egui::Vec2::splat(1.0)).is_some();
+        if sized {
+            popup = popup.frame(egui::Frame::NONE);
+        }
         let laid = popup.get_popup_rect();
         let inner = popup.show(|ui| {
             register_popup(ui, Role::Menu);
@@ -449,7 +454,14 @@ impl DatePickerButton<'_> {
                 look: Look::of(ui, atlas.as_ref(), r, &mut Vec::new()),
                 today,
             };
-            parts.show(ui, shown, fresh, state)
+            if sized {
+                let frame = egui::Frame::popup(ui.style());
+                crate::combo_box::qt_sized_frame(ui, r, frame, |ui| {
+                    parts.show(ui, shown, fresh, state)
+                })
+            } else {
+                parts.show(ui, shown, fresh, state)
+            }
         });
         let inner = inner?;
         if let Some(laid) = laid {

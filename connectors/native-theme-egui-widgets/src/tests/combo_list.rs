@@ -549,10 +549,31 @@ fn qt_list(
     Vec<egui::Rect>,
     egui::Vec2,
 ) {
-    let ctx = installed_still(theme);
+    qt_list_in(&installed_still(theme), scale, (width, n, "Row"), editable)
+}
+
+/// The rows' label of a list [`qt_list_in`] opens by a click on its arrow, as under a theme that
+/// states no Qt keys.
+const ADWAITA_ROWS: &str = "Adwaita row";
+
+/// [`qt_list`] in `ctx`, each row labelled `label` and its index; opened by F4, or by a click
+/// on its arrow where `label` is [`ADWAITA_ROWS`].
+fn qt_list_in(
+    ctx: &egui::Context,
+    scale: f32,
+    (width, n, label): (f32, usize, &str),
+    editable: bool,
+) -> (
+    egui::FullOutput,
+    [Option<egui::Rect>; 2],
+    Vec<egui::Rect>,
+    egui::Vec2,
+) {
+    let ctx = ctx.clone();
     let window = egui::pos2(77.0, 51.0);
     let rects = RefCell::new(Vec::new());
     let margin = Cell::new(egui::Vec2::ZERO);
+    // the drop-down shows a short text, so that it stays as wide as it is asked
     let mut words = "Row 1".to_owned();
     let mut frame = |input| {
         rects.borrow_mut().clear();
@@ -567,14 +588,14 @@ fn qt_list(
             let combo = ComboBox::from_id_salt("list").width(width);
             if editable {
                 return combo
-                    .show_editable(ui, &mut words, n, |i| format!("Row {i}"))
+                    .show_editable(ui, &mut words, n, |i| format!("{label} {i}"))
                     .response;
             }
             combo
                 .selected_text("Row 1")
                 .show_ui(ui, |ui| {
                     for i in 0..n {
-                        let row = combo_box::row(ui, i == 1, format!("Row {i}"));
+                        let row = combo_box::row(ui, i == 1, format!("{label} {i}"));
                         rects.borrow_mut().push(row.rect);
                     }
                 })
@@ -584,7 +605,21 @@ fn qt_list(
     let (_, field) = frame(idle());
     ctx.memory_mut(|m| m.request_focus(field.id));
     let _ = frame(idle());
-    let _ = frame(pressed(egui::Key::F4));
+    if label == ADWAITA_ROWS {
+        // opened by a click on its arrow: F4 is Qt's key
+        // the arrow's column lies the theme's distance from the end: tried inward
+        for inward in [4.0, 10.0, 16.0, 24.0, 32.0, 44.0] {
+            let arrow = egui::pos2(field.rect.right() - inward, field.rect.center().y);
+            let _ = frame(moved(arrow));
+            let _ = frame(pointer(arrow, true));
+            let _ = frame(pointer(arrow, false));
+            if egui::Popup::is_any_open(&ctx) {
+                break;
+            }
+        }
+    } else {
+        let _ = frame(pressed(egui::Key::F4));
+    }
     for _ in 0..4 {
         let _ = frame(idle());
     }
@@ -691,5 +726,137 @@ fn below_one_a_lists_size_is_qts_rounding_of_what_it_asks() -> TestResult {
         cut.iter().all(|&n| n > 0),
         "no list laid smaller than asked on each axis: {cut:?}"
     );
+    Ok(())
+}
+
+/// The fill `r` draws a drop-down's list in: the list's, else the menu's or the popover's, the
+/// first that states one.
+fn list_fill(r: &Resolved) -> Result<egui::Color32, String> {
+    use native_theme_egui::native_theme::PartStated;
+    let list = r.combo_box.list(WidgetState::NONE);
+    let menu = r.menu.panel(WidgetState::NONE);
+    let ground = [&list, &menu, &r.popover.panel]
+        .into_iter()
+        .find(|p| p.stated.contains(PartStated::FILL))
+        .ok_or("no fill stated for the list")?;
+    native_theme_egui::fill_of(ground, "the list's fill")
+        .map_err(|e| format!("{e:?}"))?
+        .ok_or_else(|| "no fill".to_owned())
+}
+
+/// The list's frame a pass drew under the drop-down `field`: the largest rectangle filled `fill`
+/// below it and wider than half of it.
+fn list_frame(
+    out: &egui::FullOutput,
+    field: egui::Rect,
+    fill: egui::Color32,
+) -> Result<egui::Rect, String> {
+    rects(out)
+        .into_iter()
+        .filter(|s| s.fill == fill && s.rect.top() >= field.bottom() - 1.0)
+        .filter(|s| s.rect.width() > 0.5 * field.width())
+        .max_by(|a, b| a.rect.area().total_cmp(&b.rect.area()))
+        .map(|s| s.rect)
+        .ok_or(format!("no frame filled {fill:?}"))
+}
+
+/// kde-more.md K408, K410, review AR S1 and MINOR 3: below scale 1 under kde-breeze, a list
+/// whose rows are wider than its drop-down is laid as wide as egui lays it at 1, which grows it
+/// to its frame's margin and its rows' natural width, at Qt's rounding of that (within a device
+/// pixel, as the face's widths differ by scale), and no row's text passes its frame; from right
+/// to left a list is laid as from left to right, on whole device pixels; under adwaita, which
+/// states no `layout.popup_placement`, a list keeps egui's size below 1, never narrower than the
+/// drop-down (kde-breeze cuts the editable one 99 wide at 0.75 to 74 device pixels).
+#[test]
+fn below_one_a_list_takes_its_rows_width_both_ways_where_the_theme_states_it() -> TestResult {
+    use native_theme_egui::native_theme::{Direction, MotionPreference, PopupPlacement};
+    let still = |theme: &NtTheme, direction: Direction| {
+        installed_atlas(&atlas_of(theme, |c| {
+            c.with_motion(MotionPreference::Reduced)
+                .with_direction(direction)
+        }))
+    };
+    let kde = NtTheme::preset(Preset::KdeBreeze);
+    let fill = list_fill(&light(&kde))?;
+    let long = "A row far wider than its drop-down";
+    for editable in [false, true] {
+        let ltr = still(&kde, Direction::Ltr);
+        let (out, [field, _], _, _) = qt_list_in(&ltr, 1.0, (60.0, 3, long), editable);
+        let field = field.ok_or("no drop-down")?;
+        let whole = list_frame(&out, field, fill)?;
+        assert!(
+            whole.width() > field.width() + 20.0,
+            "editable {editable}: the list at 1 not grown to its rows: {whole:?}, {field:?}"
+        );
+        for scale in [0.5_f32, 0.75] {
+            let case = format!("editable {editable} at {scale}");
+            let ltr = still(&kde, Direction::Ltr);
+            let (out, [field, _], _, _) = qt_list_in(&ltr, scale, (60.0, 3, long), editable);
+            let field = field.ok_or("no drop-down")?;
+            let frame = list_frame(&out, field, fill).map_err(|e| format!("{case}: {e}"))?;
+            let want = PopupPlacement::GlobalRounded
+                .device_size(scale, whole.width())
+                .ok_or("no device width")?;
+            assert!(
+                (frame.width() * scale - want).abs() <= 1.01,
+                "{case}: drawn {} device pixels wide, want {want} ({frame:?})",
+                frame.width() * scale
+            );
+            let texts = flat(&out.shapes).into_iter().filter_map(|s| match s {
+                egui::Shape::Text(t) if t.galley.text().starts_with("A row") => Some(t),
+                _ => None,
+            });
+            for text in texts.filter(|t| t.pos.y >= frame.top()) {
+                let right = text.pos.x + text.galley.size().x;
+                assert!(
+                    right <= frame.right() + 0.01,
+                    "{case}: {:?} ends at {right}, past the frame's {}",
+                    text.galley.text(),
+                    frame.right()
+                );
+            }
+            let mut sizes = Vec::new();
+            for direction in [Direction::Ltr, Direction::Rtl] {
+                let ctx = still(&kde, direction);
+                let (out, [field, _], _, _) = qt_list_in(&ctx, scale, (99.0, 3, "Row"), editable);
+                let field = field.ok_or("no drop-down")?;
+                let frame = list_frame(&out, field, fill).map_err(|e| format!("{case}: {e}"))?;
+                let device = frame.size() * scale;
+                assert!(
+                    (device - device.round()).abs().max_elem() < 0.01,
+                    "{case}, {direction:?}: {device:?} device pixels"
+                );
+                sizes.push(device);
+            }
+            assert!(
+                (sizes[0] - sizes[1]).abs().max_elem() < 0.01,
+                "{case}: left to right {:?}, right to left {:?}",
+                sizes[0],
+                sizes[1]
+            );
+        }
+    }
+    let adwaita = NtTheme::preset(Preset::Adwaita);
+    for editable in [false, true] {
+        let ctx = still(&adwaita, Direction::Ltr);
+        let (out, [field, _], _, _) = qt_list_in(&ctx, 0.75, (99.0, 3, ADWAITA_ROWS), editable);
+        let field = field.ok_or("no drop-down")?;
+        // the scheme egui shows decides the list's fill: the largest filled rectangle off the
+        // drop-down, below or above it, wider than half of it
+        let frame = rects(&out)
+            .into_iter()
+            .filter(|s| s.fill.a() > 0 && !s.rect.shrink(0.5).intersects(field))
+            .filter(|s| s.rect.width() > 0.5 * field.width())
+            .max_by(|a, b| a.rect.area().total_cmp(&b.rect.area()))
+            .map(|s| s.rect)
+            .ok_or_else(|| {
+                let drawn: Vec<_> = rects(&out).iter().map(|s| (s.rect, s.fill)).collect();
+                format!("adwaita, editable {editable}: no list drawn ({field:?}; {drawn:?})")
+            })?;
+        assert!(
+            frame.width() >= field.width() - 0.01,
+            "adwaita, editable {editable}: {frame:?} narrower than the drop-down {field:?}"
+        );
+    }
     Ok(())
 }

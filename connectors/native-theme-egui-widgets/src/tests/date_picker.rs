@@ -867,6 +867,77 @@ fn the_calendar_lands_where_kdes_qt_puts_a_popup_on_x11() -> TestResult {
     Ok(())
 }
 
+/// kde-more.md K408, K410 (the ruling on popups below 1): below scale 1 under kde-breeze, which
+/// states `layout.popup_placement` `GlobalRounded`, Qt lays a popup `r(s × L)` device pixels on
+/// each axis (`PopupPlacement::device_size`), `L` its natural size. The calendar, opened in a
+/// window on X11 at a whole device pixel, is drawn that size at 0.5, 0.6, 0.7 and 0.75: its
+/// frame, the largest lined rectangle in its area, `L` the size egui lays the area at.
+#[test]
+fn below_one_the_calendars_frame_is_qts_rounding_of_its_size() -> TestResult {
+    use native_theme_egui::native_theme::PopupPlacement;
+    let window = egui::pos2(77.0, 51.0);
+    let mut wrong = Vec::new();
+    for scale in [0.5_f32, 0.6, 0.7, 0.75] {
+        for date in [TODAY, date(2027, 2, 1), date(2026, 8, 31)] {
+            let x11 = |input| on_x11(input, (scale, window));
+            let mut picker = Picker {
+                ctx: installed_still(&breeze()),
+                date,
+                out: egui::FullOutput::default(),
+                opener: egui::Rect::NOTHING,
+                changed: false,
+            };
+            let keep: Change = |picker| picker;
+            picker.frame(x11(idle()), keep);
+            let at = picker.opener.center();
+            picker.frame(x11(moved(at)), keep);
+            picker.frame(x11(pointer(at, true)), keep);
+            picker.frame(x11(pointer(at, false)), keep);
+            for _ in 0..3 {
+                picker.frame(x11(idle()), keep);
+            }
+            let case = format!("{scale} {date}");
+            let calendar = picker
+                .ctx
+                .memory(|m| m.areas().visible_layer_ids())
+                .into_iter()
+                .find(|layer| layer.order == egui::Order::Foreground)
+                .ok_or(format!("{case}: no calendar's layer"))?;
+            let area = picker
+                .ctx
+                .memory(|m| m.area_rect(calendar.id))
+                .ok_or(format!("{case}: no calendar's area"))?;
+            // where it is drawn: the layer moved onto Qt's place (K558)
+            let moved = picker.ctx.layer_transform_to_global(calendar);
+            let area = moved.map_or(area, |moved| moved * area);
+            let frame = rects(&picker.out)
+                .into_iter()
+                .filter(|s| s.stroke.width > 0.0 && area.expand(1.0).contains_rect(s.rect))
+                .max_by(|a, b| a.rect.area().total_cmp(&b.rect.area()))
+                .ok_or(format!("{case}: no frame"))?;
+            let device = |a: f32, b: f32| (b * scale).round() - (a * scale).round();
+            let drawn = egui::vec2(
+                device(frame.rect.left(), frame.rect.right()),
+                device(frame.rect.top(), frame.rect.bottom()),
+            );
+            let size = |v| PopupPlacement::GlobalRounded.device_size(scale, v);
+            let want = size(area.width())
+                .zip(size(area.height()))
+                .map(|(x, y)| egui::vec2(x, y))
+                .ok_or(format!("{case}: no device size"))?;
+            if drawn != want {
+                wrong.push(format!(
+                    "{case}: drawn {drawn:?}, want {want:?} (laid {:?}, frame {:?})",
+                    area.size(),
+                    frame.rect
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
 /// The names, the days and the two titles on the row of pixels Qt lays them on (K188), at
 /// 9, 10 and 13.5 pt: a name's or a day's in its cell less 1 in height and width (K242).
 #[test]

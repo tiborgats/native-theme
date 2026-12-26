@@ -5798,6 +5798,12 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       (the rationale's C13).
 ### Limits: connectors/native-theme-egui-widgets/README.md
 
+- [ ] [measure 0.8.3] (limits, 2026-12-26: A Hebrew header title is measured narrower than Qt sizes its section)
+      egui-widgets `QtWidth::Section`: probe Q56's "שם הקובץ" in the bold copy of Noto Sans 10 pt is 62 in Qt
+      (K1117) and 57 in the crate, so a Hebrew column sized to its title is 5 px narrower; the other 33 labels
+      agree. To read first: which face Qt draws the Hebrew letters in (Noto Sans has none) and its width there.
+      Crate: egui-widgets; size S; checked: the K1117 replay in the crate's table tests, which leaves the label
+      out; review AR S2; release in the sorting: 0.8.3.
 - [ ] [toolkit] (limits, 2026-12-23: Below scale 1 what an application lays in a table's body cell, and where
       egui tests the pointer, stand up to half a device pixel off the cell's ground and lines) egui-widgets
       `table::Table`: the table draws its body in the header's frame (the ruling 3a); a cell's contents and its

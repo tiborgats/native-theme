@@ -1023,23 +1023,56 @@ pub(crate) fn qt_popup_size(
     Some(egui::vec2(width, height))
 }
 
+/// What `add` lays in a popup's `frame` in `ui`, the popup's own frame emptied
+/// (`egui::Frame::NONE`): where [`qt_popup_size`] gives a size for the frame's natural one, its
+/// content's size and the frame's margin, the frame is that size, its content at its start, as
+/// Qt lays a popup `r(s × L)` device pixels on each axis below scale 1 (kde-more.md K408, K410);
+/// elsewhere `frame.show`'s. Where Qt's size is smaller than the natural one, by less than a
+/// device pixel, the content stays inside the frame's margin.
+pub(crate) fn qt_sized_frame<R>(
+    ui: &mut egui::Ui,
+    r: Option<&NtResolvedTheme>,
+    frame: egui::Frame,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    if r.is_none_or(|r| r.layout.popup_placement != Some(PopupPlacement::GlobalRounded))
+        || ui.ctx().pixels_per_point() >= 1.0
+    {
+        return frame.show(ui, add).inner;
+    }
+    let back = ui.painter().add(egui::Shape::Noop);
+    let mut prepared = frame.begin(ui);
+    let out = add(&mut prepared.content_ui);
+    let content = prepared.content_ui.min_rect();
+    let margin = frame.total_margin();
+    let natural = content.size() + margin.sum();
+    let laid = qt_popup_size(ui.ctx(), r, natural).unwrap_or(natural);
+    let inside = (laid - margin.sum()).max(egui::Vec2::ZERO);
+    let content = egui::Rect::from_min_size(content.min, inside);
+    ui.painter().set(back, frame.paint(content));
+    let _ = ui.allocate_rect(frame.outer_rect(content), egui::Sense::hover());
+    out
+}
+
 /// The inside of the list `popup`'s frame where it is laid at Qt's size ([`qt_popup_size`]):
-/// the list asked `width` wide, the drop-down's or the field's, and as high as its frame's
-/// `margin` and its rows' natural height up to `cap`, the shown height of `max_rows`. The rows
-/// are laid after the size is chosen, so their height is the last pass's ([`keep_rows`]); `None`
-/// where egui's own size stands.
+/// the list asked as wide as `width`, the drop-down's or the field's, or as its frame's `margin`
+/// and its rows' natural width where that is wider, as egui grows its own list to its rows; and
+/// as high as that margin and its rows' natural height up to `cap`, the shown height of
+/// `max_rows`. The rows are laid after the size is chosen, so their size is the last pass's
+/// ([`keep_rows`]); `None` where egui's own size stands.
 fn qt_list_inside(
     ctx: &egui::Context,
     r: Option<&NtResolvedTheme>,
     popup: egui::Id,
     (margin, width, cap): (egui::Vec2, f32, f32),
 ) -> Option<QtList> {
-    let kept = ctx.data(|d| d.get_temp::<f32>(rows_key(popup)));
-    let rows = kept.map_or(cap, |rows| rows.min(cap));
+    let kept = ctx.data(|d| d.get_temp::<egui::Vec2>(rows_key(popup)));
+    let rows = kept.map_or(cap, |rows| rows.y.min(cap));
+    let width = kept.map_or(width, |rows| width.max(margin.x + rows.x));
     let laid = qt_popup_size(ctx, r, egui::vec2(width, margin.y + rows))?;
     Some(QtList {
-        inside: egui::vec2(laid.x - margin.x, laid.y - margin.y),
-        scrolls: kept.is_none_or(|rows| rows > cap),
+        inside: egui::vec2((laid.x - margin.x).max(0.0), (laid.y - margin.y).max(0.0)),
+        scrolls: kept.is_none_or(|rows| rows.y > cap),
     })
 }
 
@@ -1053,11 +1086,11 @@ struct QtList {
     scrolls: bool,
 }
 
-/// Keeps the list `popup`'s rows' natural height, `rows`, for [`qt_list_inside`], and asks for
+/// Keeps the list `popup`'s rows' natural size, `rows`, for [`qt_list_inside`], and asks for
 /// the next pass where it changed.
-fn keep_rows(ctx: &egui::Context, popup: egui::Id, rows: f32) {
+fn keep_rows(ctx: &egui::Context, popup: egui::Id, rows: egui::Vec2) {
     let key = rows_key(popup);
-    let kept = ctx.data(|d| d.get_temp::<f32>(key));
+    let kept = ctx.data(|d| d.get_temp::<egui::Vec2>(key));
     if kept != Some(rows) {
         ctx.data_mut(|d| d.insert_temp(key, rows));
         ctx.request_repaint();
@@ -1094,7 +1127,7 @@ fn qt_rows<R>(
         .min_scrolled_height(inside.y)
         .auto_shrink([false, false]);
     let out = show(&mut child, area);
-    keep_rows(ui.ctx(), popup, out.content_size.y);
+    keep_rows(ui.ctx(), popup, out.content_size);
     out.inner
 }
 

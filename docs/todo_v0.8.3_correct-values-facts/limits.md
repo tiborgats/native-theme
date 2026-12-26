@@ -708,6 +708,18 @@ frame egui's own widget draws lies on egui's stroke kind": the frames the instal
 |---|---|---|---|---|---|---|---|---|
 | native-theme-egui src/style/frame_paths.rs, `frame_paths`; src/pixels.rs, `thin_strokes` | Below scale 1 a frame of egui's own widget is laid on its part's stated path only where the plugin can name the part | U | The plugin names a surface's and a popup's frame by its carrier, a widget's frame by the exact width, corners and colour the atlas wrote for it, and where two parts of different paths share those, by the fill the atlas wrote under it. A widget frame whose colour was changed after it was written (an application's `Ui::multiply_opacity` or `set_opacity`, a theme's `disabled_opacity` below 1, a row hovered while its popup fades in or out, a field's line while its fade runs) is laid on egui's geometry, half the pen inside and egui's whole radius: 0.0005 (pen 1) or 0.001 (pen 1.001) off the stated inset and up to 0.0015 off the stated corner. egui 0.38's widget frames carry nothing else than these and the fill that names the part (`Frame::paint`, `theme/default_style.rs`; the style hook is behind egui's `experimental` feature). Under kde-breeze only the fading popup's hovered row and a fading field's line reach it, for the fade's length (a fade changes the line and the fill alike, so both miss); a line and a fill two parts of different paths share is not named and is reported (`Note::FramePathShared`); none under kde-breeze | egui | - | NEW | design-audit-152.md, sections 6 and 7; design-audit-152b.md; egui 0.38.0 `src/containers/frame.rs`, `src/theme/default_style.rs`, read; tests `no_two_frames_of_different_paths_share_a_line_and_a_fill`, `below_one_a_named_frame_lies_on_its_part_s_stated_path`, `below_one_kde_breezes_frames_lie_on_their_parts_stated_paths` | - |
 
+## egui-widgets: a header title's width in Hebrew (round AS, 2026-12-26)
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| egui-widgets src/tests/table.rs, `Q56_BOLD_SIZES`; src/text.rs, `QtWidth::Section` | A Hebrew header title is measured narrower than Qt sizes its section | M | Probe Q56's "שם הקובץ" in the bold copy of Noto Sans 10 pt: Qt 62 (K1117), the crate 57 in Noto Sans Bold, so a Hebrew column sized to its title is 5 px narrower than Qt's; 33 of Q56's 34 labels agree. Not settled why: which face Qt took for the Hebrew letters was not read, and the crate measures in the header's face alone | egui-widgets | S | NEW | the replay of K1117 in src/tests/table.rs leaves the label out, with its doc note; review AR S2 | 0.8.3 |
+
+## egui: a popup's frame line above scale 1 (round AS, 2026-12-26)
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| native-theme-egui, the install plugin's popup frames; egui-widgets src/tests/menu.rs | On X11 without a compositor Qt draws a popup's frame line one device pixel wide above scale 1, where egui draws it the composited desktop's width | F | Nothing: KDE's Plasma draws its popups composited, where Qt's menu and drop-down frame line is 1 logical px times the scale, area antialiased (kde-measure batch/q68-rows.md KQ-68.2, a composited KWin, 192 of 192 edges; KQ-67.1 offscreen), and egui draws it so; only a session with no compositor (K558's Xvfb captures, Q13) shows Qt's line as one crisp device pixel, which egui does not follow | egui | - | NEW | test `above_one_a_popups_frame_line_covers_its_edge_as_kwin_shows_qts` (1.25, 1.5, 1.75, light and dark, within 0.02) | - |
+
 ## Counts
 
 The second row of design run 13 is sized by part, so it stands in no size column; the row of iced's shadow at a box's
@@ -717,12 +729,12 @@ it goes with, so it stands in no size column either.
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
 | E | 143 | 91 | 40 | 32 | 13 |
-| M | 25 | 20 | 17 | 2 | 1 |
+| M | 26 | 21 | 18 | 2 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 44 | 41 | 0 | 0 | 0 |
 | D | 84 | 70 | 11 | 0 | 0 |
-| F | 40 | 18 | 0 | 1 | 0 |
-| all | 341 | 240 | 68 | 35 | 14 |
+| F | 41 | 19 | 0 | 1 | 0 |
+| all | 343 | 242 | 69 | 35 | 14 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector
