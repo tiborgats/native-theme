@@ -787,6 +787,29 @@ model, the platform presets and the three connectors
       border colours composited from it), `defaults.disabled_opacity` 0.4 and
       the dimmed text: the model's fields for the `:root` rules. The
       per-widget rules need a field-by-field reading first.
+      *Core rounds 76 and 77 (2026-12-25 to 26):* the adwaita preset states, under `Contrast::High`,
+      `layout.border_opacity` 0.5 and every `$border_color` line at 50 % of the window text, #00000666 light and
+      #ffffff80 dark, drawn translucent: the default border, the separator, the splitter's line, the list's frame,
+      an unchecked check box's and radio button's outline, the tab bar's line and a hovered or pressed tab's line
+      (gnome-black-box.md GN-46 and its section I, measured from GN-46's high-contrast dumps). The rules high
+      contrast changes beyond these lines are the two `[error 0.8.4] (GNOME GN-46)` entries below.
+- [ ] [error 0.8.4] (GNOME GN-46) presets/adwaita.rs, what libadwaita's high contrast changes beyond the
+      `$border_color` lines, read in GN-46's high-contrast dumps and not carried over (gnome-black-box.md section I,
+      core round 77): a 1 px inset line at 50 % of the text on push buttons (at rest, hovered, pressed, disabled,
+      focused), on flat buttons hovered and pressed, text entries, drop-downs, spin buttons, progress bars, toggle
+      groups and the tool bar's buttons; a destructive or suggested button's inset in its own colour; an unchecked
+      check box's or radio button's outline hovered and pressed at 0.48 of the text (0.16 and 0.2 at normal
+      contrast); the switch's, the scale's and the classic scroll bar's alphas; dimmed labels at opacity 0.9 (0.55);
+      the menu's outline at 0.64 of the text (0.24); a popover's outer line rgba(0,0,6,0.4) (rgba(0,0,0,0.05)); a
+      card's outline 0.4 (0.03); the spin button's inner lines 0.4 (0.08). GNOME's errors go to 0.8.4 under the
+      maintainer's split of 2026-12-14 (0.8.3 KDE, 0.8.4 the other desktops). Crate: native-theme; size M; checked:
+      gnome-black-box.md GN-46 and section I, core round 77's report. Run: none, GN-46's high-contrast dumps
+      (`out/sheet/run{1,2}/{light,dark}_hc_t1/`) hold the values; release in the sorting: 0.8.4.
+- [ ] [error 0.8.4] (GNOME GN-46) presets/adwaita.rs, an unchecked check box's outline: GN-46's dumps draw it as an
+      inset shadow of spread 2 at both contrasts (`check_off__rest`, gnome-black-box.md section I), where the preset
+      states a line at the default border width, 1 px. GNOME's errors go to 0.8.4 under the maintainer's split of
+      2026-12-14. Crate: native-theme; size S; checked: gnome-black-box.md section I, core round 77's report. Run:
+      none, GN-46's dumps hold it; release in the sorting: 0.8.4.
 
 ### windows-11: the title bar with "Show accent colour on title bars"
 
