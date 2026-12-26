@@ -37,7 +37,7 @@ on:
       gnome_passes:
         description: "The gnome-passes job's passes, a JSON list (tools/gnome-host/passes.sh); the default is every pass"
         required: false
-        default: '["P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8"]'
+        default: '["P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8", "R1", "R2"]'
 
 permissions:
   contents: read
@@ -688,7 +688,8 @@ jobs:
           path: gnome-vectors-out
 
   # The GNOME session passes (P1 to P7 of the 0.8.4 GNOME measurement, P8 the
-  # notebook's and the status bar's questions of 0.8.3): the
+  # notebook's and the status bar's questions of 0.8.3, R1 and R2 the 0.8.4
+  # look-through's frames at 60 Hz and timings on an idle machine): the
   # session image's headless GNOME Shell with GTK on its Wayland display, the
   # desktop portal as the session activates it, IBus for the input method;
   # each pass run twice, each run in a fresh session, and the two compared

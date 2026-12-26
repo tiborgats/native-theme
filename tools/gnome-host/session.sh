@@ -253,6 +253,46 @@ EOF
     done
     gsettings reset org.gnome.desktop.interface text-scaling-factor
     ;;
+  R1)
+    # the 0.8.4 look-through's run R1, frames at 60 Hz: panel transitions, dialog entrance and exit, the submenu's
+    # hover, the tooltip's direct move, context-menu dismissal, libadwaita's close button pressed, a scheme switch
+    run env PROBE_SESSION_SETTINGS=1 timeout 1500 python3 -I "$P/r1.py" "$dir/r1" light \
+      menu popover tooltip dialog submenu glide context close scheme >"$dir/r1.log" 2>&1
+    note "r1: exit $?, $(grep -c 'TEST ERROR' "$dir/r1.log") test errors, $(grep -c '^frames ' "$dir/r1.log") recordings"
+    ;;
+  R2)
+    # the 0.8.4 look-through's run R2, timings on an idle machine: the spin button's repeat, the focus ring's
+    # time-out, the mnemonic delay, the spinner and pulse, overscroll, the overlay bar; the motion test, the spinner
+    # and the pulse with enable-animations false; the portal's settings and GTK's font-rendering per font key; a
+    # switch with show-status-shapes false and true
+    run env PROBE_SESSION_SETTINGS=1 timeout 1500 python3 -I "$P/r2.py" "$dir/r2" light \
+      spin focus mnemonic spinner pulse overscroll overlay switch >"$dir/r2.log" 2>&1
+    note "r2: exit $?, $(grep -c 'TEST ERROR' "$dir/r2.log") test errors, $(grep -c '^frames ' "$dir/r2.log") recordings"
+    py portal-default 30 portal.py "$dir/portal-default.txt"
+    run py settings-default 60 settings.py "$dir/settings-default.txt"
+    gs org.gnome.desktop.interface enable-animations false; sleep 1
+    py portal-animations-off 30 portal.py "$dir/portal-animations-off.txt"
+    run env PROBE_SESSION_SETTINGS=1 PROBE_INJECT=shell PROBE_ANIM=session timeout 900 python3 -I "$P/interact.py" \
+      "$dir/inter-off" light motion >"$dir/interact-off.log" 2>&1
+    note "interact animations off: exit $?, $(grep -c 'TEST ERROR' "$dir/interact-off.log") test errors"
+    run env PROBE_SESSION_SETTINGS=1 timeout 600 python3 -I "$P/r2.py" "$dir/r2-off" light spinner pulse \
+      >"$dir/r2-off.log" 2>&1
+    note "r2 animations off: exit $?, $(grep -c 'TEST ERROR' "$dir/r2-off.log") test errors"
+    gsettings reset org.gnome.desktop.interface enable-animations
+    for kv in font-rendering=manual font-antialiasing=rgba font-antialiasing=none font-hinting=full font-hinting=none; do
+      k=${kv%%=*}; v=${kv#*=}
+      gs org.gnome.desktop.interface "$k" "$v"; sleep 1
+      py "portal-$k-$v" 30 portal.py "$dir/portal-$k-$v.txt"
+      run py "settings-$k-$v" 60 settings.py "$dir/settings-$k-$v.txt"
+      gsettings reset org.gnome.desktop.interface "$k"
+    done
+    gs org.gnome.desktop.a11y.interface show-status-shapes true; sleep 1
+    py portal-status-shapes 30 portal.py "$dir/portal-status-shapes.txt"
+    run env PROBE_SESSION_SETTINGS=1 timeout 300 python3 -I "$P/r2.py" "$dir/r2-shapes" light switch \
+      >"$dir/r2-shapes.log" 2>&1
+    note "r2 show-status-shapes: exit $?, $(grep -c 'TEST ERROR' "$dir/r2-shapes.log") test errors"
+    gsettings reset org.gnome.desktop.a11y.interface show-status-shapes
+    ;;
   *)
     note "unknown pass $pass"
     failed=1

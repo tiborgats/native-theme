@@ -1,6 +1,7 @@
 #!/bin/bash
-# The GNOME session passes P1 to P7 (the 0.8.4 GNOME measurement's probe-passes.md) and P8 (0.8.3's
-# notebook and status bar questions), inside the GNOME
+# The GNOME session passes P1 to P7 (the 0.8.4 GNOME measurement's probe-passes.md), P8 (0.8.3's
+# notebook and status bar questions) and R1 and R2 (the 0.8.4 look-through's runner runs: frames at 60 Hz,
+# timings on an idle machine), inside the GNOME
 # container's session image (tools/linux-containers/gnome, target `session`), from the repository's root:
 # each pass runs twice, each run in a fresh GNOME Shell session of its own (a new home folder, session bus
 # and headless shell, tools/gnome-host/session.sh), and the two runs are compared file by file

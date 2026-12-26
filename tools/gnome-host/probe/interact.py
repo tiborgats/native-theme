@@ -13,7 +13,8 @@ OUT, SCHEME = sys.argv[1], sys.argv[2]
 TESTS = sys.argv[3:]
 os.makedirs(OUT, exist_ok=True)
 ANIM = os.environ.get('PROBE_ANIM', '1') == '1'
-extra = {'gtk-enable-animations': ANIM}
+# PROBE_ANIM=session: gtk-enable-animations is left to the session (its portal), as GNOME's setting gives it
+extra = {} if os.environ.get('PROBE_ANIM') == 'session' else {'gtk-enable-animations': ANIM}
 if os.environ.get('PROBE_REDUCED') == '1':
     extra['gtk-interface-reduced-motion'] = 1
 settings, sm = setup(SCHEME, float(os.environ.get('PROBE_TSCALE', '1')), extra=extra)
