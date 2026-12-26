@@ -987,25 +987,38 @@ fn another_layout_forgets_a_notebooks_paging(cx: &mut TestAppContext) {
     );
 }
 
-/// Ruling R-1 (2026-12-26): the notebook's arrows are the icons the
-/// connector's icon path gives for `IconRole::NavBack` and `NavForward`
-/// (`icons::icon_name`: `ChevronLeft`, `ChevronRight`), asked of the icon
-/// resolver an installed `icons::WidgetIcons` answers from the chosen set,
-/// which draws an icon the set lacks empty.
+/// Ruling R-1 refined (2026-12-26 07:35): the notebook's arrows are core's
+/// icons for `IconRole::NavBack` and `NavForward` in the chosen set
+/// (`native_theme::icons::icon_name(role, set)`), as egui and iced draw
+/// them, not gpui-component's chevrons: Material's `arrow_back` and
+/// `arrow_forward`, Lucide's `chevron-left` and `chevron-right`, each
+/// drawn at the left and the right end.
 #[gpui::test]
-fn the_notebooks_arrows_ask_the_icon_path_for_nav_back_and_forward(cx: &mut TestAppContext) {
-    use gpui_component::IconNamed as _;
-    use native_theme::icons::IconRole;
-    let cx = notebook_window(cx);
-    let record = super::recording_resolver(cx);
-    redraw(cx);
-    for role in [IconRole::NavBack, IconRole::NavForward] {
-        let path = crate::icons::icon_name(role).map(|name| name.path().to_string());
-        assert!(path.is_some(), "{role:?} has an icon name");
+fn the_notebooks_arrows_are_cores_nav_back_and_forward_of_the_set(cx: &mut TestAppContext) {
+    use native_theme::icons::IconSet;
+    for (set, back, forward) in [
+        (
+            IconSet::Material,
+            "native-tab-arrow-arrow_back",
+            "native-tab-arrow-arrow_forward",
+        ),
+        (
+            IconSet::Lucide,
+            "native-tab-arrow-chevron-left",
+            "native-tab-arrow-chevron-right",
+        ),
+    ] {
+        let mut app = cx.clone();
+        let cx = notebook_window_edited(&mut app, &ThemeContext::light(), |r| {
+            r.icons.set = set;
+        });
+        let (left, right) = (cx.debug_bounds(back), cx.debug_bounds(forward));
+        let back_button = bounds(cx, SCROLL_BACK_SELECTOR);
+        let forward_button = bounds(cx, SCROLL_FORWARD_SELECTOR);
         assert!(
-            path.is_some_and(|path| record.borrow().contains(&path)),
-            "{role:?}: asked {:?}",
-            record.borrow()
+            left.is_some_and(|b| back_button.contains(&b.center()))
+                && right.is_some_and(|b| forward_button.contains(&b.center())),
+            "{set:?}: {back} {left:?} in {back_button:?}, {forward} {right:?} in {forward_button:?}"
         );
     }
 }
@@ -1046,6 +1059,71 @@ fn the_notebooks_arrow_takes_its_stated_colour_and_disabled_opacity() {
             });
             assert!(same_all, "{ctx:?}, disabled {disabled}: {colours:?}");
         }
+    }
+}
+
+/// Review 35's S4 (GN-77): the arrows as drawn, light: the forward one at
+/// rest in the window text (#000006 at 0.8), the back one at the strip's
+/// start (its end) at 0.3 of that, and on a disabled bar both at 0.3 of it.
+/// GPUI Fast alone, whose scene a test reads an SVG's sprite from.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn the_notebooks_arrows_are_drawn_in_their_stated_colours(cx: &mut TestAppContext) {
+    let ink = gpui::Hsla::from(gpui::rgba(0x0000_06cc));
+    let faded = gpui::Hsla {
+        a: ink.a * 0.3,
+        ..ink
+    };
+    let drawn = |cx: &mut VisualTestContext, selector: &'static str| -> Vec<gpui::Hsla> {
+        let b = bounds(cx, selector);
+        cx.update(|window, _| {
+            let b = b.scale(window.scale_factor());
+            scene_read::scene_glyphs(window)
+                .into_iter()
+                .filter(|(g, _)| b.contains(&g.center()))
+                .map(|(_, c)| c)
+                .collect()
+        })
+    };
+    let all_in = |colours: &[gpui::Hsla], want: gpui::Hsla| {
+        !colours.is_empty() && colours.iter().all(|c| super::button::same(*c, want))
+    };
+    let mut app = cx.clone();
+    let enabled = notebook_window(&mut app);
+    let (back, forward) = (
+        drawn(enabled, SCROLL_BACK_SELECTOR),
+        drawn(enabled, SCROLL_FORWARD_SELECTOR),
+    );
+    assert!(
+        all_in(&forward, ink),
+        "the forward arrow at rest: {forward:?}"
+    );
+    assert!(all_in(&back, faded), "the back arrow at its end: {back:?}");
+    let disabled = window_with_resolved(
+        cx,
+        Preset::Adwaita,
+        ThemeContext::light(),
+        |_| {},
+        Box::new(|_, _| {
+            TabBar::new("t")
+                .w_full()
+                .disabled(true)
+                .children(TAB_NAMES.map(|name| Tab::new(name).debug_selector(|| name.into())))
+                .selected_index(0)
+                .on_click(|_, _, _| {})
+                .into_any_element()
+        }),
+    );
+    redraw(disabled);
+    redraw(disabled);
+    redraw(disabled);
+    repaint(disabled);
+    for selector in [SCROLL_BACK_SELECTOR, SCROLL_FORWARD_SELECTOR] {
+        let colours = drawn(disabled, selector);
+        assert!(
+            all_in(&colours, faded),
+            "a disabled bar's {selector}: {colours:?}"
+        );
     }
 }
 
@@ -1116,11 +1194,21 @@ fn notebook_window_in<'a>(
     cx: &'a mut TestAppContext,
     context: &ThemeContext,
 ) -> &'a mut VisualTestContext {
+    notebook_window_edited(cx, context, |_| {})
+}
+
+/// [`notebook_window_in`] under adwaita's theme for `context` as `edit`
+/// changes it.
+fn notebook_window_edited<'a>(
+    cx: &'a mut TestAppContext,
+    context: &ThemeContext,
+    edit: impl FnOnce(&mut native_theme::ResolvedTheme),
+) -> &'a mut VisualTestContext {
     let cx = window_with_resolved(
         cx,
         Preset::Adwaita,
         context.clone(),
-        |_| {},
+        edit,
         Box::new(|_, _| {
             TabBar::new("t")
                 .w_full()

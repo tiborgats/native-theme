@@ -7,18 +7,21 @@
 //! [`end_buttons`], their press under `tab.interaction` `GtkNotebook`
 //! (`TabInteraction::GtkNotebook`, GN-81): [`Press`].
 
+use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
     AnyElement, App, Entity, EntityId, FocusHandle, Hsla, InteractiveElement as _, IntoElement,
-    MouseButton, MouseDownEvent, MouseUpEvent, ParentElement as _, Pixels, ScrollHandle,
-    StatefulInteractiveElement as _, Styled as _, Task, Window, canvas, div, point,
+    MouseButton, MouseDownEvent, MouseUpEvent, ParentElement as _, Pixels, RenderOnce,
+    ScrollHandle, StatefulInteractiveElement as _, Styled as _, Task, Window, canvas, div, point,
     prelude::FluentBuilder as _, px,
 };
 use gpui_base::Placement;
+use native_theme::icons::{IconData, IconRole};
 use native_theme::{IconStated, MarkShape, ResolvedTheme, TabInteraction, TabLayout, WidgetState};
 
-use crate::widgets::Mark;
+use crate::widgets::{Mark, ThemeSource};
 
 /// How far the forward button overlaps the back one: 1, the two 16 wide at
 /// x 269 and 284 (kde-more.md K815, K1000).
@@ -68,8 +71,9 @@ pub(crate) const SCROLL_BACK_SELECTOR: &str = "native-tab-scroll-back";
 /// towards its last tab.
 pub(crate) const SCROLL_FORWARD_SELECTOR: &str = "native-tab-scroll-forward";
 
-/// The debug selector of the chosen icon set's NavBack or NavForward in a
-/// scroll button, where no mark is drawn ([`ButtonsLook`]).
+/// The debug selector of the box holding the chosen icon set's NavBack or
+/// NavForward, core's icon for the set ([`NavArrow`]), in a scroll button
+/// where no mark is drawn ([`ButtonsLook`]).
 pub(crate) const SCROLL_ARROW_SELECTOR: &str = "native-tab-scroll-arrow";
 
 /// The two scroll buttons' look, from `tab.scroll_button` and
@@ -88,7 +92,8 @@ pub(crate) struct ButtonsLook {
     lit: [Option<Hsla>; 2],
     /// The arrow: `marks.arrow`, at `tab.scroll_arrow`'s size and stroke,
     /// where the three are stated; else the chosen icon set's NavBack or
-    /// NavForward.
+    /// NavForward, core's own icon for the set ([`NavArrow`]), not
+    /// gpui-component's chevrons.
     arrow: Option<(MarkShape, Pixels, Pixels)>,
     /// `tab.scroll_arrow`'s size where stated: the icon is laid at it where
     /// no mark is drawn (adwaita's 16, GN-77).
@@ -445,6 +450,69 @@ pub(crate) fn buttons(
         .into_any_element()
 }
 
+/// A scroll button's arrow where no mark is drawn: `role`'s icon
+/// (`IconRole::NavBack` or `NavForward`) of the installed theme's icon set
+/// and icon theme, as core names it for the set
+/// (`native_theme::icons::icon_name`; Material's `arrow_back`), drawn as a
+/// mask in the text colour at `size` (`tab.scroll_arrow`'s size where
+/// stated, else the text's), as gpui-component draws an `Icon`. Nothing
+/// where no theme is installed, the set has no such icon, or it is no SVG.
+struct NavArrow {
+    role: IconRole,
+    size: Option<Pixels>,
+}
+
+/// A scroll arrow's SVG asked for: the theme shown, the role and the size.
+type NavArrowKey = (Option<(u64, bool)>, IconRole, Option<u32>);
+
+/// The scroll arrows' SVGs loaded, by the theme shown, the role and the
+/// size asked: each loaded once.
+#[derive(Default)]
+struct NavArrows(HashMap<NavArrowKey, Option<Arc<[u8]>>>);
+
+impl gpui::Global for NavArrows {}
+
+impl RenderOnce for NavArrow {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let asked = self.size.map(|size| f32::from(size).ceil().max(1.0) as u32);
+        let key = (crate::widgets::frame::theme_shown(cx), self.role, asked);
+        let held = cx
+            .try_global::<NavArrows>()
+            .and_then(|arrows| arrows.0.get(&key).cloned());
+        let svg = match held {
+            Some(svg) => svg,
+            None => {
+                let svg = ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| {
+                    match crate::icons::themed_role_data(r, self.role, asked)? {
+                        IconData::Svg(bytes) => Some(Arc::<[u8]>::from(bytes.as_ref())),
+                        _ => None,
+                    }
+                });
+                cx.default_global::<NavArrows>().0.insert(key, svg.clone());
+                svg
+            }
+        };
+        // The name core gives the icon in the set, which a test reads.
+        let name = ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| {
+            native_theme::icons::icon_name(self.role, r.icons.set)
+        });
+        div().flex_none().children(svg.map(|svg| {
+            div()
+                .flex_none()
+                .when_some(name, |icon, name| {
+                    icon.debug_selector(move || format!("native-tab-arrow-{name}"))
+                })
+                .child(
+                    gpui_component::Icon::empty()
+                        .data(&svg)
+                        .when_some(self.size, |icon, size| icon.size(size)),
+                )
+        }))
+    }
+}
+
+into_element!(NavArrow);
+
 /// One scroll button's box, the back one or the `forward` one, `enabled`
 /// or not, with no press: as high as what holds it, `look`'s width, at the
 /// right of it where it is the forward one left to right or the back one
@@ -475,23 +543,20 @@ fn button_box(
                 Placement::Left
             })
             .into_any_element(),
-        // The chosen set's NavForward and NavBack through the connector's
-        // icon path (`icons::icon_name`, served by `icons::WidgetIcons`),
-        // empty where the set has no such icon (ruling R-1).
+        // The chosen set's NavForward and NavBack, core's own icons for the
+        // set (ruling R-1, as egui and iced draw them), empty where the set
+        // has no such icon.
         None => div()
             .flex_none()
             .debug_selector(|| SCROLL_ARROW_SELECTOR.into())
-            .children(
-                crate::icons::icon_name(if forward != rtl {
-                    native_theme::icons::IconRole::NavForward
+            .child(NavArrow {
+                role: if forward != rtl {
+                    IconRole::NavForward
                 } else {
-                    native_theme::icons::IconRole::NavBack
-                })
-                .map(|name| {
-                    gpui_component::Icon::new(name)
-                        .when_some(look.size, |icon, size| icon.size(size))
-                }),
-            )
+                    IconRole::NavBack
+                },
+                size: look.size,
+            })
             .into_any_element(),
     };
     let selector = if forward {
