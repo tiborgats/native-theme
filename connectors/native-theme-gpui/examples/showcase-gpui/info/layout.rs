@@ -605,7 +605,7 @@ pub fn card(t: &Theme, native: Option<&NtTheme>, container_margin: Option<Pixels
 
 /// The ring gpui-component's own tab draws while it has the focus from the
 /// keyboard.
-const UPSTREAM_TAB_RING: &str = "on keyboard focus only: ring, the theme's focus ring colour (without its alpha where the theme says keyboard only or its ring has no width), as an inset shadow 2px wide inside the tab, a literal the theme's focus_ring.stroke.width and focus_ring.offset do not reach (gpui-component/tab/tab.rs:970, ring; :971-982, focus_visible)";
+const UPSTREAM_TAB_RING: &str = "on keyboard focus only: ring, the theme's focus ring colour (without its alpha where the theme says keyboard only or its ring has no width), as an inset shadow 2px wide inside the tab, a literal the theme's focus_ring.stroke.width and focus_ring.offset do not reach (gpui-component/tab/tab.rs:970, ring; :1002-1011, focus_visible)";
 
 /// A `TabBar` of the Tab variant over `labels`, the one at `selected`
 /// shown, its per-call seams taken from `native` where a 0.8.0 theme is
