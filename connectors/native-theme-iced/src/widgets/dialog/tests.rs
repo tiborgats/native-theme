@@ -901,6 +901,67 @@ fn tab_stays_on_the_only_control() -> TestResult {
     Ok(())
 }
 
+/// The crate's Tab operations in a dialog whose content is one field
+/// "abc", under kde-breeze's `input.interaction` `QLineEdit`: their
+/// wrap-round stays in the dialog and a field it reaches selects all its
+/// text (K957, K1157). Under `QDialog` Shift+Tab from the field, the
+/// first control, goes round to the close button and Tab from there back
+/// to the field; under `KirigamiDialog` Tab from the field, the last, goes
+/// round to OK and Shift+Tab from OK back to the field; with no rule stated
+/// they go round as under `QDialog`.
+#[test]
+fn the_tab_operations_go_round_in_a_dialog_and_select_all() -> TestResult {
+    fn field_and_footer(app: &App) -> Mapped<View<'_>> {
+        let r = &app.r;
+        let field = TextField::new(r, "", &app.typed)?
+            .width(120.0)
+            .on_input(Msg::Typed)
+            .id("field");
+        let footer = vec![
+            Button::new(r, ButtonKind::Default, text("OK"))?
+                .on_press_maybe(Some(Msg::Ok))
+                .id("ok"),
+            Button::new(r, ButtonKind::Plain, text("Cancel"))?
+                .on_press_maybe(Some(Msg::Cancel))
+                .id("cancel"),
+        ];
+        Ok(Dialog::new(r, iced_widget::Space::new(), field)?
+            .title("Title")
+            .footer(footer)
+            .on_dismiss(Msg::Away)
+            .into())
+    }
+    let mut none = qdialog();
+    none.dialog.interaction = None;
+    type Move = fn() -> Box<dyn Operation>;
+    let next: Move = || Box::new(crate::widgets::focus_next_by_tab());
+    let previous: Move = || Box::new(crate::widgets::focus_previous_by_tab());
+    for (r, end, into, out, what) in [
+        (qdialog(), "unnamed", next, previous, "QDialog"),
+        (kde(), "ok", previous, next, "KirigamiDialog"),
+        (none, "unnamed", next, previous, "none stated"),
+    ] {
+        let mut app = App::new(r, Content::Form);
+        app.stays = true;
+        "abc".clone_into(&mut app.typed);
+        let mut stage = Stage::of(app, field_and_footer)?;
+        stage.frame(0)?;
+        stage.frame(1000)?;
+        stage.focus("field")?;
+        stage.operate(out())?;
+        assert_eq!(stage.focused()?, ids([end]), "{what}: round out");
+        stage.operate(into())?;
+        assert_eq!(stage.focused()?, ids(["field"]), "{what}: round in");
+        stage.send(&[typed("X")])?;
+        assert_eq!(
+            stage.log(),
+            [Msg::Typed("X".to_owned())],
+            "{what}: all selected"
+        );
+    }
+    Ok(())
+}
+
 /// `KirigamiDialog`'s doc (K1099, K1102 to K1105), kde-breeze, which states
 /// it and `list.interaction` `QtItemView`: a table standing last in the
 /// content is the stop Shift+Tab from the dialog itself reaches first;

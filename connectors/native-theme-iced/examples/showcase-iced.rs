@@ -3394,8 +3394,8 @@ fn update(state: &mut State, message: Message) -> iced::Task<Message> {
 /// Tab's move of the keyboard focus (`forward`) or Shift+Tab's, through
 /// the connector's Tab operations, `widgets::focus_next_by_tab` and
 /// `focus_previous_by_tab`: iced's own moves, wrapped straight round as Qt
-/// and the other platforms' toolkits move the focus, which tell the field
-/// they reach that Tab brought the focus (K957). While a dialog is open
+/// moves the focus (K933, K1157), which tell the field they reach that
+/// Tab or Shift+Tab brought the focus (K957). While a dialog is open
 /// (`in_dialog`) the move stays inside it, as a native modal dialog keeps
 /// its Tab order: `Stack::operate` walks every layer (iced_widget 0.14.2
 /// `src/stack.rs:210-229`), so a move over the whole tree would focus the
@@ -50582,8 +50582,8 @@ mod tests {
         }
     }
 
-    /// Tab wraps straight round, as Qt and the other platforms' toolkits
-    /// do, with no step where nothing is focused: in the window, Shift+Tab
+    /// Tab wraps straight round, as Qt does (K933, K1157), with no step
+    /// where nothing is focused: in the window, Shift+Tab
     /// from nothing focuses the last widget, Tab from it the first, and
     /// Shift+Tab from that the last again; in the command palette, whose
     /// query is its one focusable widget, Tab and Shift+Tab keep it focused.

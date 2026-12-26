@@ -231,11 +231,13 @@ pub(super) struct Ends {
 }
 
 /// What an end asks an operation first: whether it meets the ends, which the
-/// operations here do not, as they count the controls.
+/// operations here do not, as they count the controls, nor do the Tab
+/// operations of this crate ([`crate::widgets::focus_next_by_tab`]), as they
+/// go round by themselves.
 struct MeetsEnds(bool);
 
 /// Answers where `state` is an end's question: whether it is.
-fn meet_no_ends(state: &mut dyn Any) -> bool {
+pub(crate) fn meet_no_ends(state: &mut dyn Any) -> bool {
     match state.downcast_mut::<MeetsEnds>() {
         Some(meets) => {
             meets.0 = false;

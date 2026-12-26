@@ -601,8 +601,8 @@ fn focused_shot(
 }
 
 /// K957: Tab into a field of a theme stating `input.interaction`
-/// `QLineEdit` (kde-breeze), `focus_next_by_tab`, selects all its text;
-/// Shift+Tab's `focus_previous_by_tab`, which K957 did not read, iced's own
+/// `QLineEdit` (kde-breeze), `focus_next_by_tab`, selects all its text, and
+/// so does Shift+Tab's `focus_previous_by_tab` (K1157); iced's own
 /// `focus_next`, a Tab key the field saw before it, and a theme stating no
 /// interaction (adwaita) leave iced's caret at the end.
 #[test]
@@ -625,7 +625,14 @@ fn tab_into_a_qt_field_selects_all_its_text() -> TestResult {
     let iced_next: Move = || Box::new(focusable::focus_next());
     for (r, key, operation, want, what) in [
         (kde(), false, next, all, "Tab, QLineEdit"),
-        (kde(), false, previous, end, "Shift+Tab"),
+        (kde(), false, previous, all, "Shift+Tab"),
+        (
+            adwaita.clone(),
+            false,
+            previous,
+            end,
+            "Shift+Tab, none stated",
+        ),
         (
             kde(),
             true,
@@ -673,13 +680,11 @@ fn field_of(window: &Window<'_>, index: usize) -> Option<(bool, cursor::State)> 
 /// The Tab operations move as iced's `focus_next` and `focus_previous`,
 /// but wrap straight round (the rulings of 2026-12-26, R-2b): from field
 /// `b`, the last, Tab focuses `a`, the first, which selects all its text
-/// (K957) and leaves `b`; from `a`, Shift+Tab focuses `b`, its caret at the
-/// end (K957 did not read Shift+Tab), and leaves `a`; Tab from `a` focuses
-/// `b`, all selected.
+/// (K957) and leaves `b`; from `a`, Shift+Tab focuses `b`, all selected
+/// (K1157), and leaves `a`; Tab from `a` focuses `b`, all selected.
 #[test]
 fn a_tab_wraps_round_and_selects_all_in_the_field_it_reaches() -> TestResult {
     let all = cursor::State::Selection { start: 0, end: 3 };
-    let end = cursor::State::Index(3);
     let mut window = Window::new(two_fields()?, SIZE)?;
     window.focus("b");
     window.operate_chained(super::super::focus_next_by_tab());
@@ -688,13 +693,43 @@ fn a_tab_wraps_round_and_selects_all_in_the_field_it_reaches() -> TestResult {
     window.operate_chained(super::super::focus_previous_by_tab());
     assert_eq!(
         field_of(&window, 1),
-        Some((true, end)),
+        Some((true, all)),
         "Shift+Tab round into b"
     );
     assert_eq!(field_of(&window, 0).map(|f| f.0), Some(false), "a left");
     window.focus("a");
     window.operate_chained(super::super::focus_next_by_tab());
     assert_eq!(field_of(&window, 1), Some((true, all)), "Tab into b");
+    Ok(())
+}
+
+/// K1163: in a window whose only focusable widget is
+/// the field "hello" under kde-breeze, Tab and Shift+Tab keep the focus
+/// there and change nothing, the caret at 2 kept, and "ll" (2 to 4)
+/// selected kept.
+#[test]
+fn a_tab_onto_the_only_field_changes_nothing() -> TestResult {
+    let r = kde();
+    let value = Value::new("hello");
+    type Move = fn() -> Box<dyn Operation>;
+    let next: Move = || Box::new(super::super::focus_next_by_tab());
+    let previous: Move = || Box::new(super::super::focus_previous_by_tab());
+    let caret: Move = || Box::new(text_operation::move_cursor_to(widget::Id::new(ID), 2));
+    let ll: Move = || Box::new(text_operation::select_range(widget::Id::new(ID), 2, 4));
+    for (place, want) in [
+        (caret, cursor::State::Index(2)),
+        (ll, cursor::State::Selection { start: 2, end: 4 }),
+    ] {
+        for (operation, what) in [(next, "Tab"), (previous, "Shift+Tab")] {
+            let mut window = Window::new(ours(&r, "hello", |f| f)?, SIZE)?;
+            window.focus(ID);
+            window.operate_chained(place());
+            window.operate_chained(operation());
+            let (focused, cursor) = input_of::<Paragraph>(&window.tree).ok_or("no field")?;
+            assert!(focused, "{what}: focused");
+            assert_eq!(cursor.state(&value), want, "{what}");
+        }
+    }
     Ok(())
 }
 

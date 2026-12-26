@@ -38,6 +38,7 @@ mod inside;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use focus::meet_no_ends;
 use focus::{Covered, Ends, Held, Owed, Reopen};
 use footer::Footer;
 use inside::{Measured, Within};
@@ -370,7 +371,10 @@ pub fn dialog_button_icon(r: &ResolvedTheme, accept: bool) -> Mapped<Option<svg:
 ///   where the control with the focus is gone from a later view, the focus
 ///   goes there again. Tab stays in the dialog: the content, the buttons,
 ///   the close button, and from the last control to the first, Shift+Tab
-///   the other way round, as the application sends iced's `focus_next` and
+///   the other way round, as the application sends this crate's
+///   [`super::focus_next_by_tab`] and [`super::focus_previous_by_tab`] for
+///   the keys, which a field of a theme stating `input.interaction`
+///   `QLineEdit` needs for its select-all (K957), or iced's `focus_next` and
 ///   `focus_previous`. Enter that no control takes presses the button of
 ///   [`super::ButtonKind::Default`], Ctrl+keypad Enter too; Ctrl+Return
 ///   presses it before any control sees the key. A [`super::TextField`]
@@ -408,8 +412,10 @@ pub fn dialog_button_icon(r: &ResolvedTheme, accept: bool) -> Mapped<Option<svg:
 ///   footer before Tab moved it there was not measured: the arrows start
 ///   from the button with the focus.
 /// * None stated: the dialog binds no key. It opens with the focus on none
-///   of its controls, Tab goes as iced's `focus_next` goes, past the last
-///   control to none, Enter, Escape, the arrows and a press outside send
+///   of its controls, Tab goes as the operation the application sends goes:
+///   iced's `focus_next` past the last control to none,
+///   [`super::focus_next_by_tab`] round to the first. Enter, Escape, the
+///   arrows and a press outside send
 ///   nothing, and no control gets the focus back.
 ///
 /// Under both rules Space presses a focused button at the key's release,

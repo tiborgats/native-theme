@@ -23,7 +23,7 @@ use native_theme::{
 use super::baseline::FieldText;
 use super::blink::{Blink, Typed};
 use super::caret_flag::{caret_flag, draw_flag};
-use super::tab_moves::{TabFocus, TabMove};
+use super::tab_moves::TabFocus;
 use crate::LineAlign;
 use crate::fade::{Fades, FlagRuns, faded_look};
 use crate::focus_ring::{FocusRing, RingLook};
@@ -405,11 +405,13 @@ where
 /// drawn round the field while it holds the focus, as
 /// [`crate::focus_rings_with`] draws it, so it needs no ring round it.
 /// Where the theme states `input.interaction` `QLineEdit`, the focus that
-/// Tab gives the field ([`super::focus_next_by_tab`], which the application
-/// runs for Tab) selects all its text, as Qt's line edit (K957); any other
-/// way in (iced's own `focus_next`, a focus by code, Shift+Tab's
-/// [`super::focus_previous_by_tab`], a press), and under any other theme,
-/// the caret stands at the end, as iced puts it.
+/// Tab or Shift+Tab gives the field ([`super::focus_next_by_tab`] and
+/// [`super::focus_previous_by_tab`], which the application runs for the
+/// keys), the wrap-round from the last widget to the first and back too,
+/// selects all its text, as Qt's line edit (K957, K1157); a move that
+/// lands on the field already focused changes nothing (K1163). Any other way in
+/// (iced's own `focus_next`, a focus by code, a press), and under any other
+/// theme, the caret stands at the end, as iced puts it.
 ///
 /// Requires the `widgets` feature (on by default).
 pub struct TextField<'a, Message, Renderer>
@@ -938,15 +940,15 @@ where
         }
         Widget::operate(&mut self.input, child, layout, renderer, operation);
         if let Some(input) = state_mut::<text_input::State<Renderer::Paragraph>>(child) {
-            // Tab into the field selects all its text (K957), where the
-            // theme states `input.interaction` `QLineEdit`: the focus that
-            // `focus_next_by_tab` has just given it. iced's field puts the
-            // caret at the end, and keeps it there for any other way in,
-            // Shift+Tab among them, which K957 did not read.
+            // Tab and Shift+Tab into the field select all its text (K957,
+            // K1157), where the theme states `input.interaction`
+            // `QLineEdit`: the focus that `focus_next_by_tab` or
+            // `focus_previous_by_tab` has just given it. iced's field puts
+            // the caret at the end, and keeps it there for any other way in.
             if self.qt_keys {
                 let mut tab = TabFocus(None);
                 operation.custom(None, layout.bounds(), &mut tab);
-                if tab.0 == Some(TabMove::Forward) && input.is_focused() {
+                if tab.0.is_some() && input.is_focused() {
                     input.select_all();
                 }
             }
