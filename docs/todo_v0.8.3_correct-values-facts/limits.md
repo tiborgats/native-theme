@@ -719,10 +719,10 @@ it goes with, so it stands in no size column either.
 | E | 143 | 91 | 40 | 32 | 13 |
 | M | 25 | 20 | 17 | 2 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 43 | 40 | 0 | 0 | 0 |
+| U | 44 | 41 | 0 | 0 | 0 |
 | D | 84 | 70 | 11 | 0 | 0 |
 | F | 40 | 18 | 0 | 1 | 0 |
-| all | 340 | 239 | 68 | 35 | 14 |
+| all | 341 | 240 | 68 | 35 | 14 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector
