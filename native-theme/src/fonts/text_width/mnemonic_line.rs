@@ -363,12 +363,13 @@ fn round_units(units: i64, px: i64, units_per_em: i64) -> Option<i64> {
 /// Whether Qt takes a face's ascent and descent in whole pixels: under the hint style medium or
 /// full at a scale of exactly 1 (kde-more.md K783: medium and full alike, slight as with no
 /// hinting set; K1024: the style `Xft.hintstyle` sets, which KDE's default preference follows,
-/// none unhinted; K175, K176: at 1.25 and 2 nothing is rounded). `None`, a hinting no source
-/// states, is taken as no hinting set, which K783 read equal to slight.
-fn whole_metrics(hinting: Option<FontHinting>, scale: f32) -> bool {
+/// none unhinted; K175, K176: at 1.25 and 2 nothing is rounded). `None` where `hinting` is
+/// `None`: a hinting not read is not taken for one.
+fn whole_metrics(hinting: Option<FontHinting>, scale: f32) -> Option<bool> {
     #[allow(clippy::float_cmp, reason = "Qt hints at a ratio of exactly 1 only")]
     let one = scale == 1.0;
-    one && matches!(hinting, Some(FontHinting::Medium | FontHinting::Full))
+    let hinted = matches!(hinting?, FontHinting::Medium | FontHinting::Full);
+    Some(one && hinted)
 }
 
 /// A face's ascent or descent of `units` at the whole pixel size `px`, in 1/64 px: rounded to a
@@ -392,8 +393,9 @@ fn line_metric(units: i64, px: i64, units_per_em: i64, whole: bool) -> Option<i6
 /// The ascent is the face's, from its tables as the KDE reader takes a face's line metrics
 /// (K175: OS/2's typo or win pair, by its `USE_TYPO_METRICS` bit, else `hhea`'s), scaled to the
 /// size and cut to 1/64 px toward zero (K173; QU's seven faces each one whole number of units so
-/// cut at all their sizes). It is the one Qt takes at KDE's default hinting, light, and with no
-/// hinting set (K783: the same at 70 of 70 sizes): with hinting medium or full at a scale of 1
+/// cut at all their sizes). It is the one Qt takes at KDE's default hinting, light, and where
+/// the probe's session had no fonts.conf of its own (K783: the same at 70 of 70 sizes): with
+/// hinting medium or full at a scale of 1
 /// Qt rounds a face's line metrics to whole pixels (K175; K783: the ascent and the descent each
 /// `round(units × px / unitsPerEm)`, Noto Sans and DejaVu Sans at 70 of 70 sizes), which this
 /// does not give: [`qt_line_ascent_hinted`] takes the hinting and gives it.
@@ -425,12 +427,13 @@ pub fn qt_line_ascent(face: &[u8], index: u32, size_px: f32) -> Option<f32> {
 /// medium or full and the scale exactly 1, Qt takes the face's ascent rounded to a whole pixel,
 /// halves up, `round(units × px / unitsPerEm)` (kde-more.md K783, probe Q35: Noto Sans and DejaVu
 /// Sans at 70 of 70 sizes, medium and full alike; K1024, probe Q46: QU's seven faces, the hint
-/// style set by `Xft.hintstyle`, 308 of 308 face sizes); elsewhere (slight, none, a hinting no
-/// source states, or another scale: K783, K175, K176) [`qt_line_ascent`]'s. The baseline lies
-/// this far below the line box's top under hinting too (K1024: the rule's rows hold in 9856 of
-/// 9856 images with the hinted metrics).
+/// style set by `Xft.hintstyle`, 308 of 308 face sizes); elsewhere (slight, none or another
+/// scale: K783, K175, K176) [`qt_line_ascent`]'s. The baseline lies this far below the line
+/// box's top under hinting too (K1024: the rule's rows hold in 9856 of 9856 images with the
+/// hinted metrics).
 ///
-/// `None` as [`qt_line_ascent`] says, and where `scale` is not a positive number.
+/// `None` as [`qt_line_ascent`] says, where `scale` is not a positive number, and where
+/// `hinting` is `None`: a hinting the reader did not read is not taken for light.
 #[must_use]
 pub fn qt_line_ascent_hinted(
     face: &[u8],
@@ -451,7 +454,7 @@ pub fn qt_line_ascent_hinted(
         i64::from(qt_pair(&face)?.ascent),
         px,
         i64::from(face.units_per_em()),
-        whole_metrics(hinting, scale),
+        whole_metrics(hinting, scale)?,
     )?;
     Some((ascent as f64 / PIXEL as f64) as f32)
 }
@@ -568,7 +571,8 @@ pub fn qt_mark_kerns(
 ///
 /// The descent is taken from the face's tables as the KDE reader takes a face's line metrics
 /// (K175): OS/2's typo or win pair, by its `USE_TYPO_METRICS` bit, else `hhea`'s. It is the one
-/// Qt takes at KDE's default hinting, light, and with no hinting set: with hinting medium or
+/// Qt takes at KDE's default hinting, light, and where K783's session had no fonts.conf of its
+/// own: with hinting medium or
 /// full at a scale of 1 Qt rounds the descent to a whole pixel, `round(units × px /
 /// unitsPerEm)`, and leaves the position and `lineWidth` as they are; the rule's rows and
 /// columns hold with that descent (K783: 704 of 704 lines, Noto Sans and DejaVu Sans; K1024,
@@ -620,10 +624,11 @@ pub fn qt_mnemonic_line(
 /// and columns hold with it (kde-more.md K783, probe Q35: 704 of 704 lines, Noto Sans and DejaVu
 /// Sans, medium and full; K1024, probe Q46: 9856 of 9856 images of QU's seven faces, the hint
 /// style set by `Xft.hintstyle`; K1025: a fallback face's lines under both); elsewhere (slight,
-/// none, a hinting no source states, or another scale) [`qt_mnemonic_line`]'s. `baseline` is the
-/// label's, under the same hinting ([`qt_line_ascent_hinted`] gives it from the line box's top).
+/// none or another scale) [`qt_mnemonic_line`]'s. `baseline` is the label's, under the same
+/// hinting ([`qt_line_ascent_hinted`] gives it from the line box's top).
 ///
-/// `None` as [`qt_mnemonic_line`] says.
+/// `None` as [`qt_mnemonic_line`] says, and where `hinting` is `None`: a hinting the reader did
+/// not read is not taken for light.
 #[must_use]
 #[allow(
     clippy::too_many_arguments,
@@ -644,7 +649,7 @@ pub fn qt_mnemonic_line_hinted(
         return None;
     }
     let px = pixel_size(size_px)?;
-    let whole = whole_metrics(hinting, scale);
+    let whole = whole_metrics(hinting, scale)?;
     line_hinted(
         Underline::of(&face)?,
         px,
@@ -1350,31 +1355,43 @@ mod tests {
                 "{face}"
             );
         }
-        assert!(whole_metrics(Some(FontHinting::Medium), 1.0));
-        assert!(whole_metrics(Some(FontHinting::Full), 1.0));
-        for hinting in [Some(FontHinting::Slight), Some(FontHinting::None), None] {
-            assert!(!whole_metrics(hinting, 1.0), "{hinting:?}");
+        assert_eq!(whole_metrics(Some(FontHinting::Medium), 1.0), Some(true));
+        assert_eq!(whole_metrics(Some(FontHinting::Full), 1.0), Some(true));
+        for hinting in [FontHinting::Slight, FontHinting::None] {
+            assert_eq!(
+                whole_metrics(Some(hinting), 1.0),
+                Some(false),
+                "{hinting:?}"
+            );
         }
         for scale in [1.25, 2.0, 0.75] {
-            assert!(!whole_metrics(Some(FontHinting::Full), scale), "{scale}");
+            assert_eq!(
+                whole_metrics(Some(FontHinting::Full), scale),
+                Some(false),
+                "{scale}"
+            );
+            assert_eq!(whole_metrics(None, scale), None, "{scale}");
         }
+        assert_eq!(whole_metrics(None, 1.0), None);
     }
 
     /// The hinted functions on the fixture face Fira Mono (935 ascent and 265 descent units of
     /// 1000, `post` -75 and 50): at 13 px the ascent 12.15 rounds to 12 under medium or full at
     /// scale 1 (777 / 64 light); at 6 px the descent 1.59 rounds to 2, so the line's descent
     /// bound no longer decides and its top lies 1 below the baseline, where light's cut
-    /// descent 101 / 64 bounds it at 37 / 64. Slight, scale 1.25 and an unstated hinting give
-    /// the light functions' results; a scale that is not a positive number is refused.
+    /// descent 101 / 64 bounds it at 37 / 64. Slight and scale 1.25 give the light functions'
+    /// results; a hinting not read (review 82, minor 4) and a scale that is not a positive
+    /// number are refused.
     #[test]
     fn the_hinted_functions_take_whole_metrics_under_medium_and_full_at_1() {
         let face = fira_mono();
         let ascent = |scale, hinting| qt_line_ascent_hinted(&face, 0, 13.0, scale, hinting);
         assert_eq!(ascent(1.0, Some(FontHinting::Medium)), Some(12.0));
         assert_eq!(ascent(1.0, Some(FontHinting::Full)), Some(12.0));
+        assert_eq!(ascent(1.0, None), None);
+        assert_eq!(ascent(1.25, None), None);
         for (scale, hinting) in [
             (1.0, Some(FontHinting::Slight)),
-            (1.0, None),
             (1.25, Some(FontHinting::Full)),
         ] {
             assert_eq!(
@@ -1401,6 +1418,8 @@ mod tests {
             hinted(1.25, Some(FontHinting::Full)),
             light(1.25).map(|l| l.top)
         );
+        assert_eq!(hinted(1.0, None), None);
+        assert_eq!(hinted(1.25, None), None);
     }
 
     /// A mark kerns where its pieces' widths sum to more than the unsplit text's by more than
