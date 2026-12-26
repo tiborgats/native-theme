@@ -6085,18 +6085,144 @@ fn a_title_over_a_selected_cell_is_in_its_selected_face() -> TestResult {
 }
 
 /// The width of "Modified date" in `font` as a title's section measures its label
-/// ([`tables::Look::title_width`]): Qt's advance (`native_theme_egui::fonts::advance_width`) in
-/// the faces of `font`'s family, one an atlas named included
-/// (`native_theme_egui::fonts::family_definitions`), which reaches the test's faces (egui's own
-/// Ubuntu-Light and Hack); an error where it does not.
+/// ([`tables::Look::title_width`]): Qt's `QFontMetrics::size` at scale 1
+/// (`native_theme_egui::fonts::natural_width`, K1117) in the faces of `font`'s family, one an
+/// atlas named included (`native_theme_egui::fonts::family_definitions`), which reaches the
+/// test's faces (egui's own Ubuntu-Light and Hack); an error where it does not.
 fn label_width(ctx: &egui::Context, font: &egui::FontId) -> Result<f32, String> {
     native_theme_egui::fonts::family_definitions(ctx, &font.family)
-        .and_then(|defs| native_theme_egui::fonts::advance_width(&defs, font, LONG_TITLE))
-        .ok_or_else(|| format!("Qt's advance does not reach {font:?}"))
+        .and_then(|defs| native_theme_egui::fonts::natural_width(&defs, font, LONG_TITLE, 1.0))
+        .ok_or_else(|| format!("Qt's size does not reach {font:?}"))
 }
 
 /// The title [`label_width`] measures.
 const LONG_TITLE: &str = "Modified date";
+
+/// Probe Q56's labels and each one's width in the bold copy of the header's font, Noto Sans
+/// 10 pt, as Qt gave it (`QFontMetrics(bold).size(0, text).width()`, offscreen Qt 6.12.1, the
+/// same at 1 and 0.75; `kde-measure/q56/out_q56_hint_h_light_x1_run1.txt`, K1117): 33 of its 34,
+/// the Hebrew "שם הקובץ" (62) aside, which the crate measures 57 in Noto Sans Bold; why is not
+/// settled (the face Qt took for its letters was not read).
+const Q56_BOLD_SIZES: [(&str, f32); 33] = [
+    ("", 0.0),
+    ("A", 9.0),
+    ("i", 4.0),
+    ("W", 13.0),
+    ("1", 8.0),
+    ("12", 15.0),
+    ("123", 23.0),
+    ("Bb", 17.0),
+    ("Ccc", 22.0),
+    ("Kind", 30.0),
+    ("Name", 39.0),
+    ("Size", 26.0),
+    ("Type", 31.0),
+    ("Owner", 44.0),
+    ("Abcde", 40.0),
+    ("Abcdefg", 54.0),
+    ("Abcdefgh", 62.0),
+    ("Abcdefghi", 66.0),
+    ("Abcdefghij", 70.0),
+    ("Permissions", 79.0),
+    ("Owner group", 86.0),
+    ("Date created", 84.0),
+    ("Size in bytes", 80.0),
+    ("Modified date", 91.0),
+    ("1234567890", 75.0),
+    ("2026-12-25 22:56", 105.0),
+    ("iiiiiiiiiiiiiiii", 62.0),
+    ("WWWWWWWW", 101.0),
+    ("Last accessed time", 122.0),
+    ("Path to the file on disk", 148.0),
+    ("A very long column header label here", 242.0),
+    ("Módosítás dátuma", 121.0),
+    ("Two\nlines", 31.0),
+];
+
+/// kde-more.md K1117 (probe Q56): a section sized to its contents measures its label by
+/// `QFontMetrics(bold).size(0, text).width()`, its widest line's, which is not the ceiling of the
+/// bold advance for "Path to the file on disk" (146.09, `size` 148) or a two-line label. Under
+/// kde-breeze at 10 pt, with the system's Noto Sans faces as the header's, every title of Q56's
+/// labels ([`Q56_BOLD_SIZES`]) is Qt's width over the empty one's, at 1 and 0.75; skipped where
+/// the system has no Noto Sans Regular or Bold.
+#[cfg(feature = "system-fonts")]
+#[test]
+fn a_sections_label_is_qts_size_of_its_widest_line_in_the_bold_face() -> TestResult {
+    use native_theme_egui::fonts::{FontBytes, FontPlan};
+    use native_theme_egui::native_theme::{FontStyle, fonts::system_face};
+    let (Some(regular), Some(bold)) = (
+        system_face("Noto Sans", 400, FontStyle::Normal),
+        system_face("Noto Sans", 700, FontStyle::Normal),
+    ) else {
+        println!("K1117 replay skipped: no Noto Sans Regular or Bold");
+        return Ok(());
+    };
+    if regular.index != 0 || bold.index != 0 || bold.weight != 700 {
+        println!("K1117 replay skipped: Noto Sans is not one face a file at weight 700");
+        return Ok(());
+    }
+    let theme = rows::breeze(10.0).with_transform(|r| r.list.header_min_section_size = None);
+    let [light, light_inactive, dark, dark_inactive] = [
+        ThemeContext::light(),
+        ThemeContext::light().with_window_active(false),
+        ThemeContext::dark(),
+        ThemeContext::dark().with_window_active(false),
+    ]
+    .map(|ctx| theme.resolve(&ctx));
+    let (rest, selected) = (
+        light.list.header_label(q(S::NONE, false)),
+        light.list.header_label(q(S::SELECTED, false)),
+    );
+    assert_eq!(
+        selected.weight, 700,
+        "the selected title's face is the bold one"
+    );
+    let plan = FontPlan::new()
+        .face(
+            &rest.family,
+            rest.weight,
+            rest.style,
+            FontBytes::Shared(regular.data),
+        )
+        .face(
+            &selected.family,
+            selected.weight,
+            selected.style,
+            FontBytes::Shared(bold.data),
+        );
+    let atlas = ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive)
+        .fonts(plan)
+        .build()
+        .map_err(|e| format!("{e:?}"))?;
+    let ctx = installed_atlas(&atlas);
+    for ppp in [1.0, 0.75] {
+        ctx.set_pixels_per_point(ppp);
+        let mut widths = Vec::new();
+        for time in [0.0, 0.1] {
+            widths.clear();
+            let _ = pass(&ctx, at(time), |ui| {
+                Table::new(ui).show(|builder, look| {
+                    for (label, _) in Q56_BOLD_SIZES {
+                        widths.push(look.title_width(label, None));
+                    }
+                    builder
+                        .column(Column::exact(80.0))
+                        .header(look.header_height(), |_| {})
+                        .body(|_| {});
+                });
+            });
+        }
+        let empty = widths.first().copied().ok_or("no width")?;
+        for ((label, qt), width) in Q56_BOLD_SIZES.iter().zip(&widths) {
+            assert!(
+                (width - empty - qt).abs() < 0.001,
+                "{label:?} at {ppp}: {} over the empty title, Qt's {qt}",
+                width - empty
+            );
+        }
+    }
+    Ok(())
+}
 
 /// The widths [`tables::Look::title_width`] gives under `theme`, with a face for the header's
 /// weight and another for the selected title's (K248's bold), in a table whose header shows the
@@ -6174,8 +6300,8 @@ fn table_margins(ctx: &egui::Context) -> f32 {
 
 /// kde-more.md K1117 (probe Q56): where the theme states Qt's header sections (kde-breeze,
 /// `list.header_line_placement` `AliasedClipped`), a title's section is its size hint: 12 + Wb,
-/// Wb the label's width in the bold face as the section measures it ([`label_width`]: the
-/// ceiling of Qt's advance in the test's face, egui's own Hack, in the family the atlas named
+/// Wb the label's width in the bold face as the section measures it ([`label_width`]: Qt's
+/// `QFontMetrics::size` in the test's face, egui's own Hack, in the family the atlas named
 /// for it), 14 more on every title while the
 /// header shows the sort indicator, as it does where the application says so and where a title
 /// of the table is sorted (offscreen Qt 6.12.1: `setSortingEnabled(true)` shows it, its room per
@@ -6241,6 +6367,80 @@ fn where_the_theme_states_qts_sections_a_title_is_its_sections_hint() -> TestRes
     let [hidden, shown] = own;
     assert!(hidden > 0.0, "{own:?}");
     assert_eq!(hidden, shown, "adwaita: the indicator shown adds nothing");
+    Ok(())
+}
+
+/// K1117's indicator room on every title while one is sorted: a sort set on the last title, or
+/// taken away, reaches the titles laid before it in the next pass only, so the table asks for
+/// that pass at once, and for none while the sort stays as it is; in it, every title has the
+/// room (kde-breeze, its least section size taken away, which would floor the room away).
+#[test]
+fn a_sort_set_or_taken_away_asks_for_the_pass_in_which_the_titles_agree() -> TestResult {
+    let ctx = installed(
+        &NtTheme::preset(Preset::KdeBreeze)
+            .with_transform(|r| r.list.header_min_section_size = None),
+    );
+    let lay = |time: f64, sorted: bool| -> Result<(std::time::Duration, f32), String> {
+        let mut first = 0.0;
+        let out = pass(&ctx, at(time), |ui| {
+            Table::new(ui).show(|builder, look| {
+                first = look.title_width("Name", None);
+                builder
+                    .column(Column::exact(80.0))
+                    .column(Column::exact(80.0))
+                    .header(look.header_height(), |mut row| {
+                        let _ = look.title(&mut row, "Name", None);
+                        let sort = sorted.then_some(Sort::Ascending);
+                        let _ = look.title(&mut row, "Size", sort);
+                    })
+                    .body(|_| {});
+            });
+        });
+        Ok((super::busy::repaint_delay(&out)?, first))
+    };
+    let mut time = 0.0;
+    let mut step = |sorted: bool| {
+        time += 1.0;
+        lay(time, sorted)
+    };
+    for _ in 0..3 {
+        let _ = step(false)?;
+    }
+    let (still, plain) = step(false)?;
+    assert!(
+        !still.is_zero(),
+        "the premise: an unsorted table at rest asks for no pass"
+    );
+    let (set, _) = step(true)?;
+    assert!(set.is_zero(), "a sort set asks for the next pass");
+    let (_, roomy) = step(true)?;
+    assert!(
+        (roomy - plain - 14.0).abs() < 0.001,
+        "the first title has the room in the next pass: {roomy} {plain}"
+    );
+    let mut kept = Vec::new();
+    for _ in 0..3 {
+        kept.push(step(true)?.0);
+    }
+    assert!(
+        kept.last().is_some_and(|delay| !delay.is_zero()),
+        "a sort kept asks for no pass once the table is still: {kept:?}"
+    );
+    let (gone, _) = step(false)?;
+    assert!(gone.is_zero(), "a sort taken away asks for the next pass");
+    let (_, back) = step(false)?;
+    assert!(
+        (back - plain).abs() < 0.001,
+        "the room gone: {back} {plain}"
+    );
+    let mut rest = Vec::new();
+    for _ in 0..3 {
+        rest.push(step(false)?.0);
+    }
+    assert!(
+        rest.last().is_some_and(|delay| !delay.is_zero()),
+        "then no pass more once the table is still: {rest:?}"
+    );
     Ok(())
 }
 

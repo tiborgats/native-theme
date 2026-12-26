@@ -1372,6 +1372,7 @@ fn show_themed<R>(
                 _ => None,
             }),
         };
+        let sorted_before = look.themed.as_ref().and_then(Themed::sorted_at);
         let bars = ScrollBars::begin(ui);
         let first = ctx.graphics_mut(|graphics| graphics.entry(ui.layer_id()).next_idx());
         // a cell's contents from its right edge, as the cells' order from the table's
@@ -1408,6 +1409,16 @@ fn show_themed<R>(
             add(builder, &look)
         });
         let out = laid_out.inner;
+        // a sort set or taken away in this pass laid the titles before the sorted one without
+        // the indicator's room, or kept it on every title one pass longer: one more pass, in
+        // which all titles agree
+        if let Some(themed) = look.themed.as_ref() {
+            let pass = ctx.cumulative_pass_nr();
+            let was = sorted_before.is_some_and(|at| at.saturating_add(1) == pass);
+            if was != (themed.sorted_at() == Some(pass)) {
+                ctx.request_repaint();
+            }
+        }
         // a double click's second press leaves the focus on the current item's cell, which egui
         // takes from it at a click elsewhere (`SurrenderFocusOn::Clicks`)
         if look.refocus.get()
@@ -2603,6 +2614,12 @@ impl Themed {
         self.ctx.data_mut(|d| d.insert_temp(key, pass));
     }
 
+    /// The pass the table last laid a sorted title in ([`Themed::sorted_now`]).
+    fn sorted_at(&self) -> Option<u64> {
+        let key = self.sorted_key();
+        self.ctx.data(|d| d.get_temp::<u64>(key))
+    }
+
     /// Whether the table laid a sorted title in the last pass or this one ([`Themed::sorted_now`]).
     fn sorted_lately(&self) -> bool {
         let pass = self.ctx.cumulative_pass_nr();
@@ -3236,8 +3253,9 @@ impl Look {
     /// short of it), at least 0. Where the theme states Qt's header sections
     /// (`list.header_line_placement` `AliasedClipped`), the width of a column sized to its
     /// contents: the title's section is its size hint and the inner width that less the cell
-    /// margins, at least 0: 12 plus the label's width in that face, the ceiling of Qt's advance
-    /// of its widest line (`native_theme_egui::fonts::advance_width`, where the theme states
+    /// margins, at least 0: 12 plus the label's width in that face, Qt's
+    /// `QFontMetrics::size(0, text).width()` of its widest line, logical
+    /// (`native_theme_egui::fonts::natural_width` at scale 1, where the theme states
     /// `typography.text_metrics` `QtFontMetrics` and the rule reaches the face; egui's own width
     /// rounded up else), plus 14 while the header shows the sort indicator
     /// ([`Table::sort_indicator`], or a title of the table sorted, `sorted` here or another in
@@ -3273,7 +3291,7 @@ impl Look {
         let least = r.list.header_min_section_size.filter(|_| fitted);
         let floored = |width: f32| least.map_or(width, |least| width.max(least - margins));
         if fitted && aliased_clipped(r) {
-            let label = text::qt_width(&themed.ctx, &font, text, text::QtWidth::Advance)
+            let label = text::qt_width(&themed.ctx, &font, text, text::QtWidth::Section)
                 .unwrap_or(size.x.ceil());
             let mut hint = QT_SECTION_SIDES + label;
             if themed.sort_indicator || sorted.is_some() || themed.sorted_lately() {

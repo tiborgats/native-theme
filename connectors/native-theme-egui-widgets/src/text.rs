@@ -195,11 +195,12 @@ pub(crate) enum QtWidth {
     /// `QFontMetrics::horizontalAdvance(u' ')` (K258), the space a text tool button keeps two of
     /// beside its label (`native_theme_egui::fonts::space_advance`), whatever the text.
     Space,
-    /// The ceiling of `QFontMetricsF::horizontalAdvance(text)`, the widest line's (K1117), what
-    /// a header section sized to its contents measures its label by in the bold copy of the
-    /// header's font (`native_theme_egui::fonts::advance_width`), with the `tables` feature.
+    /// `QFontMetrics::size(0, text).width()`, the widest line's, logical: the same at every
+    /// scale (K1117), what a header section sized to its contents measures its label by in the
+    /// bold copy of the header's font, each line's [`QtWidth::Natural`] at scale 1 with every
+    /// `&` shown, with the `tables` feature.
     #[cfg(feature = "tables")]
-    Advance,
+    Section,
 }
 
 /// The widths [`qt_width`] measured in the last pass and in this one, by rule, face (its name and
@@ -265,7 +266,11 @@ pub(crate) fn qt_width(
         QtWidth::Natural => native_theme_egui::fonts::natural_width(&defs, font, text, scale),
         QtWidth::Space => native_theme_egui::fonts::space_advance(&defs, font),
         #[cfg(feature = "tables")]
-        QtWidth::Advance => native_theme_egui::fonts::advance_width(&defs, font, text),
+        QtWidth::Section => text.split('\n').try_fold(0.0_f32, |widest, line| {
+            let line = as_qt_label(line);
+            native_theme_egui::fonts::natural_width(&defs, font, &line, 1.0)
+                .map(|width| widest.max(width))
+        }),
     };
     ctx.data_mut(|d| {
         let measured = d.get_temp_mut_or_default::<Measured>(store);
