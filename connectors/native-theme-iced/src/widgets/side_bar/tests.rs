@@ -169,6 +169,63 @@ fn the_side_bar_draws_one_line_on_its_content_edge() -> TestResult {
     Ok(())
 }
 
+/// The side bar's frame and its rows' boxes are rounded by the corners the
+/// theme states (backlog 3606, the receiver iced round 47 left untraced):
+/// kde-breeze with `sidebar.container` grey, lined black all round and 12
+/// round, and `sidebar.item` 8 round, the middle row chosen. Over white,
+/// the frame's corner pixel is white and its left edge black halfway down;
+/// the chosen row's box, away from the frame's corners, holds its fill in
+/// its middle and not at its corner pixel.
+#[test]
+fn the_side_bars_frame_and_rows_are_rounded_as_stated() -> TestResult {
+    let grey = native_theme::Color::rgb(0.5, 0.5, 0.5);
+    let frame = native_theme::PartPatch::new()
+        .fill(native_theme::Paint::solid(grey))
+        .stroke(native_theme::Stroke::uniform(
+            1.0,
+            native_theme::Color::BLACK,
+        ))
+        .corners(native_theme::Corners::uniform(12.0));
+    let item = native_theme::PartPatch::new().corners(native_theme::Corners::uniform(8.0));
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(
+            native_theme::ThemePatch::new()
+                .sidebar(native_theme::SidebarRule::new().container(frame).item(item)),
+        )
+        .resolve(&ThemeContext::light());
+    let (mut window, _) = three(&r, 1)?;
+    let (bar, row) = {
+        let (bar, rows) = nodes(&window);
+        (bar, rows.get(1).ok_or("no row")?.bounds())
+    };
+    let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+    assert_eq!(
+        px(&window, &shot, bar.x + 1.0, bar.y + 1.0),
+        Some([255, 255, 255]),
+        "the frame's corner"
+    );
+    assert_eq!(
+        px(&window, &shot, bar.x, bar.center_y()),
+        Some([0, 0, 0]),
+        "the frame's edge"
+    );
+    let m = r.sidebar.item(WidgetState::NONE).margin;
+    let item_box = Rectangle {
+        x: row.x + m.left,
+        y: row.y + m.top,
+        width: row.width - m.left - m.right,
+        height: row.height - m.top - m.bottom,
+    };
+    let middle = px(&window, &shot, item_box.x + 3.0, item_box.center_y());
+    assert_ne!(middle, Some([128, 128, 128]), "the chosen row's fill");
+    assert_ne!(
+        px(&window, &shot, item_box.x + 1.0, item_box.y + 1.0),
+        middle,
+        "the chosen row's corner"
+    );
+    Ok(())
+}
+
 /// kde-breeze's side bar is 300 wide (K116), `width()` sets another, and
 /// a theme that states none gives the widest row's width.
 #[test]
