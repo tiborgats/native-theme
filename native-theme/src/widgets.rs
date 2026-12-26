@@ -169,7 +169,11 @@ pub enum ButtonInteraction {
     ///   the key's press, nothing at its release; the arrows, Plus, Minus,
     ///   Asterisk and Escape do nothing. It takes the focus by Tab alone,
     ///   after the widget before it, its children after it while it is open.
-    ///   From right to left the same, the title at the right.
+    ///   From right to left the same, the title at the right. Closed, its
+    ///   children leave the Tab order, Tab going from the header to the
+    ///   widget after the expander and Shift+Tab back, and they come back
+    ///   to it when it opens again (K1177, probe Q63, light: the children
+    ///   kept visible and enabled at no height, their focus taken away).
     /// * **Space held, then interrupted** (K973): Escape, a Tab away, the
     ///   window made inactive, or a press on another control while Space
     ///   holds a push button or a check box down lets it go without acting:
@@ -892,10 +896,20 @@ pub enum ListInteraction {
     ///     earlier rows stay selected and the range runs from the clicked
     ///     row; after Ctrl+arrows Shift+Down drops the earlier selection and
     ///     selects from the current row; Shift+click selects the range from
-    ///     the anchor. A table whose cells start an editor on a key (Qt's
-    ///     default edit triggers) opens it on Ctrl+Space (K1174); the model
-    ///     states no editable table, and this variant's Ctrl+Space only turns
-    ///     the row's selection over (K281).
+    ///     the anchor.
+    /// * **An editable view** (K1174, probe Q63, light): Ctrl+Space turns
+    ///   the current row's selection over (K281) in every view; a table
+    ///   whose cells also start their editor on any key (`AnyKeyPressed`,
+    ///   among the edit triggers Qt gives a `QTableView` by default, read
+    ///   as double click, the edit key and any key) opens the current
+    ///   cell's editor on it too, the editor taking the focus, and a second
+    ///   Ctrl+Space selects the row again with the editor kept. A list or a
+    ///   tree (Qt's default triggers double click and the edit key alone),
+    ///   and a table with no edit trigger (`NoEditTriggers`), only turn the
+    ///   selection over. A connector whose table edits its cells on any key
+    ///   follows this; one whose table edits nothing has only the turn. Not
+    ///   measured: a table editing on double click and the edit key alone,
+    ///   and Space with other modifiers.
     /// * **A table that selects columns** (K1182, K1183, probe Q65) acts as
     ///   one that selects rows with rows and columns traded: its keys from
     ///   the Tab in and from a click as K274 reads them, a Control move
@@ -917,7 +931,8 @@ pub enum ListInteraction {
     ///   window); the Menu key opens one at its press, at the current cell's
     ///   centre, the same point a right click there gives, also where the
     ///   cell is scrolled out of view, and at the view's middle with no
-    ///   current cell, whatever the pointer's place, reason Keyboard. The
+    ///   current cell (within a pixel; the rule not settled), whatever the
+    ///   pointer's place, reason Keyboard. The
     ///   menu's place from that point is
     ///   [`PopupPlacement::GlobalRounded`](crate::PopupPlacement::GlobalRounded)'s.
     ///

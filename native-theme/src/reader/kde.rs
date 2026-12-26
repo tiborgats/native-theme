@@ -1267,9 +1267,10 @@ fn title_bars(ini: &Ini) -> (Option<SurfaceColors>, Option<SurfaceColors>) {
 ///   the subgroup, light and dark);
 /// * the Window set: `[Colors:Window][Inactive]`'s where the file has that
 ///   subgroup (K1189, light and dark), else the Window group's (K1167,
-///   K1187); none where the subgroup lacks the key, as KWin then lights the
-///   button in a colour no group of the file holds, whose source was not
-///   traced (K1189);
+///   K1187); none where the subgroup lacks the key: KWin then lit the
+///   button from 218,68,83 in two light files, a colour no group of either
+///   file held (K1189), left unstated as its source was not traced and dark
+///   was not run;
 /// * `[WM]`: the Window group's, a `[Colors:Window][Inactive]` subgroup's
 ///   changing nothing (K1152; K1191, light and dark).
 ///
