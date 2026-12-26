@@ -94,11 +94,13 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
         })
         .response
     });
-    // a link inside a text: no Tab stop and no key reaches it, a click alone (kde-more.md K990)
-    demo::scoped_container(reg, ui, Role::Link, normal, "text link", |ui, link, reg| {
+    // a link inside a text: no Tab stop and no key reaches it, a click alone (kde-more.md K990);
+    // the text around it in the base style, the companion crate's link in `link.*`'s colours,
+    // as the Basic page's link
+    demo::contained(reg, ui, "text link", |ui, reg| {
         ui.horizontal_wrapped(|ui| {
             demo::base(reg, ui, "caption", |ui| ui.label("A text with"));
-            link.add(reg, ui, "text_link", |ui| {
+            demo::widget(reg, ui, Role::Link, normal, "text_link", |ui| {
                 let text_link = links::text_link(ui, "a link inside it");
                 ui.add(text_link)
             });
