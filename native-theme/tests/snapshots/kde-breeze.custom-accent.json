@@ -612,26 +612,6 @@
             },
             "fades": "none"
           }
-        },
-        {
-          "states": [
-            "hover"
-          ],
-          "variant": "close",
-          "caption_button": {
-            "fill": "#ff98a2",
-            "corners": "pill"
-          }
-        },
-        {
-          "states": [
-            "pressed"
-          ],
-          "variant": "close",
-          "caption_button": {
-            "fill": "#6d2229",
-            "corners": "pill"
-          }
         }
       ]
     },
@@ -667,78 +647,6 @@
           "variant": "close",
           "caption_icon": {
             "fades": "none"
-          }
-        },
-        {
-          "states": [
-            "hover"
-          ],
-          "variant": "minimize",
-          "caption_icon": {
-            "color": "#232629"
-          }
-        },
-        {
-          "states": [
-            "pressed"
-          ],
-          "variant": "minimize",
-          "caption_icon": {
-            "color": "#232629"
-          }
-        },
-        {
-          "states": [
-            "hover"
-          ],
-          "variant": "maximize",
-          "caption_icon": {
-            "color": "#232629"
-          }
-        },
-        {
-          "states": [
-            "pressed"
-          ],
-          "variant": "maximize",
-          "caption_icon": {
-            "color": "#232629"
-          }
-        },
-        {
-          "states": [
-            "hover"
-          ],
-          "variant": "restore",
-          "caption_icon": {
-            "color": "#232629"
-          }
-        },
-        {
-          "states": [
-            "pressed"
-          ],
-          "variant": "restore",
-          "caption_icon": {
-            "color": "#232629"
-          }
-        },
-        {
-          "states": [
-            "hover"
-          ],
-          "variant": "close",
-          "caption_icon": {
-            "color": "#232629"
-          }
-        },
-        {
-          "states": [
-            "pressed"
-          ],
-          "variant": "close",
-          "caption_icon": {
-            "color": "#232629"
           }
         }
       ]

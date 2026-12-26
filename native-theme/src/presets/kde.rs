@@ -626,6 +626,12 @@ struct SchemeColors {
     /// a monochrome window icon takes `[WM]`'s title colours, or the Window
     /// set's text without `[WM]` (kde-more.md K970, K1143, K1144).
     header_group: bool,
+    /// `[Colors:Header][Inactive] ForegroundNegative`, which KWin's Breeze
+    /// close button is lit from, active and inactive (kde-more.md K1150):
+    /// the scheme file's in the constants (K1125: #da4453 in every group but
+    /// Selection of BreezeLight and BreezeDark), the system's where it states
+    /// a scheme, `None` where that scheme does not write the key.
+    close_negative: Option<Color>,
 }
 
 /// The light scheme's constants.
@@ -1374,6 +1380,9 @@ const LIGHT: SchemeColors = SchemeColors {
     wm_frames: None,
     wm_title_foregrounds: None,
     header_group: true,
+    // `close_negative`: kde-more.md K1150 (measured, probe Q60): `[Colors:Header][Inactive]
+    // ForegroundNegative`; K1125: #da4453 in BreezeLight's groups but Selection
+    close_negative: Some(srgb8(0xda44_53ff)),
 };
 
 /// The dark scheme's constants.
@@ -2059,6 +2068,9 @@ const DARK: SchemeColors = SchemeColors {
     wm_frames: None,
     wm_title_foregrounds: None,
     header_group: true,
+    // `close_negative`: kde-more.md K1150 (measured, probe Q60): `[Colors:Header][Inactive]
+    // ForegroundNegative`; K1125: #da4453 in BreezeDark's groups but Selection
+    close_negative: Some(srgb8(0xda44_53ff)),
 };
 
 /// The UI font's family.
@@ -5811,6 +5823,7 @@ fn lay_system_over(c: &mut SchemeColors, os: &OsColors) {
         .kde_title_bars_from_wm
         .then_some([title_bar.foreground, title_bar_inactive.foreground]);
     c.header_group = !(os.kde_no_header_group || os.kde_title_bars_from_wm);
+    c.close_negative = os.kde_title_bar_inactive_negative;
 
     derive(
         c,
@@ -10954,7 +10967,7 @@ fn is_kwin_default_title_font(font: &OsFont) -> bool {
 /// from the top and the leading side; each minimize, maximize and close
 /// button's square and its margin from the top and toward the trailing end;
 /// the side border b, which the outermost item of each end stands in by
-/// (K1134); and whether it is the bar of KWin's default title font at the
+/// (K1134), where it was read at the bar's s; and whether it is the bar of KWin's default title font at the
 /// default button size without side borders, the one bar a maximized window
 /// was read under (K988, K1129; review 77, S1: a flag, not the values, which
 /// another font's fit can give too).
@@ -10965,7 +10978,7 @@ struct KwinTitleBar {
     margin: f32,
     button_side: f32,
     button_margin: f32,
-    border: f32,
+    border: Option<f32>,
     frame_borders: Option<Edges>,
     default_bar: bool,
 }
@@ -10979,7 +10992,7 @@ const KWIN_DEFAULT_TITLE_BAR: KwinTitleBar = KwinTitleBar {
     margin: WINDOW_ICON_MARGIN,
     button_side: CAPTION_BUTTON_SIDE,
     button_margin: CAPTION_BUTTON_MARGIN,
-    border: 0.0,
+    border: Some(0.0),
     frame_borders: Some(Edges::ZERO),
     default_bar: true,
 };
@@ -11003,8 +11016,8 @@ const KWIN_TITLE_FONT_M_HEIGHT: u32 = 9;
 
 /// The font DPI probes Q52, Q54 and Q55 ran at (kde-more.md K1119: px =
 /// round(pt · 96 / 72)), the only one the title bar's sizes were read at:
-/// a forced font DPI (`SystemOverrides::kde_forced_font_dpi`) other than it
-/// states none of them.
+/// a font DPI forced to another (`SystemOverrides::kde_forced_font_dpi`
+/// above 0 in an X11 session) states none of them.
 const TITLE_FONT_DPI: f32 = 96.0;
 
 /// breezerc's `[Windeco] ButtonSize` as the button's side in half grid
@@ -11029,84 +11042,69 @@ fn button_side_halves(value: Option<&str>) -> Option<u32> {
 
 impl KwinTitleBar {
     /// The title bar of a title font whose "M" is `t` pixels high as Qt
-    /// hints it and whose height Qt gives as `heights`, the least and the
-    /// most of `QFontMetrics::height()` and `lineSpacing()`, under a button
-    /// size of `halves` half grid units ([`button_side_halves`]), by the fit
-    /// of probes Q52 and Q55 (kde-more.md K1107, K1133, K1135: fits to their
-    /// readings, traced in no source): g = 2 · ceil(t / 2), s = floor(g / 4),
-    /// the button B = k g; the bar max(B, H) + 4s, the icon's box and each
-    /// button B square with the margin 2s (K1108, K1109). Where the two
-    /// heights differ and either passes B, which of them KWin takes was not
-    /// read (equal in the fonts Q55 ran): `None`; `None` too where a figure
-    /// leaves 16 bits. The side border is `border.0` small spacings s and
-    /// the bottom border follows `border.1` (K1134, K1136, K1137,
-    /// [`side_border`]); the frame's borders are stated where the bottom's
-    /// rule holds at s ([`BOTTOM_BORDER_MEASURED_SPACINGS`]).
-    fn of_m_height(
-        t: u32,
-        halves: u32,
-        heights: (f32, f32),
-        border: (u32, BottomBorder),
-    ) -> Option<Self> {
+    /// hints it and whose `QFontMetrics::height()` is `height`, under a
+    /// button size of `halves` half grid units ([`button_side_halves`]), by
+    /// the fit of probes Q52 and Q55 (kde-more.md K1107, K1133, K1135: fits
+    /// to their readings, traced in no source): g = 2 · ceil(t / 2),
+    /// s = floor(g / 4), the button B = k g; the bar max(B, H) + 4s, H the
+    /// font's `height()`, not its `lineSpacing()` (K1154, probe Q60: 17 of
+    /// 17 cases, `lineSpacing()` 11), the icon's box and each button B
+    /// square with the margin 2s (K1108, K1109); `None` where a figure
+    /// leaves 16 bits. The side border is `border.spacings` small spacings s
+    /// and the bottom border follows `border.bottom` (K1134, K1136, K1137,
+    /// [`side_border`]); both, and so the frame's borders and the outermost
+    /// items' margins, are stated where `border` was read at s alone
+    /// (`border.measured_at`; review 78, M3).
+    fn of_m_height(t: u32, halves: u32, height: f32, border: &SideBorder) -> Option<Self> {
         let g = t.checked_add(1)?.checked_div(2)?.checked_mul(2)?;
         let s = g.checked_div(4)?;
         let pixels = |value: Option<u32>| value.and_then(|v| u16::try_from(v).ok()).map(f32::from);
         let side = pixels(g.checked_mul(halves).and_then(|b| b.checked_div(2)))?;
         let margin = pixels(s.checked_mul(2))?;
         let rows = pixels(s.checked_mul(4))?;
-        let (spacings, bottom_rule) = border;
-        let border = pixels(s.checked_mul(spacings))?;
-        let measured = BOTTOM_BORDER_MEASURED_SPACINGS.contains(&s);
-        let bottom = match bottom_rule {
-            BottomBorder::Sides => Some(border),
-            BottomBorder::AtLeastFour => measured.then(|| pixels(Some(s.max(4)))).flatten(),
-            BottomBorder::SpacingAndThree => measured.then(|| pixels(s.checked_add(3))).flatten(),
-        };
-        let frame_borders = bottom.map(|bottom| Edges::new(0.0, border, bottom, border));
-        let (least, most) = heights;
-        let text = if most <= side {
-            side
-        } else if least == most {
-            most
-        } else {
-            return None;
-        };
+        let measured = border
+            .measured_at
+            .as_ref()
+            .is_none_or(|spacings| spacings.contains(&s));
+        let sides = measured
+            .then(|| pixels(s.checked_mul(border.spacings)))
+            .flatten();
+        let bottom = sides.and_then(|sides| match border.bottom {
+            BottomBorder::Sides => Some(sides),
+            BottomBorder::AtLeastFour => pixels(Some(s.max(4))),
+            BottomBorder::SpacingAndThree => pixels(s.checked_add(3)),
+        });
+        let frame_borders = sides
+            .zip(bottom)
+            .map(|(sides, bottom)| Edges::new(0.0, sides, bottom, sides));
+        let text = if height <= side { side } else { height };
         Some(Self {
             height: text + rows,
             side,
             margin,
             button_side: side,
             button_margin: margin,
-            border,
+            border: sides,
             frame_borders,
             default_bar: false,
         })
     }
 }
 
-/// Qt's `QFontMetrics::height()` and `lineSpacing()` of the face of
-/// `metrics` at the whole pixel size `px`, the least and the most, under
-/// slight hinting (the ascent and the descent not rounded to whole pixels,
-/// [`qt_metrics`]): the ascent and the descent each rounded, halves up, and
-/// summed ([`font_height_px`], K173). For a face with no line gap the two
-/// are one: Q52 read `leading 0` and `lineSpacing` equal to `height` for
-/// all 18 of its title fonts (Noto Sans 6 to 24 pt, bold, DejaVu Sans Mono
-/// and DejaVu Serif; kde-more.md K1107, `kde-measure/q52/kwin-env/*/out.txt`),
-/// Noto Sans 11 at 15 px among them (20 and 20, where the line a text area
-/// lays is 21). For another face the leading Qt adds was not read, and the
-/// most is the line [`text_area_line_px`] lays, the ascent, the descent and
-/// the line gap summed and rounded up.
-fn title_font_heights(metrics: &FaceLineMetrics, px: f32) -> (f32, f32) {
+/// Qt's `QFontMetrics::height()` of the face of `metrics` at the whole pixel
+/// size `px`, under slight hinting (the ascent and the descent not rounded
+/// to whole pixels, [`qt_metrics`]): the ascent and the descent each
+/// rounded, halves up, and summed ([`font_height_px`], K173). KWin lays its
+/// title bar by it, not by `lineSpacing()`, where the two differ
+/// (kde-more.md K1154, probe Q60: DejaVu Math TeX Gyre, Noto Traditional
+/// Nushu and AR PL New Sung Mono at 10 and 14 pt, Qt's leading 1 to 4 and
+/// −1, each bar H + 4s).
+fn title_font_height(metrics: &FaceLineMetrics, px: f32) -> f32 {
     let face = Face {
         metrics: metrics.clone(),
         whole_metrics: false,
     };
-    let height = font_height_px(&face, px);
-    if metrics.line_gap == 0 {
-        return (height, height);
-    }
-    let (spacing, _) = text_area_line_px(&face, px);
-    (height.min(spacing), height.max(spacing))
+    font_height_px(&face, px)
 }
 
 /// The whole pixel size a title font of `size` is drawn at
@@ -11140,39 +11138,84 @@ enum BottomBorder {
     SpacingAndThree,
 }
 
-/// The small spacings probe Q57 read the `Tiny` and `NoSides` bottoms at
-/// (kde-more.md K1136, K1137: s 2 to 6); their rules are taken at no other.
+/// The small spacings probe Q57 read the `Tiny` and `NoSides` borders at
+/// (kde-more.md K1136, K1137: s 2 to 6, the bottoms' rules fitted there).
 const BOTTOM_BORDER_MEASURED_SPACINGS: std::ops::RangeInclusive<u32> = 2..=6;
+
+/// The small spacings probe Q55 read `Normal`, `Large` and `Oversized` at
+/// (kde-more.md K1134, KQ-55.11: the default font's s 2 and Noto Sans 14's
+/// s 3).
+const TWO_FONT_MEASURED_SPACINGS: std::ops::RangeInclusive<u32> = 2..=3;
+
+/// The small spacing probe Q55 read `None`, `VeryLarge`, `Huge`,
+/// `VeryHuge` and `BorderSizeAuto` false with no size at (kde-more.md
+/// K1134, KQ-55.11: the default font's s 2 alone).
+const DEFAULT_FONT_MEASURED_SPACINGS: std::ops::RangeInclusive<u32> = 2..=2;
+
+/// kwinrc's window border size: the side border's width in small spacings
+/// s, the bottom border's rule, and the small spacings the two were read
+/// at, `None` where no border is drawn whatever s is.
+#[derive(Clone, Debug, PartialEq)]
+struct SideBorder {
+    spacings: u32,
+    bottom: BottomBorder,
+    measured_at: Option<std::ops::RangeInclusive<u32>>,
+}
 
 /// kwinrc's window border size as the side border's width in small
 /// spacings s (kde-more.md K1134, probe Q55: b = k s) and the bottom
-/// border's rule: `BorderSizeAuto` true or unset takes no `BorderSize`, no
-/// borders; else `BorderSize` `None` 0, `NoSides` 0 (its bottom s + 3),
-/// `Tiny` 1 (its bottom max(s, 4)), `Normal` (and unset, which K1134 read as
-/// `Normal`) 2, `Large` 3, `VeryLarge` 4, `Huge` 5, `VeryHuge` 6,
-/// `Oversized` 10; `None` for any other value, which was not read.
-fn side_border(auto: Option<bool>, size: Option<&str>) -> Option<(u32, BottomBorder)> {
-    if auto.is_none_or(|auto| auto) {
-        return Some((0, BottomBorder::Sides));
-    }
-    let k = match size {
-        Some("None") => 0,
-        Some("NoSides") => return Some((0, BottomBorder::SpacingAndThree)),
-        Some("Tiny") => return Some((1, BottomBorder::AtLeastFour)),
-        None | Some("Normal") => 2,
-        Some("Large") => 3,
-        Some("VeryLarge") => 4,
-        Some("Huge") => 5,
-        Some("VeryHuge") => 6,
-        Some("Oversized") => 10,
-        Some(_) => return None,
+/// border's rule: `BorderSizeAuto` true or unset (which K1134 read alike)
+/// takes no `BorderSize` and draws no border, at every s the title fonts
+/// were read at (K1107, K1119, run unset); else `BorderSize` `None` 0, `NoSides` 0 (its bottom
+/// s + 3), `Tiny` 1 (its bottom max(s, 4)), `Normal` (and unset, which
+/// K1134 read as `Normal`) 2, `Large` 3, `VeryLarge` 4, `Huge` 5, `VeryHuge`
+/// 6, `Oversized` 10, each at the small spacings it was read at alone
+/// ([`BOTTOM_BORDER_MEASURED_SPACINGS`], [`TWO_FONT_MEASURED_SPACINGS`],
+/// [`DEFAULT_FONT_MEASURED_SPACINGS`]; review 78, M3); `None` for any other
+/// value, which was not read.
+fn side_border(auto: Option<bool>, size: Option<&str>) -> Option<SideBorder> {
+    let border = |spacings, bottom, measured_at| {
+        Some(SideBorder {
+            spacings,
+            bottom,
+            measured_at: Some(measured_at),
+        })
     };
-    Some((k, BottomBorder::Sides))
+    if auto.is_none_or(|auto| auto) {
+        return Some(SideBorder {
+            spacings: 0,
+            bottom: BottomBorder::Sides,
+            measured_at: None,
+        });
+    }
+    match size {
+        Some("None") => border(0, BottomBorder::Sides, DEFAULT_FONT_MEASURED_SPACINGS),
+        Some("NoSides") => border(
+            0,
+            BottomBorder::SpacingAndThree,
+            BOTTOM_BORDER_MEASURED_SPACINGS,
+        ),
+        Some("Tiny") => border(
+            1,
+            BottomBorder::AtLeastFour,
+            BOTTOM_BORDER_MEASURED_SPACINGS,
+        ),
+        None => border(2, BottomBorder::Sides, DEFAULT_FONT_MEASURED_SPACINGS),
+        Some("Normal") => border(2, BottomBorder::Sides, TWO_FONT_MEASURED_SPACINGS),
+        Some("Large") => border(3, BottomBorder::Sides, TWO_FONT_MEASURED_SPACINGS),
+        Some("VeryLarge") => border(4, BottomBorder::Sides, DEFAULT_FONT_MEASURED_SPACINGS),
+        Some("Huge") => border(5, BottomBorder::Sides, DEFAULT_FONT_MEASURED_SPACINGS),
+        Some("VeryHuge") => border(6, BottomBorder::Sides, DEFAULT_FONT_MEASURED_SPACINGS),
+        Some("Oversized") => border(10, BottomBorder::Sides, TWO_FONT_MEASURED_SPACINGS),
+        Some(_) => None,
+    }
 }
 
 /// KWin's title bar under `system` and `ctx`, where its sizes are known: the
-/// font DPI unforced or forced to [`TITLE_FONT_DPI`]
-/// (`SystemOverrides::kde_forced_font_dpi`), a side border Q55 read
+/// font DPI not forced to another than [`TITLE_FONT_DPI`]
+/// (`SystemOverrides::kde_forced_font_dpi`: Plasma applies it on X11 alone,
+/// `SystemOverrides::kde_x11_session`, and a value absent, of 0 or below or
+/// no number forces none, docs/platform-facts.md §1.3.7), a side border Q55 read
 /// ([`side_border`]; K1134, K1136, K1137), breezerc's `ButtonSize` one Q55 read
 /// ([`button_side_halves`]), side borders only at the default button size
 /// (Q55 read them at no other), and a `[WM] activeFont` the reader read (one
@@ -11185,8 +11228,9 @@ fn side_border(auto: Option<bool>, size: Option<&str>) -> Option<(u32, BottomBor
 /// (`SystemOverrides::kde_title_font_m_height`, K1119 to K1123), at a pixel
 /// size Q54 read ([`title_font_px`]), and its heights from its line metrics,
 /// only where it was measured: the title font's hint style
-/// (`SystemOverrides::kde_title_font_hinting`, else the system's) unread or
-/// slight, the antialiasing unread or greyscale (Q54 ran fontconfig's slight
+/// (`SystemOverrides::kde_title_font_hinting` alone, as the reader merges
+/// kdeglobals' into it; the system's is the UI font's, review 78, MINOR 1)
+/// unread or slight, the antialiasing unread or greyscale (Q54 ran fontconfig's slight
 /// hinting with greyscale antialiasing, `rgba` unset; review 77, S3), and the
 /// display's scale known and [`TITLE_BAR_FIT_SCALE`]. `None` everywhere
 /// else.
@@ -11194,11 +11238,12 @@ fn kwin_title_bar(system: Option<&SystemOverrides>, ctx: &ThemeContext) -> Optio
     let Some(s) = system else {
         return Some(KWIN_DEFAULT_TITLE_BAR);
     };
-    let unforced_dpi = s
-        .kde_forced_font_dpi
-        .as_deref()
-        .is_none_or(|dpi| dpi.parse::<f32>().is_ok_and(|dpi| dpi == TITLE_FONT_DPI));
-    if !unforced_dpi || s.kde_title_bar_font_unread {
+    let forced_dpi = s.kde_x11_session == Some(true)
+        && s.kde_forced_font_dpi
+            .as_deref()
+            .and_then(|dpi| dpi.parse::<f32>().ok())
+            .is_some_and(|dpi| dpi > 0.0 && dpi != TITLE_FONT_DPI);
+    if forced_dpi || s.kde_title_bar_font_unread {
         return None;
     }
     let border = side_border(
@@ -11206,7 +11251,7 @@ fn kwin_title_bar(system: Option<&SystemOverrides>, ctx: &ThemeContext) -> Optio
         s.kde_decoration_border_size.as_deref(),
     )?;
     let halves = button_side_halves(s.kde_decoration_button_size.as_deref())?;
-    let bordered = border != (0, BottomBorder::Sides);
+    let bordered = border.spacings != 0 || border.bottom != BottomBorder::Sides;
     if bordered && halves != DEFAULT_BUTTON_SIDE_HALVES {
         return None;
     }
@@ -11214,7 +11259,7 @@ fn kwin_title_bar(system: Option<&SystemOverrides>, ctx: &ThemeContext) -> Optio
         .title_bar_font
         .as_ref()
         .is_none_or(is_kwin_default_title_font);
-    let default_heights = || title_font_heights(&FONT_FACE, KWIN_TITLE_FONT_PX);
+    let default_height = || title_font_height(&FONT_FACE, KWIN_TITLE_FONT_PX);
     if default_font && halves == DEFAULT_BUTTON_SIDE_HALVES {
         if !bordered {
             return Some(KWIN_DEFAULT_TITLE_BAR);
@@ -11222,14 +11267,13 @@ fn kwin_title_bar(system: Option<&SystemOverrides>, ctx: &ThemeContext) -> Optio
         return KwinTitleBar::of_m_height(
             KWIN_TITLE_FONT_M_HEIGHT,
             halves,
-            default_heights(),
-            border,
+            default_height(),
+            &border,
         );
     }
     let rendering = s.text_rendering.as_ref();
     let slight = s
         .kde_title_font_hinting
-        .or_else(|| rendering.and_then(|rendering| rendering.hinting))
         .is_none_or(|hinting| hinting == FontHinting::Slight);
     let greyscale = rendering
         .and_then(|rendering| rendering.antialiasing)
@@ -11240,15 +11284,15 @@ fn kwin_title_bar(system: Option<&SystemOverrides>, ctx: &ThemeContext) -> Optio
     if !(slight && greyscale && measured_scale) {
         return None;
     }
-    let (t, heights) = if default_font {
-        (KWIN_TITLE_FONT_M_HEIGHT, default_heights())
+    let (t, height) = if default_font {
+        (KWIN_TITLE_FONT_M_HEIGHT, default_height())
     } else {
         let font = s.title_bar_font.as_ref()?;
         let metrics = font.line_metrics.as_ref().filter(|m| usable_face(m))?;
         let px = title_font_px(font.size?)?;
-        (s.kde_title_font_m_height?, title_font_heights(metrics, px))
+        (s.kde_title_font_m_height?, title_font_height(metrics, px))
     };
-    KwinTitleBar::of_m_height(t, halves, heights, border)
+    KwinTitleBar::of_m_height(t, halves, height, &border)
 }
 
 /// The button size unset or `ButtonDefault`, in half grid units: 2g
@@ -11260,24 +11304,25 @@ const DEFAULT_BUTTON_SIDE_HALVES: u32 = 4;
 /// the end's outermost item (kde-more.md K1131, K1134: every item 2s from
 /// its neighbours, the outermost b + 2s from the frame's edge; the leading
 /// list's first item and the trailing list's last are outermost). `None`
-/// where `caption_layout` holds `kind` at neither end or at both, or at
-/// places whose margins differ (one outermost, one not, with side borders).
+/// where `caption_layout` holds `kind` at neither end or at both, at places
+/// whose margins differ (one outermost, one not, with side borders), or as
+/// an outermost item where `border` is not known.
 fn caption_side_margin(
     caption_layout: &CaptionLayout,
     kind: CaptionButtonKind,
     margin: f32,
-    border: f32,
+    border: Option<f32>,
 ) -> Option<(bool, f32)> {
-    let margins = |items: &[CaptionButtonKind], outermost: Option<usize>| -> Vec<f32> {
+    let margins = |items: &[CaptionButtonKind], outermost: Option<usize>| -> Vec<Option<f32>> {
         items
             .iter()
             .enumerate()
             .filter(|(_, item)| **item == kind)
             .map(|(at, _)| {
                 if Some(at) == outermost {
-                    border + margin
+                    border.map(|border| border + margin)
                 } else {
-                    margin
+                    Some(margin)
                 }
             })
             .collect()
@@ -11292,36 +11337,71 @@ fn caption_side_margin(
         (true, false) => (false, trailing),
         _ => return None,
     };
-    let first = *margins.first()?;
+    let first = (*margins.first()?)?;
     margins
         .iter()
-        .all(|other| *other == first)
+        .all(|other| *other == Some(first))
         .then_some((at_leading, first))
 }
 
-/// A hovered close button's fill in the active window (kde-more.md K1125,
-/// probe Q55: opaque, light and dark, over every bar colour read; no value of
-/// either scheme file).
-const CLOSE_HOVER_ACTIVE: Color = srgb8(0xff98_a2ff);
+/// The factor a hovered close button in the active window lifts its
+/// negative colour's HSV value by (kde-more.md K1151, probe Q60:
+/// `QColor::lighter(150)`).
+const CLOSE_HOVER_VALUE_FACTOR: f64 = 1.5;
 
-/// A hovered close button's fill in an inactive window (kde-more.md K1125:
-/// opaque, light and dark; the files' `ForegroundNegative`).
-const CLOSE_HOVER_INACTIVE: Color = srgb8(0xda44_53ff);
+/// A hovered close button's fill in the active window, from the negative
+/// colour `n` (kde-more.md K1151, probe Q60: n.lighter(150), 168 of 168
+/// readings with the other two rules; K1125: #ff98a2 from #da4453): n's
+/// HSV value (0 to 255) times [`CLOSE_HOVER_VALUE_FACTOR`], rounded down,
+/// the part above 255 taken off its saturation (0 to 255, rounded), the hue
+/// kept, each channel rounded; the form that reproduces each of K1151's n,
+/// written from the readings; `None` for a translucent `n`, which was not
+/// read.
+fn close_hover_active(n: Color) -> Option<Color> {
+    let [r, g, b, a] = n.to_srgb8();
+    if a != u8::MAX {
+        return None;
+    }
+    let channels = [r, g, b].map(f64::from);
+    let max = channels.iter().copied().fold(0.0, f64::max);
+    let min = channels.iter().copied().fold(255.0, f64::min);
+    let full = f64::from(u8::MAX);
+    let saturation = if max > 0.0 {
+        ((max - min) * full / max).round()
+    } else {
+        0.0
+    };
+    let raised = (max * CLOSE_HOVER_VALUE_FACTOR).floor();
+    let (value, saturation) = if raised > full {
+        (full, (saturation - (raised - full)).max(0.0))
+    } else {
+        (raised, saturation)
+    };
+    let low = value * (full - saturation) / full;
+    let [r, g, b] = channels.map(|channel| {
+        let share = if max > min {
+            (channel - min) / (max - min)
+        } else {
+            0.0
+        };
+        let lifted = (low + (value - low) * share).round().clamp(0.0, full);
+        u8::try_from(lifted as i64).ok()
+    });
+    Some(Color::from_srgb8(r?, g?, b?, a))
+}
 
-/// A pressed close button's fill (kde-more.md K1126: opaque, active and
-/// inactive, light and dark, over all three bar colours read).
-const CLOSE_PRESSED: Color = srgb8(0x6d22_29ff);
+/// A pressed close button's fill, from the negative colour `n`, active and
+/// inactive (kde-more.md K1151, probe Q60: n.darker(200), each channel the
+/// floor of half n's, 42 of 42; K1126: #6d2229 from #da4453).
+fn close_pressed(n: Color) -> Color {
+    let [r, g, b, a] = n.to_srgb8();
+    Color::from_srgb8(r >> 1, g >> 1, b >> 1, a)
+}
 
 /// The foreground's alpha over the bar on a pressed minimize, maximize or
 /// restore button (kde-more.md K1126: a fit per reading 0.299 to 0.305 over
 /// 12 readings; 0.30 reproduces each within 1 per channel).
 const CAPTION_BUTTON_PRESSED_ALPHA: f32 = 0.30;
-
-/// The negative text, `[Colors:Window] ForegroundNegative`, of both schemes
-/// probe Q55 read the close button's colours under (kde-more.md K1125:
-/// #da4453 in every group but Selection of BreezeLight and BreezeDark); the
-/// close button's colours are stated under it alone.
-const MEASURED_NEGATIVE_TEXT: Color = srgb8(0xda44_53ff);
 
 /// The window's chrome, in the active window or, where `active` is false,
 /// in an inactive one: the frame in the window's background with the large
@@ -11539,21 +11619,23 @@ fn window(
     // look kept while the press is held off the button; K1127: no fade, every change in the next
     // frame. The foreground (#232629 / #fcfcfc) is the Header, the Window and the Button set's
     // ForegroundNormal alike in both schemes read, the inactive Header's too, so it is stated where
-    // all of them are one alone; the close colours under the schemes' negative text #da4453 alone
-    // ([`MEASURED_NEGATIVE_TEXT`]); both under a scheme with a Header group alone, as Q55 read
+    // all of them are one alone. K1150 (measured, probe Q60): the close colours come from
+    // `[Colors:Header][Inactive] ForegroundNegative` n in the active window too, the Window,
+    // Header, Button and View sets' and `[WM]`'s keys changing nothing; K1151: hovered active
+    // n.lighter(150), hovered inactive n, pressed n.darker(200) ([`close_hover_active`],
+    // [`close_pressed`]); stated where the scheme writes n. Both under a scheme with a Header
+    // group alone, as Q55 and Q60 read (K1152: without the groups the colours come from other
+    // keys, one case each)
     let foreground = (c.header_group
         && c.window_foreground == c.header_foreground
         && c.button_foreground == c.header_foreground
         && (active || c.title_bar_inactive_foreground == c.header_foreground))
         .then_some(c.header_foreground);
-    let close_colors = (c.header_group && c.error == MEASURED_NEGATIVE_TEXT).then_some((
-        if active {
-            CLOSE_HOVER_ACTIVE
-        } else {
-            CLOSE_HOVER_INACTIVE
-        },
-        CLOSE_PRESSED,
-    ));
+    let close_colors = c.close_negative.filter(|_| c.header_group).and_then(|n| {
+        let lit = close_hover_active(n)?;
+        let hover = if active { lit } else { n };
+        Some((hover, close_pressed(n)))
+    });
     let pill = PartProp::Corners(Corners {
         radius: CornerRadius::Pill,
         curve: CornerCurve::Circular,
@@ -11649,8 +11731,12 @@ fn window(
     // `window.caption_icon(Minimize | Maximize | Restore | Close)` colour: kde-more.md K1128
     // (measured, probe Q55): the glyphs in the foreground at rest, the inactive window's the same,
     // where the foreground is stated above; K1125, K1126: hovered and pressed in the title bar's
-    // own fill (its fully covered pixels the bar's colour, over every bar colour read); K1127: no
-    // fade
+    // own fill (its fully covered pixels the bar's colour, over every bar colour read), read with
+    // the fill under it alone, so stated where the kind's fill is (review 78, M2); K1127: no fade
+    let lit_glyph = |kind: CaptionButtonKind| match kind {
+        CaptionButtonKind::Close => close_colors.is_some(),
+        _ => foreground.is_some(),
+    };
     let caption_icon = RuleBuilder::new(IconStyle::default())
         .rules((!icon_props.is_empty()).then(window_icon), icon_props)
         .rules(
@@ -11663,7 +11749,7 @@ fn window(
         .rules(
             button_kinds
                 .into_iter()
-                .filter(|_| c.header_group)
+                .filter(|&kind| lit_glyph(kind))
                 .flat_map(|kind| [on(WidgetState::HOVER, kind), on(WidgetState::PRESSED, kind)]),
             [IconProp::Color(title_bar_fill)],
         )
@@ -11691,7 +11777,7 @@ fn window(
     // `BorderSizeAuto` true or unset, or `None`; the sides k s, the bottom the sides' from `Normal`
     // up; K1136, K1137 (measured, probe Q57, s 2 to 6): `Tiny`'s bottom max(s, 4), `NoSides`'
     // s + 3, the sides 1 s and 0; K1138: every border pixel the bar's fill; where `bar` is known
-    // and the bottom's rule holds at its s alone
+    // and the border size was read at its s alone ([`side_border`]; review 78, M3)
     chrome.frame_borders = bar.and_then(|bar| bar.frame_borders);
     // kde-more.md K106: a window tiled to any edge keeps its shadow and squares all four corners:
     // `isTiled` is true for any touched edge, the radii stay 0 and the frame is a plain rectangle

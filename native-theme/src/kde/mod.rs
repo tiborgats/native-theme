@@ -255,16 +255,22 @@ pub(crate) fn read_breezerc() -> Option<configparser::ini::Ini> {
     ))
 }
 
-/// `kcmfontsrc`, where Plasma's font settings write a forced font DPI, as
-/// KConfig reads it, cascaded as [`read_kwinrc`] cascades `kwinrc`; `None`
-/// when none of the files can be read.
-pub(crate) fn read_kcmfontsrc() -> Option<configparser::ini::Ini> {
+/// `kcmfonts` (no `rc`: the fonts KCM binds its DPI setting to that file,
+/// docs/platform-facts.md §1.3.7), where Plasma 6.7's font settings write a
+/// forced font DPI, as KConfig reads it, cascaded as [`read_kwinrc`]
+/// cascades `kwinrc`; `None` when none of the files can be read.
+pub(crate) fn read_kcmfonts() -> Option<configparser::ini::Ini> {
     read_kconfig_files(&kconfig_files_pure(
-        "kcmfontsrc",
+        KCMFONTS,
         std::env::var("XDG_CONFIG_DIRS").ok().as_deref(),
-        crate::detect::xdg_config_home().map(|dir| dir.join("kcmfontsrc")),
+        crate::detect::xdg_config_home().map(|dir| dir.join(KCMFONTS)),
     ))
 }
+
+/// The name of the file [`read_kcmfonts`] reads: `kcmfonts`, not
+/// `kcmfontsrc`, which Plasma never writes (docs/platform-facts.md §1.3.7;
+/// CHANGELOG 0.7.1).
+const KCMFONTS: &str = "kcmfonts";
 
 /// The KConfig files `files` layered in order, later files overriding
 /// earlier keys ([`read_kconfig`]). A file that cannot be read is skipped,
@@ -546,6 +552,16 @@ mod tests {
         user_file: Option<std::path::PathBuf>,
     ) -> Vec<std::path::PathBuf> {
         kconfig_files_pure("kdeglobals", config_dirs, user_file)
+    }
+
+    /// Review 78, M1: the forced font DPI is read from `kcmfonts`, the file
+    /// the fonts KCM binds it to (docs/platform-facts.md §1.3.7), not from
+    /// `kcmfontsrc`.
+    #[test]
+    fn the_forced_font_dpi_s_file_is_kcmfonts() {
+        assert_eq!(KCMFONTS, "kcmfonts");
+        let files = kconfig_files_pure(KCMFONTS, Some("/etc/xdg"), None);
+        assert_eq!(files, paths(&["/etc/xdg/kcmfonts"]));
     }
 
     /// `kwinrc` cascades as kdeglobals does, `kdedefaults` beside the user's

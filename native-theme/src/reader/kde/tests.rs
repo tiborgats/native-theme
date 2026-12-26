@@ -1095,6 +1095,9 @@ const COLOUR_KEYS: &[(&str, &str, Slot)] = &[
     }),
     ("WM", "frame", |c| c.kde_wm_frame),
     ("WM", "inactiveFrame", |c| c.kde_wm_inactive_frame),
+    ("Colors:Header][Inactive", "ForegroundNegative", |c| {
+        c.kde_title_bar_inactive_negative
+    }),
 ];
 
 /// A kdeglobals colour value, `R,G,B` of three bytes, as the test reads it.
@@ -2172,7 +2175,27 @@ fn the_title_font_s_hint_style_is_fontconfig_s_for_its_own_family() {
     assert_eq!(laid(""), (None, None));
 }
 
-/// Core round 78: `kcmfontsrc` `[General] forceFontDPI` is read as written, trimmed.
+/// K1150 (probe Q60): the close button's colour is `[Colors:Header][Inactive]
+/// ForegroundNegative`, read where written, not the Header group's or the Window set's.
+#[test]
+fn the_close_button_s_negative_text_is_the_inactive_header_s() {
+    let read = |content: &str| {
+        overrides_from_kdeglobals(&parsed(content), None, None)
+            .colors_for(Scheme::Light, Contrast::Normal)
+            .and_then(|colors| colors.kde_title_bar_inactive_negative)
+    };
+    let groups = "[Colors:Window]\nBackgroundNormal=239,240,241\nForegroundNegative=1,2,3\n\
+                  [Colors:Header]\nForegroundNegative=4,5,6\n";
+    assert_eq!(
+        read(&format!(
+            "{groups}[Colors:Header][Inactive]\nForegroundNegative=7,8,9\n"
+        )),
+        rgb(7, 8, 9)
+    );
+    assert_eq!(read(groups), None);
+}
+
+/// Core round 78: `kcmfonts` `[General] forceFontDPI` is read as written, trimmed.
 #[test]
 fn a_forced_font_dpi_is_read_as_written() {
     let read = |content: &str| forced_font_dpi(&parsed(content));
