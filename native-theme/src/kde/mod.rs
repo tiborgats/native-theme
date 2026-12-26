@@ -260,10 +260,22 @@ pub(crate) fn read_breezerc() -> Option<configparser::ini::Ini> {
 /// forced font DPI, as KConfig reads it, cascaded as [`read_kwinrc`]
 /// cascades `kwinrc`; `None` when none of the files can be read.
 pub(crate) fn read_kcmfonts() -> Option<configparser::ini::Ini> {
+    read_kcmfonts_in(
+        std::env::var("XDG_CONFIG_DIRS").ok().as_deref(),
+        crate::detect::xdg_config_home().as_deref(),
+    )
+}
+
+/// [`read_kcmfonts`] over the config dirs `config_dirs` and the user's
+/// config directory `config_home`.
+fn read_kcmfonts_in(
+    config_dirs: Option<&str>,
+    config_home: Option<&std::path::Path>,
+) -> Option<configparser::ini::Ini> {
     read_kconfig_files(&kconfig_files_pure(
         KCMFONTS,
-        std::env::var("XDG_CONFIG_DIRS").ok().as_deref(),
-        crate::detect::xdg_config_home().map(|dir| dir.join(KCMFONTS)),
+        config_dirs,
+        config_home.map(|dir| dir.join(KCMFONTS)),
     ))
 }
 
@@ -559,9 +571,24 @@ mod tests {
     /// `kcmfontsrc`.
     #[test]
     fn the_forced_font_dpi_s_file_is_kcmfonts() {
-        assert_eq!(KCMFONTS, "kcmfonts");
-        let files = kconfig_files_pure(KCMFONTS, Some("/etc/xdg"), None);
-        assert_eq!(files, paths(&["/etc/xdg/kcmfonts"]));
+        let dir = temp_config_dir("kcmfonts");
+        let home = dir.join("home");
+        let etc = dir.join("etc");
+        for folder in [&home, &etc] {
+            std::fs::create_dir_all(folder).unwrap();
+        }
+        let dirs = etc.to_str().unwrap();
+        let forced = |config_dirs: &str| {
+            read_kcmfonts_in(Some(config_dirs), Some(&home))
+                .and_then(|ini| ini.get("General", "forceFontDPI"))
+        };
+        std::fs::write(home.join("kcmfontsrc"), "[General]\nforceFontDPI=144\n").unwrap();
+        assert_eq!(forced(dirs), None);
+        std::fs::write(home.join("kcmfonts"), "[General]\nforceFontDPI=120\n").unwrap();
+        assert_eq!(forced(dirs).as_deref(), Some("120"));
+        std::fs::write(etc.join("kcmfonts"), "[General]\nforceFontDPI=168\n").unwrap();
+        std::fs::remove_file(home.join("kcmfonts")).unwrap();
+        assert_eq!(forced(dirs).as_deref(), Some("168"));
     }
 
     /// `kwinrc` cascades as kdeglobals does, `kdedefaults` beside the user's

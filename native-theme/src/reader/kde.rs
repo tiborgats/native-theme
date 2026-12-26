@@ -925,6 +925,9 @@ fn unread_values(ini: &Ini) -> Vec<DiagnosticEntry> {
                 .map(|key| (WINDOW_INACTIVE, *key, ValueKind::Colour)),
         );
     }
+    if !has_group(ini, HEADER_INACTIVE) {
+        keys.push((HEADER, "ForegroundNegative", ValueKind::Colour));
+    }
     for section in ["ColorEffects:Inactive", "ColorEffects:Disabled"] {
         keys.extend(EFFECT_KEYS.map(|(key, kind)| (section, key, kind)));
     }
@@ -1130,7 +1133,7 @@ fn os_colors(ini: &Ini) -> OsColors {
         kde_title_bars_from_wm: title_bar_source(ini) == TitleBarSource::Wm,
         kde_wm_frame: color(ini, "WM", "frame"),
         kde_wm_inactive_frame: color(ini, "WM", "inactiveFrame"),
-        kde_title_bar_inactive_negative: color(ini, HEADER_INACTIVE, "ForegroundNegative"),
+        kde_title_bar_inactive_negative: inactive_header_negative(ini),
         ..OsColors::default()
     };
     // A file that states nothing of the scheme leaves the preset's, which has a Header group.
@@ -1250,6 +1253,27 @@ fn title_bars(ini: &Ini) -> (Option<SurfaceColors>, Option<SurfaceColors>) {
             ),
         ),
     }
+}
+
+/// The inactive Header set's `ForegroundNegative` `ini` states, which KWin's
+/// Breeze close button is lit from in an active window too (kde-more.md
+/// K1150): `[Colors:Header][Inactive]`'s where the file has that subgroup,
+/// else the Header group's, as the inactive title bar is ([`title_bars`]),
+/// each read as [`header_value`] reads it, so the Window set's where the
+/// Header set lacks the key or its group (K1152, measured, probe Q60, one
+/// case each: without the subgroup the Header group's, without both groups
+/// the Window set's). A file with neither a Header group nor `[WM]`, whose
+/// title bars are the Window set's, was not read: none there.
+fn inactive_header_negative(ini: &Ini) -> Option<Color> {
+    if title_bar_source(ini) == TitleBarSource::Window {
+        return None;
+    }
+    let section = if has_group(ini, HEADER_INACTIVE) {
+        HEADER_INACTIVE
+    } else {
+        HEADER
+    };
+    header_value(ini, section, "ForegroundNegative")
 }
 
 /// The Window set's `key` in `section` (its group or its `[Inactive]`
