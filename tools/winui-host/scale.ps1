@@ -9,8 +9,12 @@
 # 500 %); what a per-monitor-aware thread then reads (GetDpiForMonitor
 # MDT_EFFECTIVE_DPI, GetDpiForSystem, SM_CXICON at both) is recorded beside
 # it. When the display's largest step is under 200 %, the resolution is
-# raised first (Windows PowerShell's Set-DisplayResolution, 2560 x 1440, then
-# 3840 x 2160). At each scale that reads back as set:
+# raised first: every mode EnumDisplaySettings lists, largest first, set for
+# the session through ChangeDisplaySettingsEx until one offers 200 % (else
+# the one with the largest step is kept). The steps measured: 150 and 200,
+# and the largest step when it lies between (or is under 150). The host runs
+# at each of them; at 100 % (in the mode set) only the icons. At each scale
+# that reads back as set:
 #   host/        the host (every pass, --set SC-<percent>)
 #   icons.txt    probe_live icons (the process DPI-unaware, as built)
 #   icons-system-aware.txt  the same with the AppCompat layer
@@ -304,15 +308,138 @@ public static class DisplayScale
 Note "start: $([DisplayScale]::Get()); $([DisplayScale]::Dpi())"
 $original = [DisplayScale]::Current()
 
-function Resolution([int] $width, [int] $height) {
-    $text = (& powershell.exe -NoProfile -NonInteractive -Command "Set-DisplayResolution -Width $width -Height $height -Force; if (`$?) { 'set' }" 2>&1 | Out-String).Trim()
-    Note "Set-DisplayResolution $width x ${height}: '$text' (exit $LASTEXITCODE); now $([DisplayScale]::Get())"
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+
+// The display's modes (EnumDisplaySettingsW) and a mode set for the session
+// alone (ChangeDisplaySettingsExW with no flags: not written to the
+// registry); Reset puts the registry's mode back.
+public static class DisplayMode
+{
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct DEVMODE
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+        public short dmSpecVersion;
+        public short dmDriverVersion;
+        public short dmSize;
+        public short dmDriverExtra;
+        public int dmFields;
+        public int dmPositionX;
+        public int dmPositionY;
+        public int dmDisplayOrientation;
+        public int dmDisplayFixedOutput;
+        public short dmColor;
+        public short dmDuplex;
+        public short dmYResolution;
+        public short dmTTOption;
+        public short dmCollate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+        public short dmLogPixels;
+        public int dmBitsPerPel;
+        public int dmPelsWidth;
+        public int dmPelsHeight;
+        public int dmDisplayFlags;
+        public int dmDisplayFrequency;
+        public int dmICMMethod;
+        public int dmICMIntent;
+        public int dmMediaType;
+        public int dmDitherType;
+        public int dmReserved1;
+        public int dmReserved2;
+        public int dmPanningWidth;
+        public int dmPanningHeight;
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool EnumDisplaySettingsW(string device, int mode, ref DEVMODE devMode);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int ChangeDisplaySettingsExW(string device, ref DEVMODE devMode, IntPtr hwnd, int flags, IntPtr param);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int ChangeDisplaySettingsExW(string device, IntPtr devMode, IntPtr hwnd, int flags, IntPtr param);
+
+    private const int ENUM_CURRENT_SETTINGS = -1;
+    private const int DM_PELSWIDTH = 0x80000;
+    private const int DM_PELSHEIGHT = 0x100000;
+
+    private static DEVMODE Empty()
+    {
+        DEVMODE mode = new DEVMODE();
+        mode.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE));
+        return mode;
+    }
+
+    public static string Now()
+    {
+        DEVMODE mode = Empty();
+        if (!EnumDisplaySettingsW(null, ENUM_CURRENT_SETTINGS, ref mode)) { return "unread"; }
+        return mode.dmPelsWidth + " x " + mode.dmPelsHeight + " " + mode.dmBitsPerPel + " bpp " + mode.dmDisplayFrequency + " Hz";
+    }
+
+    // Every distinct width x height, largest area first.
+    public static int[][] Sizes()
+    {
+        List<int[]> sizes = new List<int[]>();
+        HashSet<long> seen = new HashSet<long>();
+        for (int i = 0; ; i++)
+        {
+            DEVMODE mode = Empty();
+            if (!EnumDisplaySettingsW(null, i, ref mode)) { break; }
+            long key = ((long)mode.dmPelsWidth << 32) | (uint)mode.dmPelsHeight;
+            if (seen.Add(key)) { sizes.Add(new int[] { mode.dmPelsWidth, mode.dmPelsHeight }); }
+        }
+        sizes.Sort((a, b) => ((long)b[0] * b[1]).CompareTo((long)a[0] * a[1]));
+        return sizes.ToArray();
+    }
+
+    // DISP_CHANGE_*: 0 successful, 1 restart, -1 failed, -2 bad mode.
+    public static int Set(int width, int height)
+    {
+        DEVMODE mode = Empty();
+        mode.dmPelsWidth = width;
+        mode.dmPelsHeight = height;
+        mode.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT;
+        return ChangeDisplaySettingsExW(null, ref mode, IntPtr.Zero, 0, IntPtr.Zero);
+    }
+
+    public static int Reset()
+    {
+        return ChangeDisplaySettingsExW(null, IntPtr.Zero, IntPtr.Zero, 0, IntPtr.Zero);
+    }
 }
+'@
 
 $screen = (& powershell.exe -NoProfile -NonInteractive -Command "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.ToString()" 2>&1 | Out-String).Trim()
-Note "primary screen at the start (Windows PowerShell, DPI-unaware): $screen"
-if ([DisplayScale]::Largest() -lt 200) { Resolution 2560 1440 }
-if ([DisplayScale]::Largest() -lt 200) { Resolution 3840 2160 }
+Note "primary screen at the start (Windows PowerShell, DPI-unaware): $screen; mode $([DisplayMode]::Now())"
+$sizes = [DisplayMode]::Sizes()
+Note "modes (largest first): $(($sizes | ForEach-Object { "$($_[0])x$($_[1])" }) -join ', ')"
+# Run 51986932819: at 1024 x 768 the largest step is 125 %, and
+# Set-DisplayResolution is missing on the arm image and refused 2560 x 1440 and
+# 3840 x 2160 on windows-2025. Each listed mode is tried, largest first, until
+# one gives 200 %; failing that, the one that gave the largest step is kept.
+$resolutionChanged = $false
+if ([DisplayScale]::Largest() -lt 200) {
+    $best = $null
+    $bestLargest = [DisplayScale]::Largest()
+    foreach ($size in $sizes) {
+        $code = [DisplayMode]::Set($size[0], $size[1])
+        Start-Sleep -Seconds 3
+        $largest = [DisplayScale]::Largest()
+        Note "mode $($size[0]) x $($size[1]): ChangeDisplaySettingsEx $code; now $([DisplayMode]::Now()); $([DisplayScale]::Get())"
+        if ($code -eq 0) { $resolutionChanged = $true }
+        if ($code -eq 0 -and $largest -gt $bestLargest) { $best = $size; $bestLargest = $largest }
+        if ($largest -ge 200) { break }
+    }
+    if ($null -ne $best -and [DisplayScale]::Largest() -lt $bestLargest) {
+        $code = [DisplayMode]::Set($best[0], $best[1])
+        Start-Sleep -Seconds 3
+        Note "mode $($best[0]) x $($best[1]) kept: ChangeDisplaySettingsEx $code; now $([DisplayMode]::Now()); $([DisplayScale]::Get())"
+    }
+}
 
 # The host, built as run.ps1 builds it.
 $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'ARM64' } else { 'x64' }
@@ -338,7 +465,7 @@ function Stop-Overlays {
     Start-Sleep -Seconds 5
 }
 
-function Measure-Scale([int] $percent) {
+function Measure-Scale([int] $percent, [bool] $withHost) {
     $dir = Join-Path $Out "$percent"
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
     Note "${percent}: $([DisplayScale]::Dpi())"
@@ -349,7 +476,7 @@ function Measure-Scale([int] $percent) {
     & $Probe icons (Join-Path $dir 'icons-system-aware.txt')
     Note "${percent}: probe_live icons with ~ HIGHDPIAWARE exit $LASTEXITCODE"
     Remove-ItemProperty -Path $layers -Name $Probe -ErrorAction SilentlyContinue
-    if ($null -ne $hostExe) {
+    if ($withHost -and $null -ne $hostExe) {
         $hostDir = Join-Path $dir 'host'
         New-Item -ItemType Directory -Force -Path $hostDir | Out-Null
         Stop-Overlays
@@ -366,14 +493,26 @@ function Measure-Scale([int] $percent) {
 }
 
 try {
-    Measure-Scale 100
-    foreach ($percent in 150, 200) {
+    # The host at 100 % ran in run 51986932819 (1024 x 768): here only the
+    # icons at 100 %, in the mode now set.
+    # A new mode can have another recommended step, and the scale is stored
+    # relative to it: 100 % is set again before the icons at 100 %.
+    if ([DisplayScale]::Current() -ne 100) {
+        Note "set 100 after the mode change: $([DisplayScale]::Set(100)); read back $([DisplayScale]::Get())"
+        Start-Sleep -Seconds 5
+    }
+    if ([DisplayScale]::Current() -eq 100) { Measure-Scale 100 $false } else { Note "100 % not reached in this mode: the icons at 100 % not measured" }
+    $percents = @(150, 200)
+    $largest = [DisplayScale]::Largest()
+    if ($largest -lt 150 -and $largest -gt 100) { $percents = @($largest) + $percents }
+    elseif ($largest -gt 150 -and $largest -lt 200) { $percents = @(150, $largest, 200) }
+    foreach ($percent in $percents) {
         $result = [DisplayScale]::Set($percent)
         Start-Sleep -Seconds 5
         $now = [DisplayScale]::Current()
         Note "set ${percent}: $result; read back $([DisplayScale]::Get())"
         if ($now -eq $percent) {
-            Measure-Scale $percent
+            Measure-Scale $percent $true
         } else {
             Note "${percent}: not settable on this runner (read back $now %)"
         }
@@ -382,6 +521,10 @@ try {
     if ($original -gt 0 -and [DisplayScale]::Current() -ne $original) {
         Note "restore ${original}: $([DisplayScale]::Set($original))"
         Start-Sleep -Seconds 5
+    }
+    if ($resolutionChanged) {
+        Note "mode reset to the registry's: ChangeDisplaySettingsEx $([DisplayMode]::Reset()); now $([DisplayMode]::Now())"
+        Start-Sleep -Seconds 3
     }
     Note "end: $([DisplayScale]::Get()); $([DisplayScale]::Dpi())"
 }
