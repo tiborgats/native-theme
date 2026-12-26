@@ -455,7 +455,7 @@ pub(crate) fn render() -> String {
     );
     let _ = writeln!(
         md,
-        "The window manager draws the title bar: `ThemeContext::decoration_direction` and `window.window_icon_rule` are not read (an `egui::Window` is an in-app window, not the window manager's title bar).\n"
+        "The window manager draws the title bar and the frame: `ThemeContext::decoration_direction`, `window.window_icon_rule`, `window.frame_borders` and the caption buttons' looks (`WindowChrome::caption_button`, `WindowChrome::caption_icon`) are not read (an `egui::Window` is an in-app window, not the window manager's title bar; its close and collapse buttons are egui's own).\n"
     );
 
     // ---- §5.7 totals, recomputed from the rows ---------------------------------------
