@@ -682,21 +682,28 @@ impl RenderOnce for ListRow {
             .items_center()
             .w_full()
             // Painted as a fill a `ViewFrame` cuts by its round corners
-            // (`ViewFrame::rows_cut`), a `bg` being square on official GPUI.
-            .when_some(look.stripe.or(ground), |row, fill| {
-                row.child(
-                    canvas(
-                        |_, _, _| {},
-                        move |bounds, (), window, cx| {
-                            RoundClip::paint_square(bounds, fill, window, cx);
-                        },
+            // (`ViewFrame::rows_cut`), a `bg` being square on official GPUI;
+            // a background of the caller's takes its place, as its style
+            // refines the row's.
+            .when_some(
+                look.stripe
+                    .or(ground)
+                    .filter(|_| self.style.background.is_none()),
+                |row, fill| {
+                    row.child(
+                        canvas(
+                            |_, _, _| {},
+                            move |bounds, (), window, cx| {
+                                RoundClip::paint_square(bounds, fill, window, cx);
+                            },
+                        )
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size_full(),
                     )
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .size_full(),
-                )
-            })
+                },
+            )
             .refine_style(&look.row)
             .when_some(icon_inset, |row, inset| {
                 if rtl {

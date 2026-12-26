@@ -422,6 +422,53 @@ fn an_alternate_row_takes_the_alternate_fill(cx: &mut TestAppContext) {
     );
 }
 
+/// Review 36's MINOR 1: a background the caller gives an alternate row is
+/// its fill, as its style refines the row's, and the alternate fill is not
+/// painted over it.
+#[gpui::test]
+fn a_callers_background_on_an_alternate_row_is_its_fill(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let query = native_theme::ListQuery::new(WidgetState::NONE).alternate(true);
+    let stripe = crate::fill_of(&r.list.row(query), "list.row")
+        .ok()
+        .flatten();
+    assert!(
+        stripe.is_some(),
+        "kde-breeze states the alternate row's fill"
+    );
+    let own = gpui::Hsla::from(gpui::rgb(0xff_0000));
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |_, _| {
+            div()
+                .w(px(200.))
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .debug_selector(|| ROWS[1].into())
+                        .child(ListRow::new("one").child("One").alternate(true).bg(own)),
+                )
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    let one = bounds(cx, ROWS[1]);
+    let scale = cx.update(|window, _| window.scale_factor());
+    assert_eq!(
+        filled(cx, one, own).map(|q| q.bounds),
+        Some(one.scale(scale)),
+        "the caller's background over the row"
+    );
+    if let Some(stripe) = stripe {
+        assert!(
+            filled(cx, one, stripe).is_none(),
+            "the alternate fill painted over the caller's"
+        );
+    }
+}
+
 /// Unfocused selection: a selected row of a view without the focus is filled
 /// `list.highlight(SELECTED|UNFOCUSED_VIEW)`, kde-breeze's inactive
 /// selection, and one of a focused view `list.highlight(SELECTED)`.
