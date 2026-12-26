@@ -1759,3 +1759,50 @@ fn tab_into_a_kde_line_field_selects_its_text(cx: &mut TestAppContext) {
         );
     }
 }
+
+/// kde-more.md K957 measured a plain Tab alone: under kde-breeze a focus by
+/// Shift+Tab, by a click (after a Tab that moved no focus too), after
+/// Escape (a popup handing the focus back) or after a mnemonic's Alt+letter
+/// (its buddy field) keeps gpui-component's caret, nothing selected.
+#[gpui::test]
+fn only_a_plain_tab_into_a_kde_line_field_selects_its_text(cx: &mut TestAppContext) {
+    for way in ["shift-tab", "click", "tab then click", "escape", "alt-f"] {
+        let mut app = cx.clone();
+        let (cx, state) = field_window(
+            &mut app,
+            Preset::KdeBreeze,
+            ThemeContext::light(),
+            Some("abc"),
+            false,
+        );
+        cx.update(|window, _| window.activate_window());
+        if way.ends_with("click") {
+            if way == "tab then click" {
+                // The test window binds no Tab: the key moves no focus.
+                cx.simulate_keystrokes("tab");
+            }
+            let field = bounds(cx, FIELD);
+            cx.simulate_click(centre(field), Modifiers::default());
+        } else {
+            cx.simulate_keystrokes(way);
+            cx.update(|window, cx| {
+                if way == "shift-tab" {
+                    window.focus_prev(cx);
+                } else {
+                    let handle = gpui::Focusable::focus_handle(state.read(cx), cx);
+                    window.focus(&handle, cx);
+                }
+            });
+        }
+        cx.run_until_parked();
+        redraw(cx);
+        let (focused, range) = cx.update(|window, cx| {
+            (
+                gpui::Focusable::focus_handle(state.read(cx), cx).is_focused(window),
+                state.read(cx).selected_range(),
+            )
+        });
+        assert!(focused, "{way}: the field focused");
+        assert!(range.is_empty(), "{way}: the selection {range:?}");
+    }
+}

@@ -3135,6 +3135,38 @@ mod tests {
                 rendered(own).as_bytes(0) == rendered(as_is).as_bytes(0),
                 "an icon theme that does not follow the scheme keeps the icon's ink"
             );
+            let mut headless = native_theme::OsColors::default();
+            headless.kde_no_header_group = true;
+            let mut system = native_theme::SystemOverrides::default();
+            system.color_schemes = vec![(
+                (native_theme::Scheme::Dark, native_theme::Contrast::Normal),
+                headless,
+            )];
+            let unstated = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(system)
+                .resolve(&ThemeContext::dark());
+            assert!(
+                !unstated
+                    .window
+                    .caption_icon(CaptionButtonKind::WindowIcon, WidgetState::NONE)
+                    .stated
+                    .contains(native_theme::IconStated::COLOR),
+                "precondition: no Header group, no colour stated (K970)"
+            );
+            let own_ink = WindowIcon::named(
+                &unstated,
+                IconSet::Freedesktop,
+                "document-edit",
+                Some("follows"),
+            )
+            .map(|icon| icon.source)
+            .ok_or("no icon under a scheme with no Header group")?;
+            let as_is =
+                as_drawn(MONOCHROME_EDIT.to_string()).ok_or("the icon does not rasterize")?;
+            assert!(
+                rendered(own_ink).as_bytes(0) == rendered(as_is).as_bytes(0),
+                "where no colour is stated the icon keeps its own ink"
+            );
             let adwaita = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::dark());
             assert!(
                 WindowIcon::named(

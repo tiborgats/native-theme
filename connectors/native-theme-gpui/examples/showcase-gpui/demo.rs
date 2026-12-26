@@ -3234,8 +3234,18 @@ fn native_tab_bar(
         TabBarKind::Pages => ("page-tabs", "chrome-page-tabs", true, NATIVE_TAB_BAR_MENU),
     };
     let mut bar_info = info::layout::native_tab_row(cx.theme(), r, variant)
-        .instance("padding", info::NATIVE_TAB_BAR_PADDING)
-        .instance("click", "selects the tab; the showcase keeps the state. A tab the bar clips is scrolled just into view, as is a tab the menu selects, as QTabBar makes its current tab visible (widgets::TabBar, ScrollHandle::scroll_to_item)");
+        .instance(
+            "padding",
+            info::native_tab_bar_padding(r, kind == TabBarKind::Pages),
+        )
+        .instance(
+            "click",
+            if r.tab.layout == Some(native_theme::TabLayout::GtkNotebook) {
+                "selects the tab; the showcase keeps the state. A tab hidden in a later row of whole tabs between the notebook's scroll buttons brings its row into view when selected or focused, the strip moving by whole tabs (widgets::TabBar, scroll::Reveal, ScrollHandle::scroll_to_top_of_item; gnome-black-box.md GN-77)"
+            } else {
+                "selects the tab; the showcase keeps the state. A tab the bar clips is scrolled just into view, as is a tab the menu selects, as QTabBar makes its current tab visible (widgets::TabBar, ScrollHandle::scroll_to_item)"
+            },
+        );
     let menu_icon = menu_icon.filter(|_| menu).map(|icon| {
         let size = info::native_value(
             cx,

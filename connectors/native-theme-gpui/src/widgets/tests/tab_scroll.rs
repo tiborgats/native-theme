@@ -8,7 +8,9 @@ use gpui::{Modifiers, MouseButton};
 
 use super::*;
 use crate::widgets::tab_bar::TAB_STRIP_SELECTOR;
-use crate::widgets::tab_bar::scroll::{SCROLL_BACK_SELECTOR, SCROLL_FORWARD_SELECTOR, Strip};
+use crate::widgets::tab_bar::scroll::{
+    SCROLL_ARROW_SELECTOR, SCROLL_BACK_SELECTOR, SCROLL_FORWARD_SELECTOR, Strip,
+};
 
 /// Eight tabs 100 wide side by side, in a strip 268 wide scrolled
 /// `scrolled` from its start: 800 of tabs, so the strip scrolls 532 at
@@ -369,6 +371,123 @@ fn a_frame_after_a_step_keeps_the_strip_where_it_is(cx: &mut TestAppContext) {
     assert_eq!(handle.offset(), stepped, "the strip stayed");
 }
 
+/// GN-77: the back button of a strip at its start cannot scroll, so it is
+/// insensitive: under the pointer and pressed it takes none of the fills
+/// an enabled button takes.
+#[gpui::test]
+fn the_notebooks_back_button_at_the_start_does_not_light(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let fill = |at| crate::fill_color(&r.tab.scroll_button(at));
+    let lit = [
+        fill(native_theme::WidgetState::HOVER),
+        fill(native_theme::WidgetState::PRESSED),
+    ];
+    assert!(
+        lit.iter().all(Option::is_some),
+        "precondition: adwaita states the enabled button's fills"
+    );
+    let cx = notebook_window(cx);
+    let back = bounds(cx, SCROLL_BACK_SELECTOR);
+    let filled = |cx: &mut VisualTestContext| {
+        cx.update(|window, _| {
+            let box_ = back.scale(window.scale_factor());
+            super::scene_read::scene_quads(window).into_iter().any(|q| {
+                lit.contains(&q.background.as_solid())
+                    && near(q.bounds.origin.x.0, box_.origin.x.0)
+                    && near(q.bounds.size.width.0, box_.size.width.0)
+            })
+        })
+    };
+    cx.simulate_mouse_move(back.center(), None, Modifiers::default());
+    redraw(cx);
+    assert!(
+        !filled(cx),
+        "no hovered fill on the back button at the start"
+    );
+    cx.simulate_mouse_down(back.center(), MouseButton::Left, Modifiers::default());
+    redraw(cx);
+    assert!(
+        !filled(cx),
+        "no pressed fill on the back button at the start"
+    );
+    cx.simulate_mouse_up(back.center(), MouseButton::Left, Modifiers::default());
+    redraw(cx);
+}
+
+/// GN-77: the notebook's arrow is laid at the size `tab.scroll_arrow`
+/// states, adwaita stating no stroke and no mark for it, so gpui-component's
+/// chevron stands for it.
+#[gpui::test]
+fn the_notebooks_arrow_takes_the_stated_size(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let arrow = r.tab.scroll_arrow(native_theme::WidgetState::NONE);
+    assert!(
+        arrow.stated.contains(native_theme::IconStated::SIZE),
+        "precondition: adwaita states the arrow's size"
+    );
+    let cx = notebook_window(cx);
+    let laid = bounds(cx, SCROLL_ARROW_SELECTOR);
+    assert!(
+        near(f32::from(laid.size.width), arrow.size)
+            && near(f32::from(laid.size.height), arrow.size),
+        "the arrow {:?}, stated {}",
+        laid.size,
+        arrow.size
+    );
+}
+
+/// GN-77, GN-80: a bar whose tabs overflowed and then fit once it is
+/// widened drops its scroll buttons and lays the bar's padding at its sides
+/// again, the first tab from the leading padding `tab.bar` states.
+#[gpui::test]
+fn a_widened_notebook_drops_its_buttons_and_lays_its_padding_again(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let [_, _, _, lead] = crate::padding_of(&r.tab.bar(native_theme::WidgetState::NONE));
+    let width = Rc::new(Cell::new(200.0_f32));
+    let wide = width.clone();
+    let cx = window_with_resolved(
+        cx,
+        Preset::Adwaita,
+        ThemeContext::light(),
+        |_| {},
+        Box::new(move |_, _| {
+            TabBar::new("t")
+                .w(px(wide.get()))
+                .children(TAB_NAMES.map(|name| Tab::new(name).debug_selector(|| name.into())))
+                .selected_index(0)
+                .into_any_element()
+        }),
+    );
+    let settle = |cx: &mut VisualTestContext| {
+        redraw(cx);
+        redraw(cx);
+        redraw(cx);
+        repaint(cx);
+    };
+    settle(cx);
+    assert!(
+        cx.debug_bounds(SCROLL_BACK_SELECTOR).is_some(),
+        "precondition: the tabs overflow 200"
+    );
+    width.set(2000.0);
+    settle(cx);
+    assert!(
+        cx.debug_bounds(SCROLL_BACK_SELECTOR).is_none()
+            && cx.debug_bounds(SCROLL_FORWARD_SELECTOR).is_none(),
+        "the buttons gone once the tabs fit"
+    );
+    let bar = bounds(cx, "native-tab-bar");
+    let first = bounds(cx, TAB_NAMES[0]);
+    assert!(
+        near(
+            f32::from(first.left()),
+            f32::from(bar.left()) + lead.unwrap_or(0.0)
+        ),
+        "the first tab from the bar's leading padding {lead:?}: {first:?}, {bar:?}"
+    );
+    assert_eq!(shown_tabs(cx).len(), TAB_NAMES.len(), "every tab shown");
+}
+
 /// A window of adwaita's light theme (`tab.layout` `GtkNotebook`) drawing
 /// a bar of [`TAB_NAMES`]' eight tabs across the harness's 200px column,
 /// settled: the buttons come in the frame after the one that finds the
@@ -404,14 +523,73 @@ fn notebook_window_in<'a>(
 }
 
 /// The tabs of [`notebook_window`]'s bar in view: those laid out whose top
-/// lies above the strip's bottom, the rest wrapped to rows under it.
+/// lies inside the strip, the rest wrapped to rows above or under it.
 fn shown_tabs(cx: &mut VisualTestContext) -> Vec<(&'static str, Bounds<Pixels>)> {
     let strip = bounds(cx, TAB_STRIP_SELECTOR);
     TAB_NAMES
         .into_iter()
         .filter_map(|name| cx.debug_bounds(name).map(|tab| (name, tab)))
-        .filter(|(_, tab)| f32::from(tab.top()) < f32::from(strip.bottom()) - 1e-3)
+        .filter(|(_, tab)| {
+            f32::from(tab.top()) >= f32::from(strip.top()) - 1e-3
+                && f32::from(tab.top()) < f32::from(strip.bottom()) - 1e-3
+        })
         .collect()
+}
+
+/// GN-77: a tab hidden in a later row of whole tabs that takes the focus,
+/// here by Right from the first tab to the seventh, brings its row into
+/// view, whole tabs only; the strip no longer at its start, the back button
+/// then lights under the pointer.
+#[gpui::test]
+fn a_notebook_tab_focused_in_a_hidden_row_is_brought_into_view(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let lit = crate::fill_color(&r.tab.scroll_button(native_theme::WidgetState::HOVER));
+    assert!(
+        lit.is_some(),
+        "precondition: adwaita states the hovered fill"
+    );
+    let cx = notebook_window(cx);
+    let target = TAB_NAMES[6];
+    assert!(
+        !shown_tabs(cx).iter().any(|(name, _)| *name == target),
+        "precondition: {target} hidden at the start"
+    );
+    let first = bounds(cx, TAB_NAMES[0]);
+    cx.simulate_click(first.center(), Modifiers::default());
+    redraw(cx);
+    for _ in 0..6 {
+        cx.simulate_keystrokes("right");
+        redraw(cx);
+        redraw(cx);
+        redraw(cx);
+    }
+    let shown = shown_tabs(cx);
+    assert!(
+        shown.iter().any(|(name, _)| *name == target),
+        "{target} shown: {shown:?}"
+    );
+    let strip = bounds(cx, TAB_STRIP_SELECTOR);
+    for (name, tab) in &shown {
+        assert!(
+            f32::from(tab.bottom()) <= f32::from(strip.bottom()) + 1e-3,
+            "{name}: whole, inside the strip"
+        );
+    }
+    let back = bounds(cx, SCROLL_BACK_SELECTOR);
+    cx.simulate_mouse_move(back.center(), None, Modifiers::default());
+    redraw(cx);
+    let lit_back = cx.update(|window, _| {
+        let box_ = back.scale(window.scale_factor());
+        super::scene_read::scene_quads(window).into_iter().any(|q| {
+            q.background.as_solid() == lit
+                && near(q.bounds.origin.x.0, box_.origin.x.0)
+                && near(q.bounds.size.width.0, box_.size.width.0)
+        })
+    });
+    assert!(
+        lit_back,
+        "the back button enabled once the strip left its start"
+    );
 }
 
 /// GN-77, `TabLayout::GtkNotebook`: an overflowing bar lays one scroll

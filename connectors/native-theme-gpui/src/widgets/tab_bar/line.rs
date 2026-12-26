@@ -146,24 +146,29 @@ impl BarLine {
     /// its bottom. Under `GtkNotebook`, alone or not, [`Self::notebook`].
     /// Under no stated layout, gpui-component's own ([`KIT_LINE`]), alone or
     /// not.
+    ///
+    /// # Errors
+    ///
+    /// [`Unmapped`](crate::Unmapped) where `tab.bar`'s stroke is a paint
+    /// gpui cannot draw as one colour, under `QTabBar` or `GtkNotebook`.
     pub(super) fn of(
         r: &ResolvedTheme,
         state: WidgetState,
         pages: Option<TabPages>,
         cx: &App,
-    ) -> Option<Self> {
+    ) -> crate::Mapped<Option<Self>> {
         match r.tab.layout {
             Some(TabLayout::QTabBar) => {}
-            Some(TabLayout::GtkNotebook) => return Some(Self::notebook(r, state)),
+            Some(TabLayout::GtkNotebook) => return Self::notebook(r, state).map(Some),
             _ => {
-                return Some(Self {
+                return Ok(Some(Self {
                     color: cx.theme().border,
                     rows: Rows::Kit,
                     below: 0.0,
                     padding: [None; 4],
                     qt: false,
                     inset: true,
-                });
+                }));
             }
         }
         let variant = match pages {
@@ -171,11 +176,13 @@ impl BarLine {
             Some(TabPages::Framed) | None => TabVariant::Standard,
         };
         let bar = r.tab.bar(TabQuery::new(state).variant(variant));
-        let [_, _, bottom, _] = crate::stroke_sides(&bar, "tab.bar(NONE).stroke")
-            .ok()
-            .flatten()?;
-        let (color, width) = bottom.filter(|(_, width)| width.is_finite())?;
-        Some(match pages {
+        let Some([_, _, bottom, _]) = crate::stroke_sides(&bar, "tab.bar(NONE).stroke")? else {
+            return Ok(None);
+        };
+        let Some((color, width)) = bottom.filter(|(_, width)| width.is_finite()) else {
+            return Ok(None);
+        };
+        Ok(Some(match pages {
             None => Self {
                 color,
                 rows: Rows::LastDeviceRow,
@@ -200,7 +207,7 @@ impl BarLine {
                 qt: true,
                 inset: true,
             },
-        })
+        }))
     }
 
     /// The line of a bar at `state` under `tab.layout` `GtkNotebook`
@@ -213,25 +220,28 @@ impl BarLine {
     /// none is drawn, and the padding is still laid. Over its pages as
     /// alone: the scroll buttons' reach 1 past a framed bar's end has no
     /// part here.
-    fn notebook(r: &ResolvedTheme, state: WidgetState) -> Self {
+    ///
+    /// # Errors
+    ///
+    /// [`Unmapped`](crate::Unmapped) where `tab.bar`'s stroke is a paint
+    /// gpui cannot draw as one colour.
+    fn notebook(r: &ResolvedTheme, state: WidgetState) -> crate::Mapped<Self> {
         let bar = r.tab.bar(TabQuery::new(state));
-        let bottom = crate::stroke_sides(&bar, "tab.bar(NONE).stroke")
-            .ok()
-            .flatten()
+        let bottom = crate::stroke_sides(&bar, "tab.bar(NONE).stroke")?
             .and_then(|[_, _, bottom, _]| bottom)
             .filter(|(_, width)| width.is_finite() && *width > 0.0);
         let (color, width) = match bottom {
             Some((color, width)) => (color, width),
             None => (gpui::transparent_black(), 0.0),
         };
-        Self {
+        Ok(Self {
             color,
             rows: Rows::Band(width),
             below: 0.0,
             padding: crate::padding_of(&bar),
             qt: false,
             inset: false,
-        }
+        })
     }
 
     /// The line with no padding laid at the bar's sides: under

@@ -3373,6 +3373,16 @@ and many have since drifted, as the archive's [README](README.md) warns.
       *Core round 67 (2026-12-24):* the same datum holds a held key (K954, K955, probe Q42): it blinks from its press
       until it repeats and stays shown while it repeats, and a modifier's press leaves the blink's phase, its
       release restarting it.
+  *Closed 2026-12-24, fixed where gpui-base lets it (gpui round 28):* a focused read-only field (the `Input`'s
+      `readonly`) draws no caret where `caret.shown_in_read_only` is false (`widgets/text_field.rs` `layered`, the
+      editor style's caret clear; test `a_read_only_field_draws_its_caret_as_the_theme_states`, kde-breeze and the
+      datum cleared); under `input.caret_typing` `SolidUntilRelease` a single-line field's blink starts again, shown,
+      at each key's press (`App::observe_keystrokes`, after the action) and release (`typing_keeps_the_caret`; test
+      `typing_keeps_the_caret_as_the_theme_states`: held 400 ms shown, 450 ms after the release shown, 550 ms
+      hidden; the datum cleared, hidden at 400 ms as gpui-base's). Left as class U rows of limits.md ("gpui's caret
+      beyond its blink"): `text_area.caret_typing` `ShownAtPress` (K807) and `caret.direction_mark` `QtFlag` (K808),
+      gpui-base keeping its blink's phase and state crate-private; README Limits "The caret beyond its blink". Not
+      measured and as built: a key held past the shown half and before the auto-repeat (the caret hides at 500 ms).
   *Closed 2026-12-25, fixed (gpui round 29, 3d25f23c9):* the held key and the modifier as core round 67 states
       them (K954, K955): a modifier's press no longer restarts the blink and its release does; a held key blinks
       from its press until it repeats, each repeat a press. The read-only caret, the text area's `ShownAtPress`
@@ -3428,6 +3438,16 @@ and many have since drifted, as the archive's [README](README.md) warns.
       kept. Not built: an icon at the trailing end (no preset states one, its margin is measured from the leading
       corner only), right to left (not measured); the icon comes after gpui-component's start window controls
       where the desktop's button layout puts any at the left.
+  *Closed again 2026-12-26 (gpui round 34), the open copy of core round 69's wording merged here:* what core round
+      69 added was built since: a monochrome icon in `caption_icon(WindowIcon, _)`'s colour (K970, 361e7c96c; test
+      `a_monochrome_theme_icon_takes_the_caption_icons_colour`, since round 34 also under a scheme with no Header
+      group, which keeps the icon's own ink) and the title bar laid out in `title_bar_direction` (K972, gpui round
+      30, e8482190f; tests `the_window_icon_lies_in_the_title_bars_direction` and
+      `the_caption_buttons_follow_the_layout_in_the_title_bars_direction`). The values as corrected: a box of 20 at
+      margin 4 in a bar 28 high under KWin's default title font and button size (K952 as corrected 2026-12-25, K914;
+      core round 75), and since core round 77 the box, its margin and the bar by the title font and the button size
+      (K1119 to K1135); `the_title_bar_sample_shows_the_window_icon_where_the_theme_places_it` reads them from the
+      datum since round 34, not the 24 box at (6, 6) of the first closing.
 
 ### Closed items from Upstream PR candidates from v0.5.8 (Tier U)
 
@@ -7432,23 +7452,6 @@ platform (`native-theme/src/watch/`).
       was never the field's (K270). The text field's side was gated in round 27. Test
       `without_qt_the_page_keys_step_by_none` (`widgets/tests/number_field.rs`); README Limits line as above. Left as
       K243's: the held arrow's pointer rules, which the D10 entry's item (6) holds.
-- [x] [error 0.8.3] (KDE K806) The gpui connector does not follow KDE's caret beyond its blink in gpui-base's text
-      field and text area: kde-breeze states that a read-only field shows no caret (`caret.shown_in_read_only`
-      `Some(false)`, K803), that a single-line field keeps it solid while typed in and restarts the blink at each
-      key's release (`input.caret_typing` `SolidUntilRelease`, K806) and a multi-line one shows it at each press and
-      keeps blinking (`text_area.caret_typing` `ShownAtPress`, K807), and that a line of both directions draws one
-      caret with a direction flag (`caret.direction_mark` `QtFlag`, K808). Crate: gpui; size S; checked: K803 to
-      K808; release in the sorting: 0.8.3.
-  *Closed 2026-12-24, fixed where gpui-base lets it (gpui round 28):* a focused read-only field (the `Input`'s
-      `readonly`) draws no caret where `caret.shown_in_read_only` is false (`widgets/text_field.rs` `layered`, the
-      editor style's caret clear; test `a_read_only_field_draws_its_caret_as_the_theme_states`, kde-breeze and the
-      datum cleared); under `input.caret_typing` `SolidUntilRelease` a single-line field's blink starts again, shown,
-      at each key's press (`App::observe_keystrokes`, after the action) and release (`typing_keeps_the_caret`; test
-      `typing_keeps_the_caret_as_the_theme_states`: held 400 ms shown, 450 ms after the release shown, 550 ms
-      hidden; the datum cleared, hidden at 400 ms as gpui-base's). Left as class U rows of limits.md ("gpui's caret
-      beyond its blink"): `text_area.caret_typing` `ShownAtPress` (K807) and `caret.direction_mark` `QtFlag` (K808),
-      gpui-base keeping its blink's phase and state crate-private; README Limits "The caret beyond its blink". Not
-      measured and as built: a key held past the shown half and before the auto-repeat (the caret hides at 500 ms).
 - [x] [error 0.8.3] (KDE K199) The gpui connector applies two Qt rules under every preset: it cuts an over-long
       corner radius per axis (the gpui lane's review of round 27, S4: adwaita's progress bar painted as paths), and
       it mixes every fade's and transition's colours by Breeze's premultiplied `KColorUtils::mix` (its minor 4).

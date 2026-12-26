@@ -976,8 +976,10 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// them only whole tabs show, as many as fit, widened to share the room,
 /// the first and the last 1 under the buttons; no menu button
 /// (gnome-black-box.md GN-77; `scroll::end_buttons`). The strip stands at
-/// its start, its back button disabled: a press on a button does nothing
-/// until GNOME probe GN-81 has measured what GTK's does.
+/// its start, its back button disabled, until a tab hidden in a later row
+/// is selected or focused, which brings that row into view
+/// (`scroll::Reveal`); a press on a button does nothing until GNOME probe
+/// GN-81 has measured what GTK's does.
 ///
 /// Right to left ([`LayoutDirection::global`]), the tabs run from the
 /// bar's right edge, each one's `border.padding` sides mirrored and the
@@ -1352,18 +1354,21 @@ impl RenderOnce for TabBar {
             width: scroll.bounds().size.width,
             labels: self.tabs.iter().map(|tab| tab.label.clone()).collect(),
         };
+        // The tabs to reveal this frame, once the handle that reveals them
+        // is known (`scroll::Reveal`): the current one, then the focused one.
+        let mut to_reveal: Vec<usize> = Vec::new();
         let current = window.use_keyed_state(format!("{}-current", self.id), cx, |_, _| None);
         if current.read(cx).as_ref() != Some(&shown) {
             current.update(cx, |v, _| *v = Some(shown));
             if !self.wrap && selected < self.tabs.len() {
-                scroll.scroll_to_item(selected);
+                to_reveal.push(selected);
             }
         }
         let last = window.use_keyed_state(format!("{}-focused", self.id), cx, |_, _| None::<usize>);
         if *last.read(cx) != focused {
             last.update(cx, |v, _| *v = focused);
             if let Some(ix) = focused {
-                scroll.scroll_to_item(ix);
+                to_reveal.push(ix);
             }
         }
         let by_key = super::focus_followed_key((self.id.clone(), "focus-visible"), window, cx);
@@ -1396,6 +1401,15 @@ impl RenderOnce for TabBar {
         });
         let paged_handle =
             window.use_keyed_state(format!("{}-paged", self.id), cx, |_, _| ScrollHandle::new());
+        // Under any other layout the paging is forgotten, so a theme laying
+        // GTK's notebook again starts from no buttons.
+        let notebook = ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
+            r.tab.layout == Some(native_theme::TabLayout::GtkNotebook)
+        });
+        if !notebook && *paging_state.read(cx) != scroll::Paging::default() {
+            paging_state.update(cx, |paging, _| *paging = scroll::Paging::default());
+            paged_handle.update(cx, |handle, _| *handle = ScrollHandle::new());
+        }
         // Read again: the keyed handles took `cx` mutably.
         let Some(theme) = ThemeSource::of(cx) else {
             return self.fallback();
@@ -1463,7 +1477,11 @@ impl RenderOnce for TabBar {
         // alone, whose line lies below the tabs gpui lays where the bar's
         // height times the scale is no whole number (kde-more.md K249: no
         // line under the selected tab in any kind, row 37 at 1.25).
-        let bar_line = line::BarLine::of(r, state, self.pages, cx);
+        // A stroke gpui cannot draw as one colour: gpui-component's bar, as
+        // for any look the theme states and gpui cannot draw.
+        let Ok(bar_line) = line::BarLine::of(r, state, self.pages, cx) else {
+            return self.fallback();
+        };
         let qt_layout = r.tab.layout == Some(native_theme::TabLayout::QTabBar);
         let opening = match look.border_sides {
             Some([_, right, bottom, left]) if qt_layout && bottom <= px(0.) => {
@@ -1545,12 +1563,19 @@ impl RenderOnce for TabBar {
             .map(|paging| *paging.read(cx))
             .filter(|now| now.shown);
         // The handle the strip lays its tabs under. While it shows whole
-        // tabs in rows, one of its own, which nothing scrolls: a tab
-        // revealed through `scroll` would move the rows.
+        // tabs in rows, one of its own, which only a reveal moves, a row at a
+        // time: a tab revealed through `scroll` would move the rows sideways.
         let laid = match paged {
             Some(_) => paged_handle.read(cx).clone(),
             None => scroll.clone(),
         };
+        let reveal = match paged {
+            Some(_) => scroll::Reveal::Rows(laid.clone()),
+            None => scroll::Reveal::Strip(scroll.clone()),
+        };
+        for ix in to_reveal {
+            reveal.to(ix);
+        }
         let selected = self.selected;
         let observer = self.observer.clone();
         let outward = look.outward_radius;
@@ -1562,7 +1587,7 @@ impl RenderOnce for TabBar {
         let tabs = self.tabs.into_iter().enumerate().map(|(ix, tab)| {
             let written = written.get(ix).cloned().flatten();
             let on_click = self.on_click.clone();
-            let scroll = scroll.clone();
+            let reveal = reveal.clone();
             let is_selected = ix == selected;
             // A selected tab that curves out at its feet has no bottom edge,
             // so nothing is inset from its bottom side.
@@ -1846,7 +1871,7 @@ impl RenderOnce for TabBar {
                 })
                 .when_some(on_click, |tab, on_click| {
                     tab.on_click(move |_, window, cx| {
-                        scroll.scroll_to_item(ix);
+                        reveal.to(ix);
                         cx.notify(view);
                         on_click(&ix, window, cx)
                     })
@@ -2014,7 +2039,7 @@ impl RenderOnce for TabBar {
                 selected,
                 turned,
                 self.on_click.clone(),
-                scroll.clone(),
+                reveal.clone(),
                 view,
             )
             .absolute()
@@ -2094,7 +2119,7 @@ impl RenderOnce for TabBar {
                 line
             }
         });
-        let keys = selects.then(|| keys_select(probes, rtl, self.on_click, scroll, view));
+        let keys = selects.then(|| keys_select(probes, rtl, self.on_click, reveal, view));
         let line_painter =
             bar_line.map(|bar_line| line::painter(bar_line, stated_tabs, opening, observer));
         div()
@@ -2152,7 +2177,7 @@ fn keys_select(
     probes: Vec<gpui::FocusHandle>,
     rtl: bool,
     on_click: Option<TabClick>,
-    scroll: ScrollHandle,
+    reveal: scroll::Reveal,
     view: gpui::EntityId,
 ) -> impl Fn(&gpui::KeyDownEvent, &mut Window, &mut App) + 'static {
     move |event, window, cx| {
@@ -2183,7 +2208,7 @@ fn keys_select(
             cx.stop_propagation();
             return;
         };
-        scroll.scroll_to_item(target);
+        reveal.to(target);
         cx.notify(view);
         on_click(&target, window, cx);
     }
@@ -2209,7 +2234,7 @@ fn wheel_chooses(
     selected: usize,
     turned: gpui::Entity<f32>,
     on_click: Option<TabClick>,
-    scroll: ScrollHandle,
+    reveal: scroll::Reveal,
     view: gpui::EntityId,
 ) -> gpui::Canvas<gpui::Hitbox> {
     canvas(
@@ -2258,7 +2283,7 @@ fn wheel_chooses(
                 let Some(on_click) = on_click.as_ref().filter(|_| target != selected) else {
                     return;
                 };
-                scroll.scroll_to_item(target);
+                reveal.to(target);
                 cx.notify(view);
                 on_click(&target, window, cx);
             });

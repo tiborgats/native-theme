@@ -713,8 +713,10 @@ impl Steps {
 
 /// Under `input.interaction` `QLineEdit` a focus by Tab selects all the
 /// single-line field's text (kde-more.md K957: Tab into a `QLineEdit`
-/// selected its whole text). Only Tab: Shift+Tab, a click and the other
-/// ways in were not measured, so they keep gpui-component's own caret.
+/// selected its whole text). Only a plain Tab, the last keystroke before
+/// the focus, with no modifier: Shift+Tab, a click, Escape handing the
+/// focus back from a popup, a mnemonic's buddy and the other ways in were
+/// not measured, so they keep gpui-component's own caret.
 fn tab_selects_all(state: &Entity<InputState>, window: &mut Window, cx: &mut App) {
     let stated = ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
         r.input.interaction == Some(native_theme::InputInteraction::QLineEdit)
@@ -724,19 +726,28 @@ fn tab_selects_all(state: &Entity<InputState>, window: &mut Window, cx: &mut App
     }
     let key = ElementId::NamedInteger("native-tab-selects-all".into(), state.entity_id().as_u64());
     window.use_keyed_state(key, cx, |window, cx| {
-        cx.subscribe_in(
+        let by_tab = Rc::new(Cell::new(false));
+        let seen = by_tab.clone();
+        // Heard before the keystroke is dispatched, so before the focus it
+        // moves.
+        let keys = cx.intercept_keystrokes(move |event, _, _| {
+            let modifiers = event.keystroke.modifiers;
+            seen.set(event.keystroke.key == "tab" && !modifiers.modified());
+        });
+        let focus = cx.subscribe_in(
             state,
             window,
-            |_, input: &Entity<InputState>, event: &InputEvent, window, cx| {
+            move |_, input: &Entity<InputState>, event: &InputEvent, window, cx| {
                 if matches!(event, InputEvent::Focus)
                     && window.last_input_was_keyboard()
-                    && !window.modifiers().shift
+                    && by_tab.get()
                 {
                     let length = input.read(cx).value().len();
                     input.update(cx, |input, cx| input.set_selected_range(0..length, cx));
                 }
             },
-        )
+        );
+        (keys, focus)
     });
 }
 

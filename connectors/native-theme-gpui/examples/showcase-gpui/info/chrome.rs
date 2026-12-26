@@ -1498,8 +1498,39 @@ pub fn tab_bar_padding(container_margin: Option<Pixels>) -> String {
     }
 }
 
-/// A theme-drawn tab row's padding: no layout margin, `tab.bar`'s own.
-pub const NATIVE_TAB_BAR_PADDING: &str = "the bar stands where its tab widget stands, with no layout margin (layout.container_margin is not laid round it), as a QTabWidget that is a window's central widget (kde-more.md K814); its tabs start at tab.bar's padding, which widgets::TabBar lays itself: framed 1, in document mode 0 under kde-breeze (K813, K814), the bar's own sides under adwaita (gnome-black-box.md GN-80), none beside a notebook's scroll button (GN-77)";
+/// A theme-drawn tab row's padding: no layout margin, `tab.bar`'s own as
+/// `widgets::TabBar` lays it under `r`'s `tab.layout`, the bar over pages
+/// in document mode (`over_pages`) or alone.
+pub fn native_tab_bar_padding(r: &NtTheme, over_pages: bool) -> String {
+    use native_theme::{TabLayout, TabQuery, TabVariant};
+    let place = "the bar stands where its tab widget stands, with no layout margin (layout.container_margin is not laid round it), as a QTabWidget that is a window's central widget (kde-more.md K814)";
+    let sides = |query: TabQuery, home: &str| {
+        let [_, right, _, left] = native_theme_gpui::padding_of(&r.tab.bar(query));
+        let side = |side: Option<f32>| {
+            side.map_or_else(|| "none".to_string(), |v| format!("{}px", px_text(v)))
+        };
+        format!(
+            "its tabs start at {home}'s padding, which widgets::TabBar lays itself: {} at the left, {} at the right",
+            side(left),
+            side(right)
+        )
+    };
+    let tabs = match r.tab.layout {
+        Some(TabLayout::QTabBar) if over_pages => {
+            sides(
+                TabQuery::new(WidgetState::NONE).variant(TabVariant::Document),
+                "tab.bar(Document)",
+            ) + " (K813, K814)"
+        }
+        Some(TabLayout::QTabBar) => "a bar alone lays no padding of tab.bar's (K814)".to_string(),
+        Some(TabLayout::GtkNotebook) => {
+            sides(TabQuery::new(WidgetState::NONE), "tab.bar")
+                + " (gnome-black-box.md GN-80), none beside a notebook's scroll button (GN-77)"
+        }
+        _ => "the bar lays no padding of tab.bar's under this tab.layout".to_string(),
+    };
+    format!("{place}; {tabs}")
+}
 
 /// The content panel's page TabBar (showcase-layout S3), with upstream's menu of every
 /// tab. `native` is the installed 0.8.0 theme, whose

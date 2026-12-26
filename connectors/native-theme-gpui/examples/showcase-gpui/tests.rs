@@ -1720,9 +1720,11 @@ fn the_title_bar_sample_is_drawn_and_leaves_the_window_alone(cx: &mut TestAppCon
 
 /// §14.7 (core round 68, K952): under kde-breeze's `window_icon_rule`
 /// `KWinDecoration` the Layout page's TitleBar sample shows the window's
-/// icon in a 20 box at (4, 4) of the bar, a 16 px icon at its own size,
-/// centred, on (6, 6) to (21, 21), and a 64 px one scaled to the box
-/// (kde-more.md K952, as corrected 2026-12-25), in a bar 28 high (K914).
+/// icon in the box `caption_button(WindowIcon)` states at its margin (20 at
+/// (4, 4) under KWin's default title font and button size, kde-more.md
+/// K952 as corrected 2026-12-25; by the font and the button size since
+/// core round 77, K1119 to K1135), a 16 px icon at its own size, centred,
+/// and a 64 px one scaled to the box, in a bar of the stated height (K914).
 /// Under adwaita, which states no rule, no icon.
 #[gpui::test]
 fn the_title_bar_sample_shows_the_window_icon_where_the_theme_places_it(cx: &mut TestAppContext) {
@@ -1760,20 +1762,52 @@ fn the_title_bar_sample_shows_the_window_icon_where_the_theme_places_it(cx: &mut
         let image = cx.debug_bounds("native-window-icon-image")?;
         Some([at(frame), at(image)])
     };
+    let small = place(&mut cx, "kde-breeze", 16);
+    // The box, its margin and the bar's height, as kde-breeze states them.
+    let stated = cx.update(|_, cx| {
+        crate::support::resolved(cx).map(|r| {
+            let part = r.window.caption_button(
+                native_theme::CaptionButtonKind::WindowIcon,
+                native_theme::WidgetState::NONE,
+            );
+            (
+                part.min_size,
+                part.margin,
+                r.window
+                    .title_bar_height(native_theme::WindowState::default()),
+            )
+        })
+    });
+    assert!(
+        matches!(stated, Some(([Some(_), Some(_)], _, Some(_)))),
+        "kde-breeze states the icon's box and the bar's height: {stated:?}"
+    );
+    let Some(([Some(w), Some(h)], margin, Some(height))) = stated else {
+        return;
+    };
+    let frame = (margin.left, margin.top, w, h);
     assert_eq!(
-        place(&mut cx, "kde-breeze", 16),
-        Some([(4., 4., 20., 20.), (6., 6., 16., 16.)]),
-        "the 20 box at (4, 4), a 16 px icon not scaled up"
+        small,
+        Some([
+            frame,
+            (
+                margin.left + (w - 16.) / 2.,
+                margin.top + (h - 16.) / 2.,
+                16.,
+                16.
+            )
+        ]),
+        "the stated box at its margin, a 16 px icon not scaled up, centred"
     );
     assert_eq!(
         place(&mut cx, "kde-breeze", 64),
-        Some([(4., 4., 20., 20.), (4., 4., 20., 20.)]),
+        Some([frame, frame]),
         "a 64 px icon, scaled to the box"
     );
     assert_eq!(
         bounds_of(&mut cx, LAYOUT_TITLE_BAR).size.height,
-        px(28.),
-        "the bar 28 high"
+        px(height),
+        "the bar at the stated height"
     );
     let none = place(&mut cx, "adwaita", 16);
     assert!(none.is_none(), "adwaita places no icon: {none:?}");
