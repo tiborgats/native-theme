@@ -471,7 +471,13 @@ function Run-Set($set, [string] $hostExe, [string] $root) {
     }
     foreach ($key in $set.Writes) {
         $before = Read-Value $key.Path $key.Name
-        New-Item -Path $key.Path -Force -ErrorAction SilentlyContinue | Out-Null
+        # Only a missing key is made: New-Item -Force on an existing key
+        # replaced it with an empty one, which took the key's other values
+        # (Personalize's EnableTransparency, DWM's AccentColor and
+        # ColorizationColor) away for the rest of the job (run 51941682573:
+        # EnableTransparency 1 before set E1's writes, absent after; the
+        # host's AdvancedEffectsEnabled true before, false after).
+        if (-not (Test-Path -Path $key.Path)) { New-Item -Path $key.Path -ErrorAction SilentlyContinue | Out-Null }
         Set-ItemProperty -Path $key.Path -Name $key.Name -Value $key.Value -Type DWord
         $after = Read-Value $key.Path $key.Name
         "$($key.Path)\$($key.Name): before $(Show-Value $before); set $(Show-Value $key.Value); read back $(Show-Value $after)" |
@@ -603,7 +609,7 @@ if ($Plan -eq 'all') {
 $accessibility = 'HKCU:\Software\Microsoft\Accessibility'
 $before = (Get-ItemProperty -Path $accessibility -Name TextScaleFactor -ErrorAction SilentlyContinue).TextScaleFactor
 Note "TextScaleFactor before: $(if ($null -eq $before) { 'absent' } else { $before })"
-New-Item -Path $accessibility -Force | Out-Null
+if (-not (Test-Path -Path $accessibility)) { New-Item -Path $accessibility | Out-Null }
 Set-ItemProperty -Path $accessibility -Name TextScaleFactor -Value 150 -Type DWord
 if (-not (Run-Host (Join-Path $Out 'text-scale') @('--text-scale-only') 120000 'text-scale run')) { $script:failed = $true }
 if ($null -eq $before) {
