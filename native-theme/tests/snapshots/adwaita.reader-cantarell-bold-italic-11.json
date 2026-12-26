@@ -257,7 +257,8 @@
     "spin_repeat_delay_ms": null,
     "spin_repeat_interval_ms": null,
     "row_reveal_extra_ms": null,
-    "long_press_clicks": null
+    "long_press_clicks": null,
+    "tab_slide": null
   },
   "motion_tokens": {
     "fast": null,

@@ -398,6 +398,19 @@ pub enum PopupPlacement {
     /// height, not slid. How a press outside the open menu closes it is
     /// [`ContextMenuDismissal`]'s, a datum of its own.
     ///
+    /// A context menu opened by the Menu key (kde-more.md K1186, probe Q65,
+    /// X11, a table's menu at its current cell's centre,
+    /// [`ListInteraction::QtItemView`](crate::ListInteraction::QtItemView)):
+    /// its top left corner stands at the event's point `g` left to right,
+    /// and right to left too, unlike a menu at the pointer, unless the
+    /// pointer was last seen in the window within 3 pixels left of or above
+    /// `g` to 2 right of or below it: then it stands as a menu at the pointer
+    /// does, its logical x that pointer's less its width. A pointer that left
+    /// the window from there still counts; one moved elsewhere in the window
+    /// first does not. A menu for a cell scrolled out of view stands at its
+    /// point, outside the window. Measured at scale 1, light, one menu 79 x
+    /// 153 opened by `QMenu::popup`; not measured near the screen's edges.
+    ///
     /// Measured on one screen with no window manager (Xvfb), in the light
     /// scheme, one menu 76 x 153 logical, opened by `QMenu::exec` at the
     /// pointer on a right press. Not measured: the dark scheme, the top

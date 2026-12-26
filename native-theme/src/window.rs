@@ -370,21 +370,32 @@ pub enum WindowIconRule {
     ///   `[Colors:Header][Inactive] ForegroundNegative`, in an active window
     ///   too (K1150, K1151; Breeze's #da4453 gives #ff98a2, #da4453 and
     ///   #6d2229), without that subgroup the Header group's; the Window
-    ///   set's where the group read lacks the key (K1168, K1169) and without
-    ///   both Header groups, with `[WM]` or without it (K1152, K1167). The
-    ///   foreground is the Header set's text, the Button set's changing
-    ///   nothing (K1170). Without both Header groups and with `[WM]`, it is
+    ///   set's where the group read lacks the key (K1168, K1169). Without
+    ///   both Header groups n is the Window set's: with `[WM]` the
+    ///   `[Colors:Window]` one, as written (K1152, K1191); without `[WM]` the
+    ///   `[Colors:Window][Inactive]` subgroup's where the scheme has it, else
+    ///   the `[Colors:Window]` one (K1167, K1187, K1189), taken through the
+    ///   inactive effects where they are on, in an active window too (K1190;
+    ///   the fills within 1 of the rule); a subgroup without the key lights
+    ///   the button in a colour whose source was not traced, and none is
+    ///   stated. The foreground is the Header set's text, the Button set's
+    ///   changing nothing (K1170), stated where the Window set's text is the
+    ///   Header set's, and in an inactive window where the inactive title's
+    ///   text is it too. Without both Header groups and with `[WM]`, it is
     ///   the title's: `[WM] activeForeground`, in an inactive window
-    ///   `inactiveForeground` (#707d8a read, held by the Window set's
-    ///   `ForegroundInactive` too; which of the keys holding the same value
-    ///   is read is not separated, so kde-breeze states it where the system
-    ///   states them as one). Without `[WM]` either, the title's text, the
-    ///   Window set's `ForegroundNormal`, active and inactive alike, on the
-    ///   Window set's `BackgroundNormal` (K1167). The glyph is drawn in the bar's own
+    ///   `inactiveForeground`, as written, each where stated, the other sets'
+    ///   text and the inactive effects changing nothing (K1152, K1191);
+    ///   under a palette, whose title text was not read there, none. Without
+    ///   `[WM]` either, the title's text, the Window set's `ForegroundNormal`
+    ///   on its `BackgroundNormal`, in an inactive window the inactive title's
+    ///   text on its bar: the `[Colors:Window][Inactive]` subgroup's where the
+    ///   scheme has it, through the inactive effects where they are on
+    ///   (K1167, K1187, K1188, K1190, light and dark; maximize and restore as
+    ///   minimize, K1192). The glyph is drawn in the bar's own
     ///   fill while lit ([`caption_icon`](WindowChrome::caption_icon)): the
-    ///   close glyph under every n and every title-bar source read (K1164,
-    ///   its centre the bar's colour at 0.93 to 0.96 coverage), the others
-    ///   read under a Header group alone. A
+    ///   close glyph wherever the close fills are stated (K1164, under every
+    ///   n and every title-bar source read, its centre the bar's colour at
+    ///   0.93 to 0.96 coverage), the others read under a Header group alone. A
     ///   press stays drawn while held off the button, and a release off it
     ///   does nothing; a press leaves an inactive window inactive. No fade:
     ///   each look in the next frame.

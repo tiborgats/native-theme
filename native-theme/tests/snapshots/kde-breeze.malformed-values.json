@@ -268,7 +268,12 @@
     "spin_repeat_delay_ms": 500,
     "spin_repeat_interval_ms": 150,
     "row_reveal_extra_ms": 100,
-    "long_press_clicks": true
+    "long_press_clicks": true,
+    "tab_slide": {
+      "duration_ms": 250,
+      "delay_ms": 0,
+      "timing": "quad_in_out"
+    }
   },
   "motion_tokens": {
     "fast": {
@@ -9127,6 +9132,12 @@
     "quote": {
       "fill": "none",
       "stroke": "none",
+      "padding": {
+        "top": 0.0,
+        "right": 0.0,
+        "bottom": 0.0,
+        "left": 0.0
+      },
       "margin": {
         "right": 40.0,
         "left": 40.0
