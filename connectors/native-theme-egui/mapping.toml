@@ -285,7 +285,7 @@ verdict = "direct"
 sinks   = [
   { path = "visuals.widgets.noninteractive.bg_stroke.width" },
   { path = "visuals.window_stroke.width" },
-  { path = "visuals.window_shadow.blur", when = "the carrier's blur, which marks the frame and is never drawn: one more where under layout.raster_rule QtRaster an earlier part of the theme has the same carrier and its line lies on another path (shadow::carrier, Entry::path)" },
+  { path = "shadow.blur", surface = "window", when = "the carrier's blur, which marks the frame and is never drawn: one more where under layout.raster_rule QtRaster an earlier part of the theme has the same carrier and its line lies on another path (shadow::carrier, Entry::path)" },
   { path = "visuals.widgets.hovered.bg_stroke.width", scope = "menu", when = "a rule states the stroke for menu.item(HOVER) and menu.item(HOVER).stroke.width is unstated: the item's outline takes the base's window_stroke width (style::roles::menu)" },
   { path = "visuals.widgets.active.bg_stroke.width", scope = "menu", when = "a rule states the stroke for menu.item(HOVER) and menu.item(HOVER).stroke.width is unstated: the item's outline takes the base's window_stroke width (style::roles::menu)" },
   { path = "visuals.widgets.open.bg_stroke.width", scope = "menu", when = "a rule states the stroke for menu.item(HOVER) and menu.item(HOVER).stroke.width is unstated: the item's outline takes the base's window_stroke width (style::roles::menu)" },
@@ -7186,7 +7186,6 @@ sinks   = [
 "window.outer_margin.top"    = "as window.outer_margin.left"
 "window.outer_margin.bottom" = "as window.outer_margin.left"
 "window.shadow.offset" = "Frame::window's, the base style's visuals.window_shadow, which window.frame(normal).shadows gates (§3.4, §6.14; frame.rs:200)"
-"window.shadow.blur"   = "as window.shadow.offset"
 "window.shadow.spread" = "as window.shadow.offset"
 "window.shadow.color"  = "as window.shadow.offset"
 "window_title_bar.inner_margin.left"   = "Frame::window's, as the window frame's; the title bar states only its fill and its line (§5.2)"

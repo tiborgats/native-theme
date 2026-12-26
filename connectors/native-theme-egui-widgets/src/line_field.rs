@@ -173,6 +173,23 @@ impl egui::Widget for LineField<'_> {
             let range = egui::text_edit::TextEditState::load(&ctx, id)
                 .and_then(|state| state.cursor.char_range());
             ctx.data_mut(|d| d.insert_temp(held_key, (pass, range)));
+        } else if held.is_some_and(|(at, _)| at.saturating_add(1) == pass) {
+            // the focus let go in this pass: held only where a Tab let it go
+            let tabbed = ui.input(|i| {
+                i.events.iter().any(|event| {
+                    matches!(
+                        event,
+                        egui::Event::Key {
+                            key: egui::Key::Tab,
+                            pressed: true,
+                            ..
+                        }
+                    )
+                })
+            });
+            if !tabbed {
+                ctx.data_mut(|d| d.remove::<(u64, Option<egui::text::CCursorRange>)>(held_key));
+            }
         }
         response
     }

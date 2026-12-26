@@ -1841,6 +1841,21 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
             let shadow = carried(c, carrier, shadow);
             Some(shadow_field(shadow, p.rsplit('.').next().unwrap_or("")).ok_or("a shadow field")?)
         }
+        // the window surface's frame: `Frame::window`'s, the base style's window shadow
+        // (`style::compile_from`), which the base's arm above gives
+        (None, _, Some("window"), p) if p.starts_with("shadow.") => {
+            use crate::shadow::carrier::Part;
+            let own = c.scheme.default_style().visuals; // egui/src/memory/theme.rs:24-29
+            let frame = r.window.frame(native_theme::WindowState::default());
+            let shadow = shadow_of(
+                own.window_shadow,
+                crate::to_color32(r.colors.shadow),
+                drop_layer(&frame),
+                shadowed(&frame),
+            );
+            let shadow = carried(c, Part::Window, shadow);
+            Some(shadow_field(shadow, p.rsplit('.').next().unwrap_or("")).ok_or("a shadow field")?)
+        }
         // a surface egui's preset frame casts no shadow for: a drop layer the theme states for
         // its part as stated, else the preset's (`style::frames::drop_shadow`)
         (

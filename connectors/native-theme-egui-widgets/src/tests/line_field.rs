@@ -251,6 +251,59 @@ fn under_kde_tab_in_a_line_field_that_is_the_only_stop_changes_nothing() -> Test
     Ok(())
 }
 
+/// K957, K1163: the line field, the only focus stop, that let the focus go to a click on the
+/// empty window takes it back by a Tab in the next pass as any Tab into it does, its whole text
+/// selected: the selection it held is given back only where a Tab let the focus go.
+#[test]
+fn under_kde_a_field_left_by_a_click_and_tabbed_into_selects_all() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let mut text = "hello".to_owned();
+    let mut lay = |input: egui::RawInput, focus: bool| {
+        let mut shown = None;
+        let _ = pass(&ctx, input, |ui| {
+            let _ = ui.label("Name");
+            let field = ui.add(LineField::new(&mut text).id_salt("field"));
+            if focus {
+                field.request_focus();
+            }
+            let _ = ui.allocate_space(egui::vec2(200.0, 200.0));
+            shown = Some(field);
+        });
+        shown
+    };
+    let field = lay(idle(), true).ok_or("no field")?;
+    for _ in 0..2 {
+        let _ = lay(idle(), false);
+    }
+    let mut state = egui::TextEdit::load_state(&ctx, field.id).unwrap_or_default();
+    state
+        .cursor
+        .set_char_range(Some(egui::text::CCursorRange::two(
+            egui::text::CCursor::new(2),
+            egui::text::CCursor::new(4),
+        )));
+    state.store(&ctx, field.id);
+    let _ = lay(idle(), false);
+    let empty = egui::pos2(100.0, 150.0);
+    let _ = lay(pointer(empty, true), false);
+    let left = lay(pointer(empty, false), false).ok_or("no field")?;
+    assert!(
+        !left.has_focus(),
+        "the click on the empty window kept the focus"
+    );
+    let _ = lay(key(egui::Key::Tab, egui::Modifiers::NONE), false);
+    for _ in 0..3 {
+        let _ = lay(idle(), false);
+    }
+    let now = lay(idle(), false).ok_or("no field")?;
+    assert!(now.has_focus(), "Tab gave the field no focus");
+    let ends = egui::TextEdit::load_state(&ctx, field.id)
+        .and_then(|state| state.cursor.char_range())
+        .map(|range| (range.secondary.index.0, range.primary.index.0));
+    assert_eq!(ends, Some((0, 5)), "Tab into the field selects all");
+    Ok(())
+}
+
 /// A key's press (`Some(true)`, `Some(false)` for its repeat) or release (`None`).
 fn stroke(key: egui::Key, press: Option<bool>) -> egui::Event {
     egui::Event::Key {
@@ -282,17 +335,19 @@ fn under_kde_the_caret_shows_while_keys_come_and_blinks_again_from_a_release() -
     assert!(off > 0.5 * on, "the premise: {on} on, {off} off");
     let cycle = on + off;
     let mut text = String::new();
-    let mut lay = |time: f64, events: Vec<egui::Event>, shift: bool, focus: bool| {
+    let mut lay = |time: f64, mut events: Vec<egui::Event>, shift: bool, focus: bool| {
         let mut field = egui::Rect::NOTHING;
+        // egui holds the modifiers from one pass to the next, changed by this event
+        let modifiers = egui::Modifiers {
+            shift,
+            ..egui::Modifiers::NONE
+        };
+        events.insert(0, egui::Event::ModifiersChanged(modifiers));
         let out = pass(
             &ctx,
             egui::RawInput {
                 time: Some(time),
                 events,
-                modifiers: egui::Modifiers {
-                    shift,
-                    ..egui::Modifiers::NONE
-                },
                 focused: true,
                 ..Default::default()
             },

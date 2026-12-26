@@ -61,11 +61,11 @@ fn a_centred_label_starts_at_qts_pen() -> TestResult {
         for ppp in [1.0, 1.25] {
             for words in ["Apply", "Ok", "Settings"] {
                 let button = |ui: &mut egui::Ui| ui.add(Button::new(words));
+                // a tab as an application lays one, as wide as its label and padding, which
+                // egui centres its label in (a wider egui button lays its label at the start)
                 let tab = |ui: &mut egui::Ui| {
                     ui.native_scope(Role::Tab, RoleVariant::Normal, |ui| {
-                        label_on_row(ui, false, |ui| {
-                            ui.add(egui::Button::new(words).min_size(egui::vec2(120.0, 0.0)))
-                        })
+                        label_on_row(ui, false, |ui| ui.add(egui::Button::new(words)))
                     })
                     .inner
                 };
@@ -87,6 +87,186 @@ fn a_centred_label_starts_at_qts_pen() -> TestResult {
                     );
                     moved += usize::from(stated && (qt - own).abs() > 1.0 / 64.0);
                 }
+            }
+        }
+    }
+    assert!(
+        moved > 0,
+        "Qt's pen and egui's centring agree everywhere: this proves nothing"
+    );
+    Ok(())
+}
+
+/// The one image a pass painted, a `RECT` with a texture.
+fn painted_image(out: &egui::FullOutput) -> Result<egui::Rect, String> {
+    let images = flat(&out.shapes)
+        .into_iter()
+        .filter_map(|s| match s {
+            egui::Shape::Rect(shape) if shape.brush.is_some() => Some(shape.rect),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    match images.as_slice() {
+        [image] => Ok(*image),
+        _ => Err(format!("{} images painted", images.len())),
+    }
+}
+
+/// The `icon_spacing` of `role`'s scope under the theme installed in `ctx`.
+fn scoped_gap(ctx: &egui::Context, role: Role) -> f32 {
+    let mut gap = f32::NAN;
+    let _ = pass(ctx, at(0.5), |ui| {
+        gap = ui
+            .native_scope(role, RoleVariant::Normal, |ui| ui.spacing().icon_spacing)
+            .inner;
+    });
+    gap
+}
+
+/// K350: under kde-breeze, which states `typography.text_metrics` `QtFontMetrics`, a push
+/// button's 16 px icon and its text beside it lie where KDE's Qt lays them
+/// (`qt_push_button_with_icon_x`), and a tool button's, where the theme fills it at rest (patched
+/// in: K350 measured a tool button not raised on hover alone), where Qt lays a tool button's
+/// (`qt_tool_button_with_icon_x`): the icon on the device pixel `floor(s × x + 0.5)`, the pen at
+/// Qt's, from the response's left edge, the gap the button's scope's `icon_spacing`. At K350's
+/// scales and buttons 80 to 83 and 100 wide; somewhere the places differ from egui's centring of
+/// the icon, the gap and the text's width, so that the old places fail.
+#[test]
+fn an_icon_and_its_text_lie_at_qts_places() -> TestResult {
+    let sized = egui::load::SizedTexture::new(egui::TextureId::User(3), [16.0, 16.0]);
+    let icon = || egui::Image::from_texture(sized).alt_text("Open");
+    let filled = "[[widgets.toolbar.rules]]\nstates = []\nbutton.fill = \"#3070b0\"\n";
+    let mut moved = 0;
+    for tool in [false, true] {
+        let theme = if tool {
+            patched_theme(Preset::KdeBreeze, filled)
+        } else {
+            NtTheme::preset(Preset::KdeBreeze)
+        };
+        let (kind, role) = if tool {
+            (ButtonKind::Tool, Role::Toolbar)
+        } else {
+            (ButtonKind::Push, Role::Button)
+        };
+        for ppp in [1.0, 1.25, 1.5, 2.0] {
+            for width in [80.0, 81.0, 82.0, 83.0, 100.0] {
+                for words in ["Apply", "Ok", "Settings"] {
+                    let button = |ui: &mut egui::Ui| {
+                        let button = Button::new((icon(), words))
+                            .kind(kind)
+                            .min_size(egui::vec2(width, 0.0));
+                        ui.add(button)
+                    };
+                    let (ctx, out, r) = shown(&theme, ppp, button);
+                    let case = format!("tool {tool}, {words:?} in {width} at {ppp}");
+                    let gap = scoped_gap(&ctx, role);
+                    let text = painted_text(&out, words)?;
+                    let image = painted_image(&out).map_err(|e| format!("{case}: {e}"))?;
+                    let section = text.galley.job.sections.first().ok_or("no section")?;
+                    let font = &section.format.font_id;
+                    let defs = native_theme_egui::fonts::family_definitions(&ctx, &font.family)
+                        .ok_or("no face for the label's family")?;
+                    let natural = native_theme_egui::fonts::natural_width(&defs, font, words, ppp)
+                        .ok_or(format!("{case}: no natural width"))?
+                        as u32;
+                    let room = r.rect;
+                    // the 16 px icon given, not its painted width a few ulps off
+                    let (icon_x, pen) = if tool {
+                        native_theme_egui::native_theme::fonts::qt_tool_button_with_icon_x(
+                            room.width(),
+                            16.0,
+                            gap,
+                            natural,
+                        )
+                    } else {
+                        let advance = native_theme_egui::fonts::advance_units(&defs, font, words)
+                            .ok_or(format!("{case}: no advance"))?;
+                        native_theme_egui::native_theme::fonts::qt_push_button_with_icon_x(
+                            room.width(),
+                            16.0,
+                            gap,
+                            natural,
+                            advance,
+                        )
+                    };
+                    let icon_left = ((room.left() + icon_x) * ppp + 0.5).floor() / ppp;
+                    assert!(
+                        (image.left() - icon_left).abs() <= 1e-3,
+                        "{case}: the icon at {}, want {icon_left} ({room:?}, gap {gap}, natural \
+                         {natural}, icon x {icon_x}, pen {pen}, the text at {})",
+                        image.left(),
+                        text.pos.x
+                    );
+                    assert!(
+                        (text.pos.x - (room.left() + pen)).abs() <= 1.0 / 64.0,
+                        "{case}: the pen at {}, want {} ({room:?}, gap {gap})",
+                        text.pos.x,
+                        room.left() + pen
+                    );
+                    let content = image.width() + gap + text.galley.size().x;
+                    let own = room.center().x - 0.5 * content;
+                    moved += usize::from((image.left() - own).abs() > 1.0 / 64.0);
+                }
+            }
+        }
+    }
+    assert!(
+        moved > 0,
+        "Qt's places and egui's centring agree everywhere: this proves nothing"
+    );
+    Ok(())
+}
+
+/// K325, K350: under kde-breeze, which states `typography.text_metrics` `QtFontMetrics`, a
+/// segment's label and a progress bar's percentage start where KDE's Qt starts the pen of a text
+/// it centres across their box (`qt_centred_pen_x` on the text's advance): the segment's rect,
+/// and the box at the bar's end the bar records as its `label` part. At scales 1, 1.25 and 1.5;
+/// somewhere the pen differs from egui's centring of the text's width.
+#[test]
+fn a_segments_and_a_progress_bars_text_start_at_qts_pen() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let labels = ["Day", "Week", "Settings"];
+    let mut moved = 0;
+    for ppp in [1.0, 1.25, 1.5] {
+        let control = |ui: &mut egui::Ui| ui.add(SegmentedControl::new(&mut 0, labels));
+        let bar = |ui: &mut egui::Ui| {
+            ui.add(ProgressBar::new(0.4).desired_width(280.0).show_percentage())
+        };
+        let mut boxes = Vec::new();
+        let (ctx, out, r) = shown(&theme, ppp, control);
+        let parts = Parts::of(&r).ok_or("no segment parts")?;
+        for (i, words) in labels.iter().enumerate() {
+            let rect = parts
+                .get(&format!("segment_{i}"))
+                .ok_or(format!("no segment_{i}"))?;
+            boxes.push((
+                format!("segment {words:?}"),
+                painted_text(&out, words)?,
+                rect,
+            ));
+        }
+        let shapes = (ctx, boxes);
+        let (bar_ctx, out, r) = shown(&theme, ppp, bar);
+        let parts = Parts::of(&r).ok_or("no bar parts")?;
+        let label = parts.get("label").ok_or("no label part")?;
+        let drawn = [
+            shapes,
+            (
+                bar_ctx,
+                vec![("percentage".to_owned(), painted_text(&out, "40%")?, label)],
+            ),
+        ];
+        for (ctx, boxes) in drawn {
+            for (name, text, room) in boxes {
+                let case = format!("{name} at {ppp}");
+                let qt = qt_pen(&ctx, &text, room).map_err(|e| format!("{case}: {e}"))?;
+                assert!(
+                    (text.pos.x - qt).abs() <= 1.0 / 64.0,
+                    "{case}: at {}, want Qt's {qt} across {room:?}",
+                    text.pos.x
+                );
+                let own = room.center().x - 0.5 * text.galley.size().x;
+                moved += usize::from((qt - own).abs() > 1.0 / 64.0);
             }
         }
     }

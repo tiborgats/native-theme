@@ -230,12 +230,12 @@ fn a_combo_box_is_qts_height_at_every_size() -> TestResult {
     Ok(())
 }
 
-/// K314: a plain `QComboBox` whose item shows an icon is max(ceil(font height) + 2, 20, icon + 2)
-/// + 12 high, measured at 9, 10, 10.5, 11, 12, 13.5 and 14 pt: with a 22 px icon 36 up to 12 pt,
-/// then the font's 39 and 40; with a 16 px one, KDE's default, K254's heights unchanged. The
-/// crate's drop-down given the icon (`ComboBox::selected_image`) is that box, its frame 1 inside
-/// it, and its text starts past the icon. Fails on the old code, whose drop-down shows text alone
-/// (no `selected_image`).
+/// K314: a plain `QComboBox` whose item shows an icon is 12 higher than the largest of
+/// ceil(font height) + 2, 20 and icon + 2, measured at 9, 10, 10.5, 11, 12, 13.5 and 14 pt: with
+/// a 22 px icon 36 up to 12 pt, then the font's 39 and 40; with a 16 px one, KDE's default,
+/// K254's heights unchanged. The crate's drop-down given the icon (`ComboBox::selected_image`) is
+/// that box, its frame 1 inside it, and its text starts past the icon. Fails on the old code,
+/// whose drop-down shows text alone (no `selected_image`).
 #[test]
 fn a_combo_box_with_an_icon_is_qts_height() -> TestResult {
     const MEASURED: [(f32, f32, f32); 7] = [

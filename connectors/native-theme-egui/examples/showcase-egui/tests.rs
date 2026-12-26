@@ -5790,6 +5790,11 @@ fn the_status_bar_padding_rounds_a_half_as_gpuis_does() -> Result<(), String> {
 /// `item_spacing.x` apart whatever the theme stated.
 #[test]
 fn the_status_bars_items_stand_the_stated_gap_apart() -> Result<(), String> {
+    on_big_stack(status_bar_items_gap)
+}
+
+/// [`the_status_bars_items_stand_the_stated_gap_apart`]'s body.
+fn status_bar_items_gap() -> Result<(), String> {
     let gap_after_toggle = |gap: f32| -> Result<f32, String> {
         let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, "kde-breeze", |_| {
             let toml = format!("[widgets.status_bar]\nitem_gap = {gap:?}\n");

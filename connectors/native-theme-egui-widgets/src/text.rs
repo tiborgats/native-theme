@@ -332,6 +332,92 @@ pub(crate) fn centred_x(ctx: &egui::Context, galley: &egui::Galley, room: egui::
     qt_centred_x(ctx, galley, room).unwrap_or(room.center().x - 0.5 * galley.size().x)
 }
 
+/// Where KDE's Qt lays the icon and starts the pen of a button of one icon `icon` wide and one
+/// line `galley`, `gap` between them, in a button `width` wide, each from the button's left edge
+/// in logical px, where the theme installed in `ctx` states `typography.text_metrics`
+/// `QtFontMetrics` (kde-more.md K350): a tool button's (`tool`, its text beside its icon) by
+/// `native_theme::fonts::qt_tool_button_with_icon_x` on the text's natural width
+/// ([`QtWidth::Natural`]), a push button's by `qt_push_button_with_icon_x` on that width and the
+/// text's advance ([`QtWidth::Advance`]). `None` where it states none, `galley` is not one line
+/// of one font, or the rule does not reach its face or text.
+fn qt_icon_places(
+    ctx: &egui::Context,
+    galley: &egui::Galley,
+    (width, icon, gap): (f32, f32, f32),
+    tool: bool,
+) -> Option<(f32, f32)> {
+    let [section] = galley.job.sections.as_slice() else {
+        return None;
+    };
+    if galley.rows.len() != 1 {
+        return None;
+    }
+    // both widths are whole numbers a u32 held, which f32 holds exactly
+    let natural = natural_width(ctx, galley)? as u32;
+    if tool {
+        return Some(
+            native_theme_egui::native_theme::fonts::qt_tool_button_with_icon_x(
+                width, icon, gap, natural,
+            ),
+        );
+    }
+    let font = &section.format.font_id;
+    let advance = qt_width(ctx, font, galley.text(), QtWidth::Advance)? as u32;
+    Some(
+        native_theme_egui::native_theme::fonts::qt_push_button_with_icon_x(
+            width, icon, gap, natural, advance,
+        ),
+    )
+}
+
+/// What `add` adds to `ui`, a button of one icon and one text beside it, its icon laid and its
+/// text's pen started where KDE's Qt lays them across the response's rect ([`qt_icon_places`]:
+/// a tool button's where `tool`, else a push button's; kde-more.md K350), the gap between them
+/// `ui`'s `icon_spacing`, the icon's left edge on the device pixel Qt starts its run at,
+/// `floor(x × s + 0.5)`; as egui paints it where the theme states no `typography.text_metrics`
+/// `QtFontMetrics`, and where it paints other than one image and one text.
+pub(crate) fn icon_beside_text(
+    ui: &mut egui::Ui,
+    tool: bool,
+    add: impl FnOnce(&mut egui::Ui) -> egui::Response,
+) -> egui::Response {
+    let gap = ui.spacing().icon_spacing;
+    let first = next_shape(ui);
+    let response = add(ui);
+    if !qt_metrics(ui.ctx()) {
+        return response;
+    }
+    let mut icons = Vec::new();
+    let mut lines = Vec::new();
+    each_shape(ui, first, |shape| match shape {
+        egui::Shape::Rect(image) if image.brush.is_some() => icons.push(image.rect),
+        egui::Shape::Text(line) => lines.push(Arc::clone(&line.galley)),
+        _ => {}
+    });
+    let ([icon], [galley]) = (icons.as_slice(), lines.as_slice()) else {
+        return response;
+    };
+    let room = response.rect;
+    // the icon's width as laid, on a grid of 1/64 px: egui's layout leaves it a few ulps off
+    // (16.000002 at 1.5), which Qt's whole widths would take for one more pixel
+    let on_grid = |v: f32| (v * 64.0).round() / 64.0;
+    let places = (on_grid(room.width()), on_grid(icon.width()), gap);
+    let Some((icon_x, pen)) = qt_icon_places(ui.ctx(), galley, places, tool) else {
+        return response;
+    };
+    let s = ui.ctx().pixels_per_point();
+    let icon_left = ((room.left() + icon_x) * s + 0.5).floor() / s;
+    let icon_move = egui::vec2(icon_left - icon.left(), 0.0);
+    each_shape(ui, first, |shape| match shape {
+        egui::Shape::Rect(image) if image.brush.is_some() => {
+            image.rect = image.rect.translate(icon_move);
+        }
+        egui::Shape::Text(line) => line.pos.x = room.left() + pen,
+        _ => {}
+    });
+    response
+}
+
 /// What `add` adds to `ui`, each text it paints whose middle egui put within half a point of the
 /// middle of the response's rect started where [`qt_centred_x`] starts it across that rect; as
 /// egui paints it where the theme states no `typography.text_metrics` `QtFontMetrics`, and every

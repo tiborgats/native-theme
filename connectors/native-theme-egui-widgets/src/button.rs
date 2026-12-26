@@ -643,6 +643,13 @@ impl egui::Widget for Button<'_> {
                     // a push button's label without an icon starts at Qt's pen (K325, K350)
                     let at_qt_pen =
                         kind != ButtonKind::Tool && !shows_image(&atoms) && underlined.is_none();
+                    // an icon and a text beside it at Qt's places, left to right, a tool button
+                    // only where it is not raised on hover alone, as K350 measured them
+                    let at_qt_places = shows_image(&atoms)
+                        && shows_text(&atoms)
+                        && underlined.is_none()
+                        && r.context.direction != Direction::Rtl
+                        && (kind != ButtonKind::Tool || filled_at_rest);
                     let (atoms, gapless) = in_the_middle(ui, atoms);
                     let mut button = egui_button(atoms, kind, selected, framed, (small, min_size))
                         .image_tint_follows_text_color(
@@ -662,6 +669,9 @@ impl egui::Widget for Button<'_> {
                     let mut response = text::settled(ui, Some(&words), |ui| {
                         if at_qt_pen {
                             text::pens_centred(ui, |ui| ui.add(button))
+                        } else if at_qt_places {
+                            let tool = kind == ButtonKind::Tool;
+                            text::icon_beside_text(ui, tool, |ui| ui.add(button))
                         } else {
                             ui.add(button)
                         }
