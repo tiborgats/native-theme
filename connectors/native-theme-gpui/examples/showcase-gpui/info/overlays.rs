@@ -231,7 +231,7 @@ pub fn alert_dialog(
     )
     .instance(
         "buttons",
-        "Keep, of the Default variant, and Discard, of the Danger variant: upstream builds both from the button props (dialog/dialog.rs, DialogButtonProps::render_ok), so they show no info of their own and report here. Enter confirms and Escape cancels",
+        "Keep, of the Default variant, and Discard, of the Danger variant: upstream builds both from the button props (dialog/dialog.rs, DialogButtonProps::render_ok), so they show no info of their own and report here. Enter presses the focused button, Keep as the alert opens (dialog/dialog.rs, enter_on_the_focused_cancel_button_of_an_alert_cancels), and Escape cancels",
     )
     .instance(
         "icon",

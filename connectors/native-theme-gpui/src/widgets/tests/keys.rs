@@ -498,7 +498,14 @@ fn the_enter_that_opens_a_dialog_does_not_accept_it(cx: &mut TestAppContext) {
         assert!(takes, "the dialog has the focus (ours: {ours})");
         assert_eq!(accepted.get(), 0, "ours: {ours}");
         press(cx, "enter");
-        assert_eq!(accepted.get(), 1, "the next Enter is the dialog's");
+        // The next Enter is the dialog's: ours accepts; gpui-component's
+        // gives it to the control it focused on opening, which closes it
+        // (GPUI Kit 1.1.0: gpui-component `dialog/mod.rs`,
+        // `CONTENT_CONTEXT`).
+        assert_eq!(accepted.get(), usize::from(ours), "ours: {ours}");
+        if !ours {
+            assert!(!cx.update(|window, cx| window.has_active_dialog(cx)));
+        }
     }
 }
 

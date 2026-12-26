@@ -240,8 +240,12 @@ fn upstream_three(cx: &mut VisualTestContext) {
     settle(cx);
     assert!(shown(cx, "dialog-0"), "component's dialog opens");
     assert!(shown(cx, "body"), "with our body");
+    // Enter goes first to the control the dialog focused on opening, the
+    // first of its Tab order, which presses it (GPUI Kit 1.1.0:
+    // gpui-component `dialog/mod.rs`, `CONTENT_CONTEXT`): not the accepting
+    // button, so the dialog closes unaccepted.
     press(cx, "enter");
-    assert_eq!(accepted.get(), 1, "Enter accepts it");
+    assert_eq!(accepted.get(), 0, "Enter pressed the accepting button");
     assert!(!cx.update(|window, cx| window.has_active_dialog(cx)));
 
     open(cx, |dialog| sample(dialog, 40.));
@@ -1226,8 +1230,8 @@ fn enter_on_a_colour_fields_custom_row_does_not_accept_its_dialog(cx: &mut TestA
 
 /// A button of ours in gpui-component's dialog takes Enter from the
 /// dialog's own under a theme that states `button.interaction` (K234);
-/// without a theme it is gpui-component's button, and Enter the dialog's
-/// `Confirm` (the gpui audit, row 3).
+/// without a theme it is gpui-component's button, which takes it too in
+/// GPUI Kit 1.1.0 (gpui-component `dialog/mod.rs`, `CONTENT_CONTEXT`).
 #[gpui::test]
 fn enter_presses_a_button_of_ours_in_components_dialog(cx: &mut TestAppContext) {
     for themed in [false, true] {
@@ -1267,29 +1271,38 @@ fn enter_presses_a_button_of_ours_in_components_dialog(cx: &mut TestAppContext) 
             tabs += 1;
         }
         press(&mut cx, "enter");
-        let want = if themed { (1, 1) } else { (0, 2) };
-        assert_eq!((pressed.get(), accepted.get()), want, "themed: {themed}");
+        assert_eq!((pressed.get(), accepted.get()), (1, 1), "themed: {themed}");
     }
 }
 
-/// A dialog without an accepting button leaves Enter to what lies round it.
+/// A dialog without an accepting button stays open on Enter, no action
+/// bound to the key taking it. gpui-base's dialog keeps an Enter that no
+/// control takes (GPUI Kit 1.1.0: gpui-base `dialog.rs`,
+/// `confirm_unclaimed_enter`), so the key no longer reaches what lies round
+/// the dialog.
 #[gpui::test]
-fn enter_goes_through_a_dialog_with_nothing_to_accept(cx: &mut TestAppContext) {
+fn enter_leaves_a_dialog_with_nothing_to_accept_open(cx: &mut TestAppContext) {
     let (mut cx, _) = themed(cx, &qt_dialog());
-    let seen = Rc::new(Cell::new(0));
     open(&mut cx, |dialog| dialog.title("Title").child(body(40.)));
     settle(&mut cx);
-    let count = seen.clone();
+    let actions = Rc::new(RefCell::new(Vec::new()));
+    let named = actions.clone();
     let _watch = cx.update(|_, cx| {
         cx.observe_keystrokes(move |event, _, _| {
-            if event.action.is_none() && event.keystroke.key == "enter" {
-                count.set(count.get() + 1);
+            if event.keystroke.key == "enter" {
+                named
+                    .borrow_mut()
+                    .push(event.action.as_ref().map(|a| a.name()));
             }
         })
     });
     press(&mut cx, "enter");
     assert!(shown(&mut cx, "native-dialog-0"));
-    assert_eq!(seen.get(), 1, "no action took it");
+    assert!(
+        actions.borrow().iter().all(Option::is_none),
+        "an action took Enter: {:?}",
+        actions.borrow()
+    );
 }
 
 /// Where what closes a dialog gives the focus to the page's container,

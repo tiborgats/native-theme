@@ -424,8 +424,16 @@ fn view_insets(cx: &mut VisualTestContext, showcase: &Entity<Showcase>) -> [Pixe
         .as_ref()
         .map(native_theme_gpui::padding_of)
         .unwrap_or_default();
+    // The showcase tells its frames the page's ground where the theme states
+    // one (`support::page_ground`), and a frame told it moves no view in
+    // (`ViewFrame::ground`); GPUI Fast moves none in either.
+    let ground = theme(cx, showcase).is_some_and(|r| r.colors.window.background.is_some());
     let radius = match part.map(|part| part.corners.radius) {
-        Some(native_theme::CornerRadius::Uniform(radius)) if !cfg!(feature = "gpui-fast") => radius,
+        Some(native_theme::CornerRadius::Uniform(radius))
+            if !cfg!(feature = "gpui-fast") && !ground =>
+        {
+            radius
+        }
         _ => 0.,
     };
     let scale = cx.update(|window, _| window.scale_factor());
@@ -1255,27 +1263,39 @@ fn interactive_controls_respond(cx: &mut TestAppContext) {
     // --- Overlays page ------------------------------------------------
     show(&mut cx, &showcase, Page::Overlays);
 
-    // AlertDialog: opened by a click, then answered from the keyboard the
-    // dialog binds — Enter confirms, Escape cancels.
+    // AlertDialog: opened by a click, then answered from the keyboard —
+    // Escape cancels; Enter, pressed and released, presses the button the
+    // alert focused on opening, its Cancel (GPUI Kit 1.1.0: gpui-component
+    // `dialog/dialog.rs`, `enter_on_the_focused_cancel_button_of_an_alert_cancels`).
     click(&mut cx, PROBE_ALERT_DIALOG);
     assert!(
         cx.debug_bounds("dialog-layer").is_some(),
         "AlertDialog: the dialog layer never reached the screen"
     );
-    cx.simulate_keystrokes("enter");
-    draw(&mut cx);
-    assert_eq!(
-        read(&mut cx, &showcase, |this, _| this.alert_choice.clone()),
-        Some("Discard".into()),
-        "AlertDialog: confirming did not report a choice"
-    );
-    click(&mut cx, PROBE_ALERT_DIALOG);
     cx.simulate_keystrokes("escape");
     draw(&mut cx);
     assert_eq!(
         read(&mut cx, &showcase, |this, _| this.alert_choice.clone()),
         Some("Keep".into()),
         "AlertDialog: cancelling did not report a choice"
+    );
+    cx.update(|_, cx| showcase.update(cx, |this, _| this.alert_choice = None));
+    click(&mut cx, PROBE_ALERT_DIALOG);
+    let enter = gpui::Keystroke::parse("enter");
+    assert!(enter.is_ok(), "enter is a keystroke");
+    if let Ok(enter) = enter {
+        cx.simulate_event(gpui::KeyDownEvent {
+            keystroke: enter.clone(),
+            is_held: false,
+            prefer_character_input: false,
+        });
+        cx.simulate_event(gpui::KeyUpEvent { keystroke: enter });
+    }
+    draw(&mut cx);
+    assert_eq!(
+        read(&mut cx, &showcase, |this, _| this.alert_choice.clone()),
+        Some("Keep".into()),
+        "AlertDialog: Enter did not press the focused Cancel"
     );
 
     // --- Feedback page ------------------------------------------------
@@ -27690,20 +27710,45 @@ fn the_row_fills_are_rounded_where_they_meet_the_frame(cx: &mut TestAppContext) 
         ("basic-list-row-0", true, false),
     ] {
         let bounds = bounds_of(&mut cx, selector);
+        // The fill seen: the quad's bounds within its mask. A row cut by the
+        // frame (`ViewFrame::rows_cut`) is the frame's rounded inner box
+        // under a mask of the row, so a corner is the quad's own only where
+        // the quad's corner is the seen box's, else the mask's square one.
         let radii = cx.update(|window, _| {
             let s = window.scale_factor();
+            let near = |a: f32, b: f32| (a - b).abs() <= 1.0;
             scene_quads(window)
                 .into_iter()
                 .filter(|q| !q.background.is_transparent())
-                .find(|q| {
-                    (q.bounds.origin.x.0 - f32::from(bounds.origin.x) * s).abs() <= 1.0
-                        && (q.bounds.origin.y.0 - f32::from(bounds.origin.y) * s).abs() <= 1.0
-                        && (q.bounds.size.width.0 - f32::from(bounds.size.width) * s).abs() <= 1.0
-                        && (q.bounds.size.height.0 - f32::from(bounds.size.height) * s).abs() <= 1.0
-                })
-                .map(|q| {
+                .find_map(|q| {
+                    let seen = q.bounds.intersect(&q.content_mask.bounds);
+                    let fits = near(seen.origin.x.0, f32::from(bounds.origin.x) * s)
+                        && near(seen.origin.y.0, f32::from(bounds.origin.y) * s)
+                        && near(seen.size.width.0, f32::from(bounds.size.width) * s)
+                        && near(seen.size.height.0, f32::from(bounds.size.height) * s);
+                    if !fits {
+                        return None;
+                    }
+                    let own = |x: bool, y: bool| {
+                        let at = |b: gpui::Bounds<gpui::ScaledPixels>| {
+                            (
+                                if x { b.right().0 } else { b.left().0 },
+                                if y { b.bottom().0 } else { b.top().0 },
+                            )
+                        };
+                        let ((qx, qy), (sx, sy)) = (at(q.bounds), at(seen));
+                        near(qx, sx) && near(qy, sy)
+                    };
                     let c = q.corner_radii;
-                    [c.top_left, c.top_right, c.bottom_left, c.bottom_right].map(|r| r.0 / s)
+                    Some(
+                        [
+                            (c.top_left, own(false, false)),
+                            (c.top_right, own(true, false)),
+                            (c.bottom_left, own(false, true)),
+                            (c.bottom_right, own(true, true)),
+                        ]
+                        .map(|(r, own)| if own { r.0 / s } else { 0.0 }),
+                    )
                 })
         });
         let want = [top, top, bottom, bottom].map(|rounded| if rounded { inner } else { 0.0 });
@@ -29413,22 +29458,22 @@ fn checkbox_homes(
         at(
             (
                 "checkbox.indicator(HOVER|CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:907",
+                "native-theme-gpui/widgets/checkbox.rs:966",
             ),
             (
                 "radio.indicator(HOVER|CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:909",
+                "native-theme-gpui/widgets/checkbox.rs:968",
             ),
         )
     } else if drawn_state_fill(&indicator(WidgetState::HOVER.into())).is_some() {
         at(
             (
                 "checkbox.indicator(HOVER).fill",
-                "native-theme-gpui/widgets/checkbox.rs:906",
+                "native-theme-gpui/widgets/checkbox.rs:965",
             ),
             (
                 "radio.indicator(HOVER).fill",
-                "native-theme-gpui/widgets/checkbox.rs:908",
+                "native-theme-gpui/widgets/checkbox.rs:967",
             ),
         )
     } else {
@@ -29561,7 +29606,7 @@ fn checkbox_homes(
         at(
             (
                 "checkbox.checkmark(DISABLED|CHECKED).color",
-                "native-theme-gpui/widgets/checkbox.rs:849",
+                "native-theme-gpui/widgets/checkbox.rs:908",
             ),
             (
                 "radio.dot(DISABLED|CHECKED).fill",

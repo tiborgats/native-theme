@@ -188,8 +188,9 @@ impl RoleRow {
 ///   and where what has the focus takes no Enter it presses the accepting
 ///   button, where there is one; Control with Enter accepts from any field.
 /// * Neither, and the press outside under `QDialog`: as gpui-component's
-///   dialog, a left press outside the panel rejects it and Enter is the dialog's
-///   `Confirm` (gpui-base `dialog.rs`, `init`).
+///   dialog, a left press outside the panel rejects it and Enter goes to the
+///   focused control first, the dialog's `Confirm` where that takes none
+///   (gpui-base `dialog.rs`, `init`, `confirm_unclaimed_enter`).
 #[derive(Default)]
 pub struct Dialog {
     title: Option<SharedString>,
