@@ -107,7 +107,7 @@ fn open_combo_box(ui: &mut egui::Ui) -> Vec<Shown> {
 
 /// A single-line `TextEdit` in the `Role::Input` scope, focused or not.
 fn text_edit(ui: &mut egui::Ui, focused: bool) -> Vec<Shown> {
-    let id = egui::Id::new("audit 152 text edit");
+    let id = egui::Id::unique("audit 152 text edit");
     let rect = ui
         .native_scope(Role::Input, RoleVariant::Normal, |ui| {
             let mut text = String::from("text");
@@ -220,7 +220,7 @@ fn tooltip(ui: &mut egui::Ui) -> Vec<Shown> {
     let shown = egui::Tooltip::always_open(
         ui.ctx().clone(),
         egui::LayerId::background(),
-        egui::Id::new("audit 152 tooltip owner"),
+        egui::Id::unique("audit 152 tooltip owner"),
         egui::PopupAnchor::Position(egui::pos2(300.0, 300.0)),
     )
     .show(|ui| ui.label("in a tooltip"));

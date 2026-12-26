@@ -510,8 +510,8 @@ mod tests {
             let shared_note = atlas
                 .notes()
                 .iter()
-                .find(|note| matches!(note, Note::FramePathShared { .. }));
-            assert!(shared_note.is_none(), "{preset:?}: {shared_note:?}");
+                .find(|note| matches!(note, Note::FramePathShared { .. }))
+                .cloned();
             let [light, light_inactive, dark, dark_inactive] = themes;
             let schemes = [
                 (light, egui::Theme::Light, true),
@@ -548,6 +548,7 @@ mod tests {
                             .map(move |b| (a.part, b.part, a.signature))
                     })
                     .collect();
+                assert!(shared_note.is_none(), "{preset:?}: {shared_note:?}");
                 assert!(shared.is_empty(), "{at}: shared signatures {shared:?}");
                 // the compiled table holds every signature named, each with its path
                 for n in &named {

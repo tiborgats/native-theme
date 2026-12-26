@@ -191,8 +191,7 @@ pub(crate) fn compile_from(
     let mut finished_base = egui::Style::clone(&base);
     finish(&mut finished_base, input);
     // the frames egui's own widgets draw, read back from the finished styles (audit 152)
-    let frame_paths =
-        frame_paths::frame_paths(&cells, &finished_base, &src.frame_paths, notes);
+    let frame_paths = frame_paths::frame_paths(&cells, &finished_base, &src.frame_paths, notes);
     let part_rings = src.part_rings.each_ref().map(|row| {
         row.each_ref()
             .map(|[pointer, keyboard]| crate::plugin::PartRings {
