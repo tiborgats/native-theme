@@ -292,6 +292,36 @@ fn under_qslider_the_knob_s_square_hovers_it_and_fades_in_100_ms() -> TestResult
     Ok(())
 }
 
+/// Q53's gate (the review of writer 13, S2): under a kde-breeze that states no
+/// `slider.interaction`, the knob's square is not QSlider's: the pointer at the square's corner,
+/// outside the drawn circle, leaves the knob at rest, egui's circle alone hovering it.
+#[test]
+fn without_qslider_the_knob_s_corner_leaves_it_at_rest() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze).with_transform(|r| r.slider.interaction = None);
+    let r = light(&theme);
+    assert_eq!(r.slider.interaction, None, "the patch");
+    let line = |state| crate::reads::stroke_color_of(&r.slider.thumb(state)).ok_or("no line");
+    let (rest, hovered) = (line(S::NONE)?, line(S::HOVER)?);
+    assert_ne!(rest, hovered);
+    let mut value = 50.0;
+    let mut scene = Scene::new(&theme, |ui: &mut egui::Ui| {
+        ui.add(Slider::new(&mut value, 0.0..=100.0))
+    });
+    let (_, resp) = scene.at(-900.0, vec![]);
+    let square = Parts::of(&resp)
+        .and_then(|parts| parts.get("thumb"))
+        .ok_or("no knob")?;
+    let corner = square.right_bottom() - egui::vec2(0.25, 0.25);
+    assert!(corner.distance(square.center()) > 0.5 * square.width());
+    let _ = scene.knob_line(0.0, enter(corner));
+    for ms in [100.0, 200.0, 400.0] {
+        assert_eq!(scene.knob_line(ms, vec![]), rest, "the corner at {ms} ms");
+    }
+    let _ = scene.knob_line(500.0, enter(square.center()));
+    assert_ne!(scene.knob_line(900.0, vec![]), rest, "the centre hovers it");
+    Ok(())
+}
+
 /// K195: each knob of a range fades by its own state.
 #[test]
 fn the_knobs_of_a_range_fade_apart() -> TestResult {

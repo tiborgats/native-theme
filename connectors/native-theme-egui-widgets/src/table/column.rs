@@ -142,6 +142,13 @@ impl Column {
         self.most.map_or(width, |most| width.min(most))
     }
 
+    /// Whether the column is sized to its contents ([`Column::auto`],
+    /// [`Column::auto_with_initial_suggestion`]) or fitted to them this pass
+    /// (`auto_size_this_frame`).
+    pub(crate) fn fits_contents(&self) -> bool {
+        matches!(self.initial, Initial::Auto(_)) || self.auto_size_this_frame
+    }
+
     /// The column egui_extras takes for this one.
     pub(crate) fn extras(&self) -> egui_extras::Column {
         let mut column = match self.initial {

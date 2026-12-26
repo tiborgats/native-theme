@@ -14805,8 +14805,9 @@ fn basic_tabs(harness: &Harness<'static, App>) -> Vec<(egui::Id, egui::Rect, boo
 /// Under kde-breeze, whose focus line is the selected tab's alone (K231), a tab bar is one focus
 /// stop: Tab reaches the selected tab and leaves the bar; Right and Left select the next and the
 /// previous tab, the focus staying on the selected one, and stop at the ends; a click on another
-/// tab takes the bar's focus along. Under a theme that says nothing of the kind egui's own keys
-/// stay: Tab reaches each tab and selects none.
+/// tab takes the bar's focus along. Under adwaita, which states GTK's notebook's interaction
+/// (`tab.interaction` `TabInteraction::GtkNotebook`; gnome-black-box.md GN-81), the bar is one
+/// focus stop as well: Tab from the selected tab leaves the bar.
 #[test]
 fn the_focus_of_a_tab_bar_is_on_the_selected_tab() -> Result<(), String> {
     let marks = |harness: &Harness<'static, App>| -> Vec<(bool, bool)> {
@@ -14854,12 +14855,17 @@ fn the_focus_of_a_tab_bar_is_on_the_selected_tab() -> Result<(), String> {
     harness.run_steps(SETTLE);
     assert_eq!(marks(&harness), [on, off], "a click takes the focus along");
 
+    // adwaita states GTK's notebook's interaction (gnome-black-box.md GN-81): one stop too
     let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "adwaita");
     tab_to(&mut harness, "Tab · Basic")?;
     assert_eq!(marks(&harness), [on, off], "adwaita");
     harness.key_press(egui::Key::Tab);
     harness.run_steps(SETTLE);
-    assert_eq!(marks(&harness), [(true, false), (false, true)], "adwaita");
+    assert_eq!(
+        marks(&harness),
+        [(true, false), off],
+        "adwaita: one stop (GN-81)"
+    );
     Ok(())
 }
 
@@ -21808,6 +21814,11 @@ fn under_adwaita_the_page_tabs_overflow_as_gtks_notebook() -> Result<(), String>
 /// none.
 #[test]
 fn under_gtks_notebook_no_menu_button_whatever_the_scroll_button_states() -> Result<(), String> {
+    on_big_stack(no_menu_button_whatever_the_scroll_buttons)
+}
+
+/// [`under_gtks_notebook_no_menu_button_whatever_the_scroll_button_states`]'s body.
+fn no_menu_button_whatever_the_scroll_buttons() -> Result<(), String> {
     use native_theme::{PartPatch, TabRule, ThemePatch, WidgetState};
     let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, "adwaita", |_| {
         Some(
@@ -22222,6 +22233,106 @@ fn scroll_arrow_disabled(
     Ok(drawn == tint(S::DISABLED))
 }
 
+/// GN-81's gate (the review of writer 13, S2): under an adwaita that states no `tab.interaction`,
+/// its notebook row still laid (`tab.layout` `TabLayout::GtkNotebook`), the scroll buttons are
+/// disabled by the end the strip has reached, not by the current tab's, and a left press on the
+/// forward one changes no page.
+#[test]
+fn without_gtks_notebook_interaction_a_scroll_button_changes_no_page() -> Result<(), String> {
+    on_big_stack(notebook_without_interaction)
+}
+
+/// [`without_gtks_notebook_interaction_a_scroll_button_changes_no_page`]'s body.
+fn notebook_without_interaction() -> Result<(), String> {
+    let (mut harness, _, _) = adwaita_notebook_in_overflow()?;
+    let atlas = harness.state().atlas.edited(|r| r.tab.interaction = None)?;
+    let ctx = harness.ctx.clone();
+    harness.state_mut().adopt_pair(&ctx, atlas);
+    harness.run_steps(SETTLE);
+    let r = harness
+        .state()
+        .atlas
+        .resolved(egui::Theme::Light)
+        .cloned()
+        .ok_or("the edited atlas holds no 0.8.0 theme")?;
+    assert_eq!(
+        r.tab.interaction, None,
+        "the premise: no interaction stated"
+    );
+    assert_eq!(
+        r.tab.layout,
+        Some(native_theme::TabLayout::GtkNotebook),
+        "the premise: the notebook's row"
+    );
+    let (_, ends, _, _) = notebook_page_row(&harness)?;
+    let [back, forward] = ends.as_slice() else {
+        return Err(format!("one scroll button at each end, not {ends:?}"));
+    };
+    let (back, forward) = (*back, *forward);
+    let before = page_index(&harness)?;
+    assert!(
+        before + 1 < Page::ALL.len(),
+        "the premise: a page past the current"
+    );
+    assert!(
+        scroll_arrow_disabled(&harness, &r, back)?,
+        "the back button at the strip's start"
+    );
+    assert!(
+        !scroll_arrow_disabled(&harness, &r, forward)?,
+        "the forward button, the strip short of its end"
+    );
+    press_down(&mut harness, forward.center(), egui::PointerButton::Primary);
+    release(&mut harness, forward.center(), egui::PointerButton::Primary);
+    assert_eq!(
+        page_index(&harness)?,
+        before,
+        "no page changed by the press"
+    );
+    Ok(())
+}
+
+/// GN-81 (`TabInteraction::GtkNotebook`, "The focus"; the review of writer 13, S3): under adwaita
+/// the notebook is one focus stop: Tab into the page tab row lands on the selected tab, and the
+/// next Tab leaves the row, no other tab and no scroll button taking it.
+#[test]
+fn under_adwaita_tab_into_the_notebook_lands_on_the_selected_tab_and_leaves() -> Result<(), String>
+{
+    on_big_stack(notebook_one_stop)
+}
+
+/// [`under_adwaita_tab_into_the_notebook_lands_on_the_selected_tab_and_leaves`]'s body.
+fn notebook_one_stop() -> Result<(), String> {
+    let (mut harness, _, [back, forward]) = adwaita_notebook_in_overflow()?;
+    let (_, _, tabs, _) = notebook_page_row(&harness)?;
+    let in_row = |rect: egui::Rect| {
+        rect == back || rect == forward || tabs.iter().any(|tab| tab.intersects(rect))
+    };
+    let mut landed = 0;
+    for _ in 0..400 {
+        let was_on_tab = notebook_focused(&harness)?;
+        harness.key_press(egui::Key::Tab);
+        harness.run_steps(1);
+        let now = focused_rect(&harness);
+        if was_on_tab {
+            assert!(
+                now.is_none_or(|rect| !in_row(rect)),
+                "the Tab after the selected tab stays in the row: {now:?}"
+            );
+        }
+        if notebook_focused(&harness)? {
+            landed += 1;
+        } else {
+            assert!(
+                now.is_none_or(|rect| !in_row(rect)),
+                "Tab on another tab or a scroll button: {now:?}"
+            );
+        }
+    }
+    assert!(landed > 0, "the premise: Tab reaches the notebook");
+    Ok(())
+}
+
 /// GN-81a, under adwaita (`tab.interaction` `TabInteraction::GtkNotebook`): a left press on a
 /// notebook scroll button makes the next tab current (forward) or the previous one (back) at the
 /// press, before the release, which moves nothing more; it never goes round: the button is
@@ -22331,9 +22442,20 @@ fn under_adwaita_a_held_scroll_button_repeats_after_500_then_every_250_ms() -> R
 /// [`under_adwaita_a_held_scroll_button_repeats_after_500_then_every_250_ms`]'s body.
 fn held_scroll_button_repeats() -> Result<(), String> {
     use egui::PointerButton::Primary;
-    let (mut harness, _, [back, forward]) = adwaita_notebook_in_overflow()?;
+    use native_theme::WidgetState;
+    let (mut harness, r, [back, forward]) = adwaita_notebook_in_overflow()?;
     let count = Page::ALL.len();
     let at = forward.center();
+    // the held button's look: pressed for as long as the hold lasts, past egui's longest click
+    // too, as GTK keeps a held button pressed (GN-81b)
+    let pressed_look = crate::demo::drawn_fill(&r.tab.scroll_button(WidgetState::PRESSED))
+        .ok_or("the premise: adwaita fills a pressed button")?;
+    let hovered_look = crate::demo::drawn_fill(&r.tab.scroll_button(WidgetState::HOVER));
+    assert_ne!(
+        Some(pressed_look),
+        hovered_look,
+        "the premise: the two fills differ"
+    );
     harness.hover_at(at);
     harness.step();
     let pressed = harness.ctx.input(|i| i.time) + 0.05;
@@ -22361,6 +22483,15 @@ fn held_scroll_button_repeats() -> Result<(), String> {
         harness.input_mut().time = Some(pressed + after);
         harness.step();
         assert_eq!(page_index(&harness)?, want, "{after} s after the press");
+        let looks: Vec<egui::Color32> = fills_over(&harness, forward)
+            .into_iter()
+            .map(|(fill, _)| fill)
+            .collect();
+        assert_eq!(
+            looks,
+            vec![pressed_look],
+            "pressed {after} s after the press"
+        );
     }
     let mut after = 1.26;
     for _ in 0..count {
@@ -22613,10 +22744,19 @@ fn strip_moves_by_whole_tabs() -> Result<(), String> {
     }
     press_down(&mut harness, forward.center(), Primary);
     assert_eq!(page_index(&harness)?, shown, "the first hidden tab current");
+    // released in the next pass: a harness step whose frame egui lays twice (`request_discard`)
+    // counts its predicted time once a pass, so a hold over it reaches the 500 ms repeat early
+    harness.event(egui::Event::PointerButton {
+        pos: forward.center(),
+        button: Primary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    });
     harness.run_steps(1);
+    assert_eq!(page_index(&harness)?, shown, "no repeat");
     let selected = selected_page_tab(&harness)?;
     let (_, _, moved, _) = notebook_page_row(&harness)?;
-    release(&mut harness, forward.center(), Primary);
+    harness.run_steps(SETTLE);
     let (_, _, settled, _) = notebook_page_row(&harness)?;
     assert_eq!(
         moved, settled,

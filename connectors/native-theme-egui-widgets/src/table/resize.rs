@@ -331,6 +331,16 @@ impl Sizes {
         self.rtl == Some(true) || self.qt
     }
 
+    /// Whether the application's column `column` is fitted to its contents this pass: double
+    /// clicked or given `auto_size_this_frame` ([`Own::Fit`], [`Own::Fitting`]), or sized by
+    /// them the pass before ([`Own::Fitted`]).
+    pub(super) fn fits(&self, column: usize) -> bool {
+        matches!(
+            self.own.get(column),
+            Some(Own::Fit(_) | Own::Fitting | Own::Fitted)
+        )
+    }
+
     /// Asks for the widths to be reset after this pass, as `TableBuilder::reset` resets
     /// egui_extras' own.
     pub(super) fn reset(&mut self) {

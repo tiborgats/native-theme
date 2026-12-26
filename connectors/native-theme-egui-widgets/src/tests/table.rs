@@ -1095,9 +1095,10 @@ fn below_one_a_scrolled_bodys_lines_lie_where_the_unrounded_offset_puts_them() -
 /// first the scroll offset reaches; a row whose bottom reaches less than a device pixel into the
 /// view at its top, where the frame gives it a device row, is drawn there as by a body that lays
 /// every row (`TableBody::row`): at scales 0.8, 0.75 and 0.6, the table laid at four places
-/// a third of a point apart, the body scrolled to within 0.6 points either way of the bottoms of
-/// rows 0 to 2, the selected one of those, the device rows its fill shows in the view are the
-/// same in both bodies.
+/// a third of a point apart, the body scrolled to within a device pixel either way of the
+/// bottoms of rows 0 to 2, in tenths of a point, the selected one of those, the device rows its
+/// fill shows in the view are the same in both bodies. The ruling's 0.6 points either way
+/// reach less than half a device pixel at these scales, where no row shows a device row.
 #[test]
 fn below_one_a_lazy_body_draws_a_row_at_its_top_as_a_full_body() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);
@@ -1191,19 +1192,21 @@ fn below_one_a_lazy_body_draws_a_row_at_its_top_as_a_full_body() -> TestResult {
         let _ = drawn(0.0, 0.0, 0, false, &mut tops).ok_or("the table at rest")?;
         let stride = tops[1] - tops[0];
         assert!(stride > 10.0, "{s}: the stride {stride}");
+        // a device pixel either way, in tenths of a point: a sliver of the row under half a
+        // device pixel covers no pixel's centre and shows no device row
+        let reach = (10.0 / s).ceil() as i8;
         let mut one_row = 0;
         for thirds in 0..4_u8 {
             let by = f32::from(thirds) / 3.0;
             for chosen in 0..3_usize {
                 let bottom = stride * (chosen as f32 + 1.0);
-                for tenths in -6..=6_i8 {
+                for tenths in -reach..=reach {
                     let offset = bottom + f32::from(tenths) / 10.0;
                     let case = format!("{s}: by {by}, row {chosen}, offset {offset}");
                     let mut ignored = [f32::NAN; 2];
                     let lazy = drawn(by, offset, chosen, true, &mut ignored).ok_or("lazy")?;
                     let full = drawn(by, offset, chosen, false, &mut ignored).ok_or("full")?;
                     let in_view = shown(&full.shapes, selected, s);
-                    println!("DEBUG {case}: {in_view:?}");
                     assert_eq!(shown(&lazy.shapes, selected, s), in_view, "{case}");
                     if in_view.iter().any(|[top, bottom]| bottom - top == 1) {
                         one_row += 1;
@@ -5937,8 +5940,11 @@ fn the_applications_own_cell_layout_is_mirrored() -> TestResult {
 
 /// kde-more.md K248: the title of a section that holds a selected cell is in the face of
 /// `list.header_label(SELECTED)` (kde-breeze: 700 over the header's 400), the others in the
-/// header's own; a title's width is its text's in the selected face whether a row is selected
-/// or not. With a font plan of a face for each weight the two are `Name` families of their own.
+/// header's own; a title's width ([`tables::Look::title_width`], kde-breeze stating Qt's sections)
+/// is its section's size hint, 12 plus its text's width in the selected face as the section
+/// measures it (K1117, [`label_width`]),
+/// whether a row is selected or not. With a font plan of a face for each weight the two are
+/// `Name` families of their own.
 #[test]
 fn a_title_over_a_selected_cell_is_in_its_selected_face() -> TestResult {
     use native_theme_egui::fonts::{FontBytes, FontPlan};
@@ -6013,32 +6019,42 @@ fn a_title_over_a_selected_cell_is_in_its_selected_face() -> TestResult {
         assert_eq!(&family, want, "{selected:?}");
         let size = title.galley.job.sections[0].format.font_id.size;
         // kde-breeze states Qt's sections: a title is its section's hint, 12 more than its
-        // label's width in the bold face, the empty one at the floor of 49 (K1117)
-        let in_bold = ctx
-            .fonts(|f| {
-                native_theme_egui::fonts::advance_width(
-                    f.definitions(),
-                    &egui::FontId::new(size, bold_family.clone()),
-                    "Modified date",
-                )
-            })
-            .ok_or("Qt's advance reaches the bold face")?;
-        let over_floor = (12.0 + in_bold).max(49.0) - 49.0;
-        assert!(over_floor > 0.0, "{in_bold}");
+        // label's width in the bold face, the empty one 12 (K1117; no floor laid)
+        let in_bold = label_width(&ctx, &egui::FontId::new(size, bold_family.clone()));
+        assert!(in_bold > 0.0, "{in_bold}");
         assert!(
-            (widths.0 - widths.1 - over_floor).abs() < 0.01,
+            (widths.0 - widths.1 - in_bold).abs() < 0.01,
             "{selected:?}: {widths:?} {in_bold}"
         );
     }
     Ok(())
 }
 
+/// The width of "Modified date" in `font` as a title's section measures its label
+/// ([`tables::Look::title_width`]): Qt's advance (`native_theme_egui::fonts::advance_width`)
+/// where it reaches the face, egui's own width rounded up where it does not.
+fn label_width(ctx: &egui::Context, font: &egui::FontId) -> f32 {
+    let text = "Modified date";
+    ctx.fonts(|f| native_theme_egui::fonts::advance_width(f.definitions(), font, text))
+        .unwrap_or_else(|| {
+            ctx.fonts_mut(|f| {
+                f.layout_no_wrap(text.to_owned(), font.clone(), egui::Color32::PLACEHOLDER)
+            })
+            .size()
+            .x
+            .ceil()
+        })
+}
+
 /// The widths [`tables::Look::title_width`] gives under `theme`, with a face for the header's
 /// weight and another for the selected title's (K248's bold), in a table whose header shows the
-/// sort indicator where `shown`: of "Modified date", of "", of "ID", of "Modified date" sorted;
-/// and Qt's advance of "Modified date" in the bold title's face, rounded up
-/// (`native_theme_egui::fonts::advance_width`).
-fn title_widths(theme: &NtTheme, shown: bool) -> Result<([f32; 4], Option<f32>), String> {
+/// sort indicator where `shown` and whose title is sorted where `sorted_title`: of
+/// "Modified date", of "", of "ID", of "Modified date" sorted; and the width of
+/// "Modified date" in the bold title's face as a section measures it ([`label_width`]).
+fn title_widths(
+    theme: &NtTheme,
+    (shown, sorted_title): (bool, bool),
+) -> Result<([f32; 4], f32), String> {
     use native_theme_egui::fonts::{FontBytes, FontPlan};
     let [light, light_inactive, dark, dark_inactive] = [
         ThemeContext::light(),
@@ -6066,6 +6082,7 @@ fn title_widths(theme: &NtTheme, shown: bool) -> Result<([f32; 4], Option<f32>),
     let font = egui::FontId::new(header.size, atlas.font_family(&bold));
     let ctx = installed_atlas(&atlas);
     let mut widths = [0.0; 4];
+    let sort = sorted_title.then_some(Sort::Ascending);
     for time in [0.0, 0.1] {
         let _ = pass(&ctx, at(time), |ui| {
             Table::new(ui).sort_indicator(shown).show(|builder, look| {
@@ -6078,24 +6095,25 @@ fn title_widths(theme: &NtTheme, shown: bool) -> Result<([f32; 4], Option<f32>),
                 builder
                     .column(Column::exact(80.0))
                     .header(look.header_height(), |mut row| {
-                        let _ = look.title(&mut row, "Name", None);
+                        let _ = look.title(&mut row, "Name", sort);
                     })
                     .body(|_| {});
             });
         });
     }
-    let wb = ctx.fonts(|f| {
-        native_theme_egui::fonts::advance_width(f.definitions(), &font, "Modified date")
-    });
-    Ok((widths, wb))
+    Ok((widths, label_width(&ctx, &font)))
 }
 
 /// kde-more.md K1117 (probe Q56): where the theme states Qt's header sections (kde-breeze,
-/// `list.header_line_placement` `AliasedClipped`), a title's section is its size hint: the larger
-/// of 49 and 12 + Wb, Wb the ceiling of Qt's advance of the label in the bold face, 14 more on
-/// every title while the header shows the sort indicator, a title not sorted too, a sorted title
-/// counting it shown; an empty label and a short one at the floor. Where the theme does not
-/// (adwaita), the indicator shown changes no title that is not sorted.
+/// `list.header_line_placement` `AliasedClipped`), a title's section is its size hint: 12 + Wb,
+/// Wb the label's width in the bold face as the section measures it ([`label_width`]: the
+/// ceiling of Qt's advance, egui's width rounded up where that does not reach the test's face,
+/// egui's own Hack), 14 more on every title while the
+/// header shows the sort indicator, as it does where the application says so and where a title
+/// of the table is sorted (offscreen Qt 6.12.1: `setSortingEnabled(true)` shows it, its room per
+/// header, not per section; the q56-rows addendum); Breeze's least section size is not laid
+/// (font-dependent, stated by no datum yet). Where the theme does not (adwaita), the indicator
+/// shown changes no title that is not sorted.
 #[test]
 fn where_the_theme_states_qts_sections_a_title_is_its_sections_hint() -> TestResult {
     let kde = NtTheme::preset(Preset::KdeBreeze);
@@ -6103,31 +6121,34 @@ fn where_the_theme_states_qts_sections_a_title_is_its_sections_hint() -> TestRes
         light(&kde).list.header_line_placement,
         Some(native_theme_egui::native_theme::HeaderLinePlacement::AliasedClipped)
     );
-    let ([long, empty, short, sorted], wb) = title_widths(&kde, false)?;
-    let wb = wb.ok_or("Qt's advance reaches the bold face")?;
-    let ([long_shown, empty_shown, short_shown, sorted_shown], _) = title_widths(&kde, true)?;
-    assert_eq!(empty, short, "both at the floor of 49");
-    let over_floor = (12.0 + wb).max(49.0) - 49.0;
-    assert!(over_floor > 0.0, "{wb}");
+    let ([long, empty, short, sorted], wb) = title_widths(&kde, (false, false))?;
+    let ([long_shown, empty_shown, short_shown, sorted_shown], _) =
+        title_widths(&kde, (true, false))?;
+    let ([long_by_sort, empty_by_sort, _, sorted_by_sort], _) = title_widths(&kde, (false, true))?;
+    assert!(empty < short && short < long, "{empty} {short} {long}");
     assert!(
-        (long - empty - over_floor).abs() < 0.001,
-        "12 + Wb: {long} {empty} {wb}"
+        (long - empty - wb).abs() < 0.001,
+        "12 + Wb against 12: {long} {empty} {wb}"
     );
     assert!(
         (sorted - long - 14.0).abs() < 0.001,
         "a sorted title: {sorted} {long}"
     );
+    for (name, width, plain) in [
+        ("shown", long_shown, long),
+        ("shown", empty_shown, empty),
+        ("shown", short_shown, short),
+        ("a title sorted", long_by_sort, long),
+        ("a title sorted", empty_by_sort, empty),
+    ] {
+        assert!(
+            (width - plain - 14.0).abs() < 0.001,
+            "every title while the indicator is {name}: {width} {plain}"
+        );
+    }
     assert!(
-        (sorted_shown - sorted).abs() < 0.001,
+        (sorted_shown - sorted).abs() < 0.001 && (sorted_by_sort - sorted).abs() < 0.001,
         "sorted, shown or not"
-    );
-    assert!(
-        (long_shown - sorted).abs() < 0.001,
-        "every title while it is shown"
-    );
-    assert!(
-        (empty_shown - empty).abs() < 0.001 && (short_shown - short).abs() < 0.001,
-        "12 + 14 stays under the floor: {empty_shown} {short_shown}"
     );
     let ctx = installed(&NtTheme::preset(Preset::Adwaita));
     let mut own = [0.0; 2];
@@ -6150,6 +6171,40 @@ fn where_the_theme_states_qts_sections_a_title_is_its_sections_hint() -> TestRes
     let [hidden, shown] = own;
     assert!(hidden > 0.0, "{own:?}");
     assert_eq!(hidden, shown, "adwaita: the indicator shown adds nothing");
+    Ok(())
+}
+
+/// K1117's hint is a section's sized to its contents ("A section sized to its contents"): under
+/// kde-breeze a column given as `Column::auto` takes it, one given an exact width keeps its
+/// label's width with its padding, so a narrow title "#" lays no wider than its label needs.
+#[test]
+fn the_sections_hint_is_a_column_sized_to_its_contents_alone() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let mut seen = None;
+    for time in [0.0, 0.1] {
+        let _ = pass(&ctx, at(time), |ui| {
+            Table::new(ui).show(|builder, look| {
+                let columns = [tables::Column::exact(30.0), tables::Column::auto()];
+                let builder = look.columns(builder, columns);
+                seen = Some((
+                    look.fits_contents(0),
+                    look.fits_contents(1),
+                    look.title_room("#", None, false),
+                    look.title_width("#", None),
+                ));
+                builder
+                    .header(look.header_height(), |mut row| {
+                        look.each_col(&mut row, 2, |row, index| {
+                            let _ = look.title(row, if index == 0 { "#" } else { "Name" }, None);
+                        });
+                    })
+                    .body(|_| {});
+            });
+        });
+    }
+    let (exact, auto, label, hint) = seen.ok_or("the table laid")?;
+    assert!(!exact && auto, "exact {exact}, auto {auto}");
+    assert!(label < hint, "the label's width {label}, the hint {hint}");
     Ok(())
 }
 

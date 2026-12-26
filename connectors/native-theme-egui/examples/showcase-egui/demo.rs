@@ -3590,6 +3590,28 @@ const NOTEBOOK_REPEAT_DELAY: f64 = 0.5;
 /// shortest 249.8 ms), as [`NOTEBOOK_REPEAT_DELAY`].
 const NOTEBOOK_REPEAT_INTERVAL: f64 = 0.25;
 
+/// The key under which [`notebook_press`] keeps a held scroll button's [`NotebookHold`],
+/// `response` the button's, until the release.
+fn notebook_held_id(response: &egui::Response) -> egui::Id {
+    response.id.with("notebook held")
+}
+
+/// A left press held on a notebook row's scroll button: the time of its next repeat, and the
+/// time the press began (`PointerState::press_start_time`), so that a record a release left
+/// behind (the row gone from overflow while held) never holds a later press elsewhere.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct NotebookHold {
+    next: f64,
+    start: Option<f64>,
+}
+
+impl NotebookHold {
+    /// Whether the hold goes on: the primary button `down` in the press that began at `start`.
+    fn holds(self, down: bool, start: Option<f64>) -> bool {
+        down && self.start.is_some() && self.start == start
+    }
+}
+
 /// What a press on a notebook row's scroll button at `end` does this pass where the theme states
 /// `tab.interaction` `TabInteraction::GtkNotebook` (gnome-black-box.md GN-81), `response` the
 /// button's, `enabled` whether the current tab, `index` of `count`, is not at the button's end
@@ -3610,23 +3632,32 @@ fn notebook_press(
     (index, count): (usize, usize),
 ) -> (Option<usize>, bool) {
     use egui::PointerButton as B;
-    let id = response.id.with("notebook held");
+    let id = notebook_held_id(response);
     let step = match end {
         NotebookEnd::Back => index.checked_sub(1),
         NotebookEnd::Forward => index.checked_add(1).filter(|&next| next < count),
     };
     let step = step.filter(|_| enabled);
-    let (pressed, now, down) = ui.input(|i| {
+    let (pressed, now, down, start) = ui.input(|i| {
         let pressed = [B::Primary, B::Middle, B::Secondary]
             .into_iter()
             .find(|b| i.pointer.button_pressed(*b));
-        (pressed, i.time, i.pointer.button_down(B::Primary))
+        (
+            pressed,
+            i.time,
+            i.pointer.button_down(B::Primary),
+            i.pointer.press_start_time(),
+        )
     });
     if let Some(button) = pressed.filter(|_| response.hovered()) {
         let to = match button {
             B::Primary => {
                 if step.is_some() {
-                    ui.data_mut(|d| d.insert_temp(id, now + NOTEBOOK_REPEAT_DELAY));
+                    let hold = NotebookHold {
+                        next: now + NOTEBOOK_REPEAT_DELAY,
+                        start,
+                    };
+                    ui.data_mut(|d| d.insert_temp(id, hold));
                     ui.ctx()
                         .request_repaint_after_secs(NOTEBOOK_REPEAT_DELAY as f32);
                 }
@@ -3642,9 +3673,9 @@ fn notebook_press(
     }
     // held until the release, wherever the pointer is: egui's own press on the button ends at
     // its longest click (`InputOptions::max_click_duration`), before GTK's hold does
-    let held = ui.data(|d| d.get_temp::<f64>(id));
-    let Some(next) = held.filter(|_| down) else {
-        ui.data_mut(|d| d.remove::<f64>(id));
+    let held = ui.data(|d| d.get_temp::<NotebookHold>(id));
+    let Some(NotebookHold { next, .. }) = held.filter(|hold| hold.holds(down, start)) else {
+        ui.data_mut(|d| d.remove::<NotebookHold>(id));
         return (None, false);
     };
     if step.is_none() {
@@ -3661,7 +3692,7 @@ fn notebook_press(
     } else {
         now + NOTEBOOK_REPEAT_INTERVAL
     };
-    ui.data_mut(|d| d.insert_temp(id, next));
+    ui.data_mut(|d| d.insert_temp(id, NotebookHold { next, start }));
     ui.ctx()
         .request_repaint_after_secs(NOTEBOOK_REPEAT_INTERVAL as f32);
     (step, false)
@@ -3728,9 +3759,20 @@ fn notebook_button(
         // press only, no focus stop: GTK's arrows never take the focus (GN-81a)
         egui::Sense::CLICK,
     );
+    // pressed while egui's own press lasts and, past its longest click, while the hold
+    // [`notebook_press`] keeps goes on, as GTK keeps a held button pressed (GN-81b)
+    let (down, start) = ui.input(|i| {
+        (
+            i.pointer.button_down(egui::PointerButton::Primary),
+            i.pointer.press_start_time(),
+        )
+    });
+    let held = ui
+        .data(|d| d.get_temp::<NotebookHold>(notebook_held_id(&response)))
+        .is_some_and(|hold| hold.holds(down, start));
     let state = if !enabled {
         S::DISABLED
-    } else if response.is_pointer_button_down_on() {
+    } else if response.is_pointer_button_down_on() || held {
         S::PRESSED
     } else if response.hovered() {
         S::HOVER

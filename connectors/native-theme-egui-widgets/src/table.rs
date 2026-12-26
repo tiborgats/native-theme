@@ -256,7 +256,9 @@ impl<'a> Table<'a> {
     /// where the theme states Qt's header sections (`list.header_line_placement`
     /// `AliasedClipped`), every title keeps the indicator's room while it is shown, on a title
     /// that is not sorted, and on every title while none is, too ([`Look::title_width`];
-    /// kde-more.md K1117). A title given a sort counts it shown. Unset, `false`.
+    /// kde-more.md K1117). A title of the table given a sort, in this pass or the last, shows it
+    /// for every title, as Qt's `setSortingEnabled(true)` shows it, its room per header (offscreen
+    /// Qt 6.12.1). Unset, `false`.
     pub fn sort_indicator(mut self, shown: bool) -> Self {
         self.sort_indicator = shown;
         self
@@ -1323,6 +1325,7 @@ fn show_themed<R>(
             rtl,
             shifted,
             current: Cell::new(None),
+            fitted: RefCell::new(Vec::new()),
             sizes: RefCell::new(Some(sizes)),
             laid: RefCell::new(None),
             cursor: Cell::new(Cursor {
@@ -1798,12 +1801,6 @@ fn show_themed<R>(
 fn aliased_clipped(r: &ResolvedTheme) -> bool {
     r.list.header_line_placement == Some(HeaderLinePlacement::AliasedClipped)
 }
-
-/// A header section's least size where the theme states Qt's sections: Breeze's
-/// `minimumSectionSize`, 49, the floor of a section sized to its contents
-/// (`HeaderLinePlacement::AliasedClipped`, "A section sized to its contents"; kde-more.md K1117:
-/// an empty label 49).
-const QT_SECTION_FLOOR: f32 = 49.0;
 
 /// What a section sized to its contents takes beside its label's width in the bold copy of the
 /// header's font, where the theme states Qt's sections: 12 (`AliasedClipped`; K1117, 34 of 34
@@ -2592,6 +2589,28 @@ impl Themed {
     fn theme(&self) -> Option<&ResolvedTheme> {
         self.atlas.resolved(&self.ctx)
     }
+
+    /// The key under which the table keeps the pass it last laid a sorted title in.
+    fn sorted_key(&self) -> egui::Id {
+        self.id.with("native_theme_sorted_title")
+    }
+
+    /// Records that this pass lays a sorted title: Qt shows the sort indicator then, with its
+    /// room in every section (kde-more.md K1117, `setSortingEnabled`).
+    fn sorted_now(&self) {
+        let pass = self.ctx.cumulative_pass_nr();
+        let key = self.sorted_key();
+        self.ctx.data_mut(|d| d.insert_temp(key, pass));
+    }
+
+    /// Whether the table laid a sorted title in the last pass or this one ([`Themed::sorted_now`]).
+    fn sorted_lately(&self) -> bool {
+        let pass = self.ctx.cumulative_pass_nr();
+        let key = self.sorted_key();
+        self.ctx
+            .data(|d| d.get_temp::<u64>(key))
+            .is_some_and(|at| at.saturating_add(1) >= pass)
+    }
 }
 
 /// The look a [`Table`]'s titles and rows are drawn in, handed to [`Table::show`]'s closure.
@@ -2663,6 +2682,9 @@ pub struct Look {
     shifted: bool,
     /// The application's index of the cell [`Look::each_col`] lays now.
     current: Cell<Option<usize>>,
+    /// Whether each of the application's columns given to [`Look::columns`] this pass is sized
+    /// to its contents ([`Look::fits_contents`]).
+    fitted: RefCell<Vec<bool>>,
     /// In a themed table, the widths the table keeps of its columns, which [`Look::columns`]
     /// hands egui_extras.
     sizes: RefCell<Option<resize::Sizes>>,
@@ -2925,6 +2947,7 @@ impl Look {
             rtl: false,
             shifted: false,
             current: Cell::new(None),
+            fitted: RefCell::new(Vec::new()),
             sizes: RefCell::new(None),
             laid: RefCell::new(None),
             cursor: Cell::new(Cursor::default()),
@@ -3000,16 +3023,34 @@ impl Look {
         columns: impl IntoIterator<Item = Column>,
     ) -> TableBuilder<'b> {
         let given: Vec<Column> = columns.into_iter().collect();
-        let mut handed = match self.sizes.borrow_mut().as_mut() {
-            Some(sizes) => sizes.hand(given),
-            None => given.iter().map(Column::extras).collect(),
+        let auto: Vec<bool> = given.iter().map(Column::fits_contents).collect();
+        let (mut handed, fitted) = match self.sizes.borrow_mut().as_mut() {
+            Some(sizes) => {
+                let handed = sizes.hand(given);
+                let fitted = auto
+                    .iter()
+                    .enumerate()
+                    .map(|(index, &auto)| auto || sizes.fits(index))
+                    .collect();
+                (handed, fitted)
+            }
+            None => (given.iter().map(Column::extras).collect(), auto),
         };
+        *self.fitted.borrow_mut() = fitted;
         if self.rtl {
             handed.reverse();
         }
         handed
             .into_iter()
             .fold(builder, |builder, column| builder.column(column))
+    }
+
+    /// Whether the application's column `column`, given to [`Look::columns`] this pass, is sized
+    /// to its contents: given as [`Column::auto`] or [`Column::auto_with_initial_suggestion`], or
+    /// fitted to them by a double click or `auto_size_this_frame` where the table keeps the
+    /// widths itself. A column given to egui_extras' builder alone is not known so.
+    pub(crate) fn fits_contents(&self, column: usize) -> bool {
+        self.fitted.borrow().get(column).copied().unwrap_or(false)
     }
 
     /// The `count` cells of `row`, a header's or a body row's, each laid by `add` with the row
@@ -3193,16 +3234,24 @@ impl Look {
     /// one, and what
     /// `list.header`'s left and right padding exceed the cell margin by (less where they fall
     /// short of it), at least 0. Where the theme states Qt's header sections
-    /// (`list.header_line_placement` `AliasedClipped`), the title's section is its size hint
-    /// and the inner width that less the cell margins, at least 0: the larger of Breeze's least
-    /// section size, 49, and 12 plus the label's width in that face, the ceiling of Qt's advance
+    /// (`list.header_line_placement` `AliasedClipped`), the width of a column sized to its
+    /// contents: the title's section is its size hint and the inner width that less the cell
+    /// margins, at least 0: 12 plus the label's width in that face, the ceiling of Qt's advance
     /// of its widest line (`native_theme_egui::fonts::advance_width`, where the theme states
     /// `typography.text_metrics` `QtFontMetrics` and the rule reaches the face; egui's own width
-    /// else), plus 14 while the header shows the sort indicator ([`Table::sort_indicator`], or
-    /// `sorted` given), as `AliasedClipped` states them (kde-more.md K1117). Without an atlas,
-    /// egui's own label's width.
+    /// rounded up else), plus 14 while the header shows the sort indicator
+    /// ([`Table::sort_indicator`], or a title of the table sorted, `sorted` here or another in
+    /// the last pass), as `AliasedClipped` states them (kde-more.md K1117). Breeze's least
+    /// section size is not laid: it depends on the header's font (49 under Noto Sans 10, 46 under
+    /// Qt's default), and no datum states it yet. Without an atlas, egui's own label's width.
     #[must_use]
     pub fn title_width(&self, text: &str, sorted: Option<Sort>) -> f32 {
+        self.title_room(text, sorted, true)
+    }
+
+    /// [`Look::title_width`], Qt's section hint only where `fitted`, the column sized to its
+    /// contents ([`Look::fits_contents`]); elsewhere the label's width with its padding.
+    pub(crate) fn title_room(&self, text: &str, sorted: Option<Sort>, fitted: bool) -> f32 {
         let font = self.themed.as_ref().map_or_else(
             || self.own_font.clone(),
             |themed| themed.selected_font.clone(),
@@ -3219,15 +3268,15 @@ impl Look {
             return size.x;
         };
         let m = themed.margin;
-        if aliased_clipped(r) {
-            let label =
-                text::qt_width(&themed.ctx, &font, text, text::QtWidth::Advance).unwrap_or(size.x);
+        if fitted && aliased_clipped(r) {
+            let label = text::qt_width(&themed.ctx, &font, text, text::QtWidth::Advance)
+                .unwrap_or(size.x.ceil());
             let mut hint = QT_SECTION_SIDES + label;
-            if themed.sort_indicator || sorted.is_some() {
+            if themed.sort_indicator || sorted.is_some() || themed.sorted_lately() {
                 hint += QT_SECTION_SORT_INDICATOR;
             }
             let margins = f32::from(m.left) + f32::from(m.right);
-            return (hint.max(QT_SECTION_FLOOR) - margins).max(0.0);
+            return (hint - margins).max(0.0);
         }
         let [_, right, _, left] =
             native_theme_egui::padding_of(&r.list.header(query(WidgetState::NONE, false)));
@@ -3272,7 +3321,11 @@ impl Look {
         let first = self.current.get().map_or(leftmost, |index| index == 0);
         let caller = self.caller;
         let theme = themed.theme();
-        let width = self.title_width(text, sorted);
+        if sorted.is_some() {
+            themed.sorted_now();
+        }
+        let fitted = self.fits_contents(self.current.get().unwrap_or(column));
+        let width = self.title_room(text, sorted, fitted);
         let mut outer = egui::Rect::NOTHING;
         let mut margin = egui::Margin::ZERO;
         let (_, response) = row.col(|ui| {
