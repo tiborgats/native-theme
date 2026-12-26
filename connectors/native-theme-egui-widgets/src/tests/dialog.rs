@@ -1323,6 +1323,117 @@ fn a_row_of_roles_stands_in_the_themes_order_of_roles() -> TestResult {
     Ok(())
 }
 
+/// The fills of the rectangles `frame` painted inside `rect`.
+fn fills_in(frame: &Frame, rect: egui::Rect) -> Vec<egui::Color32> {
+    flat(&frame.out.shapes)
+        .into_iter()
+        .filter_map(|shape| match shape {
+            egui::Shape::Rect(r) if rect.expand(1.0).contains_rect(r.rect) && r.fill.a() > 0 => {
+                Some(r.fill)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// K66, K374: where the theme's `dialog.default_button` names a role, the first button of that
+/// role in the application's order is drawn as the default button (`button.body(DEFAULT)`'s
+/// fill), the others not; where no button has that role, or the theme states none (kde-breeze,
+/// K377), none is. Fails on a row that does not read the role `dialog.default_button` names.
+#[test]
+fn a_row_of_roles_takes_the_themes_default_button() -> TestResult {
+    use native_theme_egui::fill_of;
+    use native_theme_egui::native_theme::{DialogDefaultButton, WidgetState};
+    let names = ["Cancel", "Apply", "OK", "Help"];
+    let base = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&base);
+    let default = fill_of(&r.button.body(WidgetState::DEFAULT), "default")
+        .ok()
+        .flatten()
+        .ok_or("a default button's fill")?;
+    let plain = fill_of(&r.button.body(WidgetState::NONE), "plain")
+        .ok()
+        .flatten()
+        .ok_or("a button's fill")?;
+    assert_ne!(
+        default, plain,
+        "the premise: the default button is drawn apart"
+    );
+    assert_eq!(
+        r.dialog.default_button,
+        Some(DialogDefaultButton::None),
+        "the premise: kde-breeze states none (K377)"
+    );
+    let cases: [(Option<DialogDefaultButton>, Option<&str>); 4] = [
+        (
+            Some(DialogDefaultButton::Role(DialogButtonRole::Accept)),
+            Some("OK"),
+        ),
+        (
+            Some(DialogDefaultButton::Role(DialogButtonRole::Apply)),
+            Some("Apply"),
+        ),
+        (
+            Some(DialogDefaultButton::Role(DialogButtonRole::Reset)),
+            None,
+        ),
+        (Some(DialogDefaultButton::None), None),
+    ];
+    for (stated, want) in cases {
+        let theme = base
+            .clone()
+            .with_transform(move |r| r.dialog.default_button = stated);
+        let mut stage = Stage::of(&theme);
+        stage.roles = Some(four_roles());
+        let shown = stage.settled();
+        for name in names {
+            let fills = fills_in(&shown, shown.button(name)?);
+            let drawn = fills.contains(&default);
+            assert_eq!(drawn, want == Some(name), "{stated:?}: {name} {fills:?}");
+        }
+    }
+    Ok(())
+}
+
+/// K66: the row stands where `dialog.button_align` puts it: at the footer's leading end, its
+/// first button the footer's padding (9) from the panel's left, or centred along it; kde-breeze's
+/// own `End` is [`a_row_of_roles_stands_in_the_themes_order_of_roles`]'s. Fails on a row that
+/// stands at the trailing end whatever the theme states.
+#[test]
+fn a_row_of_roles_stands_where_the_theme_aligns_it() -> TestResult {
+    use native_theme_egui::native_theme::DialogButtonAlign;
+    for align in [DialogButtonAlign::Start, DialogButtonAlign::Center] {
+        let theme = NtTheme::preset(Preset::KdeBreeze)
+            .with_transform(move |r| r.dialog.button_align = Some(align));
+        let mut stage = Stage::of(&theme);
+        stage.roles = Some(four_roles());
+        // a body wider than the row, so that the row has room to stand in
+        stage.body = egui::vec2(600.0, 60.0);
+        let shown = stage.settled();
+        let panel = shown.place()?;
+        // kde-breeze's order: Help first, Cancel last
+        let (first, last) = (shown.button("Help")?, shown.button("Cancel")?);
+        match align {
+            DialogButtonAlign::Start => assert!(
+                close_to(first.left(), panel.left() + 9.0),
+                "{align:?}: {first:?} {panel:?}"
+            ),
+            _ => {
+                let middle = 0.5 * (first.left() + last.right());
+                assert!(
+                    (middle - panel.center().x).abs() <= 1.0,
+                    "{align:?}: {first:?} to {last:?} in {panel:?}"
+                );
+            }
+        }
+        assert!(
+            last.right() < panel.right() - 9.0 - 1.0,
+            "{align:?}: not at the trailing end, {last:?} {panel:?}"
+        );
+    }
+    Ok(())
+}
+
 /// K1070 (probe Q47, `Kirigami.Dialog`): in a footer too narrow for its standard buttons each
 /// is `min(natural, floor((F − left − right − gap (n − 1)) / n))` wide, `F` the footer's width,
 /// with no least width, the row ending at the right padding: OK keeps its own width beside a
