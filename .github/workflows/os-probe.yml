@@ -990,6 +990,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path live-out | Out-Null
           git -C core-lane rev-parse HEAD | Set-Content live-out/core-lane-commit.txt
+          New-Item -ItemType Directory -Force -Path core-lane/native-theme/examples | Out-Null
           Copy-Item tools/lane-probes/core_live.rs core-lane/native-theme/examples/probe_live.rs
           cargo build --manifest-path core-lane/Cargo.toml -p native-theme --example probe_live --features "watch system-icons windows" *>&1 | Tee-Object -FilePath live-out/build.txt
           exit $LASTEXITCODE
