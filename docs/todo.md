@@ -7698,12 +7698,3 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
 
 ### gpui showcase: the page tab strip does not scroll to a page opened another way
 - [ ] [error 0.8.4] (backlog 6108) Where the page tabs are wider than the strip, the gpui showcase scrolls the strip only to a tab that is clicked: `widgets::TabBar` asks `ScrollHandle::scroll_to_item` from its own click handler and nowhere else, and "A change of the selection, the tabs or the layout scrolls nothing" (`connectors/native-theme-gpui/src/widgets/tab_bar.rs`, `track_scroll`'s doc; gpui-component 0.8.0 `tab/tab_bar.rs:138-142` the same), and the showcase's `demo::native_tab_bar` passes no handle (`connectors/native-theme-gpui/examples/showcase-gpui/demo.rs` at de75bda7). So a page opened by `--tab`, the command palette, the View menu or the pages menu leaves its tab out of view, and no tab shows as selected: the M9c Step 8 captures show it under material-3 with `--tab theme-map` (`target/m9c-after/gpui/gpui-material-3-light-theme-map.png`, a local capture). The iced showcase scrolls its strip to the open tab since M9b (`reveal_open_tab`) and the egui showcase since M9c Step 8 (`demo::reveal_selected_tab`, the M9c Step 8 fix, item 2). gpui's milestone is closed, so its half waits here. To fix: keep a `ScrollHandle` for the page tabs in the showcase, pass it with `track_scroll`, and scroll it to the open tab when the page, the tabs or the strip's width changes, widened by the tab's flares as *gpui: a tab scrolled into view loses its outer flare* asks, with a test on gpui's test platform that a page shown by `ShowPage` has its tab inside the strip's bounds.
-
-### iced: a titled column under `QHeaderView` ignores the least section size
-- [ ] [error 0.8.3] (KDE K1117) Under kde-breeze's `QHeaderView` (`list.header_line_placement` `AliasedClipped`) a
-      column of `widgets::Table` sized to its title asks 12 + Wb (+ 14 while the indicator shows), where K1117
-      measured the hint as the greater of that and the header's least section size (49 under Breeze, K1085's short
-      labels): no theme field states the least section size, so the iced connector lays none, and a short title's
-      column (an empty one, "Type") is narrower than Qt's. To fix: core states the size (core round 78, if measured),
-      then `Table::layout` lays max(min, …). Crate: native-theme, iced; size S; checked: K1085, K1117; release in the
-      sorting: 0.8.3 (iced w3 review, SHOULD 3).

@@ -782,13 +782,22 @@ let controls: Column<'_, Message> = column![
   0.15 starts no line with a word against the paragraph's direction, so
   K1093's caret at a line's full width or right text end does not occur);
   after two spaces a line wraps at, which K1093 did not read, the caret
-  stands where iced stands it. There, too, End on a visual line that wraps
-  at one space stops before the space (K1093), and a single press past
-  the line's trailing end puts the caret before the space in a
+  stands where iced stands it. There, too, End stays on the visual line
+  the caret is drawn on: on a visual line that wraps at one space it stops
+  before the space (K1093), on a wrapped paragraph's last visual line it
+  goes to the paragraph's end (K1147 to K1149); with a selection End is
+  iced's own, as K1093 and K1147 read End from a caret alone. A single
+  press past the line's trailing end puts the caret before the space in a
   left-to-right paragraph, after it in a right-to-left one (K1095), the
   press's own action changed before the application performs it, so no
-  frame shows iced's place. Where the theme states `input.interaction`
-  `QLineEdit` (kde-breeze), Tab into a field selects all its text (K957).
+  frame shows iced's place; the press is iced's own after a double or a
+  triple click and such a selection extended with Shift, where iced's
+  highlight does not start at the caret it reports, and where the caret is
+  more lines from the press than the box shows, and one. Where the theme states `input.interaction`
+  `QLineEdit` (kde-breeze), Tab into a field selects all its text (K957),
+  where the application moves the focus for Tab with
+  `widgets::focus_next_by_tab` (below); a focus by code, iced's own
+  `focus_next`, Shift+Tab and a press leave iced's caret at the end.
   Where the
   theme states `input.interaction` (the field) and `text_area.interaction`
   (the area), `QLineEdit` (kde-breeze), both leave Escape to their parent,
@@ -797,6 +806,17 @@ let controls: Column<'_, Message> = column![
   press, where iced's give up the focus. Their builders
   pass through to iced's; an application that gives the area a highlighter of
   its own uses iced's `TextEditor` in `styles::text_editor` instead.
+- `widgets::focus_next_by_tab` / `widgets::focus_previous_by_tab` — Tab's
+  and Shift+Tab's moves of the keyboard focus, for an application that
+  runs its own operation for those keys (iced has no Tab navigation of its
+  own): iced's `focus_next` and `focus_previous`, but wrapping straight
+  round from the last widget to the first and back, as Qt and the other
+  platforms' toolkits do, where iced's leave none focused. The field
+  `focus_next_by_tab` reaches learns that Tab brought the focus, so a
+  `widgets::TextField` of a theme stating `input.interaction` `QLineEdit`
+  selects all its text (K957); an application that wants K957 uses them,
+  for example `iced::advanced::widget::operate(focus_next_by_tab())` for
+  Tab, inside `operation::scope` to keep the move in a dialog.
 - `widgets::MainWindow` — a window's menu bar and top tool bars over its
   content (`MainWindow::new(r, content).menu_bar(..).tool_bar(..)`). Where
   the theme states `window.tools_area_placement` `QtMainWindow`

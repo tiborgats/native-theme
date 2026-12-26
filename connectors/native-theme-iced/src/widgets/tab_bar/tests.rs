@@ -3158,6 +3158,52 @@ fn a_held_notebook_arrow_off_its_button_repeats_pressed_and_its_release_steps_no
     Ok(())
 }
 
+/// GN-82b is read under `tab.interaction` `GtkNotebook` alone (review 58
+/// S1): with no interaction stated, a held scroll button with the pointer
+/// moved off it shows its fill at rest, not its pressed one.
+#[test]
+fn a_held_scroll_button_off_it_without_the_interaction_shows_its_rest_fill() -> TestResult {
+    let mut r = adwaita(false);
+    r.tab.interaction = None;
+    let open = 5;
+    let chosen = Chosen::default();
+    let mut window = notebook_window(&r, open, &chosen)?;
+    let [_, forward] = notebook_buttons(&window)?;
+    let _ = send(&mut window, left_press(), at(forward.center()));
+    assert!(
+        bar_state(&window)
+            .and_then(|state| state.scrolling)
+            .is_some(),
+        "precondition: the press holds the button"
+    );
+    let position = Point::new(forward.x - 40.0, forward.center_y());
+    let off = at(position);
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::CursorMoved { position }),
+        off,
+    );
+    // The tab the press chose, else the one open before it.
+    let shown = chosen.borrow().last().copied().unwrap_or(open);
+    window.rebuild(notebook_bar(&r, shown, &chosen)?);
+    let [_, forward] = notebook_buttons(&window)?;
+    let ground = over(
+        Color::WHITE,
+        crate::fill_of(&r.tab.bar(WidgetState::NONE), "fill")?.ok_or("no bar fill")?,
+    );
+    let rest = match crate::fill_of(&r.tab.scroll_button(WidgetState::NONE), "fill")? {
+        Some(fill) => over(ground, fill),
+        None => ground,
+    };
+    let shot = shot_at(&mut window, off);
+    let inside = px(&window, &shot, forward.x + 2.0, forward.y);
+    assert!(
+        near(inside, rest, 2.0),
+        "the held button off it: {inside:?}, not its rest fill {rest:?}"
+    );
+    Ok(())
+}
+
 /// GN-81b: held, the button forward chooses one more tab 500 ms after the
 /// press and then one every 250 ms, each from the tab the application
 /// opened last; the release stops it; at the last tab it stops.

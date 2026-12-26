@@ -8051,3 +8051,17 @@ Core round 58 reworded four iced entries that the iced lane had built or was bui
       `TitleBar` is the gpui entry `[error 0.8.3] (KDE K952)`. Tests `the_title_bar_direction_is_the_decoration_s_or_else_the_application_s`,
       `a_context_without_a_decoration_direction_is_read`, `the_title_bar_lies_in_its_own_direction_as_k972_read`,
       `right_to_left_is_left_to_right_mirrored`.
+
+### Closed items of the iced connector (iced round 59)
+
+- [x] [error 0.8.3] (KDE K1117) Under kde-breeze's `QHeaderView` (`list.header_line_placement` `AliasedClipped`) a
+      column of `widgets::Table` sized to its title asks 12 + Wb (+ 14 while the indicator shows), where K1117
+      measured the hint as the greater of that and the header's least section size (49 under Breeze, K1085's short
+      labels): no theme field states the least section size, so the iced connector lays none, and a short title's
+      column (an empty one, "Type") is narrower than Qt's. To fix: core states the size (core round 78, if measured),
+      then `Table::layout` lays max(min, …). Crate: native-theme, iced; size S; checked: K1085, K1117; release in the
+      sorting: 0.8.3 (iced w3 review, SHOULD 3).
+  *Closed 2026-12-26, fixed (iced round 58, d25994974, after core round 78; review 58 S3):* a column sized to its
+      title is never narrower than `list.header_min_section_size` wherever the theme states it (K1117, K1146), the
+      size validated (`Unmapped("list.header_min_section_size")` for an invalid one). Test
+      `a_short_titles_column_is_the_least_section_size_wide`.

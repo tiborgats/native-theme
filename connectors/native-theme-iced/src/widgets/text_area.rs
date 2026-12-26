@@ -441,15 +441,22 @@ impl Operation for Focusing {
 /// text before it (K1031); a line that wraps flagged as the same line
 /// unwrapped, its caret on the visual line where the text before it ends
 /// (K1031), the caret after the space a line wraps at on the next line
-/// (K1093). There, too, End on a visual line that wraps at one space stops
-/// before the space (K1093), and a single press past the line's trailing
-/// end puts the caret there in a left-to-right paragraph, after the space
-/// in a right-to-left one (K1095): the area sends [`Self::on_action`] an
-/// `Action::Click` at a point that puts iced's caret there, after iced's
-/// own End, and for a press in place of iced's own `Action::Click` (in a
-/// right-to-left paragraph with an `Action::Move` over the space after
-/// it), so that no frame shows iced's place (the line under the press
-/// found from the caret iced reports before it). While the
+/// (K1093). There, too, End stays on the visual line the caret is drawn
+/// on: on a visual line that wraps at one space it stops before the space
+/// (K1093), on a wrapped paragraph's last visual line it goes to the
+/// paragraph's end (K1147 to K1149); with a selection End is iced's own, as
+/// K1093 and K1147 read End from a caret alone. A single press past the
+/// line's trailing end puts the caret before the space in a left-to-right
+/// paragraph, after the space in a right-to-left one (K1095): the area
+/// sends [`Self::on_action`] an `Action::Click` at a point that puts iced's
+/// caret there, after iced's own End, and for a press in place of iced's
+/// own `Action::Click` (in a right-to-left paragraph with an
+/// `Action::Move` over the space after it), so that no frame shows iced's
+/// place (the line under the press found from the caret iced reports
+/// before it). The press is iced's own after a double or a triple click
+/// and such a selection extended with Shift, where iced's highlight does
+/// not start at the caret it reports, and where the caret is more lines
+/// from the press than the box shows, and one. While the
 /// window is in the background a selection is painted in
 /// `colors.text_selection.unfocused_background` and `unfocused_foreground`
 /// (the focused selection's, each, where the theme leaves them unstated, as
@@ -1160,7 +1167,12 @@ where
                 key: keyboard::Key::Named(keyboard::key::Named::End),
                 modifiers,
                 ..
-            }) if was_focused && modifiers.is_empty() => end = true,
+            }) if was_focused && modifiers.is_empty() => {
+                // With a selection iced reports the caret where the
+                // highlight starts, not on the cursor's line, and K1093 and
+                // K1147 read End from a caret alone: iced's own End.
+                end = self.content.cursor().selection.is_none();
+            }
             _ => {}
         }
         // iced's own clock, set to hide its caret: the area paints its own

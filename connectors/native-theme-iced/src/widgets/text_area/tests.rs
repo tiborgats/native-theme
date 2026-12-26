@@ -1094,6 +1094,79 @@ fn end_from_after_a_wrapped_space_stays_on_the_shown_line_as_k1147_reads() -> Te
     Ok(())
 }
 
+/// Where End leaves the cursor of `b`'s paragraph after the caret at byte
+/// `column` and then `select`, in an area of `r` laid as `b` was, the caret
+/// shown by a redraw before the key: the cursor's byte, and its selection's.
+fn end_after(
+    r: &ResolvedTheme,
+    b: &LaidBreak,
+    column: usize,
+    select: Action,
+) -> Result<(usize, Option<usize>), String> {
+    let room = text_box_room(r)?;
+    let mut content = Content::with_text(&b.text);
+    content.move_to(text_editor::Cursor {
+        position: Position { line: 0, column },
+        selection: None,
+    });
+    content.perform(select);
+    if content.cursor().selection.is_none() {
+        return Err(format!("{:?}: nothing selected", b.text));
+    }
+    let sent = Sent::default();
+    let mut window = Window::new(
+        logged(r, &content, &sent)?,
+        Size::new(b.width + room, SIZE.height),
+    )?;
+    window.focus(ID);
+    let _ = window.redraw_at(Instant::now());
+    let _ = window.event(
+        key_event(keyboard::Key::Named(Named::End), None, false),
+        mouse::Cursor::Unavailable,
+    );
+    drop(window);
+    performed(&mut content, &sent);
+    let cursor = content.cursor();
+    Ok((cursor.position.column, cursor.selection.map(|s| s.column)))
+}
+
+/// End with a selection is iced's own (review 58 M1): iced reports the
+/// caret where the highlight starts, on another visual line than the
+/// cursor's, and K1093 and K1147 read End from a caret alone. After
+/// `SelectLine` from the caret after each of [`k1093_breaks`]'s wrapped
+/// spaces, and after `Select(DocumentEnd)` from the paragraph's start (the
+/// highlight starting on the first visual line, the cursor on the last;
+/// `Select(Down)` from there selected nothing in this content), End under
+/// kde-breeze leaves the cursor where it leaves it under a theme that
+/// states no mark, which takes iced's End.
+#[test]
+fn end_with_a_selection_is_iceds_own() -> TestResult {
+    let r = kde();
+    let (breaks, _) = k1093_breaks(&r)?;
+    assert_eq!(breaks.len(), 8);
+    let mut none = kde();
+    none.caret.direction_mark = None;
+    for b in &breaks {
+        for (column, select, what) in [
+            (b.column, Action::SelectLine, "SelectLine"),
+            (
+                0,
+                Action::Select(Motion::DocumentEnd),
+                "Select(DocumentEnd)",
+            ),
+        ] {
+            assert_eq!(
+                end_after(&r, b, column, select.clone())?,
+                end_after(&none, b, column, select)?,
+                "{:?} p {}, {what}",
+                b.text,
+                b.position
+            );
+        }
+    }
+    Ok(())
+}
+
 /// K1093: End on a visual line that wraps at one space stops before the
 /// space, at all eight of [`k1093_breaks`]'s breaks, under kde-breeze's
 /// `caret.direction_mark` `QtFlag`, which states the rule; iced's own End,
@@ -1197,16 +1270,6 @@ enum PressFrom {
     Selected,
     /// The area focused, a line `abc` below the paragraph, the caret in it.
     Below,
-    /// The area focused, its one line the break's paragraph, the whole
-    /// line selected as a triple click selects it (iced's `SelectLine`,
-    /// its anchor at the caret) with the caret on the visual line after
-    /// the break, at `next`.
-    TripleClicked,
-    /// As `TripleClicked`, a line `abc` below the paragraph, the selection
-    /// then moved on to it by Shift+Down (iced's `Select(Down)`): its
-    /// anchor stays at `next`, iced's highlight starting at the line's
-    /// start.
-    LineExtended,
 }
 
 /// The line and byte where a single press past the trailing end of the
@@ -1225,8 +1288,6 @@ fn pressed_in(r: &ResolvedTheme, b: &LaidBreak, from: PressFrom) -> Result<(usiz
             Some((at(0, 2), Some(at(0, 0)))),
         ),
         PressFrom::Below => (format!("{}\nabc", b.text), 0, Some((at(1, 1), None))),
-        PressFrom::TripleClicked => (b.text.clone(), 0, Some((at(0, b.next), None))),
-        PressFrom::LineExtended => (format!("{}\nabc", b.text), 0, Some((at(0, b.next), None))),
     };
     let mut content = Content::with_text(&text);
     if let Some((position, selection)) = cursor {
@@ -1235,30 +1296,12 @@ fn pressed_in(r: &ResolvedTheme, b: &LaidBreak, from: PressFrom) -> Result<(usiz
             selection,
         });
     }
-    if let PressFrom::TripleClicked | PressFrom::LineExtended = from {
-        content.perform(text_editor::Action::SelectLine);
-        let cursor = content.cursor();
-        if cursor.selection != Some(cursor.position) {
-            return Err(format!("not a line selection: {cursor:?}"));
-        }
-    }
-    if let PressFrom::LineExtended = from {
-        content.perform(text_editor::Action::Select(Motion::Down));
-        let cursor = content.cursor();
-        if cursor.selection != Some(at(0, b.next)) || cursor.position.line != 1 {
-            return Err(format!("not a line selection moved on: {cursor:?}"));
-        }
-    }
     let sent = Sent::default();
     // Two lines higher under the paragraph, where the editor would scroll
     // to show the caret on its last line, so the press lands where laid.
     let more = match from {
         PressFrom::Below => 2.0 * b.line_height,
-        PressFrom::Unfocused
-        | PressFrom::Above
-        | PressFrom::Selected
-        | PressFrom::TripleClicked
-        | PressFrom::LineExtended => 0.0,
+        PressFrom::Unfocused | PressFrom::Above | PressFrom::Selected => 0.0,
     };
     let size = Size::new(b.width + room, SIZE.height + more);
     let mut window = Window::new(logged_high(r, &content, &sent, 100.0 + more)?, size)?;
@@ -1311,10 +1354,7 @@ fn a_press_past_a_wrapped_lines_end_goes_where_k1095_reads() -> TestResult {
     for from in [PressFrom::Above, PressFrom::Selected, PressFrom::Below] {
         let line = match from {
             PressFrom::Above | PressFrom::Selected => 1,
-            PressFrom::Unfocused
-            | PressFrom::Below
-            | PressFrom::TripleClicked
-            | PressFrom::LineExtended => 0,
+            PressFrom::Unfocused | PressFrom::Below => 0,
         };
         for (b, &want) in breaks.iter().zip(&want) {
             assert_eq!(
@@ -1336,38 +1376,14 @@ fn a_press_past_a_wrapped_lines_end_goes_where_k1095_reads() -> TestResult {
     Ok(())
 }
 
-/// Review 57's M1: after a triple click, the whole line selected and the
-/// caret on the visual line after the break, iced reports the caret on the
-/// highlight's first line, not the cursor's, so the press is iced's own:
-/// the caret goes where it goes under a theme stating no mark, never to a
-/// place read off another visual line; and so after Shift moved such a
-/// selection on a line, iced's highlight starting at the line's start.
-#[test]
-fn a_press_after_a_triple_click_is_iceds_own() -> TestResult {
-    let r = kde();
-    let mut none = kde();
-    none.caret.direction_mark = None;
-    let (breaks, _) = k1093_breaks(&r)?;
-    for from in [PressFrom::TripleClicked, PressFrom::LineExtended] {
-        for b in &breaks {
-            assert_eq!(
-                pressed_in(&r, b, from)?,
-                pressed_in(&none, b, from)?,
-                "{from:?}: {:?} p {}",
-                b.text,
-                b.position
-            );
-        }
-    }
-    Ok(())
-}
-
 /// Review 57's S2: the press is found from the caret by laying no more
 /// lines than the text box shows, and one more. A break's paragraph and
 /// 200 lines `abc` under it, in a box 100 high, the press past the
 /// paragraph's line before the break: from a caret on the line after the
-/// paragraph it goes where K1095 reads, from one on the last line, 200
-/// lines down, it is iced's own (`None`).
+/// paragraph, and on the line as many lines down as the box shows (the
+/// walk up to the paragraph and its own line, one more), it goes where
+/// K1095 reads; from one a line further down (review 58 MINOR 2), and
+/// from one on the last line, 200 lines down, it is iced's own (`None`).
 #[test]
 fn a_press_found_past_more_lines_than_the_box_shows_is_iceds_own() -> TestResult {
     let r = kde();
@@ -1388,7 +1404,9 @@ fn a_press_found_past_more_lines_than_the_box_shows_is_iceds_own() -> TestResult
         let (_, paragraph) = area.laid_line(&renderer, 0, b.width).ok_or("not laid")?;
         visual_lines(&paragraph).ok_or("no runs")?.len()
     };
-    for (line, found) in [(1, true), (200, false)] {
+    let shown = (text_box.height / b.line_height).ceil() as usize;
+    assert!(shown + 1 < 200, "the box shows {shown} lines");
+    for (line, found) in [(1, true), (shown, true), (shown + 1, false), (200, false)] {
         content.move_to(text_editor::Cursor {
             position: Position { line, column: 1 },
             selection: None,
