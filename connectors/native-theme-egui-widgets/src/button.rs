@@ -640,6 +640,9 @@ impl egui::Widget for Button<'_> {
                     if even || text::line_gap(Some(&words)).is_some() {
                         own_label(ui, &mut atoms, min_size.x, (&words, even));
                     }
+                    // a push button's label without an icon starts at Qt's pen (K325, K350)
+                    let at_qt_pen =
+                        kind != ButtonKind::Tool && !shows_image(&atoms) && underlined.is_none();
                     let (atoms, gapless) = in_the_middle(ui, atoms);
                     let mut button = egui_button(atoms, kind, selected, framed, (small, min_size))
                         .image_tint_follows_text_color(
@@ -656,7 +659,13 @@ impl egui::Widget for Button<'_> {
                     // selectable look (`egui::Button::atom_ui`)
                     let first = text::next_shape(ui);
                     let slot = layers::Slot::take(ui);
-                    let mut response = text::settled(ui, Some(&words), |ui| ui.add(button));
+                    let mut response = text::settled(ui, Some(&words), |ui| {
+                        if at_qt_pen {
+                            text::pens_centred(ui, |ui| ui.add(button))
+                        } else {
+                            ui.add(button)
+                        }
+                    });
                     let visuals = ui.style().interact_selectable(&response, on);
                     let rect = response.rect.expand(visuals.expansion);
                     slot.fill(ui, &look.body, layers::Drawn::boxed(rect, &visuals));

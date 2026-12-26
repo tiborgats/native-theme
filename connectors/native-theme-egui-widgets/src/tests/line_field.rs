@@ -250,3 +250,107 @@ fn under_kde_tab_in_a_line_field_that_is_the_only_stop_changes_nothing() -> Test
     }
     Ok(())
 }
+
+/// A key's press (`Some(true)`, `Some(false)` for its repeat) or release (`None`).
+fn stroke(key: egui::Key, press: Option<bool>) -> egui::Event {
+    egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: press.is_some(),
+        repeat: press == Some(false),
+        modifiers: egui::Modifiers::NONE,
+    }
+}
+
+/// K806, K954, K955: kde-breeze states `input.caret_typing` `SolidUntilRelease`. The line field's
+/// caret blinks again, shown, from a key's release: half a shown phase after a release that came
+/// 0.8 of one after the press it still shows, where egui's blink, which starts again at the
+/// change alone, has hidden it, and it hides at its next hidden half; a key held at the text's
+/// end, which changes nothing, keeps it shown while it repeats (K954: the repeat after 660 ms,
+/// 25 a second), at a time egui's blink has it hidden; Shift's press leaves the phase, its
+/// release starts it again. Fails on egui's own blink at the first check after the release.
+#[test]
+fn under_kde_the_caret_shows_while_keys_come_and_blinks_again_from_a_release() -> TestResult {
+    use egui::Key::{A, ArrowRight};
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let cursor = ctx.global_style().visuals.text_cursor;
+    assert!(cursor.blink, "the premise: kde-breeze's caret blinks");
+    let (on, off) = (
+        f64::from(cursor.on_duration),
+        f64::from(cursor.off_duration),
+    );
+    assert!(off > 0.5 * on, "the premise: {on} on, {off} off");
+    let cycle = on + off;
+    let mut text = String::new();
+    let mut lay = |time: f64, events: Vec<egui::Event>, shift: bool, focus: bool| {
+        let mut field = egui::Rect::NOTHING;
+        let out = pass(
+            &ctx,
+            egui::RawInput {
+                time: Some(time),
+                events,
+                modifiers: egui::Modifiers {
+                    shift,
+                    ..egui::Modifiers::NONE
+                },
+                focused: true,
+                ..Default::default()
+            },
+            |ui| {
+                let response = ui.add(LineField::new(&mut text).id_salt("field"));
+                if focus {
+                    response.request_focus();
+                }
+                field = response.rect;
+            },
+        );
+        // egui's caret: a vertical line in the field
+        flat(&out.shapes).iter().any(|shape| {
+            matches!(shape, egui::Shape::LineSegment { points: [top, bottom], stroke }
+                if top.x == bottom.x && stroke.width > 0.0 && field.expand(2.0).contains(*top))
+        })
+    };
+    let _ = lay(10.0, vec![], false, true);
+    let _ = lay(10.0, vec![], false, false);
+    let typed = 10.1;
+    let a = vec![stroke(A, Some(true)), egui::Event::Text("a".to_owned())];
+    assert!(lay(typed, a, false, false), "shown at the press");
+    let released = typed + 0.8 * on;
+    assert!(lay(released, vec![stroke(A, None)], false, false));
+    assert!(
+        lay(released + 0.5 * on, vec![], false, false),
+        "half a shown phase after the release"
+    );
+    assert!(
+        !lay(released + on + 0.5 * off, vec![], false, false),
+        "the hidden half after the release"
+    );
+    // held from `held`, egui's blink hidden at `seen`
+    let seen = typed + 4.0 * cycle + on + 0.5 * off;
+    let held = seen - 1.0;
+    let _ = lay(held, vec![stroke(ArrowRight, Some(true))], false, false);
+    let mut repeat = held + 0.66;
+    while repeat < seen - 0.01 {
+        let _ = lay(repeat, vec![stroke(ArrowRight, Some(false))], false, false);
+        repeat += 0.04;
+    }
+    assert!(
+        lay(seen, vec![], false, false),
+        "shown while the key repeats"
+    );
+    let up = seen + 0.01;
+    assert!(lay(up, vec![stroke(ArrowRight, None)], false, false));
+    let _ = lay(up + 0.5 * on, vec![], true, false);
+    assert!(
+        !lay(up + on + 0.5 * off, vec![], true, false),
+        "Shift's press keeps the phase"
+    );
+    let shift_up = up + on + 0.6 * off;
+    let _ = lay(shift_up, vec![], false, false);
+    assert!(
+        lay(shift_up + 0.5 * on, vec![], false, false),
+        "Shift's release starts the blink again"
+    );
+    assert_eq!(text, "a");
+    Ok(())
+}

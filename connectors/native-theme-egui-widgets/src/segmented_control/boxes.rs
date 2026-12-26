@@ -502,11 +502,12 @@ fn paint(ui: &egui::Ui, segment: &Segment, alpha: Option<f32>) {
         under,
     );
     layers::paint_inner(ui, &segment.part, drawn);
-    let size = segment.galley.size();
     let middle = segment.rect.center();
     let top = text::centred(ui.ctx(), &segment.galley, middle.y, Some(&segment.text));
+    // started at Qt's pen across the segment where the theme states Qt's metrics (K325, K350)
+    let left = text::centred_x(ui.ctx(), &segment.galley, segment.rect);
     ui.painter().galley(
-        egui::pos2(middle.x - 0.5 * size.x, top),
+        egui::pos2(left, top),
         Arc::clone(&segment.galley),
         segment.label,
     );

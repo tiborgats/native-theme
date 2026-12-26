@@ -62,6 +62,7 @@ mod menu;
 mod menu_keys;
 mod mnemonics;
 mod motion;
+mod pens;
 mod pixels;
 mod progress_text;
 mod right_to_left;

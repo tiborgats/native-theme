@@ -24,7 +24,10 @@ const HELD_PASSES: u64 = 2;
 /// Escape passes on and leaves the focus and the text in the field (K264); a Tab that lands on
 /// the field already focused, its window's only focus stop, changes nothing, its caret and its
 /// selection kept (K1163); a field that takes the focus another way (a click, the application)
-/// keeps egui's caret. Where it states none, egui's `TextEdit` keeps its own: the caret at the end of the
+/// keeps egui's caret. Where it states `input.caret_typing` `SolidUntilRelease`, the caret stays
+/// shown while keys come and its blink starts again, shown, at each key's release, a modifier's
+/// press leaving it alone (K806, K954, K955).
+/// Where it states none, egui's `TextEdit` keeps its own: the caret at the end of the
 /// text, and Escape lets go of the focus. An egui `TextEdit` the application adds itself keeps
 /// egui's own, as no plugin can tell a field of one line from a text area.
 ///

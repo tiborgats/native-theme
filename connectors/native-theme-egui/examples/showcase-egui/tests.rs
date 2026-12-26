@@ -5782,6 +5782,50 @@ fn the_status_bar_padding_rounds_a_half_as_gpuis_does() -> Result<(), String> {
     Ok(())
 }
 
+/// The status bar's items stand `status_bar.item_gap` apart where the theme states it
+/// (kde-more.md K811: 6 between a `QStatusBar`'s items, a tool button and a label too): kde-breeze
+/// patched to two gaps 8 apart moves the environment 8 further from the side-panel toggle, the
+/// toggle's own margin the same in both; windows-11, which states none, keeps egui's
+/// `item_spacing.x` and notes it. Fails on the old showcase, which laid them egui's
+/// `item_spacing.x` apart whatever the theme stated.
+#[test]
+fn the_status_bars_items_stand_the_stated_gap_apart() -> Result<(), String> {
+    let gap_after_toggle = |gap: f32| -> Result<f32, String> {
+        let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, "kde-breeze", |_| {
+            let toml = format!("[widgets.status_bar]\nitem_gap = {gap:?}\n");
+            native_theme::ThemePatch::from_toml(&toml).ok()
+        })?;
+        assert_eq!(r.status_bar.item_gap, Some(gap), "the patch holds");
+        harness.run_steps(SETTLE);
+        let toggle = place_of(&harness, "chrome.status_bar.toggle");
+        let environment = place_of(&harness, "chrome.status_bar.environment");
+        Ok(environment.left() - toggle.right())
+    };
+    let (narrow, wide) = (gap_after_toggle(3.0)?, gap_after_toggle(11.0)?);
+    assert!(
+        (wide - narrow - 8.0).abs() < 0.01,
+        "the environment {narrow} and {wide} after the toggle at gaps of 3 and 11"
+    );
+    let harness = open_page_under(Page::Basic, egui::Theme::Light, "windows-11");
+    let r = harness
+        .state()
+        .atlas
+        .resolved(egui::Theme::Light)
+        .ok_or("no 0.8.0 theme installed")?;
+    assert_eq!(
+        r.status_bar.item_gap, None,
+        "the premise: windows-11 states none"
+    );
+    assert!(
+        element_notes(&harness, "chrome.status_bar")
+            .iter()
+            .flatten()
+            .any(|note| note.contains("status_bar.item_gap")),
+        "windows-11: the unstated gap is not noted"
+    );
+    Ok(())
+}
+
 /// The status bar keeps the shown Widget Info's title and cuts the environment short in the
 /// room the title leaves, as the gpui showcase's does (`demo::status_bar`, `truncate` on the
 /// environment), its whole text on hover (egui 0.36.2 `widgets/label.rs:284-293`): under
