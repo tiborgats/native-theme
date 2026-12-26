@@ -1063,3 +1063,105 @@ fn a_press_on_a_checkable_rows_box_toggles_it(cx: &mut TestAppContext) {
     redraw(cx);
     assert_eq!(*toggled.borrow(), [false], "the disabled box toggled");
 }
+
+/// Three rows selected together, as a multiple selection tells each of its
+/// neighbours (`selected_neighbors`), the third with none after it.
+fn selected_run<'a>(
+    theme: Option<&native_theme::ResolvedTheme>,
+    cx: &'a mut TestAppContext,
+) -> &'a mut VisualTestContext {
+    let build: Build = Box::new(|_, _| {
+        let neighbours = [(false, true), (true, true), (true, false)];
+        div()
+            .w(px(200.))
+            .flex()
+            .flex_col()
+            .children(ROWS.iter().zip(neighbours).enumerate().map(
+                |(ix, (&name, (previous, next)))| {
+                    div().debug_selector(move || name.into()).child(
+                        ListRow::new(("run", ix))
+                            .child("Row")
+                            .selected(true)
+                            .selected_neighbors(previous, next),
+                    )
+                },
+            ))
+            .into_any_element()
+    });
+    match theme {
+        Some(r) => window_with_preset_resolved(cx, r, build),
+        None => window_with(cx, None, build),
+    }
+}
+
+/// Probe Q63, KQ-63.2: KDE draws each of several adjacent selected rows as
+/// a lone selected one, its fill inset by the highlight's margin with all
+/// four corners round, so two rows of the view's ground lie between two
+/// selected rows (list y 73 and 74 at scale 1). kde-breeze states that in
+/// `list.highlight(SELECTED)`'s margin, 1 above and below, and its corners,
+/// which the row keeps whatever its neighbours.
+#[gpui::test]
+fn adjacent_selected_rows_are_drawn_apart(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let chosen = r.list.highlight(WidgetState::SELECTED);
+    let fill = crate::fill_of(&chosen, "list.highlight(SELECTED)");
+    let (Ok(Some(fill)), Some(radius)) = (fill, crate::radius_of(&chosen)) else {
+        panic!("kde-breeze states the selected row's fill and corners");
+    };
+    let margin = margin_of(&chosen);
+    assert_eq!(
+        [margin[0], margin[2]],
+        [1.0, 1.0],
+        "kde-breeze's highlight margin above and below"
+    );
+    let cx = selected_run(Some(&r), cx);
+    redraw(cx);
+    let scale = cx.update(|window, _| window.scale_factor());
+    let fills = ROWS.map(|name| {
+        let row = bounds(cx, name);
+        let quad = filled(cx, row, fill).unwrap_or_else(|| panic!("{name}: no selected fill"));
+        assert_eq!(
+            quad.bounds,
+            inset(row, margin, scale),
+            "{name}: its own inset"
+        );
+        let c = quad.corner_radii;
+        let corners = [c.top_left, c.top_right, c.bottom_right, c.bottom_left];
+        assert!(
+            radius > 0.0
+                && corners
+                    .iter()
+                    .all(|corner| *corner == c.top_left && corner.0 > 0.0),
+            "{name}: a corner squared, {c:?}"
+        );
+        quad.bounds
+    });
+    for pair in fills.windows(2) {
+        let [above, below] = pair else { continue };
+        assert_eq!(
+            below.top().0 - above.bottom().0,
+            2.0 * scale,
+            "the ground between two selected rows"
+        );
+    }
+}
+
+/// Without a theme a row is gpui-component's `ListItem`, which joins a run
+/// of selected rows into one block, squaring the corners where it meets a
+/// selected neighbour (list/list_item.rs, `RenderOnce for ListItem`).
+#[cfg(not(feature = "gpui-fast"))]
+#[gpui::test]
+fn without_a_theme_a_selected_run_is_components_block(cx: &mut TestAppContext) {
+    let cx = selected_run(None, cx);
+    redraw(cx);
+    let active = cx.update(|_, cx| cx.theme().list_active);
+    let corners = ROWS.map(|name| {
+        let row = bounds(cx, name);
+        let quad = filled(cx, row, active).unwrap_or_else(|| panic!("{name}: no selected fill"));
+        let c = quad.corner_radii;
+        (c.top_left.0, c.bottom_left.0)
+    });
+    assert_eq!(corners[1], (0.0, 0.0), "the middle row's corners");
+    assert_eq!(corners[0].1, 0.0, "the first row's bottom corner");
+    assert_eq!(corners[2].0, 0.0, "the last row's top corner");
+}

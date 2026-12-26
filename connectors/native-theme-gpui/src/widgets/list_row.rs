@@ -225,7 +225,13 @@ pub(super) fn margin_of(part: &PartStyle) -> [f32; 4] {
 /// Every size is the resting row's: a state's highlight and outline lie
 /// inside the rectangle and never move the content. A right-clicked row
 /// (`secondary_selected`) draws nothing of its own, as the model states no
-/// such state. Without an installed theme, or where it states a home the
+/// such state. A selected row among selected neighbours
+/// (`selected_neighbors`, a multiple selection's) draws its highlight as a
+/// lone selected row does, each row inset by its own margin with its own
+/// corners, as KDE draws several selected rows (probe Q63, KQ-63.2: two
+/// rows of the view's ground between adjacent rows, from the highlight's
+/// margin 1 above and below); only gpui-component's own row joins a run
+/// into one block. Without an installed theme, or where it states a home the
 /// look needs in a form gpui cannot draw, it is gpui-component's
 /// `ListItem`.
 pub struct ListRow {
@@ -234,6 +240,7 @@ pub struct ListRow {
     style: StyleRefinement,
     selected: bool,
     secondary: bool,
+    neighbours: (bool, bool),
     alternate: bool,
     current: bool,
     unfocused: bool,
@@ -257,6 +264,7 @@ impl ListRow {
             style: StyleRefinement::default(),
             selected: false,
             secondary: false,
+            neighbours: (false, false),
             alternate: false,
             current: false,
             unfocused: false,
@@ -342,6 +350,7 @@ impl ListRow {
         });
         let item = ListItem::new(self.id)
             .selected(self.selected)
+            .selected_neighbors(self.neighbours.0, self.neighbours.1)
             .secondary_selected(self.secondary)
             .disabled(self.disabled || self.view_disabled)
             .when_some(self.check, |item, checked| {
@@ -384,6 +393,11 @@ impl Selectable for ListRow {
 
     fn secondary_selected(mut self, selected: bool) -> Self {
         self.secondary = selected;
+        self
+    }
+
+    fn selected_neighbors(mut self, previous: bool, next: bool) -> Self {
+        self.neighbours = (previous, next);
         self
     }
 }
