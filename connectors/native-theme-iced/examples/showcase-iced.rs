@@ -3392,45 +3392,30 @@ fn update(state: &mut State, message: Message) -> iced::Task<Message> {
 }
 
 /// Tab's move of the keyboard focus (`forward`) or Shift+Tab's, through
-/// iced's own operations. While a dialog is open (`in_dialog`) the move
-/// stays inside it, as a native modal dialog keeps its Tab order:
-/// `Stack::operate` walks every layer (iced_widget 0.14.2
+/// the connector's Tab operations, `widgets::focus_next_by_tab` and
+/// `focus_previous_by_tab`: iced's own moves, wrapped straight round as Qt
+/// and the other platforms' toolkits move the focus, which tell the field
+/// they reach that Tab brought the focus (K957). While a dialog is open
+/// (`in_dialog`) the move stays inside it, as a native modal dialog keeps
+/// its Tab order: `Stack::operate` walks every layer (iced_widget 0.14.2
 /// `src/stack.rs:210-229`), so a move over the whole tree would focus the
 /// window's widgets under the dialog, which `opaque` hands the keys on to
-/// (`src/helpers.rs:671-682`). The move wraps straight round, as Qt and the
-/// other platforms' toolkits move it: iced's `focus_next` from the last
-/// focusable widget and `focus_previous` from the first leave none focused
-/// (iced_core 0.14.0 `src/widget/operation/focusable.rs:119-196`), so where
-/// a move leaves none focused among widgets that can take it, it runs once
-/// more, from none focused, which focuses the first or the last.
+/// (`src/helpers.rs:671-682`).
 fn move_focus(in_dialog: bool, forward: bool) -> iced::Task<Message> {
-    use iced::advanced::widget::operation::{Operation, focusable, scope};
-    fn run<T: Send + 'static>(
-        in_dialog: bool,
-        operation: impl Operation<T> + 'static,
-    ) -> iced::Task<T> {
+    use iced::advanced::widget::operation::{Operation, scope};
+    use native_theme_iced::widgets::{focus_next_by_tab, focus_previous_by_tab};
+    fn run(in_dialog: bool, operation: impl Operation<()> + 'static) -> iced::Task<()> {
         if in_dialog {
             iced::advanced::widget::operate(scope(iced::widget::Id::new(DIALOG_ID), operation))
         } else {
             iced::advanced::widget::operate(operation)
         }
     }
-    let step = move || {
-        if forward {
-            run(in_dialog, focusable::focus_next::<focusable::Count>())
-        } else {
-            run(in_dialog, focusable::focus_previous::<focusable::Count>())
-        }
-    };
-    step()
-        .chain(run(in_dialog, focusable::count()).then(move |count| {
-            if count.focused.is_none() && count.total > 0 {
-                step()
-            } else {
-                iced::Task::none()
-            }
-        }))
-        .discard()
+    if forward {
+        run(in_dialog, focus_next_by_tab()).discard()
+    } else {
+        run(in_dialog, focus_previous_by_tab()).discard()
+    }
 }
 
 /// [`update`] at `now` on the showcase's clock, which the tests set.
@@ -9473,9 +9458,22 @@ struct Shown<'a> {
     /// [`State::inspector_tab`]: the inspector's view shown, whose tab is
     /// open.
     inspector: InspectorTab,
+    /// [`State::chrome_icons`]: the icons the tool buttons show; `None`
+    /// where each shows its icon.
+    icons: Option<&'a ChromeIcons>,
 }
 
 impl<'a> Shown<'a> {
+    /// Whether the tool button of the list's id `id` shows its label alone,
+    /// the icon set having no icon for it, and is drawn as a push button,
+    /// as the theme states `toolbar.text_button_as_push_button`
+    /// ([`text_tool_button`]).
+    fn pushed_tool(&self, id: &str) -> bool {
+        (tool_button(id) || id == DISABLED_TOOL)
+            && self.resolved.toolbar.text_button_as_push_button == Some(true)
+            && self.icons.is_some_and(|icons| icon_in(icons, id).is_none())
+    }
+
     fn of(state: &'a State) -> Self {
         Self {
             resolved: state.shown(),
@@ -9485,6 +9483,7 @@ impl<'a> Shown<'a> {
             basic_table: state.basic_table_selected,
             page: state.active_tab,
             inspector: state.inspector_tab,
+            icons: Some(&state.chrome_icons),
         }
     }
 
@@ -9501,6 +9500,7 @@ impl<'a> Shown<'a> {
             basic_table: Some(BASIC_TABLE_SELECTED),
             page: Tab::Basic,
             inspector: InspectorTab::Widget,
+            icons: None,
         }
     }
 }
@@ -9779,6 +9779,17 @@ fn drawing(element: &ShowcaseElement, home: &str, shown: Shown<'_>) -> Option<Dr
             Drawing::of(&["crate::widgets::part_box (card.container(NONE))"])
         }
         _ if under("basic.typography.link") => Drawing::enabled(&["styles::button_link."]),
+        // A tool button showing its label alone where the theme draws it as
+        // a push button ([`text_tool_button`]): the push button's rows,
+        // Edit's while it is on the toggled button's, Save's the disabled
+        // one's.
+        _ if shown.pushed_tool(id) && id == DISABLED_TOOL => {
+            Drawing::only(DISABLED_PUSH, &["Disabled"], &[])
+        }
+        _ if shown.pushed_tool(id) && id == "basic.icons.edit" && shown.basic_edit => {
+            Drawing::only(ON_PUSH, &["(true, "], &["Disabled"])
+        }
+        _ if shown.pushed_tool(id) => Drawing::enabled(PLAIN_PUSH),
         // Edit, the edit-mode switch, is checked while it is on; the other
         // tool buttons are never checked. Each is the connector's
         // `widgets::Button` with its icon in the state's colour
@@ -10688,6 +10699,26 @@ const NOTEBOOK_NO_MENU: &str =
 /// `GtkNotebook`), which draws no page menu (GN-77).
 fn notebook_tabs(r: &native_theme::ResolvedTheme) -> bool {
     r.tab.layout == Some(native_theme::TabLayout::GtkNotebook)
+}
+
+/// The route of the home `home` of a tool button of the list's id `id`
+/// drawn as a push button ([`Shown::pushed_tool`]): a push button's
+/// ([`push_button_route`]); the tool button's own box and the flat
+/// variant's padding not drawn; the label's text and the icons' as
+/// [`button_home_route`] routes them. `None` for a home none of them reads,
+/// the colours among them, whose routes are the export's push rows
+/// ([`colour_home_route`]).
+fn pushed_tool_route(state: &State, id: &str, home: &str) -> Option<String> {
+    if let Some(route) = push_button_route(id, home) {
+        return Some(route);
+    }
+    if home.starts_with("toolbar.button(") || home.starts_with("button.body(NONE; variant=Flat).") {
+        return Some(format!(
+            "not drawn: the button shows its label alone and is drawn as a push button \
+             (toolbar.text_button_as_push_button), in the push button's form, not by {home}"
+        ));
+    }
+    button_home_route(state, id, home)
 }
 
 /// The route of the home `home` of a [`button_element`] of the list's id
@@ -11862,7 +11893,11 @@ fn menu_home_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Opt
 /// ([`chrome_icon`]): the toolbar's, the Basic page's icon buttons', the
 /// side-panel toggle's and the page tabs' menu caret ([`page_menu`]).
 fn ghost_icon<'a>(state: &'a State, id: &str) -> Option<&'a IconData> {
-    let icons = &state.chrome_icons;
+    icon_in(&state.chrome_icons, id)
+}
+
+/// [`ghost_icon`] among `icons`.
+fn icon_in<'a>(icons: &'a ChromeIcons, id: &str) -> Option<&'a IconData> {
     let icon = match id {
         "chrome.toolbar.command_palette" => icons.palette.as_ref(),
         "chrome.toolbar.reload_theme" => icons.reload.as_ref(),
@@ -13476,7 +13511,11 @@ fn iced_route(state: &State, element: &ShowcaseElement, home: &str) -> String {
     // Edit, the edit-mode switch, while it is on, which
     // `native_theme_iced::styles::toolbar_button` draws checked, its icon with it.
     let checked = button_id == "basic.icons.edit" && state.basic_edit;
+    // A tool button drawn as a push button is routed as one
+    // ([`Shown::pushed_tool`]).
+    let pushed = Shown::of(state).pushed_tool(id);
     if button_id == DISABLED_TOOL
+        && !pushed
         && let Some(line) = disabled_tool_route(state, element, home, installed.as_deref())
     {
         return line;
@@ -13525,6 +13564,8 @@ fn iced_route(state: &State, element: &ShowcaseElement, home: &str) -> String {
         menu_home_route(r, id, home)
     } else if single_line_field(id) {
         input_home_route(r, id, home)
+    } else if pushed {
+        pushed_tool_route(state, id, home)
     } else if button_element(id) {
         button_home_route(state, id, home)
     } else if page_element(id) {
@@ -33506,6 +33547,44 @@ mod tests {
         Ok(())
     }
 
+    /// Review 57's MINOR 4: the toolbar's button showing its label alone,
+    /// drawn as a push button under adwaita (`toolbar.text_button_as_push_button`
+    /// `true`, GN-51), is routed as a push button: its push homes to
+    /// `styles::button`'s rows and the push button's padding, its tool
+    /// homes not drawn; with its icon it is the tool button it was.
+    #[test]
+    fn adwaitas_text_tool_button_is_routed_as_a_push_button() -> Result<(), String> {
+        let id = "chrome.toolbar.command_palette";
+        let element = elements::element(id).ok_or(id)?;
+        let mut state = loaded("adwaita", false);
+        assert!(
+            state.chrome_icons.palette.is_some(),
+            "precondition: an icon"
+        );
+        let route = |state: &State, home: &str| iced_route(state, element, home);
+        let tool = route(&state, "toolbar.button(HOVER).fill");
+        assert!(
+            tool.contains("styles::toolbar_button."),
+            "with its icon: {tool}"
+        );
+        state.chrome_icons.palette = None;
+        let push = route(&state, "button.body(HOVER).fill");
+        assert!(
+            push.contains("styles::button.") && !push.contains("toolbar_button"),
+            "{push}"
+        );
+        let tool = route(&state, "toolbar.button(HOVER).fill");
+        assert!(tool.starts_with("not drawn"), "{tool}");
+        let padding = route(&state, "button.body(NONE).padding.left");
+        assert!(
+            padding.contains("native_theme_iced::button_padding"),
+            "{padding}"
+        );
+        let flat = route(&state, "button.body(NONE; variant=Flat).padding.left");
+        assert!(flat.starts_with("not drawn"), "{flat}");
+        Ok(())
+    }
+
     /// The chrome's tooltips stand [`tooltip_gap`] from their control too
     /// (M9-083), the toolbar's below its button and the status bar's
     /// side-panel toggle's above it: below, at the window's bottom edge, the
@@ -40673,7 +40752,23 @@ mod tests {
             Ok(theme) => theme,
             Err(error) => return format!("no iced theme: {error:?}"),
         };
-        let style = match native_theme_iced::styles::toolbar_button(r, checked) {
+        type StyleFn = Box<dyn Fn(&iced::Theme, button::Status) -> button::Style>;
+        fn boxed(
+            style: native_theme_iced::Mapped<
+                impl Fn(&iced::Theme, button::Status) -> button::Style + 'static,
+            >,
+        ) -> native_theme_iced::Mapped<StyleFn> {
+            style.map(|style| Box::new(style) as StyleFn)
+        }
+        // The label alone, drawn as a push button where the theme states
+        // `toolbar.text_button_as_push_button` ([`text_tool_button`]).
+        let pushed = shows == Shows::Label && r.toolbar.text_button_as_push_button == Some(true);
+        let style = match (pushed, checked) {
+            (true, true) => boxed(native_theme_iced::styles::button_toggle(r, true)),
+            (true, false) => boxed(native_theme_iced::styles::button(r)),
+            (false, _) => boxed(native_theme_iced::styles::toolbar_button(r, checked)),
+        };
+        let style = match style {
             Ok(style) => style,
             Err(error) => return format!("unmapped: {error:?}"),
         };
