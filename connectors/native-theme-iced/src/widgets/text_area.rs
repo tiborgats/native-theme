@@ -20,8 +20,8 @@ use native_theme::{CaretDirectionMark, CaretTyping, ResolvedTheme, WidgetState};
 
 use super::blink::Typed;
 use super::caret_flag::{
-    LineFlag, WrapMove, caret_line, draw_flag, first_highlighted, highlight_start, line_caret_flag,
-    qt_wrap_press, visual_lines,
+    LineFlag, WrapMove, caret_line, draw_flag, filled_bytes, first_highlighted, highlight_start,
+    line_caret_flag, qt_wrap_press, visual_lines,
 };
 use super::text_field::{
     FieldFades, TextLook, field_rings, field_state, field_status, state_mut, state_of, text_look,
@@ -91,12 +91,70 @@ fn plain_format<Font>(_: &(), _: &Theme) -> highlighter::Format<Font> {
 
 /// What [`Paint`] colours by: the text's ink, the selected text's colour,
 /// and the selected range, from its start to its end, while the area holds
-/// the focus (none while it does not, as iced then paints no selection).
+/// the focus (none while it does not, as iced then paints no selection);
+/// on the range's first and last lines, where laid, the selected bytes
+/// iced fills ([`filled_bytes`]), as iced draws no fill under the others
+/// (a part of a right-to-left run that ends its visual line), where the
+/// selected colour would stand on nothing.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Settings {
     text: Ink,
     selected: Color,
     range: Option<(Position, Position)>,
+    filled: Vec<(usize, Vec<Range<usize>>)>,
+}
+
+impl Settings {
+    /// The bytes of line `index` painted in the selected colour, in order,
+    /// `usize::MAX` standing for the line's end: on the range's first and
+    /// last lines those iced fills where laid ([`Self::filled`]), else the
+    /// selected bytes.
+    fn selected_bytes(&self, index: usize) -> Vec<Range<usize>> {
+        let Some((start, end)) = self.range else {
+            return Vec::new();
+        };
+        if index < start.line || index > end.line {
+            return Vec::new();
+        }
+        if let Some((_, filled)) = self.filled.iter().find(|(line, _)| *line == index) {
+            return filled.clone();
+        }
+        let from = if index == start.line { start.column } else { 0 };
+        let to = if index == end.line {
+            end.column
+        } else {
+            usize::MAX
+        };
+        std::iter::once(from..to.max(from)).collect()
+    }
+
+    /// The first line `self` colours otherwise than `other`; `usize::MAX`
+    /// where none does. The colouring of a range is the same on every line
+    /// before its first, on every line between its first and last, and on
+    /// every line after its last, so the first line that differs is a first
+    /// line, the line after it, a last line or the line after that, of
+    /// either range.
+    fn first_change(&self, other: &Self) -> usize {
+        if self.text != other.text || self.selected != other.selected {
+            return 0;
+        }
+        let mut lines: Vec<usize> = [self.range, other.range]
+            .into_iter()
+            .flatten()
+            .flat_map(|(start, end)| {
+                [
+                    start.line,
+                    start.line.saturating_add(1),
+                    end.line,
+                    end.line.saturating_add(1),
+                ]
+            })
+            .collect();
+        lines.sort_unstable();
+        (lines.into_iter())
+            .find(|&line| self.selected_bytes(line) != other.selected_bytes(line))
+            .unwrap_or(usize::MAX)
+    }
 }
 
 /// The highlighter that colours every byte of the area's text: the text's
@@ -121,9 +179,13 @@ impl text::Highlighter for Paint {
         }
     }
 
+    /// Lays the text again from the first line whose colouring changed
+    /// ([`Settings::first_change`]), not from the first line: a drag in a
+    /// long text changes the selection at every frame (review 61 S4).
     fn update(&mut self, settings: &Settings) {
+        let first = self.settings.first_change(settings);
         self.settings = settings.clone();
-        self.line = 0;
+        self.line = self.line.min(first);
     }
 
     fn change_line(&mut self, line: usize) {
@@ -134,32 +196,24 @@ impl text::Highlighter for Paint {
         let index = self.line;
         self.line = self.line.saturating_add(1);
         let len = text.len();
-        let (from, to) = match self.settings.range {
-            Some((start, end)) if start.line <= index && index <= end.line => (
-                if index == start.line {
-                    start.column.min(len)
-                } else {
-                    0
-                },
-                if index == end.line {
-                    end.column.min(len)
-                } else {
-                    len
-                },
-            ),
-            _ => (len, len),
-        };
-        let to = to.max(from);
         let ink = &self.settings.text;
-        [
-            (0..from, ink.clone()),
-            (from..to, Ink::Selected(self.settings.selected)),
-            (to..len, ink.clone()),
-        ]
-        .into_iter()
-        .filter(|(range, _)| !range.is_empty())
-        .collect::<Vec<_>>()
-        .into_iter()
+        let mut runs = Vec::new();
+        let mut at = 0;
+        for selected in self.settings.selected_bytes(index) {
+            let (from, to) = (selected.start.min(len), selected.end.min(len));
+            if from > at {
+                runs.push((at..from, ink.clone()));
+                at = from;
+            }
+            if to > at {
+                runs.push((at..to, Ink::Selected(self.settings.selected)));
+                at = to;
+            }
+        }
+        if at < len {
+            runs.push((at..len, ink.clone()));
+        }
+        runs.into_iter()
     }
 
     fn current_line(&self) -> usize {
@@ -694,6 +748,7 @@ where
                     },
                     selected: look.selected,
                     range: None,
+                    filled: Vec::new(),
                 },
                 ink_format::<Renderer::Font>,
             );
@@ -1214,7 +1269,16 @@ where
 
     /// What the highlighter is given while the area holds the focus or
     /// not (`focused`), in a window that holds the OS's or not (`window`).
-    fn settings(&self, focused: bool, window: bool) -> Settings {
+    fn settings(&self, focused: bool, window: bool, laid: Option<(&Renderer, f32)>) -> Settings {
+        let range = if focused {
+            selection_of(self.content)
+        } else {
+            None
+        };
+        let filled = match (range, laid) {
+            (Some(range), Some((renderer, width))) => self.filled(renderer, width, range),
+            _ => Vec::new(),
+        };
         Settings {
             text: Ink::Text {
                 source: Rc::clone(&self.source),
@@ -1225,12 +1289,40 @@ where
             } else {
                 self.look.unfocused_foreground
             },
-            range: if focused {
-                selection_of(self.content)
-            } else {
-                None
-            },
+            range,
+            filled,
         }
+    }
+
+    /// The selected bytes iced fills ([`filled_bytes`]) on the first and
+    /// last lines of the selection from `start` to `end`, each laid `width`
+    /// wide as the editor lays it; a line that cannot be laid left out (its
+    /// selected bytes then all painted selected). Every line between is
+    /// selected whole, and iced fills its every visual line.
+    fn filled(
+        &self,
+        renderer: &Renderer,
+        width: f32,
+        (start, end): (Position, Position),
+    ) -> Vec<(usize, Vec<Range<usize>>)> {
+        let ends = if start.line == end.line {
+            vec![start.line]
+        } else {
+            vec![start.line, end.line]
+        };
+        (ends.into_iter())
+            .filter_map(|index| {
+                let (text, paragraph) = self.laid_line(renderer, index, width)?;
+                let runs = visual_lines(&paragraph)?;
+                let from = if index == start.line { start.column } else { 0 };
+                let to = if index == end.line {
+                    end.column
+                } else {
+                    text.len()
+                };
+                Some((index, filled_bytes(&runs, from, to)))
+            })
+            .collect()
     }
 
     /// The message each edit, move or scroll sends; an area without one is
@@ -1272,7 +1364,7 @@ where
     /// The area's id, by which iced's focus operations find it.
     #[must_use]
     pub fn id(self, id: impl Into<widget::Id>) -> Self {
-        let settings = self.settings(false, true);
+        let settings = self.settings(false, true, None);
         self.with(|editor| {
             editor
                 .highlight_with::<highlighter::PlainText>((), plain_format::<Renderer::Font>)
@@ -1372,7 +1464,17 @@ where
         let focused = focused(tree);
         if let Some(state) = state_mut::<State>(tree) {
             observe(state, focused, false);
-            let settings = self.settings(focused, state.window);
+            // The text box's width as iced's editor lays its text
+            // (iced_widget 0.14.2 `src/text_editor.rs`, `layout`).
+            let width = (self.editor.as_ref()).map(|editor| {
+                limits
+                    .width(Widget::size(editor).width)
+                    .shrink(self.padding)
+                    .max()
+                    .width
+            });
+            let settings =
+                self.settings(focused, state.window, width.map(|width| (renderer, width)));
             state.laid = state.key();
             self.editor = self
                 .editor

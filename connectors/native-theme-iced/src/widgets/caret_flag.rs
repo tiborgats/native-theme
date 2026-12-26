@@ -9,6 +9,7 @@
 //! on one line.
 
 use std::any::Any;
+use std::ops::Range;
 
 use iced_core::renderer::{self, Quad};
 use iced_core::text;
@@ -474,6 +475,66 @@ pub(crate) fn first_highlighted(
             .sum();
         width > 0.0
     })
+}
+
+/// The bytes of `from..to` on the line laid in `runs` ([`visual_lines`])
+/// that stand in a glyph iced's selection fills, in order, as its editor
+/// lays each visual line's rectangle (iced_graphics 0.14.0
+/// `src/text/editor.rs`, `highlight_line`): the whole visual line where the
+/// range reaches from its first glyph's start to its last glyph's end (the
+/// glyphs in visual order), else the glyphs from the first that starts at
+/// or past the range's start (the line's first where none does) while they
+/// start before its end; a rectangle of no width fills nothing.
+pub(crate) fn filled_bytes(
+    runs: &[graphics::cosmic_text::LayoutRun<'_>],
+    from: usize,
+    to: usize,
+) -> Vec<Range<usize>> {
+    let mut bytes: Vec<Range<usize>> = Vec::new();
+    for run in runs {
+        let (Some(first), Some(last)) = (run.glyphs.first(), run.glyphs.last()) else {
+            continue;
+        };
+        let (start, end) = (first.start, last.end);
+        let range = start.max(from)..end.min(to);
+        if range.is_empty() {
+            continue;
+        }
+        let glyphs = if range.start == start && range.end == end {
+            if run.line_w <= 0.0 {
+                continue;
+            }
+            run.glyphs
+        } else {
+            let at = (run.glyphs.iter())
+                .position(|glyph| range.start <= glyph.start)
+                .unwrap_or_default();
+            let rest = run.glyphs.get(at..).unwrap_or_default();
+            let taken = (rest.iter())
+                .take_while(|glyph| range.end > glyph.start)
+                .count();
+            let glyphs = rest.get(..taken).unwrap_or_default();
+            if glyphs.iter().map(|glyph| glyph.w).sum::<f32>() <= 0.0 {
+                continue;
+            }
+            glyphs
+        };
+        for glyph in glyphs {
+            let selected = glyph.start.max(from)..glyph.end.min(to);
+            if !selected.is_empty() {
+                bytes.push(selected);
+            }
+        }
+    }
+    bytes.sort_by_key(|range| range.start);
+    let mut merged: Vec<Range<usize>> = Vec::with_capacity(bytes.len());
+    for range in bytes {
+        match merged.last_mut() {
+            Some(last) if range.start <= last.end => last.end = last.end.max(range.end),
+            _ => merged.push(range),
+        }
+    }
+    merged
 }
 
 /// Where iced's highlight of the bytes `from..to` starts on `run`, from

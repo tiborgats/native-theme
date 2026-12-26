@@ -1355,6 +1355,122 @@ fn qt_end_from(b: &LaidBreak, column: usize) -> Result<usize, String> {
     })
 }
 
+/// The box, in the text box, of the glyphs of `b`'s paragraph that start
+/// in the bytes `lo..hi`, laid as the area lays it; `None` where none does.
+fn glyphs_box(b: &LaidBreak, lo: usize, hi: usize) -> Result<Option<Rectangle>, String> {
+    let laid = laid_paragraph(b)?;
+    let shift = b.width - laid.buffer().size().0.unwrap_or(b.width);
+    let mut found: Option<Rectangle> = None;
+    for run in laid.buffer().layout_runs() {
+        let dx = if run.rtl { shift } else { 0.0 };
+        for glyph in (run.glyphs.iter()).filter(|glyph| lo <= glyph.start && glyph.start < hi) {
+            let rect = Rectangle {
+                x: glyph.x + dx,
+                y: run.line_top,
+                width: glyph.w,
+                height: run.line_height,
+            };
+            found = Some(found.map_or(rect, |found| found.union(&rect)));
+        }
+    }
+    Ok(found)
+}
+
+/// Review 61 S4: the highlighter lays the text again from the first line
+/// whose colouring changed, not from the first line. After 50 lines laid
+/// under a selection from line 10 to line 12, the selection grown to line
+/// 13 lays it again from line 12 (whose end moved); the same settings lay
+/// nothing again; the selection's start moved on line 10 from line 10; a
+/// changed colour from line 0; and a selection moved wholly below the laid
+/// lines from where it was.
+#[test]
+fn the_highlighter_lays_the_text_again_from_the_first_changed_line() {
+    use iced_core::text::Highlighter as _;
+    let at = |line: usize, column: usize| Position { line, column };
+    let settings = |range: Option<(Position, Position)>, selected: Color| Settings {
+        text: Ink::Selected(Color::BLACK),
+        selected,
+        range,
+        filled: Vec::new(),
+    };
+    let white = Color::WHITE;
+    let from = settings(Some((at(10, 2), at(12, 3))), white);
+    for (to, want) in [
+        (settings(Some((at(10, 2), at(13, 1))), white), 12),
+        (from.clone(), 50),
+        (settings(Some((at(10, 1), at(12, 3))), white), 10),
+        (settings(Some((at(10, 2), at(12, 3))), Color::BLACK), 0),
+        (settings(Some((at(60, 0), at(61, 0))), white), 10),
+        (settings(None, white), 10),
+    ] {
+        let mut paint = Paint::new(&from);
+        for _ in 0..50 {
+            let _ = paint.highlight_line("abc").count();
+        }
+        assert_eq!(paint.current_line(), 50);
+        paint.update(&to);
+        assert_eq!(paint.current_line(), want, "{:?}", to.range);
+    }
+}
+
+/// Review 61 S3: a selected part of a right-to-left run that ends its
+/// visual line, which iced fills nothing under (the limits row on iced's
+/// highlight), keeps the text's colour, not the selected text's, which
+/// under kde-breeze light is white on the white field: at all eight of
+/// [`k1093_breaks`]'s breaks, each short selection ([`short_selections`])
+/// iced highlights none of that holds a glyph, the area focused, shows dark
+/// pixels in that glyph's box.
+#[test]
+fn selected_text_iced_fills_nothing_under_keeps_the_texts_colour() -> TestResult {
+    let r = kde();
+    let (breaks, _) = k1093_breaks(&r)?;
+    assert_eq!(breaks.len(), 8);
+    let room = text_box_room(&r)?;
+    let mut tried = 0;
+    for b in &breaks {
+        for (anchor, cursor, what) in short_selections(b)? {
+            if highlights(b, anchor, cursor)? {
+                continue;
+            }
+            let Some(glyphs) = glyphs_box(b, anchor.min(cursor), anchor.max(cursor))? else {
+                continue;
+            };
+            tried += 1;
+            let mut content = Content::with_text(&b.text);
+            Selected::Set(anchor, cursor).make(&mut content, 0);
+            let mut window = Window::new(
+                area(&r, &content).map_err(|e| format!("{e:?}"))?,
+                Size::new(b.width + room, SIZE.height),
+            )?;
+            window.focus(ID);
+            window.relayout();
+            let _ = window.redraw_at(Instant::now());
+            let shot = window.shot(1.0);
+            let text = (window.node.bounds()).shrink(Padding::new(ICED_EDITOR_PADDING));
+            let mut dark = 0;
+            for y in ((text.y + glyphs.y) as u32)..((text.y + glyphs.y + glyphs.height) as u32) {
+                for x in ((text.x + glyphs.x) as u32)..((text.x + glyphs.x + glyphs.width) as u32) {
+                    let pixel = window.pixel(&shot, 1.0, x, y).ok_or("outside the shot")?;
+                    if pixel.iter().all(|&c| c < 100) {
+                        dark += 1;
+                    }
+                }
+            }
+            assert!(
+                dark > 0,
+                "{:?} p {}, {what}: {glyphs:?}",
+                b.text,
+                b.position
+            );
+        }
+    }
+    assert!(
+        tried > 0,
+        "no selection iced fills nothing under holds a glyph"
+    );
+    Ok(())
+}
+
 /// K1158 to K1162: End with a selection goes as from a caret at the cursor
 /// alone, under K1147 and K1148's rule from the visual line Qt shows the
 /// cursor on, the anchor playing no part, and drops the
@@ -1596,6 +1712,10 @@ enum OffBefore {
     Selection(usize, usize),
 }
 
+/// The cursor and the selection's anchor [`end_off_the_box`] gives, the
+/// caret's top and the text box's height.
+type EndedOff = ((Position, Option<Position>), f32, f32);
+
 /// Where End leaves the cursor of `b`'s paragraph under 12 lines `abc`, 12
 /// more below, in an area 100 high laid as `b` was, from `before`, made
 /// before the first frame, which scrolls the box to the cursor; then, where
@@ -1610,7 +1730,7 @@ fn end_off_the_box(
     b: &LaidBreak,
     before: OffBefore,
     wheel: Option<f32>,
-) -> Result<((Position, Option<Position>), f32, f32), String> {
+) -> Result<EndedOff, String> {
     let room = text_box_room(r)?;
     let text = format!("{}{}{}", "abc\n".repeat(12), b.text, "\nabc".repeat(12));
     let mut content = Content::with_text(&text);
@@ -1790,6 +1910,48 @@ fn end_with_no_caret_at_the_next_redraw_request_is_iceds_own_from_the_collapsed_
         moved += usize::from(own != b.column);
     }
     assert!(moved > 0, "iced's own End from p moves the cursor nowhere");
+    Ok(())
+}
+
+/// End's second step only from the cursor End left (review 61 MINOR 1):
+/// the cursor moved on before the next redraw request (Left, its line's
+/// text unchanged), the press is dropped and the cursor stays where Left
+/// put it, not taken to Qt's End place. At all eight of [`k1093_breaks`]'s
+/// breaks, under kde-breeze's `QtFlag`, the cursor at p selected from the
+/// paragraph's start.
+#[test]
+fn end_after_the_cursor_moved_on_before_the_next_redraw_request_presses_nothing() -> TestResult {
+    let r = kde();
+    let (breaks, _) = k1093_breaks(&r)?;
+    assert_eq!(breaks.len(), 8);
+    let room = text_box_room(&r)?;
+    for b in &breaks {
+        let mut content = Content::with_text(&b.text);
+        Selected::Set(0, b.column).make(&mut content, 0);
+        let sent = Sent::default();
+        let size = Size::new(b.width + room, 100.0);
+        let mut window = Window::new(logged(&r, &content, &sent)?, size)?;
+        window.focus(ID);
+        let _ = window.redraw_at(Instant::now());
+        let _ = window.event(
+            key_event(keyboard::Key::Named(Named::End), None, false),
+            mouse::Cursor::Unavailable,
+        );
+        let tree = std::mem::replace(&mut window.tree, Tree::empty());
+        drop(window);
+        performed(&mut content, &sent);
+        let case = format!("{:?} p {}", b.text, b.position);
+        assert_eq!(content.cursor().position.column, b.column, "{case}");
+        content.perform(Action::Move(text_editor::Motion::Left));
+        let left = content.cursor().position;
+        assert_ne!(left.column, b.column, "{case}: Left moved nothing");
+        let mut window = resumed(&r, &content, &sent, 100.0, size, tree)?;
+        let _ = window.redraw_at(Instant::now());
+        drop(window);
+        performed(&mut content, &sent);
+        assert_eq!(content.cursor().position, left, "{case}");
+        assert_eq!(content.cursor().selection, None, "{case}");
+    }
     Ok(())
 }
 

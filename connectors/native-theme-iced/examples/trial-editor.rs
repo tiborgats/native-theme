@@ -7,7 +7,9 @@
 //!   selection grows; each frame the layout, the events with the redraw
 //!   request, and the drawing read back (`Headless::screenshot`), timed
 //!   apart. `move`: the same without the press. Each editor twice, iced's
-//!   first, so that neither carries the renderer's first frames alone.
+//!   first, so that neither carries the renderer's first frames alone; then
+//!   all of it again with the text first scrolled down near its end
+//!   ([`DEEP`]).
 //! - `ime`: the area focused, the input method's `Opened` and a `Preedit`,
 //!   a redraw request (where the area hands its editor `Focused`, the
 //!   preedit asked of the input method then read), then a `Commit`: the
@@ -179,17 +181,39 @@ fn text() -> String {
         .join("\n")
 }
 
+/// The line the `deep` runs scroll the text to before the drag (review 61
+/// S4: near the text's end, where a highlighter laying every line again
+/// from the first pays for each line above the view).
+const DEEP: usize = 4_900;
+
+/// The rows each of [`text`]'s lines is laid in, at the trial's width: a
+/// scroll of 4,900 rows ended the drag on line 2,458, 2,450 below the
+/// unscrolled drag's line 8 (round 62's first run).
+const ROWS_PER_LINE: usize = 2;
+
 /// The drag over `FRAMES` frames in the editor of `kind`, the button held
-/// (`press`) or the pointer moved alone.
+/// (`press`) or the pointer moved alone; with `deep`, the text first
+/// scrolled down to line [`DEEP`].
 fn run_drag(
     backend: &str,
-    kind: Kind,
-    press: bool,
+    (kind, press, deep): (Kind, bool, bool),
     renderer: &mut iced::Renderer,
     r: &native_theme::ResolvedTheme,
     theme: &Theme,
 ) -> Result<()> {
     let mut content = Content::with_text(&text());
+    if deep {
+        // Laid out once first, so that the editor scrolls by its lines'
+        // height, not the one an unlaid buffer holds.
+        {
+            let mut element = editor(kind, r, &content)?;
+            let mut tree = Tree::new(element.as_widget());
+            let _ = laid(&mut element, &mut tree, renderer);
+        }
+        content.perform(Action::Scroll {
+            lines: i32::try_from(DEEP * ROWS_PER_LINE)?,
+        });
+    }
     let mut kept: Option<Tree> = None;
     let (mut laying, mut handling, mut drawing) = (Vec::new(), Vec::new(), Vec::new());
     for frame in 0..=FRAMES {
@@ -226,8 +250,15 @@ fn run_drag(
     }
     let selected = content.selection().map(|s| s.lines().count());
     let what = if press { "drag" } else { "move" };
+    let at = if deep {
+        format!(" from line {DEEP}")
+    } else {
+        String::new()
+    };
+    let cursor = content.cursor().position.line;
     println!(
-        "{backend:9} {kind:?} {what}, {FRAMES} frames, lines selected at the end: {selected:?}"
+        "{backend:9} {kind:?} {what}{at}, {FRAMES} frames, lines selected at the end: {selected:?}, \
+         the cursor on line {cursor}"
     );
     println!("  layout          {}", spread(&mut laying));
     println!("  events, redraw  {}", spread(&mut handling));
@@ -287,9 +318,11 @@ fn main() -> Result<()> {
             continue;
         };
         println!("{backend}: {}", renderer.name());
-        for press in [true, false] {
-            for kind in [Kind::Iceds, Kind::Ours, Kind::Iceds, Kind::Ours] {
-                run_drag(backend, kind, press, &mut renderer, &r, &theme)?;
+        for deep in [false, true] {
+            for press in [true, false] {
+                for kind in [Kind::Iceds, Kind::Ours, Kind::Iceds, Kind::Ours] {
+                    run_drag(backend, (kind, press, deep), &mut renderer, &r, &theme)?;
+                }
             }
         }
         for kind in [Kind::Ours, Kind::Iceds] {
