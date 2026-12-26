@@ -975,9 +975,26 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// its own end, and the bar's padding is not laid at either end; between
 /// them only whole tabs show, as many as fit, widened to share the room,
 /// the first and the last 1 under the buttons; no menu button
-/// (gnome-black-box.md GN-77; `scroll::end_buttons`). The strip stands at
-/// its start, its back button disabled: a press on a button does nothing
-/// until GNOME probe GN-81 has measured what GTK's does.
+/// (gnome-black-box.md GN-77; `scroll::end_buttons`). The strip moves only
+/// when the current tab becomes one it does not show, by whole tabs, as
+/// far as puts that tab in the slot at the end it came in from, in the
+/// frame that draws it (native-theme `TabLayout::GtkNotebook`, "The strip's
+/// motion"; `scroll::Paging::follow`).
+///
+/// Under `tab.interaction` `GtkNotebook` (adwaita; gnome-black-box.md
+/// GN-81), with an [`on_click`](Self::on_click): a left press on the
+/// forward button makes the next tab current at the press, on the back one
+/// the previous, never going round, the button at that end disabled; held,
+/// it steps again about 500 ms after the press and then about every
+/// 250 ms, until that end or the release; a right press makes the last tab
+/// current, or the first; a middle press none. Every such press gives the
+/// focus to the bar, on its current tab, and no ring, the buttons never
+/// holding it (`scroll::Press`). With a tab focused, Left and Right
+/// (swapped right to left) and Control with Page Up and Page Down make the
+/// previous and the next tab current, going round, Home the first and End
+/// the last, the focus going with it (`notebook_key`). The wheel over the
+/// tabs chooses no tab and moves no strip. Under no such rule a left press
+/// on a notebook's button scrolls the strip by a tab, the current tab kept.
 ///
 /// Right to left ([`LayoutDirection::global`]), the tabs run from the
 /// bar's right edge, each one's `border.padding` sides mirrored and the
@@ -1396,6 +1413,21 @@ impl RenderOnce for TabBar {
         });
         let paged_handle =
             window.use_keyed_state(format!("{}-paged", self.id), cx, |_, _| ScrollHandle::new());
+        // The strip follows a new current tab, in the frame that draws it
+        // (`scroll::Paging::follow`); the current tab a held notebook scroll
+        // button steps from and that button's repeat (`scroll::Press`).
+        let followed = paging_state.read(cx).follow(selected, self.tabs.len());
+        if *paging_state.read(cx) != followed {
+            paging_state.update(cx, |now, _| *now = followed);
+        }
+        let current_tab =
+            window.use_keyed_state(format!("{}-current-tab", self.id), cx, |_, _| selected);
+        if *current_tab.read(cx) != selected {
+            current_tab.update(cx, |current, _| *current = selected);
+        }
+        let page_held = window.use_keyed_state(format!("{}-page-held", self.id), cx, |_, _| {
+            None::<gpui::Task<()>>
+        });
         // Read again: the keyed handles took `cx` mutably.
         let Some(theme) = ThemeSource::of(cx) else {
             return self.fallback();
@@ -1457,6 +1489,8 @@ impl RenderOnce for TabBar {
         };
         let (idle_fading, chosen_fading) = (fading(state), fading(chosen));
         let selects = !disabled && focus_stays_on_selected(r);
+        let pages =
+            !disabled && r.tab.interaction == Some(native_theme::TabInteraction::GtkNotebook);
         // The line the bar stands on and, under `tab.layout` `QTabBar`, its
         // opening under a selected tab whose stroke has no bottom side
         // (`line::BarLine`, `line::Opening`), over the pages and in a bar
@@ -1559,405 +1593,419 @@ impl RenderOnce for TabBar {
         // out, for the flares painted after the tabs.
         let selected_bounds = Rc::new(Cell::new(None));
         let line_mode = super::mnemonic::line_mode(cx);
-        let tabs = self.tabs.into_iter().enumerate().map(|(ix, tab)| {
-            let written = written.get(ix).cloned().flatten();
-            let on_click = self.on_click.clone();
-            let scroll = scroll.clone();
-            let is_selected = ix == selected;
-            // A selected tab that curves out at its feet has no bottom edge,
-            // so nothing is inset from its bottom side.
-            let curves_out = is_selected && outward.is_some();
-            let recorded = selected_bounds.clone();
-            let line = lines.get(ix).copied().flatten();
-            let label_box = super::underline::TextBox::default();
-            let natural_width = natural.as_ref().and_then(|natural| natural(&tab.label));
-            // The tab's border, as `edged` sets it and a selected tab that
-            // curves out clears its bottom.
-            let [top, right, edge, left] = look.border_sides.unwrap_or([look.border_width; 4]);
-            let under = if curves_out { px(0.) } else { edge };
-            let bottom = under;
-            // A stated padding counts from the inner edge of the selected
-            // tab's line, side by side, which every tab keeps room for
-            // (`TabWidget`; kde-more.md K252), so a label stands where it
-            // stands whichever tab is selected; an unstated one is `own`,
-            // inside the outline. It is laid as a margin of the label.
-            let less = |a: Pixels, b: Pixels| px(f32::from(a) - f32::from(b));
-            let clear = |stated: Option<Pixels>, own: Pixels| stated.unwrap_or(own);
-            // Where neither padding above nor below is stated and the theme
-            // paints by Qt's raster engine (`layout.raster_rule`
-            // `QtRaster`), the room is centred in the tab, as Qt centres the
-            // text rect in it (kde-more.md K252, K259): the thinner of the
-            // top and bottom lines is evened up to the thicker by the
-            // label's margin. Elsewhere the label lies inside the lines, as
-            // gpui-component's tab lays it.
-            let unstated = look.raster_rule == Some(native_theme::RasterRule::QtRaster)
-                && look.padding_top.is_none()
-                && look.padding_bottom.is_none();
-            let even = |thick: Pixels, thin: Pixels| {
-                if unstated && thick > thin {
-                    less(thick, thin)
-                } else {
-                    px(0.)
-                }
-            };
-            // The label's margins, top, right, bottom, left; the label's
-            // room is the tab inside its lines and these.
-            let margins = [
-                px(f32::from(clear(look.padding_top, px(0.))) + f32::from(even(edge, top))),
-                clear(pad_right, side_padding),
-                // The label stays where the bottom edge held it.
-                px(f32::from(clear(look.padding_bottom, px(0.)))
-                    + f32::from(less(edge, under))
-                    + f32::from(even(top, edge))),
-                clear(pad_left, side_padding),
-            ];
-            let [margin_top, margin_right, margin_bottom, margin_left] = margins;
-            // The bottom margin laid: where the stated padding is no whole
-            // number of device pixels, what makes the tab as high as stated,
-            // its lines and its padding.
-            let laid_bottom = match (look.padding_top, look.padding_bottom, font.line()) {
-                (Some(above), Some(below), Some(line)) => bottom_margin(
-                    [(above, top), (below, edge)].map(|(a, b)| f32::from(a) + f32::from(b)),
-                    line,
-                    [top, margin_top, under].map(f32::from),
-                    scale,
-                ),
-                _ => margin_bottom,
-            };
-            // The tab's height as stated, its paddings counted from its
-            // edges and its label's line, at least its least height, before
-            // gpui lays it on a device pixel: below 1 Qt's path takes its
-            // foot from it (K440, K252; probe G1's 13.5 pt bar at 0.4 ends
-            // inside a device row).
-            let stated_height = match (look.padding_top, look.padding_bottom, font.line()) {
-                (Some(above), Some(below), Some(line)) => Some(px((f32::from(above)
-                    + f32::from(top)
-                    + line
-                    + f32::from(below)
-                    + f32::from(edge))
-                .max(f32::from(look.min_height)))),
-                _ => None,
-            };
-            let room = [
-                (top, margin_top),
-                (right, margin_right),
-                (under, margin_bottom),
-                (left, margin_left),
-            ]
-            .map(|(line, margin)| px(f32::from(line) + f32::from(margin)));
-            // The room the label's line is centred in: the tab's least height
-            // inside its lines and the label's margins, and the line's own
-            // where that is more; told from the tab's top, whose device pixel
-            // is whole where the top padding is not (kde-more.md K252: 3.5 at
-            // 13.5 pt).
-            let held = {
-                let least = f32::from(look.min_height) - f32::from(room[0]) - f32::from(room[2]);
-                font.line()
-                    .map_or(least, |line| 2.0 * f32::from(room[0]) + least.max(line))
-            };
-            // Where the theme states the label's baseline, how far below the
-            // tab's top it stands (kde-more.md K259), and the tab's bounds
-            // the label reads it from.
-            let below_top = font
-                .centred
-                .map(|(line, baseline)| held.max(line) / 2.0 + baseline);
-            let edge_of = TabEdge::default();
-            BaseTab::new(ix)
-                .relative()
-                .selected(is_selected)
-                .disabled(disabled)
-                .set_position(ix.saturating_add(1), total)
-                .accessibility_label(tab.label.clone())
-                .flex_none()
-                .when_some(look.min_width, |tab, least| tab.min_w(least))
-                .min_h(look.min_height)
-                // Every tab keeps the outline's width, so a label sits where
-                // it sits whichever tab is selected; only the selected one's
-                // shows.
-                .map(|tab| super::edged(tab, look.border_width, look.border_sides))
-                .map(|tab| {
-                    let edge = |width: Pixels| px(-f32::from(width));
-                    let fill = |parts, fading: &Option<super::frame::Fading>| {
-                        super::PartFrame::answering(("tab-fill", ix), parts, "tab.tab").map(
-                            |frame| {
-                                frame
-                                    .fading(fading.clone())
-                                    .absolute()
-                                    .top(edge(top))
-                                    .left(edge(left))
-                                    .right(edge(right))
-                                    .bottom(edge(bottom))
-                            },
-                        )
-                    };
-                    if is_selected {
-                        let frame = (!curves_out)
-                            .then(|| selected_frame(r, chosen, look.radius))
-                            .flatten();
-                        let tab = match frame {
-                            Some(frame) => tab.border_color(transparent_black()).child(
-                                frame
-                                    .absolute()
-                                    .top(edge(top))
-                                    .left(edge(left))
-                                    .right(edge(right))
-                                    .bottom(edge(bottom)),
-                            ),
-                            // Below 1, as Breeze's Qt paints it (probe G1,
-                            // K440), its foot's line on the bar's last row.
-                            None if !curves_out && laid_as_qt(&look, scale) => {
-                                tab.border_color(transparent_black()).child(
-                                    canvas(
-                                        |_, _, _| {},
-                                        move |bounds, (), window, _| {
-                                            paint_qt_selected_tab(
-                                                bounds,
-                                                stated_height,
-                                                &look,
-                                                wrapped,
-                                                window,
-                                            )
-                                        },
-                                    )
-                                    .absolute()
-                                    .top(edge(top))
-                                    .left(edge(left))
-                                    .right(edge(right))
-                                    .bottom(edge(bottom)),
-                                )
-                            }
-                            None => tab
-                                .bg(look.active)
-                                .border_color(look.border)
-                                .rounded_tl(look.radius)
-                                .rounded_tr(look.radius)
-                                .when(curves_out, |tab| tab.border_b(px(0.))),
-                        };
-                        tab.text_color(look.active_text)
-                            .when(chosen_fading.is_some(), |tab| {
-                                tab.children(fill(&chosen_parts, &chosen_fading).ok())
-                            })
+        // A notebook's strip lays the tabs from the one it is held to, last
+        // first where it is held at its trailing end (`scroll::Anchor`).
+        let anchor = paged.map(|now| now.anchor);
+        let from_end = anchor.is_some_and(scroll::Anchor::from_end);
+        let mut tabs: Vec<_> = self
+            .tabs
+            .into_iter()
+            .enumerate()
+            .filter(|(ix, _)| anchor.is_none_or(|anchor| anchor.lays(*ix)))
+            .map(|(ix, tab)| {
+                let written = written.get(ix).cloned().flatten();
+                let on_click = self.on_click.clone();
+                let scroll = scroll.clone();
+                let is_selected = ix == selected;
+                // A selected tab that curves out at its feet has no bottom edge,
+                // so nothing is inset from its bottom side.
+                let curves_out = is_selected && outward.is_some();
+                let recorded = selected_bounds.clone();
+                let line = lines.get(ix).copied().flatten();
+                let label_box = super::underline::TextBox::default();
+                let natural_width = natural.as_ref().and_then(|natural| natural(&tab.label));
+                // The tab's border, as `edged` sets it and a selected tab that
+                // curves out clears its bottom.
+                let [top, right, edge, left] = look.border_sides.unwrap_or([look.border_width; 4]);
+                let under = if curves_out { px(0.) } else { edge };
+                let bottom = under;
+                // A stated padding counts from the inner edge of the selected
+                // tab's line, side by side, which every tab keeps room for
+                // (`TabWidget`; kde-more.md K252), so a label stands where it
+                // stands whichever tab is selected; an unstated one is `own`,
+                // inside the outline. It is laid as a margin of the label.
+                let less = |a: Pixels, b: Pixels| px(f32::from(a) - f32::from(b));
+                let clear = |stated: Option<Pixels>, own: Pixels| stated.unwrap_or(own);
+                // Where neither padding above nor below is stated and the theme
+                // paints by Qt's raster engine (`layout.raster_rule`
+                // `QtRaster`), the room is centred in the tab, as Qt centres the
+                // text rect in it (kde-more.md K252, K259): the thinner of the
+                // top and bottom lines is evened up to the thicker by the
+                // label's margin. Elsewhere the label lies inside the lines, as
+                // gpui-component's tab lays it.
+                let unstated = look.raster_rule == Some(native_theme::RasterRule::QtRaster)
+                    && look.padding_top.is_none()
+                    && look.padding_bottom.is_none();
+                let even = |thick: Pixels, thin: Pixels| {
+                    if unstated && thick > thin {
+                        less(thick, thin)
                     } else {
-                        match fill(&idle_parts, &idle_fading) {
-                            Ok(fill) => tab
-                                .relative()
-                                .child(fill)
-                                .hover(move |style| style.text_color(look.hover_text)),
-                            Err(_) => tab.bg(look.idle).hover(move |style| {
-                                style.bg(look.hover).text_color(look.hover_text)
-                            }),
-                        }
-                        .text_color(look.idle_text)
-                        .border_color(transparent_black())
+                        px(0.)
                     }
-                })
-                .when_some(
-                    below_top.is_some().then(|| edge_of.clone()),
-                    |tab, edge_of| {
-                        tab.child(outer_edge(top, bottom, move |b, _, _| edge_of.set(Some(b))))
-                    },
-                )
-                .child(
-                    font.centred_text(held, scale)
-                        .mt(margins[0])
-                        .mr(margins[1])
-                        .mb(laid_bottom)
-                        .ml(margins[3])
-                        .when_some(natural_width, |label, width| {
-                            label.flex_none().w(px(width)).whitespace_nowrap()
-                        })
-                        .when_some(tab.selector.clone(), |label, selector| {
-                            label.debug_selector(move || format!("{selector}-label"))
-                        })
-                        .map(|label| match (below_top, written) {
-                            (Some(below_top), Some(written)) => {
-                                let text = OnQtRow::new(tab.label, edge_of, below_top);
-                                let shaped = text.shaped.clone();
-                                label.child(super::mnemonic::lined(
-                                    &written,
-                                    (text.into_any_element(), shaped, false),
-                                    line_mode,
-                                    super::mnemonic::LabelOwner::Tab,
-                                ))
+                };
+                // The label's margins, top, right, bottom, left; the label's
+                // room is the tab inside its lines and these.
+                let margins = [
+                    px(f32::from(clear(look.padding_top, px(0.))) + f32::from(even(edge, top))),
+                    clear(pad_right, side_padding),
+                    // The label stays where the bottom edge held it.
+                    px(f32::from(clear(look.padding_bottom, px(0.)))
+                        + f32::from(less(edge, under))
+                        + f32::from(even(top, edge))),
+                    clear(pad_left, side_padding),
+                ];
+                let [margin_top, margin_right, margin_bottom, margin_left] = margins;
+                // The bottom margin laid: where the stated padding is no whole
+                // number of device pixels, what makes the tab as high as stated,
+                // its lines and its padding.
+                let laid_bottom = match (look.padding_top, look.padding_bottom, font.line()) {
+                    (Some(above), Some(below), Some(line)) => bottom_margin(
+                        [(above, top), (below, edge)].map(|(a, b)| f32::from(a) + f32::from(b)),
+                        line,
+                        [top, margin_top, under].map(f32::from),
+                        scale,
+                    ),
+                    _ => margin_bottom,
+                };
+                // The tab's height as stated, its paddings counted from its
+                // edges and its label's line, at least its least height, before
+                // gpui lays it on a device pixel: below 1 Qt's path takes its
+                // foot from it (K440, K252; probe G1's 13.5 pt bar at 0.4 ends
+                // inside a device row).
+                let stated_height = match (look.padding_top, look.padding_bottom, font.line()) {
+                    (Some(above), Some(below), Some(line)) => Some(px((f32::from(above)
+                        + f32::from(top)
+                        + line
+                        + f32::from(below)
+                        + f32::from(edge))
+                    .max(f32::from(look.min_height)))),
+                    _ => None,
+                };
+                let room = [
+                    (top, margin_top),
+                    (right, margin_right),
+                    (under, margin_bottom),
+                    (left, margin_left),
+                ]
+                .map(|(line, margin)| px(f32::from(line) + f32::from(margin)));
+                // The room the label's line is centred in: the tab's least height
+                // inside its lines and the label's margins, and the line's own
+                // where that is more; told from the tab's top, whose device pixel
+                // is whole where the top padding is not (kde-more.md K252: 3.5 at
+                // 13.5 pt).
+                let held = {
+                    let least =
+                        f32::from(look.min_height) - f32::from(room[0]) - f32::from(room[2]);
+                    font.line()
+                        .map_or(least, |line| 2.0 * f32::from(room[0]) + least.max(line))
+                };
+                // Where the theme states the label's baseline, how far below the
+                // tab's top it stands (kde-more.md K259), and the tab's bounds
+                // the label reads it from.
+                let below_top = font
+                    .centred
+                    .map(|(line, baseline)| held.max(line) / 2.0 + baseline);
+                let edge_of = TabEdge::default();
+                BaseTab::new(ix)
+                    .relative()
+                    .selected(is_selected)
+                    .disabled(disabled)
+                    .set_position(ix.saturating_add(1), total)
+                    .accessibility_label(tab.label.clone())
+                    .flex_none()
+                    .when_some(look.min_width, |tab, least| tab.min_w(least))
+                    .min_h(look.min_height)
+                    // Every tab keeps the outline's width, so a label sits where
+                    // it sits whichever tab is selected; only the selected one's
+                    // shows.
+                    .map(|tab| super::edged(tab, look.border_width, look.border_sides))
+                    .map(|tab| {
+                        let edge = |width: Pixels| px(-f32::from(width));
+                        let fill = |parts, fading: &Option<super::frame::Fading>| {
+                            super::PartFrame::answering(("tab-fill", ix), parts, "tab.tab").map(
+                                |frame| {
+                                    frame
+                                        .fading(fading.clone())
+                                        .absolute()
+                                        .top(edge(top))
+                                        .left(edge(left))
+                                        .right(edge(right))
+                                        .bottom(edge(bottom))
+                                },
+                            )
+                        };
+                        if is_selected {
+                            let frame = (!curves_out)
+                                .then(|| selected_frame(r, chosen, look.radius))
+                                .flatten();
+                            let tab = match frame {
+                                Some(frame) => tab.border_color(transparent_black()).child(
+                                    frame
+                                        .absolute()
+                                        .top(edge(top))
+                                        .left(edge(left))
+                                        .right(edge(right))
+                                        .bottom(edge(bottom)),
+                                ),
+                                // Below 1, as Breeze's Qt paints it (probe G1,
+                                // K440), its foot's line on the bar's last row.
+                                None if !curves_out && laid_as_qt(&look, scale) => {
+                                    tab.border_color(transparent_black()).child(
+                                        canvas(
+                                            |_, _, _| {},
+                                            move |bounds, (), window, _| {
+                                                paint_qt_selected_tab(
+                                                    bounds,
+                                                    stated_height,
+                                                    &look,
+                                                    wrapped,
+                                                    window,
+                                                )
+                                            },
+                                        )
+                                        .absolute()
+                                        .top(edge(top))
+                                        .left(edge(left))
+                                        .right(edge(right))
+                                        .bottom(edge(bottom)),
+                                    )
+                                }
+                                None => tab
+                                    .bg(look.active)
+                                    .border_color(look.border)
+                                    .rounded_tl(look.radius)
+                                    .rounded_tr(look.radius)
+                                    .when(curves_out, |tab| tab.border_b(px(0.))),
+                            };
+                            tab.text_color(look.active_text)
+                                .when(chosen_fading.is_some(), |tab| {
+                                    tab.children(fill(&chosen_parts, &chosen_fading).ok())
+                                })
+                        } else {
+                            match fill(&idle_parts, &idle_fading) {
+                                Ok(fill) => tab
+                                    .relative()
+                                    .child(fill)
+                                    .hover(move |style| style.text_color(look.hover_text)),
+                                Err(_) => tab.bg(look.idle).hover(move |style| {
+                                    style.bg(look.hover).text_color(look.hover_text)
+                                }),
                             }
-                            (Some(below_top), None) => {
-                                label.child(OnQtRow::new(tab.label, edge_of, below_top))
-                            }
-                            (None, Some(written)) => {
-                                let text = gpui::StyledText::new(tab.label);
-                                let shaped = text.layout().clone();
-                                label.child(super::mnemonic::lined(
-                                    &written,
-                                    (text.into_any_element(), shaped, false),
-                                    line_mode,
-                                    super::mnemonic::LabelOwner::Tab,
-                                ))
-                            }
-                            (None, None) => label.child(tab.label),
-                        })
-                        .when(line.is_some(), |label| {
-                            label.relative().child(super::underline::text_box(
-                                label_box.clone(),
-                                TAB_FOCUS_UNDERLINE_SELECTOR,
-                            ))
-                        }),
-                )
-                .when_some(line, |tab, line| {
-                    tab.child(line.centred_painter(label_box, [top, right, under, left], room))
-                })
-                .when_some(look.indicator.filter(|_| is_selected), |tab, line| {
-                    tab.relative().child(indicator(line, &look, bottom))
-                })
-                .when_some(
-                    (!is_selected)
-                        .then(|| state_indicator(&look, bottom, disabled, ix))
-                        .flatten(),
-                    |tab, line| tab.group(TAB_GROUP).relative().child(line),
-                )
-                .children(
-                    observer
-                        .as_ref()
-                        .map(|o| part_bounds_above(Part::Tab(ix), o, look.border_width, bottom)),
-                )
-                .children(observer.clone().map(|o| {
-                    // Laid out inside the strip's clip, which the window's
-                    // content mask holds while the tab is.
-                    outer_edge(look.border_width, bottom, move |b, window, cx| {
-                        let seen = b.intersect(&window.content_mask().bounds);
-                        o(Part::TabSeen(ix), seen, window, cx);
-                    })
-                }))
-                .when(curves_out, |tab| {
-                    tab.child(outer_edge(look.border_width, px(0.), move |b, _, _| {
-                        recorded.set(Some(b));
-                    }))
-                })
-                // Where the line opens under the selected tab, where it lies
-                // and the part of it the strip shows.
-                .when_some(opening_at.clone().filter(|_| is_selected), |tab, at| {
-                    tab.child(outer_edge(
-                        look.border_width,
-                        bottom,
-                        move |b, window, _| {
-                            let seen = b.intersect(&window.content_mask().bounds);
-                            at.set(Some((b, seen)));
-                        },
-                    ))
-                })
-                .when_some(on_click, |tab, on_click| {
-                    tab.on_click(move |_, window, cx| {
-                        scroll.scroll_to_item(ix);
-                        cx.notify(view);
-                        on_click(&ix, window, cx)
-                    })
-                })
-                .when_some(tab.selector, |tab, selector| {
-                    tab.debug_selector(|| selector)
-                })
-                // gpui-base's `Tab` focuses itself on a left press
-                // (gpui-base 0.12.0 `src/tabs.rs:196-207`); a right or a middle
-                // press moves no focus: a prevented default keeps it from the
-                // tab (gpui-pre 0.3.12 `src/elements/div.rs:2828-2840`), and
-                // lets the press reach an enclosing element's handler.
-                .on_mouse_down(gpui::MouseButton::Right, |_, window, _| {
-                    window.prevent_default()
-                })
-                .on_mouse_down(gpui::MouseButton::Middle, |_, window, _| {
-                    window.prevent_default()
-                })
-                // Under `QTabBar`'s rules a click gives the bar no focus, Tab
-                // and the application's call alone do (kde-more.md K1009): a
-                // default prevented in the capture phase keeps gpui-base's
-                // left press from focusing the tab (gpui-base `tabs.rs`,
-                // `Tab::render`), a bar that has the focus keeping it.
-                .when(focus_stays_on_selected(r) && focused.is_none(), |tab| {
-                    tab.capture_any_mouse_down(|event, window, _| {
-                        if event.button == gpui::MouseButton::Left {
-                            window.prevent_default()
+                            .text_color(look.idle_text)
+                            .border_color(transparent_black())
                         }
                     })
-                })
-                // While the tab has the focus (where the theme says keyboard
-                // only, a focus that followed a key, `focus_followed_key`): the
-                // theme's ring as a band of its width inside the tab, drawn
-                // over the tab's fills; the second ring, where the theme
-                // states one, a band of its width inward from the first, as
-                // `FocusRing::draw` lays it. Where the ring states its
-                // corners, they are its base line's, between the two bands,
-                // as `FocusRing::draw` reads them; else the first band takes
-                // the tab's corners and the second those less its width,
-                // floored at 0. The offset is the band's
-                // (`TabLook::ring_unmapped`).
-                .when_some(
-                    if is_selected {
-                        selected_ring
-                    } else {
-                        idle_ring
-                    },
-                    |tab, ring| {
-                        let edges = [top, right, bottom, left].map(f32::from);
-                        let top_radius = if is_selected {
-                            f32::from(look.radius)
-                        } else {
-                            0.
-                        };
-                        let radii = [top_radius, top_radius, 0., 0.];
-                        let (radii, inner_radii) = match ring.corners {
-                            Some(corners) => {
-                                let base = corners.map(|r| r.max(0.));
-                                (base.map(|r| r + ring.width), base)
+                    .when_some(
+                        below_top.is_some().then(|| edge_of.clone()),
+                        |tab, edge_of| {
+                            tab.child(outer_edge(top, bottom, move |b, _, _| edge_of.set(Some(b))))
+                        },
+                    )
+                    .child(
+                        font.centred_text(held, scale)
+                            .mt(margins[0])
+                            .mr(margins[1])
+                            .mb(laid_bottom)
+                            .ml(margins[3])
+                            .when_some(natural_width, |label, width| {
+                                label.flex_none().w(px(width)).whitespace_nowrap()
+                            })
+                            .when_some(tab.selector.clone(), |label, selector| {
+                                label.debug_selector(move || format!("{selector}-label"))
+                            })
+                            .map(|label| match (below_top, written) {
+                                (Some(below_top), Some(written)) => {
+                                    let text = OnQtRow::new(tab.label, edge_of, below_top);
+                                    let shaped = text.shaped.clone();
+                                    label.child(super::mnemonic::lined(
+                                        &written,
+                                        (text.into_any_element(), shaped, false),
+                                        line_mode,
+                                        super::mnemonic::LabelOwner::Tab,
+                                    ))
+                                }
+                                (Some(below_top), None) => {
+                                    label.child(OnQtRow::new(tab.label, edge_of, below_top))
+                                }
+                                (None, Some(written)) => {
+                                    let text = gpui::StyledText::new(tab.label);
+                                    let shaped = text.layout().clone();
+                                    label.child(super::mnemonic::lined(
+                                        &written,
+                                        (text.into_any_element(), shaped, false),
+                                        line_mode,
+                                        super::mnemonic::LabelOwner::Tab,
+                                    ))
+                                }
+                                (None, None) => label.child(tab.label),
+                            })
+                            .when(line.is_some(), |label| {
+                                label.relative().child(super::underline::text_box(
+                                    label_box.clone(),
+                                    TAB_FOCUS_UNDERLINE_SELECTOR,
+                                ))
+                            }),
+                    )
+                    .when_some(line, |tab, line| {
+                        tab.child(line.centred_painter(label_box, [top, right, under, left], room))
+                    })
+                    .when_some(look.indicator.filter(|_| is_selected), |tab, line| {
+                        tab.relative().child(indicator(line, &look, bottom))
+                    })
+                    .when_some(
+                        (!is_selected)
+                            .then(|| state_indicator(&look, bottom, disabled, ix))
+                            .flatten(),
+                        |tab, line| tab.group(TAB_GROUP).relative().child(line),
+                    )
+                    .children(
+                        observer.as_ref().map(|o| {
+                            part_bounds_above(Part::Tab(ix), o, look.border_width, bottom)
+                        }),
+                    )
+                    .children(observer.clone().map(|o| {
+                        // Laid out inside the strip's clip, which the window's
+                        // content mask holds while the tab is.
+                        outer_edge(look.border_width, bottom, move |b, window, cx| {
+                            let seen = b.intersect(&window.content_mask().bounds);
+                            o(Part::TabSeen(ix), seen, window, cx);
+                        })
+                    }))
+                    .when(curves_out, |tab| {
+                        tab.child(outer_edge(look.border_width, px(0.), move |b, _, _| {
+                            recorded.set(Some(b));
+                        }))
+                    })
+                    // Where the line opens under the selected tab, where it lies
+                    // and the part of it the strip shows.
+                    .when_some(opening_at.clone().filter(|_| is_selected), |tab, at| {
+                        tab.child(outer_edge(
+                            look.border_width,
+                            bottom,
+                            move |b, window, _| {
+                                let seen = b.intersect(&window.content_mask().bounds);
+                                at.set(Some((b, seen)));
+                            },
+                        ))
+                    })
+                    .when_some(on_click, |tab, on_click| {
+                        tab.on_click(move |_, window, cx| {
+                            scroll.scroll_to_item(ix);
+                            cx.notify(view);
+                            on_click(&ix, window, cx)
+                        })
+                    })
+                    .when_some(tab.selector, |tab, selector| {
+                        tab.debug_selector(|| selector)
+                    })
+                    // gpui-base's `Tab` focuses itself on a left press
+                    // (gpui-base 0.12.0 `src/tabs.rs:196-207`); a right or a middle
+                    // press moves no focus: a prevented default keeps it from the
+                    // tab (gpui-pre 0.3.12 `src/elements/div.rs:2828-2840`), and
+                    // lets the press reach an enclosing element's handler.
+                    .on_mouse_down(gpui::MouseButton::Right, |_, window, _| {
+                        window.prevent_default()
+                    })
+                    .on_mouse_down(gpui::MouseButton::Middle, |_, window, _| {
+                        window.prevent_default()
+                    })
+                    // Under `QTabBar`'s rules a click gives the bar no focus, Tab
+                    // and the application's call alone do (kde-more.md K1009): a
+                    // default prevented in the capture phase keeps gpui-base's
+                    // left press from focusing the tab (gpui-base `tabs.rs`,
+                    // `Tab::render`), a bar that has the focus keeping it.
+                    .when(focus_stays_on_selected(r) && focused.is_none(), |tab| {
+                        tab.capture_any_mouse_down(|event, window, _| {
+                            if event.button == gpui::MouseButton::Left {
+                                window.prevent_default()
                             }
-                            None => (radii, radii.map(|r| (r - ring.width).max(0.))),
-                        };
-                        let outer = (focused == Some(ix)).then(|| {
-                            super::band(
-                                edges,
-                                0.,
-                                Some(super::FOCUS_RING_SELECTOR),
-                                &super::ring_band(radii, ring.width, ring.color),
-                            )
-                        });
-                        let inner =
-                            ring.inner
-                                .filter(|_| focused == Some(ix))
-                                .map(|(color, width)| {
-                                    super::band(
-                                        edges,
-                                        -ring.width,
-                                        Some(super::FOCUS_RING_INNER_SELECTOR),
-                                        &super::ring_band(inner_radii, width, color),
-                                    )
-                                });
-                        tab.children(outer).children(inner)
-                    },
-                )
-                // Right to left, the last tab, the leftmost, takes the free
-                // space before it, so the strip runs from the right; once the
-                // tabs overflow the margin is none, and they scroll from the
-                // origin, as gpui-component's tab bar lays them out
-                // (tab/tab_bar.rs, `push_end`).
-                .when(push_end && total.checked_sub(1) == Some(ix), |tab| {
-                    tab.ml_auto()
-                })
-                // Between a notebook's scroll buttons the tabs shown are
-                // widened to share the room their row leaves (GN-77).
-                .when(paged.is_some(), |tab| tab.flex_grow(1.0))
-                // The probe has no size: prepaint registers its focus handle
-                // whatever its size (gpui-pre 0.3.15
-                // `src/elements/div.rs:2417-2418`, gpui-fast 0.1.20
-                // `src/elements/div.rs:2446`), and a hitbox of no size holds
-                // no point (gpui-pre 0.3.15 `src/geometry.rs:1500-1505`,
-                // `Bounds::contains`), so a press at the tab's corner reaches
-                // the tab and focuses it.
-                .children(probes.get(ix).map(|probe| {
-                    div()
-                        .absolute()
-                        .top_0()
-                        .left_0()
-                        .size(px(0.))
-                        .track_focus(probe)
-                }))
-        });
+                        })
+                    })
+                    // While the tab has the focus (where the theme says keyboard
+                    // only, a focus that followed a key, `focus_followed_key`): the
+                    // theme's ring as a band of its width inside the tab, drawn
+                    // over the tab's fills; the second ring, where the theme
+                    // states one, a band of its width inward from the first, as
+                    // `FocusRing::draw` lays it. Where the ring states its
+                    // corners, they are its base line's, between the two bands,
+                    // as `FocusRing::draw` reads them; else the first band takes
+                    // the tab's corners and the second those less its width,
+                    // floored at 0. The offset is the band's
+                    // (`TabLook::ring_unmapped`).
+                    .when_some(
+                        if is_selected {
+                            selected_ring
+                        } else {
+                            idle_ring
+                        },
+                        |tab, ring| {
+                            let edges = [top, right, bottom, left].map(f32::from);
+                            let top_radius = if is_selected {
+                                f32::from(look.radius)
+                            } else {
+                                0.
+                            };
+                            let radii = [top_radius, top_radius, 0., 0.];
+                            let (radii, inner_radii) = match ring.corners {
+                                Some(corners) => {
+                                    let base = corners.map(|r| r.max(0.));
+                                    (base.map(|r| r + ring.width), base)
+                                }
+                                None => (radii, radii.map(|r| (r - ring.width).max(0.))),
+                            };
+                            let outer = (focused == Some(ix)).then(|| {
+                                super::band(
+                                    edges,
+                                    0.,
+                                    Some(super::FOCUS_RING_SELECTOR),
+                                    &super::ring_band(radii, ring.width, ring.color),
+                                )
+                            });
+                            let inner =
+                                ring.inner
+                                    .filter(|_| focused == Some(ix))
+                                    .map(|(color, width)| {
+                                        super::band(
+                                            edges,
+                                            -ring.width,
+                                            Some(super::FOCUS_RING_INNER_SELECTOR),
+                                            &super::ring_band(inner_radii, width, color),
+                                        )
+                                    });
+                            tab.children(outer).children(inner)
+                        },
+                    )
+                    // Right to left, the last tab, the leftmost, takes the free
+                    // space before it, so the strip runs from the right; once the
+                    // tabs overflow the margin is none, and they scroll from the
+                    // origin, as gpui-component's tab bar lays them out
+                    // (tab/tab_bar.rs, `push_end`).
+                    .when(push_end && total.checked_sub(1) == Some(ix), |tab| {
+                        tab.ml_auto()
+                    })
+                    // Between a notebook's scroll buttons the tabs shown are
+                    // widened to share the room their row leaves (GN-77).
+                    .when(paged.is_some(), |tab| tab.flex_grow(1.0))
+                    // The probe has no size: prepaint registers its focus handle
+                    // whatever its size (gpui-pre 0.3.15
+                    // `src/elements/div.rs:2417-2418`, gpui-fast 0.1.20
+                    // `src/elements/div.rs:2446`), and a hitbox of no size holds
+                    // no point (gpui-pre 0.3.15 `src/geometry.rs:1500-1505`,
+                    // `Bounds::contains`), so a press at the tab's corner reaches
+                    // the tab and focuses it.
+                    .children(probes.get(ix).map(|probe| {
+                        div()
+                            .absolute()
+                            .top_0()
+                            .left_0()
+                            .size(px(0.))
+                            .track_focus(probe)
+                    }))
+            })
+            .collect();
+        if from_end {
+            tabs.reverse();
+        }
         // Ids within the bar's own: the tabs within their row.
         let row = BaseTabs::new("tabs")
             .flex()
@@ -1966,10 +2014,13 @@ impl RenderOnce for TabBar {
                 // arrow keys step through them as gpui-base's `Tabs` does,
                 // and lie from the right; a strip that scrolls spills past
                 // its right edge where they overflow, which it scrolls to,
-                // and wrapped rows each start at the right.
-                if rtl {
+                // and wrapped rows each start at the right. A notebook's
+                // strip held at its trailing end lays its tabs last first
+                // from that end, its first row the tabs that fit back from
+                // it, each in its place.
+                if rtl != from_end {
                     row.flex_row_reverse()
-                        .when(push_end, |row| row.justify_flex_end())
+                        .when(push_end && !from_end, |row| row.justify_flex_end())
                 } else {
                     row.flex_row()
                 }
@@ -2035,18 +2086,30 @@ impl RenderOnce for TabBar {
                     scroll::paging_probe(laid.clone(), total, rtl, freed, paging).into_any_element()
                 });
                 let strip = match paged {
-                    Some(now) => div()
-                        .relative()
-                        .flex()
-                        .flex_row_dir(cx)
-                        .flex_auto()
-                        .min_w_0()
-                        .self_stretch()
-                        .items_end()
-                        .px(px(buttons.under()))
-                        .child(row)
-                        .children(scroll::end_buttons(buttons, now, rtl, disabled))
-                        .into_any_element(),
+                    Some(now) => {
+                        let press = scroll::Press {
+                            selected,
+                            total,
+                            current: current_tab.clone(),
+                            on_click: self.on_click.clone(),
+                            probes: probes.clone(),
+                            paging: paging_state.clone(),
+                            held: page_held.clone(),
+                            view,
+                        };
+                        div()
+                            .relative()
+                            .flex()
+                            .flex_row_dir(cx)
+                            .flex_auto()
+                            .min_w_0()
+                            .self_stretch()
+                            .items_end()
+                            .px(px(buttons.under()))
+                            .child(row)
+                            .children(scroll::end_buttons(buttons, now, rtl, disabled, &press))
+                            .into_any_element()
+                    }
                     None => row.into_any_element(),
                 };
                 (strip, probe)
@@ -2094,6 +2157,7 @@ impl RenderOnce for TabBar {
                 line
             }
         });
+        let page_keys = pages.then(|| keys_page(probes.clone(), rtl, self.on_click.clone(), view));
         let keys = selects.then(|| keys_select(probes, rtl, self.on_click, scroll, view));
         let line_painter =
             bar_line.map(|bar_line| line::painter(bar_line, stated_tabs, opening, observer));
@@ -2102,6 +2166,7 @@ impl RenderOnce for TabBar {
             .relative()
             .flex_row_dir(cx)
             .when_some(keys, |bar, keys| bar.capture_key_down(keys))
+            .when_some(page_keys, |bar, keys| bar.capture_key_down(keys))
             .children(wheel)
             .items_end()
             .bg(look.bar)
@@ -2184,6 +2249,83 @@ fn keys_select(
             return;
         };
         scroll.scroll_to_item(target);
+        cx.notify(view);
+        on_click(&target, window, cx);
+    }
+}
+
+/// The tab a key makes current, with the focus on the bar's tab `from` of
+/// `total`, under `tab.interaction` `GtkNotebook` (native-theme
+/// `TabInteraction::GtkNotebook`, gnome-black-box.md GN-81e): Left and
+/// Right the previous and the next tab, swapped right to left (`rtl`), and
+/// Control with Page Up and Page Down the previous and the next in tab
+/// order, in both directions, each going round at the ends; Home the first
+/// tab and End the last. `None` for any other key, and for these with
+/// other modifiers.
+fn notebook_key(
+    keystroke: &gpui::Keystroke,
+    from: usize,
+    total: usize,
+    rtl: bool,
+) -> Option<usize> {
+    let first = usize::MIN;
+    let last = total.checked_sub(1)?;
+    let previous = match from.checked_sub(1) {
+        Some(previous) if previous < last => previous,
+        _ => last,
+    };
+    let next = match from.checked_add(1) {
+        Some(next) if next <= last => next,
+        _ => first,
+    };
+    let modifiers = &keystroke.modifiers;
+    let plain = !modifiers.modified();
+    let control = modifiers.control && !modifiers.alt && !modifiers.shift && !modifiers.platform;
+    match keystroke.key.as_str() {
+        "left" if plain => Some(if rtl { next } else { previous }),
+        "right" if plain => Some(if rtl { previous } else { next }),
+        "home" if plain => Some(first),
+        "end" if plain => Some(last),
+        "pageup" if control => Some(previous),
+        "pagedown" if control => Some(next),
+        _ => None,
+    }
+}
+
+/// What the keys do while a tab of the bar has the focus, before
+/// gpui-base's `Tabs` takes them, under `tab.interaction` `GtkNotebook`
+/// ([`notebook_key`]): the key's tab is made current by the application's
+/// `on_click` and given the focus, on its focus probe, as GTK's notebook
+/// moves its current page with its focus tab (gnome-black-box.md GN-81e);
+/// the strip follows it (`scroll::Paging::follow`). A key that names the
+/// focused tab, or any of them without an `on_click`, changes nothing.
+/// `probes` are the tabs' focus probes, in order.
+fn keys_page(
+    probes: Vec<gpui::FocusHandle>,
+    rtl: bool,
+    on_click: Option<TabClick>,
+    view: gpui::EntityId,
+) -> impl Fn(&gpui::KeyDownEvent, &mut Window, &mut App) + 'static {
+    move |event, window, cx| {
+        // The focused tab is the one whose probe alone is within the focus.
+        let mut within = (0..probes.len()).filter(|&ix| {
+            probes
+                .get(ix)
+                .is_some_and(|probe| probe.within_focused(window, cx))
+        });
+        let (Some(focused), None) = (within.next(), within.next()) else {
+            return;
+        };
+        let Some(target) = notebook_key(&event.keystroke, focused, probes.len(), rtl) else {
+            return;
+        };
+        cx.stop_propagation();
+        let Some(on_click) = on_click.as_ref().filter(|_| target != focused) else {
+            return;
+        };
+        if let Some(probe) = probes.get(target) {
+            window.focus(probe, cx);
+        }
         cx.notify(view);
         on_click(&target, window, cx);
     }

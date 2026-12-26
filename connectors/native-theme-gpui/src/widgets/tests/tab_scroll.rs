@@ -1,14 +1,20 @@
 //! The tab bar's scroll buttons under `tab.layout` `QTabBar` and their step
 //! and hold under `tab.interaction` `QTabBar` (kde-more.md K815, K1000,
 //! K1001); under `tab.layout` `GtkNotebook` their look and place and the
-//! whole tabs between them (gnome-black-box.md GN-77), not yet a press,
-//! which GNOME probe GN-81 measures.
+//! whole tabs between them (gnome-black-box.md GN-77), and under
+//! `tab.interaction` `GtkNotebook` their press, the notebook's keys and
+//! wheel, and the strip's motion (GN-81).
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 use gpui::{Modifiers, MouseButton};
 
 use super::*;
 use crate::widgets::tab_bar::TAB_STRIP_SELECTOR;
-use crate::widgets::tab_bar::scroll::{SCROLL_BACK_SELECTOR, SCROLL_FORWARD_SELECTOR, Strip};
+use crate::widgets::tab_bar::scroll::{
+    Anchor, Paging, SCROLL_BACK_SELECTOR, SCROLL_FORWARD_SELECTOR, Strip, page_step,
+};
 
 /// Eight tabs 100 wide side by side, in a strip 268 wide scrolled
 /// `scrolled` from its start: 800 of tabs, so the strip scrolls 532 at
@@ -405,8 +411,7 @@ fn shown_tabs(cx: &mut VisualTestContext) -> Vec<(&'static str, Bounds<Pixels>)>
 /// height, the back one at the leading end, the bar's padding laid at
 /// neither; between them only whole tabs show, from the first, the first
 /// running 1 under the back button and the last, the tabs widened to share
-/// the room, 1 under the forward one; the rest are out of view. No press is
-/// made: what one does is GN-81's to measure.
+/// the room, 1 under the forward one; the rest are out of view.
 #[gpui::test]
 fn an_overflowing_notebook_shows_whole_tabs_between_a_button_at_each_end(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
@@ -526,4 +531,526 @@ fn the_notebooks_forward_button_lights_under_the_pointer(cx: &mut TestAppContext
     cx.simulate_mouse_move(forward.center(), None, Modifiers::default());
     redraw(cx);
     assert!(filled(cx), "the hovered fill over the button");
+}
+
+/// A window of adwaita's light theme (`tab.layout` and `tab.interaction`
+/// `GtkNotebook`), `edit` applied, drawing a notebook of [`TAB_NAMES`]'
+/// eight tabs across the harness's 200px column, the tab `selected` holds
+/// current; a tab the bar makes current is stored there and pushed onto
+/// `chosen`. Settled ([`settle`]).
+fn paging_window<'a>(
+    cx: &'a mut TestAppContext,
+    selected: &Rc<Cell<usize>>,
+    chosen: &Rc<RefCell<Vec<usize>>>,
+    edit: impl FnOnce(&mut native_theme::ResolvedTheme),
+) -> &'a mut VisualTestContext {
+    let (selected, chosen) = (selected.clone(), chosen.clone());
+    let cx = window_with_resolved(
+        cx,
+        Preset::Adwaita,
+        ThemeContext::light(),
+        edit,
+        Box::new(move |_, _| {
+            let (now, chosen) = (selected.clone(), chosen.clone());
+            TabBar::new("t")
+                .w_full()
+                .children(TAB_NAMES.map(|name| Tab::new(name).debug_selector(|| name.into())))
+                .selected_index(selected.get())
+                .on_click(move |ix, _, _| {
+                    now.set(*ix);
+                    chosen.borrow_mut().push(*ix);
+                })
+                .into_any_element()
+        }),
+    );
+    settle(cx);
+    cx
+}
+
+/// Frames enough for a notebook's strip to settle: its buttons, its row's
+/// height and the tabs it shows are each read after the frame that lays
+/// them (`tab_bar::scroll::paging_probe`), and a current tab it does not
+/// show yet is followed once they are (`Paging::follow`). Each frame paints
+/// anew, as the page reads `Rc`s gpui is not told of ([`repaint`]).
+fn settle(cx: &mut VisualTestContext) {
+    for _ in 0..4 {
+        repaint(cx);
+    }
+}
+
+/// The names of the tabs [`shown_tabs`] gives, in tab order.
+fn shown_names(cx: &mut VisualTestContext) -> Vec<&'static str> {
+    shown_tabs(cx).into_iter().map(|(name, _)| name).collect()
+}
+
+/// Whether `names` are whole tabs side by side in tab order, none left out
+/// between them.
+fn side_by_side(names: &[&str]) -> bool {
+    let at: Vec<Option<usize>> = names
+        .iter()
+        .map(|name| TAB_NAMES.iter().position(|tab| tab == name))
+        .collect();
+    !at.is_empty()
+        && at.windows(2).all(|pair| match pair {
+            [Some(a), Some(b)] => *b == a + 1,
+            _ => false,
+        })
+        && at.iter().all(Option::is_some)
+}
+
+/// A press and a release of `button` at the centre of `selector`, the
+/// window drawn after it.
+fn click_with(cx: &mut VisualTestContext, selector: &'static str, button: MouseButton) {
+    let at = bounds(cx, selector).center();
+    cx.simulate_mouse_down(at, button, Modifiers::default());
+    cx.simulate_mouse_up(at, button, Modifiers::default());
+    redraw(cx);
+}
+
+/// A left press on the notebook's forward button (`forward`) or its back
+/// one makes the next or the previous tab current, never going round, the
+/// next or the previous step as [`page_step`] gives it.
+#[test]
+fn a_notebook_steps_one_tab_and_never_goes_round() {
+    assert_eq!(page_step(0, 8, true), Some(1));
+    assert_eq!(page_step(5, 8, false), Some(4));
+    assert_eq!(page_step(0, 8, false), None, "back from the first tab");
+    assert_eq!(page_step(7, 8, true), None, "forward from the last tab");
+    assert_eq!(page_step(0, 0, true), None, "no tabs");
+}
+
+/// `TabLayout::GtkNotebook`, "The strip's motion" (GN-81a): a new current
+/// tab the strip shows moves nothing; one before the first shown holds the
+/// strip to it at its leading end, one past the last at its trailing end;
+/// until the strip has been read since it moved, it waits, and a strip that
+/// is not paging does not move.
+#[test]
+fn a_notebooks_strip_follows_only_a_hidden_current_tab() {
+    let shown = Paging {
+        shown: true,
+        seen: Some((2, 5)),
+        anchor: Anchor::Lead(2),
+        followed: Some(2),
+        ..Paging::default()
+    };
+    let kept = shown.follow(4, 8);
+    assert_eq!(kept.anchor, Anchor::Lead(2), "tab 4 shown: no motion");
+    assert_eq!(kept.seen, Some((2, 5)));
+    assert_eq!(kept.followed, Some(4));
+    let forward = shown.follow(6, 8);
+    assert_eq!(forward.anchor, Anchor::Trail(6), "tab 6 in at the end");
+    assert_eq!(forward.seen, None, "read again once laid");
+    let back = shown.follow(1, 8);
+    assert_eq!(back.anchor, Anchor::Lead(1), "tab 1 in at the start");
+    let unread = Paging {
+        seen: None,
+        ..shown
+    };
+    assert_eq!(unread.follow(6, 8), unread, "waits for the strip's read");
+    let flat = Paging::default();
+    assert_eq!(flat.follow(6, 8), flat, "no paging: no motion");
+    assert_eq!(shown.follow(8, 8), shown, "no such tab");
+}
+
+/// GN-81a, `TabInteraction::GtkNotebook`: a left press on the forward
+/// button makes the next tab current at the press, before the release, and
+/// one on the back button the previous tab; at the first tab the back
+/// button, at the last the forward one, changes no tab, so nothing goes
+/// round.
+#[gpui::test]
+fn a_press_on_a_notebooks_arrow_steps_one_tab_at_the_press(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    assert_eq!(
+        r.tab.interaction,
+        Some(native_theme::TabInteraction::GtkNotebook),
+        "precondition: adwaita answers as GTK's notebook"
+    );
+    let selected = Rc::new(Cell::new(0));
+    let chosen: Rc<RefCell<Vec<usize>>> = Rc::default();
+    let cx = paging_window(cx, &selected, &chosen, |_| {});
+    click(cx, SCROLL_BACK_SELECTOR);
+    assert!(
+        chosen.borrow().is_empty(),
+        "the back button at the first tab"
+    );
+    let at = bounds(cx, SCROLL_FORWARD_SELECTOR).center();
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+    assert_eq!(*chosen.borrow(), [1], "forward: the next tab, at the press");
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+    redraw(cx);
+    click(cx, SCROLL_BACK_SELECTOR);
+    assert_eq!(*chosen.borrow(), [1, 0], "back: the previous tab");
+    let last = TAB_NAMES.len() - 1;
+    selected.set(last);
+    settle(cx);
+    chosen.borrow_mut().clear();
+    click(cx, SCROLL_FORWARD_SELECTOR);
+    assert!(
+        chosen.borrow().is_empty(),
+        "the forward button at the last tab: no going round"
+    );
+    click(cx, SCROLL_BACK_SELECTOR);
+    assert_eq!(*chosen.borrow(), [last - 1]);
+}
+
+/// GN-81b: a held left press on the forward button steps at the press,
+/// again 500 ms after it and then every 250 ms, until the release; held
+/// near the last tab it stops there.
+#[gpui::test]
+fn a_held_notebook_arrow_repeats_after_500_ms_then_every_250(cx: &mut TestAppContext) {
+    let selected = Rc::new(Cell::new(0));
+    let chosen: Rc<RefCell<Vec<usize>>> = Rc::default();
+    let cx = paging_window(cx, &selected, &chosen, |_| {});
+    let at = bounds(cx, SCROLL_FORWARD_SELECTOR).center();
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+    redraw(cx);
+    assert_eq!(*chosen.borrow(), [1], "the first step at the press");
+    after(cx, 499);
+    assert_eq!(*chosen.borrow(), [1], "no repeat before 500 ms");
+    after(cx, 1);
+    assert_eq!(*chosen.borrow(), [1, 2], "the first repeat at 500 ms");
+    after(cx, 249);
+    assert_eq!(*chosen.borrow(), [1, 2], "none before 250 ms more");
+    after(cx, 1);
+    assert_eq!(*chosen.borrow(), [1, 2, 3], "the next 250 ms after");
+    let at = bounds(cx, SCROLL_FORWARD_SELECTOR).center();
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+    redraw(cx);
+    after(cx, 1000);
+    assert_eq!(*chosen.borrow(), [1, 2, 3], "the release ended the repeat");
+
+    selected.set(5);
+    settle(cx);
+    chosen.borrow_mut().clear();
+    let at = bounds(cx, SCROLL_FORWARD_SELECTOR).center();
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+    redraw(cx);
+    after(cx, 500);
+    after(cx, 1000);
+    assert_eq!(*chosen.borrow(), [6, 7], "the repeat stops at the last tab");
+    let at = bounds(cx, SCROLL_FORWARD_SELECTOR).center();
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+    redraw(cx);
+}
+
+/// GN-81a, GN-81c: every press on a scroll button gives the focus to the
+/// notebook on its current tab, the new one where the press made one
+/// current, and shows no ring: after a left press forward Right makes the
+/// tab after the new one current; after a left press on the disabled back
+/// button, and after a middle press, which changes no tab, Right makes the
+/// tab after the first current.
+#[gpui::test]
+fn a_press_on_a_notebooks_arrow_gives_the_notebook_the_focus(cx: &mut TestAppContext) {
+    let selected = Rc::new(Cell::new(0));
+    let chosen: Rc<RefCell<Vec<usize>>> = Rc::default();
+    let cx = paging_window(cx, &selected, &chosen, |_| {});
+    assert!(!anything_focused(cx), "precondition: no focus");
+    click(cx, SCROLL_FORWARD_SELECTOR);
+    assert_eq!(*chosen.borrow(), [1]);
+    assert!(
+        cx.debug_bounds(crate::widgets::FOCUS_RING_SELECTOR)
+            .is_none(),
+        "no ring after a press"
+    );
+    cx.simulate_keystrokes("right");
+    repaint(cx);
+    assert_eq!(*chosen.borrow(), [1, 2], "the focus on the new current tab");
+
+    for (selector, button, what) in [
+        (
+            SCROLL_BACK_SELECTOR,
+            MouseButton::Left,
+            "the disabled back button",
+        ),
+        (
+            SCROLL_FORWARD_SELECTOR,
+            MouseButton::Middle,
+            "a middle press",
+        ),
+    ] {
+        let selected = Rc::new(Cell::new(0));
+        let chosen: Rc<RefCell<Vec<usize>>> = Rc::default();
+        let cx = paging_window(cx, &selected, &chosen, |_| {});
+        assert!(!anything_focused(cx), "{what}: precondition, no focus");
+        click_with(cx, selector, button);
+        assert!(chosen.borrow().is_empty(), "{what}: no tab made current");
+        cx.simulate_keystrokes("right");
+        repaint(cx);
+        assert_eq!(*chosen.borrow(), [1], "{what}: the focus on the first tab");
+    }
+}
+
+/// GN-81c: a right press on the forward button makes the last tab current
+/// at once, on the back button the first; on a disabled button nothing.
+#[gpui::test]
+fn a_right_press_on_a_notebooks_arrow_makes_an_end_tab_current(cx: &mut TestAppContext) {
+    let selected = Rc::new(Cell::new(0));
+    let chosen: Rc<RefCell<Vec<usize>>> = Rc::default();
+    let cx = paging_window(cx, &selected, &chosen, |_| {});
+    let last = TAB_NAMES.len() - 1;
+    click_with(cx, SCROLL_BACK_SELECTOR, MouseButton::Right);
+    assert!(
+        chosen.borrow().is_empty(),
+        "the back button at the first tab"
+    );
+    click_with(cx, SCROLL_FORWARD_SELECTOR, MouseButton::Right);
+    assert_eq!(*chosen.borrow(), [last], "forward: the last tab at once");
+    click_with(cx, SCROLL_FORWARD_SELECTOR, MouseButton::Right);
+    assert_eq!(
+        *chosen.borrow(),
+        [last],
+        "the forward button at the last tab"
+    );
+    click_with(cx, SCROLL_BACK_SELECTOR, MouseButton::Right);
+    assert_eq!(*chosen.borrow(), [last, 0], "back: the first tab at once");
+}
+
+/// Each of `steps`' keys pressed in turn, the window drawn after it, and
+/// the tab it names the last one `chosen` holds.
+fn press_keys(
+    cx: &mut VisualTestContext,
+    chosen: &Rc<RefCell<Vec<usize>>>,
+    steps: &[(&str, usize)],
+) {
+    for &(key, tab) in steps {
+        cx.simulate_keystrokes(key);
+        repaint(cx);
+        assert_eq!(chosen.borrow().last().copied(), Some(tab), "{key}");
+    }
+}
+
+/// GN-81e: with the focus on the notebook, Left and Right make the previous
+/// and the next tab current and go round at the ends, Control with Page Up
+/// and Page Down the same in tab order, Home the first tab and End the
+/// last; right to left Left and Right are swapped, Page Up and Page Down
+/// are not.
+#[gpui::test]
+fn the_notebooks_keys_change_the_current_tab_and_go_round(cx: &mut TestAppContext) {
+    let last = TAB_NAMES.len() - 1;
+    let selected = Rc::new(Cell::new(0));
+    let chosen: Rc<RefCell<Vec<usize>>> = Rc::default();
+    let cx = paging_window(cx, &selected, &chosen, |_| {});
+    focus_next(cx);
+    repaint(cx);
+    press_keys(
+        cx,
+        &chosen,
+        &[
+            ("left", last),
+            ("right", 0),
+            ("right", 1),
+            ("end", last),
+            ("home", 0),
+            ("ctrl-pageup", last),
+            ("ctrl-pagedown", 0),
+            ("ctrl-pagedown", 1),
+        ],
+    );
+
+    cx.update(|_, cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+    let selected = Rc::new(Cell::new(0));
+    let chosen: Rc<RefCell<Vec<usize>>> = Rc::default();
+    let cx = paging_window(cx, &selected, &chosen, |_| {});
+    focus_next(cx);
+    repaint(cx);
+    press_keys(
+        cx,
+        &chosen,
+        &[
+            ("left", 1),
+            ("right", 0),
+            ("right", last),
+            ("ctrl-pagedown", 0),
+            ("ctrl-pageup", last),
+        ],
+    );
+}
+
+/// GN-81d: the wheel over a notebook's tabs, up, down and sideways, makes
+/// no tab current and moves no strip.
+#[gpui::test]
+fn the_wheel_over_a_notebook_chooses_no_tab_and_moves_no_strip(cx: &mut TestAppContext) {
+    use gpui::ScrollDelta::Lines;
+    let selected = Rc::new(Cell::new(0));
+    let chosen: Rc<RefCell<Vec<usize>>> = Rc::default();
+    let cx = paging_window(cx, &selected, &chosen, |_| {});
+    let start = shown_names(cx);
+    let at = bounds(cx, TAB_STRIP_SELECTOR).center();
+    for delta in [
+        Lines(point(0., -3.)),
+        Lines(point(0., 3.)),
+        Lines(point(-3., 0.)),
+        Lines(point(3., 0.)),
+    ] {
+        cx.simulate_event(gpui::ScrollEvent {
+            position: at,
+            delta,
+            ..Default::default()
+        });
+        cx.run_until_parked();
+        repaint(cx);
+    }
+    assert!(chosen.borrow().is_empty(), "no tab made current");
+    assert_eq!(shown_names(cx), start, "the strip stayed");
+}
+
+/// `TabLayout::GtkNotebook`, "The strip's motion" (GN-81a, GN-81f): a new
+/// current tab the strip shows moves nothing; the next one past the last
+/// shown moves it by whole tabs, as far as puts that tab in the trailing
+/// slot, in the frame that draws it; the last tab made current shows the
+/// strip's last tabs, the first and the last of them 1 under the buttons;
+/// a tab before the first shown comes in at the leading slot; the first
+/// tab made current shows the strip's first tabs.
+#[gpui::test]
+fn the_notebooks_strip_moves_by_whole_tabs_to_show_a_hidden_current_tab(cx: &mut TestAppContext) {
+    let selected = Rc::new(Cell::new(0));
+    let chosen: Rc<RefCell<Vec<usize>>> = Rc::default();
+    let cx = paging_window(cx, &selected, &chosen, |_| {});
+    let start = shown_names(cx);
+    let n = start.len();
+    assert!(
+        !start.is_empty() && n < TAB_NAMES.len(),
+        "precondition: some tabs shown, not all: {start:?}"
+    );
+    assert_eq!(start, TAB_NAMES[..n].to_vec(), "the strip at its start");
+    for to in 1..n {
+        click(cx, SCROLL_FORWARD_SELECTOR);
+        assert_eq!(selected.get(), to);
+        assert_eq!(shown_names(cx), start, "tab {to} was shown: no motion");
+    }
+    click(cx, SCROLL_FORWARD_SELECTOR);
+    assert_eq!(selected.get(), n);
+    let moved = shown_names(cx);
+    assert_eq!(
+        moved.last(),
+        Some(&TAB_NAMES[n]),
+        "the new tab in the trailing slot, in the frame that drew it: {moved:?}"
+    );
+    assert!(side_by_side(&moved), "whole tabs: {moved:?}");
+    assert_ne!(
+        moved.first(),
+        Some(&TAB_NAMES[0]),
+        "the strip moved: {moved:?}"
+    );
+    click(cx, SCROLL_BACK_SELECTOR);
+    assert_eq!(selected.get(), n - 1);
+    assert_eq!(shown_names(cx), moved, "tab {} was shown: no motion", n - 1);
+
+    let last = TAB_NAMES.len() - 1;
+    selected.set(last);
+    repaint(cx);
+    let end = shown_names(cx);
+    assert_eq!(end.last(), Some(&TAB_NAMES[last]), "the strip's last tabs");
+    assert!(side_by_side(&end), "whole tabs: {end:?}");
+    let back = bounds(cx, SCROLL_BACK_SELECTOR);
+    let forward = bounds(cx, SCROLL_FORWARD_SELECTOR);
+    let tabs = shown_tabs(cx);
+    if let (Some((_, first)), Some((_, last_tab))) = (tabs.first(), tabs.last()) {
+        assert!(
+            near(f32::from(first.left()), f32::from(back.right()) - 1.0),
+            "the first tab shown 1 under the back button: {first:?}, {back:?}"
+        );
+        assert!(
+            near(f32::from(last_tab.right()), f32::from(forward.left()) + 1.0),
+            "the last tab 1 under the forward button: {last_tab:?}, {forward:?}"
+        );
+    }
+    let Some(first_shown) = end
+        .first()
+        .and_then(|name| TAB_NAMES.iter().position(|tab| tab == name))
+    else {
+        return;
+    };
+    if let Some(before) = first_shown.checked_sub(1) {
+        selected.set(before);
+        repaint(cx);
+        let earlier = shown_names(cx);
+        assert_eq!(
+            earlier.first(),
+            Some(&TAB_NAMES[before]),
+            "the tab before the first shown in the leading slot: {earlier:?}"
+        );
+        assert!(side_by_side(&earlier), "whole tabs: {earlier:?}");
+    }
+    selected.set(0);
+    repaint(cx);
+    assert_eq!(shown_names(cx), start, "the strip's first tabs");
+}
+
+/// GN-77, GN-81a: right to left, the strip held at its trailing end shows
+/// the last tab at the left, 1 under the forward button, the tabs before it
+/// running to the right.
+#[gpui::test]
+fn right_to_left_the_notebooks_last_tab_lies_at_the_forward_button(cx: &mut TestAppContext) {
+    cx.update(|cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+    let selected = Rc::new(Cell::new(0));
+    let chosen: Rc<RefCell<Vec<usize>>> = Rc::default();
+    let cx = paging_window(cx, &selected, &chosen, |_| {});
+    let last = TAB_NAMES.len() - 1;
+    selected.set(last);
+    repaint(cx);
+    let end = shown_names(cx);
+    assert_eq!(end.last(), Some(&TAB_NAMES[last]), "the strip's last tabs");
+    assert!(side_by_side(&end), "whole tabs: {end:?}");
+    let forward = bounds(cx, SCROLL_FORWARD_SELECTOR);
+    let tab = bounds(cx, TAB_NAMES[last]);
+    assert!(
+        near(f32::from(tab.left()), f32::from(forward.right()) - 1.0),
+        "the last tab 1 under the forward button at the left: {tab:?}, {forward:?}"
+    );
+    let tabs = shown_tabs(cx);
+    assert!(
+        tabs.windows(2)
+            .all(|pair| pair[1].1.left() < pair[0].1.left()),
+        "each tab left of the one before it: {tabs:?}"
+    );
+}
+
+/// Under `tab.layout` `GtkNotebook` with no `tab.interaction`, a left
+/// press on a scroll button makes no tab current: it scrolls the strip by
+/// a tab, the forward one bringing the tab after the last shown in at the
+/// trailing end, the back one the tab before the first at the leading end,
+/// and the back one at the strip's start does nothing.
+#[gpui::test]
+fn without_a_notebooks_press_a_press_scrolls_the_strip_by_a_tab(cx: &mut TestAppContext) {
+    let selected = Rc::new(Cell::new(0));
+    let chosen: Rc<RefCell<Vec<usize>>> = Rc::default();
+    let cx = paging_window(cx, &selected, &chosen, |r| r.tab.interaction = None);
+    let start = shown_names(cx);
+    let n = start.len();
+    assert!(
+        !start.is_empty() && n < TAB_NAMES.len(),
+        "precondition: some tabs shown, not all: {start:?}"
+    );
+    click(cx, SCROLL_BACK_SELECTOR);
+    assert_eq!(
+        shown_names(cx),
+        start,
+        "the back button at the strip's start"
+    );
+    click(cx, SCROLL_FORWARD_SELECTOR);
+    assert!(chosen.borrow().is_empty(), "no tab made current");
+    let moved = shown_names(cx);
+    assert_eq!(
+        moved.last(),
+        Some(&TAB_NAMES[n]),
+        "the next tab in at the trailing end: {moved:?}"
+    );
+    assert!(side_by_side(&moved), "whole tabs: {moved:?}");
+    let Some(first) = moved
+        .first()
+        .and_then(|name| TAB_NAMES.iter().position(|tab| tab == name))
+    else {
+        return;
+    };
+    assert!(first > 0, "the strip moved: {moved:?}");
+    repaint(cx);
+    click(cx, SCROLL_BACK_SELECTOR);
+    assert!(chosen.borrow().is_empty(), "no tab made current");
+    let back = shown_names(cx);
+    assert_eq!(
+        back.first(),
+        Some(&TAB_NAMES[first - 1]),
+        "the tab before the first in at the leading end: {back:?}"
+    );
 }

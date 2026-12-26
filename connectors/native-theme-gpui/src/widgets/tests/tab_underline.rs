@@ -1302,8 +1302,9 @@ fn under_qtabbar_a_notch_of_the_wheel_chooses_the_tab_beside(cx: &mut TestAppCon
     assert_eq!(chosen(&selected), last, "past the last tab, no wrap");
 }
 
-/// Without `tab.interaction` (adwaita) the wheel over the bar chooses no
-/// tab, as gpui-base's `Tabs` takes none.
+/// Under `tab.interaction` `GtkNotebook` (adwaita) the wheel over the bar
+/// chooses no tab (gnome-black-box.md GN-81d), as gpui-base's `Tabs` takes
+/// none.
 #[gpui::test]
 fn without_qtabbar_the_wheel_chooses_no_tab(cx: &mut TestAppContext) {
     let selected: Rc<RefCell<usize>> = Rc::default();
