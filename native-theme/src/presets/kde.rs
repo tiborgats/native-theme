@@ -620,6 +620,15 @@ struct SchemeColors {
     /// `[WM] activeForeground` and `inactiveForeground`, each where stated,
     /// where KWin takes the title bars from `[WM]`; `None` elsewhere.
     wm_title_foregrounds: Option<[Option<Color>; 2]>,
+    /// Where KWin takes the title bars from `[WM]`, its title text a
+    /// minimize, maximize or restore button is lit in, active and inactive,
+    /// each where the system states the keys K1152 read holding the same
+    /// value with that value: `[WM] activeForeground` where the Window and
+    /// the Button sets' ForegroundNormal are it, `inactiveForeground` where
+    /// the Window set's ForegroundInactive is (which of them KWin reads is
+    /// not separated, and where one is missing not read: kde-more.md K1152,
+    /// K1170); `None` elsewhere.
+    wm_button_foregrounds: Option<[Option<Color>; 2]>,
     /// Whether the scheme has a `[Colors:Header]` group: true in the
     /// constants, false where the system's scheme has none
     /// ([`OsColors::kde_no_header_group`], or its title bars `[WM]`'s), where
@@ -1381,6 +1390,7 @@ const LIGHT: SchemeColors = SchemeColors {
     tools_area_drawn: true,
     wm_frames: None,
     wm_title_foregrounds: None,
+    wm_button_foregrounds: None,
     header_group: true,
     // `close_negative`: kde-more.md K1150 (measured, probe Q60): `[Colors:Header][Inactive]
     // ForegroundNegative`; K1125: #da4453 in BreezeLight's groups but Selection
@@ -2069,6 +2079,7 @@ const DARK: SchemeColors = SchemeColors {
     tools_area_drawn: true,
     wm_frames: None,
     wm_title_foregrounds: None,
+    wm_button_foregrounds: None,
     header_group: true,
     // `close_negative`: kde-more.md K1150 (measured, probe Q60): `[Colors:Header][Inactive]
     // ForegroundNegative`; K1125: #da4453 in BreezeDark's groups but Selection
@@ -5824,6 +5835,16 @@ fn lay_system_over(c: &mut SchemeColors, os: &OsColors) {
     c.wm_title_foregrounds = os
         .kde_title_bars_from_wm
         .then_some([title_bar.foreground, title_bar_inactive.foreground]);
+    c.wm_button_foregrounds = os.kde_title_bars_from_wm.then(|| {
+        [
+            title_bar
+                .foreground
+                .filter(|ink| window_fg == Some(*ink) && button_fg == Some(*ink)),
+            title_bar_inactive
+                .foreground
+                .filter(|ink| window.foreground_muted == Some(*ink)),
+        ]
+    });
     c.header_group = !(os.kde_no_header_group || os.kde_title_bars_from_wm);
     c.close_negative = os.kde_title_bar_inactive_negative;
 
@@ -11682,36 +11703,43 @@ fn window(
     // the foreground, opaque, close #ff98a2 in the active window and #da4453 in the inactive one;
     // K1126: pressed, the foreground at 30 % over the bar, close #6d2229, active and inactive, the
     // look kept while the press is held off the button; K1127: no fade, every change in the next
-    // frame. The foreground (#232629 / #fcfcfc) is the Header, the Window and the Button set's
+    // frame. The foreground (#232629 / #fcfcfc) is the Header and the Window set's
     // ForegroundNormal alike in both schemes read, the inactive Header's too, so it is stated where
-    // all of them are one alone. K1150 (measured, probe Q60): the close colours come from
+    // they are one alone; K1170 (measured, probe Q62, light and dark): with the Header groups the
+    // Button set's text, `[WM] activeForeground` and a missing Window ForegroundInactive change
+    // nothing. K1150 (measured, probe Q60): the close colours come from
     // `[Colors:Header][Inactive] ForegroundNegative` n in the active window too, the Window,
-    // Header, Button and View sets' and `[WM]`'s keys changing nothing; K1151: hovered active
-    // n.lighter(150), hovered inactive n, pressed n.darker(200) ([`close_hover_active`],
-    // [`close_pressed`]); stated where the system states n (K1152, measured, probe Q60, one case
-    // each: without `[Colors:Header][Inactive]` n is the Header group's, without both Header
-    // groups the Window set's; [`OsColors::kde_title_bar_inactive_negative`]). K1152, without
-    // both Header groups and with a `[WM]` one: minimize hovered #232629 and pressed #a9acae
-    // over the bar #e3e5e7 in the active window, #707d8a and #c9ced2 over #eff0f1 in an inactive
-    // one: the foreground and its 30 % over the bar as above, the foreground `[WM]
-    // activeForeground`, the Window and the Button set's ForegroundNormal alike (#232629), and
-    // in an inactive window `[WM] inactiveForeground` and the Window set's ForegroundInactive
-    // alike (#707d8a); which of the keys holding the same value is read is not separated, so it
-    // is stated where they are one alone. Without the subgroup alone, the inactive window's the
-    // active one's (#a6a8ab over Header's #dee0e2), as the inactive Header keys are then
+    // Header, Button and View sets' and `[WM]`'s keys changing nothing; K1151, K1165, K1166
+    // (probe Q62: darker(200), not floor(n / 2)): hovered active n.lighter(150), hovered inactive
+    // n, pressed n.darker(200) ([`close_hover_active`], [`close_pressed`]); stated where the
+    // system states n, with its fallbacks to the Window set's (K1152, K1167 to K1169;
+    // [`OsColors::kde_title_bar_inactive_negative`]), under every title-bar source. K1152,
+    // without both Header groups and with a `[WM]` one: minimize hovered #232629 and pressed
+    // #a9acae over the bar #e3e5e7 in the active window, #707d8a and #c9ced2 over #eff0f1 in an
+    // inactive one: the foreground and its 30 % over the bar as above, the foreground `[WM]
+    // activeForeground`, the Window and the Button set's ForegroundNormal alike (#232629), and in
+    // an inactive window `[WM] inactiveForeground` and the Window set's ForegroundInactive alike
+    // (#707d8a); which of the keys holding the same value is read is not separated, so it is
+    // stated where the system states them as one alone (`wm_button_foregrounds`). K1167 (probe
+    // Q62), with neither Header group nor `[WM]`: the title's text, the Window set's
+    // ForegroundNormal, active and inactive alike, its press within 1 of the same 30 % over the
+    // bar (#b2b3b5 over #eff0f1, #b3a0a7 over #e6dcc8). Without the subgroup alone, the inactive
+    // window's the active one's (#a6a8ab over Header's #dee0e2), as the inactive Header keys are
+    // then
     let foreground = if c.header_group {
         (c.window_foreground == c.header_foreground
-            && c.button_foreground == c.header_foreground
             && (active || c.title_bar_inactive_foreground == c.header_foreground))
             .then_some(c.header_foreground)
-    } else if let Some([active_ink, inactive_ink]) = c.wm_title_foregrounds {
-        if active {
-            active_ink.filter(|ink| *ink == c.window_foreground && *ink == c.button_foreground)
-        } else {
-            inactive_ink.filter(|ink| *ink == c.window_foreground_muted)
-        }
+    } else if let Some([active_ink, inactive_ink]) = c.wm_button_foregrounds {
+        if active { active_ink } else { inactive_ink }
     } else {
-        None
+        c.title_bar_foreground.map(|ink| {
+            if active {
+                ink
+            } else {
+                c.title_bar_inactive_foreground
+            }
+        })
     };
     let close_colors = c.close_negative.and_then(|n| {
         let lit = close_hover_active(n)?;

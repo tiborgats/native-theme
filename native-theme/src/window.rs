@@ -365,17 +365,22 @@ pub enum WindowIconRule {
     ///   HOVER | PRESSED).fill` (corners a pill, drawn at 0.9 of the box).
     ///   Hovered: minimize, maximize and restore the foreground, close
     ///   n.lighter(150) active and n inactive; pressed: the foreground at
-    ///   30 % over the bar, close n.darker(200) (Qt's `QColor` calls, in
-    ///   its 16-bit HSV); n the scheme's `[Colors:Header][Inactive]
-    ///   ForegroundNegative`, in an active window too (K1150, K1151; Breeze's
-    ///   #da4453 gives #ff98a2, #da4453 and #6d2229), without that subgroup
-    ///   the Header group's, without both Header groups the Window set's
-    ///   (K1152, one case each). Without both Header groups (and with
-    ///   `[WM]`), the foreground is the title's: `[WM] activeForeground`,
-    ///   in an inactive window `inactiveForeground` (#707d8a read, held by
-    ///   the Window set's `ForegroundInactive` too; which of the keys holding
-    ///   the same value is read is not separated, so kde-breeze states it
-    ///   where they are one). The glyph is drawn in the bar's own
+    ///   30 % over the bar, close n.darker(200), not floor(n / 2) (Qt's
+    ///   `QColor` calls, in its 16-bit HSV; K1165, K1166); n the scheme's
+    ///   `[Colors:Header][Inactive] ForegroundNegative`, in an active window
+    ///   too (K1150, K1151; Breeze's #da4453 gives #ff98a2, #da4453 and
+    ///   #6d2229), without that subgroup the Header group's; the Window
+    ///   set's where the group read lacks the key (K1168, K1169) and without
+    ///   both Header groups, with `[WM]` or without it (K1152, K1167). The
+    ///   foreground is the Header set's text, the Button set's changing
+    ///   nothing (K1170). Without both Header groups and with `[WM]`, it is
+    ///   the title's: `[WM] activeForeground`, in an inactive window
+    ///   `inactiveForeground` (#707d8a read, held by the Window set's
+    ///   `ForegroundInactive` too; which of the keys holding the same value
+    ///   is read is not separated, so kde-breeze states it where the system
+    ///   states them as one). Without `[WM]` either, the title's text, the
+    ///   Window set's `ForegroundNormal`, active and inactive alike, on the
+    ///   Window set's `BackgroundNormal` (K1167). The glyph is drawn in the bar's own
     ///   fill while lit ([`caption_icon`](WindowChrome::caption_icon)): the
     ///   close glyph under every n and every title-bar source read (K1164,
     ///   its centre the bar's colour at 0.93 to 0.96 coverage), the others
