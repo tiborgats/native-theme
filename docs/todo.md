@@ -3463,7 +3463,7 @@ connectors/native-theme-gpui/README.md*.
 
 #### Upstream PR candidates from v0.5.8 (Tier U)
 
-- [ ] [error 0.8.3] (backlog 2990) a `ghost_hover` / `ghost_hover_foreground` token pair separate from
+- [ ] [toolkit] (backlog 2990) a `ghost_hover` / `ghost_hover_foreground` token pair separate from
       `accent` / `accent_foreground` (0.6.4 hovers ghost buttons with the
       accent pair, which native themes map to the platform's selection
       colours, so a hovered ghost button becomes a selection-coloured pill;
@@ -3486,6 +3486,17 @@ connectors/native-theme-gpui/README.md*.
       `widgets/tests/button.rs`, f0441a2d4). Left: the flat buttons gpui-component builds inside its own widgets
       (a dialog's, a sheet's and a notification's close button, the date picker's, pagination) still hover in
       `accent` (README *Limits*); limits.md's L20 names this entry for it.
+      *gpui writer 9 (2026-12-26), ruled `[toolkit]` (the rationale's C13):* the dock's small buttons (zoom, the
+      panel's menu, a tab's close button, the fold buttons) cannot be drawn by a `TabGroupRenderer` of the
+      connector's in `DockSkin`: gpui-component's tab bar `TabGroupSkin` is `pub(crate)` and builds them
+      `.xsmall().ghost()` with no hook, and a bar of one's own would lose the dock-toggle event (`DockToggleEvent`,
+      made only by the `pub(crate)` `toggle_dock_by_user` and `report_user_toggle`), the skin's settings
+      (`SkinShared`, no getter), the drag preview (`DragPanelPreview`'s private `panel`) and gpui-component's
+      translated strings (gpui-component 1.0.0 and 1.1.0 `src/dock/tab_panel.rs`, `src/dock/mod.rs`). A per-frame
+      swap of the global `Theme` wakes every observer; `accent` set to the flat hover recolours every widget that
+      reads it. limits.md, *gpui's dock buttons and Markdown lists and quotes*, holds the row; the request to
+      GPUI Kit, not sent without the maintainer's approval, is
+      `docs/issues/upstream-gpui-kit_dock-small-buttons-rationale.md`.
 - [ ] [error 0.8.3] (backlog 3008) a menu-surface token. `PopupMenu` renders with `.popover_style(cx)`, i.e.
       `bg(theme.popover)` (`menu/popup_menu.rs:1476`, `styled.rs:193-199`), and
       there is no seam to override it. native-theme records

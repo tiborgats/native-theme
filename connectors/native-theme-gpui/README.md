@@ -1030,10 +1030,15 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   the buttons that fold a dock) are gpui-component's ghost buttons, hovered in
   `accent`. Its tab groups build them with no hook, and a panel hands in
   gpui-component's `Button` alone (`Panel::toolbar_buttons`), whose size and
-  variant the group then sets; drawing them otherwise takes a
-  `TabGroupRenderer` of one's own for the whole bar, with its tabs, title,
-  menu and drag and drop. A panel's own buttons can be `widgets::Button`s in
-  `Panel::title_suffix`.
+  variant the group then sets. A `TabGroupRenderer` of one's own does not
+  draw them as gpui-component does: its tab bar (`TabGroupSkin`) is
+  crate-private, so the whole bar would be one's own, and what it needs is
+  private too: only gpui-component makes `DockToggleEvent`, which tells an
+  application that the user folded or unfolded a dock; the skin's close
+  button setting and GPUI Kit 1.1.0's tab variant setting have no getter; the drag preview
+  (`DragPanelPreview`) has a private field; and the tooltips and menu
+  entries are translated through gpui-component's own locale. A panel's own
+  buttons can be `widgets::Button`s in `Panel::title_suffix`.
 - **`DataTable` scroll bar width & cell selection:** `DataTable` sizes its own
   scroll bars' box at a fixed 16 px, so a wider groove (21 px under
   `kde-breeze`) is cut to 16 px with its thumb off centre; turn them off with

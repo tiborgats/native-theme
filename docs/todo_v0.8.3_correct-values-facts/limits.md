@@ -752,6 +752,7 @@ one block that a selection takes whole. Written without a compile; the gpui buil
 
 | file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
 |---|---|---|---|---|---|---|---|---|
+| gpui README, Limits, A dock's small buttons | A dock's zoom, panel menu, tab close and fold buttons are built in a crate-private tab bar with no hook | U | They are ghost buttons, filled with `accent` under the pointer, not the flat button's hover the theme states (`toolbar.button`). gpui-component's `TabGroupSkin` builds them with `.xsmall().ghost()` and is `pub(crate)`; a `TabGroupRenderer` of one's own would lose what the bar needs and is private: `DockToggleEvent`'s fields (only the `pub(crate)` `toggle_dock_by_user` and `report_user_toggle` make one), `SkinShared` (no getter of the close button setting or 1.1.0's tab variant), `DragPanelPreview`'s field `panel`, and the `t!` strings of gpui-component's own locale. A per-frame swap of the global `Theme` wakes every observer; `accent` set to the flat hover recolours every widget that reads it. Needs of GPUI Kit a hook for these buttons (`docs/issues/upstream-gpui-kit_dock-small-buttons-rationale.md`) | gpui | - | backlog.md 2990 | gpui-component 1.0.0 and 1.1.0 `src/dock/tab_panel.rs` (`TabGroupSkin`, `render_toolbar`, `dock_toggle_button`, `DragPanelPreview`), `src/dock/mod.rs` (`DockToggleEvent`, `SkinShared`), `src/button/button.rs` (the ghost variant's hover) read | - |
 | gpui README, Limits, A Markdown `TextView`'s lists and quotes | A Markdown list's marker is gpui-base's glyph or number, not `rich_text.bullet`'s disc | U | kde-breeze states a 6 x 6 disc (K743) laid by `rich_text.layout` (K792 to K796); gpui-base draws the text "•" or the number in the marker's column, and `list_style` refines only that column's box, not the element it holds | gpui | - | NEW | gpui-base 1.0.0 `text/node.rs` `render_list_item_row` read; the trial above | - |
 | gpui README, Limits, A Markdown `TextView`'s lists and quotes | A Markdown list item's continuation paragraph and a nested list keep gpui-base's indent of 1.4 body sizes, not `rich_text.list_indent` | U | `geometry::list_marker` lays `list_indent` (40, K743, K744) as the marker column's least width, which moves an item's first line only; gpui-base indents the item's later paragraphs by `pl` and a nested list by `ml` of its own indent, which nothing refines | gpui | - | NEW | gpui-base 1.0.0 `text/node.rs` `render_list_item_row` and `render_list_item` read; the trial above | - |
 | gpui README, Limits, A Markdown `TextView`'s lists and quotes | Markdown list items stand a quarter body size apart, not `rich_text.block_spacing` | U | kde-breeze states the space between blocks, items included (K797 to K801: 6 at Noto Sans 10); gpui-base spaces items by `pt` of a quarter body size, which nothing refines, and the paragraph gap `geometry::paragraph_gap` sets does not reach inside a list | gpui | - | NEW | gpui-base 1.0.0 `text/node.rs` `render_list_item_row` read; the trial above | - |
@@ -768,10 +769,10 @@ it goes with, so it stands in no size column either.
 | E | 134 | 81 | 35 | 29 | 13 |
 | M | 27 | 21 | 17 | 2 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 57 | 53 | 0 | 0 | 0 |
+| U | 58 | 53 | 0 | 0 | 0 |
 | D | 84 | 71 | 14 | 0 | 0 |
 | F | 42 | 20 | 0 | 1 | 0 |
-| all | 349 | 246 | 66 | 32 | 14 |
+| all | 350 | 246 | 66 | 32 | 14 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector
