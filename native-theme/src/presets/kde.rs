@@ -630,7 +630,9 @@ struct SchemeColors {
     /// close button is lit from, active and inactive (kde-more.md K1150):
     /// the scheme file's in the constants (K1125: #da4453 in every group but
     /// Selection of BreezeLight and BreezeDark), the system's where it states
-    /// a scheme, `None` where that scheme does not write the key.
+    /// a scheme, as KColorScheme reads it there (K1152:
+    /// [`OsColors::kde_title_bar_inactive_negative`]), `None` where the
+    /// system states none.
     close_negative: Option<Color>,
 }
 
@@ -11344,59 +11346,127 @@ fn caption_side_margin(
         .then_some((at_leading, first))
 }
 
-/// The factor a hovered close button in the active window lifts its
+/// The percentage a hovered close button in the active window scales its
 /// negative colour's HSV value by (kde-more.md K1151, probe Q60:
 /// `QColor::lighter(150)`).
-const CLOSE_HOVER_VALUE_FACTOR: f64 = 1.5;
+const CLOSE_HOVER_LIGHTER: u32 = 150;
+
+/// The factor, in percent, a pressed close button divides its negative
+/// colour's HSV value by (kde-more.md K1151, probe Q60:
+/// `QColor::darker(200)`).
+const CLOSE_PRESSED_DARKER: u32 = 200;
 
 /// A hovered close button's fill in the active window, from the negative
 /// colour `n` (kde-more.md K1151, probe Q60: n.lighter(150), 168 of 168
-/// readings with the other two rules; K1125: #ff98a2 from #da4453): n's
-/// HSV value (0 to 255) times [`CLOSE_HOVER_VALUE_FACTOR`], rounded down,
-/// the part above 255 taken off its saturation (0 to 255, rounded), the hue
-/// kept, each channel rounded; the form that reproduces each of K1151's n,
-/// written from the readings; `None` for a translucent `n`, which was not
-/// read.
+/// readings with the other two rules; K1125: #ff98a2 from #da4453):
+/// [`qcolor_value_scaled`] with the value times 150 / 100; `None` for a
+/// translucent `n`, which was not read.
 fn close_hover_active(n: Color) -> Option<Color> {
+    qcolor_value_scaled(n, |value| {
+        value.checked_mul(CLOSE_HOVER_LIGHTER)?.checked_div(100)
+    })
+}
+
+/// A pressed close button's fill, from the negative colour `n`, active and
+/// inactive (kde-more.md K1151, probe Q60: n.darker(200); K1126: #6d2229
+/// from #da4453): [`qcolor_value_scaled`] with the value times 100 / 200;
+/// `None` for a translucent `n`, which was not read.
+fn close_pressed(n: Color) -> Option<Color> {
+    qcolor_value_scaled(n, |value| {
+        value.checked_mul(100)?.checked_div(CLOSE_PRESSED_DARKER)
+    })
+}
+
+/// The opaque colour `n` with its HSV value scaled by `scale`, as Qt's
+/// `QColor::lighter` and `darker` give it: each 8-bit channel c widened to
+/// 16 bits (c · 257); the saturation (max − min) / max · 65535 and the hue
+/// in hundredths of a degree, each worked out in single precision and
+/// rounded half up; the value `scale(max)`, the part above 65535 taken off
+/// the saturation; back to the channels in single precision (the sector's
+/// v, v (1 − s), v (1 − s f), v (1 − s (1 − f)), s over 65535), each
+/// rounded half up and narrowed to 8 bits by the nearest c / 257. The form
+/// is written from Qt's own results, not from its source (D10): it gives
+/// each of the 2197 colours of `tests/fixtures/qt-qcolor-lighter-darker.txt`
+/// (PySide6 6.12.1) for lighter(150) and darker(200), where the same
+/// arithmetic in double precision misses 26. `None` for a translucent `n`.
+fn qcolor_value_scaled(n: Color, scale: impl Fn(u32) -> Option<u32>) -> Option<Color> {
+    const FULL: u32 = u16::MAX as u32;
+    const WIDEN: u32 = 257;
     let [r, g, b, a] = n.to_srgb8();
     if a != u8::MAX {
         return None;
     }
-    let channels = [r, g, b].map(f64::from);
-    let max = channels.iter().copied().fold(0.0, f64::max);
-    let min = channels.iter().copied().fold(255.0, f64::min);
-    let full = f64::from(u8::MAX);
-    let saturation = if max > 0.0 {
-        ((max - min) * full / max).round()
+    let single = |v: u32| u16::try_from(v).ok().map(f32::from);
+    let rounded = |x: f32| u32::try_from((f64::from(x) + 0.5).floor() as i64).ok();
+    let [r, g, b] = [r, g, b].map(|c| u32::from(c).saturating_mul(WIDEN));
+    let max = r.max(g).max(b);
+    let delta = max.saturating_sub(r.min(g).min(b));
+    let full = single(FULL)?;
+    let mut saturation = if max == 0 {
+        0
     } else {
-        0.0
+        rounded(single(delta)? / single(max)? * full)?
     };
-    let raised = (max * CLOSE_HOVER_VALUE_FACTOR).floor();
-    let (value, saturation) = if raised > full {
-        (full, (saturation - (raised - full)).max(0.0))
+    let hue = if delta == 0 {
+        None
     } else {
-        (raised, saturation)
-    };
-    let low = value * (full - saturation) / full;
-    let [r, g, b] = channels.map(|channel| {
-        let share = if max > min {
-            (channel - min) / (max - min)
+        let [rf, gf, bf, df] = [single(r)?, single(g)?, single(b)?, single(delta)?];
+        let sector = if max == r {
+            (gf - bf) / df
+        } else if max == g {
+            2.0 + (bf - rf) / df
         } else {
-            0.0
+            4.0 + (rf - gf) / df
         };
-        let lifted = (low + (value - low) * share).round().clamp(0.0, full);
-        u8::try_from(lifted as i64).ok()
+        let mut centi = sector * 6000.0;
+        if centi < 0.0 {
+            centi += 36000.0;
+        }
+        rounded(centi)?.checked_rem(36000)
+    };
+    let mut value = scale(max)?;
+    if value > FULL {
+        saturation = saturation.saturating_sub(value.saturating_sub(FULL));
+        value = FULL;
+    }
+    let wide = match hue.filter(|_| saturation != 0) {
+        None => [value; 3],
+        Some(centi) => {
+            let at = single(centi)? / 6000.0;
+            let whole = at.floor();
+            let f = at - whole;
+            let s = single(saturation)? / full;
+            let v = single(value)?;
+            let p = v * (1.0 - s);
+            let q = v * (1.0 - s * f);
+            let t = v * (1.0 - s * (1.0 - f));
+            let channels = match whole as i64 {
+                0 => [v, t, p],
+                1 => [q, v, p],
+                2 => [p, v, t],
+                3 => [p, q, v],
+                4 => [t, p, v],
+                5 => [v, p, q],
+                _ => return None,
+            };
+            let [r, g, b] = channels.map(rounded);
+            [r?, g?, b?]
+        }
+    };
+    let [r, g, b] = wide.map(|c| {
+        let nearest = c
+            .checked_mul(2)?
+            .checked_add(WIDEN)?
+            .checked_div(2 * WIDEN)?;
+        u8::try_from(nearest).ok()
     });
     Some(Color::from_srgb8(r?, g?, b?, a))
 }
 
-/// A pressed close button's fill, from the negative colour `n`, active and
-/// inactive (kde-more.md K1151, probe Q60: n.darker(200), each channel the
-/// floor of half n's, 42 of 42; K1126: #6d2229 from #da4453).
-fn close_pressed(n: Color) -> Color {
-    let [r, g, b, a] = n.to_srgb8();
-    Color::from_srgb8(r >> 1, g >> 1, b >> 1, a)
-}
+/// The negative colour n the lit close glyph was read at (kde-more.md K1125,
+/// K1126, probe Q55: Breeze's #da4453, over every bar colour read); Q60 read
+/// the close fills alone at other n (K1150, K1151).
+const CLOSE_GLYPH_READ_NEGATIVE: Color = srgb8(0xda44_53ff);
 
 /// The foreground's alpha over the bar on a pressed minimize, maximize or
 /// restore button (kde-more.md K1126: a fit per reading 0.299 to 0.305 over
@@ -11623,18 +11693,35 @@ fn window(
     // `[Colors:Header][Inactive] ForegroundNegative` n in the active window too, the Window,
     // Header, Button and View sets' and `[WM]`'s keys changing nothing; K1151: hovered active
     // n.lighter(150), hovered inactive n, pressed n.darker(200) ([`close_hover_active`],
-    // [`close_pressed`]); stated where the scheme writes n. Both under a scheme with a Header
-    // group alone, as Q55 and Q60 read (K1152: without the groups the colours come from other
-    // keys, one case each)
-    let foreground = (c.header_group
-        && c.window_foreground == c.header_foreground
-        && c.button_foreground == c.header_foreground
-        && (active || c.title_bar_inactive_foreground == c.header_foreground))
-        .then_some(c.header_foreground);
-    let close_colors = c.close_negative.filter(|_| c.header_group).and_then(|n| {
+    // [`close_pressed`]); stated where the system states n (K1152, measured, probe Q60, one case
+    // each: without `[Colors:Header][Inactive]` n is the Header group's, without both Header
+    // groups the Window set's; [`OsColors::kde_title_bar_inactive_negative`]). K1152, without
+    // both Header groups and with a `[WM]` one: minimize hovered #232629 and pressed #a9acae
+    // over the bar #e3e5e7 in the active window, #707d8a and #c9ced2 over #eff0f1 in an inactive
+    // one: the foreground and its 30 % over the bar as above, the foreground `[WM]
+    // activeForeground`, the Window and the Button set's ForegroundNormal alike (#232629), and
+    // in an inactive window `[WM] inactiveForeground` and the Window set's ForegroundInactive
+    // alike (#707d8a); which of the keys holding the same value is read is not separated, so it
+    // is stated where they are one alone. Without the subgroup alone, the inactive window's the
+    // active one's (#a6a8ab over Header's #dee0e2), as the inactive Header keys are then
+    let foreground = if c.header_group {
+        (c.window_foreground == c.header_foreground
+            && c.button_foreground == c.header_foreground
+            && (active || c.title_bar_inactive_foreground == c.header_foreground))
+            .then_some(c.header_foreground)
+    } else if let Some([active_ink, inactive_ink]) = c.wm_title_foregrounds {
+        if active {
+            active_ink.filter(|ink| *ink == c.window_foreground && *ink == c.button_foreground)
+        } else {
+            inactive_ink.filter(|ink| *ink == c.window_foreground_muted)
+        }
+    } else {
+        None
+    };
+    let close_colors = c.close_negative.and_then(|n| {
         let lit = close_hover_active(n)?;
         let hover = if active { lit } else { n };
-        Some((hover, close_pressed(n)))
+        Some((hover, close_pressed(n)?))
     });
     let pill = PartProp::Corners(Corners {
         radius: CornerRadius::Pill,
@@ -11732,16 +11819,25 @@ fn window(
     // (measured, probe Q55): the glyphs in the foreground at rest, the inactive window's the same,
     // where the foreground is stated above; K1125, K1126: hovered and pressed in the title bar's
     // own fill (its fully covered pixels the bar's colour, over every bar colour read), read with
-    // the fill under it alone, so stated where the kind's fill is (review 78, M2); K1127: no fade
-    let lit_glyph = |kind: CaptionButtonKind| match kind {
-        CaptionButtonKind::Close => close_colors.is_some(),
-        _ => foreground.is_some(),
+    // the fill under it alone, so stated where the kind's fill is (review 78, M2); K1127: no fade.
+    // All of them read under a Header group alone (K1152 read the fills alone without one), and
+    // the lit close glyph at Breeze's n alone ([`CLOSE_GLYPH_READ_NEGATIVE`]; K1150, K1151 read
+    // the fills alone at other n): none under another n (review 79, MINOR 3)
+    let glyph_foreground = foreground.filter(|_| c.header_group);
+    let lit_glyph = |kind: CaptionButtonKind| {
+        c.header_group
+            && match kind {
+                CaptionButtonKind::Close => {
+                    close_colors.is_some() && c.close_negative == Some(CLOSE_GLYPH_READ_NEGATIVE)
+                }
+                _ => foreground.is_some(),
+            }
     };
     let caption_icon = RuleBuilder::new(IconStyle::default())
         .rules((!icon_props.is_empty()).then(window_icon), icon_props)
         .rules(
             button_kinds.map(|kind| on(WidgetState::NONE, kind)),
-            foreground
+            glyph_foreground
                 .map(IconProp::Color)
                 .into_iter()
                 .chain([IconProp::Fades(None)]),

@@ -18704,6 +18704,10 @@ fn side_borders_move_the_outermost_items_in_and_lay_the_frame_s_borders() {
         // review 78, MINOR 2: s 1, below the s 2 to 6 Tiny and NoSides were read at
         (noto(6.0, 5), "Tiny", None, Some((16.0, 2.0)), None),
         (noto(6.0, 5), "NoSides", None, Some((16.0, 2.0)), None),
+        // review 79, S1: Normal read at s 2 and 3 alone, VeryHuge at s 2 alone (T 16: s 4)
+        (noto(14.0, 16), "Normal", None, Some((48.0, 8.0)), None),
+        (noto(6.0, 5), "Normal", None, Some((16.0, 2.0)), None),
+        (noto(6.0, 5), "VeryHuge", None, Some((16.0, 2.0)), None),
         (
             default_font.clone(),
             "Tiny",
@@ -18923,15 +18927,39 @@ fn the_caption_buttons_hover_and_press_as_q55_read() {
     assert_eq!(close, Paint::None);
     let rest = Some(hex(0x232629));
     assert_eq!(close_glyph, [rest, rest]);
-    // review 78, MINOR 2: no Header group, no fill and no lit glyph
+    // review 78, MINOR 2: no Header group and no `[WM]`, no foreground fill and no lit glyph;
+    // the close colours the system states (K1152; the reader states none there)
     let (minimize, close, minimize_glyph, close_glyph) = other(&|os| os.kde_no_header_group = true);
-    assert_eq!([minimize, close], [Paint::None, Paint::None]);
+    assert_eq!(
+        [minimize, close],
+        [Paint::None, Paint::Solid(hex(0xff98a2))]
+    );
     assert_eq!([minimize_glyph, close_glyph], [[None, None], [None, None]]);
+    // K1152: no Header group, the title bars `[WM]`'s, its active text the Window and the Button
+    // set's: the minimize fill, no lit glyph; another `[WM] activeForeground`, no fill
+    let wm = |ink: u32| {
+        move |os: &mut OsColors| {
+            os.kde_title_bars_from_wm = true;
+            os.surfaces.get_or_insert_default().title_bar = Some(SurfaceColors {
+                background: Some(hex(0xe3e5e7)),
+                foreground: Some(hex(ink)),
+                ..SurfaceColors::default()
+            });
+        }
+    };
+    let (minimize, close, minimize_glyph, close_glyph) = other(&wm(0x232629));
+    assert_eq!(
+        [minimize, close],
+        [Paint::Solid(hex(0x232629)), Paint::Solid(hex(0xff98a2))]
+    );
+    assert_eq!([minimize_glyph, close_glyph], [[None, None], [None, None]]);
+    let (minimize, ..) = other(&wm(0x102030));
+    assert_eq!(minimize, Paint::None);
 }
 
 /// K1150, K1151 (probe Q60): the close button is lit from `[Colors:Header][Inactive]
 /// ForegroundNegative` n: hovered in the active window n.lighter(150), in an inactive one n,
-/// pressed floor(n / 2) per channel; every n Q60 read, with its readings.
+/// pressed n.darker(200); every n Q60 read, with its readings.
 #[test]
 fn the_close_button_is_lit_from_the_inactive_header_s_negative_text() {
     use crate::window::CaptionButtonKind;
@@ -18948,7 +18976,7 @@ fn the_close_button_is_lit_from_the_inactive_header_s_negative_text() {
     ];
     for (n, hovered, pressed) in readings {
         assert_eq!(close_hover_active(hex(n)), Some(hex(hovered)), "{n:06x}");
-        assert_eq!(close_pressed(hex(n)), hex(pressed), "{n:06x}");
+        assert_eq!(close_pressed(hex(n)), Some(hex(pressed)), "{n:06x}");
         for active in [true, false] {
             let theme = Theme::preset(Preset::KdeBreeze)
                 .with_system_overrides(system_with(|os| {
@@ -18972,12 +19000,154 @@ fn the_close_button_is_lit_from_the_inactive_header_s_negative_text() {
                 Paint::Solid(hex(pressed)),
                 "{n:06x}"
             );
+            // review 79, MINOR 3: the lit glyph, in the bar's fill, was read at #da4453 alone;
+            // under another n the glyph keeps its rest colour
+            let bar = if active { 0xdee0e2 } else { 0xeff0f1 };
+            let glyph = if n == 0xda4453 { bar } else { 0x232629 };
+            for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+                let icon = theme.window.caption_icon(CaptionButtonKind::Close, state);
+                assert!(icon.stated.contains(IconStated::COLOR), "{n:06x}");
+                assert_eq!(icon.color, hex(glyph), "{n:06x} {state:?}");
+            }
         }
     }
     assert_eq!(
         close_hover_active(Color::from_srgb8(218, 68, 83, 128)),
         None
     );
+}
+
+/// K1151 (review 79, S2): the close colours' rules give Qt's own `QColor::lighter(150)` and
+/// `darker(200)` for each of the 2197 colours of `tests/fixtures/qt-qcolor-lighter-darker.txt`.
+#[test]
+fn the_close_colours_are_qcolor_s_lighter_and_darker_over_qt_s_vector() -> TestResult {
+    const VECTOR: &str = include_str!("../../../tests/fixtures/qt-qcolor-lighter-darker.txt");
+    let colour = |text: &str| u32::from_str_radix(text, 16).map(hex);
+    let mut lines = 0_usize;
+    for line in VECTOR.lines().filter(|line| !line.starts_with('#')) {
+        let columns: Vec<&str> = line.split('\t').collect();
+        let [n, lighter, darker] = columns.as_slice() else {
+            return Err(format!("not three columns: {line:?}").into());
+        };
+        let n = colour(n)?;
+        assert_eq!(close_hover_active(n), Some(colour(lighter)?), "{line}");
+        assert_eq!(close_pressed(n), Some(colour(darker)?), "{line}");
+        lines = lines.saturating_add(1);
+    }
+    assert_eq!(lines, 2197);
+    Ok(())
+}
+
+/// K1152 (probe Q60, BreezeLight changed as Q60 changed it, light): without
+/// `[Colors:Header][Inactive]` the close colours follow `[Colors:Header] ForegroundNegative`
+/// (200,120,20), the inactive bar is Header's #dee0e2 and its minimize press #a6a8ab, the active
+/// window's; without both Header groups (with Q60's `[WM]`) they follow `[Colors:Window]
+/// ForegroundNegative` (30,140,200), the bar #e3e5e7 / #eff0f1, minimize hovered #232629 /
+/// #707d8a and pressed #a9acae / #c9ced2, active / inactive; no lit glyph there.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn without_the_inactive_header_group_the_close_colours_follow_k1152_s_keys() -> TestResult {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::{CaptionButtonKind, WindowState};
+
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/kde/BreezeLight.colors");
+    let file = std::fs::read_to_string(path)?;
+    // (no Header group, [close hover, close pressed, bar, minimize hover, minimize pressed] in
+    // the active and the inactive window)
+    let cases = [
+        (
+            false,
+            [
+                [0xffad46, 0x643c0a, 0xdee0e2, 0x232629, 0xa6a8ab],
+                [0xc87814, 0x643c0a, 0xdee0e2, 0x232629, 0xa6a8ab],
+            ],
+        ),
+        (
+            true,
+            [
+                [0x53c2ff, 0x0f4664, 0xe3e5e7, 0x232629, 0xa9acae],
+                [0x1e8cc8, 0x0f4664, 0xeff0f1, 0x707d8a, 0xc9ced2],
+            ],
+        ),
+    ];
+    for (no_header, readings) in cases {
+        let mut ini = crate::kde::create_kde_parser();
+        crate::kde::read_kconfig(&mut ini, &file);
+        ini.remove_section("Colors:Header][Inactive")
+            .ok_or("no inactive Header group")?;
+        if no_header {
+            ini.remove_section("Colors:Header")
+                .ok_or("no Header group")?;
+            ini.set(
+                "Colors:Window",
+                "ForegroundNegative",
+                Some("30,140,200".to_owned()),
+            );
+        } else {
+            ini.set(
+                "Colors:Header",
+                "ForegroundNegative",
+                Some("200,120,20".to_owned()),
+            );
+        }
+        let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+        for (active, [hover, pressed, bar, minimize, minimize_pressed]) in
+            [true, false].into_iter().zip(readings)
+        {
+            let at = format!("{no_header} {active}");
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(snapshot.overrides.clone())
+                .resolve(&snapshot.context.clone().with_window_active(active));
+            let window = &theme.window;
+            let fill = |kind, state| window.caption_button(kind, state).fill;
+            assert_eq!(
+                fill(CaptionButtonKind::Close, WidgetState::HOVER),
+                Paint::Solid(hex(hover)),
+                "{at}"
+            );
+            assert_eq!(
+                fill(CaptionButtonKind::Close, WidgetState::PRESSED),
+                Paint::Solid(hex(pressed)),
+                "{at}"
+            );
+            assert_eq!(
+                window.title_bar(WindowState::default()).fill,
+                Paint::Solid(hex(bar)),
+                "{at}"
+            );
+            assert_eq!(
+                fill(CaptionButtonKind::Minimize, WidgetState::HOVER),
+                Paint::Solid(hex(minimize)),
+                "{at}"
+            );
+            let Paint::Solid(held) = fill(CaptionButtonKind::Minimize, WidgetState::PRESSED) else {
+                panic!("{at}: no pressed minimize fill");
+            };
+            let got = held.composite_over(hex(bar)).to_srgb8();
+            let want = hex(minimize_pressed).to_srgb8();
+            for channel in 0..3 {
+                assert!(
+                    got[channel].abs_diff(want[channel]) <= 1,
+                    "{at}: {got:?} {want:?}"
+                );
+            }
+            // with the Header group the minimize glyph lit in the bar's fill, the close glyph at
+            // its rest colour (n not #da4453: review 79, MINOR 3); without it no glyph colour
+            for (kind, lit) in [
+                (CaptionButtonKind::Minimize, bar),
+                (CaptionButtonKind::Close, minimize),
+            ] {
+                let icon = window.caption_icon(kind, WidgetState::HOVER);
+                let colour = icon
+                    .stated
+                    .contains(IconStated::COLOR)
+                    .then_some(icon.color);
+                assert_eq!(colour, (!no_header).then(|| hex(lit)), "{at} {kind:?}");
+            }
+        }
+    }
+    Ok(())
 }
 
 /// K1117 (probe Q56): a table header section's least width 49 at Noto Sans 10 pt, 13 px, the

@@ -365,11 +365,20 @@ pub enum WindowIconRule {
     ///   HOVER | PRESSED).fill` (corners a pill, drawn at 0.9 of the box).
     ///   Hovered: minimize, maximize and restore the foreground, close
     ///   n.lighter(150) active and n inactive; pressed: the foreground at
-    ///   30 % over the bar, close n.darker(200), each channel half n's,
-    ///   rounded down; n the scheme's `[Colors:Header][Inactive]
+    ///   30 % over the bar, close n.darker(200) (Qt's `QColor` calls, in
+    ///   its 16-bit HSV); n the scheme's `[Colors:Header][Inactive]
     ///   ForegroundNegative`, in an active window too (K1150, K1151; Breeze's
-    ///   #da4453 gives #ff98a2, #da4453 and #6d2229). The glyph is drawn in the bar's own
-    ///   fill while lit ([`caption_icon`](WindowChrome::caption_icon)). A
+    ///   #da4453 gives #ff98a2, #da4453 and #6d2229), without that subgroup
+    ///   the Header group's, without both Header groups the Window set's
+    ///   (K1152, one case each). Without both Header groups (and with
+    ///   `[WM]`), the foreground is the title's: `[WM] activeForeground`,
+    ///   in an inactive window `inactiveForeground` (#707d8a read, held by
+    ///   the Window set's `ForegroundInactive` too; which of the keys holding
+    ///   the same value is read is not separated, so kde-breeze states it
+    ///   where they are one). The glyph is drawn in the bar's own
+    ///   fill while lit ([`caption_icon`](WindowChrome::caption_icon)), read
+    ///   under a Header group alone, the close glyph at n #da4453 alone
+    ///   (kde-breeze states no lit close glyph under another n). A
     ///   press stays drawn while held off the button, and a release off it
     ///   does nothing; a press leaves an inactive window inactive. No fade:
     ///   each look in the next frame.
