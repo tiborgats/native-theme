@@ -22006,8 +22006,9 @@ fn notebooks_scroll_buttons_take_each_states_look() -> Result<(), String> {
         assert!(
             (icon.width() - size).abs() < 0.01
                 && (icon.height() - size).abs() < 0.01
-                && (icon.center() - place.center()).length() < 0.01,
-            "{icon:?}: {size} square, centred in {place:?}"
+                && (icon.center().x - place.center().x).abs() <= 0.5
+                && (icon.center().y - place.center().y).abs() <= 0.5,
+            "{icon:?}: {size} square, centred in {place:?} to egui's pixel"
         );
     }
     assert!(

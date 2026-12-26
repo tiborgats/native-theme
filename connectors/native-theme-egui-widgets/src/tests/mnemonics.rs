@@ -1773,7 +1773,8 @@ fn in_a_window_shown_inside_another_its_own_modal_rules_its_letters() -> TestRes
             focused: true,
             ..Default::default()
         };
-        let _ = ctx.run_ui(input, |ui| (viewport.viewport_ui_cb)(ui));
+        let mut out = ctx.run_ui(input, |ui| (viewport.viewport_ui_cb)(ui));
+        out.textures_delta.clear();
     });
     let inner = egui::ViewportId::from_hash_of("inner window");
     let went = Cell::new(0_u32);
