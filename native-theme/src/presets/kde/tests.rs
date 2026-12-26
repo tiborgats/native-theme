@@ -7784,6 +7784,32 @@ fn the_tab_slide_runs_under_the_motion_setting() {
     }
 }
 
+/// K1228 (probe Q70): the focus line that comes back after a release slide fades in linearly
+/// over 100 ms, the selected tab's focus fade (`tab.tab`'s fade on FOCUSED, K203): 100 ms,
+/// linear, half that at an animation scale of 0.5, none without motion.
+#[test]
+fn the_focus_line_fades_in_after_a_release_slide_as_measured() {
+    for (motion, scale, ms) in [
+        (MotionPreference::Full, None, 100),
+        (MotionPreference::Full, Some(0.5), 50),
+        (MotionPreference::None, None, 0),
+    ] {
+        let theme = under_motion(motion, scale);
+        let tab = theme.tab.tab(WidgetState::SELECTED);
+        let focus = tab
+            .fades
+            .as_deref()
+            .and_then(|fades| fades.iter().find(|f| f.flags == WidgetState::FOCUSED))
+            .map(|fade| fade.transition);
+        let want = Some(Transition {
+            duration_ms: ms,
+            delay_ms: 0,
+            timing: Timing::Linear,
+        });
+        assert_eq!(focus, want, "{motion:?} {scale:?}");
+    }
+}
+
 /// The dialog drawn in the window: header 8 with one more below for its line, footer 8, the
 /// lines in the Window set's interpolation, centred, icons on its buttons and a close button
 /// (kde-more.md K65, K67, K136, K142).
@@ -19392,6 +19418,144 @@ fn q69_s_header_title_bars_take_the_inactive_effects() -> TestResult {
     title_bars_laid_as_read("kde-q69", &cases)
 }
 
+/// Probe Q71's schemes with `[Colors:Header]` and without `[Colors:Header][Inactive]`
+/// (`tests/fixtures/kde-q71/`, its `inputs` files), laid as Q69's are (K1213 to K1217): Header's
+/// raw values in the active window; in an inactive one Header's own through the inactive effects
+/// over Header's background where they are on, else as read; the close negative Header's, through
+/// the effects in both windows; minimize, maximize and restore lit in the title's text, their
+/// glyphs at rest in it; `[WM]` changing nothing.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn q71_s_header_without_its_inactive_subgroup_takes_header_s_own() -> TestResult {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::{CaptionButtonKind, WindowState};
+
+    let r = ProbeBar::new;
+    let fx_light = (
+        r(0xdee0e2, 0x3c145a, 0xada3b9, Some((0xffb19d, 0x683628))),
+        r(0xe59596, 0xa74c61, 0xd38086, Some((0xd16b51, 0x683628))),
+    );
+    let raw_light = (
+        r(0xdee0e2, 0x3c145a, 0xada3b9, Some((0xffad46, 0x643c0a))),
+        r(0xdee0e2, 0x3c145a, 0xada3b9, Some((0xc87814, 0x643c0a))),
+    );
+    let fx_dark = (
+        r(0x292c30, 0xe6d296, 0x625e4f, Some((0xffa27d, 0x6b3019))),
+        r(0x984e55, 0xd7826d, 0xab5d5c, Some((0xd56032, 0x6b3019))),
+    );
+    let raw_dark = (
+        r(0x292c30, 0xe6d296, 0x625e4f, Some((0xffad46, 0x643c0a))),
+        r(0x292c30, 0xe6d296, 0x625e4f, Some((0xc87814, 0x643c0a))),
+    );
+    // (file, effects on, active, inactive)
+    let cases = [
+        ("hfx_nosub_light", true, fx_light.0, fx_light.1),
+        ("hfx_nosub_nowm_light", true, fx_light.0, fx_light.1),
+        ("hraw_nosub_light", false, raw_light.0, raw_light.1),
+        ("hraw_nosub_nowm_light", false, raw_light.0, raw_light.1),
+        ("hfx_nosub_dark", true, fx_dark.0, fx_dark.1),
+        ("hfx_nosub_nowm_dark", true, fx_dark.0, fx_dark.1),
+        ("hraw_nosub_dark", false, raw_dark.0, raw_dark.1),
+        ("hraw_nosub_nowm_dark", false, raw_dark.0, raw_dark.1),
+    ];
+    title_bars_laid_as_read("kde-q71", &cases)?;
+    // K1216: the resting minimize, maximize and restore glyphs in the state's title colour
+    for &(name, _, _, _) in &cases {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/kde-q71")
+            .join(format!("{name}.kdeglobals"));
+        let mut ini = crate::kde::create_kde_parser();
+        crate::kde::read_kconfig(&mut ini, &std::fs::read_to_string(path)?);
+        let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+        for active in [true, false] {
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(snapshot.overrides.clone())
+                .resolve(&snapshot.context.clone().with_window_active(active));
+            let title = theme.window.title(WindowState::default()).color;
+            for kind in [
+                CaptionButtonKind::Minimize,
+                CaptionButtonKind::Maximize,
+                CaptionButtonKind::Restore,
+            ] {
+                let icon = theme.window.caption_icon(kind, WidgetState::NONE);
+                assert!(icon.stated.contains(IconStated::COLOR), "{name} {active}");
+                assert_eq!(icon.color, title, "{name} {active} {kind:?}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Probe Q70's schemes without both Header groups and `[WM]` (`tests/fixtures/kde-q70/`, its
+/// `inputs` files), laid as Q66's are (K1225 to K1227): where `[Colors:Window][Inactive]` or
+/// `[Colors:Window]` lacks ForegroundNegative the close button is lit from the built-in
+/// 218,68,83, light and dark, whatever the file holds near it or the scheme it names; a Window
+/// set without BackgroundNormal and ForegroundNormal takes Breeze Light's #eff0f1 and #232629
+/// in a dark file.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn q70_s_missing_window_keys_take_the_built_in_defaults() -> TestResult {
+    let r = ProbeBar::new;
+    let red = |hover| Some((hover, 0x6d2229));
+    let light = r(0xeff0f1, 0x232629, 0xb2b3b5, red(0xff98a2));
+    let dark = r(0x202326, 0xfcfcfc, 0x626466, red(0xff98a2));
+    let sub_light = r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, red(0xda4453));
+    let sub_dark = r(0x37281e, 0xdcaa6e, 0x694f36, red(0xda4453));
+    let plain_light = r(0xeff0f1, 0x232629, 0xb2b3b5, red(0xda4453));
+    // (file, effects on, active, inactive)
+    let cases = [
+        ("part_dark", false, dark, sub_dark),
+        ("part_fbneg_dark", false, dark, sub_dark),
+        ("nored_light", false, light, sub_light),
+        ("nored_dark", false, dark, sub_dark),
+        ("named_light", false, light, sub_light),
+        ("nowinneg_light", false, light, plain_light),
+        ("nowinkeys_dark", false, light, plain_light),
+    ];
+    title_bars_laid_as_read("kde-q70", &cases)
+}
+
+/// Review 83, MINOR 2: under a Header group minimize is lit in the title's own colour, the
+/// reader's, also where the Header set's text (the preset's where neither `[Colors:Header]` nor
+/// `[Colors:Window]` states `ForegroundNormal`) is not the title's: Q71's dark scheme without
+/// those keys, whose title KColorScheme's Header default #232629 (K1213 to K1216: minimize, its
+/// press and its resting glyph the state's title colour in every case read).
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn minimize_is_lit_in_the_title_s_colour_under_a_header_group() -> TestResult {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::{CaptionButtonKind, WindowState};
+
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/kde-q71/hraw_nosub_dark.kdeglobals");
+    let mut ini = crate::kde::create_kde_parser();
+    crate::kde::read_kconfig(&mut ini, &std::fs::read_to_string(path)?);
+    for group in ["Colors:Header", "Colors:Window"] {
+        ini.remove_key(group, "ForegroundNormal")
+            .ok_or("no such key")?;
+    }
+    let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+    for active in [true, false] {
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(snapshot.overrides.clone())
+            .resolve(&snapshot.context.clone().with_window_active(active));
+        let title = theme.window.title(WindowState::default()).color;
+        assert_eq!(title, hex(0x232629), "{active}");
+        let fill = |state| {
+            theme
+                .window
+                .caption_button(CaptionButtonKind::Minimize, state)
+                .fill
+        };
+        assert_eq!(fill(WidgetState::HOVER), Paint::Solid(title), "{active}");
+        let icon = theme
+            .window
+            .caption_icon(CaptionButtonKind::Minimize, WidgetState::NONE);
+        assert_eq!(icon.color, title, "{active}");
+    }
+    Ok(())
+}
+
 /// K1167 (probe Q62, light): BreezeLight without both Header groups and without `[WM]`: the
 /// close colours from `[Colors:Window] ForegroundNegative` (30,140,200: #53c2ff, #0f4664,
 /// #1e8cc8), the bar the Window set's BackgroundNormal and the title and the minimize hover its
@@ -19524,19 +19688,19 @@ fn q66_s_title_bars_without_header_groups_are_laid_as_read() -> TestResult {
             r(0x202326, 0xfcfcfc, 0x626466, Some((0xffbeec, 0x732d5f))),
             r(0x37281e, 0xdcaa6e, 0x694f36, Some((0xe65abe, 0x732d5f))),
         ),
+        // the subgroup without the key: the built-in 218,68,83 (K1189; K1225, K1226)
         (
             "inact_part_light",
             false,
-            r(0xeff0f1, 0x232629, 0xb2b3b5, None),
-            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, None),
+            r(0xeff0f1, 0x232629, 0xb2b3b5, Some((0xff98a2, 0x6d2229))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0xda4453, 0x6d2229))),
         ),
         // every other group's ForegroundNegative its own: the close button the same 218,68,83
-        // (K1189), unstated
         (
             "inact_part_fbneg_light",
             false,
-            r(0xeff0f1, 0x232629, 0xb2b3b5, None),
-            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, None),
+            r(0xeff0f1, 0x232629, 0xb2b3b5, Some((0xff98a2, 0x6d2229))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0xda4453, 0x6d2229))),
         ),
         (
             "fx_light",

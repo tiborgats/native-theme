@@ -927,20 +927,37 @@ pub enum ListInteraction {
     ///   moves by the keys as in the other tables, and a click on either
     ///   header's section makes that row's or column's first cell current.
     /// * **The context-menu keys** (K1185, probe Q65, a table selecting rows
-    ///   on X11): Shift+F10 opens no context menu (the key goes on to the
-    ///   window); the Menu key opens one at its press, at the current cell's
-    ///   centre, the same point a right click there gives, also where the
-    ///   cell is scrolled out of view, and at the view's middle with no
-    ///   current cell (within a pixel; the rule not settled), whatever the
-    ///   pointer's place, reason Keyboard. The
-    ///   menu's place from that point is
-    ///   [`PopupPlacement::GlobalRounded`](crate::PopupPlacement::GlobalRounded)'s.
+    ///   on X11; K1218 to K1221, probe Q72, a list and a tree, both
+    ///   directions): Shift+F10 opens no context menu (the key goes on to the
+    ///   window); the Menu key opens one at its press, reason Keyboard,
+    ///   whatever the pointer's place, at the centre of the current index's
+    ///   rectangle, x + (w − 1) / 2 and y + (h − 1) / 2 rounded down: a
+    ///   table's current cell, a list's current row, a tree's current cell
+    ///   (its column's, after the indentation), not its row; the same point
+    ///   a right click there gives; where the current item is scrolled out
+    ///   of view, still its centre, outside the view, which does not scroll.
+    ///   With no current index, at (w / 2, (h − 1) / 2) of the view, rounded
+    ///   down, in both directions (K1220); after that menu closes the first
+    ///   row is current, nothing selected. The menu's place from that point
+    ///   is [`PopupPlacement::GlobalRounded`](crate::PopupPlacement::GlobalRounded)'s,
+    ///   right to left as K1186 reads it (K1223). A view asking for its menu
+    ///   by a signal in Qt's way gets the Menu key's point in the view's own
+    ///   coordinates and a right click's in its content area's (K1222).
+    /// * **A right click** (K300, a table; K1224, probe Q72, a list and a
+    ///   tree): the right press makes the row under it current and selects
+    ///   it alone before the context menu opens (in a tree the cell
+    ///   clicked current, its row selected); where several rows may be
+    ///   selected, a right click on a selected row makes it current and
+    ///   keeps the selection, one on an unselected row selects it alone; on
+    ///   the current row nothing changes.
     ///
     /// Not measured: a tree's keys; the look of several selected rows above
-    /// scale 1 and their text colours; the Shift keys in dark; a list's or a
-    /// tree's context-menu keys, and a table's on Wayland or above scale 1;
-    /// a column-selecting or empty-selecting table in light, unfocused, right
-    /// to left or above scale 1.
+    /// scale 1 and their text colours; the Shift keys in dark; the
+    /// context-menu keys on Wayland or above scale 1, with several rows
+    /// selected, or for an item partly in view; a right click with Shift or
+    /// Ctrl, on the empty area or a header; a column-selecting or
+    /// empty-selecting table in light, unfocused, right to left or above
+    /// scale 1.
     QtItemView,
 }
 

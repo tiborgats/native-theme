@@ -69,12 +69,19 @@ pub enum TabInteraction {
     ///   on the buttons; the times read, under load, agree), until the end.
     /// * **A drag**, where the application lets the tabs be moved
     ///   (`QTabBar::setMovable`; kde-more.md K1175, K1178 to K1180, probes
-    ///   Q63 and Q64, a bar alone): the dragged tab, current from the press,
-    ///   is drawn in its selected look at the pointer's offset over the other
-    ///   tabs. Its focus line was not drawn before the swap, nor at all in
-    ///   Q63's bar of expanding tabs (K1175); after the swap it was drawn on
-    ///   the dragged tab in one of Q64's three cases and not in the other
-    ///   two, and what decides this is not settled (K1180). Its slot is left
+    ///   Q63 and Q64, a bar alone; K1228, K1229, probe Q70, light, both
+    ///   directions, expanding or not): the dragged tab, current from the
+    ///   press, is drawn in its selected look at the pointer's offset over
+    ///   the other tabs, a picture of it taken once when the drag starts and
+    ///   kept unchanged until the release, swaps included. That picture
+    ///   shows the focus line only where the bar has the focus and, at the
+    ///   drag's start, the tab at the bar's left end (its first column on
+    ///   screen, in either direction) is the dragged tab, or no tab stands
+    ///   there (right to left with tabs that do not fill the bar); the line
+    ///   in the colour it had then, a focus fade still running frozen at its
+    ///   step (full where no tab stands at the left end). Else, and without
+    ///   the bar's focus, no line while dragged (K1229: 88 cases, both runs;
+    ///   K1175's and K1180's cases follow from it). Its slot is left
     ///   in the window's ground, no tab shape and no line; no drag preview and
     ///   no drop marker. When the dragged tab's leading edge passes a
     ///   neighbour's middle the two swap places: the neighbour slides by the
@@ -83,15 +90,24 @@ pub enum TabInteraction {
     ///   tabs still. At the release the dragged tab slides from where it was
     ///   dropped into its slot, the slide's duration times the distance over
     ///   the tab's width, the same curve; a release short of a swap slides it
-    ///   back the same way. The focus line comes back at the release: after a
-    ///   slide to the right it fades in once the tab reaches its slot, from
-    ///   the first 16 ms tick after the arrival, full about 112 ms (7 ticks)
-    ///   after it (the fade's curve not fitted); after one to the left it is
-    ///   drawn throughout; what decides this is not settled (K1180).
+    ///   back the same way. After the release, with the bar focused, the
+    ///   sliding tab shows its line where the tab under the left end of its
+    ///   drawn box is the current one, and fades it in when that becomes
+    ///   true: a slide to the left starts over its own slot and keeps the
+    ///   line throughout, a slide to the right ends there and fades the line
+    ///   in at the tick the tab arrives, in either direction (K1229). That
+    ///   fade is the selected tab's focus fade, the `FOCUSED` entry of the
+    ///   tab's [`fades`](crate::PartStyle::fades) (kde-breeze 100 ms,
+    ///   linear, from the arriving tick, under the motion setting: 0 ms
+    ///   without motion; K1228: linear the only easing within 1.5 colour
+    ///   steps of every fade read, 72 at the default speed and 48 four
+    ///   times slower, within 1 step in dark, up to 1.5 in light; full
+    ///   first seen 112 ms after the arrival frame, the 7th 16 ms tick).
     ///
     /// Not measured: the repeat under Plasma's own key repeat settings (K975
     /// read the X server's); a drag in a `QTabWidget` or in document mode,
-    /// a release past the bar's end, and a drag above scale 1.
+    /// in a scrolled bar or in dark, a release past the bar's end, and a
+    /// drag above scale 1.
     QTabBar,
     /// GTK 4's scrollable `GtkNotebook`, as libadwaita 1.10 runs it
     /// (gnome-black-box.md GN-81, GTK 4.24.2, left to right and right to
