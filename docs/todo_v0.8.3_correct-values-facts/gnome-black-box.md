@@ -233,6 +233,78 @@ run (GN-81b gives every reading).
 | GN-81e | 22 | the keys with the keyboard focus on the notebook (`grab_focus`, ring on the current tab): Left, Right, Ctrl+PageUp, Ctrl+PageDown, Home, End, from page 1, 6 and 12 | **Every key changes the current page**, not only the focus tab; the ring follows the current tab. **Left / Right**, left to right: Right +1, Left -1; right to left mirrored (Left +1, Right -1). They **wrap**: left to right Left from 1 goes to 12 and Right from 12 to 1 (right to left: Right from 1 to 12, Left from 12 to 1). **Ctrl+PageUp** -1 and **Ctrl+PageDown** +1 in tab order in both directions, and **wrap** too (PageUp from 1 to 12, PageDown from 12 to 1). **Home** to page 1, **End** to page 12, both directions. The strip as in GN-81a: from 6, +1 shows 4-7 (-76 px left to right, +76 / +77 right to left), -1 no motion; Home shows 1-4 (+151 / +152 px; -153 / -152 right to left), End 9-12; a wrap jumps to 9-12 or 1-4. One ring read failed: End from page 1 left to right gave no extra node in either run; the window's render saved at that point (focus-visible on) shows the ring on Tab 12 | whether a key leaves the ring visible: the probe sets focus-visible itself for the ring read, so this was not read cleanly; Tab and Shift+Tab; Ctrl+Alt+PageUp; the keys with the focus on an arrow (a click never put it there) | `brief.txt` (`key` lines), `0NN_key *.png` (`061_key End from first.png` for the ring) | GN-77 | **new**: Left/Right and Ctrl+PageUp/PageDown wrap; arrow clicks do not | the notebook's keys (no model field chosen here) |
 | GN-81f | 22 | whether the strip's motion is animated: the mapped tabs, their x and the tab labels' x as drawn, read after every painted frame from 100 ms before the input to 1.2 s after (5.2 s for a hold) | **A jump.** In every action of all four runs (72 a run) the painted state changed **exactly as many times as the page changed** (61 page changes a run, 0 painted changes without one): each change, the strip's shift included, is drawn whole in the frame of the switch, with **no intermediate label position** in any frame. The frame clock ran at a median 16.7 ms between frames (about 6,000 frames a run), so a motion over two frames or more would have been seen. The labels' drawn x: left to right page 1 46, 120, 197, 274, page 6 45, 121, 198, 275, page 12 43, 116, 195, 271 (the tabs differ in width) | the hover or press fades of the arrows (GN-77 read their colours, not their timing) | `log.txt` (`frame`, `frame_times` lines), `analysis.txt` (`frames:` lines) | GN-77 | **new**: no animation | (none) |
 
+## H, continued. GN-82, copied from gn82-rows.md (core round 78, 2026-12-26)
+
+The notebook's held arrow when the pointer leaves it (GN-81b's hold).
+Measured 2026-12-26: run 1 and run 2 at once, 04:13:38 to 04:15:00 CET (`date` around the runs; each log's `date`
+line reads 04:13:40). GTK 4.24.2, libadwaita 1.10.0, PyGObject 3.58.1 (each log's `versions` line). Light, scale 1,
+text scale 1, left to right only. Load average 85.7 at the start and 91.8 at the end (`uptime`, 32 threads), so times
+are read to the frame clock's 16.7 ms frames at best, and some are stretched (GN-82a). Asks: the coordinator's Q59 brief,
+item b. The account is `reviews/report-probe-q59.md`.
+
+**Set-up.** `probe/gn82.py` through `probe/run.sh` (section A's harness, as GN-81), `XVFB_SCREEN=1400x1000x24`, on
+displays :81 and :82. Each run has a private Xvfb with no window manager and no compositor, `env -i`, private HOME and
+XDG folders (`probe/env/gn82-8N/`, removed after the runs), its own `dbus-run-session`, everything under `nice -n 19
+ionice -c3`, and GNOME's GTK settings (GN-1, `common.py`).
+
+The window is GN-81's, unchanged: a button "Outside", then GN-77's notebook. That is a `Gtk.Notebook` with
+`scrollable` true, 12 pages with tab labels "Tab 1" to "Tab 12", `set_size_request(360, 120)`, held at 360 by an
+`Adw.Clamp`, `enable-popup` false. The window was placed at (0, 0) and checked by a real click on "Outside". Arrow 0
+(the left, back arrow) is at (20, 65, 32, 37) in the window and arrow 1 (the right, forward arrow) at (348, 65, 32, 37).
+Each is pressed at its middle, (36, 83) and (364, 83).
+
+**Input and reads.** Real input through xdotool (XTEST) on the private display: `mousedown 1` on the arrow's middle,
+`mousemove` with the button held, `mouseup 1`. Before each case: page 1 for 0.7 s, then the start page for 0.9 s, the
+focus on "Outside", and the pointer on the arrow for 0.4 s (so the arrow is hovered before the press).
+
+Read through GTK's public API:
+- the current page and the `switch-page` signal with its monotonic time;
+- both arrows' state flags and sensitivity;
+- a capture-phase `Gtk.EventControllerMotion` on the window, which logs every motion event, and the window's enter
+  and leave;
+- an `EventControllerMotion` on each arrow, which logs its enter and leave;
+- after **every painted frame** (the frame clock's `after-paint`, frames kept coming by a tick callback): the page,
+  both arrows' flags, and each arrow's drawn nodes (`Gtk.WidgetPaintable` of the arrow, flattened by `flat.py`).
+
+The window's render is saved after each case (`NNN_<case>.png`, `.nodes.txt`).
+
+**Cases** (ms after the `mousedown` call; the forward arrow from page 1 unless named):
+- **move off and back**: off at 800 ms, back on at 2000, release on the arrow at 3000. Off means one of:
+  - `tab`: the middle of the shown tab next to the arrow (314, 83);
+  - `page`: the middle of the page area (200, 154);
+  - `away`: off the window (1300, 900);
+  - `other`: the other arrow's middle (36, 83).
+- the same with `tab` on the **back** arrow from page 12, off at (83, 83);
+- **off early**: off (`tab`) at 200, before the first repeat, back at 1700, release at 2700;
+- **release off**, at `tab` and at `away`:
+  - short: off at 150, release at 350;
+  - long: off at 800, release at 1500;
+- controls: release on the arrow at 350 and at 1500.
+
+**Agreement.** Both runs exited 0 with no error. Run 1 against run 2 (`out/gn82/run{1,2}/brief.txt`: every page
+step and the phase it fell in, the held arrow's flags and fill per phase, the steps after the release) gives the same
+answer to all three questions in all 12 cases. They differ only in timing under the load: which step lands just before
+or after a move, how soon page 12 (or 1) is reached, and the frames a fade lands on. In run 1 the back-arrow case's
+first repeat came at 696.8 ms, so that hold reached page 2, not page 1, before its release.
+
+**Black box.** No GTK or libadwaita source or stylesheet was read; no documentation was needed.
+
+#### GN-82 summary
+
+| row | what | answer | settled? |
+|---|---|---|---|
+| GN-82a | the held arrow's repeat when the pointer leaves it and comes back | **goes on**: no stop, no pause; the cadence (500 ms to the first repeat, then about 250 ms) runs on unchanged off the arrow and back on it | yes (timing stretched by load) |
+| GN-82b | the arrow's look while the pointer is off it, button held | **keeps its pressed look**: flags `ACTIVE\|PRELIGHT`, fill #00000621 (the pressed fill), until the release or until it turns insensitive at the last page | yes |
+| GN-82c | a release off the arrow | **steps no page**. The step was the press's; a release on the arrow steps none either. After a release off, the arrow has neither `ACTIVE` nor `PRELIGHT` and its fill fades to none | yes |
+
+#### GN-82 rows
+
+| # | part | property | measured | not measured | files | row | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| GN-82a | 22 | the left button held on an overflow arrow while the pointer moves off it (onto the next tab, the page area, the other arrow, off the window) and back, with the button held throughout; 6 such holds a run, 2 runs | **The repeat goes on off the arrow, unchanged, and coming back changes nothing.** **Off phase** (from the motion event GTK received at the off point to the motion back): run 1: 5, 5, 6, 5, 5, 5 page steps (`tab`, `page`, `away`, `other`, back arrow, off early); run 2: 4, 4, 4, 4, 5, 5. Each step is one page; the strip follows as in GN-81a. **Back on**: the steps go on until page 12 (or 1) turns the arrow insensitive, or until the release. **No restart of the delay**: run 1 `tab`: the step before the move at 775.5 ms, the move received at 838.0, the next step at 1028.0 (252.5 after the previous one); back received at 2045.3, steps at 2029.1 and 2279.3 (250.2). Off early: the pointer left at 241 ms, before the first repeat, and the first repeat came at 529.9, 501.9 after the press's step (run 2: 503.9), off the arrow. **The cadence**: first repeat 500.4 to 503.9 ms after the press's step in 17 of 18 holds that repeated (both runs; one 696.8 under the load); later intervals mostly 250 to 260 ms. Load stretches reach 464.1, and once a 526.8 was followed by a 141.8, on and off the arrow alike. The same off the window (`away`), where the pointer is outside the window: GTK still received the motion (the window's capture controller saw (1300, 900)) | the times on an idle machine; right to left; scale 2; Wayland or a compositor; a press that starts off the arrow and slides onto it | `probe/out/gn82/run{1,2}/log.txt` (`switch_page`, `motion`, `do` lines), `analysis.txt` (per case: actions, GTK's received motion, page steps with times, intervals, phases), `brief.txt` | GN-81b | **new**: the hold ignores where the pointer is | the overflow arrows' repeat (no model field chosen here) |
+| GN-82b | 22 | the held arrow's state flags and drawn look while the pointer is off it, read after every painted frame | **The pressed look stays.** In every frame of every off phase (10 cases with an off phase, 2 runs) the held arrow's flags are **`ACTIVE\|PRELIGHT`**. Its full-box fill (a colour node 32 x 37 at (0, 0)) is **#00000621**, the same as pressed on the arrow, and its icon keeps opacity 0.8. Hovered before the press: `PRELIGHT`, fill #0000060e. On the press the fill rises from #0000060e to #00000621 within about 200 ms (frames at 16 to 216 ms), and it stays there off the arrow. The look changes only when the arrow turns **`INSENSITIVE`** at page 12 or 1 (fill fading to none, icon opacity 0.24, GN-77's disabled arrow), or at the release. **No crossing during the hold**: the arrow's own motion controller reported no leave while the button was held, although GTK received each move. Its leave came at the release, 1.4 to 9.0 ms after the `mouseup` call returned, in the 4 release-off cases of each run; off the window, the window's leave came then too | whether a style (dark, high contrast) draws the held-off arrow differently | `log.txt` (`frame` lines: page, both arrows' flags, look ids; `look` lines: each look's nodes; `arrow_leave`, `window_leave`), `analysis.txt` (`phase … held arrow` lines), `brief.txt` (`phase off: flags …; fill …`), `0NN_off * and back *.png` | GN-77 (hover and pressed fills) | **new**: pressed look kept off the arrow | the overflow arrow's pressed state (no model field chosen here) |
+| GN-82c | 22 | the release with the pointer off the arrow: after a short press (off at 150 ms, release at 350) and after the repeat ran (off at 800, release at 1500), the pointer on the next tab or off the window; controls released on the arrow at 350 and 1500 | **A release off the arrow steps no page**: 0 steps in the 1.2 s after the release in all 4 release-off cases, both runs (short: page 2 only, the press's step; long: 2 to 7, the last step before the release). The controls show the same for a release on the arrow: 0 steps after it (short: page 2 only), so the page step belongs to the press (GN-81a), not the release. **After a release off**: flags drop to **none** (no `ACTIVE`, no `PRELIGHT`) within 50 ms of the `mouseup` call's return, and the fill fades from #00000621 to none in 183 to 250 ms (11 to 15 frames). **After a release on**: flags `PRELIGHT`, and the fill fades to the hover fill #0000060e. **All 12 cases**, the move-and-back ones included (released on the arrow): 0 steps after the release in both runs | a release over the other arrow; a release after the arrow turned insensitive was read (the move-and-back cases reaching page 12) and stepped nothing | `analysis.txt` (`within 1200 ms after the mouseup call: 0 page steps`, `phase released` lines), `brief.txt` | GN-81a (the step on the press) | **new**: no step on a release, on or off the arrow | the overflow arrows' click (no model field chosen here) |
+
 ## I. GN-46's `$border_color` lines, read again from the dumps (core round 77, 2026-12-25)
 
 Read from `out/sheet/run{1,2}/{light,dark}_{normal,hc}_t1/` (the high-contrast passes `*_hc_t1`), both runs alike:
