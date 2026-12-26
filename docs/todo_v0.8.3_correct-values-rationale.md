@@ -10,7 +10,16 @@ errors (§1.4). The widened parts were checked once more (`design`) and the find
 again at the maintainer's request on 2026-12-14, against the code and the platforms' current
 versions, and a second time that day, when the rows the first checks had passed over were read; §7
 lists what both changed. **Split into three releases the same day, at the maintainer's word** (C1):
-0.8.3 corrects KDE, 0.8.4 the other desktops, 0.8.5 iOS and Android. No code exists.
+0.8.3 corrects KDE, 0.8.4 the other desktops, 0.8.5 iOS and Android. No code existed then.
+**0.8.3's part was built from 2026-12-15** (its plan approved by the maintainer at 11:17 that day, the ledger) and
+checked on 2026-12-26 against the lane heads core `80c50b6d6`, gpui `aa06b84a6`, egui `067d6b118` and iced
+`c04583095`, still in rounds: kde-breeze's values and KDE's reader corrected, each value of the builder citing its fact
+row and source; the list of values `docs/value-findings.toml` and C7's release check, `scripts/check_known_errors.py`,
+run by the release check, `publish_release.sh`, the publish workflow and CI; C7's checks 2 and 3 for kde-breeze in
+`scripts/check_preset_citations.py`; the required numbers of C5; KDE's shadows drawn by all three connectors (C11);
+and beside them GPUI Kit 1.0.0 in the gpui connector (`todo_v0.8.3_gpui-kit-1.0.0-rationale.md`). Where 0.8.3 did
+otherwise than written below, or a clause was decided later, it is marked *As built*. This document stays until
+0.8.5; the parts of 0.8.4 and 0.8.5 are still to come.
 
 The values themselves are in the fact files, not here: every row has the value today, the value
 the source gives, the source's line and the visible effect. This document says what went wrong,
@@ -198,7 +207,9 @@ Three things keep this from becoming the mistake of §0 again:
 - **An entry moves to a later release only by the maintainer's word,** and the release check sees
   it (C7).
 - **The release says what is still wrong:** 0.8.3's CHANGELOG entry, its release page and the
-  README name the presets that are not corrected yet and the release that corrects them.
+  README name the presets that are not corrected yet and the release that corrects them. *As built:* not in 0.8.3's
+  CHANGELOG entry at the heads checked, which names 0.8.4 and 0.8.5 only beside single values ("every other preset
+  states none (0.8.4 and 0.8.5 measure theirs)"), not the presets left uncorrected; the close-out writes it.
 
 A wish is in none of them: it changes nothing that is wrong (§5). Below, "the release" is the one a
 row belongs to.
@@ -443,6 +454,13 @@ an application that wants only the platform's numbers asks it too.
 0.8.3 builds the mark and uses it in `kde-breeze`. The other builders set it for every number they
 state today, so nothing changes under them until their own release takes the unsourced ones out.
 
+*As built* (the KDE specification §2.1, `native-theme/src/required.rs`): the mark is one set on the resolved theme, not
+a field per widget, and names the values a preset leaves unstated: `RequiredValue` (the spinner's stroke width and least
+diameter, the text on each of the four status colours) and `ResolvedTheme::states`, which answers `false` only where
+the value is in that set and equals the crate's named default (`RequiredValue::DEFAULT_*`, libadwaita 1.10.0's); a
+palette, a patch or a theme file that sets the value makes it stated, also at the default. kde-breeze states none of
+the six.
+
 ### C6 — Additions to the model, no change of a type
 
 The three releases add fields and parts to the model; they remove none and change no type. That is enough:
@@ -476,6 +494,16 @@ connectors of each release ask for that release's core, and the CHANGELOG says t
 The other way, to change the types now and call the release 0.9.0, would be cleaner in a few
 places (an optional number instead of a number and a mark), but then no user of 0.8 gets the
 corrections without asking.
+
+*As built* (the heads checked): `check_release.sh` fails a patch version on a break that `semver-checks` or
+`scripts/check_api_compat.py` reports. Two type changes made during 0.8.3 were undone on 2026-12-23: the gpui
+connector's `TabLook::padding_left` and `padding_right` are 0.8.2's `Pixels` again, the stated value beside them
+(`e9396e112`), and the iced connector's `at_least` keeps 0.8.2's `iced::Size`, the new form being `at_least_axes`
+(`160ef127f`); egui-widgets' `Spinner` is still 0.8.2's struct with no fields. One break stays, which this decision
+did not foresee: the gpui connector requires GPUI Kit 1.0.0, marked **breaking** in the CHANGELOG (an application on
+GPUI Kit 0.13 stays on 0.8.2), a move the maintainer put into 0.8.3 on 2026-12-14
+(`todo_v0.8.3_gpui-kit-1.0.0-rationale.md` §0). Whether both checks pass on the merged tree is the close-out's
+reading of what a release cannot take back; it was not run for this note.
 
 ### C7 — What stops this from happening again
 
@@ -595,6 +623,10 @@ the values per state. A note in 0.8.3's entry corrects it; the sentence on the G
 corrected on 2026-12-14. Each release's own text says how many values of the presets it corrects
 have no platform source, and which presets are not corrected yet.
 
+*As built* (the heads checked): 0.8.3's CHANGELOG entry has the count, "0 values of kde-breeze … are cited in its
+builder as `no platform source`", which `scripts/check_known_errors.py` compares with the counted one; the note that
+corrects 0.8.0's sentence and the presets not corrected yet (C1) are not in it, for the close-out.
+
 ### C10 — The connectors must accept what the presets now say
 
 The review found that some correct values would break a connector as it stands:
@@ -652,8 +684,10 @@ What the connectors draw today, and what they have to learn:
 | gpui | nothing | all; its toolkit draws lists of layers, inner ones too |
 
 Each connector draws all layers, its own drawing beside the toolkit's where the toolkit has one
-layer or no spread. 0.8.0's rule that such a toolkit takes the first layer alone is dropped. Three
-things it must get right:
+layer or no spread. 0.8.0's rule that such a toolkit takes the first layer alone is dropped. *As built* (0.8.3, KDE's
+shadows): each connector draws them by a drawing of its own: gpui as a mesh, as the fit of its own layers missed by
+more than one step (`92e2db51a`); egui as a mesh (its lane's E10); iced as a nine-slice of cells computed per physical
+pixel (`42904aac0`). Three things it must get right:
 
 - *The blur means something else in each toolkit:* gpui takes it as the Gaussian's sigma, egui draws
   a straight ramp, iced a smooth step. Each connector converts, and its picture is compared with the
@@ -790,7 +824,9 @@ four share the two build slots this machine allows, as a builder mostly reads an
 lane corrects the values and adds what KDE needs to the model; the connector lanes start at once
 with the errors that need no new value and no new field, and take each addition as soon as it is
 there. The runs for the next releases are made on GitHub's machines meanwhile, as they need no
-builder here.
+builder here. *As built:* the four lanes ran with more working trees beside them: second trees of the three connector
+lanes, trees for the values, the checks, the lanes' merge and the documents, and later writers' trees of their own
+(the ledger; the second trees and those of the values and the checks were removed, merged, on 2026-12-22).
 
 **0.8.4** starts with GNOME: its translucent colours are the hardest for the toolkits that take only
 opaque ones, and libadwaita can be drawn here too. Windows and macOS follow, each in files of its own,
@@ -823,7 +859,11 @@ nine days with about a thousand commits; 0.8.2's move to egui 0.38 took six hour
 plan to its last fix. A check costs little beside that: 3 to 20 minutes for a batch. The split adds
 two close-outs. 0.8.3 is the largest of the three, as most of the connectors' errors show under KDE,
 and gpui's lane, with a third of all errors, decides its length. 0.8.5 is the least certain. The
-first comparison with Breeze gives the first real figure.
+first comparison with Breeze gives the first real figure. *As built:* the first comparison was made on the first
+day, 2026-12-15 (76 minutes, done at 13:19, the ledger). 0.8.3 alone was built from 2026-12-15 at 11:22 and was still
+in rounds on 2026-12-26 at the heads checked, eleven days later, most of what the estimate gave all three releases.
+Meanwhile kde-more.md's highest row went from K138, at the build's first commit (`5259ef7af`), to K1163 on the core's
+head.
 
 **If it takes longer, the date moves, not the list.** The order puts what users see most first.
 
