@@ -1063,6 +1063,35 @@ fn the_notebooks_arrows_of_a_raster_set_are_drawn(cx: &mut TestAppContext) {
     }
 }
 
+/// Review 36's MINOR 2: the arrows' cache holds the theme shown alone: each
+/// install counts as a theme of its own (`theme_shown`), and the arrows of
+/// the one before are dropped when the new one's are loaded, so the cache
+/// does not grow with every install (an OS change under `watch`).
+#[gpui::test]
+fn the_notebooks_arrow_cache_keeps_the_theme_shown_alone(cx: &mut TestAppContext) {
+    use crate::widgets::tab_bar::scroll::NavArrows;
+    let cx = notebook_window_edited(cx, &ThemeContext::light(), |_| {});
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    for install in 0..3 {
+        let applied = cx.update(|_, cx| crate::apply(&r, cx));
+        assert_eq!(applied, Ok(()), "install {install}: the theme maps");
+        redraw(cx);
+        repaint(cx);
+        let (shown, keys) = cx.update(|_, cx| {
+            let shown = crate::widgets::frame::theme_shown(cx);
+            let keys: Vec<_> = cx
+                .try_global::<NavArrows>()
+                .map(|arrows| arrows.0.keys().map(|key| key.0).collect())
+                .unwrap_or_default();
+            (shown, keys)
+        });
+        assert!(
+            !keys.is_empty() && keys.iter().all(|key| *key == shown),
+            "install {install}: the cache holds {keys:?}, the theme shown is {shown:?}"
+        );
+    }
+}
+
 /// GN-77: adwaita's notebook arrow is the window text (#000006 at 0.8 /
 /// #ffffff) at rest, hovered and pressed, and the disabled one the same
 /// under an opacity 0.3 (`tab.scroll_arrow(DISABLED)`), light and dark, on
