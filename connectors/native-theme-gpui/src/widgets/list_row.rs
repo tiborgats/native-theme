@@ -18,7 +18,9 @@ use native_theme::{
 };
 
 use super::frame::{FramePointer, pointer_area};
-use super::{BUTTON_ICON_SIZE, ButtonIcon, FrameParts, LabelFont, PartFrame, ThemeSource};
+use super::{
+    BUTTON_ICON_SIZE, ButtonIcon, FrameLook, FrameParts, LabelFont, PartFrame, ThemeSource,
+};
 use crate::Mapped;
 use crate::icons::OwnColours;
 
@@ -513,6 +515,34 @@ impl RenderOnce for ListRow {
         };
         let pointer = FramePointer::default();
         let [top, right, bottom, left] = look.margin.map(px);
+        // Under Qt's raster rule a hovered highlight over the row's own
+        // opaque ground is painted as Qt lays it, its corner pixels
+        // included (kde-more.md K306), where it changes at once.
+        let ThemeSource::Next(r) = source;
+        let qt_raster = r.layout.raster_rule == Some(native_theme::RasterRule::QtRaster);
+        let at_once = |part: &PartStyle| {
+            part.transition
+                .is_none_or(|t| t.duration_ms == 0 && t.delay_ms == 0)
+        };
+        let raster = look
+            .stripe
+            .or(look.ground.filter(|_| self.covers))
+            .filter(|ground| {
+                qt_raster
+                    && ground.a >= 1.0
+                    && self.style.background.is_none()
+                    && at_once(&parts.rest)
+                    && at_once(&parts.hovered)
+                    && at_once(&parts.pressed)
+            })
+            .map(|ground| {
+                qt_layer(&pointer, parts.clone(), ground)
+                    .absolute()
+                    .top(top)
+                    .right(right)
+                    .bottom(bottom)
+                    .left(left)
+            });
         let icon_inset = with_icon.as_ref().and_then(|at| at.inset);
         // Asked with the flags the highlight is asked with, and `FOCUSED`.
         let focused = query.state | WidgetState::FOCUSED;
@@ -695,6 +725,7 @@ impl RenderOnce for ListRow {
                     .bottom(bottom)
                     .left(left),
             )
+            .children(raster)
             .children(focus)
             .children(check)
             .children(icon)
@@ -779,4 +810,171 @@ impl CheckPlace {
                 .map(|(above, below)| above + height + below),
         })
     }
+}
+
+/// An element laid over a row's highlight box, under `layout.raster_rule`
+/// `QtRaster`, that paints the box hovered or pressed as Qt's raster lays
+/// it ([`qt_highlight`]) over `ground`, the row's opaque fill, while the
+/// frame sharing `pointer` shows that look; nothing at rest, nor where the
+/// look is no box [`qt_highlight`] lays.
+fn qt_layer(
+    pointer: &FramePointer,
+    parts: FrameParts,
+    ground: Hsla,
+) -> impl IntoElement + Styled + use<> {
+    let pointer = pointer.clone();
+    gpui::canvas(
+        |_, _, _| (),
+        move |bounds, (), window, _| {
+            let part = match pointer.look(window) {
+                FrameLook::Rest => return,
+                FrameLook::Hovered => &parts.hovered,
+                FrameLook::Pressed => &parts.pressed,
+            };
+            let scale = window.scale_factor();
+            let viewport = window.viewport_size();
+            let device_at = |v: Pixels| (f64::from(f32::from(v)) * f64::from(scale)).round() as i64;
+            let device = native_theme::DevicePixels::new(
+                0,
+                0,
+                device_at(viewport.width).saturating_sub(1),
+                device_at(viewport.height).saturating_sub(1),
+            );
+            if let Some(quads) = qt_highlight(bounds, part, ground, scale, device) {
+                for (bounds, colour) in quads {
+                    window.paint_quad(gpui::fill(bounds, colour));
+                }
+            }
+        },
+    )
+}
+
+/// The quads, each one device row's run of one colour, of a row's
+/// highlight `part` in the box `boxed` as Qt's raster paints Breeze's row
+/// (kde-more.md K461, probe H4 (a)): one path, `part.stroke_inset` inside
+/// the box (half the line where unstated), its corners the part's less the
+/// inset round, in `drawRoundedRect`'s order; its brush the part's fill to
+/// the path ([`native_theme::qt_fill_path`]) and its line by Qt's thin line
+/// drawer ([`native_theme::qt_pen_path`]), each laid over `ground` in Qt's
+/// 8-bit steps ([`native_theme::qt_raster_composite`]), a pixel two pieces
+/// of a corner's curve meet in taking both passes (K306's corner pixels,
+/// #e5e7e9 and #1d2124). Every device pixel of the box, cut to the box as
+/// whole device pixels ([`native_theme::qt_clip_rect`]), the part's clip
+/// `PartClip::DevicePixelBox` (K451, K764), on `device`, the window's.
+/// `None` where the part states another clip or none, is no solid fill with
+/// one line at full opacity, the line is no thin pen at `scale`, or a
+/// colour cannot be laid.
+fn qt_highlight(
+    boxed: gpui::Bounds<Pixels>,
+    part: &PartStyle,
+    ground: Hsla,
+    scale: f32,
+    device: native_theme::DevicePixels,
+) -> Option<Vec<(gpui::Bounds<Pixels>, Hsla)>> {
+    use native_theme::{Paint, QtBoxPath, QtFillRule, QtPath, QtPenJoin, QtPenLaid, Stroke};
+    let Paint::Solid(fill) = &part.fill else {
+        return None;
+    };
+    let Stroke::Uniform { width, color, .. } = &part.stroke else {
+        return None;
+    };
+    if part.clip != Some(native_theme::PartClip::DevicePixelBox)
+        || part.opacity < 1.0
+        || ground.a < 1.0
+        || !(scale.is_finite() && scale > 0.0)
+    {
+        return None;
+    }
+    let s = f64::from(scale);
+    let f = |v: Pixels| f64::from(f32::from(v));
+    let inset = f64::from(part.stroke_inset.unwrap_or(*width / 2.0));
+    let radii = if part.stated.contains(PartStated::CORNERS) {
+        super::ring_corners(&part.corners, "list.highlight.corners").ok()?
+    } else {
+        [0.0; 4]
+    };
+    let radii = radii.map(|radius| [(f64::from(radius) - inset).max(0.0); 2]);
+    let path = QtPath::rounded_box(
+        [
+            f(boxed.left()) + inset,
+            f(boxed.top()) + inset,
+            f(boxed.size.width) - inset - inset,
+            f(boxed.size.height) - inset - inset,
+        ],
+        radii,
+        QtBoxPath::TopClockwise,
+    )?;
+    let mut outline = QtPath::default();
+    outline.add_rect([
+        f(boxed.left()),
+        f(boxed.top()),
+        f(boxed.size.width),
+        f(boxed.size.height),
+    ]);
+    let clip = native_theme::qt_clip_rect(&outline, s, [0.0, 0.0], device)?;
+    if clip.right < clip.left || clip.bottom < clip.top {
+        return None;
+    }
+    let QtPenLaid::Thin(pen) = native_theme::qt_pen_path(
+        &path,
+        s,
+        [0.0, 0.0],
+        f64::from(*width),
+        QtPenJoin::default(),
+        device,
+        clip,
+    )?
+    else {
+        return None;
+    };
+    let brush = native_theme::qt_fill_path(&path, QtFillRule::OddEven, s, [0.0, 0.0], clip)?;
+    let under = {
+        let rgba: gpui::Rgba = ground.into();
+        [rgba.r, rgba.g, rgba.b].map(crate::colors::channel_byte)
+    };
+    let fill = native_theme::qt_raster_source8(*fill, 1.0)?;
+    let ink = native_theme::qt_raster_source8(*color, 1.0)?;
+    let pixel = |x: i64, y: i64| -> Option<[u8; 3]> {
+        let filled = match brush.at(x, y) {
+            Some(cover) if cover > 0 => native_theme::qt_raster_composite(under, fill, &[cover])?,
+            _ => under,
+        };
+        native_theme::qt_raster_composite(filled, ink, pen.at(x, y))
+    };
+    let at = |v: i64| px((v as f64 / s) as f32);
+    let quad_of = |y: i64, from: i64, to: i64, [r, g, b]: [u8; 3]| {
+        let colour: Hsla = gpui::Rgba {
+            r: f32::from(r) / 255.0,
+            g: f32::from(g) / 255.0,
+            b: f32::from(b) / 255.0,
+            a: 1.0,
+        }
+        .into();
+        (
+            gpui::Bounds::from_corners(
+                gpui::point(at(from), at(y)),
+                gpui::point(at(to), at(y.saturating_add(1))),
+            ),
+            colour,
+        )
+    };
+    let mut quads = Vec::new();
+    for y in clip.top..=clip.bottom {
+        let mut run: Option<(i64, [u8; 3])> = None;
+        for x in clip.left..=clip.right {
+            let now = pixel(x, y)?;
+            match run {
+                Some((_, colour)) if colour == now => {}
+                Some((from, colour)) => {
+                    quads.push(quad_of(y, from, x, colour));
+                    run = Some((x, now));
+                }
+                None => run = Some((x, now)),
+            }
+        }
+        if let Some((from, colour)) = run {
+            quads.push(quad_of(y, from, clip.right.saturating_add(1), colour));
+        }
+    }
+    Some(quads)
 }

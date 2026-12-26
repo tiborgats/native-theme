@@ -1063,3 +1063,67 @@ fn a_press_on_a_checkable_rows_box_toggles_it(cx: &mut TestAppContext) {
     redraw(cx);
     assert_eq!(*toggled.borrow(), [false], "the disabled box toggled");
 }
+
+/// kde-more.md K306, K461 (probe H4 (a), measured): a hovered disabled
+/// alternate row of a list at scale 1, its hover box 1 inside a row laid at
+/// (2, 74), 175 by 24, as in the probe's viewport, shows the corner pixels
+/// Qt's raster lays where two pieces of a corner's curve meet: #1d2124 at
+/// (5, 76) and (4, 77) in dark, #e5e7e9 at (5, 95) in light, over the
+/// alternate row's #1c1e20 and #ebebeb. Read as gpui-component's quad with
+/// a straight edge, those pixels are the straight side's fill, #1d1f21 and
+/// #e8e9e9 (K306), so this fails on a row that does not lay its box as Qt
+/// does.
+#[cfg(not(feature = "gpui-fast"))]
+#[gpui::test]
+fn a_hovered_rows_corner_pixels_are_qts(cx: &mut TestAppContext) {
+    use super::scroll_bars::composited;
+    let dark: &[((u32, u32), [u8; 3])] =
+        &[((5, 76), [0x1d, 0x21, 0x24]), ((4, 77), [0x1d, 0x21, 0x24])];
+    let light: &[((u32, u32), [u8; 3])] = &[((5, 95), [0xe5, 0xe7, 0xe9])];
+    for (ctx, ground, pixels) in [
+        (ThemeContext::dark(), 0x1c1e20_u32, dark),
+        (ThemeContext::light(), 0xebebeb, light),
+    ] {
+        let what = format!("{:?}", ctx.scheme);
+        let cx = window_with(
+            cx,
+            Some((Preset::KdeBreeze, ctx)),
+            Box::new(move |_, _| {
+                div()
+                    .pl(px(2.))
+                    .pt(px(74.))
+                    .child(
+                        div().debug_selector(|| ROWS[0].into()).w(px(175.)).child(
+                            ListRow::new("zero")
+                                .child("Zero")
+                                .alternate(true)
+                                .disabled(true)
+                                .h(px(24.)),
+                        ),
+                    )
+                    .into_any_element()
+            }),
+        );
+        cx.simulate_scale_factor_change(1.0);
+        let row = bounds(cx, ROWS[0]);
+        assert_eq!(
+            (f32::from(row.left()), f32::from(row.top())),
+            (2., 74.),
+            "{what}: the row's place"
+        );
+        cx.simulate_mouse_move(centre(row), None, Modifiers::default());
+        redraw(cx);
+        let [_, r, g, b] = ground.to_be_bytes();
+        let under: Hsla = gpui::Rgba {
+            r: f32::from(r) / 255.0,
+            g: f32::from(g) / 255.0,
+            b: f32::from(b) / 255.0,
+            a: 1.0,
+        }
+        .into();
+        for &((x, y), want) in pixels {
+            let got = composited(cx, x as f32 + 0.5, y as f32 + 0.5, under);
+            assert_eq!(got, want, "{what}: device pixel ({x}, {y})");
+        }
+    }
+}
