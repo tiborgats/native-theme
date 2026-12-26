@@ -29004,3 +29004,329 @@ scheme = "dark"
 at = "list.row(NONE; alternate=true).fill"
 value = "none"
 source = "gnome-black-box.md GN-49, read again from the dumps (core round 75, columnview__rest and listbox_plain__rest, dark_normal_t1, both runs): one color node under the view and one per-row fill only, the selected row's rgba(53,132,228,0.25); no other row, odd or even, has a fill node, and the PNGs show none: adwaita draws no alternate rows, so its alternate row states no fill (0.7.2's #f5f5f5 / #2a2a2e had no source)"
+
+# Core rounds 76 and 77 (2026-12-25 to 26): adwaita's alternate rows (GN-49) and selected tab (GN-46), its
+# $border_color lines at normal contrast and under Contrast::High (GN-46's dumps, gnome-black-box.md section I)
+
+[[entry]]
+row = "GNOME GN-49"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "list.alternate_rows"
+value = false
+source = "gnome-black-box.md GN-49, read again from the dumps (core rounds 74 and 75, columnview__rest and listbox_plain__rest, both runs): GTK's column view and list box draw no alternate rows, no per-row fill but the selected row's; so alternate rows are off (core round 76, review 75 S2)"
+
+[[entry]]
+row = "GNOME GN-49"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "list.alternate_rows"
+value = false
+source = "gnome-black-box.md GN-49, read again from the dumps (core rounds 74 and 75, columnview__rest and listbox_plain__rest, both runs): GTK's column view and list box draw no alternate rows, no per-row fill but the selected row's; so alternate rows are off (core round 76, review 75 S2)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "tab.tab(SELECTED).fill"
+value = "none"
+source = "gnome-black-box.md GN-46 (notebook__rest, notebook__tab1_hover): the selected tab has no fill node, only its 4 px accent line, and hovered it takes the hover fill under the accent line; 0.7.2's window-background fill had no source (core round 76, review 75 MINOR 2)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.tab(SELECTED).fill"
+value = "none"
+source = "gnome-black-box.md GN-46 (notebook__rest, notebook__tab1_hover): the selected tab has no fill node, only its 4 px accent line, and hovered it takes the hover fill under the accent line; 0.7.2's window-background fill had no source (core round 76, review 75 MINOR 2)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "separator.color"
+value = "#0000061f"
+source = "gnome-black-box.md GN-46, its normal dumps read again (core round 77, section I; out/sheet/run{1,2}/light_normal_t1/, both runs): the separator (separator__rest, a color node) rgba(0,0,6,0.12), the window text rgba(0,0,6,0.8) at 15 %, drawn translucent; 0.7.2's opaque #d5d5d5 had no source"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "separator.color"
+value = "#ffffff26"
+source = "gnome-black-box.md GN-46, its normal dumps read again (core round 77, section I; out/sheet/run{1,2}/dark_normal_t1/, both runs): the separator (separator__rest, a color node) rgba(255,255,255,0.15), the window text #ffffff at 15 %, drawn translucent; 0.7.2's opaque #4a4a4e had no source"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "checkbox.indicator(NONE).stroke.color"
+value = "#0000061f"
+source = "gnome-black-box.md GN-46, its normal dumps read again (core round 77, section I; out/sheet/run{1,2}/light_normal_t1/, both runs): an unchecked check box's outline (check_off__rest, an inset shadow) rgba(0,0,6,0.12), the window text rgba(0,0,6,0.8) at 15 %, drawn translucent; 0.7.2's opaque #d5d5d5 had no source"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "checkbox.indicator(NONE).stroke.color"
+value = "#ffffff26"
+source = "gnome-black-box.md GN-46, its normal dumps read again (core round 77, section I; out/sheet/run{1,2}/dark_normal_t1/, both runs): an unchecked check box's outline (check_off__rest, an inset shadow) rgba(255,255,255,0.15), the window text #ffffff at 15 %, drawn translucent; 0.7.2's opaque #4a4a4e had no source"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "radio.indicator(NONE).stroke.color"
+value = "#0000061f"
+source = "gnome-black-box.md GN-46, its normal dumps read again (core round 77, section I; out/sheet/run{1,2}/light_normal_t1/, both runs): an unchecked radio button's outline (radio_off__rest, an inset shadow) rgba(0,0,6,0.12), the window text rgba(0,0,6,0.8) at 15 %, drawn translucent; 0.7.2's opaque #d5d5d5 had no source"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "radio.indicator(NONE).stroke.color"
+value = "#ffffff26"
+source = "gnome-black-box.md GN-46, its normal dumps read again (core round 77, section I; out/sheet/run{1,2}/dark_normal_t1/, both runs): an unchecked radio button's outline (radio_off__rest, an inset shadow) rgba(255,255,255,0.15), the window text #ffffff at 15 %, drawn translucent; 0.7.2's opaque #4a4a4e had no source"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "layout.border_opacity"
+context = { contrast = "high" }
+value = 0.5
+source = "gnome-black-box.md GN-46, its high-contrast dumps (core round 76, review 75 M1; out/sheet/run{1,2}/light_hc_t1/notebook__rest and frame__rest, both runs): the notebook's frame and a GtkFrame's border rgba(0,0,6,0.4), the window text rgba(0,0,6,0.8) at 50 %, against 15 % at normal contrast: the share of the text in a border line, measured"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "layout.border_opacity"
+context = { contrast = "high" }
+value = 0.5
+source = "gnome-black-box.md GN-46, its high-contrast dumps (core round 76, review 75 M1; out/sheet/run{1,2}/dark_hc_t1/notebook__rest and frame__rest, both runs): the notebook's frame and a GtkFrame's border rgba(255,255,255,0.5), the window text #ffffff at 50 %, against 15 % at normal contrast: the share of the text in a border line, measured"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "tab.bar(NONE).stroke.bottom.paint"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome-black-box.md GN-46, its high-contrast dumps (core round 76, review 75 M1; out/sheet/run{1,2}/light_hc_t1/notebook__rest, both runs): the line under the tabs rgba(0,0,6,0.4), the window text rgba(0,0,6,0.8) at exactly 50 % (15 % at normal contrast)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.bar(NONE).stroke.bottom.paint"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome-black-box.md GN-46, its high-contrast dumps (core round 76, review 75 M1; out/sheet/run{1,2}/dark_hc_t1/notebook__rest, both runs): the line under the tabs rgba(255,255,255,0.5), the window text #ffffff at exactly 50 % (15 % at normal contrast)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "tab.indicator(HOVER).fill"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome-black-box.md GN-46, its high-contrast dumps (core round 76, review 75 M1; out/sheet/run{1,2}/light_hc_t1/notebook__tab2_hover, both runs): a hovered unselected tab's 4 px line rgba(0,0,6,0.4), the window text rgba(0,0,6,0.8) at exactly 50 % (15 % at normal contrast)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.indicator(HOVER).fill"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome-black-box.md GN-46, its high-contrast dumps (core round 76, review 75 M1; out/sheet/run{1,2}/dark_hc_t1/notebook__tab2_hover, both runs): a hovered unselected tab's 4 px line rgba(255,255,255,0.5), the window text #ffffff at exactly 50 % (15 % at normal contrast)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "tab.indicator(PRESSED).fill"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome-black-box.md GN-46, its high-contrast dumps (core round 76, review 75 M1; out/sheet/run{1,2}/light_hc_t1/notebook__rest and notebook__tab2_hover, both runs): a hovered or pressed unselected tab's 4 px line, as the line under the tabs, rgba(0,0,6,0.4), the window text rgba(0,0,6,0.8) at exactly 50 %; the pressed state stated with the hovered one (core round 76)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.indicator(PRESSED).fill"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome-black-box.md GN-46, its high-contrast dumps (core round 76, review 75 M1; out/sheet/run{1,2}/dark_hc_t1/notebook__rest and notebook__tab2_hover, both runs): a hovered or pressed unselected tab's 4 px line, as the line under the tabs, rgba(255,255,255,0.5), the window text #ffffff at exactly 50 %; the pressed state stated with the hovered one (core round 76)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "colors.window.border"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome-black-box.md GN-46, its high-contrast dumps read again (core round 77, section I; out/sheet/run{1,2}/light_hc_t1/, both runs): every $border_color line rgba(0,0,6,0.4), the window text rgba(0,0,6,0.8) at 50 %, drawn translucent: the default border colour, a GtkFrame's 1 px border (frame__rest, its PNG #969699 over the window's #fafafb) and the notebook's frame (notebook__rest)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "colors.window.border"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome-black-box.md GN-46, its high-contrast dumps read again (core round 77, section I; out/sheet/run{1,2}/dark_hc_t1/, both runs): every $border_color line rgba(255,255,255,0.5), the window text #ffffff at 50 %, drawn translucent: the default border colour, a GtkFrame's 1 px border (frame__rest, its PNG #919193 over the window's #222226) and the notebook's frame (notebook__rest)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "separator.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome-black-box.md GN-46, its high-contrast dumps read again (core round 77, section I; out/sheet/run{1,2}/light_hc_t1/, both runs): the separator (separator__rest) rgba(0,0,6,0.4), the window text rgba(0,0,6,0.8) at 50 %, drawn translucent (15 % at normal contrast)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "separator.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome-black-box.md GN-46, its high-contrast dumps read again (core round 77, section I; out/sheet/run{1,2}/dark_hc_t1/, both runs): the separator (separator__rest) rgba(255,255,255,0.5), the window text #ffffff at 50 %, drawn translucent (15 % at normal contrast)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "splitter.handle(NONE).fill"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome-black-box.md GN-46, its high-contrast dumps read again (core round 77, section I; out/sheet/run{1,2}/light_hc_t1/, both runs): the paned's line (paned__rest) rgba(0,0,6,0.4), the window text rgba(0,0,6,0.8) at 50 %, drawn translucent (15 % at normal contrast)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "splitter.handle(NONE).fill"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome-black-box.md GN-46, its high-contrast dumps read again (core round 77, section I; out/sheet/run{1,2}/dark_hc_t1/, both runs): the paned's line (paned__rest) rgba(255,255,255,0.5), the window text #ffffff at 50 %, drawn translucent (15 % at normal contrast)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "list.container(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome-black-box.md GN-46, its high-contrast dumps read again (core round 77, section I; out/sheet/run{1,2}/light_hc_t1/, both runs): the boxed list's 1 px outline (listbox_boxed__rest) rgba(0,0,6,0.4), the window text rgba(0,0,6,0.8) at 50 %, drawn translucent"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "list.container(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome-black-box.md GN-46, its high-contrast dumps read again (core round 77, section I; out/sheet/run{1,2}/dark_hc_t1/, both runs): the boxed list's 1 px outline (listbox_boxed__rest) rgba(255,255,255,0.5), the window text #ffffff at 50 %, drawn translucent"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "checkbox.indicator(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome-black-box.md GN-46, its high-contrast dumps read again (core round 77, section I; out/sheet/run{1,2}/light_hc_t1/, both runs): an unchecked check box's outline (check_off__rest, an inset shadow) rgba(0,0,6,0.4), the window text rgba(0,0,6,0.8) at 50 %, drawn translucent (15 % at normal contrast)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "checkbox.indicator(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome-black-box.md GN-46, its high-contrast dumps read again (core round 77, section I; out/sheet/run{1,2}/dark_hc_t1/, both runs): an unchecked check box's outline (check_off__rest, an inset shadow) rgba(255,255,255,0.5), the window text #ffffff at 50 %, drawn translucent (15 % at normal contrast)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "radio.indicator(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome-black-box.md GN-46, its high-contrast dumps read again (core round 77, section I; out/sheet/run{1,2}/light_hc_t1/, both runs): an unchecked radio button's outline (radio_off__rest, an inset shadow) rgba(0,0,6,0.4), the window text rgba(0,0,6,0.8) at 50 %, drawn translucent (15 % at normal contrast)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "radio.indicator(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome-black-box.md GN-46, its high-contrast dumps read again (core round 77, section I; out/sheet/run{1,2}/dark_hc_t1/, both runs): an unchecked radio button's outline (radio_off__rest, an inset shadow) rgba(255,255,255,0.5), the window text #ffffff at 50 %, drawn translucent (15 % at normal contrast)"
+
+# kde-more.md K1120 and K1133 (core round 77): kde-breeze's title bar under another title font and another
+# button size; the values hang on the reader's inputs (the title font's face, breezerc), so tests hold them
+
+[[entry]]
+row = "KDE K1120"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "the title font's M height T (SystemOverrides::kde_title_font_m_height), fonts::qt_tight_m::qt_tight_m_height for a face and a pixel size"
+value = "K6 in 64-bit integers: scale = (px·64·65536 + U/2) / U; v = (o_top·scale + 32768) >> 16; fit = (v + 40) / 64 · 64; ns = (scale·fit + v/2) / v; cap = (M_top·ns + 32768) >> 16; T = (cap + 32) / 64; for a group A face alone (glyf outlines, the glyphs o, M and H, M's box from 0 to H's top, no synthetic bold), None elsewhere"
+source = "kde-more.md K1120 (measured, probe Q54, KQ-54.2: 2418 of 2418 readings of group A, 39 faces of 20 families, Qt with fontconfig's slight hinting at scale 1; a fit, traced in no source), K1119 (a point size drawn at px = round(pt · 96 / 72)), K1122 (an emboldened face), K1123 (no rule outside group A); worked check Noto Sans 10 pt, px 13, T 9 (core round 77)"
+test = "src/fonts/qt_tight_m.rs::every_reading_of_q54_s_group_a_faces_is_reproduced"
+
+[[entry]]
+row = "KDE K1120"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.title_bar(normal).min_size[1]; window.caption_button(WindowIcon | Minimize | Maximize | Close).min_size, max_size and margin; window.caption_icon(WindowIcon)'s size; under a title font other than Noto Sans 10 pt, from its T, at the default button size"
+value = "bar 2g + 4s, box and buttons 2g, margin 2s, g = 2 · ceil(T / 2), s = floor(g / 4): T 14 (Noto Sans 14 pt) 40, 28, 6; T 7 (6 pt) 24, 16, 4; T 24 (24 pt) 72, 48, 12; stated only at a known display scale of 1, the hint style unread or slight, antialiasing unread or on, no side borders and a title font read; the maximized bar stated under the default font and button size alone"
+source = "kde-more.md K1120 (T by K6, probe Q54) with K1107's fit (probe Q52, 44 readings; Noto Sans 6, 14 and 24 pt measured T 7, 14, 24 and bars 24, 40, 72) and K1134 (no side borders); the test gives T to the preset, so the face's T is K1120's own entry above (core round 77)"
+test = "src/presets/kde/tests.rs::another_title_font_lays_the_bar_by_its_m_height"
+
+[[entry]]
+row = "KDE K1133"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.title_bar(normal).min_size[1]; window.caption_button(WindowIcon | Minimize | Maximize | Close).min_size, max_size and margin; under breezerc [Windeco] ButtonSize"
+value = "B = k g, k 1, 1.5, 2, 2.5, 3.5 for ButtonTiny, ButtonSmall, ButtonDefault, ButtonLarge, ButtonVeryLarge (or 0 to 4); bar max(B, H) + 4s, box and buttons B, margin 2s: g 10 (the default font) Tiny 26, 10; Small 26, 15; Large 33, 25; VeryLarge 43, 35; g 14 (Noto Sans 14 pt) Tiny 38, 14; Small 38, 21; Large 47, 35; VeryLarge 61, 49; the values that take no effect (ButtonHuge and others) the default's 28, 20, 4; any other value None"
+source = "kde-more.md K1133 (measured, probe Q55, KQ-55.10: readings at g 10 and 14), K1135 (the one rule); H from the title font's line metrics, None where Qt's height() and the rounded-up line spacing differ and either passes B; the reader reads breezerc's key (SystemOverrides::kde_decoration_button_size) (core round 77)"
+test = "src/presets/kde/tests.rs::another_title_font_lays_the_bar_by_its_m_height"
