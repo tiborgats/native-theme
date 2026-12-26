@@ -365,20 +365,37 @@ pub enum WindowIconRule {
     ///   HOVER | PRESSED).fill` (corners a pill, drawn at 0.9 of the box).
     ///   Hovered: minimize, maximize and restore the foreground, close
     ///   n.lighter(150) active and n inactive; pressed: the foreground at
-    ///   30 % over the bar, close n.darker(200) (Qt's `QColor` calls, in
-    ///   its 16-bit HSV); n the scheme's `[Colors:Header][Inactive]
-    ///   ForegroundNegative`, in an active window too (K1150, K1151; Breeze's
-    ///   #da4453 gives #ff98a2, #da4453 and #6d2229), without that subgroup
-    ///   the Header group's, without both Header groups the Window set's
-    ///   (K1152, one case each). Without both Header groups (and with
-    ///   `[WM]`), the foreground is the title's: `[WM] activeForeground`,
-    ///   in an inactive window `inactiveForeground` (#707d8a read, held by
-    ///   the Window set's `ForegroundInactive` too; which of the keys holding
-    ///   the same value is read is not separated, so kde-breeze states it
-    ///   where they are one). The glyph is drawn in the bar's own
-    ///   fill while lit ([`caption_icon`](WindowChrome::caption_icon)), read
-    ///   under a Header group alone, the close glyph at n #da4453 alone
-    ///   (kde-breeze states no lit close glyph under another n). A
+    ///   30 % over the bar, close n.darker(200), not floor(n / 2) (Qt's
+    ///   `QColor` calls, in its 16-bit HSV; K1165, K1166); n the scheme's
+    ///   `[Colors:Header][Inactive] ForegroundNegative`, in an active window
+    ///   too (K1150, K1151; Breeze's #da4453 gives #ff98a2, #da4453 and
+    ///   #6d2229), without that subgroup the Header group's; the Window
+    ///   set's where the group read lacks the key (K1168, K1169). Without
+    ///   both Header groups n is the Window set's: with `[WM]` the
+    ///   `[Colors:Window]` one, as written (K1152, K1191); without `[WM]` the
+    ///   `[Colors:Window][Inactive]` subgroup's where the scheme has it, else
+    ///   the `[Colors:Window]` one (K1167, K1187, K1189), taken through the
+    ///   inactive effects where they are on, in an active window too (K1190;
+    ///   the fills within 1 of the rule); a subgroup without the key lights
+    ///   the button in a colour whose source was not traced, and none is
+    ///   stated. The foreground is the Header set's text, the Button set's
+    ///   changing nothing (K1170), stated where the Window set's text is the
+    ///   Header set's, and in an inactive window where the inactive title's
+    ///   text is it too. Without both Header groups and with `[WM]`, it is
+    ///   the title's: `[WM] activeForeground`, in an inactive window
+    ///   `inactiveForeground`, as written, each where stated, the other sets'
+    ///   text and the inactive effects changing nothing (K1152, K1191);
+    ///   under a palette, whose title text was not read there, none. Without
+    ///   `[WM]` either, the title's text, the Window set's `ForegroundNormal`
+    ///   on its `BackgroundNormal`, in an inactive window the inactive title's
+    ///   text on its bar: the `[Colors:Window][Inactive]` subgroup's where the
+    ///   scheme has it, through the inactive effects where they are on
+    ///   (K1167, K1187, K1188, K1190, light and dark; maximize and restore as
+    ///   minimize, K1192). The glyph is drawn in the bar's own
+    ///   fill while lit ([`caption_icon`](WindowChrome::caption_icon)): the
+    ///   close glyph wherever the close fills are stated (K1164, under every
+    ///   n and every title-bar source read, its centre the bar's colour at
+    ///   0.93 to 0.96 coverage), the others read under a Header group alone. A
     ///   press stays drawn while held off the button, and a release off it
     ///   does nothing; a press leaves an inactive window inactive. No fade:
     ///   each look in the next frame.

@@ -2185,7 +2185,11 @@ fn the_title_font_s_hint_style_is_fontconfig_s_for_its_own_family() {
 /// K1150 (probe Q60): the close button's colour is `[Colors:Header][Inactive]
 /// ForegroundNegative` where the subgroup is there, not the Header group's or the Window set's;
 /// K1152: without the subgroup the Header group's, without both Header groups (and a `[WM]`
-/// one) the Window set's; none where the title bars are the Window set's (not read).
+/// one) the Window set's; K1167: without `[WM]` either, the Window set's; K1168: the subgroup
+/// without the key, the Window set's, not the Header group's; K1169: the Header group without
+/// the key and the subgroup, the Window set's; none where the Window set lacks it too (not read);
+/// K1189, K1191: a `[Colors:Window][Inactive]` subgroup's key without the Header groups and
+/// `[WM]`, the Window group's under `[WM]`.
 #[test]
 fn the_close_button_s_negative_text_is_the_inactive_header_s() {
     let read = |content: &str| {
@@ -2208,9 +2212,34 @@ fn the_close_button_s_negative_text_is_the_inactive_header_s() {
         )),
         rgb(1, 2, 3)
     );
+    assert_eq!(
+        read(&format!(
+            "{groups}[Colors:Header][Inactive]\nBackgroundNormal=239,240,241\n"
+        )),
+        rgb(1, 2, 3)
+    );
     let wm = "[WM]\nactiveBackground=227,229,231\n";
     assert_eq!(read(&format!("{window}{wm}")), rgb(1, 2, 3));
-    assert_eq!(read(window), None);
+    assert_eq!(read(window), rgb(1, 2, 3));
+    assert_eq!(
+        read(
+            "[Colors:Window]\nBackgroundNormal=239,240,241\n\
+             [Colors:Header][Inactive]\nBackgroundNormal=239,240,241\n"
+        ),
+        None
+    );
+    // K1189 (probe Q66): without both Header groups and `[WM]`, a `[Colors:Window][Inactive]`
+    // subgroup's key, and none where the subgroup lacks it (its colour not traced); K1191: under
+    // `[WM]` the Window group's raw key, a subgroup or not
+    let inactive = "[Colors:Window][Inactive]\nForegroundNegative=10,11,12\n";
+    assert_eq!(read(&format!("{window}{inactive}")), rgb(10, 11, 12));
+    assert_eq!(
+        read(&format!(
+            "{window}[Colors:Window][Inactive]\nForegroundNormal=140,90,40\n"
+        )),
+        None
+    );
+    assert_eq!(read(&format!("{window}{inactive}{wm}")), rgb(1, 2, 3));
 }
 
 /// K1152: `[Colors:Header] ForegroundNegative`, read where the file has no

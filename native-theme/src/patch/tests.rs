@@ -2178,6 +2178,22 @@ a_patch_states! {
     ThemePatch::new().timings(TimingsPatch::new().long_press_clicks(true))
 }
 
+a_patch_states! {
+    /// `timings.tab_slide` (K1178, K1179): the long press alone states none.
+    a_patch_states_the_tab_slide:
+    timings.tab_slide = Transition {
+        duration_ms: 250,
+        delay_ms: 0,
+        timing: Timing::QuadInOut,
+    };
+    ThemePatch::new().timings(TimingsPatch::new().long_press_clicks(true));
+    ThemePatch::new().timings(TimingsPatch::new().tab_slide(Transition {
+        duration_ms: 250,
+        delay_ms: 0,
+        timing: Timing::QuadInOut,
+    }))
+}
+
 /// `list.header_line_placement`: kde-breeze states it (K721, K454, K429, K458), every other
 /// preset states none, a preset that states none takes it from a patch, and a patch that states
 /// nothing leaves it; a patch that states a header separator's fill alone does not state it.

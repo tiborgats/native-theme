@@ -867,8 +867,65 @@ pub enum ListInteraction {
     ///   state them: a `TableView` selects no cell and opens the current
     ///   cell's editor on Return, and the style's list delegates take no
     ///   focus (K1099 to K1103).
+    /// * **Several selected rows** (kde-more.md K1172, K1173, probe Q63, a
+    ///   list, a table and a tree selecting rows, `ExtendedSelection`):
+    ///   * *The look*: each selected row is drawn as a lone selected row,
+    ///     adjacent ones never joined: a list's highlight per row with its
+    ///     margin, so two rows of the view's ground lie between two adjacent
+    ///     selected rows, all four corners of each round; a table's fill
+    ///     over each cell whole, the grid line kept between the rows, the
+    ///     selected rows' vertical header sections tinted. K267's rectangle
+    ///     on the current item is drawn on an unselected current row as with
+    ///     nothing selected, and on a selected one not at all.
+    ///   * *The keys*: Shift+Down and Shift+Up extend and shrink the
+    ///     selection from the anchor (the row last clicked or moved to
+    ///     without Shift), the selection always the range from the anchor to
+    ///     the current row; Shift+Page Down and Shift+Page Up the same by a
+    ///     page; Shift+Home and Shift+End to the first and the last row in a
+    ///     list, to the first and the last column of the current row in a
+    ///     table (the selection kept); Ctrl+Shift+Home and Ctrl+Shift+End
+    ///     move the current item to the first and the last cell without
+    ///     extending; Shift+Left and Shift+Right move a table's current
+    ///     column and keep the selection, and do nothing in a list. Ctrl+A
+    ///     selects every row and keeps the current item and the anchor; a
+    ///     plain move then selects its row alone. After a Ctrl+click the
+    ///     earlier rows stay selected and the range runs from the clicked
+    ///     row; after Ctrl+arrows Shift+Down drops the earlier selection and
+    ///     selects from the current row; Shift+click selects the range from
+    ///     the anchor. A table whose cells start an editor on a key (Qt's
+    ///     default edit triggers) opens it on Ctrl+Space (K1174); the model
+    ///     states no editable table, and this variant's Ctrl+Space only turns
+    ///     the row's selection over (K281).
+    /// * **A table that selects columns** (K1182, K1183, probe Q65) acts as
+    ///   one that selects rows with rows and columns traded: its keys from
+    ///   the Tab in and from a click as K274 reads them, a Control move
+    ///   inside the current column deselecting it and one to another column
+    ///   selecting that alone where one column is selected at a time (K277),
+    ///   Ctrl+Home and Ctrl+End keeping the selection where several may be
+    ///   selected (K256), a click on a horizontal header
+    ///   section making row 0's cell current and selecting the column, one
+    ///   on a vertical section giving the focus alone (with a current cell,
+    ///   nothing); the selected column's horizontal section and every
+    ///   vertical section in view tinted while a column is selected.
+    /// * **A table that selects nothing** (K1184): no cell is ever selected
+    ///   or filled and no header section tinted; K267's rectangle stands on
+    ///   the current cell whenever the view has the focus; the current cell
+    ///   moves by the keys as in the other tables, and a click on either
+    ///   header's section makes that row's or column's first cell current.
+    /// * **The context-menu keys** (K1185, probe Q65, a table selecting rows
+    ///   on X11): Shift+F10 opens no context menu (the key goes on to the
+    ///   window); the Menu key opens one at its press, at the current cell's
+    ///   centre, the same point a right click there gives, also where the
+    ///   cell is scrolled out of view, and at the view's middle with no
+    ///   current cell, whatever the pointer's place, reason Keyboard. The
+    ///   menu's place from that point is
+    ///   [`PopupPlacement::GlobalRounded`](crate::PopupPlacement::GlobalRounded)'s.
     ///
-    /// Not measured: a view that selects more than one item, and a tree.
+    /// Not measured: a tree's keys; the look of several selected rows above
+    /// scale 1 and their text colours; the Shift keys in dark; a list's or a
+    /// tree's context-menu keys, and a table's on Wayland or above scale 1;
+    /// a column-selecting or empty-selecting table in light, unfocused, right
+    /// to left or above scale 1.
     QtItemView,
 }
 

@@ -1877,6 +1877,26 @@ a_theme_file_states! {
 }
 
 a_theme_file_states! {
+    /// `timings.tab_slide`; the long press alone states none.
+    a_theme_file_states_the_tab_slide:
+    timings.tab_slide = Transition {
+        duration_ms: 250,
+        delay_ms: 0,
+        timing: Timing::QuadInOut,
+    };
+    "timings", "tab_slide = { duration_ms = 250, delay_ms = 0, timing = \"quad_in_out\" }";
+    "long_press_clicks = true"
+}
+
+/// A theme file's `timings.tab_slide` of 0 steps is refused, as a part's transition is.
+#[test]
+fn a_theme_file_s_tab_slide_of_no_steps_is_refused() {
+    let file = "name = \"stated\"\nbase = \"adwaita\"\n\n[timings]\n\
+                tab_slide = { duration_ms = 250, delay_ms = 0, timing = { steps = 0 } }\n";
+    assert!(Theme::from_toml(file).is_err());
+}
+
+a_theme_file_states! {
     /// `calendar.table_placement`; the holiday colour alone states none.
     a_theme_file_states_the_calendar_table_placement:
     calendar.table_placement = crate::DateTablePlacement::KDateTable;
