@@ -196,9 +196,9 @@ public partial class App
         }
     }
 
-    private async Task SubmenuCase(string name, uint? delay, MenuFlyout flyout, Button button, MenuFlyoutItem plain, MenuFlyoutSubItem sub)
+    private async Task SubmenuCase(string name, uint? delay, MenuFlyout flyout, Button button, MenuFlyoutItem plain, MenuFlyoutSubItem sub, string pass = "pw1")
     {
-        Toml.Section section = Probe("pw1", name);
+        Toml.Section section = Probe(pass, name);
         bool read = NativeProbe.GetMenuShowDelay(out uint found);
         section.Bool("menu_show_delay_read", read);
         section.Int("menu_show_delay_before", found);

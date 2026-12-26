@@ -34,13 +34,42 @@
 #   sha256.txt       every output file's SHA-256
 # When set L's first run fails, the other sets are not run: they run the same
 # host code.
-param([Parameter(Mandatory = $true)] [string] $Out)
+#
+# -Plan rw (the 0.8.4 specification's §7, runs RW0 to RW7; Rw.cs) runs in
+# place of the sets above, each host run twice:
+#   L, D        the RW passes alone (--rw-only), D as above
+#   HC-W        high contrast on with the scheme "High Contrast White" (RW2b):
+#               every pass; not settable when the host reads another scheme
+#   TB-ACC      L with DWM ColorPrevalence = 1 ("Show accent colour on title
+#               bars"), explorer restarted after it: the title bar case (RW5)
+#   MSD-100     L with MenuShowDelay 100 set (SPI_SETMENUSHOWDELAY, which
+#               writes the registry value) before the host starts: the
+#               submenu case (RW4c)
+#   LANG-<tag>  L with --language <tag>, for ja-JP, ko-KR, zh-CN, ru-RU,
+#               el-GR, ar-SA: the language case (RW4a)
+# then RW0: the host built again with Windows App SDK 2.7.2 (a copy of this
+# folder in the runner's temporary folder, so the 2.5.1 build stays) and run
+# with every pass under L and D into rw0-2.7.2/<set>/run<N>/; its build's
+# output is build-2.7.2.txt, and a failed build is noted, not run. Before
+# the sets and after them, Windows PowerShell's UISettings read of
+# AdvancedEffectsEnabled goes to run.txt (RW1d). With -Image windows-2025,
+# plan rw is rw2c: set L alone with every pass (RW2c, animations off from the
+# image's start).
+param(
+    [Parameter(Mandatory = $true)] [string] $Out,
+    [string] $Plan = 'all',
+    [string] $Image = ''
+)
 
 $ErrorActionPreference = 'Continue'
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
 $Out = (Resolve-Path $Out).Path
 $log = Join-Path $Out 'run.txt'
 function Note([string] $text) { $text | Tee-Object -FilePath $log -Append | Out-Host }
+
+if ($Plan -eq 'rw' -and $Image -eq 'windows-2025') { $Plan = 'rw2c' }
+if ($Plan -notin @('all', 'rw', 'rw2c')) { Note "unknown plan $Plan"; exit 1 }
+Note "plan: $Plan (image '$Image')"
 
 $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'ARM64' } else { 'x64' }
 $rid = 'win-' + $arch.ToLowerInvariant()
@@ -94,6 +123,8 @@ public static class HostSettings
 {
     private const uint SPI_GETHIGHCONTRAST = 0x0042;
     private const uint SPI_SETHIGHCONTRAST = 0x0043;
+    private const uint SPI_GETMENUSHOWDELAY = 0x006A;
+    private const uint SPI_SETMENUSHOWDELAY = 0x006B;
     private const uint SPI_GETCLIENTAREAANIMATION = 0x1042;
     private const uint SPI_SETCLIENTAREAANIMATION = 0x1043;
     private const uint HCF_HIGHCONTRASTON = 0x1;
@@ -192,6 +223,18 @@ public static class HostSettings
         return SystemParametersInfoSet(SPI_SETCLIENTAREAANIMATION, 0, on ? (IntPtr)1 : IntPtr.Zero, SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
     }
 
+    // -1 when SPI_GETMENUSHOWDELAY fails.
+    public static int MenuShowDelay()
+    {
+        int value;
+        return SystemParametersInfoGet(SPI_GETMENUSHOWDELAY, 0, out value, 0) ? value : -1;
+    }
+
+    public static bool SetMenuShowDelay(int milliseconds)
+    {
+        return SystemParametersInfoSet(SPI_SETMENUSHOWDELAY, (uint)milliseconds, IntPtr.Zero, SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
+    }
+
     // The shell's taskbar window, there once explorer has started as the shell.
     public static bool TrayWindow()
     {
@@ -257,7 +300,7 @@ $accentKeys = $lightKeys + @(
 # explorer is restarted after the set's writes and again after their restore,
 # as the registry writes alone did not reach UISettings in a host started
 # after them (run 51612954134).
-$sets = @(
+$allSets = @(
     @{ Name = 'L'; Writes = $lightKeys; Args = @('--expect-theme', 'light') },
     @{ Name = 'D'; Writes = $darkKeys; Args = @('--expect-theme', 'dark'); Restart = $true },
     @{ Name = 'D-T'; Writes = $darkKeys + @($noTransparency); Args = @('--expect-theme', 'dark', '--expect-reduced-transparency'); Restart = $true },
@@ -267,6 +310,30 @@ $sets = @(
     @{ Name = 'HC'; Writes = @(); Args = @('--require-high-contrast'); HighContrast = $true },
     @{ Name = 'L-ACC'; Writes = $accentKeys; Args = @('--expect-theme', 'light', '--require-accent', (Accent-Hex $accentValue)); Restart = $true }
 )
+
+# Plan rw's sets (the header). HC-W names its scheme; MenuShowDelay is set
+# before the host starts and restored after the set.
+$whiteScheme = 'High Contrast White'
+$rwSets = @(
+    @{ Name = 'L'; Writes = $lightKeys; Args = @('--expect-theme', 'light', '--rw-only') },
+    @{ Name = 'D'; Writes = $darkKeys; Args = @('--expect-theme', 'dark', '--rw-only'); Restart = $true },
+    @{ Name = 'HC-W'; Writes = @(); Args = @('--require-high-contrast', '--require-high-contrast-scheme', $whiteScheme); HighContrast = $true; Scheme = $whiteScheme },
+    @{ Name = 'TB-ACC'; Writes = $lightKeys + @(@{ Path = $dwm; Name = 'ColorPrevalence'; Value = 1 }); Args = @('--expect-theme', 'light', '--rw-case', 'title_bar'); Restart = $true },
+    @{ Name = 'MSD-100'; Writes = $lightKeys; Args = @('--expect-theme', 'light', '--rw-case', 'submenu'); MenuShowDelay = 100 }
+)
+foreach ($tag in 'ja-JP', 'ko-KR', 'zh-CN', 'ru-RU', 'el-GR', 'ar-SA') {
+    $rwSets += @{ Name = "LANG-$tag"; Writes = $lightKeys; Args = @('--expect-theme', 'light', '--rw-case', 'language', '--language', $tag) }
+}
+# RW0: every pass at Windows App SDK 2.7.2, under L and D.
+$rw0Sets = @(
+    @{ Name = 'L'; Writes = $lightKeys; Args = @('--expect-theme', 'light') },
+    @{ Name = 'D'; Writes = $darkKeys; Args = @('--expect-theme', 'dark'); Restart = $true }
+)
+# RW2c: every pass under L on windows-2025.
+$rw2cSets = @(
+    @{ Name = 'L'; Writes = $lightKeys; Args = @('--expect-theme', 'light') }
+)
+$sets = switch ($Plan) { 'rw' { $rwSets } 'rw2c' { $rw2cSets } default { $allSets } }
 
 # The out-of-box page comes back a few seconds after explorer restarts (run
 # 51630994831: it covered the host from set D on): its processes are watched
@@ -315,9 +382,9 @@ function Restart-Explorer([string] $settings) {
     "windows after the restart: $($windows -join '; ')" | Add-Content -Path $settings
 }
 
-function Run-Host([string] $dir, [string[]] $arguments, [int] $milliseconds, [string] $label) {
+function Run-Host([string] $dir, [string[]] $arguments, [int] $milliseconds, [string] $label, [string] $hostExe = $exe.FullName) {
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
-    $process = Start-Process -FilePath $exe.FullName -ArgumentList (@('--out', "`"$dir`"") + $arguments) -PassThru `
+    $process = Start-Process -FilePath $hostExe -ArgumentList (@('--out', "`"$dir`"") + $arguments) -PassThru `
         -RedirectStandardOutput (Join-Path $dir 'stdout.txt') -RedirectStandardError (Join-Path $dir 'stderr.txt')
     $null = $process.Handle
     $ok = $true
@@ -355,12 +422,26 @@ function Compare-Runs([string] $setDir, [string] $label) {
     }
 }
 
-$failed = $false
+# Windows PowerShell's UISettings, a process apart from the host (RW1d).
+function Effects-Read([string] $when) {
+    $command = '[void][Windows.UI.ViewManagement.UISettings, Windows.UI.ViewManagement, ContentType = WindowsRuntime]; ' +
+        '$u = New-Object Windows.UI.ViewManagement.UISettings; ' +
+        '"AdvancedEffectsEnabled " + $u.AdvancedEffectsEnabled + "; AnimationsEnabled " + $u.AnimationsEnabled'
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
+    $text = (& powershell.exe -NoProfile -NonInteractive -EncodedCommand $encoded 2>&1 | Out-String).Trim()
+    Note "Windows PowerShell UISettings $when`: $text (exit $LASTEXITCODE)"
+}
+
+$script:failed = $false
 $animationsBefore = [HostSettings]::ClientAreaAnimation()
 Note "client-area animation before the sets: $animationsBefore"
-foreach ($set in $sets) {
+if ($Plan -ne 'all') { Effects-Read 'before the sets' }
+
+# One set: its writes, the host twice with $hostExe into $root/<set>/run<N>,
+# the restore. True when set L's first run failed (the caller stops).
+function Run-Set($set, [string] $hostExe, [string] $root) {
     $name = $set.Name
-    $setDir = Join-Path $Out $name
+    $setDir = Join-Path $root $name
     New-Item -ItemType Directory -Force -Path $setDir | Out-Null
     $settings = Join-Path $setDir 'settings.txt'
     "set $name" | Set-Content -Path $settings
@@ -387,11 +468,19 @@ foreach ($set in $sets) {
         Start-Sleep -Seconds 5
     }
 
+    $menuDelayBefore = $null
+    if ($null -ne $set.MenuShowDelay) {
+        $menuDelayBefore = [HostSettings]::MenuShowDelay()
+        "MenuShowDelay before: $menuDelayBefore (registry $(Show-Value (Read-Value 'HKCU:\Control Panel\Desktop' 'MenuShowDelay')))" | Add-Content -Path $settings
+        "SPI_SETMENUSHOWDELAY $($set.MenuShowDelay): $([HostSettings]::SetMenuShowDelay($set.MenuShowDelay))" | Add-Content -Path $settings
+        "MenuShowDelay read back: $([HostSettings]::MenuShowDelay()) (registry $(Show-Value (Read-Value 'HKCU:\Control Panel\Desktop' 'MenuShowDelay')))" | Add-Content -Path $settings
+    }
+
     $skip = $false
     $highContrastBefore = $null
     if ($set.HighContrast) {
         $highContrastBefore = [HostSettings]::HighContrast()
-        $scheme = [HostSettings]::DefaultScheme()
+        $scheme = if ($set.Scheme) { $set.Scheme } else { [HostSettings]::DefaultScheme() }
         $themes = Join-Path $env:WINDIR 'Resources\Ease of Access Themes'
         $installed = @(Get-ChildItem -Path $themes -Filter '*.theme' -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { $_.Name })
         "installed contrast themes ($themes): $($installed -join ', ')" | Add-Content -Path $settings
@@ -410,12 +499,13 @@ foreach ($set in $sets) {
         "accent set: $(Accent-Hex $accentValue)" | Add-Content -Path $settings
     }
 
+    $abort = $false
     if (-not $skip) {
         foreach ($n in 1, 2) {
             Watch-Overlays $settings 0
-            $ok = Run-Host (Join-Path $setDir "run$n") (@('--set', $name) + $set.Args) 1000000 "$name run$n"
-            if (-not $ok) { $failed = $true }
-            if (-not $ok -and $name -eq 'L' -and $n -eq 1) { break }
+            $ok = Run-Host (Join-Path $setDir "run$n") (@('--set', $name) + $set.Args) 1000000 "$root $name run$n" $hostExe
+            if (-not $ok) { $script:failed = $true }
+            if (-not $ok -and $name -eq 'L' -and $n -eq 1) { $abort = $true; break }
         }
     }
 
@@ -426,6 +516,9 @@ foreach ($set in $sets) {
             Start-Sleep -Seconds 10
         }
         "high contrast after the restore: $([HostSettings]::HighContrast())" | Add-Content -Path $settings
+    }
+    if ($null -ne $menuDelayBefore -and $menuDelayBefore -ge 0) {
+        "SPI_SETMENUSHOWDELAY $menuDelayBefore (restore): $([HostSettings]::SetMenuShowDelay($menuDelayBefore)); read back $([HostSettings]::MenuShowDelay())" | Add-Content -Path $settings
     }
     foreach ($key in $saved) {
         if ($null -eq $key.Value) {
@@ -447,28 +540,61 @@ foreach ($set in $sets) {
             Add-Content -Path $settings
     }
     Get-Content $settings | ForEach-Object { Note "${name}: $_" }
-    Compare-Runs $setDir $name
+    Compare-Runs $setDir $name | Out-Host
+    return $abort
+}
 
-    if ($failed -and $name -eq 'L' -and -not (Test-Path (Join-Path $setDir 'run2'))) {
+foreach ($set in $sets) {
+    $abort = @(Run-Set $set $exe.FullName $Out)
+    if ($abort.Count -gt 0 -and $abort[-1] -eq $true) {
         Note 'set L run1 failed: the other sets are not run'
         break
     }
 }
 
+# RW0 (plan rw): the host at Windows App SDK 2.7.2, every pass under L and D.
+if ($Plan -eq 'rw') {
+    $temp = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [System.IO.Path]::GetTempPath() }
+    $copy = Join-Path $temp 'winui-host-2.7.2'
+    New-Item -ItemType Directory -Force -Path $copy | Out-Null
+    Get-ChildItem -Path $PSScriptRoot -File | Copy-Item -Destination $copy -Force
+    dotnet build (Join-Path $copy 'WinUiHost.csproj') -c Release -p:Platform=$arch -r $rid -p:HostWindowsAppSDKVersion=2.7.2 *>&1 |
+        Tee-Object -FilePath (Join-Path $Out 'build-2.7.2.txt')
+    $build272 = $LASTEXITCODE
+    Note "RW0 dotnet build at Windows App SDK 2.7.2 ($arch, $rid): exit $build272"
+    $exe272 = Get-ChildItem -Path (Join-Path $copy 'bin') -Recurse -Filter 'WinUiHost.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($build272 -ne 0 -or $null -eq $exe272) {
+        Note 'RW0 not run: the 2.7.2 build failed (build-2.7.2.txt)'
+    } else {
+        Note "RW0 host: $($exe272.FullName)"
+        $rw0 = Join-Path $Out 'rw0-2.7.2'
+        foreach ($set in $rw0Sets) {
+            $abort = @(Run-Set $set $exe272.FullName $rw0)
+            if ($abort.Count -gt 0 -and $abort[-1] -eq $true) {
+                Note 'RW0 set L run1 failed: set D is not run'
+                break
+            }
+        }
+    }
+}
+if ($Plan -ne 'all') { Effects-Read 'after the sets' }
+
 # The text-scale run (WP-reads, U508): the host's text pass alone, with the
 # Text size setting (HKCU\Software\Microsoft\Accessibility TextScaleFactor,
 # which UISettings.TextScaleFactor reports) at 150 %; the value is restored
 # afterwards.
+if ($Plan -eq 'all') {
 $accessibility = 'HKCU:\Software\Microsoft\Accessibility'
 $before = (Get-ItemProperty -Path $accessibility -Name TextScaleFactor -ErrorAction SilentlyContinue).TextScaleFactor
 Note "TextScaleFactor before: $(if ($null -eq $before) { 'absent' } else { $before })"
 New-Item -Path $accessibility -Force | Out-Null
 Set-ItemProperty -Path $accessibility -Name TextScaleFactor -Value 150 -Type DWord
-if (-not (Run-Host (Join-Path $Out 'text-scale') @('--text-scale-only') 120000 'text-scale run')) { $failed = $true }
+if (-not (Run-Host (Join-Path $Out 'text-scale') @('--text-scale-only') 120000 'text-scale run')) { $script:failed = $true }
 if ($null -eq $before) {
     Remove-ItemProperty -Path $accessibility -Name TextScaleFactor -ErrorAction SilentlyContinue
 } else {
     Set-ItemProperty -Path $accessibility -Name TextScaleFactor -Value $before -Type DWord
+}
 }
 
 Get-ChildItem -Path $Out -Recurse -File |
@@ -476,4 +602,4 @@ Get-ChildItem -Path $Out -Recurse -File |
     ForEach-Object { "$((Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLowerInvariant())  $($_.FullName.Substring($Out.Length + 1))" } |
     Set-Content -Path (Join-Path $Out 'sha256.txt')
 
-if ($failed) { exit 1 }
+if ($script:failed) { exit 1 }

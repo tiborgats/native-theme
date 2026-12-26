@@ -21,8 +21,10 @@
 // all-hosts passes), with their own tables in frames.toml and text-<pass>.png,
 // screen-dialog.png, screen-app_bar-<pass>.png, motion-<name>.png/.csv; then
 // the probe passes PW1 to PW6 (Probes.cs and the files it names), with their
-// [<pass>.<set>.<case>] tables and <pass>-<set>-<case>.png; with
-// --text-scale-only, the text pass alone (run.ps1's text-scale run). The
+// [<pass>.<set>.<case>] tables and <pass>-<set>-<case>.png; then the RW
+// passes of the 0.8.4 specification's §7 (Rw.cs), alone with --rw-only or
+// --rw-case <case>; with --text-scale-only, the text pass alone (run.ps1's
+// text-scale run). --language <tag> sets PrimaryLanguageOverride (RW4a). The
 // settings set run.ps1 made is named by --set, and the host's own part of it
 // by --rtl, --animations-off, --require-accent and --require-high-contrast
 // (Probes.cs); [settings] records what the host reads back.
@@ -74,6 +76,7 @@ public partial class App : Application
 
     public App()
     {
+        EarlyRw(Environment.GetCommandLineArgs());
         InitializeComponent();
         RequestTheme(Environment.GetCommandLineArgs());
         UnhandledException += (_, e) =>
@@ -171,6 +174,13 @@ public partial class App : Application
                 Finish(errors.Count == 0 ? 0 : 1);
                 return;
             }
+            if (rwOnly)
+            {
+                // The RW passes alone (Rw.cs; run.ps1's plan rw).
+                await RwPasses();
+                Finish(errors.Count == 0 ? 0 : 1);
+                return;
+            }
             RecordDesktop();
             RecordWindow();
             Toml.Section anchorSection = toml.Add("[anchor]");
@@ -191,6 +201,7 @@ public partial class App : Application
             await ReadPasses();
             await MotionPasses();
             await ProbePasses();
+            await RwPasses();
         }
         catch (Exception e)
         {

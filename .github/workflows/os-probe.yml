@@ -22,13 +22,17 @@ on:
   workflow_dispatch:
     inputs:
       jobs:
-        description: "The jobs to run, comma-separated without spaces (probe, gnome-container, gnome-harness, gnome-vectors, kde-container, kde-accent, kde-render, android-host, winui-host, ios-host); empty runs every job"
+        description: "The jobs to run, comma-separated without spaces (probe, gnome-container, gnome-harness, gnome-vectors, kde-container, kde-accent, kde-render, android-host, winui-host, ios-host, gpui-title-bar); empty runs every job but gpui-title-bar"
         required: false
         default: ""
       images:
         description: "The probe, winui-host and ios-host jobs' runner images, a JSON list (winui-host does nothing on macOS, ios-host nothing on Windows); the default is the 0.8.0 release set's"
         required: false
         default: '["macos-15", "macos-26", "windows-11-arm"]'
+      winui_plan:
+        description: "The winui-host job's plan (tools/winui-host/run.ps1 -Plan): all (the settings sets), or rw (the 0.8.4 specification's runs RW0 to RW7; on windows-2025 its RW2c part)"
+        required: false
+        default: "all"
       kde_accent_pairs:
         description: "The kde-accent job's pairs file (scripts/measure_kde_accent.sh's pairs.tsv); the default is the KDE facts' accent run"
         required: false
@@ -897,16 +901,57 @@ jobs:
         if: runner.os == 'Windows'
         with:
           dotnet-version: 10.0.403
+      # RW1d (plan rw): the OS probe's UISettings read in the same job as the
+      # host, before its sets, into winui-host-out/os-probe/.
+      - uses: dtolnay/rust-toolchain@stable
+        if: runner.os == 'Windows' && inputs.winui_plan == 'rw' && matrix.os == 'windows-11-arm'
+      - name: Run the OS probe beside the host (RW1d)
+        if: runner.os == 'Windows' && inputs.winui_plan == 'rw' && matrix.os == 'windows-11-arm'
+        continue-on-error: true
+        run: cargo run -p native-theme-os-probe --release -- --out winui-host-out/os-probe
       - name: Build and run the host
         if: runner.os == 'Windows'
         shell: pwsh
-        run: ./tools/winui-host/run.ps1 -Out winui-host-out
+        run: ./tools/winui-host/run.ps1 -Out winui-host-out -Plan '${{ inputs.winui_plan }}' -Image '${{ matrix.os }}'
       - name: Upload the host's output
         if: always() && runner.os == 'Windows'
         uses: actions/upload-artifact@v7
         with:
           name: winui-host-${{ matrix.os }}
           path: winui-host-out
+
+  # RW6's title bar (the 0.8.4 specification's §4 and §7, backlog 4946): the
+  # gpui showcase of the branch v0.8.3-gpui, built on windows-2025, started
+  # under a fixed dark theme on the light system; its window's
+  # DWMWA_USE_IMMERSIVE_DARK_MODE and title bar after it opened and after a
+  # broadcast WM_SETTINGCHANGE "ImmersiveColorSet"
+  # (tools/winui-host/gpui-title-bar.ps1). Runs only when named in `jobs`.
+  gpui-title-bar:
+    name: gpui title bar (windows-2025)
+    if: contains(format(',{0},', inputs.jobs), ',gpui-title-bar,')
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6
+        with:
+          ref: v0.8.3-gpui
+          path: gpui-lane
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Set display resolution
+        shell: powershell
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - name: Build the gpui showcase
+        working-directory: gpui-lane
+        run: cargo build -p native-theme-gpui --example showcase-gpui --release
+      - name: Read the title bar
+        shell: pwsh
+        run: ./tools/winui-host/gpui-title-bar.ps1 -Out gpui-title-bar-out -Showcase gpui-lane/target/release/examples/showcase-gpui.exe -Commit "$(git -C gpui-lane rev-parse HEAD)"
+      - name: Upload the title bar's readings
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gpui-title-bar
+          path: gpui-title-bar-out
 
   # The iOS host (D3, D4, spike I): tools/ios-host, a Swift app and its UI
   # test built by the image's default Xcode, run in a simulator of the image's

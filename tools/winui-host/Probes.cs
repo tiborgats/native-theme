@@ -12,7 +12,10 @@
 // S0, GetDpiForMonitor of the window's monitor. A read-back that differs from
 // what run.ps1 asks the host to check (--expect-theme,
 // --expect-reduced-transparency, --animations-off, --rtl) marks the run
-// failed: no pass runs, and the host exits 1; so does another window above
+// failed: no pass runs, and the host exits 1 (a feasibility set's
+// --require-accent, --require-high-contrast and
+// --require-high-contrast-scheme mark it not settable instead, and no pass
+// runs); so does another window above
 // the host's at its client centre, at the start and after the passes.
 // Each pass writes [<pass>.<set>.<case>] tables. Bounds are effective pixels
 // relative to the window's content (RecordBounds) or to the element named;
@@ -48,6 +51,7 @@ public partial class App
     private bool animationsSetOff;
     private string? requiredAccent;
     private bool requireHighContrast;
+    private string? requiredHighContrastScheme;
     private string? expectedTheme;
     private bool expectReducedTransparency;
     private bool? systemDarkAtStart;
@@ -109,6 +113,10 @@ public partial class App
             {
                 requiredAccent = "#" + argv[i + 1].TrimStart('#').ToLowerInvariant();
             }
+            else if (argv[i] == "--require-high-contrast-scheme")
+            {
+                requiredHighContrastScheme = argv[i + 1];
+            }
         }
         rightToLeft = argv.Contains("--rtl");
         animationsOff = argv.Contains("--animations-off");
@@ -166,12 +174,14 @@ public partial class App
             section.Str("ui_settings_error", e.Message);
         }
         bool? highContrast = null;
+        string? highContrastScheme = null;
         try
         {
             AccessibilitySettings accessibility = new();
             highContrast = accessibility.HighContrast;
             section.Bool("high_contrast", accessibility.HighContrast);
-            section.Str("high_contrast_scheme", accessibility.HighContrastScheme ?? "");
+            highContrastScheme = accessibility.HighContrastScheme ?? "";
+            section.Str("high_contrast_scheme", highContrastScheme);
         }
         catch (Exception e)
         {
@@ -285,6 +295,14 @@ public partial class App
         {
             bool taken = highContrast == true;
             section.Bool("high_contrast_settable", taken);
+            settable &= taken;
+        }
+        if (requiredHighContrastScheme is not null)
+        {
+            // RW2b: the second contrast theme, by its scheme's name.
+            bool taken = highContrast == true && highContrastScheme == requiredHighContrastScheme;
+            section.Str("high_contrast_scheme_set", requiredHighContrastScheme);
+            section.Bool("high_contrast_scheme_settable", taken);
             settable &= taken;
         }
         if (!settable)
