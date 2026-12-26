@@ -9,6 +9,7 @@ use std::ops::Range;
 use ttf_parser::{Face, Tag};
 
 use super::{PIXEL, Scale, ceil_pixel, mul_fix, pixel_size, round_pixel, tags_rise};
+use crate::FontHinting;
 use crate::fonts::qt_line_pair::{LinePair, outline_pair};
 
 /// Where a mnemonic's line is drawn, which decides whether KDE's Qt antialiases it (K639, K671).
@@ -344,6 +345,42 @@ fn cut_units(units: i64, px: i64, units_per_em: i64) -> Option<i64> {
     (!fixed.is_nan() && fixed.abs() < 2.0_f64.powi(63)).then_some(fixed as i64)
 }
 
+/// `units` font units at the whole pixel size `px` of a face of `units_per_em`, rounded to a
+/// whole pixel, halves up, in 1/64 px: `round(units × px / unitsPerEm)`, as Qt takes a face's
+/// ascent and descent under hinting medium or full at a scale of 1 (kde-more.md K783); `None`
+/// where there are no units per em or a figure leaves `i64`.
+fn round_units(units: i64, px: i64, units_per_em: i64) -> Option<i64> {
+    if units_per_em <= 0 {
+        return None;
+    }
+    let twice = units.checked_mul(px)?.checked_mul(2)?;
+    let whole = twice
+        .checked_add(units_per_em)?
+        .checked_div_euclid(units_per_em.checked_mul(2)?)?;
+    whole.checked_mul(PIXEL)
+}
+
+/// Whether Qt takes a face's ascent and descent in whole pixels: under the hint style medium or
+/// full at a scale of exactly 1 (kde-more.md K783: medium and full alike, slight as with no
+/// hinting set; K1024: the style `Xft.hintstyle` sets, which KDE's default preference follows,
+/// none unhinted; K175, K176: at 1.25 and 2 nothing is rounded). `None`, a hinting no source
+/// states, is taken as no hinting set, which K783 read equal to slight.
+fn whole_metrics(hinting: Option<FontHinting>, scale: f32) -> bool {
+    #[allow(clippy::float_cmp, reason = "Qt hints at a ratio of exactly 1 only")]
+    let one = scale == 1.0;
+    one && matches!(hinting, Some(FontHinting::Medium | FontHinting::Full))
+}
+
+/// A face's ascent or descent of `units` at the whole pixel size `px`, in 1/64 px: rounded to a
+/// whole pixel where `whole` ([`round_units`]), else cut to 1/64 px ([`cut_units`]).
+fn line_metric(units: i64, px: i64, units_per_em: i64, whole: bool) -> Option<i64> {
+    if whole {
+        round_units(units, px, units_per_em)
+    } else {
+        cut_units(units, px, units_per_em)
+    }
+}
+
 /// Qt's ascent of a face at a size (`QFontMetricsF::ascent`), in logical pixels: how far below
 /// the top of the line box Qt lays a text in the face draws its baseline, unrounded (kde-more.md
 /// K672, probe QU: every one of 9856 images of seven faces at 44 sizes, drawn from tops of 0,
@@ -359,7 +396,7 @@ fn cut_units(units: i64, px: i64, units_per_em: i64) -> Option<i64> {
 /// hinting set (K783: the same at 70 of 70 sizes): with hinting medium or full at a scale of 1
 /// Qt rounds a face's line metrics to whole pixels (K175; K783: the ascent and the descent each
 /// `round(units × px / unitsPerEm)`, Noto Sans and DejaVu Sans at 70 of 70 sizes), which this
-/// does not give, and the baseline was not measured so.
+/// does not give: [`qt_line_ascent_hinted`] takes the hinting and gives it.
 /// A face with variation axes is read at its default instance; the caller answers for drawing
 /// it there ([`crate::fonts::TextWidthFace::at_default_instance`]).
 ///
@@ -379,6 +416,42 @@ pub fn qt_line_ascent(face: &[u8], index: u32, size_px: f32) -> Option<f32> {
         i64::from(qt_pair(&face)?.ascent),
         px,
         i64::from(face.units_per_em()),
+    )?;
+    Some((ascent as f64 / PIXEL as f64) as f32)
+}
+
+/// [`qt_line_ascent`] under the system's font hinting `hinting`
+/// ([`crate::TextRendering::hinting`]) at the device-pixel ratio `scale`: where the hint style is
+/// medium or full and the scale exactly 1, Qt takes the face's ascent rounded to a whole pixel,
+/// halves up, `round(units × px / unitsPerEm)` (kde-more.md K783, probe Q35: Noto Sans and DejaVu
+/// Sans at 70 of 70 sizes, medium and full alike; K1024, probe Q46: QU's seven faces, the hint
+/// style set by `Xft.hintstyle`, 308 of 308 face sizes); elsewhere (slight, none, a hinting no
+/// source states, or another scale: K783, K175, K176) [`qt_line_ascent`]'s. The baseline lies
+/// this far below the line box's top under hinting too (K1024: the rule's rows hold in 9856 of
+/// 9856 images with the hinted metrics).
+///
+/// `None` as [`qt_line_ascent`] says, and where `scale` is not a positive number.
+#[must_use]
+pub fn qt_line_ascent_hinted(
+    face: &[u8],
+    index: u32,
+    size_px: f32,
+    scale: f32,
+    hinting: Option<FontHinting>,
+) -> Option<f32> {
+    if !(scale.is_finite() && scale > 0.0) {
+        return None;
+    }
+    let face = Face::parse(face, index).ok()?;
+    if !tags_rise(&face) {
+        return None;
+    }
+    let px = pixel_size(size_px)?;
+    let ascent = line_metric(
+        i64::from(qt_pair(&face)?.ascent),
+        px,
+        i64::from(face.units_per_em()),
+        whole_metrics(hinting, scale),
     )?;
     Some((ascent as f64 / PIXEL as f64) as f32)
 }
@@ -501,7 +574,7 @@ pub fn qt_mark_kerns(
 /// columns hold with that descent (K783: 704 of 704 lines, Noto Sans and DejaVu Sans; K1024,
 /// probe Q46: 9856 of 9856 images of QU's seven faces, the hinting set by `Xft.hintstyle`,
 /// which KDE's default preference follows, medium and full giving the full preference's
-/// metrics), which this does not take.
+/// metrics), which this does not take: [`qt_mnemonic_line_hinted`] takes the hinting.
 ///
 /// `face` is the face that draws the marked character: where a fallback face draws it, the
 /// line takes that face's position, thickness and descent, the baseline staying the label's
@@ -540,11 +613,68 @@ pub fn qt_mnemonic_line(
     line(Underline::of(&face)?, px, scale, host, baseline, piece)
 }
 
+/// [`qt_mnemonic_line`] under the system's font hinting `hinting`
+/// ([`crate::TextRendering::hinting`]): where the hint style is medium or full and `scale` is
+/// exactly 1, the face's descent, which bounds the line's place, is rounded to a whole pixel,
+/// `round(units × px / unitsPerEm)`, the position and `lineWidth` unchanged, and the rule's rows
+/// and columns hold with it (kde-more.md K783, probe Q35: 704 of 704 lines, Noto Sans and DejaVu
+/// Sans, medium and full; K1024, probe Q46: 9856 of 9856 images of QU's seven faces, the hint
+/// style set by `Xft.hintstyle`; K1025: a fallback face's lines under both); elsewhere (slight,
+/// none, a hinting no source states, or another scale) [`qt_mnemonic_line`]'s. `baseline` is the
+/// label's, under the same hinting ([`qt_line_ascent_hinted`] gives it from the line box's top).
+///
+/// `None` as [`qt_mnemonic_line`] says.
+#[must_use]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "qt_mnemonic_line's inputs and the hinting, which is the system's, not the face's"
+)]
+pub fn qt_mnemonic_line_hinted(
+    face: &[u8],
+    index: u32,
+    size_px: f32,
+    scale: f32,
+    hinting: Option<FontHinting>,
+    host: MnemonicLineHost,
+    baseline: f32,
+    piece: Range<f32>,
+) -> Option<QtMnemonicLine> {
+    let face = Face::parse(face, index).ok()?;
+    if !tags_rise(&face) {
+        return None;
+    }
+    let px = pixel_size(size_px)?;
+    let whole = whole_metrics(hinting, scale);
+    line_hinted(
+        Underline::of(&face)?,
+        px,
+        whole,
+        scale,
+        host,
+        baseline,
+        piece,
+    )
+}
+
 /// [`qt_mnemonic_line`]'s rule for a face of the figures `underline` at the whole pixel size
 /// `px`.
 fn line(
     underline: Underline,
     px: i64,
+    scale: f32,
+    host: MnemonicLineHost,
+    baseline: f32,
+    piece: Range<f32>,
+) -> Option<QtMnemonicLine> {
+    line_hinted(underline, px, false, scale, host, baseline, piece)
+}
+
+/// [`line`] with the face's descent rounded to a whole pixel where `whole`
+/// ([`Underline::at_hinted`]).
+fn line_hinted(
+    underline: Underline,
+    px: i64,
+    whole: bool,
     scale: f32,
     host: MnemonicLineHost,
     baseline: f32,
@@ -557,7 +687,7 @@ fn line(
         return None;
     }
     let antialiased = host == MnemonicLineHost::MenuBarTitle;
-    let at = underline.at(px)?;
+    let at = underline.at_hinted(px, whole)?;
     #[allow(
         clippy::float_cmp,
         reason = "Qt rounds the line at a ratio of exactly 1 only"
@@ -605,9 +735,10 @@ impl Underline {
     /// the thickness each scaled as FreeType scales a length (`FT_MulFix` by
     /// `FT_DivFix(px × 64, unitsPerEm)`), the position negated less half the scaled thickness,
     /// taken down; the line's width the scaled thickness, at least 1 px; the descent cut toward
-    /// zero (K173). Half an odd thickness is taken down (K784). `None` where a figure leaves
-    /// `i64` or there are no units per em.
-    fn at(self, px: i64) -> Option<LineFigures> {
+    /// zero (K173), or where `whole` rounded to a whole pixel, the position and the line's width
+    /// unchanged (K783: 70 of 70 face sizes under hinting medium and full). Half an odd thickness
+    /// is taken down (K784). `None` where a figure leaves `i64` or there are no units per em.
+    fn at_hinted(self, px: i64, whole: bool) -> Option<LineFigures> {
         let half = self.thickness.checked_div_euclid(2)?;
         let y_scale = Scale::new(px, self.units_per_em)?.x_scale;
         let thickness = mul_fix(self.thickness, y_scale)?;
@@ -617,7 +748,7 @@ impl Underline {
         Some(LineFigures {
             position,
             line_width: thickness.max(PIXEL),
-            descent: cut_units(self.descent, px, self.units_per_em)?,
+            descent: line_metric(self.descent, px, self.units_per_em, whole)?,
         })
     }
 }
@@ -706,7 +837,10 @@ mod tests {
                     .filter(|descent| {
                         figures.iter().filter(|((name, _), _)| *name == face).all(
                             |((_, px), (qt, _))| {
-                                underline(*descent).at(*px).unwrap().descent == qt.descent
+                                underline(*descent)
+                                    .at_hinted(*px, false)
+                                    .map(|at| at.descent)
+                                    == Some(qt.descent)
                             },
                         )
                     })
@@ -748,7 +882,11 @@ mod tests {
         assert_eq!(ascents().len(), 7);
         assert_eq!(figures.len(), 245);
         for ((face, px), (qt, _)) in figures {
-            assert_eq!(underlines[face].at(px), Some(qt), "{face} at {px} px");
+            assert_eq!(
+                underlines[face].at_hinted(px, false),
+                Some(qt),
+                "{face} at {px} px"
+            );
         }
     }
 
@@ -1068,7 +1206,9 @@ mod tests {
         let mut zero = face.clone();
         zero[post + 10..post + 12].copy_from_slice(&0_i16.to_be_bytes());
         assert_eq!(read(&zero).map(|u| u.thickness), Some(0));
-        let line_width = read(&zero).and_then(|u| u.at(13)).map(|at| at.line_width);
+        let line_width = read(&zero)
+            .and_then(|u| u.at_hinted(13, false))
+            .map(|at| at.line_width);
         assert_eq!(line_width, Some(PIXEL));
         let mut negative = face.clone();
         negative[post + 10..post + 12].copy_from_slice(&(-50_i16).to_be_bytes());
@@ -1141,6 +1281,126 @@ mod tests {
             .is_none()
         );
         assert_eq!(qt_font_height(&bitmaps, 0, 13.0), None);
+    }
+
+    /// K783 (probe Q35, `QFontMetricsF` under fontconfig's hint style medium, the same under
+    /// full): Noto Sans' and DejaVu Sans' ascent and descent at the sweep's 35 pixel sizes are
+    /// `round(units × px / unitsPerEm)` whole pixels of QU's units (each face's one ascent and
+    /// descent, [`ascents`], [`underlines`]); at 13 px light gives 13.890625 and 12.0625 where
+    /// medium gives 14 and 12 (one rounded up, one down), the descents 3.796875 and 3.0625 where
+    /// medium gives 4 and 3. Medium and full alike at a scale of 1 alone; slight, none and an
+    /// unstated hinting light's (K783, K1024, K175).
+    #[test]
+    fn k783_hinting_medium_or_full_rounds_the_ascent_and_the_descent() {
+        const PX: [i64; 35] = [
+            8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29,
+            31, 32, 33, 35, 36, 37, 39, 40, 41, 43, 48, 53, 64,
+        ];
+        const NOTO: ([i64; 35], [i64; 35]) = (
+            [
+                9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 28, 29, 30,
+                31, 33, 34, 35, 37, 38, 40, 42, 43, 44, 46, 51, 57, 68,
+            ],
+            [
+                2, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 6, 6, 6, 6, 7, 7, 7, 8, 8, 8, 8, 9, 9, 10, 10, 11,
+                11, 11, 12, 12, 13, 14, 16, 19,
+            ],
+        );
+        const DEJAVU: ([i64; 35], [i64; 35]) = (
+            [
+                7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 19, 20, 21, 22, 23, 24, 25, 26,
+                27, 29, 30, 31, 32, 33, 34, 36, 37, 38, 40, 45, 49, 59,
+            ],
+            [
+                2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 4, 5, 5, 5, 5, 6, 6, 6, 6, 7, 7, 7, 8, 8, 8, 8, 9,
+                9, 9, 10, 10, 11, 12, 15,
+            ],
+        );
+        let (ascents, underlines) = (ascents(), underlines());
+        for (face, (hinted_ascents, hinted_descents)) in
+            [("noto-sans", NOTO), ("dejavu-sans", DEJAVU)]
+        {
+            let underline = underlines[face];
+            let upem = underline.units_per_em;
+            for (i, px) in PX.into_iter().enumerate() {
+                let at = format!("{face} {px}");
+                let ascent = line_metric(ascents[face], px, upem, true);
+                assert_eq!(ascent, Some(hinted_ascents[i] * PIXEL), "{at}");
+                let descent = underline.at_hinted(px, true).map(|at| at.descent);
+                assert_eq!(descent, Some(hinted_descents[i] * PIXEL), "{at}");
+                // K783: the position and the line's width unchanged
+                let (light, hinted) = (
+                    underline.at_hinted(px, false),
+                    underline.at_hinted(px, true),
+                );
+                assert_eq!(
+                    light.map(|at| (at.position, at.line_width)),
+                    hinted.map(|at| (at.position, at.line_width)),
+                    "{at}"
+                );
+            }
+        }
+        // 13 px light against medium
+        for (face, light, hinted) in [("noto-sans", 889, 896), ("dejavu-sans", 772, 768)] {
+            let units = (ascents[face], underlines[face].units_per_em);
+            assert_eq!(cut_units(units.0, 13, units.1), Some(light), "{face}");
+            assert_eq!(
+                line_metric(units.0, 13, units.1, true),
+                Some(hinted),
+                "{face}"
+            );
+        }
+        assert!(whole_metrics(Some(FontHinting::Medium), 1.0));
+        assert!(whole_metrics(Some(FontHinting::Full), 1.0));
+        for hinting in [Some(FontHinting::Slight), Some(FontHinting::None), None] {
+            assert!(!whole_metrics(hinting, 1.0), "{hinting:?}");
+        }
+        for scale in [1.25, 2.0, 0.75] {
+            assert!(!whole_metrics(Some(FontHinting::Full), scale), "{scale}");
+        }
+    }
+
+    /// The hinted functions on the fixture face Fira Mono (935 ascent and 265 descent units of
+    /// 1000, `post` -75 and 50): at 13 px the ascent 12.15 rounds to 12 under medium or full at
+    /// scale 1 (777 / 64 light); at 6 px the descent 1.59 rounds to 2, so the line's descent
+    /// bound no longer decides and its top lies 1 below the baseline, where light's cut
+    /// descent 101 / 64 bounds it at 37 / 64. Slight, scale 1.25 and an unstated hinting give
+    /// the light functions' results; a scale that is not a positive number is refused.
+    #[test]
+    fn the_hinted_functions_take_whole_metrics_under_medium_and_full_at_1() {
+        let face = fira_mono();
+        let ascent = |scale, hinting| qt_line_ascent_hinted(&face, 0, 13.0, scale, hinting);
+        assert_eq!(ascent(1.0, Some(FontHinting::Medium)), Some(12.0));
+        assert_eq!(ascent(1.0, Some(FontHinting::Full)), Some(12.0));
+        for (scale, hinting) in [
+            (1.0, Some(FontHinting::Slight)),
+            (1.0, None),
+            (1.25, Some(FontHinting::Full)),
+        ] {
+            assert_eq!(
+                ascent(scale, hinting),
+                qt_line_ascent(&face, 0, 13.0),
+                "{scale} {hinting:?}"
+            );
+        }
+        assert_eq!(ascent(0.0, Some(FontHinting::Full)), None);
+        assert_eq!(ascent(f32::NAN, None), None);
+        let host = MnemonicLineHost::Control;
+        let hinted = |scale, hinting| {
+            qt_mnemonic_line_hinted(&face, 0, 6.0, scale, hinting, host, 20.0, 2.0..9.0)
+                .map(|l| l.top)
+        };
+        let light = |scale| qt_mnemonic_line(&face, 0, 6.0, scale, host, 20.0, 2.0..9.0);
+        assert_eq!(hinted(1.0, Some(FontHinting::Medium)), Some(21.0));
+        assert_eq!(light(1.0).map(|l| l.top), Some(20.0 + 37.0 / 64.0));
+        assert_eq!(
+            hinted(1.0, Some(FontHinting::Slight)),
+            Some(20.0 + 37.0 / 64.0)
+        );
+        assert_eq!(
+            hinted(1.25, Some(FontHinting::Full)),
+            light(1.25).map(|l| l.top)
+        );
     }
 
     /// A mark kerns where its pieces' widths sum to more than the unsplit text's by more than
