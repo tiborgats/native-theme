@@ -492,13 +492,10 @@ fn side_bar(
             }
             bar = bar.item(item);
         }
-        // scrolled where the panel is shorter than its rows, which would grow the `Resize`; its
-        // bar drawn focused while the side bar has the focus, as of the last pass; a press on the
-        // bar gives the side bar the focus, as the Basic list's does
-        let area = egui::ScrollArea::vertical().id_salt("containers/side-bar/scroll");
-        let scrolled = ui.native_scroll(area, state.sidebar_focused, |ui| bar.show(ui));
-        let shown = scrolled.inner;
-        native_theme_egui::scroll_bar_focuses_view(ui, scrolled.id, shown.response.id);
+        // scrolled in its own view where the panel is shorter than its rows, which would grow
+        // the `Resize`; the side bar draws the view's bar focused while it has the focus, as of
+        // the last pass, and a press on the bar gives it the focus, as the Basic list's does
+        let shown = bar.view(egui::ScrollArea::vertical()).show(ui);
         if let Some(chosen) = shown.chosen {
             state.sidebar_page = chosen;
         }
