@@ -19147,6 +19147,25 @@ fn without_the_inactive_header_group_the_close_colours_follow_k1152_s_keys() -> 
             }
         }
     }
+    // without both Header groups, `[WM] inactiveForeground` another colour than the Window set's
+    // ForegroundInactive: which is read is not separated, so no inactive minimize fill
+    let mut ini = crate::kde::create_kde_parser();
+    crate::kde::read_kconfig(&mut ini, &file);
+    for group in ["Colors:Header][Inactive", "Colors:Header"] {
+        ini.remove_section(group).ok_or("no Header group")?;
+    }
+    ini.set("WM", "inactiveForeground", Some("100,100,100".to_owned()));
+    let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+    for (active, want) in [(true, Paint::Solid(hex(0x232629))), (false, Paint::None)] {
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(snapshot.overrides.clone())
+            .resolve(&snapshot.context.clone().with_window_active(active));
+        let hovered = theme
+            .window
+            .caption_button(CaptionButtonKind::Minimize, WidgetState::HOVER)
+            .fill;
+        assert_eq!(hovered, want, "{active}");
+    }
     Ok(())
 }
 

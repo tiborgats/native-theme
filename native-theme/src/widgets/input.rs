@@ -130,7 +130,9 @@ pub enum InputInteraction {
     ///   1, both directions, offscreen and Xvfb; K1157: three fields in a
     ///   column outside a dialog, Shift+Tab to the first and on round to the
     ///   last, and Tab from the last round to the first, each selecting all,
-    ///   offscreen).
+    ///   offscreen). A Tab or Shift+Tab that lands on the field already
+    ///   focused, its window's only focusable widget, changes nothing: the
+    ///   caret and any selection stay (K1163).
     ///
     /// Not this variant: Qt Quick's fields, whose spin box K243 reads apart.
     /// Not measured: a text field's or a text area's Escape at other scales
