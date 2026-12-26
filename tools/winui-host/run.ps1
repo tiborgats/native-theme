@@ -54,7 +54,7 @@
 # the sets and after them, Windows PowerShell's UISettings read of
 # AdvancedEffectsEnabled goes to run.txt (RW1d). With -Image windows-2025,
 # plan rw is rw2c: set L alone with every pass (RW2c, animations off from the
-# image's start).
+# image's start). -Plan rw2b runs plan rw's set HC-W alone.
 param(
     [Parameter(Mandatory = $true)] [string] $Out,
     [string] $Plan = 'all',
@@ -68,7 +68,7 @@ $log = Join-Path $Out 'run.txt'
 function Note([string] $text) { $text | Tee-Object -FilePath $log -Append | Out-Host }
 
 if ($Plan -eq 'rw' -and $Image -eq 'windows-2025') { $Plan = 'rw2c' }
-if ($Plan -notin @('all', 'rw', 'rw2c')) { Note "unknown plan $Plan"; exit 1 }
+if ($Plan -notin @('all', 'rw', 'rw2b', 'rw2c')) { Note "unknown plan $Plan"; exit 1 }
 Note "plan: $Plan (image '$Image')"
 
 $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'ARM64' } else { 'x64' }
@@ -311,13 +311,14 @@ $allSets = @(
     @{ Name = 'L-ACC'; Writes = $accentKeys; Args = @('--expect-theme', 'light', '--require-accent', (Accent-Hex $accentValue)); Restart = $true }
 )
 
-# Plan rw's sets (the header). HC-W names its scheme; MenuShowDelay is set
-# before the host starts and restored after the set.
+# Plan rw's sets (the header). HC-W names its scheme, quoted, as
+# Start-Process joins the arguments with spaces (run 51932506419 split it);
+# MenuShowDelay is set before the host starts and restored after the set.
 $whiteScheme = 'High Contrast White'
 $rwSets = @(
     @{ Name = 'L'; Writes = $lightKeys; Args = @('--expect-theme', 'light', '--rw-only') },
     @{ Name = 'D'; Writes = $darkKeys; Args = @('--expect-theme', 'dark', '--rw-only'); Restart = $true },
-    @{ Name = 'HC-W'; Writes = @(); Args = @('--require-high-contrast', '--require-high-contrast-scheme', $whiteScheme); HighContrast = $true; Scheme = $whiteScheme },
+    @{ Name = 'HC-W'; Writes = @(); Args = @('--require-high-contrast', '--require-high-contrast-scheme', ('"' + $whiteScheme + '"')); HighContrast = $true; Scheme = $whiteScheme },
     @{ Name = 'TB-ACC'; Writes = $lightKeys + @(@{ Path = $dwm; Name = 'ColorPrevalence'; Value = 1 }); Args = @('--expect-theme', 'light', '--rw-case', 'title_bar'); Restart = $true },
     @{ Name = 'MSD-100'; Writes = $lightKeys; Args = @('--expect-theme', 'light', '--rw-case', 'submenu'); MenuShowDelay = 100 }
 )
@@ -333,7 +334,7 @@ $rw0Sets = @(
 $rw2cSets = @(
     @{ Name = 'L'; Writes = $lightKeys; Args = @('--expect-theme', 'light') }
 )
-$sets = switch ($Plan) { 'rw' { $rwSets } 'rw2c' { $rw2cSets } default { $allSets } }
+$sets = switch ($Plan) { 'rw' { $rwSets } 'rw2b' { @($rwSets | Where-Object { $_.Name -eq 'HC-W' }) } 'rw2c' { $rw2cSets } default { $allSets } }
 
 # The out-of-box page comes back a few seconds after explorer restarts (run
 # 51630994831: it covered the host from set D on): its processes are watched
