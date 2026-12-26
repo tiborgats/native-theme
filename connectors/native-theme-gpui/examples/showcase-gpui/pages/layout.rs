@@ -185,7 +185,7 @@ impl Showcase {
             "layout-heading-disabled",
             "Disabled (sidebar, list, table, scroll area, tabs, expander)",
         );
-        let samples = demo::disabled_widgets(&self.info_ui, window, cx);
+        let samples = demo::disabled_widgets(&self.info_ui, &self.content_scroll, window, cx);
         vec![
             heading.into_any_element(),
             with_gap(h_flex(), widget_gap)

@@ -2,12 +2,15 @@
 //! `List` and `Tree` draw none of and whose line its `DataTable` draws in a
 //! colour of its own.
 
+use std::rc::Rc;
+
 use gpui::{
     AnyElement, App, Bounds, Div, Element, ElementId, FocusHandle, GlobalElementId, Hsla,
     InspectorElementId, InteractiveElement as _, IntoElement, LayoutId, MouseButton, ParentElement,
     Pixels, RenderOnce, StyleRefinement, Styled, Window, canvas, div, prelude::FluentBuilder as _,
     px,
 };
+use gpui_base::ScrollbarHandle;
 use gpui_component::StyledExt as _;
 use native_theme::{PartStated, PartStyle, ResolvedTheme, WidgetState};
 
@@ -61,6 +64,7 @@ pub struct ViewFrame {
     disabled: bool,
     rows_cut: bool,
     ground: Option<Hsla>,
+    around: Option<Rc<dyn ScrollbarHandle>>,
     style: StyleRefinement,
     children: Vec<AnyElement>,
 }
@@ -76,6 +80,7 @@ impl ViewFrame {
             disabled: false,
             rows_cut: false,
             ground: None,
+            around: None,
             style: StyleRefinement::default(),
             children: Vec::new(),
         }
@@ -108,6 +113,22 @@ impl ViewFrame {
     #[must_use]
     pub fn ground(mut self, ground: impl Into<Hsla>) -> Self {
         self.ground = Some(ground.into());
+        self
+    }
+
+    /// The scroll area round the view, by its handle `area`: where the frame
+    /// stops the wheel turned over a disabled view ([`ViewFrame::disabled`],
+    /// under `list.interaction` `QtItemView`), the wheel scrolls `area`
+    /// instead, as Qt's goes on to the scroll area round a disabled view
+    /// (kde-more.md K776), by the step gpui's own scroll area takes for it
+    /// (`ScrollDelta::pixel_delta` at the window's line height), down the
+    /// area for a vertical wheel and across it for a horizontal one, kept
+    /// between the area's start and its end. An area round `area` is not
+    /// reached. Without it the area round a disabled view keeps its place
+    /// (limits L238).
+    #[must_use]
+    pub fn wheel_to<H: ScrollbarHandle + Clone>(mut self, area: &H) -> Self {
+        self.around = Some(Rc::new(area.clone()));
         self
     }
 
@@ -145,9 +166,10 @@ impl ViewFrame {
     /// theme states Qt's item view (`list.interaction` `QtItemView`), the
     /// frame stops the wheel turned over them, so they keep their place as a
     /// disabled Qt view does (kde-more.md K470); the scroll area round the
-    /// view does not move either, where Qt's does: their scrolling is the
-    /// kit's, which the connector can only stop (limits L238). Elsewhere the
-    /// kit's view scrolls by the wheel, as it does enabled.
+    /// view then moves only where it is given ([`ViewFrame::wheel_to`]), as
+    /// Qt's does (K776): their scrolling is the kit's, which the connector
+    /// can only stop (limits L238). Elsewhere the kit's view scrolls by the
+    /// wheel, as it does enabled.
     #[must_use]
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
@@ -208,19 +230,27 @@ fn unpressed(content: Div) -> Div {
 /// (gpui-base's `ScrollableMask`, which gpui-component's table lays over its
 /// rows, moves in that phase after it), so a disabled view keeps its place
 /// as a disabled Qt view does (kde-more.md K470). The area round the view,
-/// whose step gpui-base takes in that phase too, after its children, does
-/// not move either, where Qt's scrolls (limits L238). The children over the
-/// box leave it in the hit test, as their hitboxes do not block
-/// (`HitboxBehavior::Normal`).
-fn wheel_stopped(content: Div) -> Div {
+/// whose step gpui-base takes in that phase too, after its children, is
+/// stopped with it, so it moves by the wheel only where it is given as
+/// `around` ([`ViewFrame::wheel_to`], [`stepped`]), as Qt's scrolls
+/// (K776, limits L238). The children over the box leave it in the hit
+/// test, as their hitboxes do not block (`HitboxBehavior::Normal`).
+fn wheel_stopped(content: Div, around: Option<Rc<dyn ScrollbarHandle>>) -> Div {
     content.child(
         canvas(
             |bounds, window, _| window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal),
-            |_, hitbox, window, _| {
-                window.on_mouse_event(move |_: &gpui::ScrollEvent, phase, window, cx| {
+            move |_, hitbox, window, _| {
+                window.on_mouse_event(move |event: &gpui::ScrollEvent, phase, window, cx| {
                     if phase == gpui::DispatchPhase::Capture && hitbox.should_handle_scroll(window)
                     {
                         cx.stop_propagation();
+                        let delta = event.delta.pixel_delta(window.line_height());
+                        if around
+                            .as_ref()
+                            .is_some_and(|area| stepped(area.as_ref(), delta))
+                        {
+                            window.refresh();
+                        }
                     }
                 });
             },
@@ -293,6 +323,30 @@ impl Element for RoundClipped {
         };
         RoundClip::within(clip, cx, |cx| self.child.paint(window, cx));
     }
+}
+
+/// Moves `area` by a wheel's `delta` as gpui's own scroll area does (gpui
+/// `div.rs`, its `ScrollEvent` listener): a vertical delta down the area, a
+/// horizontal one across it, a positive one towards the content's start,
+/// the offset kept between the area's start and its end. Whether it moved.
+fn stepped(area: &dyn ScrollbarHandle, delta: gpui::Point<Pixels>) -> bool {
+    let offset = area.offset();
+    let content = area.content_size();
+    let view = area.viewport_bounds().size;
+    let to = |at: Pixels, by: Pixels, content: Pixels, view: Pixels| {
+        let end = (f32::from(content) - f32::from(view)).max(0.0);
+        px((f32::from(at) + f32::from(by)).max(-end).min(0.0))
+    };
+    let moved = if delta.y != Pixels::ZERO {
+        gpui::point(offset.x, to(offset.y, delta.y, content.height, view.height))
+    } else {
+        gpui::point(to(offset.x, delta.x, content.width, view.width), offset.y)
+    };
+    if moved == offset {
+        return false;
+    }
+    area.set_offset(moved);
+    true
 }
 
 /// Whether the theme states a line of its own for the focused frame.
@@ -442,12 +496,13 @@ impl RenderOnce for ViewFrame {
             keep_focus_out(view, disabled && qt_view, window, cx);
         }
         let stopped = disabled && qt_view;
+        let around = self.around;
         let view = self.view.filter(|_| !disabled && qt_view);
         let Some((frame, room)) = framed else {
             return div()
                 .flex()
                 .flex_col()
-                .when(stopped, wheel_stopped)
+                .when(stopped, |content| wheel_stopped(content, around))
                 .children(self.children)
                 .when(disabled, unpressed)
                 .refine_style(&self.style)
@@ -466,7 +521,7 @@ impl RenderOnce for ViewFrame {
             .pr(right)
             .pb(bottom)
             .pl(left)
-            .when(stopped, wheel_stopped)
+            .when(stopped, |content| wheel_stopped(content, around))
             .children(self.children)
             .when(disabled, unpressed);
         // GPUI Fast clips the content to the line's inner edge; official

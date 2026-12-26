@@ -813,8 +813,9 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   inside the caller's style: checkbox and radio indicators (their unchecked
   border takes `muted_foreground`), the switch, the slider,
   separator thickness, the splitter's width and colours in the handles
-  gpui-component draws inside its own widgets (a dock's outer edge,
-  `Settings`' divider), a button's icon gap, the hover of the
+  gpui-component draws inside its own widgets (a dock's outer edge, kept as
+  its drag is what reports `DockToggleEvent`, which only gpui-component
+  makes; `Settings`' divider), a button's icon gap, the hover of the
   flat buttons it builds internally (`accent`), a `Tab`'s height, radius and
   text size, `PopupMenu` rows (a hovered item's outline, the pressed item, the
   rows' inset, gap, padding and height, and a shortcut's own colour,
@@ -1296,10 +1297,11 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   the view, and, where the theme states `list.interaction` `QtItemView`
   (kde-breeze), stops the wheel over it, so the view keeps its place as a
   disabled Qt view does (K470), the kit's view scrolling elsewhere; the area
-  round it does not scroll either,
-  where Qt's does: the kit's views take the wheel themselves (a
-  `DataTable`'s `ScrollableMask` stops it in the capture phase), and GPUI
-  Kit has no way to make their scrolling inert. A disabled
+  round it scrolls by that wheel, as Qt's does (K776), only where the frame
+  is given its handle (`ViewFrame::wheel_to`): the kit's views take the
+  wheel themselves (a `DataTable`'s `ScrollableMask` stops it in the capture
+  phase), and GPUI Kit has no way to make their scrolling inert, so the
+  frame stops the wheel and steps that area itself. A disabled
   `DataTable` needs all of `TableParts`' parts, `header` included, which
   paints the room below its last row in the disabled colours, inside a
   `TableLayer`, and `striped` where the application stripes it

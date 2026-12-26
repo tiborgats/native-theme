@@ -1674,6 +1674,10 @@ pub(crate) fn status_bar(
     // What `native_info` applies the builder under.
     let built = value(cx, native_theme_gpui::geometry::status_bar).and_then(Result::ok);
     let styled = built.is_some();
+    let item_gap = value(cx, |r| r.status_bar.item_gap)
+        .flatten()
+        .filter(|gap| gap.is_finite() && *gap >= 0.0)
+        .map(px);
     // The sides `native_theme_gpui::geometry::status_bar` draws, the
     // theme's `status_bar.bar.stroke`, over upstream's `border_t_1`
     // (status_bar.rs, `RenderOnce for StatusBar`), which the bar's style is
@@ -1722,8 +1726,9 @@ pub(crate) fn status_bar(
     )
     // Its text one line of `status_bar.label` tall (`line_box`).
     .when_some(text_line, |bar, line| bar.line_height(line))
-    // The toggle and the environment as one item, `layout.widget_gap`
-    // apart: a region spaces its items by a `gap_2` of its own (status_bar.rs,
+    // The toggle and the environment as one item, `status_bar.item_gap`
+    // apart, `layout.widget_gap` where the theme leaves that unstated
+    // (kde-more.md K811): a region spaces its items by a `gap_2` of its own (status_bar.rs,
     // `RenderOnce for StatusBar`), which no style reaches. Plain text, not
     // Labels, as in the title bar: a Label would paint foreground over the
     // colour `native_theme_gpui::geometry::status_bar` gives the bar.
@@ -1740,7 +1745,7 @@ pub(crate) fn status_bar(
     // and the bar's info carries the whole text. With no left region the
     // middle one starts at the bar's left padding, where the left one did.
     .child(
-        with_gap(h_flex(), widget_gap)
+        with_gap(h_flex(), item_gap.or(widget_gap))
             .min_w_0()
             .items_center()
             .child(div().flex_shrink_0().child(toggle))
@@ -2827,10 +2832,13 @@ pub(crate) fn native_sidebar(
 const DISABLED_BOX: [f32; 2] = [240.0, 110.0];
 
 /// The connector's views and bars disabled, each whole: a sidebar, a list, a
-/// table, a scroll area, a tab bar and an expander.
+/// table, a scroll area, a tab bar and an expander. A wheel over the
+/// disabled list or table scrolls `page`, the page's scroll area round
+/// them, as Qt's area round a disabled view scrolls (kde-more.md K776).
 #[cfg(feature = "widgets")]
 pub(crate) fn disabled_widgets(
     ui: &Entity<InfoRegistry>,
+    page: &gpui::ScrollHandle,
     window: &mut Window,
     cx: &mut App,
 ) -> Vec<Stateful<Div>> {
@@ -2868,6 +2876,7 @@ pub(crate) fn disabled_widgets(
         .rows_cut()
         .when_some(crate::support::page_ground(cx), widgets::ViewFrame::ground)
         .disabled(true)
+        .wheel_to(page)
         .children(rows);
     let data = widgets::TableMirror::data_table(&table, cx)
         .focus_ring(false)
@@ -2879,6 +2888,7 @@ pub(crate) fn disabled_widgets(
         .of_view(&table_focus)
         .when_some(crate::support::page_ground(cx), widgets::ViewFrame::ground)
         .disabled(true)
+        .wheel_to(page)
         .size_full()
         .child(
             div()
@@ -2934,7 +2944,7 @@ pub(crate) fn disabled_widgets(
                 "List rows",
                 "native_theme_gpui::widgets::ViewFrame and ListRow::view_disabled",
                 "list.container, list.highlight, list.item_label, the selected row with SELECTED",
-                "none of its own",
+                "none of its own; under list.interaction QtItemView the wheel over it scrolls the page round it (native-theme-gpui/widgets/view_frame.rs, ViewFrame::wheel_to; kde-more.md K776)",
             ),
         ),
         boxed(
@@ -2944,7 +2954,7 @@ pub(crate) fn disabled_widgets(
                 "DataTable",
                 "native_theme_gpui::widgets::ViewFrame and TableParts::disabled, over gpui-component's DataTable, which has no disabled look",
                 "list.container, list.header, list.header_rest, list.highlight, list.item_label, and the grid in list.grid_color_disabled",
-                "no press, no focus and no sort; gpui-component's table, which has no such state, still takes the wheel",
+                "no press, no focus and no sort; under list.interaction QtItemView the wheel over it scrolls the page round it, the table kept still (native-theme-gpui/widgets/view_frame.rs, ViewFrame::wheel_to; kde-more.md K776), elsewhere gpui-component's table, which has no such state, takes it",
             ),
         ),
         boxed(

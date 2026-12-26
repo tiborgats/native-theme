@@ -63,7 +63,8 @@ impl DockAreaRenderer for Overlaid {
 /// 5523, a dock's outer edge: our line laid over gpui-component's hides its
 /// hairline, but under the pointer its pill, which it paints after the whole
 /// tree, shows on both sides of ours. Nor can the handle be ours: what a drag
-/// reports, `DockToggleEvent`, only gpui-component can make.
+/// reports, `DockToggleEvent`, only gpui-component can make
+/// (`a_drag_closing_a_dock_by_its_edge_is_a_dock_toggle`).
 #[gpui::test]
 fn a_line_over_a_docks_edge_leaves_the_toolkits_pill_beside_it(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
