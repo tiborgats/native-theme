@@ -23,6 +23,13 @@
 //                    opacity, visibility and width of its VerticalRoot,
 //                    VerticalPanningRoot, VerticalThumb and
 //                    VerticalPanningThumb; a line per change.
+//   scroll_fresh     RW2a's hide again, from a new control panel whose
+//                    indicators have not shown: the pointer moved from
+//                    outside the window onto the content only, and a
+//                    ChangeView with the pointer outside, each polled as in
+//                    scroll_states (run 51985050407: after the pointer had
+//                    been on the bar, the ScrollViewer stayed in
+//                    MouseIndicator for 12 s)
 //   title_bar_dark   RW5 dark: DWMWA_USE_IMMERSIVE_DARK_MODE set to 1 on the
 //                    host's window, then Rw.cs's title bar reads (active,
 //                    inactive, active again) as dark_<state>, then the
@@ -254,6 +261,47 @@ public partial class App
             MovePointer(0, 0);
             root!.Children.Remove(panel.Host);
             await Task.Delay(500);
+        }
+    }
+
+    // RW2a's hide from a viewer that has not shown its indicators yet: a new
+    // control panel, the pointer outside the window, 3 s, then the pointer
+    // moved onto the content (never onto the bar), and on another new panel
+    // a ChangeView with the pointer outside; each polled as scroll_states.
+    private async Task ScrollFreshCase()
+    {
+        foreach (string variant in new[] { "content", "change_view" })
+        {
+            MovePointer(20, 400);
+            ControlPanel panel = await ShowControlPanel();
+            try
+            {
+                ScrollViewer viewer = panel.Viewer;
+                viewer.ChangeView(null, 900, null, true);
+                MovePointer(20, 400);
+                await Task.Delay(3000);
+                RectInt32 v = Device(viewer);
+                (int X, int Y) content = (v.X + v.Width / 4, v.Y + v.Height / 2);
+                Action act;
+                string action;
+                if (variant == "content")
+                {
+                    act = () => PointAt(content);
+                    action = "pointer moved from outside the window onto the content, not the bar";
+                }
+                else
+                {
+                    act = () => viewer.ChangeView(null, Math.Max(0, viewer.VerticalOffset - 100), null, true);
+                    action = "ChangeView 100 up, the pointer outside the window";
+                }
+                await ScrollStates(viewer, "fresh_" + variant, action, act);
+            }
+            finally
+            {
+                MovePointer(0, 0);
+                root!.Children.Remove(panel.Host);
+                await Task.Delay(500);
+            }
         }
     }
 

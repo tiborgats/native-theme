@@ -30,7 +30,7 @@ on:
         required: false
         default: '["macos-15", "macos-26", "windows-11-arm"]'
       winui_plan:
-        description: "The winui-host job's plan (tools/winui-host/run.ps1 -Plan): all (the settings sets), rw (the 0.8.4 specification's runs RW0 to RW7; on windows-2025 its RW2c part), rw1d (the effects read before and after a set's writes), rw2b (rw's set HC-W alone), rw5 (rw's set TB-ACC alone), or rwo (the RW runs' open items: the dialog's and the scroll bar's causes, the accent title bar in dark mode)"
+        description: "The winui-host job's plan (tools/winui-host/run.ps1 -Plan): all (the settings sets), rw (the 0.8.4 specification's runs RW0 to RW7; on windows-2025 its RW2c part), rw1d (the effects read before and after a set's writes), rw2b (rw's set HC-W alone), rw5 (rw's set TB-ACC alone), or rwo (the RW runs' open items: the dialog's and the scroll bar's causes, the accent title bar in dark mode), or rwo2 (the scroll bar's hide from a fresh viewer)"
         required: false
         default: "all"
       kde_accent_pairs:
@@ -892,7 +892,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     # Plan rwo's cases are new: their failure is read from the artifact and
     # does not fail the run.
-    continue-on-error: ${{ inputs.winui_plan == 'rwo' }}
+    continue-on-error: ${{ inputs.winui_plan == 'rwo' || inputs.winui_plan == 'rwo2' }}
     strategy:
       fail-fast: false
       matrix:

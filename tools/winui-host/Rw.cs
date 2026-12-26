@@ -226,6 +226,7 @@ public partial class App
         await RwCase("title_bar_dark", TitleBarDarkCase);
         await RwCase("dialog_modes", DialogModesCase);
         await RwCase("scroll_states", ScrollStatesCase);
+        await RwCase("scroll_fresh", ScrollFreshCase);
         await RwCase("menu_item_boxes", MenuItemBoxesCase);
         await RwCase("tab_lines", TabLinesCase);
         await RwCase("disabled_parts", DisabledPartsCase);
