@@ -1001,7 +1001,9 @@ fn row(
                 }
                 let words = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
                 let words = words.map(|r| r.segmented_control.label(state));
-                let response = text::settled(ui, words.as_ref(), |ui| ui.add(button));
+                let response = text::settled(ui, words.as_ref(), |ui| {
+                    text::pens_centred(ui, |ui| ui.add(button))
+                });
                 ui.visuals_mut().widgets = kept;
                 response
             })

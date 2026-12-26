@@ -24,8 +24,8 @@ mod bounding;
 
 pub(crate) use bounding::release_dropped_faces;
 pub use bounding::{
-    advance_width, bounding_width, line_ascent, mark_kerns, mnemonic_line, natural_width,
-    space_advance,
+    advance_units, advance_width, bounding_width, line_ascent, mark_kerns, mnemonic_line,
+    natural_width, space_advance,
 };
 
 /// A byte buffer for one font face.

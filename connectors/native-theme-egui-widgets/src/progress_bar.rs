@@ -536,7 +536,8 @@ impl Label {
     fn paint(&self, ui: &egui::Ui, whole: egui::Rect, rtl: bool) -> egui::Rect {
         let place = at_end(whole, self.inset, self.width, rtl);
         let top = text::centred(ui.ctx(), &self.galley, whole.center().y, Some(&self.style));
-        let left = place.center().x - 0.5 * self.galley.size().x;
+        // started at Qt's pen across its box where the theme states Qt's metrics (K325, K350)
+        let left = text::centred_x(ui.ctx(), &self.galley, place);
         ui.painter().galley(
             egui::pos2(left, top),
             self.galley.clone(),

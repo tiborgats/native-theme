@@ -264,6 +264,21 @@ pub fn advance_width(defs: &FontDefinitions, font: &egui::FontId, text: &str) ->
     Some(widest as f32)
 }
 
+/// The advance of the one line `text` in `font` as Qt's `QFontMetricsF::horizontalAdvance` gives
+/// it, in 1/64 px, logical, not rounded: the line shaped as [`bounding_width`] shapes a text, its
+/// advance the core's `native_theme::fonts::qt_advance` at `font.size`. What KDE's Qt starts the
+/// pen of a text it centres by (`native_theme::fonts::qt_centred_pen_x`, kde-more.md K325, K350).
+///
+/// `None` where `text` holds a line break, and as [`advance_width`] says.
+pub fn advance_units(defs: &FontDefinitions, font: &egui::FontId, text: &str) -> Option<u32> {
+    if text.contains('\n') {
+        return None;
+    }
+    let data = heading(defs, font)?;
+    let glyphs = shaped_as_qt(data, text)?;
+    kept(data)?.qt_advance(font.size, glyphs)
+}
+
 /// The space's advance in `font` as Qt's `QFontMetrics::horizontalAdvance(u' ')` gives it, in
 /// whole pixels (K258): what a text-only tool button adds two of beside its label's
 /// [`natural_width`]. The space's glyph is the one epaint's shaper gives U+0020 in the face that

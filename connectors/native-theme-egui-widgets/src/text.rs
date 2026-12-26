@@ -201,6 +201,9 @@ pub(crate) enum QtWidth {
     /// `&` shown, with the `tables` feature.
     #[cfg(feature = "tables")]
     Section,
+    /// `QFontMetricsF::horizontalAdvance(text)`, of one line, in 1/64 px, logical: what KDE's Qt
+    /// centres a text by (`native_theme_egui::fonts::advance_units`, K325, K350).
+    Advance,
 }
 
 /// The widths [`qt_width`] measured in the last pass and in this one, by rule, face (its name and
@@ -265,6 +268,10 @@ pub(crate) fn qt_width(
         QtWidth::Bounding => native_theme_egui::fonts::bounding_width(&defs, font, text, scale),
         QtWidth::Natural => native_theme_egui::fonts::natural_width(&defs, font, text, scale),
         QtWidth::Space => native_theme_egui::fonts::space_advance(&defs, font),
+        // an advance in 1/64 px lies far inside f32's exact integers
+        QtWidth::Advance => {
+            native_theme_egui::fonts::advance_units(&defs, font, text).map(|units| units as f32)
+        }
         #[cfg(feature = "tables")]
         QtWidth::Section => text.split('\n').try_fold(0.0, |widest: f32, line| {
             let line = as_qt_label(line);
@@ -285,6 +292,85 @@ pub(crate) fn qt_width(
 pub(crate) fn natural_width(ctx: &egui::Context, galley: &egui::Galley) -> Option<f32> {
     let font = &galley.job.sections.first()?.format.font_id;
     qt_width(ctx, font, &as_qt_label(galley.text()), QtWidth::Natural)
+}
+
+/// Where the pen of `galley`, one line of one font laid centred across `room`, starts where KDE's
+/// Qt starts the pen of a text it centres, where the theme installed in `ctx` states
+/// `typography.text_metrics` `QtFontMetrics`: `native_theme::fonts::qt_centred_pen_x` across
+/// `room` on the text's advance as Qt gives it ([`QtWidth::Advance`]), not egui's width
+/// (kde-more.md K325, K350). `None` where it states none, `galley` is not one line of one font,
+/// or the rule does not reach its face or text: egui's own centring then.
+pub(crate) fn qt_centred_x(
+    ctx: &egui::Context,
+    galley: &egui::Galley,
+    room: egui::Rect,
+) -> Option<f32> {
+    let [section] = galley.job.sections.as_slice() else {
+        return None;
+    };
+    if galley.rows.len() != 1 {
+        return None;
+    }
+    let advance = qt_width(
+        ctx,
+        &section.format.font_id,
+        galley.text(),
+        QtWidth::Advance,
+    )?;
+    // an advance in 1/64 px, read from a u32, is a whole number f32 holds exactly
+    let advance = advance as u32;
+    Some(native_theme_egui::native_theme::fonts::qt_centred_pen_x(
+        room.left(),
+        room.width(),
+        advance,
+    ))
+}
+
+/// Where the left of `galley`, laid centred across `room`, stands: Qt's pen where
+/// [`qt_centred_x`] gives one, else its middle on `room`'s.
+pub(crate) fn centred_x(ctx: &egui::Context, galley: &egui::Galley, room: egui::Rect) -> f32 {
+    qt_centred_x(ctx, galley, room).unwrap_or(room.center().x - 0.5 * galley.size().x)
+}
+
+/// What `add` adds to `ui`, each text it paints whose middle egui put within half a point of the
+/// middle of the response's rect started where [`qt_centred_x`] starts it across that rect; as
+/// egui paints it where the theme states no `typography.text_metrics` `QtFontMetrics`, and every
+/// text not centred so (beside an icon, or laid at an end).
+pub(crate) fn pens_centred(
+    ui: &mut egui::Ui,
+    add: impl FnOnce(&mut egui::Ui) -> egui::Response,
+) -> egui::Response {
+    let first = next_shape(ui);
+    let response = add(ui);
+    if !qt_metrics(ui.ctx()) {
+        return response;
+    }
+    let room = response.rect;
+    let mut lines = Vec::new();
+    each_shape(ui, first, |shape| {
+        if let egui::Shape::Text(line) = shape {
+            lines.push((line.pos.x, Arc::clone(&line.galley)));
+        }
+    });
+    let ctx = ui.ctx().clone();
+    let mut to = lines
+        .iter()
+        .map(|(left, galley)| {
+            let middle = left + 0.5 * galley.size().x;
+            ((middle - room.center().x).abs() < 0.5)
+                .then(|| qt_centred_x(&ctx, galley, room))
+                .flatten()
+        })
+        .collect::<Vec<_>>()
+        .into_iter();
+    each_shape(ui, first, |shape| {
+        if let egui::Shape::Text(line) = shape
+            && let Some(Some(left)) = to.next()
+        {
+            line.pos.x = left;
+        }
+    });
+    response
 }
 
 /// `text` as egui draws it, written as a Qt label: each `&` doubled, which Qt shows as one, as
