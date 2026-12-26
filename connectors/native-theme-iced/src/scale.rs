@@ -90,6 +90,28 @@ pub(crate) fn menu_key_at(point: Point) {
     MENU_KEY_AT.with(|at| at.set(Some(point)));
 }
 
+/// Where the Menu key opens the context menu round an item view for its
+/// current item, whose box lies at `item` in the window and is drawn
+/// `scrolled` up and left: that box's centre as Qt's `QRect::center()`
+/// takes it, x + (w − 1) / 2 and y + (h − 1) / 2 rounded down, wherever
+/// the box lies, out of view too (probe Q72, KQ-72.1, KQ-72.2; KQ-65.4).
+pub(crate) fn menu_key_item_point(item: Rectangle, scrolled: Vector) -> Point {
+    Point::new(
+        item.x - scrolled.x + ((item.width - 1.0) / 2.0).floor(),
+        item.y - scrolled.y + ((item.height - 1.0) / 2.0).floor(),
+    )
+}
+
+/// Where the Menu key opens the context menu round an item view at `view`
+/// in the window with no current item: w / 2 and (h − 1) / 2 of the view,
+/// rounded down, in both directions (probe Q72, KQ-72.3).
+pub(crate) fn menu_key_view_point(view: Rectangle) -> Point {
+    Point::new(
+        view.x + (view.width / 2.0).floor(),
+        view.y + ((view.height - 1.0) / 2.0).floor(),
+    )
+}
+
 /// The point [`menu_key_at`] stated, cleared.
 pub(crate) fn take_menu_key_at() -> Option<Point> {
     MENU_KEY_AT.with(Cell::take)

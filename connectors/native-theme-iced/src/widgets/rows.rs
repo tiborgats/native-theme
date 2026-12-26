@@ -1935,18 +1935,24 @@ where
             }
         }
         // The Menu key opens the context menu round the list at the current
-        // row's centre, as it lies in the view, whatever the pointer's place
-        // (kde-more.md K1185); with none current it asks nothing.
-        if held
-            && list
-            && crate::scale::is_menu_key(event)
-            && let Some(row) = self.current(state)
-            && let Some(bounds) = content(layout)
-                .and_then(|rows| rows.children().nth(row))
-                .map(|row| row.bounds())
-        {
-            let (centre, scrolled) = (bounds.center(), scrolled.unwrap_or(Vector::ZERO));
-            crate::scale::menu_key_at(Point::new(centre.x - scrolled.x, centre.y - scrolled.y));
+        // row's centre, also out of view, whatever the pointer's place; with
+        // none current at the list's middle (kde-more.md K1185; probe Q72,
+        // KQ-72.1 to KQ-72.3).
+        if held && list && crate::scale::is_menu_key(event) {
+            let point = match self.current(state) {
+                Some(row) => content(layout)
+                    .and_then(|rows| rows.children().nth(row))
+                    .map(|row| {
+                        crate::scale::menu_key_item_point(
+                            row.bounds(),
+                            scrolled.unwrap_or(Vector::ZERO),
+                        )
+                    }),
+                None => Some(crate::scale::menu_key_view_point(layout.bounds())),
+            };
+            if let Some(point) = point {
+                crate::scale::menu_key_at(point);
+            }
         }
         // Left and Right make the first row current in a list with none
         // current (K293, K349); a list with a current row passes them on,

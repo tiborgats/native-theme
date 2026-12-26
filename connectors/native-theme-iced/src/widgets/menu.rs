@@ -4422,14 +4422,20 @@ where
 /// left to right, to its left right to left; sliding in along the window's
 /// edge on its own side and flipping to the pointer's other side at the
 /// opposite edge and at the bottom; under another theme `iced_aw` places
-/// it, its corner at the pointer, flipped to stay in the window. Where the
-/// underlay holds a [`crate::widgets::List`] or a [`crate::widgets::Table`]
-/// under Qt's item view model (`list.interaction` `QtItemView`) that holds
-/// the focus and a current item, the Menu key opens it at that item's
-/// centre as the view shows it, wherever the pointer is (kde-more.md
-/// K1185), placed as KDE places it (K1186: to the right of the centre,
-/// right to left too, unless the pointer was last seen near it); Shift+F10
-/// opens nothing, as in KDE. Where the
+/// it, its corner at the pointer, flipped to stay in the window. Under
+/// Qt's item view model (`list.interaction` `QtItemView`) the press of the
+/// right button that opens it reaches the underlay first as a press no
+/// widget took, so that a [`crate::widgets::List`] or a
+/// [`crate::widgets::Table`] under it chooses the row under the pointer,
+/// as KDE's view chooses it and then sends its context menu event
+/// (kde-more.md K300; probe Q72, KQ-72.7). Where the underlay holds such a
+/// list or table that holds the focus, the Menu key opens it at the
+/// current row's or cell's centre as the view lays it, also where it is
+/// scrolled out of view, or at the view's middle with none current,
+/// wherever the pointer is (K1185; KQ-72.1 to KQ-72.3), placed as KDE
+/// places it (K1186, KQ-72.6: to the right of the point, right to left
+/// too, unless the pointer was last seen near it); Shift+F10 opens
+/// nothing, as in KDE (KQ-72.4). Where the
 /// theme states that a press outside the menu is used up
 /// (`layout.context_menu_dismissal` `OutsidePressConsumed`, kde-breeze's)
 /// a press outside it, right or left, closes it and goes no further: it
@@ -4462,6 +4468,13 @@ pub struct Context<'a, Message, Renderer> {
     keys: Rc<[KeyEntry]>,
     titles: Rc<[MnemonicItem]>,
     id: Option<widget::Id>,
+    /// The theme states Qt's item view model (`list.interaction`
+    /// `QtItemView`), whose view chooses a row at a right press before the
+    /// context menu opens (kde-more.md K300).
+    item_view: bool,
+    /// Set while the press that opens the menu goes to the underlay
+    /// ([`Uncaptured`]).
+    opening: Rc<Cell<bool>>,
 }
 
 impl<Message, Renderer> Context<'_, Message, Renderer> {
@@ -4559,6 +4572,11 @@ where
         checks,
         spots: Rc::clone(&spots),
     };
+    let opening = Rc::new(Cell::new(false));
+    let underlay = Uncaptured {
+        inner: underlay.into(),
+        opening: Rc::clone(&opening),
+    };
     // The panel is the rows' own ([`EntryWidget`]): `iced_aw` fills none.
     let inner = iced_aw::ContextMenu::new(underlay, move || panel.panel()).style(|_, _| {
         iced_aw::style::context_menu::Style {
@@ -4572,7 +4590,146 @@ where
         keys: keys.into(),
         titles: titles.into(),
         id: None,
+        item_view: r.list.interaction == Some(native_theme::ListInteraction::QtItemView),
+        opening,
     })
+}
+
+/// A [`Context`]'s underlay as `iced_aw`'s `ContextMenu` holds it: the
+/// underlay itself, its tree the underlay's own, save that the press of the
+/// right button that opens the menu reaches it as a press no widget took
+/// (`opening`), where `iced_aw` has taken it before its underlay sees it
+/// (iced_aw 0.14.1 `src/widget/context_menu.rs`, `update`).
+struct Uncaptured<'a, Message, Renderer> {
+    inner: Element<'a, Message, Theme, Renderer>,
+    opening: Rc<Cell<bool>>,
+}
+
+impl<'a, Message, Renderer> From<Uncaptured<'a, Message, Renderer>>
+    for Element<'a, Message, Theme, Renderer>
+where
+    Message: 'a,
+    Renderer: iced_core::Renderer + 'a,
+{
+    fn from(underlay: Uncaptured<'a, Message, Renderer>) -> Self {
+        Element::new(underlay)
+    }
+}
+
+impl<Message, Renderer> Widget<Message, Theme, Renderer> for Uncaptured<'_, Message, Renderer>
+where
+    Renderer: iced_core::Renderer,
+{
+    fn tag(&self) -> tree::Tag {
+        self.inner.as_widget().tag()
+    }
+
+    fn state(&self) -> tree::State {
+        self.inner.as_widget().state()
+    }
+
+    fn children(&self) -> Vec<Tree> {
+        self.inner.as_widget().children()
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        self.inner.as_widget().diff(tree);
+    }
+
+    fn size(&self) -> Size<Length> {
+        self.inner.as_widget().size()
+    }
+
+    fn size_hint(&self) -> Size<Length> {
+        self.inner.as_widget().size_hint()
+    }
+
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        self.inner.as_widget_mut().layout(tree, renderer, limits)
+    }
+
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        self.inner
+            .as_widget()
+            .draw(tree, renderer, theme, style, layout, cursor, viewport);
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn iced_core::widget::Operation,
+    ) {
+        self.inner
+            .as_widget_mut()
+            .operate(tree, layout, renderer, operation);
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        if self.opening.get() {
+            let mut messages = Vec::new();
+            let mut own = Shell::new(&mut messages);
+            self.inner.as_widget_mut().update(
+                tree, event, layout, cursor, renderer, clipboard, &mut own, viewport,
+            );
+            shell.merge(own, |message| message);
+        } else {
+            self.inner.as_widget_mut().update(
+                tree, event, layout, cursor, renderer, clipboard, shell, viewport,
+            );
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        self.inner
+            .as_widget()
+            .mouse_interaction(tree, layout, cursor, viewport, renderer)
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut Tree,
+        layout: Layout<'b>,
+        renderer: &Renderer,
+        viewport: &Rectangle,
+        translation: Vector,
+    ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
+        self.inner
+            .as_widget_mut()
+            .overlay(tree, layout, renderer, viewport, translation)
+    }
 }
 
 /// What a [`Context`]'s menu is built from each time it opens.
@@ -4761,6 +4918,10 @@ where
             if *event == Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right))
                 && cursor.is_over(layout.bounds())
             {
+                // The press that opens the menu reaches the underlay as one
+                // no widget took, where the theme states Qt's item view,
+                // whose view chooses the row under it first (K300).
+                self.opening.set(self.item_view && !wait.open);
                 *wait = ContextWait {
                     open: !wait.open,
                     at: cursor.position().unwrap_or_default(),
@@ -4773,16 +4934,24 @@ where
                 child, event, layout, cursor, renderer, clipboard, shell, viewport,
             );
         }
-        // The Menu key an item view under it took with a current item
-        // (`list.interaction` `QtItemView`, kde-more.md K1185): the menu
-        // opened at that item's centre by a press of the right button there,
-        // as `iced_aw` opens it; `iced_aw` takes the press before its
-        // underlay sees it, so no row is chosen by it.
+        self.opening.set(false);
+        // The Menu key a list or table under it took (`list.interaction`
+        // `QtItemView`, kde-more.md K1185, KQ-72.1): the menu opened at the
+        // point the view states, its current item's centre, also out of view, or
+        // its middle, by a press of the right button there, as `iced_aw`
+        // opens it, the press kept inside the bounds `iced_aw` opens at and
+        // the menu placed from the point itself; `iced_aw` takes the press
+        // before its underlay sees it, so no row is chosen by it.
         let Some(at) = menu_key.then(crate::scale::take_menu_key_at).flatten() else {
             return;
         };
+        let bounds = layout.bounds();
+        let inside = Point::new(
+            at.x.clamp(bounds.x, bounds.x + (bounds.width - 1.0).max(0.0)),
+            at.y.clamp(bounds.y, bounds.y + (bounds.height - 1.0).max(0.0)),
+        );
         let opened = match state_mut::<ContextWait>(tree) {
-            Some(wait) if !wait.open && layout.bounds().contains(at) => {
+            Some(wait) if !wait.open => {
                 *wait = ContextWait {
                     open: true,
                     at,
@@ -4799,7 +4968,7 @@ where
                 child,
                 &press,
                 layout,
-                mouse::Cursor::Available(at),
+                mouse::Cursor::Available(inside),
                 renderer,
                 clipboard,
                 shell,
@@ -4934,11 +5103,12 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, Message, Renderer> {
         let Some(seen) = self.wait.by_key else {
             return (self.pointer, self.look.rtl);
         };
-        let (dx, dy) = (
-            self.pointer.x - self.wait.at.x,
-            self.pointer.y - self.wait.at.y,
-        );
-        match seen.map(|seen| Point::new(seen.x + dx, seen.y + dy)) {
+        // Both in the window: a scrollable round the menu hands its
+        // children the pointer's moves as the window has them, the cursor
+        // alone moved by its offset (iced_widget 0.14.2 `src/scrollable.rs`,
+        // `update`), and the menu's point is laid by the overlay's
+        // translation (review 62 S2).
+        match seen {
             Some(seen) if self.look.rtl && seen_near(seen, self.pointer) => {
                 (Point::new(seen.x, self.pointer.y), true)
             }
