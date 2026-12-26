@@ -10,7 +10,7 @@ use iced_core::{Pixels, Point};
 use native_theme::{MotionPreference, Preset, Stroke, ThemeContext};
 
 use super::*;
-use crate::widgets::drop_down::tests::{framed, key_event, near, over, send, send_told};
+use crate::widgets::drop_down::tests::{framed, held_key, key_event, near, over, send, send_told};
 use crate::widgets::text_field::tests::{
     El, Swatch, TestResult, Timed, Window, assert_between, kde,
 };
@@ -746,13 +746,13 @@ fn arrows_move_the_selection() -> TestResult {
     Ok(())
 }
 
-/// Where the theme states no `tab.interaction` (adwaita), the bar answers
-/// as `iced_aw`'s `TabBar` (iced_aw 0.14.1 `src/widget/tab_bar.rs`,
+/// Where the theme states no `tab.interaction` (Windows 11), the bar
+/// answers as `iced_aw`'s `TabBar` (iced_aw 0.14.1 `src/widget/tab_bar.rs`,
 /// `update`): a left press chooses a tab at the press, and the focused bar
 /// takes no Left or Right and the wheel's lines choose no tab.
 #[test]
 fn without_an_interaction_the_bar_takes_no_arrow_and_no_wheel() -> TestResult {
-    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let r = native_theme::Theme::preset(Preset::Windows11).resolve(&ThemeContext::light());
     assert_eq!(r.tab.interaction, None);
     let (mut window, chosen) = three(&r, 1)?;
     focus_by_key(&mut window);
@@ -2303,8 +2303,7 @@ fn notebook(
 /// each end, `tab.scroll_button(NONE).min_size[0]` wide and the bar's full
 /// height, the bar's padding not laid at either; between them only whole
 /// tabs, widened to fill the room, the first and the last running 1 under
-/// the buttons. What a press does is pending the probe GN-81. kde-breeze,
-/// whose bar is Qt's, lays none.
+/// the buttons. kde-breeze, whose bar is Qt's, lays none.
 #[test]
 fn the_notebook_lays_a_scroll_button_at_each_end() -> TestResult {
     let (r, window) = notebook(false, 12, 300.0)?;
@@ -2541,5 +2540,424 @@ fn the_notebooks_buttons_from_right_to_left() -> TestResult {
         bar.x + bar.width - button + 1.0,
         "the first tab 1 under the button back"
     );
+    Ok(())
+}
+
+/// adwaita, which states `tab.interaction` `GtkNotebook` (GN-81), from
+/// right to left where `rtl`.
+fn adwaita(rtl: bool) -> ResolvedTheme {
+    let context = if rtl {
+        ThemeContext::light().with_direction(native_theme::Direction::Rtl)
+    } else {
+        ThemeContext::light()
+    };
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&context);
+    assert_eq!(
+        r.tab.interaction,
+        Some(native_theme::TabInteraction::GtkNotebook)
+    );
+    r
+}
+
+/// adwaita's notebook of 12 tabs labelled "Tab", 300 wide, which does not
+/// fit them, the one at `selected` open, each choice pushed to `chosen`.
+fn notebook_bar(r: &ResolvedTheme, selected: usize, chosen: &Chosen) -> Mapped<El<'static>> {
+    let push = Rc::clone(chosen);
+    let labels = (0..12).map(|_| label("Tab")).collect();
+    let bar = TabBar::new(r, labels, selected, move |i| {
+        push.borrow_mut().push(i);
+    })?
+    .width(Length::Fixed(300.0))
+    .id(widget::Id::new(ID));
+    Ok(framed(bar, None))
+}
+
+/// A window of [`notebook_bar`].
+fn notebook_window(
+    r: &ResolvedTheme,
+    selected: usize,
+    chosen: &Chosen,
+) -> Result<Window<'static>, Box<dyn std::error::Error>> {
+    Ok(Window::new(notebook_bar(r, selected, chosen)?, SIZE)?)
+}
+
+fn left_press() -> Event {
+    Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+}
+
+fn left_release() -> Event {
+    Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+}
+
+/// GN-81a: a left press on a scroll button of adwaita's notebook chooses
+/// the next tab (the button at the trailing end) or the previous one, at
+/// the press, never going round: at the first tab the button back chooses
+/// none, at the last the one forward; every press, a disabled button's
+/// too, gives the bar the focus, and no ring shows for it.
+#[test]
+fn a_press_on_a_notebook_arrow_steps_one_tab_and_never_goes_round() -> TestResult {
+    let r = adwaita(false);
+    for (selected, forward, want) in [
+        (0, false, None),
+        (0, true, Some(1)),
+        (5, false, Some(4)),
+        (5, true, Some(6)),
+        (11, false, Some(10)),
+        (11, true, None),
+    ] {
+        let what = format!("from {selected}, forward {forward}");
+        let chosen = Chosen::default();
+        let mut window = notebook_window(&r, selected, &chosen)?;
+        let [back, ahead] = notebook_buttons(&window)?;
+        let cursor = at(if forward { ahead } else { back }.center());
+        assert!(!window.holds_focus(), "{what}: focused before the press");
+        assert!(send(&mut window, left_press(), cursor), "{what}: not taken");
+        assert_eq!(
+            chosen.borrow().first().copied(),
+            want,
+            "{what}: at the press"
+        );
+        assert_eq!(chosen.borrow().len(), usize::from(want.is_some()), "{what}");
+        assert!(window.holds_focus(), "{what}: the bar not focused");
+        let _ = send(&mut window, left_release(), cursor);
+        assert_eq!(
+            chosen.borrow().len(),
+            usize::from(want.is_some()),
+            "{what}: the release chose"
+        );
+    }
+    match tab_bar_look(&r, true)?.focus {
+        TabFocus::Ring(pointer, _) => assert!(pointer.is_none(), "a ring for a press"),
+        TabFocus::Underline(line) => assert!(line.keyboard_only, "a line for a press"),
+        TabFocus::None => {}
+    }
+    Ok(())
+}
+
+/// GN-81a and GN-81b: the scroll buttons are disabled at the first and the
+/// last tab, not at the strip's ends: tab 1 open, its strip at its start,
+/// the button back still chooses tab 0.
+#[test]
+fn the_notebooks_button_back_is_enabled_past_the_first_tab() -> TestResult {
+    let r = adwaita(false);
+    let chosen = Chosen::default();
+    let mut window = notebook_window(&r, 1, &chosen)?;
+    assert_eq!(bar_state(&window).map(|state| state.start), Some(0));
+    let [back, _] = notebook_buttons(&window)?;
+    let _ = send(&mut window, left_press(), at(back.center()));
+    assert_eq!(*chosen.borrow(), vec![0]);
+    Ok(())
+}
+
+/// GN-81b: held, the button forward chooses one more tab 500 ms after the
+/// press and then one every 250 ms, each from the tab the application
+/// opened last; the release stops it; at the last tab it stops.
+#[test]
+fn a_held_notebook_arrow_repeats_after_500_then_every_250_ms() -> TestResult {
+    let r = adwaita(false);
+    let chosen = Chosen::default();
+    let mut window = notebook_window(&r, 0, &chosen)?;
+    let [_, forward] = notebook_buttons(&window)?;
+    let cursor = at(forward.center());
+    let before = Instant::now();
+    let _ = send(&mut window, left_press(), cursor);
+    let after = Instant::now();
+    assert_eq!(*chosen.borrow(), vec![1], "the first step at the press");
+    let due = bar_state(&window)
+        .and_then(|state| state.due)
+        .ok_or("no repeat due")?;
+    let first = Duration::from_millis(500);
+    assert!(
+        due >= before + first && due <= after + first,
+        "the first repeat not 500 ms after the press"
+    );
+    window.rebuild(notebook_bar(&r, 1, &chosen)?);
+    let _ = window.frame(due - Duration::from_millis(1), cursor);
+    assert_eq!(*chosen.borrow(), vec![1], "a repeat before 500 ms");
+    let _ = window.frame(due, cursor);
+    assert_eq!(*chosen.borrow(), vec![1, 2], "the first repeat");
+    window.rebuild(notebook_bar(&r, 2, &chosen)?);
+    let _ = window.frame(due + Duration::from_millis(249), cursor);
+    assert_eq!(
+        *chosen.borrow(),
+        vec![1, 2],
+        "the next repeat before 250 ms"
+    );
+    let _ = window.frame(due + Duration::from_millis(250), cursor);
+    assert_eq!(*chosen.borrow(), vec![1, 2, 3], "the next repeat");
+    window.rebuild(notebook_bar(&r, 3, &chosen)?);
+    let _ = send(&mut window, left_release(), cursor);
+    let _ = window.frame(due + Duration::from_secs(2), cursor);
+    assert_eq!(
+        *chosen.borrow(),
+        vec![1, 2, 3],
+        "a repeat after the release"
+    );
+
+    let chosen = Chosen::default();
+    let mut window = notebook_window(&r, 10, &chosen)?;
+    let [_, forward] = notebook_buttons(&window)?;
+    let cursor = at(forward.center());
+    let _ = send(&mut window, left_press(), cursor);
+    assert_eq!(*chosen.borrow(), vec![11]);
+    let due = bar_state(&window)
+        .and_then(|state| state.due)
+        .ok_or("no repeat due")?;
+    window.rebuild(notebook_bar(&r, 11, &chosen)?);
+    let _ = window.frame(due, cursor);
+    assert_eq!(*chosen.borrow(), vec![11], "a repeat past the last tab");
+    assert_eq!(bar_state(&window).and_then(|state| state.due), None);
+    Ok(())
+}
+
+/// A release another widget took ends a held scroll button too: no step
+/// when its repeat was due.
+#[test]
+fn a_held_notebook_arrow_released_where_another_widget_takes_it_stops() -> TestResult {
+    let r = adwaita(false);
+    let chosen = Chosen::default();
+    let mut window = notebook_window(&r, 0, &chosen)?;
+    let [_, forward] = notebook_buttons(&window)?;
+    let cursor = at(forward.center());
+    let _ = send(&mut window, left_press(), cursor);
+    let due = bar_state(&window)
+        .and_then(|state| state.due)
+        .ok_or("no repeat due")?;
+    window.rebuild(notebook_bar(&r, 1, &chosen)?);
+    let mut messages: Vec<()> = Vec::new();
+    let mut shell = Shell::new(&mut messages);
+    shell.capture_event();
+    window.element.as_widget_mut().update(
+        &mut window.tree,
+        &left_release(),
+        Layout::new(&window.node),
+        cursor,
+        &window.renderer,
+        &mut iced_core::clipboard::Null,
+        &mut shell,
+        &Rectangle::with_size(window.size),
+    );
+    assert_eq!(
+        bar_state(&window).and_then(|state| state.scrolling),
+        None,
+        "still held"
+    );
+    let _ = window.frame(due, cursor);
+    assert_eq!(*chosen.borrow(), vec![1], "a repeat after the release");
+    Ok(())
+}
+
+/// GN-81c: a middle press on a scroll button of adwaita's notebook chooses
+/// no tab and focuses the bar; a right press chooses the first tab on the
+/// button back and the last one on the button forward, none on a disabled
+/// button.
+#[test]
+fn a_middle_press_on_a_notebook_arrow_focuses_and_a_right_press_goes_to_an_end() -> TestResult {
+    let r = adwaita(false);
+    let pressed = |button| Event::Mouse(mouse::Event::ButtonPressed(button));
+    let chosen = Chosen::default();
+    let mut window = notebook_window(&r, 5, &chosen)?;
+    let [back, forward] = notebook_buttons(&window)?;
+    for button in [back, forward] {
+        assert!(send(
+            &mut window,
+            pressed(mouse::Button::Middle),
+            at(button.center())
+        ));
+    }
+    assert!(chosen.borrow().is_empty(), "a middle press chose a tab");
+    assert!(
+        window.holds_focus(),
+        "a middle press left the bar unfocused"
+    );
+    let _ = send(
+        &mut window,
+        pressed(mouse::Button::Right),
+        at(forward.center()),
+    );
+    let _ = send(
+        &mut window,
+        pressed(mouse::Button::Right),
+        at(back.center()),
+    );
+    assert_eq!(*chosen.borrow(), vec![11, 0]);
+    for (selected, forward) in [(0, false), (11, true)] {
+        let chosen = Chosen::default();
+        let mut window = notebook_window(&r, selected, &chosen)?;
+        let [back, ahead] = notebook_buttons(&window)?;
+        let button = if forward { ahead } else { back };
+        let _ = send(
+            &mut window,
+            pressed(mouse::Button::Right),
+            at(button.center()),
+        );
+        assert!(
+            chosen.borrow().is_empty(),
+            "a right press on the disabled button from {selected}"
+        );
+    }
+    Ok(())
+}
+
+/// GN-81e: with the focus, adwaita's notebook takes Left and Right and
+/// Ctrl+Page Up and Ctrl+Page Down, each going round at the ends, Home and
+/// End, Left and Right swapped from right to left; without the focus no
+/// key. GN-81d: the wheel's lines choose no tab, move no strip and pass on.
+#[test]
+fn the_notebooks_keys_go_round_and_the_wheel_chooses_none() -> TestResult {
+    let plain = |named| arrow(named, false);
+    let ctrl = |named| {
+        held_key(
+            keyboard::Key::Named(named),
+            None,
+            false,
+            keyboard::Modifiers::CTRL,
+        )
+    };
+    let cases = [
+        (
+            false,
+            0,
+            plain(key::Named::ArrowLeft),
+            Some(11),
+            "Left at the first",
+        ),
+        (false, 0, plain(key::Named::ArrowRight), Some(1), "Right"),
+        (
+            false,
+            11,
+            plain(key::Named::ArrowRight),
+            Some(0),
+            "Right at the last",
+        ),
+        (false, 5, plain(key::Named::ArrowLeft), Some(4), "Left"),
+        (
+            false,
+            0,
+            ctrl(key::Named::PageUp),
+            Some(11),
+            "Ctrl+Page Up at the first",
+        ),
+        (
+            false,
+            11,
+            ctrl(key::Named::PageDown),
+            Some(0),
+            "Ctrl+Page Down at the last",
+        ),
+        (
+            false,
+            5,
+            ctrl(key::Named::PageDown),
+            Some(6),
+            "Ctrl+Page Down",
+        ),
+        (false, 5, plain(key::Named::Home), Some(0), "Home"),
+        (false, 5, plain(key::Named::End), Some(11), "End"),
+        (
+            true,
+            5,
+            plain(key::Named::ArrowLeft),
+            Some(6),
+            "Left, right to left",
+        ),
+        (
+            true,
+            0,
+            plain(key::Named::ArrowRight),
+            Some(11),
+            "Right at the first, right to left",
+        ),
+        (
+            true,
+            5,
+            ctrl(key::Named::PageUp),
+            Some(4),
+            "Ctrl+Page Up, right to left",
+        ),
+    ];
+    for (rtl, selected, event, want, what) in cases {
+        let r = adwaita(rtl);
+        let chosen = Chosen::default();
+        let mut window = notebook_window(&r, selected, &chosen)?;
+        focus_by_key(&mut window);
+        let handled = window.event(event, mouse::Cursor::Unavailable);
+        assert!(handled.captured, "{what}: not taken");
+        assert_eq!(chosen.borrow().last().copied(), want, "{what}");
+        assert_eq!(chosen.borrow().len(), 1, "{what}");
+    }
+    let r = adwaita(false);
+    let chosen = Chosen::default();
+    let mut window = notebook_window(&r, 5, &chosen)?;
+    let handled = window.event(plain(key::Named::ArrowRight), mouse::Cursor::Unavailable);
+    assert!(!handled.captured, "a key taken without the focus");
+    let start = bar_state(&window).map(|state| state.start);
+    let (_, tabs) = nodes(&window);
+    let over = at(tabs.get(5).ok_or("no tab 5")?.center());
+    for (x, y) in [(0.0, -1.0), (0.0, 1.0), (-1.0, 0.0), (1.0, 0.0)] {
+        let wheel = Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Lines { x, y },
+        });
+        assert!(
+            !send(&mut window, wheel, over),
+            "the wheel ({x}, {y}) taken"
+        );
+    }
+    assert!(chosen.borrow().is_empty(), "the wheel chose a tab");
+    assert_eq!(bar_state(&window).map(|state| state.start), start);
+    Ok(())
+}
+
+/// The tabs adwaita's notebook in `window` shows whole between its scroll
+/// buttons, the first and the last running 1 under them (GN-77).
+fn notebook_shown(window: &Window<'_>) -> Result<Vec<usize>, String> {
+    let [back, forward] = notebook_buttons(window)?;
+    let (_, tabs) = nodes(window);
+    Ok(tabs
+        .iter()
+        .take(12)
+        .enumerate()
+        .filter(|(_, tab)| {
+            tab.x >= back.x + back.width - 1.0 - 0.01 && tab.x + tab.width <= forward.x + 1.0 + 0.01
+        })
+        .map(|(i, _)| i)
+        .collect())
+}
+
+/// GN-81a, GN-81e: the notebook's strip moves only where the tab made
+/// current was not shown, by whole tabs, as far as puts it at the end it
+/// came in from; the first or the last tab shows the strip's first or last
+/// tabs, each in the one layout that follows the choice.
+#[test]
+fn the_notebooks_strip_moves_only_for_a_hidden_tab() -> TestResult {
+    let r = adwaita(false);
+    let chosen = Chosen::default();
+    let mut window = notebook_window(&r, 0, &chosen)?;
+    let first = notebook_shown(&window)?;
+    let k = first.len();
+    assert!(
+        k >= 2 && k < 12 && first.first() == Some(&0),
+        "shown at the start: {first:?}"
+    );
+    window.rebuild(notebook_bar(&r, k - 1, &chosen)?);
+    assert_eq!(
+        notebook_shown(&window)?,
+        first,
+        "a shown tab moved the strip"
+    );
+    window.rebuild(notebook_bar(&r, k, &chosen)?);
+    let moved: Vec<usize> = (1..=k).collect();
+    assert_eq!(notebook_shown(&window)?, moved, "the next hidden tab");
+    window.rebuild(notebook_bar(&r, 1, &chosen)?);
+    assert_eq!(
+        notebook_shown(&window)?,
+        moved,
+        "a shown tab moved the strip"
+    );
+    window.rebuild(notebook_bar(&r, 0, &chosen)?);
+    assert_eq!(notebook_shown(&window)?, first, "the tab hidden before");
+    window.rebuild(notebook_bar(&r, 11, &chosen)?);
+    let last: Vec<usize> = ((12 - k)..12).collect();
+    assert_eq!(notebook_shown(&window)?, last, "the last tab");
     Ok(())
 }

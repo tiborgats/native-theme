@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use iced_core::layout::{self, Layout};
 use iced_core::renderer::{self, Quad};
+use iced_core::time::{Duration, Instant};
 use iced_core::widget::operation::Focusable as _;
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
@@ -172,6 +173,12 @@ pub(crate) struct TabBarLook {
     /// measured: the `[measure 0.8.3] (KDE K243)` entry, item 6); else, as
     /// `iced_aw`'s `TabBar`, no key and no wheel chooses one.
     pub(crate) qt_keys: bool,
+    /// Whether the theme states `tab.interaction` `GtkNotebook` (adwaita,
+    /// gnome-black-box.md GN-81): a scroll button's press steps one tab and
+    /// focuses the bar, held it repeats, a right press goes to an end; with
+    /// the focus Left and Right, Ctrl+Page Up and Ctrl+Page Down choose the
+    /// next tab going round, Home and End the ends; the wheel chooses none.
+    pub(crate) gtk_notebook: bool,
     /// The width of `tab.bar(NONE)`'s line on its left and its right side:
     /// the room an end with a scroll button keeps ([`ScrollButtons`]).
     pub(crate) side_lines: [f32; 2],
@@ -196,6 +203,12 @@ const SCROLL_STATES: [WidgetState; 4] = [
 /// scroll buttons (`native_theme::TabLayout::GtkNotebook`, gnome-black-box.md
 /// GN-77).
 const UNDER_THE_BUTTONS: f32 = 1.0;
+
+/// When a left press held on a scroll button of GTK's notebook steps again
+/// (`native_theme::TabInteraction::GtkNotebook`, gnome-black-box.md GN-81b):
+/// about 500 ms after the press, then about every 250 ms (read under load,
+/// the shortest intervals 500.4 and 249.8 ms).
+const NOTEBOOK_REPEAT: [Duration; 2] = [Duration::from_millis(500), Duration::from_millis(250)];
 
 /// GTK's notebook's overflow (`native_theme::TabLayout::GtkNotebook`): one
 /// scroll button at each end of the bar, the bar's full height, the one at
@@ -337,6 +350,17 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
             _ => return Err(Unmapped(homes.kind)),
         },
     };
+    let gtk_notebook = t.interaction == Some(native_theme::TabInteraction::GtkNotebook);
+    // GTK's notebook shows no ring for the focus a press on a scroll button
+    // gives it (GN-81a): only a focus a key gave shows.
+    let focus = match focus {
+        TabFocus::Ring(_, key) if gtk_notebook => TabFocus::Ring(None, key),
+        TabFocus::Underline(line) if gtk_notebook => TabFocus::Underline(UnderlineLook {
+            keyboard_only: true,
+            ..line
+        }),
+        focus => focus,
+    };
     let bar = t.bar(always);
     let padding = crate::padding_with(&bar, 0.0, Padding::ZERO);
     let [top, right, bottom, left] = stroke_sides(&bar, "tab.bar(NONE).stroke.width")?;
@@ -409,6 +433,7 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
             r.tab.interaction,
             Some(native_theme::TabInteraction::QTabBar)
         ),
+        gtk_notebook,
         side_lines: [left, right],
         notebook,
     })
@@ -636,9 +661,26 @@ fn reveal_start(
 /// where stated; between them only whole tabs show, as many as fit from
 /// the first shown, widened to share the room left, the first and the last
 /// running 1 under the buttons, the bar's padding not laid at an end with a
-/// button (GN-77). A press on a button shows it pressed and moves nothing:
-/// what it does in GTK is pending the probe GN-81. Not measured: a hover on
-/// a disabled button.
+/// button (GN-77). Not measured: a hover on a disabled button.
+///
+/// Where the theme states `tab.interaction` `GtkNotebook` (adwaita), the
+/// bar answers as GTK's notebook (gnome-black-box.md GN-81): a left press
+/// on a scroll button chooses the next tab (the button at the trailing end)
+/// or the previous one at the press, never going round, the button at the
+/// first or the last tab disabled; held, it chooses one more 500 ms after
+/// the press and then one every 250 ms until that end, and the release, a
+/// release another widget takes included, stops it. Every press on a scroll
+/// button, a disabled one too, gives the bar the focus, with no ring for
+/// it; a middle press does nothing else, a right press chooses the first
+/// tab (the leading button) or the last one. With the focus Left and Right
+/// choose the previous and the next tab, swapped from right to left, and
+/// Ctrl+Page Up and Ctrl+Page Down the previous and the next, each going
+/// round at the ends; Home chooses the first tab and End the last. The
+/// wheel chooses no tab. The strip moves only where the chosen tab is not
+/// shown, by whole tabs, as far as puts it at the end it came in from, in
+/// one frame. Not measured, and so as without the interaction: a press on a
+/// tab and a touchpad's scrolling; nor a press held while the pointer
+/// leaves its button, which goes on repeating here.
 ///
 /// The wheel over the strip chooses tabs (as read of KDE's tab bar, not
 /// measured: the `[measure 0.8.3] (KDE K243)` entry, item 6, holds the
@@ -820,8 +862,9 @@ where
 /// natural widths, and the tab the window's mnemonics marked for the key
 /// press being handled, with its effect (`super::mnemonic::dispatch`); GTK's
 /// notebook's scroll buttons where laid, the one back and the one forward,
-/// in the bar's coordinates, and which of them the pointer holds pressed
-/// (`true` the one forward).
+/// in the bar's coordinates, which of them the pointer holds pressed
+/// (`true` the one forward), and when that held button steps again under
+/// `tab.interaction` `GtkNotebook`.
 struct State {
     focus: Focus,
     pressed: Option<usize>,
@@ -837,6 +880,7 @@ struct State {
     mnemonic: Option<(usize, MnemonicEffect)>,
     buttons: Option<[Rectangle; 2]>,
     scrolling: Option<bool>,
+    due: Option<Instant>,
 }
 
 /// What a redraw showed: the tab hovered, the tab pressed, the focus, the
@@ -922,14 +966,65 @@ impl<Message, Renderer> TabBar<'_, Message, Renderer> {
         }
     }
 
-    /// Whether the scroll button `forward` (else the one back) stands at the
-    /// end the strip has reached: disabled.
-    fn at_the_end(state: &State, forward: bool) -> bool {
-        if forward {
+    /// Whether the scroll button `forward` (else the one back) is disabled:
+    /// under `tab.interaction` `GtkNotebook` where it chooses no tab, at the
+    /// first or the last tab (GN-81a, GN-81b); else where it stands at the
+    /// end the strip has reached (GN-77).
+    fn at_the_end(&self, state: &State, forward: bool) -> bool {
+        if self.look().gtk_notebook {
+            self.stepped(forward).is_none()
+        } else if forward {
             state.start >= state.last_start
         } else {
             state.start == 0
         }
+    }
+
+    /// The tab a left press on GTK's notebook's scroll button `forward`
+    /// (else the one back) chooses: the next or the previous one, never
+    /// going round (GN-81a); `None` at that end, and where no tab is open.
+    fn stepped(&self, forward: bool) -> Option<usize> {
+        let count = self.labels.len();
+        let current = (self.selected < count).then_some(self.selected)?;
+        let next = if forward {
+            current.checked_add(1)?
+        } else {
+            current.checked_sub(1)?
+        };
+        (next < count).then_some(next)
+    }
+
+    /// The tab `key` with `modifiers` chooses in GTK's notebook that holds
+    /// the focus (GN-81e): Left and Right the previous and the next,
+    /// swapped from right to left, Ctrl+Page Up and Ctrl+Page Down the
+    /// previous and the next in the tabs' order, each going round at the
+    /// ends; Home the first tab and End the last. `None` for every other
+    /// key, and where the bar has no tab.
+    fn notebook_key(&self, key: &keyboard::Key, modifiers: keyboard::Modifiers) -> Option<usize> {
+        use keyboard::key::Named;
+        let keyboard::Key::Named(named) = key else {
+            return None;
+        };
+        let last = self.labels.len().checked_sub(1)?;
+        let plain = modifiers.is_empty();
+        let ctrl = modifiers == keyboard::Modifiers::CTRL;
+        let rtl = self.look().rtl;
+        let forward = match named {
+            Named::ArrowRight if plain => !rtl,
+            Named::ArrowLeft if plain => rtl,
+            Named::PageDown if ctrl => true,
+            Named::PageUp if ctrl => false,
+            Named::Home if plain => return Some(0),
+            Named::End if plain => return Some(last),
+            _ => return None,
+        };
+        let current = (self.selected <= last).then_some(self.selected);
+        Some(match (current, forward) {
+            (Some(i), true) if i < last => i.saturating_add(1),
+            (_, true) => 0,
+            (Some(i), false) => i.checked_sub(1).unwrap_or(last),
+            (None, false) => last,
+        })
     }
 
     /// The tab under `cursor` that the strip shows, none under a scroll
@@ -1104,6 +1199,7 @@ where
             mnemonic: None,
             buttons: None,
             scrolling: None,
+            due: None,
         })
     }
 
@@ -1378,7 +1474,10 @@ where
         }
         match event {
             Event::Window(window::Event::Focused) => state.focus.window = true,
-            Event::Window(window::Event::Unfocused) => state.focus.window = false,
+            Event::Window(window::Event::Unfocused) => {
+                state.focus.window = false;
+                state.due = None;
+            }
             _ => {}
         }
         // Alt and a tab's letter, as the window marked it: the tab chosen,
@@ -1398,6 +1497,7 @@ where
             state.focus.unfocus();
             state.pressed = None;
             state.scrolling = None;
+            state.due = None;
             state.wheel = 0.0;
             state.lines = Vector::ZERO;
         }
@@ -1444,6 +1544,16 @@ where
         {
             state.focus.unfocus();
         }
+        // A release ends a held scroll button and its repeat wherever it
+        // lands, one another widget took included.
+        if let Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+        | Event::Touch(touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. }) =
+            event
+            && shell.is_event_captured()
+        {
+            state.scrolling = None;
+            state.due = None;
+        }
         if self.enabled && !shell.is_event_captured() {
             match event {
                 Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
@@ -1455,11 +1565,42 @@ where
                         }
                         shell.capture_event();
                     } else if let Some(forward) = at_button {
-                        // A press on a scroll button shows it pressed and
-                        // moves nothing: what GTK's press does (a page, the
-                        // strip's motion, a repeat while held) is pending the
-                        // probe GN-81, GN-77 having read the look alone.
                         state.scrolling = Some(forward);
+                        state.due = None;
+                        if self.look().gtk_notebook {
+                            // GTK's notebook (GN-81a, GN-81b): the focus to
+                            // the bar, a disabled button's press too; the next
+                            // or the previous tab at the press, and again
+                            // while held.
+                            state.focus.focus();
+                            if let Some(next) = self.stepped(forward) {
+                                shell.publish((self.on_select)(next));
+                                state.due = Instant::now().checked_add(NOTEBOOK_REPEAT[0]);
+                            }
+                        }
+                        shell.request_redraw();
+                        if let Some(due) = state.due {
+                            shell.request_redraw_at(due);
+                        }
+                        shell.capture_event();
+                    }
+                }
+                // GTK's notebook (GN-81c): a middle press on a scroll button
+                // only focuses the bar, a right press chooses the first tab
+                // (the leading button) or the last one.
+                Event::Mouse(mouse::Event::ButtonPressed(
+                    button @ (mouse::Button::Middle | mouse::Button::Right),
+                )) if self.look().gtk_notebook => {
+                    if let Some(forward) = at_button {
+                        state.focus.focus();
+                        let target = match (*button, forward) {
+                            (mouse::Button::Right, false) => (count > 0).then_some(0),
+                            (mouse::Button::Right, true) => count.checked_sub(1),
+                            _ => None,
+                        };
+                        if let Some(next) = target.filter(|next| *next != self.selected) {
+                            shell.publish((self.on_select)(next));
+                        }
                         shell.request_redraw();
                         shell.capture_event();
                     }
@@ -1469,7 +1610,18 @@ where
                     touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. },
                 ) => {
                     let held = state.pressed.take().is_some() | state.scrolling.take().is_some();
+                    state.due = None;
                     if held {
+                        shell.capture_event();
+                    }
+                }
+                Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. })
+                    if self.look().gtk_notebook && state.focus.field && state.focus.window =>
+                {
+                    if let Some(next) = self.notebook_key(key, *modifiers) {
+                        if next != self.selected {
+                            shell.publish((self.on_select)(next));
+                        }
                         shell.capture_event();
                     }
                 }
@@ -1551,6 +1703,26 @@ where
                     }
                 }
                 _ => {}
+            }
+        }
+        // A held scroll button of GTK's notebook steps again when due, and
+        // stops at the end it goes to (GN-81b).
+        if let Event::Window(window::Event::RedrawRequested(now)) = event
+            && let (Some(forward), Some(due)) = (state.scrolling, state.due)
+        {
+            let next = if *now < due {
+                Some(due)
+            } else if let Some(tab) = self.stepped(forward) {
+                shell.publish((self.on_select)(tab));
+                due.checked_add(NOTEBOOK_REPEAT[1])
+                    .filter(|next| next > now)
+                    .or_else(|| now.checked_add(NOTEBOOK_REPEAT[1]))
+            } else {
+                None
+            };
+            state.due = next;
+            if let Some(next) = next {
+                shell.request_redraw_at(next);
             }
         }
         let shown = Shown {
@@ -1751,7 +1923,7 @@ where
             // ends goes to the layer before it, under the tabs.
             renderer.with_layer(*viewport, |renderer| {
                 for (ahead, bounds) in [(false, back), (true, forward)] {
-                    let index = if !self.enabled || Self::at_the_end(state, ahead) {
+                    let index = if !self.enabled || self.at_the_end(state, ahead) {
                         3
                     } else if over == Some(ahead) && state.scrolling == Some(ahead) {
                         2
