@@ -3241,9 +3241,10 @@ impl Look {
     /// `typography.text_metrics` `QtFontMetrics` and the rule reaches the face; egui's own width
     /// rounded up else), plus 14 while the header shows the sort indicator
     /// ([`Table::sort_indicator`], or a title of the table sorted, `sorted` here or another in
-    /// the last pass), as `AliasedClipped` states them (kde-more.md K1117). Breeze's least
-    /// section size is not laid: it depends on the header's font (49 under Noto Sans 10, 46 under
-    /// Qt's default), and no datum states it yet. Without an atlas, egui's own label's width.
+    /// the last pass), as `AliasedClipped` states them (kde-more.md K1117). A column sized to its
+    /// contents is never narrower than `list.header_min_section_size` with the cell margins
+    /// (kde-more.md K1117, K1146), where the theme states it; no floor where it does not.
+    /// Without an atlas, egui's own label's width.
     #[must_use]
     pub fn title_width(&self, text: &str, sorted: Option<Sort>) -> f32 {
         self.title_room(text, sorted, true)
@@ -3268,6 +3269,9 @@ impl Look {
             return size.x;
         };
         let m = themed.margin;
+        let margins = f32::from(m.left) + f32::from(m.right);
+        let least = r.list.header_min_section_size.filter(|_| fitted);
+        let floored = |width: f32| least.map_or(width, |least| width.max(least - margins));
         if fitted && aliased_clipped(r) {
             let label = text::qt_width(&themed.ctx, &font, text, text::QtWidth::Advance)
                 .unwrap_or(size.x.ceil());
@@ -3275,8 +3279,7 @@ impl Look {
             if themed.sort_indicator || sorted.is_some() || themed.sorted_lately() {
                 hint += QT_SECTION_SORT_INDICATOR;
             }
-            let margins = f32::from(m.left) + f32::from(m.right);
-            return (hint - margins).max(0.0);
+            return floored(hint - margins).max(0.0);
         }
         let [_, right, _, left] =
             native_theme_egui::padding_of(&r.list.header(query(WidgetState::NONE, false)));
@@ -3285,7 +3288,7 @@ impl Look {
         };
         let width =
             side(left, m.left) + size.x + arrow_room(r, themed, sorted) + side(right, m.right);
-        width.max(0.0)
+        floored(width).max(0.0)
     }
 
     /// A title in its own cell of the header `row`:`list.header_label`'s font and colour, in
