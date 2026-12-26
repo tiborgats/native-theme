@@ -1115,17 +1115,17 @@ leaves = ["checkbox.background_color", "checkbox.unchecked_background"]
 moves = [
   { row = "crate::widgets::Checkbox (off, rest)" },
   { row = "styles::checkbox.background", statuses = ["Active { is_checked: false }"] },
-  { row = "styles::checkbox.border", statuses = ["Active { is_checked: false }"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "material-3/light", "material-3/dark"] },
+  { row = "styles::checkbox.border", statuses = ["Active { is_checked: false }"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "material-3/light", "material-3/dark"] },
   { row = "styles::checkbox_status(Accent).background", statuses = ["Active { is_checked: false }"] },
-  { row = "styles::checkbox_status(Accent).border", statuses = ["Active { is_checked: false }"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "material-3/light", "material-3/dark"] },
+  { row = "styles::checkbox_status(Accent).border", statuses = ["Active { is_checked: false }"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "material-3/light", "material-3/dark"] },
   { row = "styles::checkbox_status(Danger).background", statuses = ["Active { is_checked: false }"] },
-  { row = "styles::checkbox_status(Danger).border", statuses = ["Active { is_checked: false }"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "material-3/light", "material-3/dark"] },
+  { row = "styles::checkbox_status(Danger).border", statuses = ["Active { is_checked: false }"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "material-3/light", "material-3/dark"] },
   { row = "styles::checkbox_status(Secondary).background", statuses = ["Active { is_checked: false }"] },
-  { row = "styles::checkbox_status(Secondary).border", statuses = ["Active { is_checked: false }"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "material-3/light", "material-3/dark"] },
+  { row = "styles::checkbox_status(Secondary).border", statuses = ["Active { is_checked: false }"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "material-3/light", "material-3/dark"] },
   { row = "styles::checkbox_status(Success).background", statuses = ["Active { is_checked: false }"] },
-  { row = "styles::checkbox_status(Success).border", statuses = ["Active { is_checked: false }"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "material-3/light", "material-3/dark"] },
+  { row = "styles::checkbox_status(Success).border", statuses = ["Active { is_checked: false }"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "material-3/light", "material-3/dark"] },
   { row = "styles::checkbox_status(Warning).background", statuses = ["Active { is_checked: false }"] },
-  { row = "styles::checkbox_status(Warning).border", statuses = ["Active { is_checked: false }"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "material-3/light", "material-3/dark"] },
+  { row = "styles::checkbox_status(Warning).border", statuses = ["Active { is_checked: false }"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "material-3/light", "material-3/dark"] },
 ]
 
 [homes."checkbox.indicator(NONE).stroke.color"]
@@ -2648,7 +2648,7 @@ leaves = ["checkbox.background_color", "checkbox.unchecked_background"]
 moves = [
   { row = "crate::widgets::Radio (off, rest)" },
   { row = "styles::radio.background", statuses = ["Active { is_selected: false }"] },
-  { row = "styles::radio.border_color", statuses = ["Active { is_selected: false }"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "material-3/light", "material-3/dark"] },
+  { row = "styles::radio.border_color", statuses = ["Active { is_selected: false }"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "material-3/light", "material-3/dark"] },
 ]
 
 [homes."radio.indicator(NONE).stroke.color"]

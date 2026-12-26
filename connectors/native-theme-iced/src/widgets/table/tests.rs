@@ -1714,6 +1714,223 @@ fn a_title_takes_the_selected_font_and_its_column_keeps_its_width() -> TestResul
     Ok(())
 }
 
+/// Why the bold copy of `r`'s header font is not drawn here in a static
+/// Noto Sans Bold face, the face K1117 read; `None` where it is. The line
+/// is as high as the text's size: only the face is read.
+fn not_static_noto_sans_bold(
+    r: &ResolvedTheme,
+) -> Result<Option<String>, Box<dyn std::error::Error>> {
+    use iced_widget::graphics::text as graphics;
+    use iced_widget::graphics::text::cosmic_text::skrifa::string::StringId;
+    use iced_widget::graphics::text::cosmic_text::skrifa::{FontRef, MetadataProvider as _};
+    let style = r.list.header_label(q(WidgetState::NONE));
+    let size = crate::widgets::drop_down::text_size(&style).ok_or("no header label size")?;
+    let font = Font {
+        weight: iced_core::font::Weight::Bold,
+        ..crate::font(&style)?
+    };
+    let paragraph = <graphics::Paragraph as text::Paragraph>::with_text(
+        crate::widgets::drop_down::line_text("Name", size, size, font),
+    );
+    let id = paragraph
+        .buffer()
+        .layout_runs()
+        .find_map(|run| run.glyphs.first().map(|glyph| glyph.font_id))
+        .ok_or("no glyph")?;
+    let mut system = graphics::font_system()
+        .write()
+        .map_err(|_| "no font system")?;
+    let system = system.raw();
+    let (index, weight) = {
+        let info = system.db().face(id).ok_or("no face")?;
+        (info.index, info.weight)
+    };
+    let face_font = system.get_font(id, weight).ok_or("no font")?;
+    let face = FontRef::from_index(face_font.data(), index).map_err(|error| format!("{error}"))?;
+    let named = |id| {
+        face.localized_strings(id)
+            .english_or_first()
+            .map(|name| name.to_string())
+    };
+    let family = named(StringId::FAMILY_NAME);
+    let subfamily = named(StringId::SUBFAMILY_NAME);
+    let axes = face.axes().len();
+    let fits = family.as_deref() == Some("Noto Sans") && subfamily.as_deref() == Some("Bold");
+    Ok((!fits || axes > 0).then(|| {
+        format!("the face is {family:?} {subfamily:?} with {axes} axes, not static Noto Sans Bold")
+    }))
+}
+
+/// K1117 (its readings of K1085's labels): under kde-breeze's
+/// `QHeaderView` (`AliasedClipped`) a column sized to its title is 12 +
+/// Wb wide, Wb the title's width in bold Noto Sans 10 pt, though it is
+/// drawn regular: "Name" 51, "Size in bytes" 92, "Modified date" 103;
+/// while a column is sorted every column is 14 wider, the sorted one and
+/// the others alike. Skipped where the bold face is not static Noto Sans
+/// Bold.
+#[test]
+fn a_column_sized_to_its_title_takes_k1117s_hint() -> TestResult {
+    let r = crate::widgets::drop_down::tests::kde_at_points(10.0);
+    if let Some(reason) = not_static_noto_sans_bold(&r)? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
+    let widths = |sorts: [Option<Sort>; 3]| -> Result<Vec<f32>, Box<dyn std::error::Error>> {
+        let columns = ["Name", "Size in bytes", "Modified date"]
+            .into_iter()
+            .zip(sorts)
+            .map(|(title, sort)| Column::titled(&r, title).sort(sort))
+            .collect();
+        let rows = vec![vec![label("o"), label("o"), label("o")]];
+        let table = Table::new(&r, columns, rows, None, |_| ())?;
+        let window = Window::new(table.into(), Size::new(400.0, 200.0))?;
+        let (_, headers, _) = nodes(&window);
+        Ok(headers.iter().map(|header| header.width).collect())
+    };
+    assert_eq!(widths([None; 3])?, vec![51.0, 92.0, 103.0]);
+    assert_eq!(
+        widths([None, Some(Sort::Descending), None])?,
+        vec![65.0, 106.0, 117.0],
+        "the sort indicator's room on every column"
+    );
+    Ok(())
+}
+
+/// Whatever the face: under `QHeaderView` (`list.header_line_placement`
+/// `AliasedClipped`) a column sized to its title is the header's padding
+/// and the ceiling of the title's advance in the bold copy of its font, its
+/// two looks' wider (K1117), read as the table reads it: kde-breeze's, and
+/// adwaita's and windows-11's with the placement stated, each where its
+/// face is found (kde-breeze's at least); where no advance is read, the
+/// title's own width, as with the placement unstated.
+#[test]
+fn a_titled_columns_hint_is_its_padding_and_its_bold_advance() -> TestResult {
+    let title = "Modified date";
+    let mut read = Vec::new();
+    for preset in [Preset::KdeBreeze, Preset::Adwaita, Preset::Windows11] {
+        let mut r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
+        r.list.header_line_placement = Some(native_theme::HeaderLinePlacement::AliasedClipped);
+        let (width, bold) = titled_width(&r, title)?;
+        let padding = table_look(&r, true)?.header_padding;
+        r.list.header_line_placement = None;
+        let (plain, _) = titled_width(&r, title)?;
+        match bold {
+            Some(bold) => {
+                assert_eq!(width, padding.x() + bold, "{preset:?}: the hint");
+                read.push(preset);
+            }
+            None => assert_eq!(width, plain, "{preset:?}: no advance, yet a hint"),
+        }
+    }
+    assert!(
+        read.contains(&Preset::KdeBreeze),
+        "kde-breeze's face read no advance"
+    );
+    Ok(())
+}
+
+/// The width of the one column of a table of `r` titled `title`, and the
+/// ceiling of the title's advance in the bold copy of its font, its two
+/// looks' wider, as the table reads it.
+fn titled_width(
+    r: &ResolvedTheme,
+    title: &'static str,
+) -> Result<(f32, Option<f32>), Box<dyn std::error::Error>> {
+    let columns = vec![Column::titled(r, title)];
+    let rows = vec![vec![label("o")]];
+    let table = Table::new(r, columns, rows, None, |_| ())?;
+    let window = Window::new(table.into(), Size::new(400.0, 200.0))?;
+    let (_, headers, _) = nodes(&window);
+    let width = headers
+        .first()
+        .map(|header| header.width)
+        .ok_or("no header")?;
+    let style = |flags| r.list.header_label(table_query(flags, false));
+    let rest = crate::widgets::TextLine::new(r, &style(WidgetState::NONE), title);
+    let chosen = rest.styled(r, &style(WidgetState::SELECTED));
+    let bold = (rest.bold_advance_width(&window.renderer))
+        .zip(chosen.bold_advance_width(&window.renderer))
+        .map(|(rest, chosen)| rest.max(chosen));
+    Ok((width, bold))
+}
+
+/// A sortable `QHeaderView` shows its sort indicator before any sort
+/// (measured for the Q56 rows: `setSortingEnabled(true)` shows it, on
+/// section 0), and keeps its room in every section's hint (K1117): under
+/// kde-breeze a table that sorts ([`Table::on_sort`]), no column sorted
+/// yet, has every column sized to its title the indicator's room wider
+/// than one that does not sort.
+#[test]
+fn a_sortable_tables_titled_columns_keep_the_indicators_room() -> TestResult {
+    let r = kde();
+    let look = table_look(&r, true)?;
+    let arrows = look.arrows.as_ref().ok_or("no arrows")?;
+    let room = arrows.ascending.size + look.arrow_gap;
+    let widths = |sortable: bool| -> Result<Vec<f32>, Box<dyn std::error::Error>> {
+        let columns = ["Name", "Size in bytes"]
+            .into_iter()
+            .map(|title| Column::titled(&r, title))
+            .collect();
+        let rows = vec![vec![label("o"), label("o")]];
+        let table = Table::new(&r, columns, rows, None, |_| ())?;
+        let table = if sortable {
+            table.on_sort(|_| ())
+        } else {
+            table
+        };
+        let window = Window::new(table.into(), Size::new(400.0, 200.0))?;
+        let (_, headers, _) = nodes(&window);
+        Ok(headers.iter().map(|header| header.width).collect())
+    };
+    let plain = widths(false)?;
+    let want: Vec<f32> = plain.iter().map(|width| width + room).collect();
+    assert_eq!(widths(true)?, want);
+    Ok(())
+}
+
+/// Under kde-breeze's `QHeaderView` a sort keeps the indicator's room in
+/// every column sized to its title (K1117); where the theme does not lay
+/// its header so (`list.header_line_placement` unstated, kde-breeze's
+/// other data kept), a sort widens its own column alone.
+#[test]
+fn the_sort_indicators_room_is_on_every_column_under_qheaderview_alone() -> TestResult {
+    let mut r = kde();
+    let look = table_look(&r, true)?;
+    let arrows = look.arrows.as_ref().ok_or("no arrows")?;
+    let room = arrows.ascending.size + look.arrow_gap;
+    let widths = |r: &ResolvedTheme,
+                  sorts: [Option<Sort>; 2]|
+     -> Result<Vec<f32>, Box<dyn std::error::Error>> {
+        let columns = ["Name", "Size in bytes"]
+            .into_iter()
+            .zip(sorts)
+            .map(|(title, sort)| Column::titled(r, title).sort(sort))
+            .collect();
+        let rows = vec![vec![label("o"), label("o")]];
+        let table = Table::new(r, columns, rows, None, |_| ())?;
+        let window = Window::new(table.into(), Size::new(400.0, 200.0))?;
+        let (_, headers, _) = nodes(&window);
+        Ok(headers.iter().map(|header| header.width).collect())
+    };
+    let sorted = widths(&r, [Some(Sort::Ascending), None])?;
+    let plain = widths(&r, [None, None])?;
+    assert_eq!(
+        sorted.get(1).copied(),
+        plain.get(1).map(|width| width + room),
+        "under QHeaderView the unsorted column keeps the indicator's room"
+    );
+    r.list.header_line_placement = None;
+    let sorted = widths(&r, [Some(Sort::Ascending), None])?;
+    let plain = widths(&r, [None, None])?;
+    assert_eq!(sorted.get(1), plain.get(1), "the unsorted column widened");
+    assert_eq!(
+        sorted.first().copied(),
+        plain.first().map(|width| width + room),
+        "the sorted column"
+    );
+    Ok(())
+}
+
 /// From right to left the columns are mirrored: the first column on the
 /// right, its grid line on its left.
 #[test]

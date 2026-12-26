@@ -842,11 +842,16 @@ impl<'a, Message, Renderer> Column<'a, Message, Renderer> {
         let style = |flags| r.list.header_label(table_query(flags, false));
         let rest = TextLine::new(r, &style(WidgetState::NONE), title);
         let chosen = rest.styled(r, &style(WidgetState::SELECTED));
+        let qt_hint = matches!(
+            r.list.header_line_placement,
+            Some(native_theme::HeaderLinePlacement::AliasedClipped)
+        );
         let title = |line: &TextLine<'a>, other: &TextLine<'a>| Title {
             line: line.clone(),
             other: other.clone(),
             align: r.list.header_align,
             rtl: r.context.direction == Direction::Rtl,
+            qt_hint,
         };
         Self {
             selected: Some(Element::new(title(&chosen, &rest))),
@@ -856,7 +861,16 @@ impl<'a, Message, Renderer> Column<'a, Message, Renderer> {
 
     /// The column's width: `Fixed` sets it, `Fill` and `FillPortion` share
     /// the width the columns leave free, `Shrink` (the default) is the
-    /// widest cell's or the header's.
+    /// widest cell's or the header's. Where the theme lays the header as
+    /// `QHeaderView` (`list.header_line_placement` `AliasedClipped`), the
+    /// header's is a section sized to its contents (kde-more.md K1117): its
+    /// padding, a [`Self::titled`] title's text as wide as in the bold copy
+    /// of its font (the ceiling of its advance), and the sort arrow's room,
+    /// with its gap, on every column of a table that sorts ([`Table::on_sort`])
+    /// or has a sorted column. K1117 measured the hint as the greater of
+    /// that and the header's least section size (49 under Breeze); no theme
+    /// field states that size yet, so it is not laid, and a short title's
+    /// column is narrower than Qt's.
     #[must_use]
     pub fn width(mut self, width: impl Into<Length>) -> Self {
         self.width = width.into();
@@ -879,6 +893,14 @@ struct Title<'a> {
     other: TextLine<'a>,
     align: Option<TitleAlign>,
     rtl: bool,
+    /// The header lays its sections as `QHeaderView` does
+    /// (`list.header_line_placement` `AliasedClipped`): the title asks for
+    /// the width of its text in the bold copy of its font, the ceiling of
+    /// its advance (K1117), the wider of its two looks' where both are
+    /// read (kde-breeze's two, regular and bold at one size, give one
+    /// width; a look of a larger size keeps its room, so no column moves
+    /// when a cell is chosen).
+    qt_hint: bool,
 }
 
 impl<Message, Renderer> iced_core::Widget<Message, Theme, Renderer> for Title<'_>
@@ -907,10 +929,19 @@ where
         let line = line.layout(tree, renderer, limits);
         let own = line.size();
         let other = self.other.whole_size(renderer);
+        let hint = if self.qt_hint {
+            let bold = |line: &TextLine<'_>| line.bold_advance_width(renderer);
+            bold(&self.line)
+                .zip(bold(&self.other))
+                .map(|(own, other)| own.max(other))
+        } else {
+            None
+        };
+        let width = hint.unwrap_or(own.width.max(other.width));
         let size = limits.resolve(
             Length::Shrink,
             Length::Shrink,
-            Size::new(own.width.max(other.width), own.height.max(other.height)),
+            Size::new(width, own.height.max(other.height)),
         );
         let free = size.width - own.width;
         let start = match self.align {
@@ -1986,10 +2017,20 @@ where
             .zip(header_trees.iter_mut())
             .map(|(header, child)| header.as_widget_mut().layout(child, renderer, &free))
             .collect();
+        // `QHeaderView` keeps the sort indicator's room in every section's
+        // hint while it shows the indicator (`AliasedClipped`, K1117), and a
+        // sortable view shows it before any sort (measured for the Q56 rows:
+        // `setSortingEnabled(true)` shows it, on section 0): here where the
+        // table sorts (`on_sort`) or a column is sorted; the room is the
+        // same for either direction.
+        let indicator = (self.sorts.iter())
+            .find_map(|sort| *sort)
+            .or_else(|| self.on_sort.as_ref().map(|_| Sort::Ascending))
+            .filter(|_| look.qt_lines);
         let wanted: Vec<f32> = titles
             .iter()
             .zip(&self.sorts)
-            .map(|(title, sort)| hp.x() + title.size().width + arrow_room(*sort))
+            .map(|(title, sort)| hp.x() + title.size().width + arrow_room(sort.or(indicator)))
             .collect();
         let title_height = titles
             .iter()

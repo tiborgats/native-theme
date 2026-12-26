@@ -2521,7 +2521,8 @@ fn every_preset_maps_a_push_button_margin_as_the_kinds_buttons() -> TestResult {
 
 /// Every preset, light and dark: a [`Button`] of each kind pads its content
 /// by [`button_kind_padding`], and its least size less that padding is
-/// [`button_kind_content_min_size`], so iced's own `button` in the kind's
+/// [`button_kind_content_min_size`] (a text-only tool button drawn as a
+/// push button, adwaita's, the plain kind's), so iced's own `button` in the kind's
 /// style function, padded so round a label at least that large, is its
 /// size. A theme stating each body a padding and a least size of its own
 /// gives each kind its own body's: the plain body 2 and 60 x 20, the
@@ -2536,8 +2537,17 @@ fn each_kind_pads_and_floors_its_content_as_its_body() -> TestResult {
     let mut check = |what: &str, r: &ResolvedTheme| -> TestResult {
         for kind in KINDS {
             let ours: Ours = Button::new(r, kind, iced_widget::text("A"))?;
-            let padding = button_kind_padding(r, kind);
-            let content = button_kind_content_min_size(r, kind);
+            // A tool button showing its text alone is a push button where
+            // the theme says so (`toolbar.text_button_as_push_button`).
+            let drawn = if kind == ButtonKind::Toolbar
+                && r.toolbar.text_button_as_push_button == Some(true)
+            {
+                ButtonKind::Plain
+            } else {
+                kind
+            };
+            let padding = button_kind_padding(r, drawn);
+            let content = button_kind_content_min_size(r, drawn);
             let floor = ours
                 .min
                 .iter()

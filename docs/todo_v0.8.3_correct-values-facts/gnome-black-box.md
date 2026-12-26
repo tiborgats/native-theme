@@ -1,4 +1,4 @@
-# GNOME black-box rows the adwaita preset cites (GN-13, GN-46, GN-48, GN-49, GN-51, GN-52, GN-76 to GN-80)
+# GNOME black-box rows the adwaita preset cites (GN-13, GN-46, GN-48, GN-49, GN-51, GN-52, GN-76 to GN-81)
 
 Copied 2026-12-25 (core round 73) from the work folder's `platform-measure/gnome/rows.md`, the draft rows GN-n measured
 for 0.8.4 in advance. The rows below are copied word for word. The measurements, their scripts and their dumps stay in
@@ -169,3 +169,88 @@ Read from the same dumps, `columnview__rest` and `listbox_plain__rest` (a plain 
 - **The nodes**: one `color` node under the view, #ffffff light and rgb(29,29,32) dark, and one per-row fill only, the selected row's `rgba(53,132,228,0.25)` (320 x 34 in the column view); no other row, odd or even, has a fill node.
 - **The PNGs**, down x 100: the column view #ffffff (y 40 to 69), #cce0f8 (the selected row, y 70 to 103), #ffffff (y 104 to 219) light, and #1d1d20, #233751, #1d1d20 dark; the list box #cce0f8 (y 40 to 61) then #ffffff (y 62 to 127) light, #233751 then #1d1d20 dark. The same in both runs.
 - So neither view draws alternate rows: adwaita's alternate row states no fill (`Paint::None`, core round 75), and a selected row is the accent at 25 % over the view alone (#cce0f8 / #233751), with no stripe under it.
+
+## H. GN-81, copied from gn81-rows.md (core round 77, 2026-12-25)
+
+Copied word for word from the work folder's `platform-measure/gnome/gn81-rows.md`, its headings one level down. Its paths are relative to `platform-measure/gnome/`; a path starting `run{1,2}_` lies under `probe/out/gn81/`.
+
+Measured 2026-12-25 from 21:55:53 to 22:01:01 CET (the four logs' `date` lines), on this machine, GTK 4.24.2,
+libadwaita 1.10.0, PyGObject 3.58.1 (each log's `versions` line). Light, scale 1, text scale 1, left to right and right
+to left, each twice (run 1 and run 2 at once on displays :81 to :84). Load average 188 at the start and 147 at the end
+(`uptime`, 32 threads), so times are read to the frame clock's 16.7 ms frames at best and many are stretched (GN-81b).
+
+**Set-up.** `probe/gn81.py` through `probe/run.sh` (section A's harness): a private Xvfb 1400 x 1000, no window
+manager, no compositor, `env -i`, private HOME and XDG folders (`probe/env/gn81-8N/`), own `dbus-run-session`, everything
+under `nice -n 19 ionice -c3`, GNOME's GTK settings (GN-1, `common.py`). The window holds a button "Outside" and GN-77's
+notebook: `Gtk.Notebook`, `scrollable` true, 12 pages "Page N" with tab labels "Tab 1" to "Tab 12", `set_size_request(360, 120)`,
+held at 360 by an `Adw.Clamp` (360 x 120 in the logs), `enable-popup` false (the default). Right to left through
+`Gtk.Widget.set_default_direction` before the widgets are built. With no window manager the right-to-left window was
+placed at x -439 (`window_placed` line), so the probe moves it to (0, 0) with `xdotool windowmove` and checks the
+coordinates with a real click on "Outside" before anything else (`outside_clicked`, all four runs).
+
+**Input and reads.** Real input through xdotool (XTEST) on the private display: `click 1/2/3` on an arrow's middle,
+`mousedown 1` held 4 s then `mouseup 1`, `click 4/5/6/7` (one wheel notch up, down, left, right), `key Left`, `Right`,
+`ctrl+Page_Up`, `ctrl+Page_Down`, `Home`, `End`. Before each action: page 1 for 0.7 s, then the start page (1, 6 or 12)
+for 0.9 s, so the strip's place depends only on the start page; the focus on "Outside" (mouse actions) or
+`nb.grab_focus()` (keys and the second set of left clicks); the pointer off the window. Read through GTK's public API:
+`get_current_page`, the `switch-page` signal with its monotonic time, `Gtk.Window.get_focus()` and `notify::focus-widget`,
+every tab widget's `get_mapped()` and `compute_bounds(notebook)` (x below in the notebook's own coordinates, GN-80),
+the arrows' sensitivity and state flags; after **every painted frame** (the frame clock's `after-paint`, frames kept
+coming by a tick callback) the page, the mapped tabs with their x and the x of every tab label's text node as the
+notebook draws it (`Gtk.WidgetPaintable` + `flat.py`); a scroll controller on the window (capture phase, not claiming
+the event) to see that wheel events arrive. The tab with the notebook's keyboard focus is read from the drawing: the
+notebook's nodes with the window's `focus-visible` set on less those with it off; the extra border node
+(`#0461be..`, the focus ring) lies over one tab. After each action the window's render is saved (`NNN_<action>.png`,
+`.nodes.txt`).
+
+**Agreement.** All four runs exited 0 with 0 errors. Run 1 against run 2 (`brief.txt`: every action's page before and
+after, page changes, focus widget, ring tab, tabs shown before and after, strip shift in tabs and px): **left to right
+identical** (72 of 72 actions); **right to left 71 of 72**, the one difference a missing ring read (run 2, a hold on
+the disabled arrow at the last page: no extra node; run 1 reads tab 12, the current tab). The times differ from run to
+run (GN-81b gives every reading).
+
+**Black box.** No GTK or libadwaita source or stylesheet was read; no documentation was needed.
+
+#### GN-81 summary
+
+| row | what | answer | settled? |
+|---|---|---|---|
+| GN-81a | one left click on an arrow | changes the current page by one, on the press; the strip moves only if the new tab was not shown, by whole tabs, to put it in the edge slot; the keyboard focus goes to the notebook, its focus tab the new current tab | yes |
+| GN-81b | the arrow held | repeats a page at a time: first step on the press, the next about 500 ms later, then about every 250 ms; stops at the first or last page | yes (times stretched by load: floor 500.4 / 249.8 ms) |
+| GN-81c | middle and right click on an arrow | middle: nothing but the focus; right: a jump to page 1 (back arrow) or 12 (forward arrow) | yes |
+| GN-81d | the wheel over the tab strip | nothing: no page change, no strip motion (the window receives the events) | yes (not over the arrows) |
+| GN-81e | the keys with the focus on a tab | Left / Right change the page (mirrored right to left) and wrap; Ctrl+PageUp / PageDown change it in tab order and wrap; Home / End to page 1 / 12 | yes |
+| GN-81f | animated or a jump | a jump: every change is drawn whole in one frame | yes |
+
+#### GN-81 rows
+
+| # | part | property | measured | not measured | files | row | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| GN-81a | 22 | one left click (press and release) on each overflow arrow, from page 1, 6 and 12, the focus first on a button outside and then on the notebook | **Which arrow does what:** the arrow on the side of tab 12 goes forward, the other back: left to right the right arrow (+1) and the left (-1), right to left the left arrow (+1) and the right (-1). **Page:** from 1, forward to 2, the back arrow (insensitive) nothing; from 6, back 5, forward 7; from 12, back 11, the forward arrow (insensitive) nothing. Never wraps. The page changes **on the press**: in GN-81b the `switch-page` came 10 to 252 ms after the `mousedown` call (the xdotool process included) and 4 s before the release. **Focus:** `Gtk.Window.get_focus()` becomes the `GtkNotebook` itself on every click, a click on an insensitive arrow included; the arrows report `focusable` and `focus-on-click` true but never became the focus widget; the tabs (`GtkGizmo`, CSS `tab`) are not focusable. The notebook's focus tab, read from the ring with focus-visible forced on, is the **new current tab** (2, 5, 7, 11; 1 or 12 after a click on an insensitive arrow). After a click focus-visible is false, so no ring shows. The same from either focus start. **Strip:** 4 tabs shown (mapped) at a time, the others unmapped. At page 1 tabs 1 to 4, at 6 tabs 3 to 6, at 12 tabs 9 to 12. The strip moves only when the new current tab is not among the shown: from 6 forward to 7, tabs 3 to 6 become **4 to 7**, one tab; tabs 4, 5, 6 move **76 px** toward the start (left to right x 106, 183, 259 to 30, 107, 183; right to left 183, 107, 30 to 259, 183, 107: +76, +76, +77), tab 7 comes in at the end slot. 6 to 5, 12 to 11 and 1 to 2: no motion | the click's own latency without the xdotool process; dark, high contrast, scale 2; Wayland or a compositor; a drag off the arrow before the release | `probe/out/gn81/run{1,2}_{ltr,rtl}/log.txt`, `analysis.txt`, `brief.txt`, `0NN_click left arrow*.png` | GN-77 | **new** | the notebook overflow's behaviour (no model field chosen here) |
+| GN-81b | 22 | the left button held 4 s on each arrow, from page 1, 6 and 12 (6 holds a run, 4 runs) | **Repeats.** The first page step on the press; the **first repeat 500.4 to 574.0 ms** after it (16 readings: 503.3, 510.9, 500.4, 574.0; 500.9, 504.3, 501.3, 506.6; 523.5, 504.7, 505.7, 504.3; 504.0, 505.0, 553.5, 500.4, runs 1 and 2 left to right, then right to left; 13 of 16 within 500.4 to 510.9); then **every 249.8 to 585.7 ms** (100 readings; median per run 251.2, 250.9, 251.9, 253.2; 75 of 100 within 250.0 to 260; the long ones in runs with frame gaps up to 667 ms under the load). So about 500 ms to the first repeat and about 250 ms after, not read finer than the load allows. **Each repeat one page**; the strip follows as in GN-81a: forward from 1, pages 2, 3, 4 with no motion, then one tab per step (shown 2-5, 3-6 ... 9-12); back from 6, pages 5, 4, 3 with no motion, then 2-5 and 1-4. **Stops** at page 12 going forward and at page 1 going back, where that arrow turns insensitive; nothing more until the release (last step at 1.3 to 3.7 s after the press, release at 4.0 to 4.2 s). Held on an insensitive arrow: nothing (only the focus moves to the notebook). Focus and ring as GN-81a: the notebook, the last current tab | the times on an idle machine (load average 147 to 188 on 32 threads at the runs' start and end); a hold that leaves the arrow | `run{1,2}_{ltr,rtl}/analysis.txt` (`hold:` lines: switch times after the mousedown, intervals), `log.txt` (`switch_page` with monotonic times, `mouseup`) | GN-77 | **new**: delay about 500 ms, interval about 250 ms | the overflow arrows' repeat (no model field chosen here) |
+| GN-81c | 22 | a middle click (button 2) and a right click (button 3) on each arrow, from page 1, 6 and 12 | **Middle:** no page change and no strip motion on any arrow from any page, both directions; the focus moves to the notebook, its ring on the current tab. **Right:** the back arrow **jumps to page 1**, the forward arrow **to page 12**, at once (one `switch-page`, no pages between); left to right from 6: back to 1 (tabs 1-4 shown, tabs 3 and 4 move +151 / +152 px), forward to 12 (tabs 9-12); from 1 forward to 12, from 12 back to 1; on an insensitive arrow nothing. Right to left the same with the arrows mirrored (left = forward: from 6 to 12; right = back: from 6 to 1, tabs 3 and 4 -153 / -152 px). No menu is shown (`enable-popup` false). Focus to the notebook, ring on the new current tab | a right click with `enable-popup` true | `brief.txt` (`click middle`, `click right` lines), `0NN_click middle*.png`, `0NN_click right*.png` | GN-77 | **new**: right click = first / last page | the overflow arrows' secondary clicks (no model field chosen here) |
+| GN-81d | 22 | one wheel notch up, down, left and right (X buttons 4 to 7) over the middle of the second shown tab and over the gap between the second and third, from page 1, 6 and 12 | **Nothing**: no page change, no strip motion, no focus change, in all 24 cases a run, both directions. The window's own scroll controller saw each notch as one event in wheel units, `dy` -1 / +1, `dx` -1 / +1 (24 a run), so the events reached the window and the notebook made no use of them | the wheel over the arrows themselves; smooth (touchpad) scrolling | `log.txt` (`wheel_at`, `scroll_event`), `brief.txt` (`wheel` lines) | GN-77 | **new**: the wheel does not page or scroll the strip | (none) |
+| GN-81e | 22 | the keys with the keyboard focus on the notebook (`grab_focus`, ring on the current tab): Left, Right, Ctrl+PageUp, Ctrl+PageDown, Home, End, from page 1, 6 and 12 | **Every key changes the current page**, not only the focus tab; the ring follows the current tab. **Left / Right**, left to right: Right +1, Left -1; right to left mirrored (Left +1, Right -1). They **wrap**: left to right Left from 1 goes to 12 and Right from 12 to 1 (right to left: Right from 1 to 12, Left from 12 to 1). **Ctrl+PageUp** -1 and **Ctrl+PageDown** +1 in tab order in both directions, and **wrap** too (PageUp from 1 to 12, PageDown from 12 to 1). **Home** to page 1, **End** to page 12, both directions. The strip as in GN-81a: from 6, +1 shows 4-7 (-76 px left to right, +76 / +77 right to left), -1 no motion; Home shows 1-4 (+151 / +152 px; -153 / -152 right to left), End 9-12; a wrap jumps to 9-12 or 1-4. One ring read failed: End from page 1 left to right gave no extra node in either run; the window's render saved at that point (focus-visible on) shows the ring on Tab 12 | whether a key leaves the ring visible: the probe sets focus-visible itself for the ring read, so this was not read cleanly; Tab and Shift+Tab; Ctrl+Alt+PageUp; the keys with the focus on an arrow (a click never put it there) | `brief.txt` (`key` lines), `0NN_key *.png` (`061_key End from first.png` for the ring) | GN-77 | **new**: Left/Right and Ctrl+PageUp/PageDown wrap; arrow clicks do not | the notebook's keys (no model field chosen here) |
+| GN-81f | 22 | whether the strip's motion is animated: the mapped tabs, their x and the tab labels' x as drawn, read after every painted frame from 100 ms before the input to 1.2 s after (5.2 s for a hold) | **A jump.** In every action of all four runs (72 a run) the painted state changed **exactly as many times as the page changed** (61 page changes a run, 0 painted changes without one): each change, the strip's shift included, is drawn whole in the frame of the switch, with **no intermediate label position** in any frame. The frame clock ran at a median 16.7 ms between frames (about 6,000 frames a run), so a motion over two frames or more would have been seen. The labels' drawn x: left to right page 1 46, 120, 197, 274, page 6 45, 121, 198, 275, page 12 43, 116, 195, 271 (the tabs differ in width) | the hover or press fades of the arrows (GN-77 read their colours, not their timing) | `log.txt` (`frame`, `frame_times` lines), `analysis.txt` (`frames:` lines) | GN-77 | **new**: no animation | (none) |
+
+## I. GN-46's `$border_color` lines, read again from the dumps (core round 77, 2026-12-25)
+
+Read from `out/sheet/run{1,2}/{light,dark}_{normal,hc}_t1/` (the high-contrast passes `*_hc_t1`), both runs alike:
+
+- **At normal contrast** the separator (`separator__rest`, a color node), the paned's line (`paned__rest`), a GtkFrame's
+  1 px border (`frame__rest`), the notebook's frame and the line under its tabs (`notebook__rest`), the menu bar's line
+  (`menubar__rest`), the column view's separators (`columnview__separators`) and the outline of an unchecked check box
+  and radio button (`check_off__rest`, `radio_off__rest`, an inset shadow) are rgba(0,0,6,0.12) light and
+  rgba(255,255,255,0.15) dark: the window text (rgba(0,0,6,0.8), #ffffff) at 15 %.
+- **Under high contrast** every one of them, and the boxed list's 1 px outline and the line under its rows
+  (`listbox_boxed__rest`, 0.03 and 0.07 light at normal contrast) and the menu's separators (`menu__open@popup0`), is
+  rgba(0,0,6,0.4) light and rgba(255,255,255,0.5) dark: the window text at 50 %. `frame__rest`'s PNG reads the line
+  #dcdcdd / #434346 at normal contrast and #969699 / #919193 under high contrast, over the window's #fafafb / #222226.
+- **Not carried over** (other values high contrast changes, read in the same diff): a 1 px inset line at 50 % of the
+  text on push buttons (rest, hover, pressed, disabled, focused), flat buttons hovered and pressed, text entries,
+  drop-downs, spin buttons, progress bars, toggle groups and the tool bar's buttons; a destructive or suggested
+  button's inset in its own colour; an unchecked check box's or radio button's hovered and pressed outline at 0.48 of
+  the text (0.16 and 0.2 at normal contrast); the switch's, the scale's and the classic scroll bar's alphas; dimmed
+  labels at opacity 0.9 (0.55); the menu's outline at 0.64 of the text (0.24); a popover's outer line
+  rgba(0,0,6,0.4) (rgba(0,0,0,0.05)); a card's outline 0.4 (0.03); the spin button's inner lines 0.4 (0.08).
+- The unchecked check box's outline is an inset shadow of spread 2 at both contrasts.

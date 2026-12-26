@@ -510,11 +510,12 @@ let controls: Column<'_, Message> = column![
   apart and at least
   `tab.tab(NONE).min_size`, inside the bar's line and padding, the line
   open under the selected tab (kde-breeze: the line under the tabs, the
-  first tab 1 in, K813, K814). It is one Tab stop; a press chooses a tab
-  without taking the focus, and where the theme states `tab.interaction`
-  `QTabBar` (kde-breeze, K231) Left and Right move the selection (swapped
-  from right to left), as Qt's `QTabBar`; elsewhere no key does, as
-  `iced_aw`'s `TabBar`. A focused bar shows `tab.tab`'s
+  first tab 1 in, K813, K814). It is one Tab stop; a press on a tab
+  chooses it without taking the focus, and where the theme states
+  `tab.interaction` `QTabBar` (kde-breeze, K231) Left and Right move the
+  selection (swapped from right to left), as Qt's `QTabBar`; under
+  `GtkNotebook` (below) GTK's keys; elsewhere no key does, as `iced_aw`'s
+  `TabBar`. A focused bar shows `tab.tab`'s
   focus indicator on its selected tab: an underline under the label
   (kde-breeze, for every focus the bar takes, by Tab and by the
   application's call, K1009; a click gives none) or a ring inside the tab. Under
@@ -532,10 +533,19 @@ let controls: Column<'_, Message> = column![
   under the tabs takes no room, the tabs standing over its row; tabs that
   do not fit take one scroll button at each end (`tab.scroll_button`,
   `tab.scroll_arrow`), the bar's full height, each arrow pointing to its
-  own end, the button at the end the strip has reached disabled (its arrow
-  faint, no hover, a press on it left to the bar's parent), and between
-  them only whole tabs, widened to fill the room; a press shows a button
-  pressed and moves nothing yet, and a release anywhere ends it. Tabs do
+  own end, and between them only whole tabs, widened to fill the room.
+  Where it states `tab.interaction` `GtkNotebook` (adwaita, GN-81), a left
+  press on a scroll button chooses the next or the previous tab at the
+  press, never going round, the button that would choose none disabled
+  (its arrow faint, no hover); held, it steps again after 500 ms and then
+  every 250 ms, and a release ends it wherever it lands, also one another
+  widget takes (not one an open overlay takes, which iced never hands the
+  bar), as do the window losing the focus and the buttons going; a middle press only focuses the bar, a right press chooses the
+  first or the last tab; every press gives the bar the focus, a disabled
+  button's too, with no ring; with the focus Left and Right (swapped from
+  right to left) and Control with Page Up and Page Down go round, Home and
+  End go to the ends; the wheel chooses no tab; the strip moves, by whole
+  tabs, only for a tab that was not shown. Tabs do
   not close: no preset states a tab's close button;
   `iced_aw`'s `TabBar` with `styles::aw::tab_bar` stays for that.
 - `widgets::SideBar` (`ListRow`) — a side bar's panel and rows drawn as
@@ -689,8 +699,13 @@ let controls: Column<'_, Message> = column![
   for a table: the frame as `List`'s; the column headers in `list.header`
   by state (`SELECTED` over a selected row), their bottom line, a
   `Column::titled` column's title in `list.header_label`'s font of that
-  state (kde-breeze: bold over a selected cell) without its column moving,
-  the line between two titles in `list.header_separator`, the title aligned by
+  state (kde-breeze: bold over a selected cell) without its column moving;
+  where the theme lays the header as Qt's `QHeaderView`
+  (`list.header_line_placement` `AliasedClipped`, kde-breeze) a column sized
+  to its title asks its padding, the title's text as wide as in the bold
+  copy of its font (the ceiling of its advance) and, while a column is
+  sorted, the sort arrow's room (K1117); no least section size is laid, as
+  no theme states one; the line between two titles in `list.header_separator`, the title aligned by
   `list.header_align` and the sort arrow `marks.arrow` at `list.sort_arrow`'s
   size and stroke (kde-breeze 10 and 1.0, K817; else the chevron's), turned by `list.ascending_arrow_up` (none where unstated);
   the cells highlighted one by one, square, the grid in `list.grid_color`
@@ -896,7 +911,8 @@ let controls: Column<'_, Message> = column![
   towards the pointer and, while held, again 500 ms later and then every
   50 ms, past the pointer up to the range's end (K1014, K1033), one in the
   handle's square box, its corners outside the round handle and the
-  thumb's margin included (K1015), holds the handle where it was taken, a
+  thumb's margin included (K1015), holds the handle where it was taken
+  (the handle is hovered over that same box, K1113, K1114), a
   middle press puts the handle under the pointer and holds it,
   and a notch of the wheel over it moves it three single steps, a page step
   with Ctrl or Shift, its parts adding up in single steps (K919 measured a

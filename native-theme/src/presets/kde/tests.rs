@@ -12933,6 +12933,39 @@ fn a_tab_focus_fades_from_the_unfocused_look() -> TestResult {
     Ok(())
 }
 
+/// K1115, K1116 (probe Q53): the slider's handle hovered changes its outline alone, to the look a
+/// focused handle has at rest, its fill kept; the hover fades both ways over Breeze's 100 ms; the
+/// interaction is `QSlider`'s, whose doc states the hover area (K1113, K1114).
+#[test]
+fn the_slider_s_hover_is_k1115_s_and_fades_as_k1116_reads() -> TestResult {
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        let thumb = &theme.slider;
+        let rest = thumb.thumb(WidgetState::NONE);
+        let hovered = thumb.thumb(WidgetState::HOVER);
+        let focused = thumb.thumb(WidgetState::FOCUSED);
+        assert_eq!(hovered.fill, rest.fill, "{scheme:?}");
+        assert_ne!(hovered.stroke, rest.stroke, "{scheme:?}");
+        assert_eq!(hovered.stroke, focused.stroke, "{scheme:?}");
+        let fades = rest
+            .stated_fades()
+            .map(<[FlagFade]>::to_vec)
+            .ok_or("slider.thumb")?;
+        let hover = fades
+            .iter()
+            .find(|fade| fade.flags == WidgetState::HOVER)
+            .ok_or("slider.thumb hover")?;
+        assert_eq!(hover.drawn, FadeDrawn::Both, "{scheme:?}");
+        assert_eq!(hover.transition.duration_ms, 100, "{scheme:?}");
+        assert_eq!(
+            theme.slider.interaction,
+            Some(SliderInteraction::QSlider),
+            "{scheme:?}"
+        );
+    }
+    Ok(())
+}
+
 /// The focus indicator `part` shows at `state`: its `focus` where the trigger shows it there
 /// (`FocusTrigger`'s doc).
 fn shown_focus(part: &PartStyle, state: WidgetState) -> Option<FocusIndicator> {
@@ -17664,6 +17697,21 @@ fn the_title_bar_s_sizes_hold_under_kwin_s_default_title_font_alone_as_k1106_rea
         ),
         (Some(font(FONT_FAMILY, FONT_SIZE_PT, Some(300))), false),
         (Some(font("DejaVu LGC Sans", 12.0, None)), false),
+        (Some(font("DejaVu LGC Sans", FONT_SIZE_PT, None)), false),
+        (
+            Some(OsFont {
+                style: Some(FontStyle::Italic),
+                ..font(FONT_FAMILY, FONT_SIZE_PT, None)
+            }),
+            false,
+        ),
+        (
+            Some(OsFont {
+                style: Some(FontStyle::Normal),
+                ..font(FONT_FAMILY, FONT_SIZE_PT, None)
+            }),
+            true,
+        ),
     ] {
         let theme = light_with(SystemOverrides {
             title_bar_font: title_font.clone(),
@@ -17784,11 +17832,323 @@ fn the_caption_buttons_are_k1109_s_in_the_title_bar_s_direction() {
     );
 }
 
+/// K1107, K1133, K1134 (probes Q52, Q55): under the default title font the title bar's height, the
+/// icon's box and the caption buttons are stated where the window has no side borders
+/// (`BorderSizeAuto` true or unset, which ignores `BorderSize`; or `BorderSize` `None` or
+/// `NoSides`) and the button size is unset or one that takes no effect, and not where the system
+/// writes a `[WM] activeFont` the reader could not read (review 76, S1 and S3) or a button size
+/// Q55 did not read.
+#[test]
+fn the_title_bar_s_sizes_hold_under_q52_s_decoration_settings_alone() {
+    use crate::window::{CaptionButtonKind, WindowState};
+    let cases = [
+        (SystemOverrides::default(), true),
+        (
+            SystemOverrides {
+                kde_title_bar_font_unread: true,
+                ..SystemOverrides::default()
+            },
+            false,
+        ),
+        (
+            SystemOverrides {
+                kde_decoration_border_size_auto: Some(true),
+                kde_decoration_border_size: Some(Arc::from("Normal")),
+                ..SystemOverrides::default()
+            },
+            true,
+        ),
+        (
+            SystemOverrides {
+                kde_decoration_border_size_auto: Some(false),
+                ..SystemOverrides::default()
+            },
+            false,
+        ),
+        (
+            SystemOverrides {
+                kde_decoration_border_size_auto: Some(false),
+                kde_decoration_border_size: Some(Arc::from("Large")),
+                ..SystemOverrides::default()
+            },
+            false,
+        ),
+        (
+            SystemOverrides {
+                kde_decoration_border_size: Some(Arc::from("Large")),
+                ..SystemOverrides::default()
+            },
+            true,
+        ),
+        (
+            SystemOverrides {
+                kde_decoration_border_size_auto: Some(false),
+                kde_decoration_border_size: Some(Arc::from("None")),
+                ..SystemOverrides::default()
+            },
+            true,
+        ),
+        (
+            SystemOverrides {
+                kde_decoration_button_size: Some(Arc::from("ButtonOversized")),
+                ..SystemOverrides::default()
+            },
+            true,
+        ),
+        (
+            SystemOverrides {
+                kde_decoration_button_size: Some(Arc::from("Large")),
+                ..SystemOverrides::default()
+            },
+            false,
+        ),
+    ];
+    for (overrides, stated) in cases {
+        let theme = light_with(SystemOverrides {
+            title_bar_font: overrides.title_bar_font.clone(),
+            kde_title_bar_font_unread: overrides.kde_title_bar_font_unread,
+            kde_decoration_border_size_auto: overrides.kde_decoration_border_size_auto,
+            kde_decoration_border_size: overrides.kde_decoration_border_size.clone(),
+            kde_decoration_button_size: overrides.kde_decoration_button_size.clone(),
+            ..system(None)
+        });
+        let window = &theme.window;
+        let at = format!("{overrides:?}");
+        assert_eq!(
+            window.title_bar_height(WindowState::default()),
+            stated.then_some(TITLE_BAR_HEIGHT),
+            "{at}"
+        );
+        let icon_box = window.caption_button(CaptionButtonKind::WindowIcon, WidgetState::NONE);
+        let side = stated.then_some(WINDOW_ICON_BOX);
+        assert_eq!(icon_box.min_size, [side, side], "{at}");
+        let close = window.caption_button(CaptionButtonKind::Close, WidgetState::NONE);
+        let side = stated.then_some(CAPTION_BUTTON_SIDE);
+        assert_eq!(close.min_size, [side, side], "{at}");
+    }
+}
+
+/// K1107 to K1109, K1119 to K1123, K1133 to K1135 (probes Q52, Q54, Q55): under a title font
+/// other than KWin's default or a button size other than the default, the button B = k g, the bar
+/// max(B, H) + 4s, the icon's box and each button B with the margin 2s, from the "M" height T
+/// (g = 2 · ceil(T / 2), s = floor(g / 4)) and the font's height H from its line metrics; the
+/// readings of K1107 (Noto Sans 6, 14 and 24 pt: 24, 40, 72) and K1133 (each button size at g 10
+/// and 14); only at the scale 1, the hint style unread or slight, antialiasing unread or on, and
+/// no side borders; nothing where the reader gave no T (a face outside group A, or none found),
+/// where H is ambiguous past B, under a button size Q55 did not read, and no maximized bar.
+#[test]
+fn another_title_font_lays_the_bar_by_its_m_height() {
+    use crate::typography::{Antialiasing, TextRendering};
+    use crate::window::{CaptionButtonKind, WindowState};
+    let noto = |points: f32| {
+        let mut font = OsFont::new(
+            Some(Arc::from("Noto Sans")),
+            Some(FontSize::Pt(points)),
+            None,
+            None,
+            None,
+        );
+        font.line_metrics = Some(FONT_FACE);
+        font
+    };
+    let at_one = ThemeContext::light().with_display_scale(1.0);
+    let rendering =
+        |antialiasing, hinting| Some(TextRendering::new(antialiasing, hinting, None, None));
+    let font_at = |points: f32, m_height: Option<u32>, text_rendering| SystemOverrides {
+        title_bar_font: Some(noto(points)),
+        kde_title_font_m_height: m_height,
+        text_rendering,
+        ..system(None)
+    };
+    let with = |m_height: Option<u32>, text_rendering| font_at(14.0, m_height, text_rendering);
+    let sized = |overrides: SystemOverrides, size: &str| SystemOverrides {
+        kde_decoration_button_size: Some(Arc::from(size)),
+        ..overrides
+    };
+    let mut gapped = noto(14.0);
+    gapped.line_metrics = Some(FaceLineMetrics {
+        line_gap: 200,
+        ..FONT_FACE
+    });
+    let cases = [
+        (
+            with(Some(14), None),
+            at_one.clone(),
+            Some((40.0, 28.0, 6.0)),
+        ),
+        (
+            with(
+                Some(14),
+                rendering(Some(Antialiasing::Grayscale), Some(FontHinting::Slight)),
+            ),
+            at_one.clone(),
+            Some((40.0, 28.0, 6.0)),
+        ),
+        (
+            font_at(6.0, Some(7), None),
+            at_one.clone(),
+            Some((24.0, 16.0, 4.0)),
+        ),
+        (
+            font_at(24.0, Some(24), None),
+            at_one.clone(),
+            Some((72.0, 48.0, 12.0)),
+        ),
+        (
+            sized(with(Some(14), None), "ButtonTiny"),
+            at_one.clone(),
+            Some((38.0, 14.0, 6.0)),
+        ),
+        (
+            sized(with(Some(14), None), "ButtonSmall"),
+            at_one.clone(),
+            Some((38.0, 21.0, 6.0)),
+        ),
+        (
+            sized(with(Some(14), None), "ButtonLarge"),
+            at_one.clone(),
+            Some((47.0, 35.0, 6.0)),
+        ),
+        (
+            sized(with(Some(14), None), "4"),
+            at_one.clone(),
+            Some((61.0, 49.0, 6.0)),
+        ),
+        (
+            sized(system(None), "ButtonTiny"),
+            at_one.clone(),
+            Some((26.0, 10.0, 4.0)),
+        ),
+        (
+            sized(system(None), "ButtonSmall"),
+            at_one.clone(),
+            Some((26.0, 15.0, 4.0)),
+        ),
+        (
+            sized(system(None), "3"),
+            at_one.clone(),
+            Some((33.0, 25.0, 4.0)),
+        ),
+        (
+            sized(system(None), "ButtonVeryLarge"),
+            at_one.clone(),
+            Some((43.0, 35.0, 4.0)),
+        ),
+        (
+            sized(system(None), "ButtonHuge"),
+            ThemeContext::light(),
+            Some((28.0, 20.0, 4.0)),
+        ),
+        (
+            sized(system(None), "ButtonLarge"),
+            ThemeContext::light(),
+            None,
+        ),
+        (sized(system(None), "Large"), at_one.clone(), None),
+        (
+            sized(
+                SystemOverrides {
+                    title_bar_font: Some(gapped),
+                    kde_title_font_m_height: Some(14),
+                    ..system(None)
+                },
+                "ButtonTiny",
+            ),
+            at_one.clone(),
+            None,
+        ),
+        (with(None, None), at_one.clone(), None),
+        (with(Some(14), None), ThemeContext::light(), None),
+        (
+            with(Some(14), None),
+            ThemeContext::light().with_display_scale(2.0),
+            None,
+        ),
+        (
+            with(Some(14), rendering(None, Some(FontHinting::Full))),
+            at_one.clone(),
+            None,
+        ),
+        (
+            with(Some(14), rendering(Some(Antialiasing::None), None)),
+            at_one.clone(),
+            None,
+        ),
+        (
+            SystemOverrides {
+                kde_decoration_border_size_auto: Some(false),
+                ..with(Some(14), None)
+            },
+            at_one.clone(),
+            None,
+        ),
+        (
+            SystemOverrides {
+                kde_decoration_border_size_auto: Some(false),
+                kde_decoration_border_size: Some(Arc::from("NoSides")),
+                ..with(Some(14), None)
+            },
+            at_one.clone(),
+            Some((40.0, 28.0, 6.0)),
+        ),
+    ];
+    for (overrides, ctx, sizes) in cases {
+        let at = format!(
+            "{:?} {:?} {:?}",
+            overrides.kde_title_font_m_height, overrides.text_rendering, ctx.display_scale
+        );
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(overrides)
+            .resolve(&ctx);
+        let window = &theme.window;
+        assert_eq!(
+            window.title_bar_height(WindowState::default()),
+            sizes.map(|(bar, _, _)| bar),
+            "{at}"
+        );
+        let maximized = WindowState {
+            maximized: true,
+            ..WindowState::default()
+        };
+        assert_eq!(
+            window.title_bar_height(maximized),
+            (sizes == Some((28.0, 20.0, 4.0))).then_some(TITLE_BAR_HEIGHT),
+            "{at}"
+        );
+        let side = sizes.map(|(_, side, _)| side);
+        for kind in [
+            CaptionButtonKind::WindowIcon,
+            CaptionButtonKind::Minimize,
+            CaptionButtonKind::Maximize,
+            CaptionButtonKind::Close,
+        ] {
+            let button = window.caption_button(kind, WidgetState::NONE);
+            assert_eq!(button.min_size, [side, side], "{at} {kind:?}");
+            assert_eq!(button.max_size, [side, side], "{at} {kind:?}");
+            if let Some((_, _, margin)) = sizes {
+                let want = if kind == CaptionButtonKind::WindowIcon {
+                    Edges::new(margin, 0.0, 0.0, margin)
+                } else {
+                    Edges::new(margin, margin, 0.0, 0.0)
+                };
+                assert_eq!(button.margin, want, "{at} {kind:?}");
+            }
+        }
+        let icon = window.caption_icon(CaptionButtonKind::WindowIcon, WidgetState::NONE);
+        assert_eq!(
+            icon.stated.contains(IconStated::SIZE).then_some(icon.size),
+            side,
+            "{at}"
+        );
+    }
+}
+
 /// K1107 to K1111 (probe Q52), its 22 cases as kdeglobals: the fit, bar 2g + 4s, box 2g at
 /// (2s, 2s), with g = 2 · ceil(T / 2) and s = floor(g / 4), gives the stated 28, 20 and 4 at the
 /// default font's T of 9; the sizes are stated in the six cases whose `[WM] activeFont` is unset
-/// or Noto Sans 10 (bold included), and in none of the other 16, whose T (the hinted "M") the
-/// crate does not compute, also where KWin draws 28 there (Noto Sans 9 and 11, DejaVu at 10).
+/// or Noto Sans 10 (bold included), and in none of the other 16 from kdeglobals alone, whose T
+/// (the hinted "M") the reader computes from the system's faces (K1120, not here, and with no
+/// display scale given), also where KWin draws 28 there (Noto Sans 9 and 11, DejaVu at 10).
 #[cfg(all(target_os = "linux", feature = "kde"))]
 #[test]
 fn the_title_bar_s_sizes_are_stated_in_q52_s_default_cases_alone() {
@@ -17857,6 +18217,24 @@ fn the_title_bar_s_sizes_are_stated_in_q52_s_default_cases_alone() {
             assert_eq!(button.min_size, [side, side], "{kdeglobals:?} {active}");
         }
     }
+    // A font string the reader refuses (three fields) is not known to be the default
+    // (review 76, S1): read as present but unread, and nothing stated.
+    let mut ini = crate::kde::create_kde_parser();
+    crate::kde::read_kconfig(&mut ini, "[WM]\nactiveFont=Noto Sans,10,-1\n");
+    let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+    assert_eq!(snapshot.overrides.title_bar_font, None);
+    assert!(snapshot.overrides.kde_title_bar_font_unread);
+    let theme = Theme::preset(Preset::KdeBreeze)
+        .with_system_overrides(snapshot.overrides.clone())
+        .resolve(&snapshot.context);
+    assert_eq!(theme.window.title_bar_height(WindowState::default()), None);
+    let mut ini = crate::kde::create_kde_parser();
+    crate::kde::read_kconfig(&mut ini, "");
+    assert!(
+        !snapshot_from_kdeglobals(&ini, None, None)
+            .overrides
+            .kde_title_bar_font_unread
+    );
 }
 
 /// K993 (probe Q44): a combo box's row theme icon is the list's item icon: unchanged at rest,
