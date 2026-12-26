@@ -510,3 +510,57 @@ fn below_one_a_controls_text_stands_on_k1068s_row() -> TestResult {
     }
     Ok(())
 }
+
+/// K1068's tie (`RasterRule::QtRaster`, its bullet on a text's row below scale 1): a line edit's
+/// baseline whose exact device row `s × Lb` is a half lies on the upper of the two rows below
+/// scale 1, `ceil(s × Lb − 1/2)`, and on the lower at 1, `floor(s × Lb + 1/2)`. kde-breeze with
+/// the field's `centre_baseline` patched so that `s × Lb` is a half at 0.5, 0.75 and 1.
+#[test]
+fn below_one_a_line_edits_half_row_goes_up_and_at_one_down() -> TestResult {
+    use crate::line_field::LineField;
+    let plain = NtTheme::preset(Preset::KdeBreeze);
+    let high = light(&plain)
+        .input
+        .text_box_height
+        .ok_or("no text box stated")?;
+    let stated = light(&plain).input.text(REST).centre_baseline;
+    let stated = stated.ok_or("no field baseline stated")?;
+    let add = |ui: &mut egui::Ui| {
+        ui.add_space(50.0 - ui.cursor().top());
+        let mut words = "Hg".to_owned();
+        ui.add(LineField::new(&mut words).id_salt("field"))
+    };
+    let middle = |field: &egui::Response| {
+        let rect = field.rect;
+        rect.top() + (0.5 * (rect.height() - high)).ceil() + 0.5 * high
+    };
+    // a baseline X with s × X a half: an odd whole at 0.5, a whole of 4k + 2 at 0.75, a half at 1
+    for (ppp, step, offset) in [
+        (0.5_f32, 2.0_f32, 1.0_f32),
+        (0.75, 4.0, 2.0),
+        (1.0, 1.0, 0.5),
+    ] {
+        let (_, field) = rows::settled(&plain, ppp, add);
+        let near = middle(&field) + stated;
+        let lb = ((near - offset) / step).round() * step + offset;
+        let below = lb - middle(&field);
+        let patch =
+            format!("[[widgets.input.rules]]\nstates = []\ntext.centre_baseline = {below:?}\n");
+        let theme = patched_theme(Preset::KdeBreeze, &patch);
+        assert_eq!(light(&theme).input.text(REST).centre_baseline, Some(below));
+        let (out, field) = rows::settled(&theme, ppp, add);
+        let exact = ppp * (middle(&field) + below);
+        assert_eq!(
+            exact.fract(),
+            0.5,
+            "the premise at {ppp}: {exact} is a half"
+        );
+        let want = if ppp < 1.0 { exact - 0.5 } else { exact + 0.5 };
+        let row = rows::row_of(&painted_text(&out, "Hg")?, ppp);
+        assert!(
+            (row - want).abs() < 0.01,
+            "the line edit at {ppp}: on row {row}, not {want} ({exact})"
+        );
+    }
+    Ok(())
+}
