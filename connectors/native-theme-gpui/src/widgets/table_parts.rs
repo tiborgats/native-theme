@@ -146,12 +146,21 @@ pub(super) fn with_header_corner<T>(corner: Option<Pixels>, render: impl FnOnce(
 /// The group a table row names itself by, whose hover its outline follows.
 const ROW_GROUP: &str = "native-table-row";
 
-/// The width of a cell's grid line down its right edge: 1 px, the width
-/// component draws a row's line along its lower edge at (`border_b_1`,
-/// `table/state.rs`, `TableState::render_table_row`). The model's
-/// `list.grid_width` is not read here yet: kde-breeze, the one preset that
-/// states it, states 1 (kde-more.md K818).
+/// The width component draws a row's line along its lower edge at, 1 px
+/// (`border_b_1`, `table/state.rs`, `TableState::render_table_row`): the
+/// grid's width where the theme states no `list.grid_width`
+/// ([`TableLook::grid_width`]), and the line a header row of
+/// [`TableParts::header`] stands on.
 const GRID_LINE: f32 = 1.0;
+
+/// `list.grid_width` where it is a width (kde-breeze 1, kde-more.md K818),
+/// else component's own ([`GRID_LINE`]).
+fn grid_width_of(stated: Option<f32>) -> f32 {
+    match stated.filter(|width| width.is_finite() && *width > 0.0) {
+        Some(width) => width,
+        None => GRID_LINE,
+    }
+}
 
 /// How far right of its column a reversed `QHeaderView` draws a section,
 /// in pixels (kde-more.md K246 measured it: the separator in a section's
@@ -321,6 +330,9 @@ pub(super) struct TableLook {
     pub(super) selected: [RowLook; 2],
     grid: Option<bool>,
     grid_colour: Hsla,
+    /// The grid's lines' width (`list.grid_width`, [`grid_width_of`]), and
+    /// whether the theme states it.
+    grid_width: (f32, bool),
     stripes: bool,
     /// `list.rows_end_at_last_column` stated `true`.
     rows_end: bool,
@@ -501,6 +513,7 @@ impl TableLook {
             selected: [selected(WidgetState::NONE)?, selected(unfocused)?],
             grid: l.grid_shown,
             grid_colour: crate::hsla(grid_colour.unwrap_or(l.grid_color)),
+            grid_width: (grid_width_of(l.grid_width), l.grid_width.is_some()),
             stripes: l.alternate_rows == Some(true),
             rows_end: l.rows_end_at_last_column == Some(true),
             strip: StripLook {
@@ -593,6 +606,8 @@ struct FillerLook {
     rows: DisabledRows,
     /// The grid's colour, where the theme shows the grid.
     line: Option<Hsla>,
+    /// The grid's width ([`TableLook::grid_width`]).
+    width: f32,
 }
 
 /// The room below `end`, the lowest row of a disabled view's striped table,
@@ -619,11 +634,12 @@ fn paint_filler(look: FillerLook, end: RowEnd, window: &mut Window, cx: &App) {
             gpui::size(px(width), px(height)),
         )
     };
-    let room = band(below - GRID_LINE, bottom - below + GRID_LINE);
+    let grid = look.width;
+    let room = band(below - grid, bottom - below + grid);
     window.with_content_mask(Some(ContentMask { bounds: view }), |window| {
         paint_over(room, window, cx, |window| {
             if let Some(line) = look.line {
-                window.paint_quad(gpui::fill(band(below - GRID_LINE, GRID_LINE), line));
+                window.paint_quad(gpui::fill(band(below - grid, grid), line));
             }
             let mut ix = end.ix;
             let mut top = below;
@@ -639,7 +655,7 @@ fn paint_filler(look: FillerLook, end: RowEnd, window: &mut Window, cx: &App) {
                     window.paint_quad(gpui::fill(band(top, step), ground));
                 }
                 if let Some(line) = look.line {
-                    window.paint_quad(gpui::fill(band(top + step - GRID_LINE, GRID_LINE), line));
+                    window.paint_quad(gpui::fill(band(top + step - grid, grid), line));
                 }
                 top += step;
             }
@@ -1138,12 +1154,18 @@ impl TableParts {
         let striped = self.striped.unwrap_or(look.stripes) && !row_ix.is_multiple_of(2);
         let own = |ground: Ground| ground.alternate.filter(|_| striped).or(ground.ground);
         let state = ROW.with_borrow(RowState::clone);
-        // component's row line, `border_b_1`, is one device row below 1.
+        // component's row line, `border_b_1`, `list.grid_width` wide where
+        // the theme states it, is one device row below 1.
+        let (grid, stated) = look.grid_width;
         let thin = state
             .scale
-            .and_then(|scale| super::frame::thin_pen(look.raster_rule, 0.0, 0.0, GRID_LINE, scale))
+            .and_then(|scale| super::frame::thin_pen(look.raster_rule, 0.0, 0.0, grid, scale))
             .map(|pen| pen.colour(look.grid_colour));
-        let row = row.when_some(thin, |row, line| row.border_color(line));
+        let row = row
+            .when(stated && look.grid != Some(false), |row| {
+                row.border_b(px(grid))
+            })
+            .when_some(thin, |row, line| row.border_color(line));
         if state.disabled && look.disabled.is_none() {
             return row
                 .relative()
@@ -1221,6 +1243,7 @@ impl TableParts {
         self.striped.unwrap_or(look.stripes).then_some(FillerLook {
             rows,
             line: (look.grid != Some(false)).then_some(look.grid_colour),
+            width: look.grid_width.0,
         })
     }
 
@@ -1494,7 +1517,7 @@ impl RenderOnce for TableCell {
         };
         let ring = if self.current && !self.selected {
             let line = (look.grid == Some(true)).then_some(rtl);
-            current_ring(pad, line, self.off, cx)
+            current_ring(pad, (line, look.grid_width.0), self.off, cx)
         } else {
             None
         };
@@ -1530,12 +1553,14 @@ impl RenderOnce for TableCell {
         };
         let colour = look.grid_colour;
         let rule = look.raster_rule;
+        let width = look.grid_width.0;
         cell.children(ring).when(look.grid == Some(true), |cell| {
             cell.child(
                 canvas(
                     |_, _, _| {},
                     move |whole, (), window, _| {
-                        let (line, share) = grid_line(rule, whole, rtl, window.scale_factor());
+                        let scale = window.scale_factor();
+                        let (line, share) = grid_line_of(width, rule, whole, rtl, scale);
                         let colour = Hsla {
                             a: colour.a * share,
                             ..colour
@@ -1614,15 +1639,28 @@ pub(super) fn rtl_section_pen(whole: Bounds<Pixels>, width: f32, scale: f32) -> 
     )
 }
 
-/// The grid's line down a cell's whole box `whole`, on its last logical
-/// column, right to left its first, at `scale`, and the colour's share it
-/// takes. Below scale 1 it is a pen narrower than a device pixel, as KDE's
-/// Qt draws one: one device column on floor(s × (X + 0.5)), X the line's
-/// logical column, at the share s of its colour, in both directions
-/// (kde-more.md K152, K256; the ruling on scales below 1, rule A, and its
-/// second amendment, items 1 and 2), cut to the cell's device rows, where
-/// the theme's `rule` is Qt's ([`thin_pen`]).
+/// [`grid_line_of`] at component's own width ([`GRID_LINE`]).
+#[cfg(test)]
 pub(super) fn grid_line(
+    rule: Option<RasterRule>,
+    whole: Bounds<Pixels>,
+    rtl: bool,
+    scale: f32,
+) -> (Bounds<Pixels>, f32) {
+    grid_line_of(GRID_LINE, rule, whole, rtl, scale)
+}
+
+/// The grid's line, `width` wide (`list.grid_width`, [`grid_width_of`]),
+/// down a cell's whole box `whole`, on its last logical column, right to
+/// left its first, at `scale`, and the colour's share it takes. Below
+/// scale 1 it is a pen narrower than a device pixel, as KDE's Qt draws
+/// one: one device column on floor(s × (X + 0.5)), X the line's logical
+/// column, at the share s of its colour, in both directions (kde-more.md
+/// K152, K256; the ruling on scales below 1, rule A, and its second
+/// amendment, items 1 and 2), cut to the cell's device rows, where the
+/// theme's `rule` is Qt's ([`thin_pen`]).
+fn grid_line_of(
+    width: f32,
     rule: Option<RasterRule>,
     whole: Bounds<Pixels>,
     rtl: bool,
@@ -1631,12 +1669,12 @@ pub(super) fn grid_line(
     let column = if rtl {
         f32::from(whole.left())
     } else {
-        f32::from(whole.right()) - GRID_LINE
+        f32::from(whole.right()) - width
     };
-    match thin_pen(rule, 0.0, column + GRID_LINE / 2.0, GRID_LINE, scale) {
+    match thin_pen(rule, 0.0, column + width / 2.0, width, scale) {
         Some(pen) => {
             let s = device_scale(scale);
-            let at = (s * f64::from(column + GRID_LINE / 2.0)).floor();
+            let at = (s * f64::from(column + width / 2.0)).floor();
             let x = |device: f64| px((device / s) as f32);
             (
                 Bounds::from_corners(
@@ -1650,7 +1688,7 @@ pub(super) fn grid_line(
             // As gpui lays a length (its `round_stroke_to_device_pixel`): a
             // quad's edges snapped each, a half toward zero, would make the
             // line 2 device pixels at 1.5 (review 15, M4).
-            let device = ((GRID_LINE * scale).abs() - 0.5).ceil().max(1.0);
+            let device = ((width * scale).abs() - 0.5).ceil().max(1.0);
             let wide = device / scale;
             let left = if rtl {
                 f32::from(whole.left())
@@ -1704,7 +1742,12 @@ fn hovered(hover: CellHover, scale: f32) -> gpui::Div {
 /// mirror of the left-to-right cell, with no offset of its own. `None`
 /// where the theme states neither a fill nor a line for it, or one a
 /// [`PartFrame`] cannot draw, the cell then drawn without it.
-fn current_ring(pad: Edges<Pixels>, line: Option<bool>, off: bool, cx: &App) -> Option<AnyElement> {
+fn current_ring(
+    pad: Edges<Pixels>,
+    (line, grid): (Option<bool>, f32),
+    off: bool,
+    cx: &App,
+) -> Option<AnyElement> {
     let state = if off {
         WidgetState::FOCUSED | WidgetState::DISABLED
     } else {
@@ -1720,8 +1763,8 @@ fn current_ring(pad: Edges<Pixels>, line: Option<bool>, off: bool, cx: &App) -> 
     let frame = PartFrame::new(&part, "list.item_focus").ok()?;
     let [top, right, bottom, left] = super::list_row::margin_of(&part);
     let (right, left) = match line {
-        Some(true) => (right, left + GRID_LINE),
-        Some(false) => (right + GRID_LINE, left),
+        Some(true) => (right, left + grid),
+        Some(false) => (right + grid, left),
         None => (right, left),
     };
     let at = |margin: f32, pad: Pixels| px(margin - f32::from(pad));

@@ -642,6 +642,43 @@ fn above_scale_one_the_grids_line_keeps_its_laid_width(cx: &mut TestAppContext) 
     }
 }
 
+/// K818: the grid's lines are `list.grid_width` wide, kde-breeze's 1; with
+/// it patched to 3 the line down a cell is 3 logical pixels at scale 1,
+/// ending at the cell's right edge, and the row's line along its lower
+/// edge 3 high.
+#[gpui::test]
+fn the_grids_lines_are_grid_width_wide(cx: &mut TestAppContext) {
+    let kde = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(kde.list.grid_width, Some(1.0), "K818");
+    let grid = crate::hsla(kde.list.grid_color);
+    for width in [1.0_f32, 3.0] {
+        let (_, cx) = parted_window(
+            cx,
+            |r| r.list.grid_width = Some(width),
+            sorting(None, false),
+        );
+        let cell = whole_cell(bounds(cx, PARTED_CELLS[0][0]));
+        let middle = cell.center().y;
+        let down: Vec<_> = quads_within(cx, cell)
+            .into_iter()
+            .filter(|q| q.background.as_solid() == Some(grid))
+            .filter(|q| q.bounds.top() <= middle && q.bounds.bottom() >= middle)
+            .map(|q| [q.bounds.left().0, q.bounds.right().0])
+            .collect();
+        let right = f32::from(cell.right());
+        assert_eq!(down, [[right - width, right]], "down the cell at {width}");
+        let centre = bounds(cx, PARTED_CELLS[0][0]).center();
+        let along = cx.update(|window, _| {
+            scene_quads(window)
+                .iter()
+                .filter(|q| q.border_color == grid && q.bounds.contains(&centre))
+                .map(|q| q.border_widths.bottom.0)
+                .find(|w| *w > 0.)
+        });
+        assert_eq!(along, Some(width), "along the row at {width}");
+    }
+}
+
 /// K308: a selected row leaves the grid as it is, focused and not: its cells
 /// keep their lines in `list.grid_color` down their right edges and along
 /// the row, and no border of another colour lies on them.
