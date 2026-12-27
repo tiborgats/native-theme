@@ -2180,7 +2180,7 @@ fn a_labels_advance_is_qts() -> TestResult {
 }
 
 /// [`shaped_in`] at the size `size`, in pixels.
-fn shaped_at(
+pub(crate) fn shaped_at(
     text: &str,
     family: &'static str,
     size: f32,

@@ -2130,6 +2130,12 @@ struct State {
     basic_tab: usize,
     basic_list_selected: Vec<usize>,
     basic_table_selected: Vec<usize>,
+    /// The Layout tab's checkable list ([`check_list_demo`]): each row's
+    /// check, and the row selected.
+    check_rows: ([bool; 3], Option<usize>),
+    /// The Layout tab's column-selecting table's selected columns
+    /// ([`selection_tables_demo`]).
+    selected_columns: Vec<usize>,
     /// The Basic tab's table's sorted column and its way; as it opens, none,
     /// the rows in [`BASIC_TABLE_ROWS`]' order.
     basic_table_sort: Option<(usize, native_theme_iced::widgets::Sort)>,
@@ -2516,6 +2522,8 @@ impl State {
             basic_tab: 0,
             basic_list_selected: vec![BASIC_LIST_SELECTED],
             basic_table_selected: vec![BASIC_TABLE_SELECTED],
+            check_rows: ([true, false, false], Some(1)),
+            selected_columns: Vec::new(),
             basic_table_sort: None,
             window_active: true,
             basic_number: BASIC_NUMBER,
@@ -3255,6 +3263,17 @@ enum Message {
     BasicListDeselected,
     /// The Basic list's several selected rows ([`selects_several`]).
     BasicListRows(Vec<usize>),
+    /// A box of the Layout tab's checkable list toggled: its row, its
+    /// check.
+    CheckRowToggled(usize, bool),
+    /// A row of the Layout tab's checkable list pressed.
+    CheckRowSelected(usize),
+    /// The Layout tab's column-selecting table's selected columns.
+    ColumnsSelected(Vec<usize>),
+    /// What `Table::new`'s chooser makes in the Layout tab's tables that
+    /// select columns or nothing: never sent, those tables choosing no row
+    /// (`Table::column_selection`, `Table::no_selection`).
+    NothingChosen,
     /// The Basic table's selection, a row of [`BASIC_TABLE_ROWS`].
     BasicTableSelected(usize),
     /// The Basic table's choice cleared (Ctrl+Space or Ctrl+click on a cell
@@ -3671,6 +3690,14 @@ fn update_inner(state: &mut State, message: Message) {
         Message::BasicListSelected(i) => state.basic_list_selected = vec![i],
         Message::BasicListDeselected => state.basic_list_selected.clear(),
         Message::BasicListRows(rows) => state.basic_list_selected = rows,
+        Message::CheckRowToggled(row, on) => {
+            if let Some(check) = state.check_rows.0.get_mut(row) {
+                *check = on;
+            }
+        }
+        Message::CheckRowSelected(row) => state.check_rows.1 = Some(row),
+        Message::ColumnsSelected(columns) => state.selected_columns = columns,
+        Message::NothingChosen => {}
         Message::BasicTableSelected(i) => state.basic_table_selected = vec![i],
         Message::BasicTableDeselected => state.basic_table_selected.clear(),
         Message::BasicTableRows(rows) => state.basic_table_selected = rows,
@@ -13291,7 +13318,7 @@ fn chrome_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Option
             )
             .into()
         }
-        "layout.widget_gap" if id == "chrome.status_bar" => {
+        "status_bar.item_gap" | "layout.widget_gap" if id == "chrome.status_bar" => {
             "Row::spacing between the items, status_bar.item_gap, layout.widget_gap where that \
              is unstated (status_item_gap); a row's own, none, where both are"
                 .into()
@@ -22532,9 +22559,116 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
         pane_demo,
         divider(),
         table_demo,
+        divider(),
+        check_list_demo(state),
+        divider(),
+        selection_tables_demo(state),
     ]
     .spacing(gap.section)
     .width(Fill)
+    .into()
+}
+
+/// The checkable list's rows: data of the page, as egui's showcase has
+/// them.
+const CHECK_ROWS: [&str; 3] = ["Show hidden files", "Sort folders first", "Preview"];
+
+/// The checkable list's width: the showcase's layout choice, room for its
+/// longest row, as egui's showcase lays it.
+const CHECK_LIST_WIDTH: f32 = 240.0;
+
+/// The Layout page's checkable list: a [`native_theme_iced::widgets::CheckRow`]
+/// of [`CHECK_ROWS`] each, the row [`State::check_rows`]`.1` selected, in a
+/// view that never holds the focus (drawn `UNFOCUSED_VIEW`, kde-more.md
+/// K1007); a press on a row's text selects it, a click on its box toggles
+/// its check alone (K1007); the third row disabled.
+fn check_list_demo<'a>(state: &'a State) -> Element<'a, Message> {
+    let next = state.shown();
+    let typography = &next.typography;
+    let gap = Gaps::from_next(&next.layout);
+    let (checks, selected) = state.check_rows;
+    let mut rows = iced::widget::Column::new().width(Length::Fixed(CHECK_LIST_WIDTH));
+    for (at, (words, checked)) in CHECK_ROWS.iter().zip(checks).enumerate() {
+        let row: Element<'a, Message> =
+            match native_theme_iced::widgets::CheckRow::new(next, words, checked) {
+                Ok(row) => row
+                    .selected(selected == Some(at))
+                    .enabled(at != 2)
+                    .on_toggle(move |on| Message::CheckRowToggled(at, on))
+                    .on_press(Message::CheckRowSelected(at))
+                    .into(),
+                Err(unmapped) => text(unmapped.to_string()).body(next).into(),
+            };
+        rows = rows.push(row);
+    }
+    column![
+        text("Checkable list").text(&section_title(next), typography),
+        text(
+            "The connector's widgets::CheckRow: a click on a box toggles it, on the \
+             text selects the row; the third row disabled."
+        )
+        .body(next),
+        rows,
+    ]
+    .spacing(gap.widget)
+    .into()
+}
+
+/// The Layout page's tables that select otherwise than rows, each the
+/// connector's `widgets::Table` of the Basic table's columns, Name and
+/// Size, over [`BASIC_TABLE_ROWS`], [`BASIC_WIDE`] wide: one selecting
+/// several columns ([`State::selected_columns`]; `Table::column_selection`,
+/// as a KDE table under `SelectColumns`, kde-more.md K1182, K1183), one
+/// selecting nothing (`Table::no_selection`, as one under `NoSelection`,
+/// K1184). A line naming the home where the connector maps no table of
+/// the theme.
+fn selection_tables_demo(state: &State) -> Element<'_, Message> {
+    use native_theme_iced::widgets::{Column, Table};
+    let next = state.shown();
+    let typography = &next.typography;
+    let gap = Gaps::from_next(&next.layout);
+    let item_label = next.list.item_label(WidgetState::NONE);
+    // The table selecting columns where `of_columns`, else nothing.
+    let table = |of_columns: bool| -> Element<'_, Message> {
+        let columns = ["Name", "Size"]
+            .into_iter()
+            .map(|title| Column::titled(next, title))
+            .collect();
+        let line = |content: &'static str| -> Element<'_, Message> {
+            TextLine::new(next, &item_label, content).into()
+        };
+        let rows = BASIC_TABLE_ROWS
+            .iter()
+            .map(|(_, name, size)| vec![line(name), line(size)])
+            .collect();
+        let table = match Table::new(next, columns, rows, None, |_| Message::NothingChosen) {
+            Ok(table) if of_columns => table.id("layout-columns-table").column_selection(
+                state.selected_columns.iter().copied(),
+                true,
+                Message::ColumnsSelected,
+            ),
+            Ok(table) => table.id("layout-nothing-table").no_selection(),
+            Err(unmapped) => {
+                return text(format!("The table is not drawn: {unmapped}"))
+                    .body(next)
+                    .into();
+            }
+        };
+        container(table).width(Length::Fixed(BASIC_WIDE)).into()
+    };
+    let (columns, nothing) = (table(true), table(false));
+    column![
+        text("Tables selecting columns or nothing").text(&section_title(next), typography),
+        text(
+            "The connector's widgets::Table: the first selects its columns, by a \
+             click on a cell or a header, several with Shift or Control; the second \
+             selects nothing, its current cell ringed while it holds the focus."
+        )
+        .body(next),
+        columns,
+        nothing,
+    ]
+    .spacing(gap.widget)
     .into()
 }
 
@@ -25496,6 +25630,7 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
         menu_demo,
         separator_line(next),
         column![title("ContextMenu"), context_demo].spacing(gap.widget),
+        long_menu_demo(state),
         separator_line(next),
         tab_demo,
         separator_line(next),
@@ -25514,6 +25649,69 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
     ]
     .spacing(gap.section)
     .width(Fill)
+    .into()
+}
+
+/// The rows of the Extra page's long context menu: as many as egui's
+/// showcase gives its long menu, more than the window shows.
+const LONG_MENU_ROWS: usize = 40;
+
+/// The Extra page's long context menu: [`LONG_MENU_ROWS`] rows, taller than
+/// the window, cut to it and scrolled as KDE's `QMenu` scrolls one where the
+/// theme states its scrollers (kde-more.md K1005, K1090, K1091), else by the
+/// wheel as `iced_aw`'s menus scroll; a row chosen is shown as the context
+/// menu's are.
+fn long_menu_demo<'a>(state: &'a State) -> Element<'a, Message> {
+    let next = state.shown();
+    let typography = &next.typography;
+    let gap = Gaps::from_next(&next.layout);
+    let underlay = themed_card(next, || {
+        container(
+            column![
+                text("Right-click inside this panel for a long menu").body(next),
+                caption_text(
+                    state,
+                    "The connector's widgets::menu::context with 40 rows: cut to the \
+                     window, its scrollers, wheel and keys KDE's QMenu's.",
+                    None,
+                ),
+            ]
+            .spacing(gap.widget),
+        )
+        .padding(card_padding(next))
+        .width(Fill)
+    });
+    // The window bar's titles share the menu's letters, as the context
+    // menu above has them.
+    let window_titles: &[&str] = if menus_in_window() {
+        &WINDOW_MENU_LABELS
+    } else {
+        &[]
+    };
+    let titles = window_titles
+        .iter()
+        .map(|label| {
+            let mark = native_theme::fonts::qt_mnemonic(label).map(|(mark, _)| mark);
+            native_theme::fonts::MnemonicItem::new(mark, true, true)
+        })
+        .collect();
+    let entries = (1..=LONG_MENU_ROWS)
+        .map(|row| {
+            let label = format!("Item {row}");
+            let chosen = Message::AwActionChosen(format!("Long menu: {label}"));
+            native_theme_iced::widgets::menu::Entry::new(next, &label).on_press_maybe(Some(chosen))
+        })
+        .collect();
+    let menu: Element<'a, Message> =
+        match native_theme_iced::widgets::menu::context(next, underlay, entries, titles) {
+            Ok(menu) => menu.into(),
+            Err(unmapped) => text(unmapped.to_string()).body(next).into(),
+        };
+    column![
+        text("Long ContextMenu").text(&section_title(next), typography),
+        menu,
+    ]
+    .spacing(gap.widget)
     .into()
 }
 

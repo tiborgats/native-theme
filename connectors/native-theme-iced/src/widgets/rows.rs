@@ -131,13 +131,15 @@ pub(crate) fn focus_frame(
 }
 
 /// What a view tells its [`Current`] of its rows: their count, which are
-/// disabled, a flag a row, and the rows' keys where every row has one and
-/// no two are equal ([`distinct`]).
+/// disabled, a flag a row, the rows' keys where every row has one and no
+/// two are equal ([`distinct`]), and whether the view selects several rows,
+/// whose current row removed makes the row above it current (`above`).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct RowSet<'r> {
     pub(crate) count: usize,
     pub(crate) disabled: &'r [bool],
     pub(crate) keys: Option<&'r [u64]>,
+    pub(crate) above: bool,
 }
 
 impl RowSet<'_> {
@@ -175,8 +177,8 @@ enum Found {
     Kept(Option<usize>),
     /// Its row removed while other rows were kept: the first kept row not
     /// disabled of those that followed it, else the nearest of those that
-    /// came before it, at its new number and its number before; none where
-    /// there is none.
+    /// came before it (the other way round where [`RowSet::above`]), at its
+    /// new number and its number before; none where there is none.
     Removed(Option<(usize, usize)>),
     /// None of the rows was kept.
     Replaced,
@@ -205,7 +207,12 @@ enum Found {
 /// disabled after it is made current and chosen, and where no row follows
 /// it the new last row (K275 (7), K277; where every row after it is
 /// disabled, the nearest enabled row before it, K777; several rows removed or
-/// inserted at once as one, K285), and where none of the rows is kept
+/// inserted at once as one, K285); in a view selecting several rows the
+/// row above it, unselected, no message sent (KQ-77.5: Extended and Multi
+/// selection, the last row's removal too, the other rows' selection kept;
+/// KQ-78.6: Contiguous selection alike, and the first row's removal there
+/// taking the row after it, as here; a disabled row above not measured);
+/// and where none of the rows is kept
 /// none is current, and none is made current while the view keeps the
 /// focus, until a key (K273 (5)). Without keys the current row keeps its
 /// number, and where that lies past the last row none is current, as
@@ -386,6 +393,9 @@ impl Current {
         };
         let mut after = old.iter().enumerate().skip(row.saturating_add(1));
         let mut before = old.iter().enumerate().take(row).rev();
+        if rows.above {
+            return Found::Removed(before.find_map(kept).or_else(|| after.find_map(kept)));
+        }
         Found::Removed(after.find_map(kept).or_else(|| before.find_map(kept)))
     }
 
@@ -1650,6 +1660,7 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
             count: self.count,
             disabled: &self.view.disabled,
             keys: self.view.keys.as_deref(),
+            above: self.many.is_some(),
         }
     }
 
@@ -1768,6 +1779,7 @@ where
             operation.focusable(self.id.as_ref(), layout.bounds(), &mut state.focus);
             let rows = self.rows();
             (state.current).follow(self.chosen(), rows, &state.focus, (false, false));
+            state.anchor.follow(rows.keys);
         }
         operation.container(self.id.as_ref(), layout.bounds());
         if let Some(child) = tree.children.first_mut() {
@@ -1809,6 +1821,7 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        crate::scale::menu_key_settle(event);
         let Some(state) = state_mut::<State>(tree) else {
             return;
         };
@@ -1890,6 +1903,10 @@ where
         let doubled = self.view.doubled.get();
         let activated = matches!(event, Event::Window(window::Event::Focused));
         let list = self.look.qt && self.look.keys == Keys::List;
+        let none_current = state.current.is_none();
+        // The anchor and the rows a range keeps follow their rows as the
+        // current row does, before a pressed row is taken.
+        state.anchor.follow(self.view.keys.as_deref());
         if list {
             // The rows' keys are followed before a pressed row is taken,
             // whose number is the new rows'.
@@ -1901,7 +1918,8 @@ where
                 // (7), K277 (M5), the ruling's Addendum 2), where the
                 // application names no chosen row and no row is pressed, in
                 // a disabled list too (K288); not where several rows are
-                // selected (not measured).
+                // selected, whose row above is made current unselected
+                // (KQ-77.5).
                 if pressed.is_none()
                     && !doubled
                     && self.many.is_none()
@@ -1926,8 +1944,20 @@ where
                     keyboard::Modifiers::default()
                 };
                 let selected = many.items.contains(&row);
-                let change = press_change(event, modifiers, selected, (false, true));
-                let from = self.current(state);
+                let change = press_change(event, modifiers, selected, false);
+                // With no row current a range runs from the row at the
+                // view's top (KQ-77.9: from row 0 unscrolled).
+                let from = if none_current {
+                    content(layout).and_then(|rows| {
+                        let view = layout.children().next()?.children().next()?.bounds();
+                        let scrolled = scrolled.unwrap_or(Vector::ZERO);
+                        (rows.children()).position(|row| {
+                            row.bounds().y + row.bounds().height - scrolled.y > view.y
+                        })
+                    })
+                } else {
+                    self.current(state)
+                };
                 if let Some(message) = self.select(&mut state.anchor, change, (from, row)) {
                     shell.publish(message);
                 }
@@ -1985,7 +2015,8 @@ where
             }
         } else if held && list && (is_space(event) || is_control_space(event)) {
             // Space chooses the current row (K271), several selected rows
-            // adding it (K281); Ctrl+Space toggles the current row's choice,
+            // adding it, a second Space keeping it (K281, KQ-77.3);
+            // Ctrl+Space toggles the current row's choice,
             // leaving it current; on a disabled row neither does anything
             // (K275 (5)); with none current they do nothing.
             if let Some(row) = self.current(state) {
@@ -2008,7 +2039,8 @@ where
             }
         } else if held && list && self.many.is_some() && is_select_all(event) {
             // Ctrl+A selects every row not disabled, the current row and
-            // the anchor kept (KQ-63.3, K281).
+            // the anchor kept (KQ-63.3, K281); with no row current too,
+            // none made current (KQ-77.12).
             let row = self.current(state).unwrap_or_default();
             if let Some(message) = self.select(&mut state.anchor, Change::All, (Some(row), row)) {
                 shell.publish(message);

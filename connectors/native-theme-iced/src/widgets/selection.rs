@@ -6,7 +6,7 @@
 //! view keeps beside the items the application holds, the anchor a Shift
 //! range runs from and the items such a range keeps.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
 use iced_core::{Event, keyboard, mouse};
@@ -110,48 +110,98 @@ pub(crate) enum Change {
     /// or a press (KQ-63.3).
     Extend,
     /// The item reached's selection turned over, the anchor there, the
-    /// items selected then kept beside a later range: Control with a press,
-    /// or Ctrl+Space (K281: Ctrl+click adds a row, Ctrl+Space selects the
-    /// current row besides; KQ-63.3: after a Ctrl+click on row 8 the
+    /// other items selected then kept beside a later range: Control with a
+    /// press, or Ctrl+Space (K281: Ctrl+click adds a row, Ctrl+Space selects
+    /// the current row besides; KQ-63.3: after a Ctrl+click on row 8 the
     /// earlier row is kept beside the range from 8, Ctrl+Space deselects
-    /// row 9 and makes it the anchor).
+    /// row 9 and makes it the anchor; KQ-78.1: Ctrl+Space turns the current
+    /// item alone over, the others kept; KQ-78.3: rows 3 and 5 by a click
+    /// and a Ctrl+click, Ctrl+Shift+Home, then a Shift+click on row 2
+    /// selects rows 0-3, row 5 dropped).
     Toggle,
-    /// The selection kept, the anchor at the item reached, no item kept
-    /// beside a later range: Control with a moving key, Control and Shift
-    /// with Home or End (K281: Ctrl+Down moves the current row alone;
-    /// KQ-63.3: after Ctrl+Down twice Shift+Down selects from the current
-    /// row alone; Ctrl+Shift+Home and Ctrl+Shift+End do not extend).
+    /// The selection and the items kept beside a later range kept, the
+    /// anchor at the item reached: Control with a moving key, Control and
+    /// Shift with Home or End, a plain right press on a selected item
+    /// (K281: Ctrl+Down moves the current row alone; KQ-63.3: after
+    /// Ctrl+Down twice Shift+Down selects from the current row alone;
+    /// KQ-78.3: Ctrl+Shift+Home and Ctrl+Shift+End act as Ctrl+Home and
+    /// Ctrl+End, the anchor at the new current row; KQ-77.11: Ctrl+Up,
+    /// Ctrl+Down, Ctrl+Page Up and Ctrl+Page Down; KQ-78.2: Ctrl+Tab and
+    /// Ctrl+Shift+Tab; KQ-72.7, KQ-77.13, KQ-78.4: a right press keeps a
+    /// selection it lands in, list and table, rows and columns; KQ-77.10:
+    /// the row it pressed is the anchor, and a Shift range then replaces
+    /// the selection).
     Move,
-    /// The selection kept: a right press on a selected row (K1224).
+    /// The selection and the anchor kept, the current item moved: a right
+    /// press with Shift or Control (KQ-77.6: the selection exactly as it
+    /// was, on an unselected, a selected or the current row; the anchor
+    /// after it not measured).
     Keep,
-    /// The item reached added to the selection: Space (K281: Space keeps a
-    /// row selected; on an unselected current row not measured).
+    /// The item reached added to the selection, kept where it is selected:
+    /// Space (K281; KQ-77.3: Space on an unselected current row adds it, a
+    /// second keeps it; KQ-77.1: a column-selecting table's Space adds the
+    /// current column).
     Add,
     /// Every item not disabled selected, the anchor kept, no item kept
     /// beside a later range: Ctrl+A (KQ-63.3: Shift+Down after Ctrl+A
-    /// selects the anchor's range alone).
+    /// selects the anchor's range alone; KQ-77.12: with no item current
+    /// none becomes current).
     All,
     /// A view selecting one item at most: the item reached selected alone,
-    /// and with Control (`true`) where it is the one selected, its
-    /// selection turned off (K277 (M1); KQ-65.1: Ctrl+Home inside the
-    /// selected column deselects it, to another column selects that alone).
+    /// and with Control (`true`) where it is selected, its selection turned
+    /// off, the others an application named kept, by a press or a key other
+    /// than Space not measured (K277 (M1); KQ-65.1:
+    /// Ctrl+Home inside the selected column deselects it, to another column
+    /// selects that alone; KQ-78.1: columns 0 and 2 selected by code, 2
+    /// current, Space selects column 2 alone, Ctrl+Space leaves column 0).
     One(bool),
 }
 
 /// What a view keeps of its selection between events: the anchor a Shift
-/// range runs from, and the items a range keeps beside it.
+/// range runs from, and the items a range keeps beside it, each an item,
+/// found again by its key where the items change ([`Self::follow`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Anchor {
     at: Option<usize>,
     kept: BTreeSet<usize>,
+    /// The items' keys the last [`Self::follow`] saw, where it saw keys.
+    keys: Option<Vec<u64>>,
 }
 
 impl Anchor {
+    /// The anchor and the kept items after the items changed to those
+    /// with `keys`: each found again by its key, as the current row is
+    /// ([`super::rows::Current::follow`]), through a sort, an insert or a
+    /// removal, since the anchor is the item pressed or reached (KQ-63.3:
+    /// "the clicked row"); one whose item is gone is dropped, the anchor
+    /// then none, a later range running from the current item (not
+    /// measured). Without keys each keeps its number.
+    pub(crate) fn follow(&mut self, keys: Option<&[u64]>) {
+        if let (Some(old), Some(new)) = (self.keys.as_deref(), keys)
+            && old != new
+        {
+            let places: HashMap<u64, usize> =
+                new.iter().enumerate().map(|(i, key)| (*key, i)).collect();
+            let place = |item: usize| old.get(item).and_then(|key| places.get(key)).copied();
+            self.at = self.at.and_then(place);
+            self.kept = self.kept.iter().copied().filter_map(place).collect();
+        }
+        if self.keys.as_deref() != keys {
+            self.keys = keys.map(<[u64]>::to_vec);
+        }
+    }
+
     /// The items selected after `change` from the items `now` selected, the
     /// key or the press moving the current item from `from` to `to`, among
     /// `count` items of which those `disabled` are never selected (K281:
     /// row 5 disabled is never among the selected rows). A range with no
-    /// anchor yet runs from `from`, else from `to`.
+    /// anchor yet runs from `from`, the current item, which a view gives as
+    /// the row at its top where none is current (KQ-77.9: after a Tab in,
+    /// Shift+Down 0-1; row 3 current by code, a Shift+click on 6 3-6; none
+    /// current, a Shift+click on row 6 0-6), else from `to`. The items
+    /// kept beside a range are only those `now` still holds: the
+    /// application's own change of the selection, a clear in code, drops
+    /// the others.
     pub(crate) fn apply(
         &mut self,
         change: Change,
@@ -160,6 +210,7 @@ impl Anchor {
         count: usize,
         disabled: &[bool],
     ) -> BTreeSet<usize> {
+        self.kept.retain(|item| now.contains(item));
         let enabled = |item: &usize| *item < count && !is_disabled(disabled, *item);
         match change {
             Change::Alone => {
@@ -183,12 +234,11 @@ impl Anchor {
                     items.insert(to);
                 }
                 self.at = Some(to);
-                self.kept.clone_from(&items);
+                self.kept = items.iter().copied().filter(|item| *item != to).collect();
                 items
             }
             Change::Move => {
                 self.at = Some(to);
-                self.kept.clear();
                 now.clone()
             }
             Change::Keep => now.clone(),
@@ -200,12 +250,10 @@ impl Anchor {
             Change::One(control) => {
                 self.at = Some(to);
                 self.kept.clear();
-                if !now.contains(&to) {
-                    std::iter::once(to).filter(enabled).collect()
-                } else if control {
-                    BTreeSet::new()
+                if control && now.contains(&to) {
+                    now.iter().copied().filter(|item| *item != to).collect()
                 } else {
-                    now.clone()
+                    std::iter::once(to).filter(enabled).collect()
                 }
             }
         }
@@ -221,9 +269,13 @@ pub(crate) fn key_modifiers(event: &Event) -> keyboard::Modifiers {
 }
 
 /// How a moving key held with `modifiers` changes a selection of several
-/// items ([`Change`]): Control, with Shift or not, moves alone; Shift
-/// extends; neither selects the item reached alone. Where `single`, the
-/// view selecting one item at most, [`Change::One`].
+/// items ([`Change`]): Control, with Shift or not, moves alone (K281,
+/// KQ-63.3: Ctrl+Down; Ctrl+Shift+Home and Ctrl+Shift+End; KQ-77.11:
+/// Control with Up, Down and the page keys; KQ-77.1: with the arrows in a
+/// table selecting columns; Control and Shift together with Up, Down and
+/// the page keys not measured); Shift extends (KQ-63.3, KQ-77.11, KQ-77.1);
+/// neither selects the item reached alone. Where `single`, the view
+/// selecting one item at most, [`Change::One`].
 pub(crate) fn key_change(modifiers: keyboard::Modifiers, single: bool) -> Change {
     if single {
         Change::One(modifiers.control())
@@ -237,31 +289,34 @@ pub(crate) fn key_change(modifiers: keyboard::Modifiers, single: bool) -> Change
 }
 
 /// How a press of `event`'s button on an item, `selected` or not, with
-/// `modifiers` held changes a selection of several items: in a list
-/// (`list`) a press of the right button keeps a selection it lands in and
-/// else selects its item alone, Shift or Control not counted (K1224, which
-/// core's `ListInteraction::QtItemView` states for lists and trees alone;
-/// with Shift or Control not measured); else, a table's right button as the
-/// left (K293, K300), Shift extends, Control turns the item over, a plain
-/// press selects it alone (KQ-63.3, K281), the middle button as the left
-/// (not measured). Where `single`, the view selecting one item at most,
-/// [`Change::One`], with Control for the left and the middle button.
+/// `modifiers` held changes a selection of several items, in a list and a
+/// table alike: a press of the right button with Shift or Control moves
+/// the current item alone (KQ-77.6), a plain one keeps a selection it
+/// lands in, the anchor there (K1224, KQ-72.7, KQ-77.13, KQ-77.10), and
+/// else selects its item alone; the left and the middle button (KQ-77.4:
+/// the middle as a plain left press) extend with Shift, turn the item over
+/// with Control and else select it alone (KQ-63.3, K281); a table's
+/// columns alike (KQ-78.4). Where `single`, the view selecting one item at
+/// most, [`Change::One`], with Control for the left and the middle button,
+/// and every right press, with Shift or Control too, selecting its item
+/// alone (KQ-78.4; a left press with Shift not measured).
 pub(crate) fn press_change(
     event: &Event,
     modifiers: keyboard::Modifiers,
     selected: bool,
-    (single, list): (bool, bool),
+    single: bool,
 ) -> Change {
-    let right = list
-        && matches!(
-            event,
-            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right))
-        );
+    let right = matches!(
+        event,
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right))
+    );
     if single {
         Change::One(!right && modifiers.control())
     } else if right {
-        if selected {
+        if modifiers.shift() || modifiers.control() {
             Change::Keep
+        } else if selected {
+            Change::Move
         } else {
             Change::Alone
         }
@@ -274,15 +329,24 @@ pub(crate) fn press_change(
     }
 }
 
-/// Whether `event` is Ctrl+A, which selects every item (KQ-63.3).
+/// Whether `event` is Ctrl+A, which selects every item (KQ-63.3): the key
+/// read as its Latin letter, on a layout of another script the key at A's
+/// place, as iced's own text widgets read Ctrl+C (iced_widget 0.14.2
+/// `text_input.rs`, `Key::to_latin`): the toolkit's reading, as what KDE's
+/// Qt does on such a layout is not measured (KQ-77.14: no Russian key map
+/// could be set; a Cyrillic key with no Latin symbol selects nothing).
 pub(crate) fn is_select_all(event: &Event) -> bool {
     matches!(
         event,
         Event::Keyboard(keyboard::Event::KeyPressed {
-            key: keyboard::Key::Character(letter),
+            key,
+            physical_key,
             modifiers,
             ..
-        }) if letter.as_str().eq_ignore_ascii_case("a") && *modifiers == keyboard::Modifiers::CTRL
+        }) if key
+            .to_latin(*physical_key)
+            .is_some_and(|letter| letter.eq_ignore_ascii_case(&'a'))
+            && *modifiers == keyboard::Modifiers::CTRL
     )
 }
 
@@ -358,6 +422,38 @@ mod tests {
         assert_eq!(now, set(&[8, 9]));
     }
 
+    /// KQ-78.3: rows 3 and 5 by a click and a Ctrl+click; Ctrl+Shift+Home
+    /// (row 0 current, the selection kept), then a Shift+click on row 2
+    /// selects rows 0-3, row 5 dropped; Ctrl+Shift+End instead, then a
+    /// Shift+click on row 8, rows 3 and 8-11.
+    #[test]
+    fn a_control_move_keeps_the_rows_before_the_control_press() {
+        for (end, click, want) in [(0, 2, set(&[0, 1, 2, 3])), (11, 8, set(&[3, 8, 9, 10, 11]))] {
+            let mut anchor = Anchor::default();
+            let now = anchor.apply(Change::Alone, (None, 3), &set(&[]), 12, &[]);
+            let now = anchor.apply(Change::Toggle, (Some(3), 5), &now, 12, &[]);
+            let now = anchor.apply(Change::Move, (Some(5), end), &now, 12, &[]);
+            assert_eq!(now, set(&[3, 5]), "to {end}");
+            let now = anchor.apply(Change::Extend, (Some(end), click), &now, 12, &[]);
+            assert_eq!(now, want, "to {end}, then {click}");
+        }
+    }
+
+    /// KQ-78.1, one column at most, columns 0 and 2 named by the
+    /// application, column 2 current: Space selects column 2 alone;
+    /// Ctrl+Space leaves column 0, and again selects column 2 alone.
+    #[test]
+    fn one_at_most_space_selects_the_current_alone_control_space_turns_it_off() {
+        let mut anchor = Anchor::default();
+        let both = set(&[0, 2]);
+        let now = anchor.apply(Change::One(false), (Some(2), 2), &both, 3, &[]);
+        assert_eq!(now, set(&[2]), "Space");
+        let now = anchor.apply(Change::One(true), (Some(2), 2), &both, 3, &[]);
+        assert_eq!(now, set(&[0]), "Ctrl+Space");
+        let now = anchor.apply(Change::One(true), (Some(2), 2), &now, 3, &[]);
+        assert_eq!(now, set(&[2]), "Ctrl+Space again");
+    }
+
     /// KQ-63.3: Ctrl+A selects every row, the anchor kept; Shift+Down then
     /// selects the anchor's range alone (6-7). K281: a disabled row is never
     /// selected, by a range or by Ctrl+A.
@@ -376,6 +472,83 @@ mod tests {
         assert_eq!(now, set(&[4, 6, 7]));
         let now = anchor.apply(Change::All, (Some(7), 7), &now, 10, &disabled);
         assert!(!now.contains(&5));
+    }
+
+    /// The anchor and the kept items follow their keys: rows 1 and 3 kept,
+    /// the anchor 3, the rows reversed, 5-8 and 10 from a range to 5; a
+    /// removed item dropped; without keys each keeps its number.
+    #[test]
+    fn the_anchor_and_the_kept_items_follow_their_keys() {
+        let keys: Vec<u64> = (0..12).collect();
+        let reversed: Vec<u64> = (0..12).rev().collect();
+        let mut anchor = Anchor::default();
+        anchor.follow(Some(&keys));
+        let now = anchor.apply(Change::Alone, (None, 1), &set(&[]), 12, &[]);
+        let now = anchor.apply(Change::Toggle, (Some(1), 3), &now, 12, &[]);
+        assert_eq!(now, set(&[1, 3]));
+        anchor.follow(Some(&reversed));
+        let now = anchor.apply(Change::Extend, (Some(8), 5), &set(&[8, 10]), 12, &[]);
+        assert_eq!(now, set(&[5, 6, 7, 8, 10]));
+        let without_3: Vec<u64> = reversed.iter().copied().filter(|key| *key != 3).collect();
+        anchor.follow(Some(&without_3));
+        assert_eq!(anchor.at, None);
+        anchor.follow(None);
+        let now = anchor.apply(Change::Toggle, (Some(0), 2), &set(&[]), 12, &[]);
+        anchor.follow(None);
+        assert_eq!(
+            anchor.apply(Change::Extend, (Some(2), 4), &now, 12, &[]),
+            set(&[2, 3, 4])
+        );
+    }
+
+    /// Ctrl+A is read at A's place on a layout of another script: the key
+    /// 'ф' (a Russian layout) at `KeyA`; 'ф' elsewhere, Ctrl+Shift+A and
+    /// a plain A are not.
+    #[test]
+    fn control_a_is_read_on_a_layout_of_another_script() {
+        use keyboard::key::{Code, Physical};
+        let press = |letter: &str, physical, modifiers| {
+            Event::Keyboard(keyboard::Event::KeyPressed {
+                key: keyboard::Key::Character(letter.into()),
+                modified_key: keyboard::Key::Character(letter.into()),
+                physical_key: physical,
+                location: keyboard::Location::Standard,
+                modifiers,
+                text: None,
+                repeat: false,
+            })
+        };
+        let ctrl = keyboard::Modifiers::CTRL;
+        assert!(is_select_all(&press("a", Physical::Code(Code::KeyA), ctrl)));
+        assert!(is_select_all(&press("ф", Physical::Code(Code::KeyA), ctrl)));
+        assert!(!is_select_all(&press(
+            "ф",
+            Physical::Code(Code::KeyS),
+            ctrl
+        )));
+        let shifted = ctrl | keyboard::Modifiers::SHIFT;
+        assert!(!is_select_all(&press(
+            "a",
+            Physical::Code(Code::KeyA),
+            shifted
+        )));
+        let plain = keyboard::Modifiers::empty();
+        assert!(!is_select_all(&press(
+            "a",
+            Physical::Code(Code::KeyA),
+            plain
+        )));
+    }
+
+    /// Items no longer selected, the selection cleared in code, are not
+    /// kept beside a later range.
+    #[test]
+    fn a_range_keeps_no_item_the_selection_dropped() {
+        let mut anchor = Anchor::default();
+        let now = anchor.apply(Change::Alone, (None, 1), &set(&[]), 12, &[]);
+        let _ = anchor.apply(Change::Toggle, (Some(1), 3), &now, 12, &[]);
+        let now = anchor.apply(Change::Extend, (Some(3), 5), &set(&[]), 12, &[]);
+        assert_eq!(now, set(&[3, 4, 5]));
     }
 
     /// K277 (M1), KQ-65.1: one item at most: a move selects the item it

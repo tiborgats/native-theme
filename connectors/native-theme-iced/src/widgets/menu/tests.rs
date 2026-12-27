@@ -4662,6 +4662,61 @@ fn a_fallback_faces_line_lies_by_its_own_figures() -> TestResult {
     Ok(())
 }
 
+/// The ruling of 2026-12-27 on core round 83's unread hinting: the line is
+/// laid under the hinting the theme read, by the core's hinted rule (K783,
+/// K1024: medium or full at a scale of 1 round the face's descent; slight
+/// is the light rule's, Noto Sans 8 to 30 px), and with none read by the
+/// light functions, as before, the hinting reported unread under `QtBand`
+/// alone.
+#[test]
+fn the_line_follows_the_hinting_read_and_an_unread_one_is_reported() -> TestResult {
+    use crate::widgets::drop_down::bounding::mnemonic_line;
+    use crate::widgets::drop_down::tests::{not_static_noto_sans, shaped_at};
+    use native_theme::FontHinting;
+    let mut r = kde();
+    assert_eq!(
+        crate::widgets::mnemonic_line_unmapped(&r)
+            .iter()
+            .map(crate::Unmapped::home)
+            .collect::<Vec<_>>(),
+        ["typography.rendering.hinting"],
+        "the bundled preset reads no hinting"
+    );
+    r.typography.rendering.hinting = Some(FontHinting::Slight);
+    assert!(crate::widgets::mnemonic_line_unmapped(&r).is_empty());
+    assert_eq!(
+        TextLook::of(&r, &r.menu.item_label(WidgetState::NONE)).hinting,
+        Some(FontHinting::Slight)
+    );
+    r.typography.rendering.hinting = None;
+    r.typography.mnemonic_line = None;
+    assert!(
+        crate::widgets::mnemonic_line_unmapped(&r).is_empty(),
+        "no band"
+    );
+    if let Some(reason) = not_static_noto_sans()? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
+    for size in 8..=30_u8 {
+        let (paragraph, _) = shaped_at("N", "Noto Sans", f32::from(size))?;
+        let line = |hinting| {
+            mnemonic_line(
+                &paragraph,
+                (1.0, hinting),
+                MnemonicLineHost::MenuEntry,
+                20675.0 / 64.0,
+                720.0..729.0,
+            )
+        };
+        let light = line(None);
+        assert!(light.is_some(), "{size} px: a light line");
+        assert_eq!(line(Some(FontHinting::Slight)), light, "{size} px: slight");
+        assert!(line(Some(FontHinting::Full)).is_some(), "{size} px: full");
+    }
+    Ok(())
+}
+
 /// K640, K667, with the face passed explicitly where the window's fallback
 /// is another than KDE's Qt's: the line the connector reads from the face
 /// a piece is shaped in (`bounding::mnemonic_line`) under `פתח` shaped in
@@ -4689,7 +4744,7 @@ fn a_fallback_faces_line_lies_by_its_own_figures_in_the_face_passed() -> TestRes
         let rows = |paragraph: &<iced::Renderer as text::Renderer>::Paragraph| {
             mnemonic_line(
                 paragraph,
-                scale,
+                (scale, None),
                 MnemonicLineHost::MenuEntry,
                 baseline,
                 720.0..729.0,
@@ -4723,7 +4778,7 @@ fn an_open_columns_line_is_drawn_on_the_certain_columns() -> TestResult {
     let (latin, _) = shaped_in("N", "Noto Sans")?;
     let mut line = mnemonic_line(
         &latin,
-        1.25,
+        (1.25, None),
         MnemonicLineHost::MenuEntry,
         20675.0 / 64.0,
         720.0..729.0,

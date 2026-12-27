@@ -183,6 +183,12 @@ name = ["widgets::transitions_unmapped", "widgets::fades_unmapped"]
 kind = "absent"
 reason = "gpui's theme-drawn widgets play their transitions and fades themselves, so its `widgets` module names the ones they do not draw as stated: `transitions_unmapped` those whose timing draws no curve, `fades_unmapped` those too and a fade naming a property its part does not mix, such as its corners, or a property of a part drawn by its `transition` alone (connectors/native-theme-gpui/src/widgets/mod.rs, the two functions' docs). iced's widgets name both kinds whose timing draws no curve in one list, its own `widgets::transitions_unmapped` (connectors/native-theme-iced/src/widgets/appear.rs), which src/widgets.rs re-exports from that private module and this script does not read; it has no list of its own for fades. egui's widgets are the application's: it asks each part's motion itself (connectors/native-theme-egui/src/fades.rs, `Motion::of`, re-exported at the crate root), which returns `Unmapped` at the part's home where the timing draws no curve, so there is no list to give"
 
+[[exception]]
+connector = "iced"
+name = ["widgets::caption_unmapped", "icons::window_icon"]
+kind = "absent"
+reason = "gpui draws a client-side title bar, the connector's `widgets::TitleBar` with the theme's caption buttons and the window icon `icons::window_icon` lays at the bar's leading end, and `caption_unmapped` names the caption looks that bar does not draw (connectors/native-theme-gpui/src/widgets/caption_bar.rs, connectors/native-theme-gpui/src/icons.rs, their docs; kde-more.md K952, K953, K972). iced draws no title bar: an iced window keeps the window manager's decorations (`window::Settings::decorations` true by default, iced_core 0.14.0 `src/window/settings.rs`), whose caption KWin draws itself, and the connector has no title bar widget, so it lays no window icon and leaves no caption look undrawn"
+
 # ── fonts ───────────────────────────────────────────────────────────────────
 
 [[exception]]
@@ -240,6 +246,18 @@ connector = ["iced", "gpui"]
 name = "text_area_line"
 kind = "absent"
 reason = "egui lays every text of a scope at one `Spacing::extra_text_line_spacing`, which the `Role::Input` cell sets to the single-line field's line (`input.text(NONE).line_height`), so a text area in that scope takes its own line, `text_area.text(NONE).line_height`, by this call (connectors/native-theme-egui/src/mapping.rs, `text_area_line`'s doc). No scope sets a sibling's text area's line: gpui sets it on the widget with its frame (connectors/native-theme-gpui/src/toolkit/geometry.rs, `text_area_from`'s `line_height`), and iced's `TextEditor` takes its own (`TextEditor::line_height`, iced_widget 0.14.2 `src/text_editor.rs`)"
+
+[[exception]]
+connector = "iced"
+name = "context_menu_place_by_key"
+kind = "absent"
+reason = "egui's context menu opens where the application asks, so `context_menu_place_by_key` gives the place KDE's Qt opens a menu the Menu key opened at (kde-more.md K1185, K1186; connectors/native-theme-egui/src/popups.rs). iced's context menu is an element of the connector's own `widgets::menu` module, which opens and places itself: a list or a table that takes the Menu key states its current item's centre (connectors/native-theme-iced/src/scale.rs, `menu_key_item_point`, `menu_key_at`), and `widgets::menu::context` opens there and keeps the menu inside the window (src/widgets/menu.rs, `Context`'s `update` and `ContextLed`'s `layout`), so the application has no place to ask for"
+
+[[exception]]
+connector = "iced"
+name = "ring_as_editable_combo_box"
+kind = "absent"
+reason = "egui's install plugin rings a focused widget by the role of its `Ui`'s scope, so an editable combo box's field asks for `combo_box.edit_focus`'s ring by this call (connectors/native-theme-egui/src/plugin.rs, its doc; kde-more.md K948). iced's editable combo box is the connector's own `widgets::ComboBox`, which draws `combo_box.edit_focus`'s ring round the whole widget itself, else the plain box's (connectors/native-theme-iced/src/widgets/combo_box.rs, `ComboBox`'s doc and `new`), so no call of the application's chooses it"
 
 # ── icons: one conversion per toolkit type ──────────────────────────────────
 # Each connector converts an `IconData` into its toolkit's image type and is

@@ -725,6 +725,14 @@ Review 63 MINOR 5; read from iced's source and the connector's tests, no pixels 
 |---|---|---|---|---|---|---|---|---|
 | native-theme-iced README.md, Menus; src/widgets/menu.rs, `Context` | `[toolkit]`: a context menu the Menu key opens for an item scrolled out of view opens inside the window, at its top or bottom edge | U | KDE's view opens it at the item's centre wherever that lies, above or below the window on the screen (KQ-72.2, K1185); an iced overlay is laid in the window's bounds and drawn inside the window alone (iced_core 0.14.0 `overlay::Overlay::layout`, handed the window's size), so the connector keeps the menu inside it on both axes (review 63 M1) | iced | - | NEW | the tests `the_menu_key_opens_the_context_menu_for_a_cell_scrolled_out_of_view`, `the_menu_key_opens_a_lists_context_menu_at_the_current_rows_centre` | - |
 
+## iced's menu-bar menus taller than the window (iced round 65, 2026-12-27)
+
+Read from iced_aw's source while iced writer 3's scrolled context menu was merged; no pixels compared.
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| native-theme-iced src/widgets/menu.rs, the bar's menus; iced_aw's `MenuBar` | `[toolkit]`: a menu-bar menu taller than the window scrolls by the wheel alone, with no scrollers | U | A QMenu taller than the screen shows a scroller at each end, steps a row every 50 ms under the pointer, and the keys and the page keys scroll it (K1005, K1090, K1091); the connector's context menu does so (`widgets::menu::context`, `ScrolledRows`, iced writer 3). A bar's menus are iced_aw's: `Menu::layout` cuts the rows to the window and `Menu::update` scrolls them by the wheel alone, at the bar's `scroll_speed` (60 a line and 1 a pixel unless set, `MenuBar::new`), into `MenuState::scroll_offset` (iced_aw 0.14.1 `src/widget/menu/menu_tree.rs`), which is `pub(super)`, as is `MenuState` itself, so nothing outside iced_aw's `menu` module reads or sets the offset. Tried, by reading: a bar menu of one `Item` whose element is the connector's scrolled rows would scroll, but each row of a bar menu is an `Item` of its own, which alone opens a submenu and is hovered and chosen by iced_aw (`Item::with_menu`, `MenuBar::update`), so the one-item menu loses the submenus and iced_aw's own row handling. Ask iced_aw for a public offset, or a scroll by a step a row and by keys | iced | - | NEW | iced_aw 0.14.1 `menu_tree.rs` (`MenuState`, `Menu::layout`, `Menu::update`'s `Op::ScrollEvent`) read | - |
+
 ## Counts
 
 The second row of design run 13 is sized by part; four NEW rows of class E on gpui's tables (a screen reader, the rows
@@ -737,10 +745,10 @@ column.
 | E | 126 | 75 | 34 | 24 | 11 |
 | M | 26 | 19 | 16 | 2 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 43 | 40 | 0 | 0 | 0 |
+| U | 44 | 41 | 0 | 0 | 0 |
 | D | 97 | 84 | 18 | 0 | 1 |
 | F | 40 | 18 | 0 | 1 | 0 |
-| all | 337 | 236 | 68 | 27 | 13 |
+| all | 338 | 237 | 68 | 27 | 13 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

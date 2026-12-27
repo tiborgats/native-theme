@@ -46,6 +46,9 @@ use crate::opacity::ink;
 use crate::paint::{Look, PenAt, paint_part, pen_drawn};
 use crate::toolkit::styles::in_state;
 use crate::{Mapped, padding_of, radius_of, state_fill_of, state_text_color_of, text_color_of};
+use scrolled::{Scroll, ScrolledRows, Scrollers};
+
+mod scrolled;
 
 /// The padding `iced_aw` gives a menu's panel round its rows where the
 /// application sets none: `Padding::new(5.0)` in `Menu::new` (iced_aw
@@ -4482,6 +4485,10 @@ pub struct Context<'a, Message, Renderer> {
     /// Set while the press that opens the menu goes to the underlay
     /// ([`Uncaptured`]).
     opening: Rc<Cell<bool>>,
+    /// The open menu's scroll, which its rows and its keys share
+    /// ([`scrolled::ScrolledRows`]), handed from [`ContextWait`] while the
+    /// menu is open and back to it ([`ContextLed`]'s drop).
+    scroll: Rc<RefCell<Scroll>>,
 }
 
 impl<Message, Renderer> Context<'_, Message, Renderer> {
@@ -4571,6 +4578,7 @@ where
         rows.push((entry.id, drawn));
         texts.push(shown);
     }
+    let scroll = Rc::new(RefCell::new(Scroll::default()));
     let panel = ContextRows {
         look: Rc::clone(&look),
         rows,
@@ -4578,6 +4586,8 @@ where
         icons,
         checks,
         spots: Rc::clone(&spots),
+        scrollers: Scrollers::of(r, look.qt_keys)?.map(Rc::new),
+        scroll: Rc::clone(&scroll),
     };
     let opening = Rc::new(Cell::new(false));
     let underlay = Uncaptured {
@@ -4599,6 +4609,7 @@ where
         id: None,
         item_view: r.list.interaction == Some(native_theme::ListInteraction::QtItemView),
         opening,
+        scroll,
     })
 }
 
@@ -4747,11 +4758,14 @@ struct ContextRows<Message> {
     icons: bool,
     checks: bool,
     spots: Spots,
+    scrollers: Option<Rc<Scrollers>>,
+    scroll: Rc<RefCell<Scroll>>,
 }
 
 impl<Message: Clone> ContextRows<Message> {
-    /// The open menu: its rows in a column padded above and below as a
-    /// title's menu, recording themselves as drawn.
+    /// The open menu: its rows one under the other, padded above and below
+    /// as a title's menu, recording themselves as drawn, cut to the window
+    /// and scrolled where they are taller ([`ScrolledRows`]).
     fn panel<'a, Renderer>(&self) -> Element<'a, Message, Theme, Renderer>
     where
         Message: 'a,
@@ -4785,14 +4799,14 @@ impl<Message: Clone> ContextRows<Message> {
                 shared: Rc::clone(&shared),
             })
         });
-        iced_widget::Column::with_children(rows)
-            .padding(Padding {
-                top,
-                right: 0.0,
-                bottom,
-                left: 0.0,
-            })
-            .into()
+        Element::new(ScrolledRows {
+            rows: rows.collect(),
+            pads: [top, bottom],
+            look: Rc::clone(&self.look),
+            scrollers: self.scrollers.clone(),
+            spots: Rc::clone(&self.spots),
+            scroll: Rc::clone(&self.scroll),
+        })
     }
 }
 
@@ -4818,6 +4832,9 @@ struct ContextWait {
     /// which the Menu key opened with no item current, closes
     /// ([`crate::scale::menu_key_closing`]).
     on_close: Option<Rc<Cell<bool>>>,
+    /// The open menu's scroll: none at its opening, so a menu opened again
+    /// starts at its top.
+    scroll: Scroll,
 }
 
 impl ContextWait {
@@ -5033,16 +5050,22 @@ where
             return Some(inner);
         };
         match state.downcast_mut::<ContextWait>() {
-            Some(wait) if wait.open => Some(overlay::Element::new(Box::new(ContextLed {
-                inner,
-                pointer: Point::new(wait.at.x + translation.x, wait.at.y + translation.y),
-                look: Rc::clone(&self.look),
-                spots: Rc::clone(&self.spots),
-                keys: Rc::clone(&self.keys),
-                titles: Rc::clone(&self.titles),
-                id: self.id.clone(),
-                wait,
-            }))),
+            Some(wait) if wait.open => {
+                if let Ok(mut scroll) = self.scroll.try_borrow_mut() {
+                    scroll.clone_from(&wait.scroll);
+                }
+                Some(overlay::Element::new(Box::new(ContextLed {
+                    inner,
+                    pointer: Point::new(wait.at.x + translation.x, wait.at.y + translation.y),
+                    look: Rc::clone(&self.look),
+                    spots: Rc::clone(&self.spots),
+                    keys: Rc::clone(&self.keys),
+                    titles: Rc::clone(&self.titles),
+                    id: self.id.clone(),
+                    scroll: Rc::clone(&self.scroll),
+                    wait,
+                })))
+            }
             _ => Some(inner),
         }
     }
@@ -5064,7 +5087,21 @@ struct ContextLed<'b, Message, Renderer> {
     keys: Rc<[KeyEntry]>,
     titles: Rc<[MnemonicItem]>,
     id: Option<widget::Id>,
+    /// The menu's scroll as its rows lay and move it, kept back in
+    /// [`ContextWait`] when the overlay is dropped.
+    scroll: Rc<RefCell<Scroll>>,
     wait: &'b mut ContextWait,
+}
+
+impl<Message, Renderer> Drop for ContextLed<'_, Message, Renderer> {
+    fn drop(&mut self) {
+        // A menu closed meanwhile keeps none.
+        if self.wait.open
+            && let Ok(scroll) = self.scroll.try_borrow()
+        {
+            self.wait.scroll.clone_from(&scroll);
+        }
+    }
 }
 
 /// Where a context menu `size` large opens in an overlay `bounds` large, for
@@ -5222,12 +5259,24 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, Message, Renderer> {
             return current;
         }
         let point = cursor.position()?;
+        if self.on_scroller(cursor) {
+            return None;
+        }
         let record = self.spots.borrow();
         record
             .rows
             .iter()
             .find(|spot| spot.depth == 0 && spot.enabled && spot.shown.contains(point))
             .map(|spot| spot.index)
+    }
+
+    /// Whether `cursor` lies on a scroller shown of a scrolled menu
+    /// ([`scrolled::ScrolledRows`]), where no row is under it.
+    fn on_scroller(&self, cursor: mouse::Cursor) -> bool {
+        let laid = self.spots.borrow().back(cursor);
+        laid.position().is_some_and(|point| {
+            (self.scroll.try_borrow()).is_ok_and(|scroll| scroll.on_scroller(point))
+        })
     }
 
     /// Takes a key pressed while the menu is open, as a bar's menu takes it
@@ -5285,14 +5334,29 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, Message, Renderer> {
                 .is_some_and(|entry| entry.acts)
         };
         let mut keyed = current;
+        // Whether a page key scrolled a menu by its scrollers
+        // ([`Scroll::page`]).
+        let mut paged = false;
         match named {
             Some(Named::ArrowDown) => keyed = next_current(&entries, current, true),
             Some(Named::ArrowUp) => keyed = next_current(&entries, current, false),
             Some(Named::Home) => keyed = first_current(&entries),
             Some(Named::End) => keyed = next_current(&entries, None, false),
-            Some(Named::PageUp) if current.is_some() => keyed = first_current(&entries),
-            Some(Named::PageDown) if current.is_some() => {
-                keyed = next_current(&entries, None, false);
+            Some(page @ (Named::PageUp | Named::PageDown)) if current.is_some() => {
+                let forward = page == Named::PageDown;
+                let enabled = |index: usize| entries.get(index).is_some_and(|entry| entry.enabled);
+                let scrolled = match self.scroll.try_borrow_mut() {
+                    Ok(mut scroll) => scroll.page(forward, enabled),
+                    Err(_) => None,
+                };
+                match scrolled {
+                    Some(row) => {
+                        paged = true;
+                        keyed = row.or(current);
+                    }
+                    None if forward => keyed = next_current(&entries, None, false),
+                    None => keyed = first_current(&entries),
+                }
             }
             Some(Named::Enter) if current.is_none() => keyed = first_current(&entries),
             Some(Named::Enter) if acts(current) => {
@@ -5324,7 +5388,22 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, Message, Renderer> {
                 }
             }
         }
-        if self.wait.keyed != Some(keyed) {
+        // A menu cut to its window scrolls to the row the key made current
+        // (kde-more.md K1005, K1092): Home to its start, End to its end.
+        let moved = match self.scroll.try_borrow_mut() {
+            Ok(mut scroll) => match named {
+                _ if paged => true,
+                Some(Named::Home) => scroll.go_start(),
+                Some(Named::End) => scroll.go_end(),
+                _ if keyed != current => keyed.is_some_and(|row| scroll.reveal(row)),
+                _ => false,
+            },
+            Err(_) => false,
+        };
+        if moved {
+            shell.invalidate_layout();
+        }
+        if moved || self.wait.keyed != Some(keyed) {
             shell.request_redraw();
         }
         self.wait.keyed = Some(keyed);
@@ -5447,6 +5526,19 @@ where
                     .update(event, layout, cursor, renderer, clipboard, shell);
                 *self.wait = self.wait.closed();
             }
+            return;
+        }
+        // A press or a release on a scroller of a menu cut to its window
+        // goes to no row and keeps the menu open.
+        if matches!(
+            event,
+            Event::Mouse(mouse::Event::ButtonPressed(_) | mouse::Event::ButtonReleased(_))
+        ) && self.on_scroller(cursor)
+        {
+            self.wait.pressed = None;
+            self.spots.borrow_mut().down = false;
+            shell.request_redraw();
+            shell.capture_event();
             return;
         }
         let release = (self.spots.borrow()).release(&mut self.wait.pressed, event, cursor);

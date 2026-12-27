@@ -151,6 +151,19 @@ pub(crate) fn take_menu_key_closing() -> Option<Rc<Cell<bool>>> {
     MENU_KEY_CLOSING.with(RefCell::take)
 }
 
+/// What an item view stated at the Menu key for the context menu round it
+/// ([`menu_key_at`], [`menu_key_closing`]) cleared at an `event` other than
+/// the Menu key, which no view states anything at: where no context menu
+/// round the view took it at the Menu key's own event, none being round
+/// it or the one round it being open already, it is nobody's after that
+/// event.
+pub(crate) fn menu_key_settle(event: &Event) {
+    if !is_menu_key(event) {
+        let _ = take_menu_key_at();
+        let _ = take_menu_key_closing();
+    }
+}
+
 /// `draw` with `ground` stated as the opaque colour under the part it
 /// paints, where its painter knows it (an item view's row over the view's
 /// own fill), none where `None` or not opaque, restored after it as

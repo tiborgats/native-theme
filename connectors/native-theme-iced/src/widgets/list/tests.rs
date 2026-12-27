@@ -1436,6 +1436,27 @@ fn from_no_current_row_a_key_chooses_the_first() -> TestResult {
     Ok(())
 }
 
+/// Review 64 minor 4: the Menu key taken by a list with no current row and
+/// no context menu round it states the point and the hook for a menu that
+/// is not there; the next event clears both.
+#[test]
+fn a_menu_key_hook_no_menu_takes_is_cleared_at_the_next_event() -> TestResult {
+    let (mut window, _) = under_the_rows(&kde_dark(Direction::Ltr))?;
+    let menu_key = key_event(keyboard::Key::Named(key::Named::ContextMenu), None, false);
+    let _ = send(&mut window, menu_key, mouse::Cursor::Unavailable);
+    let stated = crate::scale::take_menu_key_closing();
+    assert!(stated.is_some(), "stated at the Menu key");
+    crate::scale::menu_key_closing(stated.ok_or("no hook")?);
+    crate::scale::menu_key_at(Point::ORIGIN);
+    let moved = Event::Mouse(mouse::Event::CursorMoved {
+        position: Point::ORIGIN,
+    });
+    let _ = send(&mut window, moved, mouse::Cursor::Unavailable);
+    assert!(crate::scale::take_menu_key_closing().is_none(), "the hook");
+    assert!(crate::scale::take_menu_key_at().is_none(), "the point");
+    Ok(())
+}
+
 /// K293 (M20): given the focus by a press under its rows, a list with no
 /// current row takes Left and Right, with Control and without (K349), as
 /// the other keys: each makes the first row current and
@@ -4438,16 +4459,98 @@ fn a_disabled_row_is_never_selected() -> TestResult {
     Ok(())
 }
 
-/// K1224: a right press on a selected row keeps the selection; on an
-/// unselected one it selects that row alone.
+/// K1224, KQ-72.7: a right press on a selected row keeps the selection; on
+/// an unselected one it selects that row alone. KQ-77.10: the row it
+/// pressed is the anchor, a Shift+click on row 1 then selecting rows 1-3
+/// alone. KQ-77.6: with Shift or Control held it moves the current row
+/// alone, the selection as it was, on an unselected, a selected and the
+/// current row: Space then adds that row. KQ-77.4: the middle button
+/// presses as a plain left one.
 #[test]
 fn a_right_press_keeps_a_selection_it_lands_in() -> TestResult {
     let (left, right) = (mouse::Button::Left, mouse::Button::Right);
-    let mut many = Many::new(kde(), 12, &[], &[])?;
-    many.click(3, left, NONE)?;
-    assert_eq!(many.click(5, left, CTRL)?, vec![3, 5]);
+    let rows_3_and_5 = || -> Result<Many, Box<dyn std::error::Error>> {
+        let mut many = Many::new(kde(), 12, &[], &[])?;
+        many.click(3, left, NONE)?;
+        assert_eq!(many.click(5, left, CTRL)?, vec![3, 5]);
+        Ok(many)
+    };
+    let mut many = rows_3_and_5()?;
     assert_eq!(many.click(3, right, NONE)?, vec![3, 5], "on a selected row");
+    assert_eq!(many.click(1, left, SHIFT)?, vec![1, 2, 3], "Shift+click 1");
     assert_eq!(many.click(6, right, NONE)?, vec![6], "on another");
+    for modifiers in [SHIFT, CTRL] {
+        for row in [8, 3, 5] {
+            let mut many = rows_3_and_5()?;
+            let kept = many.click(row, right, modifiers)?;
+            assert_eq!(kept, vec![3, 5], "{modifiers:?} on {row}");
+            let mut added = vec![3, 5, row];
+            added.sort_unstable();
+            added.dedup();
+            let space = many.key(key::Named::Space, NONE)?;
+            assert_eq!(space, added, "{modifiers:?} on {row}: Space");
+        }
+    }
+    let mut many = rows_3_and_5()?;
+    assert_eq!(
+        many.click(8, mouse::Button::Middle, NONE)?,
+        vec![8],
+        "middle"
+    );
+    Ok(())
+}
+
+/// KQ-77.3: Space on an unselected current row adds it, a second Space
+/// keeps it, and Ctrl+Space turns it over: row 3 clicked, Ctrl+Down to
+/// row 4, Space selects rows 3 and 4, Space again keeps them, Ctrl+Space
+/// leaves row 3, and again adds row 4.
+#[test]
+fn space_adds_the_current_row_and_control_space_turns_it_over() -> TestResult {
+    use key::Named::{ArrowDown, Space};
+    let mut many = Many::new(kde(), 12, &[], &[])?;
+    many.click(3, mouse::Button::Left, NONE)?;
+    assert_eq!(many.key(ArrowDown, CTRL)?, vec![3], "Ctrl+Down");
+    assert_eq!(many.key(Space, NONE)?, vec![3, 4], "Space");
+    assert_eq!(many.key(Space, NONE)?, vec![3, 4], "Space again");
+    assert_eq!(many.key(Space, CTRL)?, vec![3], "Ctrl+Space");
+    assert_eq!(many.key(Space, CTRL)?, vec![3, 4], "Ctrl+Space again");
+    Ok(())
+}
+
+/// KQ-77.9: with no row current a Shift+click selects from the row at the
+/// view's top: scrolled 200 px down a list of 40 rows, a Shift+click on
+/// the row at the view's middle selects from the first row the view shows,
+/// not from row 0.
+#[test]
+fn a_range_with_none_current_runs_from_the_row_at_the_views_top() -> TestResult {
+    let mut many = Many::new(kde(), 40, &[], &[])?;
+    let y = MANY.height / 2.0;
+    let middle = at(Point::new(MANY.width / 2.0, y));
+    let _ = many.send(wheel_by(-200.0), middle)?;
+    let scrolled = scrolled_y(&many.window)?;
+    assert!(scrolled > 0.0, "scrolled");
+    let list = Layout::new(&many.window.node);
+    let view = (list.children().next())
+        .and_then(|area| area.children().next())
+        .ok_or("no view")?
+        .bounds();
+    let rows: Vec<Rectangle> = (nodes(&many.window).1.iter())
+        .map(|row| row.bounds())
+        .collect();
+    let top = (rows.iter())
+        .position(|row| row.y + row.height - scrolled > view.y)
+        .ok_or("no row at the top")?;
+    assert!(top > 0, "the top row {top}");
+    let pressed = (rows.iter())
+        .position(|row| (row.y - scrolled..row.y + row.height - scrolled).contains(&y))
+        .ok_or("no row pressed")?;
+    let held = |modifiers| Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers));
+    let _ = many.send(held(SHIFT), middle)?;
+    let _ = many.send(press(), middle)?;
+    let left = mouse::Button::Left;
+    let _ = many.send(Event::Mouse(mouse::Event::ButtonReleased(left)), middle)?;
+    let range = many.send(held(NONE), middle)?;
+    assert_eq!(range, (top..=pressed).collect::<Vec<_>>());
     Ok(())
 }
 

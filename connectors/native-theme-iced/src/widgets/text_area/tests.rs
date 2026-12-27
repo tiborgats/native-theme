@@ -2281,20 +2281,39 @@ fn end_after_a_key_that_moves_nothing_still_takes_its_second_step() -> TestResul
 /// End goes from the line Down took the cursor to (K1147, K1148), not from
 /// the caret of the frame before. At all eight of [`k1093_breaks`]'s breaks,
 /// under kde-breeze's `QtFlag`, the cursor at the start of a line `abc`
-/// above `b`'s paragraph; where Down alone takes it is read first.
+/// above `b`'s paragraph; where Down alone takes it is read first. Review
+/// 64 S2: after Shift+Down in the same batch, the selection still standing
+/// at the redraw request End waited for, End goes as from a caret at the
+/// cursor alone and drops the selection (K1158), to the same place.
 #[test]
 fn end_after_down_in_the_same_batch_goes_from_the_line_down_took_it_to() -> TestResult {
+    use crate::widgets::drop_down::tests::held_key;
     let r = kde();
     let (breaks, _) = k1093_breaks(&r)?;
     assert_eq!(breaks.len(), 8);
     let room = text_box_room(&r)?;
+    let shift = keyboard::Modifiers::SHIFT;
+    let held = |modifiers| Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers));
     let key = |named: Named| key_event(keyboard::Key::Named(named), None, false);
+    let down = key(Named::ArrowDown);
+    let end = key(Named::End);
+    let shift_down = held_key(keyboard::Key::Named(Named::ArrowDown), None, false, shift);
+    let runs = [
+        vec![down.clone()],
+        vec![down, end.clone()],
+        vec![
+            held(shift),
+            shift_down,
+            held(keyboard::Modifiers::empty()),
+            end,
+        ],
+    ];
     for b in &breaks {
         let case = format!("{:?} p {}", b.text, b.position);
         let text = format!("abc\n{}", b.text);
         let size = Size::new(b.width + room, 100.0);
-        let mut ended = Vec::with_capacity(2);
-        for keys in [&[Named::ArrowDown][..], &[Named::ArrowDown, Named::End]] {
+        let mut ended = Vec::with_capacity(runs.len());
+        for events in &runs {
             let mut content = Content::with_text(&text);
             content.move_to(text_editor::Cursor {
                 position: Position { line: 0, column: 0 },
@@ -2304,8 +2323,8 @@ fn end_after_down_in_the_same_batch_goes_from_the_line_down_took_it_to() -> Test
             let mut window = Window::new(logged(&r, &content, &sent)?, size)?;
             window.focus(ID);
             let _ = window.redraw_at(Instant::now());
-            for named in keys {
-                let _ = window.event(key(*named), mouse::Cursor::Unavailable);
+            for event in events {
+                let _ = window.event(event.clone(), mouse::Cursor::Unavailable);
             }
             let mut tree = std::mem::replace(&mut window.tree, Tree::empty());
             drop(window);
@@ -2319,8 +2338,8 @@ fn end_after_down_in_the_same_batch_goes_from_the_line_down_took_it_to() -> Test
             }
             ended.push(content.cursor());
         }
-        let [down, end] = ended[..] else {
-            return Err(format!("{case}: two runs").into());
+        let [down, end, shift_end] = ended[..] else {
+            return Err(format!("{case}: three runs").into());
         };
         assert_eq!(down.position.line, 1, "{case}: Down");
         let want = Position {
@@ -2328,6 +2347,11 @@ fn end_after_down_in_the_same_batch_goes_from_the_line_down_took_it_to() -> Test
             column: qt_end_from(b, down.position.column)?,
         };
         assert_eq!((end.position, end.selection), (want, None), "{case}");
+        assert_eq!(
+            (shift_end.position, shift_end.selection),
+            (want, None),
+            "{case}: Shift+Down"
+        );
     }
     Ok(())
 }

@@ -5971,6 +5971,19 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       iced_graphics 0.14.0 `highlight_line`, iced_widget 0.14.2 `input_method`; release in the sorting: closed
       when iced highlights such a selection. `[toolkit]`: class U with no release, what was tried and what
       stopped it being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-27: `[toolkit]`: a menu-bar menu taller than the window scrolls by the wheel alone, with no scrollers)
+      native-theme-iced, the bar's menus, iced_aw's `MenuBar`: `[toolkit]`: a menu-bar menu taller than the window
+      scrolls by the wheel alone, with no scrollers. A QMenu taller than the screen shows a scroller at each end,
+      steps a row every 50 ms under the pointer and scrolls by the keys (K1005, K1090, K1091), as the connector's
+      context menu does (iced writer 3). iced_aw keeps a bar menu's offset in `MenuState::scroll_offset`, both
+      `pub(super)` (iced_aw 0.14.1 `src/widget/menu/menu_tree.rs`), and scrolls it by the wheel alone. Tried, by
+      reading: a bar menu of one `Item` holding the connector's scrolled rows loses its rows' submenus and iced_aw's
+      own hover and choice of a row, each row being an `Item` of its own. Issue to draft for iced_aw: "Menu: expose
+      the scroll offset of an open menu, or scroll it by a row a step and by the keys", with the three QMenu
+      behaviours above and the `pub(super)` fields named. Crate: iced; size -; checked: iced_aw 0.14.1
+      `menu_tree.rs` read; release in the sorting: closed when iced_aw lets the offset be driven.
+      `[toolkit]`: class U with no release, what was tried and what stopped it being the row's own (the
+      rationale's C13).
 - [ ] [error 0.8.3] (limits, 2026-12-24: Alt and a letter: no group box that can be checked, another toolkit's disabled widget not told, no control with a mnemonic in the showcase)
       native-theme-iced `widgets::mnemonic`: slice 2's window dispatch is built for push buttons, check boxes and
       radio buttons (iced round 42), group boxes (`group_box_mnemonic`, `FocusFirstChild`, K619, K657), labels with

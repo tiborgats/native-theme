@@ -20,6 +20,7 @@ mod button;
 #[cfg(feature = "iced_aw")]
 mod calendar;
 mod caret_flag;
+mod check_row;
 mod checkbox;
 mod combo_box;
 mod dialog;
@@ -84,6 +85,7 @@ pub use button::{
 };
 #[cfg(feature = "iced_aw")]
 pub use calendar::date_picker;
+pub use check_row::CheckRow;
 pub(crate) use checkbox::is_click_key;
 pub use checkbox::{Checkbox, Checked, Radio};
 #[cfg(test)]
@@ -107,6 +109,7 @@ pub(crate) use mark::MarkPaint;
 #[cfg(feature = "iced_aw")]
 pub use mark::number_arrows;
 pub use mark::{Turn, expander_arrow, mark};
+pub use marked::mnemonic_line_unmapped;
 pub use mnemonic::MnemonicLine;
 pub(crate) use mnemonic::{
     Dispatch, deferred, defers, dispatch, dispatched, dispatching, forwarding,

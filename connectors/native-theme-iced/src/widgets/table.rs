@@ -1379,15 +1379,21 @@ where
     /// the rows selected after a press or a key, in order. The table keeps
     /// them as a [`super::List::selection`] does, as a KDE table under
     /// `ExtendedSelection` and `SelectRows` (kde-more.md K281, K1173; probe
-    /// Q63, KQ-63.3): Shift with Left, Right, Home or End moves the current
-    /// cell along its row, the selection kept, the range from the anchor
-    /// to the current row; Ctrl+Shift+Home and Ctrl+Shift+End move it to
-    /// the first and the last cell without extending; Tab and Shift+Tab
-    /// move it as a plain key, selecting its row alone, with Control as
-    /// Control with a moving key (with several rows not measured). A press
-    /// of the right button acts as one of the left, as in a table choosing
-    /// one row (K293, K300), also on a selected row: K1224's kept
-    /// selection is stated for lists and trees alone. Each
+    /// Q63, KQ-63.3; probe Q77), the anchor and the rows a range keeps
+    /// found again by their rows' keys ([`Table::row_keys`]): Shift with
+    /// Left, Right, Home or End moves the current cell along its row, the
+    /// selection kept, the range from the anchor to the current row;
+    /// Ctrl+Shift+Home and Ctrl+Shift+End move it to the first and the last
+    /// cell without extending; Tab and Shift+Tab move it as Right and Left
+    /// do, in the logical order right to left too, selecting its row alone,
+    /// at a row's end on to the next row's first cell and at its start back
+    /// to the last cell of the row above (KQ-77.2), with Control as Control
+    /// with a moving key, the selection kept, wrapping round inside the
+    /// table at its ends (KQ-78.2). A press of the right button on a selected
+    /// row keeps the selection, the row made current and the anchor
+    /// (KQ-77.13, KQ-77.10), on another selects it alone, and with Shift or
+    /// Control held moves the current row alone (KQ-77.6); the middle
+    /// button acts as the left (KQ-77.4). Each
     /// selected row's cells are drawn whole, the grid line between two
     /// selected rows kept, and every header over a selected cell (K1172).
     /// Under `list.interaction` other than `QtItemView` every press
@@ -1408,16 +1414,29 @@ where
     /// item view model (`list.interaction` `QtItemView`) the table is a
     /// row-selecting one with rows and columns traded, as a KDE table under
     /// `SelectColumns` (kde-more.md K1182, K1183; probe Q65, KQ-65.1,
-    /// KQ-65.2): a press, and a key that moves the current cell, select its
-    /// column alone, Up, Down and the page keys keeping it; with Control a
-    /// key moves the current cell and, one column at most, turns off the
-    /// selected column it stays in and selects another alone, several
-    /// columns kept as they are (Ctrl+Home, Ctrl+End); a press on a
-    /// header makes the first row not disabled current in that column and
-    /// selects it alone (KQ-65.2: (0, 1) current and column 1 selected, from
-    /// another current cell too); Shift, Control with a press, Space,
-    /// Control with Space and Ctrl+A act on columns as on several rows
-    /// ([`Table::selection`]; with columns not measured). A selected
+    /// KQ-65.2; probe Q77, KQ-77.1, KQ-77.2, KQ-77.7, KQ-77.8): a press, and
+    /// a key that moves the current cell, Tab and Shift+Tab as Right and
+    /// Left, select its column alone, Up, Down and the page keys keeping
+    /// it; a press on a header makes row 0's cell in that column current,
+    /// from another current cell too and where row 0 is disabled, whose
+    /// cell is then not drawn selected. Selecting several columns, as
+    /// `ExtendedSelection`: Shift with a key, a press or a header press
+    /// selects the columns from the anchor's to the current one; Control
+    /// with a key moves the current cell alone; Control with a press or a
+    /// header press, and Control with Space, turn the column over; Space
+    /// adds the current column; Ctrl+A selects every column, the current
+    /// cell kept. Selecting one at most (KQ-65.1), a press or a key moving
+    /// with Control onto the selected column turns it off, onto another
+    /// selects that alone, a header press selects its column alone, a right
+    /// press, with Shift or Control too, selects its column alone
+    /// (KQ-78.4), Space selects the current column alone and Control with
+    /// Space turns it over, keeping other columns the application names
+    /// (KQ-78.1); there Shift with a key or a left press is not counted and
+    /// Ctrl+A does nothing (not measured). Selecting several, a right press
+    /// keeps a selection it lands in, else selects its column alone, and
+    /// with Shift or Control moves the current cell alone (KQ-78.4). The
+    /// headers have no resize handle, so KDE's press on one, which changes
+    /// nothing (KQ-78.5, KQ-78.7), does not arise. A selected
     /// column's cells are drawn selected, but a disabled row's, and its
     /// header over a selected cell, the others not (KQ-65.1).
     #[must_use]
@@ -1435,8 +1454,9 @@ where
     /// [`Table::new`], as a KDE table under `NoSelection` (kde-more.md
     /// K1184; probe Q65, KQ-65.3): no cell and no header is drawn selected;
     /// the current cell moves as in a table choosing rows, by presses and
-    /// keys, and under Qt's item view model a press on a header makes the
-    /// first row not disabled current in that column; while the table holds
+    /// keys, and under Qt's item view model a press on a header makes row
+    /// 0's cell in that column current, with Shift or Control held too
+    /// (KQ-77.7); while the table holds
     /// the focus, the current cell is ringed by `list.item_focus`, as an
     /// unselected one always is (K267).
     #[must_use]
@@ -1774,6 +1794,15 @@ pub(crate) fn body(layout: Layout<'_>) -> Option<Layout<'_>> {
         .next()
 }
 
+/// The row at the top of the view in the panel's `layout`, scrolled by
+/// `scrolled`: the first whose bottom lies below the view's top.
+fn top_row(layout: Layout<'_>, scrolled: Vector) -> Option<usize> {
+    let view = view_of(layout)?;
+    body(layout)?
+        .children()
+        .position(|row| row.bounds().y + row.bounds().height - scrolled.y > view.y)
+}
+
 /// The view of the scroll area inside the panel's `layout`.
 fn view_of(layout: Layout<'_>) -> Option<Rectangle> {
     layout
@@ -1961,6 +1990,16 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
         selection.changed(&now)
     }
 
+    /// The keys the anchor of several selected rows follows its rows by
+    /// ([`Anchor::follow`]): the rows' keys where the table selects rows;
+    /// none for columns, which the rows' changes do not move.
+    fn anchor_keys(&self) -> Option<&[u64]> {
+        match self.mode {
+            Mode::Rows(_) => self.shared.keys.as_deref(),
+            Mode::One | Mode::Columns(..) | Mode::Nothing => None,
+        }
+    }
+
     /// Whether the table selects one column at most.
     fn single(&self) -> bool {
         matches!(self.mode, Mode::Columns(_, true))
@@ -1987,6 +2026,7 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
             count: self.count,
             disabled: &self.shared.disabled,
             keys: self.shared.keys.as_deref(),
+            above: matches!(self.mode, Mode::Rows(_)),
         }
     }
 
@@ -2314,6 +2354,7 @@ where
             operation.focusable(self.id.as_ref(), layout.bounds(), &mut state.focus);
             let rows = self.rows();
             (state.current).follow(self.chosen(), rows, &state.focus, (false, false));
+            state.anchor.follow(self.anchor_keys());
             if state.current.is_none() {
                 state.column = 0;
             }
@@ -2372,6 +2413,7 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        crate::scale::menu_key_settle(event);
         let Some(state) = state_mut::<State>(tree) else {
             return;
         };
@@ -2493,8 +2535,9 @@ where
                     shell.capture_event();
                 }
             }
-            // The right and the middle button act as the left one off the
-            // header (K293, K300) and go on to the application, as KDE's
+            // The right and the middle button give the focus as the left one
+            // off the header (K293, K300, KQ-77.4, KQ-77.6) and go on to the
+            // application, as KDE's
             // view sends its context menu event; outside the table they
             // leave its focus (not measured).
             _ if self.look.qt && !on_header && is_press(event) => {
@@ -2532,10 +2575,12 @@ where
             _ => {}
         }
         let activated = matches!(event, Event::Window(window::Event::Focused));
+        let none_current = state.current.is_none();
         // The rows' keys are followed before a pressed cell is taken, whose
         // row's number is the new rows'.
         let rows = self.rows();
         (state.current).follow(self.chosen(), rows, &state.focus, (empty_press, activated));
+        state.anchor.follow(self.anchor_keys());
         if state.current.is_none() {
             // The first column where a cell is next made current (T1).
             state.column = 0;
@@ -2546,7 +2591,9 @@ where
             // (M5), the ruling's Addendum 2), where the application names
             // no chosen row and no cell is pressed, in a disabled table too
             // (K288), under Qt's item view model alone; not where the table
-            // selects otherwise (not measured).
+            // selects several rows, whose row above is made current
+            // unselected (KQ-77.5), nor where it selects columns or nothing
+            // (not measured).
             if self.look.qt
                 && self.mode.is_one()
                 && pressed_cell.is_none()
@@ -2558,13 +2605,24 @@ where
             }
         }
         if let Some(column) = header_cell
-            && let Some(row) = rows.first()
+            && self.count > 0
         {
-            // A press on a header makes the first row's cell in its column
-            // current, from another current cell too, and selects that
-            // column alone (KQ-65.2, KQ-65.3: row 0).
+            // A press on a header makes row 0's cell in its column current,
+            // from another current cell too, a disabled row 0 too, whose
+            // cell is not selected (KQ-65.2, KQ-65.3, KQ-77.7, KQ-77.8);
+            // selecting several columns, it selects that column alone, with
+            // Shift the columns from the anchor's, with Control turns it
+            // over (KQ-77.7: Extended selection); selecting one, that
+            // column (Shift or Control there not measured).
+            let row = 0;
+            let modifiers = state.modifiers;
+            let change = |_| match (self.single(), modifiers.shift(), modifiers.control()) {
+                (false, true, _) => Change::Extend,
+                (false, false, true) => Change::Toggle,
+                _ => Change::Alone,
+            };
             let from = self.current(state);
-            let message = self.select(&mut state.anchor, |_| Change::Alone, (from, (row, column)));
+            let message = self.select(&mut state.anchor, change, (from, (row, column)));
             if let Some(message) = message {
                 shell.publish(message);
             }
@@ -2585,8 +2643,18 @@ where
                 keyboard::Modifiers::default()
             };
             let single = self.single();
-            let from = self.current(state);
-            let change = |selected| press_change(event, modifiers, selected, (single, false));
+            // With no row current a range of rows runs from the row at the
+            // view's top (KQ-77.9: from row 0 unscrolled; right to left,
+            // where the columns do not reach the view's left edge, Qt
+            // selects nothing, not copied); of columns, from the current
+            // one (not measured).
+            let from = match (&self.mode, none_current) {
+                (Mode::Rows(_), true) => {
+                    top_row(layout, offset.unwrap_or(Vector::ZERO)).map(|top| (top, column))
+                }
+                _ => self.current(state),
+            };
+            let change = |selected| press_change(event, modifiers, selected, single);
             let message = self.select(&mut state.anchor, change, (from, (row, column)));
             if let Some(message) = message {
                 shell.publish(message);
@@ -2646,8 +2714,8 @@ where
         };
         if held && self.look.qt && self.mode.extended() && is_select_all(event) {
             // Ctrl+A selects every row not disabled, or every column, the
-            // current cell and the anchor kept (KQ-63.3; with columns not
-            // measured).
+            // current cell and the anchor kept (KQ-63.3, KQ-77.1), with no
+            // cell current none made current (KQ-77.12).
             let cell = self.current(state).unwrap_or_default();
             if let Some(message) =
                 self.select(&mut state.anchor, |_| Change::All, (Some(cell), cell))
@@ -2666,10 +2734,11 @@ where
                     moved_to(row, self.selected, control, &*self.on_select, on_deselect)
                 } else {
                     // Several rows or columns by Shift and Control
-                    // (KQ-63.3), one column at most as one row (KQ-65.1);
-                    // Space adds the current one; Tab and Shift+Tab move as
-                    // a plain key, with Control as Control with one (not
-                    // measured).
+                    // (KQ-63.3, KQ-77.1, KQ-77.11), one column at most as
+                    // one row (KQ-65.1); Space adds the current one
+                    // (KQ-77.1, KQ-77.3); Tab and Shift+Tab move as plain
+                    // Right and Left (KQ-77.2), with Control as Control
+                    // with a moving key (K277).
                     let modifiers = if tab_key(event).is_some() && !control {
                         keyboard::Modifiers::default()
                     } else {

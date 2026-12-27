@@ -277,13 +277,16 @@ pub(crate) fn text_width<P: text::Paragraph + 'static>(paragraph: &P, scale: f32
 /// kde-more.md K667 to K673): in the face cosmic-text drew the piece's first
 /// glyph in, at the paragraph's size, the device-pixel ratio `scale`, under
 /// a label of `host`, the label's unrounded `baseline` and the piece's pen
-/// span `piece`, in logical pixels from the window's top left corner.
-/// `None` where the paragraph is not iced's own (`iced_graphics`') or one
-/// shaped line with a glyph, the face's bytes cannot be read, and where the
-/// core gives none.
+/// span `piece`, in logical pixels from the window's top left corner; under
+/// the system's font hinting `hinting` where the theme read it
+/// ([`native_theme::fonts::qt_mnemonic_line_hinted`]), else by the light
+/// functions ([`mnemonic_line_unmapped`](crate::widgets::mnemonic_line_unmapped)
+/// reports it). `None` where the paragraph is not iced's own
+/// (`iced_graphics`') or one shaped line with a glyph, the face's bytes
+/// cannot be read, and where the core gives none.
 pub(crate) fn mnemonic_line<P: text::Paragraph + 'static>(
     paragraph: &P,
-    scale: f32,
+    (scale, hinting): (f32, Option<native_theme::FontHinting>),
     host: MnemonicLineHost,
     baseline: f32,
     piece: std::ops::Range<f32>,
@@ -309,15 +312,28 @@ pub(crate) fn mnemonic_line<P: text::Paragraph + 'static>(
     let index = system.db().face(id)?.index;
     let font = system.get_font(id, weight)?;
     drop(held);
-    native_theme::fonts::qt_mnemonic_line(
-        font.data(),
-        index,
-        buffer.metrics().font_size,
-        scale,
-        host,
-        baseline,
-        piece,
-    )
+    let size = buffer.metrics().font_size;
+    match hinting {
+        Some(hinting) => native_theme::fonts::qt_mnemonic_line_hinted(
+            font.data(),
+            index,
+            size,
+            scale,
+            Some(hinting),
+            host,
+            baseline,
+            piece,
+        ),
+        None => native_theme::fonts::qt_mnemonic_line(
+            font.data(),
+            index,
+            size,
+            scale,
+            host,
+            baseline,
+            piece,
+        ),
+    }
 }
 
 /// Which fonts iced's font system holds: a face found for a text before a

@@ -432,6 +432,15 @@ let controls: Column<'_, Message> = column![
   inside the window, at its top or bottom edge, where KDE's opens on the
   screen outside it).
   Shift+F10 opens nothing, as in KDE (KQ-72.4).
+  A context menu taller than the window is cut to it, 1 px short where
+  the theme states QMenu's scrollers (`menu.interaction` `QMenu` and
+  `menu.scroller`), with a scroller at each end in `menu.scroller`'s
+  fill and `menu.scroller_arrow`'s arrow: a pointer resting on one steps
+  a row every 50 ms, the first step to the partly shown row's edge, the
+  wheel a row a line, Page Up and Page Down a page, and a key that moves
+  the current row scrolls it into view (K1005, K1090, K1091); without
+  them it scrolls by the wheel as `iced_aw` does. A bar's menus scroll by
+  `iced_aw`'s wheel alone, with no scrollers (Limits).
 - Mnemonics (opt-in): `widgets::menu::mnemonic_bar` takes its titles and
   `Entry::mnemonic` a row's label as Qt reads them, `&File` marking the F
   and `&&` a literal `&`; the marks are not shown. Where the theme states
@@ -455,7 +464,12 @@ let controls: Column<'_, Message> = column![
   says (a push button's label centred on the pieces Qt draws, its line cut
   2 px inside the button, K707, K708; a label drawn as Qt's separate
   pieces, K637, K638, K640, where the theme states
-  `typography.mnemonic_line` `QtBand`). Under a `window_scale` Alt and a
+  `typography.mnemonic_line` `QtBand`). Qt's band lies under the system's
+  font hinting the theme read (`typography.rendering.hinting`; medium or
+  full at a scale of 1 round the face's descent, K783, K1024); where it
+  read none, as under the bundled presets, which read no system, the line
+  is laid as under slight hinting, the one K783's session read, and
+  `widgets::mnemonic_line_unmapped` names the hinting. Under a `window_scale` Alt and a
   letter go to the window's controls and the bar's titles as one window
   (`fonts::mnemonic_in_window`): a push button is clicked, the focus kept;
   a check box toggles and takes the focus; a radio button is selected and
@@ -722,19 +736,50 @@ let controls: Column<'_, Message> = column![
   nothing (K275, K277).
   `List::selection` and `Table::selection` select several rows in place
   of the one chosen row, the connector keeping the anchor and the rows a
-  Control press left, as a KDE view under `ExtendedSelection` (K281,
-  K1172, K1173): Shift with a press or a moving key selects the range
-  from the anchor, beside the rows a Control press or Ctrl+Space left;
-  a Control press and Ctrl+Space turn one row over; Control with a key
-  moves the current row alone; Ctrl+A selects every row not disabled; a
-  right press on a selected row of a list keeps the selection (K1224,
-  stated for lists and trees alone; a table's acts as a left one); each
-  selected row is drawn as a lone one. `Table::column_selection` selects
-  columns, one at most or several, as a KDE table under `SelectColumns`
-  (K1182, K1183: a row-selecting table with rows and columns traded, a
-  header's press making its column's first cell current and selecting
-  it), and `Table::no_selection` nothing, the current cell ringed while
-  focused and a header's press moving it (K1184).
+  Control press left, each following its row by the rows' keys, as a KDE
+  view under `ExtendedSelection` (K281, K1172, K1173; probe Q77): Shift
+  with a press or a moving key selects the range from the anchor, beside
+  the rows a Control press or Ctrl+Space left, with no anchor from the
+  current row, with none current from the row at the view's top; a
+  Control press and Ctrl+Space turn one row over; Control with a key
+  moves the current row alone; Space adds the current row and keeps it;
+  Ctrl+A selects every row not disabled, making none current where none
+  was; a table's Tab and Shift+Tab move and select as Right and Left,
+  wrapping to the next and the previous row, and with Control move as
+  they do, wrapping round inside the table, the selection kept (KQ-78.2);
+  Ctrl+Shift+Home and Ctrl+Shift+End act as Ctrl+Home and Ctrl+End
+  (KQ-78.3); Space on a selected row changes nothing and Ctrl+Space turns
+  the current row alone over (KQ-78.1); a right press on a selected
+  row keeps the selection and is the anchor, on another selects it alone,
+  and with Shift or Control moves the current row alone, the context menu
+  opening each time (K1224, KQ-72.7, KQ-77.6, KQ-77.10, KQ-77.13); the
+  middle button presses as the left (KQ-77.4); the current row removed
+  makes the row above current, unselected (KQ-77.5); each selected row is
+  drawn as a lone one. `Table::column_selection` selects columns, one at
+  most or several, as a KDE table under `SelectColumns` (K1182, K1183,
+  KQ-77.1: a row-selecting table with rows and columns traded, a header's
+  press making row 0's cell in its column current, a disabled one too,
+  and selecting the column, with Shift the columns from the anchor's and
+  with Control turning it over where several are selected, KQ-77.7,
+  KQ-77.8; a right press as on rows, but selecting its column alone,
+  with Shift or Control too, where one at most is selected, KQ-78.4; the
+  headers have no resize handle, whose press KDE leaves unchanged,
+  KQ-78.5), and `Table::no_selection` nothing, the current cell ringed
+  while focused and a header's press moving it (K1184). Not measured, and
+  kept as iced reads it: Ctrl+A on a layout of another script, read at
+  the key in A's place as iced's own text widgets read their shortcuts
+  (KQ-77.14). Qt's right-to-left table clearing its selection on a row
+  header's press (KQ-77.15) does not apply: iced's table has no row
+  header.
+- `widgets::CheckRow` — a list's row whose item can be checked, as a
+  `QListView` draws one: the box `list.item_check`'s margin from the row's
+  leading edge, centred across it, the text the margin before the text
+  after it (K822, K1007); the box the check box's indicator, hovered
+  anywhere on an enabled row, drawn alike in a selected row; the row
+  drawn as a `List`'s, `UNFOCUSED_VIEW` unless `view_focused`. A click on
+  the box toggles the check without pressing the row (K1007). Where the
+  theme places no box (right to left under kde-breeze, not measured), a
+  `widgets::Checkbox` labelled by the text.
 - `widgets::Table` (`Column`, `Sort`) — a table view as `list.*` states it
   for a table: the frame as `List`'s; the column headers in `list.header`
   by state (`SELECTED` over a selected row), their bottom line, a
@@ -1708,6 +1753,11 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   takes no key. With a focused text field KDE's bar takes no key on a
   title a click lit; iced tells a widget nothing of another's focus, so
   the bar takes them where it holds the keyboard focus.
+- **A bar's long menu:** a menu-bar menu taller than the window scrolls
+  by `iced_aw`'s wheel alone, with none of QMenu's scrollers, steps or
+  keys (K1005, K1090, K1091): `iced_aw` keeps an open menu's offset
+  private (`MenuState::scroll_offset`), and its rows are its own `Item`s.
+  A context menu scrolls as QMenu does.
 - **A dialog's entrance:** a `ScaleFade` is drawn as a fade, as no theme
   states the size it starts from.
 - **The caret after a dialog:** iced's focus puts a text input's caret at the

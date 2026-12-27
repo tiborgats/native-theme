@@ -6299,7 +6299,8 @@ const TALL: Size = Size::new(300.0, 420.0);
 /// A table of three columns over 12 rows selecting as `selecting` says,
 /// the window [`TALL`], rebuilt after each event with the items the last
 /// change the table published handed over, as an application holding them
-/// does; every message of the one chosen row's pushed to `chosen`.
+/// does; every message of the one chosen row's pushed to `chosen`. Each row
+/// has a key, the item it shows, at first its number ([`Self::reorder`]).
 struct Picked {
     window: Window<'static>,
     r: ResolvedTheme,
@@ -6307,6 +6308,8 @@ struct Picked {
     selected: Rc<RefCell<Vec<usize>>>,
     staged: Staged,
     chosen: Rc<RefCell<Vec<usize>>>,
+    order: Vec<usize>,
+    disabled: Vec<usize>,
 }
 
 impl Picked {
@@ -6314,7 +6317,9 @@ impl Picked {
 
     fn new(r: ResolvedTheme, selecting: Selecting) -> Result<Self, Box<dyn std::error::Error>> {
         let (selected, staged, chosen) = (Rc::default(), Rc::default(), Rc::default());
-        let element = Self::table(&r, selecting, (&selected, &staged), &chosen)?;
+        let order: Vec<usize> = (0..Self::ROWS).collect();
+        let shown = (order.as_slice(), [].as_slice());
+        let element = Self::table(&r, selecting, (&selected, &staged), &chosen, shown)?;
         Ok(Self {
             window: Window::new(element, TALL)?,
             r,
@@ -6322,6 +6327,8 @@ impl Picked {
             selected,
             staged,
             chosen,
+            order,
+            disabled: Vec::new(),
         })
     }
 
@@ -6330,9 +6337,10 @@ impl Picked {
         selecting: Selecting,
         (selected, staged): (&Rc<RefCell<Vec<usize>>>, &Staged),
         chosen: &Rc<RefCell<Vec<usize>>>,
+        (order, disabled): (&[usize], &[usize]),
     ) -> Result<El<'static>, Box<dyn std::error::Error>> {
         let columns = ["Name", "Size", "Date"].map(|title| Column::new(label(title)));
-        let rows = (0..Self::ROWS)
+        let rows = (order.iter())
             .map(|_| vec![label("Cell"), label("Cell"), label("Cell")])
             .collect();
         let (push, held) = (Rc::clone(staged), selected.borrow().clone());
@@ -6342,7 +6350,9 @@ impl Picked {
             choose.borrow_mut().push(i);
         })?
         .height(Length::Fill)
-        .id(widget::Id::new(ID));
+        .id(widget::Id::new(ID))
+        .row_keys(order.iter().copied())
+        .disabled_rows(disabled.iter().copied());
         let table = match selecting {
             Selecting::Rows => table.selection(held, on_change),
             Selecting::Columns(several) => table.column_selection(held, several, on_change),
@@ -6363,10 +6373,47 @@ impl Picked {
         if let Some(items) = staged.filter(|_| published > 0) {
             *self.selected.borrow_mut() = items;
         }
-        let held = (&self.selected, &self.staged);
-        let element = Self::table(&self.r, self.selecting, held, &self.chosen)?;
-        self.window.rebuild(element);
+        self.rebuild()?;
         Ok(self.selected.borrow().clone())
+    }
+
+    /// The table rebuilt with the items held.
+    fn rebuild(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        let held = (&self.selected, &self.staged);
+        let shown = (self.order.as_slice(), self.disabled.as_slice());
+        let element = Self::table(&self.r, self.selecting, held, &self.chosen, shown)?;
+        self.window.rebuild(element);
+        Ok(())
+    }
+
+    /// The rows at `rows` disabled: the table rebuilt.
+    fn disable(&mut self, rows: Vec<usize>) -> Result<(), Box<dyn std::error::Error>> {
+        self.disabled = rows;
+        self.rebuild()
+    }
+
+    /// The rows shown in `order`, each the item it names, as a sort shows
+    /// them, the rows held selected following their items, as an
+    /// application holding items does: the rows selected.
+    fn reorder(&mut self, order: Vec<usize>) -> Result<Vec<usize>, Box<dyn std::error::Error>> {
+        let items: Vec<usize> = (self.selected.borrow().iter())
+            .filter_map(|row| self.order.get(*row).copied())
+            .collect();
+        let mut rows: Vec<usize> = (items.iter())
+            .filter_map(|item| order.iter().position(|shown| shown == item))
+            .collect();
+        rows.sort_unstable();
+        *self.selected.borrow_mut() = rows;
+        self.order = order;
+        self.rebuild()?;
+        Ok(self.selected.borrow().clone())
+    }
+
+    /// The rows held selected set by the application, as code sets them:
+    /// the table rebuilt.
+    fn hold(&mut self, rows: Vec<usize>) -> Result<(), Box<dyn std::error::Error>> {
+        *self.selected.borrow_mut() = rows;
+        self.rebuild()
     }
 
     /// The press of `key` with `modifiers`: the items selected.
@@ -6424,18 +6471,64 @@ impl Picked {
 
     /// [`Self::click_at`] header `i`'s centre.
     fn header(&mut self, i: usize) -> Result<Vec<usize>, Box<dyn std::error::Error>> {
+        self.header_with(i, keyboard::Modifiers::empty())
+    }
+
+    /// [`Self::click_at`] header `i`'s centre with `modifiers` held.
+    fn header_with(
+        &mut self,
+        i: usize,
+        modifiers: keyboard::Modifiers,
+    ) -> Result<Vec<usize>, Box<dyn std::error::Error>> {
         let (_, headers, _) = nodes(&self.window);
         let header = *headers.get(i).ok_or("no header")?;
-        self.click_at(header.center(), keyboard::Modifiers::empty())
+        self.click_at(header.center(), modifiers)
+    }
+
+    /// A press and a release of `button` on cell `(row, column)` with
+    /// `modifiers` held, then let go: the items selected.
+    fn press_with(
+        &mut self,
+        button: mouse::Button,
+        (row, column): (usize, usize),
+        modifiers: keyboard::Modifiers,
+    ) -> Result<Vec<usize>, Box<dyn std::error::Error>> {
+        let (_, _, rows) = nodes(&self.window);
+        let cell = rows
+            .get(row)
+            .and_then(|row| row.get(column))
+            .ok_or("no cell")?;
+        let cursor = at(cell.center());
+        let held = |modifiers| Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers));
+        let _ = self.send(held(modifiers), cursor)?;
+        let _ = self.send(Event::Mouse(mouse::Event::ButtonPressed(button)), cursor)?;
+        let _ = self.send(Event::Mouse(mouse::Event::ButtonReleased(button)), cursor)?;
+        self.send(held(keyboard::Modifiers::empty()), cursor)
+    }
+
+    /// Row `row` removed, the rows held selected following their items, as
+    /// an application removing an item does, and the pointer moved off the
+    /// table: the rows selected.
+    fn remove(&mut self, row: usize) -> Result<Vec<usize>, Box<dyn std::error::Error>> {
+        let order: Vec<usize> = (self.order.iter().enumerate())
+            .filter(|(i, _)| *i != row)
+            .map(|(_, item)| *item)
+            .collect();
+        let _ = self.reorder(order)?;
+        let moved = Event::Mouse(mouse::Event::CursorMoved {
+            position: Point::new(-10.0, -10.0),
+        });
+        self.send(moved, mouse::Cursor::Unavailable)
     }
 
     /// The current cell.
     fn current(&self) -> Option<(usize, usize)> {
         let state = state_of::<State>(&self.window.tree)?;
         let rows = RowSet {
-            count: Self::ROWS,
+            count: self.order.len(),
             disabled: &[],
             keys: None,
+            above: false,
         };
         Some((state.current.row(None, rows, &state.focus)?, state.column))
     }
@@ -6477,22 +6570,309 @@ fn a_table_selecting_several_rows_keeps_them_as_a_list_does() -> TestResult {
     Ok(())
 }
 
-/// K293, K300: in a table selecting several rows a press of the right
-/// button acts as one of the left, on a selected row too, which it selects
-/// alone: K1224's kept selection is core's for lists and trees alone
-/// (`ListInteraction::QtItemView`, core round 85).
+/// Probe Q77 in a table selecting several rows: with rows 3 and 5 selected
+/// by a click and a Ctrl+click, a plain right press on selected row 3
+/// keeps both, row 3 current (KQ-77.13), and is the anchor, a Shift+click
+/// on row 1 then selecting rows 1-3 alone (KQ-77.10); on unselected row 8
+/// it selects it alone. With Shift or with Control a right press moves the
+/// current row alone, the selection as it was, on an unselected, a
+/// selected and the current row (KQ-77.6). The middle button presses as a
+/// plain left one: on unselected row 8 it selects it alone (KQ-77.4).
 #[test]
-fn a_tables_right_press_selects_its_row_alone() -> TestResult {
+fn a_tables_right_press_keeps_a_selection_and_with_a_modifier_moves_alone() -> TestResult {
+    let (right, middle) = (mouse::Button::Right, mouse::Button::Middle);
+    let rows_3_and_5 = || -> Result<Picked, Box<dyn std::error::Error>> {
+        let mut table = Picked::new(kde(), Selecting::Rows)?;
+        table.click((3, 0), NO)?;
+        assert_eq!(table.click((5, 0), CTRL)?, vec![3, 5]);
+        Ok(table)
+    };
+    let mut table = rows_3_and_5()?;
+    assert_eq!(table.press_with(right, (3, 1), NO)?, vec![3, 5], "on 3");
+    assert_eq!(table.current(), Some((3, 1)));
+    assert_eq!(table.click((1, 1), SHIFT)?, vec![1, 2, 3], "Shift+click 1");
+    let mut table = rows_3_and_5()?;
+    assert_eq!(table.press_with(right, (8, 1), NO)?, vec![8], "on 8");
+    for modifiers in [SHIFT, CTRL] {
+        for row in [8, 3, 5] {
+            let mut table = rows_3_and_5()?;
+            let kept = table.press_with(right, (row, 1), modifiers)?;
+            assert_eq!(kept, vec![3, 5], "{modifiers:?} on {row}");
+            assert_eq!(table.current(), Some((row, 1)), "{modifiers:?} on {row}");
+        }
+    }
+    let mut table = rows_3_and_5()?;
+    assert_eq!(table.press_with(middle, (8, 1), NO)?, vec![8], "middle");
+    assert_eq!(table.current(), Some((8, 1)));
+    Ok(())
+}
+
+/// KQ-77.5: in a table selecting several rows, the current row removed
+/// makes the row above it current, unselected, the other rows' selection
+/// kept and no message sent: rows 2, 8 and 5 selected in that order, 5
+/// current, row 5 removed leaves row 4 current and rows 2 and 7 selected,
+/// and Down then selects row 5 alone; the last row removed with rows 9-11
+/// selected makes row 10 current, rows 9 and 10 selected.
+#[test]
+fn a_removed_current_row_makes_the_row_above_current_where_several_are_selected() -> TestResult {
     let mut table = Picked::new(kde(), Selecting::Rows)?;
-    table.click((3, 0), NO)?;
-    assert_eq!(table.click((5, 0), CTRL)?, vec![3, 5]);
-    let (_, _, rows) = nodes(&table.window);
-    let cell = rows.get(3).and_then(|row| row.first()).ok_or("no cell")?;
-    let cursor = at(cell.center());
+    table.click((2, 1), NO)?;
+    table.click((8, 1), CTRL)?;
+    assert_eq!(table.click((5, 1), CTRL)?, vec![2, 5, 8]);
+    assert_eq!(table.remove(5)?, vec![2, 7], "row 5 removed");
+    assert_eq!(table.current(), Some((4, 1)));
+    assert_eq!(table.named(key::Named::ArrowDown, NO)?, vec![5], "Down");
+    let mut table = Picked::new(kde(), Selecting::Rows)?;
+    table.click((9, 1), NO)?;
+    table.click((10, 1), CTRL)?;
+    assert_eq!(table.click((11, 1), CTRL)?, vec![9, 10, 11]);
+    assert_eq!(table.remove(11)?, vec![9, 10], "the last row removed");
+    assert_eq!(table.current(), Some((10, 1)));
+    assert!(table.chosen.borrow().is_empty(), "no row chosen");
+    Ok(())
+}
+
+/// KQ-77.9: with no row current a Shift+click selects from the row at the
+/// view's top, row 0 unscrolled: rows 0-6; after a Tab in, which makes
+/// (0, 0) current, Shift+Down selects rows 0 and 1.
+#[test]
+fn a_range_with_no_anchor_runs_from_the_current_row_or_the_top_one() -> TestResult {
+    let mut table = Picked::new(kde(), Selecting::Rows)?;
+    assert_eq!(table.current(), None);
+    let range = table.click((6, 1), SHIFT)?;
+    assert_eq!(range, (0..=6).collect::<Vec<_>>(), "none current");
+    let mut table = Picked::new(kde(), Selecting::Rows)?;
+    tab_in(&mut table.window);
+    let range = table.named(key::Named::ArrowDown, SHIFT)?;
+    assert_eq!(range, vec![0, 1], "after a Tab in");
+    Ok(())
+}
+
+/// KQ-77.2: Tab moves the current cell as Right does and Shift+Tab as
+/// Left, with the selection change of that plain key, wrapping at a row's
+/// end to the next row's first cell and at its start to the row above's
+/// last: from (5, 1) Tab selects row 5 at (5, 2); with rows 5 and 8
+/// selected and (8, 0) current Tab selects row 8 alone at (8, 1); from
+/// (5, 2) Tab selects row 6 at (6, 0), and from (5, 0) Shift+Tab row 4 at
+/// (4, 2). In a table selecting several columns Tab from (5, 1) selects
+/// column 2 alone.
+#[test]
+fn tab_moves_and_selects_as_right_and_wraps() -> TestResult {
+    use key::Named::Tab;
+    let mut table = Picked::new(kde(), Selecting::Rows)?;
+    table.click((5, 1), NO)?;
+    assert_eq!(table.named(Tab, NO)?, vec![5], "Tab");
+    assert_eq!(table.current(), Some((5, 2)));
+    assert_eq!(table.named(Tab, NO)?, vec![6], "Tab at the row's end");
+    assert_eq!(table.current(), Some((6, 0)));
+    let mut table = Picked::new(kde(), Selecting::Rows)?;
+    table.click((5, 1), NO)?;
+    assert_eq!(table.click((8, 0), CTRL)?, vec![5, 8]);
+    assert_eq!(table.named(Tab, NO)?, vec![8], "Tab from (8, 0)");
+    assert_eq!(table.current(), Some((8, 1)));
+    let mut table = Picked::new(kde(), Selecting::Rows)?;
+    table.click((5, 0), NO)?;
+    assert_eq!(table.named(Tab, SHIFT)?, vec![4], "Shift+Tab");
+    assert_eq!(table.current(), Some((4, 2)));
+    let mut table = Picked::new(kde(), Selecting::Columns(true))?;
+    table.click((5, 1), NO)?;
+    assert_eq!(table.named(Tab, NO)?, vec![2], "columns: Tab");
+    assert_eq!(table.current(), Some((5, 2)));
+    Ok(())
+}
+
+/// KQ-77.1 in a table selecting several columns (Extended): from a click on
+/// (5, 1) Shift+Right selects columns 1-2; Ctrl+Space turns column 1 off
+/// and on again, Space keeps it; Ctrl+Right moves the current cell alone,
+/// Space then adds column 2; Ctrl+A selects every column, Ctrl+Space then
+/// turns the current one off, and Down selects the current column alone.
+#[test]
+fn a_table_selecting_several_columns_keys_them_as_extended() -> TestResult {
+    use key::Named::{ArrowDown, ArrowRight, Space};
+    let mut table = Picked::new(kde(), Selecting::Columns(true))?;
+    table.click((5, 1), NO)?;
+    assert_eq!(table.named(ArrowRight, SHIFT)?, vec![1, 2], "Shift+Right");
+    let mut table = Picked::new(kde(), Selecting::Columns(true))?;
+    table.click((5, 1), NO)?;
+    assert!(table.named(Space, CTRL)?.is_empty(), "Ctrl+Space");
+    assert_eq!(table.named(Space, CTRL)?, vec![1], "Ctrl+Space again");
+    assert_eq!(table.named(Space, NO)?, vec![1], "Space");
+    assert_eq!(table.named(ArrowRight, CTRL)?, vec![1], "Ctrl+Right");
+    assert_eq!(table.current(), Some((5, 2)));
+    assert_eq!(table.named(Space, NO)?, vec![1, 2], "Space adds");
+    let all = table.key(keyboard::Key::Character("a".into()), CTRL)?;
+    assert_eq!(all, vec![0, 1, 2], "Ctrl+A");
+    assert_eq!(table.current(), Some((5, 2)));
+    assert_eq!(table.named(Space, CTRL)?, vec![0, 1], "Ctrl+Space");
+    assert_eq!(table.named(ArrowDown, NO)?, vec![2], "Down");
+    assert_eq!(table.current(), Some((6, 2)));
+    Ok(())
+}
+
+/// KQ-77.7, KQ-77.8: a header press makes row 0's cell in its column
+/// current. Selecting several columns, from a click on (5, 1): plain on
+/// header 2 selects column 2 alone; Shift columns 1-2; Control adds column
+/// 2, and on header 1 turns column 1 off, (0, 1) current. With row 0
+/// disabled a press on header 0 still makes (0, 0) current, and Down then
+/// (1, 0). In a table selecting nothing Shift and Control change nothing
+/// of it: (0, 2) current.
+#[test]
+fn a_header_press_makes_row_0_current_and_counts_shift_and_control() -> TestResult {
+    let from_5_1 = |selecting| -> Result<Picked, Box<dyn std::error::Error>> {
+        let mut table = Picked::new(kde(), selecting)?;
+        table.click((5, 1), NO)?;
+        Ok(table)
+    };
+    let several = Selecting::Columns(true);
+    let mut table = from_5_1(several)?;
+    assert_eq!(table.header(2)?, vec![2], "plain");
+    assert_eq!(table.current(), Some((0, 2)));
+    assert_eq!(
+        from_5_1(several)?.header_with(2, SHIFT)?,
+        vec![1, 2],
+        "Shift"
+    );
+    assert_eq!(from_5_1(several)?.header_with(2, CTRL)?, vec![1, 2], "Ctrl");
+    let mut table = from_5_1(several)?;
+    assert!(table.header_with(1, CTRL)?.is_empty(), "Ctrl on column 1");
+    assert_eq!(table.current(), Some((0, 1)));
+    let mut table = Picked::new(kde(), several)?;
+    table.disable(vec![0])?;
+    assert_eq!(table.header(0)?, vec![0], "row 0 disabled");
+    assert_eq!(table.current(), Some((0, 0)));
+    let _ = table.named(key::Named::ArrowDown, NO)?;
+    assert_eq!(table.current(), Some((1, 0)), "Down");
+    for modifiers in [SHIFT, CTRL] {
+        let mut table = from_5_1(Selecting::Nothing)?;
+        assert!(table.header_with(2, modifiers)?.is_empty());
+        assert_eq!(table.current(), Some((0, 2)), "{modifiers:?}");
+    }
+    Ok(())
+}
+
+/// KQ-78.2: Ctrl+Tab and Ctrl+Shift+Tab move the current cell as Tab and
+/// Shift+Tab do, wrapping round inside the table at its ends, the
+/// selection of several rows or columns kept: from (5, 1) Ctrl+Tab goes to
+/// (5, 2), row 5 kept; from (11, 2) to (0, 0), row 11 kept, and
+/// Ctrl+Shift+Tab back to (11, 2); in a table selecting several columns
+/// from (5, 1) to (5, 2), column 1 kept.
+#[test]
+fn control_tab_moves_as_tab_and_keeps_the_selection() -> TestResult {
+    use key::Named::Tab;
+    let mut table = Picked::new(kde(), Selecting::Rows)?;
+    table.click((5, 1), NO)?;
+    assert_eq!(table.named(Tab, CTRL)?, vec![5], "Ctrl+Tab");
+    assert_eq!(table.current(), Some((5, 2)));
+    table.click((11, 2), NO)?;
+    assert_eq!(table.named(Tab, CTRL)?, vec![11], "Ctrl+Tab at the end");
+    assert_eq!(table.current(), Some((0, 0)));
+    assert_eq!(table.named(Tab, CTRL | SHIFT)?, vec![11], "Ctrl+Shift+Tab");
+    assert_eq!(table.current(), Some((11, 2)));
+    let mut table = Picked::new(kde(), Selecting::Columns(true))?;
+    table.click((5, 1), NO)?;
+    assert_eq!(table.named(Tab, CTRL)?, vec![1], "columns: Ctrl+Tab");
+    assert_eq!(table.current(), Some((5, 2)));
+    Ok(())
+}
+
+/// KQ-78.4: a right press in a table selecting columns makes its cell
+/// current. Several columns, 0 and 1 by a click and a Ctrl+click: a plain
+/// press on selected column 0 keeps both, on column 2 selects it alone;
+/// with Shift or Control on column 2 both are kept. One column at most,
+/// every right press, with Shift or Control too, selects its column alone.
+#[test]
+fn a_right_press_in_a_column_table_keeps_or_selects_by_mode() -> TestResult {
     let right = mouse::Button::Right;
-    let _ = table.send(Event::Mouse(mouse::Event::ButtonPressed(right)), cursor)?;
-    let selected = table.send(Event::Mouse(mouse::Event::ButtonReleased(right)), cursor)?;
-    assert_eq!(selected, vec![3], "on a selected row");
+    let columns_0_and_1 = || -> Result<Picked, Box<dyn std::error::Error>> {
+        let mut table = Picked::new(kde(), Selecting::Columns(true))?;
+        table.click((5, 0), NO)?;
+        assert_eq!(table.click((5, 1), CTRL)?, vec![0, 1]);
+        Ok(table)
+    };
+    let mut table = columns_0_and_1()?;
+    assert_eq!(table.press_with(right, (8, 0), NO)?, vec![0, 1], "on 0");
+    assert_eq!(table.current(), Some((8, 0)));
+    assert_eq!(columns_0_and_1()?.press_with(right, (8, 2), NO)?, vec![2]);
+    for modifiers in [SHIFT, CTRL] {
+        let mut table = columns_0_and_1()?;
+        let kept = table.press_with(right, (8, 2), modifiers)?;
+        assert_eq!(kept, vec![0, 1], "{modifiers:?}");
+        assert_eq!(table.current(), Some((8, 2)), "{modifiers:?}");
+    }
+    for modifiers in [NO, SHIFT, CTRL] {
+        let mut table = Picked::new(kde(), Selecting::Columns(false))?;
+        table.click((5, 1), NO)?;
+        let alone = table.press_with(right, (8, 2), modifiers)?;
+        assert_eq!(alone, vec![2], "one at most, {modifiers:?}");
+    }
+    Ok(())
+}
+
+/// KQ-78.1: with rows 3 and 5 selected by a click and a Ctrl+click, row 5
+/// current, Space changes nothing, Ctrl+Space turns row 5 alone off and
+/// Space adds it back; one column at most, columns 0 and 2 named by the
+/// application with column 2 current, Space selects column 2 alone.
+#[test]
+fn space_with_others_selected_acts_on_the_current_alone() -> TestResult {
+    use key::Named::Space;
+    let mut table = Picked::new(kde(), Selecting::Rows)?;
+    table.click((3, 1), NO)?;
+    assert_eq!(table.click((5, 1), CTRL)?, vec![3, 5]);
+    assert_eq!(table.named(Space, NO)?, vec![3, 5], "Space");
+    assert_eq!(table.named(Space, CTRL)?, vec![3], "Ctrl+Space");
+    assert_eq!(table.named(Space, NO)?, vec![3, 5], "Space after it");
+    let mut table = Picked::new(kde(), Selecting::Columns(false))?;
+    table.click((5, 2), NO)?;
+    table.hold(vec![0, 2])?;
+    assert_eq!(table.named(Space, NO)?, vec![2], "one at most: Space");
+    table.hold(vec![0, 2])?;
+    assert_eq!(
+        table.named(Space, CTRL)?,
+        vec![0],
+        "one at most: Ctrl+Space"
+    );
+    Ok(())
+}
+
+/// KQ-77.12: Ctrl+A with no row current, after a press under the rows
+/// gave the focus, selects every row and makes none current; Down then
+/// makes (0, 0) current and selects row 0 alone.
+#[test]
+fn control_a_with_none_current_makes_none_current() -> TestResult {
+    let mut table = Picked::new(kde(), Selecting::Rows)?;
+    let under = Point::new(TALL.width / 2.0, TALL.height - 4.0);
+    let _ = table.click_at(under, NO)?;
+    assert_eq!(table.current(), None, "the press under the rows");
+    let all = table.key(keyboard::Key::Character("a".into()), CTRL)?;
+    assert_eq!(all, (0..Picked::ROWS).collect::<Vec<_>>(), "Ctrl+A");
+    assert_eq!(table.current(), None);
+    assert_eq!(table.named(key::Named::ArrowDown, NO)?, vec![0], "Down");
+    assert_eq!(table.current(), Some((0, 0)));
+    Ok(())
+}
+
+/// KQ-63.3: the anchor is the row clicked, an item. Rows 1 and 3 selected
+/// by a click and a Ctrl+click, the rows then shown in the reverse order
+/// (items 1 and 3 now at rows 10 and 8), a Shift+click on row 5 selects the
+/// range from item 3 to row 5 and keeps item 1: rows 5-8 and 10. The
+/// selection cleared in code, a Shift+click keeps none of the rows a
+/// Control press kept: the range from the anchor alone.
+#[test]
+fn the_anchor_and_the_kept_rows_follow_their_items() -> TestResult {
+    let mut table = Picked::new(kde(), Selecting::Rows)?;
+    table.click((1, 0), NO)?;
+    assert_eq!(table.click((3, 0), CTRL)?, vec![1, 3]);
+    assert_eq!(
+        table.reorder((0..Picked::ROWS).rev().collect())?,
+        vec![8, 10]
+    );
+    assert_eq!(table.click((5, 0), SHIFT)?, vec![5, 6, 7, 8, 10], "sorted");
+
+    let mut table = Picked::new(kde(), Selecting::Rows)?;
+    table.click((1, 0), NO)?;
+    assert_eq!(table.click((3, 0), CTRL)?, vec![1, 3]);
+    table.hold(Vec::new())?;
+    assert_eq!(table.click((5, 0), SHIFT)?, vec![3, 4, 5], "cleared");
     Ok(())
 }
 

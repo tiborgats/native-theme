@@ -420,25 +420,38 @@ where
     /// the rows selected after a press or a key, in order. The list keeps
     /// the anchor a range runs from and the rows a Control press left
     /// selected, as a KDE list under `ExtendedSelection` does (kde-more.md
-    /// K281, K1173; probe Q63, KQ-63.3): a plain press or a plain moving
-    /// key selects the row it reaches alone, the anchor there; Shift with
-    /// either selects the range from the anchor to it, beside the rows a
-    /// Control press or Control with Space left selected (Shift+Home and
-    /// Shift+End to the first and the last row); a Control press turns its
-    /// row's selection over, the anchor there; Control with a moving key,
-    /// Shift too, moves the current row alone, the selection kept, the
-    /// anchor at the row it reaches (Ctrl+Shift+Home and Ctrl+Shift+End do
-    /// not extend); Control with Space turns the current row's selection
-    /// over, the anchor there; Space selects the current row besides (K281:
-    /// on a selected row it stays selected; on an unselected one not
-    /// measured); Ctrl+A selects every row, the anchor kept. A right press
-    /// on a selected row keeps the selection, on another selects it alone
-    /// (K1224); the middle button presses as the left (not measured). A
+    /// K281, K1173; probe Q63, KQ-63.3; probe Q77), each found again by its
+    /// row's key where the rows change ([`ListRow::key`]: through a sort, an
+    /// insert or a removal; one whose row is gone dropped, not measured),
+    /// and of those rows only the ones the application still holds
+    /// selected: a plain press or a plain moving key selects the row it
+    /// reaches alone, the anchor there; Shift with either selects the range
+    /// from the anchor to it, beside the rows a Control press or Control
+    /// with Space left selected (Shift+Home and Shift+End to the first and
+    /// the last row, Shift with Up, Down and the page keys, KQ-77.11), where
+    /// no anchor was set yet from the current row, and with none current
+    /// from the row at the view's top (KQ-77.9: after a Tab in, Shift+Down
+    /// selects rows 0 and 1); a Control press turns its row's selection
+    /// over, the anchor there; Control with a moving key, Shift too, moves
+    /// the current row alone, the selection kept, the anchor at the row it
+    /// reaches, the rows selected before the last Control press kept beside
+    /// a later range (KQ-78.3: Ctrl+Shift+Home and Ctrl+Shift+End act as
+    /// Ctrl+Home and Ctrl+End; KQ-77.11: Control with Up, Down and the page
+    /// keys; Control and Shift together with those not measured); Control
+    /// with Space turns the current row's selection alone over, the anchor
+    /// there; Space selects the current row besides, and on a selected row
+    /// changes nothing (K281, KQ-77.3, KQ-78.1); Ctrl+A selects
+    /// every row, the anchor kept, with none current making none current
+    /// (KQ-77.12). A plain right press on a selected row keeps the
+    /// selection, the row made current and the anchor (K1224, KQ-72.7,
+    /// KQ-77.10), on another selects it alone; with Shift or Control held
+    /// it moves the current row alone, the selection as it was (KQ-77.6);
+    /// the middle button presses as the left (KQ-77.4). A
     /// disabled row is never selected, by a range or Ctrl+A either (K281),
     /// and a row index past the last row is left out. Several selected rows
     /// are each drawn as one selected row alone (K1172). Where the current
-    /// row is removed, the row made current is not selected (not measured
-    /// with several rows). Under `list.interaction` other than `QtItemView`
+    /// row is removed, the row above it is made current, unselected, and no
+    /// message is sent (KQ-77.5). Under `list.interaction` other than `QtItemView`
     /// the keys are not the list's and every press selects its row alone.
     #[must_use]
     pub fn selection(
