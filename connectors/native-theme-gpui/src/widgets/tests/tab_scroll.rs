@@ -377,6 +377,35 @@ fn a_frame_after_a_step_keeps_the_strip_where_it_is(cx: &mut TestAppContext) {
     assert_eq!(handle.offset(), stepped, "the strip stayed");
 }
 
+/// Review 37b S1: the strip's width is taken in the frame that lays it out
+/// (`width_probe`), so a touchpad's sideways scroll over the strip, the
+/// first input after the bar is shown, is not undone by the render it
+/// starts (GPUI Fast renders the bar again when the offset moves) nor by
+/// later frames.
+#[gpui::test]
+fn a_sideways_scroll_over_the_strip_stays(cx: &mut TestAppContext) {
+    let handle = gpui::ScrollHandle::new();
+    let cx = scrolled_tab_window(cx, &handle, |_| {});
+    let before = handle.offset();
+    let at = bounds(cx, TAB_STRIP_SELECTOR).center();
+    cx.simulate_event(gpui::ScrollEvent {
+        position: at,
+        delta: gpui::ScrollDelta::Pixels(point(px(-40.), px(0.))),
+        ..Default::default()
+    });
+    cx.run_until_parked();
+    redraw(cx);
+    let scrolled = handle.offset();
+    assert_ne!(scrolled, before, "precondition: the scroll moved the strip");
+    redraw(cx);
+    repaint(cx);
+    assert_eq!(
+        handle.offset(),
+        scrolled,
+        "the strip stayed where it was scrolled"
+    );
+}
+
 /// GN-77, GN-81a: the back button while the first tab is current cannot
 /// page, so it is insensitive: under the pointer and pressed it takes none
 /// of the fills an enabled button takes.
