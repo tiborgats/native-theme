@@ -204,17 +204,8 @@ impl Element for TableLayer {
         let depth = cx.default_global::<TableLayerDepth>();
         depth.0 = depth.0.saturating_add(1);
         cx.default_global::<LaterBoxes>().0.push(Vec::new());
-        let child = &mut self.child;
-        #[cfg(feature = "gpui-fast")]
-        window.paint_layer(bounds, |window| {
-            child.paint(window, cx);
-            paint_kept(bounds, window, cx);
-        });
-        #[cfg(not(feature = "gpui-fast"))]
-        window.paint_layer(|window| {
-            child.paint(window, cx);
-            paint_kept(bounds, window, cx);
-        });
+        paint_in_layer(bounds, &mut self.child, window, cx);
+        paint_kept(bounds, window, cx);
         let depth = cx.default_global::<TableLayerDepth>();
         depth.0 = depth.0.saturating_sub(1);
     }

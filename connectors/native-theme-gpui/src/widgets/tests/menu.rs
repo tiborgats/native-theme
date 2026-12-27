@@ -1820,12 +1820,22 @@ fn an_unstated_heading_colour_is_gpui_components(base: &mut TestAppContext) {
         b.section("Recent")
             .item(MenuItem::new("Open").action(Box::new(Ping)))
     });
+    // A glyph's pixel lies on its baseline, which the no-op text system's
+    // line (its descent stated below zero, -0.275 em) puts at the bottom of
+    // the line's box, below a box as tall as the heading's: the heading's
+    // glyphs are those across its text from its top to the next row's text.
     let text = bounds(cx, "native-menu-section-text");
+    let next = bounds(cx, "native-menu-label-0-1");
     let (glyphs, want) = cx.update(|window, cx| {
-        let b = text.scale(window.scale_factor());
+        let scale = window.scale_factor();
+        let (left, right) = (text.left().scale(scale), text.right().scale(scale));
+        let (top, below) = (text.top().scale(scale), next.top().scale(scale));
         let glyphs: Vec<Hsla> = scene_read::scene_glyphs(window)
             .into_iter()
-            .filter(|(g, _)| b.contains(&g.center()))
+            .filter(|(g, _)| {
+                let at = g.center();
+                (left..right).contains(&at.x) && (top..below).contains(&at.y)
+            })
             .map(|(_, c)| c)
             .collect();
         (glyphs, cx.theme().muted_foreground)
