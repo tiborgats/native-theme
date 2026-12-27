@@ -195,6 +195,18 @@ impl Presses {
     /// whose input holds no events (`RawInput::take`), so the presses of the discarded pass
     /// stay taken.
     pub fn take(&mut self, ctx: &egui::Context, timings: &UiTimings) {
+        let _ = self.take_each(ctx, timings);
+    }
+
+    /// [`Presses::take`], answering the item the press before the pass's first went down on
+    /// ([`Presses::on`]) and, for each press of the pass in their order, whether it pairs with
+    /// the press before it: a view that tells the items of several presses in one pass reads a
+    /// double click from these, where [`Presses::double_on`] reads the last press alone.
+    pub(crate) fn take_each(
+        &mut self,
+        ctx: &egui::Context,
+        timings: &UiTimings,
+    ) -> (Option<usize>, Vec<bool>) {
         let rule = Pairing::of(ctx, timings);
         let pass = ctx.cumulative_pass_nr();
         match self.taken {
@@ -204,11 +216,14 @@ impl Presses {
             }
             _ => self.taken = Some((pass, self.last, self.before)),
         }
-        ctx.input(|input| self.take_from(input, rule));
+        let prior = self.last.and_then(|last| last.row);
+        let mut paired = Vec::new();
+        ctx.input(|input| self.take_from(input, rule, &mut paired));
+        (prior, paired)
     }
 
-    /// Takes the presses of `input` ([`Presses::take`]).
-    fn take_from(&mut self, input: &egui::InputState, rule: Pairing) {
+    /// Takes the presses of `input` ([`Presses::take`]), each one's pairing pushed to `paired`.
+    fn take_from(&mut self, input: &egui::InputState, rule: Pairing, paired: &mut Vec<bool>) {
         for event in &input.events {
             if let egui::Event::PointerButton {
                 pos,
@@ -220,6 +235,7 @@ impl Presses {
                 let double = self
                     .last
                     .is_some_and(|last| last.pairs(button, input.time, pos, rule));
+                paired.push(double);
                 self.before = self.last;
                 self.last = Some(Press {
                     button,

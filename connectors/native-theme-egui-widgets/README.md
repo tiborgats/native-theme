@@ -421,14 +421,23 @@ the row changes nothing, and so do a touch held past egui's click duration, a
 press during which the user scrolled the body (a wheel, a touch's drag; not a
 scroll still moving at the press, nor the table's own to its current row; K362
 measured a scroll ending the other wait, the one for that scroll), a release
-after another button's release or after a later press no row left to its
-release (on a title, under the rows, off the table, a right press on the row),
-and a release after the row was removed, the rows replaced or a pass the table
-was not shown in (rows inserted or reordered move the wait with its row); a
-release and the next press in one slow frame are read in their order, the
-release choosing as K446 has it; rows changed during a hold leave egui's click
-on the row's old number, which the table drops, and draw no row pressed; a key
-during a hold moves the current item on and the hold does not put it back; one
+after another button's release, in an earlier pass or the same one, or after a
+later press no row left to its release (on a title, under the rows, off the
+table, a right press on the row), a release after the pointer left the window
+or a touch was cancelled, and a release after the row was removed, the rows
+replaced or a pass the table was not shown in (rows inserted or reordered move
+the wait with its row). The table reads a pass's presses and releases one by
+one in the order they came, where egui sums a pass up and tracks a press by the
+row's number: a release and the next press in one slow frame are each done, the
+release choosing as K446 has it and the press making its row current and
+choosing it or leaving it to its release, a fast double click's second press
+told as one; the pressed row alone is drawn pressed, at its new place where rows
+were inserted or reordered during the hold, and a release over it is its click
+(`Response::clicked` of the row's response from `Rows::row`, not of a cell's,
+whose click egui tells by the row's old number); a release off the row is a
+click only where the press left nothing to its release and the release is on no
+other row; a key during a hold moves the current item on and the hold does not
+put it back; one
 row at a time a right press with Shift or Ctrl
 keeps the selection and moves the current item alone, as with several rows
 (KQ-77.6 ran views selecting several); Ctrl+Shift with an arrow or a page key
