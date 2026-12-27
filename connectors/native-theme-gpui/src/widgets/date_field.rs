@@ -1670,6 +1670,7 @@ impl RenderOnce for DateField {
             under: control.get(),
             close,
             own: None,
+            calendar: true,
             left: Some(left.clone()),
         }
         .drawn(
@@ -1891,6 +1892,7 @@ fn navigation(
                 under,
                 close,
                 own: Some(boxed.part.clone()),
+                calendar: false,
                 left: None,
             }
             .drawn(
@@ -1907,6 +1909,7 @@ fn navigation(
             under: year_control.get(),
             close,
             own: None,
+            calendar: false,
             left: None,
         }
         .drawn(

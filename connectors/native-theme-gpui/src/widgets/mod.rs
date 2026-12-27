@@ -1475,6 +1475,7 @@ pub fn transitions_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
     };
     let own = [
         ("menu.exit_transition", r.menu.exit_transition),
+        ("calendar.popup.transition", r.calendar.popup.transition),
         (
             "combo_box.list_exit_transition",
             r.combo_box.list_exit_transition,

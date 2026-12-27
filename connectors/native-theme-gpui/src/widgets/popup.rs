@@ -386,6 +386,9 @@ pub(super) struct Popup {
     /// at once: its fill, corners and padding, the padding counted from the
     /// box's edge.
     pub(super) own: Option<PartStyle>,
+    /// A date field's calendar: in `calendar.popup` where the theme states
+    /// it ([`PanelLook::of_calendar`]), else in `menu.panel`.
+    pub(super) calendar: bool,
     /// Where the panel's outer top left corner is set as it is prepainted,
     /// before its content.
     pub(super) left: Option<PanelOrigin>,
@@ -413,6 +416,23 @@ impl PanelLook {
             home: "menu.panel",
         })
     }
+
+    /// `calendar.popup`, where the theme states it (kde-breeze: kde-more.md
+    /// K859, K860, K878), a menu's panel that opens by its own fade and
+    /// closes as `menu.exit_transition` says; else [`PanelLook::of`].
+    fn of_calendar(r: &ResolvedTheme) -> Mapped<Self> {
+        let part = r.calendar.popup.clone();
+        if part.stated.is_empty() {
+            return Self::of(r);
+        }
+        PartFrame::new(&part, "calendar.popup")?;
+        Ok(Self {
+            enter: Motion::drawn(part.transition),
+            leave: Motion::drawn(r.menu.exit_transition),
+            part,
+            home: "calendar.popup",
+        })
+    }
 }
 
 impl Popup {
@@ -431,6 +451,9 @@ impl Popup {
                 enter: None,
                 leave: None,
             }),
+            None if self.calendar => {
+                ThemeSource::of(cx).and_then(|t| t.look(PanelLook::of_calendar))
+            }
             None => ThemeSource::of(cx).and_then(|t| t.look(PanelLook::of)),
         };
         let motion = look

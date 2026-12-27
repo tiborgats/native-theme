@@ -170,6 +170,29 @@ fn the_calendar_is_in_the_menus_panel_and_fades_out(cx: &mut TestAppContext) {
     assert!(crate::widgets::transitions_unmapped(&r).is_empty());
 }
 
+/// K859, K878: where the theme states `calendar.popup` (kde-breeze, as a
+/// menu's panel), the calendar is in its frame: a fill unlike the menu's,
+/// patched onto it, is the panel's, and its transition is drawn.
+#[gpui::test]
+fn the_calendar_is_in_its_own_popup_where_stated(cx: &mut TestAppContext) {
+    let mut r = kde();
+    assert!(
+        r.calendar
+            .popup
+            .stated
+            .contains(native_theme::PartStated::FILL),
+        "kde-breeze states the popup's fill (K859)"
+    );
+    let cyan = native_theme::Color::new(0.0, 1.0, 1.0, 1.0);
+    r.calendar.popup.fill = native_theme::Paint::Solid(cyan);
+    let want = crate::fill_color(&r.calendar.popup);
+    assert_ne!(want, crate::fill_color(&r.menu.panel(WidgetState::NONE)));
+    let (cx, _) = opened(cx, Some(&r), DateLocale::default());
+    let panel = bounds(cx, "date-calendar");
+    assert_eq!(fill_on(cx, panel), want, "the popup's own fill");
+    assert!(crate::widgets::transitions_unmapped(&r).is_empty());
+}
+
 /// The review of gpui round 24, S1 (K558): on X11, under kde-breeze's
 /// `layout.popup_placement`, the open calendar is placed by the connector's
 /// `QtPlaced`, so it moves by `global_rounded_shift` of its place in the
