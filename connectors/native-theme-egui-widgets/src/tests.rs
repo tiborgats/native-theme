@@ -413,6 +413,19 @@ fn light(theme: &NtTheme) -> Resolved {
     theme.resolve(&ThemeContext::light())
 }
 
+/// kde-breeze as a session that read slight hinting gives it (`typography.rendering.hinting`),
+/// the rest the preset's: a mnemonic line is drawn under a hinting read alone, none where it
+/// was not (core round 83).
+fn kde_hinted() -> NtTheme {
+    hinted(NtTheme::preset(Preset::KdeBreeze))
+}
+
+/// `theme` with slight hinting read ([`kde_hinted`]), nothing else changed.
+fn hinted(theme: NtTheme) -> NtTheme {
+    use native_theme_egui::native_theme::FontHinting;
+    theme.with_transform(|r| r.typography.rendering.hinting = Some(FontHinting::Slight))
+}
+
 fn tab() -> egui::RawInput {
     pressed(egui::Key::Tab)
 }

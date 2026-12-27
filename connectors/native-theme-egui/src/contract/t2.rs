@@ -1390,6 +1390,12 @@ fn path_rows(m: &Manifest, carry: (crate::shadow::carrier::Part, bool)) -> BTree
 /// bundled preset, in each compiled theme, where two or more carries start from one carrier and
 /// one of them lays its line on a path (`Carriers::shared`), every row feeding the path of a
 /// carry or of one before it declares a `when` sink at that carry's blur.
+///
+/// Its limits: it checks only the carriers a bundled preset shares, with a line on a path, in
+/// the compiled themes it builds; a part another preset or a user's theme would share (a dialog's
+/// or a popover's carrier where no bundled preset shares it) is not reached. The rows it finds
+/// are a part's corners and the width of its frame's line ([`path_rows`]); `FramePath::of` also
+/// reads the line's `stroke_inset`, which it does not follow (no mapping row feeds one).
 #[test]
 fn t2_a_frame_path_row_declares_the_blur_of_each_carrier_it_shares() -> Result<(), String> {
     let m = Manifest::load();

@@ -74,8 +74,20 @@ struct Window {
     by_removal: RefCell<Vec<usize>>,
     /// Every double click `Look::double_clicked` told, in the order of the passes.
     doubled: RefCell<Vec<(usize, egui::PointerButton)>>,
+    /// Whether a body that lays the rows in view alone lays them of two heights, every second
+    /// row twice as high (`TableBody::heterogeneous_rows`).
+    uneven: Cell<bool>,
+    /// Whether the application opens a popup ([`MENU`]) where the Menu key asks for the menu.
+    opens_menu: Cell<bool>,
+    /// What the table selects where it keeps its selection ([`Table::selection`]), and the rows
+    /// and the columns it read selected in the last pass.
+    mode: Cell<Option<tables::Selection>>,
+    picked: RefCell<(Vec<usize>, Vec<usize>)>,
     out: egui::FullOutput,
 }
+
+/// The popup the application opens at the Menu key ([`Window::opens_menu`]).
+const MENU: &str = "the view's menu";
 
 /// `Look::chosen_by_press` and `Look::pressed_row` of one pass.
 type ByPress = (Option<usize>, Option<(usize, egui::PointerButton)>);
@@ -154,6 +166,10 @@ impl Window {
             row_ids: RefCell::new(BTreeMap::new()),
             by_removal: RefCell::new(Vec::new()),
             doubled: RefCell::new(Vec::new()),
+            uneven: Cell::new(false),
+            opens_menu: Cell::new(false),
+            mode: Cell::new(None),
+            picked: RefCell::new((Vec::new(), Vec::new())),
             out: egui::FullOutput::default(),
         };
         window.settle(idle());
@@ -232,6 +248,9 @@ impl Window {
                 if let Some(to) = &reorder {
                     table = table.rows_reordered(to);
                 }
+                if let Some(mode) = self.mode.get() {
+                    table = table.selection(mode);
+                }
                 table.show(|builder, look| {
                     let builder = builder
                         .sense(egui::Sense::click())
@@ -253,7 +272,10 @@ impl Window {
                             let rows: Rows<'_> = look.body(&mut body);
                             let height = look.row_height();
                             let shown = self.shown.get().unwrap_or(count);
-                            if self.lazy {
+                            if self.lazy && self.uneven.get() {
+                                let heights = (0..shown).map(|i| height * (1 + i % 2) as f32);
+                                body.heterogeneous_rows(heights, |row| self.row(&rows, look, row));
+                            } else if self.lazy {
                                 body.rows(height, shown, |row| self.row(&rows, look, row));
                             } else {
                                 for _ in 0..shown {
@@ -263,8 +285,12 @@ impl Window {
                         });
                     self.by_press
                         .set((look.chosen_by_press(), look.pressed_row()));
+                    *self.picked.borrow_mut() = (look.selected_rows(), look.selected_columns());
                     if let Some(point) = look.menu_key_point() {
                         self.menu_keys.borrow_mut().push(point);
+                        if self.opens_menu.get() {
+                            egui::Popup::open_id(&self.ctx, egui::Id::unique(MENU));
+                        }
                     }
                     if let Some(doubled) = look.double_clicked() {
                         self.doubled.borrow_mut().push(doubled);
@@ -305,6 +331,13 @@ impl Window {
             });
             *self.table.borrow_mut() = shown.response.rect;
             self.buttons.borrow_mut().push(ui.button("after"));
+            let menu = egui::Id::unique(MENU);
+            let at = egui::PopupAnchor::Position(egui::pos2(300.0, 10.0));
+            let layer = egui::LayerId::new(egui::Order::Foreground, menu);
+            let _ = egui::Popup::new(menu, ui.ctx().clone(), at, layer)
+                .open_memory(None)
+                .close_behavior(egui::PopupCloseBehavior::IgnoreClicks)
+                .show(|ui| ui.label("Copy"));
         });
     }
 
@@ -429,11 +462,27 @@ impl Window {
         } else {
             egui::Modifiers::NONE
         };
+        self.click_with(at, modifiers);
+    }
+
+    /// A click at `at` with `modifiers` held.
+    fn click_with(&mut self, at: egui::Pos2, modifiers: egui::Modifiers) {
+        self.click_by(at, egui::PointerButton::Primary, modifiers);
+    }
+
+    /// A click of `button` at `at` with `modifiers` held, as [`Window::click_with`].
+    fn click_by(&mut self, at: egui::Pos2, by: egui::PointerButton, modifiers: egui::Modifiers) {
         for pressed in [true, false] {
             let mut input = pointer(at, pressed);
             for event in &mut input.events {
-                if let egui::Event::PointerButton { modifiers: m, .. } = event {
+                if let egui::Event::PointerButton {
+                    modifiers: m,
+                    button,
+                    ..
+                } = event
+                {
                     *m = modifiers;
+                    *button = by;
                 }
             }
             if pressed {
@@ -774,11 +823,24 @@ fn the_menu_key_asks_for_the_menu_at_the_current_cells_centre() -> TestResult {
     use egui::{Key, Modifiers};
     // K1185's own numbers: the cell 100..198 × 150..178 (Qt's last pixels) at (149, 164)
     let k1185 = egui::Rect::from_min_max(egui::pos2(100.0, 150.0), egui::pos2(199.0, 179.0));
-    assert_eq!(views::qt_centre(k1185), egui::pos2(149.0, 164.0));
+    assert_eq!(
+        views::qt_centre(k1185, egui::Pos2::ZERO),
+        egui::pos2(149.0, 164.0)
+    );
     // KQ-72.1: a list's row 0..314 × 72..95 of its viewport at (157, 83)
     let row = egui::Rect::from_min_max(egui::pos2(0.0, 72.0), egui::pos2(315.0, 96.0));
-    assert_eq!(views::qt_centre(row), egui::pos2(157.0, 83.0));
-    let centre = views::qt_centre;
+    assert_eq!(
+        views::qt_centre(row, egui::Pos2::ZERO),
+        egui::pos2(157.0, 83.0)
+    );
+    // KQ-72.2: a list's row −72..−49 of its viewport, the viewport at (2, 2) in the window, at
+    // y −58, Qt's integer division rounding toward zero; a tree's −192..−169 under a viewport
+    // at y 32 at −148
+    let above = egui::Rect::from_min_max(egui::pos2(2.0, -70.0), egui::pos2(317.0, -46.0));
+    assert_eq!(views::qt_centre(above, egui::pos2(2.0, 2.0)).y, -58.0);
+    let tree = egui::Rect::from_min_max(egui::pos2(0.0, -160.0), egui::pos2(100.0, -136.0));
+    assert_eq!(views::qt_centre(tree, egui::pos2(0.0, 32.0)).y, -148.0);
+    let centre = |cell: egui::Rect| views::qt_centre(cell, egui::Pos2::ZERO);
     let mut window = Window::new();
     window.click_cell(2, 1, false)?;
     window.key_with(Modifiers::SHIFT, Key::F10);
@@ -832,7 +894,27 @@ fn the_menu_key_asks_where_the_current_cell_is_not_laid_and_with_none() -> TestR
     let pitch = window.cell(first + 1, 1)?.top() - window.cell(first, 1)?.top();
     let scrolled = window.cell(first, 1)?.top() - (before.top() + pitch * (first - 2) as f32);
     window.key(Key::Menu);
-    let want = views::qt_centre(before.translate(egui::vec2(0.0, scrolled)));
+    // `QRect::center` in the viewport's whole pixels, Qt's integer division rounding toward
+    // zero (KQ-72.2), worked here apart from the crate's own function
+    let cell = before.translate(egui::vec2(0.0, scrolled));
+    let origin = window.view.borrow().min;
+    let whole = |v: f32| -> Result<i32, String> {
+        let n = v.round();
+        if (n - v).abs() > 1e-3 {
+            return Err(format!("{v} is no whole pixel"));
+        }
+        Ok(n as i32)
+    };
+    let qt = |low: f32, high: f32, o: f32| -> Result<f32, String> {
+        let (l, h, o) = (whole(low)?, whole(high)?, whole(o)?);
+        Ok((o + ((l - o) + (h - o) - 1) / 2) as f32)
+    };
+    let want = egui::pos2(
+        qt(cell.left(), cell.right(), origin.x)?,
+        qt(cell.top(), cell.bottom(), origin.y)?,
+    );
+    // a row 29 high halves exactly (top + bottom − 1 even): the floor and Qt's division part
+    // only at an even height, which `qt_centre`'s own pins above hold (KQ-72.2's list row, 24)
     assert_eq!(*window.menu_keys.borrow(), [want], "row 2 out of view");
     assert!(
         want.y < window.view.borrow().top(),
@@ -852,11 +934,15 @@ fn the_menu_key_asks_where_the_current_cell_is_not_laid_and_with_none() -> TestR
         (341.0, 203.0, 170.0, 101.0),
         (342.0, 204.0, 171.0, 101.0),
     ] {
-        assert_eq!(views::menu_key_point(view(w, h), None), egui::pos2(x, y));
+        let at = views::menu_key_point(view(w, h), None, egui::Pos2::ZERO);
+        assert_eq!(at, egui::pos2(x, y));
     }
     assert_eq!(
         *window.menu_keys.borrow(),
-        [views::menu_key_point(table, None)],
+        [egui::pos2(
+            table.left() + (0.5 * table.width()).floor(),
+            table.top() + (0.5 * (table.height() - 1.0)).floor()
+        )],
         "the view's middle"
     );
 
@@ -881,6 +967,83 @@ fn the_menu_key_asks_where_the_current_cell_is_not_laid_and_with_none() -> TestR
         window.menu_keys.borrow().is_empty(),
         "a disabled current row out of view"
     );
+    Ok(())
+}
+
+/// Review AT MINOR 4: rows of two heights (`TableBody::heterogeneous_rows`) give no pitch that
+/// places a current row scrolled out of the rows laid, so the Menu key asks for no menu there;
+/// a current row laid is placed by its own cell.
+#[test]
+fn the_menu_key_places_no_row_out_of_view_among_rows_of_two_heights() -> TestResult {
+    use egui::Key;
+    let mut window = Window::of(40, true);
+    window.uneven.set(true);
+    window.settle(idle());
+    window.click_cell(2, 1, false)?;
+    window.key(Key::Menu);
+    let cell = window.cell(2, 1)?;
+    let origin = window.view.borrow().min;
+    assert_eq!(
+        *window.menu_keys.borrow(),
+        [views::qt_centre(cell, origin)],
+        "row 2 laid: its own cell"
+    );
+    window.menu_keys.borrow_mut().clear();
+    window.rest();
+    window.wheel(400.0);
+    assert!(
+        !window.cells.borrow().contains_key(&2),
+        "row 2 scrolled away"
+    );
+    window.key(Key::Menu);
+    assert!(
+        window.menu_keys.borrow().is_empty(),
+        "no pitch places row 2"
+    );
+    Ok(())
+}
+
+/// KQ-72.3: when the menu the Menu key opened with no current item closes, the first row that
+/// is not disabled is current, its first cell, nothing selected; a Menu key the application
+/// opens no menu for leaves none current.
+#[test]
+fn the_menu_key_s_menu_closing_makes_the_first_row_current() -> TestResult {
+    use egui::Key;
+    let menu = egui::Id::unique(MENU);
+    let mut window = Window::new();
+    window.disabled.replace(vec![0]);
+    window.opens_menu.set(true);
+    window.click_empty()?;
+    assert_eq!(window.current()?, [], "none current");
+    window.key(Key::Menu);
+    assert_eq!(
+        window.menu_keys.borrow().len(),
+        1,
+        "the key asked for the menu"
+    );
+    assert!(egui::Popup::is_id_open(&window.ctx, menu), "the menu open");
+    window.settle(idle());
+    assert_eq!(window.current()?, [], "none current while the menu is open");
+    egui::Popup::close_id(&window.ctx, menu);
+    window.settle(idle());
+    assert_eq!(window.selected(), None, "nothing selected");
+    assert_eq!(
+        window.current()?,
+        [(1, 0)],
+        "the first enabled row's first cell"
+    );
+
+    let mut window = Window::new();
+    window.click_empty()?;
+    window.key(Key::Menu);
+    assert_eq!(
+        window.menu_keys.borrow().len(),
+        1,
+        "the key asked for the menu"
+    );
+    window.settle(idle());
+    window.settle(idle());
+    assert_eq!(window.current()?, [], "no menu opened: none current");
     Ok(())
 }
 
@@ -4603,5 +4766,252 @@ fn tab_and_ctrl_tab_leave_both_ways_at_a_disabled_end() -> TestResult {
         window.key(Key::Tab);
         assert_eq!(window.current()?, [from], "{case}: the current cell kept");
     }
+    Ok(())
+}
+
+impl Window {
+    /// The rows and the columns the table keeps selected ([`Table::selection`]), as the last pass
+    /// read them.
+    fn rows_picked(&self) -> Vec<usize> {
+        self.picked.borrow().0.clone()
+    }
+
+    fn columns_picked(&self) -> Vec<usize> {
+        self.picked.borrow().1.clone()
+    }
+
+    /// The current cell, as the table's ring shows it where no line is selected, read without
+    /// changing the selection.
+    fn ring(&self) -> Result<Vec<(usize, usize)>, String> {
+        self.ringed()
+    }
+}
+
+/// kde-more.md K1172, K1173 (a row-selecting view, `ExtendedSelection`), the table keeping its
+/// selection: Shift with Down and Up extends and shrinks from the anchor; Shift with End and
+/// Right moves along the row and keeps it; a Ctrl+click keeps the earlier rows and the range then
+/// runs from it; Ctrl+Down moves without selecting, and Shift+Down then drops the earlier rows;
+/// Ctrl+A selects every row, a plain move then its row alone; a Shift+click selects from the
+/// anchor; Ctrl+Space turns the current row over, Space on it then changes nothing (probe Q77
+/// not read yet); Ctrl+Shift+Home moves
+/// without extending; the application's own `selected` is not read.
+#[test]
+fn several_rows_extend_and_turn_over_by_the_keys() -> TestResult {
+    use egui::{Key, Modifiers as M};
+    let mut window = Window::of(12, true);
+    window.mode.set(Some(tables::Selection::Rows));
+    window.settle(idle());
+    window.click_cell(2, 0, false)?;
+    assert_eq!(window.rows_picked(), [2], "a click");
+    window.key_with(M::SHIFT, Key::ArrowDown);
+    window.key_with(M::SHIFT, Key::ArrowDown);
+    assert_eq!(window.rows_picked(), [2, 3, 4], "Shift+Down twice");
+    window.key_with(M::SHIFT, Key::ArrowUp);
+    assert_eq!(window.rows_picked(), [2, 3], "Shift+Up");
+    window.key_with(M::SHIFT, Key::End);
+    window.key_with(M::SHIFT, Key::ArrowLeft);
+    assert_eq!(
+        window.rows_picked(),
+        [2, 3],
+        "Shift+End and Shift+Left along the row"
+    );
+    let at = window.cell(7, 1)?.center();
+    window.click_with(at, M::CTRL);
+    assert_eq!(window.rows_picked(), [2, 3, 7], "a Ctrl+click");
+    window.key_with(M::SHIFT, Key::ArrowDown);
+    assert_eq!(
+        window.rows_picked(),
+        [2, 3, 7, 8],
+        "the range from the Ctrl+click"
+    );
+    window.key_with(M::CTRL, Key::ArrowDown);
+    assert_eq!(window.rows_picked(), [2, 3, 7, 8], "Ctrl+Down moves alone");
+    window.key_with(M::SHIFT, Key::ArrowDown);
+    assert_eq!(window.rows_picked(), [9, 10], "Shift+Down after Ctrl+Down");
+    window.key_with(M::CTRL, Key::A);
+    assert_eq!(window.rows_picked(), (0..12).collect::<Vec<_>>(), "Ctrl+A");
+    window.key(Key::ArrowDown);
+    assert_eq!(window.rows_picked(), [11], "Down after Ctrl+A");
+    let at = window.cell(8, 0)?.center();
+    window.click_with(at, M::SHIFT);
+    assert_eq!(window.rows_picked(), [8, 9, 10, 11], "a Shift+click");
+    window.key_with(M::CTRL, Key::Space);
+    assert_eq!(window.rows_picked(), [9, 10, 11], "Ctrl+Space");
+    // Space on a current row that is not selected is not measured (probe Q77): the selection
+    // as it was
+    window.key(Key::Space);
+    assert_eq!(window.rows_picked(), [9, 10, 11], "Space");
+    window.key_with(M::SHIFT, Key::PageDown);
+    let paged = window.rows_picked();
+    let last = *paged.last().ok_or("none selected")?;
+    assert!(last > 9, "Shift+PageDown a page: {paged:?}");
+    assert_eq!(paged, (8..=last).collect::<Vec<_>>(), "from the anchor");
+    window.key_with(M::CTRL | M::SHIFT, Key::Home);
+    assert_eq!(window.rows_picked(), paged, "Ctrl+Shift+Home");
+    // the harness's own choice, row 0 by the last key's click, is not what the table draws
+    assert_eq!(window.selected(), Some(0), "the application's own choice");
+    assert!(!paged.contains(&0), "the application's selection not read");
+    Ok(())
+}
+
+/// kde-more.md K274 (1), K277, K282: one row at a time, the table keeping it: a Ctrl move inside
+/// the selected row deselects it, one to another row selects that alone; Shift with Down acts as
+/// Down; Ctrl+A changes nothing. Rows inserted and removed move it with its row (K275 (7)).
+#[test]
+fn one_row_at_a_time_turns_over_at_ctrl() -> TestResult {
+    use egui::{Key, Modifiers as M};
+    let mut window = Window::of(12, true);
+    window.mode.set(Some(tables::Selection::Row));
+    window.settle(idle());
+    window.click_cell(5, 0, false)?;
+    assert_eq!(window.rows_picked(), [5], "a click");
+    window.key_with(M::CTRL, Key::ArrowRight);
+    assert_eq!(
+        window.rows_picked(),
+        [] as [usize; 0],
+        "Ctrl+Right in the row"
+    );
+    window.key_with(M::CTRL, Key::ArrowDown);
+    assert_eq!(window.rows_picked(), [6], "Ctrl+Down");
+    window.key_with(M::SHIFT, Key::ArrowDown);
+    assert_eq!(window.rows_picked(), [7], "Shift+Down as Down");
+    window.key_with(M::CTRL, Key::A);
+    assert_eq!(window.rows_picked(), [7], "Ctrl+A");
+    window.change(true, 0, 2);
+    assert_eq!(window.rows_picked(), [9], "two rows inserted above");
+    window.change(false, 0, 1);
+    assert_eq!(window.rows_picked(), [8], "one removed above");
+    Ok(())
+}
+
+/// The cases probe Q77 measures, left as egui's own model leaves them until its rows come: a
+/// middle press, a right press with Ctrl or Shift, the current row removed where several are
+/// selected; the selection unchanged by each, the rows moved with their rows.
+#[test]
+fn what_no_measurement_states_leaves_the_selection_as_it_was() -> TestResult {
+    use egui::{Modifiers as M, PointerButton as B};
+    let mut window = Window::of(12, true);
+    window.mode.set(Some(tables::Selection::Rows));
+    window.settle(idle());
+    window.click_cell(2, 0, false)?;
+    let at = window.cell(4, 0)?.center();
+    window.click_with(at, M::CTRL);
+    assert_eq!(window.rows_picked(), [2, 4], "a Ctrl+click");
+    // row 4 current by the Ctrl+click
+    window.change(false, 4, 1);
+    assert_eq!(
+        window.rows_picked(),
+        [2],
+        "the current row removed: 4 dropped, row 5 now 4 not selected"
+    );
+    let at = window.cell(6, 0)?.center();
+    window.click_by(at, B::Middle, M::NONE);
+    assert_eq!(window.rows_picked(), [2], "a middle press");
+    for held in [M::CTRL, M::SHIFT] {
+        window.click_by(at, B::Secondary, held);
+        assert_eq!(window.rows_picked(), [2], "a right press with {held:?}");
+    }
+    Ok(())
+}
+
+/// KQ-65.1, KQ-65.2 (kde-more.md K1182, K1183): a column-selecting table, one column at a time
+/// and several: the Tab in makes (0, 0) current with nothing selected; Down selects the current
+/// column, Right the next alone; from a click on (5, 1) Down keeps column 1; Ctrl+End selects
+/// column 2 alone one at a time, keeps column 1 where several are; Ctrl+Home inside the selected
+/// column deselects it one at a time; a click on title 1 makes (0, 1) current and selects column
+/// 1; the selected column's cells are filled #3daee9, its title #2d4655, the others #292c30.
+#[test]
+fn a_column_selecting_table_trades_rows_and_columns() -> TestResult {
+    use egui::{Key, Modifiers as M};
+    let hex = |s: &str| egui::Color32::from_hex(s).map_err(|e| format!("{s}: {e:?}"));
+    for several in [false, true] {
+        let mode = if several {
+            tables::Selection::Columns
+        } else {
+            tables::Selection::Column
+        };
+        let case = format!("{mode:?}");
+        let mut window = Window::of(12, true);
+        window.mode.set(Some(mode));
+        window.settle(idle());
+        window.focus_button(0)?;
+        window.key(Key::Tab);
+        assert_eq!(window.ring()?, [(0, 0)], "{case}: the Tab in");
+        assert_eq!(window.columns_picked(), [] as [usize; 0], "{case}: none");
+        assert_eq!(window.rows_picked(), [] as [usize; 0], "{case}: no rows");
+        window.key(Key::ArrowDown);
+        assert_eq!(window.columns_picked(), [0], "{case}: Down");
+        window.key(Key::ArrowRight);
+        assert_eq!(window.columns_picked(), [1], "{case}: Right");
+        window.click_cell(5, 1, false)?;
+        window.key(Key::ArrowDown);
+        assert_eq!(window.columns_picked(), [1], "{case}: Down keeps column 1");
+        window.click_cell(5, 1, false)?;
+        window.key_with(M::CTRL, Key::End);
+        let want: &[usize] = if several { &[1] } else { &[2] };
+        assert_eq!(window.columns_picked(), want, "{case}: Ctrl+End");
+        window.click_cell(5, 0, false)?;
+        window.key_with(M::CTRL, Key::Home);
+        let want: &[usize] = if several { &[0] } else { &[] };
+        assert_eq!(
+            window.columns_picked(),
+            want,
+            "{case}: Ctrl+Home in the column"
+        );
+        let mut window = Window::of(12, true);
+        window.mode.set(Some(mode));
+        window.settle(idle());
+        window.click_title(1)?;
+        assert_eq!(window.columns_picked(), [1], "{case}: title 1");
+        assert_eq!(window.ring()?, [] as [(usize, usize); 0], "{case}: no ring");
+        // Ctrl+Space in a column-selecting table is not measured (K1182; probe Q77): the
+        // selection as it was
+        window.key_with(M::CTRL, Key::Space);
+        assert_eq!(window.columns_picked(), [1], "{case}: Ctrl+Space");
+        assert_eq!(window.ring()?, [] as [(usize, usize); 0], "{case}: no ring");
+        let mut away = idle();
+        away.events.push(egui::Event::PointerGone);
+        window.settle(away);
+        let picture = Picture::of(&window.ctx, window.out.shapes.clone());
+        let spot = |cell: egui::Rect| egui::pos2(cell.right() - 6.0, cell.center().y);
+        let at = |row: usize, column: usize| -> Result<egui::Color32, String> {
+            Ok(picture.at(egui::Color32::BLACK, spot(window.cell(row, column)?)))
+        };
+        let selected = hex("#3daee9")?;
+        for row in [0, 3] {
+            assert_eq!(at(row, 1)?, selected, "{case}: ({row}, 1) filled");
+            assert_ne!(at(row, 0)?, selected, "{case}: ({row}, 0) not");
+            assert_ne!(at(row, 2)?, selected, "{case}: ({row}, 2) not");
+        }
+        let titles = window.titles.borrow().clone();
+        let section = |column: usize| -> Result<egui::Color32, String> {
+            let title = titles.get(column).ok_or("no title")?;
+            let at = egui::pos2(title.left() + 8.0, title.center().y);
+            Ok(picture.at(egui::Color32::BLACK, at))
+        };
+        assert_eq!(section(1)?, hex("#2d4655")?, "{case}: title 1 tinted");
+        assert_eq!(section(0)?, hex("#292c30")?, "{case}: title 0");
+    }
+    Ok(())
+}
+
+/// KQ-65.3 (kde-more.md K1184): a table that selects nothing selects no row and no column, and
+/// rings its current cell whenever it has the focus, a selected one too; a click on title 2 makes
+/// (0, 2) current.
+#[test]
+fn a_table_that_selects_nothing_rings_its_current_cell() -> TestResult {
+    use egui::{Key, Modifiers as M};
+    let mut window = Window::of(12, true);
+    window.mode.set(Some(tables::Selection::Nothing));
+    window.settle(idle());
+    window.click_cell(2, 1, false)?;
+    assert_eq!(window.ring()?, [(2, 1)], "a click");
+    window.key(Key::Space);
+    window.key_with(M::CTRL, Key::A);
+    assert_eq!(window.ring()?, [(2, 1)], "Space and Ctrl+A");
+    assert_eq!(window.rows_picked(), [] as [usize; 0]);
+    assert_eq!(window.columns_picked(), [] as [usize; 0]);
+    window.click_title(2)?;
+    assert_eq!(window.ring()?, [(0, 2)], "title 2");
     Ok(())
 }

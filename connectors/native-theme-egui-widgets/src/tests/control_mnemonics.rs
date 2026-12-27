@@ -278,7 +278,7 @@ fn colour_of(text: &egui::epaint::TextShape) -> egui::Color32 {
 
 /// The window of `controls` under Breeze.
 fn breeze(controls: Vec<Control>) -> Controls {
-    Controls::new(&NtTheme::preset(Preset::KdeBreeze), controls, Vec::new())
+    Controls::new(&kde_hinted(), controls, Vec::new())
 }
 
 /// K616: Alt and a push button's letter clicks it on every press, the focus where it was; Alt,
@@ -367,11 +367,7 @@ fn buttons_sharing_a_letter_take_it_in_turn_each_only_focused() -> TestResult {
 /// Alt+F gives `&Find` the focus, nothing clicked and no menu; Alt+F again opens `&File`'s menu.
 #[test]
 fn a_button_and_a_title_sharing_a_letter_take_turns_the_button_first() -> TestResult {
-    let window = Controls::new(
-        &NtTheme::preset(Preset::KdeBreeze),
-        vec![Control::Button("&Find")],
-        vec!["&File"],
-    );
+    let window = Controls::new(&kde_hinted(), vec![Control::Button("&Find")], vec!["&File"]);
     let _ = window.step(typed('f', true, false));
     assert_eq!(window.focused(), Some("&Find"), "Alt+F, press 1");
     assert!(window.clicked().is_empty(), "press 1 clicks nothing");

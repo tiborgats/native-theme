@@ -1070,6 +1070,16 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   `toolbar.extension_arrow` (no toolbar gathers the items it has no room for
   into a menu). Neither the gpui nor the iced connector has these widgets
   either.
+- **The window's title bar:** the window system draws it (eframe's
+  `ViewportBuilder::with_decorations(true)`), and egui hands it light or dark
+  alone (`ViewportCommand::SetTheme`, `Options::sync_window_theme`), not the
+  theme's title-bar colours. KWin 6.8.4 takes a window's colours as a colour
+  scheme file, named by the X11 property `_KDE_NET_WM_COLOR_SCHEME` or the
+  Wayland object `org_kde_kwin_server_decoration_palette`. Under Wayland the
+  second needs new `unsafe`, which the connector does not take; the X11 route
+  could not be tried, as Plasma 6.8 has no X11 session and no `kwin_x11` is
+  in its distribution's repositories (2026-12-26). So the bar keeps the
+  desktop's own colours.
 
 ## Semver
 

@@ -114,6 +114,83 @@ fn a_checkable_rows_box_takes_kdes_look_in_each_state() -> TestResult {
     Ok(())
 }
 
+/// One pass of [`row`]'s row in a list that holds the focus where `view_focused`.
+fn row_in(
+    ctx: &egui::Context,
+    input: egui::RawInput,
+    checked: &mut bool,
+    (selected, enabled, view_focused): (bool, bool, bool),
+) -> egui::FullOutput {
+    let row = |ui: &mut egui::Ui| {
+        ui.set_max_width(WIDE);
+        let row = CheckRow::new(checked, "Row")
+            .selected(selected)
+            .view_focused(view_focused);
+        ui.add_enabled(enabled, row)
+    };
+    response(ctx, input, row).0
+}
+
+/// The fills of the boxes a pass drew wider than the check box: the row's highlight.
+fn highlights(out: &egui::FullOutput) -> Vec<egui::Color32> {
+    boxes(out)
+        .into_iter()
+        .filter(|shape| shape.rect.width() > 100.0)
+        .map(|shape| shape.fill)
+        .collect()
+}
+
+/// kde-more.md K1007 under kde-breeze, light, at 1: a selected row's ground #3daee9 in a
+/// focused list, #44bfff selected and hovered, #c2e0f5 in a list without the focus and in a
+/// window without the system's; a disabled row hovered takes the grey hover #f6f7f7.
+#[test]
+fn a_checkable_rows_highlight_takes_kdes_fills() -> TestResult {
+    let hex = |rgb: u32| {
+        let [_, r, g, b] = rgb.to_be_bytes();
+        egui::Color32::from_rgb(r, g, b)
+    };
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let away = egui::pos2(600.0, 400.0);
+    let mut off = false;
+    let twice = |input: &dyn Fn() -> egui::RawInput, how, off: &mut bool| {
+        let _ = row_in(&ctx, input(), off, how);
+        row_in(&ctx, input(), off, how)
+    };
+    let out = twice(&|| hover(away), (true, true, true), &mut off);
+    assert_eq!(highlights(&out), [hex(0x3daee9)], "selected, focused");
+    let out = twice(&|| hover(away), (true, true, false), &mut off);
+    assert_eq!(
+        highlights(&out),
+        [hex(0xc2e0f5)],
+        "selected, the list unfocused"
+    );
+    let inactive = || egui::RawInput {
+        focused: false,
+        ..hover(away)
+    };
+    let out = twice(&inactive, (true, true, true), &mut off);
+    assert_eq!(
+        highlights(&out),
+        [hex(0xc2e0f5)],
+        "selected, the window inactive"
+    );
+    let (_, response) = row(&ctx, hover(away), &mut off, (false, true));
+    let on_text = egui::pos2(response.rect.left() + 120.0, response.rect.center().y);
+    let out = twice(&|| hover(on_text), (true, true, true), &mut off);
+    assert_eq!(highlights(&out), [hex(0x44bfff)], "selected and hovered");
+    let out = twice(&|| hover(on_text), (false, false, true), &mut off);
+    // the grey hover is translucent: K1007's colour is it over the view's ground, Breeze light's
+    // Base #ffffff, egui's premultiplied colour composited
+    let over_white = |c: egui::Color32| {
+        let rest = 255 - u16::from(c.a());
+        let mix = |v: u8| u8::try_from(u16::from(v) + rest).unwrap_or(u8::MAX);
+        egui::Color32::from_rgb(mix(c.r()), mix(c.g()), mix(c.b()))
+    };
+    let shown: Vec<_> = highlights(&out).into_iter().map(over_white).collect();
+    assert_eq!(shown, [hex(0xf6f7f7)], "disabled, hovered");
+    Ok(())
+}
+
 /// kde-more.md K1007: a click on an enabled row's box toggles it and is no click of the row; a
 /// click on its text is the row's and leaves the box; on a disabled row's box, nothing. Under
 /// adwaita, which states no `list.item_check`, egui's own check box toggles it alike.

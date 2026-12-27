@@ -720,6 +720,12 @@ frame egui's own widget draws lies on egui's stroke kind": the frames the instal
 |---|---|---|---|---|---|---|---|---|
 | native-theme-egui, the install plugin's popup frames; egui-widgets src/tests/menu.rs | On X11 without a compositor Qt draws a popup's frame line one device pixel wide above scale 1, where egui draws it the composited desktop's width | F | Nothing: KDE's Plasma draws its popups composited, where Qt's menu and drop-down frame line is 1 logical px times the scale, area antialiased (kde-more.md K1200, K1206, a composited KWin; K1194 offscreen), and egui draws it so; only a session with no compositor (K558's Xvfb captures, K1205) shows Qt's line as one crisp device pixel, which egui does not follow | egui | - | NEW | test `above_one_a_popups_frame_line_covers_its_edge_as_kwin_shows_qts` (1.25, 1.5, 1.75, light and dark, within 0.02) | - |
 
+## egui: the window's title bar colours (round AU, 2026-12-27)
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| egui README, Limits, *The window's title bar* | No colour of the window's title bar, only light or dark | U | The window system: eframe's `ViewportBuilder::with_decorations(true)` leaves the bar to it, and egui hands it light or dark alone (`ViewportCommand::SetTheme`, the plugin's `Options::sync_window_theme`), as iced's L119. KWin 6.8.4 takes a window's scheme as a colour scheme file, by the X11 property `_KDE_NET_WM_COLOR_SCHEME` or the Wayland object `org_kde_kwin_server_decoration_palette` (design run 6, as L119 cites it). The Wayland route needs new `unsafe` (C13); the X11 route cannot be tried here: Plasma 6.8 ships no X11 session and no `kwin_x11` is in the distribution's repositories (`pacman -Ss '^kwin'`: kwin 6.8.4, Wayland only, 2026-12-26). Not built | egui | - | NEW | the egui README; native-theme-egui src/plugin.rs, the window theme's doc | 0.8.3 |
+
 ## Counts
 
 The second row of design run 13 is sized by part, so it stands in no size column; the row of iced's shadow at a box's
@@ -731,10 +737,10 @@ it goes with, so it stands in no size column either.
 | E | 143 | 91 | 40 | 32 | 13 |
 | M | 26 | 21 | 18 | 2 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 44 | 41 | 0 | 0 | 0 |
+| U | 45 | 42 | 0 | 0 | 0 |
 | D | 84 | 70 | 11 | 0 | 0 |
 | F | 41 | 19 | 0 | 1 | 0 |
-| all | 343 | 242 | 69 | 35 | 14 |
+| all | 344 | 243 | 69 | 35 | 14 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

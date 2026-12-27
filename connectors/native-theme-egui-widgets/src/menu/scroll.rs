@@ -147,6 +147,21 @@ struct Kept {
     /// Whether the last pass had a key pressed: egui moves the focus for an arrow key at the
     /// pass's end, so the row it reaches is known at the next.
     keyed: bool,
+    /// The pass the menu was last laid in (`Context::cumulative_pass_nr`): a pass between it and
+    /// this one laid no menu, which was closed, and opens again at its top.
+    pass: u64,
+}
+
+impl Kept {
+    /// What a menu opened anew keeps of the last time it was open: its rows and their height,
+    /// its scroll, its view, its scrollers' clock, the wheel's turn and its keys left behind.
+    fn reopened(self) -> Self {
+        Self {
+            natural: self.natural,
+            rows: self.rows,
+            ..Self::default()
+        }
+    }
 }
 
 /// The rows a pass lays, recorded as each is drawn ([`record`]).
@@ -189,42 +204,59 @@ pub(super) fn record(ui: &egui::Ui, id: egui::Id, rect: egui::Rect, enabled: boo
 /// that line (K1092); Page Down makes the row under the bottom scroller's first pixel row the
 /// highlighted one and scrolls its top to the scroller's height under the menu's outer top
 /// edge, or to that edge where the rows were not scrolled, Page Up the mirror (K1090, K1091);
-/// with no row highlighted they do nothing. Where the theme states no such scrollers, or no
-/// atlas is installed, a menu taller than the window scrolls in egui's own `ScrollArea`, its
-/// scroll bar shown. A menu that fits is laid as it is.
+/// with no row highlighted they do nothing. A menu opened anew, after a pass that laid it not,
+/// opens at its top, its scroll and its scrollers' clock left behind (K1005, K1090: item 0 at
+/// the top of a fresh popup). The rows the steps go by are those of this crate's menu
+/// ([`Item`](super::Item), [`SubMenu`](super::SubMenu), [`separator`](super::separator) and
+/// [`section`](super::section)), each of which records itself; where the last pass recorded
+/// none (a menu of egui's own buttons alone), the menu scrolls in egui's own `ScrollArea`, as
+/// where the theme states no such scrollers or no atlas is installed: a menu taller than the
+/// window, its scroll bar shown. A menu that fits is laid as it is.
 pub fn scrolled<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
     let look = atlas
         .as_ref()
         .and_then(|atlas| atlas.resolved(ui.ctx()))
         .and_then(Look::of);
+    let key = ui.scope_id().with(TAG);
+    let now = ui.ctx().cumulative_pass_nr();
+    let mut kept = ui
+        .ctx()
+        .data(|d| d.get_temp::<Kept>(key))
+        .unwrap_or_default();
+    // a pass between the last one that laid the menu and this one: the menu was closed
+    if kept.pass.saturating_add(1) < now {
+        kept = kept.reopened();
+    }
+    kept.pass = now;
+    ui.ctx().data_mut(|d| d.remove::<Laid>(key));
+    let tagged = egui::UiBuilder::new()
+        .ui_stack_info(egui::UiStackInfo::new(egui::UiKind::GenericArea).with_tag_value(TAG, key));
+    let look = look.filter(|_| !kept.rows.is_empty() || kept.natural.is_none());
     let margin = egui::Frame::menu(ui.style()).total_margin();
     let mut room = ui.ctx().content_rect().height() - margin.sum().y;
     if look.is_some() {
         room -= SHORT_OF_SCREEN;
     }
     let room = room.max(0.0);
-    let key = ui.scope_id().with(TAG);
-    let mut kept = ui
-        .ctx()
-        .data(|d| d.get_temp::<Kept>(key))
-        .unwrap_or_default();
-    ui.ctx().data_mut(|d| d.remove::<Laid>(key));
-    let tagged = egui::UiBuilder::new()
-        .ui_stack_info(egui::UiStackInfo::new(egui::UiKind::GenericArea).with_tag_value(TAG, key));
     let Some(look) = look else {
         let out = egui::ScrollArea::vertical()
             .id_salt(key)
             .max_height(room)
-            .show(ui, |ui| ui.scope_builder(tagged, add).inner);
+            .show(ui, |ui| ui.scope_builder(tagged, add));
+        let first = out.inner.response.rect.top();
         kept.natural = Some(out.content_size.y);
+        kept.rows = laid_rows(ui, key, first);
         ui.ctx().data_mut(|d| d.insert_temp(key, kept));
-        return out.inner;
+        return out.inner.inner;
     };
     let Some(natural) = kept.natural.filter(|natural| *natural > room + EDGE) else {
         let inner = ui.scope_builder(tagged, add);
+        let first = inner.response.rect.top();
         kept = Kept {
             natural: Some(inner.response.rect.height()),
+            rows: laid_rows(ui, key, first),
+            pass: now,
             ..Kept::default()
         };
         ui.ctx().data_mut(|d| d.insert_temp(key, kept));
@@ -256,19 +288,7 @@ pub fn scrolled<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R
     let first = view.top() - kept.offset;
     kept.natural = Some(out.content_size.y);
     kept.view = Some(view);
-    kept.rows = ui
-        .ctx()
-        .data(|d| d.get_temp::<Laid>(key))
-        .unwrap_or_default()
-        .0
-        .into_iter()
-        .map(|(id, rect, enabled)| Span {
-            id,
-            top: rect.top() - first,
-            bottom: rect.bottom() - first,
-            enabled,
-        })
-        .collect();
+    kept.rows = laid_rows(ui, key, first);
     for up in [true, false] {
         if shown(kept.offset, end, up) {
             let rect = look.paint(ui, view, up);
@@ -284,6 +304,23 @@ pub fn scrolled<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R
     kept.keyed = keyed;
     ui.ctx().data_mut(|d| d.insert_temp(key, kept));
     out.inner
+}
+
+/// The rows the pass recorded under `key` ([`record`]), their places from `first`, the first
+/// row's top.
+fn laid_rows(ui: &egui::Ui, key: egui::Id, first: f32) -> Vec<Span> {
+    ui.ctx()
+        .data(|d| d.get_temp::<Laid>(key))
+        .unwrap_or_default()
+        .0
+        .into_iter()
+        .map(|(id, rect, enabled)| Span {
+            id,
+            top: rect.top() - first,
+            bottom: rect.bottom() - first,
+            enabled,
+        })
+        .collect()
 }
 
 /// A scrolled menu's scrollers as laid: their height and the panel's margin above and below

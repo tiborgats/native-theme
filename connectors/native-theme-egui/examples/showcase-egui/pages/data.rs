@@ -4,7 +4,7 @@
 use egui_extras::{Size, StripBuilder};
 use native_theme_egui::{Role, RoleVariant};
 use native_theme_egui_widgets::list::CheckRow;
-use native_theme_egui_widgets::table::{Column, Table};
+use native_theme_egui_widgets::table::{Column, Selection, Table};
 
 use super::{DemoState, caption};
 use crate::app::OldAtlas;
@@ -169,14 +169,26 @@ fn check_list(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui) {
         |ui, list, reg| {
             ui.vertical(|ui| {
                 ui.set_width(CHECK_LIST_WIDTH);
+                // the list holds the focus while one of its rows does, as the last pass laid
+                // them: its rows unfocused otherwise (kde-more.md K1007)
+                let focus_id = egui::Id::unique("data/check_list/focused");
+                let was = ui.data(|d| d.get_temp::<bool>(focus_id).unwrap_or(false));
+                let mut holds = false;
                 for (at, (words, checked)) in CHECK_ROWS.iter().zip(checks.iter_mut()).enumerate() {
                     let row = list.add(reg, ui, "checkable list row", |ui| {
-                        let row = CheckRow::new(checked, *words).selected(*selected == Some(at));
+                        let row = CheckRow::new(checked, *words)
+                            .selected(*selected == Some(at))
+                            .view_focused(was);
                         ui.add_enabled(at != 2, row)
                     });
+                    holds |= row.has_focus();
                     if row.clicked() {
                         *selected = Some(at);
                     }
+                }
+                if holds != was {
+                    ui.data_mut(|d| d.insert_temp(focus_id, holds));
+                    ui.ctx().request_repaint();
                 }
             })
             .response
@@ -184,7 +196,8 @@ fn check_list(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui) {
     );
 }
 
-/// The page's table of [`ROWS`], the row `DemoState::table_selected` selected, its context menu
+/// The page's table of [`ROWS`], the row `DemoState::table_selected` selected (where the theme
+/// states Qt's item view, several, kept by the table: `table::Table::selection`), its context menu
 /// of [`TABLE_MENU`] opened by a secondary click on a row and by the Menu key at the point the
 /// table gives for it (`table::Look::menu_key_point`: the current cell's centre, as KDE's view,
 /// kde-more.md K1185, K1186); not `enabled`, the same table in a disabled `Ui`, with no menu.
@@ -218,10 +231,23 @@ fn table(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui, enabled: 
                 one_line_cells(ui);
                 // the table's own salt, which keys what it keeps and egui_extras' state alike, so
                 // the two tables in this page keep theirs apart
-                let table = Table::new(ui)
+                // the enabled table selects several rows, kept by the table, as a
+                // `QTableWidget` in `ExtendedSelection` (kde-more.md K1172, K1173): its first
+                // selected row is `DemoState::table_selected`, which the table is told where the
+                // application changed it since the last pass
+                let ctx = ui.ctx().clone();
+                let seen_id = egui::Id::unique(id).with("seen");
+                let told = ctx.data(|d| d.get_temp::<Option<usize>>(seen_id));
+                let mut table = Table::new(ui)
                     .id_salt(id)
                     .striped(true)
                     .row_count(ROWS.len());
+                if enabled {
+                    table = table.selection(Selection::Rows);
+                    if told != Some(state.table_selected) {
+                        table = table.select(state.table_selected.as_slice());
+                    }
+                }
                 table.show(|builder, look| {
                     overrun.set(look.header_overrun());
                     let theme_column = texts.max(look.title_width(TITLES[0], None));
@@ -272,7 +298,10 @@ fn table(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui, enabled: 
                                 // turns its selection over (kde-more.md K274 (2), K277), at
                                 // the click as a view that selects one row; a double click's
                                 // second click nothing (K447; K554)
-                                if response.clicked() && !rows.clicked_by_double(&response) {
+                                if response.clicked()
+                                    && !rows.clicked_by_double(&response)
+                                    && !look.keeps_selection()
+                                {
                                     let toggled = selected && rows.clicked_with_ctrl(&response);
                                     state.table_selected = (!toggled).then_some(i);
                                 }
@@ -284,6 +313,10 @@ fn table(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui, enabled: 
                             });
                         });
                     menu_key.set(look.menu_key_point());
+                    if look.keeps_selection() {
+                        state.table_selected = look.selected_rows().first().copied();
+                        ctx.data_mut(|d| d.insert_temp(seen_id, Some(state.table_selected)));
+                    }
                 })
             })
         };

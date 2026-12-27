@@ -219,13 +219,22 @@ fn menu_keys(ui: &egui::Ui, menu: Id, now: u64) {
         Some((Key::PageDown, last))
     } else if pressed(ui, Key::Enter) && free {
         Some((Key::Enter, first))
+    } else if pressed(ui, Key::ArrowDown) && on_row && focused == last && super::q_menu_in(ctx) {
+        // a `QMenu`'s Down on its last row goes round to the first, Up on its first to the
+        // last (kde-more.md K573, K1005), where egui's move of the focus stops
+        Some((Key::ArrowDown, first))
+    } else if pressed(ui, Key::ArrowUp) && on_row && focused == first && super::q_menu_in(ctx) {
+        Some((Key::ArrowUp, last))
     } else {
         None
     };
     if let Some((key, row)) = to {
         ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
         if let Some(row) = row {
-            ctx.memory_mut(|m| m.request_focus(row));
+            ctx.memory_mut(|m| {
+                m.request_focus(row);
+                m.move_focus(egui::FocusDirection::None);
+            });
         }
         return;
     }

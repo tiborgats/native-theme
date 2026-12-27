@@ -11,8 +11,10 @@ pub use egui_extras;
 
 mod column;
 mod resize;
+mod select;
 
 pub use column::Column;
+pub use select::Selection;
 
 use std::cell::{Cell, RefCell};
 
@@ -75,6 +77,8 @@ pub struct Table<'a> {
     rows_key: Option<u64>,
     sort_indicator: bool,
     changes: Vec<Change>,
+    selection: Option<Selection>,
+    select: Option<Vec<usize>>,
 }
 
 impl<'a> Table<'a> {
@@ -93,7 +97,55 @@ impl<'a> Table<'a> {
             rows_key: None,
             sort_indicator: false,
             changes: Vec::new(),
+            selection: None,
+            select: None,
         }
+    }
+
+    /// The table keeps its selection itself, of rows or columns, one or several, or selects
+    /// nothing, as a `QTableWidget` of that selection behaviour and mode, where the theme states
+    /// `list.interaction` `QtItemView`; [`Look::selected_rows`] and [`Look::selected_columns`]
+    /// read it, and the `selected` an application gives [`Rows::row`] is not read. The keys and
+    /// presses change it as KDE's view (kde-more.md K274, K277, K1172, K1173): a plain move, Space
+    /// on a selected current line or a click selects its row (its column) alone, the anchor set
+    /// there; one line at a time,
+    /// Ctrl turns the line over, a Ctrl move inside the selected line deselecting it and one to
+    /// another selecting that alone; several, a Ctrl move goes without selecting, Ctrl+click and
+    /// Ctrl+Space turn their line over and keep the others, Shift with a move or a click selects
+    /// the range from the anchor besides what the last Ctrl+click left (Shift with Left, Right,
+    /// Home or End in a row-selecting table keeping the selection), Ctrl+A every line that is not
+    /// disabled, the current item and the anchor kept; Shift is not read one line at a time
+    /// (K282). A column-selecting table is a row-selecting one with rows and columns traded for
+    /// the plain keys, Tab, Ctrl+Home, Ctrl+End and a plain click, its selected columns' cells
+    /// filled and their titles `SELECTED` (K1182, K1183); a left press on a title makes the first row that is not disabled current in its column and selects the
+    /// column alone, where the table selects columns or nothing (K1182, K1184; a press on a title
+    /// of a row-selecting table gives the focus alone, K274 (3)). A table that selects nothing
+    /// rings its current cell whenever it has the focus (K1184). A disabled row is never
+    /// selected, and leaves the selection as it is laid disabled (K773). Rows inserted, removed
+    /// or reordered move the selected rows with their rows, the removed ones dropped, the row
+    /// made current at the current row's removal selected alone where one row was selected
+    /// (K275 (7)); rows replaced ([`Table::rows_key`]) leave nothing selected. Not measured, and
+    /// left as egui's own model leaves them, the selection unchanged (probe Q77 measures them):
+    /// in a column-selecting table any other key or click with Shift or Ctrl, Space, Ctrl+A and
+    /// a press on a title with another button; Tab where a row is selected, Shift+Tab; Space on
+    /// a current line that is not selected; a middle press, a right press with Shift or Ctrl,
+    /// a click with Shift and Ctrl together; the current row removed where several were
+    /// selected. Not measured either: Shift after Ctrl+A, Ctrl+A where one line is selected at
+    /// a time (the key left to the application). Without the theme's item view the
+    /// application's `selected` stands, as without it.
+    pub fn selection(mut self, selection: Selection) -> Self {
+        self.selection = Some(selection);
+        self
+    }
+
+    /// The rows (where the table selects columns, the columns) the application selects, in
+    /// place of those the table keeps ([`Table::selection`]), told once, in the pass it selects
+    /// them in, the anchor at the first; where one line is selected at a time, the first alone.
+    /// A disabled row stays unselected. Read after the rows told inserted, removed or reordered
+    /// in the same pass.
+    pub fn select(mut self, lines: &[usize]) -> Self {
+        self.select = Some(lines.to_vec());
+        self
     }
 
     /// `count` rows inserted before the row numbered `at` (at the end where `at` is the number
@@ -287,6 +339,8 @@ impl<'a> Table<'a> {
             rows_key,
             sort_indicator,
             changes,
+            selection,
+            select,
         } = self;
         let given = Given {
             striped,
@@ -297,6 +351,7 @@ impl<'a> Table<'a> {
             row_count,
             rows_key,
             sort_indicator,
+            selection,
         };
         let atlas =
             ThemeAtlas::from_ctx(ui.ctx()).filter(|atlas| atlas.resolved(ui.ctx()).is_some());
@@ -313,7 +368,7 @@ impl<'a> Table<'a> {
         ui.ctx().check_for_id_clash(keep, at, "Table");
         let enabled = ui.is_enabled();
         scope::open_where_it_stands(ui, Role::List, enabled, |ui| {
-            let at = (id, keep, changes.as_slice());
+            let at = (id, keep, (changes.as_slice(), select.as_deref()));
             show_themed(ui, &atlas, at, (focused, given, backdrop), add)
         })
     }
@@ -344,6 +399,8 @@ struct Given {
     rows_key: Option<u64>,
     /// [`Table::sort_indicator`].
     sort_indicator: bool,
+    /// [`Table::selection`].
+    selection: Option<Selection>,
 }
 
 impl Given {
@@ -481,6 +538,9 @@ struct Cursor {
     /// The row a left press without Ctrl or Shift on a row the application showed selected leaves to
     /// its release ([`Look::chosen_by_release`]).
     release: Option<usize>,
+    /// Where the Menu key asked for the view's menu with no current item: whether a popup has
+    /// been open since, the menu it opened, whose closing makes the first row current.
+    after_menu: Option<bool>,
 }
 
 /// How the body scrolls to a row, as little as shows it, the row's edge at the view's as KDE's
@@ -541,6 +601,22 @@ enum Change {
     Removed { at: usize, count: usize },
     /// Each row's new number at its old one, a row past the end keeping its number.
     Reordered(Vec<usize>),
+}
+
+impl Change {
+    /// The number the row `row` holds after the change, none where it was removed.
+    fn moved(&self, row: usize) -> Option<usize> {
+        match *self {
+            Self::Inserted { at, count } if row >= at => Some(row.saturating_add(count)),
+            Self::Inserted { .. } => Some(row),
+            Self::Removed { at, count } => match row {
+                row if row < at => Some(row),
+                row if row >= at.saturating_add(count) => Some(row.saturating_sub(count)),
+                _ => None,
+            },
+            Self::Reordered(ref to) => Some(to.get(row).copied().unwrap_or(row)),
+        }
+    }
 }
 
 /// `cursor`'s current item, its row a key chose, the rows it counts and the `disabled` rows
@@ -806,12 +882,15 @@ fn key_went_down(input: &egui::InputState, before: egui::Modifiers) -> bool {
 /// the view leaves ([`Moved::Leaves`]) is left in the input with the keys after it, and egui
 /// moves the focus on: `cursor` with the item they leave current; whether one moved or chose it,
 /// the row the last one chose and whether Ctrl was held for it, and where a Tab leaves, whether
-/// it is a Shift+Tab.
+/// it is a Shift+Tab. Where the table keeps its selection (`acts`, [`Table::selection`]), what
+/// each key does to it, in their order, and Ctrl+A taken too where several lines may be
+/// selected (`all`).
 fn take_keys(
     ui: &egui::Ui,
     cursor: &mut Cursor,
     (rows, rtl): (usize, bool),
     disabled: &[usize],
+    (mut acts, all): (Option<&mut Vec<select::Act>>, bool),
 ) -> (bool, Option<(usize, bool)>, Option<bool>) {
     let shape = (rows, cursor.columns, cursor.page, rtl);
     let (mut moved_any, mut chosen, mut moving, mut left) = (false, None, false, None);
@@ -829,15 +908,44 @@ fn take_keys(
             if left.is_some() {
                 return true;
             }
+            let plain = !modifiers.alt && !modifiers.shift;
+            if all && *key == egui::Key::A && modifiers.ctrl && !modifiers.mac_cmd && plain {
+                if let Some(acts) = acts.as_deref_mut() {
+                    acts.push(select::Act::All);
+                }
+                return false;
+            }
             let Some((step, ctrl)) = step_of(*key, *modifiers) else {
                 return true;
             };
             moving |= step != Step::Key(egui::Key::Space);
-            match moved(step, cursor.current, shape, disabled) {
+            let from = cursor.current;
+            match moved(step, from, shape, disabled) {
                 Moved::To(to) => {
                     cursor.current = Some(to);
                     moved_any = true;
                     chosen = Some((to.0, ctrl));
+                    if let Some(acts) = acts.as_deref_mut() {
+                        acts.push(if step == Step::Key(egui::Key::Space) {
+                            select::Act::Space { at: to, ctrl }
+                        } else {
+                            // Shift+Tab goes back; it extends nothing
+                            let along = matches!(step, Step::Along { .. });
+                            let shift = modifiers.shift && !along;
+                            let by = match step {
+                                Step::Along { back } => select::By::Tab { back },
+                                Step::Corner { .. } => select::By::Corner,
+                                Step::Key(_) => select::By::Key,
+                            };
+                            select::Act::Moved {
+                                from,
+                                to,
+                                ctrl,
+                                shift,
+                                by,
+                            }
+                        });
+                    }
                 }
                 Moved::Stays => {}
                 Moved::Leaves => {
@@ -908,6 +1016,10 @@ fn below_header(ui: &egui::Ui, first: egui::layers::ShapeIdx, header: egui::Rect
     });
 }
 
+/// The keys of a table's pass and what it is given: `id`, `keep`, the row changes and the rows
+/// [`Table::select`] selects ([`show_themed`]).
+type Keyed<'a> = (egui::Id, egui::Id, (&'a [Change], Option<&'a [usize]>));
+
 /// [`Table::show`] in the `Role::List` scope `ui` of the installed `atlas`; `id` keys what one
 /// pass leaves the next: the frame's rectangle and whether a row was selected; `keep` what the
 /// table keeps of its columns and its current item, which last where widgets come and go before
@@ -915,7 +1027,7 @@ fn below_header(ui: &egui::Ui, first: egui::layers::ShapeIdx, header: egui::Rect
 fn show_themed<R>(
     ui: &mut egui::Ui,
     atlas: &ThemeAtlas,
-    (id, keep, changes): (egui::Id, egui::Id, &[Change]),
+    (id, keep, (changes, select)): Keyed<'_>,
     (focused, given, backdrop): (Option<bool>, Given, egui::Color32),
     add: impl FnOnce(TableBuilder<'_>, &Look) -> R,
 ) -> R {
@@ -959,8 +1071,21 @@ fn show_themed<R>(
     let mut disabled_rows = ctx
         .data(|d| d.get_temp::<Vec<usize>>(disabled_id))
         .unwrap_or_default();
+    // the selection the table keeps ([`Table::selection`]), under Qt's model alone
+    let mode = given.selection.filter(|_| qt);
+    let picked_id = keep.with("selection");
+    let mut picked = ctx
+        .data(|d| d.get_temp::<select::Kept>(picked_id))
+        .filter(|_| mode.is_some())
+        .unwrap_or_default();
+    let picked_before = picked.set.clone();
     // rows inserted or removed move the current item with its row (kde-more.md K275 (7), K277)
     let after_removal = changed(&mut cursor, &mut disabled_rows, changes, given.row_count);
+    if mode.is_some_and(Selection::rows) {
+        for change in changes {
+            picked.moved(|row| change.moved(row));
+        }
+    }
     let rows = given.row_count.unwrap_or(cursor.rows);
     // rows replaced, or the current one's gone, leave none current (kde-more.md K273 (5))
     let gone = cursor
@@ -969,6 +1094,19 @@ fn show_themed<R>(
     let replaced = given.rows_key.is_some_and(|key| kept.rows_key != Some(key));
     if replaced || gone {
         cursor.current = None;
+    }
+    if replaced {
+        picked = select::Kept::default();
+    }
+    if let Some(count) = given
+        .row_count
+        .filter(|_| mode.is_some_and(Selection::rows))
+    {
+        picked.moved(|row| (row < count).then_some(row));
+    }
+    if let Some((mode, lines)) = mode.zip(select) {
+        let enabled = |line: &usize| mode.columns() || !disabled_rows.contains(line);
+        picked = select::Kept::of(mode, lines.iter().copied().filter(enabled));
     }
     let stop = id.with("view");
     let parent =
@@ -1007,11 +1145,21 @@ fn show_themed<R>(
     // lone Shift, a letter no row starts with), Tab among them, ends the wait a press started,
     // with no scroll at its end (kde-more.md K362, K363), Escape too
     let keyed_on = keyed && ctx.input(|i| key_went_down(i, kept.modifiers));
+    let mut acts = Vec::new();
+    let several = matches!(mode, Some(Selection::Rows | Selection::Columns));
     let (mut stepped, chosen, left) = if keyed {
-        take_keys(ui, &mut cursor, (rows, rtl), &disabled_rows)
+        let acts = (mode.is_some().then_some(&mut acts), several);
+        take_keys(ui, &mut cursor, (rows, rtl), &disabled_rows, acts)
     } else {
         (false, None, None)
     };
+    if let Some(mode) = mode {
+        let lines = if mode.columns() { cursor.columns } else { rows };
+        let enabled = |line: usize| mode.columns() || !disabled_rows.contains(&line);
+        for act in acts {
+            picked.apply(mode, act, lines, enabled);
+        }
+    }
     let key_step = stepped;
     if let Some(back) = left {
         leave(&ctx, ui.layer_id(), (before, kept.body), back);
@@ -1032,6 +1180,17 @@ fn show_themed<R>(
         stepped = true;
         by_removal = cursor.current.map(|(row, _)| row);
         ahead = removed;
+        // the row made current in the removed one's place selected alone (K275 (7)); where
+        // several rows were selected, not measured (probe Q77), the others kept as they move
+        let one = picked_before.len() <= 1;
+        if let Some((mode, at)) = mode.filter(|mode| mode.rows() && one).zip(cursor.current) {
+            let chose = select::Act::Chose {
+                at,
+                ctrl: false,
+                shift: false,
+            };
+            picked.apply(mode, chose, rows, |row| !disabled_rows.contains(&row));
+        }
     }
     // the view taking the focus otherwise than by a press, with no current item, makes the first
     // row that is not disabled current, its first cell, unselected (kde-more.md K271 (1), K275
@@ -1042,6 +1201,22 @@ fn show_themed<R>(
         let first = (0..rows).find(|row| !disabled_rows.contains(row));
         cursor.current = first.map(|row| (row, 0));
     }
+    // the menu the Menu key opened with no current item closed: the first row that is not
+    // disabled is current, its first cell, nothing selected, as KDE's view takes the focus back
+    // from it (kde-more.md KQ-72.3); a popup open in the pass after the key is that menu, and
+    // none open then means the application opened none
+    let popup_open = egui::Popup::is_any_open(&ctx);
+    cursor.after_menu = match kept.after_menu {
+        Some(_) if popup_open => Some(true),
+        Some(true) => {
+            if cursor.current.is_none() {
+                let first = (0..rows).find(|row| !disabled_rows.contains(row));
+                cursor.current = first.map(|row| (row, 0));
+            }
+            None
+        }
+        Some(false) | None => None,
+    };
     let by_key = held.is_some_and(|held| native_theme_egui::focus_by_key(&ctx, held));
     // a key's choice waits for its row, the current row the body scrolls to, to be laid (a body
     // may lay the rows in view alone); egui's focus goes to the current cell where a key moved
@@ -1125,7 +1300,6 @@ fn show_themed<R>(
     let table_before = ctx.data(|d| d.get_temp::<egui::Rect>(id.with("table")));
     // how far the frame's inside stands right of its outer edge
     let inset = frame.total_margin().left;
-    let frame_margin = frame.total_margin();
     let across_id = keep.with("across");
     let slot = layers::Slot::take(ui);
     let ground = ui.painter().add(egui::Shape::Noop);
@@ -1341,6 +1515,7 @@ fn show_themed<R>(
                 second: cursor.second,
                 kept: cursor.kept,
                 release: cursor.release,
+                after_menu: cursor.after_menu,
                 ..Cursor::default()
             }),
             double_clicked: Cell::new(None),
@@ -1353,7 +1528,7 @@ fn show_themed<R>(
             menu_key: Cell::new(None),
             menu_anchor: Cell::new(None),
             body_view: Cell::new(None),
-            frame_margin,
+            frame_before: before,
             dead_current: cursor
                 .current
                 .is_some_and(|(row, _)| disabled_rows.contains(&row)),
@@ -1379,6 +1554,9 @@ fn show_themed<R>(
                 Some(Reveal::Beyond { edge, .. }) if given.vscroll != Some(false) => edge,
                 _ => None,
             }),
+            mode,
+            picked: RefCell::new(picked),
+            rows_held: (disabled_rows.clone(), rows),
         };
         let sorted_before = look.themed.as_ref().and_then(Themed::sorted_at);
         let bars = ScrollBars::begin(ui);
@@ -1597,6 +1775,18 @@ fn show_themed<R>(
                 .filter(|(_, dead)| *dead)
                 .map(|(row, _)| *row),
         );
+        // the selection the table keeps, a row laid disabled losing its own (K773), and the pass
+        // laid again where this one changed it after its rows were drawn
+        let mut chosen_now = look.picked.borrow().clone();
+        if mode.is_some_and(Selection::rows) {
+            chosen_now.moved(|row| (!dead.contains(&row)).then_some(row));
+        }
+        if mode.is_some() {
+            if chosen_now.set != picked_before {
+                ctx.request_repaint();
+            }
+            ctx.data_mut(|d| d.insert_temp(picked_id, chosen_now));
+        }
         ctx.data_mut(|d| d.insert_temp(disabled_id, dead));
         // the line under the header lies in a gap the header's cells do not fill
         // (`TableStyle::header_stroke`): the header's fill under it
@@ -2520,13 +2710,20 @@ fn inner_height(
 struct MenuAnchor {
     first: (usize, egui::Rect, egui::Rect),
     last: (usize, egui::Rect, egui::Rect),
+    /// Whether every row laid is as high as the first: rows of one height
+    /// (`TableBody::rows`), which a pitch places.
+    even: bool,
 }
 
 impl MenuAnchor {
     /// The current column's cell in the row `row`: the first laid row's moved by the rows'
     /// pitch, from the two rows laid, else the one row's height (egui_extras lays the rows with
-    /// no spacing between them).
+    /// no spacing between them); none where the rows laid differ in height
+    /// (`TableBody::heterogeneous_rows`), whose rows not laid no pitch places.
     fn place(self, row: usize) -> Option<egui::Rect> {
+        if !self.even {
+            return None;
+        }
         let (first, laid, cell) = self.first;
         let (last, last_laid, _) = self.last;
         let pitch = if last == first {
@@ -2756,8 +2953,8 @@ pub struct Look {
     menu_anchor: Cell<Option<MenuAnchor>>,
     /// The body's view, as its scroll area clips it, once the body is laid.
     body_view: Cell<Option<egui::Rect>>,
-    /// The frame's room round [`Look::inside`]: the view's rectangle holds it.
-    frame_margin: egui::epaint::MarginF32,
+    /// The view's rectangle, its frame, header and scroll bar in it, as the last pass laid it.
+    frame_before: Option<egui::Rect>,
     /// Whether the current item lies in a row an earlier pass laid disabled.
     dead_current: bool,
     /// Whether a double click's second press or its release on a row this pass leaves egui's
@@ -2811,6 +3008,13 @@ pub struct Look {
     /// The edge of the view egui_extras scrolls a row to this pass, where the table takes back
     /// the spacing egui keeps there ([`Reveal::Beyond`]).
     reveal_edge: Cell<Option<egui::Align>>,
+    /// What the table selects where it keeps its selection ([`Table::selection`]) under Qt's
+    /// model, and that selection as this pass leaves it.
+    mode: Option<Selection>,
+    picked: RefCell<select::Kept>,
+    /// The rows the keys pass over, disabled as earlier passes laid them, and how many rows the
+    /// body holds: what a press's choice reads where the table keeps its selection.
+    rows_held: (Vec<usize>, usize),
 }
 
 /// The indices `0..count` in the order a row's cells are laid: from right to left (`rtl`) the
@@ -2937,6 +3141,9 @@ struct Pending {
     /// Where the hover is one cell's, the row not selected, the query of the cell's highlight
     /// and its rectangle.
     hovered_cell: Option<(ListQuery, egui::Rect)>,
+    /// The query of a selected cell's highlight and the cells of the selected columns, but the
+    /// hovered one, of a column-selecting table ([`Table::selection`]).
+    chosen_cells: (ListQuery, Vec<egui::Rect>),
     striped: bool,
     selected: bool,
     hovered: bool,
@@ -2953,6 +3160,9 @@ impl Pending {
         if let Some((_, cell)) = &mut self.hovered_cell {
             *cell = cell.translate(down);
         }
+        for cell in &mut self.chosen_cells.1 {
+            *cell = cell.translate(down);
+        }
     }
 
     /// Fills the row's device rows `rows`: its rectangle's, and its current and its hovered
@@ -2964,6 +3174,9 @@ impl Pending {
             *cell = across(*cell);
         }
         if let Some((_, cell)) = &mut self.hovered_cell {
+            *cell = across(*cell);
+        }
+        for cell in &mut self.chosen_cells.1 {
             *cell = across(*cell);
         }
     }
@@ -3018,7 +3231,7 @@ impl Look {
             menu_key: Cell::new(None),
             menu_anchor: Cell::new(None),
             body_view: Cell::new(None),
-            frame_margin: egui::epaint::MarginF32::ZERO,
+            frame_before: None,
             dead_current: false,
             refocus: Cell::new(false),
             laid_rows: RefCell::new(Vec::new()),
@@ -3038,6 +3251,9 @@ impl Look {
             reveal_offset: Cell::new(None),
             content_top: Cell::new(None),
             reveal_edge: Cell::new(None),
+            mode: None,
+            picked: RefCell::new(select::Kept::default()),
+            rows_held: (Vec::new(), 0),
         }
     }
 
@@ -3129,8 +3345,14 @@ impl Look {
         count: usize,
         mut add: impl FnMut(&mut TableRow<'r, 'b>, usize),
     ) {
+        // a column-selecting table's selected columns' cells in the selected text's colour, as
+        // egui_extras gives a selected row's
+        let columns = self.mode.filter(|mode| mode.columns());
         for index in order(self.rtl, count) {
             self.current.set(Some(index));
+            if columns.is_some() {
+                row.set_selected(self.picked.borrow().set.contains(&index));
+            }
             self.measured(index, || add(row, index));
         }
         self.current.set(None);
@@ -3180,6 +3402,37 @@ impl Look {
         self.width
     }
 
+    /// Whether the table keeps its selection itself: given [`Table::selection`] where the theme
+    /// states `list.interaction` `QtItemView`; where not, the application's `selected` stands.
+    #[must_use]
+    pub fn keeps_selection(&self) -> bool {
+        self.mode.is_some()
+    }
+
+    /// The rows the table keeps selected ([`Table::selection`] `Row` or `Rows`), by their
+    /// `TableRow::index`, as this pass leaves them, from the first: read once the body is laid,
+    /// a press's choice included. None where the table selects columns or nothing, keeps no
+    /// selection, or the theme states no Qt item view.
+    #[must_use]
+    pub fn selected_rows(&self) -> Vec<usize> {
+        match self.mode {
+            Some(mode) if mode.rows() => self.picked.borrow().set.iter().copied().collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The columns the table keeps selected ([`Table::selection`] `Column` or `Columns`), by
+    /// their index in the application's order, as this pass leaves them, from the first: read
+    /// once the body is laid, a press's choice included. None where the table selects rows or
+    /// nothing, keeps no selection, or the theme states no Qt item view.
+    #[must_use]
+    pub fn selected_columns(&self) -> Vec<usize> {
+        match self.mode {
+            Some(mode) if mode.columns() => self.picked.borrow().set.iter().copied().collect(),
+            _ => Vec::new(),
+        }
+    }
+
     /// The row made current in this pass where rows told removed ([`Table::rows_removed`]) took
     /// the current one: the application selects it alone, as a `QTableWidget` selects it at once
     /// (kde-more.md K285, K298), whether or not the body lays it, a body that lays the rows in
@@ -3202,19 +3455,25 @@ impl Look {
 
     /// The point, in points in the window, at which the Menu key pressed in this pass on the
     /// focused view asks for its context menu, read once the body is laid: the centre of the
-    /// current item's cell as Qt's `QRect::center` gives it, `floor((left + right − 1) / 2)`
-    /// across and down, whatever the pointer's place, as KDE's view sends its context menu event
+    /// current item's cell as Qt's `QRect::center` gives it, `(left + right − 1) / 2` across
+    /// and down in the body's viewport, rounded toward zero, so one further in above or left of
+    /// it (KQ-72.2), whatever the pointer's place, as KDE's view sends its context menu event
     /// (kde-more.md K1185); an application opens its menu there
     /// ([`ContextMenu::by_key`](crate::menu::ContextMenu::by_key)). Where the current item's row
     /// is scrolled out of the rows laid, still its cell's centre, the cell placed from a laid
     /// row's by the rows' pitch, outside the view too (K1185: above the window, the menu opening
     /// there; KQ-72.2); with no current item, `(width / 2, (height − 1) / 2)` from the top left
-    /// corner of the view's rectangle, its frame and header in it, rounded down (KQ-72.3,
-    /// which K1185's table fits; [`views::menu_key_point`]). Shift+F10 asks for none (K1185,
-    /// KQ-72.4). Where the theme states `list.interaction`
-    /// `QtItemView`; `None` in every other pass, where the current row is a disabled one (not
-    /// measured: KDE's view opens no menu there that this knows of), where no row laid places
-    /// the current item's column, and without an atlas.
+    /// corner of the view's rectangle, its frame, header and scroll bar in it, as the last pass
+    /// laid it (none in the table's first pass), rounded down (KQ-72.3, which K1185's table
+    /// fits; [`views::menu_key_point`]), and once the popup the application opened there is
+    /// closed (`egui::Popup::is_any_open`: one open in the next pass, none open later) the first
+    /// row that is not disabled is current, its first cell, nothing selected, as KDE's view after
+    /// its menu (KQ-72.3). Shift+F10 asks for none (K1185, KQ-72.4). Where the theme states
+    /// `list.interaction` `QtItemView`; `None` in every other pass, where the current row is a
+    /// disabled one (not measured, probe Q72 read none: egui's own, which asks for no menu by
+    /// the key), where no row laid places the current item's column, where the current row is
+    /// not laid and the rows laid differ in height (`TableBody::heterogeneous_rows`: no pitch
+    /// places it), and without an atlas.
     #[must_use]
     pub fn menu_key_point(&self) -> Option<egui::Pos2> {
         if self.menu_key.get().is_none()
@@ -3229,22 +3488,23 @@ impl Look {
                     .menu_anchor
                     .get()
                     .and_then(|anchor| anchor.place(row))
-                    .map(views::qt_centre),
-                None => self.body_view.get().map(|body| {
-                    // the view with its frame round it
-                    let right = self.inside.right();
-                    let margin = self.frame_margin;
-                    let view = egui::Rect::from_x_y_ranges(
-                        right - self.width - margin.left..=right + margin.right,
-                        self.inside.top() - margin.top..=body.bottom() + margin.bottom,
-                    );
-                    views::menu_key_point(view, None)
-                }),
+                    .zip(self.body_view.get())
+                    .map(|(cell, body)| views::qt_centre(cell, body.min)),
+                // the view with its frame round it, its scroll bar in it, as the last pass laid
+                // it: not the body's clip, which a scroll area round the table cuts
+                None => self
+                    .frame_before
+                    .map(|view| views::menu_key_point(view, None, view.min)),
             };
             if let Some(point) = point
                 && views::menu_key_taken(self.measure.ctx())
             {
                 self.menu_key.set(Some(point));
+                if current.is_none() {
+                    let mut cursor = self.cursor.get();
+                    cursor.after_menu = Some(false);
+                    self.cursor.set(cursor);
+                }
             }
         }
         self.menu_key.get()
@@ -3487,6 +3747,32 @@ impl Look {
             cursor.header = parent;
             self.cursor.set(cursor);
         }
+        // a press on a title of a table that selects columns or nothing makes the first row that
+        // is not disabled current in its column, the column selected alone where the table
+        // selects columns (kde-more.md K1182, K1184; row 0 there, none disabled)
+        // a left press, as K1183 ran (the other buttons there: probe Q77)
+        let pressed = response
+            .ctx
+            .input(|i| i.pointer.button_pressed(egui::PointerButton::Primary));
+        if let Some(mode) = self.mode.filter(|mode| !mode.rows())
+            && pressed
+            && response.contains_pointer()
+        {
+            let index = self.current.get().unwrap_or(column);
+            let (dead, rows) = &self.rows_held;
+            if let Some(row) = (0..*rows).find(|row| !dead.contains(row)) {
+                let mut cursor = self.cursor.get();
+                cursor.current = Some((row, index));
+                cursor.chosen = None;
+                self.cursor.set(cursor);
+                let chose = select::Act::Chose {
+                    at: (row, index),
+                    ctrl: false,
+                    shift: false,
+                };
+                self.picked.borrow_mut().apply(mode, chose, 0, |_| true);
+            }
+        }
         if let Some(r) = theme {
             self.paint_title(r, themed, (&response, outer), (column, first), text, sorted);
         }
@@ -3528,7 +3814,13 @@ impl Look {
         if response.is_pointer_button_down_on() {
             state = state.union(WidgetState::PRESSED);
         }
-        if self.selected_before {
+        // a column-selecting table's selected column's own title (kde-more.md K1182)
+        let index = self.current.get().unwrap_or(column);
+        let title_selected = match self.mode {
+            Some(mode) if mode.columns() => self.picked.borrow().set.contains(&index),
+            _ => self.selected_before,
+        };
+        if title_selected {
             state = state.union(WidgetState::SELECTED);
         }
         let q = query(state, false);
@@ -4163,6 +4455,13 @@ impl Look {
             let across = lit.1.map_or(held.x_range(), |clip| clip.x_range());
             lit.1 = Some(egui::Rect::from_x_y_ranges(across, held.y_range()));
         }
+        // a column-selecting table's selected cells, each filled whole as a selected row's
+        // cell (kde-more.md K1182)
+        let (chosen, cells) = &row.chosen_cells;
+        for cell in cells {
+            let (shapes, _) = self.highlight_shapes(r, *chosen, cell.intersect(rect), Some(select));
+            lit.0.extend(shapes);
+        }
         let cell = row.hovered_cell.map_or_else(Piece::default, |(q, cell)| {
             let own = row.hovered.then_some(hover);
             self.highlight_shapes(r, q, cell.intersect(rect), own)
@@ -4571,6 +4870,16 @@ impl Rows<'_> {
         let ctx = self.painter.ctx();
         let layer = self.painter.layer_id();
         let before = ctx.viewport(|v| widgets_on(&v.this_pass.widgets, layer).len());
+        // where the table keeps its selection, its own, a disabled row of an enabled view never
+        // selected (kde-more.md K275 (1))
+        let selected = match self.look.mode {
+            Some(mode) => {
+                let dead = disabled && !self.disabled;
+                let kept = self.look.picked.borrow().set.contains(&row.index());
+                mode.rows() && kept && !dead
+            }
+            None => selected,
+        };
         row.set_selected(selected);
         add(&mut row);
         if row.col_index() == 0 {
@@ -4609,6 +4918,8 @@ impl Rows<'_> {
                 || response.clicked_by(egui::PointerButton::Secondary)
                 || response.middle_clicked());
         let pressed = held || tapped;
+        let mut chose_here = false;
+        let mut chose_by = None;
         if pressed {
             use egui::PointerButton::{Extra1, Extra2, Middle, Primary, Secondary};
             let button = ctx.input(|i| {
@@ -4624,6 +4935,8 @@ impl Rows<'_> {
                     button == egui::PointerButton::Primary
                 };
                 self.look.by_press.set(Some((index, button, chose)));
+                chose_here = chose && !disabled;
+                chose_by = Some(button);
             }
         }
         // egui's own double click, of any of the three buttons, where the view runs no Qt model
@@ -4640,10 +4953,12 @@ impl Rows<'_> {
         if self.look.qt && !disabled && !selected && other && !response.clicked() && !double {
             response.flags.set(Flags::FAKE_PRIMARY_CLICKED, true);
         }
+        let mut released = false;
         if response.clicked_by(egui::PointerButton::Primary)
             && self.look.cursor.get().release == Some(index)
         {
             self.look.by_release.set(Some(index));
+            released = true;
         }
         // asked only where the cell has it not: egui's `request_focus` puts back the default
         // event filter, which would drop the one that keeps the focus at Escape (K381); a double
@@ -4686,6 +5001,54 @@ impl Rows<'_> {
         }
         let dead = disabled && !self.disabled;
         let (current, cells) = self.track(index, &response, (before, laid), (pressed, dead));
+        // a press's or a release's choice, in the cell the press made current, where the table
+        // keeps its selection; a middle press and a right one with Shift or Ctrl are not
+        // measured (probe Q77): egui's own model, where they choose nothing
+        let (ctrl, shift) = ctx.input(|i| (i.modifiers.ctrl, i.modifiers.shift));
+        let waits = match chose_by.filter(|_| chose_here) {
+            Some(egui::PointerButton::Middle) => true,
+            Some(egui::PointerButton::Secondary) => ctrl || shift,
+            _ => false,
+        };
+        if let Some(mode) = self
+            .look
+            .mode
+            .filter(|_| (chose_here && !waits) || released)
+        {
+            let at = self.look.cursor.get().current;
+            let at = at.filter(|&(row, _)| row == index).unwrap_or((index, 0));
+            let chose = select::Act::Chose {
+                at,
+                ctrl: ctrl && !released,
+                shift: shift && !released,
+            };
+            let (dead_rows, rows) = &self.look.rows_held;
+            let lines = if mode.columns() { cells.len() } else { *rows };
+            let enabled = |line: usize| mode.columns() || !dead_rows.contains(&line);
+            self.look
+                .picked
+                .borrow_mut()
+                .apply(mode, chose, lines, enabled);
+        }
+        // the cells of the columns a column-selecting table keeps selected
+        let chosen_cells: Vec<egui::Rect> = match self.look.mode {
+            Some(mode) if mode.columns() && !dead => {
+                let picked = self.look.picked.borrow();
+                let count = cells.len();
+                (0..count)
+                    .filter(|&place| {
+                        let column = if self.look.rtl {
+                            count.saturating_sub(1).saturating_sub(place)
+                        } else {
+                            place
+                        };
+                        picked.set.contains(&column)
+                    })
+                    .filter_map(|place| cells.get(place).copied())
+                    .collect()
+            }
+            _ => Vec::new(),
+        };
         if self.look.reveal.get() == Some(index) {
             self.look.reveal.set(None);
             let view = self.painter.clip_rect();
@@ -4750,9 +5113,19 @@ impl Rows<'_> {
                 flags = flags.union(WidgetState::FOCUS_VISIBLE);
             }
             let under = hovered_cell == Some(cell);
-            let cell_state = if under { state } else { row_state };
+            let mut cell_state = if under { state } else { row_state };
+            if chosen_cells.contains(&cell) {
+                cell_state = cell_state.union(WidgetState::SELECTED);
+            }
             (query(cell_state.union(flags), striped), cell)
         });
+        let cell_query = |cell: egui::Rect, state: WidgetState| {
+            if chosen_cells.contains(&cell) {
+                query(state.union(WidgetState::SELECTED), striped)
+            } else {
+                query(state, striped)
+            }
+        };
         let end = ctx.graphics_mut(|graphics| graphics.entry(layer).next_idx());
         let below = self.row_lines.then_some(end);
         // drawn in the table's frame ([`body_shift`]), where the pointer is tested against the
@@ -4766,7 +5139,15 @@ impl Rows<'_> {
             rect: laid.translate(back),
             query: query(row_state, striped),
             current: current.map(|(q, cell)| (q, cell.translate(back))),
-            hovered_cell: hovered_cell.map(|cell| (query(state, striped), cell.translate(back))),
+            hovered_cell: hovered_cell.map(|cell| (cell_query(cell, state), cell.translate(back))),
+            chosen_cells: (
+                query(row_state.union(WidgetState::SELECTED), striped),
+                chosen_cells
+                    .iter()
+                    .filter(|&&cell| hovered_cell != Some(cell))
+                    .map(|cell| cell.translate(back))
+                    .collect(),
+            ),
             striped,
             selected,
             // egui's own fill under the pointer is an enabled row's
@@ -4955,11 +5336,15 @@ impl Rows<'_> {
             let anchor = match self.look.menu_anchor.get() {
                 Some(anchor) => MenuAnchor {
                     last: here,
+                    even: anchor.even
+                        && (laid.height() - anchor.first.1.height()).abs()
+                            < egui::emath::GUI_ROUNDING,
                     ..anchor
                 },
                 None => MenuAnchor {
                     first: here,
                     last: here,
+                    even: true,
                 },
             };
             self.look.menu_anchor.set(Some(anchor));
@@ -4982,7 +5367,7 @@ impl Rows<'_> {
             if self.look.qt && self.look.focused && views::menu_key_taken(ctx) {
                 self.look
                     .menu_key
-                    .set(Some(views::menu_key_point(rect, Some(rect))));
+                    .set(Some(views::qt_centre(rect, view.min)));
             }
         }
         // a disabled row's cell takes no focus: the view's own stop holds it

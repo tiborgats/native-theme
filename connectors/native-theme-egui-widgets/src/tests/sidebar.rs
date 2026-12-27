@@ -362,7 +362,7 @@ fn the_menu_key_asks_for_the_sidebars_menu_at_its_current_item() -> TestResult {
     assert!(shown.response.has_focus(), "the side bar focused");
     assert_eq!(
         shown.menu_key,
-        Some(views::qt_centre(row)),
+        Some(views::qt_centre(row, shown.response.rect.min)),
         "the current item's centre"
     );
     assert_eq!(shown.chosen, None, "the key chooses nothing");
@@ -376,10 +376,14 @@ fn the_menu_key_asks_for_the_sidebars_menu_at_its_current_item() -> TestResult {
     let within = rows
         .iter()
         .fold(egui::Rect::NOTHING, |all, row| all.union(*row));
-    assert!(
-        (point.x - within.center().x).abs() <= 1.0,
-        "across the view's middle: {point:?} in {within:?}"
+    let view = shown.response.rect;
+    assert!(view.contains_rect(within), "the rows in the view");
+    // KQ-72.3: (width / 2, (height − 1) / 2) of the view, each rounded down
+    let middle = egui::pos2(
+        view.left() + (0.5 * view.width()).floor(),
+        view.top() + (0.5 * (view.height() - 1.0)).floor(),
     );
+    assert_eq!(point, middle, "the view's middle: {view:?}");
     // the focus elsewhere, and adwaita: none
     let _ = bar(&ctx, tab(), None, false);
     let (_, after, _, button) = bar(&ctx, pressed(egui::Key::Menu), None, false);

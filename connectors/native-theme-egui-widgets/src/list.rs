@@ -39,21 +39,33 @@ pub struct CheckRow<'a> {
     checked: &'a mut bool,
     text: egui::RichText,
     selected: bool,
+    view_focused: bool,
 }
 
 impl<'a> CheckRow<'a> {
-    /// A row of `text`, its box `checked`, not selected.
+    /// A row of `text`, its box `checked`, not selected, in a view that holds the focus.
     pub fn new(checked: &'a mut bool, text: impl Into<egui::RichText>) -> Self {
         Self {
             checked,
             text: text.into(),
             selected: false,
+            view_focused: true,
         }
     }
 
     /// Whether the row is drawn selected.
     pub fn selected(mut self, selected: bool) -> Self {
         self.selected = selected;
+        self
+    }
+
+    /// Whether the list the row stands in holds the focus, which the application keeps, as a
+    /// row of it does: a row of a list without it, or in a window without the system's focus,
+    /// takes its highlight and text `UNFOCUSED_VIEW` too, as KDE's inactive palette draws them
+    /// (kde-more.md K1007: a selected row #c2e0f5 light where #3daee9 in a focused list).
+    /// Unset, `true`.
+    pub fn view_focused(mut self, focused: bool) -> Self {
+        self.view_focused = focused;
         self
     }
 }
@@ -140,6 +152,7 @@ impl egui::Widget for CheckRow<'_> {
             checked,
             text,
             selected,
+            view_focused,
         } = self;
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let themed = atlas
@@ -189,7 +202,12 @@ impl egui::Widget for CheckRow<'_> {
         if on {
             state |= WidgetState::HOVER;
         }
-        if state != WidgetState::NONE {
+        // a list without the focus, or in a window without the system's, draws its rows from
+        // the Inactive group (kde-more.md K310, K1007)
+        if !view_focused || !ui.input(|i| i.focused) {
+            state |= WidgetState::UNFOCUSED_VIEW;
+        }
+        if state.difference(WidgetState::UNFOCUSED_VIEW) != WidgetState::NONE {
             let part = r.list.highlight(query(state));
             let margin = &part.margin;
             let inset = |flag: PartStated, v: f32| {

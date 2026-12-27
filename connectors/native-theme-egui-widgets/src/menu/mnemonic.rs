@@ -185,7 +185,8 @@ impl Marked {
     /// antialiases it (a title of a bar: two rows at scale 1, K612, K671), else painted solid on
     /// the device rows and columns whose centre it holds (a menu's entry: one row, K613). No line
     /// where the rule does not reach the face or the band (the core's `qt_mnemonic_line` and its
-    /// `aliased_columns` say where; K674).
+    /// `aliased_columns` say where; K674), and none where the theme's hinting was not read
+    /// (`typography.rendering.hinting` `None`), which the core no longer takes as light's.
     pub(crate) fn underline(
         &self,
         ui: &egui::Ui,

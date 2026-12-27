@@ -314,7 +314,8 @@ pub fn space_advance(defs: &FontDefinitions, font: &egui::FontId) -> Option<f32>
 /// Qt antialiases it.
 ///
 /// `None` where no face of the family holds the character, and every case the core refuses (its
-/// documentation lists each): a face that does not parse, has no `post` table, an underline
+/// documentation lists each): a hinting not read (`hinting` `None`), so a label under an unread
+/// hinting draws no mnemonic line rather than light's (core round 83), a face that does not parse, has no `post` table, an underline
 /// thickness of 0 or less or an odd one, or embedded bitmaps; a size or a `scale` it refuses, a
 /// baseline that is not finite, a piece starting left of the window's edge or not ending at or
 /// after its start.
@@ -352,8 +353,9 @@ pub fn mnemonic_line(
 /// takes the ascent rounded to a whole pixel). A label whose line box egui lays at a top `y` has
 /// Qt's baseline at `y` plus this, whatever device row epaint draws its glyphs on.
 ///
-/// `None` where no face heads the family, and every case the core refuses: a face that does not
-/// parse, has embedded bitmaps, no ascent and descent pair or one that sums to 0 or less, or 0
+/// `None` where no face heads the family, and every case the core refuses: a hinting not read
+/// (`hinting` `None`, not taken as light's, core round 83), a face that does not parse, has
+/// embedded bitmaps, no ascent and descent pair or one that sums to 0 or less, or 0
 /// units per em; a size it refuses, a scale that is not a positive number.
 pub fn line_ascent(
     defs: &FontDefinitions,
@@ -810,7 +812,8 @@ mod runs {
         let head = heading(&defs, &font).ok_or("no face")?;
         let core = native_theme::fonts::qt_line_ascent(head.bytes(), head.index, font.size);
         assert!(core.is_some());
-        assert_eq!(line_ascent(&defs, &font, 1.0, None), core);
+        // an unread hinting gives none, never light's (core round 83)
+        assert_eq!(line_ascent(&defs, &font, 1.0, None), None);
         // the system's hinting reaches the core: medium or full at 1 takes the ascent whole
         // (K783), slight and none light's cut, as does medium at another scale
         let light = core.ok_or("no ascent")?;
@@ -868,7 +871,8 @@ mod runs {
                 20.0,
                 piece.clone(),
             );
-            assert!(own.is_some(), "{hinting:?}");
+            // an unread hinting draws no line, never light's (core round 83)
+            assert_eq!(own.is_some(), hinting.is_some(), "{hinting:?}");
             assert_eq!(
                 mnemonic_line(
                     &defs,
@@ -885,7 +889,8 @@ mod runs {
             );
         }
         let nameless = egui::FontId::new(13.0, egui::FontFamily::Name("no such family".into()));
-        assert_eq!(line_ascent(&defs, &nameless, 1.0, None), None);
+        let hinted = Some(FontHinting::Slight);
+        assert_eq!(line_ascent(&defs, &nameless, 1.0, hinted), None);
         Ok(())
     }
 

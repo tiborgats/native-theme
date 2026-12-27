@@ -373,6 +373,29 @@ Q11). An application's own view pairs its presses by the same rule with
 `views::Presses`. The `table` module's documentation (`Rows::row`) states each
 rule and what was not measured.
 
+`Table::selection(Selection::..)` makes the table keep its selection itself, as
+a `QTableWidget` of that selection behaviour and mode: one row or several, one
+column or several, or nothing; `Look::selected_rows` and
+`Look::selected_columns` read it, `Look::keeps_selection` tells whether it is
+kept (only where the theme states `list.interaction` `QtItemView`; elsewhere
+the application's `selected` stands), and `Table::select` sets it. With several
+rows, Shift with a move or a click selects the range from the anchor besides
+what the last Ctrl+click left, a Ctrl move goes without selecting, Ctrl+click
+and Ctrl+Space turn their row over, Ctrl+A selects every enabled row (K1172,
+K1173); one row at a time, Ctrl turns the row over (K274, K277) and Shift is
+not read (K282). A column-selecting table is a row-selecting one with rows and
+columns traded, its selected columns' cells filled and their titles selected,
+and a press on a title makes the first enabled row's cell current in that
+column and selects it (K1182, K1183); a table that selects nothing rings its
+current cell whenever it has the focus, and a press on a title makes that
+column's first cell current (K1184). What no measurement states yet leaves
+the selection as it was, as egui's own model does, until probe Q77's rows
+come: in a column-selecting table Shift or Ctrl with a key or click (but
+Ctrl+Home and Ctrl+End), Space and Ctrl+A; Tab where a row is selected,
+Shift+Tab; Space on a current row that is not selected; a middle press, a
+right press with Shift or Ctrl, a click with both; the current row removed
+where several are selected.
+
 In a disabled `Ui` every part is asked with `DISABLED`, the grid's lines drawn
 in `list.grid_color_disabled`.
 

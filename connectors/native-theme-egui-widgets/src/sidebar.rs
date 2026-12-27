@@ -450,7 +450,8 @@ impl<'a> Sidebar<'a> {
         // (kde-more.md KQ-72.1 to KQ-72.3)
         let menu_key = (qt && held && views::menu_key_taken(ui.ctx())).then(|| {
             let current = moved.or(current).and_then(|at| laid.items.get(at).copied());
-            views::menu_key_point(rect.intersect(ui.clip_rect()), current)
+            let view = rect.intersect(ui.clip_rect());
+            views::menu_key_point(view, current, view.min)
         });
         let response = ui.interact(rect, id, egui::Sense::focusable_noninteractive());
         let kept = laid.released.is_some() && held;
