@@ -714,6 +714,14 @@ impl ItemSelection {
         self.pending = None;
     }
 
+    /// The rows moved as `moved` maps them, by item, as a tree's rows move
+    /// when a folder opens or closes: each selected unit, each kept item and
+    /// the anchor follow their row, and those whose row it gives none for
+    /// leave them.
+    pub fn remapped(&mut self, moved: impl Fn(usize) -> Option<usize>) {
+        self.remap(moved);
+    }
+
     /// `count` rows were inserted at `row`: the items at or after it move
     /// down with them.
     pub fn inserted(&mut self, row: usize, count: usize) {
