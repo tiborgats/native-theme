@@ -98,7 +98,12 @@ fn swapped_key() -> Id {
     Id::unique("native_theme_egui_widgets::menu::swapped")
 }
 
-/// How many passes a menu is waited for to show.
+/// How many passes a menu a key opened is waited for to show: an upper bound on the passes
+/// between a menu's opening and its first drawing, not a theme value. egui leaves one or two:
+/// in `tests::menu_keys::right_and_left_go_from_menu_to_menu` the menu Right opened drew in the
+/// next pass, and the menu Left opened after it two passes on, neither menu drawn in the pass
+/// between. A rule with no count, an open check every pass (`egui::Popup::is_id_open` for a
+/// bar's menus, the parent's `MenuState::open_item` for a submenu), is filed for 0.8.4.
 const PATIENCE: u64 = 8;
 
 /// The state the row `id` of the menu of `ui`, of a `submenu` or not, is drawn in this pass,

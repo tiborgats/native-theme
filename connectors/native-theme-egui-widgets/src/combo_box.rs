@@ -701,8 +701,12 @@ fn mirror(ui: &egui::Ui, first: egui::layers::ShapeIdx, field: egui::Rect) {
 /// then `list.row` in the row's state; the text is `combo_box.item_label`'s, the list's
 /// `list.item_label` where it states nothing, and an image at
 /// `list.item_icon`'s opacity in the row's state (the greys of a disabled row's picture are the
-/// caller's to give, `native_theme::icons::gray_icon`), each where stated, the list's cell's own otherwise. The rows of one list are the rows added to one
-/// popup; [`ComboBox`] starts a list opened again at the chosen row.
+/// caller's to give, `native_theme::icons::gray_icon`), each where stated, the list's cell's own
+/// otherwise. The image takes the list's `list.item_icon`, as the model has no icon field of the
+/// drop-down's own: a disabled row of KDE's item views draws Qt's disabled icon (kde-more.md
+/// K304, measured in a list and a table, not in a drop-down's list), which is what
+/// `list.item_icon(DISABLED)` states (K224). The rows of one list are the rows
+/// added to one popup; [`ComboBox`] starts a list opened again at the chosen row.
 ///
 /// Without an atlas, or where the theme states neither, it is
 /// `egui::Button::selectable(selected, atoms)`, `Ui::selectable_label`'s button.
@@ -715,7 +719,8 @@ pub fn row<'a>(
 }
 
 /// [`row`], which keeps a current row too where the theme states none but the list's keys move
-/// it (`keyed`): that row is then in egui's look of a chosen one.
+/// it (`keyed`): that row is then in egui's look of a chosen one. A row's image fades by
+/// `list.item_icon` in the row's state, the model having no drop-down icon field ([`row`]).
 fn list_row<'a>(
     ui: &mut egui::Ui,
     keyed: bool,
