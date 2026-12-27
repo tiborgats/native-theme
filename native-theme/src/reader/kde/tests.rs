@@ -3300,6 +3300,16 @@ fn wm_colours_without_a_scheme_are_unknown_in_the_inactive_header_set() {
         [true, false]
     );
     assert_eq!(flags("[WM]\nactiveBackground=210,230,215\n"), [false; 2]);
+    // Review 91, M1: with the inactive effects on, which `[WM]`'s title bars do not take, both
+    // unknown, whatever `[WM]` states
+    let effects = "[ColorEffects:Inactive]\nEnable=true\nColorEffect=2\nColorAmount=0.4\n\
+                   Color=200,0,0\n";
+    for wm in [
+        "activeBackground=210,230,215\n",
+        "inactiveForeground=10,20,30\n",
+    ] {
+        assert_eq!(flags(&format!("[WM]\n{wm}{effects}")), [true; 2], "{wm}");
+    }
     // with a scheme the client's Header set is the Window set's (Q73), known
     assert_eq!(
         flags(&format!(

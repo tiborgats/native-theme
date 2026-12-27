@@ -1863,17 +1863,18 @@ fn header_unknown(ini: &Ini, section: &str, key: &str) -> bool {
 /// has `[WM]`, each where `[WM]` states the inactive title bar's
 /// (`inactiveBackground`, `inactiveForeground`), which the inactive Header
 /// set takes there but the client does not read for it (probe Q73), the
-/// client's Header set then the one it has without a scheme, not measured.
-/// With the inactive effects on, the text, which they take against the
-/// background, is unknown also where the background is.
+/// client's Header set then the one it has without a scheme, not measured;
+/// both with the inactive effects on, which the title bar's colours under
+/// `[WM]` do not take. With the inactive effects on, the text, which they
+/// take against the background, is unknown also where the background is.
 fn header_inactive_unread(ini: &Ini) -> [bool; 2] {
     if !states_a_scheme(ini) && title_bar_source(ini) == TitleBarSource::Wm {
+        // With the inactive effects on, both: the title bar's colours under `[WM]` take no effect,
+        // so the preset's kept there would not be taken through them (not measured either)
+        let fx = inactive_effects_on(ini);
         let [background, foreground] =
             ["inactiveBackground", "inactiveForeground"].map(|key| color(ini, "WM", key).is_some());
-        return [
-            background,
-            foreground || (background && inactive_effects_on(ini)),
-        ];
+        return [background || fx, foreground || fx];
     }
     let window_subgroup_unknown = has_group(ini, WINDOW_INACTIVE) && !inactive_effects_on(ini);
     let section = if !has_group(ini, HEADER) {

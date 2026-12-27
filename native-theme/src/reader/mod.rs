@@ -448,13 +448,16 @@ pub struct OsColors {
     /// subgroup and the effects are off, not measured. Where the file states
     /// no scheme and `[WM]` states `inactiveBackground`, which the inactive
     /// Header set takes there, the client not reading `[WM]` for it (probe
-    /// Q73), unknown too, the client's not measured. Those colours are
+    /// Q73), unknown too, the client's not measured; there with the inactive
+    /// effects on in any case, which those colours under `[WM]` do not
+    /// take. Those colours are
     /// then not stated, the preset's not standing in.
     pub kde_header_inactive_background_unread: bool,
     /// KDE: whether the Header set's text in the Inactive group is a colour
     /// the client does not have as read, from the same group as
     /// [`Self::kde_header_inactive_background_unread`] (without a scheme,
-    /// where `[WM]` states `inactiveForeground`); with the inactive
+    /// where `[WM]` states `inactiveForeground` or the inactive effects are
+    /// on); with the inactive
     /// effects on also where that background is unknown, as the effects take
     /// the text against it.
     pub kde_header_inactive_foreground_unread: bool,

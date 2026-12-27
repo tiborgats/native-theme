@@ -21905,6 +21905,12 @@ fn wm_colours_without_a_scheme_leave_the_inactive_header_set_unstated() {
         ("inactiveBackground=235,215,225\n", [false, true]),
         ("inactiveForeground=10,20,30\n", [true, false]),
         ("activeBackground=210,230,215\n", [true; 2]),
+        // Review 91, M1: the inactive effects on, which `[WM]`'s title bars do not take
+        (
+            "activeBackground=210,230,215\n[ColorEffects:Inactive]\nEnable=true\nColorEffect=2\n\
+             ColorAmount=0.4\nColor=200,0,0\n",
+            [false; 2],
+        ),
     ] {
         let mut ini = crate::kde::create_kde_parser();
         crate::kde::read_kconfig(&mut ini, &format!("[WM]\n{wm}"));
@@ -21932,6 +21938,16 @@ fn wm_colours_without_a_scheme_leave_the_inactive_header_set_unstated() {
             for state in [WidgetState::NONE, WidgetState::DISABLED] {
                 let separator = theme.toolbar.separator(state);
                 assert_eq!(separator.stated.contains(PartStated::FILL), line, "{at}");
+            }
+            // Review 91, MINOR 1: the menu bar's title at rest in the Header text where it is
+            // known (the inactive one the active one's #232629), disabled where the whole set is
+            for (state, stated) in [(WidgetState::NONE, fg_known), (WidgetState::DISABLED, line)] {
+                let label = theme.menu_bar.item_label(state);
+                let at = format!("{at} {state:?}");
+                assert_eq!(label.stated.contains(TextStated::COLOR), stated, "{at}");
+                if stated && state == WidgetState::NONE {
+                    assert_eq!(label.color, hex(0x232629), "{at}");
+                }
             }
         }
     }
