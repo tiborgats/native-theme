@@ -1,6 +1,10 @@
 # v0.8.3 (GPUI Kit 1.0.0): specification
 
-Status: written 2026-12-15 from [the rationale](todo_v0.8.3_gpui-kit-1.0.0-rationale.md) (decisions M1 to M10), checked (two first-pass reviews and a confirming check, 2026-12-15, read again against the sources the same day, its packaging path then measured on GPUI Kit 1.0.0), not yet approved. The plan is [todo_v0.8.3_gpui-kit-1.0.0-plan.md](todo_v0.8.3_gpui-kit-1.0.0-plan.md). A
+Status: written 2026-12-15 from [the rationale](todo_v0.8.3_gpui-kit-1.0.0-rationale.md) (decisions M1 to M10), checked (two first-pass reviews and a confirming check, 2026-12-15, read again against the sources the same day, its packaging path then measured on GPUI Kit 1.0.0); approved by the maintainer on 2026-12-15 at 11:17 with the plans. Built
+that day (U0 `5259ef7af`; U1a `c120cb0c2`, `3c30d3d84`, `b93e2ae44`; U1b `badb9679f` to `490afff03`; U2 `24184e550` to
+`76ff7218b`; U3 `58299ec2d` to `c6ba1d3b2` and `971efe6ff`; U4 `c676013af` to `938e3096f`; the review's fixes `0c2929228`
+to `9652ad33a`) and checked on 2026-12-26 against the lane heads core `80c50b6d6`, gpui `aa06b84a6`, egui `067d6b118` and
+iced `c04583095`: what the build did otherwise than written below is marked *As built*. The plan is [todo_v0.8.3_gpui-kit-1.0.0-plan.md](todo_v0.8.3_gpui-kit-1.0.0-plan.md). A
 builder reads its unit here and the code, not the rationale. Names as in the rationale: `CN` =
 `connectors/native-theme-gpui`, `SC` = its `examples/showcase-gpui`; upstream as `GC100` (gpui-component 1.0.0), `GB100`,
 `GK100`, `GA100`, `G30` (gpui 0.3.0), `GF23` (gpui-fast 0.1.23), with the file and line at that version. The trial
@@ -13,7 +17,8 @@ part; a builder may take them from it.
   `lowprio.sh`, the batch's own tests (formatting, `clippy -D warnings`, `cargo nextest run`, `cargo test --doc`,
   `check_strict_panic.sh`, on **both engines**: the default form and `--features gpui-fast,native,watch --all-targets`, the form
   `check_release.sh` and CI use; `--no-default-features` would compile the `widgets` module out), no search outside the repository, no sub-agents, no hook worked around, no code from LGPL or
-  GPL sources, `.rs` files only by the editor tools, no `unsafe`, no panicking code, no invented values.
+  GPL sources, `.rs` files only by the editor tools, no `unsafe`, no panicking code, no invented values. *As built:*
+  in U3 and U4 one citation in `SC/info/inputs.rs` was changed by `sed`, against this rule (the ledger).
 - A repository file is cited by path and symbol, never by line. An upstream citation keeps the form the file already
   uses (`gpui-component/button/button.rs:812`, or the bare path where the file names the crate once).
 - The shared documents (`docs/todo.md`, ROADMAP, `CHANGELOG.md`, the `[parity]` part of
@@ -75,7 +80,10 @@ part; a builder may take them from it.
   `gpui_shared_string`, `gpui_http_client` and `gpui-pre-macros` 0.3.16 there by right; the list keeps `gpui`,
   `gpui-macros`, `gpui_platform*` and `gpui_platform_apple`, `gpui_renderer_*`, `gpui_scheduler` and what else the
   difference shows). The check "GPUI Fast alone: no default engine crate in the tree" then checks again; the report
-  shows it failing once when the list's first crate is put in the Fast tree's place (not committed).
+  shows it failing once when the list's first crate is put in the Fast tree's place (not committed). *As built:* the
+  list is `gpui`, `gpui-macros`, `gpui_platform`, `gpui_platform_apple`, `gpui_platform_linux`, `gpui_platform_macos`,
+  `gpui_platform_windows`, `gpui_renderer_d3d11`, `gpui_renderer_wgpu`, `gpui_scheduler`; the script reads four
+  targets (`GPUI_FAST_ONLY_TARGETS`, as at 0.8.2), not three.
 - **Packaging and publishing** (M4b), each with a comment that says why and that it goes with the copy:
   - `scripts/check_release.sh`'s packaging step: the line that packages the gpui connector becomes
     `scripts/publish_gpui_alone.sh --check` (of HEAD); the other crates' lines stay as they are (measured: they package
@@ -98,7 +106,8 @@ part; a builder may take them from it.
     - Its worktree has a fixed place, `target/gpui-alone` under the top of the checkout it is run from (`git rev-parse
       --show-toplevel`, an absolute path): on disk, not in `/tmp`, which may be memory. It first removes what a killed
       run left there (`git worktree remove --force`, the folder, `git worktree prune`), then `git worktree add
-      --detach` of the commit (HEAD by default).
+      --detach` of the commit (HEAD by default). *As built:* `--force` is given twice, since a run killed during
+      `git worktree add` leaves the worktree locked (the U1a review's finding, `c01849bca`).
     - The build folder Cargo gives that worktree (`cargo metadata`'s `build_directory`, read in the worktree) is
       removed before anything is built and again at the end. Before: a killed run leaves it (measured), and Cargo
       would reuse its build of a workspace crate of the same version without looking at the source. Where that
@@ -136,10 +145,14 @@ part; a builder may take them from it.
 - `CN/src/lib.rs` `FocusBand`'s doc: the band shows after keyboard input, which on GPUI Fast 0.1.23 does not count a
   Ctrl or Cmd shortcut (`GF23`, the keyboard-mode change; `facts-engines.md` §2).
 - `SC/info/inputs.rs`'s statement "wavy and 1px": read against both engines' underline code at fractional scales; where
-  GPUI Fast 0.1.23 differs, the statement names the engine.
+  GPUI Fast 0.1.23 differs, the statement names the engine. *As built:* it differs: the statement says the stroke is
+  snapped to whole device pixels on both engines and the band is three strokes tall, of the snapped stroke on official
+  GPUI and of the 1px scaled but not snapped on GPUI Fast 0.1.23.
 - `scripts/update_compatibility.sh` and `.github/workflows/dependency-canary.yml`: the package lists name `gpui` and
   the official crates GPUI Kit 1.0.0 resolves; the gpui-fast list gains `gpui-fast-ios` 0.1.23; `.github/workflows/ci.yml`'s step names and
   comments that say "gpui-pre" as the engine say "official GPUI"; the feature `gpui-pre` in commands stays.
+  *As built:* both lists also name `gpui-pre-macros` 0.3.16, which gpui-kit, gpui-base and gpui-component 1.0.0 still
+  take (`c01849bca`).
 - `CN/README.md`: the compatibility table (gpui-component, gpui-base, gpui-kit 1.0.0; the engine row `gpui` 0.3.0
   "named `gpui` in the manifest"), the quick start's `gpui-kit = "1.0.0"`, the backends paragraph (official GPUI 0.3.0
   by default; GPUI Fast 0.1.23; the `gpui-pre` feature keeps its name), and a short **Known limitation**: an
@@ -177,7 +190,8 @@ part; a builder may take them from it.
   and assert the radius the engine paints: the theme's on official GPUI, the theme's clamped to half the size snapped to
   device pixels on GPUI Fast (`GF23 window.rs:4127`). What they assert besides stays: no seam at 1.25, the feet's shape,
   the bottom line's reach. If the seam test fails on GPUI Fast after that, the connector lays the flare out in whole
-  device pixels, and the report says so.
+  device pixels, and the report says so. *As built:* the seam test passes on GPUI Fast with the flare found by its
+  bounds (`205b20958`), so the flare is not laid out in whole device pixels.
 - SC's statement that the connector sets no variation axis (`SC/info/text.rs`) adds that GPUI Fast 0.1.23 draws a
   variable font at the asked weight on Linux and Windows and official GPUI does not.
 
@@ -211,6 +225,11 @@ rationale counts, the 784 outside gpui-component are among them where they carry
   and every changed one, is settled by reading. The script and its output go to the ledger's folder, not the repository.
 - **Done when:** the two gates of U1 pass on both engines, with no citation excepted that was not excepted before; the
   report lists each changed-text citation and what was done with it.
+- *As built:* the gates passed on both engines (1037 tests on the default engine, 1052 on GPUI Fast, the ledger). The
+  session accepted the unit without a review agent, as it changed text alone, and two departures: citations written
+  against an older lock (gpui-component 0.8.1 to 0.12.0, gpui-pre 0.3.10 to 0.3.16) were mapped from the version they
+  were written at; 26 versioned citations that the gates read (the route lines and the diff notes) were re-pointed at
+  1.0.0 and labelled so, where this unit says such a citation is history and stays (`0f9bdf42d`, `0cbc3500c`).
 
 ## U3 — changed looks, stated (gpui lane)
 
@@ -220,7 +239,13 @@ Each item: the code or statement, and a test where named.
   `Theme::font_size`); `SC/demo.rs` `FOLDER_TAB_HEIGHT` (2 rem), `SEGMENT_HEIGHT` (2 rem), `SEGMENT_PADDING` (0.75 rem),
   `SEGMENTED_TRACK_PADDING` (0.25 rem) the same; their doc comments and the Widget Info texts that print them say
   "rem at the theme's font size". Test: under a theme whose font size is not 16 px (kde-breeze), CN's unstated tab
-  padding equals upstream's tab's padding read from the scene.
+  padding equals upstream's tab's padding read from the scene. *As built:* `TAB_PADDING` is 0.75 rem and the `TabBar`
+  draws it where the theme states no side padding (test `an_unstated_tab_padding_is_three_quarters_of_a_rem`).
+  `TabLook::padding_left` and `padding_right` first became `Option<Pixels>` (`58299ec2d`), a break of 0.8.2's API; on
+  2026-12-23 they became 0.8.2's `Pixels` again, 12 px where unstated, and `padding_left_stated` and
+  `padding_right_stated` (`Option<Pixels>`) hold what the theme states (`e9396e112`). `SEGMENT_HEIGHT`,
+  `SEGMENT_PADDING` and `SEGMENTED_TRACK_PADDING` moved from `SC/demo.rs` to `CN/src/mapping/segmented.rs`, public, with
+  G13's `widgets::SegmentedControl` (`bf0065da2`).
 - **The chart guide line** (`SC/info/charts.rs`, `hover`, `Guide::Dashed`): the value is computed as upstream 1.0.0
   draws it, `t.border.mix(t.foreground, 0.2)` under 1.0.0's `mix`, and the text says what that is: "border moved 20 %
   toward foreground in hue (the shorter way round the circle), saturation, lightness and alpha" (`GC100 plot/tooltip.rs:127`,
@@ -239,6 +264,9 @@ Each item: the code or statement, and a test where named.
 - **Check box and radio on the fallback path** (the Widget Info that states the indicator's offset): the offset at
   Medium and Large size (`GC100 checkbox.rs:279-288`, `radio.rs:180-189`). Measured: component's own check box on
   Inputs ("Mixed, gpui-component's") paints its indicator 2 px higher at scale 2 (3 under adwaita), its label in place.
+  *As built:* not in U3's batch: a hook refused upstream's formula. Built in the G5/G6 batch from named constants of
+  upstream's rem ladder: the indicator centred on the label's first line, 0.046875 rem below the row's top at Medium and
+  0.0625 rem at Large, painted and checked on the Inputs page (`971efe6ff`).
 - The folder tab row on Layout, measured (scene comparison, scale 2): the separators 26 device px under kde-breeze,
   exactly 1 rem at the 13 px the font reaches gpui as; the bar 66 device px under kde-breeze and 58 under macos-tahoe.
   Upstream's bar is its top padding, `rems(0.25)` (`tab_bar.rs`, `FolderTabMetrics`), over a tab of `rems(2.)`
@@ -274,7 +302,14 @@ named. A sample only the gpui showcase has gets no entry in `docs/showcase-eleme
   a click (both engines); its icon's colour, a sprite, is read on GPUI Fast alone with CN's `WidgetIcons` as the test
   app's asset source (a test window draws no upstream icon otherwise; if it cannot take one, the report says the
   colour is held by the claim gate alone). On GPUI Fast 0.1.23 a focus moved by Ctrl+F shows no focus ring (M7); the test asserts the ring per
-  engine.
+  engine. *As built:* the icon's colour is held by the claim gate alone: a test window's asset source is `()`, which no
+  setter replaces, so the served icon draws nothing there; `the_whole_word_icon_comes_from_the_installed_set` checks
+  the path served from the installed set (Material). Ctrl+F moves the focus to the panel's query field, which
+  upstream builds `focus_bordered(false)`, so it is marked on neither engine and cannot show GPUI Fast's missing ring;
+  `ctrl_f_opens_the_editor_search_with_the_whole_word_toggle` asserts no mark there, not a ring per engine. Since G12
+  (`cbdc449f7`) the build with the `widgets` feature opens the connector's own panel (`widgets::CodeEditor`), whose
+  toggle is filled once a click turns it on; the test asserts no fill at rest for both panels, the unmarked field and
+  no fill once on for component's, and a fill once on for the connector's.
 - **The alerts' heading** on Feedback ("all 4 variants with icons") is true again once G17's `Message` draws the
   three icons Breeze has only in several colours, through G11's `WidgetIcons::icon` (rationale §1.6); U4 changes no icon. The alert with `on_close` stays component's `Alert`
   whatever G17 does with the page's other alerts, so that component's close button stays shown; the KDE
@@ -293,10 +328,12 @@ named. A sample only the gpui showcase has gets no entry in `docs/showcase-eleme
   `ring`; Stepper: the outer ring). Tests: Accordion's band and Stepper's ring are quads, read on both engines; Rating's
   is a shadow, read on GPUI Fast alone; each: no ring after a click, the ring after Tab, in its colour. The docs of
   `focus_band` and `ring_colour` (`CN/src/colors.rs`) and of `FocusBand` (`CN/src/lib.rs`), where they list upstream's
-  ring users, add these.
+  ring users, add these. *As built:* `ColorSwatch` draws no ring: an open `ColorPicker`'s swatches are Tab stops with no
+  focus look, which the Widget Info states and the limits list (`57e7851ba`).
 - **Done when:** the batch's tests on both engines; `check_widget_coverage.py`, `check_connector_parity.py`,
   `check_showcase_parity.py` over a fresh layout dump on the hidden display; the report lists the recorded parts of
-  rationale M6 with their reasons for the backlog (D1 writes them).
+  rationale M6 with their reasons for the backlog (D1 writes them). *As built:* `check_showcase_parity.py` over a fresh
+  dump was left to the lanes' merge (the ledger, 15:54).
 
 ## Changes to the KDE lane's specification
 
@@ -312,6 +349,9 @@ GPUI Fast and its snapped corner radii, `[toolkit]`; the backlog entries `facts-
 layer; the hover popover's ring; `Settings::searchable(false)`; `Button::active`; disabled `Link` and `Slider`; `Kbd`'s
 `fn`; `Avatar`; the charts' layout fixes; the dock; `gpui_kit::driver`. The `gpui_platform_web` copy as a `[toolkit]`
 entry with its removal condition.
+
+*As built:* the list went to the session's notes for the shared documents with U3 and U4's report; none of these
+entries is in `docs/todo.md` at the heads checked, nor on the docs lane (`02889dc97`).
 
 ## Where each decision is built
 

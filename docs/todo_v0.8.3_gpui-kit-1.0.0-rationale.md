@@ -2,8 +2,11 @@
 
 Status: written 2026-12-15 against `v0.8.3-rc1` at `1d7b588cc` (product code = released 0.8.2, on GPUI Kit 0.13.0),
 from five readings of the upstream diffs and a trial build on GPUI Kit 1.0.0 made that night (§1.5). Checked by
-two first-pass reviews and a confirming check, 2026-12-15, read again against the sources the same day, and its packaging path (M4b) then measured on GPUI Kit 1.0.0; not yet approved. The specification (`todo_v0.8.3_gpui-kit-1.0.0-spec.md`) and the plan
-(`todo_v0.8.3_gpui-kit-1.0.0-plan.md`) are written from this document, so a builder does not read it.
+two first-pass reviews and a confirming check, 2026-12-15, read again against the sources the same day, and its packaging path (M4b) then measured on GPUI Kit 1.0.0; approved by the maintainer on 2026-12-15 at 11:17 with the plans. The specification (`todo_v0.8.3_gpui-kit-1.0.0-spec.md`) and the plan
+(`todo_v0.8.3_gpui-kit-1.0.0-plan.md`) are written from this document, so a builder does not read it. Built that day
+(U0 `5259ef7af` to the review's fixes, head `9652ad33a`, and `971efe6ff`; the plan's status line names the units) and
+checked on 2026-12-26 against the lane heads core `80c50b6d6`, gpui `aa06b84a6`, egui `067d6b118` and iced
+`c04583095`: what the build did otherwise than written below is marked *As built*.
 
 Names. `GC`, `GB`, `GK`, `GA` are the `src/` folders of `gpui-component`, `gpui-base`, `gpui-kit` and `gpui-kit-assets` in
 Cargo's registry, `GP` of `gpui-pre`, `G` of official `gpui`, `GF` of `gpui-fast`; the number after the letters is the
@@ -248,7 +251,10 @@ release depends on a `gpui_platform_web` with the relaxed pin, the floor moves t
 checks crates.io for it. If it is not out by the release, 0.8.3 ships with the copy, and the connector's README and the
 CHANGELOG say that an application using both egui 0.38 and GPUI Kit 1.0.0 cannot resolve until upstream releases #567.
 That limit is upstream's and no change of ours can lift it for users; the backlog holds it as `[toolkit]` with its
-removal.
+removal. *As built:* the copy, its README, the `exclude` and the `[patch]` are in, and the CHANGELOG and the
+connector's README state the limitation. GPUI Kit 1.1.0, in Cargo's registry on this machine (its index entry written on 2026-12-23), still
+asks `gpui`, `gpui_platform` and `gpui_web` at `=0.3.0`, so it brings no fix; the close-out's check of crates.io is not
+made yet. The `[toolkit]` entry is not in `docs/todo.md` at the heads checked (the specification's *Recorded* part).
 
 ### M3 — Our feature and package names
 
@@ -356,7 +362,7 @@ the editor's guides are also held by a test (D4). *Shown* means a sample in the 
 | part | treatment | why |
 |---|---|---|
 | D2 `Field::error` | **shown**: the Layout page's form gets a field with an error, Widget Info for the icon, the text and their colour | a new state of a shown widget |
-| D3 whole-word toggle | **shown**: the editor's Widget Info says Ctrl+F opens its search, with the toggle's look; a test opens the panel and finds the toggle's icon drawn from the installed set in the theme's `foreground`, at 0.7 while on | a new part of a shown widget; the panel opens from the keyboard only, as upstream draws it |
+| D3 whole-word toggle | **shown**: the editor's Widget Info says Ctrl+F opens its search, with the toggle's look; a test opens the panel and finds the toggle's icon drawn from the installed set in the theme's `foreground`, at 0.7 while on. *As built:* the test finds the icon served from the installed set; its colour is held by the claim gate alone, as a test window draws no served icon (specification, U4) | a new part of a shown widget; the panel opens from the keyboard only, as upstream draws it |
 | D4 indent guides | **shown and verified**: Widget Info for the guide and the active guide; a test reads their colours against the theme | a new part on a shown page |
 | D5 `Alert` close | **shown**: one alert on Feedback gets `on_close`; Widget Info for the close button | a new part of a shown widget |
 | D6 to D8 focus rings | **shown**: Widget Info for the ring of Rating, Accordion and Stepper; a test per widget: no ring after a click, the ring after Tab, in `ring` | new states of shown widgets |
@@ -368,7 +374,7 @@ the editor's guides are also held by a test (D4). *Shown* means a sample in the 
 | D28 hover popover | **recorded** | it is `popover_style`, the path every popover of the showcase shows (H9) |
 | `Settings::searchable(false)`, `Button::active`, `Link`/`Slider` disabled, `Kbd` `fn`, `Avatar`, chart layout, dock, `driver` | **recorded** | an option that removes a part, an API for callers, states or widgets the showcase does not show, or nothing drawn |
 
-The recorded parts go to the backlog with their reason, as 0.13.0's did. The three showcases share their elements
+The recorded parts go to the backlog with their reason, as 0.13.0's did (*as built:* not yet, at the heads checked). The three showcases share their elements
 (`docs/showcase-elements.toml`); the new samples are gpui's alone and, as at 0.13.0, get no
 entry in `docs/showcase-elements.toml` or `docs/showcase-exceptions.toml`.
 
@@ -384,19 +390,22 @@ entry in `docs/showcase-elements.toml` or `docs/showcase-exceptions.toml`.
 - **Rounded corners:** GPUI Fast clamps a quad's radii to half its size snapped to device pixels. The flare tests find
   the flare by its place, not its radius, and assert on both engines what they assert now: that no seam opens between
   fill and outline at 1.25, and the feet's shape. If a seam opens on GPUI Fast, the flare is laid out in whole device
-  pixels by the connector; the test decides, not a reading.
+  pixels by the connector; the test decides, not a reading. *As built:* no seam opened on GPUI Fast (U1b,
+  `205b20958`).
 - **Recorded as `[toolkit]`:** the ring missing after a Ctrl or Cmd shortcut on GPUI Fast, and GPUI Fast's snapped
   corner radii, which the connector cannot change.
 - **Keyboard mode:** CN's focus ring follows `last_input_was_keyboard`, whose rule GPUI Fast changed: Ctrl and Cmd
   shortcuts no longer count as keyboard input, so a focus moved by Ctrl+F shows no ring there; the default engine did
   not change. No focus test fails on either engine (§1.5). `FocusBand`'s doc, which says the band shows after a key
-  press, names the exception, and U4's whole-word test asserts it per engine.
+  press, names the exception, and U4's whole-word test asserts it per engine. *As built:* the doc names it; the test
+  cannot assert it, as the query field Ctrl+F focuses is built without a focus border and is marked on neither engine
+  (specification, U4).
 - **Wavy underline:** GPUI Fast changed its height at fractional scales; SC's statement (`info/inputs.rs`, "wavy and
   1px") is checked against both engines' code in U1 and names the engine where it differs.
 
 **The rest of the fact files' items** (D11 the switch's disabled thumb, which no longer animates, and its tooltip's
 area; D19 the colour picker's featured swatches, which wrap, and `ColorSwatch`, which now takes focus, so U4 shows its
-ring with the other rings if it draws one; D21 description list spans, D23 skeleton opacity, D31 popup menu behaviour, D33
+ring with the other rings if it draws one (*as built:* it draws none; its Tab stops are stated as such, `57e7851ba`); D21 description list spans, D23 skeleton opacity, D31 popup menu behaviour, D33
 OTP, breadcrumb, sheet overlay, table group headers, progress, spinner; base's P13 motion end frames, P16 inline images,
 P17 text view, P18 chart curves, P22 auto-grow first frame): none reads a theme field, none is a new drawn part. Where
 the showcase has the widget, the scene comparison (the plan's §1) shows whether its look moved, and a moved look is
@@ -410,6 +419,7 @@ a moved line gets its new number, a changed one is read and its statement correc
 stays, with the crate's name as crates.io has it: the 36 `gpui-pre/` and `gpui-pre-wgpu/` prefixes become `gpui/` and
 `gpui_renderer_wgpu/`, re-read in the new crate. What moves: citations without a version, and files that date their
 bare citations in a header (their header moves to 1.0.0); a citation that names its version is history and stays.
+*As built:* 26 versioned citations that the gates read were re-pointed at 1.0.0 and labelled so (specification, U2).
 
 ### M9 — The KDE lane on 1.0.0
 
@@ -443,10 +453,11 @@ the lane, since G1 is what most of the lane waits for. Gate 1 at the end of step
 - **Size:** one small commit and five batches of the gpui lane (the plan): the port was one line, the rest is names,
   citations, statements, four samples and their tests. Three batches (U1a, U1b, U2) fall in step 1, where the lane
   otherwise waits for N1's first commit; two (U3, U4) make its step 2 13 batches long, as long as iced's. The time per
-  batch is not measured.
+  batch is not measured. *As built:* U3 and U4 were one batch, so one small commit and four batches, with U3's last
+  item in the G5/G6 batch and the review's fixes in G1's; their times are in the plan's §4.
 - **Risk: upstream releases 1.0.1 or 1.1 during 0.8.3.** A patch release is taken at the dependency refresh before gate
   5 (the KDE plan's), with the fix of M2 if it brings it. A minor release waits for 0.8.4 unless it fixes an error of
-  ours.
+  ours. *As built:* 1.1.0 is out (M2's note).
 - **Risk: a behaviour change breaks a showcase test that the trial did not run** (the screenshots, the layout dump): the
   scene comparison (§1.6) found none; gate 1 runs them all.
 
@@ -458,8 +469,9 @@ the lane, since G1 is what most of the lane waits for. Gate 1 at the end of step
   work, which the script's checking form was measured doing (M4b); the upload itself is tried only by the release.
   Its step is the upload job's last, so a failure holds back no other crate, and the script fixed on the branch is
   run by hand on the tag.
-- Whether a seam opens at the selected tab's flare on GPUI Fast (M7); U1b's test decides.
-- Whether base passes the wheel on at once where an area has nothing to scroll (G6); G6's test decides.
+- Whether a seam opens at the selected tab's flare on GPUI Fast (M7); U1b's test decides. *As built:* none opens (M7).
+- Whether base passes the wheel on at once where an area has nothing to scroll (G6); G6's test decides. *As built:* it
+  does (`an_inner_area_with_nothing_to_scroll_passes_the_wheel_on`, `d110bf59c`).
 - The highlighter's injection-layer code (about 2,300 diff lines) and upstream's test bodies were skimmed only; GPUI
   Fast's sub-crates and the default engine's macOS, Windows and web crates were read in kind only.
 

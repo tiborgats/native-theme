@@ -1,6 +1,10 @@
 # v0.8.3 (GPUI Kit 1.0.0): implementation plan
 
-Status: written 2026-12-15, checked (two first-pass reviews and a confirming check, then read again against the sources, its packaging path measured on GPUI Kit 1.0.0), not yet approved. It builds [the specification](todo_v0.8.3_gpui-kit-1.0.0-spec.md) (U0
+Status: written 2026-12-15, checked (two first-pass reviews and a confirming check, then read again against the sources, its packaging path measured on GPUI Kit 1.0.0); approved by the maintainer on 2026-12-15 at 11:17 with the KDE plan
+("implement v0.8.3"). Built that day (U0 `5259ef7af` on `v0.8.3-rc1`; U1a `c120cb0c2` to U4 `57e7851ba` and the
+review's fixes, head `9652ad33a`, on `v0.8.3-gpui`; U3's last item `971efe6ff`) and checked on 2026-12-26 against the
+lane heads core `80c50b6d6`, gpui `aa06b84a6`, egui `067d6b118` and iced `c04583095` (the lanes still in rounds): what
+the build did otherwise than written below is marked *As built*. It builds [the specification](todo_v0.8.3_gpui-kit-1.0.0-spec.md) (U0
 to U4); why: [the rationale](todo_v0.8.3_gpui-kit-1.0.0-rationale.md). It is part of 0.8.3 and runs inside
 [the KDE plan](todo_v0.8.3_kde-plan.md), whose places, limits, batch rules, gates and close-out hold unchanged; this
 plan says only what the move adds to them.
@@ -50,16 +54,27 @@ change the design before any unit is built.
 The gpui lane becomes: **step 1** U1a · U1b · U2 · T0 · T1 (T0 and T1 wait for N1's first commit as before); **step 2** G1 · U3 ·
 U4 · G5 G6 · G11 G10 · G2 G3 · G4 G7 · G13 G14 · G8 · G16 G9 · G12 · G17 G15 · G18. U3 and U4 change the showcase's
 `demo.rs` and `info/` files that later G units change too; they come early so that those units build on them.
+*As built:* U1a, U1b, U2, T0 and T1 in that order; then U3 and U4 as one batch (14:21 to 15:54, the builder stopped by a
+network outage at 15:38 and resumed with its uncommitted state), before G1's main part, whose builder started at 15:54. One
+review read U3 and U4 together and asked for rework: the native expander's Widget Info claimed a focus ring it never
+draws, the whole-word test asserted no toggled state, the close button's colour roles were not named for the button;
+fixed in G1's batch (`0c2929228` to `9652ad33a`). U3's item on the fallback check box was not in that batch: a hook
+refused upstream's formula, and it was built from named constants in the G5/G6 batch (`971efe6ff`).
 
 - **Gate 1** (end of step 1) holds U0 to U2, so the first gate of the whole workspace is already on 1.0.0. Its
   `--commit` run skips packaging, so the session runs `scripts/publish_gpui_alone.sh --check` by hand at gate 1, on a
-  throwaway commit whose version is not on crates.io, as U1a's done-criterion does.
+  throwaway commit whose version is not on crates.io, as U1a's done-criterion does. *As built:* the ledger records
+  no gate at the end of step 1: the lanes went on in rounds, and "gate 1" became the list for the lanes' merge, not
+  made at the heads checked. The script's check ran in U1a's done-criterion (the ledger, 11:50: the check, the run
+  killed in the middle and the run after it passed); no run by hand at a gate is recorded. The close-out's full check
+  runs it in the place of the gpui connector's packaging line.
 - **CI:** the trial branch ran CI once before approval (§1): the 10 known name failures on Linux, the GPUI Fast showcase built on Windows and macOS (rationale §1.5). CI builds the default engine
   on Linux alone, as at 0.13.0; macOS and Windows build GPUI Fast.
 - **The trial branch** stays until U1a is merged (U1a may take its commits, and the trial script from the record),
   then goes: the local branches `v0.8.3-gk1-trial` and `v0.8.3-gk1-base`, the worktree and its build folder (draft pull
   request #16 and its remote branch were removed when the CI run ended, the packaging trial's throwaway branch when
-  its run ended).
+  its run ended). *As built:* the trial's worktree and its build folder were removed on 2026-12-22 (the ledger); the
+  local branches `v0.8.3-gk1-trial` and `v0.8.3-gk1-base` were still there on 2026-12-26, left to the close-out.
 
 ## 3. In the KDE plan's close-out
 
@@ -77,6 +92,13 @@ U4 · G5 G6 · G11 G10 · G2 G3 · G4 G7 · G13 G14 · G8 · G16 G9 · G12 · G1
   were already in the close-out).
 - These three documents move to `docs/archive/` with the KDE ones.
 
+*As built (2026-12-26, at the heads checked):* none of the three steps is made yet. The upstream check is not: on
+this machine Cargo's registry holds GPUI Kit 1.1.0 (its index entry written on 2026-12-23), whose manifest still asks
+`gpui`, `gpui_platform` and `gpui_web` at `=0.3.0`, so it brings no relaxed pin; the registry's index entry of
+`gpui_platform_web`, last written on 2026-12-14, lists 0.3.0 alone, and crates.io itself was not asked. The CHANGELOG
+holds the move, marked **breaking**, with the limitation, and the workspace's patch under *Development*; `WholeWord`
+and the new samples are not in it. The README's "Verified against" line is still 0.13.0's, for the compatibility run.
+
 ## 4. Size and time
 
 Five batches in the gpui lane and one small commit before it. 0.8.2's GPUI Kit 0.13.0 move needed a trial, a line map
@@ -84,10 +106,15 @@ and seven units over one day; this move's trial is done and its port was one lin
 where the gpui lane would otherwise wait for N1's first commit; U3 and U4 make the gpui lane 13 batches long in step 2,
 as long as iced's was already. So the longest lane does not grow; what may grow is step 1, by as much as the three take
 beyond N1's first commit: at the KDE plan's 45 to 60 minutes a batch, at most 2¼ to 3 hours, less the time N1's first
-commit takes. The time per batch is not measured.
+commit takes. The time per batch is not measured. *As built* (the ledger and the commits, 2026-12-15): U0 at 11:20;
+U1a 26 minutes, U1b 22, U2 78; U3 and U4 one batch, 14:21 to 15:54 with the outage, 16 minutes after its resume; the
+review's fixes 17:08 to 17:13. From the approval (11:17) to the review's fixes about six hours of wall time, beside the
+other lanes. A next plan sizes its units from these.
 
 ## 5. Risks
 
 - **A seam opens at the flare on GPUI Fast:** U1b's rule applies (the flare in whole device pixels); one more step in
-  U1b, not a new unit.
-- **Upstream releases 1.0.1 or 1.1 during 0.8.3:** rationale §3.
+  U1b, not a new unit. *As built:* none opened: after U1b only the two citation gates failed (the ledger), the flare
+  tests finding the flare by its bounds (`205b20958`), so the flare is not laid out in whole device pixels.
+- **Upstream releases 1.0.1 or 1.1 during 0.8.3:** rationale §3. *As built:* 1.1.0 is out (§3's note); by rationale §3
+  it waits for 0.8.4 unless it fixes an error of ours.
