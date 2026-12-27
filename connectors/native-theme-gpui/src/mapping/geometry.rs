@@ -3,7 +3,7 @@
 //! Every builder is a function of a 0.8.0 [`ResolvedTheme`] and returns a
 //! [`StyleRefinement`] the application applies with
 //! `gpui_component::StyledExt::refine_style`, or a size or a length, or the
-//! [`Unmapped`](super::Unmapped) source it lacks where the theme leaves a
+//! [`Unmapped`] source it lacks where the theme leaves a
 //! value it needs unstated. The four layout metrics, [`widget_gap`],
 //! [`container_margin`], [`window_margin`] and [`section_gap`], are read
 //! from the resolved theme's layout. [`title_bar_inactive`] takes, beside
@@ -2033,6 +2033,11 @@ mod tests {
                 title_bar_inactive(&r, &inactive),
                 builders::title_bar_inactive(&r, &inactive)
             );
+            assert_eq!(title_bar_unmapped(&r), builders::title_bar_unmapped(&r));
+            assert_eq!(
+                title_bar_inactive_unmapped(&inactive),
+                builders::title_bar_inactive_unmapped(&inactive)
+            );
             assert_eq!(button_checked(&r), builders::button_checked(&r));
             assert_eq!(toolbar_button_rest(&r), builders::toolbar_button_rest(&r));
             assert_eq!(ghost_button_rest(&r), builders::ghost_button_rest(&r));
@@ -2081,6 +2086,8 @@ mod tests {
         names.extend([
             "status_tag",
             "title_bar_inactive",
+            "title_bar_unmapped",
+            "title_bar_inactive_unmapped",
             "button_checked",
             "toolbar_button_rest",
             "input_fill",

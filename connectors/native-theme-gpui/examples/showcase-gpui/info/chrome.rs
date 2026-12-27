@@ -235,16 +235,16 @@ fn title_bar_colours(
     if !controls {
         return info;
     }
-    let title = drawn.and_then(|r| text_color_of(&r.window.title(normal)));
-    let info = match (inactive.is_some(), title) {
+    let titled = drawn.filter(|r| text_color_of(&r.window.title(normal)).is_some());
+    let info = match (inactive.is_some(), titled) {
         (true, Some(_)) => info.config(
             "window control icons",
             "at rest in the bar's text colour, which they inherit: the window.title(normal).color of the theme resolved for an inactive window, which native_theme_gpui::geometry::title_bar of that theme gives the bar while the window is not the active one, in place of upstream's foreground (title_bar.rs, RenderOnce for TitleBar)",
         ),
-        (false, Some(colour)) => info.color(claim(
+        (false, Some(r)) => info.colors(stated_claim(
             "window control icon at rest, the bar's text colour",
             "window.title(normal).color",
-            colour,
+            text_color_of(&r.window.title(WindowState::default())),
             "showcase",
         )),
         (_, None) => info.color(claim(

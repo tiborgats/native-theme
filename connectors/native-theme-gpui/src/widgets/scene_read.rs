@@ -408,6 +408,55 @@ fn place_in(scene: &gpui::Scene, pick: &dyn Fn(&gpui::Quad) -> bool) -> Option<(
     })
 }
 
+/// Where the window's last frame draws the first quad `pick` chooses, within
+/// the scene that holds it, as `(scenes, order, place)`: `scenes` the
+/// clip-group frames, each by its index among its scene's frames, from the
+/// window's scene down to that scene (empty for the window's own scene,
+/// always on official GPUI), and the quad's order and its place among that
+/// scene's quads ([`rebuild_quads`]). Two quads' orders and places are
+/// comparable only where their `scenes` are equal; where they are not,
+/// [`painted_place`] compares them.
+#[allow(dead_code, reason = "the showcase's tests read the quads alone")]
+pub(super) fn scene_place(
+    window: &gpui::Window,
+    pick: &dyn Fn(&gpui::Quad) -> bool,
+) -> Option<(Vec<usize>, u32, usize)> {
+    #[cfg(feature = "gpui-fast")]
+    {
+        scene_place_in(window.painted_scene(), pick)
+    }
+    #[cfg(not(feature = "gpui-fast"))]
+    {
+        let quads = rebuild_quads(&window.painted_quads());
+        let place = quads.iter().position(pick)?;
+        quads.get(place).map(|quad| (Vec::new(), quad.order, place))
+    }
+}
+
+/// [`scene_place`] in `scene` and the clip groups inside it.
+#[cfg(feature = "gpui-fast")]
+#[allow(dead_code, reason = "the showcase's tests read the quads alone")]
+fn scene_place_in(
+    scene: &gpui::Scene,
+    pick: &dyn Fn(&gpui::Quad) -> bool,
+) -> Option<(Vec<usize>, u32, usize)> {
+    let quads = rebuild_quads(&scene.quads);
+    if let Some(place) = quads.iter().position(pick) {
+        return quads.get(place).map(|quad| (Vec::new(), quad.order, place));
+    }
+    scene
+        .layers
+        .frames
+        .iter()
+        .enumerate()
+        .find_map(|(index, frame)| {
+            let group = frame.content.scene().filter(|_| frame.tile_size == 0)?;
+            let (mut scenes, order, place) = scene_place_in(group, pick)?;
+            scenes.insert(0, index);
+            Some((scenes, order, place))
+        })
+}
+
 /// `scene`, then the scene of each of its clip-group frames, depth first.
 #[cfg(feature = "gpui-fast")]
 fn for_each_clip_group_scene(scene: &gpui::Scene, f: &mut impl FnMut(&gpui::Scene)) {

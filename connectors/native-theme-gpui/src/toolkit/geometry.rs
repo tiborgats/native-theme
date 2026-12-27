@@ -1994,6 +1994,42 @@ mod tests {
         )
     }
 
+    /// Core rounds 89 (S3) and 90 (S1): where the View text is a colour the
+    /// reader does not know (`OsColors::kde_view_foreground_unread`), core
+    /// states no window outline. `title_bar_unmapped` names the frame line
+    /// alone, the installed `title_bar_border` and `window_border` are
+    /// gpui-component's own `window_border`, no colour standing in, and the
+    /// title bar's fill stays the theme's.
+    #[test]
+    fn an_unread_view_text_leaves_the_frame_line_components_and_reported() -> Mapped<()> {
+        use native_theme::PartStated;
+        let (r, _) = kde_unread(|c| c.kde_view_foreground_unread = true);
+        let normal = WindowState::default();
+        assert!(
+            !r.window.frame(normal).stated.contains(PartStated::STROKE)
+                && r.window.title_bar(normal).stated.contains(PartStated::FILL),
+            "precondition: no frame line stated, the title bar's fill stated"
+        );
+        let homes: Vec<&str> = crate::geometry::title_bar_unmapped(&r)
+            .iter()
+            .map(crate::Unmapped::home)
+            .collect();
+        assert_eq!(homes, ["window.frame(normal).stroke.color"]);
+        let t = crate::to_theme(&r)?;
+        let own = gpui_component::theme::ThemeColor::light();
+        assert_eq!(
+            (t.title_bar_border, t.window_border),
+            (own.window_border, own.window_border),
+            "gpui-component's own window_border"
+        );
+        assert_eq!(
+            Some(t.title_bar),
+            crate::fill_color(&r.window.title_bar(normal)),
+            "the title bar's fill the theme's"
+        );
+        Ok(())
+    }
+
     /// Review gpui 37b S3: under KWin's decoration (`window.window_icon_rule`
     /// `KWinDecoration`) `title_bar` fills the bar flat with
     /// `window.title_bar(normal).fill`, as KWin's Breeze decoration does

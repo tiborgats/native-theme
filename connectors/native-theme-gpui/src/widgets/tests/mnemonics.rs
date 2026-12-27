@@ -975,7 +975,7 @@ fn the_hinting_chooses_the_lines_rule() {
             )
         })
         .and_then(|line| line.aliased_rows());
-    let (Some(light), Some(hinted)) = (light, hinted) else {
+    let (Some(light), Some(hinted)) = (light.clone(), hinted.clone()) else {
         panic!("Qt's light and hinted lines in Noto Sans at 13 px: {light:?}, {hinted:?}");
     };
     assert_eq!(

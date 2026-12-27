@@ -3518,6 +3518,83 @@ fn a_disabled_bar_draws_its_disabled_parts_and_opens_nothing(base: &mut TestAppC
     }
 }
 
+/// Core rounds 89 (M1) and 90 (M2): where the Header set's colours are
+/// ones the reader does not know (`OsColors::kde_header_unread`), core
+/// states neither `menu_bar.item_label`'s colour at rest nor its DISABLED
+/// rule. A title at rest and a disabled one then set no colour of their
+/// own: each is lettered in the colour it inherits, as a plain text beside
+/// the bar is, and no colour stands in. GPUI Fast only, as
+/// [`a_titles_text_follows_its_fill`] is.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn an_unread_header_text_leaves_the_titles_text_unset(base: &mut TestAppContext) {
+    use native_theme::{Contrast, OsColors, Scheme, SystemOverrides, Theme};
+    let mut colours = OsColors::default();
+    colours.kde_header_unread = [true; 2];
+    let mut system = SystemOverrides::default();
+    system.color_schemes = vec![((Scheme::Light, Contrast::Normal), colours)];
+    system.scheme = Some(Scheme::Light);
+    let r = Theme::preset(Preset::KdeBreeze)
+        .with_system_overrides(system)
+        .resolve(&ThemeContext::light());
+    let bundled = kde();
+    for state in [WidgetState::NONE, WidgetState::DISABLED] {
+        assert!(
+            crate::text_color_of(&r.menu_bar.item_label(state)).is_none()
+                && crate::text_color_of(&bundled.menu_bar.item_label(state)).is_some(),
+            "precondition: {state:?}: unstated, and stated by kde-breeze as bundled"
+        );
+    }
+    for disabled in [false, true] {
+        let mut app = TestAppContext::build_with_text_system(
+            base.dispatcher.clone(),
+            None,
+            std::sync::Arc::new(scene_read::PaintedGlyphs),
+        );
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(move |window, cx| {
+                let bar = window.use_keyed_state("bar", cx, |_, cx| {
+                    MenuBar::of(Vec::new(), cx)
+                        .menu("File", |b| b.item(MenuItem::new("Quit")))
+                        .disabled(disabled)
+                });
+                div()
+                    .child(bar)
+                    .child(div().debug_selector(|| "plain-text".into()).child("Plain"))
+                    .into_any_element()
+            }),
+        );
+        cx.simulate_mouse_move(point(px(300.), px(300.)), None, Modifiers::default());
+        redraw(cx);
+        let lettered = |cx: &mut VisualTestContext, selector: &'static str| {
+            let b = bounds(cx, selector);
+            cx.update(|window, _| {
+                let b = b.scale(window.scale_factor());
+                let b = Bounds::new(b.origin, gpui::size(b.size.width, b.size.height * 1.25));
+                scene_read::scene_glyphs(window)
+                    .into_iter()
+                    .filter(|(g, _)| b.contains(&g.center()))
+                    .map(|(_, c)| c)
+                    .collect::<Vec<Hsla>>()
+            })
+        };
+        let title = lettered(cx, "native-menu-title-label");
+        let plain = lettered(cx, "plain-text");
+        let inherited = plain.first().copied();
+        assert!(
+            inherited.is_some() && plain.iter().all(|&c| Some(c) == inherited),
+            "disabled {disabled}: the plain text's colour: {plain:?}"
+        );
+        assert!(
+            !title.is_empty() && title.iter().all(|&c| Some(c) == inherited),
+            "disabled {disabled}: the title's text {title:?}, not the inherited {inherited:?}"
+        );
+        app.update(|cx| cx.quit());
+    }
+}
+
 /// A bar draws `menu_bar.bar`'s fill once, and none where its row draws it;
 /// here kde-breeze with the bar's fill stated as the tools area's, since
 /// kde-breeze itself states it as none (§16.4, K950, K968), and then the

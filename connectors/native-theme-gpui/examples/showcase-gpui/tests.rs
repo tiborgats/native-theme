@@ -20088,6 +20088,85 @@ fn an_unread_inactive_header_background_leaves_the_tools_area_unfilled(cx: &mut 
     );
 }
 
+/// `chrome::tools_area` over a menu bar 30 high, in the active window.
+struct ActiveToolsSample;
+
+impl gpui::Render for ActiveToolsSample {
+    fn render(&mut self, _: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+        let menu = gpui::div().w_full().h(px(30.)).into_any_element();
+        gpui::div()
+            .size_full()
+            .child(crate::chrome::tools_area(Some(menu), None, true, cx))
+    }
+}
+
+/// Core round 89 (M1): where the Header set's colours are ones the reader
+/// does not know (`OsColors::kde_header_unread`, the background and the
+/// text), the active window's tools area states no line, which mixes both,
+/// and with the background unknown no fill. The showcase draws what is
+/// stated alone: with both unknown nothing across the window, with the
+/// text alone unknown the block from row 0 to the menu bar's foot (row 30)
+/// in the stated fill and no line under it, and nothing in place of either
+/// (review gpui 37e, MINOR 3: `chrome::tools_area_paints` reads the stated
+/// bits).
+#[gpui::test]
+fn an_unread_header_colour_leaves_the_tools_area_undrawn(cx: &mut TestAppContext) {
+    use native_theme::{Contrast, OsColors, PartStated, Scheme, SystemOverrides, WindowState};
+    let light = native_theme::ThemeContext::light();
+    let bundled = native_theme::Theme::preset(native_theme::Preset::KdeBreeze).resolve(&light);
+    assert!(
+        tools_area_colours(&bundled).is_some(),
+        "precondition: kde-breeze as bundled states the block and the line"
+    );
+    for (unread, filled) in [([true, true], false), ([false, true], true)] {
+        let mut colours = OsColors::default();
+        colours.kde_header_unread = unread;
+        let mut system = SystemOverrides::default();
+        system.color_schemes = vec![((Scheme::Light, Contrast::Normal), colours)];
+        system.scheme = Some(Scheme::Light);
+        let r = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+            .with_system_overrides(system)
+            .resolve(&light);
+        let part = r.window.tools_area(WindowState::default());
+        assert_eq!(
+            (
+                part.stated.contains(PartStated::FILL),
+                part.stated.contains(PartStated::STROKE)
+            ),
+            (filled, false),
+            "precondition, {unread:?}: the stated fill and line"
+        );
+        let block = match part.fill {
+            native_theme::Paint::Solid(c) if filled => Some(native_theme_gpui::to_hsla(c)),
+            _ => None,
+        };
+        let mut app = cx.clone();
+        app.update(gpui_kit::init);
+        let (_, cx) = app.add_window_view(|_, _| ActiveToolsSample);
+        cx.simulate_scale_factor_change(1.);
+        install_next(cx, &r);
+        let quads = cx.update(|window, _| scene_quads(window));
+        let width = cx.update(|window, _| f32::from(window.viewport_size().width));
+        let across: Vec<_> = quads
+            .iter()
+            .filter(|q| q.bounds.size.width.0 >= width)
+            .filter(|q| q.background.as_solid().is_none_or(|c| c.a > 0.))
+            .map(|q| {
+                (
+                    q.bounds.top().0,
+                    q.bounds.size.height.0,
+                    q.background.as_solid(),
+                )
+            })
+            .collect();
+        let want: Vec<_> = block
+            .map(|block| (0., 31., Some(block)))
+            .into_iter()
+            .collect();
+        assert_eq!(across, want, "{unread:?}: what is drawn across the window");
+    }
+}
+
 /// Review gpui 37e S2: under kde-breeze read with the title bar's colour
 /// unread in both window states (`OsColors::kde_title_bar_unread`
 /// `[true; 2]`), which leaves the title bar's fill and the window's frame

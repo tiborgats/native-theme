@@ -311,7 +311,8 @@ not read), the bar keeps gpui-component's own there, the other values drawn as s
 so. Where the theme
 states `window.tools_area_placement` (Qt's `QMainWindow`), the application
 draws `window.tools_area` behind and under its top bars: the showcase's
-`chrome::tools_area` shows how.
+`chrome::tools_area` shows how, drawing no fill and no line the theme leaves
+unstated (a scheme colour the reader could not read), with nothing in their place.
 
 Single-line controls (`button`, `input`, `select`, `combobox`, `menu_item`,
 `list_item`) take the theme's stated height at `text_scale <= 1.0` and grow

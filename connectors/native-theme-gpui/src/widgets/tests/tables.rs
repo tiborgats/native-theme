@@ -1387,11 +1387,15 @@ fn each_sections_line_takes_its_own_states_separator(cx: &mut TestAppContext) {
 /// edge (`TableState::render_resize_handle`), which it then hides; outside
 /// one, before it. gpui draws boxes by their order and, within one order,
 /// as they stand in the scene (`Scene::finish`, a stable sort), which the
-/// position in [`scene_quads`] gives: a nested layer's boxes go into the
-/// scene after its parent layer's (`Scene::pop_layer`).
+/// place `scene_read::scene_place` reads gives: a nested layer's boxes go
+/// into the scene after its parent layer's (`Scene::pop_layer`). Two boxes'
+/// orders and places are compared only within one scene, which the test
+/// asserts: GPUI Fast draws a rounded clip's content, a bordered table's, in
+/// a scene of its own (round 37f), where both lines lie (round 37g).
 ///
-/// On GPUI Fast 0.1.24 in no table: the separator's layer and component's
-/// line come out at one order, the line after it (with gpui-component 1.0.0
+/// On GPUI Fast 0.1.24 in no table: component's line comes after the
+/// separator, at a later order in a bordered table's clip scene and at one
+/// order and a later place in a borderless table (with gpui-component 1.0.0
 /// and GPUI Fast 0.1.23 a table without component's border still held it).
 /// Three ways round were tried and failed (limits.md, gpui's table header on
 /// GPUI Fast): the separators painted after the table's child in a nested
@@ -1420,26 +1424,35 @@ fn in_a_table_layer_the_separator_lies_over_components_line(cx: &mut TestAppCont
             "precondition: the separator and component's line differ"
         );
         let head = whole_cell(bounds(cx, PARTED_HEADS[0]));
-        // Where each line is drawn: its order, then its place in the scene.
+        // Where each line is drawn: the scene that holds it, its order, then
+        // its place in that scene.
         let drawn = cx.update(|window, _| {
             let scale = window.scale_factor();
             let (edge, middle) = (head.right().scale(scale), head.center().y.scale(scale));
             let at = |colour: Hsla| {
-                scene_quads(window).iter().enumerate().find_map(|(ix, q)| {
-                    (q.background.as_solid() == Some(colour)
+                scene_read::scene_place(window, &|q: &gpui::Quad| {
+                    q.background.as_solid() == Some(colour)
                         && q.bounds.right() == edge
                         && q.bounds.top() <= middle
-                        && q.bounds.bottom() >= middle)
-                        .then_some((q.order, ix))
+                        && q.bounds.bottom() >= middle
                 })
             };
             (at(separator), at(hairline))
         });
-        let (Some(ours), Some(theirs)) = drawn else {
+        let (
+            Some((our_scene, our_order, our_place)),
+            Some((their_scene, their_order, their_place)),
+        ) = drawn.clone()
+        else {
             panic!(
                 "layered {layered}, borderless {borderless}: the separator and component's line: {drawn:?}"
             );
         };
+        let (ours, theirs) = ((our_order, our_place), (their_order, their_place));
+        assert_eq!(
+            our_scene, their_scene,
+            "layered {layered}, borderless {borderless}: the separator and component's line in one scene, their orders and places comparable"
+        );
         assert_eq!(
             ours > theirs,
             layered && cfg!(not(feature = "gpui-fast")),
