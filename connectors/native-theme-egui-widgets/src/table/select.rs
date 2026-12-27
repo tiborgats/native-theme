@@ -1,23 +1,25 @@
-//! [`Selection`]: what a [`Table`](super::Table) selects where it keeps its selection itself,
-//! and the rules its keys and presses change that selection by (kde-more.md K274, K277, K1172,
-//! K1173, K1182 to K1184).
+//! [`Selection`]: what a [`Table`](super::Table) or a [`List`](crate::list::List) selects where
+//! it keeps its selection itself, and the rules its keys and presses change that selection by
+//! (kde-more.md K274, K277, K1172, K1173, K1182 to K1184; probe Q77, KQ-77.1 to KQ-77.13).
 
 use std::collections::BTreeSet;
 
-/// What a [`Table`](super::Table) selects where it keeps its selection itself
-/// ([`Table::selection`](super::Table::selection)), as a `QTableWidget`'s selection behaviour
-/// and mode: rows or columns, one at a time (`SingleSelection`) or several
-/// (`ExtendedSelection`), or nothing (`NoSelection`).
+/// What a [`Table`](super::Table) or a [`List`](crate::list::List) selects where it keeps its
+/// selection itself ([`Table::selection`](super::Table::selection)), as a `QTableWidget`'s or a
+/// `QListWidget`'s selection behaviour and mode: rows or columns, one at a time
+/// (`SingleSelection`) or several (`ExtendedSelection`), or nothing (`NoSelection`). A list
+/// selects rows or nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Selection {
     /// One row at a time (`SelectRows`, `SingleSelection`).
     Row,
-    /// Several rows (`SelectRows`, `ExtendedSelection`; kde-more.md K1172, K1173).
+    /// Several rows (`SelectRows`, `ExtendedSelection`; kde-more.md K1172, K1173; KQ-77.3 to
+    /// KQ-77.13).
     Rows,
     /// One column at a time (`SelectColumns`, `SingleSelection`; K1182, K1183).
     Column,
-    /// Several columns (`SelectColumns`, `ExtendedSelection`; K1182, K1183).
+    /// Several columns (`SelectColumns`, `ExtendedSelection`; K1182, K1183, KQ-77.1, KQ-77.7).
     Columns,
     /// Nothing (`NoSelection`; K1184): no cell is ever selected, the current cell ringed
     /// whenever the view has the focus.
@@ -36,7 +38,7 @@ impl Selection {
     }
 
     /// Whether several lines may be selected at once.
-    fn several(self) -> bool {
+    pub(crate) fn several(self) -> bool {
         matches!(self, Self::Rows | Self::Columns)
     }
 
@@ -73,12 +75,27 @@ pub(crate) enum Act {
     Space { at: (usize, usize), ctrl: bool },
     /// Ctrl+A: every line that is not disabled.
     All,
-    /// A press or its release chose the cell `at`, with Ctrl or Shift held.
+    /// A press or its release on a cell chose the cell `at`, with Ctrl or Shift held; `from`
+    /// the line a range starts at where no anchor is kept: the current item's before the press,
+    /// else the one at the view's top left corner, none where no item lies there (KQ-77.9).
     Chose {
         at: (usize, usize),
         ctrl: bool,
         shift: bool,
+        from: Option<usize>,
     },
+    /// A left press on a column's title made `(0, column)` current, with Ctrl or Shift held
+    /// (KQ-77.7); `from` as [`Act::Chose`]'s.
+    Title {
+        column: usize,
+        ctrl: bool,
+        shift: bool,
+        from: Option<usize>,
+    },
+    /// A right press without Ctrl or Shift on the selected line of the cell `at`, which keeps
+    /// the selection: the line is the anchor a range then runs from, replacing what an earlier
+    /// Ctrl+click left (KQ-77.10).
+    Anchor { at: (usize, usize) },
 }
 
 /// The selection a [`Table`](super::Table) keeps ([`Selection`]): the lines selected, the
@@ -91,8 +108,8 @@ pub(crate) struct Kept {
 }
 
 impl Kept {
-    /// The application's `lines` selected under `mode`, the anchor at the first; one line at a
-    /// time, the first alone; none where it selects nothing.
+    /// The application's `lines` selected under `mode`, the anchor at the lowest of them; one
+    /// line at a time, the first given alone; none where it selects nothing.
     pub(crate) fn of(mode: Selection, lines: impl Iterator<Item = usize>) -> Self {
         let set: BTreeSet<usize> = match mode {
             Selection::Nothing => BTreeSet::new(),
@@ -108,16 +125,25 @@ impl Kept {
     }
 
     /// `act` under `mode`, of `lines` lines, `enabled` telling the lines that may be selected:
-    /// a plain move, Space or click selects its line alone and sets the anchor there; one table
-    /// at a time with Ctrl turns its line over, deselecting the selected one and selecting
-    /// another alone, a move with Ctrl inside the current line deselecting it (kde-more.md K274
-    /// (1), K277); several with Ctrl moves without selecting, the anchor moved, and a Ctrl+click
-    /// or Ctrl+Space turns its line over, the others kept, the range then running from it;
+    /// a plain move, Tab, Shift+Tab or click selects its line alone and sets the anchor there
+    /// (Tab as Right, Shift+Tab as Left, KQ-77.2); one line at a time a Ctrl+click, Ctrl+Space
+    /// or a move with Ctrl inside the current line turns the line over, deselecting it where
+    /// selected (others the application selected kept) and else selecting it alone, a move
+    /// with Ctrl to another line selects that alone, and Space selects the current line alone
+    /// (kde-more.md K274 (1), K277, KQ-78.1, KQ-78.2); several with Ctrl moves without
+    /// selecting, Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+Shift+Home and Ctrl+Shift+End too, the anchor
+    /// moved (K1173, KQ-77.1, KQ-77.11, KQ-78.2, KQ-78.3), a Ctrl+click or Ctrl+Space turns its
+    /// line over, the others kept, the range then running from it, Space adds the current
+    /// line, the others and the anchor kept, a selected one changing nothing (KQ-77.1,
+    /// KQ-77.3, KQ-78.1);
     /// Shift with a move or a click selects the range from the anchor to its line besides what
-    /// a Ctrl+click left, a move along the current line keeping the selection (K1172, K1173);
-    /// Shift is not read where one line is selected at a time (K282); Ctrl+A selects every line
-    /// that is not disabled, the anchor kept. Nothing where it selects nothing. Whether the
-    /// selection changed.
+    /// a Ctrl+click left (K1172, K1173, KQ-77.1, KQ-77.11), the anchor where none is kept the
+    /// current item's line, else the line at the view's top left corner, nothing selected where
+    /// no item lies there (KQ-77.9); Shift is not read where one row is selected at a time
+    /// (K282); Ctrl+A selects every line that is not disabled, the anchor kept (KQ-77.1,
+    /// KQ-77.12). A title's press as a click on the column, Shift's range and Ctrl's turn
+    /// over in a table selecting several columns (KQ-77.7). Nothing where it selects nothing,
+    /// and nothing for what [`Kept::waits`] lists. Whether the selection changed.
     pub(crate) fn apply(
         &mut self,
         mode: Selection,
@@ -125,7 +151,7 @@ impl Kept {
         lines: usize,
         enabled: impl Fn(usize) -> bool,
     ) -> bool {
-        if mode == Selection::Nothing || self.waits(mode, act) {
+        if mode == Selection::Nothing || Self::waits(mode, act) {
             return false;
         }
         let before = self.set.clone();
@@ -142,38 +168,48 @@ impl Kept {
                 let from = from.map(|from| mode.line(from));
                 if ctrl && several {
                     self.anchor = Some(line);
-                    self.held.clear();
-                } else if ctrl {
+                } else if ctrl && from == Some(line) {
                     self.turn_alone(line);
+                } else if ctrl {
+                    self.alone(line);
                 } else if shift && several {
-                    if from != Some(line) {
-                        let anchor = *self.anchor.get_or_insert(from.unwrap_or(line));
-                        self.range(anchor, line, &enabled);
-                    }
+                    self.range_from(from, line, &enabled);
                 } else {
                     self.alone(line);
                 }
             }
             Act::Chose {
-                at, shift: true, ..
-            } if several => {
-                let line = mode.line(at);
-                let anchor = *self.anchor.get_or_insert(line);
-                self.range(anchor, line, &enabled);
+                at,
+                shift: true,
+                from,
+                ..
+            } if several => self.range_from(from, mode.line(at), &enabled),
+            Act::Title {
+                column,
+                shift: true,
+                from,
+                ..
+            } if several => self.range_from(from, column, &enabled),
+            Act::Space { at, ctrl: true } | Act::Chose { at, ctrl: true, .. } => {
+                self.turn(several, mode.line(at), &enabled);
             }
-            Act::Space { at, ctrl } | Act::Chose { at, ctrl, .. } if ctrl => {
+            Act::Title {
+                column, ctrl: true, ..
+            } => self.turn(several, column, &enabled),
+            Act::Space { at, .. } if several => {
                 let line = mode.line(at);
-                if several {
-                    if !self.set.remove(&line) && enabled(line) {
-                        self.set.insert(line);
-                    }
-                    self.anchor = Some(line);
-                    self.held = self.set.clone();
-                } else {
-                    self.turn_alone(line);
+                if enabled(line) {
+                    self.set.insert(line);
                 }
             }
             Act::Space { at, .. } | Act::Chose { at, .. } => self.alone(mode.line(at)),
+            Act::Title { column, .. } => self.alone(column),
+            Act::Anchor { at } => {
+                if several {
+                    self.anchor = Some(mode.line(at));
+                    self.held.clear();
+                }
+            }
             Act::All => {
                 if several {
                     self.set = (0..lines).filter(|&line| enabled(line)).collect();
@@ -184,24 +220,44 @@ impl Kept {
         self.set != before
     }
 
-    /// Whether `act` under `mode` is one no measurement states yet (probe Q77 runs them), left
-    /// as egui's own model leaves it, the selection unchanged: in a column-selecting table Shift
-    /// with a key or a click, Ctrl with a click, Space and Ctrl+A, and Ctrl with a move other
-    /// than Ctrl+Home and Ctrl+End (K1182 ran those alone); Shift+Tab; Tab where a row is
-    /// selected (K274 ran it with none); Space on a current line that is not selected; Shift
-    /// and Ctrl together with a click.
-    fn waits(&self, mode: Selection, act: Act) -> bool {
-        let columns = mode.columns();
+    /// Whether `act` under `mode` is one no measurement states, left as egui's own model leaves
+    /// it, the selection and the anchor unchanged: a click with Shift and Ctrl together; in a
+    /// column-selecting table Ctrl+Shift+Home and Ctrl+Shift+End (KQ-78.3 ran rows and cells);
+    /// in one selecting several columns a click on a cell with Shift (Q77 ran the keys and the
+    /// titles there; KQ-78.4's set-up a Ctrl+click, which turns the column over as a row's);
+    /// in one selecting one column at a time (`SingleSelection`, which
+    /// Q77 did not run) Shift with a key, a click or a title, Ctrl with a click or a title, and
+    /// Ctrl with a key to another row (Ctrl+Up, Ctrl+Down and the page keys; KQ-78.2 ran
+    /// Ctrl+Left, Ctrl+Right and Ctrl+Tab, K1182 Ctrl+Home and Ctrl+End).
+    fn waits(mode: Selection, act: Act) -> bool {
+        let column = mode == Selection::Column;
         match act {
-            Act::Moved { ctrl: true, by, .. } => columns && by != By::Corner,
             Act::Moved {
-                by: By::Tab { back },
+                ctrl: true,
+                by: By::Tab { .. },
                 ..
-            } => back || !columns && !self.set.is_empty(),
-            Act::Moved { shift, .. } => columns && shift,
-            Act::Space { at, ctrl } => columns || !ctrl && !self.set.contains(&mode.line(at)),
-            Act::All => columns,
-            Act::Chose { ctrl, shift, .. } => ctrl && shift || columns && (ctrl || shift),
+            } => false,
+            Act::Moved {
+                ctrl: true,
+                shift: true,
+                by: By::Corner,
+                ..
+            } => mode.columns(),
+            Act::Moved {
+                from,
+                to,
+                ctrl: true,
+                by: By::Key,
+                ..
+            } => column && from.is_none_or(|(row, _)| row != to.0),
+            Act::Moved { ctrl: true, .. } => false,
+            Act::Moved { shift, .. } => column && shift,
+            Act::Space { .. } => false,
+            Act::Chose { ctrl, shift, .. } => {
+                ctrl && shift || column && (ctrl || shift) || mode.columns() && shift
+            }
+            Act::Title { ctrl, shift, .. } => ctrl && shift || column && (ctrl || shift),
+            Act::All | Act::Anchor { .. } => false,
         }
     }
 
@@ -212,14 +268,45 @@ impl Kept {
         self.held.clear();
     }
 
-    /// One line at a time: the selected line deselected, another selected alone.
+    /// One line at a time: the selected line deselected, any other the application selected
+    /// kept, an unselected one selected alone (KQ-78.1).
     fn turn_alone(&mut self, line: usize) {
-        if self.set.contains(&line) {
-            self.set.clear();
-        } else {
+        if !self.set.remove(&line) {
             self.set = BTreeSet::from([line]);
         }
         self.anchor = Some(line);
+    }
+
+    /// Ctrl's turn of `line`: where `several` may be selected, the line turned over, the
+    /// others kept and the range then running from it, in place of the line (KQ-78.3: after
+    /// click 3, Ctrl+click 5, Ctrl+Home and Shift+click 2, rows 0 to 3); else
+    /// [`Kept::turn_alone`].
+    fn turn(&mut self, several: bool, line: usize, enabled: &impl Fn(usize) -> bool) {
+        if several {
+            if !self.set.remove(&line) && enabled(line) {
+                self.set.insert(line);
+            }
+            self.anchor = Some(line);
+            self.held = self.set.clone();
+            self.held.remove(&line);
+        } else {
+            self.turn_alone(line);
+        }
+    }
+
+    /// The range from the anchor to `line` ([`Kept::range`]), the anchor where none is kept
+    /// `from` (KQ-77.9); where that is none too, nothing selected.
+    fn range_from(&mut self, from: Option<usize>, line: usize, enabled: &impl Fn(usize) -> bool) {
+        if self.anchor.is_none() {
+            self.anchor = from;
+        }
+        match self.anchor {
+            Some(anchor) => self.range(anchor, line, enabled),
+            None => {
+                self.set.clear();
+                self.held.clear();
+            }
+        }
     }
 
     /// The lines from `anchor` to `line` selected, besides those [`Kept::held`] holds.
@@ -267,6 +354,27 @@ mod tests {
         }
     }
 
+    /// A click on `at` with Ctrl or Shift, no anchor's stand-in.
+    fn chose(at: (usize, usize), ctrl: bool, shift: bool) -> Act {
+        Act::Chose {
+            at,
+            ctrl,
+            shift,
+            from: None,
+        }
+    }
+
+    /// Tab, or Shift+Tab where `back`, from `from` to `to`.
+    fn tab(from: (usize, usize), to: (usize, usize), back: bool) -> Act {
+        Act::Moved {
+            from: Some(from),
+            to,
+            ctrl: false,
+            shift: false,
+            by: By::Tab { back },
+        }
+    }
+
     /// K1172, K1173: Shift extends and shrinks from the anchor; a Ctrl+click keeps the earlier
     /// rows and the range runs from it; Ctrl+arrows move without selecting, and Shift then drops
     /// the earlier selection; Ctrl+A selects every enabled row, a plain move then its row alone.
@@ -275,16 +383,7 @@ mod tests {
         let mode = Selection::Rows;
         let all = |_| true;
         let mut kept = Kept::default();
-        kept.apply(
-            mode,
-            Act::Chose {
-                at: (2, 0),
-                ctrl: false,
-                shift: false,
-            },
-            12,
-            all,
-        );
+        kept.apply(mode, chose((2, 0), false, false), 12, all);
         kept.apply(mode, moved((2, 0), (3, 0), false, true), 12, all);
         kept.apply(mode, moved((3, 0), (4, 0), false, true), 12, all);
         assert_eq!(kept.set, set(&[2, 3, 4]), "Shift+Down twice");
@@ -292,16 +391,7 @@ mod tests {
         assert_eq!(kept.set, set(&[2, 3]), "Shift+Up shrinks");
         kept.apply(mode, moved((3, 0), (3, 2), false, true), 12, all);
         assert_eq!(kept.set, set(&[2, 3]), "Shift+End along the row keeps it");
-        kept.apply(
-            mode,
-            Act::Chose {
-                at: (7, 1),
-                ctrl: true,
-                shift: false,
-            },
-            12,
-            all,
-        );
+        kept.apply(mode, chose((7, 1), true, false), 12, all);
         assert_eq!(kept.set, set(&[2, 3, 7]), "Ctrl+click adds");
         kept.apply(mode, moved((7, 1), (8, 1), false, true), 12, all);
         assert_eq!(
@@ -312,21 +402,27 @@ mod tests {
         kept.apply(mode, moved((8, 1), (10, 1), true, false), 12, all);
         assert_eq!(kept.set, set(&[2, 3, 7, 8]), "Ctrl+Down moves alone");
         kept.apply(mode, moved((10, 1), (11, 1), false, true), 12, all);
-        assert_eq!(kept.set, set(&[10, 11]), "Shift drops the earlier rows");
+        assert_eq!(
+            kept.set,
+            set(&[2, 3, 10, 11]),
+            "Shift drops the range, keeps what the Ctrl+click left (KQ-78.3)"
+        );
+        let mut kept = Kept::default();
+        kept.apply(mode, chose((5, 0), false, false), 12, all);
+        kept.apply(mode, moved((5, 0), (6, 0), false, true), 12, all);
+        kept.apply(mode, moved((6, 0), (7, 0), true, false), 12, all);
+        kept.apply(mode, moved((7, 0), (8, 0), true, false), 12, all);
+        kept.apply(mode, moved((8, 0), (9, 0), false, true), 12, all);
+        assert_eq!(
+            kept.set,
+            set(&[8, 9]),
+            "K1173: after Ctrl+Down twice, 8-9 alone"
+        );
         kept.apply(mode, Act::All, 12, |row| row != 5);
         assert_eq!(kept.set, (0..12).filter(|&r| r != 5).collect(), "Ctrl+A");
         kept.apply(mode, moved((11, 1), (10, 1), false, false), 12, all);
         assert_eq!(kept.set, set(&[10]), "a plain move then its row alone");
-        kept.apply(
-            mode,
-            Act::Chose {
-                at: (6, 0),
-                ctrl: false,
-                shift: true,
-            },
-            12,
-            all,
-        );
+        kept.apply(mode, chose((6, 0), false, true), 12, all);
         assert_eq!(
             kept.set,
             set(&[6, 7, 8, 9, 10]),
@@ -349,22 +445,14 @@ mod tests {
     }
 
     /// K274 (1), K277: one row at a time, a Ctrl move inside the selected row deselects it, to
-    /// another selects that alone; Shift is not read (K282); Ctrl+A selects nothing.
+    /// another selects that alone; Shift is not read (K282); Ctrl+A selects nothing; Space
+    /// selects the current row (K274 (1)).
     #[test]
     fn one_row_turns_over_at_ctrl() {
         let mode = Selection::Row;
         let all = |_| true;
         let mut kept = Kept::default();
-        kept.apply(
-            mode,
-            Act::Chose {
-                at: (5, 0),
-                ctrl: false,
-                shift: false,
-            },
-            12,
-            all,
-        );
+        kept.apply(mode, chose((5, 0), false, false), 12, all);
         kept.apply(mode, moved((5, 0), (5, 1), true, false), 12, all);
         assert_eq!(kept.set, set(&[]), "Ctrl+Right inside the row deselects it");
         kept.apply(mode, moved((5, 1), (6, 1), true, false), 12, all);
@@ -373,6 +461,17 @@ mod tests {
         assert_eq!(kept.set, set(&[7]), "Shift+Down as Down");
         kept.apply(mode, Act::All, 12, all);
         assert_eq!(kept.set, set(&[7]), "Ctrl+A");
+        let mut kept = Kept::default();
+        kept.apply(
+            mode,
+            Act::Space {
+                at: (0, 0),
+                ctrl: false,
+            },
+            12,
+            all,
+        );
+        assert_eq!(kept.set, set(&[0]), "K274 (1): Tab in, then Space");
     }
 
     /// KQ-65.1 (K1182): a column-selecting table is a row-selecting one with rows and columns
@@ -383,16 +482,7 @@ mod tests {
         let all = |_| true;
         let mut kept = Kept::default();
         let mode = Selection::Column;
-        kept.apply(
-            mode,
-            Act::Chose {
-                at: (5, 1),
-                ctrl: false,
-                shift: false,
-            },
-            3,
-            all,
-        );
+        kept.apply(mode, chose((5, 1), false, false), 3, all);
         kept.apply(mode, moved((5, 1), (6, 1), false, false), 3, all);
         assert_eq!(kept.set, set(&[1]), "Down keeps column 1");
         kept.apply(mode, moved((6, 1), (6, 2), false, false), 3, all);
@@ -405,70 +495,364 @@ mod tests {
         );
         let mode = Selection::Columns;
         let mut kept = Kept::default();
-        kept.apply(
-            mode,
-            Act::Chose {
-                at: (5, 1),
-                ctrl: false,
-                shift: false,
-            },
-            3,
-            all,
-        );
+        kept.apply(mode, chose((5, 1), false, false), 3, all);
         kept.apply(mode, corner((5, 1), (0, 0)), 3, all);
         assert_eq!(kept.set, set(&[1]), "extended: Ctrl+Home keeps column 1");
     }
 
-    /// The cases probe Q77 measures, left as egui's own model leaves them: the selection
-    /// unchanged.
+    /// KQ-77.1: a table selecting several columns, from a click on (5, 1): Shift+Right columns
+    /// 1-2, Shift+Left 0-1, Shift+Down keeps column 1; the Ctrl arrows move alone; Ctrl+Space
+    /// turns the column over; Space changes nothing on a selected column and adds the current
+    /// one after Ctrl+Right; Ctrl+A every column, then Ctrl+Space the current one off, then
+    /// Down the current one alone. From the Tab in, nothing selected at (0, 0): Space selects
+    /// column 0, Shift+Down too, Shift+Right columns 0-1.
+    #[test]
+    fn several_columns_take_kqs_keys() {
+        let all = |_| true;
+        let mode = Selection::Columns;
+        let clicked = || {
+            let mut kept = Kept::default();
+            kept.apply(mode, chose((5, 1), false, false), 3, all);
+            kept
+        };
+        let space = |at, ctrl| Act::Space { at, ctrl };
+        for (act, want, case) in [
+            (
+                moved((5, 1), (5, 2), false, true),
+                &[1, 2][..],
+                "Shift+Right",
+            ),
+            (moved((5, 1), (5, 0), false, true), &[0, 1], "Shift+Left"),
+            (moved((5, 1), (6, 1), false, true), &[1], "Shift+Down"),
+            (moved((5, 1), (5, 2), true, false), &[1], "Ctrl+Right"),
+            (moved((5, 1), (4, 1), true, false), &[1], "Ctrl+Up"),
+            (space((5, 1), true), &[], "Ctrl+Space"),
+            (space((5, 1), false), &[1], "Space"),
+        ] {
+            let mut kept = clicked();
+            kept.apply(mode, act, 3, all);
+            assert_eq!(kept.set, set(want), "{case}");
+        }
+        let mut kept = clicked();
+        kept.apply(mode, moved((5, 1), (5, 2), true, false), 3, all);
+        kept.apply(mode, space((5, 2), false), 3, all);
+        assert_eq!(kept.set, set(&[1, 2]), "Ctrl+Right, Space");
+        let mut kept = clicked();
+        kept.apply(mode, Act::All, 3, all);
+        assert_eq!(kept.set, set(&[0, 1, 2]), "Ctrl+A");
+        kept.apply(mode, space((5, 1), false), 3, all);
+        assert_eq!(kept.set, set(&[0, 1, 2]), "Ctrl+A, Space");
+        kept.apply(mode, space((5, 1), true), 3, all);
+        assert_eq!(kept.set, set(&[0, 2]), "Ctrl+A, Ctrl+Space");
+        kept.apply(mode, moved((5, 1), (6, 1), false, false), 3, all);
+        assert_eq!(kept.set, set(&[1]), "then Down");
+        for (act, want, case) in [
+            (space((0, 0), false), &[0][..], "Space"),
+            (moved((0, 0), (1, 0), false, true), &[0], "Shift+Down"),
+            (moved((0, 0), (0, 1), false, true), &[0, 1], "Shift+Right"),
+            (moved((0, 0), (0, 1), true, false), &[], "Ctrl+Right"),
+        ] {
+            let mut kept = Kept::default();
+            kept.apply(mode, act, 3, all);
+            assert_eq!(kept.set, set(want), "from the Tab in: {case}");
+        }
+    }
+
+    /// KQ-77.2: Tab acts as Right and Shift+Tab as Left, its target's line selected alone, the
+    /// wrap to the next row's first cell too.
+    #[test]
+    fn tab_selects_as_right_and_shift_tab_as_left() {
+        let all = |_| true;
+        let mut kept = Kept::default();
+        let rows = Selection::Rows;
+        kept.apply(rows, chose((5, 1), false, false), 12, all);
+        kept.apply(rows, chose((8, 0), true, false), 12, all);
+        kept.apply(rows, tab((8, 0), (8, 1), false), 12, all);
+        assert_eq!(kept.set, set(&[8]), "rows 5 and 8, Tab: row 8 alone");
+        kept.apply(rows, tab((8, 2), (9, 0), false), 12, all);
+        assert_eq!(kept.set, set(&[9]), "the wrap: row 9 alone");
+        kept.apply(rows, tab((9, 0), (8, 2), true), 12, all);
+        assert_eq!(kept.set, set(&[8]), "Shift+Tab back: row 8 alone");
+        let columns = Selection::Columns;
+        let mut kept = Kept::default();
+        kept.apply(columns, chose((5, 1), false, false), 3, all);
+        kept.apply(columns, tab((5, 1), (5, 2), false), 3, all);
+        assert_eq!(kept.set, set(&[2]), "columns: Tab, column 2 alone");
+        kept.apply(columns, tab((5, 2), (6, 0), false), 3, all);
+        assert_eq!(kept.set, set(&[0]), "columns: the wrap, column 0 alone");
+    }
+
+    /// KQ-77.3: Space adds the current row where several are selected, a second keeping it;
+    /// Ctrl+Space turns it over.
+    #[test]
+    fn space_adds_and_ctrl_space_turns_over() {
+        let all = |_| true;
+        let mode = Selection::Rows;
+        let mut kept = Kept::default();
+        kept.apply(mode, chose((3, 0), false, false), 12, all);
+        let space = |ctrl| Act::Space { at: (6, 0), ctrl };
+        kept.apply(mode, space(false), 12, all);
+        assert_eq!(kept.set, set(&[3, 6]), "Space adds");
+        kept.apply(mode, space(false), 12, all);
+        assert_eq!(kept.set, set(&[3, 6]), "a second keeps");
+        kept.apply(mode, space(true), 12, all);
+        assert_eq!(kept.set, set(&[3]), "Ctrl+Space turns it off");
+        kept.apply(mode, space(true), 12, all);
+        assert_eq!(kept.set, set(&[3, 6]), "and on again");
+    }
+
+    /// KQ-77.9: with no anchor a range starts at the current item, else at the line at the
+    /// view's top left corner, and selects nothing where no item lies there; KQ-77.10: a right
+    /// press on a selected row is the anchor, the range then replacing the selection.
+    #[test]
+    fn a_range_with_no_anchor_and_after_a_right_press() {
+        let all = |_| true;
+        let mode = Selection::Rows;
+        let shift_click = |at, from| Act::Chose {
+            at,
+            ctrl: false,
+            shift: true,
+            from,
+        };
+        let mut kept = Kept::default();
+        kept.apply(mode, moved((3, 0), (4, 0), false, true), 12, all);
+        assert_eq!(kept.set, set(&[3, 4]), "Shift+Down from current 3");
+        let mut kept = Kept::default();
+        kept.apply(mode, shift_click((6, 1), Some(0)), 12, all);
+        assert_eq!(kept.set, (0..=6).collect(), "from the corner's row 0");
+        let mut kept = Kept::default();
+        kept.apply(mode, shift_click((6, 1), None), 12, all);
+        assert_eq!(kept.set, set(&[]), "no item at the corner");
+        let mut kept = Kept::default();
+        kept.apply(mode, chose((3, 0), false, false), 12, all);
+        kept.apply(mode, chose((5, 0), true, false), 12, all);
+        kept.apply(mode, Act::Anchor { at: (3, 1) }, 12, all);
+        assert_eq!(kept.set, set(&[3, 5]), "the right press keeps them");
+        kept.apply(mode, shift_click((1, 1), None), 12, all);
+        assert_eq!(kept.set, set(&[1, 2, 3]), "Shift+click 1: rows 1-3");
+    }
+
+    /// KQ-77.7: a title's press in a table selecting several columns: plain the column alone,
+    /// Shift the range from the anchor column, Ctrl the column turned over.
+    #[test]
+    fn a_titles_press_takes_its_modifiers() {
+        let all = |_| true;
+        let mode = Selection::Columns;
+        let title = |column, ctrl, shift| Act::Title {
+            column,
+            ctrl,
+            shift,
+            from: None,
+        };
+        for (act, want, case) in [
+            (title(2, false, false), &[2][..], "plain"),
+            (title(2, false, true), &[1, 2], "Shift"),
+            (title(2, true, false), &[1, 2], "Ctrl"),
+            (title(1, true, false), &[], "Ctrl on the selected"),
+            (title(1, false, true), &[1], "Shift on the selected"),
+            (title(0, false, true), &[0, 1], "Shift on 0"),
+        ] {
+            let mut kept = Kept::default();
+            kept.apply(mode, chose((5, 1), false, false), 3, all);
+            kept.apply(mode, act, 3, all);
+            assert_eq!(kept.set, set(want), "{case}");
+        }
+    }
+
+    /// Ctrl+Shift+Home from (5, 1).
+    fn ctrl_shift_home() -> Act {
+        Act::Moved {
+            from: Some((5, 1)),
+            to: (0, 0),
+            ctrl: true,
+            shift: true,
+            by: By::Corner,
+        }
+    }
+
+    /// Ctrl+Tab, or Ctrl+Shift+Tab where `back`, from `from` to `to`.
+    fn ctrl_tab(from: (usize, usize), to: (usize, usize), back: bool) -> Act {
+        Act::Moved {
+            from: Some(from),
+            to,
+            ctrl: true,
+            shift: false,
+            by: By::Tab { back },
+        }
+    }
+
+    /// The cases no measurement states, the selection and the anchor unchanged: a click with
+    /// Shift and Ctrl together; in a column-selecting table Ctrl+Shift+Home (KQ-78.3 ran rows
+    /// and cells); a click with Shift or Ctrl on a cell of a table selecting several columns;
+    /// one column at a time, Shift with a key, Ctrl with a key to another row, a click with
+    /// Shift or Ctrl.
     #[test]
     fn what_no_measurement_states_changes_nothing() {
         let all = |_| true;
-        let chose = |at, ctrl, shift| Act::Chose { at, ctrl, shift };
-        let tab = |from, to, back| Act::Moved {
-            from: Some(from),
-            to,
-            ctrl: false,
-            shift: false,
-            by: By::Tab { back },
+        for (mode, acts) in [
+            (Selection::Rows, vec![chose((6, 2), true, true)]),
+            (
+                Selection::Columns,
+                vec![
+                    ctrl_shift_home(),
+                    chose((6, 2), true, true),
+                    chose((5, 2), false, true),
+                ],
+            ),
+            (
+                Selection::Column,
+                vec![
+                    ctrl_shift_home(),
+                    moved((5, 1), (5, 2), false, true),
+                    moved((5, 1), (6, 1), true, false),
+                    moved((5, 1), (9, 1), true, false),
+                    chose((5, 2), true, false),
+                    chose((5, 2), false, true),
+                ],
+            ),
+        ] {
+            let mut kept = Kept::default();
+            kept.apply(mode, chose((5, 1), false, false), 12, all);
+            let before = kept.clone();
+            for act in acts {
+                assert!(!kept.apply(mode, act, 12, all), "{mode:?} {act:?}");
+                assert_eq!(kept, before, "{mode:?} {act:?}: the anchor kept too");
+            }
+        }
+    }
+
+    /// KQ-78.1: Space and Ctrl+Space on a selected current row while others are selected:
+    /// several, Space changes nothing and Ctrl+Space turns the current row alone over; one at a
+    /// time, Space keeps the clicked row, Ctrl+Space turns it off and on; the column table
+    /// alike, Space selecting the current column alone.
+    #[test]
+    fn space_on_a_selected_row_among_others() {
+        let all = |_| true;
+        let space = |at, ctrl| Act::Space { at, ctrl };
+        let mode = Selection::Rows;
+        let mut kept = Kept::default();
+        kept.apply(mode, chose((3, 1), false, false), 12, all);
+        kept.apply(mode, chose((7, 1), true, false), 12, all);
+        kept.apply(mode, chose((5, 1), true, false), 12, all);
+        assert_eq!(kept.set, set(&[3, 5, 7]));
+        for _ in 0..2 {
+            assert!(!kept.apply(mode, space((5, 1), false), 12, all), "Space");
+        }
+        assert_eq!(kept.set, set(&[3, 5, 7]), "Space, Space");
+        kept.apply(mode, space((5, 1), true), 12, all);
+        assert_eq!(kept.set, set(&[3, 7]), "Ctrl+Space");
+        kept.apply(mode, space((5, 1), false), 12, all);
+        assert_eq!(kept.set, set(&[3, 5, 7]), "then Space adds it back");
+        let mut kept = Kept::default();
+        kept.apply(mode, chose((3, 1), false, false), 12, all);
+        kept.apply(mode, chose((5, 1), false, true), 12, all);
+        kept.apply(mode, space((5, 1), true), 12, all);
+        assert_eq!(kept.set, set(&[3, 4]), "rows 3-5, Ctrl+Space");
+        for mode in [Selection::Row, Selection::Column] {
+            let mut kept = Kept::default();
+            kept.apply(mode, chose((5, 2), false, false), 12, all);
+            let line = mode.line((5, 2));
+            kept.apply(mode, space((5, 2), false), 12, all);
+            assert_eq!(kept.set, set(&[line]), "{mode:?}: Space keeps it");
+            kept.apply(mode, space((5, 2), true), 12, all);
+            assert_eq!(kept.set, set(&[]), "{mode:?}: Ctrl+Space off");
+            kept.apply(mode, space((5, 2), true), 12, all);
+            assert_eq!(kept.set, set(&[line]), "{mode:?}: and on");
+        }
+        let mode = Selection::Column;
+        let mut kept = Kept::default();
+        kept.apply(mode, chose((5, 0), false, false), 3, all);
+        kept.apply(mode, ctrl_tab((5, 0), (5, 1), false), 3, all);
+        kept.apply(mode, space((5, 1), false), 3, all);
+        assert_eq!(kept.set, set(&[1]), "Column: Space selects column 1 alone");
+        let mode = Selection::Columns;
+        let mut kept = Kept::default();
+        kept.apply(mode, chose((5, 0), false, false), 3, all);
+        kept.apply(mode, chose((5, 2), true, false), 3, all);
+        kept.apply(mode, space((5, 2), false), 3, all);
+        assert_eq!(kept.set, set(&[0, 2]), "Columns: Space nothing");
+        kept.apply(mode, space((5, 2), true), 3, all);
+        assert_eq!(kept.set, set(&[0]), "Columns: Ctrl+Space");
+    }
+
+    /// KQ-78.2: Ctrl+Tab and Ctrl+Shift+Tab as a Control move: several keep the selection; one
+    /// row at a time a move inside the current row turns it over, to another row selects that
+    /// alone; one column at a time the target column alone.
+    #[test]
+    fn ctrl_tab_is_a_control_move() {
+        let all = |_| true;
+        for mode in [Selection::Rows, Selection::Columns] {
+            let mut kept = Kept::default();
+            kept.apply(mode, chose((5, 1), false, false), 12, all);
+            let line = mode.line((5, 1));
+            kept.apply(mode, ctrl_tab((5, 1), (5, 2), false), 12, all);
+            kept.apply(mode, ctrl_tab((5, 2), (6, 0), false), 12, all);
+            kept.apply(mode, ctrl_tab((6, 0), (5, 2), true), 12, all);
+            assert_eq!(kept.set, set(&[line]), "{mode:?}: kept");
+        }
+        let mode = Selection::Row;
+        let mut kept = Kept::default();
+        kept.apply(mode, chose((5, 1), false, false), 12, all);
+        kept.apply(mode, ctrl_tab((5, 1), (5, 2), false), 12, all);
+        assert_eq!(kept.set, set(&[]), "Row: inside the row deselects it");
+        kept.apply(mode, ctrl_tab((5, 2), (5, 1), true), 12, all);
+        assert_eq!(kept.set, set(&[5]), "Row: and selects it again");
+        kept.apply(mode, ctrl_tab((5, 1), (5, 2), false), 12, all);
+        kept.apply(mode, ctrl_tab((5, 2), (6, 0), false), 12, all);
+        assert_eq!(kept.set, set(&[6]), "Row: to row 6 alone");
+        let mode = Selection::Column;
+        let mut kept = Kept::default();
+        kept.apply(mode, ctrl_tab((0, 0), (0, 1), false), 3, all);
+        assert_eq!(kept.set, set(&[1]), "Column: a Tab in, Ctrl+Tab: column 1");
+        kept.apply(mode, moved((0, 1), (0, 2), true, false), 3, all);
+        assert_eq!(kept.set, set(&[2]), "Column: Ctrl+Right as Ctrl+Tab");
+    }
+
+    /// KQ-78.3: Ctrl+Shift+Home and Ctrl+Shift+End act as Ctrl+Home and Ctrl+End: several keep
+    /// the selection and move the anchor, a Shift+click's range then running from it besides
+    /// the rows an earlier Ctrl+click left, the Ctrl+clicked row dropped; one at a time the
+    /// target row alone.
+    #[test]
+    fn ctrl_shift_home_moves_the_anchor() {
+        let all = |_| true;
+        let mode = Selection::Rows;
+        let shift_click = |row| chose((row, 1), false, true);
+        let ctrl_shift_end = Act::Moved {
+            from: Some((5, 1)),
+            to: (11, 2),
+            ctrl: true,
+            shift: true,
+            by: By::Corner,
         };
-        let mut kept = Kept::default();
-        let columns = Selection::Columns;
-        kept.apply(columns, chose((5, 1), false, false), 3, all);
-        let cases = [
-            moved((5, 1), (5, 2), false, true),
-            moved((5, 1), (6, 2), true, false),
-            chose((5, 2), true, false),
-            chose((5, 2), false, true),
-            Act::Space {
-                at: (5, 2),
-                ctrl: true,
-            },
-            Act::All,
-            tab((5, 1), (5, 0), true),
-        ];
-        for act in cases {
-            assert!(!kept.apply(columns, act, 3, all), "{act:?}");
+        for (end, row, want) in [
+            (ctrl_shift_home(), 8, &(0..=8).collect::<Vec<_>>()[..]),
+            (ctrl_shift_end, 8, &[8, 9, 10, 11][..]),
+            (ctrl_shift_home(), 2, &[0, 1, 2][..]),
+            (ctrl_shift_end, 2, &(2..=11).collect::<Vec<_>>()[..]),
+        ] {
+            let mut kept = Kept::default();
+            kept.apply(mode, chose((5, 1), false, false), 12, all);
+            kept.apply(mode, end, 12, all);
+            assert_eq!(kept.set, set(&[5]), "no range");
+            kept.apply(mode, shift_click(row), 12, all);
+            assert_eq!(kept.set, set(want), "{end:?}, Shift+click {row}");
         }
-        assert!(kept.apply(columns, tab((5, 1), (5, 2), false), 3, all));
-        assert_eq!(kept.set, set(&[2]), "K1182: Tab, column 2 alone");
-        let rows = Selection::Rows;
-        let mut kept = Kept::default();
-        assert!(kept.apply(rows, tab((0, 0), (0, 1), false), 12, all));
-        assert_eq!(kept.set, set(&[0]), "K274: Tab with nothing selected");
-        let cases = [
-            tab((0, 1), (0, 2), false),
-            tab((0, 2), (0, 1), true),
-            Act::Space {
-                at: (3, 0),
-                ctrl: false,
-            },
-            chose((6, 0), true, true),
-        ];
-        for act in cases {
-            assert!(!kept.apply(rows, act, 12, all), "{act:?}");
+        for (end, row, want) in [
+            (ctrl_shift_home(), 2, &[0, 1, 2, 3][..]),
+            (ctrl_shift_end, 8, &[3, 8, 9, 10, 11][..]),
+        ] {
+            let mut kept = Kept::default();
+            kept.apply(mode, chose((3, 1), false, false), 12, all);
+            kept.apply(mode, chose((5, 1), true, false), 12, all);
+            kept.apply(mode, end, 12, all);
+            assert_eq!(kept.set, set(&[3, 5]), "no range");
+            kept.apply(mode, shift_click(row), 12, all);
+            assert_eq!(kept.set, set(want), "rows 3, 5, {end:?}, Shift+click {row}");
         }
-        assert_eq!(kept.set, set(&[0]));
+        let mut kept = Kept::default();
+        kept.apply(Selection::Row, chose((5, 1), false, false), 12, all);
+        kept.apply(Selection::Row, ctrl_shift_home(), 12, all);
+        assert_eq!(kept.set, set(&[0]), "Row: row 0 alone");
     }
 
     /// K1184: a table that selects nothing selects nothing.
@@ -477,16 +861,7 @@ mod tests {
         let all = |_| true;
         let mut kept = Kept::default();
         let mode = Selection::Nothing;
-        assert!(!kept.apply(
-            mode,
-            Act::Chose {
-                at: (1, 1),
-                ctrl: false,
-                shift: false
-            },
-            3,
-            all
-        ));
+        assert!(!kept.apply(mode, chose((1, 1), false, false), 3, all));
         assert!(!kept.apply(
             mode,
             Act::Space {

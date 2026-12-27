@@ -1,5 +1,6 @@
 //! [`CheckRow`]: a list's row with a check box before its text (`list.item_check`;
-//! `docs/todo_v0.8.3_correct-values-facts/kde-more.md` K822, K1007).
+//! `docs/todo_v0.8.3_correct-values-facts/kde-more.md` K822, K1007); [`List`]: a list view, a
+//! table of one column with a `QListWidget`'s keys and selection.
 
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
@@ -271,5 +272,262 @@ impl egui::Widget for CheckRow<'_> {
             egui::WidgetInfo::selected(egui::accesskit::Role::CheckBox, enabled, on_now, &name)
         });
         response
+    }
+}
+
+/// A list view: the application's rows one beneath the other in one column, in a frame, as a
+/// `QListWidget` draws and answers them where the theme states `list.interaction`
+/// `QtItemView` (kde-breeze).
+///
+/// It is a [`Table`](crate::table::Table) of one column and no titles, its look the table's:
+/// `list.container`'s frame and the scroll bar, each row `list.row` tall where stated and its
+/// highlight `list.highlight` at its state, the current item ringed as K267 measured, a
+/// disabled row ([`List::disabled`]) in `list.item_label(DISABLED)`'s text. Its current item
+/// and its keys are the table's ([`Look`](crate::table::Look),
+/// [`Rows::row`](crate::table::Rows::row)) but for a list's
+/// own (kde-more.md K271, K275, K277): Tab and Shift+Tab pass the focus on, as a
+/// `QListWidget` takes no Tab; Home and End go to the first and the last row, PageDown and
+/// PageUp a page down and up, each doing nothing where that row is disabled, from a disabled
+/// current row too. The Menu key asks for the menu at the current row's centre
+/// ([`ListOutput::menu_key_point`]; K300, KQ-72.2), as the table's.
+///
+/// With [`List::selection`] the list keeps its selection itself, as the table does
+/// ([`Table::selection`](crate::table::Table::selection) states each key's and press's rule,
+/// probe Q77's included): [`Selection::Row`](crate::table::Selection::Row) one row at a time,
+/// [`Selection::Rows`](crate::table::Selection::Rows) several, `Selection::Nothing` none; a
+/// column-selecting mode selects rows, as its row mode. Without it, or without the theme's item
+/// view, the rows [`List::selected`] gives are drawn selected and the application selects at
+/// a row's click ([`ListOutput::clicked`]).
+///
+/// With no atlas installed, egui_extras' own table of one column in the calling `Ui`. With the
+/// feature `tables`.
+#[cfg(feature = "tables")]
+#[must_use = "You should call `.show(..)`"]
+pub struct List<'a> {
+    ui: &'a mut egui::Ui,
+    selection: Option<crate::table::Selection>,
+    select: Option<Vec<usize>>,
+    selected: Vec<usize>,
+    disabled: Vec<usize>,
+    changes: Vec<ListChange>,
+    rows_key: Option<u64>,
+    id_salt: Option<egui::IdSalt>,
+    focused: Option<bool>,
+    height: Option<f32>,
+}
+
+/// A change of rows told to a [`List`], as [`Table`](crate::table::Table) takes it.
+#[cfg(feature = "tables")]
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum ListChange {
+    Inserted(usize, usize),
+    Removed(usize, usize),
+    Reordered(Vec<usize>),
+}
+
+/// What a [`List`] answered in its pass ([`List::show`]).
+#[cfg(feature = "tables")]
+#[derive(Clone, Debug, Default)]
+#[non_exhaustive]
+pub struct ListOutput {
+    /// Each row laid in this pass, its index and its response, as
+    /// [`Rows::row`](crate::table::Rows::row)'s: the rows in view where the list scrolls.
+    pub rows: Vec<(usize, egui::Response)>,
+    /// The row clicked in this pass, as the table reports a row's click (a key's choice and a
+    /// right or a middle click on an unselected row among them; a double click's second
+    /// press not), and whether Ctrl was held for it: where the list keeps no selection, the
+    /// application selects it.
+    pub clicked: Option<(usize, bool)>,
+    /// The rows selected where the list keeps its selection ([`List::selection`]), in order;
+    /// else the rows [`List::selected`] gave.
+    pub selected: Vec<usize>,
+    /// Whether the list keeps its selection itself in this pass: a selection given and the
+    /// theme's `list.interaction` `QtItemView`.
+    pub keeps_selection: bool,
+    /// Where the Menu key asked for the list's menu, in this pass
+    /// ([`Look::menu_key_point`](crate::table::Look::menu_key_point)).
+    pub menu_key_point: Option<egui::Pos2>,
+    /// The row a removal of the current row made current and chose
+    /// ([`Look::chosen_by_removal`](crate::table::Look::chosen_by_removal)).
+    pub chosen_by_removal: Option<usize>,
+}
+
+#[cfg(feature = "tables")]
+impl<'a> List<'a> {
+    /// A list in `ui`, as tall as its rows, keeping no selection.
+    pub fn new(ui: &'a mut egui::Ui) -> Self {
+        Self {
+            ui,
+            selection: None,
+            select: None,
+            selected: Vec::new(),
+            disabled: Vec::new(),
+            changes: Vec::new(),
+            rows_key: None,
+            id_salt: None,
+            focused: None,
+            height: None,
+        }
+    }
+
+    /// The list keeps its selection itself, as [`Table::selection`](crate::table::Table::selection)
+    /// says, of rows: a column-selecting mode as its row mode.
+    pub fn selection(mut self, selection: crate::table::Selection) -> Self {
+        use crate::table::Selection;
+        self.selection = Some(match selection {
+            Selection::Column => Selection::Row,
+            Selection::Columns => Selection::Rows,
+            other => other,
+        });
+        self
+    }
+
+    /// The rows the application selects in place of those the list keeps, told once
+    /// ([`Table::select`](crate::table::Table::select)).
+    pub fn select(mut self, rows: &[usize]) -> Self {
+        self.select = Some(rows.to_vec());
+        self
+    }
+
+    /// The rows the application draws selected where the list keeps no selection.
+    pub fn selected(mut self, rows: &[usize]) -> Self {
+        self.selected = rows.to_vec();
+        self
+    }
+
+    /// The rows drawn disabled ([`Rows::disabled_row`](crate::table::Rows::disabled_row)):
+    /// the keys pass over them, and a press on one chooses nothing.
+    pub fn disabled(mut self, rows: &[usize]) -> Self {
+        self.disabled = rows.to_vec();
+        self
+    }
+
+    /// `count` rows inserted at `at` ([`Table::rows_inserted`](crate::table::Table::rows_inserted)).
+    pub fn rows_inserted(mut self, at: usize, count: usize) -> Self {
+        self.changes.push(ListChange::Inserted(at, count));
+        self
+    }
+
+    /// `count` rows removed from `at` on ([`Table::rows_removed`](crate::table::Table::rows_removed)).
+    pub fn rows_removed(mut self, at: usize, count: usize) -> Self {
+        self.changes.push(ListChange::Removed(at, count));
+        self
+    }
+
+    /// The rows reordered ([`Table::rows_reordered`](crate::table::Table::rows_reordered)).
+    pub fn rows_reordered(mut self, to: &[usize]) -> Self {
+        self.changes.push(ListChange::Reordered(to.to_vec()));
+        self
+    }
+
+    /// A key of the rows, changed where the application replaces them
+    /// ([`Table::rows_key`](crate::table::Table::rows_key)).
+    pub fn rows_key(mut self, key: impl std::hash::Hash) -> Self {
+        use std::hash::Hasher as _;
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        key.hash(&mut hasher);
+        self.rows_key = Some(hasher.finish());
+        self
+    }
+
+    /// The list's salt, for two lists in one `Ui` ([`Table::id_salt`](crate::table::Table::id_salt)).
+    pub fn id_salt(mut self, id_salt: impl egui::AsIdSalt) -> Self {
+        self.id_salt = Some(egui::IdSalt::new(id_salt));
+        self
+    }
+
+    /// Whether the list draws its frame focused ([`Table::focused`](crate::table::Table::focused)).
+    pub fn focused(mut self, focused: bool) -> Self {
+        self.focused = Some(focused);
+        self
+    }
+
+    /// The height of the list's view, its rows scrolling inside it; unset, as tall as its rows.
+    pub fn height(mut self, height: f32) -> Self {
+        self.height = Some(height);
+        self
+    }
+
+    /// The list of `count` rows, each laid by `add` with its index in a cell as wide as the list.
+    pub fn show(self, count: usize, mut add: impl FnMut(&mut egui::Ui, usize)) -> ListOutput {
+        let List {
+            ui,
+            selection,
+            select,
+            selected,
+            disabled,
+            changes,
+            rows_key,
+            id_salt,
+            focused,
+            height,
+        } = self;
+        let mut table = crate::table::Table::new(ui)
+            .list_view()
+            .row_count(count)
+            .vscroll(height.is_some());
+        if let Some(key) = rows_key {
+            table = table.rows_key(key);
+        }
+        if let Some(salt) = id_salt {
+            table = table.id_salt(salt);
+        }
+        if let Some(focused) = focused {
+            table = table.focused(focused);
+        }
+        if let Some(mode) = selection {
+            table = table.selection(mode);
+        }
+        for change in &changes {
+            table = match change {
+                ListChange::Inserted(at, n) => table.rows_inserted(*at, *n),
+                ListChange::Removed(at, n) => table.rows_removed(*at, *n),
+                ListChange::Reordered(to) => table.rows_reordered(to),
+            };
+        }
+        if let Some(lines) = &select {
+            table = table.select(lines);
+        }
+        table.show(|builder, look| {
+            let mut builder = builder
+                .sense(egui::Sense::click())
+                .auto_shrink([false, height.is_none()]);
+            if let Some(height) = height {
+                builder = builder
+                    .min_scrolled_height(height)
+                    .max_scroll_height(height);
+            }
+            let mut out = ListOutput::default();
+            let column = crate::table::Column::remainder();
+            look.columns(builder, [column]).body(|mut body| {
+                let rows = look.body(&mut body);
+                body.rows(look.row_height(), count, |row| {
+                    let index = row.index();
+                    let response = if disabled.contains(&index) {
+                        rows.disabled_row(row, |row| {
+                            let _ = row.col(|ui| add(ui, index));
+                        })
+                    } else {
+                        let shown = selected.contains(&index);
+                        rows.row(row, shown, |row| {
+                            let _ = row.col(|ui| add(ui, index));
+                        })
+                    };
+                    if response.clicked() && !rows.clicked_by_double(&response) {
+                        out.clicked = Some((index, rows.clicked_with_ctrl(&response)));
+                    }
+                    out.rows.push((index, response));
+                });
+            });
+            out.keeps_selection = look.keeps_selection();
+            out.selected = if out.keeps_selection {
+                look.selected_rows()
+            } else {
+                selected.clone()
+            };
+            out.menu_key_point = look.menu_key_point();
+            out.chosen_by_removal = look.chosen_by_removal();
+            out
+        })
     }
 }

@@ -69,6 +69,11 @@ pub(crate) struct DemoState {
     pub table_selected: Option<usize>,
     /// The Data page's checkable list: each row's check, and the row selected.
     pub check_rows: ([bool; 3], Option<usize>),
+    /// The Data page's lists (`list::List`): the rows each draws selected, one row at a time
+    /// and several, as the list last kept them or the application chose them.
+    pub lists_selected: (Vec<usize>, Vec<usize>),
+    /// The Data page's column-selecting table: the columns it draws selected.
+    pub columns_selected: Vec<usize>,
     pub window_open: bool,
     pub modal_open: bool,
     /// Whether the dialog of four roles is open (`overlays::ROLE_DIALOG_BUTTONS`, K66).
@@ -194,6 +199,8 @@ impl Default for DemoState {
             code_theme: None,
             table_selected: Some(1),
             check_rows: ([true, false, false], Some(1)),
+            lists_selected: (vec![1], vec![0, 2]),
+            columns_selected: Vec::new(),
             window_open: false,
             modal_open: false,
             role_dialog_open: false,

@@ -111,6 +111,7 @@ mod style_diff;
 mod tooltip;
 #[cfg(feature = "watch")]
 mod watch;
+pub mod widgets;
 
 pub use accessors::DefaultButton;
 pub use atlas::Note;

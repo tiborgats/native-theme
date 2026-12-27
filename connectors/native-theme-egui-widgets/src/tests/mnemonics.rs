@@ -782,7 +782,8 @@ fn qt_line_hinted(
 
 /// K783: under hinting medium or full at scale 1 a title's line lies under Qt's hinted
 /// baseline, the face's ascent and descent each whole; the theme's
-/// `typography.rendering.hinting` reaches the band. Slight keeps light's band.
+/// `typography.rendering.hinting` reaches the band. Slight keeps light's band, as does a hinting
+/// not read, which the atlas reports.
 #[test]
 fn a_titles_line_follows_the_systems_hinting() -> TestResult {
     let band_under = |hinting: Option<FontHinting>| -> Result<_, Box<dyn std::error::Error>> {
@@ -798,6 +799,35 @@ fn a_titles_line_follows_the_systems_hinting() -> TestResult {
             r
         });
         let atlas = ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive).build()?;
+        let unread = atlas.notes().iter().any(|note| {
+            matches!(note, native_theme_egui::Note::Unread { path, .. }
+                if *path == "typography.rendering.hinting")
+        });
+        assert_eq!(
+            unread,
+            hinting.is_none(),
+            "{hinting:?}: the hinting not read is reported"
+        );
+        assert_eq!(
+            native_theme_egui::widgets::mnemonic_line_unmapped(&light)
+                .iter()
+                .map(native_theme_egui::Unmapped::home)
+                .collect::<Vec<_>>(),
+            if hinting.is_none() {
+                vec!["typography.rendering.hinting"]
+            } else {
+                Vec::new()
+            },
+            "{hinting:?}: the line's homes"
+        );
+        if hinting.is_none() {
+            let mut no_band = light.clone();
+            no_band.typography.mnemonic_line = None;
+            assert!(
+                native_theme_egui::widgets::mnemonic_line_unmapped(&no_band).is_empty(),
+                "no band"
+            );
+        }
         let window = Window::with_ctx(installed_atlas(&atlas));
         let _ = window.pass(Vec::new());
         let _ = window.pass(Vec::new());
@@ -816,14 +846,13 @@ fn a_titles_line_follows_the_systems_hinting() -> TestResult {
         assert_eq!(line.rect, band, "{hinting:?}: the core's hinted band");
         Ok(line.rect)
     };
-    // a hinting not read draws no line (core round 83), never light's
-    let none = band_under(None).map_err(|e| e.to_string());
-    assert_eq!(
-        none,
-        Err("None: []".to_owned()),
-        "no line under an unread hinting"
-    );
+    // a hinting not read is laid by the light functions (the ruling of 2026-12-27), slight's
     let light = band_under(Some(FontHinting::Slight))?;
+    assert_eq!(
+        band_under(None)?,
+        light,
+        "an unread hinting lays light's line"
+    );
     let full = band_under(Some(FontHinting::Full))?;
     assert_ne!(
         full, light,

@@ -4770,6 +4770,14 @@ fn tab_and_ctrl_tab_leave_both_ways_at_a_disabled_end() -> TestResult {
 }
 
 impl Window {
+    /// A table of 12 rows, its body laying those in view alone, its view tall enough to show
+    /// them all with room under them (480 points: the harness's choice).
+    fn tall() -> Self {
+        let window = Self::of(12, true);
+        window.height.set(480.0);
+        window
+    }
+
     /// The rows and the columns the table keeps selected ([`Table::selection`]), as the last pass
     /// read them.
     fn rows_picked(&self) -> Vec<usize> {
@@ -4790,15 +4798,15 @@ impl Window {
 /// kde-more.md K1172, K1173 (a row-selecting view, `ExtendedSelection`), the table keeping its
 /// selection: Shift with Down and Up extends and shrinks from the anchor; Shift with End and
 /// Right moves along the row and keeps it; a Ctrl+click keeps the earlier rows and the range then
-/// runs from it; Ctrl+Down moves without selecting, and Shift+Down then drops the earlier rows;
-/// Ctrl+A selects every row, a plain move then its row alone; a Shift+click selects from the
-/// anchor; Ctrl+Space turns the current row over, Space on it then changes nothing (probe Q77
-/// not read yet); Ctrl+Shift+Home moves
-/// without extending; the application's own `selected` is not read.
+/// runs from it; Ctrl+Down moves without selecting, and Shift+Down then replaces the range,
+/// keeping the rows before the Ctrl+click (KQ-78.3); Ctrl+A selects every row, a plain move
+/// then its row alone; a Shift+click selects from the anchor; Ctrl+Space turns the current row
+/// over, Space on it then adds it again (KQ-77.3); Ctrl+Shift+Home leaves the selection
+/// (K1173, KQ-78.3); the application's own `selected` is not read.
 #[test]
 fn several_rows_extend_and_turn_over_by_the_keys() -> TestResult {
     use egui::{Key, Modifiers as M};
-    let mut window = Window::of(12, true);
+    let mut window = Window::tall();
     window.mode.set(Some(tables::Selection::Rows));
     window.settle(idle());
     window.click_cell(2, 0, false)?;
@@ -4827,7 +4835,11 @@ fn several_rows_extend_and_turn_over_by_the_keys() -> TestResult {
     window.key_with(M::CTRL, Key::ArrowDown);
     assert_eq!(window.rows_picked(), [2, 3, 7, 8], "Ctrl+Down moves alone");
     window.key_with(M::SHIFT, Key::ArrowDown);
-    assert_eq!(window.rows_picked(), [9, 10], "Shift+Down after Ctrl+Down");
+    assert_eq!(
+        window.rows_picked(),
+        [2, 3, 9, 10],
+        "Shift+Down after Ctrl+Down: the range replaced, what the Ctrl+click left kept (KQ-78.3)"
+    );
     window.key_with(M::CTRL, Key::A);
     assert_eq!(window.rows_picked(), (0..12).collect::<Vec<_>>(), "Ctrl+A");
     window.key(Key::ArrowDown);
@@ -4837,10 +4849,8 @@ fn several_rows_extend_and_turn_over_by_the_keys() -> TestResult {
     assert_eq!(window.rows_picked(), [8, 9, 10, 11], "a Shift+click");
     window.key_with(M::CTRL, Key::Space);
     assert_eq!(window.rows_picked(), [9, 10, 11], "Ctrl+Space");
-    // Space on a current row that is not selected is not measured (probe Q77): the selection
-    // as it was
     window.key(Key::Space);
-    assert_eq!(window.rows_picked(), [9, 10, 11], "Space");
+    assert_eq!(window.rows_picked(), [8, 9, 10, 11], "Space adds (KQ-77.3)");
     window.key_with(M::SHIFT, Key::PageDown);
     let paged = window.rows_picked();
     let last = *paged.last().ok_or("none selected")?;
@@ -4860,7 +4870,7 @@ fn several_rows_extend_and_turn_over_by_the_keys() -> TestResult {
 #[test]
 fn one_row_at_a_time_turns_over_at_ctrl() -> TestResult {
     use egui::{Key, Modifiers as M};
-    let mut window = Window::of(12, true);
+    let mut window = Window::tall();
     window.mode.set(Some(tables::Selection::Row));
     window.settle(idle());
     window.click_cell(5, 0, false)?;
@@ -4884,33 +4894,502 @@ fn one_row_at_a_time_turns_over_at_ctrl() -> TestResult {
     Ok(())
 }
 
-/// The cases probe Q77 measures, left as egui's own model leaves them until its rows come: a
-/// middle press, a right press with Ctrl or Shift, the current row removed where several are
-/// selected; the selection unchanged by each, the rows moved with their rows.
+/// The cases no measurement states, the selection as it was: a middle press with Ctrl or
+/// Shift; in a column-selecting table a middle press; a click with Ctrl and Shift together.
 #[test]
 fn what_no_measurement_states_leaves_the_selection_as_it_was() -> TestResult {
     use egui::{Modifiers as M, PointerButton as B};
-    let mut window = Window::of(12, true);
+    let mut window = Window::tall();
     window.mode.set(Some(tables::Selection::Rows));
     window.settle(idle());
     window.click_cell(2, 0, false)?;
     let at = window.cell(4, 0)?.center();
     window.click_with(at, M::CTRL);
     assert_eq!(window.rows_picked(), [2, 4], "a Ctrl+click");
-    // row 4 current by the Ctrl+click
-    window.change(false, 4, 1);
+    let at = window.cell(6, 0)?.center();
+    for held in [M::CTRL, M::SHIFT, M::CTRL | M::SHIFT] {
+        window.click_by(at, B::Middle, held);
+        assert_eq!(window.rows_picked(), [2, 4], "a middle press with {held:?}");
+    }
+    window.click_with(at, M::CTRL | M::SHIFT);
+    assert_eq!(window.rows_picked(), [2, 4], "a click with Ctrl and Shift");
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Columns));
+    window.settle(idle());
+    window.click_cell(5, 1, false)?;
+    assert_eq!(window.columns_picked(), [1], "a click on (5, 1)");
+    let at = window.cell(5, 2)?.center();
+    window.click_by(at, B::Middle, M::NONE);
+    assert_eq!(window.columns_picked(), [1], "a middle press on (5, 2)");
+    Ok(())
+}
+
+/// KQ-78.4: a right press in a column-selecting table makes the pressed cell current and
+/// tells the right click; several columns, plain: on a selected column the selection kept, on
+/// an unselected one that column alone; with Shift or Ctrl nothing; one column at a time the
+/// pressed column alone, Shift and Ctrl held too. Down then selects the current column alone.
+#[test]
+fn a_right_press_in_a_column_table() -> TestResult {
+    use egui::{Key, Modifiers as M, PointerButton as B};
+    let two = |mode| -> Result<Window, Box<dyn std::error::Error>> {
+        let mut window = Window::tall();
+        window.mode.set(Some(mode));
+        window.settle(idle());
+        window.click_cell(5, 0, false)?;
+        let at = window.cell(5, 1)?.center();
+        window.click_with(at, M::CTRL);
+        Ok(window)
+    };
+    let mut window = two(tables::Selection::Columns)?;
+    assert_eq!(window.columns_picked(), [0, 1]);
+    let at = window.cell(8, 0)?.center();
+    window.click_by(at, B::Secondary, M::NONE);
+    assert_eq!(window.columns_picked(), [0, 1], "plain on column 0: kept");
+    assert_eq!(window.secondary.get(), Some(8), "the right click told");
+    for held in [M::SHIFT, M::CTRL] {
+        let at = window.cell(8, 2)?.center();
+        window.click_by(at, B::Secondary, held);
+        assert_eq!(
+            window.columns_picked(),
+            [0, 1],
+            "{held:?} on column 2: kept"
+        );
+    }
+    window.key(Key::ArrowDown);
+    assert_eq!(window.columns_picked(), [2], "Down: (9, 2), column 2 alone");
+    let mut window = two(tables::Selection::Columns)?;
+    let at = window.cell(8, 2)?.center();
+    window.click_by(at, B::Secondary, M::NONE);
+    assert_eq!(window.columns_picked(), [2], "plain on column 2: alone");
+    for held in [M::NONE, M::SHIFT, M::CTRL] {
+        let mut window = Window::tall();
+        window.mode.set(Some(tables::Selection::Column));
+        window.settle(idle());
+        window.click_cell(5, 1, false)?;
+        assert_eq!(window.columns_picked(), [1]);
+        let at = window.cell(8, 2)?.center();
+        window.click_by(at, B::Secondary, held);
+        assert_eq!(window.columns_picked(), [2], "one at a time, {held:?}");
+        let at = window.cell(8, 0)?.center();
+        window.click_by(at, B::Secondary, held);
+        assert_eq!(window.columns_picked(), [0], "one at a time, {held:?} on 0");
+    }
+    Ok(())
+}
+
+/// KQ-78.2: Ctrl+Tab and Ctrl+Shift+Tab move as Tab and Shift+Tab, wrapping inside the table,
+/// the focus kept; several rows keep their selection; one row at a time a move inside the
+/// current row turns it over and one to another row selects that alone.
+#[test]
+fn ctrl_tab_moves_as_tab_and_selects_as_a_control_move() -> TestResult {
+    use egui::{Key, Modifiers as M};
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Rows));
+    window.settle(idle());
+    window.click_cell(5, 1, false)?;
+    let at = window.cell(8, 0)?.center();
+    window.click_with(at, M::CTRL);
+    assert_eq!(window.rows_picked(), [5, 8]);
+    window.key_with(M::CTRL, Key::Tab);
+    window.key_with(M::CTRL, Key::Tab);
+    window.key_with(M::CTRL, Key::Tab);
+    assert_eq!(window.rows_picked(), [5, 8], "Ctrl+Tab three times: kept");
+    assert!(window.table_focused(), "the focus kept");
+    window.click_cell(11, 2, false)?;
+    window.key_with(M::CTRL, Key::Tab);
+    assert_eq!(window.rows_picked(), [11], "the wrap to (0, 0): kept");
+    assert!(window.table_focused(), "the focus kept at the wrap");
+    window.key(Key::ArrowDown);
+    assert_eq!(window.rows_picked(), [1], "(0, 0) current: Down to row 1");
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Row));
+    window.settle(idle());
+    window.click_cell(5, 1, false)?;
+    window.key_with(M::CTRL, Key::Tab);
+    assert_eq!(window.rows_picked(), [] as [usize; 0], "inside row 5: off");
+    window.key_with(M::CTRL | M::SHIFT, Key::Tab);
+    assert_eq!(window.rows_picked(), [5], "Ctrl+Shift+Tab: on again");
+    window.key_with(M::CTRL | M::SHIFT, Key::Tab);
+    window.key_with(M::CTRL | M::SHIFT, Key::Tab);
+    assert_eq!(window.rows_picked(), [4], "to (4, 2): row 4 alone");
+    Ok(())
+}
+
+/// KQ-78.3: Ctrl+Shift+Home and Ctrl+Shift+End select no range and move the anchor: after a
+/// click on row 3 and a Ctrl+click on row 5, Ctrl+Shift+Home then a Shift+click on row 2
+/// selects rows 0 to 3; Ctrl+Shift+End then a Shift+click on row 8 rows 3 and 8 to 11.
+#[test]
+fn ctrl_shift_home_and_end_move_the_anchor() -> TestResult {
+    use egui::{Key, Modifiers as M};
+    for (key, row, want) in [
+        (Key::Home, 2, vec![0, 1, 2, 3]),
+        (Key::End, 8, vec![3, 8, 9, 10, 11]),
+    ] {
+        let mut window = Window::tall();
+        window.mode.set(Some(tables::Selection::Rows));
+        window.settle(idle());
+        window.click_cell(3, 1, false)?;
+        let at = window.cell(5, 1)?.center();
+        window.click_with(at, M::CTRL);
+        window.key_with(M::CTRL | M::SHIFT, key);
+        assert_eq!(window.rows_picked(), [3, 5], "{key:?}: no range");
+        let at = window.cell(row, 1)?.center();
+        window.click_with(at, M::SHIFT);
+        assert_eq!(window.rows_picked(), want, "{key:?}, Shift+click {row}");
+    }
+    Ok(())
+}
+
+/// A press of `by` at `at` with `modifiers` held, in its own pass, not released.
+fn press_by(at: egui::Pos2, by: egui::PointerButton, modifiers: egui::Modifiers) -> egui::RawInput {
+    let mut input = pointer(at, true);
+    for event in &mut input.events {
+        if let egui::Event::PointerButton {
+            modifiers: m,
+            button,
+            ..
+        } = event
+        {
+            *m = modifiers;
+            *button = by;
+        }
+    }
+    input
+        .events
+        .insert(0, egui::Event::ModifiersChanged(modifiers));
+    input
+}
+
+/// KQ-77.5 (review AU, M1): several rows selected, the current row removed, the row above is
+/// current and unselected, the other rows kept as they move; a following Down selects its row
+/// alone. One row at a time the row after it is current and selected (K275 (7)).
+#[test]
+fn removing_the_current_row_among_several_makes_the_row_above_current() -> TestResult {
+    use egui::{Key, Modifiers as M};
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Rows));
+    window.settle(idle());
+    window.click_cell(2, 0, false)?;
+    for row in [8, 5] {
+        let at = window.cell(row, 0)?.center();
+        window.click_with(at, M::CTRL);
+    }
+    assert_eq!(window.rows_picked(), [2, 5, 8], "rows 2, 5, 8, 5 current");
+    window.change(false, 5, 1);
+    assert_eq!(window.rows_picked(), [2, 7], "rows 2 and 7 (the old 8)");
+    assert_eq!(window.ring()?, [(4, 0)], "row 4 current, unselected");
+    window.key(Key::ArrowDown);
+    assert_eq!(window.rows_picked(), [5], "Down: its row alone");
+    // the review's case: one row selected, the current one not
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Rows));
+    window.settle(idle());
+    window.click_cell(5, 0, false)?;
+    window.key_with(M::CTRL, Key::ArrowDown);
+    window.key_with(M::CTRL, Key::ArrowDown);
+    window.change(false, 7, 1);
+    assert_eq!(window.rows_picked(), [5], "row 5 kept");
+    assert_eq!(window.ring()?, [(6, 0)], "row 6 current");
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Row));
+    window.settle(idle());
+    window.click_cell(5, 0, false)?;
+    window.change(false, 5, 1);
     assert_eq!(
         window.rows_picked(),
-        [2],
-        "the current row removed: 4 dropped, row 5 now 4 not selected"
+        [5],
+        "one at a time: the next row selected"
     );
-    let at = window.cell(6, 0)?.center();
+    Ok(())
+}
+
+/// K274 (1) (review AU, S1): one row at a time, Space after the Tab in selects the current row.
+#[test]
+fn one_row_at_a_time_space_selects_the_current_row() -> TestResult {
+    use egui::Key;
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Row));
+    window.settle(idle());
+    window.focus_button(0)?;
+    window.key(Key::Tab);
+    assert_eq!(window.ring()?, [(0, 0)], "the Tab in");
+    assert_eq!(window.rows_picked(), [] as [usize; 0]);
+    window.key(Key::Space);
+    assert_eq!(window.rows_picked(), [0], "Space");
+    Ok(())
+}
+
+/// KQ-77.4: the middle button as the left: on an unselected row its row alone; on a row of
+/// several selected the press keeps them and its release leaves its row alone.
+#[test]
+fn a_middle_press_acts_as_a_left_one() -> TestResult {
+    use egui::{Modifiers as M, PointerButton as B};
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Rows));
+    window.settle(idle());
+    window.click_cell(3, 0, false)?;
+    let at = window.cell(5, 0)?.center();
+    window.click_with(at, M::CTRL);
+    assert_eq!(window.rows_picked(), [3, 5]);
+    let at = window.cell(8, 1)?.center();
     window.click_by(at, B::Middle, M::NONE);
-    assert_eq!(window.rows_picked(), [2], "a middle press");
-    for held in [M::CTRL, M::SHIFT] {
-        window.click_by(at, B::Secondary, held);
-        assert_eq!(window.rows_picked(), [2], "a right press with {held:?}");
+    assert_eq!(window.rows_picked(), [8], "on row 8");
+    window.click_cell(3, 0, false)?;
+    let at = window.cell(5, 0)?.center();
+    window.click_with(at, M::CTRL);
+    let at = window.cell(3, 1)?.center();
+    window.pass(press_by(at, B::Middle, M::NONE));
+    assert_eq!(window.rows_picked(), [3, 5], "the press keeps them");
+    let mut release = pointer(at, false);
+    for event in &mut release.events {
+        if let egui::Event::PointerButton { button, .. } = event {
+            *button = B::Middle;
+        }
     }
+    window.settle(release);
+    assert_eq!(window.rows_picked(), [3], "the release: row 3 alone");
+    Ok(())
+}
+
+/// KQ-77.6, KQ-77.13, KQ-77.10: a right press with Ctrl or Shift moves the current row alone,
+/// the selection kept and the right click told; without them it selects an unselected row
+/// alone and keeps a selection it lands in, its row then the anchor a Shift+click's range runs
+/// from, which replaces the selection. Where the application selects, no click is reported for
+/// it with Ctrl.
+#[test]
+fn a_right_press_keeps_or_anchors_the_selection() -> TestResult {
+    use egui::{Modifiers as M, PointerButton as B};
+    let several = |window: &mut Window| -> TestResult {
+        window.click_cell(3, 0, false)?;
+        let at = window.cell(5, 0)?.center();
+        window.click_with(at, M::CTRL);
+        assert_eq!(window.rows_picked(), [3, 5]);
+        Ok(())
+    };
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Rows));
+    window.settle(idle());
+    several(&mut window)?;
+    let at = window.cell(8, 1)?.center();
+    window.click_by(at, B::Secondary, M::CTRL);
+    assert_eq!(window.rows_picked(), [3, 5], "Ctrl+right on 8");
+    assert_eq!(window.ring()?, [(8, 1)], "row 8 current, unselected");
+    assert_eq!(window.secondary.get(), Some(8), "the right click told");
+    let at = window.cell(3, 1)?.center();
+    window.click_by(at, B::Secondary, M::SHIFT);
+    assert_eq!(window.rows_picked(), [3, 5], "Shift+right on 3");
+    let at = window.cell(8, 1)?.center();
+    window.click_by(at, B::Secondary, M::NONE);
+    assert_eq!(
+        window.rows_picked(),
+        [8],
+        "a right press on 8: row 8 alone (K380)"
+    );
+    several(&mut window)?;
+    let at = window.cell(3, 1)?.center();
+    window.click_by(at, B::Secondary, M::NONE);
+    assert_eq!(
+        window.rows_picked(),
+        [3, 5],
+        "a right press on 3 keeps them"
+    );
+    let at = window.cell(1, 1)?.center();
+    window.click_with(at, M::SHIFT);
+    assert_eq!(window.rows_picked(), [1, 2, 3], "Shift+click 1: from row 3");
+    let mut window = Window::tall();
+    window.settle(idle());
+    window.click_cell(3, 0, false)?;
+    assert_eq!(window.selected(), Some(3));
+    let at = window.cell(8, 1)?.center();
+    window.click_by(at, B::Secondary, M::CTRL);
+    assert_eq!(
+        window.selected(),
+        Some(3),
+        "the application's: no click for Ctrl+right"
+    );
+    Ok(())
+}
+
+/// KQ-77.7, KQ-77.8, K1183 (review AU, S2 and MINOR 4): a title's press makes (0, column)
+/// current, row 0 disabled too; where several columns are selected Shift selects the range
+/// from the anchor column and Ctrl turns the column over; Down then moves down the column, the
+/// column kept.
+#[test]
+fn a_titles_press_makes_the_columns_first_cell_current() -> TestResult {
+    use egui::{Key, Modifiers as M};
+    let titled = |mode| -> Result<Window, Box<dyn std::error::Error>> {
+        let mut window = Window::tall();
+        window.mode.set(Some(mode));
+        window.settle(idle());
+        window.click_cell(5, 1, false)?;
+        Ok(window)
+    };
+    let mut window = titled(tables::Selection::Columns)?;
+    let title = |window: &Window, column: usize| -> Result<egui::Pos2, String> {
+        let titles = window.titles.borrow();
+        Ok(titles.get(column).ok_or("no title")?.center())
+    };
+    let at = title(&window, 2)?;
+    window.click_with(at, M::SHIFT);
+    assert_eq!(window.columns_picked(), [1, 2], "Shift on title 2");
+    let mut window = titled(tables::Selection::Columns)?;
+    let at = title(&window, 2)?;
+    window.click_with(at, M::CTRL);
+    assert_eq!(window.columns_picked(), [1, 2], "Ctrl on title 2");
+    let at = title(&window, 1)?;
+    window.click_with(at, M::CTRL);
+    assert_eq!(window.columns_picked(), [2], "Ctrl on title 1");
+    let mut window = titled(tables::Selection::Columns)?;
+    window.click_title(1)?;
+    window.key(Key::ArrowDown);
+    assert_eq!(window.columns_picked(), [1], "Down keeps column 1");
+    window.key_with(M::CTRL, Key::Space);
+    assert_eq!(window.ring()?, [(1, 1)], "(1, 1) current");
+    for mode in [tables::Selection::Columns, tables::Selection::Nothing] {
+        let mut window = Window::tall();
+        window.mode.set(Some(mode));
+        window.disabled.borrow_mut().push(0);
+        window.settle(idle());
+        window.click_title(2)?;
+        window.key(Key::ArrowDown);
+        if mode == tables::Selection::Columns {
+            window.key_with(M::CTRL, Key::Space);
+        }
+        assert_eq!(
+            window.ring()?,
+            [(1, 2)],
+            "{mode:?}: (0, 2) current, Down (1, 2)"
+        );
+    }
+    Ok(())
+}
+
+/// K276 (review AU, S4): a press on a column's resize handle, which egui_extras lays over the
+/// titles' edges, neither selects a column nor makes a cell current.
+#[test]
+fn a_press_on_a_resize_handle_chooses_no_column() -> TestResult {
+    let mut window = Window::tall();
+    window.resizable.set(true);
+    window.mode.set(Some(tables::Selection::Columns));
+    window.settle(idle());
+    let (first, second) = {
+        let titles = window.titles.borrow();
+        let first = *titles.first().ok_or("no title")?;
+        let second = *titles.get(1).ok_or("no second title")?;
+        (first, second)
+    };
+    let x = 0.5 * (first.right() + second.left());
+    window.click_at(egui::pos2(x, first.center().y), false);
+    assert_eq!(window.columns_picked(), [] as [usize; 0], "no column");
+    assert_eq!(window.ring()?, [] as [(usize, usize); 0], "no current cell");
+    // the title's middle still chooses
+    window.click_title(1)?;
+    assert_eq!(window.columns_picked(), [1], "title 1");
+    // KQ-78.5: with a current cell and a selected column, nothing changes
+    window.click_at(egui::pos2(x, first.center().y), false);
+    assert_eq!(window.columns_picked(), [1], "column 1 kept");
+    // KQ-78.7: from the button before, the press gives the table the focus, nothing current
+    for mode in [tables::Selection::Columns, tables::Selection::Nothing] {
+        let mut window = Window::tall();
+        window.resizable.set(true);
+        window.mode.set(Some(mode));
+        window.settle(idle());
+        window.focus_button(0)?;
+        window.click_at(egui::pos2(x, first.center().y), false);
+        assert!(window.table_focused(), "{mode:?}: the table focused");
+        assert_eq!(
+            window.ring()?,
+            [] as [(usize, usize); 0],
+            "{mode:?}: none current"
+        );
+        assert_eq!(
+            window.columns_picked(),
+            [] as [usize; 0],
+            "{mode:?}: none selected"
+        );
+    }
+    Ok(())
+}
+
+/// KQ-77.2: Tab acts as Right and Shift+Tab as Left, the target's line selected alone, from a
+/// row's end to the next row's first cell.
+#[test]
+fn tab_selects_as_right_does() -> TestResult {
+    use egui::{Key, Modifiers as M};
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Rows));
+    window.settle(idle());
+    window.click_cell(5, 0, false)?;
+    let at = window.cell(8, 0)?.center();
+    window.click_with(at, M::CTRL);
+    assert_eq!(window.rows_picked(), [5, 8]);
+    window.key(Key::Tab);
+    assert_eq!(window.rows_picked(), [8], "Tab: row 8 alone");
+    window.key(Key::Tab);
+    window.key(Key::Tab);
+    assert_eq!(window.rows_picked(), [9], "the wrap: row 9 alone");
+    window.shift_tab();
+    assert_eq!(window.rows_picked(), [8], "Shift+Tab back to row 8");
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Columns));
+    window.settle(idle());
+    window.click_cell(5, 1, false)?;
+    window.key(Key::Tab);
+    assert_eq!(window.columns_picked(), [2], "columns: Tab");
+    window.key(Key::Tab);
+    assert_eq!(window.columns_picked(), [0], "columns: the wrap");
+    Ok(())
+}
+
+/// KQ-77.12, KQ-77.9, KQ-77.11: Ctrl+A with no current item selects every row and makes none
+/// current, Down then (0, 0) alone; a Shift+click with no current item selects from the row at
+/// the view's top; Ctrl with the page keys moves alone.
+#[test]
+fn ctrl_a_and_shift_with_no_current_item() -> TestResult {
+    use egui::{Key, Modifiers as M};
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Rows));
+    window.settle(idle());
+    window.click_empty()?;
+    window.key_with(M::CTRL, Key::A);
+    assert_eq!(window.rows_picked(), (0..12).collect::<Vec<_>>(), "Ctrl+A");
+    window.key_with(M::CTRL, Key::Space);
+    assert_eq!(
+        window.rows_picked(),
+        (0..12).collect::<Vec<_>>(),
+        "none current: Ctrl+Space turns nothing over"
+    );
+    window.key(Key::ArrowDown);
+    assert_eq!(window.rows_picked(), [0], "Down: (0, 0) alone");
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Rows));
+    window.settle(idle());
+    let at = window.cell(6, 1)?.center();
+    window.click_with(at, M::SHIFT);
+    assert_eq!(
+        window.rows_picked(),
+        (0..=6).collect::<Vec<_>>(),
+        "Shift+click on 6"
+    );
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Rows));
+    window.settle(idle());
+    window.click_cell(3, 0, false)?;
+    window.key_with(M::CTRL, Key::PageDown);
+    assert_eq!(window.rows_picked(), [3], "Ctrl+PageDown");
+    window.key_with(M::CTRL, Key::ArrowUp);
+    assert_eq!(window.rows_picked(), [3], "Ctrl+Up");
+    // review AU, MINOR 1: a column-selecting table takes Ctrl+A too (KQ-77.1)
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Columns));
+    window.settle(idle());
+    window.click_cell(3, 1, false)?;
+    window.key_with(M::CTRL, Key::A);
+    assert_eq!(
+        window.columns_picked(),
+        (0..COLUMNS).collect::<Vec<_>>(),
+        "columns: Ctrl+A"
+    );
     Ok(())
 }
 
@@ -4931,7 +5410,7 @@ fn a_column_selecting_table_trades_rows_and_columns() -> TestResult {
             tables::Selection::Column
         };
         let case = format!("{mode:?}");
-        let mut window = Window::of(12, true);
+        let mut window = Window::tall();
         window.mode.set(Some(mode));
         window.settle(idle());
         window.focus_button(0)?;
@@ -4958,16 +5437,21 @@ fn a_column_selecting_table_trades_rows_and_columns() -> TestResult {
             want,
             "{case}: Ctrl+Home in the column"
         );
-        let mut window = Window::of(12, true);
+        let mut window = Window::tall();
         window.mode.set(Some(mode));
         window.settle(idle());
         window.click_title(1)?;
         assert_eq!(window.columns_picked(), [1], "{case}: title 1");
         assert_eq!(window.ring()?, [] as [(usize, usize); 0], "{case}: no ring");
-        // Ctrl+Space in a column-selecting table is not measured (K1182; probe Q77): the
-        // selection as it was
+        // Ctrl+Space turns the column over, one at a time too (KQ-77.1, KQ-78.1)
         window.key_with(M::CTRL, Key::Space);
-        assert_eq!(window.columns_picked(), [1], "{case}: Ctrl+Space");
+        assert_eq!(
+            window.columns_picked(),
+            [] as [usize; 0],
+            "{case}: Ctrl+Space"
+        );
+        window.key_with(M::CTRL, Key::Space);
+        assert_eq!(window.columns_picked(), [1], "{case}: Ctrl+Space again");
         assert_eq!(window.ring()?, [] as [(usize, usize); 0], "{case}: no ring");
         let mut away = idle();
         away.events.push(egui::Event::PointerGone);
@@ -5001,7 +5485,7 @@ fn a_column_selecting_table_trades_rows_and_columns() -> TestResult {
 #[test]
 fn a_table_that_selects_nothing_rings_its_current_cell() -> TestResult {
     use egui::{Key, Modifiers as M};
-    let mut window = Window::of(12, true);
+    let mut window = Window::tall();
     window.mode.set(Some(tables::Selection::Nothing));
     window.settle(idle());
     window.click_cell(2, 1, false)?;

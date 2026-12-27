@@ -378,23 +378,44 @@ a `QTableWidget` of that selection behaviour and mode: one row or several, one
 column or several, or nothing; `Look::selected_rows` and
 `Look::selected_columns` read it, `Look::keeps_selection` tells whether it is
 kept (only where the theme states `list.interaction` `QtItemView`; elsewhere
-the application's `selected` stands), and `Table::select` sets it. With several
+the application's `selected` stands), and `Table::select` sets it. A plain
+move, Tab (as Right), Shift+Tab (as Left) or a click selects its line alone;
+a middle press acts as a left one (probe Q77, KQ-77.2, KQ-77.4). With several
 rows, Shift with a move or a click selects the range from the anchor besides
-what the last Ctrl+click left, a Ctrl move goes without selecting, Ctrl+click
-and Ctrl+Space turn their row over, Ctrl+A selects every enabled row (K1172,
-K1173); one row at a time, Ctrl turns the row over (K274, K277) and Shift is
-not read (K282). A column-selecting table is a row-selecting one with rows and
-columns traded, its selected columns' cells filled and their titles selected,
-and a press on a title makes the first enabled row's cell current in that
-column and selects it (K1182, K1183); a table that selects nothing rings its
-current cell whenever it has the focus, and a press on a title makes that
-column's first cell current (K1184). What no measurement states yet leaves
-the selection as it was, as egui's own model does, until probe Q77's rows
-come: in a column-selecting table Shift or Ctrl with a key or click (but
-Ctrl+Home and Ctrl+End), Space and Ctrl+A; Tab where a row is selected,
-Shift+Tab; Space on a current row that is not selected; a middle press, a
-right press with Shift or Ctrl, a click with both; the current row removed
-where several are selected.
+what the last Ctrl+click left (the Ctrl+clicked row itself not kept), a Ctrl
+move goes without selecting and moves the anchor, Ctrl+Tab, Ctrl+Shift+Tab,
+Ctrl+Shift+Home and Ctrl+Shift+End too, Ctrl+click and Ctrl+Space turn their
+row over, Space adds the current row, Ctrl+A selects every enabled row
+(K1172, K1173, KQ-77.1 to KQ-77.12, KQ-78.1 to KQ-78.3); a right press keeps a
+selection it lands in, its row then the anchor, and with Shift or Ctrl moves
+the current item alone (KQ-77.6, KQ-77.10); removing the current row makes
+the row above current, its own state kept (KQ-77.5, KQ-78.6). One row at a
+time, Ctrl turns the row over, a Ctrl move to another row selecting that
+alone, Space selects the current row, and Shift is not read (K274, K277,
+K282, KQ-78.1, KQ-78.2). A column-selecting table is a row-selecting one with
+rows and columns traded, its selected columns' cells filled and their titles
+selected, a press on a title makes the column's row 0 cell current and
+chooses the column with its Shift or Ctrl (K1182, K1183, KQ-77.7, KQ-77.8),
+and a right press selects as KQ-78.4 measured; a table that selects nothing
+rings its current cell whenever it has the focus, and a press on a title makes
+that column's first cell current (K1184). A press on a column's resize handle
+changes nothing and gives the focus (K276, KQ-78.5, KQ-78.7). What no
+measurement states leaves the selection and the anchor as they were: a click
+with Shift and Ctrl together, a middle press with either; in a
+column-selecting table a cell's click with Shift, a middle press and
+Ctrl+Shift+Home or End; one column at a time Shift with a key, a click or a
+title, Ctrl with a click, a title, or Up, Down and the page keys. Ctrl+A is
+the key in A's place on a Latin key map as egui reads it; on another script's
+key map (KQ-77.14, not measured) egui's own reading stands. The table's
+documentation (`Table::selection`) states each rule.
+
+`list::List` (feature `tables`) is a list view: a `Table` of one column and no
+titles, as a `QListWidget` draws and answers it, with the same selection modes
+(rows, one or several, or nothing). Tab and Shift+Tab pass the focus on, as a
+`QListWidget` takes no Tab; Home, End, PageDown and PageUp go to the first row,
+the last and a page away, nothing where that row is disabled (K271, K275,
+K277); the Menu key asks for the menu at the current row's centre (K300,
+KQ-72.1).
 
 In a disabled `Ui` every part is asked with `DISABLED`, the grid's lines drawn
 in `list.grid_color_disabled`.

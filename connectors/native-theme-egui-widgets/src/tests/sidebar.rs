@@ -6,7 +6,6 @@ use native_theme_egui::native_theme::{Direction, WidgetState};
 use native_theme_egui::{PanelSide, Surface};
 
 use crate::sidebar::{Sidebar, SidebarItem, SidebarResponse};
-use crate::views;
 
 /// The texture the rows' icons are drawn from.
 const ICON: egui::TextureId = egui::TextureId::User(7);
@@ -360,9 +359,26 @@ fn the_menu_key_asks_for_the_sidebars_menu_at_its_current_item() -> TestResult {
     let (_, shown, rows, _) = bar(&ctx, pressed(egui::Key::Menu), Some(2), false);
     let row = *rows.get(2).ok_or("no third row")?;
     assert!(shown.response.has_focus(), "the side bar focused");
+    // the row inside the view, on whole points: Qt's `QRect::center` of its pixels is then
+    // the floor of the middle of its first and last pixel, wherever the viewport's corner lies
+    // inside the view (KQ-72.1: a row 0..314 × 72..95 at (157, 83))
+    let view = shown.response.rect;
+    assert!(
+        view.contains_rect(row),
+        "row 2 in the view: {row:?} in {view:?}"
+    );
+    let whole = [row.left(), row.right(), row.top(), row.bottom()];
+    assert!(
+        whole.iter().all(|v| v.fract() == 0.0),
+        "{row:?} on whole points"
+    );
+    let middle = |low: f32, high: f32| (0.5 * (low + high - 1.0)).floor();
     assert_eq!(
         shown.menu_key,
-        Some(views::qt_centre(row, shown.response.rect.min)),
+        Some(egui::pos2(
+            middle(row.left(), row.right()),
+            middle(row.top(), row.bottom())
+        )),
         "the current item's centre"
     );
     assert_eq!(shown.chosen, None, "the key chooses nothing");

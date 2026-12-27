@@ -85,6 +85,28 @@ pub(crate) fn show(
     caption(
         reg,
         ui,
+        "table::Table: selecting columns (Selection::Columns), and selecting nothing \
+         (Selection::Nothing) (Role::List)",
+    );
+    ui.horizontal_top(|ui| {
+        lined_table(reg, state, ui, Selection::Columns);
+        lined_table(reg, state, ui, Selection::Nothing);
+    });
+
+    caption(
+        reg,
+        ui,
+        "list::List: one row at a time (Selection::Row), and several (Selection::Rows) \
+         (Role::List)",
+    );
+    ui.horizontal_top(|ui| {
+        rows_list(reg, state, ui, Selection::Row);
+        rows_list(reg, state, ui, Selection::Rows);
+    });
+
+    caption(
+        reg,
+        ui,
         "Grid: striped (Role::List), and disabled (RoleVariant::Disabled)",
     );
     ui.horizontal_top(|ui| {
@@ -152,7 +174,8 @@ pub(crate) fn show(
 /// The checkable list's rows: data of the page.
 pub(crate) const CHECK_ROWS: [&str; 3] = ["Show hidden files", "Sort folders first", "Preview"];
 
-/// The checkable list's width: the showcase's layout choice, room for its longest row.
+/// The checkable list's width, and the lists': the showcase's layout choice, room for its
+/// longest row.
 const CHECK_LIST_WIDTH: f32 = 240.0;
 
 /// The page's checkable list: a row of [`CHECK_ROWS`] each, `list::CheckRow`s in the list's
@@ -358,6 +381,177 @@ fn table(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui, enabled: 
     if overrun.get() > 0.0 {
         reg.note_last(HEADER_SHORT_NOTE.0, HEADER_SHORT_NOTE.1);
     }
+}
+
+/// The page's table of [`ROWS`] selecting by `mode`: `Selection::Columns` its columns, kept by
+/// the table where the theme states Qt's item view (`DemoState::columns_selected` read back,
+/// and its titles `SELECTED`), else none; `Selection::Nothing` none, its current cell ringed
+/// while it holds the focus (kde-more.md K1182 to K1184).
+fn lined_table(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui, mode: Selection) {
+    let (kind, id, parts) = if mode == Selection::Columns {
+        let parts = ("table header (columns)", "table cell (columns)");
+        ("Table (columns)", "data/table-columns", parts)
+    } else {
+        let parts = ("table header (no selection)", "table cell (no selection)");
+        ("Table (no selection)", "data/table-nothing", parts)
+    };
+    let overrun = std::cell::Cell::new(0.0_f32);
+    demo::scoped_container(
+        reg,
+        ui,
+        Role::List,
+        RoleVariant::Normal,
+        kind,
+        |ui, list, reg| {
+            let texts = widest_text(ui, ROWS.iter().map(|(theme, _)| *theme));
+            // the table's body a scroll area nested in the page's (`demo::nested_scroll_in`)
+            let table = |ui: &mut egui::Ui| {
+                ui.scope(|ui| {
+                    one_line_cells(ui);
+                    Table::new(ui)
+                        .id_salt(id)
+                        .row_count(ROWS.len())
+                        .selection(mode)
+                        .show(|builder, look| {
+                            overrun.set(look.header_overrun());
+                            let theme_column = texts.max(look.title_width(TITLES[0], None));
+                            let platform_column = look.title_width(TITLES[1], None);
+                            let builder = builder
+                                .vscroll(false)
+                                .sense(egui::Sense::click())
+                                .cell_layout(cells_of(look));
+                            let columns = [
+                                Column::exact(theme_column),
+                                Column::auto().at_least(platform_column),
+                            ];
+                            look.columns(builder, columns)
+                                .header(look.header_height(), |mut header| {
+                                    look.each_col(&mut header, TITLES.len(), |header, i| {
+                                        if let Some(title) = TITLES.get(i) {
+                                            let response = look.title(header, title, None);
+                                            list.record(reg, &response, parts.0);
+                                        }
+                                    });
+                                })
+                                .body(|mut body| {
+                                    let rows = look.body(&mut body);
+                                    body.rows(look.row_height(), ROWS.len(), |row| {
+                                        let i = row.index();
+                                        let Some(&(theme, platform)) = ROWS.get(i) else {
+                                            return;
+                                        };
+                                        let _ = rows.row(row, false, |row| {
+                                            let texts = [theme, platform];
+                                            look.each_col(row, texts.len(), |row, i| {
+                                                let text =
+                                                    texts.get(i).copied().unwrap_or_default();
+                                                row.col(|ui| {
+                                                    list.add(reg, ui, parts.1, |ui| {
+                                                        ui.add(
+                                                            egui::Label::new(text)
+                                                                .selectable(false),
+                                                        )
+                                                    });
+                                                });
+                                            });
+                                        });
+                                    });
+                                });
+                            if mode == Selection::Columns {
+                                state.columns_selected = look.selected_columns();
+                            }
+                        })
+                })
+            };
+            demo::nested_scroll_in(ui, table, |inner| inner.response.rect).response
+        },
+    );
+    for (what, note) in TABLE_NOTES {
+        reg.note_last(what, note);
+    }
+    if overrun.get() > 0.0 {
+        reg.note_last(HEADER_SHORT_NOTE.0, HEADER_SHORT_NOTE.1);
+    }
+}
+
+/// The page's list of [`ROWS`]' themes selecting by `mode`, `Selection::Row` one row at a time
+/// and `Selection::Rows` several: kept by the list where the theme states Qt's item view (the
+/// rows `DemoState::lists_selected` holds told it at the first pass, and read back), else
+/// chosen by the application at a row's click, a Ctrl+click turning a row over where several
+/// are selected.
+fn rows_list(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui, mode: Selection) {
+    use native_theme_egui_widgets::list::List;
+    let several = mode == Selection::Rows;
+    let (kind, id, part) = if several {
+        (
+            "List (several rows)",
+            "data/list-several",
+            "list row (several)",
+        )
+    } else {
+        ("List (one row)", "data/list-one", "list row (one)")
+    };
+    demo::scoped_container(
+        reg,
+        ui,
+        Role::List,
+        RoleVariant::Normal,
+        kind,
+        |ui, list, reg| {
+            let told_id = egui::Id::unique(id).with("told");
+            let told = ui.data(|d| d.get_temp::<bool>(told_id).unwrap_or(false));
+            let selected = if several {
+                state.lists_selected.1.clone()
+            } else {
+                state.lists_selected.0.clone()
+            };
+            // the list's body a scroll area nested in the page's (`demo::nested_scroll_in`)
+            let rows = |ui: &mut egui::Ui| {
+                ui.vertical(|ui| {
+                    ui.set_width(CHECK_LIST_WIDTH);
+                    let mut shown = List::new(ui)
+                        .id_salt(id)
+                        .selection(mode)
+                        .selected(&selected);
+                    if !told {
+                        shown = shown.select(&selected);
+                    }
+                    let out = shown.show(ROWS.len(), |ui, row| {
+                        let text = ROWS.get(row).map(|(theme, _)| *theme).unwrap_or_default();
+                        list.add(reg, ui, part, |ui| {
+                            ui.add(egui::Label::new(text).selectable(false))
+                        });
+                    });
+                    let chosen = if out.keeps_selection {
+                        out.selected.clone()
+                    } else {
+                        match out.clicked {
+                            Some((row, true)) if several => {
+                                let mut rows = selected.clone();
+                                if let Some(at) = rows.iter().position(|&r| r == row) {
+                                    rows.remove(at);
+                                } else {
+                                    rows.push(row);
+                                    rows.sort_unstable();
+                                }
+                                rows
+                            }
+                            Some((row, _)) => vec![row],
+                            None => selected.clone(),
+                        }
+                    };
+                    if several {
+                        state.lists_selected.1 = chosen;
+                    } else {
+                        state.lists_selected.0 = chosen;
+                    }
+                })
+            };
+            let shown = demo::nested_scroll_in(ui, rows, |inner| inner.response.rect);
+            ui.data_mut(|d| d.insert_temp(told_id, true));
+            shown.response
+        },
+    );
 }
 
 /// The inner width of a column that cuts none of its body cells' `texts` short, in `ui`, the

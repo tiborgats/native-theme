@@ -469,6 +469,95 @@ fn a_menu_opened_again_opens_at_its_top() -> TestResult {
     Ok(())
 }
 
+/// kde-more.md K1005, K1090 (review AU, MINOR 5): a context menu scrolled and opened again by
+/// a right click elsewhere, laid in every pass between, opens at its top.
+#[test]
+fn a_context_menu_opened_again_elsewhere_opens_at_its_top() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let ctx = installed_still(&theme);
+    let rows = RefCell::new(Vec::<egui::Rect>::new());
+    let seen = RefCell::new(Vec::<(bool, bool)>::new());
+    let mut time = 0.0;
+    let mut pass = |events: Vec<egui::Event>| {
+        time += 0.25;
+        rows.borrow_mut().clear();
+        let _ = response(&ctx, at(time, (HIGH, 1.0), events), |ui| {
+            let ground = ui.interact(
+                ui.max_rect(),
+                egui::Id::unique("ground"),
+                egui::Sense::click(),
+            );
+            let open = egui::Popup::is_any_open(ui.ctx());
+            seen.borrow_mut().push((ground.secondary_clicked(), open));
+            let _ = ground.context_menu(|ui| {
+                menu::scrolled(ui, |ui| {
+                    for row in 0..ROWS {
+                        let r = ui.add(Item::new(format!("Row {row}")));
+                        rows.borrow_mut().push(r.rect);
+                    }
+                });
+            });
+            ground
+        });
+    };
+    let right = |at: egui::Pos2| {
+        let press = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        [
+            vec![egui::Event::PointerMoved(at), press(true)],
+            vec![press(false)],
+        ]
+    };
+    // egui finds what a press lands on among the widgets the last pass laid
+    pass(vec![]);
+    for events in right(egui::pos2(20.0, 10.0)) {
+        pass(events);
+    }
+    pass(vec![]);
+    pass(vec![]);
+    let top = |rows: &RefCell<Vec<egui::Rect>>| -> Result<f32, String> {
+        let first = rows.borrow().first().map(|r| r.top());
+        first.ok_or_else(|| {
+            format!(
+                "no rows; right click, popup open by pass: {:?}",
+                seen.borrow()
+            )
+        })
+    };
+    let first = top(&rows)?;
+    let over = rows.borrow().get(3).ok_or("no row 3")?.center();
+    let notch = egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: egui::vec2(0.0, -1.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers: egui::Modifiers::NONE,
+    };
+    pass(vec![egui::Event::PointerMoved(over)]);
+    for _ in 0..3 {
+        pass(vec![notch.clone()]);
+    }
+    pass(vec![]);
+    let scrolled = top(&rows)?;
+    assert!(scrolled < first, "scrolled: {scrolled} against {first}");
+    for events in right(egui::pos2(600.0, 10.0)) {
+        pass(events);
+        assert!(!rows.borrow().is_empty(), "laid in every pass");
+    }
+    pass(vec![egui::Event::PointerMoved(egui::pos2(790.0, 290.0))]);
+    pass(vec![]);
+    let again = top(&rows)?;
+    assert!(
+        (again - first).abs() < 0.01,
+        "opened again at its top: {again} against {first}"
+    );
+    Ok(())
+}
+
 /// kde-more.md K573, K1005: Up on the first row goes round to the last, the rows scrolled to
 /// their end; Down on the last back to the first, the rows at their start.
 #[test]

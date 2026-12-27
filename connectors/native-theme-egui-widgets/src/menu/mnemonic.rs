@@ -175,7 +175,9 @@ impl Marked {
     /// K673), under Qt's unrounded baseline, the label's face's ascent
     /// (`native_theme_egui::fonts::line_ascent`) below the top of the row the galley is laid
     /// at, whatever device row the glyphs stand on (K672, K673), both under the theme's
-    /// `typography.rendering.hinting` (whole metrics at medium or full at 1, K783), across the
+    /// `typography.rendering.hinting` (whole metrics at medium or full at 1, K783; a hinting not
+    /// read lays it by the light functions, as `native_theme_egui::fonts::mnemonic_line` says
+    /// why, and the atlas reports it, `Note::Unread`), across the
     /// marked character's
     /// pen and advance; a split label drawn wider than the
     /// unsplit text it is laid out by (its mark kerns) cuts the band as Qt cuts it at the
@@ -185,8 +187,7 @@ impl Marked {
     /// antialiases it (a title of a bar: two rows at scale 1, K612, K671), else painted solid on
     /// the device rows and columns whose centre it holds (a menu's entry: one row, K613). No line
     /// where the rule does not reach the face or the band (the core's `qt_mnemonic_line` and its
-    /// `aliased_columns` say where; K674), and none where the theme's hinting was not read
-    /// (`typography.rendering.hinting` `None`), which the core no longer takes as light's.
+    /// `aliased_columns` say where; K674).
     pub(crate) fn underline(
         &self,
         ui: &egui::Ui,

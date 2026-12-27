@@ -58,6 +58,8 @@ mod line_field;
 mod line_gap;
 mod list_bars;
 mod list_check;
+#[cfg(feature = "tables")]
+mod list_view;
 mod marks;
 mod menu;
 mod menu_keys;
@@ -414,8 +416,8 @@ fn light(theme: &NtTheme) -> Resolved {
 }
 
 /// kde-breeze as a session that read slight hinting gives it (`typography.rendering.hinting`),
-/// the rest the preset's: a mnemonic line is drawn under a hinting read alone, none where it
-/// was not (core round 83).
+/// the rest the preset's: the lines the bundled preset, which reads none, lays by the light
+/// functions, the same as slight's (K783), from a hinting read.
 fn kde_hinted() -> NtTheme {
     hinted(NtTheme::preset(Preset::KdeBreeze))
 }

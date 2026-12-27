@@ -112,6 +112,16 @@ pub enum Note {
         /// The homes of the two parts, as `"menu.item"` and `"combo_box.item"`.
         parts: [&'static str; 2],
     },
+    /// A value the theme's reader did not read (`None` in the resolved theme) that a line the
+    /// crate lays depends on, laid as its documentation states in its place:
+    /// `typography.rendering.hinting` where the theme lays a mnemonic's line as KDE's Qt does
+    /// (`typography.mnemonic_line` `QtBand`), the line then laid under the light functions'
+    /// metrics ([`fonts::mnemonic_line`](crate::fonts::mnemonic_line) says why).
+    #[non_exhaustive]
+    Unread {
+        /// The value's home in the 0.8.0 model (`"typography.rendering.hinting"`).
+        path: &'static str,
+    },
 }
 
 impl Note {

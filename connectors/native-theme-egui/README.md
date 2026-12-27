@@ -176,7 +176,11 @@ physical pixels per egui point: `Context::pixels_per_point`, which eframe knows
 before it makes the application. kde-breeze reads it: where the system's font
 hinting is medium or full, Qt takes a font's ascent and descent in whole pixels
 at the scale 1 and at no other, so its lines are some a pixel lower or higher
-there. Without the scale the theme has the lines of the other scales. The
+there. Without the scale the theme has the lines of the other scales. A theme
+whose hinting was not read (the bundled kde-breeze reads no system's) has its
+mnemonic lines laid as under slight hinting, the one the measuring KDE session
+read (kde-more.md K783), and the atlas reports it as `Note::Unread`, as
+`widgets::mnemonic_line_unmapped` names it for a theme of the application's. The
 connector resolves no theme of an application's, so the application resolves
 and installs its themes again when the scale changes, as when the window moves
 to another display:

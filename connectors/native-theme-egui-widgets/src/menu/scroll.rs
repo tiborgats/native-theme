@@ -150,6 +150,10 @@ struct Kept {
     /// The pass the menu was last laid in (`Context::cumulative_pass_nr`): a pass between it and
     /// this one laid no menu, which was closed, and opens again at its top.
     pass: u64,
+    /// The point egui's popup memory opened the menu at (`Popup::position_of_id`), a context
+    /// menu's: another one is the menu closed and opened again in one pass, as a second right
+    /// click elsewhere does, which opens at its top too.
+    opened_at: Option<egui::Pos2>,
 }
 
 impl Kept {
@@ -204,8 +208,9 @@ pub(super) fn record(ui: &egui::Ui, id: egui::Id, rect: egui::Rect, enabled: boo
 /// that line (K1092); Page Down makes the row under the bottom scroller's first pixel row the
 /// highlighted one and scrolls its top to the scroller's height under the menu's outer top
 /// edge, or to that edge where the rows were not scrolled, Page Up the mirror (K1090, K1091);
-/// with no row highlighted they do nothing. A menu opened anew, after a pass that laid it not,
-/// opens at its top, its scroll and its scrollers' clock left behind (K1005, K1090: item 0 at
+/// with no row highlighted they do nothing. A menu opened anew, after a pass that laid it not
+/// or at another point than egui's popup memory kept for it (a context menu opened again by a
+/// right click elsewhere), opens at its top, its scroll and its scrollers' clock left behind (K1005, K1090: item 0 at
 /// the top of a fresh popup). The rows the steps go by are those of this crate's menu
 /// ([`Item`](super::Item), [`SubMenu`](super::SubMenu), [`separator`](super::separator) and
 /// [`section`](super::section)), each of which records itself; where the last pass recorded
@@ -224,11 +229,14 @@ pub fn scrolled<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R
         .ctx()
         .data(|d| d.get_temp::<Kept>(key))
         .unwrap_or_default();
-    // a pass between the last one that laid the menu and this one: the menu was closed
-    if kept.pass.saturating_add(1) < now {
+    // a pass between the last one that laid the menu and this one, or the menu opened at
+    // another point: the menu was closed
+    let opened_at = egui::Popup::position_of_id(ui.ctx(), ui.layer_id().id);
+    if kept.pass.saturating_add(1) < now || kept.opened_at != opened_at {
         kept = kept.reopened();
     }
     kept.pass = now;
+    kept.opened_at = opened_at;
     ui.ctx().data_mut(|d| d.remove::<Laid>(key));
     let tagged = egui::UiBuilder::new()
         .ui_stack_info(egui::UiStackInfo::new(egui::UiKind::GenericArea).with_tag_value(TAG, key));
@@ -257,6 +265,7 @@ pub fn scrolled<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R
             natural: Some(inner.response.rect.height()),
             rows: laid_rows(ui, key, first),
             pass: now,
+            opened_at,
             ..Kept::default()
         };
         ui.ctx().data_mut(|d| d.insert_temp(key, kept));

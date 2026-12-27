@@ -74,6 +74,8 @@
 //! * `table::Table` (feature `tables`): egui_extras' table in the list's frame, with the
 //!   theme's titles, sort arrow, stripes and row highlights; egui_extras paints its rows'
 //!   fills in one look and its header in none of its states.
+//! * `list::List` (feature `tables`): a list view, a `table::Table` of one column with a
+//!   `QListWidget`'s keys and selection; egui has no list view that keeps a current row.
 //! * `date_picker::DatePickerButton` (feature `datepicker`): a date on a button that opens the
 //!   theme's calendar; egui_extras' date picker writes its sizes, its names and the mark on
 //!   today in itself.
@@ -196,7 +198,7 @@ pub mod fade;
 pub mod group_box; // Tier C: `group_box`
 pub mod line_field; // Tier W: `LineField`
 pub mod links; // Tier W: `link`, `hyperlink`, `text_link`
-pub mod list; // Tier P: `CheckRow`
+pub mod list; // Tier P: `CheckRow`; Tier C: `List`
 pub mod marks;
 pub mod menu;
 pub mod parts;

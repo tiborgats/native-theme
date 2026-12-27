@@ -25677,7 +25677,7 @@ fn a_containers_widget_scrolled_to_ends_above_the_status_bar() -> Result<(), Str
 }
 
 /// The same for the other pages with a scroll area nested in the page's (ES-G3b item 2): the
-/// Basic page's list, the Data page's two tables, whose egui_extras body is a scroll area of its
+/// Basic page's list, the Data page's tables and lists, whose egui_extras body is a scroll area of its
 /// own though it scrolls neither way (a row out of the page's view at the far end is not laid
 /// out, so it is no node to scroll to), and the Theme Map's table across its horizontal area
 /// (`demo::nested_scroll`, `demo::nested_scroll_in`). Under [`TEST_PRESET`] light, at a
@@ -25698,6 +25698,12 @@ fn a_nested_scroll_areas_widget_scrolled_to_ends_above_the_status_bar() -> Resul
                 "table header",
                 "table cell (disabled)",
                 "table header (disabled)",
+                "table cell (columns)",
+                "table header (columns)",
+                "table cell (no selection)",
+                "table header (no selection)",
+                "list row (one)",
+                "list row (several)",
             ][..],
             true,
         ),

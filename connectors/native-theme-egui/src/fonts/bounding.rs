@@ -313,9 +313,15 @@ pub fn space_advance(defs: &FontDefinitions, font: &egui::FontId) -> Option<f32>
 /// points from the window's top left corner; the band comes back in device pixels, and whether
 /// Qt antialiases it.
 ///
+/// A hinting not read (`hinting` `None`) lays the line by the core's light function,
+/// `native_theme::fonts::qt_mnemonic_line`, where the core's hinted one gives none: KDE always
+/// draws the line, and a theme that read no system's hinting (the bundled presets read none) is
+/// laid as K783's session read it, slight, whose metrics are the light functions' (kde-more.md
+/// K783: slight equals no fonts.conf of its own at 70 of 70 sizes). The atlas reports the
+/// hinting not read ([`Note::Unread`](crate::Note::Unread)).
+///
 /// `None` where no face of the family holds the character, and every case the core refuses (its
-/// documentation lists each): a hinting not read (`hinting` `None`), so a label under an unread
-/// hinting draws no mnemonic line rather than light's (core round 83), a face that does not parse, has no `post` table, an underline
+/// documentation lists each): a face that does not parse, has no `post` table, an underline
 /// thickness of 0 or less or an odd one, or embedded bitmaps; a size or a `scale` it refuses, a
 /// baseline that is not finite, a piece starting left of the window's edge or not ending at or
 /// after its start.
@@ -334,16 +340,22 @@ pub fn mnemonic_line(
     piece: std::ops::Range<f32>,
 ) -> Option<QtMnemonicLine> {
     let data = holding(defs, font, mark)?;
-    native_theme::fonts::qt_mnemonic_line_hinted(
-        (*data.font).as_ref(),
-        data.index,
-        font.size,
-        scale,
-        hinting,
-        host,
-        baseline,
-        piece,
-    )
+    let face = (*data.font).as_ref();
+    match hinting {
+        Some(hinting) => native_theme::fonts::qt_mnemonic_line_hinted(
+            face,
+            data.index,
+            font.size,
+            scale,
+            Some(hinting),
+            host,
+            baseline,
+            piece,
+        ),
+        None => native_theme::fonts::qt_mnemonic_line(
+            face, data.index, font.size, scale, host, baseline, piece,
+        ),
+    }
 }
 
 /// How far below the top of a label's line box in `font` KDE's Qt lays its baseline, unrounded,
@@ -353,9 +365,11 @@ pub fn mnemonic_line(
 /// takes the ascent rounded to a whole pixel). A label whose line box egui lays at a top `y` has
 /// Qt's baseline at `y` plus this, whatever device row epaint draws its glyphs on.
 ///
-/// `None` where no face heads the family, and every case the core refuses: a hinting not read
-/// (`hinting` `None`, not taken as light's, core round 83), a face that does not parse, has
-/// embedded bitmaps, no ascent and descent pair or one that sums to 0 or less, or 0
+/// A hinting not read (`hinting` `None`) takes the core's light function,
+/// `native_theme::fonts::qt_line_ascent`, as [`mnemonic_line`] says why.
+///
+/// `None` where no face heads the family, and every case the core refuses: a face that does not
+/// parse, has embedded bitmaps, no ascent and descent pair or one that sums to 0 or less, or 0
 /// units per em; a size it refuses, a scale that is not a positive number.
 pub fn line_ascent(
     defs: &FontDefinitions,
@@ -364,13 +378,20 @@ pub fn line_ascent(
     hinting: Option<FontHinting>,
 ) -> Option<f32> {
     let data = heading(defs, font)?;
-    native_theme::fonts::qt_line_ascent_hinted(
-        (*data.font).as_ref(),
-        data.index,
-        font.size,
-        scale,
-        hinting,
-    )
+    let face = (*data.font).as_ref();
+    match hinting {
+        Some(hinting) => native_theme::fonts::qt_line_ascent_hinted(
+            face,
+            data.index,
+            font.size,
+            scale,
+            Some(hinting),
+        ),
+        None if scale.is_finite() && scale > 0.0 => {
+            native_theme::fonts::qt_line_ascent(face, data.index, font.size)
+        }
+        None => None,
+    }
 }
 
 /// Whether a label's marked character kerns, so that KDE's Qt cuts its mnemonic's line at the
@@ -812,8 +833,9 @@ mod runs {
         let head = heading(&defs, &font).ok_or("no face")?;
         let core = native_theme::fonts::qt_line_ascent(head.bytes(), head.index, font.size);
         assert!(core.is_some());
-        // an unread hinting gives none, never light's (core round 83)
-        assert_eq!(line_ascent(&defs, &font, 1.0, None), None);
+        // an unread hinting takes the light function's (the ruling of 2026-12-27)
+        assert_eq!(line_ascent(&defs, &font, 1.0, None), core);
+        assert_eq!(line_ascent(&defs, &font, 0.0, None), None);
         // the system's hinting reaches the core: medium or full at 1 takes the ascent whole
         // (K783), slight and none light's cut, as does medium at another scale
         let light = core.ok_or("no ascent")?;
@@ -861,18 +883,29 @@ mod runs {
         assert!(!std::ptr::eq(held, head), "{lacking:?}: a fallback");
         let piece = 10.0..20.0;
         for hinting in [None, Some(FontHinting::Slight), Some(FontHinting::Full)] {
-            let own = native_theme::fonts::qt_mnemonic_line_hinted(
-                held.bytes(),
-                held.index,
-                font.size,
-                1.0,
-                hinting,
-                MnemonicLineHost::MenuEntry,
-                20.0,
-                piece.clone(),
-            );
-            // an unread hinting draws no line, never light's (core round 83)
-            assert_eq!(own.is_some(), hinting.is_some(), "{hinting:?}");
+            // an unread hinting is laid by the light function (the ruling of 2026-12-27)
+            let own = match hinting {
+                Some(_) => native_theme::fonts::qt_mnemonic_line_hinted(
+                    held.bytes(),
+                    held.index,
+                    font.size,
+                    1.0,
+                    hinting,
+                    MnemonicLineHost::MenuEntry,
+                    20.0,
+                    piece.clone(),
+                ),
+                None => native_theme::fonts::qt_mnemonic_line(
+                    held.bytes(),
+                    held.index,
+                    font.size,
+                    1.0,
+                    MnemonicLineHost::MenuEntry,
+                    20.0,
+                    piece.clone(),
+                ),
+            };
+            assert!(own.is_some(), "{hinting:?}");
             assert_eq!(
                 mnemonic_line(
                     &defs,
