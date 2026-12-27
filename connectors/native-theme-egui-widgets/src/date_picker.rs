@@ -14,7 +14,6 @@ use native_theme_egui::{
 
 use crate::button::{Button, ButtonKind};
 use crate::combo_box::ComboBox;
-use crate::marks::Arrow;
 use crate::{dialog, field, menu, popups, scope, text};
 
 mod grid;
@@ -83,8 +82,8 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<Date> + 'a>;
 /// - *The popup* is a menu's (`Role::Menu`): its panel, and its way in and out. Above the days
 ///   stand the buttons a year and a month back, the month and the year in `calendar.title`, and
 ///   the buttons a month and a year on, their icons by name (`arrow-left` and the like, at
-///   `icons.sizes.small`, a stand-alone tool button's); an icon set without those names leaves `marks.arrow` on the month's
-///   buttons and no year's. The month opens a menu of the months, the year a field in a menu's
+///   `icons.sizes.small`, a stand-alone tool button's); an icon set without those names leaves
+///   egui_extras' own `<<` and `>>` on the month's buttons and no year's. The month opens a menu of the months, the year a field in a menu's
 ///   panel, or, where the theme states `calendar.year_bevel`, the bare text in a box of that
 ///   bevel, `calendar.year_popup`'s fill, corners and padding, `calendar.year_field_chars` wide.
 /// - *The days:* the free days' names in `calendar.holiday`, as the Sundays of the month; the
@@ -639,7 +638,9 @@ impl Parts<'_, '_> {
     /// The button that makes `step`, an auto-raised tool button as `KDatePicker`'s (kde-more.md
     /// K272): its icon in `toolbar.button_icon`'s colour of its state, else the colour it
     /// letters a label in, lightened under the pointer and pressed where the theme draws it so
-    /// (`IconRenderingMode::Lightened`); none for a year where the icon set has no icon for it.
+    /// (`IconRenderingMode::Lightened`). Where the icon set has no icon for it, a month's is
+    /// egui_extras' own text, `<<` back and `>>` on (mirrored from right to left), as no theme
+    /// value states an arrow's size and pen for it; a year's is none.
     fn step(&self, ui: &mut egui::Ui, step: Step, name: &str) -> Option<egui::Response> {
         let rtl = self.look.rtl();
         if let Some((icon, tinted)) = self.icon(ui, step.icon(rtl)) {
@@ -651,31 +652,14 @@ impl Parts<'_, '_> {
         if step.is_year() {
             return None;
         }
-        let side = ui.spacing().interact_size.y;
-        let button = Button::new("")
-            .kind(ButtonKind::Tool)
-            .min_size(egui::Vec2::splat(side));
-        let response = ui.add(button);
-        let width = ui.spacing().icon_width;
-        let place = egui::Rect::from_center_size(response.rect.center(), egui::Vec2::splat(width));
-        let quarter = std::f32::consts::FRAC_PI_2;
-        let turn = if (step == Step::MonthBack) == rtl {
-            -quarter
+        // egui_extras' own month step (`datepicker/popup.rs`), pointing as the icon would
+        let text = if (step == Step::MonthBack) == rtl {
+            ">>"
         } else {
-            quarter
+            "<<"
         };
-        let stroke = ui.visuals().widgets.inactive.fg_stroke;
-        let shape = match self.themed {
-            Some((_, r)) => Arrow::of(r, &r.combo_box.chevron(WidgetState::NONE)).shape(
-                ui.ctx(),
-                place,
-                turn,
-                stroke,
-            ),
-            None => crate::marks::chevron(place, turn, stroke),
-        };
-        ui.painter().add(shape);
-        Some(named(response, name))
+        let button = Button::new(text).kind(ButtonKind::Tool);
+        Some(named(ui.add(button), name))
     }
 
     /// The row above the days: the date a button of it, the month's menu or the year's field

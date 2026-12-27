@@ -73,20 +73,24 @@ impl Marked {
     }
 
     /// The label laid in `ui`, in `fallback` where it names no font, its marks stripped; where
-    /// `split` (the mnemonic's line shows), its pieces shaped apart, so that a kerning pair
-    /// across the mark is lost (`fonts::qt_mnemonic_pieces`, K637), the galley as wide as the
+    /// `shown` (the mnemonic's line shows) under a theme `r` that states the line
+    /// `MnemonicLinePlacement::QtBand`, Qt's drawing, its pieces shaped apart, so that a kerning
+    /// pair across the mark is lost (`fonts::qt_mnemonic_pieces`, K637), the galley as wide as the
     /// text laid whole, Qt's laid-out width, and its glyphs moved by `keep`'s share of what the
     /// split adds (K638): none for a label laid from its left end, all of it from its right end,
     /// half for a centred one (K638: `&Tools` from 10.2031 to 9.75 in a title 52 wide). The
     /// glyphs keep their fraction of a device pixel: the move's whole device pixels move the row,
-    /// what is left is laid as the row's leading space, which egui places the glyphs by.
+    /// what is left is laid as the row's leading space, which egui places the glyphs by. Under
+    /// any other line the label is laid whole.
     pub(crate) fn galley(
         &self,
         ui: &egui::Ui,
+        r: &ResolvedTheme,
         fallback: egui::FontSelection,
-        split: bool,
+        shown: bool,
         keep: Keep,
     ) -> Arc<egui::Galley> {
+        let split = shown && r.typography.mnemonic_line == Some(MnemonicLinePlacement::QtBand);
         let lay = |pieces: Option<&[std::ops::Range<usize>]>, lead: f32| {
             let mut job = self.job(ui, fallback.clone(), pieces);
             if let Some(section) = job.sections.first_mut() {

@@ -1890,7 +1890,9 @@ fn the_tables_colours_are_kdes_only_under_its_placement() -> TestResult {
 /// KDE's end of the names' ground and line is the theme's `calendar.table_placement`, not a KDE
 /// theme's alone: adwaita with `k_date_table` stated by a patch ends them on KDE's last column
 /// from 1 up ([`names_last_from_one`]), which at some widths falls one device column short of
-/// the table's edge; both ways, at tables 283 to 300 wide. Which column KDE's rule picks is the
+/// the table's edge; both ways, at tables 320 to 337 wide, wider than the row above the days,
+/// which egui_extras' own month steps, drawn where no arrow icon loads, make 308.9 wide at 1
+/// (read in this test's run under adwaita). Which column KDE's rule picks is the
 /// kde-breeze tests' (`the_names_ground_and_line_end_where_kdes_do`), as it counts from the
 /// panel's corner. Under none egui_extras' layout and colours stand
 /// (`the_tables_colours_are_kdes_only_under_its_placement`).
@@ -1916,7 +1918,7 @@ fn the_names_end_where_the_theme_states_it() -> TestResult {
     let mut short = 0;
     for stated in [true] {
         for rtl in [false, true] {
-            for (width, ppp) in (283..=300).flat_map(|w| [(w, 1.0), (w, 1.25), (w, 2.0)]) {
+            for (width, ppp) in (320..=337).flat_map(|w| [(w, 1.0), (w, 1.25), (w, 2.0)]) {
                 let width = width as f32;
                 let names = Names::of(&theme(width / COLUMNS - widest, stated), rtl, ppp)?;
                 let case = format!("{stated} {width} {rtl} at {ppp}: {:?}", names.table);
@@ -2351,7 +2353,8 @@ fn the_navigation_buttons_are_tool_buttons() -> TestResult {
 
 /// [`the_navigation_buttons_are_tool_buttons`]'s lines, fills and text where no icon is loaded
 /// and so no host's icon read: on Windows and macOS, and on Linux without `system-icons`; the
-/// month's arrows, its name and the year, the year's steps not drawn without an icon.
+/// month's steps (egui_extras' own text), its name and the year, the year's steps not drawn
+/// without an icon.
 #[cfg(not(all(target_os = "linux", feature = "system-icons")))]
 #[test]
 fn the_navigation_buttons_are_tool_buttons_without_icons() -> TestResult {
@@ -3387,8 +3390,38 @@ fn the_rows_are_measured_by_their_boxes() -> TestResult {
     Ok(())
 }
 
-/// The navigation's icons by name; a set without them leaves the arrows of the month's buttons
-/// and no year's. The icon themes are fixtures in a child process.
+/// An icon set without the navigation's icons (Material names none of them) leaves egui_extras'
+/// own month steps, `<<` back and `>>` on, mirrored from right to left, and no year's: no theme
+/// value states an arrow's size and pen for them, so nothing of another widget's is drawn there.
+#[test]
+fn without_the_arrows_icons_the_months_steps_are_egui_extras_own() -> TestResult {
+    use native_theme_egui::native_theme::icons::IconSet;
+    let theme = breeze().with_transform(|r| r.icons.set = IconSet::Material);
+    for (direction, back, on) in [(Direction::Ltr, "<<", ">>"), (Direction::Rtl, ">>", "<<")] {
+        let atlas = atlas_of(&theme, |c| {
+            c.with_direction(direction)
+                .with_motion(native_theme_egui::native_theme::MotionPreference::Reduced)
+        });
+        let picker = Picker::of(installed_atlas(&atlas), TODAY, |picker| picker);
+        for (name, want) in [("Previous month", back), ("Next month", on)] {
+            let place = picker.named(name)?;
+            let text = picker.text_in(place)?;
+            assert_eq!(text.galley.text(), want, "{direction:?}: {name}");
+            let drawn = flat(&picker.out.shapes).into_iter().any(|shape| {
+                matches!(shape, egui::Shape::Path(_) | egui::Shape::Mesh(_))
+                    && place.contains_rect(shape.visual_bounding_rect())
+            });
+            assert!(!drawn, "{direction:?}: {name} draws no arrow");
+        }
+        for name in ["Previous year", "Next year"] {
+            assert!(picker.named(name).is_err(), "{direction:?}: {name}");
+        }
+    }
+    Ok(())
+}
+
+/// The navigation's icons by name; a set without them leaves the month's buttons, egui_extras'
+/// own steps, and no year's. The icon themes are fixtures in a child process.
 #[cfg(all(target_os = "linux", feature = "system-icons"))]
 #[test]
 fn arrows_by_name_and_the_fallback_without_them() -> TestResult {

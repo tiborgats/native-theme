@@ -498,8 +498,7 @@ fn scene(
 /// The window no longer being the active one closes an open tooltip at once, ends a running delay
 /// and the short delay of the next one (K98); while it is not active none opens. Active again,
 /// with the pointer where it was, none opens before the pointer moves, which then waits the whole
-/// `tooltip_show_ms`, as KDE's tooltip is taken to wait from a move (not measured: a
-/// `[measure 0.8.3]` entry in `docs/todo.md`, the connectors' source citations).
+/// `tooltip_show_ms`, as KDE's tooltip waits from a move (kde-more.md K1063).
 #[test]
 fn a_window_no_longer_active_has_no_tooltip() -> TestResult {
     let (_, r) = kde()?;

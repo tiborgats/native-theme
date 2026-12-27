@@ -1,5 +1,5 @@
 //! The keys of the menus of a bar and the one highlighted row they share with the pointer
-//! (kde-more.md K225, K573, K171, K575; the sharing itself not measured: `menu::current`).
+//! (kde-more.md K225, K573, K171, K575; the sharing itself K1058).
 
 use super::*;
 
