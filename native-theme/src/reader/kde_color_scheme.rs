@@ -54,16 +54,22 @@ fn int(bytes: &[u8]) -> Option<i32> {
 }
 
 /// The window colour's red, green and blue as KConfig reads the entry; the default where the
-/// entry is absent or KConfig refuses it. The forms KConfig reads as an invalid colour or hands to
-/// Qt's colour parser (no comma, or a leading `#`) are read as unset, giving the default.
+/// entry is absent or KConfig refuses it. Of the forms KConfig hands to Qt's colour parser (no
+/// comma, or a leading `#`), `#rrggbb` and a lower-case colour name are read as the KDE reader
+/// reads its colours ([`kconfig_colour`](crate::kde::colors::kconfig_colour); kde-more.md K1243,
+/// K1244), so that the scheme and the window colour the reader states agree; every other such
+/// form, and one KConfig reads as an invalid colour, is read as unset, giving the default.
 fn window_colour(background_normal: Option<&str>) -> [u8; 3] {
     let Some(value) = background_normal else {
         return DEFAULT_WINDOW;
     };
-    let value = value.as_bytes();
-    if value.first() == Some(&b'#') || !value.contains(&b',') {
-        return DEFAULT_WINDOW;
+    if value.starts_with('#') || !value.contains(',') {
+        return crate::kde::colors::kconfig_colour(value).map_or(DEFAULT_WINDOW, |colour| {
+            let [r, g, b, _alpha] = colour.to_srgb8();
+            [r, g, b]
+        });
     }
+    let value = value.as_bytes();
     let pieces: Vec<&[u8]> = value.split(|b| *b == b',').collect();
     if !matches!(pieces.len(), 3 | 4) {
         return DEFAULT_WINDOW;
@@ -196,7 +202,7 @@ mod tests {
             failures.len(),
             failures.join("\n")
         );
-        assert_eq!(rows, 110);
+        assert_eq!(rows, 115);
         println!("kde_color_scheme: {rows} of {rows} rows pass");
     }
 

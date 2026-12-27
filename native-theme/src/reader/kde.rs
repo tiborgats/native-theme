@@ -451,8 +451,11 @@ fn look_and_feel_files(
 /// reads them, but `[Colors:Header][Inactive]` the `[Colors:Window]` keys,
 /// `[Colors:Window][Inactive]` not read (K1249, measured, probe Q75),
 /// where the file has both groups and no `TintFactor` (with one, Plasma tints
-/// the file's own, which the colours keep: K157), and the title bars from `[WM]`, which
-/// Plasma writes, where it has no Header group; with `[General]
+/// the file's own, which the colours keep: K157); where it has the Header
+/// group alone, the file as it is, Plasma writing no subgroup and KWin
+/// drawing the Header group, its close Header's own negative, else
+/// Window's (K1256, K1257, measured, probe Q76); and the title bars from
+/// `[WM]`, which Plasma writes, where it has no Header group; with `[General]
 /// TintFactor` where the key is there (a value that is no number reads as
 /// KConfig's default, `DefaultTintFactor`: kconfiggroup.cpp
 /// `convertToQVariant` at kconfig v6.33.0) and `TitlebarIsAccentColored`, else
@@ -495,6 +498,10 @@ pub(crate) fn scheme_file(text: &str) -> KdeSchemeFile {
         let foreground = window_title_value(&file, WINDOW, "ForegroundNormal");
         let [invalid, _] = title_text_invalid(&file);
         colors.kde_title_text_invalid = [invalid; 2];
+        let [[bar_unread, _], [text_unread, _]] =
+            title_bars_unread(&file, [surface(background, foreground, None); 2]);
+        colors.kde_title_bar_unread = [bar_unread; 2];
+        colors.kde_title_text_unread = [text_unread; 2];
         colors.kde_title_bar_inactive_negative = wm_close_negative(&file);
         let effects = colors.kde_effects.and_then(|e| e.inactive);
         let inactive = |own: Option<Color>, kind| match (own, background, effects) {
@@ -583,7 +590,7 @@ pub(crate) fn lay_scheme_files(
 /// ([`kde_color_scheme()`], its table `tests/vectors/reader.kde_color_scheme.tsv`):
 /// dark where the grey of `[Colors:Window] BackgroundNormal` is below 192,
 /// else light, Breeze Light's window colour standing in where the entry is
-/// absent or not a colour KConfig reads. It replaces 0.7.2's
+/// absent or not a colour the rule reads. It replaces 0.7.2's
 /// `kde::is_dark_theme` (plan, Appendix B).
 fn scheme(ini: &Ini) -> Scheme {
     match kde_color_scheme(ini.get("Colors:Window", "BackgroundNormal").as_deref()) {
@@ -1101,6 +1108,8 @@ fn os_colors(ini: &Ini) -> OsColors {
     ]
     .map(|key| window_group_value(ini, key));
     let (title_bar, title_bar_inactive) = title_bars(ini);
+    let [kde_title_bar_unread, kde_title_text_unread] =
+        title_bars_unread(ini, [title_bar, title_bar_inactive]);
     let surfaces = OsSurfaceOverrides {
         window: window_set(ini),
         view: set(ini, "Colors:View", true),
@@ -1144,7 +1153,13 @@ fn os_colors(ini: &Ini) -> OsColors {
         kde_title_bars_from_wm: title_bar_source(ini) == TitleBarSource::Wm,
         kde_wm_frame: color(ini, "WM", "frame"),
         kde_wm_inactive_frame: color(ini, "WM", "inactiveFrame"),
-        kde_title_bar_inactive_negative: inactive_header_negative(ini),
+        // With the inactive effects on, the preset takes the close colour through them against the
+        // inactive bar, in both states (K1190, K1232): none where that bar is unknown (K1254: the
+        // close translucent over a bar of four numbers, not measured on the screen)
+        kde_title_bar_inactive_negative: inactive_header_negative(ini).filter(|_| {
+            let [_, inactive_bar] = kde_title_bar_unread;
+            !(inactive_bar && inactive_effects_on(ini))
+        }),
         kde_title_text_invalid: title_text_invalid(ini),
         kde_header_unread: ["BackgroundNormal", "ForegroundNormal"].map(|key| {
             matches!(
@@ -1152,6 +1167,8 @@ fn os_colors(ini: &Ini) -> OsColors {
                 SchemeKey::Invalid | SchemeKey::Unread
             )
         }),
+        kde_title_bar_unread,
+        kde_title_text_unread,
         ..OsColors::default()
     };
     // A file that states nothing of the scheme leaves the preset's, which has a Header group.
@@ -1238,15 +1255,19 @@ const INVALID_TITLE_TEXT: [u8; 3] = [0, 0, 0];
 enum SchemeKey {
     /// The colour written: in `[Colors:Window]` and `[Colors:Header]` in
     /// each form [`kconfig_colour`] reads (kde-more.md K1243, K1244,
-    /// measured, probe Q74), elsewhere three numbers.
+    /// measured, probe Q74), in `[Colors:Header][Inactive]` its
+    /// `ForegroundNormal` too (K1252, probe Q76) and its `BackgroundNormal`
+    /// in three numbers, `#rrggbb` or four numbers (K1254), elsewhere three
+    /// numbers.
     Colour(Color),
     /// Not there, or, in `[Colors:Window]`, and in `[Colors:Header]` and
     /// `[Colors:Header][Inactive]` where the file has both, a value with a
-    /// comma that is no colour in one of the forms measured
-    /// ([`is_measured_comma_form`]: "300,x,12", "10,20", "300,40,12"), which
-    /// the client and KWin fill as a missing key (kde-more.md K1234, probe
-    /// Q73; K1241, probe Q74: a Header value Window's, for the subgroup
-    /// too; measured, light and dark).
+    /// comma that is no colour in one of the shapes measured there
+    /// ([`CommaShape`]), which the client and KWin fill as a missing key
+    /// (kde-more.md K1234, probe Q73; K1241, probe Q74: a Header value
+    /// Window's, for the subgroup too; K1252, K1253, K1255, probe Q76;
+    /// measured, light and dark); under a lone `[Colors:Header]` its
+    /// `ForegroundNormal` alike (K1251).
     Missing,
     /// In the same groups, an empty value or a lower-case word that names
     /// no colour ([`is_invalid_word`]): an invalid colour to the client
@@ -1254,15 +1275,80 @@ enum SchemeKey {
     /// caption buttons' glyphs and fills it lights from it not at all
     /// (K1235, probe Q73: Window's "abc" and empty; K1242, probe Q74: the
     /// same in the Header groups, a bar black where it is the background;
-    /// measured, light and dark).
+    /// K1251, K1252, probe Q76: a lone Header's `ForegroundNormal` and the
+    /// subgroup's; measured, light and dark).
     Invalid,
     /// A value the reader does not read in any other form, such as `#f00`,
-    /// an upper-case word, two numbers with spaces or four with a sign;
-    /// under a lone `[Colors:Header]` a value no colour; in the Window
-    /// set's `[Inactive]` subgroup a value no three numbers; in
-    /// `[Colors:Header][Inactive]` a value of another colour form (not
-    /// measured: none, and no other key stands in for it).
+    /// an upper-case word, two numbers with spaces or four with a sign, a
+    /// comma shape not measured in its group; under a lone
+    /// `[Colors:Header]` a value no colour in a key other than
+    /// `ForegroundNormal`; in the Window set's `[Inactive]` subgroup a value
+    /// no three numbers; in `[Colors:Header][Inactive]` a colour form not
+    /// measured there (not measured: none, and no other key stands in for
+    /// it).
     Unread,
+}
+
+/// A shape of a value with a comma that is no colour, which KWin and the
+/// client took as a missing key where it was measured ([`SchemeKey::Missing`]).
+#[derive(Clone, Copy, PartialEq)]
+enum CommaShape {
+    /// Two fields of digits ("10,20": kde-more.md K1234 in `[Colors:Window]`;
+    /// K1241 in the Header groups).
+    TwoNumbers,
+    /// Three fields, one a single ASCII letter and two of digits ("300,x,12":
+    /// K1234, K1241; "300,X,12": K1251 to K1253, K1255).
+    LetterAmongNumbers,
+    /// Three fields of digits, a number past 255 among them ("300,40,12":
+    /// K1234, in `[Colors:Window]`).
+    NumberPast255,
+    /// Three fields of a single lower-case ASCII letter each ("a,b,c":
+    /// K1251 to K1253, K1255).
+    ThreeLetters,
+    /// Five fields of digits ("1,2,3,4,5": K1255, in `[Colors:Window]`).
+    FiveNumbers,
+}
+
+/// The shape of `value`, a value with a comma that is no colour, where it is
+/// one of [`CommaShape`]'s.
+fn comma_shape(value: &str) -> Option<CommaShape> {
+    let fields: Vec<&str> = value.split(',').collect();
+    let digits = |field: &&str| !field.is_empty() && field.bytes().all(|b| b.is_ascii_digit());
+    let letter = |field: &&str| field.len() == 1 && field.bytes().all(|b| b.is_ascii_alphabetic());
+    let lower = |field: &&str| field.len() == 1 && field.bytes().all(|b| b.is_ascii_lowercase());
+    let count = |of: &dyn Fn(&&str) -> bool| fields.iter().filter(|field| of(field)).count();
+    match fields.len() {
+        2 if count(&digits) == 2 => Some(CommaShape::TwoNumbers),
+        3 if count(&digits) == 2 && count(&letter) == 1 => Some(CommaShape::LetterAmongNumbers),
+        3 if count(&digits) == 3 && crate::kde::parse_rgb(value).is_none() => {
+            Some(CommaShape::NumberPast255)
+        }
+        3 if count(&lower) == 3 => Some(CommaShape::ThreeLetters),
+        5 if count(&digits) == 5 => Some(CommaShape::FiveNumbers),
+        _ => None,
+    }
+}
+
+/// Whether `value` has a comma shape measured as a missing key in `section`
+/// ([`comma_shape`]): every shape in `[Colors:Window]`; two numbers, a
+/// letter among numbers and three letters in the Header groups where the
+/// file has both (a lone `[Colors:Header]`'s are [`scheme_key`]'s: a letter
+/// among numbers and three letters, K1251). The Header groups' shapes
+/// were read on `ForegroundNormal` for three letters and the upper-case
+/// letter (K1251 to K1253), on `BackgroundNormal`, `ForegroundNormal` and
+/// `ForegroundNegative` for the others (K1241): one rule for the group's
+/// keys.
+fn is_measured_comma_form(section: &str, value: &str) -> bool {
+    use CommaShape::{LetterAmongNumbers, ThreeLetters, TwoNumbers};
+    let Some(shape) = comma_shape(value) else {
+        return false;
+    };
+    let both_headers = [TwoNumbers, LetterAmongNumbers, ThreeLetters];
+    match section {
+        WINDOW => true,
+        HEADER | HEADER_INACTIVE => both_headers.contains(&shape),
+        _ => false,
+    }
 }
 
 /// Whether `value` is no colour that KWin and the client hold as an invalid
@@ -1279,26 +1365,6 @@ fn is_invalid_word(value: &str) -> bool {
             && kconfig_colour(value).is_none())
 }
 
-/// Whether `value` has one of the forms with a comma that probe Q73 wrote as
-/// a `[Colors:Window]` key and KWin and the client took as missing
-/// (kde-more.md K1234): two fields of digits ("10,20"), or three fields of
-/// digits or ASCII letters that are no colour, a letter field among them
-/// ("300,x,12") or a number past 255 ("300,40,12").
-fn is_measured_comma_form(value: &str) -> bool {
-    let fields: Vec<&str> = value.split(',').collect();
-    let digits = |field: &&str| !field.is_empty() && field.bytes().all(|b| b.is_ascii_digit());
-    let letters =
-        |field: &&str| !field.is_empty() && field.bytes().all(|b| b.is_ascii_alphabetic());
-    match fields.as_slice() {
-        [_, _] => fields.iter().all(digits),
-        [_, _, _] => {
-            fields.iter().all(|field| digits(field) || letters(field))
-                && crate::kde::parse_rgb(value).is_none()
-        }
-        _ => false,
-    }
-}
-
 /// The colour set's `key` in `section` (`[Colors:Window]`, the Header set's
 /// groups or an `[Inactive]` subgroup) as [`SchemeKey`] sorts it, by the
 /// forms measured in each.
@@ -1307,11 +1373,19 @@ fn scheme_key(ini: &Ini, section: &str, key: &str) -> SchemeKey {
         return SchemeKey::Missing;
     };
     let both_headers = has_group(ini, HEADER) && has_group(ini, HEADER_INACTIVE);
+    let foreground = key == "ForegroundNormal";
     // (every colour form read, malformed values sorted as measured)
     let (forms, sorted) = match section {
         WINDOW => (true, true),
-        HEADER => (true, both_headers),
-        HEADER_INACTIVE => (false, true),
+        HEADER => (true, both_headers || foreground),
+        // K1252: ForegroundNormal in every form; K1254: BackgroundNormal as `#rrggbb` and as four
+        // numbers
+        HEADER_INACTIVE => (
+            foreground
+                || (key == "BackgroundNormal"
+                    && (value.starts_with('#') || value.split(',').count() == 4)),
+            true,
+        ),
         _ => (false, false),
     };
     let colour = if forms {
@@ -1319,9 +1393,18 @@ fn scheme_key(ini: &Ini, section: &str, key: &str) -> SchemeKey {
     } else {
         color(ini, section, key)
     };
+    // A lone Header group's ForegroundNormal: the shapes K1251 read
+    let measured_comma = if section == HEADER && !both_headers {
+        matches!(
+            comma_shape(&value),
+            Some(CommaShape::LetterAmongNumbers | CommaShape::ThreeLetters)
+        )
+    } else {
+        is_measured_comma_form(section, &value)
+    };
     match colour {
         Some(colour) => SchemeKey::Colour(colour),
-        None if sorted && is_measured_comma_form(&value) => SchemeKey::Missing,
+        None if sorted && measured_comma => SchemeKey::Missing,
         None if sorted && is_invalid_word(&value) => SchemeKey::Invalid,
         None => SchemeKey::Unread,
     }
@@ -1370,10 +1453,32 @@ fn invalid_title_colour(ini: &Ini) -> Option<Color> {
     (!inactive_effects_on(ini)).then(|| Color::from_srgb8(r, g, b, u8::MAX))
 }
 
+/// Whether the `BackgroundNormal` the title bar takes from `section` is
+/// written as four numbers, a colour with its alpha: the section's own, or,
+/// where `header` and the section lacks the key, `[Colors:Window]`'s, which
+/// the Header set takes then ([`header_value`]). KWin's window capture held
+/// such a bar at another alpha than the key's (#c00000ff for alpha 128) and
+/// what it shows on the screen was not measured (kde-more.md K1254, probe
+/// Q76), so the title bar states none for it.
+fn background_with_alpha(ini: &Ini, section: &str, header: bool) -> bool {
+    const KEY: &str = "BackgroundNormal";
+    let four = |section: &str| {
+        matches!(scheme_key(ini, section, KEY), SchemeKey::Colour(_))
+            && ini
+                .get(section, KEY)
+                .is_some_and(|value| value.split(',').count() == 4)
+    };
+    four(section) || (header && scheme_key(ini, section, KEY) == SchemeKey::Missing && four(WINDOW))
+}
+
 /// The title bar's colour `key` KWin takes from the Window set's `section`:
 /// [`window_value`]'s, but black for an invalid `ForegroundNormal` with the
-/// inactive effects off ([`invalid_title_colour`]).
+/// inactive effects off ([`invalid_title_colour`]), and none for a
+/// background of four numbers ([`background_with_alpha`]).
 fn window_title_value(ini: &Ini, section: &str, key: &str) -> Option<Color> {
+    if key == "BackgroundNormal" && background_with_alpha(ini, section, false) {
+        return None;
+    }
     match scheme_key(ini, section, key) {
         SchemeKey::Invalid if key == "ForegroundNormal" => invalid_title_colour(ini),
         _ => window_value(ini, section, key),
@@ -1381,12 +1486,23 @@ fn window_title_value(ini: &Ini, section: &str, key: &str) -> Option<Color> {
 }
 
 /// The title bar's colour `key` KWin takes from the Header set's `section`:
-/// [`header_value`]'s, but black for an invalid `BackgroundNormal` or
-/// `ForegroundNormal` with the inactive effects off, the state's bar or title
-/// (kde-more.md K1242, measured, probe Q74, light and dark, both Header
-/// groups; [`invalid_title_colour`]).
+/// [`header_value`]'s, but black for an invalid `BackgroundNormal` with the
+/// inactive effects off, the state's bar (kde-more.md K1242, measured, probe
+/// Q74, light and dark, both Header groups; [`invalid_title_colour`]), and
+/// for an invalid `ForegroundNormal` the effects off or on, the state's title
+/// (K1242; K1251 to K1253, probe Q76: under the lone Header group and both,
+/// the active title black with the effects on too, and the inactive one,
+/// with them on, black taken through the effects as a valid colour); none
+/// for a background of four numbers ([`background_with_alpha`]).
 fn header_title_value(ini: &Ini, section: &str, key: &str) -> Option<Color> {
+    if key == "BackgroundNormal" && background_with_alpha(ini, section, true) {
+        return None;
+    }
     match scheme_key(ini, section, key) {
+        SchemeKey::Invalid if key == "ForegroundNormal" => {
+            let [r, g, b] = INVALID_TITLE_TEXT;
+            Some(Color::from_srgb8(r, g, b, u8::MAX))
+        }
         SchemeKey::Invalid => invalid_title_colour(ini),
         _ => header_value(ini, section, key),
     }
@@ -1400,8 +1516,12 @@ fn header_title_value(ini: &Ini, section: &str, key: &str) -> Option<Color> {
 /// [`header_title_value`]; kde-more.md K1235, measured, probe Q73, the
 /// Window set without its `[Inactive]` subgroup; K1242, probe Q74, the
 /// Header group for the active state and `[Colors:Header][Inactive]` for the
-/// inactive one; with the effects on not measured, the title's colour then
-/// not stated). The inactive one is the set's `[Inactive]` subgroup's where
+/// inactive one; under the Window set with the effects on not measured, the
+/// title's colour then not stated). Under the Header set the title is black
+/// with the effects on too, and the inactive one, with them on, is no
+/// invalid one: KWin draws the black taken through the effects, a valid
+/// colour, with its glyphs and fills (K1251 to K1253, probe Q76, the lone
+/// Header group and both). The inactive one is the set's `[Inactive]` subgroup's where
 /// the file has it; the Window set's subgroup's values the reader sorts as
 /// missing or unread alone, never invalid ([`SchemeKey::Unread`]), so that
 /// it is false there, and the active one with that subgroup there was not
@@ -1409,13 +1529,18 @@ fn header_title_value(ini: &Ini, section: &str, key: &str) -> Option<Color> {
 fn title_text_invalid(ini: &Ini) -> [bool; 2] {
     let invalid =
         |section: &str| scheme_key(ini, section, "ForegroundNormal") == SchemeKey::Invalid;
-    let (group, sub) = match title_bar_source(ini) {
-        TitleBarSource::Header => (HEADER, HEADER_INACTIVE),
-        TitleBarSource::Window if states_a_scheme(ini) => (WINDOW, WINDOW_INACTIVE),
+    let (group, sub, header) = match title_bar_source(ini) {
+        TitleBarSource::Header => (HEADER, HEADER_INACTIVE, true),
+        TitleBarSource::Window if states_a_scheme(ini) => (WINDOW, WINDOW_INACTIVE, false),
         TitleBarSource::Window | TitleBarSource::Wm => return [false; 2],
     };
     let inactive = if has_group(ini, sub) { sub } else { group };
-    [invalid(group), invalid(inactive)]
+    // K1251, K1252: under the Header set with the effects on, the inactive title is the black
+    // taken through them, a valid colour whose glyphs and fills KWin draws
+    [
+        invalid(group),
+        invalid(inactive) && !(header && inactive_effects_on(ini)),
+    ]
 }
 
 /// Whether `ini`'s `[ColorEffects:Inactive]` effects are on, off where the
@@ -1508,6 +1633,39 @@ fn title_bars(ini: &Ini) -> (Option<SurfaceColors>, Option<SurfaceColors>) {
             ),
         ),
     }
+}
+
+/// Whether the title bars `bars` (active, inactive) that [`title_bars`] read
+/// from `ini` leave their background and their text unknown, each by state
+/// ([`OsColors::kde_title_bar_unread`], [`OsColors::kde_title_text_unread`]):
+/// where KWin reads them from the Header set or the Window set, every colour
+/// it draws is one the reader states ([`header_title_value`],
+/// [`window_title_value`]: a key missing the default, an invalid text black
+/// with the inactive effects off), so one stated none is unread or, with the
+/// effects on, invalid (not measured), or a background of four numbers
+/// ([`background_with_alpha`]). With the inactive effects on, the inactive
+/// title text, which they take against the inactive bar, is unknown where
+/// that bar is. Under `[WM]` none, a missing key being the preset's as
+/// before; none where the file states no scheme.
+fn title_bars_unread(ini: &Ini, bars: [Option<SurfaceColors>; 2]) -> [[bool; 2]; 2] {
+    let from_a_set = match title_bar_source(ini) {
+        TitleBarSource::Header => true,
+        TitleBarSource::Window => states_a_scheme(ini),
+        TitleBarSource::Wm => false,
+    };
+    let unread = |of: fn(SurfaceColors) -> Option<Color>| {
+        bars.map(|bar| from_a_set && bar.and_then(of).is_none())
+    };
+    let [bar, [active_text, inactive_text]] =
+        [unread(|bar| bar.background), unread(|bar| bar.foreground)];
+    let [_, inactive_bar] = bar;
+    [
+        bar,
+        [
+            active_text,
+            inactive_text || (inactive_bar && inactive_effects_on(ini)),
+        ],
+    ]
 }
 
 /// The `ForegroundNegative` KWin's Breeze close button is lit from, in an

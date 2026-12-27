@@ -19,23 +19,20 @@
 # plasma-integration platform theme (QStyleHints::colorScheme() on the offscreen platform over the same
 # kdeglobals). The inputs: unset, the BackgroundNormal values of Breeze 6.8.2's three schemes, black,
 # white and alpha, colours on both sides of the threshold, a dark colour's entry in each form KConfig
-# accepts or refuses as a colour, seeded random colours. Left out: 17 values KConfig reads as an
-# invalid colour or through Qt's colour parser, which S9.3 (ADD-A140) has the reader read as unset
-# (its default, light), with Plasma's answer and the colour:
+# accepts or refuses as a colour, seeded random colours. Of the 17 values KConfig reads as an
+# invalid colour or through Qt's colour parser, the five written `#rrggbb` or as a colour name,
+# which the reader reads as the KDE reader reads its colours since 0.8.3 (`kconfig_colour`, core
+# round 87), stand at the table's end, as recorded here; left out are the 12 the reader reads as
+# unset (S9.3, ADD-A140: its default, light), with Plasma's answer and the colour:
 # "": dark (invalid, rgb 0,0,0)
 # "invalid": dark (invalid, rgb 0,0,0)
 # "Invalid": dark (invalid, rgb 0,0,0)
-# "#232629": dark (valid, rgb 35,38,41)
-# "#eff0f1": light (valid, rgb 239,240,241)
 # "#000": dark (valid, rgb 0,0,0)
 # "#fff": light (valid, rgb 255,255,255)
 # "#2326294d": dark (valid, rgb 38,41,77)
 # "#zzzzzz": dark (invalid, rgb 0,0,0)
 # "#": dark (invalid, rgb 0,0,0)
-# "black": dark (valid, rgb 0,0,0)
-# "white": light (valid, rgb 255,255,255)
 # "transparent": dark (valid, rgb 0,0,0)
-# "red": dark (valid, rgb 255,0,0)
 # "35;38;41": dark (invalid, rgb 0,0,0)
 # "35 38 41": dark (invalid, rgb 0,0,0)
 # "35": dark (invalid, rgb 0,0,0)
@@ -150,3 +147,8 @@ none	light
 "151,229,162"	dark
 "163,189,188"	dark
 "135,249,141"	light
+"#232629"	dark
+"#eff0f1"	light
+"black"	dark
+"white"	light
+"red"	dark
