@@ -83,6 +83,8 @@ struct Window {
     /// and the columns it read selected in the last pass.
     mode: Cell<Option<tables::Selection>>,
     picked: RefCell<(Vec<usize>, Vec<usize>)>,
+    /// The current item as the last pass left it (`Look::current_item`).
+    current_item: Cell<Option<(usize, usize)>>,
     out: egui::FullOutput,
 }
 
@@ -170,6 +172,7 @@ impl Window {
             opens_menu: Cell::new(false),
             mode: Cell::new(None),
             picked: RefCell::new((Vec::new(), Vec::new())),
+            current_item: Cell::new(None),
             out: egui::FullOutput::default(),
         };
         window.settle(idle());
@@ -286,6 +289,7 @@ impl Window {
                     self.by_press
                         .set((look.chosen_by_press(), look.pressed_row()));
                     *self.picked.borrow_mut() = (look.selected_rows(), look.selected_columns());
+                    self.current_item.set(look.current_item());
                     if let Some(point) = look.menu_key_point() {
                         self.menu_keys.borrow_mut().push(point);
                         if self.opens_menu.get() {
@@ -5307,55 +5311,280 @@ fn a_long_touch_or_a_scroll_ends_a_row_s_wait_for_its_release() -> TestResult {
     Ok(())
 }
 
+/// What [`Window::held_through`] left: the rows selected and the current item.
+type Held = (Vec<usize>, Option<(usize, usize)>);
+
 impl Window {
-    /// Rows 3 and 5 selected ([`Window::three_and_five`]), a left press on row 5 held, `change`
+    /// Where `kept`, rows 3 and 5 selected by the table ([`Window::three_and_five`]), else row 0
+    /// clicked, the application selecting the row clicked; a left press on row 5 held, `change`
     /// made to the rows while it is held, and the release at the press's place, over the row
-    /// numbered 5 then; the rows the table keeps selected after it.
-    fn released_after(
+    /// numbered 5 then; the rows the table keeps selected after it, or the application's row,
+    /// and the current item.
+    fn held_through(
         &mut self,
+        kept: bool,
         change: impl FnOnce(&mut Self),
-    ) -> Result<Vec<usize>, Box<dyn std::error::Error>> {
+    ) -> Result<Held, Box<dyn std::error::Error>> {
         use egui::{Modifiers as M, PointerButton as B};
-        self.three_and_five()?;
+        if kept {
+            self.three_and_five()?;
+        } else {
+            self.click_cell(0, 0, false)?;
+            self.rest();
+        }
         let at = self.cell(5, 0)?.center();
         self.pass(pointer_by(at, B::Primary, true, M::NONE, false));
         change(self);
         assert!(self.cell(5, 0)?.contains(at), "the pointer over row 5");
         self.pass(pointer_by(at, B::Primary, false, M::NONE, false));
-        Ok(self.rows_picked())
+        self.settle(idle());
+        let chosen = if kept {
+            self.rows_picked()
+        } else {
+            self.selected().into_iter().collect()
+        };
+        Ok((chosen, self.current_item.get()))
+    }
+
+    /// The rows reordered by `to`, each row's new number at its old one, told the table in the
+    /// next pass.
+    fn reordered(&mut self, to: Vec<usize>) {
+        *self.reorder.borrow_mut() = Some(to);
+        self.settle(idle());
     }
 }
 
-/// Review AY, M1: one row inserted at 0 while a press on row 5, among rows 3 and 5 selected,
-/// waits for its release moves the wait with its row: the release over the place of row 5,
-/// which now holds the row that was 4, never pressed, keeps rows 4 and 6 (not measured).
+/// Rows 5 and 6 of twelve swapped.
+fn five_and_six_swapped() -> Vec<usize> {
+    (0..12)
+        .map(|row| match row {
+            5 => 6,
+            6 => 5,
+            row => row,
+        })
+        .collect()
+}
+
+/// Review AY, M1; review AZ, M1 and MINOR 2: one row inserted at 0 during a press on row 5
+/// moves the press with its row: the release over the place of row 5, which now holds the row
+/// that was 4, never pressed, chooses nothing, the current item the pressed row's, (6, 0): the
+/// table's selection of rows 3 and 5 moved to rows 4 and 6, the application's row 0 kept, as
+/// egui's click on the row numbered 5 is told none (not measured).
 #[test]
 fn a_row_inserted_moves_a_row_s_wait_for_its_release() -> TestResult {
-    let mut window = Window::tall();
-    let kept = window.released_after(|window| window.change(true, 0, 1))?;
-    assert_eq!(kept, [4, 6], "one row inserted at 0");
+    for (kept, want) in [(true, vec![4, 6]), (false, vec![0])] {
+        let mut window = Window::tall();
+        let held = window.held_through(kept, |window| window.change(true, 0, 1))?;
+        assert_eq!(
+            held,
+            (want, Some((6, 0))),
+            "kept {kept}: one row inserted at 0"
+        );
+    }
     Ok(())
 }
 
-/// Review AY, M1: the pressed row removed while its press waits for its release ends the
-/// wait: the release over the row numbered 5 then, the one that was 6, keeps row 3 (not
-/// measured).
+/// Review AZ, M1 and MINOR 2: rows 5 and 6 reordered during a press on row 5 move the press
+/// with its row: the release over the place of row 5, which now holds the row that was 6,
+/// chooses nothing, the current item (6, 0): the table's rows 3 and 6 kept, the application's
+/// row 0 kept (not measured).
+#[test]
+fn rows_reordered_move_a_row_s_press_with_its_row() -> TestResult {
+    for (kept, want) in [(true, vec![3, 6]), (false, vec![0])] {
+        let mut window = Window::tall();
+        let held = window.held_through(kept, |window| window.reordered(five_and_six_swapped()))?;
+        assert_eq!(
+            held,
+            (want, Some((6, 0))),
+            "kept {kept}: rows 5 and 6 swapped"
+        );
+    }
+    Ok(())
+}
+
+/// Review AZ, M1 and MINOR 2: row 0 removed during a press on row 5 moves the press back with
+/// its row: the release over the place of row 5, which now holds the row that was 6, chooses
+/// nothing, the current item (4, 0): the table's rows 2 and 4 kept, the application's row 0,
+/// as it holds it, kept (not measured).
+#[test]
+fn a_row_removed_above_moves_a_row_s_press_with_its_row() -> TestResult {
+    for (kept, want) in [(true, vec![2, 4]), (false, vec![0])] {
+        let mut window = Window::tall();
+        let held = window.held_through(kept, |window| window.change(false, 0, 1))?;
+        assert_eq!(held, (want, Some((4, 0))), "kept {kept}: row 0 removed");
+    }
+    Ok(())
+}
+
+/// Review AY, M1; review AZ, MINOR 2: the pressed row removed while its press waits for its
+/// release ends the wait: the release over the row numbered 5 then, the one that was 6, keeps
+/// row 3, and the row above the removed one is current, (4, 0), as KQ-77.5 has it (the hold
+/// not measured).
 #[test]
 fn a_row_removed_ends_its_wait_for_its_release() -> TestResult {
     let mut window = Window::tall();
-    let kept = window.released_after(|window| window.change(false, 5, 1))?;
-    assert_eq!(kept, [3], "row 5 removed");
+    let held = window.held_through(true, |window| window.change(false, 5, 1))?;
+    assert_eq!(held, (vec![3], Some((4, 0))), "row 5 removed");
     Ok(())
 }
 
-/// Review AY, M1: the rows replaced ([`Table::rows_key`]) while a press on a row waits for its
-/// release end the wait: the release over row 5 of the new rows selects nothing (not
-/// measured).
+/// Review AY, M1; review AZ, M1 and MINOR 2: the rows replaced ([`Table::rows_key`]) during a
+/// press on row 5 end the press: the release over row 5 of the new rows chooses nothing and
+/// leaves none current (K273 (5)): the table selects nothing, the application keeps row 0 (the
+/// hold not measured).
 #[test]
 fn rows_replaced_end_a_row_s_wait_for_its_release() -> TestResult {
+    for (kept, want) in [(true, vec![]), (false, vec![0])] {
+        let mut window = Window::tall();
+        let held = window.held_through(kept, |window| window.replace(12))?;
+        assert_eq!(held, (want, None), "kept {kept}: the rows replaced");
+    }
+    Ok(())
+}
+
+/// Review AZ, M1: egui tracks a press by the row's number. Row 0 clicked, the application
+/// selecting at the click, a press on row 5 held and one row inserted at 0: the row numbered 5
+/// under the still pointer, the one that was 4, is drawn hovered, not pressed, as before the
+/// press (not measured).
+#[test]
+fn a_row_inserted_during_a_hold_is_not_drawn_pressed() -> TestResult {
+    use egui::{Modifiers as M, PointerButton as B};
     let mut window = Window::tall();
-    let kept = window.released_after(|window| window.replace(12))?;
-    assert!(kept.is_empty(), "the rows replaced: {kept:?}");
+    window.click_cell(0, 0, false)?;
+    window.rest();
+    let cell = window.cell(5, 0)?;
+    let (at, spot) = (
+        cell.center(),
+        egui::pos2(cell.right() - 6.0, cell.bottom() - 4.0),
+    );
+    let colour = |window: &Window| {
+        let picture = Picture::of(&window.ctx, window.out.shapes.clone());
+        picture.at(egui::Color32::BLACK, spot)
+    };
+    let mut input = idle();
+    input.events.push(egui::Event::PointerMoved(at));
+    window.settle(input);
+    let hovered = colour(&window);
+    window.pass(pointer_by(at, B::Primary, true, M::NONE, false));
+    for _ in 0..3 {
+        window.pass(idle());
+    }
+    assert_ne!(colour(&window), hovered, "row 5 drawn pressed");
+    window.change(true, 0, 1);
+    assert_eq!(
+        colour(&window),
+        hovered,
+        "the row now numbered 5 drawn hovered"
+    );
+    Ok(())
+}
+
+/// Review AZ, M1: a key during a press's hold moves the current item on and the hold does not
+/// put it back: row 5 pressed and held, Down: the current item is (6, 0) while the button is
+/// held and after its release (not measured).
+#[test]
+fn a_key_during_a_hold_moves_the_current_item_for_good() -> TestResult {
+    use egui::{Modifiers as M, PointerButton as B};
+    let mut window = Window::tall();
+    let at = window.cell(5, 0)?.center();
+    window.pass(pointer_by(at, B::Primary, true, M::NONE, false));
+    window.pass(idle());
+    assert_eq!(window.current_item.get(), Some((5, 0)), "the press");
+    window.pass(pressed(egui::Key::ArrowDown));
+    for _ in 0..3 {
+        window.pass(idle());
+    }
+    assert_eq!(window.current_item.get(), Some((6, 0)), "Down, held");
+    window.pass(pointer_by(at, B::Primary, false, M::NONE, false));
+    window.settle(idle());
+    assert_eq!(window.current_item.get(), Some((6, 0)), "Down, released");
+    Ok(())
+}
+
+/// Review AZ, MINOR 1: the release of a press on row 5, among rows 3 and 5 selected, and the
+/// next press in one slow frame are read in their order: the release chooses row 5 alone, as
+/// K446 measured the release, where the next press is on a title, or is the second of a fast
+/// double click on row 5 (one frame holding both not measured).
+#[test]
+fn a_release_before_a_press_in_one_pass_chooses_its_row() -> TestResult {
+    use egui::{Modifiers as M, PointerButton as B};
+    for title in [true, false] {
+        let mut window = Window::tall();
+        window.three_and_five()?;
+        let at = window.cell(5, 0)?.center();
+        let next = if title {
+            window
+                .titles
+                .borrow()
+                .first()
+                .copied()
+                .ok_or("no title")?
+                .center()
+        } else {
+            at
+        };
+        window.pass(pointer_by(at, B::Primary, true, M::NONE, false));
+        let mut input = pointer_by(at, B::Primary, false, M::NONE, false);
+        input
+            .events
+            .extend(pointer_by(next, B::Primary, true, M::NONE, false).events);
+        window.pass(input);
+        assert_eq!(window.rows_picked(), [5], "title {title}: the slow frame");
+        window.pass(pointer_by(next, B::Primary, false, M::NONE, false));
+        window.settle(idle());
+        assert_eq!(window.rows_picked(), [5], "title {title}: the next release");
+    }
+    Ok(())
+}
+
+/// Review AZ, S1: a wheel the user turns while a press on row 5, among rows 3 and 5 selected,
+/// waits for its release ends the wait though the table asks for its own scroll in the pass
+/// the wheel's scroll first shows in (the wait the press started ending there, K503) or in the
+/// pass before: the release over row 5 chooses nothing (not measured). The wheel turned in the
+/// pass just before the wait's end, which moves the body first at that end; and turned in a
+/// pass of no time after the one before, which egui's smoothing moves no part of, so that the
+/// body moves first in the pass after the end, while egui still smooths the wheel.
+#[test]
+fn a_wheel_just_before_the_wait_s_end_ends_a_row_s_wait_for_its_release() -> TestResult {
+    use egui::{Modifiers as M, PointerButton as B};
+    for no_time in [false, true] {
+        let mut window = Window::of(16, false);
+        window.height.set(166.0);
+        window.three_and_five()?;
+        let here = window.cell(5, 0)?.center();
+        let start = window.ctx.input(|i| i.time) + 0.02;
+        let mut press = pointer_by(here, B::Primary, true, M::NONE, false);
+        press.time = Some(start);
+        window.pass(press);
+        for k in 1..=4 {
+            window.pass(at(start + 0.1 * f64::from(k)));
+        }
+        let mut wheel = at(start + if no_time { 0.4 } else { 0.48 });
+        if no_time {
+            wheel.predicted_dt = 0.0;
+        }
+        wheel.events.push(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -20.0),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+            modifiers: M::NONE,
+        });
+        let before = window.cell(5, 0)?.top();
+        window.pass(wheel);
+        window.pass(at(start + 0.52));
+        for k in 1..=20 {
+            window.pass(at(start + 0.52 + 0.02 * f64::from(k)));
+        }
+        assert_ne!(
+            window.cell(5, 0)?.top(),
+            before,
+            "no time {no_time}: scrolled"
+        );
+        let to = window.cell(5, 0)?.center();
+        window.pass(pointer_by(to, B::Primary, false, M::NONE, false));
+        assert_eq!(window.rows_picked(), [3, 5], "no time {no_time}: kept");
+    }
     Ok(())
 }
 

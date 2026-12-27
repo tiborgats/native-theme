@@ -1032,6 +1032,7 @@ pub(crate) fn qt_popup_size(
 /// Qt lays a popup `r(s × L)` device pixels on each axis below scale 1 (kde-more.md K408, K410);
 /// elsewhere `frame.show`'s. Where Qt's size is smaller than the natural one, by less than a
 /// device pixel, the content stays inside the frame's margin.
+#[cfg(feature = "datepicker")]
 pub(crate) fn qt_sized_frame<R>(
     ui: &mut egui::Ui,
     r: Option<&NtResolvedTheme>,

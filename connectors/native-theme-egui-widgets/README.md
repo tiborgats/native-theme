@@ -418,14 +418,18 @@ distance (the theme's drag distance) nor, where the theme does not make a long
 press a click, past 0.8 s: held long as a short one (K474 measured the plain
 press held 1 s), moved on the row, or dragged off it and back; a release off
 the row changes nothing, and so do a touch held past egui's click duration, a
-press whose body a scroll the user made while it waited moved (a wheel, a
-touch's drag; not a scroll still moving at the press, nor the table's own to
-its current row; K362 measured a scroll ending the other wait, the one for that
-scroll), a release after another button's release or after a later press no
-row left to its release (on a title, under the rows, off the table, a right
-press on the row), and a release after the row was removed, the rows replaced
-or a pass the table was not shown in (rows inserted or reordered move the wait
-with its row); one row at a time a right press with Shift or Ctrl
+press during which the user scrolled the body (a wheel, a touch's drag; not a
+scroll still moving at the press, nor the table's own to its current row; K362
+measured a scroll ending the other wait, the one for that scroll), a release
+after another button's release or after a later press no row left to its
+release (on a title, under the rows, off the table, a right press on the row),
+and a release after the row was removed, the rows replaced or a pass the table
+was not shown in (rows inserted or reordered move the wait with its row); a
+release and the next press in one slow frame are read in their order, the
+release choosing as K446 has it; rows changed during a hold leave egui's click
+on the row's old number, which the table drops, and draw no row pressed; a key
+during a hold moves the current item on and the hold does not put it back; one
+row at a time a right press with Shift or Ctrl
 keeps the selection and moves the current item alone, as with several rows
 (KQ-77.6 ran views selecting several); Ctrl+Shift with an arrow or a page key
 acts as Ctrl with it (with several lines the selection kept, the anchor moved);
