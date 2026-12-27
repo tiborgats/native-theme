@@ -1,12 +1,16 @@
 //! A label's text laid by its style's line and the gap between two lines
-//! (`TextStyle::line_gap`), and the even box of a push button's label
-//! (`ButtonWidget::even_label_box`, kde-more.md K180).
+//! (`TextStyle::line_gap`), the even box of a push button's label
+//! (`ButtonWidget::even_label_box`, kde-more.md K180), and where Qt starts
+//! the pen of a label it centres across its button ([`Pen`], K325).
 //!
 //! gpui lays every line of a text by one line height, the glyphs centred in
 //! it, so a gap goes into that height and the text is painted half a gap
 //! higher: its first line then stands where it does without one. gpui puts
 //! every box on a whole device pixel, so the half is taken from the place
 //! the text is painted at, which it keeps as given.
+
+use std::cell::Cell;
+use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, AvailableSpace, Bounds, Display, Element, ElementId, FlexDirection,
@@ -45,15 +49,55 @@ pub(super) fn laid(
     gap: Option<Pixels>,
     even: bool,
 ) -> (AnyElement, TextLayout, bool) {
-    if !even && gap.is_none() {
+    laid_at(text, gap, even, None)
+}
+
+/// Where a line of text centred across a box starts its pen as KDE's Qt
+/// starts it (kde-more.md K325, K350): `box_x + trunc((W × 64 − A) / 2) /
+/// 64`, the core's `fonts::qt_centred_pen_x`, W and box_x the box's width
+/// and left edge, A the text's advance as Qt lays it, in 1/64 logical px.
+#[derive(Clone, Debug)]
+pub(super) struct Pen {
+    /// The box, recorded as it is laid out, before the text is.
+    pub(super) within: Rc<Cell<Option<Bounds<Pixels>>>>,
+    /// The text's advance, in 1/64 logical px.
+    pub(super) advance: u32,
+}
+
+impl Pen {
+    /// The pen's x in the window; `None` where the box is not recorded or
+    /// the pen is not a number.
+    fn x(&self) -> Option<f32> {
+        let within = self.within.get()?;
+        let x = native_theme::fonts::qt_centred_pen_x(
+            f32::from(within.left()),
+            f32::from(within.size.width),
+            self.advance,
+        );
+        x.is_finite().then_some(x)
+    }
+}
+
+/// [`laid`], the text started at `pen` where one is given and its box is
+/// recorded, not where gpui centres it, which puts the box on a device
+/// pixel: its element then centres nothing itself.
+pub(super) fn laid_at(
+    text: SharedString,
+    gap: Option<Pixels>,
+    even: bool,
+    pen: Option<Pen>,
+) -> (AnyElement, TextLayout, bool) {
+    if !even && gap.is_none() && pen.is_none() {
         let text = StyledText::new(text);
         let shaped = text.layout().clone();
         return (text.into_any_element(), shaped, false);
     }
+    let centres = even && pen.is_none();
     let mut paragraph = Paragraph::new(text, gap.unwrap_or_default());
     paragraph.even = even;
+    paragraph.pen = pen;
     let shaped = paragraph.styled.layout().clone();
-    (paragraph.into_any_element(), shaped, even)
+    (paragraph.into_any_element(), shaped, centres)
 }
 
 /// A text whose lines are `gap` apart, less than 0 where they overlap.
@@ -64,6 +108,11 @@ struct Paragraph {
     /// Whether the box of all its lines is rounded up to an even number of
     /// logical pixels in both directions, the text centred in it.
     even: bool,
+    /// Where its one line starts, in place of its box's left edge or its
+    /// centring ([`Pen`]).
+    pen: Option<Pen>,
+    /// Whether the last prepaint laid the text at the pen.
+    penned: bool,
 }
 
 impl Paragraph {
@@ -73,6 +122,8 @@ impl Paragraph {
             text,
             gap,
             even: false,
+            pen: None,
+            penned: false,
         }
     }
 
@@ -174,8 +225,14 @@ impl Element for Paragraph {
     ) {
         let down = f32::from(*drop) - f32::from(self.gap) / 2.;
         let top = px(f32::from(bounds.origin.y) + down);
+        let pen = self.pen.as_ref().and_then(Pen::x);
+        self.penned = pen.is_some();
+        let left = match pen {
+            Some(x) => px(x),
+            None => bounds.origin.x,
+        };
         let at = Bounds {
-            origin: point(bounds.origin.x, top),
+            origin: point(left, top),
             ..bounds
         };
         self.styled.prepaint(None, None, at, &mut (), window, cx);
@@ -191,8 +248,13 @@ impl Element for Paragraph {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let centred = self.even.then(|| TextStyleRefinement {
-            text_align: Some(TextAlign::Center),
+        let align = if self.penned {
+            Some(TextAlign::Left)
+        } else {
+            self.even.then_some(TextAlign::Center)
+        };
+        let centred = align.map(|align| TextStyleRefinement {
+            text_align: Some(align),
             ..Default::default()
         });
         window.with_text_style(centred, |window| {

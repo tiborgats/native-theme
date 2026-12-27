@@ -1347,6 +1347,73 @@ pub(super) mod baselines {
         );
     }
 
+    /// K325: a kde-breeze push button's label alone starts where Qt starts
+    /// the pen of a text it centres across the button, its margin in it, as
+    /// [`a_tabs_label_starts_at_qts_centred_pen`] checks a tab's, for the
+    /// same texts at each of [`SCALES`]. Skipped without the system's static
+    /// Noto Sans Regular, its reason printed after "Noto Sans figures
+    /// skipped:".
+    #[cfg(all(
+        feature = "gpui-fast",
+        feature = "system-fonts",
+        any(target_os = "linux", target_os = "freebsd")
+    ))]
+    #[gpui::test]
+    fn a_push_buttons_label_starts_at_qts_centred_pen(base: &mut TestAppContext) {
+        use crate::widgets::bounding::tests::noto_sans;
+        if let Err(reason) = noto_sans() {
+            println!("Noto Sans figures skipped: {reason}");
+            return;
+        }
+        let r = breeze_at(10.0);
+        let text = r.button.label(native_theme::ButtonQuery::default());
+        for label in ["H", "Ok", "Apply", "First"] {
+            let Some(advance) = crate::widgets::bounding::advance(
+                (&text.family, text.weight, text.style),
+                text.size_px,
+                label,
+            ) else {
+                panic!("Noto Sans gives {label:?} no advance");
+            };
+            let mut app = TestAppContext::build_with_text_system(
+                base.dispatcher.clone(),
+                None,
+                std::sync::Arc::new(NotoSansLines),
+            );
+            let shown = gpui::SharedString::from(label);
+            let cx = window_with_preset_resolved(
+                &mut app,
+                &r,
+                Box::new(move |_, _| Button::new("b").label(shown.clone()).into_any_element()),
+            );
+            for scale in SCALES {
+                cx.simulate_scale_factor_change(scale);
+                redraw(cx);
+                let button = bounds(cx, "b");
+                let pen = native_theme::fonts::qt_centred_pen_x(
+                    f32::from(button.left()),
+                    f32::from(button.size.width),
+                    advance,
+                ) * scale;
+                let whole = pen.floor();
+                let steps = ((pen - whole) * 4.0 - 0.5).ceil();
+                let expected = if steps >= 4.0 { whole + 1.0 } else { whole };
+                let [left, right] = [button.left(), button.right()].map(|v| f32::from(v) * scale);
+                let first = cx
+                    .update(|window, _| scene_read::scene_glyphs(window))
+                    .into_iter()
+                    .map(|(glyph, _)| glyph.origin.x.0)
+                    .filter(|x| (left..right).contains(x))
+                    .reduce(f32::min);
+                assert_eq!(
+                    first,
+                    Some(expected),
+                    "{label:?} at {scale}: Qt's pen at {pen} device px"
+                );
+            }
+        }
+    }
+
     #[gpui::test]
     fn the_list_rows_baseline_is_qts(base: &mut TestAppContext) {
         on_qts(&rows(

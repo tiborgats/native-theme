@@ -1092,6 +1092,44 @@ impl Button {
             }
             None => (look.font.clone(), None),
         };
+        // A push button's label alone, of one line, where the theme measures
+        // text as Qt does: its text starts where Qt starts the pen of a text
+        // it centres across the button's box, its margin in it, on Qt's
+        // advance of it (kde-more.md K325, K350: 80 push buttons of 280
+        // cases at each of 1, 1.25, 1.5 and 2), in that box as laid out
+        // before the label is.
+        let centred_label = label.as_ref().filter(|text| {
+            !toolbar
+                && icon.is_none()
+                && !loading
+                && room.is_none()
+                && spaced.is_none()
+                && !text.contains('\n')
+                && r.typography.text_metrics == Some(native_theme::TextMetrics::QtFontMetrics)
+        });
+        #[cfg(all(
+            feature = "system-fonts",
+            any(target_os = "linux", target_os = "freebsd")
+        ))]
+        let pen_advance = centred_label.and_then(|text| {
+            let style = label_at(r, query, toolbar);
+            let family = std::sync::Arc::<str>::from(font.family.as_ref());
+            super::bounding::advance(
+                (&family, style.weight, style.style),
+                f32::from(font.size),
+                text,
+            )
+        });
+        #[cfg(not(all(
+            feature = "system-fonts",
+            any(target_os = "linux", target_os = "freebsd")
+        )))]
+        let pen_advance: Option<u32> = centred_label.and(None);
+        let pen = pen_advance.map(|advance| super::paragraph::Pen {
+            within: Rc::new(std::cell::Cell::new(None)),
+            advance,
+        });
+        let pen_box = pen.as_ref().map(|pen| pen.within.clone());
         let colours = |colours: ButtonColors, element: gpui::Stateful<gpui::Div>| {
             let rest = if held { colours.pressed } else { colours.rest };
             element.text_color(rest).when(!inert && !held, |element| {
@@ -1156,10 +1194,13 @@ impl Button {
                 match (&written, &rect) {
                     (Some(written), Some(rect)) => super::mnemonic::lined(
                         written,
-                        super::paragraph::laid(label, font.line_gap, even),
+                        super::paragraph::laid_at(label, font.line_gap, even, pen),
                         super::mnemonic::line_mode(cx),
                         super::mnemonic::LabelOwner::PushButton(rect.clone()),
                     ),
+                    _ if pen.is_some() => {
+                        super::paragraph::laid_at(label, font.line_gap, even, pen).0
+                    }
                     _ if even => super::paragraph::even_paragraph(label, font.line_gap),
                     _ => super::paragraph::paragraph(label, font.line_gap),
                 }
@@ -1332,6 +1373,18 @@ impl Button {
             .debug_selector({
                 let id = id.clone();
                 move || format!("{id}")
+            })
+            // The box a centred label's pen is set in, recorded before the
+            // label is laid out (`paragraph::Pen`).
+            .when_some(pen_box, |base, within| {
+                base.child(
+                    gpui::canvas(
+                        move |bounds, _, _| within.set(Some(bounds)),
+                        |_, (), _, _| {},
+                    )
+                    .absolute()
+                    .inset_0(),
+                )
             })
             .child(frame)
             .when_some(rect, |base, rect| {
