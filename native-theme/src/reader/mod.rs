@@ -415,6 +415,16 @@ pub struct OsColors {
     /// ink are then not stated, as under an invalid title text whose colour
     /// is not stated ([`Self::kde_title_text_invalid`]).
     pub kde_title_text_unread: [bool; 2],
+    /// KDE: whether the Header set's background in the Inactive group, which
+    /// the tools area and the Header colours of an inactive window take, is
+    /// a colour the client does not have as read: under the Header set the
+    /// `[Colors:Header][Inactive]` subgroup's where the file has it, else
+    /// the Header group's, a missing one the Window set's, written as an
+    /// invalid colour (the client's Kirigami property invalid, kde-more.md
+    /// K1242) or in a form the reader does not read; under the Window set the
+    /// inactive title bar's background the reader states none of. Those
+    /// colours are then not stated, the preset's not standing in.
+    pub kde_header_inactive_background_unread: bool,
 }
 
 impl OsColors {
@@ -479,6 +489,7 @@ impl OsColors {
             kde_header_unread: [false; 2],
             kde_title_bar_unread: [false; 2],
             kde_title_text_unread: [false; 2],
+            kde_header_inactive_background_unread: false,
         }
     }
 
@@ -519,6 +530,7 @@ impl OsColors {
             kde_header_unread: _,
             kde_title_bar_unread: _,
             kde_title_text_unread: _,
+            kde_header_inactive_background_unread: _,
         } = self;
         surfaces
             .as_ref()
