@@ -1701,7 +1701,9 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
 
     /// Several selected rows changed as `change` says, the current row
     /// moving from `from` to `to` (a press's row, a key's target): the
-    /// message handing over the rows then selected, where they changed.
+    /// message handing over the rows then selected, where they changed; a
+    /// change after a removal acting on the rows it hands over
+    /// ([`Anchor::removed`]).
     fn select(
         &self,
         anchor: &mut Anchor,
@@ -1709,10 +1711,11 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
         (from, to): (Option<usize>, usize),
     ) -> Option<Message> {
         let many = self.many.as_ref()?;
+        let handed = anchor.take_handed();
         let now = anchor.apply(
             change,
             (from, to),
-            &many.items,
+            handed.as_ref().unwrap_or(&many.items),
             self.count,
             &self.view.disabled,
         );
@@ -1953,15 +1956,24 @@ where
             }
             if let Some(many) = &self.many {
                 // Several selected: the rows selected after the current
-                // row's removal, followed by their keys (KQ-77.5:
+                // row's removal, followed by their keys, where the
+                // application left its own as they were (KQ-77.5:
                 // `selectionChanged` fires).
-                if removed && let Some(message) = many.changed(state.anchor.held()) {
-                    shell.publish(message);
+                if removed {
+                    state.anchor.removed(&many.items);
                 }
                 state.anchor.hold(&many.items);
             }
         }
-        if is_press(event) || matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { .. })) {
+        // A cancelled touch is no release: it selects nothing (not
+        // measured).
+        if is_press(event)
+            || matches!(
+                event,
+                Event::Keyboard(keyboard::Event::KeyPressed { .. })
+                    | Event::Touch(touch::Event::FingerLost { .. })
+            )
+        {
             state.deferred = None;
         } else if is_release(event)
             && let Some(row) = state.deferred.take()
@@ -1985,7 +1997,7 @@ where
                 } else {
                     keyboard::Modifiers::default()
                 };
-                let selected = many.items.contains(&row);
+                let selected = state.anchor.items(&many.items).contains(&row);
                 // A plain press on a selected row keeps the selection until
                 // its release (K446, K474, K1261).
                 let defer = self.look.qt && leaves_to_release(event, modifiers, selected, false);
@@ -2188,6 +2200,13 @@ where
             if moved != Move::Pass {
                 shell.capture_event();
             }
+        }
+        // The rows a removal hands over that no press or key acted on.
+        if let Some(many) = &self.many
+            && let Some(rows) = state.anchor.take_handed()
+            && let Some(message) = many.changed(&rows)
+        {
+            shell.publish(message);
         }
         let focus = state.focus;
         self.view.focused.set(focus.field && focus.window);

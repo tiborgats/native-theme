@@ -172,8 +172,15 @@ pub(crate) enum Change {
 pub(crate) struct Anchor {
     at: Option<usize>,
     kept: BTreeSet<usize>,
-    /// The items the application held selected at the last [`Self::hold`].
+    /// The items the application held selected at the last [`Self::hold`],
+    /// as it numbered them then.
     held: BTreeSet<usize>,
+    /// The items `held` names, found again by their keys where the items
+    /// changed since ([`Self::follow`]).
+    followed: BTreeSet<usize>,
+    /// The followed items a removal hands over, not yet handed
+    /// ([`Self::removed`]).
+    handed: Option<BTreeSet<usize>>,
     /// The items' keys the last [`Self::follow`] saw, where it saw keys.
     keys: Option<Vec<u64>>,
 }
@@ -195,7 +202,7 @@ impl Anchor {
             let place = |item: usize| old.get(item).and_then(|key| places.get(key)).copied();
             self.at = self.at.and_then(place);
             self.kept = self.kept.iter().copied().filter_map(place).collect();
-            self.held = self.held.iter().copied().filter_map(place).collect();
+            self.followed = self.followed.iter().copied().filter_map(place).collect();
         }
         if self.keys.as_deref() != keys {
             self.keys = keys.map(<[u64]>::to_vec);
@@ -203,17 +210,38 @@ impl Anchor {
     }
 
     /// The items the application holds selected now, `items`, kept for a
-    /// later [`Self::held`].
+    /// later [`Self::removed`].
     pub(crate) fn hold(&mut self, items: &BTreeSet<usize>) {
         self.held.clone_from(items);
+        self.followed.clone_from(items);
     }
 
-    /// The items the application held selected at the last [`Self::hold`],
-    /// found again by their keys where the items changed since, one whose
-    /// item is gone dropped ([`Self::follow`]): the selection after the
-    /// current item's removal (KQ-77.5: `selectionChanged` fires).
-    pub(crate) fn held(&self) -> &BTreeSet<usize> {
-        &self.held
+    /// The current item removed, the application holding `items` selected
+    /// now: where these are the items it held at the last [`Self::hold`],
+    /// as it numbered them then, the items they name, found again by their
+    /// keys, one whose item is gone dropped ([`Self::follow`]), are handed
+    /// over where they differ (KQ-77.5: `selectionChanged` fires), by the
+    /// press or the key this event brings, which acts on them
+    /// ([`Self::items`], [`Self::take_handed`]), else by themselves. An
+    /// application that changed its selection itself, in the update that
+    /// removed the item, keeps its own: in KDE's Qt the removal's
+    /// `selectionChanged` comes before the application's change.
+    pub(crate) fn removed(&mut self, items: &BTreeSet<usize>) {
+        self.handed =
+            (*items == self.held && self.followed != *items).then(|| self.followed.clone());
+    }
+
+    /// The items a press or a key acts on, the application holding `items`
+    /// selected: the items a removal hands over where not yet handed
+    /// ([`Self::removed`]), else `items`.
+    pub(crate) fn items<'s>(&'s self, items: &'s BTreeSet<usize>) -> &'s BTreeSet<usize> {
+        self.handed.as_ref().unwrap_or(items)
+    }
+
+    /// The items a removal hands over, not yet handed ([`Self::removed`]):
+    /// once.
+    pub(crate) fn take_handed(&mut self) -> Option<BTreeSet<usize>> {
+        self.handed.take()
     }
 
     /// The items selected after `change` from the items `now` selected, the
@@ -369,7 +397,8 @@ pub(crate) fn press_change(
 /// 5 keeps them, held 1 s too, and the release selects the row alone;
 /// K1261 (KQ-77.4): a middle press on row 3 of rows 3 and 5, or 3 to 5,
 /// alike). Not measured: a release elsewhere, or after a key during the
-/// hold, which changes nothing here; the items changing during the hold,
+/// hold, which changes nothing here, nor does a finger lost, a cancelled
+/// touch; the items changing during the hold,
 /// the release then taken on the item's number. Never where `single`, the
 /// view selecting one item at most.
 pub(crate) fn leaves_to_release(

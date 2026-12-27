@@ -1997,7 +1997,8 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
     /// says, the current cell moving from `from` to `to` (a press's cell, a
     /// key's target): the message handing over the items then selected,
     /// where they changed; none where the table selects its one chosen row
-    /// or nothing.
+    /// or nothing. A change after a removal acts on the rows it hands over
+    /// ([`Anchor::removed`]).
     fn select(
         &self,
         anchor: &mut Anchor,
@@ -2021,18 +2022,21 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
             ),
             Mode::One | Mode::Nothing => return None,
         };
-        let change = change(selection.items.contains(&to));
-        let now = anchor.apply(change, (from, to), &selection.items, items, disabled);
+        let handed = anchor.take_handed();
+        let held = handed.as_ref().unwrap_or(&selection.items);
+        let change = change(held.contains(&to));
+        let now = anchor.apply(change, (from, to), held, items, disabled);
         selection.changed(&now)
     }
 
     /// Whether the item the cell `(row, column)` stands in, its row or its
-    /// column as the table selects, is selected; never where the table
-    /// selects its one chosen row or nothing.
-    fn item_selected(&self, (row, column): (usize, usize)) -> bool {
+    /// column as the table selects, is selected, among the rows a removal
+    /// hands over where `anchor` holds them ([`Anchor::items`]); never where
+    /// the table selects its one chosen row or nothing.
+    fn item_selected(&self, anchor: &Anchor, (row, column): (usize, usize)) -> bool {
         match &self.mode {
-            Mode::Rows(selection) => selection.items.contains(&row),
-            Mode::Columns(selection, _) => selection.items.contains(&column),
+            Mode::Rows(selection) => anchor.items(&selection.items).contains(&row),
+            Mode::Columns(selection, _) => anchor.items(&selection.items).contains(&column),
             Mode::One | Mode::Nothing => false,
         }
     }
@@ -2674,17 +2678,23 @@ where
         }
         if let Mode::Rows(selection) = &self.mode {
             // Several rows selected: the rows selected after the current
-            // row's removal, followed by their keys (KQ-77.5:
-            // `selectionChanged` fires).
-            if removed
-                && self.look.qt
-                && let Some(message) = selection.changed(state.anchor.held())
-            {
-                shell.publish(message);
+            // row's removal, followed by their keys, where the application
+            // left its own as they were (KQ-77.5: `selectionChanged`
+            // fires).
+            if removed && self.look.qt {
+                state.anchor.removed(&selection.items);
             }
             state.anchor.hold(&selection.items);
         }
-        if is_press(event) || matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { .. })) {
+        // A cancelled touch is no release: it selects nothing (not
+        // measured).
+        if is_press(event)
+            || matches!(
+                event,
+                Event::Keyboard(keyboard::Event::KeyPressed { .. })
+                    | Event::Touch(touch::Event::FingerLost { .. })
+            )
+        {
             state.deferred = None;
         } else if is_release(event)
             && let Some(cell) = state.deferred.take()
@@ -2758,8 +2768,10 @@ where
                     press_change(event, modifiers, selected, single)
                 }
             };
-            state.deferred = defers(self.item_selected((row, column))).then_some((row, column));
+            let selected = self.item_selected(&state.anchor, (row, column));
+            state.deferred = defers(selected).then_some((row, column));
             let message = if rows_from_corner && from.is_none() && change(false) == Change::Extend {
+                let _ = state.anchor.take_handed();
                 self.unselected()
             } else {
                 self.select(&mut state.anchor, change, (from, (row, column)))
@@ -2893,6 +2905,13 @@ where
         }
         if step != Step::Pass {
             shell.capture_event();
+        }
+        // The rows a removal hands over that no press or key acted on.
+        if let Mode::Rows(selection) = &self.mode
+            && let Some(rows) = state.anchor.take_handed()
+            && let Some(message) = selection.changed(&rows)
+        {
+            shell.publish(message);
         }
         let focus = state.focus;
         self.shared.focused.set(focus.field && focus.window);

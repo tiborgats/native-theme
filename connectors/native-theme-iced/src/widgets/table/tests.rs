@@ -6528,20 +6528,49 @@ impl Picked {
         &mut self,
         row: usize,
     ) -> Result<(usize, Vec<usize>), Box<dyn std::error::Error>> {
+        let moved = Event::Mouse(mouse::Event::CursorMoved {
+            position: Point::new(-10.0, -10.0),
+        });
+        self.remove_then(row, None, (moved, mouse::Cursor::Unavailable))
+    }
+
+    /// Row `row` removed by an application that then holds the rows `held`
+    /// selected, or keeps the row numbers it held where `None`, and `event`
+    /// sent with the pointer at `cursor`: the messages the table published
+    /// then, and the rows selected after them.
+    fn remove_then(
+        &mut self,
+        row: usize,
+        held: Option<Vec<usize>>,
+        (event, cursor): (Event, mouse::Cursor),
+    ) -> Result<(usize, Vec<usize>), Box<dyn std::error::Error>> {
         self.order = (self.order.iter().enumerate())
             .filter(|(i, _)| *i != row)
             .map(|(_, item)| *item)
             .collect();
+        if let Some(held) = held {
+            *self.selected.borrow_mut() = held;
+        }
         self.rebuild()?;
-        let moved = Event::Mouse(mouse::Event::CursorMoved {
-            position: Point::new(-10.0, -10.0),
-        });
-        let (_, published) = send_told(&mut self.window, moved, mouse::Cursor::Unavailable);
+        let (_, published) = send_told(&mut self.window, event, cursor);
         if let Some(items) = self.staged.borrow_mut().take().filter(|_| published > 0) {
             *self.selected.borrow_mut() = items;
         }
         self.rebuild()?;
         Ok((published, self.selected.borrow().clone()))
+    }
+
+    /// Cell `(row, column)`'s centre.
+    fn centre(
+        &self,
+        (row, column): (usize, usize),
+    ) -> Result<mouse::Cursor, Box<dyn std::error::Error>> {
+        let (_, _, rows) = nodes(&self.window);
+        let cell = rows
+            .get(row)
+            .and_then(|row| row.get(column))
+            .ok_or("no cell")?;
+        Ok(at(cell.center()))
     }
 
     /// The current cell.
@@ -6663,6 +6692,107 @@ fn a_removed_current_row_makes_the_row_above_current_where_several_are_selected(
     assert_eq!(table.click((5, 1), CTRL)?, vec![2, 5, 8]);
     assert_eq!(table.remove(5)?, vec![2, 7], "followed by the application");
     assert_eq!(table.current(), Some((4, 1)));
+    Ok(())
+}
+
+/// A lost finger, a cancelled touch, is no release (not measured): in a
+/// table selecting several rows, rows 3 and 5 selected, a finger pressed
+/// on (3, 1) sends nothing, and lost there leaves rows 3 and 5 selected;
+/// lifted there, as a left button's release, it selects row 3 alone (K446,
+/// K474).
+#[test]
+fn a_tables_lost_finger_selects_nothing() -> TestResult {
+    use iced_core::touch;
+    let id = touch::Finger(0);
+    for (lost, want) in [(true, vec![3, 5]), (false, vec![3])] {
+        let mut table = Picked::new(kde(), Selecting::Rows)?;
+        table.click((3, 1), NO)?;
+        assert_eq!(table.click((5, 1), CTRL)?, vec![3, 5]);
+        let (_, _, rows) = nodes(&table.window);
+        let position = (rows.get(3).and_then(|row| row.get(1)))
+            .ok_or("no cell")?
+            .center();
+        let touched = Event::Touch(touch::Event::FingerPressed { id, position });
+        assert_eq!(
+            table.send(touched, at(position))?,
+            vec![3, 5],
+            "lost {lost}: the press"
+        );
+        let ended = if lost {
+            touch::Event::FingerLost { id, position }
+        } else {
+            touch::Event::FingerLifted { id, position }
+        };
+        assert_eq!(
+            table.send(Event::Touch(ended), at(position))?,
+            want,
+            "lost {lost}"
+        );
+    }
+    Ok(())
+}
+
+/// KQ-77.5 against the application's own selection: in a table selecting
+/// several rows, rows 2, 5 and 8 selected, 5 current, row 5 removed by an
+/// application that in the same update clears its selection or selects
+/// row 0: the table sends nothing, then or at the next event, the
+/// application's rows standing.
+#[test]
+fn a_tables_removal_leaves_the_applications_own_selection_standing() -> TestResult {
+    for held in [vec![], vec![0]] {
+        let mut table = Picked::new(kde(), Selecting::Rows)?;
+        table.click((2, 1), NO)?;
+        table.click((8, 1), CTRL)?;
+        assert_eq!(table.click((5, 1), CTRL)?, vec![2, 5, 8]);
+        let moved = Event::Mouse(mouse::Event::CursorMoved {
+            position: Point::new(-10.0, -10.0),
+        });
+        let off = (moved.clone(), mouse::Cursor::Unavailable);
+        let removed = table.remove_then(5, Some(held.clone()), off)?;
+        assert_eq!(removed, (0, held.clone()), "held {held:?}");
+        let (_, told) = send_told(&mut table.window, moved, mouse::Cursor::Unavailable);
+        assert_eq!(told, 0, "held {held:?}: the next event");
+    }
+    Ok(())
+}
+
+/// KQ-77.5 with a press as the first event after the removal: in a table
+/// selecting several rows, rows 2, 5 and 8 selected, 5 current, row 5
+/// removed by an application that keeps the row numbers it held; a
+/// Ctrl+press on (0, 1) then turns row 0 over among the rows the removal
+/// hands over, 2 and 7, in one message, rows 0, 2 and 7; a plain press on
+/// (8, 1), its row selected before the removal and not after it, selects
+/// row 8 alone in one message (row 5, pressed just before, would make it a
+/// double click); a plain press on (7, 1), its row selected after the
+/// removal and not before it, sends rows 2 and 7 in one message, and its
+/// release there selects row 7 alone (K446, K474).
+#[test]
+fn a_tables_press_after_a_removal_acts_on_the_rows_it_hands_over() -> TestResult {
+    let held = |modifiers| Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers));
+    let rows_2_5_8 = || -> Result<Picked, Box<dyn std::error::Error>> {
+        let mut table = Picked::new(kde(), Selecting::Rows)?;
+        table.click((2, 1), NO)?;
+        table.click((8, 1), CTRL)?;
+        assert_eq!(table.click((5, 1), CTRL)?, vec![2, 5, 8]);
+        Ok(table)
+    };
+    let mut table = rows_2_5_8()?;
+    let on_0 = table.centre((0, 1))?;
+    let _ = table.send(held(CTRL), on_0)?;
+    let pressed = table.remove_then(5, None, (press(), on_0))?;
+    assert_eq!(pressed, (1, vec![0, 2, 7]), "Ctrl+press on (0, 1)");
+    let _ = table.send(release(), on_0)?;
+    assert_eq!(table.send(held(NO), on_0)?, vec![0, 2, 7], "released");
+    let mut table = rows_2_5_8()?;
+    let on_8 = table.centre((8, 1))?;
+    let pressed = table.remove_then(5, None, (press(), on_8))?;
+    assert_eq!(pressed, (1, vec![8]), "press on (8, 1)");
+    assert_eq!(table.send(release(), on_8)?, vec![8], "released");
+    let mut table = rows_2_5_8()?;
+    let on_7 = table.centre((7, 1))?;
+    let pressed = table.remove_then(5, None, (press(), on_7))?;
+    assert_eq!(pressed, (1, vec![2, 7]), "press on (7, 1)");
+    assert_eq!(table.send(release(), on_7)?, vec![7], "released on (7, 1)");
     Ok(())
 }
 

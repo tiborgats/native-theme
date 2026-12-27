@@ -4259,6 +4259,20 @@ impl Many {
         &mut self,
         row: usize,
     ) -> Result<(usize, Vec<usize>), Box<dyn std::error::Error>> {
+        self.remove_then(row, None, moved_off())
+    }
+
+    /// Row `row` of a [`Self::keyed`] list removed by an application that
+    /// then holds the rows `held` selected, or keeps the row numbers it
+    /// held where `None`, and `event` sent with the pointer at `cursor`:
+    /// the messages the list published then, and the rows selected after
+    /// them.
+    fn remove_then(
+        &mut self,
+        row: usize,
+        held: Option<Vec<usize>>,
+        (event, cursor): (Event, mouse::Cursor),
+    ) -> Result<(usize, Vec<usize>), Box<dyn std::error::Error>> {
         let keys = self.keys.as_ref().ok_or("no keys")?;
         let keys: Vec<u64> = (keys.iter().enumerate())
             .filter(|(i, _)| *i != row)
@@ -4266,16 +4280,22 @@ impl Many {
             .collect();
         self.count = keys.len();
         self.keys = Some(keys);
+        if let Some(held) = held {
+            *self.selected.borrow_mut() = held;
+        }
         self.rebuild()?;
-        let moved = Event::Mouse(mouse::Event::CursorMoved {
-            position: Point::new(-10.0, -10.0),
-        });
-        let (_, published) = send_told(&mut self.window, moved, mouse::Cursor::Unavailable);
+        let (_, published) = send_told(&mut self.window, event, cursor);
         if let Some(rows) = self.staged.borrow_mut().take().filter(|_| published > 0) {
             *self.selected.borrow_mut() = rows;
         }
         self.rebuild()?;
         Ok((published, self.selected.borrow().clone()))
+    }
+
+    /// Row `row`'s centre.
+    fn centre(&self, row: usize) -> Result<mouse::Cursor, Box<dyn std::error::Error>> {
+        let row = nodes(&self.window).1.get(row).ok_or("no row")?.bounds();
+        Ok(at(row.center()))
     }
 
     /// The list, its rows keyed by `keys` where given, the rows `selected`
@@ -4368,6 +4388,14 @@ impl Many {
         let _ = self.send(Event::Mouse(mouse::Event::ButtonReleased(button)), cursor)?;
         self.send(held(keyboard::Modifiers::empty()), cursor)
     }
+}
+
+/// The pointer moved off the window.
+fn moved_off() -> (Event, mouse::Cursor) {
+    let moved = Event::Mouse(mouse::Event::CursorMoved {
+        position: Point::new(-10.0, -10.0),
+    });
+    (moved, mouse::Cursor::Unavailable)
 }
 
 const NONE: keyboard::Modifiers = keyboard::Modifiers::empty();
@@ -4597,6 +4625,109 @@ fn a_removed_current_row_hands_over_the_rows_then_selected() -> TestResult {
     assert_eq!(many.click(5, left, CTRL)?, vec![2, 5, 8]);
     assert_eq!(many.remove_unfollowed(5)?, (1, vec![2, 7]), "row 5 removed");
     assert_eq!(many.key(key::Named::ArrowDown, NONE)?, vec![5], "Down");
+    Ok(())
+}
+
+/// A lost finger, a cancelled touch, is no release (not measured): rows 3
+/// and 5 selected, a finger pressed on selected row 3 sends nothing, and
+/// lost there leaves rows 3 and 5 selected; lifted there, as a left
+/// button's release, it selects row 3 alone (K446, K474).
+#[test]
+fn a_lost_finger_selects_nothing() -> TestResult {
+    use iced_core::touch;
+    let left = mouse::Button::Left;
+    let id = touch::Finger(0);
+    for (lost, want) in [(true, vec![3, 5]), (false, vec![3])] {
+        let mut many = Many::new(kde(), 12, &[], &[])?;
+        many.click(3, left, NONE)?;
+        assert_eq!(many.click(5, left, CTRL)?, vec![3, 5]);
+        let position = nodes(&many.window)
+            .1
+            .get(3)
+            .ok_or("no row")?
+            .bounds()
+            .center();
+        let touched = Event::Touch(touch::Event::FingerPressed { id, position });
+        assert_eq!(
+            many.send(touched, at(position))?,
+            vec![3, 5],
+            "lost {lost}: the press"
+        );
+        let ended = if lost {
+            touch::Event::FingerLost { id, position }
+        } else {
+            touch::Event::FingerLifted { id, position }
+        };
+        assert_eq!(
+            many.send(Event::Touch(ended), at(position))?,
+            want,
+            "lost {lost}"
+        );
+    }
+    Ok(())
+}
+
+/// KQ-77.5 against the application's own selection: rows 2, 5 and 8
+/// selected in a list of keyed rows, 5 current, row 5 removed by an
+/// application that in the same update clears its selection, selects row
+/// 0, or follows its rows by their keys (rows 2 and 7): the list sends
+/// nothing, then or at the next event, the application's rows standing.
+#[test]
+fn a_removal_leaves_the_applications_own_selection_standing() -> TestResult {
+    let left = mouse::Button::Left;
+    for held in [vec![], vec![0], vec![2, 7]] {
+        let mut many = Many::new(kde(), 12, &[], &[])?.keyed()?;
+        many.click(2, left, NONE)?;
+        many.click(8, left, CTRL)?;
+        assert_eq!(many.click(5, left, CTRL)?, vec![2, 5, 8]);
+        let removed = many.remove_then(5, Some(held.clone()), moved_off())?;
+        assert_eq!(removed, (0, held.clone()), "held {held:?}");
+        let (moved, cursor) = moved_off();
+        let (_, told) = send_told(&mut many.window, moved, cursor);
+        assert_eq!(told, 0, "held {held:?}: the next event");
+    }
+    Ok(())
+}
+
+/// KQ-77.5 with a press as the first event after the removal: rows 2, 5
+/// and 8 selected in a list of keyed rows, 5 current, row 5 removed by an
+/// application that keeps the row numbers it held; a Ctrl+press on row 0
+/// then turns row 0 over among the rows the removal hands over, 2 and 7,
+/// in one message, rows 0, 2 and 7; a plain press on row 8, selected
+/// before the removal and not after it, selects it alone in one message
+/// (row 5, pressed just before, would make it a double click); a plain
+/// press on row 7, selected after the removal and not before it, sends
+/// rows 2 and 7 in one message, and its release there selects row 7 alone
+/// (K446, K474).
+#[test]
+fn a_press_after_a_removal_acts_on_the_rows_it_hands_over() -> TestResult {
+    let left = mouse::Button::Left;
+    let held = |modifiers| Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers));
+    let released = Event::Mouse(mouse::Event::ButtonReleased(left));
+    let rows_2_5_8 = || -> Result<Many, Box<dyn std::error::Error>> {
+        let mut many = Many::new(kde(), 12, &[], &[])?.keyed()?;
+        many.click(2, left, NONE)?;
+        many.click(8, left, CTRL)?;
+        assert_eq!(many.click(5, left, CTRL)?, vec![2, 5, 8]);
+        Ok(many)
+    };
+    let mut many = rows_2_5_8()?;
+    let on_0 = many.centre(0)?;
+    let _ = many.send(held(CTRL), on_0)?;
+    let pressed = many.remove_then(5, None, (press(), on_0))?;
+    assert_eq!(pressed, (1, vec![0, 2, 7]), "Ctrl+press on row 0");
+    let _ = many.send(released.clone(), on_0)?;
+    assert_eq!(many.send(held(NONE), on_0)?, vec![0, 2, 7], "released");
+    let mut many = rows_2_5_8()?;
+    let on_8 = many.centre(8)?;
+    let pressed = many.remove_then(5, None, (press(), on_8))?;
+    assert_eq!(pressed, (1, vec![8]), "press on row 8");
+    assert_eq!(many.send(released.clone(), on_8)?, vec![8], "released");
+    let mut many = rows_2_5_8()?;
+    let on_7 = many.centre(7)?;
+    let pressed = many.remove_then(5, None, (press(), on_7))?;
+    assert_eq!(pressed, (1, vec![2, 7]), "press on row 7");
+    assert_eq!(many.send(released, on_7)?, vec![7], "released on row 7");
     Ok(())
 }
 

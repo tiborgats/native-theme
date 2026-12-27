@@ -348,8 +348,12 @@ pub(crate) fn with_first_face<P: text::Paragraph + 'static, R>(
 /// K783, K1024: medium and full at a scale of 1 round it to a whole pixel)
 /// in place of the light ascent the style's `centre_baseline` lays it by
 /// ([`native_theme::fonts::qt_line_ascent`], K173, K188), in the face
-/// `face` at `index` the marked piece is drawn in, at `size` pixels. `None`
-/// where the core reads neither ascent.
+/// `face` at `index` the marked piece is drawn in, at `size` pixels. The
+/// line so stands where KDE's Qt draws it in the window, not at Qt's
+/// distance from the glyphs: iced's glyphs are its renderer's, unhinted, on
+/// the light `baseline`, so under hinting the line moves from them by the
+/// hinted ascent less the light one. `None` where the core reads neither
+/// ascent.
 fn hinted_baseline(
     face: &[u8],
     index: u32,
