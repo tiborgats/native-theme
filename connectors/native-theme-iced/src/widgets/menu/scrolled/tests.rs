@@ -196,23 +196,18 @@ fn the_pointer_on_a_scroller_steps_every_50_ms() -> TestResult {
 /// high, its margin 4 and its scrollers 10 high: the top one through
 /// (38.5, 10.5), (43, 6), (47.5, 10.5) and the bottom one through (38.5,
 /// 588.5), (43, 593), (47.5, 588.5), x 43 the scroller's middle; drawn at
-/// scale 1, no pixel rounding moving them. kde-breeze's
-/// `menu.scroller_arrow` states no pen, so the arrow is not written from
-/// `marks.arrow` and the renderer's own chevron is drawn (reported to the
-/// core); where it states none the arrow is given here the pen every other
-/// Breeze arrow states, `menu.submenu_arrow`'s (K42).
+/// scale 1, no pixel rounding moving them. The arrows are written from
+/// `marks.arrow` with `menu.scroller_arrow`'s own pen, K42's, as kde-breeze
+/// states it.
 #[test]
 fn the_scrollers_arrows_lie_on_qmenus_chevrons() -> TestResult {
-    let mut r = kde();
-    let mut scrollers = Scrollers::of(&r, true)?.ok_or("no scrollers")?;
-    let mut style = r.menu.scroller_arrow(WidgetState::NONE);
-    if !style.stated.contains(IconStated::STROKE_WIDTH) {
-        style.stroke_width = r.menu.submenu_arrow(WidgetState::NONE).stroke_width;
-        style.stated |= IconStated::STROKE_WIDTH;
-    }
-    let shape = r.marks.arrow.take().ok_or("no arrow mark")?;
-    let written = |turn| Written::of(&shape, &style, turn).map_err(|_| "not written");
-    scrollers.arrows = Some([written(Turn::Down)?, written(Turn::Up)?]);
+    let r = kde();
+    let pen = r.menu.scroller_arrow(WidgetState::NONE);
+    assert!(
+        pen.stated.contains(IconStated::STROKE_WIDTH),
+        "no pen stated"
+    );
+    let scrollers = Scrollers::of(&r, true)?.ok_or("no scrollers")?;
     let scroll = Scroll {
         offset: 24.0,
         laid: Some(laid(60, 599.0, Some(10.0))),

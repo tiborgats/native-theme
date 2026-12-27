@@ -1766,8 +1766,7 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   private (`MenuState::scroll_offset`), and its rows are its own `Item`s.
   A context menu scrolls as QMenu does; its scrollers' arrows are
   `marks.arrow`, on K1005's chevrons, where `menu.scroller_arrow` states
-  a pen, and else the renderer's own chevron, as under kde-breeze, which
-  states none.
+  a pen, as kde-breeze does (K42's), and else the renderer's own chevron.
 - **A dialog's entrance:** a `ScaleFade` is drawn as a fade, as no theme
   states the size it starts from.
 - **The caret after a dialog:** iced's focus puts a text input's caret at the
