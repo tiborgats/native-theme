@@ -31,7 +31,7 @@ use objc2_core_graphics::{CGEventFlags, CGEventType, CGMouseButton};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use toml::{Table, Value};
 
-use super::shots::{self, Backdrop, PairAt, Session};
+use super::shots::{self, Backdrop, Paint, PairAt, Session};
 use super::{SETTLE_STEPS, ffi, ns, point_text, rect, rect_text};
 use crate::out;
 
@@ -48,7 +48,12 @@ const PARK_AT: NSPoint = NSPoint::new(400.0, 20.0);
 
 /// The pop-up button's and the combo box's frames in the content view.
 const POPUP_FRAME: NSRect = NSRect::new(NSPoint::new(20.0, 120.0), NSSize::new(160.0, 24.0));
-const COMBO_FRAME: NSRect = NSRect::new(NSPoint::new(220.0, 60.0), NSSize::new(160.0, 24.0));
+/// Run D: the combo box 140 pt higher than run C's (y 60), so its list and
+/// the region its pair is taken of (the list's frame grown by
+/// `shots::SHADOW_MARGIN`) lie inside the window's content, which is painted
+/// black and white under the list (a backdrop ordered below the list's
+/// window went below the window too: run C read the window's own colour).
+const COMBO_FRAME: NSRect = NSRect::new(NSPoint::new(220.0, 200.0), NSSize::new(160.0, 24.0));
 
 /// The timer's step, and the longest a session's script may run.
 const TICK: f64 = 0.005;
@@ -162,6 +167,9 @@ struct Ctx {
     rel: String,
     stem: String,
     backdrop: Rc<Backdrop>,
+    /// Run D: the window's content painted black and white, the ground the
+    /// combo box's list is captured over.
+    paint: Option<Rc<Paint>>,
     exclude: Vec<i64>,
 }
 
@@ -202,6 +210,13 @@ pub(super) fn menus_table(session: &Session<'_>) -> Table {
     }
     combo.setStringValue(&ns("Item 1"));
     content.addSubview(&combo);
+    let paint = match Paint::new(mtm, &window) {
+        Ok(p) => Rc::new(p),
+        Err(reason) => {
+            out::put(&mut t, "error", out::unavailable(reason));
+            return t;
+        }
+    };
     session.present(&window, &mut t);
     session.settle(&window, SETTLE_STEPS);
     out::put(&mut t, "window_frame_xywh", rect(window.frame()));
@@ -279,6 +294,7 @@ pub(super) fn menus_table(session: &Session<'_>) -> Table {
                     rel: key.to_owned(),
                     stem: format!("{}-{}", case.name(), state.name()),
                     backdrop: Rc::clone(&backdrop),
+                    paint: None,
                     exclude: numbers(&[window.windowNumber(), backdrop.number()]),
                 };
                 let mut s = Table::new();
@@ -303,6 +319,7 @@ pub(super) fn menus_table(session: &Session<'_>) -> Table {
                 rel: key.to_owned(),
                 stem: format!("{name}-rest"),
                 backdrop: Rc::clone(&backdrop),
+                paint: (!press).then(|| Rc::clone(&paint)),
                 exclude: numbers(&[window.windowNumber(), backdrop.number()]),
             };
             let run = if press {
@@ -346,6 +363,7 @@ pub(super) fn menus_table(session: &Session<'_>) -> Table {
         }
         out::put_table(&mut t, key, per);
     }
+    drop(paint);
     window.setAppearance(None);
     window.orderOut(None);
     window.close();
@@ -1155,28 +1173,37 @@ impl Script {
                 continue;
             };
             let stem = format!("{}-{name}-w{k}", self.ctx.stem);
-            // Run C: the combo box's list is captured with the backdrop
-            // ordered just below the list's window, at the layer the window
-            // server lists for it (in front at the floating level the
-            // backdrop covered the list in run 51695951352); a menu's, and
-            // a list whose layer is not listed, as before.
-            let layer = row.layer.and_then(|l| isize::try_from(l).ok());
-            let (below, level) = match (self.ctx.stem.starts_with("combo_box"), layer) {
-                (true, Some(layer)) => (Some(number), layer),
-                _ => (None, FLOATING_LEVEL),
+            let at = PairAt {
+                frame: shots::from_quartz(self.ctx.primary_height, bounds),
+                below: None,
+                level: FLOATING_LEVEL,
+                dir: &self.ctx.dir,
+                rel: &self.ctx.rel,
+                stem: &stem,
             };
-            let mut w = shots::pair(
-                self.ctx.primary_height,
-                &self.ctx.backdrop,
-                &PairAt {
-                    frame: shots::from_quartz(self.ctx.primary_height, bounds),
-                    below,
-                    level,
-                    dir: &self.ctx.dir,
-                    rel: &self.ctx.rel,
-                    stem: &stem,
-                },
-            );
+            // Run D: the combo box's list, a window at the window's own
+            // layer that a backdrop ordered just below it does not reach (run
+            // C read the window's own colour there), is captured over the
+            // window's content painted black and white; a menu over the
+            // backdrop in front at the floating level, as before.
+            let mut w = match &self.ctx.paint {
+                Some(paint) => {
+                    let corner = shots::region_corner(self.ctx.primary_height, at.frame);
+                    let mut w = shots::pair_over(
+                        self.ctx.primary_height,
+                        &at,
+                        |byte| paint.show(byte, corner),
+                        || paint.hide(),
+                    );
+                    out::put(
+                        &mut w,
+                        "region_inside_window_content",
+                        out::boolean(paint.covers(at.frame)),
+                    );
+                    w
+                }
+                None => shots::pair(self.ctx.primary_height, &self.ctx.backdrop, &at),
+            };
             let (own, _) = shots::capture_window(
                 number,
                 true,
@@ -1188,6 +1215,30 @@ impl Script {
             out::put_table(&mut per, &format!("w{k}"), w);
         }
         out::put_table(&mut t, "menu_windows", per);
+        // Run D: the icon case's in-process menu windows and their views
+        // (an image view's frame and image size among them), so the icon's
+        // box is read, not only its ink.
+        if self.ctx.stem.starts_with("icon")
+            && let Some(mtm) = MainThreadMarker::new()
+        {
+            let views: Vec<Value> = objc2_app_kit::NSApplication::sharedApplication(mtm)
+                .windows()
+                .iter()
+                .filter(|w| w.isVisible() && w.class().name().to_string_lossy().contains("Menu"))
+                .map(|w| {
+                    let mut v = Table::new();
+                    out::put(
+                        &mut v,
+                        "class",
+                        out::text(w.class().name().to_string_lossy()),
+                    );
+                    out::put(&mut v, "frame_xywh", rect(w.frame()));
+                    out::put(&mut v, "subviews", super::dialogs::subviews_value(&w));
+                    Value::Table(v)
+                })
+                .collect();
+            out::put(&mut t, "app_menu_windows", out::array(views));
+        }
         t
     }
 }
@@ -1540,6 +1591,7 @@ pub(super) fn menu_keys_table(session: &Session<'_>) -> Table {
         rel: String::new(),
         stem: "menu-keys".to_owned(),
         backdrop: Rc::clone(&backdrop),
+        paint: None,
         exclude: numbers(&[window.windowNumber(), backdrop.number()]),
     };
     let mut steps = vec![Step::WaitMenus(1), Step::Pause(HOVER_WAIT)];
@@ -1564,7 +1616,7 @@ pub(super) fn menu_keys_table(session: &Session<'_>) -> Table {
 
 fn method_text() -> String {
     format!(
-        "a titled window (empty title, content {} from {}) made key, the application active; per appearance (the window's appearance set) and case an NSMenu (autoenablesItems NO, its items enabled, no action) popped up with popUpMenuPositioningItem:nil atLocation:{} inView: the content view, once per state; before each the cursor parked at {} in the content view (clear of every menu); a repeating NSTimer every {} ms in the run loop's common modes runs the state's script while the menu tracks: wait for the probe's menu windows (CGWindowListCopyWindowInfo, on screen, the probe's own but its window and the backdrop; menus_shown_after_ms), {} ms, then rest: capture; hover: scan (the cursor warped and a mouse-moved posted every {SCAN_STEP} pt down the first menu window's middle, highlightedItem read {} ms after each: scan_rows [item index or -1, from, to] in pt below the window's top), move onto item 2's row, {} ms, capture; key: Down posted until highlightedItem is item 2 (at most {KEY_TRIES}, highlighted_after_each_down), {} ms, capture; submenu_open (the submenu case): scan, move onto item 1, then onto the More row and the menu windows polled each tick until a second is listed (menu_hover_open_ms), capture; click (plain_4): scan, move onto item 2, a mouse-down and {} ms later a mouse-up there, then the pixel at the row's middle sampled every tick for {} ms with a one-point CGWindowListCreateImage (flash_after_mouseUp: [ms after the mouse-up, #rrggbbaa] at each change); every other state ends with cancelTracking; capture: highlightedItem, NSMenu size, the windows (number, layer, name, alpha, Quartz bounds) and per menu window a pair ({}) as <appearance>/<case>-<state>-<capture>-w<n>-over-black.png and -over-white.png and its own screencapture -l with its shadow (-window.png); after the tracking ends the menu windows polled every 5 ms for {} ms (close_samples: [ms after cancelTracking or the mouse-up, count, number@alpha]; closed_after_ms); the pop-up button ({} in the content view, items Item 1 to Item 3, Item 2 selected) pressed with a posted mouse-down at its centre, its menu captured while it tracks, cancelTracking, the mouse-up; the combo box ({}, items Item 1 to Item 8) clicked 8 pt in from its right edge, its list's window captured, Escape posted; a watchdog thread posts Escape to the probe's process where a session has not ended {} s after it began. Run C changes and adds: the case narrow (one item \"I\", rest only); section_header's API check asks the metaclass (respondsToSelector: of the class method sectionHeaderWithTitle:), and sectionHeaderWithTitle_checks records the metaclass's answer, the class's instance answer (the earlier check) and class_getClassMethod; a click's mouse-up is posted by a watching thread {} ms after the mouse-down (the main thread no longer posts it), and that thread, or one started right after cancelTracking, lists the probe's windows but the window and the backdrop (number@alpha) and, after a click, reads the screen's pixel at the click point, every {} ms (a sleep between readings) for {} ms, keeping each change with the ms since the thread started (watch_thread: mouseUp_made, mouseUp_ms, samples); the combo box's list is captured with the backdrop ordered just below the list's window at the layer the window server lists for it",
+        "a titled window (empty title, content {} from {}) made key, the application active; per appearance (the window's appearance set) and case an NSMenu (autoenablesItems NO, its items enabled, no action) popped up with popUpMenuPositioningItem:nil atLocation:{} inView: the content view, once per state; before each the cursor parked at {} in the content view (clear of every menu); a repeating NSTimer every {} ms in the run loop's common modes runs the state's script while the menu tracks: wait for the probe's menu windows (CGWindowListCopyWindowInfo, on screen, the probe's own but its window and the backdrop; menus_shown_after_ms), {} ms, then rest: capture; hover: scan (the cursor warped and a mouse-moved posted every {SCAN_STEP} pt down the first menu window's middle, highlightedItem read {} ms after each: scan_rows [item index or -1, from, to] in pt below the window's top), move onto item 2's row, {} ms, capture; key: Down posted until highlightedItem is item 2 (at most {KEY_TRIES}, highlighted_after_each_down), {} ms, capture; submenu_open (the submenu case): scan, move onto item 1, then onto the More row and the menu windows polled each tick until a second is listed (menu_hover_open_ms), capture; click (plain_4): scan, move onto item 2, a mouse-down and {} ms later a mouse-up there, then the pixel at the row's middle sampled every tick for {} ms with a one-point CGWindowListCreateImage (flash_after_mouseUp: [ms after the mouse-up, #rrggbbaa] at each change); every other state ends with cancelTracking; capture: highlightedItem, NSMenu size, the windows (number, layer, name, alpha, Quartz bounds) and per menu window a pair ({}) as <appearance>/<case>-<state>-<capture>-w<n>-over-black.png and -over-white.png and its own screencapture -l with its shadow (-window.png); after the tracking ends the menu windows polled every 5 ms for {} ms (close_samples: [ms after cancelTracking or the mouse-up, count, number@alpha]; closed_after_ms); the pop-up button ({} in the content view, items Item 1 to Item 3, Item 2 selected) pressed with a posted mouse-down at its centre, its menu captured while it tracks, cancelTracking, the mouse-up; the combo box ({}, items Item 1 to Item 8) clicked 8 pt in from its right edge, its list's window captured, Escape posted; a watchdog thread posts Escape to the probe's process where a session has not ended {} s after it began. Run C changes and adds: the case narrow (one item \"I\", rest only); section_header's API check asks the metaclass (respondsToSelector: of the class method sectionHeaderWithTitle:), and sectionHeaderWithTitle_checks records the metaclass's answer, the class's instance answer (the earlier check) and class_getClassMethod; a click's mouse-up is posted by a watching thread {} ms after the mouse-down (the main thread no longer posts it), and that thread, or one started right after cancelTracking, lists the probe's windows but the window and the backdrop (number@alpha) and, after a click, reads the screen's pixel at the click point, every {} ms (a sleep between readings) for {} ms, keeping each change with the ms since the thread started (watch_thread: mouseUp_made, mouseUp_ms, samples); the combo box's list is captured with the backdrop ordered just below the list's window at the layer the window server lists for it. Run D changes and adds: the combo box at {} (run C's y 60 put its list below the window), and its list captured over the window's content painted (an NSBox of the content view's bounds added last to it, filled with colorWithSRGBRed:green:blue:alpha: of 0 and then 255 in each channel, shown and drawn as the dialogs pass paints a sheet's parent; region_inside_window_content says whether the region lies inside the content view), not over a backdrop window; in the icon case each capture also lists NSApp's visible windows whose class name holds Menu (app_menu_windows: class, frame and every view under the frame view, an image view's image size among them)",
         rect_text(NSRect::new(NSPoint::new(0.0, 0.0), WINDOW_FRAME.size)),
         point_text(WINDOW_FRAME.origin),
         point_text(POP_AT),
@@ -1584,5 +1636,6 @@ fn method_text() -> String {
         EVENT_WAIT.as_millis(),
         WATCH_STEP.as_millis(),
         WATCH_LIMIT.as_millis(),
+        rect_text(COMBO_FRAME),
     )
 }

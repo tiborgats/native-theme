@@ -57,6 +57,17 @@ const SHEET_RECORD_MARGIN: Duration = Duration::from_secs(15);
 /// How long screencapture is given to write its file after an interrupt.
 const SHEET_INTERRUPT_WAIT: Duration = Duration::from_secs(10);
 
+/// Run D: the sheet recording's ticker, an NSBox in the parent's content
+/// view (bottom-left origin) whose fill a common-modes timer flips black and
+/// white every `SHEET_TICK_SECONDS`, as the motion pass's recordings do, so
+/// the screen never stands still while `screencapture -v` records.
+const SHEET_TICKER_FRAME: NSRect = NSRect::new(NSPoint::new(4.0, 4.0), NSSize::new(8.0, 8.0));
+const SHEET_TICK_SECONDS: f64 = 0.005;
+
+/// Run D: the stripes captured again this long after the first striped
+/// capture of a sheet or a popover, in milliseconds.
+const LATE_STRIPES_MS: [u64; 2] = [1000, 3000];
+
 /// The long informative text: a sentence repeated, cut to
 /// `LONG_TEXT_CHARS` characters.
 fn long_text() -> String {
@@ -422,9 +433,29 @@ impl Grounds<'_> {
             rect(shots::screen_frame(&stripes)),
         );
         let quartz = session.quartz_rect(shots::grown(frame, shots::SHADOW_MARGIN));
+        let first = Instant::now();
         let (shot, _) =
             shots::capture_region(quartz, dir, key, &format!("{stem}-over-stripes.png"));
         out::put_table(&mut t, "capture", shot);
+        // Run D: the same region captured again later, the stripes left in
+        // place (run C's 26 popovers passed some stripes with Reduce Motion
+        // off: whether the material was still changing).
+        let mut late = Table::new();
+        for ms in LATE_STRIPES_MS {
+            let due = Duration::from_millis(ms);
+            session.pump_for(due.saturating_sub(first.elapsed()));
+            let mut l = Table::new();
+            out::put(
+                &mut l,
+                "after_first_capture_ms",
+                out::float(first.elapsed().as_secs_f64() * 1000.0),
+            );
+            let (shot, _) =
+                shots::capture_region(quartz, dir, key, &format!("{stem}-over-stripes-{ms}ms.png"));
+            out::put_table(&mut l, "capture", shot);
+            out::put_table(&mut late, &format!("at_{ms}ms"), l);
+        }
+        out::put_table(&mut t, "late", late);
         stripes.removeFromSuperview();
         self.parent.display();
         session.settle(self.parent, SETTLE_STEPS);
@@ -695,6 +726,45 @@ fn sheet_recording(
             out::unavailable("mainScreen is nil"),
         ),
     }
+    // Run D: on macOS 26 a recording of a still screen did not end at its
+    // -V limit (run C: 0.4 to over 21 s late, three killed), while every
+    // motion and events recording, which flip a ticker, ended on time; the
+    // ticker keeps the screen changing until screencapture exits.
+    let ticker = NSBox::initWithFrame(NSBox::alloc(session.mtm), SHEET_TICKER_FRAME);
+    ticker.setBoxType(NSBoxType::Custom);
+    ticker.setTitlePosition(NSTitlePosition::NoTitle);
+    ticker.setBorderWidth(0.0);
+    ticker.setFillColor(&NSColor::blackColor());
+    match parent.contentView() {
+        Some(content) => {
+            content.addSubview(&ticker);
+            out::put(
+                &mut t,
+                "ticker_screen_xywh",
+                rect(shots::screen_frame(&ticker)),
+            );
+        }
+        None => out::put(
+            &mut t,
+            "ticker_screen_xywh",
+            out::unavailable("the parent has no content view"),
+        ),
+    }
+    let flips = std::rc::Rc::new(std::cell::Cell::new(0_u64));
+    let timer = {
+        let flips = std::rc::Rc::clone(&flips);
+        let ticker = ticker.clone();
+        ffi::common_modes_timer(session.mtm, SHEET_TICK_SECONDS, move || {
+            let n = flips.get().saturating_add(1);
+            flips.set(n);
+            let fill = if n % 2 == 1 {
+                NSColor::whiteColor()
+            } else {
+                NSColor::blackColor()
+            };
+            ticker.setFillColor(&fill);
+        })
+    };
     let path = dir.join("sheet-motion.mov");
     let start = Instant::now();
     let ms = |d: Duration| out::float(d.as_secs_f64() * 1000.0);
@@ -714,6 +784,8 @@ fn sheet_recording(
                 "recording",
                 out::unavailable(format!("cannot run screencapture: {e}")),
             );
+            timer.invalidate();
+            ticker.removeFromSuperview();
             return t;
         }
     };
@@ -752,9 +824,9 @@ fn sheet_recording(
         None => {
             // Run 52053201519's macos-26 dialogs jobs: in 3 of 6 recordings
             // screencapture -v -V6 had not exited 21 s after the sheet's end
-            // (why is not known), and a killed screencapture writes no file. An
-            // interrupt (kill -INT, as a Control-C) ends the recording and
-            // keeps what it has; only then is it killed.
+            // (run D's ticker is the fix tried), and a killed screencapture
+            // writes no file. An interrupt (kill -INT, as a Control-C) ends
+            // the recording and keeps what it has; only then is it killed.
             let interrupted = std::process::Command::new("kill")
                 .arg("-INT")
                 .arg(child.id().to_string())
@@ -802,6 +874,13 @@ fn sheet_recording(
     };
     out::put(&mut t, "recording", outcome);
     out::put(&mut t, "finished_ms", ms(start.elapsed()));
+    timer.invalidate();
+    ticker.removeFromSuperview();
+    out::put(
+        &mut t,
+        "ticker_flips",
+        out::int(i64::try_from(flips.get()).unwrap_or(i64::MAX)),
+    );
     sheet.orderOut(None);
     match std::fs::metadata(&path) {
         Ok(m) => {
@@ -896,7 +975,7 @@ fn popover_table(
 
 fn method_text() -> String {
     format!(
-        "per appearance: each alert case an NSAlert (new, messageText, the case's setup), laid out (layout), its window given the appearance, centred (center), ordered front and made key (never run modally), the run loop pumped {SETTLE_STEPS} steps; reads: the window's frame, class and level, the content view's frame, each button's title, frame (from the window frame's top left) and keyEquivalent, the suppression button's frame, and every view under the window's frame view {WALK_DEPTH} deep (depth, class, frame from the top left, isHidden; a text field's first 48 characters, alignment and font, a button's title, an image view's image size); capture: {}; then a titled window (\"Parent\", content {} from {}) made key, and the two-button alert begun as a sheet on it (beginSheetModalForWindow:completionHandler: nil): its window's bounds and alpha in CGWindowListCopyWindowInfo polled every 5 ms for {} ms (entrance: [ms, number bounds alpha] at each change), read, then captured in a pair (a backdrop window ordered just below a sheet or a popover is ordered below its parent too: run 51695951352's captures showed the parent over both backdrops; one made the parent's child window is dimmed with the parent under a sheet: run 51707658674) over the parent's content painted (an NSBox of the content view's bounds added last to it, fill colorWithSRGBRed:green:blue:alpha: of 0 and then 255 in each channel, shown, the window displayed, and the run loop run {} ms at a time in its default mode until the parent's own image (CGWindowListCreateImage of it alone) at the region's top-left pixel reads, at two steps in a row, a colour other in every channel than it read before the fill was set, at most {} ms; region_inside_parent_content says whether the region lies inside the content view), the same keys and file names as an alert's; ended with endSheet: and polled again (exit); then an NSPopover (an NSViewController's view {} x {} pt, behaviour transient, animates as AppKit sets it) shown relativeToRect: the bounds of a push button \"Anchor\" at {} in the parent's content view, preferredEdge min Y and then max X, the probe's new windows polled as for the sheet (entrance), the popover's window read (frame, level, class, the content view's screen frame, subviews) and captured in a pair as the sheet is (isShown_after_captures read after them), closed (close) and polled (exit); the image's Reduce Motion as it is (the dialogs-reduce-motion-off variant turns it off). Run C adds: the alert case destructive (its first button's hasDestructiveAction set YES; every button's hasDestructiveAction read); for the sheet and each popover, after its pair, capture_striped: the parent's content view covered by one view (added last) of NSBoxes (custom, no border, no title) {STRIPE_WIDTH} pt wide and as high as the content, black (blackColor) from x 0 and white (whiteColor) in turn, the parent displayed, the run loop pumped {SETTLE_STEPS} steps, and the window's frame grown by {} pt captured once (screencapture -R, <stem>-over-stripes.png), the stripes removed after; and per appearance after the sheet and before the popovers, sheet_recording: `screencapture -x -v -V{SHEET_RECORD_SECONDS} <appearance>/sheet-motion.mov` (the whole main display) started, the run loop pumped, the two-button alert begun as a sheet on the parent {} ms after starting it and ended (endSheet:) {} ms after starting it, the run loop pumped until screencapture exits (at most {} s more, else it is sent an interrupt, kill -INT, which ends a recording and keeps it, and given {} s more before it is killed); sheet-motion.crop holds ffmpeg's crop=w:h:x:y in pixels for the parent's frame grown by {SHEET_CROP_MARGIN} pt; every time counted from starting screencapture",
+        "per appearance: each alert case an NSAlert (new, messageText, the case's setup), laid out (layout), its window given the appearance, centred (center), ordered front and made key (never run modally), the run loop pumped {SETTLE_STEPS} steps; reads: the window's frame, class and level, the content view's frame, each button's title, frame (from the window frame's top left) and keyEquivalent, the suppression button's frame, and every view under the window's frame view {WALK_DEPTH} deep (depth, class, frame from the top left, isHidden; a text field's first 48 characters, alignment and font, a button's title, an image view's image size); capture: {}; then a titled window (\"Parent\", content {} from {}) made key, and the two-button alert begun as a sheet on it (beginSheetModalForWindow:completionHandler: nil): its window's bounds and alpha in CGWindowListCopyWindowInfo polled every 5 ms for {} ms (entrance: [ms, number bounds alpha] at each change), read, then captured in a pair (a backdrop window ordered just below a sheet or a popover is ordered below its parent too: run 51695951352's captures showed the parent over both backdrops; one made the parent's child window is dimmed with the parent under a sheet: run 51707658674) over the parent's content painted (an NSBox of the content view's bounds added last to it, fill colorWithSRGBRed:green:blue:alpha: of 0 and then 255 in each channel, shown, the window displayed, and the run loop run {} ms at a time in its default mode until the parent's own image (CGWindowListCreateImage of it alone) at the region's top-left pixel reads, at two steps in a row, a colour other in every channel than it read before the fill was set, at most {} ms; region_inside_parent_content says whether the region lies inside the content view), the same keys and file names as an alert's; ended with endSheet: and polled again (exit); then an NSPopover (an NSViewController's view {} x {} pt, behaviour transient, animates as AppKit sets it) shown relativeToRect: the bounds of a push button \"Anchor\" at {} in the parent's content view, preferredEdge min Y and then max X, the probe's new windows polled as for the sheet (entrance), the popover's window read (frame, level, class, the content view's screen frame, subviews) and captured in a pair as the sheet is (isShown_after_captures read after them), closed (close) and polled (exit); the image's Reduce Motion as it is (the dialogs-reduce-motion-off variant turns it off). Run C adds: the alert case destructive (its first button's hasDestructiveAction set YES; every button's hasDestructiveAction read); for the sheet and each popover, after its pair, capture_striped: the parent's content view covered by one view (added last) of NSBoxes (custom, no border, no title) {STRIPE_WIDTH} pt wide and as high as the content, black (blackColor) from x 0 and white (whiteColor) in turn, the parent displayed, the run loop pumped {SETTLE_STEPS} steps, and the window's frame grown by {} pt captured once (screencapture -R, <stem>-over-stripes.png), the stripes removed after; and per appearance after the sheet and before the popovers, sheet_recording: `screencapture -x -v -V{SHEET_RECORD_SECONDS} <appearance>/sheet-motion.mov` (the whole main display) started, the run loop pumped, the two-button alert begun as a sheet on the parent {} ms after starting it and ended (endSheet:) {} ms after starting it, the run loop pumped until screencapture exits (at most {} s more, else it is sent an interrupt, kill -INT, which ends a recording and keeps it, and given {} s more before it is killed); sheet-motion.crop holds ffmpeg's crop=w:h:x:y in pixels for the parent's frame grown by {SHEET_CROP_MARGIN} pt; every time counted from starting screencapture. Run D adds: before screencapture starts, a ticker (an NSBox, custom, no border) {} in the parent's content view whose fill a repeating NSTimer in the run loop's common modes flips black and white every {} ms until screencapture has exited (ticker_flips; the ticker removed after), so the screen never stands still while it records; and in capture_striped the same region captured again {LATE_STRIPES_MS:?} ms after the first striped capture, the stripes left in place (late.at_<ms>ms, <stem>-over-stripes-<ms>ms.png, after_first_capture_ms)",
         shots::pair_text(),
         rect_text(NSRect::new(NSPoint::new(0.0, 0.0), PARENT_FRAME.size)),
         point_text(PARENT_FRAME.origin),
@@ -911,5 +990,7 @@ fn method_text() -> String {
         SHEET_END_AT.as_millis(),
         SHEET_RECORD_MARGIN.as_secs(),
         SHEET_INTERRUPT_WAIT.as_secs(),
+        rect_text(SHEET_TICKER_FRAME),
+        SHEET_TICK_SECONDS * 1000.0,
     )
 }

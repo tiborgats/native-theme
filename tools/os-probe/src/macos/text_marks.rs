@@ -47,6 +47,11 @@ const HOVER_WAIT: Duration = Duration::from_millis(400);
 /// How far round the scroll view the captures reach, in points.
 const CAPTURE_MARGIN: f64 = 8.0;
 
+/// Run D: the incremental match highlight's rectangle and its canvas, in
+/// points.
+const MATCH_RECT: NSRect = NSRect::new(NSPoint::new(10.0, 10.0), NSSize::new(40.0, 20.0));
+const MATCH_CANVAS: NSSize = NSSize::new(60.0, 40.0);
+
 /// `[macos.text]`.
 pub(super) fn text_marks_table(session: &Session<'_>) -> Table {
     let mut t = Table::new();
@@ -244,6 +249,65 @@ fn case(session: &Session<'_>, view: &View, key: &str, c: &mut Table) {
     text.setFont(Some(&font));
     session.settle(&view.window, SETTLE_STEPS);
     out::put_table(c, "find_indicator", find(session, view, &dir, key, region));
+    out::put_table(
+        c,
+        "incremental_match_highlight",
+        match_highlight(&view.window, &dir, key),
+    );
+}
+
+/// Run D: the rectangle `MATCH_RECT` (in a bitmap of `MATCH_CANVAS`
+/// points, transparent) drawn with NSTextFinder's class method
+/// `drawIncrementalMatchHighlightInRect:` (the default highlight of an
+/// incremental match, the steady one the find bar's matches show), under
+/// the window's effective appearance, at 1 and 2 pixels a point
+/// (`text-match-highlight-<scale>.png`).
+fn match_highlight(window: &NSWindow, dir: &std::path::Path, key: &str) -> Table {
+    let mut t = Table::new();
+    out::put(&mut t, "rect_in_canvas_xywh", rect(MATCH_RECT));
+    out::put(&mut t, "canvas_wh", size(MATCH_CANVAS));
+    let appearance = window.effectiveAppearance();
+    out::put(
+        &mut t,
+        "appearance_name",
+        out::text(appearance.name().to_string()),
+    );
+    let result = std::cell::RefCell::new(Table::new());
+    {
+        let block = block2::RcBlock::new(|| {
+            let mut r = Table::new();
+            for (scale_name, scale) in [("1x", 1.0), ("2x", 2.0)] {
+                let file = format!("text-match-highlight-{scale_name}.png");
+                let value = super::bitmap_at_scale(MATCH_CANVAS, scale).and_then(|rep| {
+                    let ctx =
+                        objc2_app_kit::NSGraphicsContext::graphicsContextWithBitmapImageRep(&rep)
+                            .ok_or_else(|| "graphicsContextWithBitmapImageRep: is nil".to_owned())?;
+                    objc2_app_kit::NSGraphicsContext::saveGraphicsState_class();
+                    objc2_app_kit::NSGraphicsContext::setCurrentContext(Some(&ctx));
+                    objc2_app_kit::NSTextFinder::drawIncrementalMatchHighlightInRect(MATCH_RECT);
+                    ctx.flushGraphics();
+                    objc2_app_kit::NSGraphicsContext::restoreGraphicsState_class();
+                    shots::ensure_dir(dir)?;
+                    let png = ffi::png_data(&rep)?;
+                    let path = dir.join(&file);
+                    std::fs::write(&path, png)
+                        .map_err(|e| format!("cannot write {}: {e}", path.display()))
+                });
+                out::put(
+                    &mut r,
+                    scale_name,
+                    match value {
+                        Ok(()) => out::text(format!("{key}/{file}")),
+                        Err(reason) => out::unavailable(reason),
+                    },
+                );
+            }
+            *result.borrow_mut() = r;
+        });
+        appearance.performAsCurrentDrawingAppearance(&block);
+    }
+    out::put_table(&mut t, "renders", result.into_inner());
+    t
 }
 
 /// The characters `range`'s glyph rectangle in AppKit's screen points.
@@ -474,7 +538,7 @@ fn dictionary_value(
 
 fn method_text() -> String {
     format!(
-        "per appearance a titled window (\"Text\", content {} from {}, the appearance set) made key, holding +[NSTextView scrollableTextView] framed {} with the string \"{TEXT}\" in systemFontOfSize: {FONT_SIZE}; reads: textContainerInset, textContainerOrigin, the scroll view's borderType, drawsBackground, linkTextAttributes and markedTextAttributes (each key with its value's description), then the text view's layoutManager asked for (which moves a TextKit 2 view to TextKit 1: textLayoutManager_before_reads and _after_layoutManager say which it was) and lineFragmentPadding; every capture is CGWindowListCreateImage of the on-screen windows over the scroll view's screen frame grown by {CAPTURE_MARGIN} pt at nominal resolution, scale 1 (<appearance>/text-<name>.png): rest-plain; then NSLinkAttributeName with NSURL \"{LINK}\" added over the link's characters, rest-link; the cursor warped and a mouse-moved posted at the link's glyph rectangle's centre, {} ms, link-hover; continuousSpellCheckingEnabled YES and checkTextInDocument:, the layout manager's NSSpellingStateAttributeName temporary attribute at \"{MISSPELT}\"'s first character polled every {} ms for at most {} ms (marked_after_ms, spellingState), spelling; then (run C) +[NSSpellChecker sharedSpellChecker] asked directly (language; checkSpellingOfString:startingAt: 0 over the string, its range beside the word's), the word given NSSpellingStateSpellingFlag by hand (setSpellingState:range:), the run loop pumped {SETTLE_STEPS} steps, the state read back (spellingState_after_set), spelling-set; the checking turned off and the state cleared; the selection at the text's end, setMarkedText:\"{MARKED}\" selectedRange:{{6, 0}} replacementRange:{{NSNotFound, 0}} as an input method sends it, marked; unmarkText; the string reset, showFindIndicatorForRange: over \"{FOUND}\" and the region captured every {} ms for {} ms (find_indicator frames: ms after the call and file text-find-NNN.png; the probe's windows at the first frame)",
+        "per appearance a titled window (\"Text\", content {} from {}, the appearance set) made key, holding +[NSTextView scrollableTextView] framed {} with the string \"{TEXT}\" in systemFontOfSize: {FONT_SIZE}; reads: textContainerInset, textContainerOrigin, the scroll view's borderType, drawsBackground, linkTextAttributes and markedTextAttributes (each key with its value's description), then the text view's layoutManager asked for (which moves a TextKit 2 view to TextKit 1: textLayoutManager_before_reads and _after_layoutManager say which it was) and lineFragmentPadding; every capture is CGWindowListCreateImage of the on-screen windows over the scroll view's screen frame grown by {CAPTURE_MARGIN} pt at nominal resolution, scale 1 (<appearance>/text-<name>.png): rest-plain; then NSLinkAttributeName with NSURL \"{LINK}\" added over the link's characters, rest-link; the cursor warped and a mouse-moved posted at the link's glyph rectangle's centre, {} ms, link-hover; continuousSpellCheckingEnabled YES and checkTextInDocument:, the layout manager's NSSpellingStateAttributeName temporary attribute at \"{MISSPELT}\"'s first character polled every {} ms for at most {} ms (marked_after_ms, spellingState), spelling; then (run C) +[NSSpellChecker sharedSpellChecker] asked directly (language; checkSpellingOfString:startingAt: 0 over the string, its range beside the word's), the word given NSSpellingStateSpellingFlag by hand (setSpellingState:range:), the run loop pumped {SETTLE_STEPS} steps, the state read back (spellingState_after_set), spelling-set; the checking turned off and the state cleared; the selection at the text's end, setMarkedText:\"{MARKED}\" selectedRange:{{6, 0}} replacementRange:{{NSNotFound, 0}} as an input method sends it, marked; unmarkText; the string reset, showFindIndicatorForRange: over \"{FOUND}\" and the region captured every {} ms for {} ms (find_indicator frames: ms after the call and file text-find-NNN.png; the probe's windows at the first frame). Run D adds incremental_match_highlight: +[NSTextFinder drawIncrementalMatchHighlightInRect:] of x 10, y 10, 40 x 20 pt in a transparent 60 x 40 pt 8-bit RGBA bitmap (an NSGraphicsContext of it made current), inside performAsCurrentDrawingAppearance: of the window's effectiveAppearance, at 1 and 2 pixels a point (<appearance>/text-match-highlight-<scale>.png)",
         rect_text(NSRect::new(NSPoint::new(0.0, 0.0), WINDOW_FRAME.size)),
         point_text(WINDOW_FRAME.origin),
         rect_text(SCROLL_FRAME),

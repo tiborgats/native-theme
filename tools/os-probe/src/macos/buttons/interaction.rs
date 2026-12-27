@@ -82,6 +82,7 @@ const KEY_ESCAPE: u16 = 0x35;
 const KEY_HOME: u16 = 0x73;
 const KEY_END: u16 = 0x77;
 const KEY_PAGE_UP: u16 = 0x74;
+const KEY_PAGE_DOWN: u16 = 0x79;
 const KEY_LEFT: u16 = 0x7B;
 const KEY_RIGHT: u16 = 0x7C;
 const KEY_DOWN: u16 = 0x7D;
@@ -670,6 +671,20 @@ fn list_table(pass: &Pass<'_>, ui: &Ui, table: &NSTableView) -> Table {
 
     let mut half = Table::new();
     list_reset(pass, ui, table);
+    // Run D: the list scrolled down by half a row first (run C: the rows
+    // filled the visible rectangle exactly, so none lay across its bottom).
+    if let Some(scroll) = table.enclosingScrollView() {
+        let clip = scroll.contentView();
+        let half_row = table.rectOfRow(0).size.height / 2.0;
+        clip.scrollToPoint(NSPoint::new(clip.bounds().origin.x, half_row));
+        scroll.reflectScrolledClipView(&clip);
+        pass.settle(&ui.window, EVENT_STEPS);
+        out::put(
+            &mut half,
+            "scrolled_clip_origin_y",
+            out::float(clip.bounds().origin.y),
+        );
+    }
     let visible = table.visibleRect();
     out::put(&mut half, "visibleRect_xywh", rect(visible));
     let bottom = visible.origin.y + visible.size.height;
@@ -1284,6 +1299,32 @@ fn slider_table(pass: &Pass<'_>, ui: &Ui) -> Table {
         );
         out::put_table(&mut t, name, row);
     }
+    // Run D: the same keys on the slider set to 0 to 1000, from 10 (run C's
+    // Page Up from 50 of 100 reached the maximum, so its step was not read),
+    // and Page Down from 500.
+    ui.slider.setMaxValue(1000.0);
+    let mut wide = Table::new();
+    for (name, code, f, from) in [
+        ("right", KEY_RIGHT, CGEventFlags(0), 10.0),
+        ("opt_right", KEY_RIGHT, CGEventFlags::MaskAlternate, 10.0),
+        ("page_up", KEY_PAGE_UP, CGEventFlags(0), 10.0),
+        ("page_down", KEY_PAGE_DOWN, CGEventFlags(0), 500.0),
+    ] {
+        let mut row = Table::new();
+        ui.slider.setDoubleValue(from);
+        out::put(&mut row, "from", out::float(from));
+        out::put(
+            &mut row,
+            "made_first_responder",
+            out::boolean(ui.window.makeFirstResponder(Some(&ui.slider))),
+        );
+        pass.settle(&ui.window, EVENT_STEPS);
+        out::put(&mut row, "made", out::boolean(key(pass, ui, code, f)));
+        out::put(&mut row, "doubleValue", out::float(ui.slider.doubleValue()));
+        out::put_table(&mut wide, name, row);
+    }
+    out::put_table(&mut t, "range_0_to_1000", wide);
+    ui.slider.setMaxValue(100.0);
     ui.slider.setDoubleValue(50.0);
     let _ = ui.window.makeFirstResponder(None);
     t
@@ -1350,7 +1391,7 @@ fn double_click_table(pass: &Pass<'_>, ui: &Ui) -> Table {
 
 fn method_text() -> String {
     format!(
-        "a titled window (empty title, content {} from {}) made key, the application active, the cursor parked; every event a CGEvent posted at the HID event tap, each followed by {EVENT_STEPS} pump steps, and read right after; views (content view, bottom-left origin): a bezeled editable NSTextField {} \"{FIELD_TEXT}\"; +[NSTextView scrollableTextView] {} \"The quick brown fox\\njumps over the lazy dog\"; view-based tables of {} rows (labels, set as their cell view's text field; multiple selection) in scroll views {} (default style: list) and {} (source list: sidebar); an NSOutlineView {} (Parent holding Child 1 and Child 2, then Item; collapsed); an NSPopUpButton (Item 1 to Item 3) from {}; an NSComboBox {} (Item 1 to Item 8); a push button \"Button\" from {} and a check box \"Check\" from {}, each with an action that counts; an NSSlider {} 0 to 100 at 50; an NSScrollView {} over a {}-pt-high document holding an NSScrollView {} over a {}-pt-high document; the list's context menu (setMenu:) of two items. text_field and text_area: per key (home, end, ⌘ and ⌥ with the arrows, ⇧ with each, ⌘A, Up, Down) the text set back, made first responder, the caret at {CARET_AT}, the key posted, the selectedRange (the field editor's), the text and the first responder read; escape_after_typing: x typed then Escape. list and sidebar: Down, Up after two Downs, ⌘A and End from row 0 selected; b then e {} ms later (type-select); a click on row 1 then a shift-click on row 4 and a ⌘-click on row 3, each after a rest of doubleClickInterval and 300 ms (at most {} s); a click on the row lying across the visible rectangle's bottom, the clip view's origin polled every {} ms for {} ms. outline: Down, Up, Right, Down, Left, Left from row 0, selectedRow and numberOfRows after each. popup_and_combo: with each made first responder, Space, Down, ⌥Down, i and t posted, the probe's other windows polled every 5 ms by a common-modes timer for {} ms, Escape posted once a new one is listed (list_window_opened_after_ms), the selection read. long_press: per hold in {HOLDS_MS:?} ms a mouse-down at the control's centre, the mouse-up from a second thread after the hold, the actions counted. context_menu: a right-click on the list's row 1, 600 ms later a left press (60 ms) on the push button, 1.5 s later Escape; the most other windows listed, the push button's actions. wheel: one scroll-wheel event of one line (kCGScrollEventUnitLine, wheel1 -1 and 1) with the cursor over the list (row 10 scrolled to first), and over the inner scroll view at its clip's y 0 and its maximum, the outer's in the middle: each dispatched NSEvent's scrollingDeltaY, deltaY and hasPreciseScrollingDeltas, each clip's origin before and after. slider_keys: from 50, Right, ⌥Right and Page Up with the slider first responder; altIncrementValue. double_click: two clicks (held {CLICK_HOLD_MS} ms) {CLICK_GAP_MS} ms apart at {} in the content view and {CLICK_DISTANCES:?} pt to its right, the mouse-downs' clickCount. menu_keys: the menus pass's menu keys script (its own method)",
+        "a titled window (empty title, content {} from {}) made key, the application active, the cursor parked; every event a CGEvent posted at the HID event tap, each followed by {EVENT_STEPS} pump steps, and read right after; views (content view, bottom-left origin): a bezeled editable NSTextField {} \"{FIELD_TEXT}\"; +[NSTextView scrollableTextView] {} \"The quick brown fox\\njumps over the lazy dog\"; view-based tables of {} rows (labels, set as their cell view's text field; multiple selection) in scroll views {} (default style: list) and {} (source list: sidebar); an NSOutlineView {} (Parent holding Child 1 and Child 2, then Item; collapsed); an NSPopUpButton (Item 1 to Item 3) from {}; an NSComboBox {} (Item 1 to Item 8); a push button \"Button\" from {} and a check box \"Check\" from {}, each with an action that counts; an NSSlider {} 0 to 100 at 50; an NSScrollView {} over a {}-pt-high document holding an NSScrollView {} over a {}-pt-high document; the list's context menu (setMenu:) of two items. text_field and text_area: per key (home, end, ⌘ and ⌥ with the arrows, ⇧ with each, ⌘A, Up, Down) the text set back, made first responder, the caret at {CARET_AT}, the key posted, the selectedRange (the field editor's), the text and the first responder read; escape_after_typing: x typed then Escape. list and sidebar: Down, Up after two Downs, ⌘A and End from row 0 selected; b then e {} ms later (type-select); a click on row 1 then a shift-click on row 4 and a ⌘-click on row 3, each after a rest of doubleClickInterval and 300 ms (at most {} s); a click on the row lying across the visible rectangle's bottom, the clip view's origin polled every {} ms for {} ms. outline: Down, Up, Right, Down, Left, Left from row 0, selectedRow and numberOfRows after each. popup_and_combo: with each made first responder, Space, Down, ⌥Down, i and t posted, the probe's other windows polled every 5 ms by a common-modes timer for {} ms, Escape posted once a new one is listed (list_window_opened_after_ms), the selection read. long_press: per hold in {HOLDS_MS:?} ms a mouse-down at the control's centre, the mouse-up from a second thread after the hold, the actions counted. context_menu: a right-click on the list's row 1, 600 ms later a left press (60 ms) on the push button, 1.5 s later Escape; the most other windows listed, the push button's actions. wheel: one scroll-wheel event of one line (kCGScrollEventUnitLine, wheel1 -1 and 1) with the cursor over the list (row 10 scrolled to first), and over the inner scroll view at its clip's y 0 and its maximum, the outer's in the middle: each dispatched NSEvent's scrollingDeltaY, deltaY and hasPreciseScrollingDeltas, each clip's origin before and after. slider_keys: from 50, Right, ⌥Right and Page Up with the slider first responder; altIncrementValue. double_click: two clicks (held {CLICK_HOLD_MS} ms) {CLICK_GAP_MS} ms apart at {} in the content view and {CLICK_DISTANCES:?} pt to its right, the mouse-downs' clickCount. menu_keys: the menus pass's menu keys script (its own method). Run D: before the click on the row across the visible rectangle's bottom, the clip view scrolled (scrollToPoint:, reflectScrolledClipView:) down by half of row 0's height (scrolled_clip_origin_y); slider_keys.range_0_to_1000: the slider's maximum set to 1000, Right, ⌥Right and Page Up from 10 and Page Down (virtual key 0x79) from 500, the slider first responder, doubleValue after each; the maximum set back to 100",
         rect_text(NSRect::new(NSPoint::new(0.0, 0.0), WINDOW_FRAME.size)),
         point_text(WINDOW_FRAME.origin),
         rect_text(FIELD_FRAME),

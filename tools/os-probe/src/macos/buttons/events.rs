@@ -113,6 +113,22 @@ fn lines_tip() -> String {
     "First line\nSecond line".to_owned()
 }
 
+/// Run D: a button whose tip is `LETTERS_TIP_CHARS` characters of
+/// one-letter words ("a a a ..."), so a line breaks within a letter of the
+/// panel's greatest width; and a button near the content view's bottom with
+/// the long tip, for the tip near the screen's bottom edge.
+const LETTERS_ORIGIN: NSPoint = NSPoint::new(260.0, 230.0);
+const LOW_ORIGIN: NSPoint = NSPoint::new(20.0, 20.0);
+const LETTERS_TIP_CHARS: usize = 300;
+
+fn letters_tip() -> String {
+    "a ".chars().cycle().take(LETTERS_TIP_CHARS).collect()
+}
+
+/// Run D: how far inside the screen's visible frame the cursor is put for
+/// the tips near its right and bottom edges, in points.
+const EDGE_INSET: f64 = 10.0;
+
 /// The returns to Tip after its tip showed: the times away, in ms.
 const RETURN_AWAY_MS: [u64; 5] = [100, 300, 600, 1000, 1500];
 
@@ -154,6 +170,9 @@ struct Controls {
     /// The buttons of `MORE_TIPS`, in order: the neighbour, the long tip
     /// and the two-line tip.
     tips: [Retained<NSButton>; 3],
+    /// Run D: the one-letter words' tip and the low button's long tip.
+    letters: Retained<NSButton>,
+    low: Retained<NSButton>,
     spring: Retained<NSButton>,
     target: Retained<NSTextView>,
     table: Retained<NSTableView>,
@@ -357,6 +376,10 @@ fn build(pass: &Pass<'_>) -> Result<Controls, String> {
         b.setToolTip(Some(&ns(&text())));
         b
     });
+    let letters = button("Letters", LETTERS_ORIGIN);
+    letters.setToolTip(Some(&ns(&letters_tip())));
+    let low = button("Low", LOW_ORIGIN);
+    low.setToolTip(Some(&ns(&long_tip())));
     let spring = button("Spring", SPRING_ORIGIN);
     spring.setButtonType(NSButtonType::PushOnPushOff);
     spring.setState(0);
@@ -392,6 +415,8 @@ fn build(pass: &Pass<'_>) -> Result<Controls, String> {
         source,
         tip,
         tips,
+        letters,
+        low,
         spring,
         target,
         table,
@@ -772,6 +797,13 @@ fn tip_state(app: &NSApplication) -> String {
 /// showed.
 fn show_tip(pass: &Pass<'_>, c: &Controls, at: NSPoint, t: &mut Table) -> bool {
     out::put_table(t, "cursor_parked", pass.park(&c.window, Parking::Events));
+    await_tip(pass, c, at, t)
+}
+
+/// Rest 1 s with the cursor where it is, then move onto `at` (Quartz
+/// points) and poll until a tool tip window shows: the time it took, into
+/// `t`; whether it showed.
+fn await_tip(pass: &Pass<'_>, c: &Controls, at: NSPoint, t: &mut Table) -> bool {
     let _ = pump_clicks(pass.app, Duration::from_millis(1000));
     if let Some(reason) = pass.posts_error(&c.window, &[at], false) {
         out::put(
@@ -949,11 +981,12 @@ fn tool_tip_shots(pass: &Pass<'_>, c: &Controls, key: &str) -> Table {
     };
     let dir = pass.out_dir.join(key).join("tool_tips");
     let rel = format!("{key}/tool_tips");
-    let buttons: [(&str, &NSButton); 4] = [
+    let buttons: [(&str, &NSButton); 5] = [
         ("tip", &c.tip),
         ("next", &c.tips[0]),
         ("long", &c.tips[1]),
         ("lines", &c.tips[2]),
+        ("letters", &c.letters),
     ];
     for (name, button) in buttons {
         let mut row = Table::new();
@@ -1002,7 +1035,73 @@ fn tool_tip_shots(pass: &Pass<'_>, c: &Controls, key: &str) -> Table {
         }
         out::put_table(&mut t, name, row);
     }
+    out::put_table(&mut t, "edges", edge_tips(pass, c));
     let _ = pass.park(&c.window, Parking::Events);
+    t
+}
+
+/// Run D: the long tip shown with the cursor `EDGE_INSET` inside the
+/// screen's visible frame at its right edge (the window moved so the Long
+/// button's centre is there) and at its bottom edge (the Low button's): the
+/// cursor parked with the window in place first, then the window moved, the
+/// tip awaited as [`await_tip`] does and its window's frame read against
+/// the screen's frames; the window moved back after each.
+fn edge_tips(pass: &Pass<'_>, c: &Controls) -> Table {
+    let mut t = Table::new();
+    let Some(screen) = c.window.screen() else {
+        out::put(
+            &mut t,
+            "error",
+            out::unavailable("the window has no screen"),
+        );
+        return t;
+    };
+    let full = screen.frame();
+    let visible = screen.visibleFrame();
+    out::put(&mut t, "screen_frame_xywh", rect(full));
+    out::put(&mut t, "screen_visibleFrame_xywh", rect(visible));
+    let home = c.window.frame().origin;
+    for (name, button, right) in [("right", &c.tips[1], true), ("bottom", &c.low, false)] {
+        let mut row = Table::new();
+        out::put_table(
+            &mut row,
+            "cursor_parked",
+            pass.park(&c.window, Parking::Events),
+        );
+        let f = screen_frame(button);
+        let centre = NSPoint::new(
+            f.origin.x + f.size.width / 2.0,
+            f.origin.y + f.size.height / 2.0,
+        );
+        let moved = if right {
+            NSPoint::new(
+                home.x + (visible.origin.x + visible.size.width - EDGE_INSET - centre.x),
+                home.y,
+            )
+        } else {
+            NSPoint::new(home.x, home.y + (visible.origin.y + EDGE_INSET - centre.y))
+        };
+        c.window.setFrameOrigin(moved);
+        pass.settle(&c.window, SETTLE_STEPS);
+        out::put(&mut row, "window_frame_xywh", rect(c.window.frame()));
+        let at = timeline::quartz_centre(pass, button);
+        out::put(&mut row, "cursor_quartz_xy", out::floats(&[at.x, at.y]));
+        if await_tip(pass, c, at, &mut row)
+            && let Some(window) = tip_window(pass.app)
+        {
+            let frame = window.frame();
+            out::put(&mut row, "tip_frame_xywh", rect(frame));
+            out::put(
+                &mut row,
+                "tip_frame_quartz_xywh",
+                rect(crate::macos::shots::quartz_rect(pass.primary_height, frame)),
+            );
+        }
+        let _ = pass.park(&c.window, Parking::Events);
+        c.window.setFrameOrigin(home);
+        pass.settle(&c.window, SETTLE_STEPS);
+        out::put_table(&mut t, name, row);
+    }
     t
 }
 
@@ -1149,7 +1248,7 @@ fn drag_recording<'a>(pass: &Pass<'_>, c: &'a Controls, key_name: &str) -> Recor
 
 fn method_text() -> String {
     format!(
-        "a titled window (empty title, content {} from {}) holding, in its content view (bottom-left origin): an editable NSTextView \"{DRAG_TEXT}\" {} (the drag source); a push button \"Tip\" (regular, sized to fit) from {} with the tool tip \"Tip\"; a push button \"Spring\" from {}, buttonType pushOnPushOff, state off, springLoaded YES, action updateWindows at NSApp; an editable NSTextView \"{TARGET_TEXT}\" {} (the drop target and the typing target); an NSScrollView {} holding a view-based NSTableView (one {TABLE_COLUMN_WIDTH} pt column, {TABLE_ROWS} rows, each a labelWithString: \"Row <n>\") whose data source registers for NSPasteboardTypeString drags, answers tableView:validateDrop:proposedRow:proposedDropOperation: with NSDragOperationCopy for the row and operation AppKit proposes (counting the calls and keeping the last) and tableView:acceptDrop:row:dropOperation: with NO; a ticker {}. The window presented as the key mode presents it, the cursor parked {}. Every event is a CGEvent posted at the HID event tap (left button); before each trial and each recording, on the main thread, windowNumberAtPoint: is read at every point a mouse event of it is posted at and, where it types, NSApp isActive: where one is another window than the probe's, or the application is not active, nothing of it is posted and it is the error. double_click: per trial, a mouse-down and a mouse-up {CLICK_HOLD_MS} ms later at the empty point {} of the content view, the second pair's mouse-down {CLICK_GAP_MS} ms after the first's at a point the distance along x (distance_x) or y (distance_y, Quartz's downwards) away, or at the same point after a gap (gap_same_point); then the run loop pumped 300 ms and doubleClickInterval + 300 ms, dispatching every event, each left mouse-down's NSEvent clickCount noted in order. drag_start: per trial the source's text set and all selected and the source made first responder; a mouse-down at {} pt from its top left, held, then one mouse-dragged event per point to the right every {DRAG_STEP_MS} ms, a mouse-up {DRAG_RELEASE_AFTER_MS} ms after the last (posted from a second thread while the main thread pumps); the drag pasteboard's (NSPasteboardNameDrag) changeCount before and after: a drag session that starts writes to it; distance_after_hold holds {DRAG_HOLD_MS} ms and moves each distance, hold_before_distance holds each time and moves {DRAG_DISTANCE} pt. tool_tip: per trial the cursor parked as the window was presented (cursor_parked, which pumps the run loop {} ms), the run loop pumped until the trial's rest has passed since the park began (rest_ms; rested_ms, the time from the park's start to the next move, the park's length where it is the longer), then warped (CGWarpMouseCursorPosition) and moved (a mouse-moved) onto the Tip button's centre, and NSApp's windows polled every 5 ms (the run loop pumped between) for a visible one whose class name holds ToolTip, for at most {} ms; the trials cold, warm (right after the cold one's tip) and rested; after them the cursor parked again (cursor_parked_after). Beside Tip, push buttons \"Next\", \"Long\" and \"Lines\" from {}, {} and {} with the tool tips \"Next\", {LONG_TIP_CHARS} characters (\"The quick brown fox jumps over the lazy dog. \" repeated) and \"First line\\nSecond line\". tool_tip_more, each trial's tip shown first (the cursor parked, 1 s, moved onto the button's centre, NSApp's windows polled every {} ms until a visible one whose class name holds ToolTip, at most {} ms: shown_after_ms): returns: per time away in {RETURN_AWAY_MS:?} ms the cursor moved to the park point straight away (no pump) and the windows polled every {} ms until the time has passed since the move (last_seen_after_leaving_ms, visible_at_return), then moved back onto Tip and polled until a tool tip window shows after one was gone (reshown_after_return_ms; one that stays shown through the return is watched 2 s); move_to_neighbour: from Tip's shown tip straight onto Next's centre, the tool tip windows (number and frame) polled every {} ms for {} ms, each change with the ms since the move; rest_on_tip: the tip shown and the windows polled until none shows, for at most {} ms (hidden_after_shown_ms). Per appearance, tool_tips: each of Tip, Next, Long and Lines shown as above, the tip's window frame (AppKit and Quartz points), level and class read against the cursor's point, and the window captured as a pair ({}; <appearance>/tool_tips/tip-<name>-over-black.png and -over-white.png). Per appearance two recordings as the motion pass makes them (screencapture -v of the main display, events posted from a second thread at planned times, main-thread actions, a common-modes timer flipping the ticker every 5 ms): typing-pointer (screencapture -C, the cursor drawn; the target made first responder at 2 s, the cursor moved onto its centre at 2.2 s, a, s, d typed at 3, 3.2 and 3.4 s, the cursor moved 1 pt at 6 s, a and s typed at 7 and 7.2 s, resigned at 9 s; 10 s; each sample reads CGCursorIsVisible; the crop the text view grown by {TYPING_CROP_MARGIN} pt) and drag-over (the source's text selected and the source first responder at 1 s; the cursor moved onto the selection at 1.8 s, a mouse-down at 2 s, dragged 30 pt right from 3 to 3.3 s, onto row 1's centre by 3.8 s, the window captured (screencapture -l, the drag image is a window of its own and not in it) at 4.5 s as drag-over-table-on.png, between rows 2 and 3 by 5.3 s, captured at 6.3 s (drag-over-table-above.png), onto the target text view's centre by 7 s, captured at 8 s (drag-over-text.png), onto the spring-loaded button's centre by 8.6 s, captured at 9 and 11 s (drag-over-spring-early.png, -late.png), to the empty point by 12.9 s, a mouse-up there at 13.5 s; 16 s; the crop the content view), with the drag pasteboard's change count, the table's validation calls and last proposal, the spring-loaded button's state and both texts read after",
+        "a titled window (empty title, content {} from {}) holding, in its content view (bottom-left origin): an editable NSTextView \"{DRAG_TEXT}\" {} (the drag source); a push button \"Tip\" (regular, sized to fit) from {} with the tool tip \"Tip\"; a push button \"Spring\" from {}, buttonType pushOnPushOff, state off, springLoaded YES, action updateWindows at NSApp; an editable NSTextView \"{TARGET_TEXT}\" {} (the drop target and the typing target); an NSScrollView {} holding a view-based NSTableView (one {TABLE_COLUMN_WIDTH} pt column, {TABLE_ROWS} rows, each a labelWithString: \"Row <n>\") whose data source registers for NSPasteboardTypeString drags, answers tableView:validateDrop:proposedRow:proposedDropOperation: with NSDragOperationCopy for the row and operation AppKit proposes (counting the calls and keeping the last) and tableView:acceptDrop:row:dropOperation: with NO; a ticker {}. The window presented as the key mode presents it, the cursor parked {}. Every event is a CGEvent posted at the HID event tap (left button); before each trial and each recording, on the main thread, windowNumberAtPoint: is read at every point a mouse event of it is posted at and, where it types, NSApp isActive: where one is another window than the probe's, or the application is not active, nothing of it is posted and it is the error. double_click: per trial, a mouse-down and a mouse-up {CLICK_HOLD_MS} ms later at the empty point {} of the content view, the second pair's mouse-down {CLICK_GAP_MS} ms after the first's at a point the distance along x (distance_x) or y (distance_y, Quartz's downwards) away, or at the same point after a gap (gap_same_point); then the run loop pumped 300 ms and doubleClickInterval + 300 ms, dispatching every event, each left mouse-down's NSEvent clickCount noted in order. drag_start: per trial the source's text set and all selected and the source made first responder; a mouse-down at {} pt from its top left, held, then one mouse-dragged event per point to the right every {DRAG_STEP_MS} ms, a mouse-up {DRAG_RELEASE_AFTER_MS} ms after the last (posted from a second thread while the main thread pumps); the drag pasteboard's (NSPasteboardNameDrag) changeCount before and after: a drag session that starts writes to it; distance_after_hold holds {DRAG_HOLD_MS} ms and moves each distance, hold_before_distance holds each time and moves {DRAG_DISTANCE} pt. tool_tip: per trial the cursor parked as the window was presented (cursor_parked, which pumps the run loop {} ms), the run loop pumped until the trial's rest has passed since the park began (rest_ms; rested_ms, the time from the park's start to the next move, the park's length where it is the longer), then warped (CGWarpMouseCursorPosition) and moved (a mouse-moved) onto the Tip button's centre, and NSApp's windows polled every 5 ms (the run loop pumped between) for a visible one whose class name holds ToolTip, for at most {} ms; the trials cold, warm (right after the cold one's tip) and rested; after them the cursor parked again (cursor_parked_after). Beside Tip, push buttons \"Next\", \"Long\" and \"Lines\" from {}, {} and {} with the tool tips \"Next\", {LONG_TIP_CHARS} characters (\"The quick brown fox jumps over the lazy dog. \" repeated) and \"First line\\nSecond line\". tool_tip_more, each trial's tip shown first (the cursor parked, 1 s, moved onto the button's centre, NSApp's windows polled every {} ms until a visible one whose class name holds ToolTip, at most {} ms: shown_after_ms): returns: per time away in {RETURN_AWAY_MS:?} ms the cursor moved to the park point straight away (no pump) and the windows polled every {} ms until the time has passed since the move (last_seen_after_leaving_ms, visible_at_return), then moved back onto Tip and polled until a tool tip window shows after one was gone (reshown_after_return_ms; one that stays shown through the return is watched 2 s); move_to_neighbour: from Tip's shown tip straight onto Next's centre, the tool tip windows (number and frame) polled every {} ms for {} ms, each change with the ms since the move; rest_on_tip: the tip shown and the windows polled until none shows, for at most {} ms (hidden_after_shown_ms). Per appearance, tool_tips: each of Tip, Next, Long and Lines shown as above, the tip's window frame (AppKit and Quartz points), level and class read against the cursor's point, and the window captured as a pair ({}; <appearance>/tool_tips/tip-<name>-over-black.png and -over-white.png). Per appearance two recordings as the motion pass makes them (screencapture -v of the main display, events posted from a second thread at planned times, main-thread actions, a common-modes timer flipping the ticker every 5 ms): typing-pointer (screencapture -C, the cursor drawn; the target made first responder at 2 s, the cursor moved onto its centre at 2.2 s, a, s, d typed at 3, 3.2 and 3.4 s, the cursor moved 1 pt at 6 s, a and s typed at 7 and 7.2 s, resigned at 9 s; 10 s; each sample reads CGCursorIsVisible; the crop the text view grown by {TYPING_CROP_MARGIN} pt) and drag-over (the source's text selected and the source first responder at 1 s; the cursor moved onto the selection at 1.8 s, a mouse-down at 2 s, dragged 30 pt right from 3 to 3.3 s, onto row 1's centre by 3.8 s, the window captured (screencapture -l, the drag image is a window of its own and not in it) at 4.5 s as drag-over-table-on.png, between rows 2 and 3 by 5.3 s, captured at 6.3 s (drag-over-table-above.png), onto the target text view's centre by 7 s, captured at 8 s (drag-over-text.png), onto the spring-loaded button's centre by 8.6 s, captured at 9 and 11 s (drag-over-spring-early.png, -late.png), to the empty point by 12.9 s, a mouse-up there at 13.5 s; 16 s; the crop the content view), with the drag pasteboard's change count, the table's validation calls and last proposal, the spring-loaded button's state and both texts read after. Run D adds: push buttons \"Letters\" from {} with a tool tip of {LETTERS_TIP_CHARS} characters of one-letter words (\"a \" repeated), shown and captured in tool_tips as the others (letters), and \"Low\" from {} with the long tip; tool_tips.edges: the screen's frame and visibleFrame, then per edge the cursor parked with the window in place, the window moved (setFrameOrigin:) so that the Long button's centre (right) or the Low button's (bottom) lies {EDGE_INSET} pt inside the visible frame's right or bottom edge, {SETTLE_STEPS} pump steps, the cursor left where it is 1 s, then moved onto that centre and NSApp's windows polled as above for a tool tip window, whose frame is read (tip_frame_xywh, AppKit and Quartz points); the cursor parked and the window moved back",
         rect_text(NSRect::new(NSPoint::new(0.0, 0.0), WINDOW_FRAME.size)),
         point_text(WINDOW_FRAME.origin),
         rect_text(SOURCE_FRAME),
@@ -1175,6 +1274,8 @@ fn method_text() -> String {
         GLIDE_WATCH.as_millis(),
         TIP_REST.as_millis(),
         crate::macos::shots::pair_text(),
+        point_text(LETTERS_ORIGIN),
+        point_text(LOW_ORIGIN),
     )
 }
 

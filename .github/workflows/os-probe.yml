@@ -25,7 +25,7 @@ on:
         required: false
         default: ""
       passes:
-        description: "The probe job's passes, comma-separated without spaces (probe, button, symbols, sdk-headers, button-focus, focus-transition, button-contrast, button-accent, button-not-key, button-inactive, button-key-not-main, button-main-not-key, button-inactive-contrast, probe-rt-off, probe-contrast, probe-tinting-off, probe-rt-tinting-off, probe-accent, probe-contrast-accent, button-focus-accent, reads, reads-accent, reads-rtl, events, motion, motion-reduce-motion-off, colors, colors-highlight-red, probe-not-key, app-bundle, controls, controls-accent, menus, dialogs, text, focus-rings, window, interaction, menus-contrast, dialogs-contrast, text-contrast, controls-contrast, menus-reduce-motion-off, dialogs-reduce-motion-off, menus-rt-on, dialogs-rt-on, window-rt-on); empty runs every pass, each pass of each image a job of its own. The image's settings and wallpaper are recorded always"
+        description: "The probe job's passes, comma-separated without spaces (probe, button, symbols, sdk-headers, button-focus, focus-transition, button-contrast, button-accent, button-not-key, button-inactive, button-key-not-main, button-main-not-key, button-inactive-contrast, probe-rt-off, probe-contrast, probe-tinting-off, probe-rt-tinting-off, probe-accent, probe-contrast-accent, button-focus-accent, reads, reads-accent, reads-rtl, events, motion, motion-reduce-motion-off, colors, colors-highlight-red, probe-not-key, app-bundle, controls, controls-accent, menus, dialogs, text, focus-rings, window, interaction, menus-contrast, dialogs-contrast, text-contrast, controls-contrast, menus-reduce-motion-off, dialogs-reduce-motion-off, menus-rt-on, dialogs-rt-on, window-rt-on, window-desktop2); empty runs every pass, each pass of each image a job of its own. The image's settings and wallpaper are recorded always"
         required: false
         default: ""
       images:
@@ -89,7 +89,7 @@ jobs:
                    "controls-accent", "menus", "dialogs", "text", "focus-rings", "window",
                    "interaction", "menus-contrast", "dialogs-contrast", "text-contrast",
                    "controls-contrast", "menus-reduce-motion-off", "dialogs-reduce-motion-off",
-                   "menus-rt-on", "dialogs-rt-on", "window-rt-on"]
+                   "menus-rt-on", "dialogs-rt-on", "window-rt-on", "window-desktop2"]
           asked = [p for p in os.environ["PASSES"].split(",") if p] or every
           unknown = [p for p in asked if p not in every]
           if unknown:
@@ -703,7 +703,10 @@ jobs:
         if: >-
           runner.os == 'macOS' && contains(fromJSON('["menus", "dialogs", "text", "window", "focus-rings",
           "interaction", "menus-contrast", "dialogs-contrast", "text-contrast", "menus-reduce-motion-off",
-          "dialogs-reduce-motion-off", "menus-rt-on", "dialogs-rt-on", "window-rt-on"]'), matrix.pass)
+          "dialogs-reduce-motion-off", "menus-rt-on", "dialogs-rt-on", "window-rt-on", "window-desktop2"]'), matrix.pass)
+        # Run D: a failure here (new probe code) leaves the job green; the
+        # artifact and the step's log say what happened.
+        continue-on-error: true
         run: |
           set +e
           pass="${{ matrix.pass }}"
@@ -719,6 +722,17 @@ jobs:
             esac
             echo "restore $2 to the image's ($image): exit $?"
             echo "read back: $(defaults read "$1" "$2" 2>&1)"
+          }
+          # desktop_picture <path>: every desktop's picture set through
+          # System Events (given 20 s, as the wallpaper step gives its read),
+          # 3 s, then the picture read back.
+          desktop_picture() {
+            osascript -e "tell application \"System Events\" to tell every desktop to set picture to \"$1\"" &
+            pid=$!
+            for _ in $(seq 1 20); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+            if kill -0 "$pid" 2>/dev/null; then kill "$pid"; echo "set picture $1: killed after 20 s"; else wait "$pid"; echo "set picture $1: exit $?"; fi
+            sleep 3
+            echo "picture read back: $(osascript -e 'tell application "System Events" to get picture of current desktop' 2>&1)"
           }
           # set_setting <domain> <key> <type> <value> <read-back>: write it,
           # read it back, note it for restoring, and mark the run failed
@@ -764,7 +778,26 @@ jobs:
               done
               case "$pass" in
                 *-rt-on) set_setting com.apple.universalaccess reduceTransparency -bool true 1 ;;
-                menus*|dialogs*|window) set_setting com.apple.universalaccess reduceTransparency -bool false 0 ;;
+                menus*|dialogs*|window|window-desktop2) set_setting com.apple.universalaccess reduceTransparency -bool false 0 ;;
+              esac
+              # Run D: window-desktop2 is the window pass over a second
+              # desktop picture, a plain colour other than the images' black
+              # (the first of the preferred names the folder holds, else its
+              # first picture but Black.png), set back after the pass.
+              case "$pass" in
+                window-desktop2)
+                  pictures="/System/Library/Desktop Pictures/Solid Colors"
+                  echo "the pictures in $pictures:"
+                  ls "$pictures"
+                  before="$(osascript -e 'tell application "System Events" to get picture of current desktop' 2>&1)"
+                  echo "picture before: $before"
+                  picture=""
+                  for name in "Yellow.png" "Teal.png" "Silver.png" "Stone.png"; do
+                    if [ -f "$pictures/$name" ]; then picture="$pictures/$name"; break; fi
+                  done
+                  if [ -z "$picture" ]; then picture="$(ls "$pictures"/*.png | grep -v '/Black\.png$' | head -n 1)"; fi
+                  if [ -n "$picture" ]; then desktop_picture "$picture"; else echo "::error::no picture to set in $pictures"; failed=1; fi
+                  ;;
               esac
               case "$pass" in
                 *-contrast) set_setting com.apple.universalaccess increaseContrast -bool true 1 ;;
@@ -818,6 +851,9 @@ jobs:
             for setting in $changed; do
               restore "${setting%%:*}" "${setting#*:}"
             done >> "$out/settings.txt" 2>&1
+            if [ "$pass" = window-desktop2 ] && [ "${before#/}" != "$before" ]; then
+              desktop_picture "$before" >> "$out/settings.txt" 2>&1
+            fi
             tail -n 6 "$out/settings.txt"
           done
           exit $worst

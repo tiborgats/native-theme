@@ -9,8 +9,9 @@ use objc2::MainThreadOnly;
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_app_kit::{
-    NSAppearanceCustomization, NSButton, NSTitlebarSeparatorStyle, NSToolbar, NSToolbarItem,
-    NSWindow, NSWindowButton, NSWindowOrderingMode, NSWindowTabbingMode, NSWindowToolbarStyle,
+    NSAppearanceCustomization, NSButton, NSTitlebarSeparatorStyle, NSToolbar, NSToolbarDisplayMode,
+    NSToolbarItem, NSWindow, NSWindowButton, NSWindowOrderingMode, NSWindowTabbingMode,
+    NSWindowToolbarStyle,
 };
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use toml::{Table, Value};
@@ -23,7 +24,13 @@ use crate::out;
 /// The window's content frame on the screen, and the other window's that
 /// is made key for the not-key captures.
 const WINDOW_FRAME: NSRect = NSRect::new(NSPoint::new(120.0, 260.0), NSSize::new(480.0, 280.0));
-const OTHER_FRAME: NSRect = NSRect::new(NSPoint::new(700.0, 40.0), NSSize::new(200.0, 120.0));
+/// Run D: the other window moved from x 700 to 800, clear of the region the
+/// pairs are now taken of (the window's frame grown by `WINDOW_MARGIN`).
+const OTHER_FRAME: NSRect = NSRect::new(NSPoint::new(800.0, 40.0), NSSize::new(200.0, 120.0));
+
+/// Run D: how far round the window its pair is captured, in points (run C's
+/// 40 pt cut the shadow off).
+const WINDOW_MARGIN: f64 = 100.0;
 
 /// The title, and the toolbar's identifier and one item's.
 const TITLE: &str = "Window Title";
@@ -38,50 +45,87 @@ struct Case {
     toolbar: Option<(NSWindowToolbarStyle, &'static str)>,
     separator: Option<(NSTitlebarSeparatorStyle, &'static str)>,
     tabs: bool,
+    /// Run D: the toolbar's display mode set explicitly (`None`: AppKit's).
+    display: Option<(NSToolbarDisplayMode, &'static str)>,
 }
 
-const CASES: [Case; 7] = [
+const CASES: [Case; 11] = [
     Case {
         name: "plain",
         toolbar: None,
         separator: None,
         tabs: false,
+        display: None,
     },
     Case {
         name: "toolbar_unified",
         toolbar: Some((NSWindowToolbarStyle::Unified, "unified")),
         separator: None,
         tabs: false,
+        display: None,
     },
     Case {
         name: "toolbar_unified_compact",
         toolbar: Some((NSWindowToolbarStyle::UnifiedCompact, "unifiedCompact")),
         separator: None,
         tabs: false,
+        display: None,
     },
     Case {
         name: "toolbar_expanded",
         toolbar: Some((NSWindowToolbarStyle::Expanded, "expanded")),
         separator: None,
         tabs: false,
+        display: None,
     },
     Case {
         name: "separator_line",
         toolbar: Some((NSWindowToolbarStyle::Unified, "unified")),
         separator: Some((NSTitlebarSeparatorStyle::Line, "line")),
         tabs: false,
+        display: None,
     },
     Case {
         name: "separator_shadow",
         toolbar: Some((NSWindowToolbarStyle::Unified, "unified")),
         separator: Some((NSTitlebarSeparatorStyle::Shadow, "shadow")),
         tabs: false,
+        display: None,
     },
     Case {
         name: "tab_group",
         toolbar: None,
         separator: None,
         tabs: true,
+        display: None,
+    },
+    Case {
+        name: "toolbar_unified_icon_only",
+        toolbar: Some((NSWindowToolbarStyle::Unified, "unified")),
+        separator: None,
+        tabs: false,
+        display: Some((NSToolbarDisplayMode::IconOnly, "iconOnly")),
+    },
+    Case {
+        name: "toolbar_unified_icon_and_label",
+        toolbar: Some((NSWindowToolbarStyle::Unified, "unified")),
+        separator: None,
+        tabs: false,
+        display: Some((NSToolbarDisplayMode::IconAndLabel, "iconAndLabel")),
+    },
+    Case {
+        name: "toolbar_expanded_icon_only",
+        toolbar: Some((NSWindowToolbarStyle::Expanded, "expanded")),
+        separator: None,
+        tabs: false,
+        display: Some((NSToolbarDisplayMode::IconOnly, "iconOnly")),
+    },
+    Case {
+        name: "toolbar_expanded_icon_and_label",
+        toolbar: Some((NSWindowToolbarStyle::Expanded, "expanded")),
+        separator: None,
+        tabs: false,
+        display: Some((NSToolbarDisplayMode::IconAndLabel, "iconAndLabel")),
     },
 ];
 
@@ -92,6 +136,9 @@ impl Case {
             parts.push(format!(
                 "an NSToolbar with one item (a push button \"Item\") and toolbarStyle {style}"
             ));
+        }
+        if let Some((_, mode)) = self.display {
+            parts.push(format!("the toolbar's displayMode set to {mode}"));
         }
         if let Some((_, style)) = self.separator {
             parts.push(format!("titlebarSeparatorStyle {style}"));
@@ -165,7 +212,7 @@ pub(super) fn window_table(session: &Session<'_>) -> Table {
                         out::put_table(
                             &mut s,
                             "capture",
-                            shots::pair(
+                            shots::pair_with_margin(
                                 session.primary_height,
                                 &backdrop,
                                 &PairAt {
@@ -176,6 +223,7 @@ pub(super) fn window_table(session: &Session<'_>) -> Table {
                                     rel: key,
                                     stem: &format!("window-{}-{state}", case.name),
                                 },
+                                WINDOW_MARGIN,
                             ),
                         );
                         out::put_table(&mut c, state, s);
@@ -230,6 +278,9 @@ fn build(session: &Session<'_>, case: Case) -> Result<Built, String> {
         let d = ffi::ToolbarDelegate::new(mtm, vec![item]);
         let toolbar = NSToolbar::initWithIdentifier(NSToolbar::alloc(mtm), &ns(TOOLBAR_ID));
         toolbar.setDelegate(Some(ProtocolObject::from_ref(&*d)));
+        if let Some((mode, _)) = case.display {
+            toolbar.setDisplayMode(mode);
+        }
         window.setToolbar(Some(&toolbar));
         window.setToolbarStyle(style);
         delegate = Some(d);
@@ -283,6 +334,13 @@ fn reads(window: &NSWindow) -> Table {
         out::int_isize(window.titlebarSeparatorStyle().0),
     );
     out::put(&mut t, "hasShadow", out::boolean(window.hasShadow()));
+    if let Some(toolbar) = window.toolbar() {
+        out::put(
+            &mut t,
+            "toolbar_displayMode_raw",
+            out::int(i64::try_from(toolbar.displayMode().0).unwrap_or(i64::MAX)),
+        );
+    }
     for (name, which) in [
         ("close", NSWindowButton::CloseButton),
         ("miniaturize", NSWindowButton::MiniaturizeButton),
@@ -327,7 +385,7 @@ fn tab_group(group: &objc2_app_kit::NSWindowTabGroup) -> Table {
 
 fn method_text() -> String {
     format!(
-        "per appearance and case a titled window (content {} from {}, the appearance set; the case's setup) made key and the run loop pumped {SETTLE_STEPS} steps; key: read and captured; not_key: a second titled window (\"Other\", content {} from {}) made key, then the first read and captured again; reads: the frame, contentLayoutRect, titlebar_height (the frame's height less the content layout rectangle's top), the content view's frame, toolbarStyle, titlebarSeparatorStyle, hasShadow, standardWindowButton: close, miniaturize and zoom frames from the window frame's top left, every view under the window's frame view (class, frame from the top left; the title is the text field holding the title), the tab group's windows, selected window and isTabBarVisible; capture: {}",
+        "per appearance and case a titled window (content {} from {}, the appearance set; the case's setup) made key and the run loop pumped {SETTLE_STEPS} steps; key: read and captured; not_key: a second titled window (\"Other\", content {} from {}) made key, then the first read and captured again; reads: the frame, contentLayoutRect, titlebar_height (the frame's height less the content layout rectangle's top), the content view's frame, toolbarStyle, titlebarSeparatorStyle, hasShadow, standardWindowButton: close, miniaturize and zoom frames from the window frame's top left, every view under the window's frame view (class, frame from the top left; the title is the text field holding the title), the tab group's windows, selected window and isTabBarVisible; capture: {}. Run D: the pair's region is the window's frame grown by {WINDOW_MARGIN} pt (not 40), the other window moved to x 800; the toolbar's displayMode read (toolbar_displayMode_raw); the cases toolbar_unified_icon_only, toolbar_unified_icon_and_label, toolbar_expanded_icon_only and toolbar_expanded_icon_and_label set the toolbar's displayMode (setDisplayMode:, before setToolbar:)",
         rect_text(NSRect::new(NSPoint::new(0.0, 0.0), WINDOW_FRAME.size)),
         point_text(WINDOW_FRAME.origin),
         rect_text(NSRect::new(NSPoint::new(0.0, 0.0), OTHER_FRAME.size)),

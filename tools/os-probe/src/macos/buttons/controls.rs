@@ -3257,9 +3257,13 @@ const MORE_SORTED_COLUMN: usize = 1;
 /// The date the pickers show: 2026-01-01 00:00 UTC, in seconds since 1970.
 const MORE_DATE: f64 = 1_767_225_600.0;
 
-/// The indeterminate bar's frames, and the overlay scroller's trial.
-const BAR_FRAMES: u32 = 20;
-const BAR_STEP: std::time::Duration = std::time::Duration::from_millis(50);
+/// The indeterminate bar's frames, and the overlay scroller's trial. Run D:
+/// 188 grabs 16 ms apart (3 s; run C's 20 grabs 50 ms apart fell 12 to
+/// 165 ms apart, the run loop pumped in 50 ms steps between them), the run
+/// loop now run in `BAR_PUMP` steps while it waits.
+const BAR_FRAMES: u32 = 188;
+const BAR_STEP: std::time::Duration = std::time::Duration::from_millis(16);
+const BAR_PUMP: std::time::Duration = std::time::Duration::from_millis(2);
 const KNOB_STEP: std::time::Duration = std::time::Duration::from_millis(50);
 const KNOB_LIMIT: std::time::Duration = std::time::Duration::from_secs(5);
 const KNOB_LINES: i32 = -3;
@@ -3417,7 +3421,16 @@ fn bar_frames(pass: &Pass<'_>, bar: &objc2_app_kit::NSProgressIndicator, _row: &
     for n in 0..BAR_FRAMES {
         let due = BAR_STEP.saturating_mul(n);
         while start.elapsed() < due {
-            pass.settle(&window, 1);
+            let until =
+                objc2_foundation::NSDate::dateWithTimeIntervalSinceNow(BAR_PUMP.as_secs_f64());
+            while let Some(event) = pass.app.nextEventMatchingMask_untilDate_inMode_dequeue(
+                objc2_app_kit::NSEventMask::Any,
+                Some(&until),
+                ffi::default_run_loop_mode(),
+                true,
+            ) {
+                pass.app.sendEvent(&event);
+            }
         }
         let at = start.elapsed();
         let file = match crate::macos::shots::screen_rep(region) {
@@ -3425,7 +3438,7 @@ fn bar_frames(pass: &Pass<'_>, bar: &objc2_app_kit::NSProgressIndicator, _row: &
                 &rep,
                 &dir,
                 &rel,
-                &format!("bar-indeterminate-{n:02}.png"),
+                &format!("bar-indeterminate-{n:03}.png"),
             ),
             Err(reason) => out::unavailable(reason),
         };
@@ -3958,7 +3971,7 @@ fn build_more_sheet(pass: &Pass<'_>) -> Result<(Sheet, MoreKeep), String> {
 
 fn more_method_text() -> String {
     format!(
-        "a second sheet (controls_more), its window (content {} from {}) made key as the first's, captured per appearance as the first is (normal over every backdrop, highlighted; no target is hovered or pressed); row 0: an NSPopUpButton (Option, Other) disabled, a bezeled editable NSTextField disabled, a {MORE_STEPPER_FIELD_WIDTH} pt field \"5\" with an NSStepper (0 to 10 by 1 at 5) 4 pt right of it, an NSSecureTextField \"secret\" and an NSSearchField \"Search text\" each {MORE_WIDE} pt wide; row 1: a bezeled NSTextField not editable but selectable, an NSTokenField of the tokens alpha and beta, an NSPathControl of three NSPathControlItems (Folder, Subfolder, File), an NSDatePicker textFieldAndStepper and an indeterminate NSProgressIndicator bar (startAnimation:), each wide one {MORE_WIDE} pt; row 2: determinate bars at 0, 50 and 100 of 0 to 100; columns at x {COLUMN_X:?}; below: an NSDatePicker clockAndCalendar at {}, both pickers yearMonthDay of 2026-01-01 UTC; an NSScrollView overlay scroller {} over a document three times its height; a view-based NSTableView {} with its header, columns {MORE_COLUMNS:?}, {MORE_ROWS} rows of labels, the ascending sort indicator (imageNamed: NSAscendingSortIndicator) and highlightedTableColumn on column {MORE_SORTED_COLUMN} (0-based), gridStyleMask solid vertical and horizontal, usesAlternatingRowBackgroundColors, row {MORE_SELECTED_ROW} (0-based) selected; an NSOutlineView {} without a header, a group row Group (outlineView:isGroupItem: YES) holding Parent (holding Child) and Item, all expanded; two legacy scrollers {} and {} over documents {LONG_DOCUMENT} pt tall, scrollerKnobStyle dark and light; an NSBox primary titled Group {}; reads: each view's class, frame from the window frame's top left, intrinsicContentSize, a scroll view's knob style and its vertical scroller's knob and slot rects, the table's rowHeight, intercellSpacing, selectedRow, gridStyleMask, header frame and rows; per appearance: indeterminate_bar, the bar's screen frame grown by 4 pt grabbed with CGWindowListCreateImage {BAR_FRAMES} times {} ms apart (<appearance>/controls_more/bar-indeterminate-NN.png); overlay_scroll, the overlay scroll view's scroller strip grabbed at rest (knob-rest.png), the cursor warped and moved 20 pt in from the scroll view's left edge at half its height (over the content, not the bar), one scroll-wheel event of {KNOB_LINES} lines posted, the strip grabbed every {} ms (knob-NNN.png, same_as_rest) until it is the rest grab again after differing, at most {} ms",
+        "a second sheet (controls_more), its window (content {} from {}) made key as the first's, captured per appearance as the first is (normal over every backdrop, highlighted; no target is hovered or pressed); row 0: an NSPopUpButton (Option, Other) disabled, a bezeled editable NSTextField disabled, a {MORE_STEPPER_FIELD_WIDTH} pt field \"5\" with an NSStepper (0 to 10 by 1 at 5) 4 pt right of it, an NSSecureTextField \"secret\" and an NSSearchField \"Search text\" each {MORE_WIDE} pt wide; row 1: a bezeled NSTextField not editable but selectable, an NSTokenField of the tokens alpha and beta, an NSPathControl of three NSPathControlItems (Folder, Subfolder, File), an NSDatePicker textFieldAndStepper and an indeterminate NSProgressIndicator bar (startAnimation:), each wide one {MORE_WIDE} pt; row 2: determinate bars at 0, 50 and 100 of 0 to 100; columns at x {COLUMN_X:?}; below: an NSDatePicker clockAndCalendar at {}, both pickers yearMonthDay of 2026-01-01 UTC; an NSScrollView overlay scroller {} over a document three times its height; a view-based NSTableView {} with its header, columns {MORE_COLUMNS:?}, {MORE_ROWS} rows of labels, the ascending sort indicator (imageNamed: NSAscendingSortIndicator) and highlightedTableColumn on column {MORE_SORTED_COLUMN} (0-based), gridStyleMask solid vertical and horizontal, usesAlternatingRowBackgroundColors, row {MORE_SELECTED_ROW} (0-based) selected; an NSOutlineView {} without a header, a group row Group (outlineView:isGroupItem: YES) holding Parent (holding Child) and Item, all expanded; two legacy scrollers {} and {} over documents {LONG_DOCUMENT} pt tall, scrollerKnobStyle dark and light; an NSBox primary titled Group {}; reads: each view's class, frame from the window frame's top left, intrinsicContentSize, a scroll view's knob style and its vertical scroller's knob and slot rects, the table's rowHeight, intercellSpacing, selectedRow, gridStyleMask, header frame and rows; per appearance: indeterminate_bar, the bar's screen frame grown by 4 pt grabbed with CGWindowListCreateImage {BAR_FRAMES} times {} ms apart, each due time counted from the first grab and the run loop run in its default mode in steps of 2 ms (nextEventMatchingMask:untilDate:inMode:dequeue:, every event sent) until it comes (run D; <appearance>/controls_more/bar-indeterminate-NNN.png, each grab's ms); overlay_scroll, the overlay scroll view's scroller strip grabbed at rest (knob-rest.png), the cursor warped and moved 20 pt in from the scroll view's left edge at half its height (over the content, not the bar), one scroll-wheel event of {KNOB_LINES} lines posted, the strip grabbed every {} ms (knob-NNN.png, same_as_rest) until it is the rest grab again after differing, at most {} ms",
         rect_text(NSRect::new(NSPoint::new(0.0, 0.0), MORE_CONTENT)),
         point_text(MORE_ORIGIN),
         point_text(MORE_CALENDAR_ORIGIN),

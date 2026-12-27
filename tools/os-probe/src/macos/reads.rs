@@ -403,10 +403,13 @@ fn controls_table(mtm: MainThreadMarker, app: &NSApplication, out_dir: &Path) ->
         &mut t,
         "method",
         out::text(format!(
-            "a titled window (empty title, content {} from {}) made key with makeKeyAndOrderFront: and the run loop pumped until isKeyWindow; per appearance (the window's appearance set, read inside performAsCurrentDrawingAppearance:) and control size (setControlSize: and the systemFontOfSize: of systemFontSizeForControlSize:) each case is made, sized to fit and put at {} in the content view, laid out and displayed, read, and drawn offscreen with cacheDisplayInRect:toBitmapImageRep: of its frame grown by {RENDER_MARGIN} pt into 8-bit RGBA bitmaps at 1 and 2 pixels a point (controls/<appearance>-<size>-<case>-<scale>.png), then removed; the cases: popup (NSPopUpButton initWithFrame:pullsDown: NO, items {ITEM_SHORT:?} and {ITEM_LONG:?}, the first selected), popup_long_selected (the same with the second selected), popup_wide (popup, then {POPUP_WIDER_BY} pt wider than fitted), popup_narrow (popup, then {POPUP_NARROW_WIDTH} pt wide), popup_empty_title (items \"\" and {ITEM_LONG:?}, the first selected), popup_image (popup with the first item's image the symbol \"star\"), pulldown (pullsDown: YES, the same items), combobox (NSComboBox, stringValue {ITEM_SHORT:?}), combobox_long (stringValue {ITEM_LONG:?}), checkbox_mixed (NSButton switch, setAllowsMixedState: YES, state mixed, title \"Checkbox\"), radio_on (NSButton radio, state on, title \"Radio\"), and the controls sheet's other controls: push (NSButton momentaryPushIn, bezel push, title \"Button\"), checkbox_off and checkbox_on (NSButton switch, title \"Checkbox\"), radio_off, disclosure and push_disclosure (NSButton pushOnPushOff, bezel disclosure or pushDisclosure, empty title, off), text_field (bezeled, editable, {ITEM_SHORT:?}), segmented (three segments One, Two, Six, segment 0 selected), switch_off (NSSwitch off), slider (NSSlider 0 to 100 at 50); per case: intrinsicContentSize, frame, alignmentRectInsets, the cell's drawingRect, titleRect and imageRect for its bounds, a pop-up's altersStateOfSelectedItem, arrowPosition, indexOfSelectedItem and each item's state, and the subviews ([depth, class, frame in the control])",
+            "a titled window (empty title, content {} from {}) made key with makeKeyAndOrderFront: and the run loop pumped until isKeyWindow; per appearance (the window's appearance set, read inside performAsCurrentDrawingAppearance:) and control size (setControlSize: and the systemFontOfSize: of systemFontSizeForControlSize:) each case is made, sized to fit and put at {} in the content view, laid out and displayed, read, and drawn offscreen with cacheDisplayInRect:toBitmapImageRep: of its frame grown by {RENDER_MARGIN} pt into 8-bit RGBA bitmaps at 1 and 2 pixels a point (controls/<appearance>-<size>-<case>-<scale>.png), then removed; the cases: popup (NSPopUpButton initWithFrame:pullsDown: NO, items {ITEM_SHORT:?} and {ITEM_LONG:?}, the first selected), popup_long_selected (the same with the second selected), popup_wide (popup, then {POPUP_WIDER_BY} pt wider than fitted), popup_narrow (popup, then {POPUP_NARROW_WIDTH} pt wide), popup_empty_title (items \"\" and {ITEM_LONG:?}, the first selected), popup_image (popup with the first item's image the symbol \"star\"), pulldown (pullsDown: YES, the same items), combobox (NSComboBox, stringValue {ITEM_SHORT:?}), combobox_long (stringValue {ITEM_LONG:?}), checkbox_mixed (NSButton switch, setAllowsMixedState: YES, state mixed, title \"Checkbox\"), radio_on (NSButton radio, state on, title \"Radio\"), and the controls sheet's other controls: push (NSButton momentaryPushIn, bezel push, title \"Button\"), checkbox_off and checkbox_on (NSButton switch, title \"Checkbox\"), radio_off, disclosure and push_disclosure (NSButton pushOnPushOff, bezel disclosure or pushDisclosure, empty title, off), text_field (bezeled, editable, {ITEM_SHORT:?}), segmented (three segments One, Two, Six, segment 0 selected), switch_off (NSSwitch off), slider (NSSlider 0 to 100 at 50); per case: intrinsicContentSize, frame, alignmentRectInsets, the cell's drawingRect, titleRect and imageRect for its bounds, a pop-up's altersStateOfSelectedItem, arrowPosition, indexOfSelectedItem and each item's state, and the subviews ([depth, class, frame in the control]). Run D adds the cases switch_off_intrinsic, combobox_intrinsic and slider_intrinsic (switch_off, combobox and slider given, after sizeToFit, a frame of their intrinsicContentSize; a width of {SLIDER_GIVEN_WIDTH} pt where the slider's or a missing intrinsic width) and text_field_wide (text_field {TEXT_FIELD_WIDE_WIDTH} pt wide); per appearance box_stack: one NSBox (boxType primary, title \"Group\", {} in a container view {} x {} pt put at the cases' origin) and {BOX_STACK} of them at that frame, drawn offscreen as the cases are (controls/<appearance>-box-<one|stack>-<scale>.png; the first box's cornerRadius, borderWidth and boxType); and text_field_caret, outside the drawing appearance: per string (latin \"Item\", hebrew \"אבג\") a bezeled editable text field (regular, sized to fit, then {TEXT_FIELD_WIDE_WIDTH} pt wide) at the cases' origin made first responder, the field editor's selectedRange set to the string's end, its alignment, baseWritingDirection and userInterfaceLayoutDirection and the editor's read, {SETTLE_STEPS} pump steps, then the field's screen frame grown by 4 pt grabbed with CGWindowListCreateImage {CARET_GRABS} times, one pump step apart (caret/<appearance>-<string>-NN.png; each grab's ms)",
             super::rect_text(NSRect::new(NSPoint::new(0.0, 0.0), CONTROLS_FRAME.size)),
             super::point_text(CONTROLS_FRAME.origin),
             super::point_text(CONTROL_ORIGIN),
+            super::rect_text(BOX_FRAME),
+            BOX_CONTAINER.width,
+            BOX_CONTAINER.height,
         )),
     );
     let window = match ffi::titled_window(mtm, CONTROLS_FRAME) {
@@ -462,19 +465,26 @@ fn controls_table(mtm: MainThreadMarker, app: &NSApplication, out_dir: &Path) ->
                     }
                     out::put_table(&mut a, size_name, per);
                 }
+                out::put_table(&mut a, "box_stack", box_stack(mtm, &content, &dir, key));
                 *result.borrow_mut() = a;
             });
             appearance.performAsCurrentDrawingAppearance(&block);
         }
-        out::put_table(&mut t, key, result.into_inner());
+        let mut a = result.into_inner();
+        out::put_table(
+            &mut a,
+            "text_field_caret",
+            text_field_caret(mtm, app, &window, &content, out_dir, key),
+        );
+        out::put_table(&mut t, key, a);
     }
     window.setAppearance(None);
     window.close();
     t
 }
 
-/// The cases [`controls_table`] makes.
-const CASES: [&str; 21] = [
+/// The cases [`controls_table`] makes; run D adds the last four.
+const CASES: [&str; 25] = [
     "popup",
     "popup_long_selected",
     "popup_wide",
@@ -496,10 +506,31 @@ const CASES: [&str; 21] = [
     "segmented",
     "switch_off",
     "slider",
+    "switch_off_intrinsic",
+    "combobox_intrinsic",
+    "slider_intrinsic",
+    "text_field_wide",
 ];
 
 /// The render margin round a control, in points.
 const RENDER_MARGIN: f64 = 8.0;
+
+/// Run D: the width the `slider_intrinsic` case is given (a slider has no
+/// intrinsic width), and `text_field_wide`'s width.
+const SLIDER_GIVEN_WIDTH: f64 = 120.0;
+const TEXT_FIELD_WIDE_WIDTH: f64 = 160.0;
+
+/// Run D: how many NSBoxes are stacked at one frame in `box_stack` (a box
+/// whose fill has an alpha of 8 of 255 draws its corner in steps too coarse
+/// to fit), the box's frame in its container, and the container's size.
+const BOX_STACK: usize = 24;
+const BOX_FRAME: NSRect = NSRect::new(NSPoint::new(10.0, 6.0), NSSize::new(160.0, 64.0));
+const BOX_CONTAINER: NSSize = NSSize::new(180.0, 76.0);
+
+/// Run D: the strings a wide text field is focused with, the insertion
+/// point put at their end, and the grabs of its screen region.
+const CARET_STRINGS: [(&str, &str); 2] = [("latin", "Item"), ("hebrew", "אבג")];
+const CARET_GRABS: u32 = 24;
 
 /// One case's control at `size`, sized to fit (and widened or narrowed as
 /// the case says).
@@ -541,7 +572,7 @@ fn make_control(
             });
             objc2::rc::Retained::into_super(b)
         }
-        "text_field" => {
+        "text_field" | "text_field_wide" => {
             let f = NSTextField::new(mtm);
             f.setBezeled(true);
             f.setEditable(true);
@@ -557,21 +588,21 @@ fn make_control(
             s.setSelectedSegment(0);
             objc2::rc::Retained::into_super(s)
         }
-        "switch_off" => {
+        "switch_off" | "switch_off_intrinsic" => {
             let s = NSSwitch::new(mtm);
             s.setState(super::state_value(false));
             objc2::rc::Retained::into_super(s)
         }
-        "slider" => {
+        "slider" | "slider_intrinsic" => {
             let s = NSSlider::new(mtm);
             s.setMinValue(0.0);
             s.setMaxValue(100.0);
             s.setDoubleValue(50.0);
             objc2::rc::Retained::into_super(s)
         }
-        "combobox" | "combobox_long" => {
+        "combobox" | "combobox_long" | "combobox_intrinsic" => {
             let c = NSComboBox::new(mtm);
-            c.setStringValue(&ns(if case == "combobox" {
+            c.setStringValue(&ns(if case != "combobox_long" {
                 ITEM_SHORT
             } else {
                 ITEM_LONG
@@ -627,6 +658,26 @@ fn make_control(
             control.setFrameSize(NSSize::new(fitted.width + POPUP_WIDER_BY, fitted.height))
         }
         "popup_narrow" => control.setFrameSize(NSSize::new(POPUP_NARROW_WIDTH, fitted.height)),
+        // Run D: the cases sizeToFit left unsized (run 51618929382: 26's
+        // switch, 26's combo box mini and small, 15's slider at width 0)
+        // given their intrinsic size, the slider a set width.
+        "switch_off_intrinsic" | "combobox_intrinsic" | "slider_intrinsic" => {
+            let intrinsic = control.intrinsicContentSize();
+            let width = if case == "slider_intrinsic" || intrinsic.width <= 0.0 {
+                SLIDER_GIVEN_WIDTH
+            } else {
+                intrinsic.width
+            };
+            let height = if intrinsic.height > 0.0 {
+                intrinsic.height
+            } else {
+                fitted.height
+            };
+            control.setFrameSize(NSSize::new(width, height));
+        }
+        "text_field_wide" => {
+            control.setFrameSize(NSSize::new(TEXT_FIELD_WIDE_WIDTH, fitted.height))
+        }
         _ => {}
     }
     control
@@ -745,6 +796,193 @@ fn control_case(
     }
     out::put_table(&mut t, "renders", renders);
     view.removeFromSuperview();
+    t
+}
+
+/// Run D: one NSBox (primary, title "Group", `BOX_FRAME`) and `BOX_STACK`
+/// of them at the same frame, each in a container view of `BOX_CONTAINER`
+/// put at `CONTROL_ORIGIN` in `content`, drawn offscreen at 1 and 2 pixels a
+/// point (`controls/<appearance>-box-<one|stack>-<scale>.png`): stacked, a
+/// faint fill's alpha adds up (1 - (1 - a)^n), so its corner's steps are
+/// fine enough to fit.
+fn box_stack(mtm: MainThreadMarker, content: &NSView, dir: &Path, key: &str) -> Table {
+    let mut t = Table::new();
+    for (name, count) in [("one", 1_usize), ("stack", BOX_STACK)] {
+        let mut r = Table::new();
+        let container = NSView::initWithFrame(
+            NSView::alloc(mtm),
+            NSRect::new(CONTROL_ORIGIN, BOX_CONTAINER),
+        );
+        for k in 0..count {
+            let b =
+                objc2_app_kit::NSBox::initWithFrame(objc2_app_kit::NSBox::alloc(mtm), BOX_FRAME);
+            b.setBoxType(objc2_app_kit::NSBoxType::Primary);
+            b.setTitle(&ns("Group"));
+            if k == 0 {
+                out::put(&mut r, "box_cornerRadius", out::float(b.cornerRadius()));
+                out::put(&mut r, "box_borderWidth", out::float(b.borderWidth()));
+                out::put(
+                    &mut r,
+                    "box_type_raw",
+                    out::int(i64::try_from(b.boxType().0).unwrap_or(i64::MAX)),
+                );
+            }
+            container.addSubview(&b);
+        }
+        content.addSubview(&container);
+        container.layoutSubtreeIfNeeded();
+        content.displayIfNeeded();
+        out::put(
+            &mut r,
+            "boxes",
+            out::int(i64::try_from(count).unwrap_or(i64::MAX)),
+        );
+        out::put(&mut r, "container_in_content_xywh", rect(container.frame()));
+        out::put(&mut r, "box_in_container_xywh", rect(BOX_FRAME));
+        let mut renders = Table::new();
+        for (scale_name, scale) in RENDER_SCALES {
+            let file = format!("{key}-box-{name}-{scale_name}.png");
+            let value = match bitmap_at_scale(BOX_CONTAINER, scale) {
+                Ok(rep) => {
+                    content.cacheDisplayInRect_toBitmapImageRep(container.frame(), &rep);
+                    match ffi::png_data(&rep) {
+                        Ok(data) => match std::fs::write(dir.join(&file), data) {
+                            Ok(()) => out::text(format!("controls/{file}")),
+                            Err(e) => out::unavailable(format!("cannot write {file}: {e}")),
+                        },
+                        Err(reason) => out::unavailable(reason),
+                    }
+                }
+                Err(reason) => out::unavailable(reason),
+            };
+            out::put(&mut renders, scale_name, value);
+        }
+        out::put_table(&mut r, "renders", renders);
+        container.removeFromSuperview();
+        out::put_table(&mut t, name, r);
+    }
+    t
+}
+
+/// Run D: a bezeled editable text field `TEXT_FIELD_WIDE_WIDTH` pt wide
+/// (regular, its fitted height) at `CONTROL_ORIGIN` in `content`, per
+/// string of `CARET_STRINGS` made first responder with the insertion point
+/// put at the string's end (the field editor's setSelectedRange:), its
+/// alignment and writing directions read, and its screen region (grown by
+/// 4 pt) grabbed `CARET_GRABS` times one pump step apart, so a grab with
+/// the caret and one without show where it stands
+/// (`caret/<appearance>-<string>-NN.png`).
+fn text_field_caret(
+    mtm: MainThreadMarker,
+    app: &NSApplication,
+    window: &objc2_app_kit::NSWindow,
+    content: &NSView,
+    out_dir: &Path,
+    key: &str,
+) -> Table {
+    let mut t = Table::new();
+    let dir = out_dir.join("caret");
+    let Some(primary_height) = objc2_app_kit::NSScreen::screens(mtm)
+        .iter()
+        .next()
+        .map(|s| s.frame().size.height)
+    else {
+        out::put(
+            &mut t,
+            "error",
+            out::unavailable("NSScreen screens is empty"),
+        );
+        return t;
+    };
+    for (name, string) in CARET_STRINGS {
+        let mut r = Table::new();
+        let f = objc2_app_kit::NSTextField::new(mtm);
+        f.setBezeled(true);
+        f.setEditable(true);
+        f.setStringValue(&ns(string));
+        super::control_common(&f, objc2_app_kit::NSControlSize::Regular);
+        f.sizeToFit();
+        let height = f.frame().size.height;
+        f.setFrame(NSRect::new(
+            CONTROL_ORIGIN,
+            NSSize::new(TEXT_FIELD_WIDE_WIDTH, height),
+        ));
+        content.addSubview(&f);
+        out::put(&mut r, "string", out::text(string));
+        out::put(&mut r, "frame_in_content_xywh", rect(f.frame()));
+        out::put(&mut r, "alignment_raw", out::int_isize(f.alignment().0));
+        out::put(
+            &mut r,
+            "baseWritingDirection_raw",
+            out::int_isize(f.baseWritingDirection().0),
+        );
+        out::put(
+            &mut r,
+            "userInterfaceLayoutDirection_raw",
+            out::int_isize(f.userInterfaceLayoutDirection().0),
+        );
+        out::put(
+            &mut r,
+            "made_first_responder",
+            out::boolean(window.makeFirstResponder(Some(&f))),
+        );
+        match f.currentEditor() {
+            Some(editor) => {
+                let end = string.encode_utf16().count();
+                editor.setSelectedRange(objc2_foundation::NSRange::new(end, 0));
+                let sel = editor.selectedRange();
+                out::put(
+                    &mut r,
+                    "editor_selectedRange",
+                    out::array(vec![
+                        out::int(i64::try_from(sel.location).unwrap_or(i64::MAX)),
+                        out::int(i64::try_from(sel.length).unwrap_or(i64::MAX)),
+                    ]),
+                );
+                out::put(
+                    &mut r,
+                    "editor_alignment_raw",
+                    out::int_isize(editor.alignment().0),
+                );
+                out::put(
+                    &mut r,
+                    "editor_baseWritingDirection_raw",
+                    out::int_isize(editor.baseWritingDirection().0),
+                );
+            }
+            None => out::put(&mut r, "editor", out::unavailable("currentEditor is nil")),
+        }
+        pump(app, SETTLE_STEPS, || false);
+        out::put(&mut r, "isKeyWindow", out::boolean(window.isKeyWindow()));
+        let region = super::shots::quartz_rect(
+            primary_height,
+            super::shots::grown(super::shots::screen_frame(&f), 4.0),
+        );
+        out::put(&mut r, "region_quartz_xywh", rect(region));
+        let start = std::time::Instant::now();
+        let mut grabs = Vec::new();
+        for n in 0..CARET_GRABS {
+            pump(app, 1, || false);
+            let at = start.elapsed();
+            let file = match super::shots::screen_rep(region) {
+                Ok(rep) => super::shots::write_rep(
+                    &rep,
+                    &dir,
+                    "caret",
+                    &format!("{key}-{name}-{n:02}.png"),
+                ),
+                Err(reason) => out::unavailable(reason),
+            };
+            let mut g = Table::new();
+            out::put(&mut g, "ms", out::float(at.as_secs_f64() * 1000.0));
+            out::put(&mut g, "file", file);
+            grabs.push(Value::Table(g));
+        }
+        out::put(&mut r, "grabs", out::array(grabs));
+        let _ = window.makeFirstResponder(None);
+        f.removeFromSuperview();
+        out::put_table(&mut t, name, r);
+    }
     t
 }
 

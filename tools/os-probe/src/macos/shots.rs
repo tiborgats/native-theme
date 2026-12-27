@@ -755,10 +755,22 @@ pub(super) struct PairAt<'a> {
 /// measured inside the window's frame and the region (`layer.measures`: the
 /// fill, the corner radii, the edge's ink and the shadow outside the frame).
 pub(super) fn pair(primary_height: f64, backdrop: &Backdrop, at: &PairAt<'_>) -> Table {
-    let region = grown(at.frame, SHADOW_MARGIN);
-    pair_over(
+    pair_with_margin(primary_height, backdrop, at, SHADOW_MARGIN)
+}
+
+/// [`pair`] with the region grown by `margin` points instead of
+/// `SHADOW_MARGIN` (run D's window pass: a shadow reaching past 40 pt).
+pub(super) fn pair_with_margin(
+    primary_height: f64,
+    backdrop: &Backdrop,
+    at: &PairAt<'_>,
+    margin: f64,
+) -> Table {
+    let region = grown(at.frame, margin);
+    pair_over_margin(
         primary_height,
         at,
+        margin,
         |byte| backdrop.show(byte, grown(region, 1.0), at.below, at.level, primary_height),
         || backdrop.hide(),
     )
@@ -771,11 +783,23 @@ pub(super) fn pair(primary_height: f64, backdrop: &Backdrop, at: &PairAt<'_>) ->
 pub(super) fn pair_over(
     primary_height: f64,
     at: &PairAt<'_>,
+    show: impl FnMut(u8) -> Result<Duration, String>,
+    hide: impl FnOnce(),
+) -> Table {
+    pair_over_margin(primary_height, at, SHADOW_MARGIN, show, hide)
+}
+
+/// [`pair_over`] with the region grown by `margin` points.
+fn pair_over_margin(
+    primary_height: f64,
+    at: &PairAt<'_>,
+    margin: f64,
     mut show: impl FnMut(u8) -> Result<Duration, String>,
     hide: impl FnOnce(),
 ) -> Table {
     let mut t = Table::new();
-    let region = grown(at.frame, SHADOW_MARGIN);
+    let region = grown(at.frame, margin);
+    out::put(&mut t, "margin_pt", out::float(margin));
     let quartz = whole_rect(quartz_rect(primary_height, region));
     out::put(&mut t, "frame_screen_xywh", rect(at.frame));
     let frame_quartz = quartz_rect(primary_height, at.frame);
@@ -838,7 +862,15 @@ pub(super) fn pair_over(
     out::put_table(
         &mut t,
         "layer",
-        layer_table(black, white, *black_bg, *white_bg, frame_in_region, at),
+        layer_table(
+            black,
+            white,
+            *black_bg,
+            *white_bg,
+            frame_in_region,
+            at,
+            margin,
+        ),
     );
     t
 }
@@ -851,6 +883,7 @@ fn layer_table(
     white_bg: [u8; 4],
     frame: NSRect,
     at: &PairAt<'_>,
+    margin: f64,
 ) -> Table {
     let (layer, mut l) = match Layer::solve(black, white, black_bg, white_bg) {
         Ok(solved) => solved,
@@ -861,7 +894,7 @@ fn layer_table(
         }
     };
     #[allow(clippy::cast_precision_loss)]
-    let ratio = black.width as f64 / (frame.size.width + 2.0 * SHADOW_MARGIN);
+    let ratio = black.width as f64 / (frame.size.width + 2.0 * margin);
     if !(ratio.is_finite() && ratio > 0.0) {
         out::put(&mut l, "error", out::unavailable("no pixel ratio"));
         return l;
@@ -877,7 +910,7 @@ fn layer_table(
         Err(reason) => out::put(&mut l, "file", out::unavailable(reason)),
     }
     let frame_px = PxRect::from_points(frame, 0.0, ratio, black.width, black.height);
-    let region_px = PxRect::from_points(frame, SHADOW_MARGIN, ratio, black.width, black.height);
+    let region_px = PxRect::from_points(frame, margin, ratio, black.width, black.height);
     match (frame_px, region_px) {
         (Some(f), Some(r)) => out::put_table(&mut l, "measures", layer.measures(f, r, ratio)),
         _ => out::put(
