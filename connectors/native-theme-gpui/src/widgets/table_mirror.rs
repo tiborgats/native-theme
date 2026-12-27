@@ -45,7 +45,10 @@ use gpui_component::table::{
 };
 use gpui_component::{ActiveTheme as _, Icon, IconName, Sizable as _, Size, h_flex};
 
-use super::{CurrentAct, CurrentKey, CurrentView};
+use super::{
+    CurrentAct, CurrentKey, CurrentView, HeaderSection, ItemSelection, KeyMenu, SelectMove,
+    SelectPress, SelectionMode, SelectionUnit,
+};
 
 /// The context a [`TableSource`] is called with: that of the table its
 /// [`TableMirror`] delegates.
@@ -217,6 +220,36 @@ pub trait TableSource: Sized + 'static {
     ) -> PopupMenu {
         menu
     }
+
+    /// The table's selection mode and what it selects, where a
+    /// [`super::TablePlace`] under a theme stating Qt's item views
+    /// (`list.interaction` `QtItemView`) is to keep the selection in the
+    /// mirror ([`TableMirror::selection`]), as a Qt item view keeps it under
+    /// that mode (kde-more.md K1172, K1173, K1182 to K1184, K1258 to K1279);
+    /// `None`, the default, for component's own single selection
+    /// (`TableState::selection`), which the place follows as it does for a
+    /// view selecting one row or cell. There the mirror sets component's
+    /// `row_selectable` and `col_selectable` off, and `cell_selectable` on
+    /// for [`SelectionUnit::Items`] alone, so that component selects nothing
+    /// itself; and draws rows and cells selected by its own selection
+    /// through [`super::TableParts::row`] and [`super::TableParts::cell`],
+    /// whatever the application passes them. Elsewhere the table is
+    /// component's, which selects as its flags say.
+    fn selection_mode(&self, cx: &App) -> Option<(SelectionMode, SelectionUnit)> {
+        None
+    }
+
+    /// The selection the mirror keeps ([`TableSource::selection_mode`])
+    /// changed to `selection`, by a key, a press or the rows changing.
+    fn selection_changed(&mut self, selection: &ItemSelection, cx: &mut TableCx<'_, Self>) {}
+
+    /// The Menu key pressed in a [`super::TablePlace`] holding the table,
+    /// under a theme stating Qt's item views, while the table has the
+    /// focus: where and for which item the application opens its context
+    /// menu ([`KeyMenu`]; kde-more.md K1185, K1218 to K1223). The default
+    /// opens none. Shift+F10 opens none there (K1185, K1221): the place
+    /// passes `ShowContextMenu` on to what holds it.
+    fn menu_key(&mut self, menu: KeyMenu, window: &mut Window, cx: &mut TableCx<'_, Self>) {}
 
     /// The label assistive technology reads for a cell.
     fn cell_label(&self, row_ix: usize, col_ix: usize, cx: &App) -> Option<SharedString> {
@@ -439,6 +472,18 @@ enum HandleEdge {
 /// replaces, inserts, removes or reorders rows, it tells the mirror
 /// ([`TableMirror::rows_replaced`], [`TableMirror::rows_inserted`],
 /// [`TableMirror::rows_removed`], [`TableMirror::rows_reordered`]).
+///
+/// Where the source names a selection mode ([`TableSource::selection_mode`])
+/// and the place's theme states Qt's item views, the mirror keeps the
+/// selection itself ([`TableMirror::selection`], an [`ItemSelection`]):
+/// several rows, cells or columns, or none, as a Qt item view keeps them
+/// under that mode (kde-more.md K1172, K1173, K1182 to K1184, K1258 to
+/// K1279), its anchor and the items kept beside a Shift range moving with
+/// their items as rows change; component's own selection, and its
+/// `multiple` mode, whose ring round the lead row KDE does not draw
+/// (K267), are not used. Presses on cells and on the headers' sections,
+/// the keys with Shift and with Control, Space and Ctrl+A change it, and
+/// the source hears each change ([`TableSource::selection_changed`]).
 pub struct TableMirror<S: TableSource> {
     source: S,
     rtl: bool,
@@ -489,6 +534,15 @@ pub struct TableMirror<S: TableSource> {
     /// The strip of row headers the mirror draws, where a
     /// [`super::TablePlace`] holding a table that selects cells shows one.
     strip: Cell<Option<Strip>>,
+    /// The selection mode and the unit of a selection the mirror keeps
+    /// itself, set by the [`super::TablePlace`] holding the table
+    /// ([`TableSource::selection_mode`]).
+    owned: Cell<Option<(SelectionMode, SelectionUnit)>>,
+    /// The selection the mirror keeps itself.
+    selection: Cell<ItemSelection>,
+    /// The table's box as its [`super::TablePlace`] last painted it, the
+    /// view whose middle the Menu key opens at with no current cell.
+    view: Rc<Cell<Option<gpui::Bounds<Pixels>>>>,
 }
 
 /// The strip of row headers a [`TableMirror`] draws in a
@@ -581,6 +635,9 @@ impl<S: TableSource> TableMirror<S> {
             wait: None,
             presses: Cell::new(Presses::default()),
             strip: Cell::new(None),
+            owned: Cell::new(None),
+            selection: Cell::default(),
+            view: Rc::default(),
         }
     }
 
@@ -624,9 +681,101 @@ impl<S: TableSource> TableMirror<S> {
         let mirror = table.delegate();
         mirror.with_current(super::CurrentItem::replaced);
         mirror.followed.set(TableSelection::None);
+        let before = mirror.selection();
+        mirror.change_selection(ItemSelection::replaced);
+        Self::selection_told(table, &before, cx);
         if table.selection() != TableSelection::None {
             table.clear_selection(cx);
         }
+    }
+
+    /// The selection mode and the unit of the selection the mirror keeps
+    /// itself, where the [`super::TablePlace`] holding the table keeps it
+    /// there ([`TableSource::selection_mode`]).
+    pub fn owned(&self) -> Option<(SelectionMode, SelectionUnit)> {
+        self.owned.get()
+    }
+
+    /// The selection the mirror keeps itself
+    /// ([`TableSource::selection_mode`]): nothing selected where it keeps
+    /// none.
+    pub fn selection(&self) -> ItemSelection {
+        self.change_selection(|selection| selection.clone())
+    }
+
+    /// Changes the selection the mirror keeps itself by `change`, as the
+    /// application sets it ([`ItemSelection::select_alone`],
+    /// [`ItemSelection::clear`]): the source is told where it changed
+    /// ([`TableSource::selection_changed`]) and the table redrawn. The
+    /// current cell stays where it is.
+    pub fn set_selection(
+        table: &mut TableState<Self>,
+        change: impl FnOnce(&mut ItemSelection),
+        cx: &mut TableCx<'_, S>,
+    ) {
+        let mirror = table.delegate();
+        let before = mirror.selection();
+        mirror.change_selection(change);
+        Self::selection_told(table, &before, cx);
+    }
+
+    /// The mirror's own selection changed by `change`.
+    fn change_selection<T>(&self, change: impl FnOnce(&mut ItemSelection) -> T) -> T {
+        let mut selection = self.selection.take();
+        let out = change(&mut selection);
+        self.selection.set(selection);
+        out
+    }
+
+    /// Where the mirror's own selection selects other items than `before`,
+    /// tells the source ([`TableSource::selection_changed`]) and redraws the
+    /// table.
+    fn selection_told(
+        table: &mut TableState<Self>,
+        before: &ItemSelection,
+        cx: &mut TableCx<'_, S>,
+    ) {
+        let now = table.delegate().selection();
+        if !now.units().eq(before.units()) {
+            table.delegate_mut().source.selection_changed(&now, cx);
+            cx.notify();
+        }
+    }
+
+    /// Whether the mirror keeps the selection itself, in `owned`'s mode and
+    /// by its unit; a change of either drops the selection.
+    pub(super) fn own(&self, owned: Option<(SelectionMode, SelectionUnit)>) {
+        self.owned.set(owned);
+        if let Some((mode, unit)) = owned {
+            self.change_selection(|selection| selection.set_mode(mode, unit));
+        }
+    }
+
+    /// Where the mirror keeps the selection itself, component's flags set so
+    /// that it selects nothing itself, `cell_selectable` on for
+    /// [`SelectionUnit::Items`] alone (its strip of row headers then shown,
+    /// [`TableSource::row_headers`]), and a selection of its own cleared.
+    pub(super) fn owned_flags(table: &mut TableState<Self>, cx: &mut TableCx<'_, S>) {
+        let Some((_, unit)) = table.delegate().owned.get() else {
+            return;
+        };
+        table.row_selectable = false;
+        table.col_selectable = false;
+        table.cell_selectable = unit == SelectionUnit::Items;
+        if table.selection() != TableSelection::None {
+            table.clear_selection(cx);
+        }
+    }
+
+    /// Where the [`super::TablePlace`] holding the table records the table's
+    /// box as it paints it.
+    pub(super) fn view(&self) -> Rc<Cell<Option<gpui::Bounds<Pixels>>>> {
+        self.view.clone()
+    }
+
+    /// Row `row`'s being disabled, for [`ItemSelection`]'s methods.
+    fn disabled<'a>(&'a self, cx: &'a App) -> impl Fn(usize) -> bool + 'a {
+        move |row| self.source.row_disabled(row, cx)
     }
 
     /// The current cell changed by `change`.
@@ -683,6 +832,23 @@ impl<S: TableSource> TableMirror<S> {
         {
             return;
         }
+        if mirror.owned.get().is_some() {
+            // As a plain press on the cell.
+            let before_current = mirror.current.get().get();
+            mirror.with_current(|current| current.chosen(row, col));
+            let before = mirror.selection();
+            let press = SelectPress {
+                button: MouseButton::Left,
+                shift: false,
+                control: false,
+            };
+            let disabled = mirror.disabled(cx);
+            mirror.change_selection(|selection| {
+                selection.pressed((row, col), press, before_current, &|| None, &disabled);
+            });
+            Self::selection_told(table, &before, cx);
+            return;
+        }
         let laid = mirror.column_at(col, cx);
         mirror.with_current(|current| current.chosen(row, col));
         if cells {
@@ -692,16 +858,25 @@ impl<S: TableSource> TableMirror<S> {
         }
     }
 
-    /// A release `event` over a cell of row `row`: where it is the release
-    /// of a Control press on the chosen row or cell of that row, it
-    /// unselects it, the cell left current ([`TableMirror::cell_pressed`]).
+    /// A release `event` over the cell at `row` and `col` (the
+    /// application's): where it is the release of a Control press on the
+    /// chosen row or cell of that row, it unselects it, the cell left
+    /// current ([`TableMirror::cell_pressed`]); where the mirror keeps the
+    /// selection itself, it ends the press there
+    /// ([`ItemSelection::released`]).
     fn cell_released(
         table: &mut TableState<Self>,
-        row: usize,
+        (row, col): (usize, usize),
         event: &gpui::MouseUpEvent,
         cx: &mut TableCx<'_, S>,
     ) {
         let mirror = table.delegate();
+        if mirror.owned.get().is_some() {
+            let before = mirror.selection();
+            mirror.change_selection(|selection| selection.released((row, col), event.button));
+            Self::selection_told(table, &before, cx);
+            return;
+        }
         let mut presses = mirror.presses.get();
         let unselect = presses.unselect.take();
         mirror.presses.set(presses);
@@ -852,9 +1027,11 @@ impl<S: TableSource> TableMirror<S> {
         cx: &mut TableCx<'_, S>,
     ) {
         Self::rows_changed(table);
-        table
-            .delegate()
-            .with_current(|current| current.inserted(row, count));
+        let mirror = table.delegate();
+        mirror.with_current(|current| current.inserted(row, count));
+        let before = mirror.selection();
+        mirror.change_selection(|selection| selection.inserted(row, count));
+        Self::selection_told(table, &before, cx);
         Self::move_selection(
             table,
             |at| {
@@ -878,9 +1055,11 @@ impl<S: TableSource> TableMirror<S> {
     /// [`TableMirror::rows_inserted`] sets it.
     pub fn rows_reordered(table: &mut TableState<Self>, to: &[usize], cx: &mut TableCx<'_, S>) {
         Self::rows_changed(table);
-        table
-            .delegate()
-            .with_current(|current| current.reordered(to));
+        let mirror = table.delegate();
+        mirror.with_current(|current| current.reordered(to));
+        let before = mirror.selection();
+        mirror.change_selection(|selection| selection.reordered(to));
+        Self::selection_told(table, &before, cx);
         Self::move_selection(table, |at| Some(to.get(at).copied().unwrap_or(at)), cx);
     }
 
@@ -907,6 +1086,15 @@ impl<S: TableSource> TableMirror<S> {
     /// below the view is brought to a whole row's top, where KDE's
     /// per-pixel view scrolls the least pixels (K354's table at rows 30
     /// high, from 124: 150 for KDE's 134).
+    ///
+    /// Where the mirror keeps the selection itself
+    /// ([`TableSource::selection_mode`]), the removed items leave it, and
+    /// under the modes that select several the current row's removal makes
+    /// the row above the removed rows current instead, in the same column
+    /// (the row after them where none is above, or it is disabled), the
+    /// selection otherwise kept and the anchor moved to the new current row
+    /// (kde-more.md K1278); the body then scrolls the least whole rows that
+    /// show that row (not measured there).
     pub fn rows_removed(
         table: &mut TableState<Self>,
         row: usize,
@@ -920,6 +1108,10 @@ impl<S: TableSource> TableMirror<S> {
         let act = mirror.with_current(|current| {
             current.removed_skipping(row, count, rows, |row| source.row_disabled(row, cx))
         });
+        if let Some((mode, unit)) = table.delegate().owned.get() {
+            Self::owned_removed(table, (row, count), act, (mode, unit), cx);
+            return;
+        }
         let end = row.saturating_add(count);
         let moved = |at: usize| {
             if at < row {
@@ -946,6 +1138,59 @@ impl<S: TableSource> TableMirror<S> {
             }
             _ => Self::move_selection(table, moved, cx),
         }
+    }
+
+    /// [`TableMirror::rows_removed`] where the mirror keeps the selection
+    /// itself, in `mode` by `unit`, the current cell's act `act`: the
+    /// removed items leave the selection, the anchor and the items kept
+    /// beside a Shift range, the others move up with their items. The
+    /// current cell's own row removed, under `Extended`, `Multi` and
+    /// `Contiguous` the row above the removed rows becomes current, in the
+    /// same column, the selection kept, that row unselected where it was,
+    /// and the anchor at it, the items still selected kept beside a later
+    /// Shift range (kde-more.md K1278); where no row is above, the row after
+    /// them (K1278), and where the row above is disabled (not measured) the
+    /// row [`super::CurrentItem::removed_skipping`] chooses; under `Single`
+    /// the row
+    /// [`super::CurrentItem::removed_skipping`] makes current is selected
+    /// alone (K275 (7), K285), a column kept as it was in a table selecting
+    /// columns (not measured); under `NoSelection` only the current cell
+    /// moves. The body scrolls the least whole rows that show the new
+    /// current row (not measured under the modes selecting several).
+    fn owned_removed(
+        table: &mut TableState<Self>,
+        (row, count): (usize, usize),
+        act: CurrentAct,
+        (mode, unit): (SelectionMode, SelectionUnit),
+        cx: &mut TableCx<'_, S>,
+    ) {
+        let mirror = table.delegate();
+        let before = mirror.selection();
+        mirror.change_selection(|selection| selection.removed(row, count));
+        let CurrentAct::Select(next, col) = act else {
+            Self::selection_told(table, &before, cx);
+            return;
+        };
+        let now = match mode {
+            SelectionMode::Extended | SelectionMode::Multi | SelectionMode::Contiguous => row
+                .checked_sub(1)
+                .filter(|&above| !mirror.source.row_disabled(above, cx))
+                .unwrap_or(next),
+            _ => next,
+        };
+        mirror.with_current(|current| current.chosen(now, col));
+        match (mode, unit) {
+            (SelectionMode::NoSelection, _) | (SelectionMode::Single, SelectionUnit::Columns) => {}
+            (SelectionMode::Single, _) => {
+                mirror.change_selection(|selection| selection.select_alone((now, col)));
+            }
+            _ => mirror.change_selection(|selection| selection.current_removed(Some((now, col)))),
+        }
+        Self::selection_told(table, &before, cx);
+        let laid = table.delegate().column_at(col, cx);
+        table.scroll_to_col(laid, cx);
+        Self::reveal(table, now, cx);
+        cx.notify();
     }
 
     /// `selection` with its row, a selected row's or cell's, where `moved`
@@ -1137,6 +1382,11 @@ impl<S: TableSource> TableMirror<S> {
             });
             return true;
         }
+        if table.delegate().owned.get().is_some() {
+            Self::owned_pressed(table, (row, col), press, window, cx);
+            Self::start_wait(table, cx);
+            return true;
+        }
         let mirror = table.delegate();
         let count = mirror.source.columns_count(cx);
         let chosen = match table.selection() {
@@ -1168,6 +1418,147 @@ impl<S: TableSource> TableMirror<S> {
         true
     }
 
+    /// `press` on the enabled cell at `row` and `col` (the application's),
+    /// no double click, where the mirror keeps the selection itself: the
+    /// cell becomes current, with every button and modifier, and the
+    /// selection changes as [`ItemSelection::pressed`] says, a Shift press
+    /// with neither an anchor nor a current cell starting at the cell at
+    /// the viewport's top leading corner ([`TableMirror::corner_item`];
+    /// kde-more.md K1258 to K1279).
+    fn owned_pressed(
+        table: &mut TableState<Self>,
+        (row, col): (usize, usize),
+        press: &gpui::MouseDownEvent,
+        window: &Window,
+        cx: &mut TableCx<'_, S>,
+    ) {
+        let corner = Self::corner_item(table, window, cx);
+        let mirror = table.delegate();
+        let before_current = mirror.current.get().get();
+        mirror.with_current(|current| current.chosen(row, col));
+        let before = mirror.selection();
+        let press = SelectPress {
+            button: press.button,
+            shift: press.modifiers.shift,
+            control: press.modifiers.secondary(cx),
+        };
+        let disabled = mirror.disabled(cx);
+        mirror.change_selection(|selection| {
+            selection.pressed((row, col), press, before_current, &|| corner, &disabled);
+        });
+        Self::selection_told(table, &before, cx);
+    }
+
+    /// A left press `event` on a header's `section` where the mirror keeps
+    /// the selection itself: where the table takes it
+    /// ([`ItemSelection::header_pressed`]; a table selecting rows takes no
+    /// column's section, one selecting columns no row's), the section's
+    /// first cell becomes current, a disabled one too, and the selection
+    /// changes as that says (kde-more.md K1183, K1184, K1264, K1265); the
+    /// body scrolls the least whole rows that show a row's section's row
+    /// (not measured), nothing for a column's. Under Qt a right-to-left
+    /// press on the vertical header clears the selection (K1272), taken for
+    /// a defect and not followed.
+    fn header_pressed(
+        table: &mut TableState<Self>,
+        section: HeaderSection,
+        event: &gpui::MouseDownEvent,
+        cx: &mut TableCx<'_, S>,
+    ) {
+        let mirror = table.delegate();
+        if mirror.owned.get().is_none() {
+            return;
+        }
+        let rows = mirror.source.rows_count(cx);
+        let columns = mirror.source.columns_count(cx);
+        let (shift, control) = (event.modifiers.shift, event.modifiers.secondary(cx));
+        let before = mirror.selection();
+        let disabled = mirror.disabled(cx);
+        let taken = mirror.change_selection(|selection| {
+            selection.header_pressed(section, shift, control, (rows, columns), &disabled)
+        });
+        let first = match section {
+            HeaderSection::Column(col) => (0, col),
+            HeaderSection::Row(row) => (row, 0),
+        };
+        let current = taken && first.0 < rows && first.1 < columns;
+        if current {
+            mirror.with_current(|item| item.chosen(first.0, first.1));
+        }
+        Self::selection_told(table, &before, cx);
+        if current {
+            if let HeaderSection::Row(row) = section {
+                Self::reveal(table, row, cx);
+            }
+            cx.notify();
+        }
+    }
+
+    /// The width of the strip of row headers the mirror draws, none where
+    /// it draws none.
+    fn strip_in(&self, window: &Window) -> f32 {
+        match self.strip.get() {
+            Some(strip) => f32::from(strip_width(strip.pad, window)),
+            None => 0.0,
+        }
+    }
+
+    /// The widths of `table`'s columns as laid, in component's order: the
+    /// table's own, the mirror's where the table has not laid a column.
+    fn laid_widths(table: &TableState<Self>, cx: &App) -> Vec<f32> {
+        let mirror = table.delegate();
+        (0..mirror.source.columns_count(cx))
+            .map(|laid| match table.col_width(laid) {
+                Some(width) => f32::from(width),
+                None => f32::from(mirror.width(mirror.column_at(laid, cx), cx)),
+            })
+            .collect()
+    }
+
+    /// The cell at the top leading corner of `table`'s viewport, the room
+    /// below the header past the strip of row headers, where a Shift press
+    /// with no current cell starts its range (kde-more.md K1266): the row
+    /// any part of which lies at the viewport's top, the first where rows
+    /// are frozen, and the column at its leading edge, the left, right to
+    /// left the right; none where the table has no row, or no column
+    /// reaches that edge.
+    fn corner_item(table: &TableState<Self>, window: &Window, cx: &App) -> Option<(usize, usize)> {
+        let mirror = table.delegate();
+        let last = mirror.source.rows_count(cx).checked_sub(1)?;
+        let row = if table.frozen_row_count(cx) > 0 {
+            0
+        } else {
+            let scroll = table.vertical_scroll_handle.0.try_borrow().ok()?;
+            let high = f32::from(mirror.source.size(cx).table_row_height());
+            let top = -f32::from(scroll.base_handle.offset().y);
+            if high > 0.0 && top.is_finite() {
+                (top / high).floor().max(0.0) as usize
+            } else {
+                0
+            }
+        };
+        let widths = Self::laid_widths(table, cx);
+        let sum: f32 = widths.iter().sum();
+        let strip = mirror.strip_in(window);
+        let scrolled = -f32::from(table.horizontal_scroll_handle.offset().x);
+        // The columns' own x of the viewport's leading pixel: the strip
+        // scrolls with the row, at its start, right to left at its end.
+        let x = if mirror.rtl {
+            let view = f32::from(table.horizontal_scroll_handle.bounds().size.width);
+            (scrolled + view).min(sum) - 1.0
+        } else {
+            (scrolled - strip).max(0.0)
+        };
+        let mut start = 0.0;
+        let laid = widths.iter().position(|&width| {
+            let end = start + width;
+            let here = (start..end).contains(&x);
+            start = end;
+            here
+        })?;
+        Some((row.min(last), mirror.column_at(laid, cx)))
+    }
+
     /// `table`'s selection as its [`super::TablePlace`] reads it as it is
     /// drawn: where it changed, the chosen cell is current, a selected
     /// cell, a selected column's first (kde-more.md K273 (1)), and a
@@ -1180,6 +1571,12 @@ impl<S: TableSource> TableMirror<S> {
         let mirror = table.delegate();
         let selection = table.selection();
         mirror.held.set(true);
+        // The mirror's own selection chooses no current cell: its presses
+        // and keys move it.
+        if mirror.owned.get().is_some() {
+            mirror.followed.set(TableSelection::None);
+            return;
+        }
         if mirror.followed.replace(selection) == selection {
             return;
         }
@@ -1287,11 +1684,19 @@ impl<S: TableSource> TableMirror<S> {
     /// view scrolled part of a row, where Page Up on the cut top row moves
     /// nothing and scrolls nothing (probe Q1, K472). What the key asked:
     /// [`CurrentAct::Leave`] where the table does not take it.
+    ///
+    /// Where the mirror keeps the selection itself, `how` tells a key with
+    /// Shift, and the selection follows the current cell's move as
+    /// [`TableMirror::owned_key`] says.
     pub(super) fn key(
         table: &mut TableState<Self>,
         key: CurrentKey,
+        how: SelectMove,
         cx: &mut TableCx<'_, S>,
     ) -> CurrentAct {
+        if let Some((_, unit)) = table.delegate().owned.get() {
+            return Self::owned_key(table, key, how, unit, cx);
+        }
         let cells = table.cell_selectable;
         Self::follow_selection(table, cx);
         let mirror = table.delegate();
@@ -1336,6 +1741,184 @@ impl<S: TableSource> TableMirror<S> {
             CurrentAct::Nothing | CurrentAct::Leave { .. } => {}
         }
         act
+    }
+
+    /// `key` in `table` where the mirror keeps the selection itself, by
+    /// `unit`, with Shift where `how` says so: the current cell moves as
+    /// [`TableMirror::key`] moves it, stepping over disabled rows, and the
+    /// selection follows the move as [`ItemSelection::moved`] says, a key
+    /// with Control (the arrows, Home, End, the page keys, Ctrl+Tab and
+    /// Ctrl+Shift+Tab, and with Shift too Home and End, K1275) as a Control
+    /// move; Space and Control with Space change the selection on an
+    /// enabled current cell as [`ItemSelection::space`] says, and nothing
+    /// with no current cell or a disabled one (kde-more.md K1173, K1258 to
+    /// K1260, K1268, K1269, K1273 to K1275). A key that moves nothing
+    /// changes nothing. Control with the page keys under the modes that
+    /// select several is not measured: as a Control move.
+    fn owned_key(
+        table: &mut TableState<Self>,
+        key: CurrentKey,
+        how: SelectMove,
+        unit: SelectionUnit,
+        cx: &mut TableCx<'_, S>,
+    ) -> CurrentAct {
+        let mirror = table.delegate();
+        let rows = mirror.source.rows_count(cx);
+        let columns = mirror.source.columns_count(cx);
+        let before_current = mirror.current.get().get();
+        let space = match key {
+            CurrentKey::Space => Some(false),
+            CurrentKey::ControlSpace => Some(true),
+            _ => None,
+        };
+        if let Some(control) = space {
+            Self::key_received(table);
+            let mirror = table.delegate();
+            let at = before_current.filter(|&(row, col)| {
+                row < rows && col < columns && !mirror.source.row_disabled(row, cx)
+            });
+            if let Some(at) = at {
+                let before = mirror.selection();
+                let disabled = mirror.disabled(cx);
+                mirror.change_selection(|selection| selection.space(at, control, &disabled));
+                Self::selection_told(table, &before, cx);
+            }
+            return CurrentAct::Nothing;
+        }
+        let page = match Self::in_view(table, cx) {
+            Some(view) => view.fit,
+            None => table.visible_range().rows().len(),
+        };
+        let mirror = table.delegate();
+        let view = CurrentView {
+            rows,
+            columns,
+            table: true,
+            page: page.max(1),
+            right_to_left: mirror.rtl,
+            selected: false,
+            whole_rows: unit == SelectionUnit::Rows,
+        };
+        let source = &mirror.source;
+        let act = mirror.with_current(|current| {
+            current.key_skipping(key, view, |row| source.row_disabled(row, cx))
+        });
+        if !matches!(act, CurrentAct::Leave { .. }) {
+            Self::key_received(table);
+        }
+        let (CurrentAct::Select(row, col) | CurrentAct::MovedUnselect(row, col)) = act else {
+            return act;
+        };
+        let how = match key {
+            CurrentKey::Tab { select: false, .. }
+            | CurrentKey::ControlUp
+            | CurrentKey::ControlDown
+            | CurrentKey::ControlLeft
+            | CurrentKey::ControlRight
+            | CurrentKey::ControlHome
+            | CurrentKey::ControlEnd
+            | CurrentKey::ControlPageUp
+            | CurrentKey::ControlPageDown => SelectMove::Control,
+            CurrentKey::Tab { .. } => SelectMove::Plain,
+            _ => how,
+        };
+        let mirror = table.delegate();
+        let before = mirror.selection();
+        let disabled = mirror.disabled(cx);
+        mirror.change_selection(|selection| {
+            selection.moved(before_current, (row, col), how, &disabled);
+        });
+        Self::selection_told(table, &before, cx);
+        let laid = table.delegate().column_at(col, cx);
+        table.scroll_to_col(laid, cx);
+        Self::reveal(table, row, cx);
+        cx.notify();
+        act
+    }
+
+    /// Ctrl+A in `table`: where the mirror keeps the selection itself,
+    /// whether it took the key ([`ItemSelection::all`]); `false` elsewhere,
+    /// component's own Ctrl+A then standing.
+    pub(super) fn select_all(table: &mut TableState<Self>, cx: &mut TableCx<'_, S>) -> bool {
+        if table.delegate().owned.get().is_none() {
+            return false;
+        }
+        Self::key_received(table);
+        let mirror = table.delegate();
+        let rows = mirror.source.rows_count(cx);
+        let columns = mirror.source.columns_count(cx);
+        let before = mirror.selection();
+        let disabled = mirror.disabled(cx);
+        let taken = mirror.change_selection(|selection| selection.all(rows, columns, &disabled));
+        Self::selection_told(table, &before, cx);
+        taken
+    }
+
+    /// The Menu key in `table`, which has the focus in its
+    /// [`super::TablePlace`]: the source opens its menu where
+    /// [`TableMirror::key_menu`] says ([`TableSource::menu_key`]); the
+    /// current cell, the selection and the scroll stay (kde-more.md K1185,
+    /// K1218 to K1220).
+    pub(super) fn menu_pressed(
+        table: &mut TableState<Self>,
+        window: &mut Window,
+        cx: &mut TableCx<'_, S>,
+    ) {
+        Self::key_received(table);
+        if let Some(menu) = Self::key_menu(table, window, cx) {
+            table.delegate_mut().source.menu_key(menu, window, cx);
+        }
+    }
+
+    /// Where the Menu key opens `table`'s context menu, in the window
+    /// (kde-more.md K1185, K1218 to K1220, K1223): at the centre of the
+    /// current cell's box by [`super::qt_centre`], in the body's viewport,
+    /// below the header and past the strip of row headers, wherever the
+    /// cell lies, in view or not, the body not scrolled; with no current
+    /// cell at the middle of the table's box ([`super::view_middle`]); right
+    /// to left the menu ends at that point where the pointer was last seen
+    /// near it ([`super::pointer_near`]). The cell's box is reckoned from
+    /// the columns as laid and the rows' stated height, as the rows' places
+    /// are ([`super::table_parts::RowPlace`]); a column pinned at an end
+    /// (`TableState::col_fixed`) is reckoned where it would lie unpinned
+    /// (not handled). `None` while the body's scroll is borrowed, or with no
+    /// current cell before the place painted the table.
+    pub(super) fn key_menu(table: &TableState<Self>, window: &Window, cx: &App) -> Option<KeyMenu> {
+        let mirror = table.delegate();
+        let item = mirror.current.get().get();
+        let at = match item {
+            Some((row, col)) => {
+                let (body, down) = {
+                    let scroll = table.vertical_scroll_handle.0.try_borrow().ok()?;
+                    (scroll.base_handle.bounds(), scroll.base_handle.offset().y)
+                };
+                let high = f32::from(mirror.source.size(cx).table_row_height());
+                let top = f32::from(body.top());
+                let y = super::qt_centre(top, top + row as f32 * high + f32::from(down), high);
+                let widths = Self::laid_widths(table, cx);
+                let laid = mirror.column_at(col, cx);
+                let before: f32 = widths.iter().take(laid).sum();
+                let width = widths.get(laid).copied()?;
+                let lead = if mirror.rtl {
+                    0.0
+                } else {
+                    mirror.strip_in(window)
+                };
+                let origin = f32::from(body.left()) + lead;
+                let left = origin + before + f32::from(table.horizontal_scroll_handle.offset().x);
+                let x = super::qt_centre(origin, left, width);
+                gpui::point(px(x), px(y))
+            }
+            None => {
+                let view = mirror.view.get()?;
+                super::view_middle(view.origin, view.size)
+            }
+        };
+        Some(KeyMenu {
+            at,
+            item,
+            ends_at: mirror.rtl && super::pointer_near(window.mouse_position(), at),
+        })
     }
 
     /// `DataTable::new(state)` at the source's size ([`TableSource::size`]).
@@ -1436,6 +2019,9 @@ impl<S: TableSource> TableMirror<S> {
         let theme = cx.theme();
         let head = theme.tokens.table_head;
         let selected = match (at, strip.selection) {
+            (StripRow::Row(row_ix), _) if self.owned.get().is_some() => {
+                self.change_selection(|selection| selection.touches_row(row_ix))
+            }
             (StripRow::Row(row_ix), TableSelection::Row(r) | TableSelection::Cell(r, _)) => {
                 r == row_ix
             }
@@ -1508,10 +2094,13 @@ impl<S: TableSource> TableMirror<S> {
                             cell.border_r(line_width)
                         }
                     })
-                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                    .on_mouse_down(MouseButton::Left, move |event, window, cx| {
                         let _ = table.update(cx, |table, cx| {
                             table.focus_handle(cx).focus(window, cx);
-                            if table.row_selectable {
+                            if table.delegate().owned.get().is_some() {
+                                let section = HeaderSection::Row(row_ix);
+                                Self::header_pressed(table, section, event, cx);
+                            } else if table.row_selectable {
                                 table.set_selected_row(row_ix, cx);
                                 Self::reveal(table, row_ix, cx);
                             }
@@ -2089,12 +2678,41 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
     ) -> impl IntoElement {
         let col = self.column_at(col_ix, cx);
         let content = self.source.render_th(col, window, cx).into_any_element();
-        if !self.rtl {
-            return content;
-        }
         let column = self.source.column(col, cx);
         let size = self.source.size(cx);
         let pad = column.paddings.unwrap_or_else(|| size.table_cell_padding());
+        // Where the mirror keeps the selection itself, a press on the
+        // section is the mirror's, over the whole cell but the sort icon
+        // and the resize handles, which lie above it; it goes on to
+        // component, which then selects nothing (`TableMirror::owned_flags`)
+        // and still drags the column where it moves.
+        let content = if self.owned.get().is_some() && self.held.get() {
+            let table = cx.entity().downgrade();
+            let press = div()
+                .absolute()
+                .top(back(pad.top))
+                .right(back(pad.right))
+                .bottom(back(pad.bottom))
+                .left(back(pad.left))
+                .on_mouse_down(MouseButton::Left, move |event, _, cx| {
+                    let _ = table.update(cx, |table, cx| {
+                        Self::header_pressed(table, HeaderSection::Column(col), event, cx);
+                    });
+                });
+            div()
+                .relative()
+                .flex_1()
+                .min_w_0()
+                .h_full()
+                .child(content)
+                .child(press)
+                .into_any_element()
+        } else {
+            content
+        };
+        if !self.rtl {
+            return content;
+        }
         // component ends the content that much short of a column's own
         // paddings, for its sort icon (`TableState::render_th`, `offset_pr`).
         let short = column.paddings.map_or(px(0.), |own| {
@@ -2145,9 +2763,19 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
                 ix: row_ix,
                 height: self.source.size(cx).table_row_height(),
             });
+        // A row the mirror keeps selected itself is drawn selected where it
+        // selects rows; its cells fill themselves where it selects cells or
+        // columns.
+        let owned = self.owned.get().map(|(_, unit)| {
+            laid && !disabled
+                && unit == SelectionUnit::Rows
+                && self.change_selection(|selection| selection.is_selected(row_ix, 0))
+        });
         let state = super::table_parts::RowState {
             disabled,
-            chosen: !disabled && self.followed.get() == TableSelection::Row(row_ix),
+            chosen: !disabled
+                && (owned == Some(true) || self.followed.get() == TableSelection::Row(row_ix)),
+            owned,
             scale: Some(window.scale_factor()),
             place,
         };
@@ -2202,13 +2830,26 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
         // rows (kde-more.md K274 (1)), the cell, or its column, in one that
         // selects cells (K273 (1)); a disabled row is never drawn selected
         // (K275 (1), (5)).
-        let selected = !disabled
-            && match self.followed.get() {
-                TableSelection::Row(row) => row == row_ix,
-                TableSelection::Cell(row, laid) => row == row_ix && laid == col_ix,
-                TableSelection::Column(laid) => laid == col_ix,
-                TableSelection::None => false,
-            };
+        let owned = self
+            .owned
+            .get()
+            .map(|(_, unit)| super::table_parts::OwnedCell {
+                selected: !disabled
+                    && self.change_selection(|selection| selection.is_selected(row_ix, col)),
+                fills: unit != SelectionUnit::Rows,
+            });
+        let selected = match owned {
+            Some(owned) => owned.selected,
+            None => {
+                !disabled
+                    && match self.followed.get() {
+                        TableSelection::Row(row) => row == row_ix,
+                        TableSelection::Cell(row, laid) => row == row_ix && laid == col_ix,
+                        TableSelection::Column(laid) => laid == col_ix,
+                        TableSelection::None => false,
+                    }
+            }
+        };
         let current = held && self.focused && !selected && self.current.get().is(row_ix, col);
         let press = held.then(|| {
             let table = cx.entity().downgrade();
@@ -2228,7 +2869,7 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
             let release: super::table_parts::CellRelease =
                 Rc::new(move |event: &gpui::MouseUpEvent, cx| {
                     let _ = table.update(cx, |table, cx| {
-                        Self::cell_released(table, row_ix, event, cx)
+                        Self::cell_released(table, (row_ix, col), event, cx)
                     });
                 });
             release
@@ -2260,6 +2901,7 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
             current,
             disabled,
             chosen: selected,
+            owned,
             press,
             reach,
             release,

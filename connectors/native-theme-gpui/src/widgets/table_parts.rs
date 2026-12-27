@@ -39,6 +39,7 @@ thread_local! {
         RefCell::new(RowState {
             disabled: false,
             chosen: false,
+            owned: None,
             scale: None,
             place: None,
         })
@@ -52,6 +53,10 @@ pub(super) struct RowState {
     pub(super) disabled: bool,
     /// Whether its table selects it, which then draws no hover on it.
     pub(super) chosen: bool,
+    /// Whether it is drawn selected, where its mirror keeps the selection
+    /// itself ([`super::TableSource::selection_mode`]): it stands over what
+    /// the application tells [`TableParts::row`].
+    pub(super) owned: Option<bool>,
     /// The scale of the window it is drawn in, where known.
     pub(super) scale: Option<f32>,
     /// Where it lies in its table's body, where known.
@@ -101,6 +106,12 @@ pub(super) struct CurrentCell {
     /// Whether its table selects it, or its row in a table that selects
     /// rows, which then draws no hover on it.
     pub(super) chosen: bool,
+    /// Whether it is drawn selected, where its mirror keeps the selection
+    /// itself ([`super::TableSource::selection_mode`]), and whether it
+    /// fills itself then, as a cell or a column selected, which component
+    /// does not fill: it stands over what the application tells
+    /// [`TableParts::cell`].
+    pub(super) owned: Option<OwnedCell>,
     /// What a press on it tells its table.
     pub(super) press: Option<CellPress>,
     /// What a press on it tells its table before its content hears it, the
@@ -108,6 +119,17 @@ pub(super) struct CurrentCell {
     pub(super) reach: Option<CellPress>,
     /// What a release over it tells its table.
     pub(super) release: Option<CellRelease>,
+}
+
+/// A cell whose [`super::TableMirror`] keeps the selection itself
+/// ([`CurrentCell::owned`]).
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct OwnedCell {
+    /// Whether it is selected: itself, its row or its column.
+    pub(super) selected: bool,
+    /// Whether it draws the selected fill itself: a selected cell or column,
+    /// where no row's fill lies under it.
+    pub(super) fills: bool,
 }
 
 /// `render`, the rendering of a table's cell, of which `cell` tells: the
@@ -1131,6 +1153,10 @@ impl TableParts {
     /// that device row to it, its first at the top edge and its last at the
     /// bottom; at a tie, and where gpui lays the row off its unrounded
     /// place, it draws none (`EdgeTints`).
+    ///
+    /// Where the [`super::TableMirror`] keeps the selection itself
+    /// ([`super::TableSource::selection_mode`]), whether it selects the row
+    /// stands over `selected`.
     pub fn row(&self, row_ix: usize, row: Stateful<Div>, selected: bool) -> Stateful<Div> {
         let Some(look) = self.look() else {
             return row;
@@ -1138,6 +1164,7 @@ impl TableParts {
         let striped = self.striped.unwrap_or(look.stripes) && !row_ix.is_multiple_of(2);
         let own = |ground: Ground| ground.alternate.filter(|_| striped).or(ground.ground);
         let state = ROW.with_borrow(RowState::clone);
+        let selected = state.owned.unwrap_or(selected);
         // component's row line, `border_b_1`, is one device row below 1.
         let thin = state
             .scale
@@ -1284,14 +1311,23 @@ impl TableParts {
     /// in an enabled view is lettered `list.item_label(DISABLED)`, and under
     /// the pointer filled and outlined by `list.highlight` and lettered
     /// `list.item_label`, each at `DISABLED` with `HOVER` (K275 (1)).
+    ///
+    /// Where its [`super::TableMirror`] keeps the selection itself
+    /// ([`super::TableSource::selection_mode`]), the mirror's selection
+    /// stands over `selected`, and a cell selected by itself or by its
+    /// column, which component fills not, is filled by `list.highlight`'s
+    /// selected fill at its state, as a selected row is
+    /// ([`TableParts::row`]; kde-more.md K1172, K1182).
     pub fn cell(&self, content: impl IntoElement, selected: bool) -> TableCell {
         let cell = CURRENT_CELL.with_borrow(Clone::clone);
         let off = cell.disabled && !self.disabled;
+        let selected = cell.owned.map_or(selected, |owned| owned.selected);
         TableCell {
             look: self.look().cloned(),
             unfocused: self.unfocused || self.disabled,
             content: content.into_any_element(),
             selected: selected && !off,
+            fills: selected && !off && cell.owned.is_some_and(|owned| owned.fills),
             off,
             chosen: cell.chosen,
             current: cell.current && !self.unfocused && !self.disabled,
@@ -1432,6 +1468,9 @@ pub struct TableCell {
     unfocused: bool,
     content: AnyElement,
     selected: bool,
+    /// Whether it draws `list.highlight`'s selected fill itself, as a cell
+    /// or a column its [`super::TableMirror`] keeps selected.
+    fills: bool,
     /// Whether its row is disabled in an enabled view.
     off: bool,
     /// Whether its [`super::TableMirror`] draws it selected.
@@ -1524,8 +1563,17 @@ impl RenderOnce for TableCell {
             } else {
                 look.hover.get(focus).copied()
             };
+            let fill = look
+                .selected
+                .get(focus)
+                .and_then(|at| at.fill)
+                .filter(|_| self.fills);
             cell.when_some(text, |cell, text| cell.text_color(text))
-                .child(whole.children(hover.map(|hover| hovered(hover, scale))))
+                .child(
+                    whole
+                        .when_some(fill, |whole, fill| whole.bg(fill))
+                        .children(hover.map(|hover| hovered(hover, scale))),
+                )
                 .child(self.content)
         };
         let colour = look.grid_colour;
