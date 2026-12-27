@@ -647,6 +647,15 @@ struct SchemeColors {
     /// the inactive effects off (K1235), `None` with them on (not measured);
     /// `None` elsewhere.
     invalid_title_ink: [Option<Color>; 2],
+    /// Whether the active and the inactive title bar's background is one the
+    /// system's colours leave unknown ([`OsColors::kde_title_bar_unread`]):
+    /// its fill and the lit glyphs drawn in it then not stated.
+    title_bar_unread: [bool; 2],
+    /// Whether the active and the inactive title text is one the system's
+    /// colours leave unknown ([`OsColors::kde_title_text_unread`]): the
+    /// title's colour, the minimize, maximize and restore fills and glyphs
+    /// and the window icon's ink then not stated.
+    title_text_unread: [bool; 2],
 }
 
 /// The light scheme's constants.
@@ -1400,6 +1409,8 @@ const LIGHT: SchemeColors = SchemeColors {
     close_negative: Some(srgb8(0xda44_53ff)),
     title_text_invalid: [false; 2],
     invalid_title_ink: [None; 2],
+    title_bar_unread: [false; 2],
+    title_text_unread: [false; 2],
 };
 
 /// The dark scheme's constants.
@@ -2090,6 +2101,8 @@ const DARK: SchemeColors = SchemeColors {
     close_negative: Some(srgb8(0xda44_53ff)),
     title_text_invalid: [false; 2],
     invalid_title_ink: [None; 2],
+    title_bar_unread: [false; 2],
+    title_text_unread: [false; 2],
 };
 
 /// The UI font's family.
@@ -5834,11 +5847,6 @@ fn lay_system_over(c: &mut SchemeColors, os: &OsColors) {
     );
     replace(&mut c.toolbar_background, header_bg);
     replace(&mut c.header_foreground, header_fg);
-    // A Header text the system states in no colour, read as the title's: not the UI font's
-    // colour, the Window set's text, but the Header set's text in force
-    if header_fg_unread && title_bar.foreground.is_none() {
-        c.title_bar_foreground = Some(c.header_foreground);
-    }
     replace(&mut c.window_alternate, os.kde_window_alternate_background);
     replace(
         &mut c.window_decoration_focus,
@@ -5872,6 +5880,8 @@ fn lay_system_over(c: &mut SchemeColors, os: &OsColors) {
         title_bar.foreground.filter(|_| active_invalid),
         title_bar_inactive.foreground.filter(|_| inactive_invalid),
     ];
+    c.title_bar_unread = os.kde_title_bar_unread;
+    c.title_text_unread = os.kde_title_text_unread;
 
     derive(
         c,
@@ -6007,6 +6017,8 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette) {
     c.title_bar_inactive_foreground = p.foreground;
     c.title_text_invalid = [false; 2];
     c.invalid_title_ink = [None; 2];
+    c.title_bar_unread = [false; 2];
+    c.title_text_unread = [false; 2];
     c.window_foreground_muted = p.foreground_muted;
     c.view_foreground_muted = Some(p.foreground_muted);
     c.placeholder = p.foreground_muted;
@@ -6219,6 +6231,14 @@ pub(crate) fn kde_scheme_under_accent(file: &KdeSchemeFile, accent: Color) -> Os
             pair(inactive_bg, inactive_fg, surfaces.title_bar_inactive),
         )
     };
+    // A title bar colour the file leaves unread stays so where the accent writes none over it
+    let written_over = |unread: [bool; 2], of: fn(SurfaceColors) -> Option<Color>| {
+        let [active_unread, inactive_unread] = unread;
+        [
+            active_unread && title_bars.0.and_then(of).is_none(),
+            inactive_unread && title_bars.1.and_then(of).is_none(),
+        ]
+    };
     let view = |key, file| active(S::View, key, file);
     let status = [
         active(S::Window, K::ForegroundNegative, negative),
@@ -6274,6 +6294,8 @@ pub(crate) fn kde_scheme_under_accent(file: &KdeSchemeFile, accent: Color) -> Os
             K::DecorationHover,
             c.kde_window_decoration_hover,
         ),
+        kde_title_bar_unread: written_over(c.kde_title_bar_unread, |bar| bar.background),
+        kde_title_text_unread: written_over(c.kde_title_text_unread, |bar| bar.foreground),
         ..c.clone()
     }
 }
@@ -11669,8 +11691,23 @@ fn window(
         };
         (c.title_bar_inactive_background, color, inactive_invalid)
     };
+    // A title bar's background or text the system's colours leave unknown (an unread value, or an
+    // invalid one with the inactive effects on; not measured): not stated, the preset's not
+    // standing in; the text's as under an invalid title text whose colour is not stated
+    let [active_bar_unread, inactive_bar_unread] = c.title_bar_unread;
+    let [active_text_unread, inactive_text_unread] = c.title_text_unread;
+    let (bar_unread, text_unread) = if active {
+        (active_bar_unread, active_text_unread)
+    } else {
+        (inactive_bar_unread, inactive_text_unread)
+    };
+    let title_bar_fill = (!bar_unread).then_some(title_bar_fill);
+    let title_color = title_color.filter(|_| !text_unread);
+    let invalid_title = invalid_title || text_unread;
     let mut title_bar = PartStyle::default();
-    title_bar.apply(&fill(title_bar_fill));
+    if let Some(bar_fill) = title_bar_fill {
+        title_bar.apply(&fill(bar_fill));
+    }
     // `window.title_bar` stroke: kde-more.md K914 (measured, kwin_wayland 6.8.4 --virtual, default
     // kwinrc, scale 1, light and dark, active and inactive): every row of the title bar is its
     // fill; the line under it, #b9bbbd / #535659, is the `QMainWindow`'s own first row, the tools
@@ -11961,10 +11998,19 @@ fn window(
         CaptionButtonKind::Close => close_colors.is_some(),
         _ => c.header_group && foreground.is_some(),
     };
+    // A lit glyph over a bar the system leaves unknown: neither the bar's colour nor the rest's
+    let at_rest = |kind: CaptionButtonKind| {
+        let rest = on(WidgetState::NONE, kind);
+        if lit_glyph(kind) && title_bar_fill.is_none() {
+            rest.except(WidgetState::HOVER | WidgetState::PRESSED)
+        } else {
+            rest
+        }
+    };
     let caption_icon = RuleBuilder::new(IconStyle::default())
         .rules((!icon_props.is_empty()).then(window_icon), icon_props)
         .rules(
-            button_kinds.map(|kind| on(WidgetState::NONE, kind)),
+            button_kinds.map(at_rest),
             glyph_foreground
                 .map(IconProp::Color)
                 .into_iter()
@@ -11973,9 +12019,9 @@ fn window(
         .rules(
             button_kinds
                 .into_iter()
-                .filter(|&kind| lit_glyph(kind))
+                .filter(|&kind| lit_glyph(kind) && title_bar_fill.is_some())
                 .flat_map(|kind| [on(WidgetState::HOVER, kind), on(WidgetState::PRESSED, kind)]),
-            [IconProp::Color(title_bar_fill)],
+            title_bar_fill.map(IconProp::Color),
         )
         .build();
     // An invalid title text whose colour the system does not state: the title's colour unstated,

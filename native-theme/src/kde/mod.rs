@@ -440,13 +440,14 @@ mod tests {
     }
 
     /// `detect` answers as the reader does for the same window colour: at
-    /// Plasma's grey threshold, and for a form KConfig reads as unset.
+    /// Plasma's grey threshold, for `#rrggbb`, and for a form KConfig reads as unset.
     #[test]
     fn detect_and_the_reader_agree_at_the_threshold() {
         for (background, dark) in [
             ("192,192,192", false),
             ("191,191,191", true),
-            ("#313a3f", false),
+            ("#313a3f", true),
+            ("1,2", false),
         ] {
             let mut ini = create_kde_parser();
             read_kconfig(

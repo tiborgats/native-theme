@@ -13,8 +13,9 @@ pub(crate) fn get_color(ini: &configparser::ini::Ini, section: &str, key: &str) 
 /// measured, probe Q74, light and dark): three numbers, with or without
 /// spaces round them ([`super::parse_rgb`]); four numbers 0 to 255 without
 /// spaces, the fourth the alpha (`255,0,0,128` read as #80ff0000, KWin
-/// blending it over the bar); `#rrggbb`; a name of [`SVG_COLOUR_KEYWORDS`],
-/// lower case. `None` for every other value.
+/// blending it over the bar); `#rrggbb`; a colour name, lower case (`red`
+/// and `green` seen; the other names of [`SVG_COLOUR_KEYWORDS`] taken by
+/// that cited list, not measured). `None` for every other value.
 pub(crate) fn kconfig_colour(value: &str) -> Option<Color> {
     if let Some(rgb) = super::parse_rgb(value) {
         return Some(Color::from(rgb));
