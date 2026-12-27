@@ -399,7 +399,8 @@ selected, a press on a title makes the column's row 0 cell current and
 chooses the column with its Shift or Ctrl (K1182, K1183, KQ-77.7, KQ-77.8),
 a right press selects as KQ-78.4 measured, and one column at a time a click
 with Shift or Ctrl selects its column alone (KQ-78.4's set-up, K1276), a
-Ctrl+click on the selected column turning it off as a row's (K1182, K447); a table that selects nothing
+Ctrl+click on the selected column turning it off (not measured; off at the
+press, where a row's waits for its release, K447); a table that selects nothing
 rings its current cell whenever it has the focus, and a press on a title makes
 that column's first cell current (K1184). A press on a column's resize handle
 changes nothing and gives the focus (K276, KQ-78.5, KQ-78.7). What no
@@ -416,7 +417,9 @@ any release over the row, which egui's click does not take past its click
 distance (the theme's drag distance) nor, where the theme does not make a long
 press a click, past 0.8 s: held long as a short one (K474 measured the plain
 press held 1 s), moved on the row, or dragged off it and back; a release off
-the row changes nothing; one row at a time a right press with Shift or Ctrl
+the row changes nothing, and so do a touch held past egui's click duration, a
+press whose body scrolled while it waited (a touch's drag scrolls it), and a
+release after a later press no row left to its release; one row at a time a right press with Shift or Ctrl
 keeps the selection and moves the current item alone, as with several rows
 (KQ-77.6 ran views selecting several); Ctrl+Shift with an arrow or a page key
 acts as Ctrl with it (with several lines the selection kept, the anchor moved);

@@ -4979,8 +4979,8 @@ fn a_right_press_in_a_column_table() -> TestResult {
 
 /// KQ-78.4's set-up (K1276; review AV, S1): one column at a time, after a click on (5, 0), a
 /// Ctrl+click or a Shift+click on (5, 1) selects column 1 alone; then on (7, 1), the selected
-/// column, a Ctrl+click turns it off as a row's (K1182, K447, review AW, S2), a Shift+click
-/// (not measured) keeps it.
+/// column, a Ctrl+click turns it off at the press and a Shift+click keeps it (review AW, S2;
+/// both not measured, a row's Ctrl press waiting for its release, K447).
 #[test]
 fn one_column_at_a_time_a_modified_click_selects_its_column_alone() -> TestResult {
     use egui::Modifiers as M;
@@ -5045,31 +5045,49 @@ fn one_row_at_a_time_a_ctrl_press_on_the_selected_row_waits_for_its_release() ->
     Ok(())
 }
 
-/// K446, K447, K474 (review AW, S1): the release a press on a selected row waits for counts
-/// after a hold past egui's 0.8 s (K474 held 1 s; a click still, kde-breeze stating
-/// `timings.long_press_clicks`) and after a move on the row past the click distance, the
-/// theme's drag distance the install plugin sets (K544), where egui counts no click (not
-/// measured). One row at a time a Ctrl press on the selected row deselects it at such a
-/// release; with several selected a plain press on one of them selects it alone there.
+/// K446, K447, K474 (review AW, S1; review AX, S2): the release a press on a selected row
+/// waits for counts where egui counts no click: after a hold past egui's 0.8 s (K474 held 1 s),
+/// under an atlas built with `Builder::keep_click_limit`, which keeps that limit for the mouse,
+/// and after a move on the row past the click distance, the theme's drag distance the install
+/// plugin sets (K544; not measured). One row at a time a Ctrl press on the selected row
+/// deselects it at such a release; with several selected a plain press on one of them selects
+/// it alone there. A release over another row changes nothing (not measured).
 #[test]
 fn a_press_left_to_its_release_counts_after_a_hold_or_a_move_on_the_row() -> TestResult {
     use egui::Modifiers as M;
     let r = light(&NtTheme::preset(Preset::KdeBreeze));
     let drag = r.timings.drag_threshold_px.ok_or("a drag distance")?;
-    let button = |at: egui::Pos2, pressed: bool, modifiers: M| egui::RawInput {
-        events: vec![
-            egui::Event::ModifiersChanged(modifiers),
-            egui::Event::PointerMoved(at),
-            egui::Event::PointerButton {
-                pos: at,
-                button: egui::PointerButton::Primary,
-                pressed,
-                modifiers,
-            },
-        ],
-        focused: true,
-        ..Default::default()
+    let button = |at, pressed, modifiers| {
+        pointer_by(at, egui::PointerButton::Primary, pressed, modifiers, false)
     };
+    for (mode, row, modifiers, kept) in [
+        (tables::Selection::Row, 3, M::CTRL, vec![3]),
+        (tables::Selection::Rows, 5, M::NONE, vec![3, 5]),
+    ] {
+        let mut window = Window::tall();
+        window.mode.set(Some(mode));
+        window.settle(idle());
+        window.click_cell(3, 0, false)?;
+        if mode == tables::Selection::Rows {
+            let at = window.cell(5, 0)?.center();
+            window.click_with(at, M::CTRL);
+        }
+        window.rest();
+        let at = window.cell(row, 0)?.center();
+        window.pass(button(at, true, modifiers));
+        let mut input = idle();
+        input.events.push(egui::Event::ModifiersChanged(modifiers));
+        let to = window.cell(row + 2, 0)?.center();
+        input.events.push(egui::Event::PointerMoved(to));
+        window.pass(input);
+        window.pass(button(to, false, modifiers));
+        assert_eq!(
+            window.rows_picked(),
+            kept,
+            "{mode:?}: released over row {}",
+            row + 2
+        );
+    }
     for moved in [false, true] {
         for (mode, row, modifiers, kept, want) in [
             (tables::Selection::Row, 3, M::CTRL, vec![3], vec![]),
@@ -5077,7 +5095,7 @@ fn a_press_left_to_its_release_counts_after_a_hold_or_a_move_on_the_row() -> Tes
         ] {
             let mut window = Window::tall();
             window.mode.set(Some(mode));
-            window.settle(idle());
+            window.keep_click_limit()?;
             window.click_cell(3, 0, false)?;
             if mode == tables::Selection::Rows {
                 let at = window.cell(5, 0)?.center();
@@ -5111,10 +5129,180 @@ fn a_press_left_to_its_release_counts_after_a_hold_or_a_move_on_the_row() -> Tes
             let clicked = window
                 .ctx
                 .input(|i| i.pointer.button_clicked(egui::PointerButton::Primary));
-            assert_eq!(clicked, !moved, "{what}: egui's click");
+            assert!(!clicked, "{what}: no click of egui's");
             assert_eq!(window.rows_picked(), want, "{what}: at the release");
         }
     }
+    Ok(())
+}
+
+/// One pass's input: `by` pressed or released at `at` with `modifiers` held, the pointer moved
+/// there first; where `touch`, a touch starting or ending there besides, as egui-winit sends
+/// a touch's press and lift with the pointer's.
+fn pointer_by(
+    at: egui::Pos2,
+    by: egui::PointerButton,
+    pressed: bool,
+    modifiers: egui::Modifiers,
+    touch: bool,
+) -> egui::RawInput {
+    let mut events = vec![egui::Event::ModifiersChanged(modifiers)];
+    if touch {
+        events.push(egui::Event::Touch {
+            device_id: egui::TouchDeviceId(0),
+            id: egui::TouchId(0),
+            phase: if pressed {
+                egui::TouchPhase::Start
+            } else {
+                egui::TouchPhase::End
+            },
+            pos: at,
+            force: None,
+        });
+    }
+    events.push(egui::Event::PointerMoved(at));
+    events.push(egui::Event::PointerButton {
+        pos: at,
+        button: by,
+        pressed,
+        modifiers,
+    });
+    egui::RawInput {
+        events,
+        focused: true,
+        ..Default::default()
+    }
+}
+
+impl Window {
+    /// The atlas installed again, built with `Builder::keep_click_limit`, which keeps egui's
+    /// click duration for the mouse too, as `Window::made` builds it otherwise.
+    fn keep_click_limit(&mut self) -> TestResult {
+        use native_theme_egui::native_theme::MotionPreference;
+        let theme = NtTheme::preset(Preset::KdeBreeze);
+        let [light, light_inactive, dark, dark_inactive] = [
+            ThemeContext::light(),
+            ThemeContext::light().with_window_active(false),
+            ThemeContext::dark(),
+            ThemeContext::dark().with_window_active(false),
+        ]
+        .map(|ctx| theme.resolve(&ctx.with_motion(MotionPreference::Reduced)));
+        ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive)
+            .keep_click_limit()
+            .build()?
+            .install(&self.ctx);
+        self.settle(idle());
+        Ok(())
+    }
+
+    /// Rows 3 and 5 selected, several at a time, the table keeping them.
+    fn three_and_five(&mut self) -> TestResult {
+        self.mode.set(Some(tables::Selection::Rows));
+        self.settle(idle());
+        self.click_cell(3, 0, false)?;
+        let at = self.cell(5, 0)?.center();
+        self.click_with(at, egui::Modifiers::CTRL);
+        self.rest();
+        assert_eq!(self.rows_picked(), [3, 5], "rows 3 and 5");
+        Ok(())
+    }
+
+    /// A left press on the first column's title, dragged to row `row`'s first cell and released
+    /// there.
+    fn title_dragged_to(&mut self, row: usize) -> TestResult {
+        use egui::PointerButton::Primary;
+        let title = self.titles.borrow().first().copied().ok_or("no title")?;
+        let none = egui::Modifiers::NONE;
+        self.pass(pointer_by(title.center(), Primary, true, none, false));
+        let to = self.cell(row, 0)?.center();
+        let mut input = idle();
+        input.events.push(egui::Event::PointerMoved(to));
+        self.pass(input);
+        self.pass(pointer_by(to, Primary, false, none, false));
+        Ok(())
+    }
+}
+
+/// Review AX, M1: a press no row left to its release ends the wait an earlier press on a row
+/// left: after a middle click on row 5 (KQ-77.4: row 5 alone, its wait ended by the release)
+/// and Ctrl+A, a left press on a title dragged to row 5 and released there keeps every row;
+/// after a touch on row 5 that egui saw no release of (`PointerGone`, as egui-winit ends a
+/// cancelled touch), the same drag keeps rows 3 and 5 (both not measured).
+#[test]
+fn a_press_off_the_rows_ends_a_row_s_wait_for_its_release() -> TestResult {
+    use egui::{Key, Modifiers as M, PointerButton as B};
+    let mut window = Window::tall();
+    window.three_and_five()?;
+    let at = window.cell(5, 0)?.center();
+    window.click_by(at, B::Middle, M::NONE);
+    assert_eq!(window.rows_picked(), [5], "the middle click: row 5 alone");
+    window.rest();
+    window.key_with(M::CTRL, Key::A);
+    let every: Vec<usize> = (0..12).collect();
+    assert_eq!(window.rows_picked(), every, "Ctrl+A");
+    window.title_dragged_to(5)?;
+    assert_eq!(window.rows_picked(), every, "the title dragged to row 5");
+    let mut window = Window::tall();
+    window.three_and_five()?;
+    window.pass(pointer_by(at, B::Primary, true, M::NONE, true));
+    let mut input = idle();
+    input.events.push(egui::Event::Touch {
+        device_id: egui::TouchDeviceId(0),
+        id: egui::TouchId(0),
+        phase: egui::TouchPhase::Cancel,
+        pos: at,
+        force: None,
+    });
+    input.events.push(egui::Event::PointerGone);
+    window.settle(input);
+    assert_eq!(window.rows_picked(), [3, 5], "the touch cancelled");
+    window.rest();
+    window.title_dragged_to(5)?;
+    assert_eq!(window.rows_picked(), [3, 5], "the title dragged to row 5");
+    Ok(())
+}
+
+/// Review AX, S1: a touch on a selected row among several held past egui's click duration
+/// (`InputOptions::max_click_duration`, kept for a touch), and a press on one whose body
+/// scrolls while the button is held, choose nothing at the release over the row (both not
+/// measured; K362 ends the press's wait at such a scroll).
+#[test]
+fn a_long_touch_or_a_scroll_ends_a_row_s_wait_for_its_release() -> TestResult {
+    use egui::{Modifiers as M, PointerButton as B};
+    let mut window = Window::tall();
+    window.three_and_five()?;
+    let at = window.cell(5, 0)?.center();
+    window.pass(pointer_by(at, B::Primary, true, M::NONE, true));
+    let pressed = window.ctx.input(|i| i.time);
+    window.rest();
+    let held = window.ctx.input(|i| i.time) - pressed;
+    let most = window.ctx.options(|o| o.input_options.max_click_duration);
+    assert!(held > most, "held {held} s, past {most} s");
+    window.pass(pointer_by(at, B::Primary, false, M::NONE, true));
+    let clicked = window.ctx.input(|i| i.pointer.button_clicked(B::Primary));
+    assert!(!clicked, "no click of egui's");
+    assert_eq!(window.rows_picked(), [3, 5], "the long touch: kept");
+    let mut window = Window::of(16, false);
+    window.height.set(166.0);
+    window.three_and_five()?;
+    let at = window.cell(5, 0)?.center();
+    window.pass(pointer_by(at, B::Primary, true, M::NONE, false));
+    let mut input = idle();
+    input.events.push(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -20.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers: M::NONE,
+    });
+    window.pass(input);
+    for _ in 0..10 {
+        window.pass(idle());
+    }
+    let to = window.cell(5, 0)?.center();
+    assert_ne!(to, at, "the body scrolled");
+    window.pass(pointer_by(to, B::Primary, false, M::NONE, false));
+    assert_eq!(window.rows_picked(), [3, 5], "the scroll: kept");
     Ok(())
 }
 

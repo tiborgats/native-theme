@@ -141,8 +141,8 @@ impl Kept {
     /// current item's line, else the line at the view's top left corner, nothing selected where
     /// no item lies there (KQ-77.9); Shift is not read where one row is selected at a time
     /// (K282), and one column at a time a click with Shift or Ctrl selects its column alone
-    /// (KQ-78.4's set-up, K1276), a Ctrl+click on the selected column turning it over as a
-    /// row's (K1182, K447); Ctrl+A selects every line that is not disabled, the anchor
+    /// (KQ-78.4's set-up, K1276), a Ctrl+click on the selected column turning it over (not
+    /// measured; off at the press, where a row's waits for its release, K447); Ctrl+A selects every line that is not disabled, the anchor
     /// kept (KQ-77.1, KQ-77.12). A title's press as a click on the column, Shift's range and Ctrl's turn
     /// over in a table selecting several columns (KQ-77.7). Nothing where it selects nothing,
     /// and nothing for what [`Kept::waits`] lists. Whether the selection changed.
@@ -236,8 +236,8 @@ impl Kept {
     /// Ctrl+Left, Ctrl+Right and Ctrl+Tab, K1182 Ctrl+Home and Ctrl+End). One column at a time
     /// a click with Shift or Ctrl is no such case: it selects its column alone (KQ-78.4's
     /// set-up, K1276: "Single: the same clicks give column 1 alone"); on the selected column
-    /// itself a Ctrl+click turns it over as a row's (K1182, K447) and a Shift+click keeps it
-    /// selected alone (not measured).
+    /// itself a Ctrl+click turns it over and a Shift+click keeps it selected alone (not measured;
+    /// the Ctrl+click off at the press, where a row's waits for its release, K447).
     fn waits(mode: Selection, act: Act) -> bool {
         let column = mode == Selection::Column;
         match act {
@@ -727,8 +727,9 @@ mod tests {
 
     /// KQ-78.4's set-up (K1276): one column at a time, after a click on (5, 0), a Ctrl+click or
     /// a Shift+click on (5, 1) selects column 1 alone; on the selected column itself a
-    /// Ctrl+click turns it over as a row's (K1182, K447), off and on again, and a Shift+click
-    /// (not measured) keeps it selected alone.
+    /// Ctrl+click turns it over, off and on again, and a Shift+click keeps it selected alone
+    /// (both not measured; the Ctrl+click off at the press, where a row's waits for its release,
+    /// K447).
     #[test]
     fn one_column_a_modified_click_selects_its_column_alone() {
         let all = |_| true;
