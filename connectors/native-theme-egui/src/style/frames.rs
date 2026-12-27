@@ -87,6 +87,10 @@ impl SurfaceSource {
 /// Every surface frame's reads.
 pub(crate) struct FrameSource {
     pub window: SurfaceSource,
+    /// Whether `window.frame(normal)` states its stroke: where it does not (core round 88: the
+    /// outline of a title bar the system's colours leave unknown), the window's frames stroke
+    /// none, no colour standing in.
+    pub window_lined: bool,
     /// The title bar's fill on a window that is not active.
     pub title_bar: Option<Rgba>,
     /// The title bar's line, its colour, its width with the width's home, and where it lies,
@@ -284,6 +288,9 @@ pub(crate) fn surface_frame_from(
         Surface::Window => {
             let mut f = egui::Frame::window(base);
             fill(&mut f, &src.window);
+            if !src.window_lined {
+                f.stroke = egui::Stroke::NONE;
+            }
             outline(&mut f, &src.window, notes);
             side_lines(&mut f, &src.window, notes);
             f
@@ -292,11 +299,15 @@ pub(crate) fn surface_frame_from(
         // fill; egui paints the active title bar's fill from `widgets.open.weak_bg_fill` instead
         // (`window.rs:1426-1428`, §5.2), so this fill shows on a window that is not topmost.
         // egui strokes the title frame round the title bar (`window.rs:1466-1476`): the title
-        // bar's own line where stated, `window.title_bar(normal).stroke`.
+        // bar's own line where stated, `window.title_bar(normal).stroke`, else the window frame's,
+        // none where that states none.
         Surface::WindowTitleBar => {
             let mut f = egui::Frame::window(base);
             if let Some(c) = src.title_bar {
                 f.fill = to_color32(c);
+            }
+            if !src.window_lined {
+                f.stroke = egui::Stroke::NONE;
             }
             let (color, width, align) = src.title_bar_line;
             if let Some((w, path)) = width {
@@ -473,6 +484,34 @@ mod tests {
             own
         );
         Ok(())
+    }
+
+    /// Core round 88: a window frame that states no stroke (the outline of a title bar the
+    /// system's colours leave unknown) strokes none, the window's frame and its title frame
+    /// alike, where egui's own `window_stroke` would stand in; one that states it keeps the
+    /// stroke the frames draw.
+    #[test]
+    fn a_window_frame_that_states_no_stroke_strokes_none() {
+        let (r, inactive) = themes();
+        let mut src = source(&r, &inactive);
+        assert!(src.window_lined, "kde-breeze states its window's line");
+        let (lined, _) = frame(Surface::Window, &src);
+        let own = egui::Frame::window(&base()).stroke;
+        if src.window.lines.is_none() {
+            assert_ne!(lined.stroke, egui::Stroke::NONE, "the stated line");
+        }
+        // a stated stroke egui reads no colour or width of keeps egui's own, as before
+        src.window.stroke = None;
+        src.window.width = None;
+        src.window.lines = None;
+        let (kept, _) = frame(Surface::Window, &src);
+        assert_eq!(kept.stroke, own, "egui's own");
+        src.window_lined = false;
+        src.title_bar_line = (None, None, src.title_bar_line.2);
+        for surface in [Surface::Window, Surface::WindowTitleBar] {
+            let (f, _) = frame(surface, &src);
+            assert_eq!(f.stroke, egui::Stroke::NONE, "{surface:?}");
+        }
     }
 
     /// §5.2: the three popup-preset surfaces write fill, stroke, radius, the shadow gate and

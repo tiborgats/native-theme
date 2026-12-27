@@ -1,6 +1,6 @@
 //! [`CheckRow`]: a list's row with a check box before its text (`list.item_check`;
-//! `docs/todo_v0.8.3_correct-values-facts/kde-more.md` K822, K1007); [`List`]: a list view, a
-//! table of one column with a `QListWidget`'s keys and selection.
+//! `docs/todo_v0.8.3_correct-values-facts/kde-more.md` K822, K1007); `List` (feature `tables`): a
+//! list view, a table of one column with a `QListWidget`'s keys and selection.
 
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{

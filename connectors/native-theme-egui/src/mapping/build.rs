@@ -2531,6 +2531,7 @@ pub(crate) fn frame_source(
             homes!("window.frame(normal)"),
             notes,
         ),
+        window_lined: r.window.frame(window).stated.contains(PartStated::STROKE),
         title_bar: fill(
             &inactive.window.title_bar(window),
             "window.title_bar(normal).fill",

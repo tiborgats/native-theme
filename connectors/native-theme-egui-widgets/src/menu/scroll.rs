@@ -561,3 +561,29 @@ fn reveal(
     kept.offset = (kept.offset + by).clamp(0.0, end);
     ui.ctx().request_repaint();
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use native_theme_egui::native_theme::{Preset, Theme, ThemeContext};
+
+    /// Core round 88: kde-breeze states `menu.scroller_arrow`'s pen (K42), which the scrollers'
+    /// arrow is drawn with, light and dark.
+    #[test]
+    fn the_scroller_arrow_takes_the_stated_pen() -> Result<(), String> {
+        let theme = Theme::preset(Preset::KdeBreeze);
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = theme.resolve(&context);
+            let arrow = r.menu.scroller_arrow(WidgetState::NONE);
+            assert!(
+                arrow.stated.contains(IconStated::STROKE_WIDTH),
+                "the pen stated"
+            );
+            let stated = arrow.stroke_width.and_then(scope::length);
+            assert!(stated.is_some(), "a pen to draw with");
+            let look = Look::of(&r).ok_or("no scrollers under kde-breeze")?;
+            assert_eq!(look.pen, stated, "the arrow's pen");
+        }
+        Ok(())
+    }
+}
