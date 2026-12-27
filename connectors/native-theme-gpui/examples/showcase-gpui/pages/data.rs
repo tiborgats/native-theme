@@ -46,6 +46,17 @@ impl Showcase {
             this.attachment_status = next_attachment_status(this.attachment_status);
             cx.notify();
         });
+        let on_check_row = cx.listener(|this, toggled: &(usize, bool), _w, cx| {
+            let (row, checked) = *toggled;
+            if let Some(check) = this.check_rows.0.get_mut(row) {
+                *check = checked;
+            }
+            cx.notify();
+        });
+        let on_choose_check_row = cx.listener(|this, row: &usize, _w, cx| {
+            this.check_rows.1 = Some(*row);
+            cx.notify();
+        });
 
         page_root(cx)
             .flex_1()
@@ -184,6 +195,20 @@ impl Showcase {
                 &self.tree_state,
                 px(260.0),
                 px(200.0),
+            ))
+            .child(demo::heading(
+                ui,
+                cx,
+                "data-heading-check-list",
+                "Checkable list (its third row disabled)",
+            ))
+            .child(demo::check_list(
+                ui,
+                cx,
+                "data-check-list",
+                self.check_rows,
+                on_check_row,
+                on_choose_check_row,
             ))
             .child(demo::heading(
                 ui,

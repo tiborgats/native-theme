@@ -7543,6 +7543,124 @@ pub(crate) fn list(
         .debug_selector(move || selector.into())
 }
 
+/// The rows of the Data page's checkable list: data, egui's showcase's
+/// (`pages/data.rs`, `CHECK_ROWS`).
+pub(crate) const CHECK_ROWS: [&str; 3] = ["Show hidden files", "Sort folders first", "Preview"];
+
+/// The row of [`CHECK_ROWS`] that is disabled: the third, as egui's
+/// showcase's.
+pub(crate) const CHECK_ROW_DISABLED: usize = 2;
+
+/// The checkable list's width: the showcase's layout choice, room for its
+/// longest row, egui's showcase's (`pages/data.rs`, `CHECK_LIST_WIDTH`).
+const CHECK_LIST_WIDTH: Pixels = px(240.);
+
+/// The Data page's checkable list, `id`: a row of [`CHECK_ROWS`] each,
+/// `checks` their boxes, `selected` the row selected, the row
+/// [`CHECK_ROW_DISABLED`] disabled. A press on an enabled row's box hands
+/// `on_check` the row and its new check and selects no row; a click
+/// elsewhere on an enabled row hands `on_choose` the row (kde-more.md
+/// K1007). The connector's `widgets::ListRow`s, checkable, in its
+/// `widgets::ViewFrame`; the view takes no focus, so its rows are drawn as
+/// a view's without it. The list and each row report themselves.
+#[cfg(feature = "widgets")]
+pub(crate) fn check_list(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    (checks, selected): ([bool; CHECK_ROWS.len()], Option<usize>),
+    on_check: impl Fn(&(usize, bool), &mut Window, &mut App) + 'static,
+    on_choose: impl Fn(&usize, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let (on_check, on_choose) = (Rc::new(on_check), Rc::new(on_choose));
+    let r = resolved(cx);
+    let rows = CHECK_ROWS
+        .into_iter()
+        .zip(checks)
+        .enumerate()
+        .map(|(ix, (label, checked))| {
+            let disabled = ix == CHECK_ROW_DISABLED;
+            let chosen = !disabled && selected == Some(ix);
+            let (on_check, on_choose) = (on_check.clone(), on_choose.clone());
+            let row_id = format!("{id}-row-{ix}");
+            widgets::ListRow::new((id, ix))
+                .checked(checked)
+                .disabled(disabled)
+                .view_focused(false)
+                .selected(chosen)
+                .on_check(move |checked, window, cx| on_check(&(ix, *checked), window, cx))
+                .child(label)
+                .info(
+                    ui,
+                    SharedString::from(row_id.clone()),
+                    info::data::check_row(r, label, checked, chosen, disabled),
+                )
+                .when(!disabled, |row| {
+                    row.on_click(move |_, window, cx| on_choose(&ix, window, cx))
+                })
+                .debug_selector(move || row_id)
+        });
+    let view = widgets::ViewFrame::new(SharedString::from(format!("{id}-view"))).children(rows);
+    div()
+        .w(CHECK_LIST_WIDTH)
+        .child(view)
+        .info(ui, id, info::data::check_list(CHECK_ROWS.len(), r))
+        .self_start()
+        .debug_selector(move || id.into())
+}
+
+/// Without `widgets` the checkable list is gpui-component's `ListItem`s
+/// with their check icon, which draw no box apart from the row: a click on
+/// an enabled row selects it and turns its check over.
+#[cfg(not(feature = "widgets"))]
+pub(crate) fn check_list(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    (checks, selected): ([bool; CHECK_ROWS.len()], Option<usize>),
+    on_check: impl Fn(&(usize, bool), &mut Window, &mut App) + 'static,
+    on_choose: impl Fn(&usize, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let (on_check, on_choose) = (Rc::new(on_check), Rc::new(on_choose));
+    let r = resolved(cx);
+    let rows = CHECK_ROWS
+        .into_iter()
+        .zip(checks)
+        .enumerate()
+        .map(|(ix, (label, checked))| {
+            let disabled = ix == CHECK_ROW_DISABLED;
+            let chosen = !disabled && selected == Some(ix);
+            let (on_check, on_choose) = (on_check.clone(), on_choose.clone());
+            let row_id = format!("{id}-row-{ix}");
+            ListItem::new((id, ix))
+                .check_icon(IconName::Check)
+                .confirmed(checked)
+                .disabled(disabled)
+                .selected(chosen)
+                .when(!disabled, |row| {
+                    row.on_click(move |_, window, cx| {
+                        on_choose(&ix, window, cx);
+                        on_check(&(ix, !checked), window, cx);
+                    })
+                })
+                .child(label)
+                .info(
+                    ui,
+                    SharedString::from(row_id.clone()),
+                    info::data::check_row(r, label, checked, chosen, disabled),
+                )
+                .debug_selector(move || row_id)
+        });
+    div()
+        .flex()
+        .flex_col()
+        .w(CHECK_LIST_WIDTH)
+        .children(rows)
+        .info(ui, id, info::data::check_list(CHECK_ROWS.len(), r))
+        .self_start()
+        .debug_selector(move || id.into())
+}
+
 /// A box `size` around `rows`, a list's or a tree's, which take the focus by
 /// `focus`: the connector's `widgets::ViewFrame`, which runs the rows the
 /// frame's full inner width on GPUI Fast and moves them in from its round
@@ -12480,6 +12598,77 @@ pub(crate) fn dropdown_menu(
         label,
     )
     .dropdown_menu(|menu, _window, _cx| sample_menu(menu))
+    .info(ui, id, menu_info)
+    .debug_selector(move || id.into())
+}
+
+/// The rows of the Overlays page's long menu, more than the 720 px high
+/// window holds: a datum, egui's showcase's long menu's count
+/// (`pages/overlays.rs`, `LONG_MENU_ROWS`).
+pub(crate) const LONG_MENU_ROWS: usize = 40;
+
+/// The label of the long menu's row `row`, counted from 1, as egui's
+/// showcase writes it.
+fn long_menu_label(row: usize) -> SharedString {
+    SharedString::from(format!("Item {row}"))
+}
+
+/// A Button reading `label` whose press opens a menu of [`LONG_MENU_ROWS`]
+/// rows, each running `gpui::NoAction`: the connector's `widgets::Button`
+/// and the `widgets::Menu` it opens under itself, which, where the theme
+/// states `menu.interaction` `QMenu`, is cut to the window and scrolled by
+/// its scrollers, the wheel and the keys as KDE's (kde-more.md K1005, K1090
+/// to K1092). The Button reports the menu.
+#[cfg(feature = "widgets")]
+pub(crate) fn long_menu(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    label: &'static str,
+) -> Stateful<Div> {
+    widgets::Button::new(id)
+        .label(label)
+        .menu(|menu| {
+            (1..=LONG_MENU_ROWS).fold(menu, |menu, row| {
+                menu.action(long_menu_label(row), Box::new(gpui::NoAction))
+            })
+        })
+        .info(
+            ui,
+            id,
+            info::overlays::long_menu(cx.theme(), resolved(cx), LONG_MENU_ROWS),
+        )
+        .debug_selector(move || id.into())
+}
+
+/// Without `widgets` the long menu is gpui-component's `PopupMenu`, opened
+/// by a Default Button refined by `geometry::button`, which reports it.
+#[cfg(not(feature = "widgets"))]
+pub(crate) fn long_menu(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    label: &'static str,
+) -> Stateful<Div> {
+    let mut menu_info = info::overlays::long_menu(cx.theme(), resolved(cx), LONG_MENU_ROWS);
+    labelled(
+        ui,
+        cx,
+        native_info(
+            Button::new(id),
+            cx,
+            native_theme_gpui::geometry::button,
+            "button",
+            &mut menu_info,
+        ),
+        id,
+        label,
+    )
+    .dropdown_menu(|menu, _window, _cx| {
+        (1..=LONG_MENU_ROWS).fold(menu, |menu, row| {
+            menu.menu(long_menu_label(row), Box::new(gpui::NoAction))
+        })
+    })
     .info(ui, id, menu_info)
     .debug_selector(move || id.into())
 }
