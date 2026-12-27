@@ -4154,6 +4154,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "item_label": {
             "color": "#fcfcfc"
           }
@@ -4162,6 +4165,9 @@
           "states": [
             "pressed"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "item_label": {
             "color": "#fcfcfc"
           }
@@ -4169,6 +4175,9 @@
         {
           "states": [
             "open"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "item_label": {
             "color": "#fcfcfc"

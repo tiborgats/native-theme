@@ -498,7 +498,6 @@ fn read_scheme_file(text: &str) -> (KdeSchemeFile, Vec<DiagnosticEntry>) {
     }
     let mut colors = os_colors(&written);
     colors.kde_title_bars_from_wm = !has_header;
-    colors.kde_no_header_group = !has_header;
     // Neither a Header group nor `[WM]`: Plasma writes KColorScheme's Header colours into `[WM]`,
     // which are the Window set's active keys, the inactive pair through the Inactive effects
     // (`[Colors:Window][Inactive]` not read); KWin takes `[WM]` as written (kde-more.md K1245,
@@ -585,8 +584,9 @@ const COLOUR_SET_KEYS: [&str; 12] = [
 /// the icon theme it names with its sizes as the other scheme's (backlog
 /// 1671). The values of `in_use` the reader does not read are reported too,
 /// as an explicit accent is laid into that file's colours, not into
-/// kdeglobals' ([`kde_scheme_under_accent`]); a report kdeglobals already
-/// gives, the same value, once.
+/// kdeglobals' ([`kde_scheme_under_accent`]), each entry saying that it
+/// applies only under an explicit accent, which the reader cannot know of;
+/// a report kdeglobals already gives, the same value, once.
 pub(crate) fn lay_scheme_files(
     overrides: &mut SystemOverrides,
     ini: &Ini,
@@ -601,7 +601,10 @@ pub(crate) fn lay_scheme_files(
                 .iter()
                 .any(|reported| reported.message == entry.message)
             {
-                overrides.diagnostics.push(entry);
+                overrides.diagnostics.push(DiagnosticEntry::new(
+                    entry.source,
+                    format!("{}{IN_USE_UNDER_AN_ACCENT}", entry.message),
+                ));
             }
         }
         overrides.kde_scheme_files.push((scheme(ini), file));
@@ -828,6 +831,13 @@ const KDEGLOBALS_SOURCE: &str = "kdeglobals";
 /// The source of the diagnostics of a colour scheme file, the one in use or
 /// the other global theme's ([`read_scheme_file`]).
 const SCHEME_FILE_SOURCE: &str = "colour scheme file";
+
+/// The end of a report of the scheme file in use ([`lay_scheme_files`]):
+/// its colours reach the theme only under an explicit accent, given at
+/// resolve time, kdeglobals' otherwise.
+const IN_USE_UNDER_AN_ACCENT: &str = " (the scheme file in use: this applies only under an \
+explicit accent, which is laid into this file's colours; without one the colours are \
+kdeglobals')";
 
 /// How the reader reads a kdeglobals value, each kind as the read that takes
 /// it parses it.
@@ -1200,7 +1210,7 @@ fn os_colors(ini: &Ini) -> OsColors {
         foreground: color(ini, "Colors:Selection", "ForegroundNormal"),
         ..OsSelectionColors::default()
     };
-    let colors = OsColors {
+    OsColors {
         surfaces: stated(surfaces),
         selection: stated(selection),
         link: view("ForegroundLink"),
@@ -1243,13 +1253,9 @@ fn os_colors(ini: &Ini) -> OsColors {
         kde_header_inactive_background_unread,
         kde_header_inactive_foreground_unread,
         kde_view_foreground_unread: states_a_scheme(ini) && view("ForegroundNormal").is_none(),
-        kde_header_from_window: states_a_scheme(ini) && !has_group(ini, HEADER),
+        // A file that states no scheme leaves the preset's, which has a Header group
+        kde_no_header_group: states_a_scheme(ini) && !has_group(ini, HEADER),
         ..OsColors::default()
-    };
-    // A file that states nothing of the scheme leaves the preset's, which has a Header group.
-    OsColors {
-        kde_no_header_group: colors != OsColors::default() && !has_group(ini, HEADER),
-        ..colors
     }
 }
 
@@ -1736,7 +1742,11 @@ fn title_bars(ini: &Ini) -> (Option<SurfaceColors>, Option<SurfaceColors>) {
 /// `four`, by state, says it is written as four numbers
 /// ([`background_with_alpha`], [`title_bars_with_alpha`]), and under the
 /// Header set where the state's Header group and `[Colors:Window]` both lack
-/// it (KColorScheme's default, not measured there). With the inactive
+/// it (KColorScheme's default, not measured there). Under the Header set
+/// without its `[Inactive]` subgroup, the inactive background and text are
+/// each unknown also where the Header group lacks the key, the file has
+/// `[Colors:Window][Inactive]` and the inactive effects are off (which
+/// Window group KWin reads then not measured). With the inactive
 /// effects on, the inactive title text, which they take against the inactive
 /// bar, is unknown where that bar is. Under `[WM]` none, a missing key being
 /// the preset's as before; none where the file states no scheme.
@@ -1770,13 +1780,26 @@ fn title_bars_unread(
         }
         TitleBarSource::Window | TitleBarSource::Wm => [false; 2],
     };
+    // The Header group without its `[Inactive]` subgroup, `[Colors:Window][Inactive]` there and the
+    // inactive effects off: a key the Header group lacks, which KWin takes from the Window set,
+    // not measured there, as for the client ([`header_inactive_unread`])
+    let window_subgroup = |key: &str| {
+        title_bar_source(ini) == TitleBarSource::Header
+            && !has_group(ini, HEADER_INACTIVE)
+            && has_group(ini, WINDOW_INACTIVE)
+            && !inactive_effects_on(ini)
+            && scheme_key(ini, HEADER, key) == SchemeKey::Missing
+    };
     let [active_four, inactive_four] = four.map(|four| from_a_set && four);
-    let inactive_bar = inactive_bar || inactive_four || inactive_default;
+    let inactive_bar =
+        inactive_bar || inactive_four || inactive_default || window_subgroup("BackgroundNormal");
     [
         [active_bar || active_four || active_default, inactive_bar],
         [
             active_text,
-            inactive_text || (inactive_bar && inactive_effects_on(ini)),
+            inactive_text
+                || (inactive_bar && inactive_effects_on(ini))
+                || window_subgroup("ForegroundNormal"),
         ],
     ]
 }
@@ -1836,9 +1859,22 @@ fn header_unknown(ini: &Ini, section: &str, key: &str) -> bool {
 /// effects off not measured, both unknown; likewise, with the Header group
 /// and without its `[Inactive]` subgroup, a key the Header group lacks, which
 /// the client takes from the Window set, not measured with that subgroup and
-/// the effects off. With the inactive effects on, the text, which they take
-/// against the background, is unknown also where the background is.
+/// the effects off. Where the file states no scheme ([`states_a_scheme`]) and
+/// has `[WM]`, each where `[WM]` states the inactive title bar's
+/// (`inactiveBackground`, `inactiveForeground`), which the inactive Header
+/// set takes there but the client does not read for it (probe Q73), the
+/// client's Header set then the one it has without a scheme, not measured.
+/// With the inactive effects on, the text, which they take against the
+/// background, is unknown also where the background is.
 fn header_inactive_unread(ini: &Ini) -> [bool; 2] {
+    if !states_a_scheme(ini) && title_bar_source(ini) == TitleBarSource::Wm {
+        let [background, foreground] =
+            ["inactiveBackground", "inactiveForeground"].map(|key| color(ini, "WM", key).is_some());
+        return [
+            background,
+            foreground || (background && inactive_effects_on(ini)),
+        ];
+    }
     let window_subgroup_unknown = has_group(ini, WINDOW_INACTIVE) && !inactive_effects_on(ini);
     let section = if !has_group(ini, HEADER) {
         if window_subgroup_unknown {

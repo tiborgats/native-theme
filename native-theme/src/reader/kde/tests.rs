@@ -215,7 +215,6 @@ fn minimal() {
             ..window_title_bars(rgb(49, 54, 59), rgb(239, 240, 241))
         }),
         kde_no_header_group: true,
-        kde_header_from_window: true,
         // Review 89, S1: no View text where a scheme is stated, the window's outline unknown
         kde_view_foreground_unread: true,
         ..OsColors::default()
@@ -247,7 +246,6 @@ fn partial() {
         }),
         kde_decoration_focus: rgb(61, 174, 233),
         kde_no_header_group: true,
-        kde_header_from_window: true,
         ..OsColors::default()
     });
     let want = SystemOverrides {
@@ -288,7 +286,6 @@ fn malformed() {
         kde_header_unread: [false, true],
         kde_header_inactive_foreground_unread: true,
         kde_view_foreground_unread: true,
-        kde_header_from_window: true,
         ..OsColors::default()
     });
     let want = SystemOverrides {
@@ -3234,6 +3231,82 @@ fn the_scheme_file_in_use_reports_its_unread_values_once() {
         sources("[Colors:View] ForegroundNormal"),
         ["colour scheme file"]
     );
+    // Review 90, MINOR 2: the in-use file's entry says that it applies under an explicit accent
+    // alone; kdeglobals' does not
+    let under_an_accent = |key: &str| {
+        overrides
+            .diagnostics
+            .iter()
+            .filter(|entry| entry.message.starts_with(key))
+            .map(|entry| entry.message.contains("only under an explicit accent"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(under_an_accent("[Colors:Window] ForegroundNormal"), [false]);
+    assert_eq!(under_an_accent("[Colors:View] ForegroundNormal"), [true]);
+}
+
+/// Review 90, MINOR 1: with the Header group, no `[Colors:Header][Inactive]` subgroup,
+/// `[Colors:Window][Inactive]` and the inactive effects off, KWin's inactive title bar and
+/// title take a key the Header group lacks from the same fallback as the client (not
+/// measured): unknown; a key the Header group has, the active ones, and the same file with the
+/// effects on or with the Header subgroup, known.
+#[test]
+fn an_inactive_title_bar_key_from_the_window_subgroup_is_unknown() {
+    let flags = |text: &str| {
+        let colors = os_colors_of(text).unwrap_or_default();
+        [colors.kde_title_bar_unread, colors.kde_title_text_unread]
+    };
+    let sets = "[Colors:View]\nBackgroundNormal=1,1,1\nForegroundNormal=2,2,2\n\
+                [Colors:Window]\nBackgroundNormal=32,35,38\nForegroundNormal=1,2,3\n";
+    let sub = "[Colors:Window][Inactive]\nBackgroundNormal=215,230,205\n";
+    let effects = "[ColorEffects:Inactive]\nEnable=true\nColorEffect=2\nColorAmount=0.4\n\
+                   Color=200,0,0\n";
+    let header_sub = "[Colors:Header][Inactive]\nForegroundNormal=7,8,9\n";
+    let no_background = "[Colors:Header]\nForegroundNormal=4,5,6\n";
+    let no_text = "[Colors:Header]\nBackgroundNormal=41,44,48\n";
+    assert_eq!(
+        flags(&format!("{sets}{sub}{no_background}")),
+        [[false, true], [false; 2]]
+    );
+    assert_eq!(
+        flags(&format!("{sets}{sub}{no_text}")),
+        [[false; 2], [false, true]]
+    );
+    for known in [
+        format!("{sets}{no_background}"),
+        format!("{sets}{sub}{effects}{no_background}"),
+        format!("{sets}{sub}{no_background}{header_sub}"),
+    ] {
+        assert_eq!(flags(&known), [[false; 2]; 2], "{known}");
+    }
+}
+
+/// The known open case of review 89: without a scheme, `[WM]`'s inactive title bar colours,
+/// which the inactive Header set takes there and the client does not read for it (probe Q73),
+/// unknown in the Inactive Header set, each where `[WM]` states it.
+#[test]
+fn wm_colours_without_a_scheme_are_unknown_in_the_inactive_header_set() {
+    let flags = |text: &str| {
+        let colors = os_colors_of(text).unwrap_or_default();
+        [
+            colors.kde_header_inactive_background_unread,
+            colors.kde_header_inactive_foreground_unread,
+        ]
+    };
+    let both = "inactiveBackground=235,215,225\ninactiveForeground=10,20,30\n";
+    assert_eq!(flags(&format!("[WM]\n{both}")), [true; 2]);
+    assert_eq!(
+        flags("[WM]\ninactiveBackground=235,215,225\n"),
+        [true, false]
+    );
+    assert_eq!(flags("[WM]\nactiveBackground=210,230,215\n"), [false; 2]);
+    // with a scheme the client's Header set is the Window set's (Q73), known
+    assert_eq!(
+        flags(&format!(
+            "[WM]\n{both}[Colors:Window]\nBackgroundNormal=32,35,38\nForegroundNormal=1,2,3\n"
+        )),
+        [false; 2]
+    );
 }
 
 /// Review 89, MINOR 1: a scheme file reports only the values that reach the colours: with both
@@ -3728,6 +3801,9 @@ fn a_scheme_without_a_header_group_keeps_wm() {
     let no_header = |content: &str| os_colors_of(content).map(|c| c.kde_no_header_group);
     assert_eq!(no_header(&format!("{wm}{window}")), Some(true));
     assert_eq!(no_header(window), Some(true));
+    // Review 90, S2: a file that states no scheme keeps the preset's Header group
+    assert_eq!(no_header("[KDE]\ncontrast=4\n"), Some(false));
+    assert_eq!(no_header(wm), Some(false));
     assert_eq!(
         no_header(&format!(
             "{window}[Colors:Header][Inactive]\nBackgroundNormal=20,30,40\n"

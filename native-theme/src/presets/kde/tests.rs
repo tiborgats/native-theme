@@ -21574,15 +21574,20 @@ fn a_window_value_the_reader_does_not_read_leaves_the_header_set_unstated() {
                     assert_eq!(separator.stated.contains(PartStated::FILL), line, "{at}");
                 }
                 // Review 89, M2: the disabled title's colour is derived from the Header set's
-                // background and text; where either is unknown neither it nor the rest colour,
-                // which a disabled title would take, is stated
-                for state in [WidgetState::NONE, WidgetState::DISABLED] {
+                // background and text, stated where both are known; review 90, S1: the rest
+                // colour, the Header text, where that is known, a disabled title not taking it
+                for (state, stated) in
+                    [(WidgetState::NONE, fg_known), (WidgetState::DISABLED, line)]
+                {
                     let label = theme.menu_bar.item_label(state);
                     assert_eq!(
                         label.stated.contains(TextStated::COLOR),
-                        line,
+                        stated,
                         "{at} {state:?}"
                     );
+                    if stated && state == WidgetState::NONE {
+                        assert_eq!(label.color, hex(0x0a141e), "{at}");
+                    }
                 }
             }
         }
@@ -21683,11 +21688,13 @@ fn a_view_text_the_reader_does_not_read_states_no_outline() {
 /// Review 89, M1: a kdeglobals that states no colour scheme, `[KDE] contrast` alone, keeps the
 /// preset's Inactive Header set in an inactive window, Breeze's #eff0f1 / #232629 and #202326 /
 /// #fcfcfc (K916, K968), in `colors.header` and the tools area's fill, not the active Header set.
+/// Review 90, S2: and the preset's caption glyphs, the minimize, maximize and restore glyphs
+/// lit in the title bar's fill (K1128), active and inactive.
 #[cfg(all(target_os = "linux", feature = "kde"))]
 #[test]
 fn a_file_that_states_no_scheme_keeps_the_preset_s_inactive_header_set() {
     use crate::reader::kde::snapshot_from_kdeglobals;
-    use crate::window::WindowState;
+    use crate::window::{CaptionButtonKind, WindowState};
 
     let mut ini = crate::kde::create_kde_parser();
     crate::kde::read_kconfig(&mut ini, "[KDE]\ncontrast=4\n");
@@ -21702,7 +21709,7 @@ fn a_file_that_states_no_scheme_keeps_the_preset_s_inactive_header_set() {
             *of = scheme;
         }
         let theme = Theme::preset(Preset::KdeBreeze)
-            .with_system_overrides(overrides)
+            .with_system_overrides(overrides.clone())
             .resolve(
                 &snapshot
                     .context
@@ -21715,6 +21722,34 @@ fn a_file_that_states_no_scheme_keeps_the_preset_s_inactive_header_set() {
         assert_eq!(header.foreground, Some(hex(foreground)), "{scheme:?}");
         let area = theme.window.tools_area(WindowState::default());
         assert_eq!(area.fill, Paint::Solid(hex(background)), "{scheme:?}");
+        for active in [true, false] {
+            let context = snapshot
+                .context
+                .clone()
+                .with_scheme(scheme)
+                .with_window_active(active);
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(overrides.clone())
+                .resolve(&context);
+            let preset = Theme::preset(Preset::KdeBreeze).resolve(&context);
+            let bar = theme.window.title_bar(WindowState::default());
+            assert!(bar.stated.contains(PartStated::FILL), "{scheme:?} {active}");
+            for kind in [
+                CaptionButtonKind::Minimize,
+                CaptionButtonKind::Maximize,
+                CaptionButtonKind::Restore,
+            ] {
+                for state in [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED] {
+                    let at = format!("{scheme:?} {active} {kind:?} {state:?}");
+                    let glyph = theme.window.caption_icon(kind, state);
+                    assert!(glyph.stated.contains(IconStated::COLOR), "{at}");
+                    assert_eq!(glyph, preset.window.caption_icon(kind, state), "{at}");
+                    if state != WidgetState::NONE {
+                        assert_eq!(Paint::Solid(glyph.color), bar.fill, "{at}");
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -21790,7 +21825,146 @@ fn an_inactive_header_key_from_the_window_subgroup_is_not_stated() {
         assert_eq!(header.foreground, Some(hex(0x040506)), "{active}");
         let area = theme.window.tools_area(WindowState::default());
         assert_eq!(area.stated.contains(PartStated::FILL), active, "{active}");
+        // Review 90, MINOR 1: KWin's inactive title bar takes the key from the same fallback,
+        // not measured there either: not stated; the Header group's own text stated
+        let bar = theme.window.title_bar(WindowState::default());
+        assert_eq!(bar.stated.contains(PartStated::FILL), active, "{active}");
+        if active {
+            assert_eq!(bar.fill, Paint::Solid(hex(0x202326)));
+        }
+        let title = theme.window.title(WindowState::default());
+        assert!(title.stated.contains(TextStated::COLOR), "{active}");
+        assert_eq!(title.color, hex(0x040506), "{active}");
     }
+}
+
+/// Review 90, M1: a disabled menu bar title under the pointer, pressed or open (egui-widgets
+/// adds HOVER to DISABLED in a disabled bar) is a disabled one (K222), never lettered in the
+/// accent's text: where the Header set is unknown no colour, where it is known the disabled one.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn a_disabled_menu_bar_title_under_the_pointer_is_a_disabled_one() {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+
+    for (window, known) in [
+        (
+            "BackgroundNormal=32,35,38\nForegroundNormal=10,20,30\n",
+            true,
+        ),
+        ("BackgroundNormal=#f00\nForegroundNormal=10,20,30\n", false),
+        (
+            "BackgroundNormal=32,35,38\nForegroundNormal=abc,def,ghi\n",
+            false,
+        ),
+    ] {
+        let mut ini = crate::kde::create_kde_parser();
+        crate::kde::read_kconfig(
+            &mut ini,
+            &format!(
+                "[Colors:View]\nBackgroundNormal=1,1,1\nForegroundNormal=2,2,2\n\
+                 [Colors:Window]\n{window}"
+            ),
+        );
+        let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+        for active in [true, false] {
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(snapshot.overrides.clone())
+                .resolve(&snapshot.context.clone().with_window_active(active));
+            let disabled = theme.menu_bar.item_label(WidgetState::DISABLED);
+            assert_eq!(
+                disabled.stated.contains(TextStated::COLOR),
+                known,
+                "{window} {active}"
+            );
+            for lit in [WidgetState::HOVER, WidgetState::PRESSED, WidgetState::OPEN] {
+                let at = format!("{window} {active} {lit:?}");
+                let label = theme.menu_bar.item_label(WidgetState::DISABLED.union(lit));
+                assert_eq!(label.stated.contains(TextStated::COLOR), known, "{at}");
+                assert_eq!(label, disabled, "{at}");
+            }
+        }
+    }
+}
+
+/// The known open case of review 89: a kdeglobals with `[WM]` and no `[Colors:*]` group states no
+/// scheme; the inactive Header set takes the inactive title bar's colours, `[WM]`'s, which the
+/// client does not read for its Header set (probe Q73): where `[WM]` states them, not measured,
+/// the inactive `colors.header`, the tools area's fill and line and the tool bar's separators
+/// not stated; active, and where `[WM]` states no inactive colour, the preset's.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn wm_colours_without_a_scheme_leave_the_inactive_header_set_unstated() {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::WindowState;
+
+    for (wm, [bg_known, fg_known]) in [
+        (
+            "inactiveBackground=235,215,225\ninactiveForeground=10,20,30\n",
+            [false; 2],
+        ),
+        ("inactiveBackground=235,215,225\n", [false, true]),
+        ("inactiveForeground=10,20,30\n", [true, false]),
+        ("activeBackground=210,230,215\n", [true; 2]),
+    ] {
+        let mut ini = crate::kde::create_kde_parser();
+        crate::kde::read_kconfig(&mut ini, &format!("[WM]\n{wm}"));
+        let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+        for active in [true, false] {
+            let at = format!("{wm} {active}");
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(snapshot.overrides.clone())
+                .resolve(
+                    &snapshot
+                        .context
+                        .clone()
+                        .with_scheme(Scheme::Light)
+                        .with_window_active(active),
+                );
+            let [bg_known, fg_known] = [bg_known || active, fg_known || active];
+            let header = &theme.colors.header;
+            let background = bg_known.then(|| hex(if active { 0xdee0e2 } else { 0xeff0f1 }));
+            assert_eq!(header.background, background, "{at}");
+            assert_eq!(header.foreground, fg_known.then(|| hex(0x232629)), "{at}");
+            let area = theme.window.tools_area(WindowState::default());
+            assert_eq!(area.stated.contains(PartStated::FILL), bg_known, "{at}");
+            let line = bg_known && fg_known;
+            assert_eq!(area.stated.contains(PartStated::STROKE), line, "{at}");
+            for state in [WidgetState::NONE, WidgetState::DISABLED] {
+                let separator = theme.toolbar.separator(state);
+                assert_eq!(separator.stated.contains(PartStated::FILL), line, "{at}");
+            }
+        }
+    }
+}
+
+/// Review 90, MINOR 3: the disabled menu bar title over a Header background of four numbers,
+/// q76's `b_l_four_raw_light` (#0000ff at 128, the text #3c145a, the effects off): the client's
+/// Header Disabled `textColor` #ac1e0aa2 (Kirigami's ARGB, its `client/out`), within 1.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn the_disabled_menu_bar_title_over_a_translucent_header_is_the_client_s() -> TestResult {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/kde-q76/b_l_four_raw_light.kdeglobals");
+    let mut ini = crate::kde::create_kde_parser();
+    crate::kde::read_kconfig(&mut ini, &std::fs::read_to_string(path)?);
+    let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+    let theme = Theme::preset(Preset::KdeBreeze)
+        .with_system_overrides(snapshot.overrides)
+        .resolve(&snapshot.context);
+    let label = theme.menu_bar.item_label(WidgetState::DISABLED);
+    assert!(label.stated.contains(TextStated::COLOR));
+    let got = label.color.to_srgb8();
+    let want = Color::from_srgb8(0x1e, 0x0a, 0xa2, 0xac).to_srgb8();
+    for (got, want) in got.iter().zip(want) {
+        assert!(
+            got.abs_diff(want) <= 1,
+            "{:?} {want:?}",
+            label.color.to_srgb8()
+        );
+    }
+    Ok(())
 }
 
 /// Review 88, MINOR 1: under an accent, a Header colour the file leaves unknown stays so where

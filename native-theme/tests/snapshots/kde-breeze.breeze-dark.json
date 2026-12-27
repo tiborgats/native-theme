@@ -4300,13 +4300,22 @@
       ]
     },
     "item_label": {
-      "base": {
-        "color": "#fcfcfc"
-      },
+      "base": {},
       "rules": [
+        {
+          "not_states": [
+            "disabled"
+          ],
+          "item_label": {
+            "color": "#fcfcfc"
+          }
+        },
         {
           "states": [
             "hover"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "item_label": {
             "color": "#fcfcfc"
@@ -4316,6 +4325,9 @@
           "states": [
             "pressed"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "item_label": {
             "color": "#fcfcfc"
           }
@@ -4323,6 +4335,9 @@
         {
           "states": [
             "open"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "item_label": {
             "color": "#fcfcfc"

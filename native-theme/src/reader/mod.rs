@@ -325,12 +325,16 @@ pub struct OsColors {
     /// with no `[Colors:Header]` group but a `[WM]` one; KWin takes those
     /// through no inactive effect.
     pub kde_title_bars_from_wm: bool,
-    /// KDE: whether the scheme has no `[Colors:Header]` group, KConfig
-    /// counting a group with no key in it or its subgroups as none; KWin then
-    /// takes the title bars from `[WM]` or the Window set, and a monochrome
-    /// window icon's colour is not measured there (kde-more.md K970). A
-    /// kdeglobals that states no colour at all reads `false` here, as its
-    /// colours are not stated either.
+    /// KDE: whether the file states a colour scheme, a `[Colors:*]` group
+    /// with a key, without the `[Colors:Header]` group, KConfig counting a
+    /// group with no key in it or its subgroups as none. KWin then takes the
+    /// title bars from `[WM]` or the Window set, and a monochrome window
+    /// icon's colour is not measured there (kde-more.md K970); the client's
+    /// Header set is the Window set's, an inactive window's the active one
+    /// through the inactive effects (measured, probe Q73, its
+    /// `analysis/client.txt`; [`Self::kde_header_inactive_background_unread`]).
+    /// A file that states no scheme reads `false`: its Header set is the
+    /// preset's.
     pub kde_no_header_group: bool,
     /// KDE `[WM] frame`: the window frame's colour KWin's legacy palette
     /// gives the decoration where the title bars are `[WM]`'s.
@@ -410,12 +414,17 @@ pub struct OsColors {
     /// read, an invalid colour with the inactive effects on (not measured),
     /// or four numbers, which KWin's window capture held at another alpha
     /// than the key's, what the screen shows not measured (kde-more.md
-    /// K1254, probe Q76). The title bar's fill and the lit glyphs drawn in
-    /// it are then not stated, the preset's not standing in.
+    /// K1254, probe Q76); the inactive one also where the Header group,
+    /// without its `[Inactive]` subgroup, lacks the key, the file has
+    /// `[Colors:Window][Inactive]` and the inactive effects are off (not
+    /// measured), as [`Self::kde_header_inactive_background_unread`]. The
+    /// title bar's fill and the lit glyphs drawn in it are then not stated,
+    /// the preset's not standing in.
     pub kde_title_bar_unread: [bool; 2],
     /// KDE: whether the active and the inactive title text is a colour the
     /// reader does not know where KWin reads it from a colour set, as
-    /// [`Self::kde_title_bar_unread`], the inactive one also where the
+    /// [`Self::kde_title_bar_unread`] (the inactive one in the same case of a
+    /// key the Header group lacks), the inactive one also where the
     /// inactive effects are on and the inactive bar, which they take it
     /// against, is unknown: the title's colour, the minimize,
     /// maximize and restore fills and glyphs and a monochrome window icon's
@@ -436,12 +445,16 @@ pub struct OsColors {
     /// Header background the Window set's, #eff0f1 in K1236's
     /// `wmnn_raw_nosub_light`, not `[WM]`'s; `[Colors:Window][Inactive]` not
     /// read with the effects on), and unknown where the file has that
-    /// subgroup and the effects are off, not measured. Those colours are
+    /// subgroup and the effects are off, not measured. Where the file states
+    /// no scheme and `[WM]` states `inactiveBackground`, which the inactive
+    /// Header set takes there, the client not reading `[WM]` for it (probe
+    /// Q73), unknown too, the client's not measured. Those colours are
     /// then not stated, the preset's not standing in.
     pub kde_header_inactive_background_unread: bool,
     /// KDE: whether the Header set's text in the Inactive group is a colour
     /// the client does not have as read, from the same group as
-    /// [`Self::kde_header_inactive_background_unread`]; with the inactive
+    /// [`Self::kde_header_inactive_background_unread`] (without a scheme,
+    /// where `[WM]` states `inactiveForeground`); with the inactive
     /// effects on also where that background is unknown, as the effects take
     /// the text against it.
     pub kde_header_inactive_foreground_unread: bool,
@@ -451,13 +464,6 @@ pub struct OsColors {
     /// measured. The window's outline, which KWin's Breeze mixes from the
     /// View set's text (kde.md B16), is then not stated.
     pub kde_view_foreground_unread: bool,
-    /// KDE: whether the file states a colour scheme, a `[Colors:*]` group,
-    /// without the `[Colors:Header]` group: the client's Header set is then
-    /// the Window set's, an inactive window's the active one through the
-    /// inactive effects (measured, probe Q73, its `analysis/client.txt`;
-    /// [`Self::kde_header_inactive_background_unread`]). A file that states
-    /// no scheme reads `false`: its Header set is the preset's.
-    pub kde_header_from_window: bool,
 }
 
 impl OsColors {
@@ -525,7 +531,6 @@ impl OsColors {
             kde_header_inactive_background_unread: false,
             kde_header_inactive_foreground_unread: false,
             kde_view_foreground_unread: false,
-            kde_header_from_window: false,
         }
     }
 
@@ -569,7 +574,6 @@ impl OsColors {
             kde_header_inactive_background_unread: _,
             kde_header_inactive_foreground_unread: _,
             kde_view_foreground_unread: _,
-            kde_header_from_window: _,
         } = self;
         surfaces
             .as_ref()
