@@ -13,9 +13,9 @@
 
 use std::time::{Duration, Instant};
 
-use objc2::Message;
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
+use objc2::{MainThreadOnly, Message};
 use objc2_app_kit::{
     NSAppearanceCustomization, NSBezelStyle, NSButton, NSButtonType, NSControlSize, NSPopUpButton,
     NSSegmentedControl, NSSlider, NSSwitch, NSTableView, NSTextField, NSToolbar, NSToolbarItem,
