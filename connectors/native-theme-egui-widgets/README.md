@@ -411,15 +411,21 @@ Ctrl+Shift+Home or End; one column at a time Shift with a key or a title, Ctrl
 with a title, or Up, Down and the page keys. Not measured either, and done as
 stated: one column at a time a Shift+click on the selected column keeps it
 selected alone, and a Ctrl+click on it deselects it at the press (a row's
-waits for its release, K447); a press left to its release (a press on a
-selected row among several, a Ctrl press on the one selected row) is done at
+waits for its release, K447); a press left to its release (a left or a middle
+press on a selected row among several, a Ctrl press on the one selected row) is done at
 any release over the row, which egui's click does not take past its click
 distance (the theme's drag distance) nor, where the theme does not make a long
 press a click, past 0.8 s: held long as a short one (K474 measured the plain
 press held 1 s), moved on the row, or dragged off it and back; a release off
 the row changes nothing, and so do a touch held past egui's click duration, a
-press whose body scrolled while it waited (a touch's drag scrolls it), and a
-release after a later press no row left to its release; one row at a time a right press with Shift or Ctrl
+press whose body a scroll the user made while it waited moved (a wheel, a
+touch's drag; not a scroll still moving at the press, nor the table's own to
+its current row; K362 measured a scroll ending the other wait, the one for that
+scroll), a release after another button's release or after a later press no
+row left to its release (on a title, under the rows, off the table, a right
+press on the row), and a release after the row was removed, the rows replaced
+or a pass the table was not shown in (rows inserted or reordered move the wait
+with its row); one row at a time a right press with Shift or Ctrl
 keeps the selection and moves the current item alone, as with several rows
 (KQ-77.6 ran views selecting several); Ctrl+Shift with an arrow or a page key
 acts as Ctrl with it (with several lines the selection kept, the anchor moved);

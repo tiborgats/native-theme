@@ -5263,9 +5263,10 @@ fn a_press_off_the_rows_ends_a_row_s_wait_for_its_release() -> TestResult {
 }
 
 /// Review AX, S1: a touch on a selected row among several held past egui's click duration
-/// (`InputOptions::max_click_duration`, kept for a touch), and a press on one whose body
-/// scrolls while the button is held, choose nothing at the release over the row (both not
-/// measured; K362 ends the press's wait at such a scroll).
+/// (`InputOptions::max_click_duration`, kept for a touch), and a press on one whose body a
+/// scroll the user made while it waited moved (a wheel turned while the button is held; not one
+/// still moving at the press), choose nothing at the release over the row (both not measured;
+/// K362 measured a scroll ending the other wait, the one for the scroll to the current row).
 #[test]
 fn a_long_touch_or_a_scroll_ends_a_row_s_wait_for_its_release() -> TestResult {
     use egui::{Modifiers as M, PointerButton as B};
@@ -5303,6 +5304,203 @@ fn a_long_touch_or_a_scroll_ends_a_row_s_wait_for_its_release() -> TestResult {
     assert_ne!(to, at, "the body scrolled");
     window.pass(pointer_by(to, B::Primary, false, M::NONE, false));
     assert_eq!(window.rows_picked(), [3, 5], "the scroll: kept");
+    Ok(())
+}
+
+impl Window {
+    /// Rows 3 and 5 selected ([`Window::three_and_five`]), a left press on row 5 held, `change`
+    /// made to the rows while it is held, and the release at the press's place, over the row
+    /// numbered 5 then; the rows the table keeps selected after it.
+    fn released_after(
+        &mut self,
+        change: impl FnOnce(&mut Self),
+    ) -> Result<Vec<usize>, Box<dyn std::error::Error>> {
+        use egui::{Modifiers as M, PointerButton as B};
+        self.three_and_five()?;
+        let at = self.cell(5, 0)?.center();
+        self.pass(pointer_by(at, B::Primary, true, M::NONE, false));
+        change(self);
+        assert!(self.cell(5, 0)?.contains(at), "the pointer over row 5");
+        self.pass(pointer_by(at, B::Primary, false, M::NONE, false));
+        Ok(self.rows_picked())
+    }
+}
+
+/// Review AY, M1: one row inserted at 0 while a press on row 5, among rows 3 and 5 selected,
+/// waits for its release moves the wait with its row: the release over the place of row 5,
+/// which now holds the row that was 4, never pressed, keeps rows 4 and 6 (not measured).
+#[test]
+fn a_row_inserted_moves_a_row_s_wait_for_its_release() -> TestResult {
+    let mut window = Window::tall();
+    let kept = window.released_after(|window| window.change(true, 0, 1))?;
+    assert_eq!(kept, [4, 6], "one row inserted at 0");
+    Ok(())
+}
+
+/// Review AY, M1: the pressed row removed while its press waits for its release ends the
+/// wait: the release over the row numbered 5 then, the one that was 6, keeps row 3 (not
+/// measured).
+#[test]
+fn a_row_removed_ends_its_wait_for_its_release() -> TestResult {
+    let mut window = Window::tall();
+    let kept = window.released_after(|window| window.change(false, 5, 1))?;
+    assert_eq!(kept, [3], "row 5 removed");
+    Ok(())
+}
+
+/// Review AY, M1: the rows replaced ([`Table::rows_key`]) while a press on a row waits for its
+/// release end the wait: the release over row 5 of the new rows selects nothing (not
+/// measured).
+#[test]
+fn rows_replaced_end_a_row_s_wait_for_its_release() -> TestResult {
+    let mut window = Window::tall();
+    let kept = window.released_after(|window| window.replace(12))?;
+    assert!(kept.is_empty(), "the rows replaced: {kept:?}");
+    Ok(())
+}
+
+/// Review AY, S1: the table's own scroll ends no press's wait for its release: rows 3 and the
+/// first row the view shows in part selected, a left press on that row's part in view held
+/// past the wait the press starts (K503), whose end scrolls the row whole under the still
+/// pointer, and released there: the row is selected alone (a part-shown row held past the
+/// wait not measured).
+#[test]
+fn the_table_s_own_scroll_ends_no_wait_for_a_release() -> TestResult {
+    use egui::{Modifiers as M, PointerButton as B};
+    let mut window = Window::of(16, false);
+    window.height.set(166.0);
+    window.mode.set(Some(tables::Selection::Rows));
+    window.settle(idle());
+    let (row, at) = part_shown(&window)?;
+    window.click_cell(3, 0, false)?;
+    window.click_with(at, M::CTRL);
+    window.rest();
+    window.wheel(-200.0);
+    assert_eq!(part_shown(&window)?, (row, at), "row {row} in part again");
+    assert_eq!(window.rows_picked(), [3, row], "rows 3 and {row}");
+    window.pass(pointer_by(at, B::Primary, true, M::NONE, false));
+    window.rest();
+    assert!(window.in_view(row)?, "row {row} whole after the wait");
+    assert!(
+        window.cell(row, 1)?.contains(at),
+        "the pointer still over row {row}"
+    );
+    window.pass(pointer_by(at, B::Primary, false, M::NONE, false));
+    assert_eq!(window.rows_picked(), [row], "row {row} alone");
+    Ok(())
+}
+
+/// Review AY, MINOR 4: a wheel's notch egui still smooths at a left press on row 3, among rows
+/// 3 and 5 selected, moves the body after the press and ends no wait for its release: held
+/// until the body stands still and released over the row, row 3 is selected alone (not
+/// measured).
+#[test]
+fn a_scroll_still_moving_at_the_press_ends_no_wait_for_its_release() -> TestResult {
+    use egui::{Modifiers as M, PointerButton as B};
+    let mut window = Window::of(16, false);
+    window.height.set(166.0);
+    window.three_and_five()?;
+    let at = window.cell(3, 0)?.center();
+    let mut input = idle();
+    input.events.push(egui::Event::PointerMoved(at));
+    input.events.push(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -10.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers: M::NONE,
+    });
+    window.pass(input);
+    window.pass(pointer_by(at, B::Primary, true, M::NONE, false));
+    let pressed = window.cell(3, 0)?;
+    window.rest();
+    let rested = window.cell(3, 0)?;
+    assert_ne!(
+        rested.top(),
+        pressed.top(),
+        "the body moved after the press"
+    );
+    assert!(rested.contains(at), "the pointer still over row 3");
+    window.pass(pointer_by(at, B::Primary, false, M::NONE, false));
+    assert_eq!(window.rows_picked(), [3], "row 3 alone");
+    Ok(())
+}
+
+/// Review AY, MINOR 2 (a): after a touch on row 5, among rows 3 and 5 selected, that egui saw
+/// no release of (`PointerGone`, as egui-winit ends a cancelled touch), one slow frame holding
+/// a left press on a title, a move to row 5 and the release there keeps rows 3 and 5: the
+/// press in that pass ends the touch's wait before its release is read (not measured).
+#[test]
+fn a_press_and_a_release_in_one_pass_end_an_older_wait() -> TestResult {
+    use egui::{Modifiers as M, PointerButton as B};
+    let mut window = Window::tall();
+    window.three_and_five()?;
+    let at = window.cell(5, 0)?.center();
+    window.pass(pointer_by(at, B::Primary, true, M::NONE, true));
+    let mut input = idle();
+    input.events.push(egui::Event::Touch {
+        device_id: egui::TouchDeviceId(0),
+        id: egui::TouchId(0),
+        phase: egui::TouchPhase::Cancel,
+        pos: at,
+        force: None,
+    });
+    input.events.push(egui::Event::PointerGone);
+    window.settle(input);
+    assert_eq!(window.rows_picked(), [3, 5], "the touch cancelled");
+    let title = window.titles.borrow().first().copied().ok_or("no title")?;
+    let mut input = pointer_by(title.center(), B::Primary, true, M::NONE, false);
+    let release = pointer_by(at, B::Primary, false, M::NONE, false);
+    input.events.extend(release.events);
+    window.pass(input);
+    assert_eq!(window.rows_picked(), [3, 5], "the slow frame");
+    Ok(())
+}
+
+/// Review AY, MINOR 2 (b): a left press on row 5, among rows 3 and 5 selected, released in a
+/// pass that did not show the table, a press there too, and that press's release over row 5
+/// once the table is shown again keep rows 3 and 5 (not measured).
+#[test]
+fn a_pass_without_the_table_ends_a_row_s_wait_for_its_release() -> TestResult {
+    use egui::{Modifiers as M, PointerButton as B};
+    let mut window = Window::tall();
+    window.three_and_five()?;
+    let at = window.cell(5, 0)?.center();
+    window.pass(pointer_by(at, B::Primary, true, M::NONE, false));
+    for pressed in [false, true] {
+        let input = pointer_by(at, B::Primary, pressed, M::NONE, false);
+        let _ = pass(&window.ctx, input, |_| {});
+    }
+    window.pass(idle());
+    window.pass(pointer_by(at, B::Primary, false, M::NONE, false));
+    assert_eq!(
+        window.rows_picked(),
+        [3, 5],
+        "the release after the hidden passes"
+    );
+    Ok(())
+}
+
+/// Review AY, MINOR 4: the right button pressed in the pass of a left press on row 5, among
+/// rows 3 and 5 selected, and released before it: the left release over row 5 keeps rows 3
+/// and 5, another button's release ending the wait (not measured).
+#[test]
+fn another_button_s_release_ends_a_row_s_wait_for_its_release() -> TestResult {
+    use egui::{Modifiers as M, PointerButton as B};
+    let mut window = Window::tall();
+    window.three_and_five()?;
+    let at = window.cell(5, 0)?.center();
+    let mut input = pointer_by(at, B::Primary, true, M::NONE, false);
+    input.events.push(egui::Event::PointerButton {
+        pos: at,
+        button: B::Secondary,
+        pressed: true,
+        modifiers: M::NONE,
+    });
+    window.pass(input);
+    window.pass(pointer_by(at, B::Secondary, false, M::NONE, false));
+    window.pass(pointer_by(at, B::Primary, false, M::NONE, false));
+    assert_eq!(window.rows_picked(), [3, 5], "the right release first");
     Ok(())
 }
 

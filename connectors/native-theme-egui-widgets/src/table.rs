@@ -133,7 +133,8 @@ impl<'a> Table<'a> {
     /// release over the row, a press held long as a short one (K474, held 1 s), one moved on
     /// the row or dragged off it and back chosen at its release over it, a release off the
     /// row changing nothing (those three not measured; the same for the Ctrl press below); a
-    /// touch held past egui's click duration and a press whose body scrolled while it waited
+    /// touch held past egui's click duration and a press whose body the user scrolled while it
+    /// waited (not a scroll still moving at the press, nor the table's own to its current row)
     /// choose nothing at the release (not measured; [`Look::chosen_by_release`]).
     /// Ctrl+Tab and Ctrl+Shift+Tab move as Tab and Shift+Tab and change the selection as a
     /// Ctrl move (KQ-78.2; the anchor after them not measured, moved as by the Ctrl arrows);
@@ -572,9 +573,10 @@ fn focus_view(
 }
 
 /// A press on a row left to its release ([`Cursor::release`]): a left press without Ctrl or
-/// Shift on a row the application showed selected, which its release chooses
-/// ([`Look::chosen_by_release`]), or a Ctrl press on the row a table keeping one row
-/// ([`Selection::Row`]) holds selected, which its release turns over (K447).
+/// Shift on a row the application showed selected, or a middle one without them, which acts as
+/// the left (KQ-77.4), which its release chooses ([`Look::chosen_by_release`]), or a Ctrl press
+/// on the row a table keeping one row ([`Selection::Row`]) holds selected, which its release
+/// turns over (K447).
 #[derive(Clone, Copy, Debug)]
 struct Waiting {
     /// The row pressed.
@@ -651,9 +653,16 @@ struct Cursor {
     /// leaves the wait the first started running (K552) and the current item where it is,
     /// a key's place since the first press too (K560).
     kept: bool,
-    /// The press a row left to its release ([`Waiting`]), until a release, a press no row leaves
-    /// to its release, or a scroll of the body ends it.
+    /// The press a row left to its release ([`Waiting`]), until a release of any button, a press
+    /// no row leaves to its release, a scroll of the body the user made while it waited, its
+    /// row removed, the rows replaced or a pass the table was not shown in ends it; rows
+    /// inserted or reordered move it with its row.
     release: Option<Waiting>,
+    /// Whether the table asked for a scroll to a row ([`Reveal`]) with no wheel, press or drag
+    /// of the user's in that pass or since: that scroll ends no press's wait for its release.
+    revealing: bool,
+    /// egui's number of the pass the table was last shown in (`Context::cumulative_pass_nr`).
+    pass: u64,
     /// Where the Menu key asked for the view's menu with no current item: whether a popup has
     /// been open since, the menu it opened, whose closing makes the first row current.
     after_menu: Option<bool>,
@@ -735,8 +744,9 @@ impl Change {
     }
 }
 
-/// `cursor`'s current item, its row a key chose, the rows it counts and the `disabled` rows
-/// moved by `changes`, in their order (kde-more.md K275 (7), K277): rows inserted at the current
+/// `cursor`'s current item, its row a key chose, the row a press left to its release (none
+/// where that row was removed), the rows it counts and the `disabled` rows moved by `changes`,
+/// in their order (kde-more.md K275 (7), K277): rows inserted at the current
 /// row's number or before it move it by their count, rows removed wholly before it move it back,
 /// rows inserted or removed after it change nothing; the current row removed, the first row after
 /// the removed ones that is not disabled is current, in the same column, else the nearest one
@@ -789,6 +799,10 @@ fn changed(
                 cursor.current = current.map(|(row, column)| (moved(row), column));
                 cursor.chosen = chosen.map(|(row, ctrl)| (moved(row), ctrl));
                 cursor.reveal = cursor.reveal.map(moved);
+                cursor.release = cursor.release.map(|waiting| Waiting {
+                    row: moved(waiting.row),
+                    ..waiting
+                });
                 disabled.iter_mut().for_each(|row| *row = moved(*row));
                 cursor.rows = cursor.rows.saturating_add(count);
                 total = total.saturating_add(count);
@@ -798,6 +812,10 @@ fn changed(
                 cursor.current = current.map(|(row, column)| (moved(row), column));
                 cursor.chosen = chosen.map(|(row, ctrl)| (moved(row), ctrl));
                 cursor.reveal = cursor.reveal.map(moved);
+                cursor.release = cursor.release.map(|waiting| Waiting {
+                    row: moved(waiting.row),
+                    ..waiting
+                });
                 disabled.iter_mut().for_each(|row| *row = moved(*row));
             }
             Change::Removed { at, count } => {
@@ -818,6 +836,12 @@ fn changed(
                 total = total.saturating_sub(count);
                 cursor.chosen = chosen.and_then(|(row, ctrl)| Some((moved(row)?, ctrl)));
                 cursor.reveal = cursor.reveal.and_then(moved);
+                cursor.release = cursor.release.and_then(|waiting| {
+                    Some(Waiting {
+                        row: moved(waiting.row)?,
+                        ..waiting
+                    })
+                });
                 // one row removed in a table selecting several rows: the row above is current,
                 // not chosen (KQ-77.5); its row disabled, not measured, as a single selection
                 let up = at
@@ -1216,6 +1240,11 @@ fn show_themed<R>(
         .filter(|_| qt)
         .unwrap_or_default();
     let mut cursor = kept;
+    // a pass the table was not shown in may have held the release a press on a row waited for
+    let this_pass = ctx.cumulative_pass_nr();
+    if kept.pass.checked_add(1) != Some(this_pass) {
+        cursor.release = None;
+    }
     // the disabled rows the body laid, which the keys pass over (kde-more.md K274 (6))
     let disabled_id = keep.with("disabled");
     let mut disabled_rows = ctx
@@ -1254,6 +1283,7 @@ fn show_themed<R>(
     }
     if replaced {
         picked = select::Kept::default();
+        cursor.release = None;
     }
     if let Some(count) = given
         .row_count
@@ -1925,17 +1955,23 @@ fn show_themed<R>(
         left.modifiers = ctx.input(|i| i.modifiers);
         // a release of any button, where or however it came, leaves no press waiting for its
         // release to the next pass; nor does a press no row left to its release this pass (one
-        // on a title, under the rows or off the table, after a touch egui saw no release of), nor
-        // a scroll of the body while the press waits, as K362 ends the wait, a touch's drag that
-        // scrolls the body too (not measured)
+        // on a title, under the rows, off the table or a right one on the row, after a touch
+        // egui saw no release of), nor a scroll of the body the user made while the press
+        // waits, a touch's drag that scrolls the body too, as K362 ends the reveal wait at a
+        // scroll (all not measured); not the table's own scroll to a row, asked with no wheel,
+        // press or drag of the user's in that pass or since, nor one still moving at the press
         let (released, pressed_any) =
             ctx.input(|i| (i.pointer.any_released(), i.pointer.any_pressed()));
+        let asked = reveal.is_some() || again.is_some();
+        left.revealing = (asked || kept.revealing) && !user;
         let set_now = left
             .release
             .is_some_and(|waiting| waiting.at.to_bits() == now.to_bits());
-        if released || (!set_now && (pressed_any || moved && !left.coasting)) {
+        let by_user = moved && !left.coasting && !left.revealing;
+        if released || (!set_now && (pressed_any || by_user)) {
             left.release = None;
         }
+        left.pass = this_pass;
         if let Some(end) = left.wait {
             ctx.request_repaint_after_secs((end - now).max(0.0) as f32);
         }
@@ -3780,11 +3816,16 @@ impl Look {
     /// 0.8 s: a press held long as a short one (K474, held 1 s); one moved on the row or dragged
     /// off it and back (the row here) and a release off the row (`None` here) not measured. Not
     /// measured either, and `None` here: a touch held past egui's click duration
-    /// (`InputOptions::max_click_duration`, which the install plugin keeps for a touch), a
-    /// press whose body scrolled while it waited (a touch's drag scrolls it; K362 ends the
-    /// press's wait at such a scroll), and a release after a later press no row left to its
-    /// release (on a title, under the rows, off the table), which ends the wait. `None` in
-    /// every other pass, where the theme states no `list.interaction` and without an atlas.
+    /// (`InputOptions::max_click_duration`, which the install plugin keeps for a touch); a
+    /// press whose body a scroll the user made while it waited moved (a wheel, a touch's
+    /// drag; not one still moving at the press, nor the table's own scroll to its current row,
+    /// a key's, a removal's or the one at the end of the wait a press starts; K362 is about
+    /// that other wait, the one for the scroll, which a scroll ends); a release after another
+    /// button's release, or after a later press no row left to its release (on a title, under
+    /// the rows, off the table, a right press on the row), which end the wait; a release after
+    /// the row was removed, the rows replaced ([`Table::rows_key`]) or a pass the table was not
+    /// shown in, while rows inserted or reordered move the wait with its row. `None` in every
+    /// other pass, where the theme states no `list.interaction` and without an atlas.
     #[must_use]
     pub fn chosen_by_release(&self) -> Option<usize> {
         self.by_release.get()
@@ -5213,11 +5254,12 @@ impl Rows<'_> {
         let mut turned = false;
         // a left release, or a middle one, the middle press acting as the left (KQ-77.4), over
         // the row, as [`Look::chosen_by_release`] states it; a touch held past egui's click
-        // duration is none
-        let (let_go, now) = ctx.input(|i| {
+        // duration is none, and so is a press waiting from an earlier pass where one went down
+        // in this pass, which ends that wait (a press and its release in one slow frame)
+        let (let_go, now, went_down) = ctx.input(|i| {
             let released = i.pointer.button_released(egui::PointerButton::Primary)
                 || i.pointer.button_released(egui::PointerButton::Middle);
-            (released, i.time)
+            (released, i.time, i.pointer.any_pressed())
         });
         let longest = ctx.options(|o| o.input_options.max_click_duration);
         let let_go = let_go && ctx.rect_contains_pointer(response.layer_id, response.interact_rect);
@@ -5230,6 +5272,7 @@ impl Rows<'_> {
             && let_go
             && row == index
             && !(touch && now - at > longest)
+            && !(went_down && at.to_bits() != now.to_bits())
         {
             if !turns {
                 self.look.by_release.set(Some(index));
