@@ -4,6 +4,18 @@ Status: written 2026-12-14, not yet approved. Part of
 [todo_v0.8.3_kde-spec.md](todo_v0.8.3_kde-spec.md), here "the shared part". Read in the code of branch
 `v0.8.3-rc1` and in the sources of egui, epaint, emath and egui_extras 0.38.0. Nothing was built or run:
 each "egui can" below was read, not tried. What needs a trial stands under "Open" (O1 to O9).
+Approved with the plan on 2026-12-15 at 11:17 (the ledger). Built on `v0.8.3-egui` from 2026-12-15: T0 (`b77cc6ee6`),
+T2 (`0a9356537`) and every unit E1 to E22 in commits that name it, on 2026-12-15 and 2026-12-16 but for later tails
+(E22 to 2026-12-22), partly by a second builder on `v0.8.3-egui-b` (merged on 2026-12-22, `9672814f0`); then rounds A
+to AQ, from 2026-12-21, on the rows measured during the build and the datums decided after the units. Not finished.
+Checked on 2026-12-26 against egui `067d6b118` (the pushed head; a round was running), with core `80c50b6d6`: every
+public item this part names in a code block is in the two crates; of the names in backticks, the ten not found are
+egui's, epaint's, egui_extras' or the showcase's. What the build did otherwise than written is marked *As built*.
+
+*As built, beyond the units:* the rounds drew the model's later fields (the shared part's §2.6, *As built*), which
+this part does not list. Of them, `scrollbar.interaction`, `tab.interaction`, `tab.layout`, `switch.slide_fill`,
+`toolbar.layout` and `ThemeContext::title_bar_direction` are read by no library source of the two crates at the head
+checked (`window.window_icon_rule` is).
 
 "Connector" is `native-theme-egui`, "widgets crate" is `native-theme-egui-widgets`. A toolkit
 function without a crate name is egui's. KDE rows D30, B17 and the like are those of `kde.md`, K1 to K138 and S2 those of
@@ -1088,3 +1100,9 @@ K95 and K96 (a misspelled word) and K105 to K107 (the window's frame).
 | O8 | whether the fade taken away from a popup shows steps in its first frames, when egui's own opacity is near 0 | a menu's shapes at 60 and 144 frames a second against the stated curve |
 | O9 | whether a closed popup's last shapes, added again to its layer in `on_end_pass`, are painted above the window's content in a pass in which no `Area` used the layer, and whether a layer that reopens in the same place while its picture fades shows the new content only | a menu closed and reopened, its shapes printed and the picture read back (E16) |
 | - | what 148, 167, 644, 711, 717 and 738 come from | the layout dump (D1) |
+
+*As built (checked 2026-12-26, egui `067d6b118`):* O6 was tried on 2026-12-16 (`a249be7e2`, `tests/text_trials.rs` of
+the connector), and E20 built on it (`text::centred`, `text::settled`; E20, *Built*). No commit or test of the lane
+names a trial of O3, O4, O5, O8 or O9, and no result of them was found here. E16's exit fades are built
+(`popups.rs`), which O4, O8 and O9 were to come before; whether its tests answer those questions was not established.
+The six exceptions of the last row wait for D1, which is not made (the shared part, §6, *As built*).
