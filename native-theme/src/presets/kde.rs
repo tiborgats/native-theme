@@ -637,6 +637,11 @@ struct SchemeColors {
     /// [`OsColors::kde_title_bar_inactive_negative`]), `None` where the
     /// system states none.
     close_negative: Option<Color>,
+    /// Whether KWin draws the active and the inactive title in the black of
+    /// an invalid Window `ForegroundNormal`, the minimize, maximize and
+    /// restore fills and glyphs not drawn
+    /// ([`OsColors::kde_invalid_title_text`]; kde-more.md K1235).
+    invalid_title_text: [bool; 2],
 }
 
 /// The light scheme's constants.
@@ -1388,6 +1393,7 @@ const LIGHT: SchemeColors = SchemeColors {
     // `close_negative`: kde-more.md K1150 (measured, probe Q60): `[Colors:Header][Inactive]
     // ForegroundNegative`; K1125: #da4453 in BreezeLight's groups but Selection
     close_negative: Some(srgb8(0xda44_53ff)),
+    invalid_title_text: [false; 2],
 };
 
 /// The dark scheme's constants.
@@ -2076,6 +2082,7 @@ const DARK: SchemeColors = SchemeColors {
     // `close_negative`: kde-more.md K1150 (measured, probe Q60): `[Colors:Header][Inactive]
     // ForegroundNegative`; K1125: #da4453 in BreezeDark's groups but Selection
     close_negative: Some(srgb8(0xda44_53ff)),
+    invalid_title_text: [false; 2],
 };
 
 /// The UI font's family.
@@ -5841,6 +5848,7 @@ fn lay_system_over(c: &mut SchemeColors, os: &OsColors) {
         .then_some([title_bar.foreground, title_bar_inactive.foreground]);
     c.header_group = !(os.kde_no_header_group || os.kde_title_bars_from_wm);
     c.close_negative = os.kde_title_bar_inactive_negative;
+    c.invalid_title_text = os.kde_invalid_title_text;
 
     derive(
         c,
@@ -5974,6 +5982,7 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette) {
     c.tooltip_foreground = p.foreground;
     c.title_bar_foreground = Some(p.foreground);
     c.title_bar_inactive_foreground = p.foreground;
+    c.invalid_title_text = [false; 2];
     c.window_foreground_muted = p.foreground_muted;
     c.view_foreground_muted = Some(p.foreground_muted);
     c.placeholder = p.foreground_muted;
@@ -11761,8 +11770,10 @@ fn window(
     // (probe Q62: darker(200), not floor(n / 2)): hovered active n.lighter(150), hovered inactive
     // n, pressed n.darker(200) ([`close_hover_active`], [`close_pressed`]); stated where the
     // system states n, by the title bars' source ([`OsColors::kde_title_bar_inactive_negative`]:
-    // K1152, K1167 to K1169, K1187, K1189, K1191), through the inactive effects under the Window
-    // set's and the Header set's ([`lay_close_negative_effects_over`], K1190, K1207 to K1209;
+    // K1152, K1167 to K1169, K1187, K1189, K1191; the built-in values K1225 to K1227, K1232,
+    // K1233, K1236, K1237, probe Q73; none for an invalid one, K1235), through the inactive
+    // effects under the Window set's and the Header set's ([`lay_close_negative_effects_over`],
+    // K1190, K1207 to K1209, K1232, K1233, K1237;
     // K1213 to K1215: without `[Colors:Header][Inactive]` the Header group's own key, over its
     // background).
     // K1152, without both Header groups and with
@@ -11788,15 +11799,25 @@ fn window(
         c.wm_title_foregrounds
             .map(|[active_ink, inactive_ink]| if active { active_ink } else { inactive_ink })
     };
-    let foreground = title_ink.unwrap_or_else(|| {
-        c.title_bar_foreground.map(|ink| {
-            if active {
-                ink
-            } else {
-                c.title_bar_inactive_foreground
-            }
+    // K1235 (measured, probe Q73, light and dark): under an invalid Window ForegroundNormal KWin
+    // draws the title black and the minimize, maximize and restore glyphs and fills not at all
+    let [active_invalid, inactive_invalid] = c.invalid_title_text;
+    let invalid_title = if active {
+        active_invalid
+    } else {
+        inactive_invalid
+    };
+    let foreground = title_ink
+        .unwrap_or_else(|| {
+            c.title_bar_foreground.map(|ink| {
+                if active {
+                    ink
+                } else {
+                    c.title_bar_inactive_foreground
+                }
+            })
         })
-    });
+        .filter(|_| !invalid_title);
     let close_colors = c.close_negative.and_then(|n| {
         let lit = close_hover_active(n)?;
         let hover = if active { lit } else { n };
@@ -11879,7 +11900,10 @@ fn window(
     // and a `[WM]` one, `[WM] activeForeground`, its `inactiveForeground` in an inactive window,
     // each where stated; K1144: with neither, the Window set's ForegroundNormal in both states;
     // K953: a colour icon in its own colours
-    let icon_ink = title_ink.unwrap_or(Some(c.window_foreground));
+    // (K1235: under an invalid title text not read, none)
+    let icon_ink = title_ink
+        .unwrap_or(Some(c.window_foreground))
+        .filter(|_| !invalid_title);
     let icon_props: Vec<IconProp> = bar
         .map(|bar| IconProp::Size(bar.side))
         .into_iter()
