@@ -1058,9 +1058,9 @@ pub fn status_tag(r: &ResolvedTheme, kind: StatusKind) -> Mapped<StyleRefinement
 /// `r`, which gives it the inactive title's font, colour and height and,
 /// under KWin's decoration, the inactive fill flat, and then with this, so
 /// that no value of the active window lies under the inactive bar. 0.8.2's
-/// order, [`title_bar`] of `r` and then this, draws each half `inactive`
-/// states alike, as this sets the fill, the title's colour and the line
-/// itself; a half `inactive` leaves unstated then keeps the active bar's.
+/// order, [`title_bar`] of `r` and then this, draws the same colours, as
+/// this sets the fill, the title's colour and the line itself,
+/// gpui-component's own where `inactive` leaves one unstated.
 ///
 /// The bar's foot is the line gpui-component draws in `title_bar_border`
 /// (`src/title_bar.rs:516-517`): this gives it `inactive`'s
@@ -1082,9 +1082,11 @@ pub fn status_tag(r: &ResolvedTheme, kind: StatusKind) -> Mapped<StyleRefinement
 /// states KWin's decoration (`window.window_icon_rule` `KWinDecoration`) the
 /// fill is the inactive fill flat, as [`title_bar`] of `inactive` fills it,
 /// as it fills the active one (kde-more.md K1037). Where `inactive` leaves
-/// the fill unstated, a scheme colour the reader could not read, it sets no
-/// fill, and the bar keeps gpui-component's own gradient from `title_bar`;
-/// so with the title's colour. [`title_bar_inactive_unmapped`] names each
+/// the fill unstated, a scheme colour the reader could not read, it sets
+/// gpui-component's own gradient, from the `title_bar` and `background`
+/// tokens the connector installs from `r`, under either rule; where it
+/// leaves the title's colour unstated, the installed `foreground`, `r`'s
+/// `colors.window.foreground`. [`title_bar_inactive_unmapped`] names each
 /// half of the inactive bar the theme leaves so, and each other half is
 /// drawn as stated. A separate builder, not a parameter of [`title_bar`], as
 /// [`button_disabled`] and [`button_checked`] are for a Button's states:

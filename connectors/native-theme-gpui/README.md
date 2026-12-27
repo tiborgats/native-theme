@@ -306,9 +306,8 @@ K1037), in place of gpui-component's gradient. A window that is not the active o
 `geometry::title_bar_inactive`, which draws gpui-component's gradient from that theme's fill
 under any other rule, and gives the line along the bar's foot that theme's frame line, so that
 no active value lies on its bar; 0.8.2's order, `geometry::title_bar` of the installed theme
-and then `geometry::title_bar_inactive`, draws the halves the inactive theme states alike, and
-keeps the installed theme's fill under KWin's decoration and title colour where the inactive
-theme leaves its own unstated. The
+and then `geometry::title_bar_inactive`, draws the same colours, gpui-component's own where the
+inactive theme leaves a value unstated. The
 client frame gpui-component draws round a client-decorated window keeps the installed theme's
 line in an inactive window, as it reads the one installed `window_border`, which knows no
 window's activation (`[toolkit]`). Where the theme leaves the title bar's fill, the title's

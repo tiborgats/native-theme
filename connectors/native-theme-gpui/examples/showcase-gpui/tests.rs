@@ -2497,7 +2497,7 @@ fn the_server_side_texts_name_the_platforms_frame_drawer() {
     );
     assert_eq!(
         instance(
-            &crate::info::chrome::menu_bar(&t, None, None, px(8.)),
+            &crate::info::chrome::menu_bar(&t, None, None, None, px(8.)),
             "window"
         ),
         Some(menu_row_window(os)),
@@ -20341,7 +20341,8 @@ fn the_tools_areas_paints_follow_the_stated_bits() {
 /// tools area's fill and line unstated, the menu bar's and the toolbar's
 /// Widget Info say the tools area is not drawn and the window's fill shows,
 /// and the toolbar row's lists both unstated homes; under kde-breeze as
-/// bundled they say the tools area shows.
+/// bundled they say the tools area shows. In an inactive window the notes
+/// follow the theme resolved for it, whichever the installed theme states.
 #[test]
 fn an_unread_tools_area_is_said_to_be_undrawn() {
     use native_theme::{Contrast, OsColors, Scheme, SystemOverrides};
@@ -20368,14 +20369,23 @@ fn an_unread_tools_area_is_said_to_be_undrawn() {
         "the unstated homes"
     );
     let not_drawn = "the theme states no window.tools_area(normal).fill, and nothing stands in; the window's fill shows";
-    for (name, theme, undrawn) in [("unread", &r, true), ("bundled", &bundled, false)] {
+    // Review gpui 37h MINOR 1: the tools area the notes describe is the one
+    // drawn from the theme for the window's state (`tools`), not the
+    // installed one, in an inactive window whose theme states it otherwise.
+    for (name, theme, tools, undrawn) in [
+        ("unread", &r, &r, true),
+        ("bundled", &bundled, &bundled, false),
+        ("unread in the inactive window", &bundled, &r, true),
+        ("stated in the inactive window", &r, &bundled, false),
+    ] {
         let t = native_theme_gpui::to_theme(theme);
         assert!(t.is_ok(), "{name}: the theme maps");
         let Ok(t) = t else {
             return;
         };
-        let menu_bar = crate::info::chrome::menu_bar(&t, Some(theme), None, px(8.)).to_text();
-        let toolbar = crate::info::buttons::toolbar(None, Some(theme)).to_text();
+        let menu_bar =
+            crate::info::chrome::menu_bar(&t, Some(theme), Some(tools), None, px(8.)).to_text();
+        let toolbar = crate::info::buttons::toolbar(None, Some(theme), Some(tools)).to_text();
         for (what, text) in [("menu bar", &menu_bar), ("toolbar", &toolbar)] {
             assert_eq!(
                 text.contains(not_drawn),

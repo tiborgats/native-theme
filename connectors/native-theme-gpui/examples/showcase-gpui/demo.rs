@@ -1031,8 +1031,10 @@ impl MenuBar {
             bar
         });
         // The theme resolved for an inactive window, which the bar is drawn
-        // from while the window is not the active one, kept as each install
-        // replaces it.
+        // from while the window is not the active one: the one installed now,
+        // then each install's as it replaces it.
+        let inactive = crate::support::inactive_shared(cx);
+        bar.update(cx, |bar, cx| bar.set_inactive(inactive, cx));
         cx.observe_global::<crate::support::Inactive>(|this: &mut Self, cx| {
             let inactive = crate::support::inactive_shared(cx);
             this.bar
@@ -1515,17 +1517,26 @@ pub(crate) const MENU_BAR_PADDING: Pixels = px(8.);
 /// kde-more.md K809); a side it leaves unstated borrows `container_margin`,
 /// the installed layout's `layout.container_margin`, and where that is
 /// unstated takes [`MENU_BAR_PADDING`]; the menu titles set its height.
+/// `active` is whether the window is the active one, whose tools area under
+/// the row the row's info describes.
 pub(crate) fn menu_bar(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     container_margin: Option<Pixels>,
     menus: &Entity<MenuBar>,
+    active: bool,
 ) -> Stateful<Div> {
     let resolved = resolved(cx);
     // No geometry line: the row reads the bar's padding where stated and
     // otherwise borrows container_margin, which its info says in its own
     // words.
-    let mut row_info = info::menu_bar(cx.theme(), resolved, container_margin, MENU_BAR_PADDING);
+    let mut row_info = info::menu_bar(
+        cx.theme(),
+        resolved,
+        crate::chrome::tools_theme(active, cx),
+        container_margin,
+        MENU_BAR_PADDING,
+    );
     let [_, right, _, left] = resolved.map_or([None; 4], |r| {
         native_theme_gpui::padding_of(&r.menu_bar.bar(WidgetState::NONE))
     });
@@ -1622,10 +1633,12 @@ pub(crate) const TOOLBAR_GAP: Pixels = px(4.);
 /// `toolbar.item_gap` is unstated the items are `widget_gap` apart, the
 /// installed layout's `layout.widget_gap`, and where that is unstated too
 /// [`TOOLBAR_GAP`]. Both go on first, so the refinement's stated sides and
-/// gap land over them.
+/// gap land over them. `active` is whether the window is the active one,
+/// whose tools area under the row the row's info describes.
 pub(crate) fn toolbar(
     ui: &Entity<InfoRegistry>,
     cx: &App,
+    active: bool,
     container_margin: Option<Pixels>,
     widget_gap: Option<Pixels>,
     items: impl IntoIterator<Item = AnyElement>,
@@ -1651,8 +1664,8 @@ pub(crate) fn toolbar(
     if item_gap.is_none() && widget_gap.is_some() {
         row_info = row_info.geometry("widget_gap");
     }
-    let (undrawn, unstated): (Vec<&str>, Vec<&str>) = value(cx, crate::chrome::tools_area_paints)
-        .flatten()
+    let (undrawn, unstated): (Vec<&str>, Vec<&str>) = crate::chrome::tools_theme(active, cx)
+        .and_then(crate::chrome::tools_area_paints)
         .map(|paints| (paints.undrawn().collect(), paints.unstated().collect()))
         .unwrap_or_default();
     for home in undrawn {
@@ -2163,10 +2176,12 @@ pub(crate) struct ToolItem {
 /// button/button.rs, `Button::prepare_for_toolbar`). With `widgets`, each
 /// Button is a `widgets::ToolbarItem`, placed in the row as KDE places a
 /// tool button (kde-more.md K266), in a group stretched to the row
-/// (`self_stretch`).
+/// (`self_stretch`). `active` is whether the window is the active one, whose
+/// tools area the bar's info describes.
 pub(crate) fn component_toolbar(
     ui: &Entity<InfoRegistry>,
     cx: &App,
+    active: bool,
     set: &str,
     edit: Vec<ToolItem>,
     view: Vec<ToolItem>,
@@ -2188,7 +2203,8 @@ pub(crate) fn component_toolbar(
         })
     };
     let refined_by = resolved(cx).filter(|r| native_theme_gpui::geometry::toolbar(r).is_ok());
-    let mut toolbar_info = info::buttons::toolbar(item_gap, refined_by);
+    let mut toolbar_info =
+        info::buttons::toolbar(item_gap, refined_by, crate::chrome::tools_theme(active, cx));
     let toolbar = native_info(
         Toolbar::new("buttons-toolbar-row"),
         cx,

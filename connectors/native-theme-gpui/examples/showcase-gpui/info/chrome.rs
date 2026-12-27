@@ -377,12 +377,15 @@ pub(crate) fn tools_area_fill_stated(r: &NtTheme) -> bool {
 
 /// The menu-bar row (showcase-layout S8), at the top of a window whose frame the window
 /// manager draws, filled with the installed 0.8.0 theme `native`'s
-/// `menu_bar.bar(NONE).fill` where it states one. `margin` is the installed
-/// layout's `layout.container_margin`, which the row borrows, and `own` the
-/// showcase's `MENU_BAR_PADDING`.
+/// `menu_bar.bar(NONE).fill` where it states one. `tools` is the theme
+/// `chrome::tools_area` draws the window's tools area from, the one resolved
+/// for an inactive window while the window is not the active one. `margin`
+/// is the installed layout's `layout.container_margin`, which the row
+/// borrows, and `own` the showcase's `MENU_BAR_PADDING`.
 pub fn menu_bar(
     t: &Theme,
     native: Option<&NtTheme>,
+    tools: Option<&NtTheme>,
     margin: Option<Pixels>,
     own: Pixels,
 ) -> WidgetInfo {
@@ -410,11 +413,11 @@ pub fn menu_bar(
                 .stated
                 .contains(native_theme::PartStated::FILL)
     });
-    let info = match (native, fill) {
-        (Some(_), Some(Err(unmapped))) => info
+    let info = match (native, fill, tools) {
+        (Some(_), Some(Err(unmapped)), _) => info
             .color(claim("bg (the window's)", "background", t.background, "showcase"))
             .fill_unmapped("bar bg", unmapped),
-        (Some(r), _)
+        (Some(_), _, Some(r))
             if none
                 && r.window.tools_area_placement.is_some()
                 && !tools_area_fill_stated(r) =>
@@ -425,7 +428,7 @@ pub fn menu_bar(
                     "none of its own: the theme states menu_bar.bar(NONE).fill as none, and the window's tools area under the row is not drawn: the theme states no window.tools_area(normal).fill, and nothing stands in; the window's fill shows (datums decision §16.4)",
                 )
         }
-        (Some(r), _) if none && r.window.tools_area_placement.is_some() => info
+        (Some(_), _, Some(r)) if none && r.window.tools_area_placement.is_some() => info
             .colors(stated_claim(
                 "bg (the tools area's)",
                 "window.tools_area(normal).fill",
@@ -439,13 +442,13 @@ pub fn menu_bar(
                 "fill",
                 "none of its own: the theme states menu_bar.bar(NONE).fill as none, so the window's tools area under the row shows, drawn by chrome::tools_area (datums decision §16.4, kde-more.md K950, K968)",
             ),
-        (Some(_), _) if none => info
+        (Some(_), _, _) if none => info
             .color(claim("bg (the window's)", "background", t.background, "showcase"))
             .config(
                 "fill",
                 "none of its own: the theme states menu_bar.bar(NONE).fill as none, so the window's fill shows through (datums decision §16.4)",
             ),
-        (Some(r), Some(Ok(Some(_)))) => info
+        (Some(r), Some(Ok(Some(_))), _) => info
             .colors(stated_claim(
                 "bg",
                 "menu_bar.bar(NONE).fill",
@@ -456,13 +459,13 @@ pub fn menu_bar(
                 "fill",
                 "menu_bar.bar(NONE).fill, the menu bar's own fill (platform-facts §2.6)",
             ),
-        (Some(_), _) => info
+        (Some(_), _, _) => info
             .color(claim("bg (the window's)", "background", t.background, "showcase"))
             .config(
                 "fill",
                 "none of its own: the theme states no menu_bar.bar(NONE).fill, and the row is the application's own element, with no toolkit fill to keep, so the view's background shows through",
             ),
-        (None, _) => info
+        (None, _, _) => info
             .color(claim("bg (the window's)", "background", t.background, "showcase"))
             .not_themeable(
                 "fill",

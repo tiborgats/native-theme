@@ -1997,9 +1997,15 @@ pub fn clipboard(t: &Theme, value: &'static str, label: Option<&'static str>) ->
 /// at its default Small Size, refined by `native_theme_gpui::geometry::toolbar`, whose
 /// line `demo::component_toolbar` records; `item_gap` is the
 /// `toolbar.item_gap` the theme states, and `native` the installed 0.8.0
-/// theme the builder refined it from, where it applies. Its Buttons report
-/// themselves (`toolbar_item`).
-pub fn toolbar(item_gap: Option<f32>, native: Option<&NtTheme>) -> WidgetInfo {
+/// theme the builder refined it from, where it applies; `tools` the theme
+/// `chrome::tools_area` draws the window's tools area from, the one resolved
+/// for an inactive window while the window is not the active one. Its
+/// Buttons report themselves (`toolbar_item`).
+pub fn toolbar(
+    item_gap: Option<f32>,
+    native: Option<&NtTheme>,
+    tools: Option<&NtTheme>,
+) -> WidgetInfo {
     let group_gap = match item_gap {
         Some(g) => format!("{}px, toolbar.item_gap", px_text(g)),
         None => "gap_1, the Toolbar's own Small gap, which the showcase gives each group: the theme states no toolbar.item_gap, and a ToolbarGroup spaces nothing itself (gpui-base/toolbar.rs, RenderOnce for ToolbarGroup)".to_string(),
@@ -2030,10 +2036,12 @@ pub fn toolbar(item_gap: Option<f32>, native: Option<&NtTheme>) -> WidgetInfo {
         bar.fill == native_theme::Paint::None && bar.stated.contains(native_theme::PartStated::FILL)
     });
     let info = match native {
-        Some(r)
+        Some(_)
             if none
-                && r.window.tools_area_placement.is_some()
-                && !super::chrome::tools_area_fill_stated(r) =>
+                && tools.is_some_and(|r| {
+                    r.window.tools_area_placement.is_some()
+                        && !super::chrome::tools_area_fill_stated(r)
+                }) =>
         {
             info.config(
                 "fill",

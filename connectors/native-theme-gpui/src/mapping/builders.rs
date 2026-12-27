@@ -598,12 +598,11 @@ pub(crate) fn title_bar(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// [`super::geometry::title_bar_inactive`]: the title bar's fill of
 /// `inactive`, the theme resolved for an inactive window
 /// (`ThemeContext::window_active` false, 0.8.0 spec §3), as upstream's
-/// gradient over [`window_fill`] of `r`, the theme resolved for the context
-/// the connector shows, or flat under KWin's decoration ([`kwin_flat`]);
-/// then [`inactive_halves`]. No fill or title colour `inactive` leaves
-/// unstated (core's `OsColors::kde_title_bar_unread`), never an active value
-/// ([`title_bar_inactive_unmapped`] names it); a stated half is drawn after
-/// [`title_bar`] of `inactive`, and after 0.8.2's order, of `r`, alike.
+/// gradient over [`window_fill`] of `r`, the theme the connector installs,
+/// or flat under KWin's decoration ([`kwin_flat`]); gpui-component's own
+/// where `inactive` states none ([`components_title_bar`]); then
+/// [`inactive_halves`]. Each is set outright, so 0.8.2's order, after
+/// [`title_bar`] of `r`, draws the colours [`title_bar`] of `inactive` does.
 pub(crate) fn title_bar_inactive(
     r: &ResolvedTheme,
     inactive: &ResolvedTheme,
@@ -616,9 +615,10 @@ pub(crate) fn title_bar_inactive(
         Some(bar_fill) if !kwin_decoration(inactive) => {
             geometry::title_bar_inactive_from(bar_fill, window_fill(r)?)
         }
-        _ => kwin_flat(inactive, StyleRefinement::default())?,
+        Some(_) => kwin_flat(inactive, StyleRefinement::default())?,
+        None => components_title_bar(r)?,
     };
-    Ok(inactive_halves(bar, inactive))
+    inactive_halves(bar, r, inactive)
 }
 
 /// [`super::geometry::toolbar`]: the bar's frame, the toolbar button's label.
@@ -1662,6 +1662,24 @@ pub(crate) fn title_bar_inactive_unmapped(inactive: &ResolvedTheme) -> Vec<Unmap
     [fill, title, frame].into_iter().flatten().collect()
 }
 
+/// gpui-component's own fill of a title bar under `r`, the theme the
+/// connector installs: upstream's gradient (`title_bar.rs`,
+/// `default_title_bar_background`) from the `title_bar` token
+/// [`super::widget_colors`] installs, `window.title_bar(normal).fill` of `r`
+/// or upstream's own where `r` states none, over the `background` it
+/// installs, [`window_fill`]. [`title_bar_inactive`] sets it outright where
+/// the theme resolved for an inactive window states no fill, so that a fill
+/// [`title_bar`] of `r` set before (KWin's, flat) does not stand in.
+///
+/// # Errors
+///
+/// [`Unmapped`] where `r` states the title bar's fill as layers of
+/// gradients, or no window fill of one colour.
+fn components_title_bar(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
+    let token = super::title_bar_fill(r)?.unwrap_or(super::upstream_colors(r).title_bar);
+    Ok(geometry::title_bar_inactive_from(token, window_fill(r)?))
+}
+
 /// `bar`, an inactive window's title bar, given the halves of it `inactive`,
 /// the theme resolved for an inactive window, states beside the fill
 /// [`title_bar_inactive`] draws: the title's colour, `window.title(normal)`'s,
@@ -1669,17 +1687,32 @@ pub(crate) fn title_bar_inactive_unmapped(inactive: &ResolvedTheme) -> Vec<Unmap
 /// gpui-component draws in `title_bar_border` (`title_bar.rs`, `border_b_1`),
 /// in `inactive`'s frame line as [`super::drawn_line`] reads it, else in
 /// gpui-component's own `window_border`, as [`super::widget_colors`] leaves
-/// the installed token, no colour standing in. Nothing for an unstated title
-/// colour, which keeps what the bar is lettered in.
-fn inactive_halves(bar: StyleRefinement, inactive: &ResolvedTheme) -> StyleRefinement {
+/// the installed token, no colour standing in. For an unstated title colour,
+/// gpui-component's own, the `foreground` the connector installs from `r`'s
+/// `colors.window.foreground` (`title_bar.rs`, `text_color`), so that a
+/// colour [`title_bar`] of `r` set before does not stand in.
+///
+/// # Errors
+///
+/// [`Unmapped`] where the title's colour is unstated and `r` states no
+/// `colors.window.foreground`.
+fn inactive_halves(
+    bar: StyleRefinement,
+    r: &ResolvedTheme,
+    inactive: &ResolvedTheme,
+) -> Mapped<StyleRefinement> {
     let normal = normal_window();
     let line = super::drawn_line(&inactive.window.frame(normal))
         .map_or(super::upstream_colors(inactive).window_border, |(_, c)| c);
     let bar = bar.border_color(line);
-    match text_color_of(&inactive.window.title(normal)) {
-        Some(color) => bar.text_color(color),
-        None => bar,
-    }
+    let text = match text_color_of(&inactive.window.title(normal)) {
+        Some(color) => color,
+        None => hsla(stated(
+            r.colors.window.foreground,
+            "colors.window.foreground",
+        )?),
+    };
+    Ok(bar.text_color(text))
 }
 
 #[cfg(test)]

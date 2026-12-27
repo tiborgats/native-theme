@@ -210,7 +210,7 @@ pub(crate) fn window_top(
     match frame {
         Decorations::Client { .. } => Some(title_bar(app, active, cx).into_any_element()),
         Decorations::Server if cfg!(target_os = "macos") => None,
-        Decorations::Server => Some(menu_bar(app, cx).into_any_element()),
+        Decorations::Server => Some(menu_bar(app, active, cx).into_any_element()),
     }
 }
 
@@ -233,11 +233,11 @@ pub(crate) fn window_top_and_tools(
         Decorations::Client { .. } => (
             top,
             (cfg!(not(target_os = "macos")) && !demo::title_bar_holds_menus(cx))
-                .then(|| menu_bar(app, cx).into_any_element()),
+                .then(|| menu_bar(app, active, cx).into_any_element()),
         ),
         Decorations::Server => (None, top),
     };
-    let tools = toolbar(app, cx).into_any_element();
+    let tools = toolbar(app, active, cx).into_any_element();
     (title, tools_area(menu, Some(tools), active, cx))
 }
 
@@ -307,6 +307,17 @@ pub(crate) fn normal_window(frame: Decorations, maximized: bool, fullscreen: boo
 /// neither a menu bar nor a top tool bar (`ToolsAreaPlacement::foot_row`
 /// `None`; kde-more.md K951).
 const FIRST_ROW: f32 = 0.0;
+
+/// The theme [`tools_area`] draws the window's tools area from: the
+/// installed one, the one resolved for an inactive window while the window
+/// is not `active`; `None` before `native_theme_gpui::apply` ran.
+pub(crate) fn tools_theme(active: bool, cx: &App) -> Option<&native_theme::ResolvedTheme> {
+    if active {
+        crate::support::resolved(cx)
+    } else {
+        crate::support::inactive(cx)
+    }
+}
 
 /// What [`tools_area`] draws of `r`'s tools area: its placement, the
 /// block's fill and the line's width and colour, each `Err` naming its home
@@ -430,18 +441,15 @@ pub(crate) fn tools_area(
     // The block shows where the bars do not cover it (its last row above
     // scale 1, a bar with no fill), so an inactive window's is the theme's
     // resolved for one.
-    let theme = if active {
-        crate::support::resolved(cx)
-    } else {
-        crate::support::inactive(cx)
-    };
-    let drawn = theme.and_then(tools_area_paints).map(|paints| {
-        (
-            paints.placement,
-            paints.fill.ok().flatten(),
-            paints.line.ok().flatten(),
-        )
-    });
+    let drawn = tools_theme(active, cx)
+        .and_then(tools_area_paints)
+        .map(|paints| {
+            (
+                paints.placement,
+                paints.fill.ok().flatten(),
+                paints.line.ok().flatten(),
+            )
+        });
     let Some((placement, fill, line)) = drawn else {
         return gpui::div()
             .flex()
@@ -540,12 +548,14 @@ fn title_bar(app: &Showcase, active: bool, cx: &App) -> impl IntoElement {
 /// The menu-bar row under the window manager's frame (showcase-layout S8): the
 /// application's menus at the top of the window, their sides borrowing the
 /// installed layout's `container_margin`: the model states no menu-bar inset.
-fn menu_bar(app: &Showcase, cx: &App) -> impl IntoElement {
+/// `active` is whether the window is the active one.
+fn menu_bar(app: &Showcase, active: bool, cx: &App) -> impl IntoElement {
     demo::menu_bar(
         &app.info_ui,
         cx,
         metric(cx, native_theme_gpui::geometry::container_margin),
         &app.menus,
+        active,
     )
     .debug_selector(|| CHROME_MENU_BAR.into())
 }
@@ -570,13 +580,14 @@ fn preset_and_mode(app: &Showcase) -> (String, &str) {
 /// The window's toolbar (showcase-app spec §2.3; unstated-sizes spec §3.3; showcase-layout S8),
 /// under the title bar or the menu-bar row: buttons for three of the actions -- the command
 /// palette, a theme reload and the Preferences sheet -- their icons of the chosen icon
-/// theme.
-pub(crate) fn toolbar(app: &Showcase, cx: &App) -> impl IntoElement {
+/// theme. `active` is whether the window is the active one.
+pub(crate) fn toolbar(app: &Showcase, active: bool, cx: &App) -> impl IntoElement {
     let ui = &app.info_ui;
     let set = app.icon_set_label();
     demo::toolbar(
         ui,
         cx,
+        active,
         metric(cx, native_theme_gpui::geometry::container_margin),
         metric(cx, native_theme_gpui::geometry::widget_gap),
         [

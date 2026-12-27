@@ -99,7 +99,7 @@ impl Showcase {
     // -----------------------------------------------------------------------
     pub(crate) fn render_buttons_page(
         &self,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + InteractiveElement {
         let ui = &self.info_ui;
@@ -326,6 +326,7 @@ impl Showcase {
             .child(h_flex().child(demo::component_toolbar(
                 ui,
                 cx,
+                window.is_window_active(),
                 &self.icon_set_label(),
                 self.tool_items(&[
                     ("buttons-toolbar-undo", IconName::Undo2, "Undo"),

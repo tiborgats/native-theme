@@ -1014,8 +1014,7 @@ fn the_hinting_chooses_the_lines_rule() {
     let Some((mark_data, mark_index)) =
         crate::widgets::bounding::face_data((&dejavu, 400, native_theme::FontStyle::Normal))
     else {
-        println!("the two faces' case skipped: no DejaVu Sans Regular on the system");
-        return;
+        panic!("no face of DejaVu Sans Regular");
     };
     for hinting in [
         None,

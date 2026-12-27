@@ -1817,7 +1817,11 @@ mod tests {
     /// every bundled preset, whose inactive halves are all stated: the
     /// inactive fill (flat under KWin's decoration), the inactive title's
     /// colour and the inactive frame line; and in some preset that bar
-    /// differs from the active one, or the order would not matter.
+    /// differs from the active one, or the order would not matter. Review
+    /// gpui 37h M1: so in every row of the S1 matrix ([`matrix_row`]), under
+    /// KWin's decoration and under no rule, where an unstated inactive half
+    /// is gpui-component's own in both orders, not the active value
+    /// `title_bar` of the active theme sets first.
     #[test]
     fn the_082_order_draws_the_inactive_bar() -> Mapped<()> {
         let mut differs = 0usize;
@@ -1830,6 +1834,39 @@ mod tests {
             differs > 0,
             "no preset's inactive bar differs from its active one"
         );
+        let rows: [(&str, Unread); 6] = [
+            ("title colour", |c| c.kde_title_text_unread = [false, true]),
+            ("fill", |c| c.kde_title_bar_unread = [false, true]),
+            ("pair", |c| {
+                c.kde_title_bar_unread = [false, true];
+                c.kde_title_text_unread = [false, true];
+            }),
+            ("pair, active colour", |c| {
+                c.kde_title_bar_unread = [false, true];
+                c.kde_title_text_unread = [true; 2];
+            }),
+            ("pair, active fill", |c| {
+                c.kde_title_bar_unread = [true; 2];
+                c.kde_title_text_unread = [false, true];
+            }),
+            ("all", |c| {
+                c.kde_title_bar_unread = [true; 2];
+                c.kde_title_text_unread = [true; 2];
+            }),
+        ];
+        for (row, unread) in rows {
+            let (r, inactive) = kde_unread(unread);
+            let (mut plain_r, mut plain_inactive) = (r.clone(), inactive.clone());
+            plain_r.window.window_icon_rule = None;
+            plain_inactive.window.window_icon_rule = None;
+            for (kwin, r, inactive) in [(true, &r, &inactive), (false, &plain_r, &plain_inactive)] {
+                assert_eq!(
+                    inactive_bar_082(r, inactive)?,
+                    inactive_bar(r, inactive)?,
+                    "unread {row}, under KWin's decoration: {kwin}"
+                );
+            }
+        }
         Ok(())
     }
 
@@ -1920,10 +1957,14 @@ mod tests {
         }
     }
 
+    /// What a test reads as unread: it sets the reader's flags of the scheme
+    /// colours it could not read.
+    type Unread = fn(&mut native_theme::OsColors);
+
     /// kde-breeze light read with the scheme colours `unread` leaves
     /// unread: the theme resolved for an active window and the one resolved
     /// for an inactive window.
-    fn kde_unread(unread: fn(&mut native_theme::OsColors)) -> (NtResolved, NtResolved) {
+    fn kde_unread(unread: Unread) -> (NtResolved, NtResolved) {
         use native_theme::{Contrast, OsColors, Scheme, SystemOverrides};
         let mut colours = OsColors::default();
         unread(&mut colours);
@@ -1942,15 +1983,17 @@ mod tests {
     /// (`OsColors::kde_title_bar_unread`, `kde_title_text_unread`), whose
     /// stated halves are `stated`: the inactive fill, the inactive colour,
     /// the active fill and the active colour. An inactive window's bar
-    /// ([`inactive_bar`]) draws each stated inactive half and sets nothing
-    /// for each other one, which stays gpui-component's own, never the
-    /// active value: the fill flat under KWin's decoration, kde-breeze's
-    /// rule, and as upstream's gradient over the window's fill under no
-    /// rule; the title in the inactive colour; the bar's foot in the
-    /// inactive frame line, gpui-component's own `window_border` where
-    /// unstated. `title_bar_inactive_unmapped` names each unstated inactive
-    /// half, and `title_bar_unmapped` of the active theme the homes
-    /// `active_report` lists.
+    /// draws each stated inactive half and gpui-component's own for each
+    /// other one, never the active value, in the new order
+    /// ([`inactive_bar`]) and in 0.8.2's ([`inactive_bar_082`]) alike: the
+    /// fill flat under KWin's decoration, kde-breeze's rule, and as
+    /// upstream's gradient over the window's fill under no rule, else
+    /// upstream's gradient from the installed `title_bar` and `background`
+    /// tokens; the title in the inactive colour, else the installed
+    /// `foreground`; the bar's foot in the inactive frame line, else
+    /// gpui-component's own `window_border`. `title_bar_inactive_unmapped`
+    /// names each unstated inactive half, and `title_bar_unmapped` of the
+    /// active theme the homes `active_report` lists.
     fn matrix_row(
         unread: fn(&mut native_theme::OsColors),
         stated: [bool; 4],
@@ -2011,19 +2054,28 @@ mod tests {
         plain_r.window.window_icon_rule = None;
         plain_inactive.window.window_icon_rule = None;
         for (kwin, r, inactive) in [(true, &r, &inactive), (false, &plain_r, &plain_inactive)] {
-            let ground: Option<gpui::Background> = bar_fill(inactive).map(|fill| {
-                if kwin {
-                    fill.into()
-                } else {
-                    upstream_bar(fill, window)
-                }
-            });
+            let installed = crate::theme_color(r)?;
+            let ground: gpui::Background = match bar_fill(inactive) {
+                Some(fill) if kwin => fill.into(),
+                Some(fill) => upstream_bar(fill, window),
+                None => upstream_bar(installed.title_bar, installed.background),
+            };
             let foot =
                 line(inactive).unwrap_or(gpui_component::theme::ThemeColor::light().window_border);
+            let want = (
+                Some(gpui::Fill::from(ground)),
+                Some(title(inactive).unwrap_or(installed.foreground)),
+                Some(foot),
+            );
             assert_eq!(
                 inactive_bar(r, inactive)?,
-                (ground.map(gpui::Fill::from), title(inactive), Some(foot)),
+                want,
                 "under KWin's decoration: {kwin}"
+            );
+            assert_eq!(
+                inactive_bar_082(r, inactive)?,
+                want,
+                "0.8.2's order, under KWin's decoration: {kwin}"
             );
         }
         Ok(())
