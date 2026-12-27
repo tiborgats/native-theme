@@ -2074,6 +2074,29 @@ pub fn style(
     )
 }
 
+/// The homes of `r`'s menu-bar titles' colours it leaves unstated, which a
+/// bar drawn from `r` ([`bar`], [`mnemonic_bar`], [`bar_disabled`],
+/// [`mnemonic_bar_disabled`]) letters in iced's own flat button's text
+/// colour (`iced_widget::button::text`) for the title's status, no colour
+/// standing in: a title's text at rest, `menu_bar.item_label(NONE).color`,
+/// and a disabled one's, `menu_bar.item_label(DISABLED).color` (core's
+/// `OsColors::kde_header_unread`, a Header text the reader could not read,
+/// and in an inactive window an inactive Header text that differs from the
+/// active one). Empty where `r` states both.
+///
+/// Requires the `iced_aw` feature.
+#[must_use]
+pub fn menu_bar_title_unmapped(r: &ResolvedTheme) -> Vec<crate::Unmapped> {
+    [
+        (WidgetState::NONE, "menu_bar.item_label(NONE).color"),
+        (WidgetState::DISABLED, "menu_bar.item_label(DISABLED).color"),
+    ]
+    .into_iter()
+    .filter(|&(state, _)| text_color_of(&r.menu_bar.item_label(state)).is_none())
+    .map(|(_, home)| crate::Unmapped(home))
+    .collect()
+}
+
 /// The style of a menu bar's title `index`, from the title's own parts
 /// alone: no fill at rest, its label `menu_bar.item_label(NONE).color`;
 /// under the pointer `menu_bar.item(HOVER).fill`, lettered

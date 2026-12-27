@@ -1611,6 +1611,37 @@ fn tab_stops_at_no_title() -> TestResult {
     Ok(())
 }
 
+/// The titles' unstated colours are reported at their homes: where the
+/// Header set's text is unknown (`OsColors::kde_header_unread`) kde-breeze
+/// states neither the rest nor the disabled title colour, and bundled
+/// kde-breeze states both.
+#[test]
+fn an_unknown_header_text_reports_both_title_colours() -> TestResult {
+    use native_theme::{Contrast, OsColors, Scheme, SystemOverrides};
+    let homes = |r: &ResolvedTheme| {
+        crate::widgets::menu_bar_title_unmapped(r)
+            .iter()
+            .map(crate::Unmapped::home)
+            .collect::<Vec<_>>()
+    };
+    assert!(homes(&kde()).is_empty(), "bundled kde-breeze");
+    let mut colors = OsColors::default();
+    colors.kde_header_unread = [false, true];
+    let mut system = SystemOverrides::default();
+    system.color_schemes = vec![((Scheme::Light, Contrast::Normal), colors)];
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_system_overrides(system)
+        .resolve(&ThemeContext::light());
+    assert_eq!(
+        homes(&r),
+        [
+            "menu_bar.item_label(NONE).color",
+            "menu_bar.item_label(DISABLED).color"
+        ]
+    );
+    Ok(())
+}
+
 /// Core rounds 89 to 92: where the Header set's text is unknown
 /// (`OsColors::kde_header_unread`), kde-breeze states no title label at
 /// rest, and where either of the set's colours is, none disabled, with the

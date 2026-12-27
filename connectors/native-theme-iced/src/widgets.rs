@@ -110,6 +110,8 @@ pub(crate) use mark::MarkPaint;
 pub use mark::number_arrows;
 pub use mark::{Turn, expander_arrow, mark};
 pub use marked::mnemonic_line_unmapped;
+#[cfg(feature = "iced_aw")]
+pub use menu::menu_bar_title_unmapped;
 pub use mnemonic::MnemonicLine;
 pub(crate) use mnemonic::{
     Dispatch, deferred, defers, dispatch, dispatched, dispatching, forwarding,
