@@ -2055,7 +2055,7 @@ impl RenderOnce for HeadCell {
                 return Some(
                     canvas(
                         |_, _, _| {},
-                        move |bounds, (), window, cx| {
+                        move |bounds, (), window, _| {
                             let Some((fill, width)) = line(window) else {
                                 return;
                             };
@@ -2066,7 +2066,7 @@ impl RenderOnce for HeadCell {
                             } else {
                                 rtl_section_pen(bounds, f32::from(width), scale)
                             };
-                            super::table::paint_after(gpui::fill(line, fill), window, cx);
+                            window.paint_quad(gpui::fill(line, fill));
                         },
                     )
                     .absolute()
@@ -2076,9 +2076,9 @@ impl RenderOnce for HeadCell {
             Some(
                 canvas(
                     |_, _, _| {},
-                    move |bounds, (), window, cx| {
+                    move |bounds, (), window, _| {
                         if let Some((fill, _)) = line(window) {
-                            super::table::paint_after(gpui::fill(bounds, fill), window, cx);
+                            window.paint_quad(gpui::fill(bounds, fill));
                         }
                     },
                 )
