@@ -1,7 +1,7 @@
 //! G7's tests (0.8.3 spec, the gpui part, G7, Tests): list rows and tables,
 //! read from the painted scene on both engines.
 
-use gpui::{Hsla, Window};
+use gpui::{Hsla, Window, prelude::FluentBuilder as _};
 use gpui_component::ActiveTheme as _;
 use gpui_component::table::{Column, ColumnSort, DataTable, TableDelegate, TableState};
 
@@ -282,7 +282,8 @@ const PARTED_HEADS: [&str; 2] = ["native-head-cell-0", "native-head-cell-1"];
 /// selected, in a view with the focus where `focused`; the header row
 /// `header_row_height` tall where given; the table without component's
 /// border where `borderless`; a filled box over each header's text where
-/// `boxed_head`. The table's state is kept in `held`.
+/// `boxed_head`; a box painted after the table over its header where
+/// `covered`. The table's state is kept in `held`.
 #[derive(Clone, Default)]
 struct PartedOptions {
     held: Rc<RefCell<Option<Entity<TableState<Parted>>>>>,
@@ -296,6 +297,7 @@ struct PartedOptions {
     header_row_height: Option<Pixels>,
     borderless: bool,
     boxed_head: bool,
+    covered: bool,
     /// Where given, the weight each header's text is laid in, as a probe in
     /// it reads it.
     head_weights: Option<Rc<RefCell<Vec<gpui::FontWeight>>>>,
@@ -439,6 +441,7 @@ fn parted_window_in(
             let header = options.header_row_height;
             let held = options.held.clone();
             let bordered = !options.borderless;
+            let covered = options.covered;
             let state = window.use_keyed_state("parted", cx, |window, cx| {
                 TableState::new(Parted { parts, options }, window, cx)
             });
@@ -455,9 +458,22 @@ fn parted_window_in(
             };
             div()
                 .debug_selector(|| TABLE.into())
+                .relative()
                 .w(px(300.))
                 .h(px(200.))
                 .child(table)
+                .when(covered, |room| {
+                    room.child(
+                        div()
+                            .debug_selector(|| COVER.into())
+                            .absolute()
+                            .top_0()
+                            .left_0()
+                            .w(px(300.))
+                            .h(px(60.))
+                            .bg(gpui::red()),
+                    )
+                })
                 .into_any_element()
         }),
     );
@@ -465,6 +481,9 @@ fn parted_window_in(
     redraw(cx);
     (r, cx)
 }
+
+/// The box [`PartedOptions::covered`] paints over the table's header.
+const COVER: &str = "cover";
 
 /// [`PartedOptions`] for a table whose first column is sorted by `sorted`,
 /// every header cell sorting where `sorting`.
@@ -484,18 +503,6 @@ fn whole_cell(b: Bounds<Pixels>) -> Bounds<Pixels> {
         point(b.left() - pad.left, b.top() - pad.top),
         point(b.right() + pad.right, b.bottom() + pad.bottom),
     )
-}
-
-/// `options` for a test of what lies over a header's section: on GPUI Fast
-/// with no border of component's, whose rounded header clip there puts
-/// component's line above the section's separator
-/// (`in_a_table_layer_the_separator_lies_over_components_line`, the
-/// README's limit).
-fn on_this_core(options: PartedOptions) -> PartedOptions {
-    PartedOptions {
-        borderless: cfg!(feature = "gpui-fast"),
-        ..options
-    }
 }
 
 /// The quads painted inside `b`, in device pixels.
@@ -1226,8 +1233,12 @@ fn a_pressed_header_cell_takes_the_pressed_fill(cx: &mut TestAppContext) {
 /// `list.header_separator` is one see-through colour at every state but
 /// DISABLED, which the section already laid after its fill before it took
 /// its line by its state; that it takes it so is
-/// `each_sections_line_takes_its_own_states_separator`'s. On GPUI Fast the
-/// table has no border of component's ([`on_this_core`]).
+/// `each_sections_line_takes_its_own_states_separator`'s. Official GPUI
+/// alone: on GPUI Fast 0.1.24 component's line at a resizable column's edge
+/// lies over the separator in every table (limits.md, gpui's table header
+/// on GPUI Fast; the README's limit), which
+/// `in_a_table_layer_the_separator_lies_over_components_line` pins.
+#[cfg(not(feature = "gpui-fast"))]
 #[gpui::test]
 fn a_sections_line_lies_over_its_own_fill(cx: &mut TestAppContext) {
     use native_theme::WidgetState;
@@ -1241,7 +1252,7 @@ fn a_sections_line_lies_over_its_own_fill(cx: &mut TestAppContext) {
         ("selected", selecting, WidgetState::SELECTED),
     ] {
         let hover = state == WidgetState::HOVER;
-        let (r, cx) = parted_window(cx, |_| {}, on_this_core(options));
+        let (r, cx) = parted_window(cx, |_| {}, options);
         let fill = stated_fill(&r.list.header(table_query(state)), "list.header");
         let head = whole_cell(bounds(cx, PARTED_HEADS[0]));
         if hover {
@@ -1286,8 +1297,11 @@ fn a_sections_line_lies_over_its_own_fill(cx: &mut TestAppContext) {
 /// `list.header_separator` at the look the section's frame shows, at rest,
 /// hovered or pressed, and at `SELECTED` in a selected column's section.
 /// kde-breeze states one colour at all four, so the theme is patched to
-/// state an opaque red hovered, green pressed and blue selected. On GPUI
-/// Fast the table has no border of component's ([`on_this_core`]).
+/// state an opaque red hovered, green pressed and blue selected. Official
+/// GPUI alone, as [`a_sections_line_lies_over_its_own_fill`] is: the test
+/// reads the last line drawn at the section's edge, on GPUI Fast 0.1.24
+/// component's.
+#[cfg(not(feature = "gpui-fast"))]
 #[gpui::test]
 fn each_sections_line_takes_its_own_states_separator(cx: &mut TestAppContext) {
     use native_theme::{Color, ListRule, Paint, PartPatch, ThemePatch, WidgetState};
@@ -1321,7 +1335,7 @@ fn each_sections_line_takes_its_own_states_separator(cx: &mut TestAppContext) {
         ("pressed", sorting(None, true), Some(true), Some(green)),
         ("selected", selecting, None, Some(blue)),
     ] {
-        let (r, cx) = parted_window(cx, patch, on_this_core(options));
+        let (r, cx) = parted_window(cx, patch, options);
         let want = match want {
             Some(colour) => crate::hsla(colour),
             None => stated_fill(
@@ -1345,9 +1359,9 @@ fn each_sections_line_takes_its_own_states_separator(cx: &mut TestAppContext) {
             cx.update(|window, cx| window.simulate_next_frame(cx));
             redraw(cx);
         } else {
-            // A test window holds its pointer at (0, 0) (gpui-fast 0.1.23 and
-            // gpui 0.3.0 src/platform/test/window.rs, `mouse_position`), on
-            // the first section of a table with no border ([`on_this_core`]).
+            // A test window holds its pointer at (0, 0) (gpui 0.3.0
+            // src/platform/test/window.rs, `mouse_position`): the fades
+            // settled.
             super::fades::off(cx);
         }
         let line = cx.update(|window, _| {
@@ -1376,14 +1390,17 @@ fn each_sections_line_takes_its_own_states_separator(cx: &mut TestAppContext) {
 /// position in [`scene_quads`] gives: a nested layer's boxes go into the
 /// scene after its parent layer's (`Scene::pop_layer`).
 ///
-/// On GPUI Fast (0.1.23) only in a table without component's border: a
-/// bordered one rounds its header's clip (`TableState::
-/// header_corner_radius`), and GPUI Fast draws what a rounded clip holds
-/// in a scene of its own, which the layers open round the clip are not
-/// opened in (`fast/rounded_clip_scene.rs`, `compile`). There the
-/// separator's layer is the first thing at its place and component's line,
-/// painted after it in no layer, lies above it. The README's limit says
-/// so, and this test turns red when that changes.
+/// On GPUI Fast 0.1.24 in no table: the separator's layer and component's
+/// line come out at one order, the line after it (with gpui-component 1.0.0
+/// and GPUI Fast 0.1.23 a table without component's border still held it).
+/// Three ways round were tried and failed (limits.md, gpui's table header on
+/// GPUI Fast): the separators painted after the table's child in a nested
+/// layer, and in a sibling layer after the table's, each doubled every
+/// separator and left it under the line; drawn deferred, clipped to the
+/// header's content mask by hand, the separator lies over the line but also
+/// over what the window paints after the table
+/// ([`a_box_painted_after_the_table_lies_over_its_separators`]). The README's
+/// limit says so, and this test turns red when that changes.
 #[gpui::test]
 fn in_a_table_layer_the_separator_lies_over_components_line(cx: &mut TestAppContext) {
     for (layered, borderless) in [(false, false), (false, true), (true, false), (true, true)] {
@@ -1425,8 +1442,54 @@ fn in_a_table_layer_the_separator_lies_over_components_line(cx: &mut TestAppCont
         };
         assert_eq!(
             ours > theirs,
-            layered && (borderless || cfg!(not(feature = "gpui-fast"))),
+            layered && cfg!(not(feature = "gpui-fast")),
             "layered {layered}, borderless {borderless}: the separator at {ours:?} and component's line at {theirs:?}"
+        );
+    }
+}
+
+/// A box painted after a [`TableLayer`] table over its header, as a sheet
+/// or a bar floating over the table is, lies above the header's
+/// separators: at a later order, or at theirs after them in the scene.
+#[gpui::test]
+fn a_box_painted_after_the_table_lies_over_its_separators(cx: &mut TestAppContext) {
+    for borderless in [false, true] {
+        let options = PartedOptions {
+            borderless,
+            covered: true,
+            ..PartedOptions::default()
+        };
+        let (r, cx) = parted_window_in(cx, |_| {}, options, true);
+        let separator = stated_fill(
+            &r.list
+                .header_separator(table_query(native_theme::WidgetState::NONE)),
+            "list.header_separator",
+        );
+        let head = whole_cell(bounds(cx, PARTED_HEADS[0]));
+        let cover = bounds(cx, COVER);
+        let drawn = cx.update(|window, _| {
+            let scale = window.scale_factor();
+            let (edge, middle) = (head.right().scale(scale), head.center().y.scale(scale));
+            let quads = scene_quads(window);
+            let line = quads.iter().enumerate().find_map(|(ix, q)| {
+                (q.background.as_solid() == Some(separator)
+                    && q.bounds.right() == edge
+                    && q.bounds.top() <= middle
+                    && q.bounds.bottom() >= middle)
+                    .then_some((q.order, ix))
+            });
+            let over = quads
+                .iter()
+                .enumerate()
+                .find_map(|(ix, q)| (q.bounds == cover.scale(scale)).then_some((q.order, ix)));
+            (line, over)
+        });
+        let (Some(line), Some(over)) = drawn else {
+            panic!("borderless {borderless}: the separator and the box: {drawn:?}");
+        };
+        assert!(
+            over > line,
+            "borderless {borderless}: the box at {over:?} under the separator at {line:?}"
         );
     }
 }

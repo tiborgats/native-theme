@@ -599,24 +599,44 @@ pub(crate) fn title_bar(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// title's colour of `inactive`, the theme resolved for an inactive window
 /// (`ThemeContext::window_active` false, 0.8.0 spec §3), over the window's fill of
 /// `r`, the theme resolved for the context the connector shows; the fill flat
-/// under KWin's decoration ([`kwin_flat`]). Where `inactive` states no fill
-/// or no colour, a scheme colour the reader could not read (core's
-/// `OsColors::kde_title_bar_unread`, `kde_title_text_unread`), it stays component's.
+/// under KWin's decoration ([`kwin_flat`]). Where neither `inactive` nor `r`
+/// states the fill or the colour, a scheme colour the reader could not read
+/// (core's `OsColors::kde_title_bar_unread`, `kde_title_text_unread`), it
+/// stays component's in both states.
+///
+/// # Errors
+///
+/// [`Unmapped`] naming the inactive key where `inactive` leaves the fill or
+/// the colour unstated and `r` states the active one: the inactive bar would
+/// else keep the active bar's, an active value standing in for an unread
+/// inactive one.
 pub(crate) fn title_bar_inactive(
     r: &ResolvedTheme,
     inactive: &ResolvedTheme,
 ) -> Mapped<StyleRefinement> {
     let w = &inactive.window;
+    let bar_fill = fill_of(
+        &w.title_bar(normal_window()),
+        "window.title_bar(normal).fill, inactive",
+    )?;
+    let active_fill = fill_of(
+        &r.window.title_bar(normal_window()),
+        "window.title_bar(normal).fill",
+    )?;
+    if bar_fill.is_none() && active_fill.is_some() {
+        return Err(Unmapped("window.title_bar(normal).fill, inactive"));
+    }
+    let text = text_color_of(&w.title(normal_window()));
+    if text.is_none() && text_color_of(&r.window.title(normal_window())).is_some() {
+        return Err(Unmapped("window.title(normal).color, inactive"));
+    }
     let bar = geometry::title_bar_inactive_from(
-        fill_of(
-            &w.title_bar(normal_window()),
-            "window.title_bar(normal).fill, inactive",
-        )?,
+        bar_fill,
         fill(
             &r.window.frame(normal_window()),
             "window.frame(normal).fill",
         )?,
-        text_color_of(&w.title(normal_window())),
+        text,
     );
     kwin_flat(inactive, bar)
 }

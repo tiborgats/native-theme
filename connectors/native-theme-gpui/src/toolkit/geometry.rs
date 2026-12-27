@@ -648,7 +648,7 @@ pub(crate) fn combobox_from(
 /// [`crate::geometry::title_bar_inactive`] of the inactive bar's fill
 /// `bar` and text colour `text`, over the window's fill `background`; an
 /// unstated fill or colour (`None`, a scheme colour the reader could not
-/// read) leaves gpui-component's own.
+/// read in either state) leaves gpui-component's own.
 pub(crate) fn title_bar_inactive_from(
     bar: Option<Hsla>,
     background: Hsla,
@@ -1791,6 +1791,64 @@ mod tests {
             "no preset's inactive title bar differs from its active one"
         );
         Ok(())
+    }
+
+    /// Review gpui 37c S1: where the inactive title bar's fill or title
+    /// colour is a scheme colour the reader could not read
+    /// (`OsColors::kde_title_bar_unread`, `kde_title_text_unread`, the
+    /// inactive one alone) and the active one is stated, `title_bar_inactive`
+    /// is `Unmapped` at the inactive key, never the active bar's value; with
+    /// both unread it maps and sets neither, the bar gpui-component's in both
+    /// states.
+    #[test]
+    fn an_unread_inactive_title_pair_is_unmapped_where_the_active_is_stated() {
+        use native_theme::{Contrast, OsColors, Scheme, SystemOverrides};
+        let normal = WindowState::default();
+        let pair = |unread: fn(&mut OsColors)| {
+            let mut colours = OsColors::default();
+            unread(&mut colours);
+            let mut system = SystemOverrides::default();
+            system.color_schemes = vec![((Scheme::Light, Contrast::Normal), colours)];
+            system.scheme = Some(Scheme::Light);
+            let theme = NtTheme::preset(Preset::KdeBreeze).with_system_overrides(system);
+            (
+                theme.resolve(&ThemeContext::light()),
+                theme.resolve(&ThemeContext::light().with_window_active(false)),
+            )
+        };
+        let (r, inactive) = pair(|c| c.kde_title_bar_unread = [false, true]);
+        assert!(
+            crate::fill_color(&r.window.title_bar(normal)).is_some()
+                && crate::fill_color(&inactive.window.title_bar(normal)).is_none(),
+            "precondition: the active fill stated, the inactive one not"
+        );
+        assert_eq!(
+            crate::geometry::title_bar_inactive(&r, &inactive),
+            Err(crate::Unmapped("window.title_bar(normal).fill, inactive")),
+            "the inactive fill unread"
+        );
+        let (r, inactive) = pair(|c| c.kde_title_text_unread = [false, true]);
+        assert!(
+            crate::text_color_of(&r.window.title(normal)).is_some()
+                && crate::text_color_of(&inactive.window.title(normal)).is_none(),
+            "precondition: the active title colour stated, the inactive one not"
+        );
+        assert_eq!(
+            crate::geometry::title_bar_inactive(&r, &inactive),
+            Err(crate::Unmapped("window.title(normal).color, inactive")),
+            "the inactive title colour unread"
+        );
+        let (r, inactive) = pair(|c| {
+            c.kde_title_bar_unread = [true; 2];
+            c.kde_title_text_unread = [true; 2];
+        });
+        let built = crate::geometry::title_bar_inactive(&r, &inactive);
+        assert!(
+            built
+                .as_ref()
+                .is_ok_and(|b| b.background.is_none() && b.text.color.is_none()),
+            "both unread: {built:?}"
+        );
     }
 
     /// Review gpui 37b S3: under KWin's decoration (`window.window_icon_rule`

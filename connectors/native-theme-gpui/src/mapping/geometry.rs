@@ -1064,7 +1064,13 @@ pub fn status_tag(r: &ResolvedTheme, kind: StatusKind) -> Mapped<StyleRefinement
 /// replaces [`title_bar`]'s. Where `inactive` states KWin's decoration
 /// (`window.window_icon_rule` `KWinDecoration`) and the inactive fill, the
 /// bar is filled flat with that fill, as [`title_bar`] fills the active one
-/// (kde-more.md K1037). A separate builder, not a parameter of
+/// (kde-more.md K1037). Where `inactive` leaves the fill or the colour
+/// unstated, a scheme colour the reader could not read, and `r` states the
+/// active one, it is `Unmapped` at the inactive key
+/// (`window.title_bar(normal).fill, inactive` or
+/// `window.title(normal).color, inactive`), as the inactive bar would else
+/// keep the active one's; where neither states it, both bars keep
+/// gpui-component's. A separate builder, not a parameter of
 /// [`title_bar`], as [`button_disabled`] and [`button_checked`] are for a
 /// Button's states: [`title_bar`]'s signature stays, and an active bar takes
 /// nothing more.

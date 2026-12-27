@@ -759,6 +759,12 @@ one block that a selection takes whole. Written without a compile; the gpui buil
 | gpui README, Limits, A Markdown `TextView`'s lists and quotes | Markdown list items stand a quarter body size apart, not `rich_text.block_spacing` | U | kde-breeze states the space between blocks, items included (K797 to K801: 6 at Noto Sans 10); gpui-base spaces items by `pt` of a quarter body size, which nothing refines, and the paragraph gap `geometry::paragraph_gap` sets does not reach inside a list | gpui | - | NEW | gpui-base 1.0.0 `text/node.rs` `render_list_item_row` read; the trial above | - |
 | gpui README, Limits, A Markdown `TextView`'s lists and quotes | A Markdown quote inside a quote takes the stated right margin again | U | `geometry::blockquote` lays `rich_text.quote`'s margins (40 either side, K745) by the quote's one refinement, which gpui-base applies to every level, so each nested quote narrows by the right margin again where Qt keeps one (K796) | gpui | - | NEW | gpui-base 1.0.0 `text/node.rs` `BlockNode::Blockquote` read; the trial above | - |
 
+## gpui's table header on GPUI Fast (round 37e, 2026-12-27)
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| gpui README, Lists and tables (the paragraph on `HeadCell`) | On GPUI Fast 0.1.24 gpui-component's 1 px line at a resizable column's edge lies over the header section's separator in every table | U | `[toolkit]`. Inside a `TableLayer` the section's fill and separator are painted in a nested layer, which official GPUI 0.3.0 draws after the table's layer, so the separator hides component's line (`table_row_border`, `border` under the pointer), as Breeze draws only its own. On GPUI Fast 0.1.24 the nested layer and component's line come out at one draw order, the line after it in the scene (separator at order 1, place 5; the line at order 1, place 6), so the line shows over the separator, hovered, pressed and selected too. With gpui-component 1.0.0 and GPUI Fast 0.1.23 a table without component's border held it (the 1.0.0 trial, report-gpui-k100). Three ways round, each failed: (1) the separators painted after the table's child in a nested layer and (2) in a sibling layer after the table's layer (round 37c): each doubled every separator, two quads at one place, and left them under the line, by round 37c's reading as GPUI Fast replays the view holding the `TableLayer` while component's table view repaints its header cells; (3) drawn deferred (`Window::defer_draw`, the header's content mask carried by hand, round 37e): the separator lies over the line, but deferred draws are painted after the window's whole tree (gpui-fast 0.1.24 `window.rs`, `draw_roots`), so a box the window paints after the table over its header, as gpui-component's `Sheet` (a plain child of `Root`) or a bar floating over the table, lies under the separator (box at order 2, place 13; the separator at order 3, place 14). Not tried: finding which GPUI Fast 0.1.24 change merged the layers' orders (`fast/layer_primitives.rs`, `ScenePurpose::RowRecording`, read, not settled) | gpui | - | NEW | the tests `in_a_table_layer_the_separator_lies_over_components_line` (pins it on both engines), `a_sections_line_lies_over_its_own_fill` and `each_sections_line_takes_its_own_states_separator` (official GPUI alone), `a_box_painted_after_the_table_lies_over_its_separators`; the deferred trial's run (round 37e report) | closed when GPUI Fast draws a nested layer above its parent's later shapes again |
+
 ## Counts
 
 The second row of design run 13 is sized by part, so it stands in no size column; the row of iced's shadow at a box's
@@ -770,10 +776,10 @@ it goes with, so it stands in no size column either.
 | E | 134 | 81 | 35 | 29 | 13 |
 | M | 27 | 21 | 17 | 2 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 58 | 53 | 0 | 0 | 0 |
+| U | 59 | 54 | 0 | 0 | 0 |
 | D | 84 | 71 | 14 | 0 | 0 |
 | F | 43 | 21 | 0 | 1 | 0 |
-| all | 351 | 247 | 66 | 32 | 14 |
+| all | 352 | 248 | 66 | 32 | 14 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

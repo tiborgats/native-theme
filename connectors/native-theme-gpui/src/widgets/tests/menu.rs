@@ -1840,7 +1840,11 @@ fn an_unstated_heading_colour_is_gpui_components(base: &mut TestAppContext) {
             .collect();
         (glyphs, cx.theme().muted_foreground)
     });
-    assert!(!glyphs.is_empty(), "the heading is painted");
+    assert_eq!(
+        glyphs.len(),
+        "Recent".len(),
+        "the heading's six glyphs are painted: {glyphs:?}"
+    );
     assert!(
         glyphs.iter().all(|c| *c == want),
         "{glyphs:?} against {want:?}"

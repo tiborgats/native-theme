@@ -6101,6 +6101,11 @@ fn right_to_left_a_press_on_a_rows_section_selects_the_row(cx: &mut TestAppConte
         TableSelection::Row(1),
         "the press"
     );
+    assert_eq!(
+        cx.update(|_, cx| state.read(cx).delegate().current().get()),
+        Some((1, 0)),
+        "the press: the row's first cell current"
+    );
 }
 
 /// Review 20 of the gpui lane, M3: under kde-breeze dark with row 1

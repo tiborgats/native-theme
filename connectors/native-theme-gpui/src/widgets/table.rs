@@ -86,11 +86,10 @@ pub(super) fn paint_over(
 /// column's edge, and its title and sort arrow in layers after that, above
 /// the fill.
 ///
-/// GPUI Fast draws what a rounded clip holds in a scene of its own, outside
-/// the layers open round the clip (gpui-fast `fast/rounded_clip_scene.rs`,
-/// `compile`): the header of a table with component's border, whose top
-/// corners it rounds (`TableState::header_corner_radius`), is then drawn
-/// part by part, component's line at a column's edge above the separator.
+/// On GPUI Fast 0.1.24 the cell's layer and component's line come out at
+/// one order, the line after it, so there component's line at a column's
+/// edge lies above the separator in every table (limits.md, gpui's table
+/// header on GPUI Fast).
 pub struct TableLayer {
     child: AnyElement,
 }

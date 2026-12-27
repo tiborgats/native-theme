@@ -298,7 +298,10 @@ converted once with `icons::WindowIcon::new`, from its theme icon with
 the inactive window's from the theme resolved for one), or the rule's own for a window
 with none, `WindowIcon::fallback` (`wayland`, under the freedesktop set
 alone); `geometry::title_bar` then states no leading padding, and gives the bar
-`window.title_bar(normal).min_size[1]` as its height where the theme states it. Where the theme
+`window.title_bar(normal).min_size[1]` as its height where the theme states it. Under that
+rule's `KWinDecoration` `geometry::title_bar` and `geometry::title_bar_inactive` fill the bar
+flat with `window.title_bar(normal).fill`, as KWin's Breeze decoration fills it (kde-more.md
+K1037), in place of gpui-component's gradient. Where the theme
 states `window.tools_area_placement` (Qt's `QMainWindow`), the application
 draws `window.tools_area` behind and under its top bars: the showcase's
 `chrome::tools_area` shows how.
@@ -1007,7 +1010,13 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   read theirs with their own `mnemonics`. While Alt is held the line under
   the marked letter shows where the theme places it as Qt's band
   (`typography.mnemonic_line`, `kde-breeze`; gpui draws no line of its own
-  elsewhere), the label drawn in Qt's pieces; no line is drawn
+  elsewhere), the label drawn in Qt's pieces. Qt's band lies under the
+  system's font hinting the theme read (`typography.rendering.hinting`;
+  medium or full at a scale of 1 round the face's descent, and its ascent,
+  which lays the baseline the line is placed from, K783, K1024); where it
+  read none, as under the bundled presets, which read no system, the line
+  is laid as under slight hinting, the one K783's session read, and
+  `widgets::mnemonic_line_unmapped` names the hinting. No line is drawn
   where gpui draws the letter in a fallback face, and a label laid right to
   left is drawn whole. A window's own binding on Alt and a letter shares the
   letter as Qt's window shortcut does. On X11, under a theme that states
@@ -1207,12 +1216,11 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   own 1 px line in `table_row_border` (`list.grid_color`), `border` under
   the pointer, at the column's right edge after the cell; inside a
   `widgets::TableLayer` the header's separator is drawn over it, outside one
-  under it. On GPUI Fast that holds only for a table without gpui-component's
-  border (`DataTable::bordered(false)`, as a `TablePlace` sets it unless
-  `TablePlace::bordered` asks for one): a bordered one rounds its header's
-  clip, and GPUI Fast draws a rounded clip's content as a scene of its own,
-  outside the layers open round it, so there the line lies over the
-  separator. gpui-component lays a `DataTable`'s columns from the left under
+  under it. On GPUI Fast 0.1.24 the line lies over the separator in every
+  table, `[toolkit]`: there the separator's layer and the line come out at
+  one order, the line after it; painted after the table the separators
+  doubled, and drawn deferred they lay over what the window paints after
+  the table too. gpui-component lays a `DataTable`'s columns from the left under
   a right-to-left layout as well; `widgets::TableMirror` lays them from the
   right, as a reversed `QHeaderView` does. The application implements
   `widgets::TableSource` (`TableDelegate`'s methods, the same defaults, each

@@ -1354,15 +1354,17 @@ pub(super) mod baselines {
                 ) * scale;
                 let whole = pen.floor();
                 let steps = ((pen - whole) * 4.0 - 0.5).ceil();
-                let (expected, variant) = if steps >= 4.0 {
-                    (whole + 1.0, 0)
+                let variant = if steps >= 4.0 {
+                    0
                 } else {
                     #[allow(
                         clippy::cast_possible_truncation,
                         clippy::cast_sign_loss,
                         reason = "a step of 0 to 3"
                     )]
-                    (whole, steps as u8)
+                    {
+                        steps as u8
+                    }
                 };
                 // Each glyph is asked once per scale and variant (both
                 // engines cache its raster), the window's first frame at 2
@@ -1383,6 +1385,7 @@ pub(super) mod baselines {
                 );
                 #[cfg(feature = "gpui-fast")]
                 {
+                    let expected = if steps >= 4.0 { whole + 1.0 } else { whole };
                     let [left, right] = [tab.left(), tab.right()].map(|v| f32::from(v) * scale);
                     let first = cx
                         .update(|window, _| scene_read::scene_glyphs(window))
@@ -1396,7 +1399,6 @@ pub(super) mod baselines {
                         "{label:?} at {scale}: Qt's pen at {pen} device px, its pixel"
                     );
                 }
-                let _ = expected;
                 if variant != 0 {
                     apart += 1;
                 }
