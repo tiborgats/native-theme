@@ -2661,6 +2661,17 @@ impl Showcase {
             palette_set_aside,
         });
         cx.set_global(crate::support::Inactive(Rc::new(inactive)));
+        #[cfg(feature = "widgets")]
+        {
+            let system_colors = theme
+                .system_overrides()
+                .and_then(|system| {
+                    system.colors_for(resolved.context.scheme, resolved.context.contrast)
+                })
+                .cloned()
+                .map(Rc::new);
+            cx.set_global(crate::support::SystemColors(system_colors));
+        }
         Ok(())
     }
 

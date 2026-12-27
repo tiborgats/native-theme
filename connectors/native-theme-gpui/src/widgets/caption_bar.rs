@@ -411,7 +411,10 @@ type OnClose = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// glyph stands in a maximised window (K1129). While the window is
 /// inactive the looks are those of the theme given to
 /// [`inactive`](Self::inactive), where one is (K1125: kde-breeze's close
-/// hovered #da4453 there).
+/// hovered #da4453 there). Under an invalid title text the system's colours
+/// state ([`system_colors`](Self::system_colors)) the glyphs KWin leaves
+/// out are left out. A translucent fill or glyph is laid over the bar's
+/// fill, as KWin lays it.
 ///
 /// Under a theme that states no layout, a property the button does not
 /// draw (named by [`caption_unmapped`]), or none installed, and on every other platform or decoration, it
@@ -423,6 +426,7 @@ pub struct TitleBar {
     on_close_window: Option<OnClose>,
     labels: CaptionLabels,
     inactive: Option<Rc<native_theme::ResolvedTheme>>,
+    title_text_invalid: [bool; 2],
 }
 
 impl Default for TitleBar {
@@ -441,7 +445,25 @@ impl TitleBar {
             on_close_window: None,
             labels: CaptionLabels::default(),
             inactive: None,
+            title_text_invalid: [false; 2],
         }
+    }
+
+    /// The system's colours the installed theme was resolved from (KDE:
+    /// `SystemOverrides::colors_for` the theme's scheme and contrast). Where
+    /// [`OsColors::kde_title_text_invalid`](native_theme::OsColors::kde_title_text_invalid)
+    /// is set for the window's state, active or inactive, KWin draws no
+    /// minimize, maximize or restore glyph and no resting close glyph
+    /// (kde-more.md K1235, K1242), and the bar's own caption buttons draw no
+    /// minimize, maximize or restore glyph and the close glyph only in a
+    /// state whose colour the theme states: the theme leaves those colours
+    /// unstated there, which it cannot tell apart from colours merely
+    /// unstated, and no colour stands in for them. Without it every glyph is
+    /// drawn.
+    #[must_use]
+    pub fn system_colors(mut self, colors: &native_theme::OsColors) -> Self {
+        self.title_text_invalid = colors.kde_title_text_invalid;
+        self
     }
 
     /// The theme resolved for an inactive window
@@ -492,7 +514,14 @@ impl RenderOnce for TitleBar {
             && matches!(window.window_decorations(), Decorations::Client { .. });
         let maximized = window.is_maximized();
         let supported = window.window_controls();
-        let inactive = self.inactive.clone().filter(|_| !window.is_window_active());
+        let active = window.is_window_active();
+        let inactive = self.inactive.clone().filter(|_| !active);
+        let [active_glyphless, inactive_glyphless] = self.title_text_invalid;
+        let glyphless = if active {
+            active_glyphless
+        } else {
+            inactive_glyphless
+        };
         let caption = own
             .then(|| {
                 ThemeSource::of(cx).and_then(|t| {
@@ -542,6 +571,7 @@ impl RenderOnce for TitleBar {
                     caption_button(
                         kind,
                         look,
+                        glyphless,
                         self.labels.of(kind),
                         self.on_close_window.clone(),
                         corner(at),
@@ -662,12 +692,35 @@ pub(super) fn lit_look(
     }
 }
 
-/// The caption button `kind` drawn in `look`, read by `label`, its corners
+/// The glyph's colour at rest, under the pointer and pressed of the caption
+/// button `kind`, its colours as stated `stated` and as drawn otherwise
+/// `drawn` (`None` at rest: the bar's text colour); `None` where no glyph
+/// is drawn. Under an invalid title text (`glyphless`,
+/// [`TitleBar::system_colors`]) KWin draws no minimize, maximize or
+/// restore glyph and no resting close glyph (kde-more.md K1235, K1242):
+/// none of the first three, and the close glyph only in the states whose
+/// colour is stated, a state without one drawn clear.
+pub(super) fn glyph_inks(
+    kind: CaptionButtonKind,
+    glyphless: bool,
+    stated: [Option<Hsla>; 3],
+    drawn: [Option<Hsla>; 3],
+) -> Option<[Option<Hsla>; 3]> {
+    if !glyphless {
+        return Some(drawn);
+    }
+    (kind == CaptionButtonKind::Close)
+        .then(|| stated.map(|ink| Some(ink.unwrap_or_else(gpui::transparent_black))))
+}
+
+/// The caption button `kind` drawn in `look`, its glyphs as [`glyph_inks`]
+/// gives them under `glyphless`, read by `label`, its corners
 /// rounded `corners` where they meet the window's: it calls gpui's window
 /// action for `kind`, closing through `on_close` where given.
 pub(super) fn caption_button(
     kind: CaptionButtonKind,
     look: ButtonLook,
+    glyphless: bool,
     label: SharedString,
     on_close: Option<OnClose>,
     corners: Corners<Pixels>,
@@ -696,6 +749,15 @@ pub(super) fn caption_button(
     };
     let hover = lit_or_rest(hover_fill, hover_ink, own_hover);
     let pressed = lit_or_rest(pressed_fill, pressed_ink, own_pressed);
+    let inks = glyph_inks(
+        kind,
+        glyphless,
+        look.icon_color,
+        [rest_ink, Some(hover.1), Some(pressed.1)],
+    );
+    let [rest_ink, hover_ink, pressed_ink] = inks.unwrap_or_default();
+    let hover = (hover.0, hover_ink.unwrap_or(hover.1));
+    let pressed = (pressed.0, pressed_ink.unwrap_or(pressed.1));
     let [rest_size, hover_size, pressed_size] = look.size;
     let [rest_margin, hover_margin, pressed_margin] = look.margin;
     let (rest_box, hover_box, pressed_box) = (
@@ -809,5 +871,5 @@ pub(super) fn caption_button(
                 _ => window.zoom_window(),
             }
         })
-        .child(icon)
+        .children(inks.map(|_| icon))
 }

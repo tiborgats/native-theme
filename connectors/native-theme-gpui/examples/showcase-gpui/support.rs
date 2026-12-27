@@ -256,6 +256,24 @@ pub(crate) struct Inactive(pub(crate) Rc<native_theme::ResolvedTheme>);
 
 impl gpui::Global for Inactive {}
 
+/// The system's colours the installed choice was resolved from, for its
+/// scheme and contrast (`SystemOverrides::colors_for`); `None` for a preset
+/// read without the system's colours.
+#[cfg(feature = "widgets")]
+pub(crate) struct SystemColors(pub(crate) Option<Rc<native_theme::OsColors>>);
+
+#[cfg(feature = "widgets")]
+impl gpui::Global for SystemColors {}
+
+/// [`SystemColors`] of the installed choice: what `TitleBar::system_colors`
+/// reads.
+#[cfg(feature = "widgets")]
+pub(crate) fn system_colors(cx: &App) -> Option<Rc<native_theme::OsColors>> {
+    resolved(cx)?;
+    cx.try_global::<SystemColors>()
+        .and_then(|colors| colors.0.clone())
+}
+
 /// What the installed 0.8.0 theme was asked for (`Showcase::try_install`):
 /// the context it was resolved in (`Showcase::context`) and the
 /// preferences that context was made with -- the OS's with the user's over

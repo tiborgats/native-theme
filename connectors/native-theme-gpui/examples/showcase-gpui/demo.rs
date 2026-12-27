@@ -410,6 +410,12 @@ pub(crate) fn title_bar(
         Some(theme) => bar.inactive(theme),
         None => bar,
     };
+    // The glyphs KWin leaves out under an invalid title text (K1235, K1242).
+    #[cfg(feature = "widgets")]
+    let bar = match crate::support::system_colors(cx) {
+        Some(colors) => bar.system_colors(&colors),
+        None => bar,
+    };
     bar_info = match &inactive {
         Some(Ok(_)) => bar_info.geometry("title_bar_inactive"),
         Some(Err(unstated)) => bar_info.unmapped("title_bar_inactive", *unstated),

@@ -2624,7 +2624,10 @@ impl gpui::Element for OnQtRow {
         let rows = self.shift(bounds, scale).unwrap_or_default();
         let across = self.across(bounds).unwrap_or_default();
         let laid = Bounds {
-            origin: bounds.origin + point(px(across), px(rows / scale)),
+            origin: point(
+                px(f32::from(bounds.origin.x) + across),
+                px(f32::from(bounds.origin.y) + rows / scale),
+            ),
             size: bounds.size,
         };
         gpui::Element::prepaint(&mut self.text, None, None, laid, &mut (), window, cx);

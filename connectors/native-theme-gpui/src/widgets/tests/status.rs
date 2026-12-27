@@ -3062,6 +3062,163 @@ fn an_inactive_windows_close_button_hovers_in_the_inactive_look(cx: &mut TestApp
     );
 }
 
+/// kde-breeze resolved over the system's colours `colours` (light, normal
+/// contrast), in an active window or not.
+fn kde_over(colours: native_theme::OsColors, active: bool) -> ResolvedTheme {
+    use native_theme::{Contrast, Preset, Scheme, SystemOverrides, Theme};
+    let mut system = SystemOverrides::default();
+    system.color_schemes = vec![((Scheme::Light, Contrast::Normal), colours)];
+    system.scheme = Some(Scheme::Light);
+    Theme::preset(Preset::KdeBreeze)
+        .with_system_overrides(system)
+        .resolve(&ThemeContext::light().with_window_active(active))
+}
+
+/// The system's colours of a scheme whose title text KWin reads as invalid
+/// (`OsColors::kde_title_text_invalid`, kde-more.md K1235, K1242).
+fn invalid_title_text() -> native_theme::OsColors {
+    let mut colours = native_theme::OsColors::default();
+    colours.kde_title_text_invalid = [true; 2];
+    colours
+}
+
+/// The connector's title bar of `r` in a window that draws its own
+/// decoration.
+#[cfg(all(target_os = "linux", not(feature = "gpui-fast")))]
+fn own_title_bar<'a>(cx: &'a mut TestAppContext, r: &ResolvedTheme) -> &'a mut VisualTestContext {
+    let laid = r.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        r,
+        Box::new(move |_, _| {
+            let mut bar = crate::widgets::TitleBar::new();
+            if let Ok(style) = crate::geometry::title_bar(&laid) {
+                *bar.style() = style;
+            }
+            div()
+                .w(px(640.))
+                .child(bar.child(div().debug_selector(|| "title".into()).child("Title")))
+                .into_any_element()
+        }),
+    );
+    let handle = cx.update(|window, _| window.window_handle());
+    let tiling = gpui::Tiling::default();
+    cx.simulate_window_decorations_change(handle, gpui::Decorations::Client { tiling });
+    cx.update(|window, _| window.refresh());
+    redraw(cx);
+    cx
+}
+
+/// Core 86 (kde-more.md K1235, K1242): under an invalid title text KWin
+/// draws no minimize, maximize or restore glyph and no resting close glyph;
+/// the theme leaves their colours unstated, and the bar draws none of the
+/// first three and the close glyph only where its colour is stated, no
+/// colour standing in. Elsewhere every glyph is drawn as before.
+#[test]
+fn an_invalid_title_text_leaves_the_glyphs_kwin_leaves_out() {
+    use crate::widgets::caption_bar::{ButtonLook, glyph_inks};
+    use native_theme::CaptionButtonKind as K;
+    let r = kde_over(invalid_title_text(), true);
+    let minimize = ButtonLook::of(&r, K::Minimize).map(|look| look.icon_color);
+    assert_eq!(minimize, Ok([None; 3]), "the theme states no glyph colour");
+    let hex = |hex: u32| {
+        let [r, g, b, a] = hex.to_be_bytes();
+        crate::hsla(native_theme::Color::from_srgb8(r, g, b, a))
+    };
+    let (lit, rest, own) = (hex(0xffff_ffff), hex(0x2326_29ff), hex(0x00ff_00ff));
+    let stated = [None, Some(lit), None];
+    let drawn = [Some(rest), Some(lit), Some(own)];
+    let clear = gpui::transparent_black();
+    for kind in [K::Minimize, K::Maximize, K::Restore, K::Close] {
+        assert_eq!(
+            glyph_inks(kind, false, stated, drawn),
+            Some(drawn),
+            "{kind:?}, a valid title text"
+        );
+    }
+    for kind in [K::Minimize, K::Maximize, K::Restore] {
+        assert_eq!(glyph_inks(kind, true, stated, drawn), None, "{kind:?}");
+    }
+    assert_eq!(
+        glyph_inks(K::Close, true, stated, drawn),
+        Some([Some(clear), Some(lit), Some(clear)]),
+        "close"
+    );
+}
+
+/// Core 86: a translucent close colour (the four-number form) is laid over
+/// the title bar's fill, as KWin lays it: the hovered close circle is
+/// painted in the stated fill, its alpha kept, after the bar's fill under
+/// it, which the renderer then shows through it. Official GPUI alone: GPUI
+/// Fast's scene is not read in paint order.
+#[cfg(all(target_os = "linux", not(feature = "gpui-fast")))]
+#[gpui::test]
+fn a_translucent_close_colour_is_laid_over_the_title_bars_fill(cx: &mut TestAppContext) {
+    use crate::widgets::caption_bar::ButtonLook;
+    use native_theme::CaptionButtonKind as K;
+    let mut colours = native_theme::OsColors::default();
+    colours.kde_title_bar_inactive_negative = Some(native_theme::Color::new(0.8, 0.2, 0.3, 0.5));
+    let r = kde_over(colours, true);
+    let fill = ButtonLook::of(&r, K::Close)
+        .ok()
+        .and_then(|look| look.fill[1])
+        .expect("a hovered close fill");
+    assert!(fill.a < 1.0, "the stated fill is translucent: {fill:?}");
+    let cx = own_title_bar(cx, &r);
+    let close = bounds(cx, "native-caption-close");
+    cx.simulate_mouse_move(close.center(), None, Modifiers::default());
+    settle(cx);
+    let (scale, quads) =
+        cx.update(|window, _| (window.scale_factor(), scene_read::scene_quads(window)));
+    let centre = close.center().scale(scale);
+    let lit = quads.iter().position(|q| {
+        q.bounds.contains(&centre) && q.background.as_solid().is_some_and(|c| same(c, fill))
+    });
+    let ground = quads.iter().position(|q| {
+        q.bounds.contains(&centre)
+            && q.bounds.size.width.0 >= 600.0 * scale
+            && q.bounds.size.height.0 >= f32::from(close.size.height) * scale
+            && q.background.as_solid().is_none_or(|c| c.a > 0.)
+    });
+    assert!(
+        matches!((ground, lit), (Some(ground), Some(lit)) if ground < lit),
+        "the bar's fill at {ground:?}, the translucent circle at {lit:?}: {quads:?}"
+    );
+}
+
+/// Core 86: a translucent title colour (the four-number form) keeps its
+/// alpha in the bar's text colour, so the title is laid over the bar's
+/// fill, as KWin lays it.
+#[test]
+fn a_translucent_title_colour_keeps_its_alpha() {
+    let mut colours = native_theme::OsColors::default();
+    let mut surfaces = native_theme::OsSurfaceOverrides::default();
+    let title = native_theme::Color::new(0.1, 0.2, 0.3, 0.5);
+    surfaces.title_bar = Some(native_theme::SurfaceColors::new(
+        None,
+        Some(title),
+        None,
+        None,
+        None,
+    ));
+    colours.surfaces = Some(surfaces);
+    let r = kde_over(colours, true);
+    let stated = r.window.title(native_theme::WindowState::default());
+    assert!(
+        stated.stated.contains(native_theme::TextStated::COLOR)
+            && (stated.color.a - 0.5).abs() < 1e-3,
+        "the theme states the translucent title: {:?}",
+        stated.color
+    );
+    let style = crate::geometry::title_bar(&r).expect("the title bar maps");
+    let text = style.text.color.expect("a title colour");
+    assert!(
+        same(text, crate::hsla(stated.color)) && (text.a - 0.5).abs() < 1e-3,
+        "the bar's title {text:?}, the theme's {:?}",
+        stated.color
+    );
+}
+
 /// Core 80 (kde-more.md K1152): under KWin's decoration a lit state whose
 /// fill is stated and whose glyph is not (the close glyph under a negative
 /// colour other than #da4453, minimize without a Header group) keeps the
@@ -3149,6 +3306,7 @@ fn kwins_lit_circle_takes_the_boxs_shorter_side(cx: &mut TestAppContext) {
                 .child(caption_button(
                     CaptionButtonKind::Maximize,
                     look.clone(),
+                    false,
                     "Maximize".into(),
                     None,
                     gpui::Corners::default(),
@@ -3209,6 +3367,7 @@ fn a_caption_button_draws_its_size_margin_and_fill(cx: &mut TestAppContext) {
                 .child(caption_button(
                     CaptionButtonKind::Minimize,
                     look.clone(),
+                    false,
                     "Minimize".into(),
                     None,
                     gpui::Corners::default(),
@@ -3275,6 +3434,7 @@ fn a_kwin_caption_button_without_a_stated_lit_fill_draws_nothing_extra(cx: &mut 
                 .child(caption_button(
                     CaptionButtonKind::Close,
                     look.clone(),
+                    false,
                     "Close".into(),
                     None,
                     gpui::Corners::default(),
