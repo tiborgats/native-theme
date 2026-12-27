@@ -6279,3 +6279,369 @@ fn a_selected_row_s_edge_takes_no_tint_where_no_fills_are_stated() -> TestResult
     assert!(untinted > 0, "no edge row where the tint is left out");
     Ok(())
 }
+
+/// What a [`Picked`] table selects.
+#[derive(Clone, Copy, Debug)]
+enum Selecting {
+    Rows,
+    /// Columns, several where `true`.
+    Columns(bool),
+    Nothing,
+}
+
+/// The window of a [`Picked`] table: its 12 rows in view.
+const TALL: Size = Size::new(300.0, 420.0);
+
+/// A table of three columns over 12 rows selecting as `selecting` says,
+/// the window [`TALL`], rebuilt after each event with the items the last
+/// change the table published handed over, as an application holding them
+/// does; every message of the one chosen row's pushed to `chosen`.
+struct Picked {
+    window: Window<'static>,
+    r: ResolvedTheme,
+    selecting: Selecting,
+    selected: Rc<RefCell<Vec<usize>>>,
+    /// The items of the last change made, till the event's end.
+    staged: Rc<RefCell<Option<Vec<usize>>>>,
+    chosen: Rc<RefCell<Vec<usize>>>,
+}
+
+impl Picked {
+    const ROWS: usize = 12;
+
+    fn new(r: ResolvedTheme, selecting: Selecting) -> Result<Self, Box<dyn std::error::Error>> {
+        let (selected, staged, chosen) = (Rc::default(), Rc::default(), Rc::default());
+        let element = Self::table(&r, selecting, (&selected, &staged), &chosen)?;
+        Ok(Self {
+            window: Window::new(element, TALL)?,
+            r,
+            selecting,
+            selected,
+            staged,
+            chosen,
+        })
+    }
+
+    fn table(
+        r: &ResolvedTheme,
+        selecting: Selecting,
+        (selected, staged): (&Rc<RefCell<Vec<usize>>>, &Rc<RefCell<Option<Vec<usize>>>>),
+        chosen: &Rc<RefCell<Vec<usize>>>,
+    ) -> Result<El<'static>, Box<dyn std::error::Error>> {
+        let columns = ["Name", "Size", "Date"].map(|title| Column::new(label(title)));
+        let rows = (0..Self::ROWS)
+            .map(|_| vec![label("Cell"), label("Cell"), label("Cell")])
+            .collect();
+        let (push, held) = (Rc::clone(staged), selected.borrow().clone());
+        let choose = Rc::clone(chosen);
+        let on_change = move |items| *push.borrow_mut() = Some(items);
+        let table = Table::new(r, columns.into(), rows, None, move |i| {
+            choose.borrow_mut().push(i);
+        })?
+        .height(Length::Fill)
+        .id(widget::Id::new(ID));
+        let table = match selecting {
+            Selecting::Rows => table.selection(held, on_change),
+            Selecting::Columns(several) => table.column_selection(held, several, on_change),
+            Selecting::Nothing => table.no_selection(),
+        };
+        Ok(table.into())
+    }
+
+    /// `event` sent with the pointer at `cursor`, the items of a change the
+    /// table published then held and the table rebuilt: the items selected.
+    fn send(
+        &mut self,
+        event: Event,
+        cursor: mouse::Cursor,
+    ) -> Result<Vec<usize>, Box<dyn std::error::Error>> {
+        let (_, published) = send_told(&mut self.window, event, cursor);
+        let staged = self.staged.borrow_mut().take();
+        if let Some(items) = staged.filter(|_| published > 0) {
+            *self.selected.borrow_mut() = items;
+        }
+        let held = (&self.selected, &self.staged);
+        let element = Self::table(&self.r, self.selecting, held, &self.chosen)?;
+        self.window.rebuild(element);
+        Ok(self.selected.borrow().clone())
+    }
+
+    /// The press of `key` with `modifiers`: the items selected.
+    fn key(
+        &mut self,
+        key: keyboard::Key,
+        modifiers: keyboard::Modifiers,
+    ) -> Result<Vec<usize>, Box<dyn std::error::Error>> {
+        let text = match &key {
+            keyboard::Key::Character(text) => Some(text.to_string()),
+            _ => None,
+        };
+        let event =
+            crate::widgets::drop_down::tests::held_key(key, text.as_deref(), false, modifiers);
+        self.send(event, mouse::Cursor::Unavailable)
+    }
+
+    /// The press of `named` with `modifiers`: the items selected.
+    fn named(
+        &mut self,
+        named: key::Named,
+        modifiers: keyboard::Modifiers,
+    ) -> Result<Vec<usize>, Box<dyn std::error::Error>> {
+        self.key(keyboard::Key::Named(named), modifiers)
+    }
+
+    /// A press and a release of the left button at `point` with
+    /// `modifiers` held, then let go: the items selected.
+    fn click_at(
+        &mut self,
+        point: Point,
+        modifiers: keyboard::Modifiers,
+    ) -> Result<Vec<usize>, Box<dyn std::error::Error>> {
+        let cursor = at(point);
+        let held = |modifiers| Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers));
+        let _ = self.send(held(modifiers), cursor)?;
+        let _ = self.send(press(), cursor)?;
+        let _ = self.send(release(), cursor)?;
+        self.send(held(keyboard::Modifiers::empty()), cursor)
+    }
+
+    /// [`Self::click_at`] cell `(row, column)`'s centre.
+    fn click(
+        &mut self,
+        (row, column): (usize, usize),
+        modifiers: keyboard::Modifiers,
+    ) -> Result<Vec<usize>, Box<dyn std::error::Error>> {
+        let (_, _, rows) = nodes(&self.window);
+        let cell = rows
+            .get(row)
+            .and_then(|row| row.get(column))
+            .ok_or("no cell")?;
+        self.click_at(cell.center(), modifiers)
+    }
+
+    /// [`Self::click_at`] header `i`'s centre.
+    fn header(&mut self, i: usize) -> Result<Vec<usize>, Box<dyn std::error::Error>> {
+        let (_, headers, _) = nodes(&self.window);
+        let header = *headers.get(i).ok_or("no header")?;
+        self.click_at(header.center(), keyboard::Modifiers::empty())
+    }
+
+    /// The current cell.
+    fn current(&self) -> Option<(usize, usize)> {
+        let state = state_of::<State>(&self.window.tree)?;
+        let rows = RowSet {
+            count: Self::ROWS,
+            disabled: &[],
+            keys: None,
+        };
+        Some((state.current.row(None, rows, &state.focus)?, state.column))
+    }
+}
+
+const NO: keyboard::Modifiers = keyboard::Modifiers::empty();
+const SHIFT: keyboard::Modifiers = keyboard::Modifiers::SHIFT;
+const CTRL: keyboard::Modifiers = keyboard::Modifiers::CTRL;
+
+/// kde-more.md K1173 (probe Q63, KQ-63.3) in a table selecting several
+/// rows: from a click on (5, 1) Shift+Down selects 5-6; Shift+Right moves
+/// the current cell to (6, 2) and Shift+Home to (6, 0), the selection
+/// kept; Ctrl+Shift+End moves it to (11, 2) without extending; a Ctrl+click
+/// on (8, 1) adds row 8; Ctrl+A selects every row; Tab then wraps to (0,
+/// 0) and selects row 0 alone. No message of the one chosen row is sent.
+#[test]
+fn a_table_selecting_several_rows_keeps_them_as_a_list_does() -> TestResult {
+    use key::Named::{ArrowDown, ArrowRight, End, Home, Tab};
+    let mut table = Picked::new(kde(), Selecting::Rows)?;
+    assert_eq!(table.click((5, 1), NO)?, vec![5]);
+    assert_eq!(table.named(ArrowDown, SHIFT)?, vec![5, 6]);
+    assert_eq!(table.named(ArrowRight, SHIFT)?, vec![5, 6], "Shift+Right");
+    assert_eq!(table.current(), Some((6, 2)));
+    assert_eq!(table.named(Home, SHIFT)?, vec![5, 6], "Shift+Home");
+    assert_eq!(table.current(), Some((6, 0)));
+    assert_eq!(
+        table.named(End, CTRL | SHIFT)?,
+        vec![5, 6],
+        "Ctrl+Shift+End"
+    );
+    assert_eq!(table.current(), Some((11, 2)));
+    assert_eq!(table.click((8, 1), CTRL)?, vec![5, 6, 8], "Ctrl+click");
+    let all = table.key(keyboard::Key::Character("a".into()), CTRL)?;
+    assert_eq!(all, (0..Picked::ROWS).collect::<Vec<_>>(), "Ctrl+A");
+    let _ = table.named(End, CTRL)?;
+    assert_eq!(table.named(Tab, NO)?, vec![0], "Tab wraps");
+    assert_eq!(table.current(), Some((0, 0)));
+    assert!(table.chosen.borrow().is_empty(), "no row chosen");
+    Ok(())
+}
+
+/// K293, K300: in a table selecting several rows a press of the right
+/// button acts as one of the left, on a selected row too, which it selects
+/// alone: K1224's kept selection is core's for lists and trees alone
+/// (`ListInteraction::QtItemView`, core round 85).
+#[test]
+fn a_tables_right_press_selects_its_row_alone() -> TestResult {
+    let mut table = Picked::new(kde(), Selecting::Rows)?;
+    table.click((3, 0), NO)?;
+    assert_eq!(table.click((5, 0), CTRL)?, vec![3, 5]);
+    let (_, _, rows) = nodes(&table.window);
+    let cell = rows.get(3).and_then(|row| row.first()).ok_or("no cell")?;
+    let cursor = at(cell.center());
+    let right = mouse::Button::Right;
+    let _ = table.send(Event::Mouse(mouse::Event::ButtonPressed(right)), cursor)?;
+    let selected = table.send(Event::Mouse(mouse::Event::ButtonReleased(right)), cursor)?;
+    assert_eq!(selected, vec![3], "on a selected row");
+    Ok(())
+}
+
+/// kde-more.md K1182 (probe Q65, KQ-65.1): a table selecting columns, one
+/// at most and several alike but where named: after Tab in (0, 0) is
+/// current and nothing selected; Down selects column 0, Right column 1;
+/// Ctrl+End makes (11, 2) current, selecting column 2 alone where one at
+/// most, keeping column 1 where several. From a click on (5, 1), which
+/// selects column 1, Down and Up keep it, Right selects column 2 alone,
+/// Left column 1, and Ctrl+Home makes (0, 0) current, selecting column 0
+/// alone where one at most, keeping column 1 where several. From a click on
+/// (5, 0), inside the selected column, Ctrl+Home deselects it where one at
+/// most and keeps it where several.
+#[test]
+fn a_table_selecting_columns_is_a_row_selecting_one_traded() -> TestResult {
+    use key::Named::{ArrowDown, ArrowLeft, ArrowRight, ArrowUp, End, Home};
+    for several in [false, true] {
+        let mut table = Picked::new(kde(), Selecting::Columns(several))?;
+        tab_in(&mut table.window);
+        assert_eq!(table.current(), Some((0, 0)), "{several}: Tab in");
+        assert!(table.selected.borrow().is_empty());
+        assert_eq!(table.named(ArrowDown, NO)?, vec![0], "{several}: Down");
+        assert_eq!(table.current(), Some((1, 0)));
+        assert_eq!(table.named(ArrowRight, NO)?, vec![1], "{several}: Right");
+        let end = table.named(End, CTRL)?;
+        assert_eq!(end, if several { vec![1] } else { vec![2] }, "{several}");
+        assert_eq!(table.current(), Some((11, 2)));
+
+        let mut table = Picked::new(kde(), Selecting::Columns(several))?;
+        assert_eq!(table.click((5, 1), NO)?, vec![1], "{several}: the click");
+        assert_eq!(table.named(ArrowDown, NO)?, vec![1], "{several}: Down");
+        assert_eq!(table.current(), Some((6, 1)));
+        assert_eq!(table.named(ArrowUp, NO)?, vec![1], "{several}: Up");
+        assert_eq!(table.named(ArrowRight, NO)?, vec![2], "{several}: Right");
+        assert_eq!(table.named(ArrowLeft, NO)?, vec![1], "{several}: Left");
+        let home = table.named(Home, CTRL)?;
+        assert_eq!(home, if several { vec![1] } else { vec![0] }, "{several}");
+        assert_eq!(table.current(), Some((0, 0)));
+
+        let mut table = Picked::new(kde(), Selecting::Columns(several))?;
+        assert_eq!(table.click((5, 0), NO)?, vec![0]);
+        let home = table.named(Home, CTRL)?;
+        assert_eq!(
+            home,
+            if several { vec![0] } else { vec![] },
+            "{several}: inside"
+        );
+        assert_eq!(table.current(), Some((0, 0)));
+        assert!(table.chosen.borrow().is_empty(), "no row chosen");
+    }
+    Ok(())
+}
+
+/// kde-more.md K1183 (probe Q65, KQ-65.2): in a table selecting columns a
+/// press on header 1 with no cell current makes (0, 1) current and
+/// selects column 1, Down then (1, 1), the column kept; with (2, 1)
+/// current a press on header 0 makes (0, 0) current, row 0 rather than
+/// row 2, and selects column 0 alone. In a table choosing rows a press on
+/// a header makes no cell current (K274 (3)).
+#[test]
+fn a_header_press_makes_its_columns_first_cell_current() -> TestResult {
+    for several in [false, true] {
+        let mut table = Picked::new(kde(), Selecting::Columns(several))?;
+        assert_eq!(table.header(1)?, vec![1], "{several}: header 1");
+        assert_eq!(table.current(), Some((0, 1)));
+        assert_eq!(table.named(key::Named::ArrowDown, NO)?, vec![1]);
+        assert_eq!(table.current(), Some((1, 1)));
+        table.click((2, 1), NO)?;
+        assert_eq!(table.header(0)?, vec![0], "{several}: header 0");
+        assert_eq!(table.current(), Some((0, 0)));
+    }
+    let mut table = Picked::new(kde(), Selecting::Rows)?;
+    assert!(table.header(1)?.is_empty());
+    assert_eq!(table.current(), None, "a table choosing rows");
+    Ok(())
+}
+
+/// kde-more.md K1184 (probe Q65, KQ-65.3): a table selecting nothing
+/// never selects or draws a cell selected, and rings its current cell
+/// while focused (kde-breeze dark #23262a, K267): after Tab (0, 0), Down
+/// (1, 0); a press on header 1 makes (0, 1) current; a click on (2, 1)
+/// makes it current, drawn as the view's ground inside the ring, and
+/// sends no message; Space, Ctrl+Space and Ctrl+A select nothing.
+#[test]
+fn a_table_selecting_nothing_rings_its_current_cell() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let away = mouse::Cursor::Unavailable;
+    let mut table = Picked::new(r, Selecting::Nothing)?;
+    let (_, _, rows) = nodes(&table.window);
+    let cell = |row: usize, column: usize| {
+        rows.get(row)
+            .and_then(|cells| cells.get(column))
+            .copied()
+            .ok_or("no cell")
+    };
+    tab_in(&mut table.window);
+    assert_eq!(table.current(), Some((0, 0)), "Tab in");
+    let shot = shot_at(&mut table.window, away);
+    assert!(
+        ringed(&table.window, &shot, cell(0, 0)?, FOCUS_LINE),
+        "(0, 0)"
+    );
+    let _ = table.named(key::Named::ArrowDown, NO)?;
+    assert_eq!(table.current(), Some((1, 0)), "Down");
+    let _ = table.header(1)?;
+    assert_eq!(table.current(), Some((0, 1)), "header 1");
+    let _ = table.click((2, 1), NO)?;
+    assert_eq!(table.current(), Some((2, 1)), "the click");
+    let shot = shot_at(&mut table.window, away);
+    let pressed = cell(2, 1)?;
+    assert!(ringed(&table.window, &shot, pressed, FOCUS_LINE), "(2, 1)");
+    let inside = (pressed.x + 4.0, pressed.center_y());
+    assert!(near(
+        px(&table.window, &shot, inside.0, inside.1),
+        DARK_BASE,
+        1.0
+    ));
+    let _ = table.named(key::Named::Space, NO)?;
+    let _ = table.named(key::Named::Space, CTRL)?;
+    let _ = table.key(keyboard::Key::Character("a".into()), CTRL)?;
+    assert!(table.selected.borrow().is_empty(), "nothing selected");
+    assert!(table.chosen.borrow().is_empty(), "no row chosen");
+    Ok(())
+}
+
+/// kde-more.md K1182 (KQ-65.1's marks): a selected column's cells in view
+/// are drawn selected and the others not, and its header stands over a
+/// selected cell, `list.header(SELECTED)`, the others at rest.
+#[test]
+fn a_selected_columns_cells_and_header_are_drawn_selected() -> TestResult {
+    let r = kde();
+    let l = &r.list;
+    let selected = fill(&l.highlight(q(WidgetState::SELECTED)))?;
+    let (rest, over) = (
+        fill(&l.header(q(WidgetState::NONE)))?,
+        fill(&l.header(q(WidgetState::SELECTED)))?,
+    );
+    assert_ne!(rest, over);
+    let mut table = Picked::new(r.clone(), Selecting::Columns(true))?;
+    assert_eq!(table.click((5, 1), NO)?, vec![1]);
+    let (_, headers, rows) = nodes(&table.window);
+    let shot = shot_at(&mut table.window, mouse::Cursor::Unavailable);
+    for (i, header) in headers.iter().enumerate() {
+        let got = px(&table.window, &shot, header.x + 3.0, header.y + 3.0);
+        let want = if i == 1 { over } else { rest };
+        assert!(near(got, want, 2.0), "header {i}");
+    }
+    for (r, row) in rows.iter().enumerate() {
+        for (c, cell) in row.iter().enumerate() {
+            let got = px(&table.window, &shot, cell.x + 1.0, cell.y + 1.0);
+            assert_eq!(near(got, selected, 2.0), c == 1, "({r}, {c})");
+        }
+    }
+    Ok(())
+}

@@ -870,6 +870,8 @@ fn ctrl_insert_shift_insert_and_shift_delete_copy_paste_and_cut() -> TestResult 
         held_key(keyboard::Key::Named(named), None, false, modifiers)
     };
     let (ctrl, shift) = (keyboard::Modifiers::CTRL, keyboard::Modifiers::SHIFT);
+    // Whether the last press was taken.
+    let captured = std::cell::Cell::new(false);
     // What a press leaves: the values published and the clipboard.
     let pressed = |r: &ResolvedTheme,
                    range: Option<(usize, usize)>,
@@ -893,7 +895,9 @@ fn ctrl_insert_shift_insert_and_shift_delete_copy_paste_and_cut() -> TestResult 
         let mut clip = Clip(Some("CLIP".to_owned()));
         let held = Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers));
         let _ = window.event_with(held, mouse::Cursor::Unavailable, &mut clip);
-        let _ = window.event_with(key(named, modifiers), mouse::Cursor::Unavailable, &mut clip);
+        let handled =
+            window.event_with(key(named, modifiers), mouse::Cursor::Unavailable, &mut clip);
+        captured.set(handled.captured);
         let values = values.borrow().clone();
         Ok((values, clip.0))
     };
@@ -920,6 +924,7 @@ fn ctrl_insert_shift_insert_and_shift_delete_copy_paste_and_cut() -> TestResult 
         (vec![], clip("CLIP")),
         "Shift+Delete, nothing selected"
     );
+    assert!(captured.get(), "Shift+Delete, nothing selected, taken");
     let adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
     assert_eq!(
         pressed(&adwaita, beta, Named::Insert, ctrl)?,

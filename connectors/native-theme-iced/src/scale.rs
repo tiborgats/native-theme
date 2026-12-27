@@ -4,7 +4,8 @@
 //! hands it in through [`window_scale`], which [`window_scale_changes`]
 //! tells it when to ask again.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 use std::thread::LocalKey;
 
 use iced_core::layout::{self, Layout};
@@ -68,6 +69,10 @@ thread_local! {
     /// Where the item view that took the Menu key now asks the context
     /// menu round it to open ([`menu_key_at`]).
     static MENU_KEY_AT: Cell<Option<Point>> = const { Cell::new(None) };
+    /// What the item view that took the Menu key with no item current asks
+    /// the context menu round it to set when that menu closes
+    /// ([`menu_key_closing`]).
+    static MENU_KEY_CLOSING: RefCell<Option<Rc<Cell<bool>>>> = const { RefCell::new(None) };
 }
 
 /// Whether `event` is a press of the Menu key (iced's `Named::ContextMenu`),
@@ -92,13 +97,28 @@ pub(crate) fn menu_key_at(point: Point) {
 
 /// Where the Menu key opens the context menu round an item view for its
 /// current item, whose box lies at `item` in the window and is drawn
-/// `scrolled` up and left: that box's centre as Qt's `QRect::center()`
-/// takes it, x + (w − 1) / 2 and y + (h − 1) / 2 rounded down, wherever
-/// the box lies, out of view too (probe Q72, KQ-72.1, KQ-72.2; KQ-65.4).
-pub(crate) fn menu_key_item_point(item: Rectangle, scrolled: Vector) -> Point {
+/// `scrolled` up and left in the view whose top left corner is at `view`:
+/// that box's centre as Qt's `QRect::center()` takes it in the view,
+/// (left + right) / 2 and (top + bottom) / 2 with the right and bottom
+/// edges inside the box, the division truncated toward zero, wherever the
+/// box lies, out of view too, then placed in the window: x + (w − 1) / 2
+/// and y + (h − 1) / 2 of the box in the view, the half rounded down where
+/// that centre lies at or past the view's left or top edge and up where
+/// before it. A row 24 high at −72 in a view at 2 opens at −58, not at the
+/// −59 of rounding down (probe Q72, KQ-72.1, KQ-72.2; KQ-65.4).
+pub(crate) fn menu_key_item_point(item: Rectangle, scrolled: Vector, view: Point) -> Point {
+    let centre = |start: f32, length: f32, origin: f32| {
+        let (start, half) = (start - origin, (length - 1.0) / 2.0);
+        let half = if start + half < 0.0 {
+            half.ceil()
+        } else {
+            half.floor()
+        };
+        origin + start + half
+    };
     Point::new(
-        item.x - scrolled.x + ((item.width - 1.0) / 2.0).floor(),
-        item.y - scrolled.y + ((item.height - 1.0) / 2.0).floor(),
+        centre(item.x - scrolled.x, item.width, view.x),
+        centre(item.y - scrolled.y, item.height, view.y),
     )
 }
 
@@ -115,6 +135,20 @@ pub(crate) fn menu_key_view_point(view: Rectangle) -> Point {
 /// The point [`menu_key_at`] stated, cleared.
 pub(crate) fn take_menu_key_at() -> Option<Point> {
     MENU_KEY_AT.with(Cell::take)
+}
+
+/// States `closed` as what the context menu round the item view that took
+/// the Menu key with no item current sets when the menu it opens closes, as
+/// Qt's view, given the focus back by the closed menu, makes its first item
+/// current, nothing selected (probe Q72, KQ-72.3; KQ-65.4); read and cleared
+/// by that context menu ([`take_menu_key_closing`]).
+pub(crate) fn menu_key_closing(closed: Rc<Cell<bool>>) {
+    MENU_KEY_CLOSING.with(|closing| closing.replace(Some(closed)));
+}
+
+/// What [`menu_key_closing`] stated, cleared.
+pub(crate) fn take_menu_key_closing() -> Option<Rc<Cell<bool>>> {
+    MENU_KEY_CLOSING.with(RefCell::take)
 }
 
 /// `draw` with `ground` stated as the opaque colour under the part it
@@ -1348,5 +1382,24 @@ mod tests {
         let mut tree = Tree::new(&element);
         let _ = element.as_widget_mut().layout(&mut tree, &(), &limits);
         assert_eq!(seen.get(), Some((Some((76.0, 50.0)), false)));
+    }
+
+    /// KQ-72.2: the list's row 1, 24 high, scrolled to row 4 in a view whose
+    /// top is at 2, lies at −72 to −49 in the view; Qt opens the menu at y
+    /// −58 (−121 / 2 truncated, −60, then + 2), rounding down in the window
+    /// would give −59; row 11 below, scrolled to 0, at 277. Across, a cell
+    /// 24 wide scrolled out to the left the same way (Qt's rule for x is
+    /// its rule for y; not measured apart).
+    #[test]
+    fn the_menu_key_point_of_an_item_out_of_view_is_qts() {
+        let view = Point::new(2.0, 2.0);
+        let row = |i: f32| Rectangle::new(Point::new(0.0, 2.0 + 24.0 * i), Size::new(300.0, 24.0));
+        let above = menu_key_item_point(row(1.0), Vector::new(0.0, 96.0), view);
+        assert_eq!(above.y, -58.0);
+        let below = menu_key_item_point(row(11.0), Vector::ZERO, view);
+        assert_eq!(below.y, 277.0);
+        let cell = Rectangle::new(Point::new(26.0, 2.0), Size::new(24.0, 24.0));
+        let left = menu_key_item_point(cell, Vector::new(96.0, 0.0), view);
+        assert_eq!((left.x, left.y), (-58.0, 13.0));
     }
 }

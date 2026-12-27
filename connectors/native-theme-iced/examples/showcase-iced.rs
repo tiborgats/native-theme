@@ -2124,10 +2124,12 @@ struct State {
     /// is over, which `expander_arrow` draws hovered.
     basic_expander_hovered: Option<&'static str>,
     /// The Basic tab's tab bar, list and table: their selection, the
-    /// table's a row of [`BASIC_TABLE_ROWS`].
+    /// table's rows of [`BASIC_TABLE_ROWS`]; the list's and the table's one
+    /// row at most, several where the theme's views run Qt's item view
+    /// model ([`selects_several`]).
     basic_tab: usize,
-    basic_list_selected: Option<usize>,
-    basic_table_selected: Option<usize>,
+    basic_list_selected: Vec<usize>,
+    basic_table_selected: Vec<usize>,
     /// The Basic tab's table's sorted column and its way; as it opens, none,
     /// the rows in [`BASIC_TABLE_ROWS`]' order.
     basic_table_sort: Option<(usize, native_theme_iced::widgets::Sort)>,
@@ -2512,8 +2514,8 @@ impl State {
             basic_more_open: false,
             basic_expander_hovered: None,
             basic_tab: 0,
-            basic_list_selected: Some(BASIC_LIST_SELECTED),
-            basic_table_selected: Some(BASIC_TABLE_SELECTED),
+            basic_list_selected: vec![BASIC_LIST_SELECTED],
+            basic_table_selected: vec![BASIC_TABLE_SELECTED],
             basic_table_sort: None,
             window_active: true,
             basic_number: BASIC_NUMBER,
@@ -3251,11 +3253,16 @@ enum Message {
     /// The Basic list's choice cleared (Ctrl+Space or Ctrl+click on the
     /// chosen row).
     BasicListDeselected,
+    /// The Basic list's several selected rows ([`selects_several`]).
+    BasicListRows(Vec<usize>),
     /// The Basic table's selection, a row of [`BASIC_TABLE_ROWS`].
     BasicTableSelected(usize),
     /// The Basic table's choice cleared (Ctrl+Space or Ctrl+click on a cell
     /// of the chosen row).
     BasicTableDeselected,
+    /// The Basic table's several selected rows of [`BASIC_TABLE_ROWS`]
+    /// ([`selects_several`]).
+    BasicTableRows(Vec<usize>),
     /// A click on the header of a column of the Basic table, which sorts by
     /// it, the other way where it is the sorted one already.
     BasicTableSorted(usize),
@@ -3661,10 +3668,12 @@ fn update_inner(state: &mut State, message: Message) {
         Message::BasicMoreToggled => state.basic_more_open = !state.basic_more_open,
         Message::BasicExpanderHovered(id) => state.basic_expander_hovered = id,
         Message::BasicTabSelected(i) => state.basic_tab = i,
-        Message::BasicListSelected(i) => state.basic_list_selected = Some(i),
-        Message::BasicListDeselected => state.basic_list_selected = None,
-        Message::BasicTableSelected(i) => state.basic_table_selected = Some(i),
-        Message::BasicTableDeselected => state.basic_table_selected = None,
+        Message::BasicListSelected(i) => state.basic_list_selected = vec![i],
+        Message::BasicListDeselected => state.basic_list_selected.clear(),
+        Message::BasicListRows(rows) => state.basic_list_selected = rows,
+        Message::BasicTableSelected(i) => state.basic_table_selected = vec![i],
+        Message::BasicTableDeselected => state.basic_table_selected.clear(),
+        Message::BasicTableRows(rows) => state.basic_table_selected = rows,
         Message::BasicTableSorted(column) => {
             use native_theme_iced::widgets::Sort;
             let way = match state.basic_table_sort {
@@ -9459,11 +9468,11 @@ struct Shown<'a> {
     basic_edit: bool,
     /// [`State::basic_tab`]: the index of the open tab in [`BASIC_TABS`].
     basic_tab: usize,
-    /// [`State::basic_list_selected`]: the list's selected row.
-    basic_list: Option<usize>,
+    /// [`State::basic_list_selected`]: the list's selected rows.
+    basic_list: &'a [usize],
     /// [`State::basic_table_selected`]: the table's, in
     /// [`BASIC_TABLE_ROWS`].
-    basic_table: Option<usize>,
+    basic_table: &'a [usize],
     /// [`State::active_tab`]: the page shown, whose page tab is open.
     page: Tab,
     /// [`State::inspector_tab`]: the inspector's view shown, whose tab is
@@ -9490,8 +9499,8 @@ impl<'a> Shown<'a> {
             resolved: state.shown(),
             basic_edit: state.basic_edit,
             basic_tab: state.basic_tab,
-            basic_list: state.basic_list_selected,
-            basic_table: state.basic_table_selected,
+            basic_list: &state.basic_list_selected,
+            basic_table: &state.basic_table_selected,
             page: state.active_tab,
             inspector: state.inspector_tab,
             icons: Some(&state.chrome_icons),
@@ -9507,8 +9516,8 @@ impl<'a> Shown<'a> {
             resolved,
             basic_edit: true,
             basic_tab: 0,
-            basic_list: Some(BASIC_LIST_SELECTED),
-            basic_table: Some(BASIC_TABLE_SELECTED),
+            basic_list: &[BASIC_LIST_SELECTED],
+            basic_table: &[BASIC_TABLE_SELECTED],
             page: Tab::Basic,
             inspector: InspectorTab::Widget,
             icons: None,
@@ -9543,13 +9552,21 @@ fn tab_open(shown: Shown<'_>, id: &str) -> Option<bool> {
 }
 
 /// Whether the row of the Basic list or table with id `id`, or the label
-/// of that id, is the selected one as `shown`; `None` for no row.
+/// of that id, is a selected one as `shown`; `None` for no row.
 fn basic_row_selected(shown: Shown<'_>, id: &str) -> Option<bool> {
     if let Some(i) = BASIC_TABLE_ROWS.iter().position(|(row, ..)| *row == id) {
-        return Some(shown.basic_table == Some(i));
+        return Some(shown.basic_table.contains(&i));
     }
     let i = basic_list_row(id)?;
-    Some(shown.basic_list == Some(i) && i != BASIC_LIST_DISABLED)
+    Some(shown.basic_list.contains(&i) && i != BASIC_LIST_DISABLED)
+}
+
+/// Whether the Basic list and table of `r` select several rows: where the
+/// theme's views run Qt's item view model (`list.interaction`
+/// `QtItemView`), whose keys and presses the connector's
+/// `List::selection` and `Table::selection` follow; else one row at most.
+fn selects_several(r: &native_theme::ResolvedTheme) -> bool {
+    r.list.interaction == Some(native_theme::ListInteraction::QtItemView)
 }
 
 /// The row of the Basic list the list's id `id` names, the row's or its
@@ -16971,8 +16988,10 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
 /// [`BASIC_WIDE`] wide, of [`BASIC_LIST_ITEMS`] rows, each label in
 /// `list.item_label(NONE)`'s size, line box and font, its view
 /// [`BASIC_LIST_VISIBLE`] rows tall ([`list_row_height`]) inside the
-/// frame's line and padding ([`list_frame_room`]), so it scrolls; a line
-/// naming the home where the connector maps no list of the theme.
+/// frame's line and padding ([`list_frame_room`]), so it scrolls; several
+/// rows selected where the theme's views run Qt's item view model
+/// ([`selects_several`]); a line naming the home where the connector maps
+/// no list of the theme.
 fn basic_list(state: &State) -> Element<'_, Message> {
     const ROWS: [(&str, &[usize], &str, &[usize]); 3] = [
         (
@@ -17004,9 +17023,13 @@ fn basic_list(state: &State) -> Element<'_, Message> {
     let list = match native_theme_iced::widgets::List::new(
         r,
         rows,
-        state.basic_list_selected,
+        state.basic_list_selected.first().copied(),
         Message::BasicListSelected,
     ) {
+        Ok(list) if selects_several(r) => list.selection(
+            state.basic_list_selected.iter().copied(),
+            Message::BasicListRows,
+        ),
         Ok(list) => list,
         Err(unmapped) => {
             return text(format!("The list is not drawn: {unmapped}"))
@@ -17060,8 +17083,10 @@ fn table_view_width(r: &native_theme::ResolvedTheme) -> f32 {
 /// line box and font, its cells in `list.item_label(NONE)`'s. A click on a
 /// header sorts by its column ([`Message::BasicTableSorted`]); each row's
 /// key is its place in [`BASIC_TABLE_ROWS`], so the current row follows its
-/// item through a sort, as KDE's does (kde-more.md K289). A line naming the
-/// home where the connector maps no table of the theme.
+/// item through a sort, as KDE's does (kde-more.md K289); several rows
+/// selected where the theme's views run Qt's item view model
+/// ([`selects_several`]). A line naming the home where the connector maps
+/// no table of the theme.
 fn basic_table(state: &State) -> Element<'_, Message> {
     use native_theme_iced::widgets::{Column, Sort, Table};
     let r = state.shown();
@@ -17100,12 +17125,11 @@ fn basic_table(state: &State) -> Element<'_, Message> {
         r,
         columns,
         rows,
-        state.basic_table_selected.map(at),
+        state.basic_table_selected.first().map(|&i| at(i)),
         move |shown| Message::BasicTableSelected(at(shown)),
     ) {
         Ok(table) => table
             .on_sort(Message::BasicTableSorted)
-            .on_deselect(Message::BasicTableDeselected)
             .row_keys((0..BASIC_TABLE_ROWS.len()).map(at))
             .id("basic-table"),
         Err(unmapped) => {
@@ -17113,6 +17137,14 @@ fn basic_table(state: &State) -> Element<'_, Message> {
                 .body(r)
                 .into();
         }
+    };
+    let table = if selects_several(r) {
+        table.selection(
+            state.basic_table_selected.iter().map(|&i| at(i)),
+            move |shown| Message::BasicTableRows(shown.into_iter().map(at).collect()),
+        )
+    } else {
+        table.on_deselect(Message::BasicTableDeselected)
     };
     // The table's nodes are its header sections, then the scroll area of
     // its cells, the rows' view in it and the rows' column in that.
@@ -33677,8 +33709,8 @@ mod tests {
             ThemeChoice::Preset("kde-breeze".to_owned()),
             AppColorMode::Light
         ));
-        state.basic_list_selected = Some(1);
-        state.basic_table_selected = Some(1);
+        state.basic_list_selected = vec![1];
+        state.basic_table_selected = vec![1];
         let selection = drawn_state_fill(&state.resolved.list.highlight(WidgetState::SELECTED))
             .ok_or("kde-breeze states the selected fill")?;
         let unfocused = iced_colour(native_theme::Color::from_srgb8(0xc2, 0xe0, 0xf5, 0xff));
@@ -33773,17 +33805,71 @@ mod tests {
         let first = rect_of("basic.table.row_1")?.center();
         click(&mut state, first);
         let last = BASIC_TABLE_ROWS.len().checked_sub(1);
-        assert_eq!(state.basic_table_selected, last, "the row shown first");
+        assert_eq!(
+            state.basic_table_selected,
+            Vec::from_iter(last),
+            "the row shown first"
+        );
         click(&mut state, section);
         click(&mut state, first);
-        assert_eq!(state.basic_table_selected, Some(0));
+        assert_eq!(state.basic_table_selected, vec![0]);
 
         click(&mut state, rect_of("basic.list.row_1")?.center());
-        assert_eq!(state.basic_list_selected, Some(0));
+        assert_eq!(state.basic_list_selected, vec![0]);
         // The third row is disabled: a click on it chooses nothing
         // (kde-more.md K274 (7), K275 (1)).
         click(&mut state, rect_of("basic.list.row_3")?.center());
-        assert_eq!(state.basic_list_selected, Some(0), "the disabled row");
+        assert_eq!(state.basic_list_selected, vec![0], "the disabled row");
+        Ok(())
+    }
+
+    /// Under kde-breeze, whose views run Qt's item view model, the Basic
+    /// list and table select several rows (kde-more.md K281, K1173): a
+    /// click on the first row selects it alone, a Ctrl+click on the second
+    /// adds it, a plain click on the second selects it alone; under a theme
+    /// that runs none (Adwaita) a Ctrl+click selects its row alone.
+    #[test]
+    fn the_basic_list_and_table_select_several_rows_under_kde() -> Result<(), String> {
+        use iced::keyboard::Modifiers;
+        for (theme, several) in [("kde-breeze", true), ("adwaita", false)] {
+            let mut state = loaded(theme, false);
+            state.side_panel_visible = false;
+            let size = Size::new(WINDOW_SIZE.0, 2000.0);
+            let (_, rects, _) = basic_frame(&state);
+            let rect_of = |id: &'static str| rects.get(id).copied().ok_or(id);
+            let click = |state: &mut State, at: iced::Point, held: Modifiers| {
+                let mut ui = Simulator::with_size(Settings::default(), size, view(state));
+                ui.point_at(at);
+                let _ = ui.simulate([Event::Keyboard(iced::keyboard::Event::ModifiersChanged(
+                    held,
+                ))]);
+                let _ = ui.simulate(iced_test::simulator::click());
+                let told: Vec<_> = ui.into_messages().collect();
+                for message in told {
+                    let _ = update(state, message);
+                }
+            };
+            for (first, second) in [
+                ("basic.list.row_1", "basic.list.row_2"),
+                ("basic.table.row_1", "basic.table.row_2"),
+            ] {
+                let selected = |state: &State| {
+                    if first.starts_with("basic.list") {
+                        state.basic_list_selected.clone()
+                    } else {
+                        state.basic_table_selected.clone()
+                    }
+                };
+                let (first, second) = (rect_of(first)?.center(), rect_of(second)?.center());
+                click(&mut state, first, Modifiers::empty());
+                assert_eq!(selected(&state), vec![0], "{theme}: the first alone");
+                click(&mut state, second, Modifiers::CTRL);
+                let both = if several { vec![0, 1] } else { vec![1] };
+                assert_eq!(selected(&state), both, "{theme}: Ctrl+click on the second");
+                click(&mut state, second, Modifiers::empty());
+                assert_eq!(selected(&state), vec![1], "{theme}: the second alone");
+            }
+        }
         Ok(())
     }
 

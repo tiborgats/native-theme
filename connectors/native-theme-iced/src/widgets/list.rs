@@ -14,6 +14,7 @@ use super::rows::{
     focus_frame, focus_homes,
 };
 use super::scroll::{DISABLED_VIEW, ScrollLook, asked, scroll_look, scroll_looks};
+use super::selection::Selection;
 use crate::paint::Look;
 use crate::{Mapped, RingHomes, Unmapped, part_ring_look};
 
@@ -316,6 +317,7 @@ pub struct List<'a, Message, Renderer> {
     selected: Option<usize>,
     on_select: Box<dyn Fn(usize) -> Message + 'a>,
     on_deselect: Option<Box<dyn Fn() -> Message + 'a>>,
+    many: Option<Selection<'a, Message>>,
     height: Length,
     id: Option<widget::Id>,
     look: Arc<RowsLook>,
@@ -361,6 +363,7 @@ where
             selected,
             on_select: Box::new(on_select),
             on_deselect: None,
+            many: None,
             height: Length::Shrink,
             id: None,
             look: Arc::new(list_look(r, true)?),
@@ -411,6 +414,41 @@ where
         self.on_deselect = Some(Box::new(move || message.clone()));
         self
     }
+
+    /// Several rows selected, those at `rows`, in place of the one chosen
+    /// row of [`List::new`]; `on_change` makes the message that hands over
+    /// the rows selected after a press or a key, in order. The list keeps
+    /// the anchor a range runs from and the rows a Control press left
+    /// selected, as a KDE list under `ExtendedSelection` does (kde-more.md
+    /// K281, K1173; probe Q63, KQ-63.3): a plain press or a plain moving
+    /// key selects the row it reaches alone, the anchor there; Shift with
+    /// either selects the range from the anchor to it, beside the rows a
+    /// Control press or Control with Space left selected (Shift+Home and
+    /// Shift+End to the first and the last row); a Control press turns its
+    /// row's selection over, the anchor there; Control with a moving key,
+    /// Shift too, moves the current row alone, the selection kept, the
+    /// anchor at the row it reaches (Ctrl+Shift+Home and Ctrl+Shift+End do
+    /// not extend); Control with Space turns the current row's selection
+    /// over, the anchor there; Space selects the current row besides (K281:
+    /// on a selected row it stays selected; on an unselected one not
+    /// measured); Ctrl+A selects every row, the anchor kept. A right press
+    /// on a selected row keeps the selection, on another selects it alone
+    /// (K1224); the middle button presses as the left (not measured). A
+    /// disabled row is never selected, by a range or Ctrl+A either (K281),
+    /// and a row index past the last row is left out. Several selected rows
+    /// are each drawn as one selected row alone (K1172). Where the current
+    /// row is removed, the row made current is not selected (not measured
+    /// with several rows). Under `list.interaction` other than `QtItemView`
+    /// the keys are not the list's and every press selects its row alone.
+    #[must_use]
+    pub fn selection(
+        mut self,
+        rows: impl IntoIterator<Item = usize>,
+        on_change: impl Fn(Vec<usize>) -> Message + 'a,
+    ) -> Self {
+        self.many = Some(Selection::new(rows, on_change));
+        self
+    }
 }
 
 impl<'a, Message, Renderer> From<List<'a, Message, Renderer>>
@@ -436,6 +474,7 @@ where
             selected: list.selected,
             on_select: list.on_select,
             on_deselect: list.on_deselect,
+            many: list.many,
             width: Length::Fill,
             height: list.height,
             id: list.id,

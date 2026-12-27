@@ -49,6 +49,7 @@ mod row;
 mod rows;
 mod scroll;
 mod segmented;
+mod selection;
 mod side_bar;
 #[cfg(test)]
 mod sizes;

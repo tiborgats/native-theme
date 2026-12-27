@@ -38,6 +38,9 @@ use super::scroll::{
     DISABLED_VIEW, Scroll, ScrollLook, asked, offset_of, operate_disabled, reaches_disabled,
     scroll_look, scroll_looks, scroll_with, take_operated, unfocus_disabled,
 };
+use super::selection::{
+    Anchor, Change, Mode, Selection, is_select_all, key_change, key_modifiers, press_change,
+};
 use super::text_field::{state_mut, state_of};
 use super::text_line::TextLine;
 use crate::fade::{FadedPart, Fades, frame_parts};
@@ -280,6 +283,27 @@ fn above_bottom_line(part: &Fitted, bottom: f32, qt: bool) -> f32 {
         }
         Some(width) if scale >= 1.0 => width,
         _ => 0.0,
+    }
+}
+
+/// Whether the header of column `column` stands over a selected cell in a
+/// table of `count` rows, those `disabled` never selected (K275 (1)),
+/// selecting as `mode`, the one chosen row being `one`: over any selected
+/// row's, over its own column's where columns are selected (KQ-65.1).
+fn header_selected<Message>(
+    mode: &Mode<'_, Message>,
+    one: Option<usize>,
+    column: usize,
+    (count, disabled): (usize, &[bool]),
+) -> bool {
+    let enabled = |row: &usize| *row < count && !is_disabled(disabled, *row);
+    match mode {
+        Mode::One => one.is_some_and(|row| enabled(&row)),
+        Mode::Rows(selection) => selection.items.iter().any(enabled),
+        Mode::Columns(selection, _) => {
+            selection.items.contains(&column) && (0..count).any(|row| enabled(&row))
+        }
+        Mode::Nothing => false,
     }
 }
 
@@ -1140,6 +1164,7 @@ pub struct Table<'a, Message, Renderer> {
     on_select: Box<dyn Fn(usize) -> Message + 'a>,
     on_deselect: Option<Box<dyn Fn() -> Message + 'a>>,
     on_sort: Option<Box<dyn Fn(usize) -> Message + 'a>>,
+    mode: Mode<'a, Message>,
     grid: Option<bool>,
     stripes: Option<bool>,
     stretch_last: bool,
@@ -1186,6 +1211,7 @@ where
             on_select: Box::new(on_select),
             on_deselect: None,
             on_sort: None,
+            mode: Mode::One,
             grid: None,
             stripes: None,
             stretch_last: false,
@@ -1347,6 +1373,77 @@ where
         self.on_deselect = Some(Box::new(move || message.clone()));
         self
     }
+
+    /// Several rows selected, those at `rows`, in place of the one chosen
+    /// row of [`Table::new`]; `on_change` makes the message that hands over
+    /// the rows selected after a press or a key, in order. The table keeps
+    /// them as a [`super::List::selection`] does, as a KDE table under
+    /// `ExtendedSelection` and `SelectRows` (kde-more.md K281, K1173; probe
+    /// Q63, KQ-63.3): Shift with Left, Right, Home or End moves the current
+    /// cell along its row, the selection kept, the range from the anchor
+    /// to the current row; Ctrl+Shift+Home and Ctrl+Shift+End move it to
+    /// the first and the last cell without extending; Tab and Shift+Tab
+    /// move it as a plain key, selecting its row alone, with Control as
+    /// Control with a moving key (with several rows not measured). A press
+    /// of the right button acts as one of the left, as in a table choosing
+    /// one row (K293, K300), also on a selected row: K1224's kept
+    /// selection is stated for lists and trees alone. Each
+    /// selected row's cells are drawn whole, the grid line between two
+    /// selected rows kept, and every header over a selected cell (K1172).
+    /// Under `list.interaction` other than `QtItemView` every press
+    /// selects its row alone.
+    #[must_use]
+    pub fn selection(
+        mut self,
+        rows: impl IntoIterator<Item = usize>,
+        on_change: impl Fn(Vec<usize>) -> Message + 'a,
+    ) -> Self {
+        self.mode = Mode::Rows(Selection::new(rows, on_change));
+        self
+    }
+
+    /// Columns selected in place of rows, those at `columns`, at most one
+    /// where not `several`; `on_change` makes the message that hands over
+    /// the columns selected after a press or a key, in order. Under Qt's
+    /// item view model (`list.interaction` `QtItemView`) the table is a
+    /// row-selecting one with rows and columns traded, as a KDE table under
+    /// `SelectColumns` (kde-more.md K1182, K1183; probe Q65, KQ-65.1,
+    /// KQ-65.2): a press, and a key that moves the current cell, select its
+    /// column alone, Up, Down and the page keys keeping it; with Control a
+    /// key moves the current cell and, one column at most, turns off the
+    /// selected column it stays in and selects another alone, several
+    /// columns kept as they are (Ctrl+Home, Ctrl+End); a press on a
+    /// header makes the first row not disabled current in that column and
+    /// selects it alone (KQ-65.2: (0, 1) current and column 1 selected, from
+    /// another current cell too); Shift, Control with a press, Space,
+    /// Control with Space and Ctrl+A act on columns as on several rows
+    /// ([`Table::selection`]; with columns not measured). A selected
+    /// column's cells are drawn selected, but a disabled row's, and its
+    /// header over a selected cell, the others not (KQ-65.1).
+    #[must_use]
+    pub fn column_selection(
+        mut self,
+        columns: impl IntoIterator<Item = usize>,
+        several: bool,
+        on_change: impl Fn(Vec<usize>) -> Message + 'a,
+    ) -> Self {
+        self.mode = Mode::Columns(Selection::new(columns, on_change), !several);
+        self
+    }
+
+    /// Nothing selected, ever, in place of the one chosen row of
+    /// [`Table::new`], as a KDE table under `NoSelection` (kde-more.md
+    /// K1184; probe Q65, KQ-65.3): no cell and no header is drawn selected;
+    /// the current cell moves as in a table choosing rows, by presses and
+    /// keys, and under Qt's item view model a press on a header makes the
+    /// first row not disabled current in that column; while the table holds
+    /// the focus, the current cell is ringed by `list.item_focus`, as an
+    /// unselected one always is (K267).
+    #[must_use]
+    pub fn no_selection(mut self) -> Self {
+        self.mode = Mode::Nothing;
+        self
+    }
 }
 
 /// What the table's panel and its body share.
@@ -1491,6 +1588,7 @@ where
             on_select,
             on_deselect,
             on_sort,
+            mode,
             grid,
             stripes,
             stretch_last,
@@ -1521,7 +1619,9 @@ where
             .filter(|keys| keys.len() == count)
             .and_then(distinct);
         // A disabled row named as chosen is not drawn chosen (K275 (1)).
-        let chosen = selected.is_some_and(|row| row < count && !is_disabled(&flags, row));
+        let chosen: Vec<bool> = (0..columns.len())
+            .map(|i| header_selected(&mode, selected, i, (count, &flags)))
+            .collect();
         let shared = Rc::new(Shared {
             enabled,
             disabled: flags,
@@ -1533,11 +1633,13 @@ where
         let mut headers = Vec::with_capacity(columns.len());
         let mut lengths = Vec::with_capacity(columns.len());
         let mut sorts = Vec::with_capacity(columns.len());
-        for column in columns {
-            headers.push(match column.selected.filter(|_| chosen) {
-                Some(header) => header,
-                None => column.header,
-            });
+        for (i, column) in columns.into_iter().enumerate() {
+            headers.push(
+                match column.selected.filter(|_| chosen.get(i) == Some(&true)) {
+                    Some(header) => header,
+                    None => column.header,
+                },
+            );
             lengths.push(column.width);
             sorts.push(column.sort);
         }
@@ -1548,6 +1650,7 @@ where
             selected,
             on_select: Rc::clone(&on_select),
             on_deselect: on_deselect.clone(),
+            mode: mode.clone(),
             grid,
             stripes: stripes.unwrap_or(look.stripes),
             look: Arc::clone(&look),
@@ -1589,6 +1692,7 @@ where
             on_select,
             on_deselect,
             on_sort: on_sort.map(Rc::from),
+            mode,
             stretch_last,
             height,
             id,
@@ -1611,6 +1715,8 @@ struct Panel<'a, Message, Renderer> {
     on_select: Rc<dyn Fn(usize) -> Message + 'a>,
     on_deselect: Option<Rc<dyn Fn() -> Message + 'a>>,
     on_sort: Option<Rc<dyn Fn(usize) -> Message + 'a>>,
+    /// What the table selects.
+    mode: Mode<'a, Message>,
     /// Whether the last column takes the width the others leave.
     stretch_last: bool,
     height: Length,
@@ -1625,8 +1731,9 @@ struct Panel<'a, Message, Renderer> {
 /// last event, the header pressed, the cells' horizontal scroll, the
 /// header hovered and the one pressed at the last redraw, the frame's
 /// fades and each header's, the current row, the current cell's column,
-/// and the keyboard's modifiers as the last change of them left them, kept
-/// here, as the [`Shared`] is new at each `view`.
+/// the keyboard's modifiers as the last change of them left them, and the
+/// anchor of several selected rows or columns, kept here, as the
+/// [`Shared`] is new at each `view`.
 struct State {
     focus: Focus,
     over: bool,
@@ -1638,6 +1745,7 @@ struct State {
     current: Current,
     column: usize,
     modifiers: keyboard::Modifiers,
+    anchor: Anchor,
 }
 
 impl State {
@@ -1803,10 +1911,59 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
             .position(|section| section.bounds().contains(point))
     }
 
-    /// Whether row `selected` is one of the table's and not disabled, so
-    /// drawn chosen.
-    fn has_selection(&self) -> bool {
-        self.selected.is_some_and(|row| self.rows().enabled(row))
+    /// Whether column `i`'s header stands over a selected cell
+    /// ([`header_selected`]).
+    fn has_selection(&self, i: usize) -> bool {
+        header_selected(
+            &self.mode,
+            self.selected,
+            i,
+            (self.count, &self.shared.disabled),
+        )
+    }
+
+    /// The one chosen row the [`Current`] follows: none where the table
+    /// selects otherwise, whose current row moves by itself.
+    fn chosen(&self) -> Option<usize> {
+        self.selected.filter(|_| self.mode.is_one())
+    }
+
+    /// The selection of several rows or of columns changed as `change`
+    /// says, the current cell moving from `from` to `to` (a press's cell, a
+    /// key's target): the message handing over the items then selected,
+    /// where they changed; none where the table selects its one chosen row
+    /// or nothing.
+    fn select(
+        &self,
+        anchor: &mut Anchor,
+        change: impl Fn(bool) -> Change,
+        (from, to): (Option<(usize, usize)>, (usize, usize)),
+    ) -> Option<Message> {
+        let (selection, items, from, to, disabled) = match &self.mode {
+            Mode::Rows(selection) => (
+                selection,
+                self.count,
+                from.map(|(row, _)| row),
+                to.0,
+                self.shared.disabled.as_slice(),
+            ),
+            Mode::Columns(selection, _) => (
+                selection,
+                self.headers.len(),
+                from.map(|(_, column)| column),
+                to.1,
+                [].as_slice(),
+            ),
+            Mode::One | Mode::Nothing => return None,
+        };
+        let change = change(selection.items.contains(&to));
+        let now = anchor.apply(change, (from, to), &selection.items, items, disabled);
+        selection.changed(&now)
+    }
+
+    /// Whether the table selects one column at most.
+    fn single(&self) -> bool {
+        matches!(self.mode, Mode::Columns(_, true))
     }
 
     /// The current cell of the table in `state`: its row the [`Current`]
@@ -1814,10 +1971,10 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
     /// where none was; none in a table of no columns.
     fn current(&self, state: &State) -> Option<(usize, usize)> {
         let last = self.headers.len().checked_sub(1)?;
-        let row = if self.look.qt {
+        let row = if self.look.qt || !self.mode.is_one() {
             state
                 .current
-                .row(self.selected, self.rows(), &state.focus)?
+                .row(self.chosen(), self.rows(), &state.focus)?
         } else {
             self.selected.filter(|row| *row < self.count)?
         };
@@ -1965,6 +2122,7 @@ where
             current: Current::default(),
             column: 0,
             modifiers: keyboard::Modifiers::default(),
+            anchor: Anchor::default(),
         })
     }
 
@@ -2155,7 +2313,7 @@ where
         {
             operation.focusable(self.id.as_ref(), layout.bounds(), &mut state.focus);
             let rows = self.rows();
-            (state.current).follow(self.selected, rows, &state.focus, (false, false));
+            (state.current).follow(self.chosen(), rows, &state.focus, (false, false));
             if state.current.is_none() {
                 state.column = 0;
             }
@@ -2311,13 +2469,21 @@ where
         // table choosing rows makes no cell current (K274 (3)), under the
         // rows or on a scroll bar (K273 (2)).
         let mut empty_press = false;
+        // The column whose header a press made current, where the table
+        // selects columns or nothing (KQ-65.2, KQ-65.3).
+        let mut header_cell = None;
         match event {
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
             | Event::Touch(touch::Event::FingerPressed { .. }) => {
                 if let Some(i) = hovered.filter(|_| !shell.is_event_captured()) {
                     state.pressed = Some(i);
                     state.focus.focus();
-                    empty_press = true;
+                    let moves = matches!(self.mode, Mode::Columns(..) | Mode::Nothing);
+                    if self.look.qt && moves {
+                        header_cell = Some(i);
+                    } else {
+                        empty_press = true;
+                    }
                     shell.capture_event();
                 } else if !over {
                     state.focus.unfocus();
@@ -2369,7 +2535,7 @@ where
         // The rows' keys are followed before a pressed cell is taken, whose
         // row's number is the new rows'.
         let rows = self.rows();
-        (state.current).follow(self.selected, rows, &state.focus, (empty_press, activated));
+        (state.current).follow(self.chosen(), rows, &state.focus, (empty_press, activated));
         if state.current.is_none() {
             // The first column where a cell is next made current (T1).
             state.column = 0;
@@ -2379,8 +2545,10 @@ where
             // shown at the place it held before the removal (K275 (7), K277
             // (M5), the ruling's Addendum 2), where the application names
             // no chosen row and no cell is pressed, in a disabled table too
-            // (K288), under Qt's item view model alone.
+            // (K288), under Qt's item view model alone; not where the table
+            // selects otherwise (not measured).
             if self.look.qt
+                && self.mode.is_one()
                 && pressed_cell.is_none()
                 && !doubled
                 && !self.selected.is_some_and(|chosen| rows.enabled(chosen))
@@ -2389,12 +2557,40 @@ where
                 reveal = Some((row, was));
             }
         }
+        if let Some(column) = header_cell
+            && let Some(row) = rows.first()
+        {
+            // A press on a header makes the first row's cell in its column
+            // current, from another current cell too, and selects that
+            // column alone (KQ-65.2, KQ-65.3: row 0).
+            let from = self.current(state);
+            let message = self.select(&mut state.anchor, |_| Change::Alone, (from, (row, column)));
+            if let Some(message) = message {
+                shell.publish(message);
+            }
+            state.current.set(row);
+            state.column = column;
+            shell.request_redraw();
+        }
         if doubled {
             if double_ends_the_wait(event) {
                 state.current.double_clicked();
             }
             shell.request_redraw();
         } else if let Some((row, column)) = pressed_cell {
+            // Shift and Control count under Qt's item view model alone.
+            let modifiers = if self.look.qt {
+                state.modifiers
+            } else {
+                keyboard::Modifiers::default()
+            };
+            let single = self.single();
+            let from = self.current(state);
+            let change = |selected| press_change(event, modifiers, selected, (single, false));
+            let message = self.select(&mut state.anchor, change, (from, (row, column)));
+            if let Some(message) = message {
+                shell.publish(message);
+            }
             state.current.set(row);
             state.column = column;
             let timed = self.look.double_click.is_some() && self.look.reveal_wait.is_some();
@@ -2426,13 +2622,18 @@ where
                 Some((row, column)) => body(layout)
                     .and_then(|body| body.children().nth(row))
                     .and_then(|row| row.children().nth(column))
-                    .map(|cell| {
+                    .zip(view_of(layout))
+                    .map(|(cell, view)| {
                         crate::scale::menu_key_item_point(
                             cell.bounds(),
                             offset.unwrap_or(Vector::ZERO),
+                            view.position(),
                         )
                     }),
-                None => Some(crate::scale::menu_key_view_point(layout.bounds())),
+                None => {
+                    state.current.menu_key_none();
+                    Some(crate::scale::menu_key_view_point(layout.bounds()))
+                }
             };
             if let Some(centre) = centre {
                 crate::scale::menu_key_at(centre);
@@ -2443,14 +2644,46 @@ where
         } else {
             Step::Pass
         };
+        if held && self.look.qt && self.mode.extended() && is_select_all(event) {
+            // Ctrl+A selects every row not disabled, or every column, the
+            // current cell and the anchor kept (KQ-63.3; with columns not
+            // measured).
+            let cell = self.current(state).unwrap_or_default();
+            if let Some(message) =
+                self.select(&mut state.anchor, |_| Change::All, (Some(cell), cell))
+            {
+                shell.publish(message);
+            }
+            shell.capture_event();
+        }
+        let single = self.single();
         match step {
             Step::To(row, column) => {
                 // Control turns the target's row over (K274 (1), K275 (6)).
                 let control = held_control(event);
-                let on_deselect = self.on_deselect.as_deref();
-                if let Some(message) =
+                let message = if self.mode.is_one() {
+                    let on_deselect = self.on_deselect.as_deref();
                     moved_to(row, self.selected, control, &*self.on_select, on_deselect)
-                {
+                } else {
+                    // Several rows or columns by Shift and Control
+                    // (KQ-63.3), one column at most as one row (KQ-65.1);
+                    // Space adds the current one; Tab and Shift+Tab move as
+                    // a plain key, with Control as Control with one (not
+                    // measured).
+                    let modifiers = if tab_key(event).is_some() && !control {
+                        keyboard::Modifiers::default()
+                    } else {
+                        key_modifiers(event)
+                    };
+                    let change = |_| match (is_space(event), single) {
+                        (true, true) => Change::One(false),
+                        (true, false) => Change::Add,
+                        (false, _) => key_change(modifiers, single),
+                    };
+                    let from = self.current(state);
+                    self.select(&mut state.anchor, change, (from, (row, column)))
+                };
+                if let Some(message) = message {
                     shell.publish(message);
                 }
                 state.current.set(row);
@@ -2458,11 +2691,24 @@ where
                 reveal = Some((row, None));
             }
             Step::Toggle => {
-                let current = self.current(state).map(|(row, _)| row);
-                let on_deselect = self.on_deselect.as_deref();
-                if let Some(message) = current
-                    .and_then(|row| toggled(row, self.selected, &*self.on_select, on_deselect))
-                {
+                let current = self.current(state);
+                let message = if self.mode.is_one() {
+                    let on_deselect = self.on_deselect.as_deref();
+                    current.and_then(|(row, _)| {
+                        toggled(row, self.selected, &*self.on_select, on_deselect)
+                    })
+                } else {
+                    let change = |_| {
+                        if single {
+                            Change::One(true)
+                        } else {
+                            Change::Toggle
+                        }
+                    };
+                    current
+                        .and_then(|cell| self.select(&mut state.anchor, change, (Some(cell), cell)))
+                };
+                if let Some(message) = message {
                     shell.publish(message);
                 }
             }
@@ -2502,9 +2748,8 @@ where
                 (None, _) => state.current.unwait(),
             }
             if let Some(part) = &self.look.header_fades {
-                let selected = self.has_selection();
                 let states: Vec<WidgetState> = (0..count)
-                    .map(|i| header_state(selected, state.header_pointer(i, hovered)))
+                    .map(|i| header_state(self.has_selection(i), state.header_pointer(i, hovered)))
                     .collect();
                 state.headers.resize_with(count, Fades::default);
                 if frame_parts(&mut state.headers, &part.runs, &states, *now) {
@@ -2614,7 +2859,6 @@ where
                 Some((hovered, _)) => hovered,
                 None => self.header_at(layout, cursor, state.scrolled),
             };
-            let selected = self.has_selection();
             let scrolled = state.scrolled;
             let clip = moved(strip, Vector::new(scrolled, 0.0));
             let frame = moved(frame, Vector::new(scrolled, 0.0));
@@ -2684,6 +2928,7 @@ where
                         .enumerate()
                     {
                         let pointer = state.header_pointer(i, hovered);
+                        let selected = self.has_selection(i);
                         let Some(paint) =
                             header_index(selected, pointer).and_then(|at| look.headers.get(at))
                         else {
@@ -2863,6 +3108,9 @@ struct Body<'a, Message, Renderer> {
     selected: Option<usize>,
     on_select: Rc<dyn Fn(usize) -> Message + 'a>,
     on_deselect: Option<Rc<dyn Fn() -> Message + 'a>>,
+    /// What the table selects; but for its one chosen row, the
+    /// [`Panel`] selects at a press on a cell.
+    mode: Mode<'a, Message>,
     /// The grid's width, where it is shown.
     grid: Option<f32>,
     stripes: bool,
@@ -3226,7 +3474,8 @@ where
                     state.pressed = Some((r, c));
                     self.shared.pressed_cell.set(Some((r, c)));
                     let control = self.shared.modifiers.get().control();
-                    if Some(r) != self.selected {
+                    let one = self.mode.is_one();
+                    if Some(r) != self.selected && one {
                         shell.publish((self.on_select)(r));
                     }
                     // Ctrl+click clears the chosen row's choice and leaves
@@ -3235,7 +3484,7 @@ where
                     // (SingleSelection: probe G6, K447; probe Q11, K554),
                     // as iced's do not: where the view runs Qt's model.
                     state.toggles =
-                        (self.look.qt && control && Some(r) == self.selected).then_some(r);
+                        (self.look.qt && one && control && Some(r) == self.selected).then_some(r);
                     self.shared.hit.set(true);
                     if keeps_press(event) {
                         shell.capture_event();
@@ -3291,15 +3540,18 @@ where
             let alternate = self.stripes && r % 2 == 1;
             // A disabled row: a disabled table's look, never drawn chosen
             // (K275 (1)).
-            let (row_look, chosen) = if is_disabled(&self.shared.disabled, r) {
-                (&*self.off, false)
-            } else {
-                (look, self.selected == Some(r))
-            };
+            let off = is_disabled(&self.shared.disabled, r);
+            let row_look = if off { &*self.off } else { look };
+            // A cell selected by its row, or by its column (KQ-65.1).
+            let selects = |c: usize| !off && self.mode.selects(self.selected, (r, c));
+            // The part of the row beside its last column: chosen with the
+            // row alone.
+            let chosen = !matches!(self.mode, Mode::Columns(..)) && selects(0);
             let cells_look = &row_look.cells;
             let mut cells = row.iter();
             let last = node.children().count().saturating_sub(1);
             for (c, column) in node.children().enumerate() {
+                let chosen = selects(c);
                 let content = cells.next().and_then(|cell| Some((cell, children.next()?)));
                 if !shown {
                     continue;

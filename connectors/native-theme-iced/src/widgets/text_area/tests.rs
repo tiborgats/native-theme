@@ -1567,6 +1567,44 @@ fn a_selected_middle_paragraphs_line_iced_fills_nothing_under_keeps_the_texts_co
     Ok(())
 }
 
+/// Review 63 minor 3: a layout that changes none of a selected middle
+/// line's text, its selected bytes, the size, the line height and the width
+/// lays the line no more: the bytes iced fills that the last layout kept for
+/// it are taken as kept (a stand-in planted there survives the next
+/// layout).
+#[test]
+fn a_layout_that_changes_nothing_lays_no_selected_middle_line_again() -> TestResult {
+    let r = kde();
+    let middle = "abcd אבגד הוזח efgh".to_owned();
+    let mut content = Content::with_text(&format!("abc\n{middle}\nabc"));
+    content.move_to(text_editor::Cursor {
+        position: Position { line: 2, column: 1 },
+        selection: Some(Position { line: 0, column: 1 }),
+    });
+    let sent = Sent::default();
+    let mut window = Window::new(
+        logged_high(&r, &content, &sent, 200.0)?,
+        Size::new(300.0, 220.0),
+    )?;
+    window.focus(ID);
+    window.relayout();
+    let key = (1, middle.clone(), 0, middle.len());
+    let kept = |window: &Window<'_>| {
+        state_of::<State>(&window.tree).map(|state| state.filled.lines.get(&key).cloned())
+    };
+    assert!(
+        kept(&window).flatten().is_some(),
+        "the middle line laid and kept"
+    );
+    let planted = vec![0..1];
+    if let Some(state) = state_mut::<State>(&mut window.tree) {
+        state.filled.lines.insert(key.clone(), planted.clone());
+    }
+    window.relayout();
+    assert_eq!(kept(&window), Some(Some(planted)), "laid no more");
+    Ok(())
+}
+
 /// K1158 to K1162: End with a selection goes as from a caret at the cursor
 /// alone, under K1147 and K1148's rule from the visual line Qt shows the
 /// cursor on, the anchor playing no part, and drops the
@@ -2233,6 +2271,63 @@ fn end_after_a_key_that_moves_nothing_still_takes_its_second_step() -> TestResul
         };
         assert_eq!(content.cursor().position, want, "{case}");
         assert_eq!(content.cursor().selection, None, "{case}");
+    }
+    Ok(())
+}
+
+/// Review 63 S2: End after Down in the same batch of events, no frame
+/// between, the application performing neither before End (iced_winit
+/// 0.14.1 `src/lib.rs`, `run_instance`, `AboutToWait`): End goes where Qt's
+/// End goes from the line Down took the cursor to (K1147, K1148), not from
+/// the caret of the frame before. At all eight of [`k1093_breaks`]'s breaks,
+/// under kde-breeze's `QtFlag`, the cursor at the start of a line `abc`
+/// above `b`'s paragraph; where Down alone takes it is read first.
+#[test]
+fn end_after_down_in_the_same_batch_goes_from_the_line_down_took_it_to() -> TestResult {
+    let r = kde();
+    let (breaks, _) = k1093_breaks(&r)?;
+    assert_eq!(breaks.len(), 8);
+    let room = text_box_room(&r)?;
+    let key = |named: Named| key_event(keyboard::Key::Named(named), None, false);
+    for b in &breaks {
+        let case = format!("{:?} p {}", b.text, b.position);
+        let text = format!("abc\n{}", b.text);
+        let size = Size::new(b.width + room, 100.0);
+        let mut ended = Vec::with_capacity(2);
+        for keys in [&[Named::ArrowDown][..], &[Named::ArrowDown, Named::End]] {
+            let mut content = Content::with_text(&text);
+            content.move_to(text_editor::Cursor {
+                position: Position { line: 0, column: 0 },
+                selection: None,
+            });
+            let sent = Sent::default();
+            let mut window = Window::new(logged(&r, &content, &sent)?, size)?;
+            window.focus(ID);
+            let _ = window.redraw_at(Instant::now());
+            for named in keys {
+                let _ = window.event(key(*named), mouse::Cursor::Unavailable);
+            }
+            let mut tree = std::mem::replace(&mut window.tree, Tree::empty());
+            drop(window);
+            performed(&mut content, &sent);
+            for _ in 0..REDRAW_ROUNDS {
+                let mut window = resumed(&r, &content, &sent, 100.0, size, tree)?;
+                let _ = window.redraw_at(Instant::now());
+                tree = std::mem::replace(&mut window.tree, Tree::empty());
+                drop(window);
+                performed(&mut content, &sent);
+            }
+            ended.push(content.cursor());
+        }
+        let [down, end] = ended[..] else {
+            return Err(format!("{case}: two runs").into());
+        };
+        assert_eq!(down.position.line, 1, "{case}: Down");
+        let want = Position {
+            line: 1,
+            column: qt_end_from(b, down.position.column)?,
+        };
+        assert_eq!((end.position, end.selection), (want, None), "{case}");
     }
     Ok(())
 }

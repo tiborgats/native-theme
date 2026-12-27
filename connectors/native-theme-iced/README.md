@@ -413,16 +413,24 @@ let controls: Column<'_, Message> = column![
   `list.interaction` `QtItemView` the right press that opens it reaches a
   `List` or `Table` under it first, which chooses the row under the
   pointer, as KDE's view does before it sends its context menu event
-  (K300, KQ-72.7). Over a focused `List` or `Table` under `QtItemView`
+  (K300, KQ-72.7); any other widget under the pointer takes that press too
+  (a slider takes the focus, an expander's header that acts at the press
+  toggles): the press first, then the menu, is Qt's order of events
+  (KQ-65.4), while what each such widget of KDE's does with a right press
+  was not measured.
+  Over a focused `List` or `Table` under `QtItemView`
   the Menu key opens it at the current row's or cell's centre as Qt's
   `QRect::center()` takes it, also scrolled out of view, or at the view's
   middle (w / 2, (h − 1) / 2) with none current, wherever the pointer is,
-  the choice unchanged (K1185, KQ-72.1 to KQ-72.3); under KDE's placement
+  the choice unchanged (K1185, KQ-72.1 to KQ-72.3), and once a menu opened
+  with none current closes, the first row (a table's first cell) is
+  current, nothing chosen (KQ-72.3, KQ-65.4); under KDE's placement
   to the point's right, right to left too, unless the pointer was last
   seen from 3 px left or above to 2 px right or below of it, then to the
   left of the pointer's x (K1186, KQ-72.6; its slide and flip at the
   window's edges not measured; a point above or below the window opens it
-  inside the window, where KDE's opens on the screen outside it).
+  inside the window, at its top or bottom edge, where KDE's opens on the
+  screen outside it).
   Shift+F10 opens nothing, as in KDE (KQ-72.4).
 - Mnemonics (opt-in): `widgets::menu::mnemonic_bar` takes its titles and
   `Entry::mnemonic` a row's label as Qt reads them, `&File` marking the F
@@ -712,6 +720,21 @@ let controls: Column<'_, Message> = column![
   asked with `DISABLED` (kde-breeze dark #222528), Space and Control with
   Space choosing nothing on it, a table's Left, Right, Home and End doing
   nothing (K275, K277).
+  `List::selection` and `Table::selection` select several rows in place
+  of the one chosen row, the connector keeping the anchor and the rows a
+  Control press left, as a KDE view under `ExtendedSelection` (K281,
+  K1172, K1173): Shift with a press or a moving key selects the range
+  from the anchor, beside the rows a Control press or Ctrl+Space left;
+  a Control press and Ctrl+Space turn one row over; Control with a key
+  moves the current row alone; Ctrl+A selects every row not disabled; a
+  right press on a selected row of a list keeps the selection (K1224,
+  stated for lists and trees alone; a table's acts as a left one); each
+  selected row is drawn as a lone one. `Table::column_selection` selects
+  columns, one at most or several, as a KDE table under `SelectColumns`
+  (K1182, K1183: a row-selecting table with rows and columns traded, a
+  header's press making its column's first cell current and selecting
+  it), and `Table::no_selection` nothing, the current cell ringed while
+  focused and a header's press moving it (K1184).
 - `widgets::Table` (`Column`, `Sort`) — a table view as `list.*` states it
   for a table: the frame as `List`'s; the column headers in `list.header`
   by state (`SELECTED` over a selected row), their bottom line, a

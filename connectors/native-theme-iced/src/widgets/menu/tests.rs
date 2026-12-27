@@ -5961,8 +5961,10 @@ fn left_click(window: &mut Window<'_>, point: Point) {
 /// kde-more.md K1185, K1186 (probe Q72, KQ-72.1, KQ-72.3, KQ-72.4,
 /// KQ-72.6): in a table under Qt's item view model, the view focused with
 /// no current cell (by a press under the rows), the Menu key opens the
-/// context menu at the view's middle, w / 2 and (h − 1) / 2 rounded down;
-/// cell (3, 1) made current by a click, whose choice the
+/// context menu at the view's middle, w / 2 and (h − 1) / 2 rounded down,
+/// and once that menu closes cell (0, 0) is current, nothing chosen, the
+/// Menu key opening the next menu at its centre (KQ-72.3, KQ-65.4; review 63
+/// S3); cell (3, 1) made current by a click, whose choice the
 /// application does not take (the table built with none chosen), at the
 /// cell's centre as Qt's `QRect::center()` takes
 /// it, wherever the pointer is: left to right its corner
@@ -6008,6 +6010,17 @@ fn the_menu_key_opens_the_context_menu_at_the_current_cells_centre() -> TestResu
         );
         let _ = send(&mut window, escape(), at(far));
         assert!(context_open(&mut window).is_none(), "{what}: Escape");
+        hover(&mut window, far);
+        let _ = send(&mut window, menu_key(), at(far));
+        let (panel, _) = context_open(&mut window).ok_or("not open after the close")?;
+        let first = cell_centre(Layout::new(&window.node), 0, 0)?;
+        assert_eq!(
+            (panel.x, panel.y),
+            (r(first.x).min(SIZE.width - panel.width), r(first.y)),
+            "{what}: (0, 0) current after the close"
+        );
+        assert!(chosen.borrow().is_empty(), "{what}: nothing chosen");
+        let _ = send(&mut window, escape(), at(far));
         let three = cell_centre(Layout::new(&window.node), 3, 1)?;
         left_click(&mut window, three);
         assert_eq!(*chosen.borrow(), vec![3], "{what}: the click");
@@ -6051,7 +6064,9 @@ fn the_menu_key_opens_the_context_menu_at_the_current_cells_centre() -> TestResu
 /// wheel past it, the point above the view; iced keeps the menu inside the
 /// window, so it opens at the window's top, at the cell's x, where KDE's
 /// opens above the window on the screen. Before the scroll it opens at the
-/// cell's centre. The opening press chooses no row.
+/// cell's centre. The opening press chooses no row. A row clicked at the
+/// end and scrolled out below the view: the menu at the window's bottom
+/// (review 63 M1), where KDE's opens below the window (KQ-72.2).
 #[test]
 fn the_menu_key_opens_the_context_menu_for_a_cell_scrolled_out_of_view() -> TestResult {
     use crate::widgets::drop_down::tests::{held_key, key_event};
@@ -6073,7 +6088,7 @@ fn the_menu_key_opens_the_context_menu_for_a_cell_scrolled_out_of_view() -> Test
         false,
         keyboard::Modifiers::empty(),
     );
-    let _ = send(&mut window, escape, at(far));
+    let _ = send(&mut window, escape.clone(), at(far));
     let middle = window.node.bounds().center();
     hover(&mut window, middle);
     let wheel = mouse::Event::WheelScrolled {
@@ -6085,20 +6100,61 @@ fn the_menu_key_opens_the_context_menu_for_a_cell_scrolled_out_of_view() -> Test
     let (panel, _) = context_open(&mut window).ok_or("not open out of view")?;
     assert_eq!((panel.x, panel.y), (r(two.x), 0.0), "out of view");
     assert_eq!(*chosen.borrow(), vec![2], "the opening press");
+    let _ = send(&mut window, escape, at(far));
+    let (low, cell) = scrolled_out_below(&mut window, &chosen, |node, row| {
+        cell_centre(Layout::new(node), row, 1)
+    })?;
+    hover(&mut window, far);
+    let _ = send(&mut window, menu_key(), at(far));
+    let (panel, _) = context_open(&mut window).ok_or("not open out of view below")?;
+    assert!(cell.y > SIZE.height + panel.height, "row {low} far below");
+    assert_eq!(
+        (panel.x, panel.y),
+        (r(cell.x), SIZE.height - panel.height),
+        "out of view below"
+    );
     Ok(())
+}
+
+/// Scrolls the view filling `window` to its end by the wheel, clicks the
+/// row at the window's middle, at the x of the centre `centre` gives row 0
+/// (a table's cell), and scrolls back to the top by the
+/// wheel: the row clicked, as `chosen` was told it, and its centre as laid,
+/// unscrolled, by `centre`, below the view.
+fn scrolled_out_below(
+    window: &mut Window<'_>,
+    chosen: &Chosen,
+    centre: impl Fn(&layout::Node, usize) -> Result<Point, &'static str>,
+) -> Result<(usize, Point), &'static str> {
+    let middle = window.node.bounds().center();
+    let wheel = |y: f32| {
+        Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Lines { x: 0.0, y },
+        })
+    };
+    hover(window, middle);
+    let _ = send(window, wheel(-100.0), at(middle));
+    left_click(window, Point::new(centre(&window.node, 0)?.x, middle.y));
+    let low = chosen.borrow().last().copied().ok_or("no row clicked")?;
+    hover(window, middle);
+    let _ = send(window, wheel(100.0), at(middle));
+    Ok((low, centre(&window.node, low)?))
 }
 
 /// Probe Q72, KQ-72.1 to KQ-72.4, KQ-72.6: in a list under Qt's item view
 /// model the Menu key opens the context menu as in a table: a list of 12
 /// rows focused with no current row (by a press under the rows), at the
-/// list's middle, w / 2 and (h − 1) / 2 rounded down; in a list of 40
+/// list's middle, w / 2 and (h − 1) / 2 rounded down, and once that menu
+/// closes at row 0's centre, row 0 then current (KQ-72.3; review 63 S3); in
+/// a list of 40
 /// rows, row 3 made current by a click, at the row's
 /// centre as Qt's `QRect::center()` takes it, the pointer far; right to
 /// left with the pointer 1 px right of that centre, to the left of the
 /// pointer's x; after the wheel scrolled the row out above the view, at
 /// the row's x, the window's top (iced keeps the menu inside the window,
-/// where KDE's opens above it on the screen). Shift+F10 opens nothing. The
-/// opening press chooses no row.
+/// where KDE's opens above it on the screen), and after a row clicked at the
+/// end is scrolled out below, at the window's bottom (review 63 M1).
+/// Shift+F10 opens nothing. The opening press chooses no row.
 #[test]
 fn the_menu_key_opens_a_lists_context_menu_at_the_current_rows_centre() -> TestResult {
     use crate::widgets::drop_down::tests::{held_key, key_event};
@@ -6132,6 +6188,16 @@ fn the_menu_key_opens_a_lists_context_menu_at_the_current_rows_centre() -> TestR
             (panel.x, panel.y),
             (middle.x, middle.y),
             "{what}: no current row"
+        );
+        let _ = send(&mut window, escape(), at(far));
+        hover(&mut window, far);
+        let _ = send(&mut window, menu_key(), at(far));
+        let (panel, _) = context_open(&mut window).ok_or("not open after the close")?;
+        let first = row_centre(Layout::new(&window.node), 0)?;
+        assert_eq!(
+            (panel.x, panel.y),
+            (r(first.x).min(SIZE.width - panel.width), r(first.y)),
+            "{what}: row 0 current after the close"
         );
         let (mut window, chosen) = context_over_list(&theme, 40)?;
         let three = row_centre(Layout::new(&window.node), 3)?;
@@ -6176,6 +6242,23 @@ fn the_menu_key_opens_a_lists_context_menu_at_the_current_rows_centre() -> TestR
         let (panel, _) = context_open(&mut window).ok_or("not open out of view")?;
         assert_eq!((panel.x, panel.y), (r(three.x), 0.0), "{what}: out of view");
         assert_eq!(*chosen.borrow(), vec![3], "{what}: the opening presses");
+        let _ = send(&mut window, escape(), at(far));
+        let (low, row) = scrolled_out_below(&mut window, &chosen, |node, index| {
+            row_centre(Layout::new(node), index)
+        })?;
+        hover(&mut window, far);
+        let _ = send(&mut window, menu_key(), at(far));
+        let (panel, _) = context_open(&mut window).ok_or("not open out of view below")?;
+        assert!(
+            row.y > SIZE.height + panel.height,
+            "{what}: row {low} far below"
+        );
+        let x = r(row.x).min(SIZE.width - panel.width);
+        assert_eq!(
+            (panel.x, panel.y),
+            (x, SIZE.height - panel.height),
+            "{what}: out of view below"
+        );
     }
     Ok(())
 }
@@ -6307,5 +6390,36 @@ fn a_right_press_on_a_row_chooses_it_and_opens_the_context_menu() -> TestResult 
     assert_eq!(*chosen.borrow(), vec![4], "the table's row 4");
     let (panel, _) = context_open(&mut window).ok_or("the table's menu not open")?;
     assert_eq!((panel.x, panel.y), (r_of(cell.x), r_of(cell.y)));
+    Ok(())
+}
+
+/// K300 with K705: two right presses in one batch of events, as iced's
+/// runtime hands a batch to the window's widgets alone where no menu was open
+/// at its start (iced_runtime 0.14.0 `UserInterface::update`). The first
+/// chooses its row and opens the menu; the second closes it and chooses no
+/// row, as KDE's menu, open from the first press, takes the second.
+#[test]
+fn a_second_right_press_in_the_opening_batch_closes_the_menu_and_chooses_no_row() -> TestResult {
+    let r = kde();
+    let (mut window, chosen) = context_over_list(&r, 12)?;
+    let row_at = |window: &Window<'_>, index: usize| {
+        crate::widgets::rows::content(Layout::new(&window.node))
+            .and_then(|rows| rows.children().nth(index))
+            .map(|row| row.bounds().center())
+            .ok_or("no row")
+    };
+    let (five, seven) = (row_at(&window, 5)?, row_at(&window, 7)?);
+    hover(&mut window, five);
+    let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right));
+    let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Right));
+    let _ = window.event(press.clone(), at(five));
+    let _ = window.event(release.clone(), at(five));
+    let _ = window.event(press, at(seven));
+    let _ = window.event(release, at(seven));
+    assert_eq!(*chosen.borrow(), vec![5], "the second press chooses none");
+    assert!(
+        context_open(&mut window).is_none(),
+        "closed by the second press"
+    );
     Ok(())
 }

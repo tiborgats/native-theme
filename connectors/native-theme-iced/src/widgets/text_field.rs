@@ -816,11 +816,14 @@ pub(crate) struct CaretPlace {
 /// held, where it is Ctrl+Insert, Shift+Insert or Shift+Delete, which Qt's
 /// line edit takes as copy, paste and cut, as Ctrl+C, Ctrl+V and Ctrl+X
 /// (kde-more.md K1171): iced's field takes those three by their letters
-/// with Control as it last saw the modifiers (iced_widget 0.14.2
-/// `src/text_input.rs`, `update`), so it is handed Control, the letter,
-/// and the modifiers as they are. Shift+Delete with nothing selected
-/// (`selected` false) hands it nothing, as Qt's deletes no character there
-/// and iced's Delete would. `None` for any other key.
+/// with the platform's command key (`Modifiers::command`, Control but on
+/// macOS, where it is the Logo key) as it last saw the modifiers
+/// (iced_widget 0.14.2 `src/text_input.rs`, `update`), so it is handed
+/// that key, the letter, and the modifiers as they are (review 63 minor 2).
+/// Shift+Delete with nothing selected (`selected` false) hands it nothing,
+/// as Qt's deletes no character there and iced's Delete would; the key is
+/// taken, as the text area's binding takes it (review 63 minor 1). `None`
+/// for any other key.
 fn clipboard_keys(
     key: &keyboard::Key,
     modifiers: keyboard::Modifiers,
@@ -839,7 +842,7 @@ fn clipboard_keys(
     let held = |modifiers| Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers));
     let letter = keyboard::Key::Character(letter.into());
     Some(vec![
-        held(keyboard::Modifiers::CTRL),
+        held(keyboard::Modifiers::COMMAND),
         Event::Keyboard(keyboard::Event::KeyPressed {
             key: letter.clone(),
             modified_key: letter,
@@ -847,7 +850,7 @@ fn clipboard_keys(
                 keyboard::key::NativeCode::Unidentified,
             ),
             location: keyboard::Location::Standard,
-            modifiers: keyboard::Modifiers::CTRL,
+            modifiers: keyboard::Modifiers::COMMAND,
             text: None,
             repeat: false,
         }),
@@ -1125,6 +1128,9 @@ where
         }
         let published = !inner.is_empty();
         shell.merge(inner, |message| message);
+        if events.is_empty() {
+            shell.capture_event();
+        }
 
         let input = input_of::<Renderer::Paragraph>(tree);
         let value = self.shown();

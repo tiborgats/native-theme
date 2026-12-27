@@ -717,6 +717,14 @@ Read from iced's source and the connector's tests (review 61, MINOR 2); no pixel
 |---|---|---|---|---|---|---|---|---|
 | native-theme-iced src/widgets/text_area.rs, `TextArea`; iced's `text_editor` | `[toolkit]`: End after iced's triple click goes to the visual line's end, not the paragraph's | D | No longer true (iced round 63, review 62 S4, refiled as `[error 0.8.3]` and fixed): iced's `Action::Move(Motion::Right)` with a selection sets the cursor at the selection's end and drops it (iced_graphics 0.14.0 `src/text/editor.rs`, `perform`), and a line selection ends at its last line's length (cosmic-text 0.15 `src/edit/mod.rs`, `selection_bounds`), which is K1160's End; so under `caret.direction_mark` `QtFlag` the area sends `Move(Right)` in place of iced's End from a paragraph its triple click chose (`TextArea::line_end`). The row's first reading (iced's `Action` holds no move to a paragraph's end) was wrong | iced | - | NEW | the test `end_with_a_selection_goes_from_the_cursor_as_k1162_reads` (its `SelectLine` case at the paragraph's end at once, iced's own End elsewhere) | 0.8.3 |
 
+## iced's context menu from the Menu key out of view (iced round 64, 2026-12-26)
+
+Review 63 MINOR 5; read from iced's source and the connector's tests, no pixels compared.
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| native-theme-iced README.md, Menus; src/widgets/menu.rs, `Context` | `[toolkit]`: a context menu the Menu key opens for an item scrolled out of view opens inside the window, at its top or bottom edge | U | KDE's view opens it at the item's centre wherever that lies, above or below the window on the screen (KQ-72.2, K1185); an iced overlay is laid in the window's bounds and drawn inside the window alone (iced_core 0.14.0 `overlay::Overlay::layout`, handed the window's size), so the connector keeps the menu inside it on both axes (review 63 M1) | iced | - | NEW | the tests `the_menu_key_opens_the_context_menu_for_a_cell_scrolled_out_of_view`, `the_menu_key_opens_a_lists_context_menu_at_the_current_rows_centre` | - |
+
 ## Counts
 
 The second row of design run 13 is sized by part; four NEW rows of class E on gpui's tables (a screen reader, the rows
@@ -729,10 +737,10 @@ column.
 | E | 126 | 75 | 34 | 24 | 11 |
 | M | 26 | 19 | 16 | 2 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 42 | 39 | 0 | 0 | 0 |
+| U | 43 | 40 | 0 | 0 | 0 |
 | D | 97 | 84 | 18 | 0 | 1 |
 | F | 40 | 18 | 0 | 1 | 0 |
-| all | 336 | 235 | 68 | 27 | 13 |
+| all | 337 | 236 | 68 | 27 | 13 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

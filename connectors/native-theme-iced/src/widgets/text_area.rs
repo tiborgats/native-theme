@@ -2,6 +2,7 @@
 //! highlighter of ours and its caret by our clock.
 
 use std::cell::Cell;
+use std::collections::HashMap;
 use std::ops::Range;
 use std::rc::Rc;
 
@@ -349,11 +350,28 @@ struct State {
     /// End's press still to come, at the next redraw request
     /// ([`EndPending`]).
     end_pending: Option<EndPending>,
-    /// The area sent a scroll since the last redraw request, which the
-    /// application performs only after the events of the same batch
-    /// (iced_winit 0.14.1 `src/lib.rs`, `run_instance`, `AboutToWait`):
-    /// the caret that request reported no longer stands where it did.
-    scrolled: bool,
+    /// The area sent a scroll or another action since the last redraw
+    /// request, which the application performs only after the events of
+    /// the same batch (iced_winit 0.14.1 `src/lib.rs`, `run_instance`,
+    /// `AboutToWait`): the caret that request reported, and the cursor and
+    /// the selection the area holds, may no longer stand where they will
+    /// (review 63 S2).
+    moved: bool,
+    /// The bytes iced fills on the lines last laid for them.
+    filled: FilledLines,
+}
+
+/// The selected bytes iced fills on each line [`TextArea::filled`] laid,
+/// kept while the text's size, line height and width are those it was
+/// laid at (`laid`, their debug form), the font the renderer's default,
+/// so that a layout that changes
+/// none of a line's text, its selected bytes and those lays it no more
+/// (review 63 minor 3): by the line's number, its text and the selected
+/// bytes' start and end.
+#[derive(Debug, Default)]
+struct FilledLines {
+    laid: String,
+    lines: HashMap<(usize, String, usize, usize), Vec<Range<usize>>>,
 }
 
 /// What End does ([`TextArea::end_plan`], [`TextArea::caret_end`]).
@@ -373,10 +391,11 @@ enum EndPlan {
     /// iced's `Move(Right)` in place of its End, to the end of the
     /// paragraph a triple click chose ([`TextArea::line_end`]).
     Line,
-    /// End from a caret after a scroll the application has not performed
-    /// yet ([`State::scrolled`]): a scroll of no line in place of iced's
-    /// End, which moves nothing, and the press at the next redraw request,
-    /// from the caret reported there.
+    /// End after a scroll or another action the application has not
+    /// performed yet ([`State::moved`]): a scroll of no line in place of
+    /// iced's End, which moves nothing, and End taken at the next redraw
+    /// request from the cursor, the selection and the caret as they stand
+    /// there ([`EndPending::waited`]).
     Wait,
 }
 
@@ -391,6 +410,9 @@ struct EndPending {
     text: String,
     from_caret: bool,
     scrolled: bool,
+    /// End itself still to be taken ([`EndPlan::Wait`]): from the cursor
+    /// as it stands at the redraw request, the rest of these unused.
+    waited: bool,
 }
 
 /// How iced's editor takes a press, in the actions it performs before it
@@ -460,7 +482,8 @@ impl State {
             fades: Fades::default(),
             last_click: None,
             end_pending: None,
-            scrolled: false,
+            moved: false,
+            filled: FilledLines::default(),
         }
     }
 
@@ -1337,14 +1360,21 @@ where
 
     /// What the highlighter is given while the area holds the focus or
     /// not (`focused`), in a window that holds the OS's or not (`window`).
-    fn settings(&self, focused: bool, window: bool, laid: Option<(&Renderer, f32)>) -> Settings {
+    fn settings(
+        &self,
+        focused: bool,
+        window: bool,
+        laid: Option<(&Renderer, f32, &mut FilledLines)>,
+    ) -> Settings {
         let range = if focused {
             selection_of(self.content)
         } else {
             None
         };
         let filled = match (range, laid) {
-            (Some(range), Some((renderer, width))) => self.filled(renderer, width, range),
+            (Some(range), Some((renderer, width, kept))) => {
+                self.filled(renderer, width, range, kept)
+            }
             _ => Vec::new(),
         };
         Settings {
@@ -1371,13 +1401,31 @@ where
     /// leftmost glyph's start to its rightmost glyph's end, which is every
     /// glyph of it where the line runs one way; a visual line holding only
     /// a run against its paragraph's direction, whose glyphs stand in
-    /// visual order, it may fill not at all (review 62 S1).
+    /// visual order, it may fill not at all (review 62 S1). A line laid
+    /// before for the same text, bytes, size, line height and width is not
+    /// laid again (`kept`, [`FilledLines`]) where the area lays its text in
+    /// the renderer's default font, which the renderer keeps; with a font
+    /// of its own, which the font's type does not let it compare, every
+    /// line is laid anew.
     fn filled(
         &self,
         renderer: &Renderer,
         width: f32,
         (start, end): (Position, Position),
+        kept: &mut FilledLines,
     ) -> Vec<(usize, Vec<Range<usize>>)> {
+        let laid = format!(
+            "{:?}",
+            (
+                width,
+                self.text_size.unwrap_or_else(|| renderer.default_size()),
+                self.line_height,
+            )
+        );
+        if self.font.is_some() || kept.laid != laid {
+            kept.laid = laid;
+            kept.lines.clear();
+        }
         let mut lines = vec![start.line];
         lines.extend((start.line.saturating_add(1)..end.line).filter(|&index| {
             (self.content.line(index)).is_some_and(|line| runs_both_ways(&line.text))
@@ -1385,19 +1433,30 @@ where
         if end.line != start.line {
             lines.push(end.line);
         }
-        (lines.into_iter())
+        let mut now = HashMap::with_capacity(lines.len());
+        let filled = (lines.into_iter())
             .filter_map(|index| {
-                let (text, paragraph) = self.laid_line(renderer, index, width)?;
-                let runs = visual_lines(&paragraph)?;
+                let text = self.content.line(index)?.text.into_owned();
                 let from = if index == start.line { start.column } else { 0 };
                 let to = if index == end.line {
                     end.column
                 } else {
                     text.len()
                 };
-                Some((index, filled_bytes(&runs, from, to)))
+                let key = (index, text, from, to);
+                let bytes = match kept.lines.remove(&key) {
+                    Some(bytes) => bytes,
+                    None => {
+                        let (_, paragraph) = self.laid_line(renderer, index, width)?;
+                        filled_bytes(&visual_lines(&paragraph)?, from, to)
+                    }
+                };
+                now.insert(key, bytes.clone());
+                Some((index, bytes))
             })
-            .collect()
+            .collect();
+        kept.lines = now;
+        filled
     }
 
     /// The message each edit, move or scroll sends; an area without one is
@@ -1548,8 +1607,11 @@ where
                     .max()
                     .width
             });
-            let settings =
-                self.settings(focused, state.window, width.map(|width| (renderer, width)));
+            let settings = self.settings(
+                focused,
+                state.window,
+                width.map(|width| (renderer, width, &mut state.filled)),
+            );
             state.laid = state.key();
             self.editor = self
                 .editor
@@ -1685,15 +1747,14 @@ where
         // ([`Self::caret_end`]).
         let cursor_now = self.content.cursor();
         let selected = (cursor_now.selection).is_some_and(|anchor| anchor != cursor_now.position);
+        // After an action of the same batch End waits for the redraw
+        // request, where the cursor stands as the action left it.
+        let qt_end = self.on_action.is_some()
+            && self.look.direction_mark == Some(CaretDirectionMark::QtFlag);
         let plan = match (end, state.caret_at) {
+            (true, _) if state.moved && qt_end => EndPlan::Wait,
             (true, _) if selected => self.end_plan(renderer, text_box),
-            (true, Some(caret)) => {
-                match self.caret_end(renderer, text_box, caret, state.flag.as_ref()) {
-                    EndPlan::Own => EndPlan::Own,
-                    _ if state.scrolled => EndPlan::Wait,
-                    plan => plan,
-                }
-            }
+            (true, Some(caret)) => self.caret_end(renderer, text_box, caret, state.flag.as_ref()),
             _ if line_end => EndPlan::Line,
             _ => EndPlan::Own,
         };
@@ -1776,9 +1837,7 @@ where
             return;
         };
         observe(state, focused, published && !typed);
-        state.scrolled |= wheeled
-            || matches!(plan, EndPlan::Scroll(_))
-            || matches!(plan, EndPlan::At(lines, _) if lines != 0);
+        state.moved |= wheeled || published || matches!(plan, EndPlan::Scroll(_) | EndPlan::At(..));
         if state.key() != state.laid {
             shell.invalidate_layout();
             shell.request_redraw();
@@ -1794,6 +1853,7 @@ where
                 text: line.text.into_owned(),
                 from_caret: !selected,
                 scrolled: matches!(plan, EndPlan::Scroll(_)),
+                waited: plan == EndPlan::Wait,
             });
         }
         if let (EndPlan::At(lines, point), Some(on_action)) = (plan, self.on_action.as_ref()) {
@@ -1805,16 +1865,58 @@ where
         let Some(now) = redraw else {
             return;
         };
-        state.scrolled = false;
+        state.moved = false;
         state.caret_at = caret_at;
         state.flag = caret_at
             .map(|at| self.flag(renderer, text_box, at.x - text_box.x, state.flag.as_ref()));
+        // End that waited for this redraw request ([`EndPlan::Wait`]), taken
+        // from the cursor as the actions before it left it: with a selection
+        // collapsed to the cursor now and the press at the next redraw
+        // request, as [`Self::end_plan`] takes it; from a caret the press
+        // below, from the caret reported here; iced's own End where the rule
+        // finds no place for a selection.
+        let mut collapsing = false;
+        if state
+            .end_pending
+            .as_ref()
+            .is_some_and(|pending| pending.waited)
+        {
+            state.end_pending = None;
+            let at = self.content.cursor();
+            let position = at.position;
+            let selected = at.selection.is_some_and(|anchor| anchor != position);
+            if focused
+                && let Some(on_action) = self.on_action.as_ref()
+                && let Some(line) = self.content.line(position.line)
+            {
+                let pending = EndPending {
+                    position,
+                    text: line.text.into_owned(),
+                    from_caret: !selected,
+                    scrolled: false,
+                    waited: false,
+                };
+                if !selected {
+                    state.end_pending = Some(pending);
+                } else if let EndPlan::Collapse(motion) = self.end_plan(renderer, text_box) {
+                    shell.publish(on_action(text_editor::Action::Move(motion)));
+                    state.end_pending = Some(pending);
+                    collapsing = true;
+                } else {
+                    shell.publish(on_action(text_editor::Action::Move(
+                        text_editor::Motion::End,
+                    )));
+                }
+            }
+        }
         // End's second step, from the cursor End left, its line unchanged:
         // the press where Qt puts the caret ([`Self::pending_press`]); on a
         // line still wholly above the box, the editor scrolled to it first
         // and the press at the next redraw request, once; where no press is
-        // found, iced's own End from that cursor.
-        if let Some(pending) = state.end_pending.take()
+        // found, iced's own End from that cursor. A collapse sent just now
+        // keeps it for the next redraw request.
+        if !collapsing
+            && let Some(pending) = state.end_pending.take()
             && focused
             && self.content.selection().is_none()
             && self.content.cursor().position == pending.position

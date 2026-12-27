@@ -27,6 +27,9 @@ use super::scroll::{
     Scroll, ScrollLook, offset_of, operate_disabled, reaches_disabled, scroll_with, take_operated,
     unfocus_disabled,
 };
+use super::selection::{
+    Anchor, Change, Selection, is_select_all, key_change, key_modifiers, press_change,
+};
 use super::text_field::{state_mut, state_of};
 use crate::fade::{Fades, FlagRuns, faded_look};
 use crate::focus_ring::{Focus, RingLook, key_or_pointer};
@@ -239,6 +242,9 @@ pub(crate) struct Current {
     /// ran: the wait ends at the next frame where the view still holds the
     /// focus then ([`Ending::AtTheFrame`]).
     tabbed: bool,
+    /// Set by the context menu round the view when the menu the Menu key
+    /// opened with no row current closes ([`Self::menu_key_none`]).
+    menu_closed: Option<Rc<Cell<bool>>>,
 }
 
 /// How far from the first press iced's own click counts a second one as a
@@ -417,6 +423,18 @@ impl Current {
     /// Whether the last [`Self::follow`] left no row current.
     pub(crate) fn is_none(&self) -> bool {
         self.row.is_none()
+    }
+
+    /// The Menu key taken with no row current: asks the context menu round
+    /// the view to tell it when the menu it opens closes
+    /// ([`crate::scale::menu_key_closing`]); the next [`Self::follow`]
+    /// after that takes the close as the focus given back, as Qt's view
+    /// makes its first item current then, nothing selected (probe Q72,
+    /// KQ-72.3; KQ-65.4).
+    pub(crate) fn menu_key_none(&mut self) {
+        let closed = Rc::new(Cell::new(false));
+        crate::scale::menu_key_closing(Rc::clone(&closed));
+        self.menu_closed = Some(closed);
     }
 
     /// The last press the view heard while the next may still pair with
@@ -620,7 +638,11 @@ impl Current {
         if let Some(row) = selected.filter(|row| rows.enabled(*row)) {
             self.set(row);
         }
-        if !focus.field || activated {
+        let menu_closed = self.menu_closed.as_ref().is_some_and(|closed| closed.get());
+        if menu_closed {
+            self.menu_closed = None;
+        }
+        if !focus.field || activated || menu_closed {
             self.bare = false;
         }
         if empty_press && self.row.is_none() {
@@ -1272,8 +1294,9 @@ pub(crate) fn reveal_wait(r: &ResolvedTheme, qt: bool) -> Option<Duration> {
 /// scroll area of the rows, `width` by `height`, its bars in `scroll`
 /// while it holds the focus and in `unfocused` (where given) while it
 /// lacks it; `on_select` makes the message that chooses a row, and
-/// `on_deselect`, where given, the one that clears the choice. Where not
-/// `enabled` it answers no press, no key and no turn of the wheel, nor do
+/// `on_deselect`, where given, the one that clears the choice; `many`,
+/// where given, the several rows selected in place of the chosen one
+/// ([`super::List::selection`]). Where not `enabled` it answers no press, no key and no turn of the wheel, nor do
 /// its rows' elements, and is no Tab stop; its looks are then a disabled
 /// view's. A row not enabled ([`ListRow::enabled`]) is drawn in `off`, a
 /// disabled view's look.
@@ -1285,6 +1308,7 @@ pub(crate) struct RowsView<'a, Message, Renderer> {
     pub(crate) selected: Option<usize>,
     pub(crate) on_select: Box<dyn Fn(usize) -> Message + 'a>,
     pub(crate) on_deselect: Option<Box<dyn Fn() -> Message + 'a>>,
+    pub(crate) many: Option<Selection<'a, Message>>,
     pub(crate) width: Length,
     pub(crate) height: Length,
     pub(crate) id: Option<widget::Id>,
@@ -1308,6 +1332,7 @@ where
             selected,
             on_select,
             on_deselect,
+            many,
             width,
             height,
             id,
@@ -1338,6 +1363,7 @@ where
             selected,
             on_select: Rc::clone(&on_select),
             on_deselect: on_deselect.clone(),
+            many: many.clone(),
             width: inner,
             look: Arc::clone(&look),
             off,
@@ -1369,6 +1395,7 @@ where
             selected,
             on_select,
             on_deselect,
+            many,
             width,
             height,
             id,
@@ -1420,6 +1447,7 @@ struct Panel<'a, Message, Renderer> {
     selected: Option<usize>,
     on_select: Rc<dyn Fn(usize) -> Message + 'a>,
     on_deselect: Option<Rc<dyn Fn() -> Message + 'a>>,
+    many: Option<Selection<'a, Message>>,
     width: Length,
     height: Length,
     id: Option<widget::Id>,
@@ -1430,8 +1458,9 @@ struct Panel<'a, Message, Renderer> {
 
 /// The panel's own state: its focus, whether the pointer was over it at the
 /// last event, its frame's fades, a list's current row, a side bar's chosen
-/// row left unselected, and the keyboard's modifiers as the last change of
-/// them left them, kept here, as the [`View`] is new at each `view`.
+/// row left unselected, the keyboard's modifiers as the last change of
+/// them left them, and the anchor of several selected rows, kept here, as
+/// the [`View`] is new at each `view`.
 struct State {
     focus: Focus,
     over: bool,
@@ -1442,6 +1471,7 @@ struct State {
     /// while it stays the chosen one.
     deselected: Option<usize>,
     modifiers: keyboard::Modifiers,
+    anchor: Anchor,
 }
 
 /// The rows' layout inside the panel's `layout`: the scroll area's
@@ -1627,10 +1657,36 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
     /// side bar's chosen row.
     fn current(&self, state: &State) -> Option<usize> {
         if self.look.qt && self.look.keys == Keys::List {
-            state.current.row(self.selected, self.rows(), &state.focus)
+            state.current.row(self.chosen(), self.rows(), &state.focus)
         } else {
             self.selected.filter(|row| *row < self.count)
         }
+    }
+
+    /// The one chosen row the [`Current`] follows: none where several rows
+    /// are selected, whose current row moves by itself.
+    fn chosen(&self) -> Option<usize> {
+        self.selected.filter(|_| self.many.is_none())
+    }
+
+    /// Several selected rows changed as `change` says, the current row
+    /// moving from `from` to `to` (a press's row, a key's target): the
+    /// message handing over the rows then selected, where they changed.
+    fn select(
+        &self,
+        anchor: &mut Anchor,
+        change: Change,
+        (from, to): (Option<usize>, usize),
+    ) -> Option<Message> {
+        let many = self.many.as_ref()?;
+        let now = anchor.apply(
+            change,
+            (from, to),
+            &many.items,
+            self.count,
+            &self.view.disabled,
+        );
+        many.changed(&now)
     }
 }
 
@@ -1650,6 +1706,7 @@ where
             current: Current::default(),
             deselected: None,
             modifiers: keyboard::Modifiers::default(),
+            anchor: Anchor::default(),
         })
     }
 
@@ -1710,7 +1767,7 @@ where
         {
             operation.focusable(self.id.as_ref(), layout.bounds(), &mut state.focus);
             let rows = self.rows();
-            (state.current).follow(self.selected, rows, &state.focus, (false, false));
+            (state.current).follow(self.chosen(), rows, &state.focus, (false, false));
         }
         operation.container(self.id.as_ref(), layout.bounds());
         if let Some(child) = tree.children.first_mut() {
@@ -1837,15 +1894,17 @@ where
             // The rows' keys are followed before a pressed row is taken,
             // whose number is the new rows'.
             let rows = self.rows();
-            (state.current).follow(self.selected, rows, &state.focus, (empty_press, activated));
+            (state.current).follow(self.chosen(), rows, &state.focus, (empty_press, activated));
             if let Some((row, was)) = state.current.take_chosen() {
                 // The row made current in place of a removed one is chosen
                 // and shown at the place it held before the removal (K275
                 // (7), K277 (M5), the ruling's Addendum 2), where the
                 // application names no chosen row and no row is pressed, in
-                // a disabled list too (K288).
+                // a disabled list too (K288); not where several rows are
+                // selected (not measured).
                 if pressed.is_none()
                     && !doubled
+                    && self.many.is_none()
                     && !self.selected.is_some_and(|chosen| rows.enabled(chosen))
                 {
                     shell.publish((self.on_select)(row));
@@ -1859,6 +1918,20 @@ where
             }
             shell.request_redraw();
         } else if let Some(row) = pressed {
+            if let Some(many) = &self.many {
+                // Shift and Control count under Qt's item view model alone.
+                let modifiers = if self.look.qt {
+                    state.modifiers
+                } else {
+                    keyboard::Modifiers::default()
+                };
+                let selected = many.items.contains(&row);
+                let change = press_change(event, modifiers, selected, (false, true));
+                let from = self.current(state);
+                if let Some(message) = self.select(&mut state.anchor, change, (from, row)) {
+                    shell.publish(message);
+                }
+            }
             state.current.set(row);
             let timed = self.look.double_click.is_some() && self.look.reveal_wait.is_some();
             state.current.press(timed);
@@ -1910,45 +1983,63 @@ where
                 }
                 shell.capture_event();
             }
-        } else if held && list && is_space(event) {
-            // Space chooses the current row (K271), and on a disabled one
-            // nothing (K275 (5)); with none current it does nothing.
+        } else if held && list && (is_space(event) || is_control_space(event)) {
+            // Space chooses the current row (K271), several selected rows
+            // adding it (K281); Ctrl+Space toggles the current row's choice,
+            // leaving it current; on a disabled row neither does anything
+            // (K275 (5)); with none current they do nothing.
             if let Some(row) = self.current(state) {
-                if Some(row) != self.selected && !is_disabled(disabled, row) {
-                    shell.publish((self.on_select)(row));
-                }
-                shell.capture_event();
-            }
-        } else if held && list && is_control_space(event) {
-            // Ctrl+Space toggles the current row's choice, leaving it
-            // current, and on a disabled one does nothing (K275 (5)); with
-            // none current it does nothing, as Space.
-            if let Some(row) = self.current(state) {
+                let control = is_control_space(event);
                 let on_deselect = self.on_deselect.as_deref();
-                if !is_disabled(disabled, row)
-                    && let Some(message) =
-                        toggled(row, self.selected, &*self.on_select, on_deselect)
-                {
+                let message = if is_disabled(disabled, row) {
+                    None
+                } else if self.many.is_some() {
+                    let change = if control { Change::Toggle } else { Change::Add };
+                    self.select(&mut state.anchor, change, (Some(row), row))
+                } else if control {
+                    toggled(row, self.selected, &*self.on_select, on_deselect)
+                } else {
+                    (Some(row) != self.selected).then(|| (self.on_select)(row))
+                };
+                if let Some(message) = message {
                     shell.publish(message);
                 }
                 shell.capture_event();
             }
+        } else if held && list && self.many.is_some() && is_select_all(event) {
+            // Ctrl+A selects every row not disabled, the current row and
+            // the anchor kept (KQ-63.3, K281).
+            let row = self.current(state).unwrap_or_default();
+            if let Some(message) = self.select(&mut state.anchor, Change::All, (Some(row), row)) {
+                shell.publish(message);
+            }
+            shell.capture_event();
         }
         // The Menu key opens the context menu round the list at the current
         // row's centre, also out of view, whatever the pointer's place; with
         // none current at the list's middle (kde-more.md K1185; probe Q72,
         // KQ-72.1 to KQ-72.3).
         if held && list && crate::scale::is_menu_key(event) {
+            let view = layout
+                .children()
+                .next()
+                .and_then(|area| area.children().next())
+                .map(|view| view.position());
             let point = match self.current(state) {
                 Some(row) => content(layout)
                     .and_then(|rows| rows.children().nth(row))
-                    .map(|row| {
+                    .zip(view)
+                    .map(|(row, view)| {
                         crate::scale::menu_key_item_point(
                             row.bounds(),
                             scrolled.unwrap_or(Vector::ZERO),
+                            view,
                         )
                     }),
-                None => Some(crate::scale::menu_key_view_point(layout.bounds())),
+                None => {
+                    state.current.menu_key_none();
+                    Some(crate::scale::menu_key_view_point(layout.bounds()))
+                }
             };
             if let Some(point) = point {
                 crate::scale::menu_key_at(point);
@@ -1993,7 +2084,13 @@ where
                 // Ctrl+Up; K290: Ctrl+Home, Ctrl+End and the page keys).
                 let on_deselect = self.on_deselect.as_deref();
                 let control = named.1 && list;
-                let message = moved_to(next, self.selected, control, &*self.on_select, on_deselect);
+                let message = if self.many.is_some() {
+                    // Several selected rows: by Shift and Control (KQ-63.3).
+                    let change = key_change(key_modifiers(event), false);
+                    self.select(&mut state.anchor, change, (from, next))
+                } else {
+                    moved_to(next, self.selected, control, &*self.on_select, on_deselect)
+                };
                 if let Some(message) = message {
                     shell.publish(message);
                 }
@@ -2162,6 +2259,9 @@ struct Rows<'a, Message, Renderer> {
     selected: Option<usize>,
     on_select: Rc<dyn Fn(usize) -> Message + 'a>,
     on_deselect: Option<Rc<dyn Fn() -> Message + 'a>>,
+    /// The several rows selected, where given: the [`Panel`] chooses at a
+    /// press on a row.
+    many: Option<Selection<'a, Message>>,
     width: Length,
     look: Arc<RowsLook>,
     /// The look of a row not enabled: a disabled view's.
@@ -2210,12 +2310,16 @@ impl<Message, Renderer> Rows<'_, Message, Renderer> {
 
     /// The look of row `i` and whether it is drawn chosen: a disabled
     /// view's look where the row is disabled, never chosen (K275 (1)); a
-    /// side bar's chosen row left unselected is drawn unchosen (K278).
+    /// side bar's chosen row left unselected is drawn unchosen (K278);
+    /// each of several selected rows as a lone chosen one (K1172).
     fn look_of(&self, i: usize) -> (&RowsLook, bool) {
         if is_disabled(&self.view.disabled, i) {
             (&self.off, false)
         } else {
-            let chosen = self.selected == Some(i) && !self.view.deselected.get();
+            let chosen = match &self.many {
+                Some(many) => many.items.contains(&i),
+                None => self.selected == Some(i) && !self.view.deselected.get(),
+            };
             (&self.look, chosen)
         }
     }
@@ -2537,8 +2641,10 @@ where
                 } else if let Some(i) = hit {
                     state.pressed = Some(i);
                     let control = self.view.modifiers.get().control();
-                    let selected = self.selected == Some(i) && !self.view.deselected.get();
-                    if Some(i) != self.selected {
+                    let selected = self.selected == Some(i)
+                        && !self.view.deselected.get()
+                        && self.many.is_none();
+                    if Some(i) != self.selected && self.many.is_none() {
                         shell.publish((self.on_select)(i));
                     }
                     // Ctrl+click turns the chosen row's selection off and

@@ -4428,14 +4428,21 @@ where
 /// widget took, so that a [`crate::widgets::List`] or a
 /// [`crate::widgets::Table`] under it chooses the row under the pointer,
 /// as KDE's view chooses it and then sends its context menu event
-/// (kde-more.md K300; probe Q72, KQ-72.7). Where the underlay holds such a
+/// (kde-more.md K300; probe Q72, KQ-72.7); every other widget under the
+/// pointer takes that press too (a slider taking the focus, an expander's
+/// header that acts at the press toggling): the press first, then the
+/// menu, is Qt's order of events (KQ-65.4), while what each such widget of
+/// KDE's does with a right press was not measured. Where the underlay holds such a
 /// list or table that holds the focus, the Menu key opens it at the
 /// current row's or cell's centre as the view lays it, also where it is
 /// scrolled out of view, or at the view's middle with none current,
 /// wherever the pointer is (K1185; KQ-72.1 to KQ-72.3), placed as KDE
 /// places it (K1186, KQ-72.6: to the right of the point, right to left
-/// too, unless the pointer was last seen near it); Shift+F10 opens
-/// nothing, as in KDE (KQ-72.4). Where the
+/// too, unless the pointer was last seen near it), and kept inside the
+/// window, where KDE's may open on the screen outside it (KQ-72.2); once
+/// the menu opened with none current closes, the view's first row (a
+/// table's first cell) is current, nothing chosen, as KDE's (KQ-72.3,
+/// KQ-65.4); Shift+F10 opens nothing, as in KDE (KQ-72.4). Where the
 /// theme states that a press outside the menu is used up
 /// (`layout.context_menu_dismissal` `OutsidePressConsumed`, kde-breeze's)
 /// a press outside it, right or left, closes it and goes no further: it
@@ -4807,11 +4814,20 @@ struct ContextWait {
     /// The menu was opened by the Menu key, the pointer then last seen
     /// where this holds.
     by_key: Option<Option<Point>>,
+    /// What the item view under the menu asked to be set when the menu,
+    /// which the Menu key opened with no item current, closes
+    /// ([`crate::scale::menu_key_closing`]).
+    on_close: Option<Rc<Cell<bool>>>,
 }
 
 impl ContextWait {
-    /// The wait of a closed menu, Alt and the pointer as they are.
+    /// The wait of a closed menu, Alt and the pointer as they are; the
+    /// item view under the menu told of the close where it asked to be
+    /// ([`Self::on_close`]).
     fn closed(&self) -> Self {
+        if let Some(closed) = &self.on_close {
+            closed.set(true);
+        }
         Self {
             alt: self.alt,
             seen: self.seen,
@@ -4905,6 +4921,7 @@ where
         let menu_key = crate::scale::is_menu_key(event);
         if menu_key {
             let _ = crate::scale::take_menu_key_at();
+            let _ = crate::scale::take_menu_key_closing();
         }
         if let Some(wait) = state_mut::<ContextWait>(tree) {
             if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = event {
@@ -4956,6 +4973,7 @@ where
                     open: true,
                     at,
                     by_key: Some(wait.seen),
+                    on_close: crate::scale::take_menu_key_closing(),
                     ..wait.closed()
                 };
                 true
@@ -5330,7 +5348,15 @@ where
         };
         let (from, rtl) = self.placed_from();
         let pointer = crate::scale::pointer_on_screen(from, crate::scale::current());
-        let at = context_place(pointer, content.size(), bounds, rtl);
+        let size = content.size();
+        let mut at = context_place(pointer, size, bounds, rtl);
+        // A Menu key's point may lie out of the window, the current item
+        // scrolled out of view (KQ-72.2): the menu, which iced cannot open
+        // outside the window, is kept inside it on both axes.
+        if self.wait.by_key.is_some() {
+            at.x = at.x.min(bounds.width - size.width).max(0.0);
+            at.y = at.y.min(bounds.height - size.height).max(0.0);
+        }
         let content = content.clone().move_to(at);
         layout::Node::with_children(node.size(), vec![content])
     }
