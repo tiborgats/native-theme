@@ -4166,7 +4166,8 @@
     "scroller_arrow": {
       "base": {
         "size": 10.0,
-        "color": "#d3d4d6"
+        "color": "#d3d4d6",
+        "stroke_width": 1.001
       }
     }
   },

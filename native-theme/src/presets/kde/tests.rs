@@ -17587,6 +17587,8 @@ fn a_menu_scroller_is_k1005_s() {
         let icon = theme.menu.scroller_arrow(WidgetState::NONE);
         assert_eq!(icon.color, hex(arrow));
         assert_eq!(icon.size, 10.0);
+        // K42's arrow: its pen, as every Breeze arrow's (iced round 66)
+        assert_eq!(icon.stroke_width, Some(1.001));
     }
 }
 
@@ -21447,6 +21449,329 @@ fn q76_s_translucent_bar_states_no_fill() -> TestResult {
     Ok(())
 }
 
+/// Review 87, M1 (K1254, probe Q76, the effects off, light and dark): a four-number
+/// BackgroundNormal is the client's Header background with its alpha, #0000ff at 128, in each
+/// state the key reaches (Kirigami's Header `backgroundColor` #800000ff, the other state the
+/// subgroup's or the Header group's as written: b_h inactive #d7e6cd / #37281e, b_i active
+/// #cddceb / #1e3246), and the tools area's fill with it; KWin's bar there states no fill and
+/// the window's outline, which mixes that bar (review 87, S1), no line.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn q76_s_translucent_header_is_the_client_s_in_both_states() -> TestResult {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::WindowState;
+
+    const FOUR: u32 = 0;
+    // (file, the Header background active and inactive, FOUR the translucent one)
+    let cases = [
+        ("b_w_four_raw_light", [FOUR, FOUR]),
+        ("b_l_four_raw_light", [FOUR, FOUR]),
+        ("b_h_four_raw_light", [FOUR, 0xd7e6cd]),
+        ("b_i_four_raw_light", [0xcddceb, FOUR]),
+        ("b_w_four_raw_dark", [FOUR, FOUR]),
+        ("b_l_four_raw_dark", [FOUR, FOUR]),
+        ("b_h_four_raw_dark", [FOUR, 0x37281e]),
+        ("b_i_four_raw_dark", [0x1e3246, FOUR]),
+    ];
+    let translucent = Color::from_srgb8(0, 0, 255, 128);
+    for (name, headers) in cases {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/kde-q76")
+            .join(format!("{name}.kdeglobals"));
+        let mut ini = crate::kde::create_kde_parser();
+        crate::kde::read_kconfig(&mut ini, &std::fs::read_to_string(path)?);
+        let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+        for (active, header) in [true, false].into_iter().zip(headers) {
+            let at = format!("{name} {active}");
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(snapshot.overrides.clone())
+                .resolve(&snapshot.context.clone().with_window_active(active));
+            let want = if header == FOUR {
+                translucent
+            } else {
+                hex(header)
+            };
+            assert_eq!(theme.colors.header.background, Some(want), "{at}");
+            let window = &theme.window;
+            let area = window.tools_area(WindowState::default());
+            assert_eq!(area.fill, Paint::Solid(want), "{at}");
+            let bar = window.title_bar(WindowState::default());
+            let frame = window.frame(WindowState::default());
+            let unknown = header == FOUR;
+            assert_eq!(!bar.stated.contains(PartStated::FILL), unknown, "{at}");
+            assert_eq!(!frame.stated.contains(PartStated::STROKE), unknown, "{at}");
+        }
+    }
+    Ok(())
+}
+
+/// Review 87, S6 (K1256, K1257, probe Q76, light and dark, the effects off and on): Q76's eight
+/// schemes with the Header group alone, read as the other global theme's scheme file
+/// ([`lay_scheme_files`]), draw what KWin drew after `plasma-apply-colorscheme`, each within 1:
+/// the bar #cddceb / #1e3246 and the title #3c145a / #e6d296 in both states with the effects
+/// off, the inactive bar #e09395 / #805070 and title #a34d64 / #cb857e with them on; the close
+/// hover Header's own 200,120,20 where the Header group has it, else Window's 30,140,200 (active
+/// and inactive hover).
+///
+/// [`lay_scheme_files`]: crate::reader::kde::lay_scheme_files
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn q76_s_scheme_files_with_the_header_group_alone_draw_what_kwin_draws() -> TestResult {
+    use crate::reader::kde::{LookAndFeelFiles, lay_scheme_files, overrides_from_kdeglobals};
+    use crate::window::{CaptionButtonKind, WindowState};
+
+    // (scheme, its scheme, [bar, title] active and inactive, close hover active and inactive)
+    type Case = (&'static str, Scheme, [[u32; 2]; 2], [u32; 2]);
+    let (light, dark) = ([0xcddceb, 0x3c145a], [0x1e3246, 0xe6d296]);
+    let cases: [Case; 8] = [
+        (
+            "Q76H1NegOffLight",
+            Scheme::Light,
+            [light, light],
+            [0xffad46, 0xc87814],
+        ),
+        (
+            "Q76H1NegOffDark",
+            Scheme::Dark,
+            [dark, dark],
+            [0xffad46, 0xc87814],
+        ),
+        (
+            "Q76H1NegOnLight",
+            Scheme::Light,
+            [light, [0xe09395, 0xa34d64]],
+            [0xffb19f, 0xcd6c56],
+        ),
+        (
+            "Q76H1NegOnDark",
+            Scheme::Dark,
+            [dark, [0x805070, 0xcb857e]],
+            [0xffa385, 0xcb6443],
+        ),
+        (
+            "Q76H1NnOffLight",
+            Scheme::Light,
+            [light, light],
+            [0x53c2ff, 0x1e8cc8],
+        ),
+        (
+            "Q76H1NnOffDark",
+            Scheme::Dark,
+            [dark, dark],
+            [0x53c2ff, 0x1e8cc8],
+        ),
+        (
+            "Q76H1NnOnLight",
+            Scheme::Light,
+            [light, [0xe09395, 0xa34d64]],
+            [0xeca9c9, 0x9d7086],
+        ),
+        (
+            "Q76H1NnOnDark",
+            Scheme::Dark,
+            [dark, [0x805070, 0xcb857e]],
+            [0xbe9fde, 0x7f6a94],
+        ),
+    ];
+    let near = |got: Color, want: u32, at: &str| {
+        let (got, want) = (got.to_srgb8(), hex(want).to_srgb8());
+        for (got, want) in got.iter().zip(want) {
+            assert!(got.abs_diff(want) <= 1, "{at}: {got} {want}");
+        }
+    };
+    for (name, scheme, bars, closes) in cases {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/kde-q76")
+            .join(format!("{name}.colors"));
+        // The scheme in use the other one, so the file is the other global theme's
+        let in_use = match scheme {
+            Scheme::Light => "[Colors:Window]\nBackgroundNormal=49,54,59\n",
+            _ => "[Colors:Window]\nBackgroundNormal=239,240,241\n",
+        };
+        let mut ini = crate::kde::create_kde_parser();
+        crate::kde::read_kconfig(&mut ini, in_use);
+        let mut overrides = overrides_from_kdeglobals(&ini, None, None);
+        let files = LookAndFeelFiles {
+            colors: Some(std::fs::read_to_string(path)?),
+            icon_theme: None,
+            icon_sizes: None,
+        };
+        lay_scheme_files(&mut overrides, &ini, None, Some((scheme, files)));
+        let context = match scheme {
+            Scheme::Light => ThemeContext::light(),
+            _ => ThemeContext::dark(),
+        };
+        for ((active, [bar, title]), close) in [true, false].into_iter().zip(bars).zip(closes) {
+            let at = format!("{name} {active}");
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(overrides.clone())
+                .resolve(&context.clone().with_window_active(active));
+            let window = &theme.window;
+            match window.title_bar(WindowState::default()).fill {
+                Paint::Solid(got) => near(got, bar, &format!("{at} bar")),
+                other => panic!("{at}: {other:?}"),
+            }
+            near(
+                window.title(WindowState::default()).color,
+                title,
+                &format!("{at} title"),
+            );
+            match window
+                .caption_button(CaptionButtonKind::Close, WidgetState::HOVER)
+                .fill
+            {
+                Paint::Solid(got) => near(got, close, &format!("{at} close")),
+                other => panic!("{at}: {other:?}"),
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Review 87, S3 (K1254, probe Q76, `analysis/client.txt`, the inactive effects on): over a
+/// translucent ground the preset's inactive and disabled colours are the client's, each within
+/// 1 in every channel, alpha included: the Window set four numbers (`b_w`, light and dark) and
+/// the lone Header group four numbers (`b_l`, light). Inactive (rgba): the palette's Window and
+/// WindowText, Kirigami's Window `disabledTextColor` (the muted text), Header `backgroundColor`
+/// and `textColor`, the palette's Base, Text, Highlight (the unfocused selection) and Link,
+/// Kirigami's Window `negativeTextColor`; Disabled, from the Disabled group: the palette's Window
+/// (the Disabled Highlight) and WindowText, Kirigami's Window `hoverColor` and
+/// `disabledTextColor` and Header `textColor`.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn q76_s_inactive_and_disabled_colours_over_a_translucent_ground_are_the_client_s() -> TestResult {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+
+    // [window, text, muted, header, header text, view, view text, unfocused selection, link,
+    // negative]
+    type Inactive = [u32; 10];
+    // [Disabled Window, WindowText, Window hover, Window muted text, Header text]
+    type Disabled = [u32; 5];
+    let cases: [(&str, Inactive, Disabled); 3] = [
+        (
+            "b_w_four_fx_light",
+            [
+                0xa937_6eb3,
+                0x9b3f_7fcd,
+                0xb353_6dd2,
+                0xa937_6eb3,
+                0x9b3f_7fcd,
+                0xe999_99ff,
+                0xa051_52ff,
+                0x8952_88e2,
+                0xa06c_7eff,
+                0xaf54_82d1,
+            ],
+            [
+                0x0000_f380,
+                0x0a27_89ac,
+                0x1e56_e8ac,
+                0x373e_b9ac,
+                0x0a27_89ac,
+            ],
+        ),
+        (
+            "b_l_four_fx_light",
+            [
+                0xe896_97ff,
+                0x9e59_50ff,
+                0xba67_6eff,
+                0xa937_6eb3,
+                0x9e37_7dc9,
+                0xe999_99ff,
+                0xa051_52ff,
+                0xd68e_95ff,
+                0xa06c_7eff,
+                0xa86f_82ff,
+            ],
+            [
+                0xebcf_ddff,
+                0x9ba3_9cff,
+                0xa2c3_e3ff,
+                0xbbb1_beff,
+                0x1e0a_a2ac,
+            ],
+        ),
+        (
+            "b_w_four_fx_dark",
+            [
+                0xa937_6eb3,
+                0xd976_7dcc,
+                0xc361_77d0,
+                0xa937_6eb3,
+                0xd976_7dcc,
+                0x944b_52ff,
+                0xdb8c_8cff,
+                0x8952_88e2,
+                0x936d_95ff,
+                0xaf54_82d1,
+            ],
+            [
+                0x0000_f380,
+                0x5e75_e2ac,
+                0x1e56_e8ac,
+                0x4d51_d6ac,
+                0x5e75_e2ac,
+            ],
+        ),
+    ];
+    let near = |got: Option<Color>, want: u32, at: &str| {
+        let got = got.map(Color::to_srgb8);
+        let want = want.to_be_bytes();
+        assert!(
+            got.is_some_and(|got| got.iter().zip(want).all(|(g, w)| g.abs_diff(w) <= 1)),
+            "{at}: {got:02x?} {want:02x?}"
+        );
+    };
+    for (name, inactive, disabled) in cases {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/kde-q76")
+            .join(format!("{name}.kdeglobals"));
+        let mut ini = crate::kde::create_kde_parser();
+        crate::kde::read_kconfig(&mut ini, &std::fs::read_to_string(path)?);
+        let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(snapshot.overrides.clone())
+            .resolve(&snapshot.context.clone().with_window_active(false));
+        let c = &theme.colors;
+        let got = [
+            c.window.background,
+            c.window.foreground,
+            c.window.foreground_muted,
+            c.header.background,
+            c.header.foreground,
+            c.view.background,
+            c.view.foreground,
+            c.selection.unfocused_background,
+            Some(c.link),
+            c.error.standalone,
+        ];
+        for (i, (got, want)) in got.into_iter().zip(inactive).enumerate() {
+            near(got, want, &format!("{name} inactive {i}"));
+        }
+        let mut s = match snapshot.context.scheme {
+            Scheme::Light => LIGHT,
+            Scheme::Dark => DARK,
+        };
+        let os = snapshot
+            .overrides
+            .colors_for(snapshot.context.scheme, crate::Contrast::Normal)
+            .ok_or("no colours read")?;
+        lay_system_over(&mut s, os);
+        let got = [
+            s.disabled_highlight,
+            s.disabled_text,
+            s.window_decoration_hover_disabled,
+            s.segment_disabled_foreground,
+            s.toolbar_button_disabled_foreground,
+        ];
+        for (i, (got, want)) in got.into_iter().zip(disabled).enumerate() {
+            near(Some(got), want, &format!("{name} disabled {i}"));
+        }
+    }
+    Ok(())
+}
+
 /// K1242 (probe Q74, light and dark, both Header groups, the effects off): an empty or word
 /// `ForegroundNormal` in `[Colors:Header]` (the active state) or `[Colors:Header][Inactive]` (the
 /// inactive one): that state's title #000000, the minimize, maximize and restore fills none and
@@ -21711,12 +22036,13 @@ fn a_header_text_the_reader_does_not_read_is_not_the_window_s() {
     ] {
         let theme = resolve(&format!("ForegroundNormal={value}\n"), active);
         let active = format!("{value} {active}");
-        assert_ne!(
-            theme.colors.header.foreground,
-            Some(window_text),
-            "{active}"
-        );
+        // Review 87, S1: the Header set's text unknown to the client, the preset's not standing
+        // in, nor the tools area's line, which mixes it
+        assert_eq!(theme.colors.header.foreground, None, "{active}");
         let window = &theme.window;
+        let area = window.tools_area(WindowState::default());
+        assert!(!area.stated.contains(PartStated::STROKE), "{active}");
+        assert!(area.stated.contains(PartStated::FILL), "{active}");
         let title = window.title(WindowState::default());
         assert_eq!(title.stated.contains(TextStated::COLOR), black, "{active}");
         if black {
@@ -21815,10 +22141,38 @@ fn a_title_bar_colour_the_reader_does_not_read_is_not_stated() {
             assert!(!glyph.stated.contains(IconStated::COLOR), "{background}");
         }
         assert_eq!(title(&active).color, hex(0x070809), "{background}");
+        // Review 87, S1: the window's outline mixes the unknown bar: no line; the client's Header
+        // background and the tools area the colour with its alpha (K1254), none where unread
+        let frame = active.window.frame(WindowState::default());
+        assert!(!frame.stated.contains(PartStated::STROKE), "{background}");
+        let client = (background != "#f00").then(|| Color::from_srgb8(41, 44, 48, 128));
+        assert_eq!(active.colors.header.background, client, "{background}");
+        let area = active.window.tools_area(WindowState::default());
+        assert_eq!(
+            area.stated.contains(PartStated::FILL),
+            client.is_some(),
+            "{background}"
+        );
+        if client.is_none() {
+            assert!(!area.stated.contains(PartStated::STROKE), "{background}");
+        }
         let inactive = resolve(&header, sub, false);
         assert_eq!(
             inactive.window.title_bar(WindowState::default()).fill,
             Paint::Solid(hex(0x050607)),
+            "{background}"
+        );
+        assert!(
+            inactive
+                .window
+                .frame(WindowState::default())
+                .stated
+                .contains(PartStated::STROKE),
+            "{background}"
+        );
+        assert_eq!(
+            inactive.colors.header.background,
+            Some(hex(0x050607)),
             "{background}"
         );
     }
