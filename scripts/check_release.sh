@@ -1488,17 +1488,15 @@ gpui_font_check_ran_or_skipped() {
         return 1
     fi
 }
-# Three more of the gpui connector's figures in Noto Sans, a label ending in a
-# tab, a return or a format character refused (K257), a text-only tool
-# button's width (K258) and a text of several items (K323), pass where the
-# system's face is not static Noto Sans Regular with a line "Noto Sans
-# figures skipped: <why>": this step runs the three with their output shown
-# and fails on that line, and where not all three ran.
+# Two more of the gpui connector's figures in Noto Sans, a label ending in a
+# tab, a return or a format character refused (K257) and a text-only tool
+# button's width (K258), pass where the system's face is not static Noto Sans
+# Regular with a line "Noto Sans figures skipped: <why>": this step runs the
+# two with their output shown and fails on that line, and where not both ran.
 gpui_noto_figures_ran() {
     local output
     if ! output=$(cargo test -p native-theme-gpui --lib -- --nocapture --exact \
         widgets::bounding::tests::a_label_ending_in_a_tab_a_return_or_a_format_character_is_refused \
-        widgets::bounding::tests::a_text_of_several_items_is_as_wide_as_qt_boxes_it \
         widgets::tests::button::a_text_tool_button_is_k258s_width_from_7_to_14_pt 2>&1); then
         printf "%s\n" "$output"
         return 1
@@ -1506,7 +1504,7 @@ gpui_noto_figures_ran() {
     if printf "%s\n" "$output" | grep "Noto Sans figures skipped:"; then
         return 1
     fi
-    if ! printf "%s\n" "$output" | grep -q "test result: ok. 3 passed"; then
+    if ! printf "%s\n" "$output" | grep -q "test result: ok. 2 passed"; then
         printf "%s\n" "$output"
         return 1
     fi
@@ -1527,6 +1525,9 @@ if [ "$(uname -s)" = "Linux" ]; then
     run_check "K323 gpui check ran or was skipped (native-theme-gpui)" gpui_font_check_ran_or_skipped \
         "widgets::bounding::tests::a_variable_face_at_its_default_instance_is_measured" \
         "K323 gpui check skipped:"
+    run_check "K323 Noto gpui check ran or was skipped (native-theme-gpui)" gpui_font_check_ran_or_skipped \
+        "widgets::bounding::tests::a_text_of_several_items_is_as_wide_as_qt_boxes_it" \
+        "K323 Noto gpui check skipped:"
     run_check "Noto Sans figures ran (native-theme-gpui)" gpui_noto_figures_ran
 else
     print_info "skipped the K251, K257, K260 and K323 gpui checks and its Noto Sans figures (native-theme-gpui): their modules are Linux and FreeBSD only"

@@ -49,6 +49,27 @@ pub(super) fn pixels_held(
     held: bool,
     build: Build,
 ) -> impl Fn(u32, u32) -> [u8; 3] + use<> {
+    pixels_by(r, rtl, (pointer, held, false), build)
+}
+
+/// [`pixels`] after a key press, the last input the window had, and no
+/// pointer: what `build` lays focused while `window.last_input_was_keyboard()`
+/// is focused by key.
+pub(super) fn pixels_keyed(
+    r: &native_theme::ResolvedTheme,
+    rtl: bool,
+    build: Build,
+) -> impl Fn(u32, u32) -> [u8; 3] + use<> {
+    pixels_by(r, rtl, (None, false, true), build)
+}
+
+/// [`pixels_held`], or where `keyed` [`pixels_keyed`].
+fn pixels_by(
+    r: &native_theme::ResolvedTheme,
+    rtl: bool,
+    (pointer, held, keyed): (Option<[f32; 2]>, bool, bool),
+    build: Build,
+) -> impl Fn(u32, u32) -> [u8; 3] + use<> {
     let mut cx = HeadlessAppContext::with_platform(
         Arc::new(gpui::NoopTextSystem),
         Arc::new(()),
@@ -75,12 +96,23 @@ pub(super) fn pixels_held(
         cx.update_window(handle.into(), |_, window, cx| {
             let [x, y] = pointer.unwrap_or([159., 119.]);
             let position = point(px(x), px(y));
-            let moved = gpui::MouseMoveEvent {
-                position,
-                pressed_button: (held && frame > 0).then_some(gpui::MouseButton::Left),
-                modifiers: gpui::Modifiers::default(),
-            };
-            window.dispatch_event(gpui::PlatformInput::MouseMove(moved), cx);
+            if keyed {
+                if frame == 0 {
+                    let down = gpui::KeyDownEvent {
+                        keystroke: gpui::Keystroke::parse("f13").expect("a keystroke"),
+                        is_held: false,
+                        prefer_character_input: false,
+                    };
+                    window.dispatch_event(gpui::PlatformInput::KeyDown(down), cx);
+                }
+            } else {
+                let moved = gpui::MouseMoveEvent {
+                    position,
+                    pressed_button: (held && frame > 0).then_some(gpui::MouseButton::Left),
+                    modifiers: gpui::Modifiers::default(),
+                };
+                window.dispatch_event(gpui::PlatformInput::MouseMove(moved), cx);
+            }
             if held && frame == 0 {
                 let down = gpui::MouseDownEvent {
                     button: gpui::MouseButton::Left,
@@ -690,7 +722,7 @@ fn a_wheel_over_a_disabled_table_scrolls_the_area_given(base: &mut TestAppContex
             let view = ViewFrame::new("view")
                 .of_view(&focus)
                 .disabled(true)
-                .wheel_to(&handle)
+                .wheel_to(&handle, gpui_base::ScrollbarAxis::Vertical, false)
                 .w(px(150.))
                 .h(px(100.))
                 .child(DataTable::new(&state).bordered(false));
@@ -720,6 +752,64 @@ fn a_wheel_over_a_disabled_table_scrolls_the_area_given(base: &mut TestAppContex
         px(20.),
         "the table moves with the area, not inside its frame"
     );
+}
+
+/// Review 37a B MINOR 3: the area given to a disabled `ViewFrame`
+/// (`ViewFrame::wheel_to`) takes the wheel by gpui 0.3.0's `div.rs` axis
+/// rules: a vertical-only area not restricted to its axis moves down by a
+/// wheel turned only across, a restricted one does not; an area scrolling
+/// both ways moves along the axis a diagonal wheel turned farther alone.
+#[gpui::test]
+fn the_area_given_takes_the_wheel_by_gpuis_axis_rules(base: &mut TestAppContext) {
+    use gpui_base::ScrollbarAxis;
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    for (axis, restricted, delta, want) in [
+        (ScrollbarAxis::Vertical, false, (-20., 0.), (0., -20.)),
+        (ScrollbarAxis::Vertical, true, (-20., 0.), (0., 0.)),
+        (ScrollbarAxis::Both, false, (-30., -5.), (-30., 0.)),
+        (ScrollbarAxis::Both, false, (-5., -30.), (0., -30.)),
+    ] {
+        let handle = gpui::ScrollHandle::new();
+        let (area, parent) = (handle.clone(), handle.clone());
+        let cx = window_with_preset_resolved(
+            base,
+            &r,
+            Box::new(move |window, cx| {
+                let state = window.use_keyed_state("long", cx, |window, cx| {
+                    TableState::new(LongTable, window, cx)
+                });
+                let focus = gpui::Focusable::focus_handle(state.read(cx), cx);
+                let view = ViewFrame::new("view")
+                    .of_view(&focus)
+                    .disabled(true)
+                    .wheel_to(&area, axis, restricted)
+                    .w(px(150.))
+                    .h(px(100.))
+                    .child(DataTable::new(&state).bordered(false));
+                let content = div().w(px(400.)).h(px(400.)).child(view);
+                scroll_area("area", &area, content)
+                    .axis(axis)
+                    .w(px(200.))
+                    .h(px(200.))
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        redraw(cx);
+        let at = centre(bounds(cx, "view-frame"));
+        cx.simulate_mouse_move(at, None, gpui::Modifiers::default());
+        cx.simulate_event(gpui::ScrollEvent {
+            position: at,
+            delta: gpui::ScrollDelta::Pixels(point(px(delta.0), px(delta.1))),
+            ..Default::default()
+        });
+        redraw(cx);
+        assert_eq!(
+            parent.offset(),
+            point(px(want.0), px(want.1)),
+            "{axis:?}, restricted {restricted}, the wheel {delta:?}"
+        );
+    }
 }
 
 /// The gate of K470's stop (the gpui audit's row 13): where the theme states

@@ -10,7 +10,7 @@ use gpui::{
     Pixels, RenderOnce, StyleRefinement, Styled, Window, canvas, div, prelude::FluentBuilder as _,
     px,
 };
-use gpui_base::ScrollbarHandle;
+use gpui_base::{ScrollbarAxis, ScrollbarHandle};
 use gpui_component::StyledExt as _;
 use native_theme::{PartStated, PartStyle, ResolvedTheme, WidgetState};
 
@@ -64,7 +64,7 @@ pub struct ViewFrame {
     disabled: bool,
     rows_cut: bool,
     ground: Option<Hsla>,
-    around: Option<Rc<dyn ScrollbarHandle>>,
+    around: Option<Around>,
     style: StyleRefinement,
     children: Vec<AnyElement>,
 }
@@ -93,8 +93,10 @@ impl ViewFrame {
     /// [`ScrollBars`](super::ScrollBars)): on official GPUI the view then
     /// runs the frame's full inner width too, those fills cut by the line's
     /// inner edge, where it is otherwise moved in from round corners. A
-    /// part's look with a line or a shadow is not cut. On GPUI Fast, which
-    /// cuts any view so, it changes nothing.
+    /// part's look with a line or a shadow is not cut. It is for a frame
+    /// whose ground is not known: told its ground ([`ViewFrame::ground`]),
+    /// the frame lays any view so. On GPUI Fast, which cuts any view so, it
+    /// changes nothing.
     #[must_use]
     pub fn rows_cut(mut self) -> Self {
         self.rows_cut = true;
@@ -104,11 +106,16 @@ impl ViewFrame {
     /// What lies round the frame, `ground` (the window's background where
     /// the frame stands on it): on official GPUI any view, a `DataTable` or
     /// a `Tree` with square fills of its own too, then runs the frame's full
-    /// inner width, and after the view the frame's round corners are drawn
-    /// again over it, past the curve in `ground` and the line over the
-    /// frame's fill over `ground`, so nothing shows past the line's inner
-    /// edge whoever painted it. Without it such a view is moved in from
-    /// round corners. On GPUI Fast, which cuts any view to that edge, it
+    /// inner width, and after the view, under the frame's focus ring, the
+    /// frame's round corners are drawn again over it, past the curve in
+    /// `ground` and the line over the frame's fill over `ground`, so nothing
+    /// shows past the line's inner edge whoever painted it. That is done
+    /// where every look of the frame is one look on quarter circles without
+    /// a shadow, its line of one colour or none; a frame of another look,
+    /// and one told no ground, moves such a view in from its round corners
+    /// instead. The theme cannot know what stands behind a frame (a card, a
+    /// sidebar), so an application passes its ground here to have its views
+    /// at the full width. On GPUI Fast, which cuts any view to that edge, it
     /// changes nothing.
     #[must_use]
     pub fn ground(mut self, ground: impl Into<Hsla>) -> Self {
@@ -116,19 +123,35 @@ impl ViewFrame {
         self
     }
 
-    /// The scroll area round the view, by its handle `area`: where the frame
-    /// stops the wheel turned over a disabled view ([`ViewFrame::disabled`],
-    /// under `list.interaction` `QtItemView`), the wheel scrolls `area`
-    /// instead, as Qt's goes on to the scroll area round a disabled view
-    /// (kde-more.md K776), by the step gpui's own scroll area takes for it
-    /// (`ScrollDelta::pixel_delta` at the window's line height), down the
-    /// area for a vertical wheel and across it for a horizontal one, kept
-    /// between the area's start and its end. An area round `area` is not
-    /// reached. Without it the area round a disabled view keeps its place
-    /// (limits L238).
+    /// The scroll area round the view, by its handle `area`, the directions
+    /// its overflow scrolls in `axis`, and whether it keeps the wheel to
+    /// them (`restricted`: gpui's `restrict_scroll_to_axis`, which
+    /// gpui-base's `lock_scroll_axis` sets): where the frame stops the wheel
+    /// turned over a disabled view ([`ViewFrame::disabled`], under
+    /// `list.interaction` `QtItemView`), the wheel scrolls `area` instead, as
+    /// Qt's goes on to the scroll area round a disabled view (kde-more.md
+    /// K776), as gpui's own scroll area takes the wheel: by
+    /// `ScrollDelta::pixel_delta` at the window's line height, on an axis
+    /// the area scrolls; where it scrolls on one axis alone and is not
+    /// `restricted`, a wheel turned only along the other moves it along its
+    /// own; a wheel turned along both moves it along the one turned farther
+    /// (down the area on a tie); kept between the area's start and its end.
+    /// A touchpad gesture's lock to the axis it started on, which a
+    /// `restricted` area takes, is not followed: each event moves it by its
+    /// own delta. An area round `area` is not reached. Without it the area
+    /// round a disabled view keeps its place (limits L238).
     #[must_use]
-    pub fn wheel_to<H: ScrollbarHandle + Clone>(mut self, area: &H) -> Self {
-        self.around = Some(Rc::new(area.clone()));
+    pub fn wheel_to<H: ScrollbarHandle + Clone>(
+        mut self,
+        area: &H,
+        axis: ScrollbarAxis,
+        restricted: bool,
+    ) -> Self {
+        self.around = Some(Around {
+            area: Rc::new(area.clone()),
+            axis,
+            restricted,
+        });
         self
     }
 
@@ -235,7 +258,7 @@ fn unpressed(content: Div) -> Div {
 /// `around` ([`ViewFrame::wheel_to`], [`stepped`]), as Qt's scrolls
 /// (K776, limits L238). The children over the box leave it in the hit
 /// test, as their hitboxes do not block (`HitboxBehavior::Normal`).
-fn wheel_stopped(content: Div, around: Option<Rc<dyn ScrollbarHandle>>) -> Div {
+fn wheel_stopped(content: Div, around: Option<Around>) -> Div {
     content.child(
         canvas(
             |bounds, window, _| window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal),
@@ -245,10 +268,7 @@ fn wheel_stopped(content: Div, around: Option<Rc<dyn ScrollbarHandle>>) -> Div {
                     {
                         cx.stop_propagation();
                         let delta = event.delta.pixel_delta(window.line_height());
-                        if around
-                            .as_ref()
-                            .is_some_and(|area| stepped(area.as_ref(), delta))
-                        {
+                        if around.as_ref().is_some_and(|around| stepped(around, delta)) {
                             window.refresh();
                         }
                     }
@@ -325,11 +345,51 @@ impl Element for RoundClipped {
     }
 }
 
-/// Moves `area` by a wheel's `delta` as gpui's own scroll area does (gpui
-/// `div.rs`, its `ScrollEvent` listener): a vertical delta down the area, a
-/// horizontal one across it, a positive one towards the content's start,
-/// the offset kept between the area's start and its end. Whether it moved.
-fn stepped(area: &dyn ScrollbarHandle, delta: gpui::Point<Pixels>) -> bool {
+/// The scroll area round a view ([`ViewFrame::wheel_to`]).
+#[derive(Clone)]
+struct Around {
+    area: Rc<dyn ScrollbarHandle>,
+    axis: ScrollbarAxis,
+    restricted: bool,
+}
+
+/// The step a wheel's `delta` moves `around`'s area by, across and down, as
+/// gpui's own scroll area takes it (gpui 0.3.0 `div.rs`, its `ScrollEvent`
+/// listener, without `allow_concurrent_scroll`): on an axis the area
+/// scrolls, the delta along it, or where that is 0 the other one's, if the
+/// area scrolls on this axis alone and is not restricted; where both are
+/// left, the larger alone, the vertical one on a tie.
+fn wheel_step(around: &Around, delta: gpui::Point<Pixels>) -> gpui::Point<Pixels> {
+    let across = matches!(around.axis, ScrollbarAxis::Horizontal | ScrollbarAxis::Both);
+    let down = matches!(around.axis, ScrollbarAxis::Vertical | ScrollbarAxis::Both);
+    let on = |scrolls: bool, own: Pixels, other: Pixels, other_scrolls: bool| {
+        if !scrolls {
+            Pixels::ZERO
+        } else if own != Pixels::ZERO {
+            own
+        } else if !around.restricted && !other_scrolls {
+            other
+        } else {
+            Pixels::ZERO
+        }
+    };
+    let mut x = on(across, delta.x, delta.y, down);
+    let mut y = on(down, delta.y, delta.x, across);
+    if x != Pixels::ZERO && y != Pixels::ZERO {
+        if x.abs() > y.abs() {
+            y = Pixels::ZERO;
+        } else {
+            x = Pixels::ZERO;
+        }
+    }
+    gpui::point(x, y)
+}
+
+/// Moves `around`'s area by a wheel's `delta` as gpui's own scroll area
+/// does ([`wheel_step`]), a positive step towards the content's start, the
+/// offset kept between the area's start and its end. Whether it moved.
+fn stepped(around: &Around, delta: gpui::Point<Pixels>) -> bool {
+    let area = around.area.as_ref();
     let offset = area.offset();
     let content = area.content_size();
     let view = area.viewport_bounds().size;
@@ -337,11 +397,11 @@ fn stepped(area: &dyn ScrollbarHandle, delta: gpui::Point<Pixels>) -> bool {
         let end = (f32::from(content) - f32::from(view)).max(0.0);
         px((f32::from(at) + f32::from(by)).max(-end).min(0.0))
     };
-    let moved = if delta.y != Pixels::ZERO {
-        gpui::point(offset.x, to(offset.y, delta.y, content.height, view.height))
-    } else {
-        gpui::point(to(offset.x, delta.x, content.width, view.width), offset.y)
-    };
+    let step = wheel_step(around, delta);
+    let moved = gpui::point(
+        to(offset.x, step.x, content.width, view.width),
+        to(offset.y, step.y, content.height, view.height),
+    );
     if moved == offset {
         return false;
     }
@@ -466,14 +526,19 @@ impl RenderOnce for ViewFrame {
                 _ => frame,
             };
             let rest = container(r, WidgetState::NONE);
-            let over = self.ground.filter(|_| !cfg!(feature = "gpui-fast"));
+            let over = self
+                .ground
+                .filter(|_| !cfg!(feature = "gpui-fast") && frame.corners_drawable());
             let cuts = cfg!(feature = "gpui-fast") || self.rows_cut || over.is_some();
             let room = Room::of(&rest, cuts);
-            let frame = match over {
-                Some(ground) if room.cut.is_some() => frame.corners_over(ground),
-                _ => frame,
+            let (frame, corners) = match over {
+                Some(ground) if room.cut.is_some() => {
+                    let (frame, corners) = frame.corners_over(ground);
+                    (frame, Some(corners))
+                }
+                _ => (frame, None),
             };
-            Some((frame, room))
+            Some((frame, room, corners))
         });
         let ring = seen.and_then(|by_key| {
             let theme = ThemeSource::of(cx)?;
@@ -498,7 +563,7 @@ impl RenderOnce for ViewFrame {
         let stopped = disabled && qt_view;
         let around = self.around;
         let view = self.view.filter(|_| !disabled && qt_view);
-        let Some((frame, room)) = framed else {
+        let Some((frame, room, corners)) = framed else {
             return div()
                 .flex()
                 .flex_col()
@@ -564,6 +629,7 @@ impl RenderOnce for ViewFrame {
                     .debug_selector(move || format!("{name}-frame")),
             )
             .child(content)
+            .children(corners)
             .refine_style(&self.style);
         match ring {
             Some(ring) => ring.draw(frame, window).into_any_element(),

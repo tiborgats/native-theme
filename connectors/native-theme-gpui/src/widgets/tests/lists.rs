@@ -1224,6 +1224,43 @@ fn without_a_theme_a_selected_run_is_components_block(cx: &mut TestAppContext) {
     assert_eq!(corners[2].0, 0.0, "the last row's top corner");
 }
 
+/// Review 37a B MINOR 4: [`a_hovered_rows_corner_pixels_are_qts`] on GPUI
+/// Fast, which gives a test no read of the composited quads: the window
+/// drawn to pixels (`disabled::pixels`), the pointer on the row, shows K306's
+/// corner pixels within a step of each channel.
+#[cfg(feature = "gpui-fast")]
+#[test]
+fn a_hovered_rows_corner_pixels_are_qts_on_gpui_fast() {
+    if super::disabled::no_gpu() {
+        return;
+    }
+    let dark: &[((u32, u32), u32)] = &[((5, 76), 0x1d2124), ((4, 77), 0x1d2124)];
+    let light: &[((u32, u32), u32)] = &[((5, 95), 0xe5e7e9)];
+    for (ctx, pixels) in [(ThemeContext::dark(), dark), (ThemeContext::light(), light)] {
+        let what = format!("{:?}", ctx.scheme);
+        let r = preset_resolved(Preset::KdeBreeze, &ctx);
+        let build: Build = Box::new(|_, _| {
+            div()
+                .pl(px(2.))
+                .pt(px(74.))
+                .child(
+                    div().w(px(175.)).child(
+                        ListRow::new("zero")
+                            .child("Zero")
+                            .alternate(true)
+                            .disabled(true)
+                            .h(px(24.)),
+                    ),
+                )
+                .into_any_element()
+        });
+        let at = super::disabled::pixels(&r, false, Some([60., 86.]), build);
+        for &((x, y), want) in pixels {
+            super::disabled::assert_close(at(x, y), want, &format!("{what}: ({x}, {y})"));
+        }
+    }
+}
+
 /// kde-more.md K306, K461 (probe H4 (a), measured): a hovered disabled
 /// alternate row of a list at scale 1, its hover box 1 inside a row laid at
 /// (2, 74), 175 by 24, as in the probe's viewport, shows the corner pixels

@@ -1285,6 +1285,21 @@ struct Shown {
     labels: Vec<SharedString>,
 }
 
+/// The strip's width as last laid out, taken into `current` by a click or a
+/// press that scrolls the strip itself: what it scrolls to is not undone by
+/// the render after it taking a width gpui's layout alone changed since the
+/// last render, which no entity tells the bar of (GPUI Fast draws a view
+/// from its last render until it is notified) and which would scroll back
+/// to the current tab.
+fn width_taken(current: &gpui::Entity<Option<Shown>>, scroll: &ScrollHandle, cx: &mut App) {
+    let width = scroll.bounds().size.width;
+    current.update(cx, |shown, _| {
+        if let Some(shown) = shown {
+            shown.width = width;
+        }
+    });
+}
+
 impl RenderOnce for TabBar {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         // Each tab's mark, and its label as written where it marks one, for
@@ -1668,6 +1683,7 @@ impl RenderOnce for TabBar {
                 let written = written.get(ix).cloned().flatten();
                 let on_click = self.on_click.clone();
                 let scroll = scroll.clone();
+                let shown = current.clone();
                 let is_selected = ix == selected;
                 // A selected tab that curves out at its feet has no bottom edge,
                 // so nothing is inset from its bottom side.
@@ -1956,6 +1972,7 @@ impl RenderOnce for TabBar {
                     .when_some(on_click, |tab, on_click| {
                         tab.on_click(move |_, window, cx| {
                             scroll.scroll_to_item(ix);
+                            width_taken(&shown, &scroll, cx);
                             cx.notify(view);
                             on_click(&ix, window, cx)
                         })
@@ -2196,8 +2213,16 @@ impl RenderOnce for TabBar {
                     shown.then(|| buttons.room()),
                     overflowed,
                 );
-                let element = shown
-                    .then(|| scroll::buttons(buttons, &scroll, total, rtl, disabled, &held, view));
+                let stepped: Rc<dyn Fn(&mut App)> = {
+                    let (current, scroll) = (current.clone(), scroll.clone());
+                    Rc::new(move |cx: &mut App| {
+                        width_taken(&current, &scroll, cx);
+                        cx.notify(view);
+                    })
+                };
+                let element = shown.then(|| {
+                    scroll::buttons(buttons, &scroll, total, rtl, disabled, &held, stepped)
+                });
                 let strip = match element {
                     Some(buttons) => div()
                         .flex()
@@ -2488,9 +2513,12 @@ type TabEdge = Rc<Cell<Option<Bounds<Pixels>>>>;
 /// (text_system/line.rs, `paint_line`); the label is laid by the whole
 /// device pixels between the two rows. Where its advance as Qt lays it is
 /// known ([`centred_by`](Self::centred_by)), the label starts across where Qt
-/// starts the pen of a text it centres in the tab (K325).
+/// starts the pen of a text it centres in the tab (K325), at that pen
+/// itself: an element offset is laid on the nearest device pixel (gpui
+/// 0.3.0 and gpui-fast 0.1.24 window.rs, `Window::layout_bounds`), so the
+/// text is prepainted and painted in bounds of its own, not through one.
 struct OnQtRow {
-    text: AnyElement,
+    text: gpui::StyledText,
     shaped: gpui::TextLayout,
     tab: TabEdge,
     below_top: f32,
@@ -2504,7 +2532,7 @@ impl OnQtRow {
         let text = gpui::StyledText::new(label);
         Self {
             shaped: text.layout().clone(),
-            text: text.into_any_element(),
+            text,
             tab,
             below_top,
             advance: None,
@@ -2563,7 +2591,7 @@ impl OnQtRow {
 
 impl gpui::Element for OnQtRow {
     type RequestLayoutState = ();
-    type PrepaintState = ();
+    type PrepaintState = Bounds<Pixels>;
 
     fn id(&self) -> Option<ElementId> {
         None
@@ -2580,7 +2608,7 @@ impl gpui::Element for OnQtRow {
         window: &mut Window,
         cx: &mut App,
     ) -> (gpui::LayoutId, ()) {
-        (self.text.request_layout(window, cx), ())
+        gpui::Element::request_layout(&mut self.text, None, None, window, cx)
     }
 
     fn prepaint(
@@ -2591,13 +2619,16 @@ impl gpui::Element for OnQtRow {
         _: &mut (),
         window: &mut Window,
         cx: &mut App,
-    ) {
+    ) -> Bounds<Pixels> {
         let scale = window.scale_factor();
         let rows = self.shift(bounds, scale).unwrap_or_default();
         let across = self.across(bounds).unwrap_or_default();
-        window.with_element_offset(point(px(across), px(rows / scale)), |window| {
-            self.text.prepaint(window, cx);
-        });
+        let laid = Bounds {
+            origin: bounds.origin + point(px(across), px(rows / scale)),
+            size: bounds.size,
+        };
+        gpui::Element::prepaint(&mut self.text, None, None, laid, &mut (), window, cx);
+        laid
     }
 
     fn paint(
@@ -2606,10 +2637,19 @@ impl gpui::Element for OnQtRow {
         _: Option<&gpui::InspectorElementId>,
         _: Bounds<Pixels>,
         _: &mut (),
-        _: &mut (),
+        laid: &mut Bounds<Pixels>,
         window: &mut Window,
         cx: &mut App,
     ) {
-        self.text.paint(window, cx);
+        gpui::Element::paint(
+            &mut self.text,
+            None,
+            None,
+            *laid,
+            &mut (),
+            &mut (),
+            window,
+            cx,
+        );
     }
 }

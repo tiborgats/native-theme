@@ -1280,9 +1280,12 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   ground, a `Tree`'s rows) nothing can cut there, runs the full inner width
   where the frame is told what lies round it (`ViewFrame::ground`, the
   showcase's `colors.window.background`): the frame draws its round corners
-  again after the view, past the curve in that ground and its line over it.
-  Told no ground, such a view is moved in until its corners touch that edge,
-  by 2.3 px under `adwaita`. Not measured: whether GTK draws a line on a
+  again after the view and under its focus ring, past the curve in that
+  ground and its line over it, where its looks allow it (one look on quarter
+  circles, no shadow, a line of one colour or none). The theme cannot know
+  what stands behind a frame (a card, a sidebar), so pass the ground your
+  frame stands on. Told no ground, or of another look, such a view is moved
+  in until its corners touch that edge, by 2.3 px under `adwaita`. Not measured: whether GTK draws a line on a
   boxed list's first or last row (a focus ring) at the round corner, which a
   `ListRow`'s square focus line would cross under `rows_cut` alone.
 - **Disabled views:** a view is disabled as a whole: every part of it is asked
@@ -1304,9 +1307,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   frame stops the wheel and steps that area itself. A disabled
   `DataTable` needs all of `TableParts`' parts, `header` included, which
   paints the room below its last row in the disabled colours, inside a
-  `TableLayer`, and `striped` where the application stripes it
-  (`TableParts::filler` changes nothing since GPUI Kit 1.1.0, which no
-  longer asks the delegate for those rows); its own scroll bars stay as they are, so lay `ScrollBars` there.
+  `TableLayer`, and `striped` where the application stripes it; its own
+  scroll bars stay as they are, so lay `ScrollBars` there.
   A `Tree` takes the rows as `ListItem::from(ListRow)`.
 - **Labels of several lines:** a `Button`, `Checkbox`, `Radio`, `Switch`,
   `SegmentedControl`, `Expander` title, `Message`, tooltip, dialog title and

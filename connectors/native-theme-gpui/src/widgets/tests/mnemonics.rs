@@ -873,22 +873,11 @@ fn a_controls_mnemonic_line_shows_while_alt_is_held(base: &mut TestAppContext) {
                 )
                 .expect("Noto Sans measures Alpha");
                 let tab = bounds(cx, "alpha");
-                let pen = native_theme::fonts::qt_centred_pen_x(
+                native_theme::fonts::qt_centred_pen_x(
                     f32::from(tab.left()),
                     f32::from(tab.size.width),
                     advance,
-                );
-                // Official GPUI lays an element offset on the nearest device
-                // pixel, halves toward zero (gpui 0.3.0
-                // `Window::layout_bounds`, `pixel_snap_point`), so the label
-                // moved there starts on it.
-                if cfg!(feature = "gpui-fast") {
-                    pen
-                } else {
-                    let from = f32::from(label.left());
-                    let device = (pen - from) * scale;
-                    from + (device.abs() - 0.5).ceil().copysign(device) / scale
-                }
+                )
             } else {
                 f32::from(label.left())
             };

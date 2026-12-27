@@ -22514,7 +22514,8 @@ fn the_basic_tables_infos_report_what_it_draws(cx: &mut TestAppContext) {
 /// focus, without it a `ListItem`'s `list_active`. Under GPUI Fast, whose frames paint glyphs under
 /// [`PaintedGlyphs`], the row's glyphs are lettered in the pair's text:
 /// `list.item_label(SELECTED).color` in the active window,
-/// `colors.selection.unfocused_foreground` in the inactive one.
+/// `colors.selection.unfocused_foreground` in the inactive one, patched
+/// there to differ from the former.
 #[gpui::test]
 fn the_basic_tables_selected_row_follows_the_windows_state(base: &mut TestAppContext) {
     use crate::info::stated;
@@ -22536,6 +22537,25 @@ fn the_basic_tables_selected_row_follows_the_windows_state(base: &mut TestAppCon
         crate::demo::inactive_selection_differs(&r).is_some(),
         "kde-breeze's inactive selection fill is its selection's, so this test would see no swap"
     );
+    // No bundled theme that swaps the fill letters its inactive selection
+    // otherwise than the list's selected row (kde-breeze, macOS Monterey and
+    // Tahoe, light and dark), so the text's swap is seen with kde-breeze's
+    // `colors.selection.unfocused_foreground` patched to its selection's own
+    // text: a role, so the derived parts and every fill stay kde-breeze's.
+    #[cfg(feature = "gpui-fast")]
+    let r = {
+        let mut r = r;
+        r.apply_patch(
+            &native_theme::ThemePatch::new().color_overrides(
+                native_theme::ColorPatch::new().selection(
+                    native_theme::SelectionPatch::new()
+                        .unfocused_foreground(r.colors.selection.foreground),
+                ),
+            ),
+        );
+        install_next(&mut cx, &r);
+        r
+    };
     let info = settle_on(&mut cx, &showcase, "basic-table-row-1");
     assert!(info.is_some(), "the selected row shows no info");
     let Some(info) = info else { return };
@@ -22574,7 +22594,7 @@ fn the_basic_tables_selected_row_follows_the_windows_state(base: &mut TestAppCon
     #[cfg(feature = "gpui-fast")]
     assert_ne!(
         claimed[1], claimed[3],
-        "kde-breeze's inactive selection text is its selection's, so this test would see no swap of the text"
+        "the patched inactive selection text is the list's selected text, so this test would see no swap of the text"
     );
     #[cfg(feature = "gpui-fast")]
     let mut lettered = Vec::new();

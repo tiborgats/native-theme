@@ -175,9 +175,15 @@ pub struct PartFrame {
     /// ([`PartFrame::within`]).
     within: Option<Within>,
     /// What lies round the frame, its round corners drawn again over the
-    /// content in ([`PartFrame::corners_over`]).
-    ground: Option<Hsla>,
+    /// content in, and where the frame's paint leaves what the element that
+    /// draws them paints ([`PartFrame::corners_over`]).
+    ground: Option<(Hsla, CornersSlot)>,
 }
+
+/// What [`PartFrame::corners_over`]'s element paints, which the frame's
+/// paint leaves there: the frame's bounds, the ground, the look painted and
+/// how far it is shown.
+type CornersSlot = Rc<RefCell<Option<(Bounds<Pixels>, Hsla, Look, Option<f32>)>>>;
 
 /// A box whose top corners are round, and their radius, asked when a
 /// [`PartFrame`] inside it is painted ([`PartFrame::within`]); `None` while
@@ -593,16 +599,69 @@ impl PartFrame {
         Ok(self)
     }
 
-    /// Its round corners drawn again after the content, over `ground`, what
+    /// Its round corners drawn again over the content, over `ground`, what
     /// lies round the frame: at each round corner what lies past the line's
     /// inner edge (a square row reaching into the corner) is covered, past
     /// the box's curve in `ground` and on the line in the line over the fill
     /// over `ground`, as the frame drew them before the content. Only a look
-    /// of one line colour on quarter circles, one look painted (no passes);
-    /// any other is left as drawn.
-    pub(crate) fn corners_over(mut self, ground: Hsla) -> Self {
-        self.ground = Some(ground);
-        self
+    /// of one line colour on quarter circles, one look painted (no passes,
+    /// [`PartFrame::corners_drawable`]); any other is left as drawn. The
+    /// corners are drawn by the element given beside the frame, a child of
+    /// the frame to put after the content and before what lies over the
+    /// corners, as a focus ring round the frame does: the frame's paint
+    /// hands it the look it shows.
+    pub(crate) fn corners_over(mut self, ground: Hsla) -> (Self, AnyElement) {
+        let slot: CornersSlot = Rc::default();
+        self.ground = Some((ground, slot.clone()));
+        let layer = canvas(
+            |_, _, _| (),
+            move |_, (), window, _| {
+                let taken = slot.borrow_mut().take();
+                if let Some((bounds, ground, look, shown)) = taken {
+                    look.paint_corners_over(bounds, ground, shown, window);
+                }
+            },
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_0()
+        .into_any_element();
+        (self, layer)
+    }
+
+    /// Whether [`PartFrame::corners_over`] draws the corners of every look
+    /// the frame may show: painted in no passes, not inside a box with round
+    /// top corners ([`PartFrame::within`]), and each look, its line where
+    /// another look's is drawn in its place ([`PartFrame::line_of`]),
+    /// without a shadow and with one line colour round it or none. A corner
+    /// that the box it is painted on makes a quarter ellipse is told only
+    /// there, and left as drawn.
+    pub(crate) fn corners_drawable(&self) -> bool {
+        let of = |looks: &Looks| -> Vec<Look> {
+            match looks {
+                Looks::One(look) => vec![(**look).clone()],
+                Looks::Three {
+                    rest,
+                    hovered,
+                    pressed,
+                    ..
+                } => vec![(**rest).clone(), (**hovered).clone(), (**pressed).clone()],
+            }
+        };
+        let mut looks = of(&self.looks);
+        if let Some(held) = &self.held_line {
+            for (look, line) in looks.iter_mut().zip(of(held)) {
+                look.sides = line.sides;
+            }
+        }
+        self.passes.is_none()
+            && self.within.is_none()
+            && looks.iter().all(|look| {
+                look.shadows.is_empty()
+                    && (look.sides.iter().all(Option::is_none)
+                        || border_colour(&look.sides).is_some())
+            })
     }
 
     /// Whether it can be drawn inside a box whose top corners are round
@@ -882,10 +941,16 @@ impl Element for PartFrame {
         };
         let qt_corners = qt_corners(cx);
         let clip = RoundClip::current(cx);
-        let over = match (self.ground, looks.as_slice(), &top) {
-            (Some(ground), [look], None) => Some((ground, look.clone())),
-            _ => None,
-        };
+        if let Some((ground, slot)) = &self.ground {
+            let over = match (looks.as_slice(), &top) {
+                ([look], None) => Some(Look {
+                    qt_corners,
+                    ..look.clone()
+                }),
+                _ => None,
+            };
+            *slot.borrow_mut() = over.map(|look| (bounds, *ground, look, laid.shown));
+        }
         for mut look in looks {
             look.qt_corners = qt_corners;
             if let Some(top) = &top {
@@ -908,10 +973,6 @@ impl Element for PartFrame {
             ..Default::default()
         });
         window.with_text_style(lettered, |window| laid.content.paint(window, cx));
-        if let Some((ground, mut look)) = over {
-            look.qt_corners = qt_corners;
-            look.paint_corners_over(bounds, ground, laid.shown, window);
-        }
     }
 }
 

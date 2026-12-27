@@ -580,6 +580,8 @@ struct RowEnd {
     ix: usize,
     /// Its top edge.
     top: Pixels,
+    /// Its height as laid out.
+    height: Pixels,
     /// The room the rows are shown in: the body's clip.
     view: Bounds<Pixels>,
 }
@@ -591,20 +593,19 @@ struct FillerLook {
     rows: DisabledRows,
     /// The grid's colour, where the theme shows the grid.
     line: Option<Hsla>,
-    /// component's row height, the filling rows' too.
-    row_height: Pixels,
 }
 
 /// The room below `end`, the lowest row of a disabled view's striped table,
 /// painted as gpui-component 1.1.0 fills it (`table/stripe_fill.rs`,
 /// `StripeFill::compute`) but in the disabled view's colours: the rule
-/// along the last row's lower edge and a row's height at a time below it,
+/// along the last row's lower edge and that row's height as laid out (as
+/// component steps by the rows' measured height) at a time below it,
 /// each row in the view's ground, an alternate one's on every other row
 /// counted on from the last, and its line along its lower edge, down to
 /// the bottom of the room the rows are shown in. Painted in a layer of its
 /// own inside a [`super::TableLayer`], over that fill.
 fn paint_filler(look: FillerLook, end: RowEnd, window: &mut Window, cx: &App) {
-    let step = f32::from(look.row_height);
+    let step = f32::from(end.height);
     let view = end.view;
     let (left, width) = (f32::from(view.left()), f32::from(view.size.width));
     let bottom = f32::from(view.bottom());
@@ -683,8 +684,6 @@ pub struct TableParts {
     /// The looks in an enabled view and in a disabled one.
     looks: Option<[Rc<TableLook>; 2]>,
     padding: Edges<Pixels>,
-    /// component's row height for the table's size.
-    row_height: Pixels,
     header_row_height: Option<Pixels>,
     unfocused: bool,
     disabled: bool,
@@ -699,7 +698,6 @@ impl Clone for TableParts {
         Self {
             looks: self.looks.clone(),
             padding: self.padding,
-            row_height: self.row_height,
             header_row_height: self.header_row_height,
             unfocused: self.unfocused,
             disabled: self.disabled,
@@ -735,7 +733,6 @@ impl TableParts {
         Self {
             looks: None,
             padding: size.table_cell_padding(),
-            row_height: size.table_row_height(),
             header_row_height: None,
             unfocused: false,
             disabled: false,
@@ -1217,16 +1214,6 @@ impl TableParts {
         with_row(state, || self.row(row_ix, row, selected))
     }
 
-    /// `row` as it is: component no longer asks its delegate for the rows
-    /// that fill a striped table's height below its data (since
-    /// gpui-component 1.1.0 `render_tr` is called for the data's rows
-    /// alone, and a decoration of the body paints the room below them,
-    /// `table/stripe_fill.rs`), and in a disabled view [`TableParts::header`]
-    /// paints that room in the view's ground and line itself.
-    pub fn filler(&self, _row_ix: usize, row: Stateful<Div>) -> Stateful<Div> {
-        row
-    }
-
     /// What a disabled view's striped table paints below its last row,
     /// where it paints it ([`paint_filler`]).
     fn filler_look(&self, look: &TableLook) -> Option<FillerLook> {
@@ -1234,7 +1221,6 @@ impl TableParts {
         self.striped.unwrap_or(look.stripes).then_some(FillerLook {
             rows,
             line: (look.grid != Some(false)).then_some(look.grid_colour),
-            row_height: self.row_height,
         })
     }
 
@@ -1251,6 +1237,7 @@ impl TableParts {
                         ends.set(Some(RowEnd {
                             ix: row_ix,
                             top: bounds.top(),
+                            height: bounds.size.height,
                             view: window.content_mask().bounds,
                         }));
                     }

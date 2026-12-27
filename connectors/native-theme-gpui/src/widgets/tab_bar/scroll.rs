@@ -368,8 +368,8 @@ fn press(
 /// after that, up to the strip's end, until the button comes up
 /// (kde-more.md K1001). Under any other rule a press back puts the tab at
 /// the strip's leading edge, as gpui reveals a tab, and a held button does
-/// not repeat. `held` keeps the repeat; `view` is drawn again after each
-/// step.
+/// not repeat. `held` keeps the repeat; `stepped` runs after each step (the
+/// bar drawn again, the strip's width taken).
 pub(crate) fn buttons(
     look: &ButtonsLook,
     scroll: &ScrollHandle,
@@ -377,7 +377,7 @@ pub(crate) fn buttons(
     rtl: bool,
     inert: bool,
     held: &Entity<Option<Task<()>>>,
-    view: EntityId,
+    stepped: std::rc::Rc<dyn Fn(&mut App)>,
 ) -> AnyElement {
     let strip = Strip::read(scroll, total, rtl);
     let back_inset = look.back_inset();
@@ -388,16 +388,16 @@ pub(crate) fn buttons(
                 .as_ref()
                 .is_some_and(|strip| strip.can_scroll(forward));
         let on_press = {
-            let (scroll, held) = (scroll.clone(), held.clone());
+            let (scroll, held, stepped) = (scroll.clone(), held.clone(), stepped.clone());
             move |_: &MouseDownEvent, window: &mut Window, cx: &mut App| {
                 if !press(&scroll, total, rtl, forward, back_inset) {
                     return;
                 }
-                cx.notify(view);
+                stepped(cx);
                 if !repeats {
                     return;
                 }
-                let repeated = scroll.clone();
+                let (repeated, stepped) = (scroll.clone(), stepped.clone());
                 let repeat = window.spawn(cx, async move |cx| {
                     let mut wait = REPEAT_DELAY;
                     loop {
@@ -406,7 +406,7 @@ pub(crate) fn buttons(
                         let moved = cx.update(|_, cx| {
                             let moved = press(&repeated, total, rtl, forward, back_inset);
                             if moved {
-                                cx.notify(view);
+                                stepped(cx);
                             }
                             moved
                         });

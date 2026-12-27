@@ -2872,11 +2872,12 @@ pub(crate) fn disabled_widgets(
             .selected(ix == 0)
             .child(label)
     });
+    let ground = crate::support::page_ground(cx);
     let list = widgets::ViewFrame::new("layout-disabled-list-view")
-        .rows_cut()
-        .when_some(crate::support::page_ground(cx), widgets::ViewFrame::ground)
+        .when(ground.is_none(), widgets::ViewFrame::rows_cut)
+        .when_some(ground, widgets::ViewFrame::ground)
         .disabled(true)
-        .wheel_to(page)
+        .wheel_to(page, gpui_base::ScrollbarAxis::Vertical, true)
         .children(rows);
     let data = widgets::TableMirror::data_table(&table, cx)
         .focus_ring(false)
@@ -2886,9 +2887,9 @@ pub(crate) fn disabled_widgets(
     let data = widgets::TablePlace::new(&table, &parts, data, cx);
     let data = widgets::ViewFrame::new("layout-disabled-table-view")
         .of_view(&table_focus)
-        .when_some(crate::support::page_ground(cx), widgets::ViewFrame::ground)
+        .when_some(ground, widgets::ViewFrame::ground)
         .disabled(true)
-        .wheel_to(page)
+        .wheel_to(page, gpui_base::ScrollbarAxis::Vertical, true)
         .size_full()
         .child(
             div()
@@ -7572,9 +7573,11 @@ pub(crate) fn list(
 
 /// A box `size` around `rows`, a list's or a tree's, which take the focus by
 /// `focus`: the connector's `widgets::ViewFrame`, which runs the rows the
-/// frame's full inner width, cut by its round corners; on official GPUI
-/// only those `parts` alone draw (the List's `ListRow`s,
-/// `ViewFrame::rows_cut`), a Tree's own square rows moved in from them.
+/// frame's full inner width, cut by its round corners: on the page's ground
+/// (`ViewFrame::ground`), which the frame's corners are drawn over again;
+/// without one, on official GPUI, only where `parts` alone draw (the List's
+/// `ListRow`s, `ViewFrame::rows_cut`), a Tree's own square rows moved in
+/// from them.
 #[cfg(feature = "widgets")]
 fn framed_rows(
     cx: &App,
@@ -7584,11 +7587,12 @@ fn framed_rows(
     (rows, parts): (impl IntoElement, bool),
     _: &mut WidgetInfo,
 ) -> Div {
+    let ground = crate::support::page_ground(cx);
     div().w(width).h(height).child(
         widgets::ViewFrame::new(SharedString::from(format!("{id}-view")))
             .of_view(focus)
-            .when(parts, widgets::ViewFrame::rows_cut)
-            .when_some(crate::support::page_ground(cx), widgets::ViewFrame::ground)
+            .when(parts && ground.is_none(), widgets::ViewFrame::rows_cut)
+            .when_some(ground, widgets::ViewFrame::ground)
             .size_full()
             .child(div().flex_1().min_h_0().w_full().child(rows)),
     )

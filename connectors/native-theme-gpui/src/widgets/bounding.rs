@@ -492,19 +492,26 @@ pub(super) mod tests {
     /// at 13 px, where one run gives 76, and "a", U+200F, "b", three items,
     /// U+200F given the space glyph at no advance, 13, 14 and 20 px at 12,
     /// 13 and 18 px, where one run is as wide as "ab" (the core's
-    /// `qt_bounding_width_items`, measured at scales 1 and 1.25). Skipped
-    /// where the face is not static Noto Sans Regular, its reason printed
-    /// after "Noto Sans figures skipped:", on which
-    /// `scripts/check_release.sh` fails.
+    /// `qt_bounding_width_items`, measured at scales 1 and 1.25). The widths
+    /// turn on the face's kerning, which another release of the face may
+    /// change, so this is skipped where the system's Noto Sans Regular is not
+    /// the measured file (its `head` `fontRevision` 0x000203d7 and
+    /// `checkSumAdjustment` 0x54dec665, the core's
+    /// `tests/fixtures/qt-bounding-width-items.txt`), its reason printed
+    /// after "K323 Noto gpui check skipped:", which
+    /// `scripts/check_release.sh` shows and passes: a release is not held to
+    /// one font file's version.
     #[test]
     fn a_text_of_several_items_is_as_wide_as_qt_boxes_it() {
-        let family = match noto_sans() {
-            Ok(family) => family,
-            Err(reason) => {
-                println!("Noto Sans figures skipped: {reason}");
-                return;
-            }
-        };
+        let family: Arc<str> = Arc::from("Noto Sans");
+        let found = regular_file(&family);
+        if found != Some((400, FontStyle::Normal, 0x0002_03d7, 0x54de_c665, true)) {
+            println!(
+                "K323 Noto gpui check skipped: the system's Noto Sans Regular (weight, slant, \
+                 fontRevision, checkSumAdjustment, static) is {found:?}, not the measured face"
+            );
+            return;
+        }
         let asked = (&family, 400, FontStyle::Normal);
         for scale in [1.0, 1.25] {
             assert_eq!(
@@ -536,25 +543,7 @@ pub(super) mod tests {
     #[test]
     fn a_variable_face_at_its_default_instance_is_measured() {
         let family: Arc<str> = Arc::from("Adwaita Sans");
-        let found = system_face(&family, 400, FontStyle::Normal).and_then(|face| {
-            let font = FontRef::from_index(&face.data, face.index).ok()?;
-            let head = font.table_data(harfrust::Tag::new(b"head"))?;
-            let number = |at: usize| {
-                let bytes: [u8; 4] = head
-                    .as_bytes()
-                    .get(at..at.checked_add(4)?)?
-                    .try_into()
-                    .ok()?;
-                Some(u32::from_be_bytes(bytes))
-            };
-            Some((
-                face.weight,
-                face.style,
-                number(4)?,
-                number(8)?,
-                static_face(&font),
-            ))
-        });
+        let found = regular_file(&family);
         if found != Some((400, FontStyle::Normal, 0x0004_0042, 0x4cfd_0caf, false)) {
             println!(
                 "K323 gpui check skipped: the system's Adwaita Sans Regular (weight, slant, \
@@ -628,6 +617,32 @@ pub(super) mod tests {
     /// Whether `font` has no variation axes.
     fn static_face(font: &FontRef) -> bool {
         font.table_data(harfrust::Tag::new(b"fvar")).is_none()
+    }
+
+    /// The system's regular upright face of `family`, as what tells one file
+    /// from another: its weight, its slant, its `head` `fontRevision` and
+    /// `checkSumAdjustment`, and whether it is static; `None` where the
+    /// system has none or its `head` cannot be read.
+    fn regular_file(family: &Arc<str>) -> Option<(u16, FontStyle, u32, u32, bool)> {
+        system_face(family, 400, FontStyle::Normal).and_then(|face| {
+            let font = FontRef::from_index(&face.data, face.index).ok()?;
+            let head = font.table_data(harfrust::Tag::new(b"head"))?;
+            let number = |at: usize| {
+                let bytes: [u8; 4] = head
+                    .as_bytes()
+                    .get(at..at.checked_add(4)?)?
+                    .try_into()
+                    .ok()?;
+                Some(u32::from_be_bytes(bytes))
+            };
+            Some((
+                face.weight,
+                face.style,
+                number(4)?,
+                number(8)?,
+                static_face(&font),
+            ))
+        })
     }
 
     /// kde-breeze's body face from the system where it is static Noto Sans

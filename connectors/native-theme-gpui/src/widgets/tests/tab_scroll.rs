@@ -227,6 +227,7 @@ fn a_held_scroll_button_repeats_after_300_ms_every_100(cx: &mut TestAppContext) 
     let offset = |handle: &gpui::ScrollHandle| f32::from(handle.offset().x);
     cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
     redraw(cx);
+    redraw(cx);
     let first = offset(&handle);
     assert!(first < 0.0, "a step at the press");
     after(cx, 299);
@@ -1060,6 +1061,18 @@ fn the_notebooks_arrows_of_a_raster_set_are_drawn(cx: &mut TestAppContext) {
             arrow.is_some_and(|b| button.contains(&b.center()) && f32::from(b.size.width) > 0.0),
             "the {what} image {arrow:?} in {button:?}"
         );
+        // Review 37a A MINOR 1: the image is painted, a sprite in the button
+        // (GPUI Fast alone gives a test the scene's images).
+        #[cfg(feature = "gpui-fast")]
+        {
+            let painted = cx.update(|window, _| {
+                let button = button.scale(window.scale_factor());
+                scene_read::scene_images(window)
+                    .into_iter()
+                    .any(|(image, opacity)| opacity > 0.0 && button.contains(&image.center()))
+            });
+            assert!(painted, "the {what} image painted in its button");
+        }
     }
 }
 
