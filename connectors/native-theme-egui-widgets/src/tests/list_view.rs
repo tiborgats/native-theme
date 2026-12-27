@@ -231,6 +231,45 @@ fn a_disabled_target_stops_the_lists_jumps() -> TestResult {
     Ok(())
 }
 
+/// Review AV, M1 (K275 (2), KQ-77.12): a scrolling list knows the disabled rows it is given
+/// before it lays them: Down from the last row laid passes over the disabled row after it, End
+/// onto the disabled last row does nothing, and Ctrl+A leaves both out.
+#[test]
+fn a_scrolling_list_knows_its_disabled_rows_out_of_view() -> TestResult {
+    use egui::{Key, Modifiers as M};
+    let mut window = Window::new(Some(Selection::Rows));
+    window.high.set(100.0);
+    window.settle(idle());
+    let last = window
+        .out
+        .borrow()
+        .rows
+        .iter()
+        .map(|(row, _)| *row)
+        .max()
+        .ok_or("no row laid")?;
+    let dead = last + 1;
+    assert!(dead + 1 < ROWS - 1, "the list scrolls: {last} laid last");
+    window.disabled.borrow_mut().extend([dead, ROWS - 1]);
+    window.settle(idle());
+    assert!(window.row(dead).is_err(), "row {dead} out of view");
+    window.click(0, M::NONE)?;
+    for _ in 0..last {
+        window.key(Key::ArrowDown);
+    }
+    assert_eq!(window.selected(), [last], "Down to the last row laid");
+    window.key(Key::ArrowDown);
+    assert_eq!(window.selected(), [dead + 1], "Down passes over row {dead}");
+    window.key(Key::End);
+    assert_eq!(window.selected(), [dead + 1], "End onto the disabled row");
+    window.key_with(M::CTRL, Key::A);
+    let enabled: Vec<usize> = (0..ROWS)
+        .filter(|row| *row != dead && *row != ROWS - 1)
+        .collect();
+    assert_eq!(window.selected(), enabled, "Ctrl+A");
+    Ok(())
+}
+
 /// KQ-77.1, KQ-77.3, KQ-77.12: a list keeping several rows: a Ctrl+click adds, Shift+Down
 /// extends from the anchor, Ctrl+Space turns the current row over, Ctrl+A selects every row,
 /// a plain Down its row alone.

@@ -80,12 +80,22 @@ pub struct Table<'a> {
     selection: Option<Selection>,
     select: Option<Vec<usize>>,
     list: bool,
+    disabled: Option<Vec<usize>>,
 }
 
 impl<'a> Table<'a> {
     /// The table as a list view's body ([`crate::list::List`]): its keys a `QListWidget`'s.
     pub(crate) fn list_view(mut self) -> Self {
         self.list = true;
+        self
+    }
+
+    /// The rows the body lays disabled ([`Rows::disabled_row`]), each by its number after the
+    /// rows told inserted, removed or reordered in this pass, in place of those the passes
+    /// before laid disabled: the keys, Ctrl+A and [`Table::select`] pass over a disabled row
+    /// the body has not laid ([`crate::list::List::disabled`]).
+    pub(crate) fn disabled_rows(mut self, rows: &[usize]) -> Self {
+        self.disabled = Some(rows.to_vec());
         self
     }
 
@@ -107,6 +117,7 @@ impl<'a> Table<'a> {
             selection: None,
             select: None,
             list: false,
+            disabled: None,
         }
     }
 
@@ -124,9 +135,11 @@ impl<'a> Table<'a> {
     /// Ctrl+Shift+Home and Ctrl+Shift+End act as Ctrl+Home and Ctrl+End, no range selected
     /// (K1173, KQ-78.3). One line at a time, Ctrl turns the line over, a Ctrl move inside the
     /// selected line deselecting it and one to another selecting that alone, Ctrl+Space and a
-    /// Ctrl+click turning it off and on, and Space selects the current line alone (K274 (1),
-    /// KQ-78.1, KQ-78.2). Several, a Ctrl move, Ctrl with a page key too, goes without
-    /// selecting, the anchor moved (K1173, KQ-77.11, KQ-78.3); Ctrl+click and Ctrl+Space turn
+    /// Ctrl+click turning it off and on, a Ctrl press on the selected row deselecting it at its
+    /// release, not at the press (K447), and Space selects the current line alone (K274 (1),
+    /// KQ-78.1, KQ-78.2); one column at a time a click with Shift or Ctrl selects its column
+    /// alone (KQ-78.4's set-up, K1276). Several, a Ctrl move, Ctrl with a page key too, goes
+    /// without selecting, the anchor moved (K1173, KQ-77.11, KQ-78.3); Ctrl+click and Ctrl+Space turn
     /// their line over and keep the others; Space adds the current line, the others kept, and
     /// on a selected one changes nothing (KQ-77.1, KQ-77.3, KQ-78.1); Shift with a move or a
     /// click selects the range from the anchor besides what the last Ctrl+click left, the
@@ -137,7 +150,8 @@ impl<'a> Table<'a> {
     /// disabled, the current item kept, none made current where none is (KQ-77.12); a right
     /// press without Shift or Ctrl selects an unselected row alone and keeps a selection it
     /// lands in, its row the anchor a later range runs from (K380, KQ-77.10, KQ-77.13), with
-    /// either it moves the current item alone, the context menu still asked for (KQ-77.6).
+    /// either it moves the current item alone, the context menu still asked for (KQ-77.6,
+    /// which ran views selecting several rows; one row at a time not measured, alike).
     /// Shift is not read one row at a time (K282). A column-selecting table is a row-selecting
     /// one with rows and columns traded for the keys (K1182, KQ-77.1), its selected columns'
     /// cells filled and their titles `SELECTED` (K1182, K1183); a right press there makes the
@@ -171,9 +185,20 @@ impl<'a> Table<'a> {
     /// column-selecting table a click on a cell with Shift (a Ctrl+click turns the column over,
     /// as KQ-78.4's set-up selected columns), a middle press, and
     /// Ctrl+Shift+Home and Ctrl+Shift+End (KQ-78.3 ran rows and cells); one column at a time
-    /// (`SingleSelection`, which Q77 did not run) Shift with a key, a click or a title, and
-    /// Ctrl with a click, a title or a key to another row (Ctrl+Up, Ctrl+Down, the page keys);
-    /// a title pressed with another button. Where a right press in a column-selecting table
+    /// (`SingleSelection`, which Q77 did not run) Shift with a key or a title, and
+    /// Ctrl with a title or a key to another row (Ctrl+Up, Ctrl+Down, the page keys);
+    /// a title pressed with another button. Not measured either, and done as stated: one column
+    /// at a time a click with Shift or Ctrl on the selected column, which keeps it selected
+    /// alone; Ctrl+Shift with an arrow or a page key, which acts as Ctrl with it (several lines
+    /// at a time the selection kept, the anchor moved; one at a time as the Ctrl move); Shift+Space
+    /// and Ctrl+Shift+Space, which act as Space and Ctrl+Space (K282 ran the arrows); the
+    /// anchor after [`Table::select`], at the lowest line it selects and none where it selects
+    /// none (a clear from code), a range then running from the current item, else the item at
+    /// the view's top left corner (KQ-77.9); several columns at a time, a plain left press on a
+    /// selected column, which selects it alone at the press (K446's wait for the release ran
+    /// rows); and the current row removed in a table that selects columns or nothing, the
+    /// next row made current by K275 (7)'s rule ([`Table::rows_removed`]), the selection
+    /// untouched. Where a right press in a column-selecting table
     /// leaves the anchor (not run in KQ-78.4: kept where the press keeps the selection). Where
     /// Tab with Ctrl leaves the table (Tab does at a disabled row 0 or 11, K277) is not
     /// measured: as Tab. Measured with one row removed at a time alone: where a disabled row
@@ -220,9 +245,9 @@ impl<'a> Table<'a> {
     /// it; where its row is among them, the first row after them that is not disabled is
     /// current, in the same column, and where none follows the new last row, as a
     /// `QTableWidget`'s (kde-more.md K275 (7), K277), and [`Look::chosen_by_removal`] reports
-    /// that row in the same pass, laid or not, in a disabled view too (K288), which the
-    /// application selects; where every row after them is disabled, the nearest before them
-    /// that is not, and where no row is left that is not, the disabled row just before them,
+    /// that row in the same pass, laid or not, in a disabled view too (K288), which an
+    /// application keeping the selection selects; where every row after them is disabled, the
+    /// nearest before them that is not, and where no row is left that is not, the disabled row just before them,
     /// chosen by none (K287). The view keeps the focus. Where the current row is removed, the
     /// row made current in its place is chosen, and the view scrolls the least that shows wholly
     /// the place that row itself held before the removal (the first row after the removed rows,
@@ -236,7 +261,10 @@ impl<'a> Table<'a> {
     /// pass, not measured, are each read against the rows the changes before it left, the place
     /// by the last removal that took the current row. The view's edge stands at that place's
     /// own edge, as KDE's, where egui would keep the cells' `item_spacing` between them
-    /// (kde-more.md K298). Untold, the current item keeps its row's
+    /// (kde-more.md K298). In a table keeping several rows ([`Selection::Rows`]) one row removed,
+    /// the current one, makes the row above current in its place, where one lies above and is
+    /// not disabled (KQ-77.5), chosen by none and scrolled to by nothing (KQ-77.5 ran all rows
+    /// in view: a scrolling view not measured). Untold, the current item keeps its row's
     /// number, and none is current where the rows end before it ([`Table::row_count`]).
     pub fn rows_removed(mut self, at: usize, count: usize) -> Self {
         self.changes.push(Change::Removed { at, count });
@@ -397,6 +425,7 @@ impl<'a> Table<'a> {
             selection,
             select,
             list,
+            disabled,
         } = self;
         let given = Given {
             striped,
@@ -425,7 +454,11 @@ impl<'a> Table<'a> {
         ui.ctx().check_for_id_clash(keep, at, "Table");
         let enabled = ui.is_enabled();
         scope::open_where_it_stands(ui, Role::List, enabled, |ui| {
-            let at = (id, keep, (changes.as_slice(), select.as_deref()));
+            let at = (
+                id,
+                keep,
+                (changes.as_slice(), select.as_deref(), disabled.as_deref()),
+            );
             show_themed(ui, &atlas, at, (focused, given, backdrop), add)
         })
     }
@@ -595,8 +628,10 @@ struct Cursor {
     /// a key's place since the first press too (K560).
     kept: bool,
     /// The row a left press without Ctrl or Shift on a row the application showed selected leaves to
-    /// its release ([`Look::chosen_by_release`]).
-    release: Option<usize>,
+    /// its release ([`Look::chosen_by_release`]), and whether it is a Ctrl press on the row a
+    /// table keeping one row ([`Selection::Row`]) holds selected, which its release turns over
+    /// (K447).
+    release: Option<(usize, bool)>,
     /// Where the Menu key asked for the view's menu with no current item: whether a popup has
     /// been open since, the menu it opened, whose closing makes the first row current.
     after_menu: Option<bool>,
@@ -694,11 +729,13 @@ impl Change {
 /// follows them, none where it lay before them. Where `above` (a table selecting several rows,
 /// [`Selection::Rows`]) and one row is removed, the current one, the row above it is current,
 /// in the same column, chosen by none (KQ-77.5); where none lies above or it is disabled, not
-/// measured, as without `above`.
+/// measured, as without `above`. Where `given` holds the disabled rows as they are after all of
+/// `changes` ([`Table::disabled_rows`]), they replace `disabled`, read in place of the moved
+/// ones by the last change.
 fn changed(
     cursor: &mut Cursor,
     disabled: &mut Vec<usize>,
-    (changes, above): (&[Change], bool),
+    (changes, above, given): (&[Change], bool, Option<&[usize]>),
     rows: Option<usize>,
 ) -> Option<usize> {
     let mut chose = None;
@@ -715,8 +752,9 @@ fn changed(
             }),
         None => cursor.rows,
     };
-    for change in changes {
+    for (index, change) in changes.iter().enumerate() {
         let (current, chosen) = (cursor.current, cursor.chosen);
+        let last = index + 1 == changes.len();
         match *change {
             Change::Inserted { at, count } => {
                 let moved = |row: usize| {
@@ -751,6 +789,9 @@ fn changed(
                 disabled
                     .iter_mut()
                     .for_each(|row| *row = moved(*row).unwrap_or(*row));
+                if let Some(rows) = given.filter(|_| last) {
+                    *disabled = rows.to_vec();
+                }
                 cursor.rows = cursor.rows.saturating_sub(count);
                 total = total.saturating_sub(count);
                 cursor.chosen = chosen.and_then(|(row, ctrl)| Some((moved(row)?, ctrl)));
@@ -780,6 +821,9 @@ fn changed(
                 };
             }
         }
+    }
+    if let Some(rows) = given {
+        *disabled = rows.to_vec();
     }
     chose
 }
@@ -1097,8 +1141,12 @@ fn below_header(ui: &egui::Ui, first: egui::layers::ShapeIdx, header: egui::Rect
 }
 
 /// The keys of a table's pass and what it is given: `id`, `keep`, the row changes and the rows
-/// [`Table::select`] selects ([`show_themed`]).
-type Keyed<'a> = (egui::Id, egui::Id, (&'a [Change], Option<&'a [usize]>));
+/// [`Table::select`] selects and the rows [`Table::disabled_rows`] gives ([`show_themed`]).
+type Keyed<'a> = (
+    egui::Id,
+    egui::Id,
+    (&'a [Change], Option<&'a [usize]>, Option<&'a [usize]>),
+);
 
 /// [`Table::show`] in the `Role::List` scope `ui` of the installed `atlas`; `id` keys what one
 /// pass leaves the next: the frame's rectangle and whether a row was selected; `keep` what the
@@ -1107,7 +1155,7 @@ type Keyed<'a> = (egui::Id, egui::Id, (&'a [Change], Option<&'a [usize]>));
 fn show_themed<R>(
     ui: &mut egui::Ui,
     atlas: &ThemeAtlas,
-    (id, keep, (changes, select)): Keyed<'_>,
+    (id, keep, (changes, select, given_disabled)): Keyed<'_>,
     (focused, given, backdrop): (Option<bool>, Given, egui::Color32),
     add: impl FnOnce(TableBuilder<'_>, &Look) -> R,
 ) -> R {
@@ -1165,7 +1213,7 @@ fn show_themed<R>(
     let after_removal = changed(
         &mut cursor,
         &mut disabled_rows,
-        (changes, above),
+        (changes, above, given_disabled),
         given.row_count,
     );
     if mode.is_some_and(Selection::rows) {
@@ -1862,8 +1910,12 @@ fn show_themed<R>(
         }
         ctx.data_mut(|d| d.insert_temp(cursor_id, left));
         // the disabled rows: those this pass laid as it laid them, the others as earlier passes
-        // left them, none once the rows are replaced
-        let mut dead = if replaced { Vec::new() } else { disabled_rows };
+        // left them, none once the rows are replaced; those given ([`Table::disabled_rows`])
+        let mut dead = if replaced && given_disabled.is_none() {
+            Vec::new()
+        } else {
+            disabled_rows
+        };
         let laid_rows = look.laid_rows.take();
         dead.retain(|row| {
             row_count.is_none_or(|count| row < &count)
@@ -3569,10 +3621,16 @@ impl Look {
     }
 
     /// The row made current in this pass where rows told removed ([`Table::rows_removed`]) took
-    /// the current one: the application selects it alone, as a `QTableWidget` selects it at once
-    /// (kde-more.md K285, K298), whether or not the body lays it, a body that lays the rows in
-    /// view alone not laying one left above the view, and in a disabled view too (K288). The
-    /// row reports no click for it. `None` in every other pass and without an atlas.
+    /// the current one, whether or not the body lays it, a body that lays the rows in view alone
+    /// not laying one left above the view, and in a disabled view too (K288): where the
+    /// application keeps the selection, it selects that row alone, as a `QTableWidget` that
+    /// selects one row selects it at once (kde-more.md K285, K298); where the table keeps it
+    /// ([`Table::selection`]), the table has selected it already one row at a time, and leaves
+    /// its state as it was in every other mode (KQ-78.6: row 0 removed among several, the next
+    /// row keeping its own; one column or several, or nothing, not measured). The row reports
+    /// no click for it. `None` in every other pass, where one row removed in a table keeping
+    /// several ([`Selection::Rows`]) made the row above current, chosen by none (KQ-77.5), and
+    /// without an atlas.
     #[must_use]
     pub fn chosen_by_removal(&self) -> Option<usize> {
         self.by_removal
@@ -4854,7 +4912,8 @@ impl Rows<'_> {
     /// Ctrl on an enabled row the application does not show selected reports a click as a left
     /// one, the application selecting the row alone; a right one on a selected row, one of
     /// several too, none, the selection kept (K300, K380), and with Shift or Ctrl none, the
-    /// selection kept, the current item moved alone (KQ-77.6); a middle press acts as a left
+    /// selection kept, the current item moved alone (KQ-77.6, which ran views selecting several
+    /// rows; one row at a time not measured, alike); a middle press acts as a left
     /// one (KQ-77.4), on a selected row among several leaving its release to choose it
     /// ([`Look::chosen_by_release`]), with Shift or Ctrl (not measured) choosing nothing; in a
     /// table that selects columns ([`Table::selection`]) the right and the middle presses choose
@@ -5111,12 +5170,19 @@ impl Rows<'_> {
             response.flags.set(Flags::FAKE_PRIMARY_CLICKED, true);
         }
         let mut released = false;
+        let mut turned = false;
         // a left release, or a middle one, the middle press acting as the left (KQ-77.4)
         let let_go = response.clicked_by(egui::PointerButton::Primary)
             || response.clicked_by(egui::PointerButton::Middle);
-        if let_go && self.look.cursor.get().release == Some(index) {
-            self.look.by_release.set(Some(index));
+        if let Some((row, turns)) = self.look.cursor.get().release
+            && let_go
+            && row == index
+        {
+            if !turns {
+                self.look.by_release.set(Some(index));
+            }
             released = true;
+            turned = turns;
         }
         // asked only where the cell has it not: egui's `request_focus` puts back the default
         // event filter, which would drop the one that keeps the focus at Escape (K381); a double
@@ -5184,7 +5250,7 @@ impl Rows<'_> {
             });
             Some(select::Act::Chose {
                 at,
-                ctrl: ctrl && !released,
+                ctrl: turned || ctrl && !released,
                 shift: shift && !released,
                 from,
             })
@@ -5418,8 +5484,14 @@ impl Rows<'_> {
         let second = double;
         cursor.second = second;
         cursor.kept = false;
-        let to_release = selected && !modifiers.ctrl && !modifiers.shift && !second;
-        cursor.release = to_release.then_some(index);
+        // one row at a time, kept by the table, a Ctrl press on the selected row deselects it
+        // at its release, not at the press (K447)
+        let turns = button == Primary
+            && modifiers.ctrl
+            && !modifiers.shift
+            && self.look.mode == Some(Selection::Row);
+        let to_release = selected && (plain || turns) && !second;
+        cursor.release = to_release.then_some((index, turns));
         self.look.cursor.set(cursor);
         !second && !to_release
     }

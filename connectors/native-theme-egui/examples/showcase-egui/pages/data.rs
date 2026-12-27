@@ -89,8 +89,8 @@ pub(crate) fn show(
          (Selection::Nothing) (Role::List)",
     );
     ui.horizontal_top(|ui| {
-        lined_table(reg, state, ui, Selection::Columns);
-        lined_table(reg, state, ui, Selection::Nothing);
+        lined_table(reg, ui, Selection::Columns);
+        lined_table(reg, ui, Selection::Nothing);
     });
 
     caption(
@@ -384,10 +384,10 @@ fn table(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui, enabled: 
 }
 
 /// The page's table of [`ROWS`] selecting by `mode`: `Selection::Columns` its columns, kept by
-/// the table where the theme states Qt's item view (`DemoState::columns_selected` read back,
-/// and its titles `SELECTED`), else none; `Selection::Nothing` none, its current cell ringed
-/// while it holds the focus (kde-more.md K1182 to K1184).
-fn lined_table(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui, mode: Selection) {
+/// the table where the theme states Qt's item view (its titles `SELECTED`), else none;
+/// `Selection::Nothing` none, its current cell ringed while it holds the focus (kde-more.md
+/// K1182 to K1184).
+fn lined_table(reg: &mut Registry, ui: &mut egui::Ui, mode: Selection) {
     let (kind, id, parts) = if mode == Selection::Columns {
         let parts = ("table header (columns)", "table cell (columns)");
         ("Table (columns)", "data/table-columns", parts)
@@ -457,9 +457,6 @@ fn lined_table(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui, mod
                                         });
                                     });
                                 });
-                            if mode == Selection::Columns {
-                                state.columns_selected = look.selected_columns();
-                            }
                         })
                 })
             };
@@ -476,7 +473,8 @@ fn lined_table(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui, mod
 
 /// The page's list of [`ROWS`]' themes selecting by `mode`, `Selection::Row` one row at a time
 /// and `Selection::Rows` several: kept by the list where the theme states Qt's item view (the
-/// rows `DemoState::lists_selected` holds told it at the first pass, and read back), else
+/// rows `DemoState::lists_selected` holds told it in each pass after one where the list kept
+/// none, the first and one after a theme without that view, and read back), else
 /// chosen by the application at a row's click, a Ctrl+click turning a row over where several
 /// are selected.
 fn rows_list(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui, mode: Selection) {
@@ -498,8 +496,8 @@ fn rows_list(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui, mode:
         RoleVariant::Normal,
         kind,
         |ui, list, reg| {
-            let told_id = egui::Id::unique(id).with("told");
-            let told = ui.data(|d| d.get_temp::<bool>(told_id).unwrap_or(false));
+            let kept_id = egui::Id::unique(id).with("kept");
+            let kept = ui.data(|d| d.get_temp::<bool>(kept_id).unwrap_or(false));
             let selected = if several {
                 state.lists_selected.1.clone()
             } else {
@@ -513,7 +511,7 @@ fn rows_list(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui, mode:
                         .id_salt(id)
                         .selection(mode)
                         .selected(&selected);
-                    if !told {
+                    if !kept {
                         shown = shown.select(&selected);
                     }
                     let out = shown.show(ROWS.len(), |ui, row| {
@@ -545,11 +543,10 @@ fn rows_list(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui, mode:
                     } else {
                         state.lists_selected.0 = chosen;
                     }
+                    ui.data_mut(|d| d.insert_temp(kept_id, out.keeps_selection));
                 })
             };
-            let shown = demo::nested_scroll_in(ui, rows, |inner| inner.response.rect);
-            ui.data_mut(|d| d.insert_temp(told_id, true));
-            shown.response
+            demo::nested_scroll_in(ui, rows, |inner| inner.response.rect).response
         },
     );
 }

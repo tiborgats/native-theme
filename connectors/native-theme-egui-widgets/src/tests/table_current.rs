@@ -4977,6 +4977,68 @@ fn a_right_press_in_a_column_table() -> TestResult {
     Ok(())
 }
 
+/// KQ-78.4's set-up (K1276; review AV, S1): one column at a time, after a click on (5, 0), a
+/// Ctrl+click or a Shift+click on (5, 1) selects column 1 alone.
+#[test]
+fn one_column_at_a_time_a_modified_click_selects_its_column_alone() -> TestResult {
+    use egui::Modifiers as M;
+    for held in [M::CTRL, M::SHIFT] {
+        let mut window = Window::tall();
+        window.mode.set(Some(tables::Selection::Column));
+        window.settle(idle());
+        window.click_cell(5, 0, false)?;
+        assert_eq!(window.columns_picked(), [0], "{held:?}: a click on (5, 0)");
+        let at = window.cell(5, 1)?.center();
+        window.click_with(at, held);
+        assert_eq!(window.columns_picked(), [1], "{held:?} on (5, 1)");
+    }
+    Ok(())
+}
+
+/// K447 (review AV, S3): one row at a time, the table keeping it, a Ctrl press on the selected
+/// row leaves it selected and its release deselects it; the next Ctrl press on it, no double
+/// click's second, selects it at the press. Press and release each in a pass of their own.
+#[test]
+fn one_row_at_a_time_a_ctrl_press_on_the_selected_row_waits_for_its_release() -> TestResult {
+    let ctrl = egui::Modifiers::CTRL;
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Row));
+    window.settle(idle());
+    window.click_cell(3, 0, false)?;
+    window.rest();
+    assert_eq!(window.rows_picked(), [3], "row 3 selected");
+    let at = window.cell(3, 0)?.center();
+    let held = |pressed| egui::RawInput {
+        events: vec![
+            egui::Event::ModifiersChanged(ctrl),
+            egui::Event::PointerMoved(at),
+            egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: ctrl,
+            },
+        ],
+        focused: true,
+        ..Default::default()
+    };
+    window.pass(held(true));
+    assert_eq!(window.rows_picked(), [3], "kept at the press");
+    window.pass(held(false));
+    assert_eq!(
+        window.rows_picked(),
+        [] as [usize; 0],
+        "deselected at the release"
+    );
+    window.rest();
+    window.pass(held(true));
+    assert_eq!(window.rows_picked(), [3], "the next press selects it");
+    window.pass(held(false));
+    window.rest();
+    assert_eq!(window.rows_picked(), [3], "its release keeps it");
+    Ok(())
+}
+
 /// KQ-78.2: Ctrl+Tab and Ctrl+Shift+Tab move as Tab and Shift+Tab, wrapping inside the table,
 /// the focus kept; several rows keep their selection; one row at a time a move inside the
 /// current row turns it over and one to another row selects that alone.

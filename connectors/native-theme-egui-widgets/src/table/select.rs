@@ -140,8 +140,9 @@ impl Kept {
     /// a Ctrl+click left (K1172, K1173, KQ-77.1, KQ-77.11), the anchor where none is kept the
     /// current item's line, else the line at the view's top left corner, nothing selected where
     /// no item lies there (KQ-77.9); Shift is not read where one row is selected at a time
-    /// (K282); Ctrl+A selects every line that is not disabled, the anchor kept (KQ-77.1,
-    /// KQ-77.12). A title's press as a click on the column, Shift's range and Ctrl's turn
+    /// (K282), and one column at a time a click with Shift or Ctrl selects its column alone
+    /// (KQ-78.4's set-up, K1276); Ctrl+A selects every line that is not disabled, the anchor
+    /// kept (KQ-77.1, KQ-77.12). A title's press as a click on the column, Shift's range and Ctrl's turn
     /// over in a table selecting several columns (KQ-77.7). Nothing where it selects nothing,
     /// and nothing for what [`Kept::waits`] lists. Whether the selection changed.
     pub(crate) fn apply(
@@ -190,6 +191,7 @@ impl Kept {
                 from,
                 ..
             } if several => self.range_from(from, column, &enabled),
+            Act::Chose { at, .. } if mode == Selection::Column => self.alone(mode.line(at)),
             Act::Space { at, ctrl: true } | Act::Chose { at, ctrl: true, .. } => {
                 self.turn(several, mode.line(at), &enabled);
             }
@@ -226,9 +228,12 @@ impl Kept {
     /// in one selecting several columns a click on a cell with Shift (Q77 ran the keys and the
     /// titles there; KQ-78.4's set-up a Ctrl+click, which turns the column over as a row's);
     /// in one selecting one column at a time (`SingleSelection`, which
-    /// Q77 did not run) Shift with a key, a click or a title, Ctrl with a click or a title, and
+    /// Q77 did not run) Shift with a key or a title, Ctrl with a title, and
     /// Ctrl with a key to another row (Ctrl+Up, Ctrl+Down and the page keys; KQ-78.2 ran
-    /// Ctrl+Left, Ctrl+Right and Ctrl+Tab, K1182 Ctrl+Home and Ctrl+End).
+    /// Ctrl+Left, Ctrl+Right and Ctrl+Tab, K1182 Ctrl+Home and Ctrl+End). One column at a time
+    /// a click with Shift or Ctrl is no such case: it selects its column alone (KQ-78.4's
+    /// set-up, K1276: "Single: the same clicks give column 1 alone"; on the selected column
+    /// itself not measured, kept selected alone).
     fn waits(mode: Selection, act: Act) -> bool {
         let column = mode == Selection::Column;
         match act {
@@ -253,9 +258,7 @@ impl Kept {
             Act::Moved { ctrl: true, .. } => false,
             Act::Moved { shift, .. } => column && shift,
             Act::Space { .. } => false,
-            Act::Chose { ctrl, shift, .. } => {
-                ctrl && shift || column && (ctrl || shift) || mode.columns() && shift
-            }
+            Act::Chose { ctrl, shift, .. } => ctrl && shift || mode == Selection::Columns && shift,
             Act::Title { ctrl, shift, .. } => ctrl && shift || column && (ctrl || shift),
             Act::All | Act::Anchor { .. } => false,
         }
@@ -684,8 +687,7 @@ mod tests {
     /// The cases no measurement states, the selection and the anchor unchanged: a click with
     /// Shift and Ctrl together; in a column-selecting table Ctrl+Shift+Home (KQ-78.3 ran rows
     /// and cells); a click with Shift or Ctrl on a cell of a table selecting several columns;
-    /// one column at a time, Shift with a key, Ctrl with a key to another row, a click with
-    /// Shift or Ctrl.
+    /// one column at a time, Shift with a key, Ctrl with a key to another row.
     #[test]
     fn what_no_measurement_states_changes_nothing() {
         let all = |_| true;
@@ -706,8 +708,6 @@ mod tests {
                     moved((5, 1), (5, 2), false, true),
                     moved((5, 1), (6, 1), true, false),
                     moved((5, 1), (9, 1), true, false),
-                    chose((5, 2), true, false),
-                    chose((5, 2), false, true),
                 ],
             ),
         ] {
@@ -718,6 +718,23 @@ mod tests {
                 assert!(!kept.apply(mode, act, 12, all), "{mode:?} {act:?}");
                 assert_eq!(kept, before, "{mode:?} {act:?}: the anchor kept too");
             }
+        }
+    }
+
+    /// KQ-78.4's set-up (K1276): one column at a time, after a click on (5, 0), a Ctrl+click or
+    /// a Shift+click on (5, 1) selects column 1 alone; on the selected column itself (not
+    /// measured) it stays selected alone.
+    #[test]
+    fn one_column_a_modified_click_selects_its_column_alone() {
+        let all = |_| true;
+        let mode = Selection::Column;
+        for (ctrl, shift) in [(true, false), (false, true)] {
+            let mut kept = Kept::default();
+            kept.apply(mode, chose((5, 0), false, false), 3, all);
+            assert!(kept.apply(mode, chose((5, 1), ctrl, shift), 3, all));
+            assert_eq!(kept.set, set(&[1]), "ctrl {ctrl}, shift {shift}");
+            kept.apply(mode, chose((7, 1), ctrl, shift), 3, all);
+            assert_eq!(kept.set, set(&[1]), "ctrl {ctrl}, shift {shift}: kept");
         }
     }
 

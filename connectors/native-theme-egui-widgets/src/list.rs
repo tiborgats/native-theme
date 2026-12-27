@@ -348,7 +348,10 @@ pub struct ListOutput {
     /// ([`Look::menu_key_point`](crate::table::Look::menu_key_point)).
     pub menu_key_point: Option<egui::Pos2>,
     /// The row a removal of the current row made current and chose
-    /// ([`Look::chosen_by_removal`](crate::table::Look::chosen_by_removal)).
+    /// ([`Look::chosen_by_removal`](crate::table::Look::chosen_by_removal)): where the list
+    /// keeps no selection, the application selects it alone; where it keeps one, one row at a
+    /// time the list has selected it already, and several at a time or none it leaves the
+    /// row's state as it was.
     pub chosen_by_removal: Option<usize>,
 }
 
@@ -395,8 +398,9 @@ impl<'a> List<'a> {
         self
     }
 
-    /// The rows drawn disabled ([`Rows::disabled_row`](crate::table::Rows::disabled_row)):
-    /// the keys pass over them, and a press on one chooses nothing.
+    /// The rows drawn disabled ([`Rows::disabled_row`](crate::table::Rows::disabled_row)), by
+    /// their numbers after the rows told inserted, removed or reordered: the keys, Ctrl+A and
+    /// [`List::select`] pass over them, in view or not, and a press on one chooses nothing.
     pub fn disabled(mut self, rows: &[usize]) -> Self {
         self.disabled = rows.to_vec();
         self
@@ -465,7 +469,8 @@ impl<'a> List<'a> {
         let mut table = crate::table::Table::new(ui)
             .list_view()
             .row_count(count)
-            .vscroll(height.is_some());
+            .vscroll(height.is_some())
+            .disabled_rows(&disabled);
         if let Some(key) = rows_key {
             table = table.rows_key(key);
         }
