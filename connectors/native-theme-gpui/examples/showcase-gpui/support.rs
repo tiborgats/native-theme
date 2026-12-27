@@ -1791,6 +1791,296 @@ impl native_theme_gpui::widgets::TableSource for DisabledTableDelegate {
     }
 }
 
+/// The Data page's small tables that select as a Qt item view under a
+/// selection mode (`demo::selection_tables`): the connector's crates and the
+/// toolkit each draws, kept selected by the mirror itself under
+/// `list.interaction` `QtItemView` (`widgets::TableSource::selection_mode`;
+/// kde-more.md K1172, K1173, K1182 to K1184).
+#[cfg(feature = "widgets")]
+pub(crate) struct ModeTableDelegate {
+    /// The parts of the theme installed when the header was last drawn.
+    parts: native_theme_gpui::widgets::TableParts,
+    /// The selection mode and what it selects.
+    mode: (
+        native_theme_gpui::widgets::SelectionMode,
+        native_theme_gpui::widgets::SelectionUnit,
+    ),
+}
+
+#[cfg(feature = "widgets")]
+impl ModeTableDelegate {
+    const COLUMNS: [&'static str; 2] = ["Crate", "Toolkit"];
+    const ROWS: [[&'static str; 2]; 5] = [
+        ["native-theme", "none"],
+        ["native-theme-gpui", "gpui"],
+        ["native-theme-iced", "iced"],
+        ["native-theme-egui", "egui"],
+        ["native-theme-egui-widgets", "egui"],
+    ];
+
+    pub(crate) fn new(
+        mode: (
+            native_theme_gpui::widgets::SelectionMode,
+            native_theme_gpui::widgets::SelectionUnit,
+        ),
+        cx: &App,
+    ) -> Self {
+        let parts = native_theme_gpui::widgets::TableParts::of(cx, data_table_size(cx));
+        Self { parts, mode }
+    }
+}
+
+#[cfg(feature = "widgets")]
+impl native_theme_gpui::widgets::TableSource for ModeTableDelegate {
+    fn columns_count(&self, _cx: &App) -> usize {
+        Self::COLUMNS.len()
+    }
+
+    fn size(&self, cx: &App) -> gpui_component::Size {
+        data_table_size(cx)
+    }
+
+    fn rows_count(&self, _cx: &App) -> usize {
+        Self::ROWS.len()
+    }
+
+    /// Each column component's default width, 100, as
+    /// [`DisabledTableDelegate`]'s.
+    fn column(&self, col_ix: usize, _cx: &App) -> Column {
+        Self::COLUMNS
+            .get(col_ix)
+            .map(|name| Column::new(*name, *name))
+            .unwrap_or_default()
+    }
+
+    fn selection_mode(
+        &self,
+        _cx: &App,
+    ) -> Option<(
+        native_theme_gpui::widgets::SelectionMode,
+        native_theme_gpui::widgets::SelectionUnit,
+    )> {
+        Some(self.mode)
+    }
+
+    fn render_header(
+        &mut self,
+        _window: &mut Window,
+        cx: &mut native_theme_gpui::widgets::TableCx<'_, Self>,
+    ) -> Stateful<Div> {
+        use gpui::InteractiveElement as _;
+        self.parts = native_theme_gpui::widgets::TableParts::of(cx, data_table_size(cx))
+            .striped(data_table_stripes(cx));
+        self.parts.header(gpui::div().id("header"))
+    }
+
+    fn render_th(
+        &mut self,
+        col_ix: usize,
+        _window: &mut Window,
+        _cx: &mut native_theme_gpui::widgets::TableCx<'_, Self>,
+    ) -> impl IntoElement {
+        let name = Self::COLUMNS.get(col_ix).copied().unwrap_or_default();
+        self.parts
+            .head_cell(col_ix, name)
+            .last(col_ix.saturating_add(1) == Self::COLUMNS.len())
+    }
+
+    /// The mirror tells the row whether it is selected
+    /// (`widgets::TableParts::row`).
+    fn render_tr(
+        &mut self,
+        row_ix: usize,
+        _window: &mut Window,
+        _cx: &mut native_theme_gpui::widgets::TableCx<'_, Self>,
+    ) -> Stateful<Div> {
+        use gpui::InteractiveElement as _;
+        self.parts
+            .row(row_ix, gpui::div().id(("row", row_ix)), false)
+    }
+
+    /// The mirror tells the cell whether it is selected
+    /// (`widgets::TableParts::cell`).
+    fn render_td(
+        &mut self,
+        row_ix: usize,
+        col_ix: usize,
+        _window: &mut Window,
+        _cx: &mut native_theme_gpui::widgets::TableCx<'_, Self>,
+    ) -> impl IntoElement {
+        let text = Self::ROWS
+            .get(row_ix)
+            .and_then(|row| row.get(col_ix))
+            .copied()
+            .unwrap_or_default();
+        self.parts.cell(text, false)
+    }
+}
+
+/// The Data page's list that selects several rows as a Qt list view under
+/// `ExtendedSelection` (`demo::selection_tables`; kde-more.md K1171 to
+/// K1173, K1258 to K1263): a click selects a row alone, Control and a click
+/// turn one over, Shift and a click select the range from the anchor; Up,
+/// Down, Home, End and the page keys move the current row and select it
+/// alone, with Shift the range, with Control the current row alone; Space
+/// adds the current row, Control and Space turn it over; Ctrl+A selects
+/// every row. Its rows are `widgets::ListRow`s, each selected one inset by
+/// its own margin (KQ-63.2). Every row is in view, so a page is them all.
+#[cfg(feature = "widgets")]
+pub(crate) struct SelectList {
+    selection: native_theme_gpui::widgets::ItemSelection,
+    current: native_theme_gpui::widgets::CurrentItem,
+    focus: gpui::FocusHandle,
+}
+
+#[cfg(feature = "widgets")]
+impl SelectList {
+    const LABELS: [&'static str; 6] = [
+        "Home",
+        "Documents",
+        "Downloads",
+        "Pictures",
+        "Music",
+        "Videos",
+    ];
+
+    pub(crate) fn new(cx: &mut Context<Self>) -> Self {
+        use native_theme_gpui::widgets::{ItemSelection, SelectionMode, SelectionUnit};
+        Self {
+            selection: ItemSelection::new(SelectionMode::Extended, SelectionUnit::Rows),
+            current: native_theme_gpui::widgets::CurrentItem::default(),
+            focus: cx.focus_handle(),
+        }
+    }
+
+    /// The list's focus.
+    pub(crate) fn focus(&self) -> gpui::FocusHandle {
+        self.focus.clone()
+    }
+
+    /// `event` pressed in the list: the key moves the current row and the
+    /// selection follows it; whether the list took it.
+    fn key(&mut self, event: &gpui::KeyDownEvent, cx: &App) -> bool {
+        use native_theme_gpui::widgets::{CurrentAct, CurrentKey, CurrentView, SelectMove};
+        let stroke = &event.keystroke;
+        let m = stroke.modifiers;
+        let control = m.secondary(cx);
+        if m.alt {
+            return false;
+        }
+        let rows = Self::LABELS.len();
+        let none = |_: usize| false;
+        if stroke.key == "a" && control && !m.shift {
+            return self.selection.all(rows, 1, &none);
+        }
+        if stroke.key == "space" && !m.shift {
+            if let Some(at) = self.current.get() {
+                self.selection.space(at, control, &none);
+            }
+            return true;
+        }
+        let key = match (stroke.key.as_str(), control) {
+            ("up", false) => CurrentKey::Up,
+            ("down", false) => CurrentKey::Down,
+            ("home", false) => CurrentKey::Home,
+            ("end", false) => CurrentKey::End,
+            ("pageup", false) => CurrentKey::PageUp,
+            ("pagedown", false) => CurrentKey::PageDown,
+            ("up", true) => CurrentKey::ControlUp,
+            ("down", true) => CurrentKey::ControlDown,
+            ("home", true) => CurrentKey::ControlHome,
+            ("end", true) => CurrentKey::ControlEnd,
+            ("pageup", true) => CurrentKey::ControlPageUp,
+            ("pagedown", true) => CurrentKey::ControlPageDown,
+            _ => return false,
+        };
+        let how = if control {
+            SelectMove::Control
+        } else if m.shift {
+            SelectMove::Shift
+        } else {
+            SelectMove::Plain
+        };
+        let view = CurrentView {
+            rows,
+            columns: 1,
+            table: false,
+            page: rows,
+            right_to_left: false,
+            selected: false,
+            whole_rows: true,
+        };
+        let before = self.current.get();
+        match self.current.key_skipping(key, view, none) {
+            CurrentAct::Select(row, col) | CurrentAct::MovedUnselect(row, col) => {
+                self.selection.moved(before, (row, col), how, &none);
+            }
+            CurrentAct::Nothing | CurrentAct::Unselect | CurrentAct::Leave { .. } => {}
+        }
+        true
+    }
+
+    /// `event` on row `row`: it becomes current, and the selection follows
+    /// the press ([`native_theme_gpui::widgets::ItemSelection::pressed`]).
+    fn pressed(&mut self, row: usize, event: &gpui::MouseDownEvent, cx: &App) {
+        use native_theme_gpui::widgets::SelectPress;
+        let before = self.current.get();
+        self.current.chosen(row, 0);
+        let press = SelectPress {
+            button: event.button,
+            shift: event.modifiers.shift,
+            control: event.modifiers.secondary(cx),
+        };
+        self.selection
+            .pressed((row, 0), press, before, &|| Some((0, 0)), &|_| false);
+    }
+}
+
+#[cfg(feature = "widgets")]
+impl gpui::Render for SelectList {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        use gpui::{InteractiveElement as _, ParentElement as _};
+        let focused = self.focus.is_focused(window) && window.is_window_active();
+        let rows = Self::LABELS.iter().enumerate().map(|(ix, label)| {
+            let selected =
+                |at: Option<usize>| at.is_some_and(|at| self.selection.is_selected(at, 0));
+            let row = native_theme_gpui::widgets::ListRow::new(("data-select-list-row", ix))
+                .selected(selected(Some(ix)))
+                .selected_neighbors(selected(ix.checked_sub(1)), selected(ix.checked_add(1)))
+                .current(self.current.is(ix, 0))
+                .view_focused(focused)
+                .child(*label);
+            gpui::div()
+                .id(("data-select-list-press", ix))
+                .on_any_mouse_down(cx.listener(
+                    move |list, event: &gpui::MouseDownEvent, window, cx| {
+                        list.focus.focus(window, cx);
+                        list.pressed(ix, event, cx);
+                        cx.notify();
+                    },
+                ))
+                .capture_any_mouse_up(cx.listener(
+                    move |list, event: &gpui::MouseUpEvent, _, cx| {
+                        list.selection.released((ix, 0), event.button);
+                        cx.notify();
+                    },
+                ))
+                .child(row)
+        });
+        gpui::div()
+            .id("data-select-list")
+            .debug_selector(|| "data-select-list".into())
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(|list, event: &gpui::KeyDownEvent, _, cx| {
+                if list.key(event, cx) {
+                    cx.stop_propagation();
+                    cx.notify();
+                }
+            }))
+            .children(rows)
+    }
+}
+
 /// Move the item at `from` to `to`, the items between shifting over by one;
 /// nothing where either index is past `items`.
 fn move_item<T>(items: &mut [T], from: usize, to: usize) {

@@ -2837,6 +2837,149 @@ pub(crate) fn native_sidebar(
 #[cfg(feature = "widgets")]
 const DISABLED_BOX: [f32; 2] = [240.0, 110.0];
 
+/// The width and the height of each of the Data page's views that select
+/// under a selection mode (`selection_tables`): room for five rows and the
+/// header, or six list rows; the showcase's own.
+#[cfg(feature = "widgets")]
+const SELECTION_BOX: [f32; 2] = [240.0, 220.0];
+
+/// The Data page's views that select as a Qt item view under a selection
+/// mode, where the theme states Qt's item views (`list.interaction`
+/// `QtItemView`): a table selecting several rows, one selecting columns, one
+/// selecting nothing, and a list selecting several rows (kde-more.md K1171
+/// to K1173, K1182 to K1184, K1258 to K1279); under another theme the
+/// tables are gpui-component's, selecting one row, one column or nothing.
+#[cfg(feature = "widgets")]
+pub(crate) fn selection_tables(
+    ui: &Entity<InfoRegistry>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Vec<Stateful<Div>> {
+    use info::data::selection_sample;
+    use widgets::{SelectionMode, SelectionUnit};
+
+    let [width, height] = SELECTION_BOX.map(px);
+    let boxed = |element: AnyElement, id: &'static str, about: WidgetInfo| {
+        div()
+            .flex()
+            .flex_col()
+            .h(height)
+            .child(element)
+            .info(ui, id, about)
+            .w(width)
+            .debug_selector(move || id.into())
+    };
+    let tables = "native_theme_gpui::widgets::TablePlace and TableMirror, the mirror keeping the selection (TableSource::selection_mode)";
+    let rows = selection_table(
+        ("data-modes-rows-state", "data-modes-rows-view"),
+        (SelectionMode::Extended, SelectionUnit::Rows),
+        window,
+        cx,
+    );
+    let columns = selection_table(
+        ("data-modes-columns-state", "data-modes-columns-view"),
+        (SelectionMode::Extended, SelectionUnit::Columns),
+        window,
+        cx,
+    );
+    let nothing = selection_table(
+        ("data-modes-none-state", "data-modes-none-view"),
+        (SelectionMode::NoSelection, SelectionUnit::Rows),
+        window,
+        cx,
+    );
+    let list = window.use_keyed_state("data-modes-list-state", cx, |_, cx| {
+        crate::support::SelectList::new(cx)
+    });
+    let list_focus = list.read(cx).focus();
+    let ground = crate::support::page_ground(cx);
+    let list = widgets::ViewFrame::new("data-modes-list-view")
+        .of_view(&list_focus)
+        .when_some(ground, widgets::ViewFrame::ground)
+        .child(list);
+    vec![
+        boxed(
+            rows,
+            "data-modes-rows",
+            selection_sample(
+                "DataTable",
+                "several rows (ExtendedSelection)",
+                tables,
+                "a click selects a row alone, Control and a click turn it over, Shift and a click select the range from the anchor; the arrows select alone, with Shift the range, with Control move the current row alone; Space adds it, Control and Space turn it over; Ctrl+A selects every row (kde-more.md K1173, K1258 to K1263)",
+            ),
+        ),
+        boxed(
+            columns,
+            "data-modes-columns",
+            selection_sample(
+                "DataTable",
+                "columns (ExtendedSelection, SelectColumns)",
+                tables,
+                "a click on a cell or a column's section selects its column, with Shift the columns from the anchor, with Control turns it over; the keys as in the table selecting rows, by columns (kde-more.md K1182, K1183, K1258, K1264)",
+            ),
+        ),
+        boxed(
+            nothing,
+            "data-modes-none",
+            selection_sample(
+                "DataTable",
+                "nothing (NoSelection)",
+                tables,
+                "presses, the keys and the sections move the current cell, which stays ringed, and select nothing (kde-more.md K1184)",
+            ),
+        ),
+        boxed(
+            list.into_any_element(),
+            "data-modes-list",
+            selection_sample(
+                "List rows",
+                "several rows (ExtendedSelection)",
+                "native_theme_gpui::widgets::ListRow and ItemSelection",
+                "as the table selecting several rows; each selected row inset by its own margin (kde-more.md K1171 to K1173)",
+            ),
+        ),
+    ]
+}
+
+/// One of [`selection_tables`]' tables, its state kept at `keys.0` and its
+/// frame named `keys.1`, selecting as `mode` says.
+#[cfg(feature = "widgets")]
+fn selection_table(
+    (state_key, view_id): (&'static str, &'static str),
+    mode: (widgets::SelectionMode, widgets::SelectionUnit),
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    use crate::support::ModeTableDelegate;
+    let columns = mode.1 == widgets::SelectionUnit::Columns;
+    let none = mode.0 == widgets::SelectionMode::NoSelection;
+    let table = window.use_keyed_state(state_key, cx, |window, cx| {
+        widgets::TableMirror::state(ModeTableDelegate::new(mode, cx), window, cx)
+            .row_selectable(!columns && !none)
+            .col_selectable(columns)
+    });
+    let focus = table.focus_handle(cx);
+    let data = widgets::TableMirror::data_table(&table, cx)
+        .focus_ring(false)
+        .stripe(crate::support::data_table_stripes(cx))
+        .scrollbar_visible(false, false);
+    let parts = widgets::TableParts::of(cx, crate::support::data_table_size(cx));
+    let place = widgets::TablePlace::new(&table, &parts, data, cx);
+    let ground = crate::support::page_ground(cx);
+    widgets::ViewFrame::new(view_id)
+        .of_view(&focus)
+        .when_some(ground, widgets::ViewFrame::ground)
+        .size_full()
+        .child(
+            div()
+                .flex_1()
+                .min_h_0()
+                .w_full()
+                .child(widgets::TableLayer::new(place)),
+        )
+        .into_any_element()
+}
+
 /// The connector's views and bars disabled, each whole: a sidebar, a list, a
 /// table, a scroll area, a tab bar and an expander. A wheel over the
 /// disabled list or table scrolls `page`, the page's scroll area round

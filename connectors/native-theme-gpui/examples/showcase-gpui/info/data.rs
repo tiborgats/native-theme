@@ -1161,6 +1161,26 @@ fn list_fill(info: WidgetInfo, native: Option<&NtTheme>, parts: bool) -> WidgetI
     }
 }
 
+/// One of the Data page's samples that select as a Qt item view under a
+/// selection mode (`demo::selection_tables`): a `kind` in `mode`, drawn by
+/// `drawn_by`, whose presses and keys do `behaves`.
+#[cfg(feature = "widgets")]
+pub fn selection_sample(
+    kind: &'static str,
+    mode: &'static str,
+    drawn_by: &'static str,
+    behaves: &'static str,
+) -> WidgetInfo {
+    WidgetInfo::new(kind)
+        .variant(mode)
+        .config("drawn by", drawn_by)
+        .config(
+            "state",
+            "SELECTED on each selected row, cell or column, list.item_focus on the current one while unselected",
+        )
+        .instance("input", behaves)
+}
+
 /// The theme `native` where it frames a view by
 /// `native_theme_gpui::widgets::ViewFrame`: where it is installed, as every
 /// state's `list.container` is one `PartFrame` draws.
