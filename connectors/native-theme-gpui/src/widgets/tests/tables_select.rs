@@ -61,6 +61,8 @@ struct Picks {
     rows: usize,
     told: Rc<RefCell<Vec<Vec<(usize, usize)>>>>,
     menus: Rc<RefCell<Vec<KeyMenu>>>,
+    /// Where the Menu key opens a context menu round the place, if any.
+    slot: Option<KeyMenuSlot>,
 }
 
 impl TableSource for Picks {
@@ -85,8 +87,11 @@ impl TableSource for Picks {
         self.told.borrow_mut().push(selection.units().collect());
     }
 
-    fn menu_key(&mut self, menu: KeyMenu, _: &mut Window, _: &mut TableCx<'_, Self>) {
+    fn menu_key(&mut self, menu: KeyMenu, window: &mut Window, cx: &mut TableCx<'_, Self>) {
         self.menus.borrow_mut().push(menu);
+        if let Some(slot) = &self.slot {
+            slot.open(menu, window, cx);
+        }
     }
 
     fn render_header(
@@ -170,6 +175,17 @@ fn picks_window(
     mode: Option<(SelectionMode, SelectionUnit)>,
     rtl: bool,
 ) -> (&mut VisualTestContext, PicksState, Seen) {
+    picks_window_with(cx, mode, rtl, None)
+}
+
+/// [`picks_window`], the place inside a [`NativeContextMenu`] of two rows
+/// whose menu the Menu key opens through `slot` where it is given.
+fn picks_window_with(
+    cx: &mut TestAppContext,
+    mode: Option<(SelectionMode, SelectionUnit)>,
+    rtl: bool,
+    slot: Option<KeyMenuSlot>,
+) -> (&mut VisualTestContext, PicksState, Seen) {
     let direction = if rtl {
         gpui_base::LayoutDirection::Rtl
     } else {
@@ -186,7 +202,7 @@ fn picks_window(
         Box::new(move |window, cx| {
             let parts = TableParts::of(cx, gpui_component::Size::default());
             let source_parts = parts.clone();
-            let (told, menus) = (told.clone(), menus.clone());
+            let (told, menus, source_slot) = (told.clone(), menus.clone(), slot.clone());
             let state = window.use_keyed_state("picks", cx, |window, cx| {
                 let source = Picks {
                     parts: source_parts,
@@ -194,19 +210,31 @@ fn picks_window(
                     rows: ROWS,
                     told,
                     menus,
+                    slot: source_slot,
                 };
                 TableMirror::state(source, window, cx)
             });
             *kept.borrow_mut() = Some(state.clone());
             let table = TableMirror::data_table(&state, cx);
             let passed = passed.clone();
-            div()
+            let place = div()
                 .w(px(400.))
                 .h(px(380.))
+                .child(TablePlace::new(&state, &parts, table, cx));
+            let place = match &slot {
+                Some(slot) => place
+                    .native_context_menu(|b| {
+                        b.item(MenuItem::new("Cut")).item(MenuItem::new("Copy"))
+                    })
+                    .key_menu(slot)
+                    .into_any_element(),
+                None => place.into_any_element(),
+            };
+            div()
                 .on_action(move |_: &gpui_component::menu::ShowContextMenu, _, _| {
                     passed.set(passed.get() + 1);
                 })
-                .child(TablePlace::new(&state, &parts, table, cx))
+                .child(place)
                 .into_any_element()
         }),
     );
@@ -614,4 +642,106 @@ fn a_column_click_selects_the_column_its_head_cell_shows(base: &mut TestAppConte
             .collect()
     });
     assert_eq!(touched, [false, true, false]);
+}
+
+/// The context menu's panel, where one is drawn.
+fn menu_panel(cx: &mut VisualTestContext) -> Option<Bounds<Pixels>> {
+    cx.debug_bounds("native-menu-panel-0")
+}
+
+/// Whether `a` lies within a pixel of `b`.
+fn within_a_pixel(a: Pixels, b: Pixels) -> bool {
+    (f32::from(a) - f32::from(b)).abs() <= 1.
+}
+
+/// Whether the table holds the focus.
+fn table_focused(cx: &mut VisualTestContext, state: &PicksState) -> bool {
+    cx.update(|window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).is_focused(window))
+}
+
+/// KQ-65.4, KQ-65.5 and KQ-72.6 (K1185, K1186, K1223): the Menu key opens
+/// the context menu round the place through its [`KeyMenuSlot`], its top
+/// left corner at the current cell's centre, the menu taking the focus;
+/// Escape closes it and hands the focus back, the current cell and the
+/// selection kept; Shift+F10 opens none there and goes on (K1185, K1221).
+#[gpui::test]
+fn the_menu_key_opens_the_places_context_menu(base: &mut TestAppContext) {
+    let mode = Some((SelectionMode::Extended, SelectionUnit::Rows));
+    let (cx, state, seen) = picks_window_with(base, mode, false, Some(KeyMenuSlot::new()));
+    click(cx, (2, 1), Modifiers::none());
+    key(cx, "menu");
+    super::menu::faded_in(cx);
+    let at = seen.menus.borrow().last().copied().expect("a menu").at;
+    let Some(drawn) = menu_panel(cx) else {
+        panic!("the Menu key opened no menu");
+    };
+    assert!(
+        within_a_pixel(drawn.left(), at.x) && within_a_pixel(drawn.top(), at.y),
+        "the menu {drawn:?} not at {at:?}"
+    );
+    assert!(!table_focused(cx, &state), "the menu took the focus");
+    activate_key(cx, "escape");
+    redraw(cx);
+    redraw(cx);
+    assert!(menu_panel(cx).is_none(), "Escape left the menu open");
+    assert!(table_focused(cx, &state), "the focus came back");
+    assert_eq!(current_of(cx, &state), Some((2, 1)), "kept current");
+    assert_eq!(picked_rows(cx, &state), [2], "kept selected");
+    key(cx, "shift-f10");
+    super::menu::faded_in(cx);
+    assert!(menu_panel(cx).is_none(), "Shift+F10 opened a menu");
+    assert_eq!(seen.passed.get(), 1, "Shift+F10 goes on");
+}
+
+/// KQ-72.3 (K1220): with no current cell the Menu key opens the menu at
+/// the table's middle; while it is open nothing is current, and after it
+/// closes the first row is current with nothing selected.
+#[gpui::test]
+fn after_a_menu_with_nothing_current_the_first_row_is_current(base: &mut TestAppContext) {
+    let mode = Some((SelectionMode::Extended, SelectionUnit::Rows));
+    let (cx, state, seen) = picks_window_with(base, mode, false, Some(KeyMenuSlot::new()));
+    cx.update(|_, cx| state.update(cx, TableMirror::rows_replaced));
+    redraw(cx);
+    assert_eq!(current_of(cx, &state), None);
+    key(cx, "menu");
+    super::menu::faded_in(cx);
+    let at = seen.menus.borrow().last().copied().expect("a menu").at;
+    let Some(drawn) = menu_panel(cx) else {
+        panic!("the Menu key opened no menu");
+    };
+    assert!(
+        within_a_pixel(drawn.left(), at.x) && within_a_pixel(drawn.top(), at.y),
+        "the menu {drawn:?} not at the middle {at:?}"
+    );
+    assert_eq!(current_of(cx, &state), None, "none current while open");
+    activate_key(cx, "escape");
+    redraw(cx);
+    redraw(cx);
+    assert!(menu_panel(cx).is_none(), "Escape left the menu open");
+    assert_eq!(current_of(cx, &state), Some((0, 0)), "row 0 current");
+    assert!(picked_rows(cx, &state).is_empty(), "nothing selected");
+}
+
+/// KQ-72.6 (K1223) right to left: with the pointer last seen away from the
+/// current cell's centre the menu still opens to its right, its left edge
+/// there.
+#[gpui::test]
+fn right_to_left_the_menu_key_opens_to_the_right(base: &mut TestAppContext) {
+    let mode = Some((SelectionMode::Extended, SelectionUnit::Rows));
+    let (cx, _, seen) = picks_window_with(base, mode, true, Some(KeyMenuSlot::new()));
+    click(cx, (2, 1), Modifiers::none());
+    cx.simulate_mouse_move(gpui::point(px(5.), px(5.)), None, Modifiers::none());
+    redraw(cx);
+    key(cx, "menu");
+    super::menu::faded_in(cx);
+    let menu = seen.menus.borrow().last().copied().expect("a menu");
+    assert!(!menu.ends_at, "the pointer is away");
+    let Some(drawn) = menu_panel(cx) else {
+        panic!("the Menu key opened no menu");
+    };
+    assert!(
+        within_a_pixel(drawn.left(), menu.at.x) && within_a_pixel(drawn.top(), menu.at.y),
+        "the menu {drawn:?} not right of {:?}",
+        menu.at
+    );
 }
