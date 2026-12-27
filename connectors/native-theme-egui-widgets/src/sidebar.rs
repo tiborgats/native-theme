@@ -113,6 +113,15 @@ pub struct SidebarResponse {
     /// Where the theme states no `sidebar.interaction`, the item egui tells a double click of,
     /// at the second click's release.
     pub double_clicked: Option<(usize, egui::PointerButton)>,
+    /// The point, in points in the window, at which the Menu key pressed in this pass on the
+    /// focused side bar asks for its context menu, as KDE's list sends it
+    /// ([`views::menu_key_point`]; kde-more.md KQ-72.1 to KQ-72.4): the centre of the current
+    /// item's row as Qt's `QRect::center` gives it, wherever it lies, the view not scrolled to
+    /// it; with no current item, `(width / 2, (height − 1) / 2)` of the side bar's view, rounded
+    /// down; none at Shift+F10. An application opens its menu there
+    /// ([`ContextMenu::by_key`](crate::menu::ContextMenu::by_key)). Where the theme states
+    /// `sidebar.interaction`; `None` in every other pass.
+    pub menu_key: Option<egui::Pos2>,
     /// The whole side bar, which holds the keyboard focus.
     pub response: egui::Response,
 }
@@ -436,6 +445,13 @@ impl<'a> Sidebar<'a> {
         // it since the first too, and toggles nothing (K504, K447); where a key took the
         // focus elsewhere while the button was held, the release leaves it there
         let held = ui.memory(|m| m.has_focus(id));
+        // the Menu key on the focused side bar: its context menu at the current item's centre,
+        // or the view's middle with none, the view being the part of the side bar shown
+        // (kde-more.md KQ-72.1 to KQ-72.3)
+        let menu_key = (qt && held && views::menu_key_taken(ui.ctx())).then(|| {
+            let current = moved.or(current).and_then(|at| laid.items.get(at).copied());
+            views::menu_key_point(rect.intersect(ui.clip_rect()), current)
+        });
         let response = ui.interact(rect, id, egui::Sense::focusable_noninteractive());
         let kept = laid.released.is_some() && held;
         // a press on the side bar where no item lies, a section's heading or the room between
@@ -510,6 +526,7 @@ impl<'a> Sidebar<'a> {
             chosen: pressed.or(moved),
             activated,
             double_clicked: wait.doubled,
+            menu_key,
             response,
         };
         (shown, wait, qt, widest)

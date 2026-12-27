@@ -217,6 +217,121 @@ fn an_icon_and_its_text_lie_at_qts_places() -> TestResult {
     Ok(())
 }
 
+/// Review AS MINOR 2, K350: where Qt's places were not measured an icon and its text keep egui's,
+/// the icon, the gap and the text's width centred across the button: under kde-breeze a tool
+/// button the theme does not fill at rest (the bundled one, raised on hover alone), and right to
+/// left a push button and a filled tool button. Somewhere Qt's places differ from egui's, so a
+/// button laid at Qt's there fails.
+#[test]
+fn an_icon_and_its_text_keep_eguis_places_where_qts_were_not_measured() -> TestResult {
+    use native_theme_egui::native_theme::{Direction, MotionPreference};
+    let sized = egui::load::SizedTexture::new(egui::TextureId::User(3), [16.0, 16.0]);
+    let icon = || egui::Image::from_texture(sized).alt_text("Open");
+    let filled = "[[widgets.toolbar.rules]]\nstates = []\nbutton.fill = \"#3070b0\"\n";
+    let mut apart = 0;
+    for (tool, fill, direction) in [
+        (true, false, Direction::Ltr),
+        (false, false, Direction::Rtl),
+        (true, true, Direction::Rtl),
+    ] {
+        let theme = if fill {
+            patched_theme(Preset::KdeBreeze, filled)
+        } else {
+            NtTheme::preset(Preset::KdeBreeze)
+        };
+        let (kind, role) = if tool {
+            (ButtonKind::Tool, Role::Toolbar)
+        } else {
+            (ButtonKind::Push, Role::Button)
+        };
+        for ppp in [1.0, 1.25, 1.5, 2.0] {
+            for width in [80.0, 81.0, 82.0, 83.0, 100.0] {
+                for words in ["Apply", "Ok", "Settings"] {
+                    let mut button = |ui: &mut egui::Ui| {
+                        let button = Button::new((icon(), words))
+                            .kind(kind)
+                            .min_size(egui::vec2(width, 0.0));
+                        ui.add(button)
+                    };
+                    let ctx = installed_atlas(&atlas_of(&theme, |c| {
+                        c.with_motion(MotionPreference::Reduced)
+                            .with_direction(direction)
+                    }));
+                    ctx.set_pixels_per_point(ppp);
+                    let _ = response(&ctx, at(1.0), &mut button);
+                    let _ = response(&ctx, at(1.1), &mut button);
+                    let (out, r) = response(&ctx, at(1.2), &mut button);
+                    let case = format!(
+                        "tool {tool} filled {fill} {direction:?}, {words:?} in \
+                                        {width} at {ppp}"
+                    );
+                    let gap = scoped_gap(&ctx, role);
+                    let text = painted_text(&out, words)?;
+                    let image = painted_image(&out).map_err(|e| format!("{case}: {e}"))?;
+                    let room = r.rect;
+                    let content = image.width() + gap + text.galley.size().x;
+                    let own = room.center().x - 0.5 * content;
+                    // right to left the icon after the text, the whole mirrored
+                    let rtl = direction == Direction::Rtl;
+                    let (own_icon, own_pen) = if rtl {
+                        (own + text.galley.size().x + gap, own)
+                    } else {
+                        (own, own + image.width() + gap)
+                    };
+                    // egui paints an image on its rect rounded to whole device pixels
+                    // (`egui::Image::paint_at`): within half a device pixel of its place.
+                    // Right to left the text is the atom that shrinks (`button::from_right`),
+                    // and egui's atom for it may be wider than its galley, the galley in its
+                    // middle: the icon is then pinned from the text side only
+                    let near = 0.5 / ppp + 1.0 / 64.0;
+                    let icon_off = image.left() - own_icon;
+                    assert!(
+                        if rtl {
+                            icon_off >= -near
+                        } else {
+                            icon_off.abs() <= near
+                        },
+                        "{case}: the icon at {}, egui's {own_icon}",
+                        image.left()
+                    );
+                    // egui lays the text on its layout grid (`emath::GUI_ROUNDING`, 1/32)
+                    assert!(
+                        (text.pos.x - own_pen).abs() <= 1.0 / 32.0 + 1.0 / 64.0,
+                        "{case}: the pen at {}, egui's {own_pen}",
+                        text.pos.x
+                    );
+                    let section = text.galley.job.sections.first().ok_or("no section")?;
+                    let font = &section.format.font_id;
+                    let defs = native_theme_egui::fonts::family_definitions(&ctx, &font.family)
+                        .ok_or("no face for the label's family")?;
+                    let natural = native_theme_egui::fonts::natural_width(&defs, font, words, ppp)
+                        .ok_or(format!("{case}: no natural width"))?
+                        as u32;
+                    let (icon_x, pen) =
+                        native_theme_egui::native_theme::fonts::qt_tool_button_with_icon_x(
+                            room.width(),
+                            16.0,
+                            gap,
+                            natural,
+                        );
+                    let qt = ((room.left() + icon_x) * ppp + 0.5).floor() / ppp;
+                    let off = |a: f32, b: f32, by: f32| (a - b).abs() > by;
+                    let pen_apart = off(room.left() + pen, own_pen, 1.0 / 32.0 + 1.0 / 64.0);
+                    // Qt's places left to right, where a tool button the theme does not fill
+                    // would stand at them
+                    let ltr_tool = tool && !rtl;
+                    apart += usize::from(ltr_tool && (off(qt, own_icon, near) || pen_apart));
+                }
+            }
+        }
+    }
+    assert!(
+        apart > 0,
+        "Qt's places and egui's agree everywhere: this proves nothing"
+    );
+    Ok(())
+}
+
 /// K325, K350: under kde-breeze, which states `typography.text_metrics` `QtFontMetrics`, a
 /// segment's label and a progress bar's percentage start where KDE's Qt starts the pen of a text
 /// it centres across their box (`qt_centred_pen_x` on the text's advance): the segment's rect,

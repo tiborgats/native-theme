@@ -558,7 +558,7 @@ const ADWAITA_ROWS: &str = "Adwaita row";
 
 /// [`qt_list`] in `ctx`, each row labelled `label` and its index; opened by F4, or by a click
 /// on its arrow where `label` is [`ADWAITA_ROWS`].
-fn qt_list_in(
+pub(super) fn qt_list_in(
     ctx: &egui::Context,
     scale: f32,
     (width, n, label): (f32, usize, &str),
@@ -627,6 +627,42 @@ fn qt_list_in(
     let rows = rects.borrow().clone();
     let area = ctx.memory(|m| m.area_rect(field.id.with("popup")));
     (out, [Some(field.rect), area], rows, margin.get())
+}
+
+/// Review AS S2: below scale 1 under kde-breeze a list opened with long rows, closed and opened
+/// again with short ones is as wide as a list opened with the short ones alone: what it kept of
+/// its rows goes when it closes.
+#[test]
+fn below_one_a_list_reopened_with_shorter_rows_narrows_to_them() -> TestResult {
+    use native_theme_egui::native_theme::MotionPreference;
+    let still = || {
+        installed_atlas(&atlas_of(&NtTheme::preset(Preset::KdeBreeze), |c| {
+            c.with_motion(MotionPreference::Reduced)
+        }))
+    };
+    let fill = list_fill(&light(&NtTheme::preset(Preset::KdeBreeze)))?;
+    let long = "A row far wider than its drop-down";
+    for editable in [false, true] {
+        let fresh = still();
+        let (out, [field, _], _, _) = qt_list_in(&fresh, 0.75, (60.0, 3, "Row"), editable);
+        let want = list_frame(&out, field.ok_or("no drop-down")?, fill)?;
+        let ctx = still();
+        let (out, [field, _], _, _) = qt_list_in(&ctx, 0.75, (60.0, 3, long), editable);
+        let wide = list_frame(&out, field.ok_or("no drop-down")?, fill)?;
+        assert!(
+            wide.width() > want.width() + 20.0,
+            "editable {editable}: the long rows widen the list: {wide:?}, {want:?}"
+        );
+        egui::Popup::close_all(&ctx);
+        let (out, [field, _], _, _) = qt_list_in(&ctx, 0.75, (60.0, 3, "Row"), editable);
+        let again = list_frame(&out, field.ok_or("no drop-down")?, fill)?;
+        assert_eq!(
+            again.width(),
+            want.width(),
+            "editable {editable}: reopened {again:?}, fresh {want:?}"
+        );
+    }
+    Ok(())
 }
 
 /// kde-more.md K408, K410: below scale 1, under kde-breeze, which states
@@ -731,7 +767,7 @@ fn below_one_a_lists_size_is_qts_rounding_of_what_it_asks() -> TestResult {
 
 /// The fill `r` draws a drop-down's list in: the list's, else the menu's or the popover's, the
 /// first that states one.
-fn list_fill(r: &Resolved) -> Result<egui::Color32, String> {
+pub(super) fn list_fill(r: &Resolved) -> Result<egui::Color32, String> {
     use native_theme_egui::native_theme::PartStated;
     let list = r.combo_box.list(WidgetState::NONE);
     let menu = r.menu.panel(WidgetState::NONE);

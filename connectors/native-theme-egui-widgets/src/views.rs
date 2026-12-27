@@ -253,3 +253,43 @@ impl Presses {
             .map(|_| last.button)
     }
 }
+
+/// The point at which the Menu key asks a focused item view for its context menu, in points in
+/// the window, as KDE's list, tree and table send it (kde-more.md K1185; KQ-72.1 to KQ-72.3,
+/// probe Q72): the centre of the current item's rectangle `current` as Qt's `QRect::center`
+/// gives it (`qt_centre`), the cell's in a view of several columns, wherever it lies, out of
+/// the view too, the view not scrolled to it (KQ-72.2: the menu opens above or below the
+/// window); with no current item, `(width / 2, (height − 1) / 2)` from the top left corner of
+/// the view's rectangle `view`, its frame and a header in it, each rounded down, from right to
+/// left alike (KQ-72.3: 340 × 202 at (170, 100), 341 × 203 at (170, 101), 342 × 204 at
+/// (171, 101)). Shift+F10 asks for none (KQ-72.4). An application opens its menu there
+/// ([`ContextMenu::by_key`](crate::menu::ContextMenu::by_key)), which places it from right to
+/// left as `layout.popup_placement` says (KQ-72.6).
+#[must_use]
+pub fn menu_key_point(view: egui::Rect, current: Option<egui::Rect>) -> egui::Pos2 {
+    match current {
+        Some(rect) => qt_centre(rect),
+        None => egui::pos2(
+            view.left() + (0.5 * view.width()).floor(),
+            view.top() + (0.5 * (view.height() - 1.0)).floor(),
+        ),
+    }
+}
+
+/// The centre Qt's `QRect::center` gives a rectangle whose last pixel is `rect`'s far edge
+/// less one: `floor((left + right − 1) / 2)` across and down (kde-more.md K1185: the cell
+/// 100..198 × 150..178, inclusive, at (149, 164); KQ-72.1: a list's row 0..314 × 72..95 at
+/// (157, 83) in its viewport).
+pub(crate) fn qt_centre(rect: egui::Rect) -> egui::Pos2 {
+    let centre = |low: f32, high: f32| (0.5 * (low + high - 1.0)).floor();
+    egui::pos2(
+        centre(rect.left(), rect.right()),
+        centre(rect.top(), rect.bottom()),
+    )
+}
+
+/// Whether the Menu key, pressed in this pass with no modifier, asks for a context menu, taken
+/// from egui's input so that nothing else reads it.
+pub(crate) fn menu_key_taken(ctx: &egui::Context) -> bool {
+    ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Menu))
+}

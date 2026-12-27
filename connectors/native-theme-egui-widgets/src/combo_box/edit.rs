@@ -8,8 +8,8 @@ use native_theme_egui::{
 
 use super::items::{Item, close, closed_keys, grab, hold_focus, items, open_keys, opening, rows};
 use super::{
-    ComboBox, EndRoom, Sides, popup_id, q_combo_box, qt_list_inside, qt_rows, rows_width,
-    shown_height,
+    ComboBox, EndRoom, Sides, forget_rows, popup_id, q_combo_box, qt_list_inside, qt_rows,
+    rows_width, shown_height,
 };
 use crate::field::{Field, cursor_at_end};
 use crate::keys;
@@ -214,6 +214,9 @@ impl ComboBox {
         let open = egui::Popup::is_id_open(&ctx, popup);
         if qt && was_open && !open {
             close(&ctx, id);
+        }
+        if !open {
+            forget_rows(&ctx, popup);
         }
         ctx.data_mut(|d| match chosen {
             Some(row) => {

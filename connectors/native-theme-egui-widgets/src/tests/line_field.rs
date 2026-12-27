@@ -304,6 +304,53 @@ fn under_kde_a_field_left_by_a_click_and_tabbed_into_selects_all() -> TestResult
     Ok(())
 }
 
+/// Review AS S3: a focused line field under kde-breeze in a window without the system's focus
+/// asks for no pass for its caret, as egui's own caret blinks only in a focused window; in a
+/// focused window it asks for one.
+#[test]
+fn under_kde_a_caret_in_a_window_in_the_background_asks_for_no_pass() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let mut text = "words".to_owned();
+    let mut kept = false;
+    let mut lay = |time: f64, focused: bool, focus: bool| {
+        let out = pass(
+            &ctx,
+            egui::RawInput {
+                time: Some(time),
+                focused,
+                ..Default::default()
+            },
+            |ui| {
+                let response = ui.add(LineField::new(&mut text).id_salt("field"));
+                if focus {
+                    response.request_focus();
+                }
+                kept = response.has_focus();
+            },
+        );
+        out.viewport_output
+            .get(&egui::ViewportId::ROOT)
+            .map(|v| v.repaint_delay)
+    };
+    let _ = lay(10.0, true, true);
+    let _ = lay(10.1, true, false);
+    let shown = lay(10.2, true, false).ok_or("no viewport output")?;
+    assert!(shown < std::time::Duration::MAX, "focused: the blink asks");
+    let mut time = 10.3;
+    for _ in 0..3 {
+        let _ = lay(time, false, false);
+        time += 0.1;
+    }
+    let away = lay(time, false, false).ok_or("no viewport output")?;
+    assert!(!kept, "egui's response has no focus in the background");
+    assert_eq!(
+        away,
+        std::time::Duration::MAX,
+        "in the background: no pass asked"
+    );
+    Ok(())
+}
+
 /// A key's press (`Some(true)`, `Some(false)` for its repeat) or release (`None`).
 fn stroke(key: egui::Key, press: Option<bool>) -> egui::Event {
     egui::Event::Key {

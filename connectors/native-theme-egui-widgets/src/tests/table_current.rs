@@ -3,9 +3,9 @@
 use super::*;
 
 use super::pixels::Picture;
-use crate::reads;
 use crate::table::egui_extras::TableRow;
 use crate::table::{self as tables, Rows, Table};
+use crate::{reads, views};
 use native_theme_egui::native_theme::{ListKind, ListQuery, ListVariant, WidgetState as S};
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -772,10 +772,13 @@ fn the_keys_move_from_the_current_item() -> TestResult {
 #[test]
 fn the_menu_key_asks_for_the_menu_at_the_current_cells_centre() -> TestResult {
     use egui::{Key, Modifiers};
-    let centre = |cell: egui::Rect| {
-        let c = |low: f32, high: f32| ((low + high - 1.0) / 2.0).floor();
-        egui::pos2(c(cell.left(), cell.right()), c(cell.top(), cell.bottom()))
-    };
+    // K1185's own numbers: the cell 100..198 × 150..178 (Qt's last pixels) at (149, 164)
+    let k1185 = egui::Rect::from_min_max(egui::pos2(100.0, 150.0), egui::pos2(199.0, 179.0));
+    assert_eq!(views::qt_centre(k1185), egui::pos2(149.0, 164.0));
+    // KQ-72.1: a list's row 0..314 × 72..95 of its viewport at (157, 83)
+    let row = egui::Rect::from_min_max(egui::pos2(0.0, 72.0), egui::pos2(315.0, 96.0));
+    assert_eq!(views::qt_centre(row), egui::pos2(157.0, 83.0));
+    let centre = views::qt_centre;
     let mut window = Window::new();
     window.click_cell(2, 1, false)?;
     window.key_with(Modifiers::SHIFT, Key::F10);
@@ -808,6 +811,75 @@ fn the_menu_key_asks_for_the_menu_at_the_current_cells_centre() -> TestResult {
     assert!(
         window.menu_keys.borrow().is_empty(),
         "the focus on a button"
+    );
+    Ok(())
+}
+
+/// K1185: the Menu key asks for the menu at the current cell's centre where its row is
+/// scrolled out of the rows the body lays, outside the view, the cell where the rows laid put
+/// it; with no current item at the view's middle, its frame and its header in it; and for no
+/// current row laid disabled.
+#[test]
+fn the_menu_key_asks_where_the_current_cell_is_not_laid_and_with_none() -> TestResult {
+    use egui::Key;
+    let mut window = Window::of(40, true);
+    window.click_cell(2, 1, false)?;
+    let before = window.cell(2, 1)?;
+    window.rest();
+    window.wheel(400.0);
+    let first = *window.cells.borrow().keys().next().ok_or("rows laid")?;
+    assert!(first > 3, "row 2 scrolled away: rows from {first}");
+    let pitch = window.cell(first + 1, 1)?.top() - window.cell(first, 1)?.top();
+    let scrolled = window.cell(first, 1)?.top() - (before.top() + pitch * (first - 2) as f32);
+    window.key(Key::Menu);
+    let want = views::qt_centre(before.translate(egui::vec2(0.0, scrolled)));
+    assert_eq!(*window.menu_keys.borrow(), [want], "row 2 out of view");
+    assert!(
+        want.y < window.view.borrow().top(),
+        "above the view, as Qt's: {want:?}"
+    );
+    window.menu_keys.borrow_mut().clear();
+
+    let mut window = Window::new();
+    window.click_empty()?;
+    assert_eq!(window.current()?, [], "none current");
+    window.key(Key::Menu);
+    let table = *window.table.borrow();
+    // KQ-72.3: (width / 2, (height − 1) / 2), rounded down, at three sizes
+    let view = |w: f32, h: f32| egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, h));
+    for (w, h, x, y) in [
+        (340.0, 202.0, 170.0, 100.0),
+        (341.0, 203.0, 170.0, 101.0),
+        (342.0, 204.0, 171.0, 101.0),
+    ] {
+        assert_eq!(views::menu_key_point(view(w, h), None), egui::pos2(x, y));
+    }
+    assert_eq!(
+        *window.menu_keys.borrow(),
+        [views::menu_key_point(table, None)],
+        "the view's middle"
+    );
+
+    // a current row disabled later, laid and scrolled away
+    let mut window = Window::of(40, true);
+    window.click_cell(2, 1, false)?;
+    window.disabled.replace(vec![2]);
+    window.settle(idle());
+    window.key(Key::Menu);
+    assert!(
+        window.menu_keys.borrow().is_empty(),
+        "a disabled current row"
+    );
+    window.rest();
+    window.wheel(400.0);
+    assert!(
+        !window.cells.borrow().contains_key(&2),
+        "row 2 scrolled away"
+    );
+    window.key(Key::Menu);
+    assert!(
+        window.menu_keys.borrow().is_empty(),
+        "a disabled current row out of view"
     );
     Ok(())
 }

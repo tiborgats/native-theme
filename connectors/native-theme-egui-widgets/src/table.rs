@@ -1125,6 +1125,7 @@ fn show_themed<R>(
     let table_before = ctx.data(|d| d.get_temp::<egui::Rect>(id.with("table")));
     // how far the frame's inside stands right of its outer edge
     let inset = frame.total_margin().left;
+    let frame_margin = frame.total_margin();
     let across_id = keep.with("across");
     let slot = layers::Slot::take(ui);
     let ground = ui.painter().add(egui::Shape::Noop);
@@ -1350,6 +1351,12 @@ fn show_themed<R>(
             row_pressed: Cell::new(false),
             current_cell: Cell::new(None),
             menu_key: Cell::new(None),
+            menu_anchor: Cell::new(None),
+            body_view: Cell::new(None),
+            frame_margin,
+            dead_current: cursor
+                .current
+                .is_some_and(|(row, _)| disabled_rows.contains(&row)),
             refocus: Cell::new(false),
             laid_rows: RefCell::new(Vec::new()),
             disabled_pressed: Cell::new(false),
@@ -2506,6 +2513,32 @@ fn inner_height(
     }
 }
 
+/// The current column's cell in the first and the last row a pass laid, each the row's
+/// `TableRow::index`, the row's rectangle and the cell's, which place the current item's cell
+/// where its row is not laid ([`Look::menu_key_point`]).
+#[derive(Clone, Copy, Debug)]
+struct MenuAnchor {
+    first: (usize, egui::Rect, egui::Rect),
+    last: (usize, egui::Rect, egui::Rect),
+}
+
+impl MenuAnchor {
+    /// The current column's cell in the row `row`: the first laid row's moved by the rows'
+    /// pitch, from the two rows laid, else the one row's height (egui_extras lays the rows with
+    /// no spacing between them).
+    fn place(self, row: usize) -> Option<egui::Rect> {
+        let (first, laid, cell) = self.first;
+        let (last, last_laid, _) = self.last;
+        let pitch = if last == first {
+            laid.height()
+        } else {
+            (last_laid.top() - laid.top()) / (last as f32 - first as f32)
+        };
+        let by = (row as f32 - first as f32) * pitch;
+        by.is_finite().then(|| cell.translate(egui::vec2(0.0, by)))
+    }
+}
+
 /// [`Look::row_height`] in the table's scope `ui`.
 fn row_height(ui: &egui::Ui, r: &ResolvedTheme) -> f32 {
     let q = query(WidgetState::NONE, false);
@@ -2719,6 +2752,14 @@ pub struct Look {
     current_cell: Cell<Option<egui::Id>>,
     /// Where the Menu key asked for the view's context menu this pass ([`Look::menu_key_point`]).
     menu_key: Cell<Option<egui::Pos2>>,
+    /// The current column's cell in the first and the last row this pass laid.
+    menu_anchor: Cell<Option<MenuAnchor>>,
+    /// The body's view, as its scroll area clips it, once the body is laid.
+    body_view: Cell<Option<egui::Rect>>,
+    /// The frame's room round [`Look::inside`]: the view's rectangle holds it.
+    frame_margin: egui::epaint::MarginF32,
+    /// Whether the current item lies in a row an earlier pass laid disabled.
+    dead_current: bool,
     /// Whether a double click's second press or its release on a row this pass leaves egui's
     /// focus on [`Look::current_cell`] rather than on the row's cell.
     refocus: Cell<bool>,
@@ -2975,6 +3016,10 @@ impl Look {
             row_pressed: Cell::new(false),
             current_cell: Cell::new(None),
             menu_key: Cell::new(None),
+            menu_anchor: Cell::new(None),
+            body_view: Cell::new(None),
+            frame_margin: egui::epaint::MarginF32::ZERO,
+            dead_current: false,
             refocus: Cell::new(false),
             laid_rows: RefCell::new(Vec::new()),
             disabled_pressed: Cell::new(false),
@@ -3160,11 +3205,48 @@ impl Look {
     /// current item's cell as Qt's `QRect::center` gives it, `floor((left + right − 1) / 2)`
     /// across and down, whatever the pointer's place, as KDE's view sends its context menu event
     /// (kde-more.md K1185); an application opens its menu there
-    /// ([`ContextMenu::by_key`](crate::menu::ContextMenu::by_key)). Shift+F10 asks for none
-    /// (K1185). Where the theme states `list.interaction` `QtItemView`; `None` in every other
-    /// pass, with no current item laid, on a disabled row and without an atlas.
+    /// ([`ContextMenu::by_key`](crate::menu::ContextMenu::by_key)). Where the current item's row
+    /// is scrolled out of the rows laid, still its cell's centre, the cell placed from a laid
+    /// row's by the rows' pitch, outside the view too (K1185: above the window, the menu opening
+    /// there; KQ-72.2); with no current item, `(width / 2, (height − 1) / 2)` from the top left
+    /// corner of the view's rectangle, its frame and header in it, rounded down (KQ-72.3,
+    /// which K1185's table fits; [`views::menu_key_point`]). Shift+F10 asks for none (K1185,
+    /// KQ-72.4). Where the theme states `list.interaction`
+    /// `QtItemView`; `None` in every other pass, where the current row is a disabled one (not
+    /// measured: KDE's view opens no menu there that this knows of), where no row laid places
+    /// the current item's column, and without an atlas.
     #[must_use]
     pub fn menu_key_point(&self) -> Option<egui::Pos2> {
+        if self.menu_key.get().is_none()
+            && self.qt
+            && self.focused
+            && !self.current_dead.get()
+            && !self.dead_current
+        {
+            let current = self.cursor.get().current;
+            let point = match current {
+                Some((row, _)) => self
+                    .menu_anchor
+                    .get()
+                    .and_then(|anchor| anchor.place(row))
+                    .map(views::qt_centre),
+                None => self.body_view.get().map(|body| {
+                    // the view with its frame round it
+                    let right = self.inside.right();
+                    let margin = self.frame_margin;
+                    let view = egui::Rect::from_x_y_ranges(
+                        right - self.width - margin.left..=right + margin.right,
+                        self.inside.top() - margin.top..=body.bottom() + margin.bottom,
+                    );
+                    views::menu_key_point(view, None)
+                }),
+            };
+            if let Some(point) = point
+                && views::menu_key_taken(self.measure.ctx())
+            {
+                self.menu_key.set(Some(point));
+            }
+        }
         self.menu_key.get()
     }
 
@@ -3868,6 +3950,7 @@ impl Look {
             ui.visuals_mut().selection.stroke.color = colour;
         }
         self.body_painter.replace(Some(ui.painter().clone()));
+        self.body_view.set(Some(ui.clip_rect()));
         // egui_extras scrolls a row beyond those laid to the view's edge but the spacing egui
         // keeps there ([`Reveal::Beyond`]), which the body is scrolled back by: from the top
         // edge further down, from the bottom edge further up
@@ -4861,6 +4944,26 @@ impl Rows<'_> {
             self.look.row_pressed.set(true);
         }
         let follow = cursor.follow;
+        // the current column's cell in every row laid, which places the current item's cell
+        // where its row is not laid ([`Look::menu_key_point`])
+        if let Some((_, at)) = cursor.current
+            && let Some(&(_, cell)) = (0..count)
+                .find(|&place| column(place) == at)
+                .and_then(|place| cells.get(place))
+        {
+            let here = (index, laid, cell);
+            let anchor = match self.look.menu_anchor.get() {
+                Some(anchor) => MenuAnchor {
+                    last: here,
+                    ..anchor
+                },
+                None => MenuAnchor {
+                    first: here,
+                    last: here,
+                },
+            };
+            self.look.menu_anchor.set(Some(anchor));
+        }
         let found = cursor.current.and_then(|(row, at)| {
             let place = (0..count).find(|&place| column(place) == at)?;
             cells.get(place).copied().filter(|_| row == index)
@@ -4875,16 +4978,11 @@ impl Rows<'_> {
         if !dead {
             self.look.current_cell.set(Some(cell));
             // the Menu key on the focused view: its context menu event at the current item's
-            // centre, `QRect::center` (K1185)
-            if self.look.qt
-                && self.look.focused
-                && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Menu))
-            {
-                let centre = |low: f32, high: f32| ((low + high - 1.0) / 2.0).floor();
-                self.look.menu_key.set(Some(egui::pos2(
-                    centre(rect.left(), rect.right()),
-                    centre(rect.top(), rect.bottom()),
-                )));
+            // centre, `QRect::center` (K1185, KQ-72.1)
+            if self.look.qt && self.look.focused && views::menu_key_taken(ctx) {
+                self.look
+                    .menu_key
+                    .set(Some(views::menu_key_point(rect, Some(rect))));
             }
         }
         // a disabled row's cell takes no focus: the view's own stop holds it

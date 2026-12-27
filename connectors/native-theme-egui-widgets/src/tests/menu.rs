@@ -2845,10 +2845,15 @@ fn framed(out: &egui::FullOutput, fill: egui::Color32) -> Option<egui::epaint::R
 /// scale 1 Qt draws a menu's and a drop-down list's frame line 1 logical px wide, area
 /// antialiased: at the top and left edges the first device pixel is the whole line, the next is
 /// covered by the scale's fraction (0.245, 0.504, 0.748 light; 0.246, 0.500, 0.754 dark at
-/// 1.25, 1.5 and 1.75), the third is the fill. kde-breeze's menu, opened from a bar in a window
-/// on X11 at a whole device pixel, is drawn so, within 0.02.
+/// 1.25, 1.5 and 1.75), the third is the fill. kde-breeze's menu, opened from a bar, and its
+/// drop-down's list, each in a window on X11 at a whole device pixel, are drawn so, within 0.02.
+/// The bottom and right edges are not asserted (K1201, KQ-68.3): KWin shows Qt's last pixel
+/// there translucent over its shadow, by where the window's device end falls, which no egui
+/// popup lays (Qt's window is whole device pixels; egui's frame ends at its logical edge), and
+/// neither popup laid here ends on a whole device pixel, where they would mirror the near ones.
 #[test]
 fn above_one_a_popups_frame_line_covers_its_edge_as_kwin_shows_qts() -> TestResult {
+    use super::combo_list::{list_fill, qt_list_in};
     use super::pixels::{Picture, edge_cover};
     let theme = NtTheme::preset(Preset::KdeBreeze);
     let window = egui::pos2(77.0, 51.0);
@@ -2859,15 +2864,19 @@ fn above_one_a_popups_frame_line_covers_its_edge_as_kwin_shows_qts() -> TestResu
     };
     for dark in [false, true] {
         for (scale, fraction) in [(1.25_f32, 0.25_f32), (1.5, 0.5), (1.75, 0.75)] {
-            let ctx = installed_still(&theme);
-            if dark {
-                ctx.set_theme(egui::Theme::Dark);
-            }
             let r = if dark {
                 theme.resolve(&ThemeContext::dark())
             } else {
                 light(&theme)
             };
+            let still = || {
+                let ctx = installed_still(&theme);
+                if dark {
+                    ctx.set_theme(egui::Theme::Dark);
+                }
+                ctx
+            };
+            let ctx = still();
             let fill = stated_fill(&r.menu.panel(WidgetState::NONE)).ok_or("no menu fill")?;
             let mut time = 0.0;
             let mut tick = |events: Vec<egui::Event>| {
@@ -2879,23 +2888,28 @@ fn above_one_a_popups_frame_line_covers_its_edge_as_kwin_shows_qts() -> TestResu
             let _ = bar(&ctx, tick(button(centre, true)), &mut content);
             let _ = bar(&ctx, tick(button(centre, false)), &mut content);
             let _ = bar(&ctx, tick(moved(egui::pos2(300.0, 250.0))), &mut content);
-            let (out, _) = bar(&ctx, tick(vec![]), &mut content);
-            let frame = framed(&out, fill).ok_or(format!("{scale}: no menu frame"))?;
-            let ground = ctx.global_style().visuals.panel_fill;
-            let cover = edge_cover(&Picture::of(&ctx, out.shapes), ground, &frame);
-            let case = format!("dark {dark}, {scale}");
-            for (edge, got) in ["top", "left"].iter().zip(&cover) {
+            let (menu, _) = bar(&ctx, tick(vec![]), &mut content);
+            let list_ctx = still();
+            // five rows: the left edge is read at the middle row, not the selected second
+            let (list, _, _, _) = qt_list_in(&list_ctx, scale, (120.0, 5, "Row"), false);
+            let drawn = [
+                ("menu", ctx, menu, fill),
+                ("list", list_ctx, list, list_fill(&r)?),
+            ];
+            for (kind, ctx, out, fill) in drawn {
+                let case = format!("{kind}, dark {dark}, {scale}");
+                let frame = framed(&out, fill).ok_or(format!("{case}: no frame"))?;
+                let ground = ctx.global_style().visuals.panel_fill;
+                let cover = edge_cover(&Picture::of(&ctx, out.shapes), ground, &frame);
                 let want = [1.0, fraction, 0.0];
-                assert!(
-                    got.iter().zip(want).all(|(g, w)| (g - w).abs() <= 0.02),
-                    "{case}, {edge}: covered {got:?}, want {want:?} ({:?})",
-                    frame.rect
-                );
+                for (edge, got) in ["top", "left"].iter().zip(&cover) {
+                    assert!(
+                        got.iter().zip(want).all(|(g, w)| (g - w).abs() <= 0.02),
+                        "{case}, {edge}: covered {got:?}, want {want:?} ({:?})",
+                        frame.rect
+                    );
+                }
             }
-            println!(
-                "{case}: far sides {:?} {:?} ({:?})",
-                cover[2], cover[3], frame.rect
-            );
         }
     }
     Ok(())

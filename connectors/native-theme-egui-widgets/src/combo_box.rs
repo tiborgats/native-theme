@@ -323,6 +323,9 @@ impl ComboBox {
                 // left (`egui-0.38.0/src/containers/combo_box.rs:368-373`,
                 // `egui-0.38.0/src/theme/mod.rs:26-48`); no class of this drop-down asks for a frame.
                 let open = egui::ComboBox::is_open(ui.ctx(), button_id);
+                if !open {
+                    forget_rows(ui.ctx(), popup_id(button_id));
+                }
                 let look = if open {
                     ui.visuals().widgets.open
                 } else if let Some(last) = ui.ctx().read_response(button_id) {
@@ -1095,6 +1098,14 @@ fn keep_rows(ctx: &egui::Context, popup: egui::Id, rows: egui::Vec2) {
         ctx.data_mut(|d| d.insert_temp(key, rows));
         ctx.request_repaint();
     }
+}
+
+/// Drops what [`keep_rows`] kept of the closed list `popup`, so that it opens again at its
+/// drop-down's width and grows to its rows as they are then: the rows are laid justified, so
+/// their kept width is never less than the list's last, and a list kept from an earlier opening
+/// would not narrow to shorter rows.
+pub(crate) fn forget_rows(ctx: &egui::Context, popup: egui::Id) {
+    ctx.data_mut(|d| d.remove::<egui::Vec2>(rows_key(popup)));
 }
 
 /// Where [`keep_rows`] keeps the list `popup`'s rows' height.

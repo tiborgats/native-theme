@@ -6,6 +6,7 @@ use native_theme_egui::native_theme::{Direction, WidgetState};
 use native_theme_egui::{PanelSide, Surface};
 
 use crate::sidebar::{Sidebar, SidebarItem, SidebarResponse};
+use crate::views;
 
 /// The texture the rows' icons are drawn from.
 const ICON: egui::TextureId = egui::TextureId::User(7);
@@ -335,6 +336,61 @@ fn the_sidebar_is_walked_by_arrows_and_is_one_tab_stop() -> TestResult {
             "{name}: the second Tab reaches the button"
         );
     }
+    Ok(())
+}
+
+/// kde-more.md KQ-72.1, KQ-72.3, KQ-72.4: the Menu key on the focused side bar asks for its
+/// context menu at the current item's centre as `QRect::center` gives it; Shift+F10 asks for
+/// none, nor the Menu key with the focus elsewhere; with no current item, at the view's middle,
+/// `(width / 2, (height − 1) / 2)`; adwaita, which states no `sidebar.interaction`, none.
+#[test]
+fn the_menu_key_asks_for_the_sidebars_menu_at_its_current_item() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let _ = bar(&ctx, idle(), Some(2), false);
+    let _ = bar(&ctx, tab(), Some(2), false);
+    let _ = bar(&ctx, idle(), Some(2), false);
+    let mut shift_f10 = pressed(egui::Key::F10);
+    for event in &mut shift_f10.events {
+        if let egui::Event::Key { modifiers, .. } = event {
+            *modifiers = egui::Modifiers::SHIFT;
+        }
+    }
+    let (_, shown, _, _) = bar(&ctx, shift_f10, Some(2), false);
+    assert_eq!(shown.menu_key, None, "Shift+F10");
+    let (_, shown, rows, _) = bar(&ctx, pressed(egui::Key::Menu), Some(2), false);
+    let row = *rows.get(2).ok_or("no third row")?;
+    assert!(shown.response.has_focus(), "the side bar focused");
+    assert_eq!(
+        shown.menu_key,
+        Some(views::qt_centre(row)),
+        "the current item's centre"
+    );
+    assert_eq!(shown.chosen, None, "the key chooses nothing");
+    // none current: the view's middle
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let _ = bar(&ctx, idle(), None, false);
+    let _ = bar(&ctx, tab(), None, false);
+    let _ = bar(&ctx, idle(), None, false);
+    let (_, shown, rows, _) = bar(&ctx, pressed(egui::Key::Menu), None, false);
+    let point = shown.menu_key.ok_or("no point with none current")?;
+    let within = rows
+        .iter()
+        .fold(egui::Rect::NOTHING, |all, row| all.union(*row));
+    assert!(
+        (point.x - within.center().x).abs() <= 1.0,
+        "across the view's middle: {point:?} in {within:?}"
+    );
+    // the focus elsewhere, and adwaita: none
+    let _ = bar(&ctx, tab(), None, false);
+    let (_, after, _, button) = bar(&ctx, pressed(egui::Key::Menu), None, false);
+    assert!(button.has_focus(), "the focus on the button");
+    assert_eq!(after.menu_key, None, "the focus on the button");
+    let ctx = installed(&NtTheme::preset(Preset::Adwaita));
+    let _ = bar(&ctx, idle(), Some(1), false);
+    let _ = bar(&ctx, tab(), Some(1), false);
+    let _ = bar(&ctx, idle(), Some(1), false);
+    let (_, shown, _, _) = bar(&ctx, pressed(egui::Key::Menu), Some(1), false);
+    assert_eq!(shown.menu_key, None, "adwaita");
     Ok(())
 }
 

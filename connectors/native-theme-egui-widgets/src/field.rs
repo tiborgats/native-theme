@@ -251,6 +251,9 @@ fn caret_typed(
 ) {
     let key = response.id.with("caret clock");
     let ctx = ui.ctx();
+    // egui shows and blinks no caret in a window without the system's focus, and asks for no
+    // pass for it (`egui-0.38.0/src/widgets/text_edit/builder.rs`, `viewport_has_focus`):
+    // `Response::has_focus` is false there too
     if !response.has_focus() {
         ctx.data_mut(|d| d.remove::<CaretClock>(key));
         return;
