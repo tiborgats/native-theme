@@ -302,13 +302,22 @@ alone); `geometry::title_bar` then states no leading padding, and gives the bar
 rule's `KWinDecoration` `geometry::title_bar` fills the bar
 flat with `window.title_bar(normal).fill`, as KWin's Breeze decoration fills it (kde-more.md
 K1037), in place of gpui-component's gradient. A window that is not the active one takes
-`geometry::title_bar` of the theme resolved for an inactive window, so that no active value
-lies under its bar, refined by `geometry::title_bar_inactive`, which draws gpui-component's
-gradient from that theme's fill under any other rule. Where the theme leaves the title bar's
-fill, the title's colour or the window's frame line unstated (a scheme colour the reader could
-not read), the bar keeps gpui-component's own there, the other values drawn as stated, and
+`geometry::title_bar` of the theme resolved for an inactive window, refined by
+`geometry::title_bar_inactive`, which draws gpui-component's gradient from that theme's fill
+under any other rule, and gives the line along the bar's foot that theme's frame line, so that
+no active value lies on its bar; 0.8.2's order, `geometry::title_bar` of the installed theme
+and then `geometry::title_bar_inactive`, draws the halves the inactive theme states alike, and
+keeps the installed theme's fill under KWin's decoration and title colour where the inactive
+theme leaves its own unstated. The
+client frame gpui-component draws round a client-decorated window keeps the installed theme's
+line in an inactive window, as it reads the one installed `window_border`, which knows no
+window's activation (`[toolkit]`). Where the theme leaves the title bar's fill, the title's
+colour or the window's frame line unstated (a scheme colour the reader could not read), the
+bar keeps gpui-component's own there, the other values drawn as stated, and
 `geometry::title_bar_unmapped` and `geometry::title_bar_inactive_unmapped` name what is left
-so. Where the theme
+so. `widgets::MenuBar::inactive` gives the menu bar the theme resolved for an inactive window
+too, and a title whose colour the theme leaves unstated is lettered in the colour it
+inherits, which `widgets::menu_bar_title_unmapped` names. Where the theme
 states `window.tools_area_placement` (Qt's `QMainWindow`), the application
 draws `window.tools_area` behind and under its top bars: the showcase's
 `chrome::tools_area` shows how, drawing no fill and no line the theme leaves
@@ -1229,8 +1238,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   the pointer, at the column's right edge after the cell; inside a
   `widgets::TableLayer` the header's separator is drawn over it, outside one
   under it. On GPUI Fast 0.1.24 the line lies over the separator in every
-  table, `[toolkit]`: there the separator's layer and the line come out at
-  one order, the line after it; painted after the table the separators
+  table, `[toolkit]`: there the line comes after the separator in the scene
+  that holds both, at a later draw order in a bordered table and in a
+  borderless one outside a `widgets::TableLayer`, at the same order and a
+  later place in a borderless one inside it; painted after the table the separators
   doubled, and drawn deferred they lay over what the window paints after
   the table too. gpui-component lays a `DataTable`'s columns from the left under
   a right-to-left layout as well; `widgets::TableMirror` lays them from the

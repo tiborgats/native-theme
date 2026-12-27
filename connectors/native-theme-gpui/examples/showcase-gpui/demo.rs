@@ -383,8 +383,8 @@ pub(crate) fn title_bar(
     let inactive_theme = (!active).then(|| inactive(cx)).flatten();
     // After `native_theme_gpui::geometry::title_bar` of the theme resolved for an
     // inactive window: upstream's gradient (title_bar.rs:518-525) drawn from that
-    // theme's fill, nothing under KWin's decoration, where that bar is flat already,
-    // nor where the theme states no fill, upstream's then (0.8.0 spec §10, rule 0).
+    // theme's fill, flat under KWin's decoration, upstream's where the theme states
+    // no fill (0.8.0 spec §10, rule 0); that theme's title colour and foot line too.
     let inactive = resolved(cx)
         .zip(inactive_theme)
         .map(|(r, inactive)| native_theme_gpui::geometry::title_bar_inactive(r, inactive));
@@ -1030,6 +1030,15 @@ impl MenuBar {
             }));
             bar
         });
+        // The theme resolved for an inactive window, which the bar is drawn
+        // from while the window is not the active one, kept as each install
+        // replaces it.
+        cx.observe_global::<crate::support::Inactive>(|this: &mut Self, cx| {
+            let inactive = crate::support::inactive_shared(cx);
+            this.bar
+                .update(cx, |bar, cx| bar.set_inactive(inactive, cx));
+        })
+        .detach();
         Self { bar }
     }
 
@@ -1482,6 +1491,8 @@ fn app_menus(
     menus: &Entity<MenuBar>,
 ) -> Stateful<Div> {
     let menus_info = info::app_menus(cx.theme(), host, resolved(cx));
+    #[cfg(feature = "widgets")]
+    let menus_info = info::chrome::menu_titles_unread(menus_info, resolved(cx), inactive(cx));
     div()
         .child(menus.clone())
         .info(ui, "chrome-app-menu-bar", menus_info)
@@ -1640,14 +1651,20 @@ pub(crate) fn toolbar(
     if item_gap.is_none() && widget_gap.is_some() {
         row_info = row_info.geometry("widget_gap");
     }
-    let undrawn: Vec<&str> = value(cx, crate::chrome::tools_area_paints)
+    let (undrawn, unstated): (Vec<&str>, Vec<&str>) = value(cx, crate::chrome::tools_area_paints)
         .flatten()
-        .map(|paints| paints.undrawn().collect())
+        .map(|paints| (paints.undrawn().collect(), paints.unstated().collect()))
         .unwrap_or_default();
     for home in undrawn {
         row_info = row_info.config(
             "tools area",
             format!("not drawn: the theme states no value gpui can take at {home}"),
+        );
+    }
+    for home in unstated {
+        row_info = row_info.config(
+            "tools area",
+            format!("not drawn: the theme states no {home}, and nothing stands in"),
         );
     }
     let row = h_flex()

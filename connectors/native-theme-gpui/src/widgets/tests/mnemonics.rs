@@ -1003,6 +1003,72 @@ fn the_hinting_chooses_the_lines_rule() {
         "medium: hinted"
     );
     assert_eq!(chosen(full), Some(hinted), "full: hinted");
+    // Review gpui 37g MINOR 3: the label's face places the baseline and the
+    // marked character's the line (K640: DejaVu Sans under the mark), so
+    // with two faces a swap of them is told apart. From a line box's top at
+    // 0, where Noto Sans' ascent with DejaVu Sans' line offset and DejaVu
+    // Sans' ascent with Noto Sans' offset fall in different rows (at 0.5
+    // both in one, the assertion below says which).
+    let top = 0.0;
+    let dejavu: std::sync::Arc<str> = std::sync::Arc::from("DejaVu Sans");
+    let Some((mark_data, mark_index)) =
+        crate::widgets::bounding::face_data((&dejavu, 400, native_theme::FontStyle::Normal))
+    else {
+        println!("the two faces' case skipped: no DejaVu Sans Regular on the system");
+        return;
+    };
+    for hinting in [
+        None,
+        Some(FontHinting::Slight),
+        Some(FontHinting::Medium),
+        full,
+    ] {
+        let hinted_rule = matches!(hinting, Some(FontHinting::Medium | FontHinting::Full));
+        let laid = |label: (&[u8], u32), mark: (&[u8], u32)| {
+            let ascent = if hinted_rule {
+                qt_line_ascent_hinted(label.0, label.1, size, scale, hinting)
+            } else {
+                qt_line_ascent(label.0, label.1, size)
+            }?;
+            let line = if hinted_rule {
+                qt_mnemonic_line_hinted(
+                    mark.0,
+                    mark.1,
+                    size,
+                    scale,
+                    hinting,
+                    host,
+                    top + ascent,
+                    piece.clone(),
+                )
+            } else {
+                qt_mnemonic_line(
+                    mark.0,
+                    mark.1,
+                    size,
+                    scale,
+                    host,
+                    top + ascent,
+                    piece.clone(),
+                )
+            }?;
+            line.aliased_rows()
+        };
+        let (noto, mark) = ((data.as_ref(), index), (mark_data.as_ref(), mark_index));
+        let want = laid(noto, mark);
+        let swapped = laid(mark, noto);
+        assert!(
+            want.is_some() && want != swapped,
+            "{hinting:?}: the two faces' line {want:?} is told from the swapped one {swapped:?}"
+        );
+        let faces = LineFaces { label: noto, mark };
+        assert_eq!(
+            qt_line(faces, size, scale, hinting, host, top, piece.clone())
+                .and_then(|line| line.aliased_rows()),
+            want,
+            "{hinting:?}: the label's face for the baseline, the mark's for the line"
+        );
+    }
 }
 
 /// The coordinator's ruling of 07:0x (all lanes): where the theme states no

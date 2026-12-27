@@ -2030,6 +2030,16 @@ pub fn toolbar(item_gap: Option<f32>, native: Option<&NtTheme>) -> WidgetInfo {
         bar.fill == native_theme::Paint::None && bar.stated.contains(native_theme::PartStated::FILL)
     });
     let info = match native {
+        Some(r)
+            if none
+                && r.window.tools_area_placement.is_some()
+                && !super::chrome::tools_area_fill_stated(r) =>
+        {
+            info.config(
+                "fill",
+                "none of its own: the theme states toolbar.bar(NONE).fill as none, which native_theme_gpui::geometry::toolbar draws as no fill, and the window's tools area under the bar is not drawn: the theme states no window.tools_area(normal).fill, and nothing stands in; the window's fill shows (datums decision §16.4)",
+            )
+        }
         Some(_) if none => info.config(
             "fill",
             "none of its own: the theme states toolbar.bar(NONE).fill as none, which native_theme_gpui::geometry::toolbar draws as no fill, so what lies under the bar shows: the window's tools area at the window's top (chrome::tools_area), the window's fill elsewhere (datums decision §16.4, kde-more.md K950, K971)",

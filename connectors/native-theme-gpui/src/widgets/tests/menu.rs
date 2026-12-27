@@ -3595,6 +3595,174 @@ fn an_unread_header_text_leaves_the_titles_text_unset(base: &mut TestAppContext)
     }
 }
 
+/// kde-breeze light read with the inactive Header text unread
+/// (`OsColors::kde_header_inactive_foreground_unread`): the theme resolved
+/// for an active window and the one resolved for an inactive window.
+fn kde_inactive_header_text_unread() -> (ResolvedTheme, ResolvedTheme) {
+    use native_theme::{Contrast, OsColors, Scheme, SystemOverrides, Theme};
+    let mut colours = OsColors::default();
+    colours.kde_header_inactive_foreground_unread = true;
+    let mut system = SystemOverrides::default();
+    system.color_schemes = vec![((Scheme::Light, Contrast::Normal), colours)];
+    system.scheme = Some(Scheme::Light);
+    let theme = Theme::preset(Preset::KdeBreeze).with_system_overrides(system);
+    (
+        theme.resolve(&ThemeContext::light()),
+        theme.resolve(&ThemeContext::light().with_window_active(false)),
+    )
+}
+
+/// Review gpui 37g S2: `menu_bar_title_unmapped` names the title colours a
+/// theme leaves unstated, at rest and disabled: none under kde-breeze as
+/// bundled, in either scheme and window state; both where the Header text
+/// is unread (`OsColors::kde_header_unread`); in an inactive window whose
+/// inactive Header text is unread (core round 90 S2), both of the theme
+/// resolved for it and none of the active one's.
+#[test]
+fn menu_bar_title_unmapped_names_the_unstated_title_colours() {
+    use native_theme::{Contrast, OsColors, Scheme, SystemOverrides, Theme};
+    let homes = |r: &ResolvedTheme| {
+        crate::widgets::menu_bar_title_unmapped(r)
+            .iter()
+            .map(crate::Unmapped::home)
+            .collect::<Vec<_>>()
+    };
+    let both = [
+        "menu_bar.item_label(NONE).color",
+        "menu_bar.item_label(DISABLED).color",
+    ];
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        for active in [true, false] {
+            let r = preset_resolved(Preset::KdeBreeze, &ctx.clone().with_window_active(active));
+            assert!(homes(&r).is_empty(), "{:?}, active {active}", ctx.scheme);
+        }
+    }
+    let mut colours = OsColors::default();
+    colours.kde_header_unread = [true; 2];
+    let mut system = SystemOverrides::default();
+    system.color_schemes = vec![((Scheme::Light, Contrast::Normal), colours)];
+    system.scheme = Some(Scheme::Light);
+    let unread = Theme::preset(Preset::KdeBreeze)
+        .with_system_overrides(system)
+        .resolve(&ThemeContext::light());
+    assert_eq!(homes(&unread), both, "the Header text unread");
+    let (r, inactive) = kde_inactive_header_text_unread();
+    assert!(homes(&r).is_empty(), "the active window's");
+    assert_eq!(homes(&inactive), both, "the inactive window's");
+}
+
+/// Round 37h, known item (a) of round 37g: a bar given the theme resolved
+/// for an inactive window (`MenuBar::inactive`) letters its titles at rest
+/// from that theme while the window is not the active one, and from the
+/// installed theme while it is. Where that theme states the title's colour
+/// (here patched to one no theme states) the title takes it; where it
+/// leaves it unstated (the inactive Header text unread, core round 90 S2)
+/// the title takes the colour it inherits, as a plain text beside the bar
+/// does, the active one's not standing in, and `menu_bar_title_unmapped`
+/// names it. GPUI Fast only, as [`an_unread_header_text_leaves_the_titles_text_unset`]
+/// is.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn an_inactive_windows_titles_take_the_inactive_theme(base: &mut TestAppContext) {
+    let (mut r, unread) = kde_inactive_header_text_unread();
+    // The installed title's colour one the window's text is not, so that
+    // neither stands for the other.
+    r.apply_patch(
+        &native_theme::ThemePatch::new().menu_bar(
+            native_theme::MenuBarRule::new()
+                .states(WidgetState::NONE)
+                .item_label(
+                    native_theme::TextPatch::new().color(native_theme::Color::rgb(0.1, 0.2, 0.9)),
+                ),
+        ),
+    );
+    let active = crate::text_color_of(&r.menu_bar.item_label(WidgetState::NONE));
+    assert!(
+        active.is_some()
+            && crate::text_color_of(&unread.menu_bar.item_label(WidgetState::NONE)).is_none(),
+        "precondition: the active title's colour stated, the inactive one's not"
+    );
+    let red = native_theme::Color::rgb(0.9, 0.1, 0.1);
+    let mut patched = unread.clone();
+    patched.apply_patch(&native_theme::ThemePatch::new().menu_bar(
+        native_theme::MenuBarRule::new().item_label(native_theme::TextPatch::new().color(red)),
+    ));
+    let red = crate::text_color_of(&patched.menu_bar.item_label(WidgetState::NONE));
+    assert!(
+        red.is_some() && red != active,
+        "precondition: the patched inactive colour {red:?}"
+    );
+    for (inactive, want) in [(patched, red), (unread, None)] {
+        let mut app = TestAppContext::build_with_text_system(
+            base.dispatcher.clone(),
+            None,
+            std::sync::Arc::new(scene_read::PaintedGlyphs),
+        );
+        let inactive = Rc::new(inactive);
+        let given = inactive.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(move |window, cx| {
+                let given = given.clone();
+                let bar = window.use_keyed_state("bar", cx, |_, cx| {
+                    MenuBar::of(Vec::new(), cx)
+                        .menu("File", |b| b.item(MenuItem::new("Quit")))
+                        .inactive(given)
+                });
+                div()
+                    .child(bar)
+                    .child(div().debug_selector(|| "plain-text".into()).child("Plain"))
+                    .into_any_element()
+            }),
+        );
+        let lettered = |cx: &mut VisualTestContext, selector: &'static str| {
+            let b = bounds(cx, selector);
+            cx.update(|window, _| {
+                let b = b.scale(window.scale_factor());
+                let b = Bounds::new(b.origin, gpui::size(b.size.width, b.size.height * 1.25));
+                scene_read::scene_glyphs(window)
+                    .into_iter()
+                    .filter(|(g, _)| b.contains(&g.center()))
+                    .map(|(_, c)| c)
+                    .collect::<Vec<Hsla>>()
+            })
+        };
+        cx.update(|window, _| window.activate_window());
+        cx.simulate_mouse_move(point(px(300.), px(300.)), None, Modifiers::default());
+        redraw(cx);
+        let title = lettered(cx, "native-menu-title-label");
+        assert!(
+            !title.is_empty() && title.iter().all(|&c| Some(c) == active),
+            "an active window: the title's text {title:?}, not the installed {active:?}"
+        );
+        cx.deactivate_window();
+        cx.simulate_mouse_move(point(px(300.), px(300.)), None, Modifiers::default());
+        redraw(cx);
+        let title = lettered(cx, "native-menu-title-label");
+        let plain = lettered(cx, "plain-text");
+        let inherited = plain.first().copied();
+        let want = want.or(inherited);
+        assert!(
+            want.is_some() && want != active,
+            "precondition: the inactive window's colour {want:?} is not the active one's"
+        );
+        assert!(
+            !title.is_empty() && title.iter().all(|&c| Some(c) == want),
+            "an inactive window: the title's text {title:?}, not {want:?}"
+        );
+        let reported = crate::widgets::menu_bar_title_unmapped(&inactive)
+            .iter()
+            .any(|u| u.home() == "menu_bar.item_label(NONE).color");
+        assert_eq!(
+            reported,
+            crate::text_color_of(&inactive.menu_bar.item_label(WidgetState::NONE)).is_none(),
+            "the rest colour reported where unstated"
+        );
+        app.update(|cx| cx.quit());
+    }
+}
+
 /// A bar draws `menu_bar.bar`'s fill once, and none where its row draws it;
 /// here kde-breeze with the bar's fill stated as the tools area's, since
 /// kde-breeze itself states it as none (§16.4, K950, K968), and then the

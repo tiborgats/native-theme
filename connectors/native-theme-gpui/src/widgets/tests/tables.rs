@@ -1394,8 +1394,9 @@ fn each_sections_line_takes_its_own_states_separator(cx: &mut TestAppContext) {
 /// a scene of its own (round 37f), where both lines lie (round 37g).
 ///
 /// On GPUI Fast 0.1.24 in no table: component's line comes after the
-/// separator, at a later order in a bordered table's clip scene and at one
-/// order and a later place in a borderless table (with gpui-component 1.0.0
+/// separator, at a later order in a bordered table's clip scene and in a
+/// borderless table outside a [`TableLayer`], and at one order and a later
+/// place in a borderless one inside it (with gpui-component 1.0.0
 /// and GPUI Fast 0.1.23 a table without component's border still held it).
 /// Three ways round were tried and failed (limits.md, gpui's table header on
 /// GPUI Fast): the separators painted after the table's child in a nested

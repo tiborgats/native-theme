@@ -203,12 +203,25 @@ fn title_bar_colours(
             "gpui-component/title_bar.rs:519",
         ))
     };
-    let info = info.color(claim(
-        "border",
-        "title_bar_border",
-        t.title_bar_border,
-        "gpui-component/title_bar.rs:517",
-    ));
+    let info = match inactive {
+        Some(r) => info.config(
+            "border",
+            if native_theme_gpui::geometry::title_bar_inactive_unmapped(r)
+                .iter()
+                .any(|u| u.home() == "window.frame(normal).stroke.color, inactive")
+            {
+                "the line along the bar's foot in gpui-component's own window_border, which native_theme_gpui::geometry::title_bar_inactive gives it while the window is not the active one: the theme resolved for an inactive window states no window.frame(normal) line gpui draws in one colour, and no colour stands in, the active window's neither (title_bar.rs, border_b_1)"
+            } else {
+                "the line along the bar's foot in window.frame(normal).stroke.color of the theme resolved for an inactive window, which native_theme_gpui::geometry::title_bar_inactive gives it while the window is not the active one (title_bar.rs, border_b_1)"
+            },
+        ),
+        None => info.color(claim(
+            "border",
+            "title_bar_border",
+            t.title_bar_border,
+            "gpui-component/title_bar.rs:517",
+        )),
+    };
     let mut unread = native
         .map(native_theme_gpui::geometry::title_bar_unmapped)
         .unwrap_or_default();
@@ -227,7 +240,7 @@ fn title_bar_colours(
         info.config(
             "unread colours",
             format!(
-                "gpui-component's own at {}: the theme states no value there, a scheme colour the reader could not read, and no colour stands in, in either window state (native_theme_gpui::geometry::title_bar_unmapped and title_bar_inactive_unmapped name them)",
+                "gpui-component's own at {}: the theme states no value there gpui can draw (a scheme colour the reader could not read, or a frame line of more than one colour), and no colour stands in (native_theme_gpui::geometry::title_bar_unmapped and title_bar_inactive_unmapped name them)",
                 homes.join(", ")
             ),
         )
@@ -356,6 +369,12 @@ pub enum MenuHost {
     TitleBar,
 }
 
+/// Whether `r` states the window's tools area's fill, which
+/// `chrome::tools_area` draws only where stated.
+pub(crate) fn tools_area_fill_stated(r: &NtTheme) -> bool {
+    crate::chrome::tools_area_paints(r).is_some_and(|paints| paints.fill_stated())
+}
+
 /// The menu-bar row (showcase-layout S8), at the top of a window whose frame the window
 /// manager draws, filled with the installed 0.8.0 theme `native`'s
 /// `menu_bar.bar(NONE).fill` where it states one. `margin` is the installed
@@ -395,6 +414,17 @@ pub fn menu_bar(
         (Some(_), Some(Err(unmapped))) => info
             .color(claim("bg (the window's)", "background", t.background, "showcase"))
             .fill_unmapped("bar bg", unmapped),
+        (Some(r), _)
+            if none
+                && r.window.tools_area_placement.is_some()
+                && !tools_area_fill_stated(r) =>
+        {
+            info.color(claim("bg (the window's)", "background", t.background, "showcase"))
+                .config(
+                    "fill",
+                    "none of its own: the theme states menu_bar.bar(NONE).fill as none, and the window's tools area under the row is not drawn: the theme states no window.tools_area(normal).fill, and nothing stands in; the window's fill shows (datums decision §16.4)",
+                )
+        }
         (Some(r), _) if none && r.window.tools_area_placement.is_some() => info
             .colors(stated_claim(
                 "bg (the tools area's)",
@@ -485,6 +515,57 @@ pub fn app_menus(t: &Theme, host: MenuHost, native: Option<&NtTheme>) -> WidgetI
             "mnemonics",
             "each title and row written with a letter marked by hand as a KDE application writes its labels, &File, B&uttons, the titles' letters apart and each menu's rows' letters apart (chrome::marked), and read so (MenuBar::mnemonics): shown without the &; where the theme states a mnemonic mode (kde-breeze), Alt and a title's letter opens its menu and a row's letter in an open menu runs it (fonts::mnemonic_in_window, mnemonic_in_open_menu; kde-more.md K171, K580); while Alt is held the line under the letter shows, antialiased under a title and solid under a row (mnemonic::line_under, fonts::qt_mnemonic_line; K593, K612, K613)",
         )
+}
+
+/// `info`, the menus' Widget Info, with what the titles' colours are where
+/// `native`, the installed 0.8.0 theme, or `inactive`, the one resolved for
+/// an inactive window, leaves them unstated
+/// (`native_theme_gpui::widgets::menu_bar_title_unmapped`), and the theme
+/// an inactive window's bar is drawn from.
+#[cfg(feature = "widgets")]
+pub fn menu_titles_unread(
+    info: WidgetInfo,
+    native: Option<&NtTheme>,
+    inactive: Option<&NtTheme>,
+) -> WidgetInfo {
+    let Some(native) = native else {
+        return info;
+    };
+    let homes = |r: &NtTheme| {
+        native_theme_gpui::widgets::menu_bar_title_unmapped(r)
+            .iter()
+            .map(native_theme_gpui::Unmapped::home)
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let active = homes(native);
+    let info = if active.is_empty() {
+        info
+    } else {
+        info.config(
+            "unread title colours",
+            format!(
+                "the colour a title inherits at {active}: the theme states no value there (core leaves it so where it could not read the Header text), and no colour stands in (native_theme_gpui::widgets::menu_bar_title_unmapped names them)"
+            ),
+        )
+    };
+    let Some(inactive) = inactive else {
+        return info.config(
+            "inactive window",
+            "the installed theme's titles: no theme resolved for an inactive window is given (MenuBar::inactive)",
+        );
+    };
+    let unread = homes(inactive);
+    info.config(
+        "inactive window",
+        if unread.is_empty() {
+            "the bar drawn from the theme resolved for an inactive window, its titles in that theme's menu_bar.item_label colours (MenuBar::inactive)".to_string()
+        } else {
+            format!(
+                "the bar drawn from the theme resolved for an inactive window (MenuBar::inactive), whose titles take the colour they inherit at {unread}: that theme states no value there (core leaves it so where it could not read the inactive Header text, or where that differs from the active one), and no colour stands in, the active window's neither (native_theme_gpui::widgets::menu_bar_title_unmapped names them)"
+            )
+        },
+    )
 }
 
 /// The application's menus as the showcase draws them without `widgets`

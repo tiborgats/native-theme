@@ -316,7 +316,17 @@ const FIRST_ROW: f32 = 0.0;
 /// is not drawn either; `None` where `r` states no placement.
 pub(crate) fn tools_area_paints(r: &native_theme::ResolvedTheme) -> Option<ToolsAreaPaints> {
     let placement = r.window.tools_area_placement?;
-    let part = r.window.tools_area(native_theme::WindowState::default());
+    Some(paints_of(
+        placement,
+        &r.window.tools_area(native_theme::WindowState::default()),
+    ))
+}
+
+/// [`tools_area_paints`] of the tools area `part` at `placement`.
+pub(crate) fn paints_of(
+    placement: native_theme::ToolsAreaPlacement,
+    part: &native_theme::PartStyle,
+) -> ToolsAreaPaints {
     let stated = |bit: native_theme::PartStated| part.stated.contains(bit);
     let fill = match part.fill {
         _ if !stated(native_theme::PartStated::FILL) => Ok(None),
@@ -338,11 +348,23 @@ pub(crate) fn tools_area_paints(r: &native_theme::ResolvedTheme) -> Option<Tools
         },
         _ => Ok(None),
     };
-    Some(ToolsAreaPaints {
+    let unstated = [
+        (
+            native_theme::PartStated::FILL,
+            "window.tools_area(normal).fill",
+        ),
+        (
+            native_theme::PartStated::STROKE,
+            "window.tools_area(normal).stroke",
+        ),
+    ]
+    .map(|(bit, home)| (!stated(bit)).then_some(home));
+    ToolsAreaPaints {
         placement,
         fill,
         line,
-    })
+        unstated,
+    }
 }
 
 /// [`tools_area_paints`]' answer.
@@ -350,12 +372,38 @@ pub(crate) struct ToolsAreaPaints {
     placement: native_theme::ToolsAreaPlacement,
     fill: Result<Option<gpui::Hsla>, &'static str>,
     line: Result<Option<(f32, gpui::Hsla)>, &'static str>,
+    /// The homes of the fill and the line the theme leaves unstated.
+    unstated: [Option<&'static str>; 2],
 }
 
 impl ToolsAreaPaints {
     /// The homes of the paints gpui cannot draw.
     pub(crate) fn undrawn(&self) -> impl Iterator<Item = &'static str> {
         [self.fill.err(), self.line.err()].into_iter().flatten()
+    }
+
+    /// The homes of the paints the theme leaves unstated (a scheme colour
+    /// the reader could not read), which are not drawn either.
+    pub(crate) fn unstated(&self) -> impl Iterator<Item = &'static str> {
+        self.unstated.into_iter().flatten()
+    }
+
+    /// The block's fill and the line [`tools_area`] draws, as read.
+    #[cfg(test)]
+    #[allow(clippy::type_complexity, reason = "the two fields as they are")]
+    pub(crate) fn drawn(
+        &self,
+    ) -> (
+        Result<Option<gpui::Hsla>, &'static str>,
+        Result<Option<(f32, gpui::Hsla)>, &'static str>,
+    ) {
+        (self.fill, self.line)
+    }
+
+    /// Whether the theme states the block's fill.
+    pub(crate) fn fill_stated(&self) -> bool {
+        let [fill, _] = self.unstated;
+        fill.is_none()
     }
 }
 

@@ -18573,6 +18573,10 @@ fn a_menu_title_takes_the_bars_fills_and_padding(cx: &mut TestAppContext) {
     let far = point(px(1200.), px(700.));
     let (title, closed) = ("native-menu-title-2", "native-menu-title-1");
     without_motion(&mut cx);
+    // An inactive window's bar is drawn from the theme resolved for it
+    // (`MenuBar::inactive`), which the patch above leaves as it is; this test
+    // reads the active look.
+    activate(&mut cx);
     hover(&mut cx, far);
     draw(&mut cx);
     open_menu(&mut cx, &showcase, "theme");
@@ -20167,6 +20171,227 @@ fn an_unread_header_colour_leaves_the_tools_area_undrawn(cx: &mut TestAppContext
     }
 }
 
+/// Review gpui 37g MINOR 5: the showcase's window draws an inactive
+/// window's title bar from the theme resolved for an inactive window
+/// (`demo::title_bar`), not from the installed one. Under kde-breeze read
+/// with the inactive title bar's colour unread
+/// (`OsColors::kde_title_bar_unread` `[false, true]`) and an inactive title
+/// text of the system's own, the active bar is
+/// KWin's flat active fill; the inactive one is gpui-component's gradient,
+/// not that flat fill, which `geometry::title_bar` of the installed theme
+/// would give it; and on GPUI Fast its title is lettered in the inactive
+/// title's colour, not the active one.
+#[cfg(not(target_os = "macos"))]
+#[gpui::test]
+fn an_inactive_windows_title_bar_is_drawn_from_the_inactive_theme(base: &mut TestAppContext) {
+    use native_theme::{Contrast, OsColors, PartStated, Scheme, SystemOverrides, WindowState};
+    #[cfg(feature = "gpui-fast")]
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(PaintedGlyphs),
+    );
+    #[cfg(feature = "gpui-fast")]
+    let base = &mut app;
+    let mut colours = OsColors::default();
+    colours.kde_title_bar_unread = [false, true];
+    // An inactive title text of its own: kde-breeze states the active one's
+    // for it, which would not tell the two themes apart.
+    let mut surfaces = native_theme::OsSurfaceOverrides::default();
+    surfaces.title_bar_inactive = Some(native_theme::SurfaceColors::new(
+        None,
+        Some(native_theme::Color::rgb(0.8, 0.2, 0.2)),
+        None,
+        None,
+        None,
+    ));
+    colours.surfaces = Some(surfaces);
+    let mut system = SystemOverrides::default();
+    system.color_schemes = vec![((Scheme::Light, Contrast::Normal), colours)];
+    system.scheme = Some(Scheme::Light);
+    let theme =
+        native_theme::Theme::preset(native_theme::Preset::KdeBreeze).with_system_overrides(system);
+    let r = theme.resolve(&native_theme::ThemeContext::light());
+    let inactive = theme.resolve(&native_theme::ThemeContext::light().with_window_active(false));
+    let normal = WindowState::default();
+    let active_fill = native_theme_gpui::fill_of(&r.window.title_bar(normal), "title bar");
+    let title =
+        |t: &native_theme::ResolvedTheme| native_theme_gpui::text_color_of(&t.window.title(normal));
+    assert!(
+        matches!(active_fill, Ok(Some(_)))
+            && !inactive
+                .window
+                .title_bar(normal)
+                .stated
+                .contains(PartStated::FILL)
+            && title(&inactive).is_some()
+            && title(&inactive) != title(&r),
+        "precondition: the active fill stated, the inactive one not, the inactive title's colour stated and not the active one's"
+    );
+    let Ok(Some(active_fill)) = active_fill else {
+        return;
+    };
+    let (showcase, _root, mut cx) = open(base, WINDOW_SIZE);
+    grant(&mut cx, &showcase, CLIENT_SIDE);
+    use_light_preset(&mut cx, &showcase, "kde-breeze");
+    let applied = cx.update(|_, cx| native_theme_gpui::apply(&r, cx));
+    assert_eq!(applied, Ok(()), "the theme maps");
+    cx.update(|_, cx| cx.set_global(crate::support::Inactive(Rc::new(inactive.clone()))));
+    let handle = cx.update(|window, _| window.window_handle());
+    cx.simulate_window_decorations_change(handle, CLIENT_SIDE);
+    activate(&mut cx);
+    cx.run_until_parked();
+    draw(&mut cx);
+    let bar_fills = |cx: &mut VisualTestContext| {
+        let bar = bounds_of(cx, CHROME_TITLE_BAR);
+        cx.update(|window, _| {
+            let b = bar.scale(window.scale_factor());
+            scene_quads(window)
+                .iter()
+                .filter(|q| {
+                    (q.bounds.origin.x.0 - b.origin.x.0).abs() <= 1.
+                        && (q.bounds.origin.y.0 - b.origin.y.0).abs() <= 1.
+                        && (q.bounds.size.width.0 - b.size.width.0).abs() <= 1.
+                })
+                .map(|q| q.background)
+                .collect::<Vec<_>>()
+        })
+    };
+    let active = bar_fills(&mut cx);
+    assert!(
+        active.iter().any(|f| f.as_solid() == Some(active_fill)),
+        "the active bar flat in the active fill {active_fill:?}: {active:?}"
+    );
+    cx.deactivate_window();
+    cx.run_until_parked();
+    draw(&mut cx);
+    let fills = bar_fills(&mut cx);
+    assert!(
+        !fills.iter().any(|f| f.as_solid() == Some(active_fill))
+            && fills.iter().any(|f| f.as_solid().is_none()),
+        "the inactive bar gpui-component's gradient, not the active fill {active_fill:?}: {fills:?}"
+    );
+    #[cfg(feature = "gpui-fast")]
+    {
+        let bar = bounds_of(&mut cx, CHROME_TITLE_BAR);
+        let glyphs: Vec<gpui::Hsla> = cx.update(|window, _| {
+            let b = bar.scale(window.scale_factor());
+            // A glyph is one device pixel under `PaintedGlyphs`, two in bold;
+            // an icon is larger.
+            scene_glyphs(window)
+                .into_iter()
+                .filter(|(g, _)| b.contains(&g.center()) && g.size.height.0 <= 2.)
+                .map(|(_, c)| c)
+                .collect()
+        });
+        let want = title(&inactive);
+        assert!(
+            !glyphs.is_empty() && glyphs.iter().all(|&c| Some(c) == want),
+            "the inactive title's text {glyphs:?}, not {want:?}"
+        );
+        drop(cx);
+        app.run_until_parked();
+        app.update(|cx| cx.quit());
+        app.run_until_parked();
+    }
+}
+
+/// Review gpui 37g MINOR 2: `chrome::paints_of` draws no fill and no line
+/// of a part whose fill is one colour and whose stroke is one line but whose
+/// stated bits are off, and names both homes as unstated; with the bits on
+/// it draws both and names none.
+#[test]
+fn the_tools_areas_paints_follow_the_stated_bits() {
+    use native_theme::{Color, Paint, PartStated, PartStyle, Stroke, ToolsAreaPlacement};
+    let (fill, line) = (Color::rgb(0.9, 0.1, 0.1), Color::rgb(0.1, 0.1, 0.9));
+    let mut part = PartStyle::default();
+    part.fill = Paint::Solid(fill);
+    part.stroke = Stroke::uniform(1.0, line);
+    part.stated = PartStated::default();
+    let unstated = crate::chrome::paints_of(ToolsAreaPlacement::QtMainWindow, &part);
+    assert_eq!(
+        unstated.drawn(),
+        (Ok(None), Ok(None)),
+        "the bits off: nothing drawn"
+    );
+    assert_eq!(
+        unstated.unstated().collect::<Vec<_>>(),
+        [
+            "window.tools_area(normal).fill",
+            "window.tools_area(normal).stroke"
+        ]
+    );
+    assert!(!unstated.fill_stated());
+    part.stated = PartStated::FILL | PartStated::STROKE;
+    let stated = crate::chrome::paints_of(ToolsAreaPlacement::QtMainWindow, &part);
+    assert_eq!(
+        stated.drawn(),
+        (
+            Ok(Some(native_theme_gpui::to_hsla(fill))),
+            Ok(Some((1.0, native_theme_gpui::to_hsla(line))))
+        ),
+        "the bits on: both drawn"
+    );
+    assert_eq!(stated.unstated().count(), 0);
+    assert!(stated.fill_stated());
+}
+
+/// Review gpui 37g S2: under kde-breeze read with the Header colours
+/// unread (`OsColors::kde_header_unread` `[true; 2]`), which leaves the
+/// tools area's fill and line unstated, the menu bar's and the toolbar's
+/// Widget Info say the tools area is not drawn and the window's fill shows,
+/// and the toolbar row's lists both unstated homes; under kde-breeze as
+/// bundled they say the tools area shows.
+#[test]
+fn an_unread_tools_area_is_said_to_be_undrawn() {
+    use native_theme::{Contrast, OsColors, Scheme, SystemOverrides};
+    let light = native_theme::ThemeContext::light();
+    let bundled = native_theme::Theme::preset(native_theme::Preset::KdeBreeze).resolve(&light);
+    let mut colours = OsColors::default();
+    colours.kde_header_unread = [true; 2];
+    let mut system = SystemOverrides::default();
+    system.color_schemes = vec![((Scheme::Light, Contrast::Normal), colours)];
+    system.scheme = Some(Scheme::Light);
+    let r = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+        .with_system_overrides(system)
+        .resolve(&light);
+    let paints = crate::chrome::tools_area_paints(&r);
+    assert_eq!(
+        paints
+            .as_ref()
+            .map(|p| p.unstated().collect::<Vec<_>>())
+            .unwrap_or_default(),
+        [
+            "window.tools_area(normal).fill",
+            "window.tools_area(normal).stroke"
+        ],
+        "the unstated homes"
+    );
+    let not_drawn = "the theme states no window.tools_area(normal).fill, and nothing stands in; the window's fill shows";
+    for (name, theme, undrawn) in [("unread", &r, true), ("bundled", &bundled, false)] {
+        let t = native_theme_gpui::to_theme(theme);
+        assert!(t.is_ok(), "{name}: the theme maps");
+        let Ok(t) = t else {
+            return;
+        };
+        let menu_bar = crate::info::chrome::menu_bar(&t, Some(theme), None, px(8.)).to_text();
+        let toolbar = crate::info::buttons::toolbar(None, Some(theme)).to_text();
+        for (what, text) in [("menu bar", &menu_bar), ("toolbar", &toolbar)] {
+            assert_eq!(
+                text.contains(not_drawn),
+                undrawn,
+                "{name}, the {what}'s Widget Info: {text}"
+            );
+            assert_eq!(
+                text.contains("the window's tools area at the window's top")
+                    || text.contains("the window's tools area under the row shows"),
+                !undrawn,
+                "{name}, the {what}'s Widget Info: {text}"
+            );
+        }
+    }
+}
+
 /// Review gpui 37e S2: under kde-breeze read with the title bar's colour
 /// unread in both window states (`OsColors::kde_title_bar_unread`
 /// `[true; 2]`), which leaves the title bar's fill and the window's frame
@@ -20216,7 +20441,10 @@ fn an_unread_title_bar_colour_is_components_and_said_so() {
         homes(native_theme_gpui::geometry::title_bar_inactive_unmapped(
             &inactive
         )),
-        ["window.title_bar(normal).fill, inactive"],
+        [
+            "window.title_bar(normal).fill, inactive",
+            "window.frame(normal).stroke.color, inactive"
+        ],
         "the inactive bar's report"
     );
     let mapped = native_theme_gpui::to_theme(&r);

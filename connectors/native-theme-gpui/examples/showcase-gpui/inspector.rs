@@ -516,7 +516,8 @@ pub(crate) fn resize_band(os: &str) -> String {
 /// `window.frame(normal).stroke.color`; gpui-component's own where it states
 /// none gpui draws in one colour, which
 /// `native_theme_gpui::geometry::title_bar_unmapped` names, and where no
-/// 0.8.0 theme is installed.
+/// 0.8.0 theme is installed. In an inactive window too: the WindowBorder
+/// knows no window's activation, which no refinement reaches.
 pub(crate) fn frame_colour(native: Option<&native_theme::ResolvedTheme>) -> &'static str {
     let unread = |r: &native_theme::ResolvedTheme| {
         native_theme_gpui::geometry::title_bar_unmapped(r)
@@ -525,10 +526,10 @@ pub(crate) fn frame_colour(native: Option<&native_theme::ResolvedTheme>) -> &'st
     };
     match native {
         Some(r) if unread(r) => {
-            "the theme's window_border, gpui-component's own: the theme states no window.frame(normal).stroke.color gpui draws in one colour, a scheme colour the reader could not read among them, and no colour stands in (native_theme_gpui::geometry::title_bar_unmapped names it; window_border.rs, WindowBorder)"
+            "the theme's window_border, gpui-component's own: the theme states no window.frame(normal).stroke.color gpui draws in one colour, a scheme colour the reader could not read among them, and no colour stands in (native_theme_gpui::geometry::title_bar_unmapped names it; window_border.rs, WindowBorder); the same in an inactive window, as the WindowBorder reads the one installed window_border and knows no window's activation, which no refinement reaches"
         }
         Some(_) => {
-            "the theme's window_border, from window.frame(normal).stroke.color (window_border.rs, WindowBorder)"
+            "the theme's window_border, from window.frame(normal).stroke.color (window_border.rs, WindowBorder); the installed theme's in an inactive window too, whatever line the theme resolved for an inactive window states, as the WindowBorder reads the one installed window_border and knows no window's activation, which no refinement reaches"
         }
         None => {
             "the theme's window_border, gpui-component's own: no 0.8.0 theme is installed (window_border.rs, WindowBorder)"

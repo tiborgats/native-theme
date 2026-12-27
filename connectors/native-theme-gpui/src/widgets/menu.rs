@@ -3317,8 +3317,11 @@ impl BarMenu {
 /// under the pointer or `OPEN`, gpui-component's own, as its `AppMenuBar`
 /// draws a title) `menu_bar.item_gap` apart, inside `menu_bar.bar`'s
 /// padding, each opening its [`Menu`] under it, `menu_bar.menu_offset` from
-/// it where the theme states that (kde-more.md K809, K810). Left and Right
-/// move between the open
+/// it where the theme states that (kde-more.md K809, K810). A title at rest
+/// or disabled whose colour the theme leaves unstated is lettered in the
+/// colour it inherits ([`menu_bar_title_unmapped`] names the home); in an
+/// inactive window the bar is drawn from the theme [`MenuBar::inactive`]
+/// gives it. Left and Right move between the open
 /// menus. Escape closes the open menu and hands the focus back at once: the
 /// bar keeps no title current and takes no keys of its own, as Qt's menu bar
 /// under Plasma's platform theme, which states no menu-bar keyboard
@@ -3375,6 +3378,8 @@ pub struct MenuBar {
     /// Its titles as the keys see them, kept at each frame where it reads
     /// mnemonics.
     mnemonic_titles: Rc<[MnemonicItem]>,
+    /// The theme resolved for an inactive window ([`MenuBar::inactive`]).
+    inactive: Option<Rc<ResolvedTheme>>,
 }
 
 impl MenuBar {
@@ -3409,6 +3414,7 @@ impl MenuBar {
             disabled: false,
             mnemonics: false,
             mnemonic_titles: Rc::from([]),
+            inactive: None,
         }
     }
 
@@ -3502,6 +3508,30 @@ impl MenuBar {
             super::mnemonic::bar_back(cx);
         }
         self.disabled = disabled;
+        cx.notify();
+    }
+
+    /// The theme resolved for an inactive window
+    /// (`ThemeContext::window_active` false), as
+    /// [`TitleBar::inactive`](super::TitleBar::inactive) takes it: while the
+    /// window is not the active one (gpui's `Window::is_window_active`) the
+    /// bar is drawn from it, its titles lettered in its
+    /// `menu_bar.item_label` colours, so that no value of the active window
+    /// lies under the inactive bar; where it states none, the title keeps
+    /// the colour it inherits, and [`menu_bar_title_unmapped`] of it names
+    /// the home. Without it the bar keeps the installed theme's in either
+    /// window state.
+    #[must_use]
+    pub fn inactive(mut self, inactive: Rc<ResolvedTheme>) -> Self {
+        self.inactive = Some(inactive);
+        self
+    }
+
+    /// Gives the bar the theme resolved for an inactive window
+    /// ([`MenuBar::inactive`]), or takes it away, as the installed theme
+    /// changes.
+    pub fn set_inactive(&mut self, inactive: Option<Rc<ResolvedTheme>>, cx: &mut Context<Self>) {
+        self.inactive = inactive;
         cx.notify();
     }
 
@@ -3827,11 +3857,39 @@ impl MenuBar {
 /// The group a title's text takes its hovered colour from.
 const TITLE_GROUP: &str = "native-menu-title";
 
+/// The homes of `r`'s menu-bar titles' colours it leaves unstated, which a
+/// [`MenuBar`] drawn from `r` (the installed theme, or the one
+/// [`MenuBar::inactive`] gives it in an inactive window) letters in the
+/// colour a title inherits, no colour standing in: a title's text at rest,
+/// `menu_bar.item_label(NONE).color`, and a disabled one's,
+/// `menu_bar.item_label(DISABLED).color` (core's `OsColors::kde_header_unread`,
+/// a Header text the reader could not read, and in an inactive window an
+/// inactive Header text that differs from the active one). Empty where `r`
+/// states both.
+#[must_use]
+pub fn menu_bar_title_unmapped(r: &ResolvedTheme) -> Vec<crate::Unmapped> {
+    [
+        (WidgetState::NONE, "menu_bar.item_label(NONE).color"),
+        (WidgetState::DISABLED, "menu_bar.item_label(DISABLED).color"),
+    ]
+    .into_iter()
+    .filter(|&(state, _)| crate::text_color_of(&r.menu_bar.item_label(state)).is_none())
+    .map(|(_, home)| crate::Unmapped(home))
+    .collect()
+}
+
 impl Render for MenuBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.hear_mnemonics(window, cx);
         let rem = window.rem_size();
-        let theme = ThemeSource::of(cx).map(|ThemeSource::Next(r)| r.clone());
+        let inactive = self
+            .inactive
+            .as_ref()
+            .filter(|_| !window.is_window_active());
+        let theme = ThemeSource::of(cx).map(|ThemeSource::Next(r)| match inactive {
+            Some(inactive) => ResolvedTheme::clone(inactive),
+            None => r.clone(),
+        });
         let open = self.held();
         let lit = self.lit;
         let count = self.menus.len();
