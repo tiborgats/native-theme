@@ -102,7 +102,7 @@ use gpui_component::{
     status_bar::StatusBar,
     stepper::{Stepper, StepperItem},
     switch::Switch,
-    tab::{Tab, TabBar, TabVariant},
+    tab::{Tab, TabBar},
     table::{DataTable, Table, TableBody, TableCell, TableHead, TableHeader, TableRow},
     tag::{Tag, TagVariant},
     text::{TextView, TextViewStyle},
@@ -7578,124 +7578,6 @@ pub(crate) fn list(
     .debug_selector(move || selector.into())
 }
 
-/// The rows of the Data page's checkable list: data, egui's showcase's
-/// (`pages/data.rs`, `CHECK_ROWS`).
-pub(crate) const CHECK_ROWS: [&str; 3] = ["Show hidden files", "Sort folders first", "Preview"];
-
-/// The row of [`CHECK_ROWS`] that is disabled: the third, as egui's
-/// showcase's.
-pub(crate) const CHECK_ROW_DISABLED: usize = 2;
-
-/// The checkable list's width: the showcase's layout choice, room for its
-/// longest row, egui's showcase's (`pages/data.rs`, `CHECK_LIST_WIDTH`).
-const CHECK_LIST_WIDTH: Pixels = px(240.);
-
-/// The Data page's checkable list, `id`: a row of [`CHECK_ROWS`] each,
-/// `checks` their boxes, `selected` the row selected, the row
-/// [`CHECK_ROW_DISABLED`] disabled. A press on an enabled row's box hands
-/// `on_check` the row and its new check and selects no row; a click
-/// elsewhere on an enabled row hands `on_choose` the row (kde-more.md
-/// K1007). The connector's `widgets::ListRow`s, checkable, in its
-/// `widgets::ViewFrame`; the view takes no focus, so its rows are drawn as
-/// a view's without it. The list and each row report themselves.
-#[cfg(feature = "widgets")]
-pub(crate) fn check_list(
-    ui: &Entity<InfoRegistry>,
-    cx: &App,
-    id: &'static str,
-    (checks, selected): ([bool; CHECK_ROWS.len()], Option<usize>),
-    on_check: impl Fn(&(usize, bool), &mut Window, &mut App) + 'static,
-    on_choose: impl Fn(&usize, &mut Window, &mut App) + 'static,
-) -> Stateful<Div> {
-    let (on_check, on_choose) = (Rc::new(on_check), Rc::new(on_choose));
-    let r = resolved(cx);
-    let rows = CHECK_ROWS
-        .into_iter()
-        .zip(checks)
-        .enumerate()
-        .map(|(ix, (label, checked))| {
-            let disabled = ix == CHECK_ROW_DISABLED;
-            let chosen = !disabled && selected == Some(ix);
-            let (on_check, on_choose) = (on_check.clone(), on_choose.clone());
-            let row_id = format!("{id}-row-{ix}");
-            widgets::ListRow::new((id, ix))
-                .checked(checked)
-                .disabled(disabled)
-                .view_focused(false)
-                .selected(chosen)
-                .on_check(move |checked, window, cx| on_check(&(ix, *checked), window, cx))
-                .child(label)
-                .info(
-                    ui,
-                    SharedString::from(row_id.clone()),
-                    info::data::check_row(r, label, checked, chosen, disabled),
-                )
-                .when(!disabled, |row| {
-                    row.on_click(move |_, window, cx| on_choose(&ix, window, cx))
-                })
-                .debug_selector(move || row_id)
-        });
-    let view = widgets::ViewFrame::new(SharedString::from(format!("{id}-view"))).children(rows);
-    div()
-        .w(CHECK_LIST_WIDTH)
-        .child(view)
-        .info(ui, id, info::data::check_list(CHECK_ROWS.len(), r))
-        .self_start()
-        .debug_selector(move || id.into())
-}
-
-/// Without `widgets` the checkable list is gpui-component's `ListItem`s
-/// with their check icon, which draw no box apart from the row: a click on
-/// an enabled row selects it and turns its check over.
-#[cfg(not(feature = "widgets"))]
-pub(crate) fn check_list(
-    ui: &Entity<InfoRegistry>,
-    cx: &App,
-    id: &'static str,
-    (checks, selected): ([bool; CHECK_ROWS.len()], Option<usize>),
-    on_check: impl Fn(&(usize, bool), &mut Window, &mut App) + 'static,
-    on_choose: impl Fn(&usize, &mut Window, &mut App) + 'static,
-) -> Stateful<Div> {
-    let (on_check, on_choose) = (Rc::new(on_check), Rc::new(on_choose));
-    let r = resolved(cx);
-    let rows = CHECK_ROWS
-        .into_iter()
-        .zip(checks)
-        .enumerate()
-        .map(|(ix, (label, checked))| {
-            let disabled = ix == CHECK_ROW_DISABLED;
-            let chosen = !disabled && selected == Some(ix);
-            let (on_check, on_choose) = (on_check.clone(), on_choose.clone());
-            let row_id = format!("{id}-row-{ix}");
-            ListItem::new((id, ix))
-                .check_icon(IconName::Check)
-                .confirmed(checked)
-                .disabled(disabled)
-                .selected(chosen)
-                .when(!disabled, |row| {
-                    row.on_click(move |_, window, cx| {
-                        on_choose(&ix, window, cx);
-                        on_check(&(ix, !checked), window, cx);
-                    })
-                })
-                .child(label)
-                .info(
-                    ui,
-                    SharedString::from(row_id.clone()),
-                    info::data::check_row(r, label, checked, chosen, disabled),
-                )
-                .debug_selector(move || row_id)
-        });
-    div()
-        .flex()
-        .flex_col()
-        .w(CHECK_LIST_WIDTH)
-        .children(rows)
-        .info(ui, id, info::data::check_list(CHECK_ROWS.len(), r))
-        .self_start()
-        .debug_selector(move || id.into())
-}
-
 /// A box `size` around `rows`, a list's or a tree's, which take the focus by
 /// `focus`: the connector's `widgets::ViewFrame`, which runs the rows the
 /// frame's full inner width, cut by its round corners: on the page's ground
@@ -9909,55 +9791,6 @@ pub(crate) fn notification_button(
     InfoExt::info(button, ui, id, button_info).debug_selector(move || id.into())
 }
 
-/// A Default Button reading `label`, refined by `geometry::button` (the
-/// theme-drawn Standard Button under a native theme), whose click pushes an
-/// Info `Notification` titled "Info" reading `message` that the user cannot
-/// dismiss: `Notification::closable(false)`, GPUI Kit 1.1.0's, draws no close
-/// button and ignores a middle click, and its autohide takes it away
-/// (notification.rs, `Notification::closable`). gpui-component's own
-/// notification in every build, as the connector's `widgets::Toast` has no
-/// such variant. It reports through the Button, as [`notification_button`]
-/// does.
-pub(crate) fn unclosable_notification_button(
-    ui: &Entity<InfoRegistry>,
-    cx: &App,
-    id: &'static str,
-    label: &'static str,
-    message: &'static str,
-) -> Stateful<Div> {
-    let push = move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
-        let notification = gpui_component::notification::Notification::info(message)
-            .title(Severity::Info.name())
-            .autohide(true)
-            .closable(false);
-        window.push_notification(notification, cx);
-    };
-    let mut button_info = info::feedback::unclosable_notification(cx.theme(), label, message);
-    #[cfg(feature = "widgets")]
-    if resolved(cx).is_some() {
-        return widgets::Button::new(id)
-            .label(label)
-            .on_click(push)
-            .info(ui, id, button_info.instance("trigger", THEME_DRAWN_TRIGGER))
-            .debug_selector(move || id.into());
-    }
-    let button = labelled(
-        ui,
-        cx,
-        native_info(
-            Button::new(id),
-            cx,
-            native_theme_gpui::geometry::button,
-            "button",
-            &mut button_info,
-        ),
-        id,
-        label,
-    )
-    .on_click(push);
-    InfoExt::info(button, ui, id, button_info).debug_selector(move || id.into())
-}
-
 /// Under a native theme, the theme-drawn Standard Button reading `label`
 /// that reports through what it opens, its label recorded where an element
 /// of the list; `None` without one.
@@ -10088,8 +9921,6 @@ pub(crate) enum LabelKind {
     /// With the given secondary text after it.
     Secondary(&'static str),
     Masked,
-    /// One that joins the window's text selection (`Label::selectable`).
-    Selectable,
 }
 
 impl LabelKind {
@@ -10098,7 +9929,6 @@ impl LabelKind {
             Self::Plain => "plain",
             Self::Secondary(_) => "with secondary",
             Self::Masked => "masked",
-            Self::Selectable => "selectable",
         }
     }
 }
@@ -10116,7 +9946,6 @@ pub(crate) fn gallery_label(
         LabelKind::Plain => label,
         LabelKind::Secondary(secondary) => label.secondary(secondary),
         LabelKind::Masked => label.masked(true),
-        LabelKind::Selectable => label.selectable(true),
     };
     label
         .info(
@@ -11857,186 +11686,6 @@ pub(crate) fn grid_layout_sample(
 }
 
 // ---------------------------------------------------------------------------
-// The Layout page's DockArea
-// ---------------------------------------------------------------------------
-
-/// The tab variants the Layout page's DockArea can draw its tab bars in, as
-/// `(label, variant)`: every `TabVariant` (tab/tab.rs, `TabVariant`), which
-/// GPUI Kit 1.1.0's `DockSkin::set_tab_variant` hands every tab bar of the
-/// area (dock/mod.rs, `DockSkin::set_tab_variant`).
-pub(crate) const DOCK_TAB_VARIANTS: [(&str, TabVariant); 6] = [
-    ("Tab", TabVariant::Tab),
-    ("Outline", TabVariant::Outline),
-    ("Pill", TabVariant::Pill),
-    ("Segmented", TabVariant::Segmented),
-    ("Underline", TabVariant::Underline),
-    ("Folder", TabVariant::Folder),
-];
-
-/// The panels of the DockArea's centre, one tab group: nine, so that its
-/// tabs are meant to be wider than the centre at the showcase's window size
-/// and its tab bar to show GPUI Kit 1.1.0's overflow button (tab/tab_bar.rs,
-/// `menu_when_overflowing`); the looks on the hidden display check it.
-pub(crate) const DOCK_CENTER_PANELS: [&str; 9] = [
-    "Overview",
-    "Colours",
-    "Fonts",
-    "Spacing",
-    "Icons",
-    "Widgets",
-    "Motion",
-    "Accessibility",
-    "Platform facts",
-];
-
-/// The DockArea's left dock's one panel.
-pub(crate) const DOCK_LEFT_PANEL: &str = "Files";
-
-/// The DockArea's right dock's one panel.
-pub(crate) const DOCK_RIGHT_PANEL: &str = "Outline";
-
-/// The DockArea's bottom dock's panels, one tab group.
-pub(crate) const DOCK_BOTTOM_PANELS: [&str; 2] = ["Terminal", "Problems"];
-
-/// The DockArea's height: the showcase's own, as the theme states no dock.
-/// Room for the bottom dock at the size a new dock takes, gpui-base's
-/// `PANEL_MIN_SIZE` twice (dock/dock_area.rs, `DockArea::set_dock`), and a
-/// centre above it taller than the least it keeps, `PANEL_MIN_SIZE`
-/// (dock/dock_area.rs, `center_min_size`).
-pub(crate) const DOCK_HEIGHT: Pixels = px(360.);
-
-/// One panel of the Layout page's DockArea: its name, which its tab or title
-/// shows, over a line of text naming it. The sample keeps every panel, so
-/// none can be closed.
-pub(crate) struct DockSamplePanel {
-    name: &'static str,
-    focus: gpui::FocusHandle,
-}
-
-impl gpui_component::dock::BasePanel for DockSamplePanel {
-    fn panel_name(&self) -> &'static str {
-        self.name
-    }
-
-    fn closable(&self, _: &App) -> bool {
-        false
-    }
-}
-
-impl gpui_component::dock::Panel for DockSamplePanel {
-    fn title(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        self.name
-    }
-}
-
-impl gpui::EventEmitter<gpui_component::dock::PanelEvent> for DockSamplePanel {}
-
-impl gpui::Focusable for DockSamplePanel {
-    fn focus_handle(&self, _: &App) -> gpui::FocusHandle {
-        self.focus.clone()
-    }
-}
-
-impl gpui::Render for DockSamplePanel {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .track_focus(&self.focus)
-            .size_full()
-            .text_sm()
-            .text_color(cx.theme().muted_foreground)
-            .child(self.name)
-    }
-}
-
-/// A tab group's view of the panel `name`.
-fn dock_panel(
-    name: &'static str,
-    cx: &mut App,
-) -> std::sync::Arc<dyn gpui_component::dock::BasePanelView> {
-    gpui_component::dock::panel_handle(cx.new(|cx| DockSamplePanel {
-        name,
-        focus: cx.focus_handle(),
-    }))
-}
-
-/// A tab group of the panels `names`.
-fn dock_tabs(names: &[&'static str], cx: &mut App) -> gpui_component::dock::DockLayout {
-    let mut layout = gpui_component::dock::DockLayout::tabs();
-    for &name in names {
-        let panel = dock_panel(name, cx);
-        layout = layout.panel_view(panel, cx);
-    }
-    layout
-}
-
-/// The Layout page's DockArea, `id`, and the gpui-component skin whose tab
-/// variant it draws: its centre a tab group of DOCK_CENTER_PANELS, a left and
-/// a right dock of one panel each and a bottom dock of DOCK_BOTTOM_PANELS,
-/// each dock at the size a new dock takes; the bottom dock spans the area
-/// beneath the side docks where `bottom_spans_sides`, and every tab bar is
-/// drawn in `variant`. Under the theme-drawn widgets the connector's
-/// `widgets::DockSkin` wears gpui-component's, so the splits take the
-/// theme's splitter; without them, gpui-component's skin alone.
-pub(crate) fn dock_sample_area(
-    id: &'static str,
-    variant: TabVariant,
-    bottom_spans_sides: bool,
-    window: &mut Window,
-    cx: &mut App,
-) -> (
-    Entity<gpui_component::dock::DockArea>,
-    Rc<gpui_component::dock::DockSkin>,
-) {
-    #[cfg(feature = "widgets")]
-    let (area, skin) = widgets::DockSkin::dock_area(id, None, window, cx);
-    #[cfg(not(feature = "widgets"))]
-    let (area, skin) = gpui_component::dock::DockSkin::dock_area(id, None, window, cx);
-    skin.set_tab_variant(variant, cx);
-    let center = dock_tabs(&DOCK_CENTER_PANELS, cx);
-    let left = dock_tabs(&[DOCK_LEFT_PANEL], cx);
-    let right = dock_tabs(&[DOCK_RIGHT_PANEL], cx);
-    let bottom = dock_tabs(&DOCK_BOTTOM_PANELS, cx);
-    area.update(cx, |area, cx| {
-        use gpui_component::dock::DockPlacement;
-        area.set_center(center, window, cx);
-        area.set_dock(DockPlacement::Left, left, window, cx);
-        area.set_dock(DockPlacement::Right, right, window, cx);
-        area.set_dock(DockPlacement::Bottom, bottom, window, cx);
-        area.set_bottom_dock_spans_sides(bottom_spans_sides, cx);
-    });
-    (area, skin)
-}
-
-/// The Layout page's DockArea `area`, `id`, [`DOCK_HEIGHT`] tall and as wide
-/// as the page, in the showcase's frame, its tab bars in the variant
-/// `DOCK_TAB_VARIANTS` holds at `variant`, its bottom dock beneath the side
-/// docks where `bottom_spans_sides`. The area draws its panels, tabs and
-/// overflow buttons itself, so it reports for them.
-pub(crate) fn dock_area(
-    ui: &Entity<InfoRegistry>,
-    cx: &App,
-    id: &'static str,
-    area: &Entity<gpui_component::dock::DockArea>,
-    variant: usize,
-    bottom_spans_sides: bool,
-) -> Stateful<Div> {
-    let label = DOCK_TAB_VARIANTS
-        .get(variant)
-        .map_or("Tab", |(label, _)| *label);
-    div()
-        .h(DOCK_HEIGHT)
-        .w_full()
-        .demo_frame(cx)
-        .child(area.clone())
-        .info(
-            ui,
-            id,
-            info::layout::dock_area(cx.theme(), label, bottom_spans_sides),
-        )
-        .debug_selector(move || id.into())
-}
-
-// ---------------------------------------------------------------------------
 // The Overlays page
 // ---------------------------------------------------------------------------
 
@@ -12674,77 +12323,6 @@ pub(crate) fn dropdown_menu(
         label,
     )
     .dropdown_menu(|menu, _window, _cx| sample_menu(menu))
-    .info(ui, id, menu_info)
-    .debug_selector(move || id.into())
-}
-
-/// The rows of the Overlays page's long menu, more than the 720 px high
-/// window holds: a datum, egui's showcase's long menu's count
-/// (`pages/overlays.rs`, `LONG_MENU_ROWS`).
-pub(crate) const LONG_MENU_ROWS: usize = 40;
-
-/// The label of the long menu's row `row`, counted from 1, as egui's
-/// showcase writes it.
-fn long_menu_label(row: usize) -> SharedString {
-    SharedString::from(format!("Item {row}"))
-}
-
-/// A Button reading `label` whose press opens a menu of [`LONG_MENU_ROWS`]
-/// rows, each running `gpui::NoAction`: the connector's `widgets::Button`
-/// and the `widgets::Menu` it opens under itself, which, where the theme
-/// states `menu.interaction` `QMenu`, is cut to the window and scrolled by
-/// its scrollers, the wheel and the keys as KDE's (kde-more.md K1005, K1090
-/// to K1092). The Button reports the menu.
-#[cfg(feature = "widgets")]
-pub(crate) fn long_menu(
-    ui: &Entity<InfoRegistry>,
-    cx: &App,
-    id: &'static str,
-    label: &'static str,
-) -> Stateful<Div> {
-    widgets::Button::new(id)
-        .label(label)
-        .menu(|menu| {
-            (1..=LONG_MENU_ROWS).fold(menu, |menu, row| {
-                menu.action(long_menu_label(row), Box::new(gpui::NoAction))
-            })
-        })
-        .info(
-            ui,
-            id,
-            info::overlays::long_menu(cx.theme(), resolved(cx), LONG_MENU_ROWS),
-        )
-        .debug_selector(move || id.into())
-}
-
-/// Without `widgets` the long menu is gpui-component's `PopupMenu`, opened
-/// by a Default Button refined by `geometry::button`, which reports it.
-#[cfg(not(feature = "widgets"))]
-pub(crate) fn long_menu(
-    ui: &Entity<InfoRegistry>,
-    cx: &App,
-    id: &'static str,
-    label: &'static str,
-) -> Stateful<Div> {
-    let mut menu_info = info::overlays::long_menu(cx.theme(), resolved(cx), LONG_MENU_ROWS);
-    labelled(
-        ui,
-        cx,
-        native_info(
-            Button::new(id),
-            cx,
-            native_theme_gpui::geometry::button,
-            "button",
-            &mut menu_info,
-        ),
-        id,
-        label,
-    )
-    .dropdown_menu(|menu, _window, _cx| {
-        (1..=LONG_MENU_ROWS).fold(menu, |menu, row| {
-            menu.menu(long_menu_label(row), Box::new(gpui::NoAction))
-        })
-    })
     .info(ui, id, menu_info)
     .debug_selector(move || id.into())
 }

@@ -1116,28 +1116,6 @@ pub(super) fn tooltip_colours(t: &Theme, text: bool) -> Vec<ColorClaim> {
 /// it. The Button's `geometry::button` line is recorded where
 /// `demo::notification_button` applies it.
 pub fn notification(t: &Theme, severity: Severity, label: &str, message: &str) -> WidgetInfo {
-    notification_of(t, severity, label, message, true)
-}
-
-/// The Info `Notification` the user cannot dismiss that a Default Button
-/// reading `label` pushes, reading `message`: [`notification`]'s, but built
-/// with `Notification::closable(false)` (GPUI Kit 1.1.0), so it has no close
-/// button and a middle click does not dismiss it.
-pub fn unclosable_notification(t: &Theme, label: &str, message: &str) -> WidgetInfo {
-    notification_of(t, Severity::Info, label, message, false)
-        .instance("closable", "false: no close button shows under the pointer and a middle click is ignored, so the user cannot dismiss it; its autohide, after 5s, still takes it away (gpui-component/notification.rs, Notification::closable)")
-}
-
-/// What [`notification`] and [`unclosable_notification`] share: the
-/// notification of `severity` a Default Button reading `label` pushes,
-/// reading `message`, with its close button where `closable`.
-fn notification_of(
-    t: &Theme,
-    severity: Severity,
-    label: &str,
-    message: &str,
-    closable: bool,
-) -> WidgetInfo {
     let icon = match severity {
         Severity::Info => claim("icon", "info", t.info, "gpui-component/notification.rs:49"),
         Severity::Success => claim(
@@ -1159,24 +1137,12 @@ fn notification_of(
             "gpui-component/notification.rs:52",
         ),
     };
-    let own = if closable {
-        super::own_icons(&format!(
-            "its kind's icon, {} (notification.rs, NotificationType::icon), and Close on the close button it shows under the pointer (notification.rs, Notification)",
-            severity.upstream_icon()
-        ))
-    } else {
-        super::own_icons(&format!(
-            "its kind's icon, {} (notification.rs, NotificationType::icon); it has no close button (notification.rs, Notification::closable)",
-            severity.upstream_icon()
-        ))
-    };
-    let variant = if closable {
-        severity.name().to_owned()
-    } else {
-        format!("{}, not closable", severity.name())
-    };
+    let own = super::own_icons(&format!(
+        "its kind's icon, {} (notification.rs, NotificationType::icon), and Close on the close button it shows under the pointer (notification.rs, Notification)",
+        severity.upstream_icon()
+    ));
     WidgetInfo::new("Notification")
-        .variant(variant)
+        .variant(severity.name())
         .not_themeable("own icons", own)
         .color(claim(
             "bg",

@@ -653,15 +653,6 @@ pub(crate) struct Showcase {
     /// The Layout page's `Settings` state, which its "Reveal Word Wrap"
     /// button asks to reveal an item.
     pub(crate) settings_state: Entity<SettingsState>,
-    /// The Layout page's DockArea (`demo::dock_sample_area`) and the
-    /// gpui-component skin whose tab variant it draws, the index into
-    /// `demo::DOCK_TAB_VARIANTS` of that variant, and whether its bottom dock
-    /// spans the area beneath the side docks: GPUI Kit 1.1.0's tab variants,
-    /// overflow button and bottom dock, each changed by a control above it.
-    pub(crate) dock_area: Entity<gpui_component::dock::DockArea>,
-    pub(crate) dock_skin: Rc<gpui_component::dock::DockSkin>,
-    pub(crate) dock_variant: usize,
-    pub(crate) dock_bottom_spans_sides: bool,
 
     // Typography page
     /// The Typography page's code editor, with the inlay hints of
@@ -682,9 +673,6 @@ pub(crate) struct Showcase {
     pub(crate) chat_scroller: Entity<MessageScrollerState>,
     /// The status the third `Attachment` card is in; clicking it advances.
     pub(crate) attachment_status: AttachmentStatus,
-    /// The checkable list's checks, a row's box toggling its own, and the
-    /// row selected (`demo::check_list`).
-    pub(crate) check_rows: ([bool; demo::CHECK_ROWS.len()], Option<usize>),
 
     // Buttons page
     pub(crate) toggle_bold: bool,
@@ -2164,17 +2152,6 @@ impl Showcase {
         let chat_scroller = cx.new(|cx| MessageScrollerState::new(initial_chat.len(), cx));
 
         let settings_state = cx.new(|cx| SettingsState::new(window, cx));
-        // The DockArea starts in the first of DOCK_TAB_VARIANTS, upstream's
-        // default `Tab`, its bottom dock beneath the side docks.
-        let dock_variant = 0;
-        let dock_bottom_spans_sides = true;
-        let (dock_area, dock_skin) = demo::dock_sample_area(
-            crate::LAYOUT_DOCK_AREA,
-            gpui_component::tab::TabVariant::Tab,
-            dock_bottom_spans_sides,
-            window,
-            cx,
-        );
         let editor_state = cx.new(|cx| {
             let mut state = EditorState::new(window, cx)
                 .language("rust")
@@ -2354,10 +2331,6 @@ impl Showcase {
             folder_tab: 0,
             grid_layout_state,
             settings_state,
-            dock_area,
-            dock_skin,
-            dock_variant,
-            dock_bottom_spans_sides,
             editor_state,
             diff_state,
             table_state,
@@ -2367,7 +2340,6 @@ impl Showcase {
             chat_messages: initial_chat,
             chat_scroller,
             attachment_status: AttachmentStatus::Uploading,
-            check_rows: ([true, false, false], Some(1)),
             toggle_bold: false,
             toggle_italic: false,
             alert_choice: None,

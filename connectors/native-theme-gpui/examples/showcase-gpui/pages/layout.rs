@@ -252,21 +252,6 @@ impl Showcase {
             this.folder_tab = *ix;
             cx.notify();
         });
-        let dock_variant_labels = demo::DOCK_TAB_VARIANTS.map(|(label, _)| label);
-        let pick_dock_variant = cx.listener(|this, ix: &usize, _w, cx| {
-            if let Some((_, variant)) = demo::DOCK_TAB_VARIANTS.get(*ix) {
-                this.dock_variant = *ix;
-                this.dock_skin.set_tab_variant(*variant, cx);
-            }
-            cx.notify();
-        });
-        let toggle_dock_spans = cx.listener(|this, spans: &bool, _w, cx| {
-            let spans = *spans;
-            this.dock_bottom_spans_sides = spans;
-            this.dock_area
-                .update(cx, |area, cx| area.set_bottom_dock_spans_sides(spans, cx));
-            cx.notify();
-        });
         let spacing_row = demo::spacing_box(
             ui,
             cx,
@@ -657,42 +642,6 @@ impl Showcase {
                 "layout-grid-layout",
                 &self.grid_layout_state,
                 px(480.0),
-            ))
-            .child(demo::heading(
-                ui,
-                cx,
-                "layout-heading-dock",
-                "DockArea (tab variant, overflow button, bottom dock beneath the sides)",
-            ))
-            .child(
-                with_gap(h_flex(), widget_gap)
-                    .flex_wrap()
-                    .items_center()
-                    .child(demo::radio_group(
-                        ui,
-                        cx,
-                        "layout-dock-variant",
-                        &dock_variant_labels,
-                        Some(self.dock_variant),
-                        pick_dock_variant,
-                    ))
-                    .child(demo::switch(
-                        ui,
-                        cx,
-                        "layout-dock-bottom-spans",
-                        "Bottom dock beneath the sides",
-                        self.dock_bottom_spans_sides,
-                        Some(toggle_dock_spans),
-                        None,
-                    )),
-            )
-            .child(demo::dock_area(
-                ui,
-                cx,
-                crate::LAYOUT_DOCK,
-                &self.dock_area,
-                self.dock_variant,
-                self.dock_bottom_spans_sides,
             ))
     }
 }

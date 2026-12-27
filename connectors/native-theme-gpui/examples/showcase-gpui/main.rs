@@ -619,10 +619,6 @@ pub(crate) const LAYOUT_SETTINGS_REVEAL: &str = "layout-settings-reveal";
 /// reveals (`SettingsState::reveal_item`), whose tint
 /// `the_reveal_button_tints_word_wrap_in_selection` finds.
 pub(crate) const LAYOUT_SETTINGS_WORD_WRAP: &str = "layout-settings-word-wrap";
-/// The id and debug selector of the Layout page's DockArea sample, and the id
-/// of the `DockArea` inside it.
-pub(crate) const LAYOUT_DOCK: &str = "layout-dock";
-pub(crate) const LAYOUT_DOCK_AREA: &str = "layout-dock-area";
 /// The ids and debug selectors of the Layout page's two Sidebar samples,
 /// expanded and collapsed, and of their items, as `(label, icon, id in the
 /// expanded sample, id in the collapsed one)`, which

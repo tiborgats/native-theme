@@ -47,7 +47,7 @@ line in this file at `04b7a6339`, the commit that added `todo_v0.8.3_kde-spec.md
 | L46 | gpui README, Widget icons | An icon the set has only in several colours is drawn empty | E | A hole where the platform shows a coloured icon | gpui | M | backlog.md 4911 | the entry: an `Icon` that draws an image | 0.8.3 |
 | L47 | gpui README, Widget icons | An icon the set lacks is drawn empty; `StarFill` under Lucide keeps the kit's glyph | F | The project's rule: nothing is substituted across sets; the kit's glyph is Lucide's too | gpui | - | - | README | - |
 | L48 | gpui README, Widget icons | A freedesktop icon is looked up at 16 px | E | An icon drawn larger than 16 px, or on a scaled display, is the 16 px drawing enlarged, where the theme has one of its own for that size | gpui | M | NEW | icons.rs `WIDGET_ICON_SIZE` = 16. gpui hands the asset source a path without a size; way round, not tried: the size the widget draws at in the path | 0.8.3 |
-| L49 | gpui README, Widget icons | The Markdown task box's mark does not go through the resolver | E | The mark is the toolkit's under every set | gpui | M | NEW | README. Goes with the check mark of every platform, backlog.md 191. Tried at GPUI Kit 1.1.0 (gpui writer 12, 2026-12-26), from the sources alone: no hook. gpui-base 1.1.0 draws the box and its mark inside the list item's row (`src/text/node.rs`, the `when_some(checked, …)` arm under "Todo list checkbox"), the mark from two SVG constants of the file's own, `CHECK_SVG_LIGHT` and `CHECK_SVG_DARK`, picked by `TextViewStyle::is_dark`, in a box 0.9375 rem wide with a 4 px corner and a 1.5 px edge in the list style's text colour (`muted_foreground` where it sets none), a checked box filled in `link`; `TextViewStyle` has no setter for the box or the mark (`src/text/style.rs`, its `with_*` setters); gpui-component 1.1.0's `TextView` adds none (`src/text/compat.rs`). `MarkdownExtensions::block_parser` sees every block node, a task `ListItem` too (`src/text/format/markdown.rs`, `ast_to_node`), but the custom node it returns stands for the whole item, its marker, nesting and text, is selected only whole (`src/text/node.rs`, `custom_block_selection`: full or empty) and cannot raise the view's task toggle, as `TaskToggleEvent::new` is `pub(crate)` (`src/text/text_view.rs`) and the handler is kept in the view's private state; so replacing the item loses its click and its text selection. The README's *Markdown task box* says so | 0.8.3 |
+| L49 | gpui README, Widget icons | The Markdown task box's mark does not go through the resolver | E | The mark is the toolkit's under every set | gpui | M | NEW | README. Goes with the check mark of every platform, backlog.md 191 | 0.8.3 |
 | L50 | gpui README, Widget icons | The handle keeps its drawings until the set changes | E | Old icons after the theme's files changed | gpui | M | backlog.md 4626 | the entry | 0.8.3 |
 | L51 | gpui README, Features | On desktops but KDE, GNOME, Budgie, macOS and Windows nothing is watched | E | A change of the desktop's settings is not reported | native-theme | M | backlog.md 1155 | the entry | 0.8.4 |
 | L52 | gpui README, Native button variants | The label's side of upstream's Switch is the application's to set | D | - | gpui | - | - | `widgets::Switch` does it itself | - |
@@ -759,16 +759,6 @@ one block that a selection takes whole. Written without a compile; the gpui buil
 | gpui README, Limits, A Markdown `TextView`'s lists and quotes | Markdown list items stand a quarter body size apart, not `rich_text.block_spacing` | U | kde-breeze states the space between blocks, items included (K797 to K801: 6 at Noto Sans 10); gpui-base spaces items by `pt` of a quarter body size, which nothing refines, and the paragraph gap `geometry::paragraph_gap` sets does not reach inside a list | gpui | - | NEW | gpui-base 1.0.0 `text/node.rs` `render_list_item_row` read; the trial above | - |
 | gpui README, Limits, A Markdown `TextView`'s lists and quotes | A Markdown quote inside a quote takes the stated right margin again | U | `geometry::blockquote` lays `rich_text.quote`'s margins (40 either side, K745) by the quote's one refinement, which gpui-base applies to every level, so each nested quote narrows by the right margin again where Qt keeps one (K796) | gpui | - | NEW | gpui-base 1.0.0 `text/node.rs` `BlockNode::Blockquote` read; the trial above | - |
 
-## gpui's Settings divider (gpui writer 12, GPUI Kit 1.1.0, 2026-12-26)
-
-Not read from a comment: what in gpui-component and gpui-base 1.1.0's sources stops the connector from drawing the
-theme's splitter in a `Settings` view, read from the sources alone, nothing built or run. The upstream request and a
-reply to issue #4 are drafted in `docs/issues/0004_settings-divider-rationale.md`, not posted.
-
-| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
-|---|---|---|---|---|---|---|---|---|
-| gpui README, Limits (`Settings`' divider) | `Settings`' divider between its sidebar and its page is gpui-component's: a 1 px line in `border` and, under the pointer, held and dragged, a pill in `muted_foreground`, not the theme's `splitter.handle` at `splitter.divider_width` | U | A `Settings` view draws gpui-component's divider under every theme; the groups an application builds with `widgets::h_resizable` and a dock's splits (`widgets::DockSkin`) draw the theme's | gpui | - | backlog.md 5523 | Tried at gpui-component 1.1.0: `Settings` builds its divider with gpui-component's `h_resizable` (`src/setting/settings.rs`, `RenderOnce for Settings`), which installs `resize_handle_appearance` (`src/resizable.rs`). No setter: `Settings`' builder methods (`searchable`, `sidebar_width`, `sidebar_size_range`, `page`, `pages`, `section`, `with_group_variant`, `sidebar_style`, `default_selected_index`, `header_style`, `state`) take no handle renderer, and `sidebar_style` refines the sidebar, not the handle beside it. Private sizes: the pill's thickness (`INDICATOR_THICKNESS`, 3 px) and its lengths and strengths by state (`indicator`) are private to `src/resizable.rs`, and gpui-base's `HANDLE_SIZE` (1 px) and `HANDLE_PADDING` (4 px) are `pub(crate)` (`src/resizable/resize_handle.rs`). Its colours are the global `border` and `muted_foreground`, which every other widget reads too. The pill cannot be hidden without blocking the drag: an element of the application's own laid over it that occludes (`occlude`, gpui's `HitboxBehavior::BlockMouse`) stops the hit test there (gpui 0.3.0 `window.rs`), so the handle under it is neither hovered nor dragged, and one that does not occlude cannot follow the divider, whose place is kept in the group's state, keyed in the window under the `Settings`' id (gpui-base `src/resizable/panel.rs`, `use_keyed_state` where no `with_state` is given, and `Settings` gives none), which no call hands out. Way round, not tried: a settings view of the connector's own on gpui-base's resizable group, which takes the connector's renderer | - |
-
 ## Counts
 
 The second row of design run 13 is sized by part, so it stands in no size column; the row of iced's shadow at a box's
@@ -780,10 +770,10 @@ it goes with, so it stands in no size column either.
 | E | 134 | 81 | 35 | 29 | 13 |
 | M | 27 | 21 | 17 | 2 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 59 | 53 | 0 | 0 | 0 |
+| U | 58 | 53 | 0 | 0 | 0 |
 | D | 84 | 71 | 14 | 0 | 0 |
 | F | 43 | 21 | 0 | 1 | 0 |
-| all | 352 | 247 | 66 | 32 | 14 |
+| all | 351 | 247 | 66 | 32 | 14 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector
