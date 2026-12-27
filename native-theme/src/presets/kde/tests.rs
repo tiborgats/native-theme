@@ -20448,6 +20448,1005 @@ fn q75_s_title_bars_take_what_kwin_draws() -> TestResult {
     title_bars_laid_as_read("kde-q75", &cases)
 }
 
+/// Probe Q76's schemes (`tests/fixtures/kde-q76/`, its `inputs` files), laid as Q75's are, each
+/// reading `analysis/q76.txt`'s (title by its region; `name` and `spaced` read as `hex`, left
+/// out): a Header ForegroundNormal as `#rrggbb`, four numbers (alpha 128, blended) or the
+/// comma shapes `a,b,c` and `300,X,12` (Window's), in a lone `[Colors:Header]` (K1251), in
+/// `[Colors:Header][Inactive]` (K1252) and in `[Colors:Header]` beside it (K1253), the effects
+/// off and on, an invalid subgroup text with them on the black through the effects (K1252); a
+/// BackgroundNormal `#0000ff` in Window, the lone Header, Header and the subgroup (K1254); the
+/// Window comma shapes `a,b,c`, `300,X,12` and `1,2,3,4,5`, missing: #232629 and 218,68,83
+/// (K1255); what KWin draws after `plasma-apply-colorscheme` on a lone Header group, the close
+/// Header's own or Window's (K1257).
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn q76_s_title_bars_take_what_kwin_draws() -> TestResult {
+    let r = ProbeBar::new;
+    // (file, effects on, active, inactive)
+    let cases = [
+        (
+            "ctl_hm_raw_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "ctl_h1m_raw_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xffad46, 0x643c0a))),
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xc87814, 0x643c0a))),
+        ),
+        (
+            "ctl_wu_raw_light",
+            false,
+            r(0xf0dce6, 0x145028, 0xaeb2ad, Some((0x53c2ff, 0x0f4664))),
+            r(0xf0dce6, 0x145028, 0xaeb2ad, Some((0x1e8cc8, 0x0f4664))),
+        ),
+        (
+            "ctl_hm_fx_light",
+            true,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xffa8b6, 0x672e38))),
+            r(0xe59794, 0xb95f49, 0xd8867e, Some((0xcd5c6f, 0x672e38))),
+        ),
+        (
+            "ctl_h1m_fx_light",
+            true,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xffb19f, 0x66362b))),
+            r(0xe09395, 0xa34d64, 0xce7e87, Some((0xcd6c56, 0x66362b))),
+        ),
+        (
+            "ctl_wu_fx_light",
+            true,
+            r(0xf0dce6, 0x145028, 0xaeb2ad, Some((0xfca6c3, 0x543741))),
+            r(0xe89697, 0x9e5950, 0xd18482, Some((0xa86f82, 0x543741))),
+        ),
+        (
+            "ctl_hm_raw_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xdcaa6e, 0x694f36, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "ctl_h1m_raw_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffad46, 0x643c0a))),
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xc87814, 0x643c0a))),
+        ),
+        (
+            "ctl_wu_raw_dark",
+            false,
+            r(0x3c1e3c, 0xc8f0c8, 0x665d66, Some((0x53c2ff, 0x0f4664))),
+            r(0x3c1e3c, 0xc8f0c8, 0x665d66, Some((0x1e8cc8, 0x0f4664))),
+        ),
+        (
+            "ctl_hm_fx_dark",
+            true,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffb0bb, 0x692f37))),
+            r(0xb24735, 0xdd7157, 0xbf5440, Some((0xd35f6f, 0x692f37))),
+        ),
+        (
+            "ctl_h1m_fx_dark",
+            true,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffa385, 0x663221))),
+            r(0x805070, 0xcb857e, 0x976075, Some((0xcb6443, 0x663221))),
+        ),
+        (
+            "ctl_wu_fx_dark",
+            true,
+            r(0x3c1e3c, 0xc8f0c8, 0x665d66, Some((0xf997c9, 0x533243))),
+            r(0xbf386f, 0xd98789, 0xc75077, Some((0xa66586, 0x533243))),
+        ),
+        (
+            "f_l_hex_raw_light",
+            false,
+            r(0xcddceb, 0xff0000, 0xdc9aa5, Some((0xffad46, 0x643c0a))),
+            r(0xcddceb, 0xff0000, 0xdc9aa5, Some((0xc87814, 0x643c0a))),
+        ),
+        (
+            "f_l_four_raw_light",
+            false,
+            r(0xcddceb, 0xe66e75, 0xd5bbc8, Some((0xffad46, 0x643c0a))),
+            r(0xcddceb, 0xe66e75, 0xd5bbc8, Some((0xc87814, 0x643c0a))),
+        ),
+        (
+            "f_l_abc3_raw_light",
+            false,
+            r(0xcddceb, 0x145028, 0x96b2b1, Some((0xffad46, 0x643c0a))),
+            r(0xcddceb, 0x145028, 0x96b2b1, Some((0xc87814, 0x643c0a))),
+        ),
+        (
+            "f_l_x300_raw_light",
+            false,
+            r(0xcddceb, 0x145028, 0x96b2b1, Some((0xffad46, 0x643c0a))),
+            r(0xcddceb, 0x145028, 0x96b2b1, Some((0xc87814, 0x643c0a))),
+        ),
+        (
+            "f_i_hex_raw_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0xff0000, 0xe3a190, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "f_i_four_raw_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0xeb7366, 0xddc3af, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "f_i_abc3_raw_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0x145028, 0x9db99c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "f_i_x300_raw_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0x145028, 0x9db99c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "f_h_hex_raw_light",
+            false,
+            r(0xcddceb, 0xff0000, 0xdc9aa5, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "f_h_four_raw_light",
+            false,
+            r(0xcddceb, 0xe66e75, 0xd5bbc8, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "f_h_abc3_raw_light",
+            false,
+            r(0xcddceb, 0x145028, 0x96b2b1, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "f_h_x300_raw_light",
+            false,
+            r(0xcddceb, 0x145028, 0x96b2b1, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "f_l_hex_fx_light",
+            true,
+            r(0xcddceb, 0xff0000, 0xdc9aa5, Some((0xffb19f, 0x66362b))),
+            r(0xe09395, 0xd95e62, 0xde8386, Some((0xcd6c56, 0x66362b))),
+        ),
+        (
+            "f_l_four_fx_light",
+            true,
+            r(0xcddceb, 0xe66e75, 0xd5bbc8, Some((0xffb19f, 0x66362b))),
+            r(0xe09395, 0xd65e63, 0xdd8386, Some((0xcd6c56, 0x66362b))),
+        ),
+        (
+            "f_l_abc3_fx_light",
+            true,
+            r(0xcddceb, 0x145028, 0x96b2b1, Some((0xffb19f, 0x66362b))),
+            r(0xe09395, 0x945b53, 0xca8282, Some((0xcd6c56, 0x66362b))),
+        ),
+        (
+            "f_l_x300_fx_light",
+            true,
+            r(0xcddceb, 0x145028, 0x96b2b1, Some((0xffb19f, 0x66362b))),
+            r(0xe09395, 0x945b53, 0xca8282, Some((0xcd6c56, 0x66362b))),
+        ),
+        (
+            "f_i_hex_fx_light",
+            true,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xffa8b6, 0x672e38))),
+            r(0xe59794, 0xdc5e57, 0xe38682, Some((0xcd5c6f, 0x672e38))),
+        ),
+        (
+            "f_i_four_fx_light",
+            true,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xffa8b6, 0x672e38))),
+            r(0xe59794, 0xd85f56, 0xe28781, Some((0xcd5c6f, 0x672e38))),
+        ),
+        (
+            "f_i_abc3_fx_light",
+            true,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xffa8b6, 0x672e38))),
+            r(0xe59794, 0x965c49, 0xcd857d, Some((0xcd5c6f, 0x672e38))),
+        ),
+        (
+            "f_i_x300_fx_light",
+            true,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xffa8b6, 0x672e38))),
+            r(0xe59794, 0x965c49, 0xcd857d, Some((0xcd5c6f, 0x672e38))),
+        ),
+        (
+            "f_i_abc_fx_light",
+            true,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xffa8b6, 0x672e38))),
+            r(0xe59794, 0x9a4f46, 0xcf817d, Some((0xcd5c6f, 0x672e38))),
+        ),
+        (
+            "f_i_emp_fx_light",
+            true,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xffa8b6, 0x672e38))),
+            r(0xe59794, 0x9a4f46, 0xcf817d, Some((0xcd5c6f, 0x672e38))),
+        ),
+        (
+            "f_h_hex_fx_light",
+            true,
+            r(0xcddceb, 0xff0000, 0xdc9aa5, Some((0xffa8b6, 0x672e38))),
+            r(0xe59794, 0xb95f49, 0xd8867e, Some((0xcd5c6f, 0x672e38))),
+        ),
+        (
+            "f_h_four_fx_light",
+            true,
+            r(0xcddceb, 0xe66e75, 0xd5bbc8, Some((0xffa8b6, 0x672e38))),
+            r(0xe59794, 0xb95f49, 0xd8867e, Some((0xcd5c6f, 0x672e38))),
+        ),
+        (
+            "f_h_abc3_fx_light",
+            true,
+            r(0xcddceb, 0x145028, 0x96b2b1, Some((0xffa8b6, 0x672e38))),
+            r(0xe59794, 0xb95f49, 0xd8867e, Some((0xcd5c6f, 0x672e38))),
+        ),
+        (
+            "f_h_x300_fx_light",
+            true,
+            r(0xcddceb, 0x145028, 0x96b2b1, Some((0xffa8b6, 0x672e38))),
+            r(0xe59794, 0xb95f49, 0xd8867e, Some((0xcd5c6f, 0x672e38))),
+        ),
+        (
+            "f_l_hex_raw_dark",
+            false,
+            r(0x1e3246, 0xff0000, 0x622331, Some((0xffad46, 0x643c0a))),
+            r(0x1e3246, 0xff0000, 0x622331, Some((0xc87814, 0x643c0a))),
+        ),
+        (
+            "f_l_four_raw_dark",
+            false,
+            r(0x1e3246, 0x8f1923, 0x3f2a3b, Some((0xffad46, 0x643c0a))),
+            r(0x1e3246, 0x8f1923, 0x3f2a3b, Some((0xc87814, 0x643c0a))),
+        ),
+        (
+            "f_l_abc3_raw_dark",
+            false,
+            r(0x1e3246, 0xc8f0c8, 0x516b6d, Some((0xffad46, 0x643c0a))),
+            r(0x1e3246, 0xc8f0c8, 0x516b6d, Some((0xc87814, 0x643c0a))),
+        ),
+        (
+            "f_l_x300_raw_dark",
+            false,
+            r(0x1e3246, 0xc8f0c8, 0x516b6d, Some((0xffad46, 0x643c0a))),
+            r(0x1e3246, 0xc8f0c8, 0x516b6d, Some((0xc87814, 0x643c0a))),
+        ),
+        (
+            "f_i_hex_raw_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xff0000, 0x731c15, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "f_i_four_raw_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0x9b140f, 0x552219, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "f_i_abc3_raw_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xc8f0c8, 0x636451, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "f_i_x300_raw_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xc8f0c8, 0x636451, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "f_h_hex_raw_dark",
+            false,
+            r(0x1e3246, 0xff0000, 0x622331, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xdcaa6e, 0x694f36, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "f_h_four_raw_dark",
+            false,
+            r(0x1e3246, 0x8f1923, 0x3f2a3b, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xdcaa6e, 0x694f36, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "f_h_abc3_raw_dark",
+            false,
+            r(0x1e3246, 0xc8f0c8, 0x516b6d, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xdcaa6e, 0x694f36, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "f_h_x300_raw_dark",
+            false,
+            r(0x1e3246, 0xc8f0c8, 0x516b6d, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xdcaa6e, 0x694f36, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "f_l_hex_fx_dark",
+            true,
+            r(0x1e3246, 0xff0000, 0x622331, Some((0xffa385, 0x663221))),
+            r(0x805070, 0xe15155, 0x9d5068, Some((0xcb6443, 0x663221))),
+        ),
+        (
+            "f_l_four_fx_dark",
+            true,
+            r(0x1e3246, 0x8f1923, 0x3f2a3b, Some((0xffa385, 0x663221))),
+            r(0x805070, 0xca4d5a, 0x964f69, Some((0xcb6443, 0x663221))),
+        ),
+        (
+            "f_l_abc3_fx_dark",
+            true,
+            r(0x1e3246, 0xc8f0c8, 0x516b6d, Some((0xffa385, 0x663221))),
+            r(0x805070, 0xc68e90, 0x95637a, Some((0xcb6443, 0x663221))),
+        ),
+        (
+            "f_l_x300_fx_dark",
+            true,
+            r(0x1e3246, 0xc8f0c8, 0x516b6d, Some((0xffa385, 0x663221))),
+            r(0x805070, 0xc68e90, 0x95637a, Some((0xcb6443, 0x663221))),
+        ),
+        (
+            "f_i_hex_fx_dark",
+            true,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffb0bb, 0x692f37))),
+            r(0xb24735, 0xe74e4c, 0xc2493c, Some((0xd35f6f, 0x692f37))),
+        ),
+        (
+            "f_i_four_fx_dark",
+            true,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffb0bb, 0x692f37))),
+            r(0xb24735, 0xdb4843, 0xbe483a, Some((0xd35f6f, 0x692f37))),
+        ),
+        (
+            "f_i_abc3_fx_dark",
+            true,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffb0bb, 0x692f37))),
+            r(0xb24735, 0xd98a70, 0xbe5b47, Some((0xd35f6f, 0x692f37))),
+        ),
+        (
+            "f_i_x300_fx_dark",
+            true,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffb0bb, 0x692f37))),
+            r(0xb24735, 0xd98a70, 0xbe5b47, Some((0xd35f6f, 0x692f37))),
+        ),
+        (
+            "f_i_abc_fx_dark",
+            true,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffb0bb, 0x692f37))),
+            r(0xb24735, 0xaf4534, 0xb14735, Some((0xd35f6f, 0x692f37))),
+        ),
+        (
+            "f_i_emp_fx_dark",
+            true,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffb0bb, 0x692f37))),
+            r(0xb24735, 0xaf4534, 0xb14735, Some((0xd35f6f, 0x692f37))),
+        ),
+        (
+            "f_h_hex_fx_dark",
+            true,
+            r(0x1e3246, 0xff0000, 0x622331, Some((0xffb0bb, 0x692f37))),
+            r(0xb24735, 0xdd7157, 0xbf5440, Some((0xd35f6f, 0x692f37))),
+        ),
+        (
+            "f_h_four_fx_dark",
+            true,
+            r(0x1e3246, 0x8f1923, 0x3f2a3b, Some((0xffb0bb, 0x692f37))),
+            r(0xb24735, 0xdd7157, 0xbf5440, Some((0xd35f6f, 0x692f37))),
+        ),
+        (
+            "f_h_abc3_fx_dark",
+            true,
+            r(0x1e3246, 0xc8f0c8, 0x516b6d, Some((0xffb0bb, 0x692f37))),
+            r(0xb24735, 0xdd7157, 0xbf5440, Some((0xd35f6f, 0x692f37))),
+        ),
+        (
+            "f_h_x300_fx_dark",
+            true,
+            r(0x1e3246, 0xc8f0c8, 0x516b6d, Some((0xffb0bb, 0x692f37))),
+            r(0xb24735, 0xdd7157, 0xbf5440, Some((0xd35f6f, 0x692f37))),
+        ),
+        (
+            "b_w_hex_raw_light",
+            false,
+            r(0x0000ff, 0x145028, 0x0618bf, Some((0x53c2ff, 0x0f4664))),
+            r(0x0000ff, 0x145028, 0x0618bf, Some((0x1e8cc8, 0x0f4664))),
+        ),
+        (
+            "b_l_hex_raw_light",
+            false,
+            r(0x0000ff, 0x3c145a, 0x1206ce, Some((0xffad46, 0x643c0a))),
+            r(0x0000ff, 0x3c145a, 0x1206ce, Some((0xc87814, 0x643c0a))),
+        ),
+        (
+            "b_h_hex_raw_light",
+            false,
+            r(0x0000ff, 0x3c145a, 0x1206ce, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "b_i_hex_raw_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xff79d9, 0x641e50))),
+            r(0x0000ff, 0x8c5a28, 0x2a1bbf, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "b_w_hex_fx_light",
+            true,
+            r(0x0000ff, 0x145028, 0x0618bf, Some((0xff95e1, 0x57314c))),
+            r(0x9c4c99, 0x9b4b99, 0x9c4c99, Some((0xae6298, 0x57314c))),
+        ),
+        (
+            "b_l_hex_fx_light",
+            true,
+            r(0x0000ff, 0x3c145a, 0x1206ce, Some((0xffa3c5, 0x5e3242))),
+            r(0x9c4c99, 0x944398, 0x9a4999, Some((0xbd6484, 0x5e3242))),
+        ),
+        (
+            "b_h_hex_fx_light",
+            true,
+            r(0x0000ff, 0x3c145a, 0x1206ce, Some((0xffa8b6, 0x672e38))),
+            r(0xe59794, 0xb95f49, 0xd8867e, Some((0xcd5c6f, 0x672e38))),
+        ),
+        (
+            "b_i_hex_fx_light",
+            true,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xff8bd9, 0x592c4b))),
+            r(0x9c4c99, 0xab5586, 0xa14f93, Some((0xb35995, 0x592c4b))),
+        ),
+        (
+            "b_w_hex_raw_dark",
+            false,
+            r(0x0000ff, 0xc8f0c8, 0x3c48ef, Some((0x53c2ff, 0x0f4664))),
+            r(0x0000ff, 0xc8f0c8, 0x3c48ef, Some((0x1e8cc8, 0x0f4664))),
+        ),
+        (
+            "b_l_hex_raw_dark",
+            false,
+            r(0x0000ff, 0xe6d296, 0x453fe0, Some((0xffad46, 0x643c0a))),
+            r(0x0000ff, 0xe6d296, 0x453fe0, Some((0xc87814, 0x643c0a))),
+        ),
+        (
+            "b_h_hex_raw_dark",
+            false,
+            r(0x0000ff, 0xe6d296, 0x453fe0, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xdcaa6e, 0x694f36, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "b_i_hex_raw_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffbeec, 0x732d5f))),
+            r(0x0000ff, 0xdcaa6e, 0x4233d4, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "b_w_hex_fx_dark",
+            true,
+            r(0x0000ff, 0xc8f0c8, 0x3c48ef, Some((0xff95e1, 0x57314c))),
+            r(0x9c4c99, 0xdd8d97, 0xb06098, Some((0xae6298, 0x57314c))),
+        ),
+        (
+            "b_l_hex_fx_dark",
+            true,
+            r(0x0000ff, 0xe6d296, 0x453fe0, Some((0xffa3c5, 0x5e3242))),
+            r(0x9c4c99, 0xd58593, 0xad5d97, Some((0xbd6484, 0x5e3242))),
+        ),
+        (
+            "b_h_hex_fx_dark",
+            true,
+            r(0x0000ff, 0xe6d296, 0x453fe0, Some((0xffb0bb, 0x692f37))),
+            r(0xb24735, 0xdd7157, 0xbf5440, Some((0xd35f6f, 0x692f37))),
+        ),
+        (
+            "b_i_hex_fx_dark",
+            true,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffa4d4, 0x5e3249))),
+            r(0x9c4c99, 0xc9778a, 0xaa5995, Some((0xbc6593, 0x5e3249))),
+        ),
+        (
+            "c_abc3_raw_light",
+            false,
+            r(0xf0dce6, 0x232629, 0xb3a5ad, Some((0xff98a2, 0x6d2229))),
+            r(0xf0dce6, 0x232629, 0xb3a5ad, Some((0xda4453, 0x6d2229))),
+        ),
+        (
+            "c_x300_raw_light",
+            false,
+            r(0xf0dce6, 0x232629, 0xb3a5ad, Some((0xff98a2, 0x6d2229))),
+            r(0xf0dce6, 0x232629, 0xb3a5ad, Some((0xda4453, 0x6d2229))),
+        ),
+        (
+            "c_five_raw_light",
+            false,
+            r(0xf0dce6, 0x232629, 0xb3a5ad, Some((0xff98a2, 0x6d2229))),
+            r(0xf0dce6, 0x232629, 0xb3a5ad, Some((0xda4453, 0x6d2229))),
+        ),
+        (
+            "c_abc3_fx_light",
+            true,
+            r(0xf0dce6, 0x232629, 0xb3a5ad, Some((0xffb2b7, 0x6d2d31))),
+            r(0xe89697, 0xa44e52, 0xd38082, Some((0xda5b62, 0x6d2d31))),
+        ),
+        (
+            "c_x300_fx_light",
+            true,
+            r(0xf0dce6, 0x232629, 0xb3a5ad, Some((0xffb2b7, 0x6d2d31))),
+            r(0xe89697, 0xa44e52, 0xd38082, Some((0xda5b62, 0x6d2d31))),
+        ),
+        (
+            "c_five_fx_light",
+            true,
+            r(0xf0dce6, 0x232629, 0xb3a5ad, Some((0xffb2b7, 0x6d2d31))),
+            r(0xe89697, 0xa44e52, 0xd38082, Some((0xda5b62, 0x6d2d31))),
+        ),
+        (
+            "c_abc3_raw_dark",
+            false,
+            r(0x3c1e3c, 0x232629, 0x352036, Some((0xff98a2, 0x6d2229))),
+            r(0x3c1e3c, 0x232629, 0x352036, Some((0xda4453, 0x6d2229))),
+        ),
+        (
+            "c_x300_raw_dark",
+            false,
+            r(0x3c1e3c, 0x232629, 0x352036, Some((0xff98a2, 0x6d2229))),
+            r(0x3c1e3c, 0x232629, 0x352036, Some((0xda4453, 0x6d2229))),
+        ),
+        (
+            "c_five_raw_dark",
+            false,
+            r(0x3c1e3c, 0x232629, 0x352036, Some((0xff98a2, 0x6d2229))),
+            r(0x3c1e3c, 0x232629, 0x352036, Some((0xda4453, 0x6d2229))),
+        ),
+        (
+            "apply_h1neg_off_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xffad46, 0x643c0a))),
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xc87814, 0x643c0a))),
+        ),
+        (
+            "apply_h1neg_on_light",
+            true,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xffb19f, 0x66362b))),
+            r(0xe09395, 0xa34d64, 0xce7e87, Some((0xcd6c56, 0x66362b))),
+        ),
+        (
+            "apply_h1nn_off_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0x53c2ff, 0x0f4664))),
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0x1e8cc8, 0x0f4664))),
+        ),
+        (
+            "apply_h1nn_on_light",
+            true,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xeca9c9, 0x4f3843))),
+            r(0xe09395, 0xa34d64, 0xce7e87, Some((0x9d7086, 0x4f3843))),
+        ),
+        (
+            "apply_h1neg_off_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffad46, 0x643c0a))),
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xc87814, 0x643c0a))),
+        ),
+        (
+            "apply_h1neg_on_dark",
+            true,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffa385, 0x663221))),
+            r(0x805070, 0xcb857e, 0x976075, Some((0xcb6443, 0x663221))),
+        ),
+        (
+            "apply_h1nn_off_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0x53c2ff, 0x0f4664))),
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0x1e8cc8, 0x0f4664))),
+        ),
+        (
+            "apply_h1nn_on_dark",
+            true,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xbe9fde, 0x3f354a))),
+            r(0x805070, 0xcb857e, 0x976075, Some((0x7f6a94, 0x3f354a))),
+        ),
+    ];
+    title_bars_laid_as_read("kde-q76", &cases)
+}
+
+/// K1251 to K1253 (probe Q76, light and dark): an invalid Header ForegroundNormal ("abc",
+/// empty) draws the state's title black and its minimize, maximize and restore glyphs and fills
+/// not at all, the effects off and, in the active state, on; with the effects on the inactive
+/// title under the lone Header group is a valid colour (#994e53 light, #7e4c6b dark: the black
+/// taken through them), its glyphs and fills drawn in it, pressed #cb7e82 / #7f4f6f; the other
+/// state and the close as read. K1255: with the effects on in dark, a Window comma shape's
+/// inactive title #be386f on the bar #bf386f (KWin's glyphs not seen there: the title alone).
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn q76_s_invalid_header_text_draws_as_kwin_draws_it() -> TestResult {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::{CaptionButtonKind, WindowState};
+
+    // (file, effects on, active and inactive: the title, minimize pressed, where KWin drew
+    // them, `None` black with no glyphs or fills; the close hover and press)
+    type State = (Option<(u32, u32)>, (u32, u32));
+    let cases: [(&str, bool, State, State); 20] = [
+        (
+            "f_l_abc_raw_light",
+            false,
+            (None, (0xffad46, 0x643c0a)),
+            (None, (0xc87814, 0x643c0a)),
+        ),
+        (
+            "f_l_emp_raw_light",
+            false,
+            (None, (0xffad46, 0x643c0a)),
+            (None, (0xc87814, 0x643c0a)),
+        ),
+        (
+            "f_l_abc_raw_dark",
+            false,
+            (None, (0xffad46, 0x643c0a)),
+            (None, (0xc87814, 0x643c0a)),
+        ),
+        (
+            "f_l_emp_raw_dark",
+            false,
+            (None, (0xffad46, 0x643c0a)),
+            (None, (0xc87814, 0x643c0a)),
+        ),
+        (
+            "f_i_abc_raw_light",
+            false,
+            (Some((0x3c145a, 0xa2a0c0)), (0xff79d9, 0x641e50)),
+            (None, (0xc83ca0, 0x641e50)),
+        ),
+        (
+            "f_i_emp_raw_dark",
+            false,
+            (Some((0xe6d296, 0x5a625e)), (0xffbeec, 0x732d5f)),
+            (None, (0xe65abe, 0x732d5f)),
+        ),
+        (
+            "f_h_abc_raw_light",
+            false,
+            (None, (0xff79d9, 0x641e50)),
+            (Some((0x8c5a28, 0xc1bc9c)), (0xc83ca0, 0x641e50)),
+        ),
+        (
+            "f_h_emp_raw_light",
+            false,
+            (None, (0xff79d9, 0x641e50)),
+            (Some((0x8c5a28, 0xc1bc9c)), (0xc83ca0, 0x641e50)),
+        ),
+        (
+            "f_h_abc_raw_dark",
+            false,
+            (None, (0xffbeec, 0x732d5f)),
+            (Some((0xdcaa6e, 0x694f36)), (0xe65abe, 0x732d5f)),
+        ),
+        (
+            "f_h_emp_raw_dark",
+            false,
+            (None, (0xffbeec, 0x732d5f)),
+            (Some((0xdcaa6e, 0x694f36)), (0xe65abe, 0x732d5f)),
+        ),
+        (
+            "f_l_abc_fx_light",
+            true,
+            (None, (0xffb19f, 0x66362b)),
+            (Some((0x994e53, 0xcb7e82)), (0xcd6c56, 0x66362b)),
+        ),
+        (
+            "f_l_emp_fx_light",
+            true,
+            (None, (0xffb19f, 0x66362b)),
+            (Some((0x994e53, 0xcb7e82)), (0xcd6c56, 0x66362b)),
+        ),
+        (
+            "f_l_abc_fx_dark",
+            true,
+            (None, (0xffa385, 0x663221)),
+            (Some((0x7e4c6b, 0x7f4f6f)), (0xcb6443, 0x663221)),
+        ),
+        (
+            "f_l_emp_fx_dark",
+            true,
+            (None, (0xffa385, 0x663221)),
+            (Some((0x7e4c6b, 0x7f4f6f)), (0xcb6443, 0x663221)),
+        ),
+        (
+            "f_h_abc_fx_light",
+            true,
+            (None, (0xffa8b6, 0x672e38)),
+            (Some((0xb95f49, 0xd8867e)), (0xcd5c6f, 0x672e38)),
+        ),
+        (
+            "f_h_emp_fx_light",
+            true,
+            (None, (0xffa8b6, 0x672e38)),
+            (Some((0xb95f49, 0xd8867e)), (0xcd5c6f, 0x672e38)),
+        ),
+        (
+            "f_h_abc_fx_dark",
+            true,
+            (None, (0xffb0bb, 0x692f37)),
+            (Some((0xdd7157, 0xbf5440)), (0xd35f6f, 0x692f37)),
+        ),
+        (
+            "f_h_emp_fx_dark",
+            true,
+            (None, (0xffb0bb, 0x692f37)),
+            (Some((0xdd7157, 0xbf5440)), (0xd35f6f, 0x692f37)),
+        ),
+        (
+            "f_i_emp_raw_light",
+            false,
+            (Some((0x3c145a, 0xa2a0c0)), (0xff79d9, 0x641e50)),
+            (None, (0xc83ca0, 0x641e50)),
+        ),
+        (
+            "f_i_abc_raw_dark",
+            false,
+            (Some((0xe6d296, 0x5a625e)), (0xffbeec, 0x732d5f)),
+            (None, (0xe65abe, 0x732d5f)),
+        ),
+    ];
+    let near = |got: Color, want: u32, at: &str| {
+        let (got, want) = (got.to_srgb8(), hex(want).to_srgb8());
+        for (got, want) in got.iter().zip(want) {
+            assert!(got.abs_diff(want) <= 1, "{at}: {got} {want}");
+        }
+    };
+    let solid = |paint: Paint, at: &str| match paint {
+        Paint::Solid(color) => Ok(color),
+        other => Err(format!("{at}: {other:?}")),
+    };
+    let read = |name: &str| -> Result<_, Box<dyn std::error::Error>> {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/kde-q76")
+            .join(format!("{name}.kdeglobals"));
+        let mut ini = crate::kde::create_kde_parser();
+        crate::kde::read_kconfig(&mut ini, &std::fs::read_to_string(path)?);
+        Ok(snapshot_from_kdeglobals(&ini, None, None))
+    };
+    for (name, _effects, active_state, inactive_state) in cases {
+        let snapshot = read(name)?;
+        for (active, (drawn, (close_hover, close_pressed))) in
+            [(true, active_state), (false, inactive_state)]
+        {
+            let at = format!("{name} {active}");
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(snapshot.overrides.clone())
+                .resolve(&snapshot.context.clone().with_window_active(active));
+            let window = &theme.window;
+            let bar = solid(window.title_bar(WindowState::default()).fill, &at)?;
+            let title = window.title(WindowState::default());
+            let fill = |kind, state| window.caption_button(kind, state).fill;
+            match drawn {
+                None => {
+                    assert_eq!(title.color, hex(0x000000), "{at}");
+                    assert!(title.stated.contains(TextStated::COLOR), "{at}");
+                    for kind in [
+                        CaptionButtonKind::Minimize,
+                        CaptionButtonKind::Maximize,
+                        CaptionButtonKind::Restore,
+                    ] {
+                        for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+                            assert_eq!(fill(kind, state), Paint::None, "{at} {kind:?}");
+                        }
+                        let glyph = window.caption_icon(kind, WidgetState::NONE);
+                        assert!(!glyph.stated.contains(IconStated::COLOR), "{at} {kind:?}");
+                    }
+                }
+                Some((want, pressed)) => {
+                    near(title.color, want, &format!("{at} title"));
+                    let hover = solid(fill(CaptionButtonKind::Minimize, WidgetState::HOVER), &at)?;
+                    near(hover, want, &format!("{at} minimize"));
+                    let glyph = window.caption_icon(CaptionButtonKind::Minimize, WidgetState::NONE);
+                    near(glyph.color, want, &format!("{at} glyph"));
+                    let held = solid(fill(CaptionButtonKind::Minimize, WidgetState::PRESSED), &at)?;
+                    near(held.composite_over(bar), pressed, &format!("{at} press"));
+                }
+            }
+            let close = |state| solid(fill(CaptionButtonKind::Close, state), &at);
+            near(
+                close(WidgetState::HOVER)?,
+                close_hover,
+                &format!("{at} close"),
+            );
+            near(
+                close(WidgetState::PRESSED)?,
+                close_pressed,
+                &format!("{at} close pressed"),
+            );
+        }
+    }
+    for name in ["c_abc3_fx_dark", "c_x300_fx_dark", "c_five_fx_dark"] {
+        let snapshot = read(name)?;
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(snapshot.overrides.clone())
+            .resolve(&snapshot.context.clone().with_window_active(false));
+        let title = theme.window.title(WindowState::default());
+        near(title.color, 0xbe386f, name);
+    }
+    Ok(())
+}
+
+/// K1254 (probe Q76, light and dark): a BackgroundNormal of four numbers (alpha 128) in Window,
+/// a lone Header, Header beside the subgroup or the subgroup: KWin's window capture held the bar
+/// at alpha 192, the screen not measured, so the bar the key reaches states no fill and its lit
+/// glyphs no colour; the title and the close as read with the effects off (title and close
+/// unchanged by the form); with them on, the inactive title and the close, which they take
+/// against that inactive bar, none where the key reaches it. The client's Window or Header
+/// background the colour with its alpha, #800000ff.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn q76_s_translucent_bar_states_no_fill() -> TestResult {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::{CaptionButtonKind, WindowState};
+
+    // (file, the bar unstated active and inactive, the title active and inactive (`None`
+    // unstated), the close hover active and inactive (`None` unstated))
+    type Case = (&'static str, [bool; 2], [Option<u32>; 2], [Option<u32>; 2]);
+    let cases: [Case; 16] = [
+        (
+            "b_w_four_raw_light",
+            [true; 2],
+            [Some(0x145028); 2],
+            [Some(0x53c2ff), Some(0x1e8cc8)],
+        ),
+        (
+            "b_l_four_raw_light",
+            [true; 2],
+            [Some(0x3c145a); 2],
+            [Some(0xffad46), Some(0xc87814)],
+        ),
+        (
+            "b_h_four_raw_light",
+            [true, false],
+            [Some(0x3c145a), Some(0x8c5a28)],
+            [Some(0xff79d9), Some(0xc83ca0)],
+        ),
+        (
+            "b_i_four_raw_light",
+            [false, true],
+            [Some(0x3c145a), Some(0x8c5a28)],
+            [Some(0xff79d9), Some(0xc83ca0)],
+        ),
+        (
+            "b_w_four_raw_dark",
+            [true; 2],
+            [Some(0xc8f0c8); 2],
+            [Some(0x53c2ff), Some(0x1e8cc8)],
+        ),
+        (
+            "b_l_four_raw_dark",
+            [true; 2],
+            [Some(0xe6d296); 2],
+            [Some(0xffad46), Some(0xc87814)],
+        ),
+        (
+            "b_h_four_raw_dark",
+            [true, false],
+            [Some(0xe6d296), Some(0xdcaa6e)],
+            [Some(0xffbeec), Some(0xe65abe)],
+        ),
+        (
+            "b_i_four_raw_dark",
+            [false, true],
+            [Some(0xe6d296), Some(0xdcaa6e)],
+            [Some(0xffbeec), Some(0xe65abe)],
+        ),
+        (
+            "b_w_four_fx_light",
+            [true; 2],
+            [Some(0x145028), None],
+            [None; 2],
+        ),
+        (
+            "b_l_four_fx_light",
+            [true; 2],
+            [Some(0x3c145a), None],
+            [None; 2],
+        ),
+        (
+            "b_h_four_fx_light",
+            [true, false],
+            [Some(0x3c145a), Some(0xb95f49)],
+            [Some(0xffa8b6), Some(0xcd5c6f)],
+        ),
+        (
+            "b_i_four_fx_light",
+            [false, true],
+            [Some(0x3c145a), None],
+            [None; 2],
+        ),
+        (
+            "b_w_four_fx_dark",
+            [true; 2],
+            [Some(0xc8f0c8), None],
+            [None; 2],
+        ),
+        (
+            "b_l_four_fx_dark",
+            [true; 2],
+            [Some(0xe6d296), None],
+            [None; 2],
+        ),
+        (
+            "b_h_four_fx_dark",
+            [true, false],
+            [Some(0xe6d296), Some(0xdd7157)],
+            [Some(0xffb0bb), Some(0xd35f6f)],
+        ),
+        (
+            "b_i_four_fx_dark",
+            [false, true],
+            [Some(0xe6d296), None],
+            [None; 2],
+        ),
+    ];
+    let near = |got: Color, want: u32, at: &str| {
+        let (got, want) = (got.to_srgb8(), hex(want).to_srgb8());
+        for (got, want) in got.iter().zip(want) {
+            assert!(got.abs_diff(want) <= 1, "{at}: {got} {want}");
+        }
+    };
+    for (name, unstated, titles, closes) in cases {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/kde-q76")
+            .join(format!("{name}.kdeglobals"));
+        let mut ini = crate::kde::create_kde_parser();
+        crate::kde::read_kconfig(&mut ini, &std::fs::read_to_string(path)?);
+        let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+        let states = [true, false]
+            .into_iter()
+            .zip(unstated)
+            .zip(titles)
+            .zip(closes);
+        for (((active, unstated), title), close) in states {
+            let at = format!("{name} {active}");
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(snapshot.overrides.clone())
+                .resolve(&snapshot.context.clone().with_window_active(active));
+            let window = &theme.window;
+            let bar = window.title_bar(WindowState::default());
+            assert_eq!(!bar.stated.contains(PartStated::FILL), unstated, "{at}");
+            if unstated {
+                for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+                    let glyph = window.caption_icon(CaptionButtonKind::Minimize, state);
+                    assert!(!glyph.stated.contains(IconStated::COLOR), "{at} {state:?}");
+                }
+            }
+            let text = window.title(WindowState::default());
+            match title {
+                Some(want) => near(text.color, want, &format!("{at} title")),
+                None => assert!(!text.stated.contains(TextStated::COLOR), "{at}"),
+            }
+            let hover = window
+                .caption_button(CaptionButtonKind::Close, WidgetState::HOVER)
+                .fill;
+            match close {
+                Some(want) => match hover {
+                    Paint::Solid(got) => near(got, want, &format!("{at} close")),
+                    other => panic!("{at}: {other:?}"),
+                },
+                None => assert_eq!(hover, Paint::None, "{at}"),
+            }
+        }
+    }
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/kde-q76/b_w_four_raw_light.kdeglobals");
+    let mut ini = crate::kde::create_kde_parser();
+    crate::kde::read_kconfig(&mut ini, &std::fs::read_to_string(path)?);
+    let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+    let theme = Theme::preset(Preset::KdeBreeze)
+        .with_system_overrides(snapshot.overrides)
+        .resolve(&snapshot.context);
+    assert_eq!(
+        theme.colors.window.background,
+        Some(Color::from_srgb8(0, 0, 255, 128))
+    );
+    Ok(())
+}
+
 /// K1242 (probe Q74, light and dark, both Header groups, the effects off): an empty or word
 /// `ForegroundNormal` in `[Colors:Header]` (the active state) or `[Colors:Header][Inactive]` (the
 /// inactive one): that state's title #000000, the minimize, maximize and restore fills none and
@@ -20676,16 +21675,20 @@ fn an_invalid_window_text_under_the_effects_states_no_title_colour() {
     }
 }
 
-/// Review 85, M2: a `[Colors:Header] ForegroundNormal` the reader does not read ("abc", not
-/// measured) is not the Window set's text: the Header set's text and the title the preset's,
-/// not #0a141e; where the Header group lacks the key, the Window set's, as KColorScheme takes it.
+/// Review 85, M2, and review 86, M1: a `[Colors:Header] ForegroundNormal` the reader does not
+/// read ("ABC" under the lone Header group, not measured) is not the Window set's text, and the
+/// title states no colour, the preset's not standing in: no title colour, no minimize, maximize
+/// or restore fill, no glyph colour and no window-icon ink, active and inactive. "abc" there,
+/// an invalid colour, as K1251 (probe Q76, the effects off) measured it: the title #000000 in
+/// both states, the same fills, glyphs and ink not drawn. Where the Header group lacks the key,
+/// the Window set's, as KColorScheme takes it.
 #[cfg(all(target_os = "linux", feature = "kde"))]
 #[test]
 fn a_header_text_the_reader_does_not_read_is_not_the_window_s() {
     use crate::reader::kde::snapshot_from_kdeglobals;
-    use crate::window::WindowState;
+    use crate::window::{CaptionButtonKind, WindowState};
 
-    let resolve = |text: &str| {
+    let resolve = |text: &str, active: bool| {
         let mut ini = crate::kde::create_kde_parser();
         crate::kde::read_kconfig(
             &mut ini,
@@ -20695,25 +21698,130 @@ fn a_header_text_the_reader_does_not_read_is_not_the_window_s() {
             ),
         );
         let snapshot = snapshot_from_kdeglobals(&ini, None, None);
-        let theme = Theme::preset(Preset::KdeBreeze)
+        Theme::preset(Preset::KdeBreeze)
             .with_system_overrides(snapshot.overrides)
-            .resolve(&ThemeContext::dark());
-        (
-            theme.colors.header.foreground,
-            theme.window.title(WindowState::default()).color,
-        )
+            .resolve(&ThemeContext::dark().with_window_active(active))
     };
-    let preset = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
     let window_text = hex(0x0a141e);
+    for (value, black, active) in [
+        ("ABC", false, true),
+        ("ABC", false, false),
+        ("abc", true, true),
+        ("abc", true, false),
+    ] {
+        let theme = resolve(&format!("ForegroundNormal={value}\n"), active);
+        let active = format!("{value} {active}");
+        assert_ne!(
+            theme.colors.header.foreground,
+            Some(window_text),
+            "{active}"
+        );
+        let window = &theme.window;
+        let title = window.title(WindowState::default());
+        assert_eq!(title.stated.contains(TextStated::COLOR), black, "{active}");
+        if black {
+            assert_eq!(title.color, hex(0x000000), "{active}");
+        }
+        for kind in [
+            CaptionButtonKind::Minimize,
+            CaptionButtonKind::Maximize,
+            CaptionButtonKind::Restore,
+        ] {
+            for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+                assert_eq!(
+                    window.caption_button(kind, state).fill,
+                    Paint::None,
+                    "{active} {kind:?} {state:?}"
+                );
+            }
+        }
+        for kind in [
+            CaptionButtonKind::Minimize,
+            CaptionButtonKind::Maximize,
+            CaptionButtonKind::Restore,
+            CaptionButtonKind::Close,
+            CaptionButtonKind::WindowIcon,
+        ] {
+            let icon = window.caption_icon(kind, WidgetState::NONE);
+            assert!(
+                !icon.stated.contains(IconStated::COLOR),
+                "{active} {kind:?}"
+            );
+        }
+    }
+    for active in [true, false] {
+        let title = resolve("", active).window.title(WindowState::default());
+        assert_eq!(title.color, window_text, "{active}");
+        assert!(title.stated.contains(TextStated::COLOR), "{active}");
+    }
+}
+
+/// Review 86, M1: a title bar's background or text the reader does not know, by state, is not
+/// stated, the preset's not standing in, the other state's as read: an inactive title text of
+/// a form not measured (`[Colors:Header][Inactive] ForegroundNormal=#f00`) leaves the active
+/// title #070809 and the inactive one no colour; a Header background of a form not measured
+/// (`#f00`) or of four numbers (K1254: KWin's capture at another alpha than the key's, the
+/// screen not measured) leaves the active bar no fill and its lit glyphs no colour, the
+/// inactive bar the subgroup's #050607.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn a_title_bar_colour_the_reader_does_not_read_is_not_stated() {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::{CaptionButtonKind, WindowState};
+
+    let resolve = |header: &str, sub: &str, active: bool| {
+        let mut ini = crate::kde::create_kde_parser();
+        crate::kde::read_kconfig(
+            &mut ini,
+            &format!(
+                "[Colors:Window]\nBackgroundNormal=32,35,38\nForegroundNormal=10,20,30\n\
+                 [Colors:Header]\n{header}[Colors:Header][Inactive]\n{sub}"
+            ),
+        );
+        let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+        Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(snapshot.overrides)
+            .resolve(&ThemeContext::dark().with_window_active(active))
+    };
+    let header = "BackgroundNormal=41,44,48\nForegroundNormal=7,8,9\n";
+    let text_unread = "BackgroundNormal=5,6,7\nForegroundNormal=#f00\n";
+    let title = |theme: &ResolvedTheme| theme.window.title(WindowState::default());
+    let active = resolve(header, text_unread, true);
+    assert_eq!(title(&active).color, hex(0x070809));
+    assert!(title(&active).stated.contains(TextStated::COLOR));
+    let inactive = resolve(header, text_unread, false);
+    assert!(!title(&inactive).stated.contains(TextStated::COLOR));
+    let minimize = |theme: &ResolvedTheme, state| {
+        theme
+            .window
+            .caption_button(CaptionButtonKind::Minimize, state)
+            .fill
+    };
+    assert_eq!(minimize(&inactive, WidgetState::HOVER), Paint::None);
     assert_eq!(
-        resolve("ForegroundNormal=abc\n"),
-        (
-            preset.colors.header.foreground,
-            preset.window.title(WindowState::default()).color
-        )
+        minimize(&active, WidgetState::HOVER),
+        Paint::Solid(hex(0x070809))
     );
-    assert_ne!(preset.colors.header.foreground, Some(window_text));
-    assert_eq!(resolve(""), (Some(window_text), window_text));
+    let sub = "BackgroundNormal=5,6,7\nForegroundNormal=4,4,4\n";
+    for background in ["#f00", "41,44,48,128"] {
+        let header = format!("BackgroundNormal={background}\nForegroundNormal=7,8,9\n");
+        let active = resolve(&header, sub, true);
+        let bar = active.window.title_bar(WindowState::default());
+        assert!(!bar.stated.contains(PartStated::FILL), "{background}");
+        for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+            let glyph = active
+                .window
+                .caption_icon(CaptionButtonKind::Minimize, state);
+            assert!(!glyph.stated.contains(IconStated::COLOR), "{background}");
+        }
+        assert_eq!(title(&active).color, hex(0x070809), "{background}");
+        let inactive = resolve(&header, sub, false);
+        assert_eq!(
+            inactive.window.title_bar(WindowState::default()).fill,
+            Paint::Solid(hex(0x050607)),
+            "{background}"
+        );
+    }
 }
 
 /// Review 83, MINOR 2: under a Header group minimize is lit in the title's own colour, the

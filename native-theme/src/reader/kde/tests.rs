@@ -258,9 +258,9 @@ fn malformed() {
     let got = overrides_from_kdeglobals(&parsed(MALFORMED), None, None);
     // `abc,def,ghi`, `252,252`, an empty value and `256,0,0` are no colours; `forceFontDPI`
     // is no kdeglobals setting the reader reads. The title bars are the Window set's; its text,
-    // `abc,def,ghi`, a value with a comma that is no colour, counts as missing in KWin and the
-    // client alike, the default #232629 (kde-more.md K1234, probe Q73), on the window and the
-    // title bars. Each colour not read as written is reported.
+    // `abc,def,ghi`, a value with a comma of a shape not measured (kde-more.md K1234 and K1255
+    // name the shapes that count as missing), is not read: no window text, the title text
+    // unread in both states. Each colour not read as written is reported.
     let not_read = |key: &str, value: &str| {
         DiagnosticEntry::new(
             "kdeglobals",
@@ -272,12 +272,13 @@ fn malformed() {
     };
     let colors = with_window_defaults(OsColors {
         surfaces: Some(OsSurfaceOverrides {
-            window: window_set_of(rgb(49, 54, 59), rgb(35, 38, 41)),
+            window: window_set_of(rgb(49, 54, 59), None),
             view: Some(SurfaceColors::new(rgb(35, 38, 41), None, None, None, None)),
-            ..window_title_bars(rgb(49, 54, 59), rgb(35, 38, 41))
+            ..window_title_bars(rgb(49, 54, 59), None)
         }),
         kde_decoration_focus: rgb(61, 174, 233),
         kde_no_header_group: true,
+        kde_title_text_unread: [true; 2],
         ..OsColors::default()
     });
     let want = SystemOverrides {
@@ -2070,9 +2071,13 @@ fn scheme_by_the_clean_room_rule() {
     assert_eq!(scheme_of("BackgroundNormal=35,38,41,255"), Scheme::Dark);
     // No entry: Breeze Light's window colour.
     assert_eq!(scheme_of("ForegroundNormal=35,38,41"), Scheme::Light);
-    // A leading `#` is read as unset too, by the rule's own description
-    // (the table's header lists the value among those left out).
-    assert_eq!(scheme_of("BackgroundNormal=#232629"), Scheme::Light);
+    // `#rrggbb` and a colour name as the reader reads its colours: the
+    // table's rows "#232629" dark and "red" dark.
+    assert_eq!(scheme_of("BackgroundNormal=#232629"), Scheme::Dark);
+    assert_eq!(scheme_of("BackgroundNormal=red"), Scheme::Dark);
+    // A form the reader does not read: unset, Breeze Light's window colour
+    // (Plasma's answer, dark, is among the values the table leaves out).
+    assert_eq!(scheme_of("BackgroundNormal=#000"), Scheme::Light);
 }
 
 /// `[General] XftAntialias`, `XftHintStyle` and `XftSubPixel` in the
@@ -2377,7 +2382,11 @@ fn a_malformed_window_key_is_read_as_kde_reads_it() {
             .and_then(|s| s.window)
             .map(|w| (w.background, w.foreground))
     };
-    for value in ["1,2", "300,x,12", "300,40,12", "abc,def,ghi"] {
+    // a comma shape not measured (review 86, MINOR 1): not read
+    let unread = "[Colors:Window]\nBackgroundNormal=32,35,38\nForegroundNormal=abc,def,ghi\n";
+    assert_eq!(title_bars_of(unread), [(rgb(32, 35, 38), None); 2]);
+    assert_eq!(window_text(unread), Some((rgb(32, 35, 38), None)));
+    for value in ["1,2", "300,x,12", "300,40,12"] {
         let file = format!("[Colors:Window]\nBackgroundNormal={value}\nForegroundNormal={value}\n");
         assert_eq!(title_bars_of(&file), [default; 2], "{value}");
         assert_eq!(file_bars(&file), ([default; 2], [false; 2]), "{value}");
@@ -2539,9 +2548,11 @@ fn a_window_value_in_a_form_not_measured_is_not_read() {
 /// Review 85, M2, as probe Q74 measured it (light and dark): with both Header groups a Header
 /// value with a comma in a form measured is Window's, the subgroup's too (K1241); an empty or
 /// a word value an invalid colour, the title black and no close negative (K1242); another
-/// colour form the colour under the Header group (K1244). A form not measured is none, the
-/// Window set's not standing in: under a lone Header group a malformed value, in the subgroup a
-/// colour form other than three numbers.
+/// colour form the colour under the Header group (K1244); probe Q76, the same for a lone Header
+/// group's and the subgroup's ForegroundNormal (K1251, K1252). A form not measured is none, the
+/// Window set's not standing in: under a lone Header group a comma shape not read there
+/// ("10,20") or a malformed key other than ForegroundNormal, in the subgroup's
+/// ForegroundNegative a colour form other than three numbers.
 #[test]
 fn a_header_value_is_read_as_kde_reads_it() {
     let window = "[Colors:Window]\nBackgroundNormal=32,35,38\nForegroundNormal=252,252,252\n\
@@ -2560,18 +2571,33 @@ fn a_header_value_is_read_as_kde_reads_it() {
     let (black, white, negative) = (rgb(0, 0, 0), rgb(252, 252, 252), rgb(1, 2, 3));
     let red = rgb(255, 0, 0);
     let half = Some(Color::from_srgb8(255, 0, 0, 128));
-    // (value; the lone Header's title, unread, negative; the subgroup's title, negative,
-    // inactive title invalid)
+    // (value; the lone Header's title, unread, negative, title invalid; the subgroup's title,
+    // negative, inactive title invalid). K1251, K1252 (probe Q76): a lone Header's and the
+    // subgroup's ForegroundNormal read as with both groups, the lone group's other keys and the
+    // subgroup's ForegroundNegative in the forms measured before alone
     let cases = [
-        ("abc", (None, true, None), (black, None, true)),
-        ("", (None, true, None), (black, None, true)),
-        ("300,x,12", (None, true, None), (white, negative, false)),
-        ("10,20", (None, true, None), (white, negative, false)),
-        ("#ff0000", (red, false, red), (None, None, false)),
-        ("red", (red, false, red), (None, None, false)),
-        ("255,0,0,128", (half, false, half), (None, None, false)),
+        ("abc", (black, true, None, true), (black, None, true)),
+        ("", (black, true, None, true), (black, None, true)),
+        (
+            "300,x,12",
+            (white, false, None, false),
+            (white, negative, false),
+        ),
+        ("10,20", (None, true, None, false), (white, negative, false)),
+        ("#ff0000", (red, false, red, false), (red, None, false)),
+        ("red", (red, false, red, false), (red, None, false)),
+        (
+            "255,0,0,128",
+            (half, false, half, false),
+            (half, None, false),
+        ),
     ];
-    for (value, (title, unread, lone_negative), (sub_title, sub_negative, sub_invalid)) in cases {
+    for (
+        value,
+        (title, unread, lone_negative, lone_invalid),
+        (sub_title, sub_negative, sub_invalid),
+    ) in cases
+    {
         let header = format!(
             "{window}[Colors:Header]\nBackgroundNormal=41,44,48\nForegroundNormal={value}\n\
              ForegroundNegative={value}\n"
@@ -2583,7 +2609,7 @@ fn a_header_value_is_read_as_kde_reads_it() {
         );
         assert_eq!(
             read(&header),
-            ([false, unread], lone_negative, [false; 2]),
+            ([false, unread], lone_negative, [lone_invalid; 2]),
             "{value:?}"
         );
         let sub = format!(
@@ -2629,6 +2655,196 @@ fn a_header_value_is_read_as_kde_reads_it() {
     let header = format!("{window}[Colors:Header]\nBackgroundNormal=41,44,48\n");
     assert_eq!(title_bars_of(&header), [(rgb(41, 44, 48), white); 2]);
     assert_eq!(read(&header), ([false; 2], negative, [false; 2]));
+}
+
+/// Review 86, M1: a title bar's background or text that KWin reads from a colour set and the
+/// reader does not know is flagged unread, by state: under the lone Header group a value of a
+/// form not measured, four numbers in `BackgroundNormal` (K1254: KWin's capture at another alpha,
+/// the screen not measured), and with the inactive effects on the inactive text over such a bar,
+/// whose close colour is then none; with both Header groups the subgroup's for the inactive
+/// state, and an invalid background with the effects on (not measured; off, the bar black,
+/// K1242), an invalid text black either way (K1251 to K1253); under the Window set the same, an
+/// invalid text with the effects on unread; under `[WM]` none.
+#[test]
+fn a_title_bar_colour_the_reader_does_not_know_is_flagged_unread() {
+    let flags = |text: &str| {
+        os_colors_of(text)
+            .map(|c| (c.kde_title_bar_unread, c.kde_title_text_unread))
+            .unwrap_or_default()
+    };
+    let window = "[Colors:Window]\nBackgroundNormal=32,35,38\nForegroundNormal=252,252,252\n";
+    let effects = "[ColorEffects:Inactive]\nEnable=true\n";
+    let lone = |background: &str, foreground: &str| {
+        flags(&format!(
+            "{window}[Colors:Header]\nBackgroundNormal={background}\n\
+             ForegroundNormal={foreground}\n"
+        ))
+    };
+    assert_eq!(lone("41,44,48", "1,2,3"), ([false; 2], [false; 2]));
+    assert_eq!(lone("41,44,48", "abc"), ([false; 2], [false; 2]));
+    assert_eq!(lone("41,44,48", "ABC"), ([false; 2], [true; 2]));
+    assert_eq!(lone("41,44,48", "#f00"), ([false; 2], [true; 2]));
+    assert_eq!(lone("#f00", "1,2,3"), ([true; 2], [false; 2]));
+    assert_eq!(lone("41,44,48,128", "1,2,3"), ([true; 2], [false; 2]));
+    assert_eq!(lone("41,44,48", "1,2,3,128"), ([false; 2], [false; 2]));
+    let translucent = format!(
+        "{window}ForegroundNegative=7,8,9\n[Colors:Header]\nBackgroundNormal=41,44,48,128\n\
+         ForegroundNormal=1,2,3\n"
+    );
+    let negative = |text: &str| os_colors_of(text).and_then(|c| c.kde_title_bar_inactive_negative);
+    assert_eq!(negative(&translucent), rgb(7, 8, 9));
+    let translucent = format!("{translucent}{effects}");
+    assert_eq!(flags(&translucent), ([true; 2], [false, true]));
+    assert_eq!(negative(&translucent), None);
+    let both = |header: &str, sub: &str, more: &str| {
+        flags(&format!(
+            "{window}[Colors:Header]\n{header}[Colors:Header][Inactive]\n{sub}{more}"
+        ))
+    };
+    let (header, sub) = (
+        "BackgroundNormal=41,44,48\nForegroundNormal=1,2,3\n",
+        "BackgroundNormal=5,6,7\nForegroundNormal=4,4,4\n",
+    );
+    assert_eq!(both(header, sub, ""), ([false; 2], [false; 2]));
+    assert_eq!(
+        both(
+            header,
+            "BackgroundNormal=5,6,7\nForegroundNormal=#f00\n",
+            ""
+        ),
+        ([false; 2], [false, true])
+    );
+    assert_eq!(
+        both(
+            header,
+            "BackgroundNormal=5,6,7\nForegroundNormal=#ff0000\n",
+            ""
+        ),
+        ([false; 2], [false; 2])
+    );
+    assert_eq!(
+        both(header, "BackgroundNormal=red\nForegroundNormal=4,4,4\n", ""),
+        ([false, true], [false; 2])
+    );
+    let invalid = "BackgroundNormal=\nForegroundNormal=abc\n";
+    assert_eq!(both(invalid, sub, ""), ([false; 2], [false; 2]));
+    assert_eq!(both(invalid, sub, effects), ([true, false], [false; 2]));
+    let window_set = |foreground: &str, more: &str| {
+        flags(&format!(
+            "[Colors:Window]\nBackgroundNormal=32,35,38\nForegroundNormal={foreground}\n{more}"
+        ))
+    };
+    assert_eq!(window_set("1,2,3", ""), ([false; 2], [false; 2]));
+    assert_eq!(window_set("#f00", ""), ([false; 2], [true; 2]));
+    assert_eq!(window_set("abc", ""), ([false; 2], [false; 2]));
+    assert_eq!(window_set("abc", effects), ([false; 2], [true; 2]));
+    assert_eq!(
+        window_set("#f00", "[WM]\nactiveBackground=1,2,3\n"),
+        ([false; 2], [false; 2])
+    );
+}
+
+/// Review 86, MINOR 1, and probe Q76: of the values with a comma that are no colour, only the
+/// shapes measured count as a missing key: in `[Colors:Window]` two numbers ("10,20"), a single
+/// letter among two numbers ("300,x,12", "300,X,12"), three numbers one past 255 ("300,40,12")
+/// (K1234), three single lower-case letters ("a,b,c") and five numbers ("1,2,3,4,5") (K1255:
+/// ForegroundNormal Breeze Light's #232629, ForegroundNegative 218,68,83); with both Header
+/// groups the first two and three letters (K1241, K1253). Every other shape is not read.
+#[test]
+fn only_the_comma_forms_measured_count_as_missing() {
+    for value in [
+        "10,20",
+        "300,x,12",
+        "300,X,12",
+        "x,300,12",
+        "1,2,z",
+        "300,40,12",
+        "1,2,999",
+        "a,b,c",
+        "1,2,3,4,5",
+    ] {
+        assert!(is_measured_comma_form(WINDOW, value), "{value}");
+    }
+    for value in [
+        "A,B,C",
+        "a,b,C",
+        "300,xy,12",
+        "x,y,12",
+        "1,2,3",
+        "10",
+        "1,2,3,4",
+        "1,2,3,4,5,6",
+        "1,2,3,x,5",
+        "10,x",
+        ",1,2",
+        "1,,2",
+    ] {
+        assert!(!is_measured_comma_form(WINDOW, value), "{value}");
+    }
+    for (value, measured) in [
+        ("10,20", true),
+        ("300,X,12", true),
+        ("a,b,c", true),
+        ("300,40,12", false),
+        ("1,2,3,4,5", false),
+    ] {
+        for section in [HEADER, HEADER_INACTIVE] {
+            assert_eq!(
+                is_measured_comma_form(section, value),
+                measured,
+                "{section} {value}"
+            );
+        }
+    }
+    let window = |value: &str| {
+        os_colors_of(&format!(
+            "[Colors:Window]\nBackgroundNormal=32,35,38\nForegroundNormal={value}\n\
+             ForegroundNegative={value}\n"
+        ))
+        .map(|c| {
+            let window = c.surfaces.and_then(|s| s.window).unwrap_or_default();
+            (window.foreground, c.kde_title_bar_inactive_negative)
+        })
+        .unwrap_or_default()
+    };
+    for value in ["300,x,12", "a,b,c", "300,X,12", "1,2,3,4,5"] {
+        assert_eq!(
+            window(value),
+            (rgb(35, 38, 41), rgb(218, 68, 83)),
+            "{value}"
+        );
+    }
+    assert_eq!(window("A,B,C"), (None, None));
+}
+
+/// K1256, K1257 (probe Q76, light and dark, the effects off and on): a scheme file with the
+/// Header group alone is applied as it is, no subgroup written, and KWin draws the Header group:
+/// the close Header's own negative, Window's where Header lacks it, as kdeglobals with that
+/// group alone gives (K1213 to K1215); with both Header groups the scheme file's is the Window
+/// set's (K1249, K1250).
+#[test]
+fn a_scheme_file_with_the_header_group_alone_keeps_header_s_close_colour() {
+    let window = "[Colors:Window]\nBackgroundNormal=32,35,38\nForegroundNegative=1,2,3\n\
+                  [Colors:View]\nBackgroundNormal=20,22,24\n";
+    let text =
+        format!("{window}[Colors:Header]\nBackgroundNormal=41,44,48\nForegroundNegative=4,5,6\n");
+    let file = scheme_file(&text);
+    assert_eq!(file.colors.kde_title_bar_inactive_negative, rgb(4, 5, 6));
+    assert!(!file.colors.kde_title_bars_from_wm);
+    assert_eq!(
+        os_colors_of(&text).and_then(|c| c.kde_title_bar_inactive_negative),
+        rgb(4, 5, 6)
+    );
+    let without = format!("{window}[Colors:Header]\nBackgroundNormal=41,44,48\n");
+    assert_eq!(
+        scheme_file(&without).colors.kde_title_bar_inactive_negative,
+        rgb(1, 2, 3)
+    );
+    let both = format!("{text}[Colors:Header][Inactive]\nForegroundNegative=7,8,9\n");
+    assert_eq!(
+        scheme_file(&both).colors.kde_title_bar_inactive_negative,
+        rgb(1, 2, 3)
+    );
 }
 
 /// K1245 (probe Q74, light and dark, the effects off and on): Q74's schemes without a Header

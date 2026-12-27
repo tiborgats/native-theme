@@ -358,13 +358,18 @@ pub struct OsColors {
     /// K1240). For a scheme file without a Header group and without `[WM]`,
     /// for which Plasma writes a `[WM]` group from the Window set and no
     /// negative, the `[Colors:Window]` key as written, 237,21,2 where it is
-    /// missing (K1245). A value with a comma in one of the forms measured
+    /// missing (K1245); for one with the Header group alone as kdeglobals
+    /// (K1257, probe Q76). A value with a comma in one of the forms measured
     /// counts as missing, in the Header groups too where the file has both
     /// (K1234, K1241); an empty value or a word that names no colour is an
     /// invalid colour, which lights no close fill (K1235, K1242): `None`; a
     /// value of a form not measured `None`, the Window set's not standing
-    /// in for a Header one. `None` where the file states no colour set (not
-    /// read).
+    /// in for a Header one. `None` with the inactive effects on where the
+    /// inactive title bar's background is unknown
+    /// ([`Self::kde_title_bar_unread`]), as the close is taken through them
+    /// against it (K1254, probe Q76: over a bar of four numbers the close
+    /// translucent, not measured on the screen). `None` where the file
+    /// states no colour set (not read).
     pub kde_title_bar_inactive_negative: Option<Color>,
     /// KDE: whether the active and the inactive title text is an invalid
     /// `ForegroundNormal` (an empty value or a word that names no colour) of
@@ -377,8 +382,13 @@ pub struct OsColors {
     /// the title bar's foreground then states as #000000 (kde-more.md K1235,
     /// measured, probe Q73, the Window set without its `[Inactive]`
     /// subgroup; K1242, probe Q74, the Header groups; light and dark; their
-    /// press not measured; with the effects on not measured, the title's
-    /// colour not stated). Under the Window set the inactive title is
+    /// press not measured; under the Window set with the effects on not
+    /// measured, the title's colour not stated). Under the Header set the
+    /// active title is black with the effects on too, and the inactive one,
+    /// with them on, is no invalid colour: KWin draws the black taken
+    /// through the effects, glyphs and fills included, so `false` there
+    /// (K1251 to K1253, probe Q76, the lone Header group and both, light and
+    /// dark). Under the Window set the inactive title is
     /// `[Colors:Window][Inactive]`'s where the file has it, whose values are
     /// never read as invalid (not measured), so `false` there.
     pub kde_title_text_invalid: [bool; 2],
@@ -387,6 +397,24 @@ pub struct OsColors {
     /// reader does not read (not measured): the Header set then states none
     /// of it, the Window set's not standing in.
     pub kde_header_unread: [bool; 2],
+    /// KDE: whether the active and the inactive title bar's background is a
+    /// colour the reader does not know where KWin reads it from a colour
+    /// set, the Header set or the Window set: a value the reader does not
+    /// read, an invalid colour with the inactive effects on (not measured),
+    /// or four numbers, which KWin's window capture held at another alpha
+    /// than the key's, what the screen shows not measured (kde-more.md
+    /// K1254, probe Q76). The title bar's fill and the lit glyphs drawn in
+    /// it are then not stated, the preset's not standing in.
+    pub kde_title_bar_unread: [bool; 2],
+    /// KDE: whether the active and the inactive title text is a colour the
+    /// reader does not know where KWin reads it from a colour set, as
+    /// [`Self::kde_title_bar_unread`], the inactive one also where the
+    /// inactive effects are on and the inactive bar, which they take it
+    /// against, is unknown: the title's colour, the minimize,
+    /// maximize and restore fills and glyphs and a monochrome window icon's
+    /// ink are then not stated, as under an invalid title text whose colour
+    /// is not stated ([`Self::kde_title_text_invalid`]).
+    pub kde_title_text_unread: [bool; 2],
 }
 
 impl OsColors {
@@ -449,6 +477,8 @@ impl OsColors {
             kde_title_bar_inactive_negative: None,
             kde_title_text_invalid: [false; 2],
             kde_header_unread: [false; 2],
+            kde_title_bar_unread: [false; 2],
+            kde_title_text_unread: [false; 2],
         }
     }
 
@@ -487,6 +517,8 @@ impl OsColors {
             kde_title_bar_inactive_negative,
             kde_title_text_invalid: _,
             kde_header_unread: _,
+            kde_title_bar_unread: _,
+            kde_title_text_unread: _,
         } = self;
         surfaces
             .as_ref()
@@ -1097,9 +1129,11 @@ pub(crate) mod cases;
 #[cfg(all(target_os = "linux", feature = "kde"))]
 pub(super) mod kde;
 /// Plasma's dark-or-light rule: the clean-room function of `v0.8.0-rc1`
-/// (`src/cleanroom_readers/kde_color_scheme.rs`), carried unchanged with its
-/// vector test, `tests/vectors/reader.kde_color_scheme.tsv`; `detect`'s dark
-/// mode on KDE decides by it too.
+/// (`src/cleanroom_readers/kde_color_scheme.rs`), carried with its vector
+/// test, `tests/vectors/reader.kde_color_scheme.tsv`, a window colour written
+/// `#rrggbb` or as a colour name read as the KDE reader reads its colours
+/// since 0.8.3 (the table's rows for them recorded from Plasma); `detect`'s
+/// dark mode on KDE decides by it too.
 #[cfg(all(target_os = "linux", feature = "kde"))]
 #[allow(
     clippy::integer_division,
