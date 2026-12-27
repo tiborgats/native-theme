@@ -2677,7 +2677,16 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
         cx: &mut TableCx<'_, S>,
     ) -> impl IntoElement {
         let col = self.column_at(col_ix, cx);
-        let content = self.source.render_th(col, window, cx).into_any_element();
+        // Where the mirror keeps the selection itself, the section of a
+        // column that holds a selected item is drawn selected, every one
+        // with rows selected (kde-more.md K248, K1172, K1182).
+        let head = self
+            .owned
+            .get()
+            .map(|_| self.change_selection(|selection| selection.touches_column(col)));
+        let content = super::table_parts::with_head(head, || {
+            self.source.render_th(col, window, cx).into_any_element()
+        });
         let column = self.source.column(col, cx);
         let size = self.source.size(cx);
         let pad = column.paddings.unwrap_or_else(|| size.table_cell_padding());

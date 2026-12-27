@@ -569,3 +569,49 @@ fn right_to_left_the_menu_ends_at_the_point_near_the_pointer(base: &mut TestAppC
         assert_eq!(menu.ends_at, near, "({dx}, {dy})");
     }
 }
+
+/// K248, K1172, K1182: where the mirror keeps the selection itself, it
+/// tells each header cell whether its column holds a selected item, which
+/// stands over what the source tells the cell; elsewhere the source's
+/// word stands.
+#[gpui::test]
+fn the_mirror_tells_a_head_cell_its_column_is_selected(base: &mut TestAppContext) {
+    let cx = window_with(
+        base,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(|_, _| div().into_any_element()),
+    );
+    cx.update(|_, cx| {
+        let parts = TableParts::of(cx, gpui_component::Size::default());
+        let head = |owned: Option<bool>, told: bool| {
+            crate::widgets::table_parts::with_head(owned, || {
+                parts.head_cell(1, div()).selected(told)
+            })
+        };
+        assert!(head(Some(true), false).is_selected(), "a selected column");
+        assert!(head(Some(true), true).is_selected());
+        assert!(!head(Some(false), true).is_selected(), "another column");
+        assert!(head(None, true).is_selected(), "the source's word");
+        assert!(!head(None, false).is_selected());
+        assert!(
+            !parts.head_cell(0, div()).is_selected(),
+            "nothing told, unselected"
+        );
+    });
+}
+
+/// K1182: clicking a column's cell in a table selecting columns selects
+/// that column alone, the one the mirror's head cells are told of.
+#[gpui::test]
+fn a_column_click_selects_the_column_its_head_cell_shows(base: &mut TestAppContext) {
+    let mode = Some((SelectionMode::Extended, SelectionUnit::Columns));
+    let (cx, state, _) = picks_window(base, mode, false);
+    click(cx, (3, 1), Modifiers::none());
+    let touched: Vec<bool> = cx.update(|_, cx| {
+        let selection = state.read(cx).delegate().selection();
+        (0..WIDTHS.len())
+            .map(|col| selection.touches_column(col))
+            .collect()
+    });
+    assert_eq!(touched, [false, true, false]);
+}
