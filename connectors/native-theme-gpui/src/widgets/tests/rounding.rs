@@ -80,6 +80,75 @@ fn a_box_at_fractional_places_has_its_edges_on_device_pixels(cx: &mut TestAppCon
     }
 }
 
+/// A text's box is its shaped width rounded up to a whole logical pixel
+/// (gpui 0.3.0 elements/text.rs and gpui-fast 0.1.23 fast/text.rs, the
+/// text's `size.width`), then up to a whole device pixel (taffy.rs,
+/// `snap_measured_size_to_device_pixels`), and what follows it starts at
+/// that edge: no element the connector builds from gpui's keeps a label's
+/// fractional width (the trial of showcase entries 493 and 662).
+#[gpui::test]
+fn a_texts_width_is_rounded_up_to_whole_pixels(cx: &mut TestAppContext) {
+    // gpui's test text system lays each letter 0.6 of the size wide
+    // (`NoopTextSystem::layout_line`): three letters at 11 are 19.8.
+    const SIZE: f32 = 11.0;
+    const TEXT: &str = "Lab";
+    let cx = window_with(
+        cx,
+        None,
+        Box::new(|_, _| {
+            div()
+                .flex()
+                .flex_row()
+                .text_size(px(SIZE))
+                .child(div().debug_selector(|| "text".into()).child(TEXT))
+                .child(
+                    div()
+                        .debug_selector(|| "after".into())
+                        .w(px(10.))
+                        .h(px(10.)),
+                )
+                .into_any_element()
+        }),
+    );
+    for scale in [1.0, 1.25, 1.5] {
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        let shaped = cx.update(|window, _| {
+            let runs = [window.text_style().to_run(TEXT.len())];
+            #[allow(
+                clippy::disallowed_methods,
+                reason = "the text holds no newline and its one run is the whole text, so it \
+                          neither splits a character nor runs past the text, the cases the ban \
+                          names"
+            )]
+            let line = window
+                .text_system()
+                .shape_line(TEXT.into(), px(SIZE), &runs, None);
+            f32::from(line.width())
+        });
+        assert!(
+            shaped.fract() > 0.0,
+            "the shaped width {shaped} is fractional"
+        );
+        let [text, after] = ["text", "after"].map(|name| bounds(cx, name));
+        let [left, right] = [text.left(), text.right()].map(|v| f32::from(v) * scale);
+        let rule = (shaped.ceil() * scale).ceil();
+        assert!(
+            (right - left - rule).abs() < 0.001,
+            "at {scale}: {left} to {right} device pixels, the rule {rule} wide"
+        );
+        assert!(
+            (left - left.round()).abs() < 0.001,
+            "at {scale}: the text's left edge at {left}"
+        );
+        assert_eq!(
+            after.left(),
+            text.right(),
+            "at {scale}: what follows starts at the text's edge"
+        );
+    }
+}
+
 /// The baselines of our widgets' labels beside Qt's (kde-more.md K188): read
 /// from the scene on GPUI Fast, and on GPUI, whose scene shows no glyph, from
 /// the pixels its headless renderer draws, where the machine has a GPU
@@ -111,6 +180,14 @@ pub(super) mod baselines {
     /// Noto Sans' line metrics, and gives every glyph one device pixel on its
     /// baseline row, at the glyph's origin.
     pub(in crate::widgets::tests) struct NotoSansLines;
+
+    thread_local! {
+        /// Each glyph [`NotoSansLines`] was asked the raster bounds of, at
+        /// its scale, with its horizontal subpixel variant: both engines ask
+        /// as they paint a glyph not yet cached (`Window::paint_glyph`).
+        static VARIANTS: std::cell::RefCell<Vec<(GlyphId, f32, u8)>> =
+            const { std::cell::RefCell::new(Vec::new()) };
+    }
 
     impl gpui::PlatformTextSystem for NotoSansLines {
         fn add_fonts(&self, fonts: Vec<std::borrow::Cow<'static, [u8]>>) -> gpui::Result<()> {
@@ -144,8 +221,15 @@ pub(super) mod baselines {
         }
         fn glyph_raster_bounds(
             &self,
-            _: &gpui::RenderGlyphParams,
+            params: &gpui::RenderGlyphParams,
         ) -> gpui::Result<Bounds<gpui::DevicePixels>> {
+            VARIANTS.with(|told| {
+                told.borrow_mut().push((
+                    params.glyph_id,
+                    params.scale_factor,
+                    params.subpixel_variant.x,
+                ))
+            });
             Ok(Bounds {
                 origin: gpui::point(gpui::DevicePixels(0), gpui::DevicePixels(0)),
                 size: gpui::size(gpui::DevicePixels(1), gpui::DevicePixels(1)),
@@ -163,7 +247,19 @@ pub(super) mod baselines {
                 clippy::disallowed_methods,
                 reason = "gpui's no-op test text system, not the Linux or macOS one the ban is for"
             )]
-            let line = gpui::NoopTextSystem.layout_line(text, font_size, runs);
+            let mut line = gpui::NoopTextSystem.layout_line(text, font_size, runs);
+            // Each glyph by its character, which gpui's no-op system gives one
+            // id for every character of one UTF-16 unit: [`VARIANTS`] tells
+            // a label's first glyph by it.
+            for run in &mut line.runs {
+                let mut glyphs = std::mem::take(&mut run.glyphs).into_vec();
+                for glyph in &mut glyphs {
+                    if let Some(c) = text.get(glyph.index..).and_then(|rest| rest.chars().next()) {
+                        glyph.id = GlyphId(u32::from(c));
+                    }
+                }
+                run.glyphs = gpui::ShapedGlyphs::from_vec(glyphs);
+            }
             LineLayout {
                 ascent: font_size * (f32::from(ASCENT) / 1000.0),
                 descent: font_size * (f32::from(DESCENT) / 1000.0),
@@ -1191,6 +1287,127 @@ pub(super) mod baselines {
             }
         }
         assert!(off.is_empty(), "{off:#?}");
+    }
+
+    /// K325: a kde-breeze tab's label starts where Qt starts the pen of a
+    /// text it centres across the tab, the core's `qt_centred_pen_x` on the
+    /// label's advance as Qt lays it (`bounding::advance`) in the tab's outer
+    /// bounds, at each of [`SCALES`], for K325's texts "H", "Ok", "Apply" and
+    /// "First" in 10 pt Noto Sans, within a quarter device pixel on both
+    /// engines: the first glyph's subpixel variant (the quarter step within
+    /// its pixel) is the step both engines quantise that pen to (the pixel at
+    /// or below it, the nearest of four steps within it, ties toward the
+    /// pixel, the last carried into the next: gpui 0.3.0 `Window::paint_glyph`,
+    /// `round_half_toward_zero`; gpui-fast 0.1.24 fast/glyphs.rs,
+    /// `quantize_axis`), and on GPUI Fast, whose scene the test reads, the
+    /// glyph's pixel is that pixel. The old label started at its box's left
+    /// edge, on a whole device pixel, variant 0: at least one case is checked
+    /// to lie elsewhere. Skipped without the system's static Noto Sans
+    /// Regular, its reason printed after "Noto Sans figures skipped:".
+    #[cfg(all(
+        feature = "system-fonts",
+        any(target_os = "linux", target_os = "freebsd")
+    ))]
+    #[gpui::test]
+    fn a_tabs_label_starts_at_qts_centred_pen(base: &mut TestAppContext) {
+        use crate::widgets::bounding::tests::noto_sans;
+        if let Err(reason) = noto_sans() {
+            println!("Noto Sans figures skipped: {reason}");
+            return;
+        }
+        let r = breeze_at(10.0);
+        let text = r.tab.label(WidgetState::NONE);
+        let mut apart = 0;
+        for label in ["H", "Ok", "Apply", "First"] {
+            let Some(advance) = crate::widgets::bounding::advance(
+                (&text.family, text.weight, text.style),
+                text.size_px,
+                label,
+            ) else {
+                panic!("Noto Sans gives {label:?} no advance");
+            };
+            let mut app = TestAppContext::build_with_text_system(
+                base.dispatcher.clone(),
+                None,
+                std::sync::Arc::new(NotoSansLines),
+            );
+            let shown = gpui::SharedString::from(label);
+            VARIANTS.with(|told| told.borrow_mut().clear());
+            let cx = window_with_preset_resolved(
+                &mut app,
+                &r,
+                Box::new(move |_, _| {
+                    TabBar::new("t")
+                        .child(Tab::new(shown.clone()).debug_selector(|| "tab".into()))
+                        .into_any_element()
+                }),
+            );
+            let first_glyph = label.chars().next().map(|c| GlyphId(u32::from(c)));
+            for scale in SCALES {
+                cx.simulate_scale_factor_change(scale);
+                redraw(cx);
+                let tab = bounds(cx, "tab");
+                let pen = native_theme::fonts::qt_centred_pen_x(
+                    f32::from(tab.left()),
+                    f32::from(tab.size.width),
+                    advance,
+                ) * scale;
+                let whole = pen.floor();
+                let steps = ((pen - whole) * 4.0 - 0.5).ceil();
+                let variant = if steps >= 4.0 {
+                    0
+                } else {
+                    #[allow(
+                        clippy::cast_possible_truncation,
+                        clippy::cast_sign_loss,
+                        reason = "a step of 0 to 3"
+                    )]
+                    {
+                        steps as u8
+                    }
+                };
+                // Each glyph is asked once per scale and variant (both
+                // engines cache its raster), the window's first frame at 2
+                // included: every variant the label's first glyph took at
+                // this scale.
+                let mut variants: Vec<u8> = VARIANTS.with(|told| {
+                    told.borrow()
+                        .iter()
+                        .filter(|(glyph, at, _)| Some(*glyph) == first_glyph && *at == scale)
+                        .map(|(_, _, variant)| *variant)
+                        .collect()
+                });
+                variants.dedup();
+                assert_eq!(
+                    variants,
+                    [variant],
+                    "{label:?} at {scale}: Qt's pen at {pen} device px, its quarter step"
+                );
+                #[cfg(feature = "gpui-fast")]
+                {
+                    let expected = if steps >= 4.0 { whole + 1.0 } else { whole };
+                    let [left, right] = [tab.left(), tab.right()].map(|v| f32::from(v) * scale);
+                    let first = cx
+                        .update(|window, _| scene_read::scene_glyphs(window))
+                        .into_iter()
+                        .map(|(glyph, _)| glyph.origin.x.0)
+                        .filter(|x| (left..right).contains(x))
+                        .reduce(f32::min);
+                    assert_eq!(
+                        first,
+                        Some(expected),
+                        "{label:?} at {scale}: Qt's pen at {pen} device px, its pixel"
+                    );
+                }
+                if variant != 0 {
+                    apart += 1;
+                }
+            }
+        }
+        assert!(
+            apart > 0,
+            "no case tells Qt's pen from the label box's left edge"
+        );
     }
 
     #[gpui::test]

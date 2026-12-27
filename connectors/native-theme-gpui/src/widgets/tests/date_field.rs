@@ -69,8 +69,9 @@ fn closed<'a>(
                 });
                 let tell = tell.clone();
                 cx.subscribe(&state, move |_, _, event, _| {
-                    let DateFieldEvent::Change(date) = event;
-                    tell.borrow_mut().push(*date);
+                    if let DateFieldEvent::Change(date) = event {
+                        tell.borrow_mut().push(*date);
+                    }
                 })
                 .detach();
                 state
@@ -1706,6 +1707,80 @@ fn a_press_beside_an_inner_popup_closes_it_alone(cx: &mut TestAppContext) {
     assert!(!field.is_open(cx), "then the calendar");
 }
 
+/// The pointer moved where nothing of the field lies, and the frame drawn.
+fn pointer_away(cx: &mut VisualTestContext) {
+    cx.simulate_mouse_move(gpui::point(px(900.), px(700.)), None, Modifiers::default());
+    redraw(cx);
+}
+
+/// K328: a month's arrow, an auto-raised tool button, takes its hover line
+/// in the first frame under the pointer and leaves it over 100 ms,
+/// `toolbar.button`'s HOVER line half way to its resting one at 50 ms
+/// (K328: #3daee9 at once, out in about 100 to 110 ms); the year's button
+/// is drawn checked, in `toolbar.button(CHECKED)`'s line (K328: the frame
+/// 1 logical inside, #d1d1d2), while its field is open, and not once
+/// Escape has left the field.
+#[gpui::test]
+fn the_arrows_hover_line_and_the_checked_year_button_are_k328s(cx: &mut TestAppContext) {
+    use super::button::quads_within;
+    use super::fades::{lined, mixed, pass};
+    let r = kde();
+    let (cx, _) = opened(cx, Some(&r), DateLocale::default());
+    let line = |state| {
+        crate::line_of(&r.toolbar.button(state), "line")
+            .expect("a line")
+            .1
+    };
+    let (rest, hovered) = (line(WidgetState::NONE), line(WidgetState::HOVER));
+    pointer_away(cx);
+    pass(cx, 200);
+    let arrow = bounds(cx, "native-month-back");
+    cx.simulate_mouse_move(arrow.center(), None, Modifiers::default());
+    redraw(cx);
+    assert!(
+        lined(cx, arrow, hovered),
+        "the first frame under the pointer"
+    );
+    pass(cx, 200);
+    pointer_away(cx);
+    assert!(
+        lined(cx, arrow, hovered),
+        "the first frame after it has left"
+    );
+    pass(cx, 50);
+    let half = mixed(rest, hovered, 0.5);
+    assert!(
+        lined(cx, arrow, half),
+        "50 ms after: {:?}",
+        quads_within(cx, arrow)
+    );
+    pass(cx, 50);
+    assert!(
+        !lined(cx, arrow, half) && !lined(cx, arrow, hovered),
+        "100 ms after"
+    );
+
+    let checked = line(WidgetState::CHECKED);
+    click(cx, "native-year");
+    assert!(shown(cx, "date-year-field"), "the field opens");
+    pointer_away(cx);
+    pass(cx, 200);
+    let year = bounds(cx, "native-year");
+    assert!(
+        lined(cx, year, checked),
+        "checked while its field is open: {:?}",
+        quads_within(cx, year)
+    );
+    press(cx, "escape");
+    assert!(!shown(cx, "date-year-field"), "Escape leaves it");
+    pass(cx, 200);
+    assert!(
+        !lined(cx, year, checked),
+        "unchecked once it is left: {:?}",
+        quads_within(cx, year)
+    );
+}
+
 /// The arrows go a month and back; without an icon theme's files the
 /// months' have the theme's arrow and the years' are not there.
 #[gpui::test]
@@ -1842,6 +1917,73 @@ fn the_grids_keys_move_and_enter_takes(cx: &mut TestAppContext) {
     click(cx, "native-day-2021-01-02");
     assert!(!field.is_open(cx));
     assert_eq!(field.date(cx), Some(date(2021, 1, 2)));
+}
+
+/// Under `calendar.interaction` `KDatePicker` (kde-breeze, K925) Page Up,
+/// Page Down, Home and End do nothing and N with Ctrl is today. Under none
+/// (adwaita) the keys are gpui-base's calendar's: Home and End the week's
+/// first and last day, Page Up and Page Down a month, with Shift a year,
+/// Plus and N nothing, Space takes the date; on the closed field Space and
+/// Up do nothing, Enter opens it, Escape closes it and Delete and Backspace
+/// take the date away, as gpui-component's `DatePicker`; kde-breeze's Delete
+/// does not.
+#[gpui::test]
+fn the_grids_keys_are_the_kits_without_kdatepicker(cx: &mut TestAppContext) {
+    let r = kde();
+    let mut app = cx.clone();
+    let (kcx, field) = opened(&mut app, Some(&r), DateLocale::default());
+    for key in ["pageup", "pagedown", "home", "end"] {
+        press(kcx, key);
+        assert_eq!(field.at(kcx), Some(CHOSEN), "kde-breeze {key}");
+    }
+    press(kcx, "ctrl-n");
+    let today = kcx.update(|_, cx| field.state.read(cx).calendar().read(cx).today());
+    assert_eq!(field.at(kcx), Some(today), "Ctrl+N");
+
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    assert!(r.calendar.interaction.is_none(), "precondition");
+    let (cx, field) = opened(cx, Some(&r), DateLocale::default());
+    for (key, want) in [
+        ("home", date(2020, 12, 14)),
+        ("end", date(2020, 12, 20)),
+        ("pageup", date(2020, 11, 20)),
+        ("shift-pageup", date(2019, 11, 20)),
+        ("pagedown", date(2019, 12, 20)),
+        ("+", date(2019, 12, 20)),
+        ("n", date(2019, 12, 20)),
+        ("right", date(2019, 12, 21)),
+    ] {
+        press(cx, key);
+        assert_eq!(field.at(cx), Some(want), "adwaita {key}");
+    }
+    press(cx, "space");
+    assert!(!field.is_open(cx), "Space takes the date");
+    assert_eq!(field.date(cx), Some(date(2019, 12, 21)));
+    for key in ["space", "up"] {
+        press(cx, key);
+        assert!(!field.is_open(cx), "the closed field's {key}");
+        assert_eq!(field.date(cx), Some(date(2019, 12, 21)), "{key}");
+    }
+    press(cx, "enter");
+    assert!(field.is_open(cx), "Enter opens it");
+    press(cx, "escape");
+    assert!(!field.is_open(cx), "Escape closes it");
+    for key in ["delete", "backspace"] {
+        cx.update(|window, cx| {
+            field
+                .state
+                .update(cx, |s, cx| s.set_date(Some(CHOSEN), window, cx))
+        });
+        press(cx, key);
+        assert_eq!(field.date(cx), None, "{key} takes the date away");
+    }
+
+    let r = kde();
+    let mut app = cx.clone();
+    let (kcx, field) = closed(&mut app, Some(&r), DateLocale::default());
+    focus_next(kcx);
+    press(kcx, "delete");
+    assert_eq!(field.date(kcx), Some(CHOSEN), "kde-breeze's Delete");
 }
 
 /// Puts `field` at [`CHOSEN`], the dates `refused` says not to be chosen.
@@ -2517,6 +2659,67 @@ mod by_name {
         for there in ["native-month-back", "native-month-on"] {
             assert!(shown(cx, there), "{there}");
         }
+    }
+
+    /// K328: the today button is a push button, not auto-raised as the
+    /// arrows: at rest in `button.body`'s line (K328: #d1d1d2 1 logical
+    /// inside), under the pointer in its hovered line (#3daee9), pressed in
+    /// its pressed fill (#c3e5f6).
+    #[gpui::test]
+    fn the_today_button_has_a_push_buttons_three_looks(cx: &mut TestAppContext) {
+        use super::super::button::quads_within;
+        use super::super::fades::{filled, lined, pass};
+        const NAME: &str =
+            "widgets::tests::date_field::by_name::the_today_button_has_a_push_buttons_three_looks";
+        if !in_child() {
+            let ran = run(NAME, Child::kde("today"), |icons| {
+                write_scalable_theme(icons, "today", &[("go-jump-today", BOX)])
+            });
+            assert!(ran.is_ok(), "{ran:?}");
+            return;
+        }
+        let mut r = kde();
+        r.icons.theme = Some("today".to_owned().into());
+        let (cx, _) = opened(cx, Some(&r), DateLocale::default());
+        let body = |state| {
+            r.button
+                .body(native_theme::ButtonQuery::default().state(state))
+        };
+        let line = |state| crate::line_of(&body(state), "line").expect("a line").1;
+        let today = bounds(cx, "native-today");
+        pointer_away(cx);
+        pass(cx, 200);
+        assert!(
+            lined(cx, today, line(WidgetState::NONE)),
+            "at rest: {:?}",
+            quads_within(cx, today)
+        );
+        cx.simulate_mouse_move(today.center(), None, Modifiers::default());
+        pass(cx, 200);
+        assert!(
+            lined(cx, today, line(WidgetState::HOVER)),
+            "under the pointer: {:?}",
+            quads_within(cx, today)
+        );
+        cx.simulate_mouse_down(
+            today.center(),
+            gpui::MouseButton::Left,
+            Modifiers::default(),
+        );
+        pass(cx, 200);
+        let pressed = crate::fill_of(&body(WidgetState::HOVER | WidgetState::PRESSED), "fill")
+            .expect("a fill")
+            .expect("a fill");
+        assert!(
+            filled(cx, today, pressed),
+            "pressed: {:?}",
+            quads_within(cx, today)
+        );
+        cx.simulate_mouse_up(
+            today.center(),
+            gpui::MouseButton::Left,
+            Modifiers::default(),
+        );
     }
 
     const DARK_BOX: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="#232629" d="M0 0h16v16H0z"/></svg>"##;

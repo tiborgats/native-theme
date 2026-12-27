@@ -18,8 +18,8 @@ use gpui::{
     deferred, div, prelude::FluentBuilder as _, px, rems, svg,
 };
 use gpui_base::{
-    Align, DeferredPopover, GlobalState, LayoutDirection, LogicalStyledExt as _, POPUP_PRIORITY,
-    Placement, Positioner,
+    Align, DeferredPopover, GlobalState, LayoutDirection, LogicalStyledExt as _, Placement,
+    Positioner,
 };
 use gpui_component::{ActiveTheme as _, Icon, IconName, IconNamed as _};
 #[cfg(all(
@@ -451,7 +451,7 @@ fn by_pointer(
     } else {
         positioner
     };
-    layer(positioner.child(QtPlaced::at_pointer(menu, at, rtl, open, pointer)))
+    layer(positioner.child(QtPlaced::at_pointer(menu, at, rtl, open, pointer).cut_to_window()))
 }
 
 /// Where [`popup_at`] places a menu. Where the theme places a context menu
@@ -500,7 +500,8 @@ fn placed_as_kdes(cx: &App) -> bool {
 
 /// Whether the theme states `menu.interaction` (kde-breeze's `QMenu`): the
 /// menu's and the bar's keys, and a button's menu opening at Space's press
-/// and Enter's release. Where it does not, a menu answers no key of KDE's
+/// and Enter's release. Where it does not, a menu answers no key of KDE's,
+/// Escape closing it as gpui-component's `PopupMenu` ([`Menu::kit_escape`]),
 /// and a button's menu opens at the left press, as gpui-base's `Popover`
 /// opens one, and at Enter and Space by gpui's keyboard click.
 fn qmenu(cx: &App) -> bool {
@@ -533,7 +534,7 @@ pub(super) fn vanishing_at(leaving: &Leaving<Point<Pixels>>, cx: &App) -> Vec<An
 /// [`popup_by`] drew it in. It takes no input: KWin fades the picture of a
 /// window that is closed already, and what lies under it has the pointer.
 fn vanishing_by(menu: Entity<Menu>, positioner: Positioner) -> AnyElement {
-    layer(positioner.child(QtPlaced::new(menu)))
+    layer(positioner.child(QtPlaced::new(menu).cut_to_window()))
 }
 
 /// `popup` over a dialog, a sheet or a popover it opened in: gpui draws the
@@ -541,7 +542,7 @@ fn vanishing_by(menu: Entity<Menu>, positioner: Positioner) -> AnyElement {
 /// one priority in the order they are laid out in.
 fn layer(popup: impl IntoElement) -> AnyElement {
     deferred(popup)
-        .with_priority(POPUP_PRIORITY)
+        .with_priority(super::popup::priority())
         .into_any_element()
 }
 
@@ -552,7 +553,7 @@ fn popup_by(menu: Entity<Menu>, positioner: Positioner) -> AnyElement {
         positioner
             .occlude()
             .child(wheel_blocker(&menu))
-            .child(QtPlaced::new(menu)),
+            .child(QtPlaced::new(menu).cut_to_window()),
     )
 }
 
@@ -669,7 +670,7 @@ impl CoveredBy {
         let laid = Laid::default();
         let popup = div()
             .flex()
-            .child(QtPlaced::new(menu.clone()))
+            .child(QtPlaced::new(menu.clone()).cut_to_window())
             .child(laid.clone());
         Self {
             menu,
@@ -814,6 +815,8 @@ pub struct MenuLook {
     /// Whether the theme states `menu.interaction` (kde-breeze's `QMenu`),
     /// whose keys the menu then takes.
     qmenu: bool,
+    /// The scrollers of a menu that does not fit, under `QMenu`.
+    scrollers: Option<scrollers::ScrollersLook>,
 }
 
 /// The four states a row is drawn at.
@@ -971,7 +974,11 @@ impl MenuLook {
         });
         let icon = m.icon(WidgetState::NONE);
         let line = r.typography.line_height_multiplier;
+        let scrollers = (m.interaction == Some(native_theme::MenuInteraction::QMenu))
+            .then(|| scrollers::ScrollersLook::of(r, &panel))
+            .flatten();
         Ok(Self {
+            scrollers,
             panel,
             padding: crate::padding_of(&rest),
             bands: bands_inside(&rest, "menu.item").map(Option::unwrap_or_default),
@@ -991,8 +998,8 @@ impl MenuLook {
             separator,
             section: m.section,
             section_font: LabelFont::of(&m.section_label, line, "menu.section_label").ok(),
-            section_text: crate::text_color_of(&m.section_label)
-                .or_else(|| r.colors.window.foreground.map(crate::hsla)),
+            // gpui-component's heading colour where it states none (`section`).
+            section_text: crate::text_color_of(&m.section_label),
             submenu_offset: m.submenu_offset,
             hover_open: r
                 .timings
@@ -1087,8 +1094,28 @@ const KIT_PANEL_BORDER: f32 = 1.0;
 /// How far a popup keeps from the window's edges: gpui-base's
 /// `Positioner`'s own viewport margin (`positioner.rs`, `Positioner::side`
 /// and `Positioner::corner`: `margin: px(4.)`), in px. A menu higher than
-/// the window scrolls within what is left.
+/// the window scrolls within what is left, but where the theme cuts it to
+/// the window ([`cut_to_window`]).
 pub(super) const VIEWPORT_MARGIN: f32 = 4.0;
+
+/// How much less high than the window a menu cut to it is
+/// ([`cut_to_window`]): kde-more.md K1005, the menu 599 high on a screen
+/// 600 high at scale 1, and 299 on 300 at 2, in logical px.
+pub(super) const CUT_SHORT: f32 = 1.0;
+
+/// Whether the theme cuts a menu higher than the window to it
+/// (`menu.interaction` `QMenu`): the menu stands from the window's top and
+/// is [`CUT_SHORT`] less high than it, where KDE's Qt cuts it to the screen
+/// (kde-more.md K1005: popped up at (100, 40) on a screen 800 by 600, at
+/// y 0 and 599 high); the edges are the window's, where Qt's are the
+/// screen's. Elsewhere gpui-component's own: the menu keeps
+/// [`VIEWPORT_MARGIN`] from the window's edges.
+pub(super) fn cut_to_window(cx: &App) -> bool {
+    ThemeSource::of(cx)
+        .and_then(|t| t.look(|r| Ok(r.menu.interaction)))
+        .flatten()
+        == Some(native_theme::MenuInteraction::QMenu)
+}
 
 /// gpui-component's separator, a 2 px line with 0.125 rem above and below
 /// (`PopupMenu::render_item`: `border_b(px(2.))`, `my_0p5`), where the
@@ -1206,9 +1233,10 @@ pub enum MenuEvent {
 /// menu vanishes over `menu.exit_transition`, where the theme states one,
 /// taking no press meanwhile; in an element that goes on drawing it, it
 /// draws nothing once it is gone. It is laid
-/// over the page at gpui-base's `POPUP_PRIORITY`, so a menu opened from an
-/// application's own `deferred` layer is over it only where that layer's
-/// priority is no higher.
+/// at gpui-base's `POPUP_PRIORITY` over the base of the dialog layer it
+/// opens in (`gpui_base::layer_priority`; over the page alone, `POPUP_PRIORITY`
+/// itself), so a menu opened from an application's own `deferred` layer is
+/// over it only where that layer's priority is no higher.
 pub struct Menu {
     rows: Vec<Row>,
     over: Option<OverRow>,
@@ -1229,6 +1257,12 @@ pub struct Menu {
     hover_task: Option<Task<()>>,
     sloppy_task: Option<Task<()>>,
     scroll: ScrollHandle,
+    /// The scrollers laid at the last render, under `QMenu`
+    /// (`MenuLook::scrollers`); the steps the pointer resting on one makes;
+    /// the wheel's turn short of a whole notch.
+    scrollers: Option<scrollers::Laid>,
+    scroller_task: Option<Task<()>>,
+    turned: f32,
     label: Option<SharedString>,
     parts: Option<(usize, MenuPartBounds)>,
     /// The bar a menu bar's menu opened from and its titles, as last laid:
@@ -1357,6 +1391,9 @@ impl Menu {
             hover_task: None,
             sloppy_task: None,
             scroll: ScrollHandle::new(),
+            scrollers: None,
+            scroller_task: None,
+            turned: 0.0,
             label: None,
             parts: None,
             spared: None,
@@ -1533,6 +1570,26 @@ impl Menu {
         }
     }
 
+    /// Escape where the theme states no `menu.interaction`: the menu closes
+    /// with every menu it opened from, as gpui-component's `PopupMenu`
+    /// (`popup_menu.rs`, `dismiss`); a menu laid in place stays, its
+    /// submenu closing.
+    fn kit_escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.parent.as_ref().and_then(WeakEntity::upgrade) {
+            Some(parent) => parent.update(cx, |parent, cx| {
+                if parent.inline {
+                    parent.close_submenu(window, cx);
+                } else {
+                    parent.kit_escape(window, cx);
+                }
+            }),
+            None => {
+                cx.emit(MenuEvent::Escaped);
+                self.dismiss(window, cx);
+            }
+        }
+    }
+
     /// Closes the open submenu and takes the keys back; a menu laid in place
     /// hands them back to the element that had them before the submenu.
     fn close_submenu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1658,7 +1715,17 @@ impl Menu {
         let view = self.scroll.bounds();
         let offset = self.scroll.offset();
         let (top, bottom) = (f32::from(row.top()), f32::from(row.bottom()));
-        let (view_top, view_bottom) = (f32::from(view.top()), f32::from(view.bottom()));
+        // Under scrollers, a row ends and starts where a scroller's step
+        // leaves it, the scroller's height from the menu's outer edge, or
+        // at the view's ends where the scroll reaches them (kde-more.md
+        // K1005: Down past the last row shown, 24 the first time at 1).
+        let (view_top, view_bottom) = match self.scrollers {
+            Some(laid) => (
+                f32::from(view.top()) + laid.reach(true),
+                f32::from(view.bottom()) - laid.reach(false),
+            ),
+            None => (f32::from(view.top()), f32::from(view.bottom())),
+        };
         let by = if top < view_top {
             view_top - top
         } else if bottom > view_bottom {
@@ -1681,12 +1748,18 @@ impl Menu {
     /// Page Up or Page Down: the highlight moves to the farthest row that
     /// fits in view with the one it leaves, in a menu that does not scroll
     /// the first or the last enabled row (probe Q15, K574); with none
-    /// highlighted nothing happens, as in `QMenu`.
+    /// highlighted nothing happens, as in `QMenu` (kde-more.md K1092). In a
+    /// menu that scrolls by its scrollers, as
+    /// [`page_by_scrollers`](Self::page_by_scrollers) says.
     fn page(&mut self, forward: bool, cx: &mut Context<Self>) {
         let view = f32::from(self.scroll.bounds().size.height);
         let Some(from) = self.highlighted else {
             return;
         };
+        if let Some(laid) = self.scrollers {
+            self.page_by_scrollers(forward, laid, cx);
+            return;
+        }
         let span = |ix: usize| {
             let row = self.rows_at.borrow().get(ix).copied().flatten()?;
             Some((f32::from(row.top()), f32::from(row.bottom())))
@@ -1711,6 +1784,64 @@ impl Menu {
         if to.is_some() {
             self.highlight(to, cx);
         }
+    }
+
+    /// Page Down in a menu that scrolls by its scrollers (`QMenu`;
+    /// kde-more.md K1090): the row under the first pixel row of the bottom
+    /// scroller, the scroller's height from the menu's outer bottom edge,
+    /// becomes the highlighted one, whichever row was, and the rows scroll
+    /// until its top lies the scroller's height under the menu's outer top
+    /// edge, just under the top scroller, or on that edge where the rows
+    /// were not scrolled yet; clamped at their end. Page Up mirrors it
+    /// (K1091): the row under the last pixel row of the top scroller, its
+    /// bottom brought to the scroller's height over the outer bottom edge,
+    /// or to that edge where the rows were at their end; clamped at their
+    /// start. A row under that pixel row that is disabled or no row
+    /// (a separator, a section) highlights nothing (not measured).
+    fn page_by_scrollers(&mut self, forward: bool, laid: scrollers::Laid, cx: &mut Context<Self>) {
+        let view = self.scroll.bounds();
+        let offset = self.scroll.offset();
+        let end = f32::from(self.scroll.max_offset().y).max(0.0);
+        let scrolled = -f32::from(offset.y);
+        let height = f32::from(view.size.height);
+        let [above, below] = laid.margins;
+        // The middle of the pixel row, from the view's top.
+        let line = if forward {
+            height - laid.reach(false) + 0.5
+        } else {
+            laid.reach(true) - 0.5
+        };
+        let span = |ix: usize| {
+            let row = self.rows_at.borrow().get(ix).copied().flatten()?;
+            let from = f32::from(view.top());
+            Some((f32::from(row.top()) - from, f32::from(row.bottom()) - from))
+        };
+        let Some((to, (top, bottom))) = self.enabled().into_iter().find_map(|ix| {
+            span(ix)
+                .filter(|&(top, bottom)| top <= line && line < bottom)
+                .map(|span| (ix, span))
+        }) else {
+            return;
+        };
+        let by = if forward {
+            let at = if scrollers::shown(scrolled, end, true) {
+                laid.reach(true)
+            } else {
+                -above
+            };
+            at - top
+        } else {
+            let at = if scrollers::shown(scrolled, end, false) {
+                height - laid.reach(false)
+            } else {
+                height + below
+            };
+            at - bottom
+        };
+        let y = (f32::from(offset.y) + by).clamp(-end, 0.0);
+        self.scroll.set_offset(Point::new(offset.x, px(y)));
+        self.highlighted = Some(to);
+        cx.notify();
     }
 
     /// A key pressed in the menu. A popup keeps those of [`keys::LIST`] it
@@ -1863,7 +1994,7 @@ impl Menu {
 
     /// The row laid at `at`, where it is in view.
     fn row_at(&self, at: Point<Pixels>) -> Option<usize> {
-        if !self.scroll.bounds().contains(&at) {
+        if !self.scroll.bounds().contains(&at) || self.on_a_scroller(at) {
             return None;
         }
         self.rows_at
@@ -2099,6 +2230,109 @@ impl Menu {
             })
             .collect();
         (!chords.is_empty()).then(|| chords.join(", ").into())
+    }
+
+    /// The panel's least width (a wider row, an icon above its room, widens
+    /// it) by `menu.width_columns`' rule (kde-more.md K897 to K903, K938):
+    /// `sides`, the panel's line and padding at either side, plus the widest
+    /// item, plus the widest shortcut. An item is `menu.label_inset`, its
+    /// label's natural width (Qt's, [`super::bounding::natural_width`], as shown),
+    /// then, where it has a shortcut, `menu.shortcut_gap` and the item's
+    /// trailing padding, else `menu.trailing_padding_without_shortcuts`, plus
+    /// the icon room where any item has an icon and the check room where any
+    /// is checkable. The widest shortcut is the greatest whole-pixel advance
+    /// ([`whole_advance`]) of the shortcuts as the menu shows them,
+    /// gpui-component's `Kbd::format` text (the coordinator's ruling: the
+    /// datum sizes what the menu shows), added to every item. `None`, the
+    /// toolkit's own width, where `r` states none of it, a term is unstated,
+    /// or a label or a shortcut cannot be measured.
+    #[cfg(all(
+        feature = "system-fonts",
+        any(target_os = "linux", target_os = "freebsd")
+    ))]
+    fn stated_width(
+        &self,
+        (look, r): (&MenuLook, &ResolvedTheme),
+        sides: [f32; 4],
+        (icons, checks): (bool, bool),
+        rtl: bool,
+        window: &Window,
+    ) -> Option<f32> {
+        let m = &r.menu;
+        let [icon_room, check_room] = m.width_columns?;
+        let inset = look.label_inset?;
+        let gap = m.shortcut_gap?;
+        let [_, right, _, left] = look.padding;
+        let trailing = if rtl { left } else { right };
+        let without = look.trailing_without_shortcuts?;
+        let text = m.item_label(WidgetState::NONE);
+        let family = std::sync::Arc::<str>::from(look.font.family.as_ref());
+        let face = (&family, text.weight, text.style);
+        let size = f32::from(look.font.size);
+        let scale = window.scale_factor();
+        let icon_room = if icons { icon_room } else { 0.0 };
+        let rooms = icon_room + if checks { check_room } else { 0.0 };
+        let mut widest_item = 0.0_f32;
+        let mut widest_shortcut = 0_u32;
+        for item in self.rows.iter().filter_map(Row::item) {
+            let label =
+                super::bounding::natural_width(face, size, &self.shown(&item.label), scale)?;
+            let shortcut = item
+                .action
+                .as_ref()
+                .and_then(|action| self.shortcut(action.as_ref(), window));
+            let end = match shortcut {
+                Some(shortcut) => {
+                    let advance = super::bounding::advance(face, size, &shortcut)?;
+                    widest_shortcut = widest_shortcut.max(whole_advance(advance));
+                    gap + trailing?
+                }
+                None => without,
+            };
+            widest_item = widest_item.max(inset + label + end + rooms);
+        }
+        // a shortcut's width in pixels lies far inside f32's exact integers
+        #[allow(clippy::cast_precision_loss)]
+        let widest_shortcut = widest_shortcut as f32;
+        Some(sides[1] + sides[3] + widest_item + widest_shortcut)
+    }
+
+    /// [`Self::stated_width`] where the system's faces cannot be read: none,
+    /// the toolkit's own width.
+    #[cfg(not(all(
+        feature = "system-fonts",
+        any(target_os = "linux", target_os = "freebsd")
+    )))]
+    fn stated_width(
+        &self,
+        _: (&MenuLook, &ResolvedTheme),
+        _: [f32; 4],
+        _: (bool, bool),
+        _: bool,
+        _: &Window,
+    ) -> Option<f32> {
+        let _ = self;
+        None
+    }
+}
+
+/// A text's whole-pixel advance from its advance in 1/64 px, as Qt's integer
+/// `QFontMetrics::horizontalAdvance` gives it for a menu's widest shortcut
+/// (kde-more.md K897; K938: the integer advance rounds, "Open" at 10 pt
+/// 33.48 to 33): the nearest whole pixel, an exact half rounded up (K1053:
+/// 89 ties of 89 over 5,519 strings, at scales 1, 1.25, 1.5 and 2), as
+/// `QFontMetrics` rounds its `QFixed` advance; the one place to
+/// change were a face to round otherwise.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+pub(super) fn whole_advance(advance: u32) -> u32 {
+    let whole = advance.div_euclid(64);
+    if advance.rem_euclid(64) < 32 {
+        whole
+    } else {
+        whole.saturating_add(1)
     }
 }
 
@@ -2414,17 +2648,41 @@ impl Render for Menu {
         if let Some(over) = &self.over {
             over.below.set(below);
         }
-        let margins = VIEWPORT_MARGIN + VIEWPORT_MARGIN;
+        // A popup cut to the window ([`QtPlaced::cut_to_window`]); one laid
+        // in place, or under another theme, kept from its edges.
+        let margins = if !self.inline && cut_to_window(cx) {
+            CUT_SHORT
+        } else {
+            VIEWPORT_MARGIN + VIEWPORT_MARGIN
+        };
         let room = f32::from(window.viewport_size().height) - margins - above - below;
         let room = px(room.max(0.0));
-        let rows = super::scroll_area(("native-menu-scroll", self.depth), &self.scroll, rows)
-            .max_h(self.most.map_or(room, |most| room.min(most)));
+        let cap = self.most.map_or(room, |most| room.min(most));
+        let scrollers = skin.look().and_then(|look| look.scrollers.clone());
+        self.scrollers = scrollers.as_ref().map(|look| scrollers::Laid {
+            height: look.height,
+            margins: [above, below],
+        });
+        let rows = match &scrollers {
+            Some(look) => self.scrolled_rows(look, rows, cap, cx),
+            None => super::scroll_area(("native-menu-scroll", self.depth), &self.scroll, rows)
+                .max_h(cap)
+                .into_any_element(),
+        };
+        let stated = |sides| {
+            let look = skin.look()?;
+            let r = theme.as_ref()?;
+            self.stated_width((look, r), sides, (icons, checks), rtl, window)
+        };
         let panel = match themed_panel {
             Some((frame, [top, right, bottom, left])) => frame
                 .shown_by(shown)
                 .flex()
                 .flex_col()
-                .min_w(rems(KIT_MIN_WIDTH))
+                .map(|panel| match stated([top, right, bottom, left]) {
+                    Some(width) => panel.min_w(px(width)),
+                    None => panel.min_w(rems(KIT_MIN_WIDTH)),
+                })
                 .pt(px(top))
                 .pr(px(right))
                 .pb(px(bottom))
@@ -2459,9 +2717,9 @@ impl Render for Menu {
                     place
                         .margin(px(VIEWPORT_MARGIN))
                         .occlude()
-                        .child(QtPlaced::new(menu.clone())),
+                        .child(QtPlaced::new(menu.clone()).cut_to_window()),
                 )
-                .with_priority(POPUP_PRIORITY),
+                .with_priority(super::popup::priority()),
             )
         });
         menu.role(Role::Menu)
@@ -2473,6 +2731,14 @@ impl Render for Menu {
                     (true, true) => keys::INLINE_MENU_OPEN,
                 })
                 .on_key_down(cx.listener(Self::key_pressed))
+            })
+            .when(!qmenu && !self.inline, |menu| {
+                menu.on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                    if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() {
+                        cx.stop_propagation();
+                        this.kit_escape(window, cx);
+                    }
+                }))
             })
             .track_focus(&self.focus)
             .on_mouse_move(cx.listener(Self::pointer_moved))
@@ -2601,10 +2867,10 @@ fn separator(look: Option<&MenuLook>, cx: &App) -> AnyElement {
     }
 }
 
-/// A heading: its text in `menu.section_label` (where it states nothing,
-/// the item's font and the window's text) at its padding's leading side,
-/// centred in the box below the top padding, then the separator's line from
-/// the text's end and `gap` to the trailing padding (S §2.6).
+/// A heading: its text in `menu.section_label` (where it states nothing, the item's font, and
+/// gpui-component's heading's `muted_foreground`, `PopupMenuItem::Label` drawn disabled) at its
+/// padding's leading side, centred in the box below the top padding, then the separator's line
+/// from the text's end and `gap` to the trailing padding (S §2.6).
 fn section(look: Option<&MenuLook>, label: SharedString, rtl: bool, cx: &App) -> AnyElement {
     let Some(look) = look else {
         return div()
@@ -2620,7 +2886,7 @@ fn section(look: Option<&MenuLook>, label: SharedString, rtl: bool, cx: &App) ->
     }
     .flex_none()
     .debug_selector(|| "native-menu-section-text".into())
-    .when_some(look.section_text, |text, colour| text.text_color(colour))
+    .text_color(look.section_text.unwrap_or(cx.theme().muted_foreground))
     .child(label);
     let thick = match look.separator.min_size[1] {
         Some(thick) => px(thick),
@@ -3049,8 +3315,13 @@ impl BarMenu {
 /// the theme states none for the titles; at rest, under the pointer, and `OPEN` while
 /// its menu is open, under the pointer too; where the theme states no fill
 /// under the pointer or `OPEN`, gpui-component's own, as its `AppMenuBar`
-/// draws a title) `menu_bar.item_gap` apart, each opening its [`Menu`] under
-/// it. Left and Right move between the open
+/// draws a title) `menu_bar.item_gap` apart, inside `menu_bar.bar`'s
+/// padding, each opening its [`Menu`] under it, `menu_bar.menu_offset` from
+/// it where the theme states that (kde-more.md K809, K810). A title at rest
+/// or disabled whose colour the theme leaves unstated is lettered in the
+/// colour it inherits ([`menu_bar_title_unmapped`] names the home); in an
+/// inactive window the bar is drawn from the theme [`MenuBar::inactive`]
+/// gives it. Left and Right move between the open
 /// menus. Escape closes the open menu and hands the focus back at once: the
 /// bar keeps no title current and takes no keys of its own, as Qt's menu bar
 /// under Plasma's platform theme, which states no menu-bar keyboard
@@ -3107,6 +3378,8 @@ pub struct MenuBar {
     /// Its titles as the keys see them, kept at each frame where it reads
     /// mnemonics.
     mnemonic_titles: Rc<[MnemonicItem]>,
+    /// The theme resolved for an inactive window ([`MenuBar::inactive`]).
+    inactive: Option<Rc<ResolvedTheme>>,
 }
 
 impl MenuBar {
@@ -3141,6 +3414,7 @@ impl MenuBar {
             disabled: false,
             mnemonics: false,
             mnemonic_titles: Rc::from([]),
+            inactive: None,
         }
     }
 
@@ -3234,6 +3508,30 @@ impl MenuBar {
             super::mnemonic::bar_back(cx);
         }
         self.disabled = disabled;
+        cx.notify();
+    }
+
+    /// The theme resolved for an inactive window
+    /// (`ThemeContext::window_active` false), as
+    /// [`TitleBar::inactive`](super::TitleBar::inactive) takes it: while the
+    /// window is not the active one (gpui's `Window::is_window_active`) the
+    /// bar is drawn from it, its titles lettered in its
+    /// `menu_bar.item_label` colours, so that no value of the active window
+    /// lies under the inactive bar; where it states none, the title keeps
+    /// the colour it inherits, and [`menu_bar_title_unmapped`] of it names
+    /// the home. Without it the bar keeps the installed theme's in either
+    /// window state.
+    #[must_use]
+    pub fn inactive(mut self, inactive: Rc<ResolvedTheme>) -> Self {
+        self.inactive = Some(inactive);
+        self
+    }
+
+    /// Gives the bar the theme resolved for an inactive window
+    /// ([`MenuBar::inactive`]), or takes it away, as the installed theme
+    /// changes.
+    pub fn set_inactive(&mut self, inactive: Option<Rc<ResolvedTheme>>, cx: &mut Context<Self>) {
+        self.inactive = inactive;
         cx.notify();
     }
 
@@ -3559,11 +3857,39 @@ impl MenuBar {
 /// The group a title's text takes its hovered colour from.
 const TITLE_GROUP: &str = "native-menu-title";
 
+/// The homes of `r`'s menu-bar titles' colours it leaves unstated, which a
+/// [`MenuBar`] drawn from `r` (the installed theme, or the one
+/// [`MenuBar::inactive`] gives it in an inactive window) letters in the
+/// colour a title inherits, no colour standing in: a title's text at rest,
+/// `menu_bar.item_label(NONE).color`, and a disabled one's,
+/// `menu_bar.item_label(DISABLED).color` (core's `OsColors::kde_header_unread`,
+/// a Header text the reader could not read, and in an inactive window an
+/// inactive Header text that differs from the active one). Empty where `r`
+/// states both.
+#[must_use]
+pub fn menu_bar_title_unmapped(r: &ResolvedTheme) -> Vec<crate::Unmapped> {
+    [
+        (WidgetState::NONE, "menu_bar.item_label(NONE).color"),
+        (WidgetState::DISABLED, "menu_bar.item_label(DISABLED).color"),
+    ]
+    .into_iter()
+    .filter(|&(state, _)| crate::text_color_of(&r.menu_bar.item_label(state)).is_none())
+    .map(|(_, home)| crate::Unmapped(home))
+    .collect()
+}
+
 impl Render for MenuBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.hear_mnemonics(window, cx);
         let rem = window.rem_size();
-        let theme = ThemeSource::of(cx).map(|ThemeSource::Next(r)| r.clone());
+        let inactive = self
+            .inactive
+            .as_ref()
+            .filter(|_| !window.is_window_active());
+        let theme = ThemeSource::of(cx).map(|ThemeSource::Next(r)| match inactive {
+            Some(inactive) => ResolvedTheme::clone(inactive),
+            None => r.clone(),
+        });
         let open = self.held();
         let lit = self.lit;
         let count = self.menus.len();
@@ -3636,10 +3962,27 @@ impl Render for MenuBar {
                 });
             titles.push(A11yDisabled::new(title, disabled).into_any_element());
         }
+        // Where the theme states it, the menu's place against its title
+        // (`menu_bar.menu_offset`, kde-more.md K810): its leading edge that
+        // far from the title's, mirrored right to left, and its top that far
+        // below the title's bottom; else gpui-base's own place.
+        let offset = theme.as_ref().and_then(|r| r.menu_bar.menu_offset);
+        let rtl = LayoutDirection::global(cx).is_rtl();
         let under = |ix: usize| {
             let title = self.titles_at.borrow().get(ix).copied().flatten()?;
+            let positioner = match offset {
+                Some([along, down]) => {
+                    let along = if rtl { -along } else { along };
+                    let moved = Bounds {
+                        origin: gpui::point(px(f32::from(title.origin.x) + along), title.origin.y),
+                        ..title
+                    };
+                    Positioner::side(moved).offset(px(down))
+                }
+                None => Positioner::side(title),
+            };
             Some(
-                Positioner::side(title)
+                positioner
                     .placement(Placement::Bottom)
                     .align(Align::Start)
                     .margin(px(VIEWPORT_MARGIN)),
@@ -3671,6 +4014,14 @@ impl Render for MenuBar {
                 .flatten()
         });
         let gap = theme.as_ref().and_then(|r| r.menu_bar.item_gap);
+        // The room round the titles, each side where the theme states it
+        // (`menu_bar.bar`'s padding: kde-breeze 0, the first title at the
+        // bar's corner, kde-more.md K809; adwaita 0, gnome-black-box.md
+        // GN-48).
+        let [pad_top, pad_right, pad_bottom, pad_left] = theme
+            .as_ref()
+            .map(|r| crate::padding_of(&r.menu_bar.bar(at)))
+            .unwrap_or_default();
         // The bar's focus, in an element of no size that a press cannot
         // reach.
         let qmenu = theme.as_ref().is_some_and(|r| r.menu.interaction.is_some());
@@ -3729,6 +4080,10 @@ impl Render for MenuBar {
             .flex_row_dir(cx)
             .items_center()
             .when_some(gap, |bar, gap| bar.gap(px(gap)))
+            .when_some(pad_top, |bar, v| bar.pt(px(v)))
+            .when_some(pad_right, |bar, v| bar.pr(px(v)))
+            .when_some(pad_bottom, |bar, v| bar.pb(px(v)))
+            .when_some(pad_left, |bar, v| bar.pl(px(v)))
             .when_some(fill, |bar, fill| bar.bg(fill))
             .child(recorder(move |bounds| bar_at.set(Some(bounds))))
             // A left press on the bar's empty part lets a lit title go, the
@@ -4266,3 +4621,200 @@ impl Element for MenuUnder {
         }
     }
 }
+
+impl Menu {
+    /// The rows in a view `cap` high at most that scrolls with no bars,
+    /// under `look`'s scrollers, as `QMenu` scrolls a menu that does not
+    /// fit (kde-more.md K823, K1005): the top one once the rows have
+    /// scrolled, the bottom one until they reach their end, each covering
+    /// the rows under it with the menu's ground. The pointer resting on one
+    /// scrolls a step every [`scrollers::STEP_EVERY`], and a wheel notch a
+    /// step ([`Menu::scroller_step`]); a press on one goes to no row. A
+    /// wheel that turns by pixels, a touchpad's, scrolls as gpui's view does
+    /// (not measured).
+    fn scrolled_rows(
+        &self,
+        look: &scrollers::ScrollersLook,
+        rows: impl IntoElement,
+        cap: Pixels,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let depth = self.depth;
+        let shown_now = |handle: &ScrollHandle| {
+            let scrolled = -f32::from(handle.offset().y);
+            let end = f32::from(handle.max_offset().y);
+            [true, false].map(|up| scrollers::shown(scrolled, end, up))
+        };
+        let shown = shown_now(&self.scroll);
+        let view = div()
+            .id(("native-menu-scroll", depth))
+            .w_full()
+            .max_h(cap)
+            .overflow_y_scroll()
+            .track_scroll(&self.scroll)
+            .child(rows);
+        let scroller = |up: bool| {
+            scrollers::scroller(look, up, depth)
+                .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
+                    this.scroller_hovered(hovered.then_some(!up), window, cx);
+                }))
+                .on_mouse_down(MouseButton::Left, |_, window, cx| {
+                    window.prevent_default();
+                    cx.stop_propagation();
+                })
+                .on_mouse_up(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        };
+        let up = shown[0].then(|| scroller(true));
+        let down = shown[1].then(|| scroller(false));
+        let menu = cx.entity().downgrade();
+        let wheel = canvas(
+            |bounds, window, _| window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal),
+            move |_, hitbox, window, _| {
+                window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
+                    if phase != gpui::DispatchPhase::Capture || !hitbox.should_handle_scroll(window)
+                    {
+                        return;
+                    }
+                    let notches = match event.delta {
+                        gpui::ScrollDelta::Lines(delta) => {
+                            delta.y / super::number_field::NOTCH_LINES
+                        }
+                        // A notch of GPUI Fast's Windows wheel set to a
+                        // screen at a time.
+                        #[cfg(feature = "gpui-fast")]
+                        gpui::ScrollDelta::Pages(delta) => delta.y,
+                        gpui::ScrollDelta::Pixels(_) => return,
+                    };
+                    cx.stop_propagation();
+                    if let Some(menu) = menu.upgrade() {
+                        menu.update(cx, |menu, cx| menu.wheel_turned(notches, cx));
+                    }
+                });
+            },
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full();
+        // The scrollers come in the frame after the one that finds the
+        // rows scrolled, or at their end, otherwise than this render did.
+        let handle = self.scroll.clone();
+        let probe = canvas(
+            move |_, window, _| {
+                if shown_now(&handle) != shown {
+                    window.request_animation_frame();
+                }
+            },
+            |_, (), _, _| {},
+        )
+        .absolute()
+        .size_0();
+        div()
+            .relative()
+            .child(view)
+            .child(wheel)
+            .children(up)
+            .children(down)
+            .child(probe)
+            .into_any_element()
+    }
+
+    /// Scrolls the rows a step under the scrollers laid at the last render,
+    /// down (`down`) or up ([`scrollers::step`]), by the rows as last
+    /// painted; whether they moved.
+    fn scroller_step(&mut self, down: bool) -> bool {
+        let Some(laid) = self.scrollers else {
+            return false;
+        };
+        let rows: Vec<Bounds<Pixels>> = self.rows_at.borrow().iter().flatten().copied().collect();
+        let Some(first) = rows.first().map(|row| f32::from(row.top())) else {
+            return false;
+        };
+        let spans: Vec<(f32, f32)> = rows
+            .iter()
+            .map(|row| {
+                (
+                    f32::from(row.top()) - first,
+                    f32::from(row.bottom()) - first,
+                )
+            })
+            .collect();
+        let offset = self.scroll.offset();
+        let scrolled = -f32::from(offset.y);
+        let to = scrollers::step(
+            &spans,
+            scrolled,
+            f32::from(self.scroll.bounds().size.height),
+            f32::from(self.scroll.max_offset().y),
+            laid.reach(!down),
+            down,
+        );
+        if (to - scrolled).abs() <= f32::EPSILON {
+            return false;
+        }
+        self.scroll.set_offset(Point::new(offset.x, px(-to)));
+        true
+    }
+
+    /// The pointer came onto a scroller, the bottom one (`Some(true)`) or
+    /// the top one, or left it (`None`): while it rests there the rows
+    /// scroll a step every [`scrollers::STEP_EVERY`], until they reach
+    /// their end.
+    fn scroller_hovered(
+        &mut self,
+        down: Option<bool>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.scroller_task = down.map(|down| {
+            cx.spawn_in(window, async move |this, cx| {
+                loop {
+                    cx.background_executor().timer(scrollers::STEP_EVERY).await;
+                    let moved = this.update_in(cx, |this, _, cx| {
+                        let moved = this.scroller_step(down);
+                        cx.notify();
+                        moved
+                    });
+                    if !matches!(moved, Ok(true)) {
+                        break;
+                    }
+                }
+            })
+        });
+    }
+
+    /// The wheel turned by `notches`, a positive turn towards the rows'
+    /// start: a step for each whole notch, the rest kept for the next turn.
+    fn wheel_turned(&mut self, notches: f32, cx: &mut Context<Self>) {
+        if !notches.is_finite() {
+            return;
+        }
+        self.turned += notches;
+        let whole = self.turned.trunc();
+        self.turned -= whole;
+        let down = whole < 0.0;
+        for _ in 0..whole.abs() as usize {
+            if !self.scroller_step(down) {
+                break;
+            }
+        }
+        cx.notify();
+    }
+
+    /// Whether `at` lies on a scroller shown at the last render.
+    fn on_a_scroller(&self, at: Point<Pixels>) -> bool {
+        let Some(height) = self.scrollers.map(|laid| laid.height) else {
+            return false;
+        };
+        let view = self.scroll.bounds();
+        let scrolled = -f32::from(self.scroll.offset().y);
+        let end = f32::from(self.scroll.max_offset().y);
+        let y = f32::from(at.y);
+        (scrollers::shown(scrolled, end, true) && y < f32::from(view.top()) + height)
+            || (scrollers::shown(scrolled, end, false) && y >= f32::from(view.bottom()) - height)
+    }
+}
+
+// The scrollers of a menu that does not fit, under `menu.interaction`
+// `QMenu`.
+pub(super) mod scrollers;

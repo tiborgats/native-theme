@@ -880,7 +880,7 @@ fn label_size_note(info: WidgetInfo) -> WidgetInfo {
 /// last input was the keyboard (gpui-component/styled.rs, is_focus_visible):
 /// its border in `ring`, with the band round it where the band is on, and
 /// with no border width and the band off a 1 px line inside the edge in the
-/// variant's text colour at 60 % (gpui-component/styled.rs:263-323, focus_style;
+/// variant's text colour at 60 % (gpui-component/styled.rs:270-330, focus_style;
 /// button/button.rs:23, FOCUS_LINE_OPACITY; :701-707). The trigger differs where a focus that did not
 /// follow a key, `button.body(FOCUSED; variant=Flat)`, gives a visible
 /// stroke, a colour whose alpha is above 0 (0.8.0 spec §2, `from_state`):
@@ -948,7 +948,7 @@ pub(crate) fn flat_focus_stroke(info: WidgetInfo, t: &Theme, r: &NtTheme) -> Wid
     info.config(
         "focus stroke",
         format!(
-            "not mapped: a rule states {home}, and gpui-component styles a focused Button after the caller's style, with no hook for it (gpui-component/button/button.rs:1006-1008), only while the last input was the keyboard (gpui-component/styled.rs, is_focus_visible): {line} (gpui-component/styled.rs:263-323, focus_style). So {}",
+            "not mapped: a rule states {home}, and gpui-component styles a focused Button after the caller's style, with no hook for it (gpui-component/button/button.rs:1006-1008), only while the last input was the keyboard (gpui-component/styled.rs, is_focus_visible): {line} (gpui-component/styled.rs:270-330, focus_style). So {}",
             why.join("; and ")
         ),
     )
@@ -1864,7 +1864,7 @@ pub fn dropdown_button(t: &Theme, kind: ButtonKind) -> WidgetInfo {
             "menu bg",
             "popover",
             t.popover,
-            "gpui-component/styled.rs:192",
+            "gpui-component/styled.rs:199",
         ))
         .instance("menu", "gpui-component's PopupMenu (button/dropdown_button.rs, DropdownButton::dropdown_menu); native_theme_gpui::widgets::Button::menu opens the theme-drawn one under a whole button")
         .not_themeable("dropdown arrow", "a Caret, not an icon the caller passes: the right half is a Button::dropdown_caret and the glyph comes from select.rs, Caret. The shape is fixed, but its colour is not -- upstream paints it with the button variant's own text colour at 75% (button/button.rs, Button::render dropdown_caret), so it follows the platform through the same token the label does")
@@ -1982,7 +1982,7 @@ pub fn clipboard(t: &Theme, value: &'static str, label: Option<&'static str>) ->
         Some(label) => info
             .variant("labelled")
             .colors(ghost_colours(t, GhostContent::TextAndIcon))
-            .instance("label", format!("{label}: text in the ghost Button's colours, as its icon, the Clipboard handing the label to the ghost Button it builds (gpui-component/clipboard.rs:52, label; Clipboard::render)")),
+            .instance("label", format!("{label}: text in the ghost Button's colours, as its icon, the Clipboard handing the label to the ghost Button it builds (gpui-component/clipboard.rs:54, label; Clipboard::render)")),
         None => info.colors(ghost_colours(t, GhostContent::Icon)),
     };
     info
@@ -1997,9 +1997,15 @@ pub fn clipboard(t: &Theme, value: &'static str, label: Option<&'static str>) ->
 /// at its default Small Size, refined by `native_theme_gpui::geometry::toolbar`, whose
 /// line `demo::component_toolbar` records; `item_gap` is the
 /// `toolbar.item_gap` the theme states, and `native` the installed 0.8.0
-/// theme the builder refined it from, where it applies. Its Buttons report
-/// themselves (`toolbar_item`).
-pub fn toolbar(item_gap: Option<f32>, native: Option<&NtTheme>) -> WidgetInfo {
+/// theme the builder refined it from, where it applies; `tools` the theme
+/// `chrome::tools_area` draws the window's tools area from, the one resolved
+/// for an inactive window while the window is not the active one. Its
+/// Buttons report themselves (`toolbar_item`).
+pub fn toolbar(
+    item_gap: Option<f32>,
+    native: Option<&NtTheme>,
+    tools: Option<&NtTheme>,
+) -> WidgetInfo {
     let group_gap = match item_gap {
         Some(g) => format!("{}px, toolbar.item_gap", px_text(g)),
         None => "gap_1, the Toolbar's own Small gap, which the showcase gives each group: the theme states no toolbar.item_gap, and a ToolbarGroup spaces nothing itself (gpui-base/toolbar.rs, RenderOnce for ToolbarGroup)".to_string(),
@@ -2025,7 +2031,27 @@ pub fn toolbar(item_gap: Option<f32>, native: Option<&NtTheme>) -> WidgetInfo {
             "centred in the row, half the spare room above and half below, so an odd spare pixel is split on the half pixel (gpui-component/toolbar.rs, RenderOnce for Toolbar, items_center): this build has no native_theme_gpui::widgets::ToolbarItem, which places a tool button as Qt does (kde-more.md K266)",
         )
     };
+    let none = native.is_some_and(|r| {
+        let bar = r.toolbar.bar(WidgetState::NONE);
+        bar.fill == native_theme::Paint::None && bar.stated.contains(native_theme::PartStated::FILL)
+    });
     let info = match native {
+        Some(_)
+            if none
+                && tools.is_some_and(|r| {
+                    r.window.tools_area_placement.is_some()
+                        && !super::chrome::tools_area_fill_stated(r)
+                }) =>
+        {
+            info.config(
+                "fill",
+                "none of its own: the theme states toolbar.bar(NONE).fill as none, which native_theme_gpui::geometry::toolbar draws as no fill, and the window's tools area under the bar is not drawn: the theme states no window.tools_area(normal).fill, and nothing stands in; the window's fill shows (datums decision §16.4)",
+            )
+        }
+        Some(_) if none => info.config(
+            "fill",
+            "none of its own: the theme states toolbar.bar(NONE).fill as none, which native_theme_gpui::geometry::toolbar draws as no fill, so what lies under the bar shows: the window's tools area at the window's top (chrome::tools_area), the window's fill elsewhere (datums decision §16.4, kde-more.md K950, K971)",
+        ),
         Some(_) => info.config(
             "fill",
             "toolbar.bar(NONE).fill, through native_theme_gpui::geometry::toolbar: upstream's Toolbar is transparent and leaves its surface to the caller (gpui-component/toolbar.rs, Toolbar)",

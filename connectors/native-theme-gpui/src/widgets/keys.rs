@@ -20,7 +20,8 @@ use gpui_base::actions::{Confirm, SelectFirst, SelectLast};
 pub(super) const DROP_DOWN: &str = "NativeOpens NativeSteps NativeJumps";
 /// That of a multiple choice, which has no value to step from.
 pub(super) const MULTIPLE: &str = "NativeOpens";
-/// A closed date field.
+/// A closed date field under `calendar.interaction` `KDatePicker`; under no
+/// such rule it takes [`LINK`]'s Enter alone, which opens it.
 pub(super) const DATE_FIELD: &str = "NativeOpens NativeSteps";
 /// An editable drop-down's field and arrow.
 pub(super) const EDITABLE: &str = "NativeEditable";
@@ -42,8 +43,8 @@ pub(super) const MENU_BAR: &str = "NativeMenuBar";
 /// A sidebar, whose items are one place for the focus.
 pub(super) const SIDEBAR: &str = "NativeSidebar";
 /// A push button, which Enter presses in a dialog too where the theme
-/// states `button.interaction` (`qt`, kde-more.md K234); elsewhere Enter is
-/// the dialog's `Confirm` (gpui-base `dialog.rs`, `init`).
+/// states `button.interaction` (`qt`, kde-more.md K234); elsewhere as a
+/// gpui-component button (gpui-component `dialog/mod.rs`, `CONTENT_CONTEXT`).
 pub(super) fn button(qt: bool) -> &'static str {
     if qt {
         "NativePresses NativeButton"
@@ -53,7 +54,10 @@ pub(super) fn button(qt: bool) -> &'static str {
 }
 
 /// A link, which Enter follows in a dialog too; taken only where the theme
-/// states `button.interaction` (`super::button::qbutton`).
+/// states `button.interaction` (`super::button::qbutton`) or Kirigami's
+/// dialog (`dialog.interaction` `KirigamiDialog`). Also a closed
+/// date field's where the theme states no `calendar.interaction`, Enter
+/// opening it as gpui-component's `DatePicker` (`date_picker.rs`).
 pub(super) const LINK: &str = "NativePresses";
 /// What holds a dialog's accepting button, and what holds its title's close
 /// button; they claim no key.
@@ -64,8 +68,11 @@ pub(super) const CLOSE: &str = "NativeDialogClose";
 /// accepting button (probe Q16, K585, K586).
 pub(super) const DIALOG: &str = "NativeDialog";
 /// A dialog of ours under Kirigami's rules, in which Enter presses no
-/// button, the focused one's neither (kde-more.md K377, K234): a button or a
-/// link in it leaves its keyboard click by Enter ([`enter_pressed_in_kirigami`]).
+/// button, the focused one's neither (kde-more.md K377, K234): a button in it
+/// leaves its keyboard click by Enter ([`enter_pressed_in_kirigami`]). A
+/// focused link there is a Tab stop that Enter, Return and Space open, the
+/// dialog neither accepting nor closing (kde-more.md K989): the link keeps
+/// its keyboard click.
 pub(super) const KIRIGAMI_DIALOG: &str = "NativeKirigamiDialog";
 
 /// Whether `event` is a click by Enter on a control inside a dialog of

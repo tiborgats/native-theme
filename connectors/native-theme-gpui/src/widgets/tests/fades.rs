@@ -41,7 +41,7 @@ fn told_apart() -> ResolvedTheme {
 }
 
 /// `share` of the way from `a` to `b`, in sRGB, each by its alpha.
-fn mixed(a: Hsla, b: Hsla, share: f32) -> Hsla {
+pub(super) fn mixed(a: Hsla, b: Hsla, share: f32) -> Hsla {
     let [a, b] = [a, b].map(|c| {
         let c = c.to_rgb();
         Color::new(c.r, c.g, c.b, c.a)
@@ -379,6 +379,70 @@ fn a_sliders_thumb_fades_by_each_flag(cx: &mut TestAppContext) {
     assert!(lined(cx, b, rest), "at rest");
 }
 
+/// Q53 (kde-more.md K1113 to K1116, `SliderInteraction::QSlider`, "The
+/// hover"): under kde-breeze the thumb takes its hovered look, which is its
+/// focused one (K1115), with the pointer on a corner of its square box
+/// outside the round thumb drawn, fading in over 100 ms, half way at 50, and
+/// out the same from there (K1116); 1 outside the box, over the rail, the
+/// thumb stays at rest.
+#[gpui::test]
+fn a_sliders_thumb_answers_the_pointer_over_its_whole_box(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(
+        r.slider.interaction,
+        Some(native_theme::SliderInteraction::QSlider),
+        "precondition: kde-breeze's slider is Qt's"
+    );
+    let at = |state| line(&r.slider.thumb(state));
+    let (rest, hovered) = (at(WidgetState::NONE), at(WidgetState::HOVER));
+    assert!(
+        same(hovered, at(WidgetState::FOCUSED)),
+        "K1115: the hovered look is the focused one"
+    );
+    assert!(!same(rest, hovered), "precondition: the hover is seen");
+    let state = cx.new(|_| SliderState::new().default_value(50.));
+    let shown = state.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| Slider::new(&shown).w(px(140.)).into_any_element()),
+    );
+    off(cx);
+    pass(cx, 200);
+    let b = bounds(cx, "native-slider-thumb");
+    let beside = point(b.left() - px(1.), b.center().y);
+    cx.simulate_mouse_move(beside, None, Modifiers::default());
+    redraw(cx);
+    pass(cx, 200);
+    assert!(
+        lined(cx, b, rest),
+        "1 outside the box: at rest, {:?}",
+        strokes(cx, b)
+    );
+    let corner = b.origin + point(px(0.5), px(0.5));
+    cx.simulate_mouse_move(corner, None, Modifiers::default());
+    redraw(cx);
+    assert!(lined(cx, b, rest), "the fade in starts at rest");
+    pass(cx, 50);
+    assert!(
+        lined(cx, b, mixed(rest, hovered, 0.5)),
+        "half hovered from the corner: {:?}",
+        strokes(cx, b)
+    );
+    pass(cx, 50);
+    assert!(lined(cx, b, hovered), "hovered from the corner");
+    cx.simulate_mouse_move(beside, None, Modifiers::default());
+    redraw(cx);
+    pass(cx, 50);
+    assert!(
+        lined(cx, b, mixed(hovered, rest, 0.5)),
+        "half way back: {:?}",
+        strokes(cx, b)
+    );
+    pass(cx, 50);
+    assert!(lined(cx, b, rest), "at rest again");
+}
+
 /// Kde-breeze states no corners for a slider's thumb, which is then the
 /// circle gpui-component draws, at rest, in a fade, held and disabled: the
 /// fill and the line of both thumbs of a range. Its shade takes the radii
@@ -464,7 +528,9 @@ fn a_fading_thumb_is_round(cx: &mut TestAppContext) {
 }
 
 /// K206: a held thumb keeps its hovered line wherever the pointer is, and
-/// loses it in its fade from the release.
+/// loses it in its fade from the release. Under kde-breeze's `QSlider` the
+/// press gave the slider the focus (K920), so the thumb is held focused and
+/// fades to its focused look (K921).
 #[gpui::test]
 fn a_held_thumb_stays_hovered(cx: &mut TestAppContext) {
     let r = told_apart();
@@ -487,12 +553,16 @@ fn a_held_thumb_stays_hovered(cx: &mut TestAppContext) {
     let away = point(b.center().x, px(300.));
     cx.simulate_mouse_move(away, MouseButton::Left, Modifiers::default());
     pass(cx, 200);
-    let held = WidgetState::HOVER | WidgetState::PRESSED;
+    assert!(
+        cx.update(|window, cx| window.focused(cx).is_some()),
+        "the press focused the slider"
+    );
+    let held = WidgetState::FOCUSED | WidgetState::HOVER | WidgetState::PRESSED;
     let look = r.slider.thumb(held);
     assert!(lined(cx, b, line(&look)), "held off it");
     assert!(filled(cx, b, fill(&look)), "its pressed fill");
     release(cx, away);
-    let rest = line(&r.slider.thumb(WidgetState::NONE));
+    let rest = line(&r.slider.thumb(WidgetState::FOCUSED));
     pass(cx, 50);
     let half = mixed(rest, line(&look), 0.5);
     assert!(lined(cx, b, half), "half way: {:?}", quads_within(cx, b));
@@ -708,6 +778,43 @@ fn a_pressed_bar_focuses_its_view_and_stays_hovered(cx: &mut TestAppContext) {
     );
 }
 
+/// Without `scrollbar.interaction` (adwaita) a press on the bar is
+/// gpui-base's: on the track it moves the handle's middle there and holds
+/// nothing, so a move after it drags nothing, and it focuses nothing. Under
+/// `QScrollBar` (kde-breeze) it gives the view the focus and the jumped
+/// handle follows the pointer until the release (K212, K345, K923).
+#[gpui::test]
+fn a_track_press_holds_and_focuses_only_under_qscrollbar(cx: &mut TestAppContext) {
+    for (preset, qt) in [(Preset::Adwaita, false), (Preset::KdeBreeze, true)] {
+        let r = preset_resolved(preset, &ThemeContext::light());
+        assert_eq!(
+            r.scrollbar.interaction.is_some(),
+            qt,
+            "{preset:?}: precondition"
+        );
+        let mut app = cx.clone();
+        let (cx, focus) = bar(&mut app, &r);
+        let track = bounds(cx, TRACK);
+        let x = track.center().x;
+        let down = point(x, track.top() + px(60.));
+        cx.simulate_mouse_down(down, MouseButton::Left, Modifiers::default());
+        redraw(cx);
+        let jumped = bounds(cx, THUMB);
+        assert!(
+            jumped.contains(&down),
+            "{preset:?}: the handle under the press"
+        );
+        let focused = cx.update(|window, _| focus.is_focused(window));
+        assert_eq!(focused, qt, "{preset:?}: the view's focus");
+        let below = point(x, track.top() + px(80.));
+        cx.simulate_mouse_move(below, MouseButton::Left, Modifiers::default());
+        redraw(cx);
+        let moved = bounds(cx, THUMB).top() != jumped.top();
+        assert_eq!(moved, qt, "{preset:?}: the handle followed the pointer");
+        release(cx, below);
+    }
+}
+
 /// K200: a header's section fades in and out, each pass from its end, and
 /// of the sections that go off the last alone is drawn fading.
 #[gpui::test]
@@ -782,8 +889,16 @@ fn paints(cx: &mut VisualTestContext, b: Bounds<Pixels>, colour: Hsla, what: &st
     );
 }
 
-/// A kde-breeze bar of three tabs, the third past the window's edge until
-/// it is selected, the last one activated selected, `first` at first.
+/// The width of [`tabs`]' bar: 4 px less than its three tabs, 80 wide each
+/// under kde-breeze (kde-more.md K257's least width), so the third
+/// overflows the strip and the scroll buttons take their room at its end
+/// (K815, K1000, K1001); once the third is scrolled into view the first
+/// tab's middle still lies in the strip, where the pointer reaches it.
+const TABS_WIDE: f32 = 236.0;
+
+/// A kde-breeze bar of three tabs, the third past the strip's end until it
+/// is selected, the last one activated selected, `first` at first. The bar
+/// is [`TABS_WIDE`] wide.
 fn tabs(cx: &mut TestAppContext, first: usize) -> (&mut VisualTestContext, ResolvedTheme) {
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
     let selected = Rc::new(Cell::new(first));
@@ -794,6 +909,7 @@ fn tabs(cx: &mut TestAppContext, first: usize) -> (&mut VisualTestContext, Resol
             let chosen = selected.clone();
             let tabs = ["tab0", "tab1", "tab2"];
             TabBar::new("t")
+                .w(px(TABS_WIDE))
                 .children(tabs.map(|name| Tab::new(name).debug_selector(|| name.into())))
                 .selected_index(selected.get())
                 .on_click(move |ix, _, _| chosen.set(*ix))
@@ -838,6 +954,9 @@ fn a_tabs_hover_fill_fades(cx: &mut TestAppContext) {
     press(cx, one);
     release(cx, one.center());
     pass(cx, 200);
+    // The click selects the tab and gives the bar no focus; Tab does
+    // (kde-more.md K1009).
+    focus_next(cx);
     cx.simulate_keystrokes("right");
     redraw(cx);
     // gpui hovers nothing from a key until the pointer moves again

@@ -117,12 +117,7 @@ fn size_text(home: &str, part: &PartStyle) -> String {
         None => "unstated, none".to_string(),
     };
     let [top, right, bottom, left] = native_theme_gpui::padding_of(part).map(px_or_none);
-    let [width, height] = if part.stated.contains(PartStated::MIN_SIZE) {
-        part.min_size
-    } else {
-        [None; 2]
-    }
-    .map(px_or_none);
+    let [width, height] = part.min_size.map(px_or_none);
     format!(
         "{home}.padding: top {top}, right {right}, bottom {bottom}, left {left}; {home}.min_size: width {width}, height {height}; the frame as large as its home's name within them"
     )
@@ -132,11 +127,8 @@ fn size_text(home: &str, part: &PartStyle) -> String {
 /// where the theme states it.
 fn sized<E: Styled + FluentBuilder>(element: E, part: &PartStyle) -> E {
     let [top, right, bottom, left] = native_theme_gpui::padding_of(part);
-    let [width, height] = if part.stated.contains(PartStated::MIN_SIZE) {
-        part.min_size
-    } else {
-        [None; 2]
-    };
+    // A dimension's `Option` says whether it is stated.
+    let [width, height] = part.min_size;
     element
         .when_some(top, |e, v| e.pt(px(v)))
         .when_some(right, |e, v| e.pr(px(v)))

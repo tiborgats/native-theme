@@ -14,7 +14,7 @@ use gpui::{
 };
 use gpui_base::input::{DiagnosticColors, InputEditorStyle, TextDecoration};
 use gpui_base::{LayoutDirection, Placement, TimeFieldState, TimeSegment};
-use gpui_component::input::{Input, InputState, Textarea, TextareaState};
+use gpui_component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 use gpui_component::{ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, Size};
 use native_theme::{IconStated, IconStyle, PartStyle, ResolvedTheme, WidgetState};
 
@@ -106,15 +106,28 @@ struct Own {
     disabled: bool,
     #[cfg_attr(any(target_os = "macos", target_os = "windows"), allow(dead_code))]
     menu: Option<MenuRows>,
+    /// Whether the field is an editable combo box's, ringed by
+    /// `combo_box.edit_focus` where the theme states it ([`EDIT_RINGS`]).
+    edit_focus: bool,
 }
+
+/// The homes of an editable combo box's ring, `combo_box.edit_focus`, in
+/// place of `input.field`'s where the theme states it.
+const EDIT_RINGS: RingHomes = RingHomes {
+    kind: "combo_box.edit_focus.kind",
+    stroke: "combo_box.edit_focus.stroke.color",
+    inner_stroke: "combo_box.edit_focus.inner_stroke.color",
+    corners: "combo_box.edit_focus.corners",
+    offset: "combo_box.edit_focus.offset",
+};
 
 /// What an application makes of a field's context menu rows
 /// ([`TextField::context_menu`]).
 type MenuRows = Rc<dyn Fn(MenuBuilder, &mut Window, &mut App) -> MenuBuilder>;
 
 enum Field {
-    Input(Entity<InputState>, Input),
-    Area(Entity<TextareaState>, Textarea),
+    Input(Entity<InputState>, Box<Input>),
+    Area(Entity<TextareaState>, Box<Textarea>),
     Number(Entity<InputState>, Option<SharedString>),
     Spin(Entity<NumberFieldState>, Option<SharedString>),
     Time(Entity<TimeFieldState>),
@@ -127,13 +140,13 @@ impl TextField {
     /// [`context_menu`](Self::context_menu), as component hands out neither
     /// the builder an `Input` holds nor the rows it builds.
     pub fn input(state: &Entity<InputState>, input: Input) -> Self {
-        Self::of(Field::Input(state.clone(), input))
+        Self::of(Field::Input(state.clone(), Box::new(input)))
     }
 
     /// The text area `area` over `state`, sized `Size::XSmall`; its own
     /// `Textarea::context_menu` opens where [`input`](Self::input)'s does.
     pub fn area(state: &Entity<TextareaState>, area: Textarea) -> Self {
-        Self::of(Field::Area(state.clone(), area))
+        Self::of(Field::Area(state.clone(), Box::new(area)))
     }
 
     /// A number field over `state`, with the `min` and `max` of the state:
@@ -198,6 +211,13 @@ impl TextField {
     /// ([`Self::frames`]).
     pub(crate) fn trailing(mut self, element: impl IntoElement) -> Self {
         self.trailing = Some(element.into_any_element());
+        self
+    }
+
+    /// The field as an editable combo box's, ringed by `combo_box.edit_focus`
+    /// where the theme states it, else by `input.field`'s focus.
+    pub(crate) fn edit_focus(mut self) -> Self {
+        self.own.edit_focus = true;
         self
     }
 
@@ -691,6 +711,49 @@ impl Steps {
     }
 }
 
+/// Under `input.interaction` `QLineEdit` a focus by Tab selects all the
+/// single-line field's text (kde-more.md K957: Tab into a `QLineEdit`
+/// selected its whole text), and so does Shift+Tab, the wrap round past
+/// the last or the first stop included (K1157); a Tab or Shift+Tab that
+/// lands on the field already focused changes nothing (K1163), as no focus
+/// comes. Only Tab or Shift+Tab, the last keystroke before the focus, with no
+/// other modifier: a click, Escape handing the focus back from a popup, a
+/// mnemonic's buddy and the other ways in keep gpui-component's own caret.
+fn tab_selects_all(state: &Entity<InputState>, window: &mut Window, cx: &mut App) {
+    let stated = ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
+        r.input.interaction == Some(native_theme::InputInteraction::QLineEdit)
+    });
+    if !stated {
+        return;
+    }
+    let key = ElementId::NamedInteger("native-tab-selects-all".into(), state.entity_id().as_u64());
+    window.use_keyed_state(key, cx, |window, cx| {
+        let by_tab = Rc::new(Cell::new(false));
+        let seen = by_tab.clone();
+        // Heard before the keystroke is dispatched, so before the focus it
+        // moves.
+        let keys = cx.intercept_keystrokes(move |event, _, _| {
+            let modifiers = event.keystroke.modifiers;
+            let plain = !modifiers.modified() || modifiers == gpui::Modifiers::shift();
+            seen.set(event.keystroke.key == "tab" && plain);
+        });
+        let focus = cx.subscribe_in(
+            state,
+            window,
+            move |_, input: &Entity<InputState>, event: &InputEvent, window, cx| {
+                if matches!(event, InputEvent::Focus)
+                    && window.last_input_was_keyboard()
+                    && by_tab.get()
+                {
+                    let length = input.read(cx).value().len();
+                    input.update(cx, |input, cx| input.set_selected_range(0..length, cx));
+                }
+            },
+        );
+        (keys, focus)
+    });
+}
+
 impl RenderOnce for TextField {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let Self {
@@ -702,7 +765,8 @@ impl RenderOnce for TextField {
         match field {
             Field::Time(state) => time_field(&state, disabled, window, cx),
             Field::Input(state, input) => {
-                let mut input = input
+                tab_selects_all(&state, window, cx);
+                let mut input = (*input)
                     .bordered(false)
                     .focus_bordered(false)
                     .disabled(disabled);
@@ -737,7 +801,7 @@ impl RenderOnce for TextField {
                 })
             }
             Field::Area(state, area) => {
-                let area = area
+                let area = (*area)
                     .with_size(Size::XSmall)
                     .bordered(false)
                     .disabled(disabled);
@@ -1473,7 +1537,7 @@ fn layered<S: FieldState>(
     cx: &mut App,
     build: impl FnOnce(Option<&Letters>) -> AnyElement,
 ) -> AnyElement {
-    let disabled = own.disabled;
+    let (disabled, edit) = (own.disabled, own.edit_focus);
     let id = ElementId::from(("native-text-field", state.entity_id()));
     let read = state.read(cx);
     let off = disabled || read.is_off();
@@ -1524,13 +1588,25 @@ fn layered<S: FieldState>(
         return build(None);
     };
     let frame = frame.fading(Fading::of(r, at, move |r, s| kind.part(r, s)));
-    let ring: Option<FocusRing> = seen.and_then(|by_key| {
-        theme.ring(
+    let edit_focus = r.combo_box.edit_focus.as_ref().filter(|_| edit);
+    let ring: Option<FocusRing> = seen.and_then(|by_key| match edit_focus {
+        Some(focus) => theme.ring(
+            by_key,
+            OwnTrigger::AnyFocus,
+            move |r, s| {
+                let mut part = kind.part(r, s);
+                part.focus = Some(std::sync::Arc::new(focus.clone()));
+                part.stated |= native_theme::PartStated::FOCUS;
+                part
+            },
+            EDIT_RINGS,
+        ),
+        None => theme.ring(
             by_key,
             OwnTrigger::AnyFocus,
             move |r, s| kind.part(r, s),
             kind.rings(),
-        )
+        ),
     });
     let mut letters = Letters::of(r, kind, at, empty);
     if masked_all {
@@ -1593,7 +1669,24 @@ fn layered<S: FieldState>(
                 .flex_1()
                 .min_w_0()
                 .when(typing, |field| {
-                    field.on_key_up(move |_, window, cx| restart_blink(&released, window, cx))
+                    let (lifted, held) = (released.clone(), Rc::new(Cell::new(window.modifiers())));
+                    field
+                        .on_key_up(move |_, window, cx| restart_blink(&released, window, cx))
+                        .on_modifiers_changed(move |event, window, cx| {
+                            let before = held.replace(event.modifiers);
+                            let let_go = [
+                                (before.control, event.modifiers.control),
+                                (before.alt, event.modifiers.alt),
+                                (before.shift, event.modifiers.shift),
+                                (before.platform, event.modifiers.platform),
+                                (before.function, event.modifiers.function),
+                            ]
+                            .iter()
+                            .any(|(was, is)| *was && !*is);
+                            if let_go {
+                                restart_blink(&lifted, window, cx);
+                            }
+                        })
                 })
                 .child(field),
         )
@@ -1601,14 +1694,17 @@ fn layered<S: FieldState>(
     finished(framed, r, kind, off, ring, window)
 }
 
-/// `input.caret_typing` `SolidUntilRelease` (kde-more.md K806, K828): the
-/// caret's blink starts again, shown, at every key's press while the field
-/// has the focus, so it stays shown while keys come, and (from the frame's
-/// `on_key_up`) at each key's release, its first hide one shown half later.
-/// gpui-base's own shows it for 300 ms after a press (`BlinkCursor::pause`).
-/// A press is heard after its action, where the frame's key listeners do
-/// not hear it (`App::observe_keystrokes`), by a subscription kept while
-/// the field is drawn.
+/// `input.caret_typing` `SolidUntilRelease` (kde-more.md K806, K828, K954,
+/// K955): the caret's blink starts again, shown, at every key's press while
+/// the field has the focus, a repeat of a held key included, so it stays
+/// shown while keys come and while a key repeats, a held key blinking from
+/// its press until it repeats; and (from the frame's `on_key_up` and
+/// `on_modifiers_changed`) at each key's release, a modifier's too, its
+/// first hide one shown half later. A modifier's press leaves the blink's
+/// phase alone. gpui-base's own shows it for 300 ms after a press
+/// (`BlinkCursor::pause`). A press is heard after its action, where the
+/// frame's key listeners do not hear it (`App::observe_keystrokes`), by a
+/// subscription kept while the field is drawn.
 fn typing_keeps_the_caret<S: FieldState>(
     state: &Entity<S>,
     id: &ElementId,
@@ -1617,7 +1713,11 @@ fn typing_keeps_the_caret<S: FieldState>(
 ) {
     let pressed = state.downgrade();
     window.use_keyed_state((id.clone(), "caret-typing"), cx, move |_, cx| {
-        App::observe_keystrokes(cx, move |_, window, cx| restart_blink(&pressed, window, cx))
+        App::observe_keystrokes(cx, move |event, window, cx| {
+            if !event.keystroke.is_modifier_key() {
+                restart_blink(&pressed, window, cx);
+            }
+        })
     });
 }
 

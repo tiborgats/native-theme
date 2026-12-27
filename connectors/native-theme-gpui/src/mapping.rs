@@ -835,7 +835,10 @@ fn normal_window() -> WindowState {
 /// `Side::Left`, `border_l_1` for `Side::Right`). Where the theme states none,
 /// or a per-side stroke of a field or the window, gpui-component's own
 /// colour stays (0.8.0 spec §10, rule 0; 0.8.3 spec, the gpui part, G1's
-/// first step).
+/// first step). So does its title bar's where the theme states no fill of
+/// the title bar ([`title_bar_fill`]): a scheme colour the reader could not
+/// read (`OsColors::kde_title_bar_unread`), for which no colour stands in
+/// (core round 87).
 pub(crate) fn widget_colors(r: &ResolvedTheme) -> Mapped<WidgetColors> {
     let frame = r.window.frame(normal_window());
     let sidebar = r.sidebar.container(WidgetState::NONE);
@@ -891,10 +894,7 @@ pub(crate) fn widget_colors(r: &ResolvedTheme) -> Mapped<WidgetColors> {
             "segmented_control.track(NONE).fill",
         )?,
         tab_fg: text_color(&tab.label(WidgetState::NONE), "tab.label(NONE).color")?,
-        title_bar_bg: fill(
-            &r.window.title_bar(normal_window()),
-            "window.title_bar(normal).fill",
-        )?,
+        title_bar_bg: title_bar_fill(r)?.unwrap_or(upstream.title_bar),
         window_border: line(&frame, upstream.window_border),
         slider_fill: fill(
             &r.slider.active_track(WidgetState::NONE),
@@ -996,6 +996,19 @@ fn button_states(tc: &mut ThemeColor) {
     tc.button_active = tc.secondary_active;
     tc.button_secondary_hover = tc.secondary_hover;
     tc.button_secondary_active = tc.secondary_active;
+}
+
+/// The title bar's fill, `window.title_bar(normal).fill`; `None` where the
+/// theme states none ([`widget_colors`]).
+///
+/// # Errors
+///
+/// [`Unmapped`] where it is stated as layers that are all gradients.
+fn title_bar_fill(r: &ResolvedTheme) -> Mapped<Option<Hsla>> {
+    fill_of(
+        &r.window.title_bar(normal_window()),
+        "window.title_bar(normal).fill",
+    )
 }
 
 /// The global theme's values beside its colours. The sizes are the model's,

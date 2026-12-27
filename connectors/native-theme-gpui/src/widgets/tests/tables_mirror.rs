@@ -59,7 +59,7 @@ impl TableSource for Three {
     fn column(&self, col_ix: usize, _: &App) -> Column {
         let width = self.room.widths.get(col_ix).copied().unwrap_or_default();
         let column = Column::new(format!("c{col_ix}"), format!("Column {col_ix}")).width(px(width));
-        let column = if self.room.sortable {
+        let column = if self.room.sortable || (self.room.last_sorts && col_ix + 1 == WIDTHS.len()) {
             column.sortable()
         } else {
             column
@@ -92,7 +92,7 @@ impl TableSource for Three {
         _: &mut Window,
         _: &mut TableCx<'_, Self>,
     ) -> Option<Pixels> {
-        Some(px(FIT))
+        Some(px(self.room.fit))
     }
 
     fn move_column(
@@ -236,6 +236,13 @@ struct Room {
     strip: bool,
     /// The columns' widths, [`WIDTHS`] unless a test says otherwise.
     widths: [f32; 3],
+    /// The width of every column's content a fit asks, [`FIT`] unless a
+    /// test says otherwise.
+    fit: f32,
+    /// Whether the last column alone sorts, where `sortable` is not set.
+    last_sorts: bool,
+    /// `list.header_min_section_size` patched into the preset, where given.
+    least_section: Option<f32>,
 }
 
 impl Room {
@@ -260,6 +267,9 @@ impl Room {
             unthemed: false,
             strip: true,
             widths: WIDTHS,
+            fit: FIT,
+            last_sorts: false,
+            least_section: None,
         }
     }
 }
@@ -279,9 +289,9 @@ fn mirror_window_asked(
         gpui_base::LayoutDirection::Ltr
     };
     cx.update(|cx| direction.set_global(cx));
-    window_with(
+    room_window(
         cx,
-        (!room.unthemed).then_some((room.preset, ThemeContext::light())),
+        room,
         Box::new(move |window, cx| {
             let asked = asked.clone();
             let state = window.use_keyed_state("mirror", cx, |window, cx| {
@@ -324,6 +334,26 @@ fn mirror_window_asked(
                 .into_any_element()
         }),
     )
+}
+
+/// A window drawing `build` under `room`'s preset, light, its
+/// `least_section` patched in where given; with no theme where `room` is
+/// unthemed.
+fn room_window(cx: &mut TestAppContext, room: Room, build: Build) -> &mut VisualTestContext {
+    match room.least_section {
+        Some(least) if !room.unthemed => window_with_resolved(
+            cx,
+            room.preset,
+            ThemeContext::light(),
+            |r| r.list.header_min_section_size = Some(least),
+            build,
+        ),
+        _ => window_with(
+            cx,
+            (!room.unthemed).then_some((room.preset, ThemeContext::light())),
+            build,
+        ),
+    }
 }
 
 /// [`mirror_window_asked`], what the table is asked not told.
@@ -1363,6 +1393,76 @@ fn right_to_left_a_boundary_resizes_the_column_at_its_right(cx: &mut TestAppCont
     assert_eq!(seen.borrow().len(), 2, "the second release told");
 }
 
+/// The widths column 0 is told after drags of its handle in a table of
+/// `room`, right to left, each from a press at a half pixel of the header's
+/// view (the columns' scroll area), `by` pixels to the right, a negative
+/// `by` to the left, by way of a place 5 to the left of the press, each
+/// drag after the one before.
+fn half_pixel_drags(cx: &mut TestAppContext, room: Room, by: &[f32]) -> Vec<Pixels> {
+    let held = Held::default();
+    let cx = mirror_window(cx, room, held.clone());
+    redraw(cx);
+    let seen = widths_changed(cx, &held);
+    let state = state_of(&held);
+    for step in by {
+        let zero = head(cx, 0);
+        let left = cx.update(|_, cx| state.read(cx).horizontal_scroll_handle.bounds().left());
+        let inside = (f32::from(zero.left()) + 2.0 - f32::from(left)).floor();
+        let from = point(left + px(inside + 0.5), zero.center().y);
+        let to = point(from.x + px(*step), from.y);
+        // gpui starts a drag only past its threshold (gpui
+        // `elements/div.rs`, `DRAG_THRESHOLD`, 2 px): first 5 to the left.
+        let started = point(from.x - px(5.), from.y);
+        cx.simulate_mouse_move(from, None, Modifiers::default());
+        cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_move(started, Some(MouseButton::Left), Modifiers::default());
+        cx.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::default());
+        cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+        redraw(cx);
+        redraw(cx);
+    }
+    seen.borrow()
+        .iter()
+        .filter_map(|widths| widths.first().copied())
+        .collect()
+}
+
+/// K1118: under kde-breeze, whose header is laid as `QHeaderView`'s
+/// (`list.header_line_placement` `AliasedClipped`), right to left a dragged
+/// edge changes the column by `r(x₀) − r(x)`, `x₀` and `x` the pointer's x
+/// in the header's view at the press and now, not mirrored, `r(v)` =
+/// `floor(v + 0.5)`: from a half pixel, 10.2 to the left widens the column
+/// by 11, 0.4 to the right by none, 0.4 to the left by 1. Under a theme that
+/// states no such header (adwaita) the column follows the pointer itself.
+#[gpui::test]
+fn right_to_left_a_qt_headers_edge_moves_by_rounded_pointer_places(base: &mut TestAppContext) {
+    let moves = [-10.2, 0.4, -0.4];
+    let mut app = base.clone();
+    let rounded = half_pixel_drags(&mut app, Room::placed(400.), &moves);
+    assert_eq!(
+        rounded,
+        vec![
+            px(WIDTHS[0] + 11.),
+            px(WIDTHS[0] + 11.),
+            px(WIDTHS[0] + 12.)
+        ],
+        "kde-breeze: the widths told after each drag"
+    );
+    let mut app = base.clone();
+    let room = Room {
+        preset: Preset::Adwaita,
+        ..Room::placed(400.)
+    };
+    let followed = half_pixel_drags(&mut app, room, &[-10.2]);
+    assert_eq!(followed.len(), 1, "adwaita: one drag told: {followed:?}");
+    assert!(
+        followed
+            .first()
+            .is_some_and(|width| (f32::from(*width) - (WIDTHS[0] + 10.2)).abs() < 1e-3),
+        "adwaita: the column follows the pointer: {followed:?}"
+    );
+}
+
 /// Test 3's handles in a table whose columns sort and in one whose columns
 /// do not resize: right to left a boundary keeps no handle at its left
 /// beside a sort icon, which ends the cell there, and its own handle at
@@ -2108,6 +2208,108 @@ fn right_to_left_a_double_click_fits_as_left_to_right(base: &mut TestAppContext)
         "column 2's right edge moved"
     );
     assert_eq!(one_after, one, "column 1 moved");
+}
+
+/// K1117: under kde-breeze, whose header is laid as `QHeaderView`'s, a fit
+/// lays a column whose contents are narrower than its header section's at
+/// that section's width, left to right and right to left, and one whose
+/// contents are wider at the contents and the cell's padding. Skipped
+/// where the header's label cannot be measured, its reason printed after
+/// "K1117 gpui check skipped:".
+#[gpui::test]
+fn a_fit_under_a_qt_header_keeps_the_sections_room(base: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let hint = TableParts::new(&r, gpui_component::Size::default())
+        .ok()
+        .and_then(|parts| parts.section_hint("Column 0", false, false));
+    let Some(hint) = hint else {
+        println!("K1117 gpui check skipped: the header's label is not measured here");
+        return;
+    };
+    let pad = gpui_component::Size::default().table_cell_padding();
+    let padding = f32::from(pad.left) + f32::from(pad.right);
+    for rtl in [false, true] {
+        for (fit, want) in [
+            (1.0, f32::from(hint)),
+            (f32::from(hint), f32::from(hint) + padding),
+        ] {
+            let mut app = base.clone();
+            let held = Held::default();
+            let room = Room {
+                rtl,
+                fit,
+                ..Room::placed(400.)
+            };
+            let cx = mirror_window(&mut app, room, held.clone());
+            redraw(cx);
+            let state = state_of(&held);
+            let fitted = cx.update(|window, cx| {
+                state.update(cx, |table, cx| TableMirror::fit_col(table, 0, window, cx))
+            });
+            redraw(cx);
+            redraw(cx);
+            assert!(fitted, "rtl {rtl}, content {fit}: fitted");
+            let width = f32::from(head(cx, 0).size.width);
+            assert!(
+                (width - want).abs() < 1e-3,
+                "rtl {rtl}, content {fit}: {width}, want {want}"
+            );
+        }
+    }
+}
+
+/// K1146: a fit under kde-breeze's `QHeaderView` header lays a column of
+/// narrow contents at the section's size hint, the header's least section
+/// size (`list.header_min_section_size`) included: patched to 150, wider
+/// than "Column 0"'s label, the column is 150. K1145: where one column of
+/// the table sorts, every section counts the sort indicator's 14, so column
+/// 0, which does not sort, fits at its hint with the indicator's room. Left
+/// to right and right to left; skipped where the header's label cannot be
+/// measured, its reason printed after "K1146 gpui check skipped:".
+#[gpui::test]
+fn a_fit_counts_the_least_section_and_a_sortable_tables_indicator(base: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let sorted_hint = TableParts::new(&r, gpui_component::Size::default())
+        .ok()
+        .and_then(|parts| parts.contents_width("Column 0", true, false));
+    let Some(sorted_hint) = sorted_hint else {
+        println!("K1146 gpui check skipped: the header's label is not measured here");
+        return;
+    };
+    assert!(sorted_hint < px(150.), "precondition: {sorted_hint:?}");
+    let least = Room {
+        least_section: Some(150.),
+        fit: 1.,
+        ..Room::placed(400.)
+    };
+    let sorting = Room {
+        last_sorts: true,
+        fit: 1.,
+        ..Room::placed(400.)
+    };
+    for rtl in [false, true] {
+        for (what, room, want) in [
+            ("the least section", least, 150.),
+            ("a sortable table", sorting, f32::from(sorted_hint)),
+        ] {
+            let mut app = base.clone();
+            let held = Held::default();
+            let cx = mirror_window(&mut app, Room { rtl, ..room }, held.clone());
+            redraw(cx);
+            let state = state_of(&held);
+            let fitted = cx.update(|window, cx| {
+                state.update(cx, |table, cx| TableMirror::fit_col(table, 0, window, cx))
+            });
+            redraw(cx);
+            redraw(cx);
+            assert!(fitted, "{what}, rtl {rtl}: fitted");
+            let width = f32::from(head(cx, 0).size.width);
+            assert!(
+                (width - want).abs() < 1e-3,
+                "{what}, rtl {rtl}: {width}, want {want}"
+            );
+        }
+    }
 }
 
 /// The ruling's test 6 (K246): left to right column 0 resized by
@@ -3422,10 +3624,13 @@ fn padded(cx: &mut VisualTestContext, cell: &'static str) -> gpui::Point<Pixels>
 /// K274 (3), (6), K276 (1), (3): a click on a column's header gives a
 /// table that selects rows, with component's defaults, the focus and
 /// nothing else, with no current cell, with one whose row is selected and
-/// with one unselected; with row 1 disabled
+/// with one unselected; with Control or Shift too it changes nothing
+/// (K300); with row 1 disabled
 /// Down and Up step over it, and a press on it, in a cell's padding too,
 /// gives the focus and changes neither the current cell nor the
-/// selection, none current where none was.
+/// selection, none current where none was; so does a press on the header
+/// or on the disabled row of a table that has not the focus, which then
+/// takes it (K299).
 #[gpui::test]
 fn a_row_tables_header_and_disabled_row(base: &mut TestAppContext) {
     use gpui_component::table::TableSelection::{None as Nothing, Row};
@@ -3457,6 +3662,18 @@ fn a_row_tables_header_and_disabled_row(base: &mut TestAppContext) {
         (Some((0, 1)), Nothing, true),
         "the header with a cell current"
     );
+    cx.simulate_keystrokes("down");
+    for (what, modifiers) in [
+        ("Control", Modifiers::control()),
+        ("Shift", Modifiers::shift()),
+    ] {
+        cx.simulate_click(title, modifiers);
+        assert_eq!(
+            shown_rows(cx, &state),
+            (Some((1, 1)), Row(1), false),
+            "{what} and a click on the header"
+        );
+    }
 
     let mut app = base.clone();
     let (cx, state) = rows_window(&mut app, Some(1));
@@ -5155,6 +5372,134 @@ fn a_removed_current_rows_successor_out_of_view_is_scrolled_to_its_old_place(
     }
 }
 
+/// A window under kde-breeze light drawing [`PartedThree`]'s 12 rows in a
+/// [`TablePlace`] inside a [`ViewFrame`] of its table, `height` high, after
+/// its first frames, its window active; the frame and the table's parts
+/// disabled while the flag it gives holds.
+fn framed_rows_window(
+    cx: &mut TestAppContext,
+    height: Pixels,
+) -> (&mut VisualTestContext, PartedState, Rc<Cell<bool>>) {
+    cx.update(|cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+    let held: Rc<RefCell<Option<PartedState>>> = Rc::default();
+    let disabled: Rc<Cell<bool>> = Rc::default();
+    let (kept, off) = (held.clone(), disabled.clone());
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |window, cx| framed_rows_element(off.get(), height, &kept, window, cx)),
+    );
+    let state = held.borrow().clone().expect("the table was drawn");
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    redraw(cx);
+    (cx, state, disabled)
+}
+
+/// What [`framed_rows_window`] draws, disabled where `disabled`.
+fn framed_rows_element(
+    disabled: bool,
+    height: Pixels,
+    kept: &Rc<RefCell<Option<PartedState>>>,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let parts = TableParts::of(cx, gpui_component::Size::default()).disabled(disabled);
+    let source_parts = parts.clone();
+    let state = window.use_keyed_state("rows", cx, |window, cx| {
+        let source = PartedThree {
+            parts: source_parts,
+            sorted: false,
+            selected: None,
+            weights: Rc::default(),
+            disabled: None,
+            rows: Some(12),
+        };
+        TableMirror::state(source, window, cx)
+    });
+    *kept.borrow_mut() = Some(state.clone());
+    let table = TableMirror::data_table(&state, cx);
+    let view = gpui::Focusable::focus_handle(state.read(cx), cx);
+    ViewFrame::new("view")
+        .of_view(&view)
+        .disabled(disabled)
+        .w(px(400.))
+        .h(height)
+        .child(TablePlace::new(&state, &parts, table, cx))
+        .into_any_element()
+}
+
+/// K288 (M13): in a disabled view the current row removed passes on as in
+/// an enabled one (K275 (7), K277 (M5)): 12 rows in a [`ViewFrame`], row 5
+/// current, selected, or unselected by Control and Space, the frame and
+/// the table's parts then disabled; row 5 removed: the old row 6 current
+/// and selected, from either start. In a viewport of 5.72 rows' height with
+/// row 1 on top (Page Down to row 5 scrolled one row) the body scrolls to
+/// two, the old row 6 having lain below the view, as K288's table scrolls
+/// from 1 to 2; in one of 8.5 rows' height with row 0 on top, the old row 6
+/// in view, nothing scrolls.
+#[gpui::test]
+fn a_removed_current_row_in_a_disabled_view_passes_on_as_in_an_enabled_one(
+    base: &mut TestAppContext,
+) {
+    use gpui_component::table::TableSelection::{None as Nothing, Row};
+    let mut first = base.clone();
+    let (cx, state, _) = framed_rows_window(&mut first, px(200.));
+    let (high, view, _) = body_of(cx, &state);
+    assert!(high > 0.0, "the rows were laid");
+    // (the rows in view, the keys that reach row 5, the rows scrolled
+    // before and after the removal).
+    let downs = ["down"; 5];
+    for (rows_in_view, keys, (before, after)) in [
+        (5.72, &["pagedown"][..], (1.0, 2.0)),
+        (8.5, &downs[..], (0.0, 0.0)),
+    ] {
+        for unselected in [false, true] {
+            let mut app = base.clone();
+            let height = px(200.0 - view + rows_in_view * high);
+            let (cx, state, disabled) = framed_rows_window(&mut app, height);
+            cx.update(|window, cx| {
+                gpui::Focusable::focus_handle(state.read(cx), cx).focus(window, cx)
+            });
+            for key in keys {
+                cx.simulate_keystrokes(key);
+            }
+            if unselected {
+                cx.simulate_keystrokes("ctrl-space");
+            }
+            let selection = if unselected { Nothing } else { Row(5) };
+            let (at, chosen, _) = shown_rows(cx, &state);
+            assert_eq!(
+                (at, chosen),
+                (Some((5, 0)), selection),
+                "{rows_in_view} rows in view, unselected {unselected}: before"
+            );
+            let (_, _, down) = body_of(cx, &state);
+            assert!(
+                (down - before * high).abs() < 0.5,
+                "{rows_in_view} rows in view: scrolled {down} before, rows {high} high"
+            );
+            disabled.set(true);
+            repaint(cx);
+            state.update(cx, |table, cx| {
+                table.delegate_mut().source_mut().rows = Some(11);
+                TableMirror::rows_removed(table, 5, 1, cx);
+            });
+            let (at, chosen, _) = shown_rows(cx, &state);
+            assert_eq!(
+                (at, chosen),
+                (Some((5, 0)), Row(5)),
+                "{rows_in_view} rows in view, unselected {unselected}: row 5 removed"
+            );
+            let (_, _, down) = body_of(cx, &state);
+            assert!(
+                (down - after * high).abs() < 0.5,
+                "{rows_in_view} rows in view, unselected {unselected}: scrolled {down} after, rows {high} high"
+            );
+        }
+    }
+}
+
 /// Probe Q10 (K540): rows taller than the view, 0.6 of a row in view: a
 /// key that reaches a row below shows it with its top at the view's top,
 /// its bottom cut; so does one that reaches a row whose top lies above the
@@ -5739,6 +6084,30 @@ fn a_selected_rows_section_and_a_press_then_down(cx: &mut TestAppContext) {
     assert_eq!(fill_of(cx, 2), Some(chosen), "row 2's section after Down");
 }
 
+/// Right to left a press on row 1's section selects the row as left to
+/// right: KDE's table there leaves nothing current and nothing selected
+/// (kde-more.md K1272), a Qt defect the connector does not copy (the
+/// README's Limits).
+#[gpui::test]
+fn right_to_left_a_press_on_a_rows_section_selects_the_row(cx: &mut TestAppContext) {
+    use gpui_component::table::TableSelection;
+    let (cx, state) = cells_window(cx, true);
+    wait_ms(cx, 1000);
+    let section = bounds(cx, "native-row-header-1");
+    cx.simulate_click(section.center(), Modifiers::none());
+    redraw(cx);
+    assert_eq!(
+        cx.update(|_, cx| state.read(cx).selection()),
+        TableSelection::Row(1),
+        "the press"
+    );
+    assert_eq!(
+        cx.update(|_, cx| state.read(cx).delegate().current().get()),
+        Some((1, 0)),
+        "the press: the row's first cell current"
+    );
+}
+
 /// Review 20 of the gpui lane, M3: under kde-breeze dark with row 1
 /// selected, its section of the strip shows its lines over the section's
 /// own selected fill as KDE's #566a76 (kde-more.md K152). A pin of K152's
@@ -6136,13 +6505,15 @@ fn a_click_on_a_cells_content_makes_its_cell_current(cx: &mut TestAppContext) {
     });
     let field = field.borrow().clone().expect("the field's handle");
     let table = cx.update(|_, cx| gpui::Focusable::focus_handle(state.read(cx), cx));
-    for (name, row) in [
-        ("boxed-keeps", 0),
-        ("boxed-field", 1),
-        ("boxed-check", 2),
-        ("boxed-button", 3),
+    // The check box is clicked on its text: past it, inside its row as wide
+    // as the cell, it does not act (kde-more.md K1072).
+    for (name, row, on) in [
+        ("boxed-keeps", 0, "boxed-keeps"),
+        ("boxed-field", 1, "boxed-field"),
+        ("boxed-check", 2, "native-checkbox-label"),
+        ("boxed-button", 3, "boxed-button"),
     ] {
-        let at = bounds(cx, name).center();
+        let at = bounds(cx, on).center();
         cx.simulate_click(at, Modifiers::default());
         redraw(cx);
         let current = cx.update(|_, cx| state.read(cx).delegate().current().get());
@@ -6173,4 +6544,136 @@ fn a_click_on_a_cells_content_makes_its_cell_current(cx: &mut TestAppContext) {
     assert!(checked.get(), "the box was toggled");
     assert_eq!(clicks.get(), 1, "the button was clicked");
     assert_eq!(doubles.get(), 0, "no double click told");
+}
+
+/// A page under a dialog: nothing.
+struct Blank;
+
+impl Render for Blank {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size_full()
+    }
+}
+
+/// Q51 (kde-more.md K1099, K1102): under kde-breeze, which states
+/// `dialog.interaction` `KirigamiDialog` and `list.interaction`
+/// `QtItemView`, a table in a dialog's content keeps Tab and Shift+Tab, the
+/// focus never leaving it as its current cell moves along the rows and
+/// wraps (K271 (5)); Return and Enter there neither accept nor close the
+/// dialog.
+#[gpui::test]
+fn in_a_kirigami_dialog_a_table_keeps_tab_and_return_accepts_nothing(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(
+        (r.dialog.interaction, r.list.interaction),
+        (
+            Some(native_theme::DialogInteraction::KirigamiDialog),
+            Some(native_theme::ListInteraction::QtItemView)
+        ),
+        "precondition: kde-breeze's dialog and view rules"
+    );
+    let applied = cx.update(|cx| {
+        gpui_component::init(cx);
+        crate::apply(&r, cx)
+    });
+    assert_eq!(applied, Ok(()), "the theme maps");
+    let handle = cx.add_window(|window, cx| {
+        let page = cx.new(|_| Blank);
+        gpui_component::Root::new(page, window, cx)
+    });
+    let mut cx = VisualTestContext::from_window(handle.into(), cx);
+    let cx = &mut cx;
+    cx.simulate_resize(gpui::size(px(1000.), px(800.)));
+    let room = Room {
+        cells: true,
+        rtl: false,
+        ..Room::placed(400.)
+    };
+    let state = cx.update(|window, cx| {
+        let source = Three {
+            room,
+            asked: Rc::default(),
+        };
+        cx.new(|cx| TableMirror::state(source, window, cx).cell_selectable(true))
+    });
+    let held: Held = Rc::new(RefCell::new(Some(state.clone())));
+    let log: Rc<RefCell<Vec<&'static str>>> = Rc::default();
+    let (said, table) = (log.clone(), state.clone());
+    let shown = cx.update(|window, cx| {
+        open_dialog(window, cx, move |dialog, _, cx| {
+            let (ok, no) = (said.clone(), said.clone());
+            let parts = TableParts::of(cx, gpui_component::Size::default());
+            let data = TableMirror::data_table(&table, cx).bordered(true);
+            dialog
+                .title("Title")
+                .child(
+                    div()
+                        .w(px(300.))
+                        .h(px(150.))
+                        .child(TablePlace::new(&table, &parts, data, cx)),
+                )
+                .buttons(
+                    DialogButton::new("OK").on_click(move |_, _| {
+                        ok.borrow_mut().push("ok");
+                        true
+                    }),
+                    DialogButton::new("Cancel").on_click(move |_, _| {
+                        no.borrow_mut().push("cancel");
+                        true
+                    }),
+                )
+        })
+    });
+    assert_ne!(
+        shown,
+        crate::widgets::overlay::Shown::Nowhere,
+        "the dialog opens"
+    );
+    super::overlay::settle(cx);
+    let in_table = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| {
+            gpui::Focusable::focus_handle(state.read(cx), cx).contains_focused(window, cx)
+        })
+    };
+    // K1100: a click on a cell gives the view the focus and makes the cell
+    // current.
+    let cell = bounds(cx, CELLS[0]);
+    cx.simulate_click(cell.center(), Modifiers::none());
+    super::overlay::settle(cx);
+    let entered = in_table(cx);
+    assert_eq!(
+        (entered, mirrors_current(cx, &held)),
+        (true, Some((0, 0))),
+        "the focus in the table, its first cell current"
+    );
+    let steps = [
+        ("tab", (0, 1)),
+        ("tab", (0, 2)),
+        ("tab", (1, 0)),
+        ("tab", (1, 1)),
+        ("shift-tab", (1, 0)),
+        ("shift-tab", (0, 2)),
+        ("shift-tab", (0, 1)),
+        ("shift-tab", (0, 0)),
+        ("shift-tab", (2, 2)),
+        ("tab", (0, 0)),
+    ];
+    for (key, at) in steps {
+        super::overlay::press(cx, key);
+        assert!(in_table(cx), "{key} to {at:?}: the focus left the table");
+        assert_eq!(mirrors_current(cx, &held), Some(at), "{key}");
+        assert!(
+            super::overlay::shown(cx, "native-dialog-0"),
+            "{key}: the dialog open"
+        );
+    }
+    for key in ["enter", "shift-enter", "alt-enter"] {
+        super::overlay::press(cx, key);
+        assert!(log.borrow().is_empty(), "{key}: {:?}", log.borrow());
+        assert!(
+            super::overlay::shown(cx, "native-dialog-0"),
+            "{key}: the dialog open"
+        );
+        assert!(in_table(cx), "{key}: the focus kept in the table");
+    }
 }

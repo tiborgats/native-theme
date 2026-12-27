@@ -532,6 +532,48 @@ fn space_held_presses_the_segment_and_chooses_at_the_release(cx: &mut TestAppCon
     }
 }
 
+/// The gpui audit's rows 1 to 3, gated: where the theme leaves
+/// `button.interaction` unstated (kde-breeze's look kept), a segment takes
+/// gpui-base's keys: Enter chooses it, and Space, held, draws no press and
+/// chooses it at its release.
+#[gpui::test]
+fn without_qabstractbutton_enter_and_space_choose_as_gpui_bases(cx: &mut TestAppContext) {
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    r.button.interaction = None;
+    for ending in ["enter", "space"] {
+        let log = Rc::new(RefCell::new(Vec::new()));
+        let l = log.clone();
+        let cx = window_with_preset_resolved(
+            cx,
+            &r,
+            Box::new(move |_, _| {
+                let l = l.clone();
+                div()
+                    .flex()
+                    .p(px(20.))
+                    .child(
+                        SegmentedControl::new("seg")
+                            .segments(LABELS)
+                            .selected(2)
+                            .on_change(move |ix, _, _| l.borrow_mut().push(*ix)),
+                    )
+                    .into_any_element()
+            }),
+        );
+        focus_next(cx);
+        settle(cx);
+        if ending == "enter" {
+            key(cx, "enter", true);
+            key(cx, "enter", false);
+        } else {
+            let [rest, held] = super::button::space_held_look(cx);
+            assert_eq!(held, rest, "Space held draws a press");
+        }
+        settle(cx);
+        assert_eq!(*log.borrow(), [0], "{ending}");
+    }
+}
+
 /// A track gpui cannot draw (concentric corners, which no frame of its own
 /// holds) turns the control into gpui-component's own, track included, as a
 /// segment gpui cannot draw does, and is not left out.

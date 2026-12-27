@@ -174,7 +174,16 @@ pub struct PartFrame {
     /// The box with round top corners it is drawn inside
     /// ([`PartFrame::within`]).
     within: Option<Within>,
+    /// What lies round the frame, its round corners drawn again over the
+    /// content in, and where the frame's paint leaves what the element that
+    /// draws them paints ([`PartFrame::corners_over`]).
+    ground: Option<(Hsla, CornersSlot)>,
 }
+
+/// What [`PartFrame::corners_over`]'s element paints, which the frame's
+/// paint leaves there: the frame's bounds, the ground, the look painted and
+/// how far it is shown.
+type CornersSlot = Rc<RefCell<Option<(Bounds<Pixels>, Hsla, Look, Option<f32>)>>>;
 
 /// A box whose top corners are round, and their radius, asked when a
 /// [`PartFrame`] inside it is painted ([`PartFrame::within`]); `None` while
@@ -193,6 +202,20 @@ pub(crate) struct FramePointer {
     hitbox: Rc<RefCell<Option<Hitbox>>>,
     pressed: Rc<RefCell<Option<Rc<Cell<bool>>>>>,
     through_keys: bool,
+    outside: Outside,
+}
+
+/// A part of a frame's hitbox it does not answer, set by an element laid
+/// out after it ([`FramePointer::outside`]): the pointer there neither
+/// hovers nor presses it, and its press goes on to what lies under it.
+pub(crate) type Outside = Rc<Cell<Option<Bounds<Pixels>>>>;
+
+/// Whether `hitbox` is hovered at a point `outside` does not hold.
+fn answers(hitbox: &Hitbox, outside: &Outside, window: &Window) -> bool {
+    hitbox.is_hovered(window)
+        && !outside
+            .get()
+            .is_some_and(|away| away.contains(&window.mouse_position()))
 }
 
 impl FramePointer {
@@ -212,6 +235,21 @@ impl FramePointer {
         self.through_keys && window.last_input_was_keyboard()
     }
 
+    /// A pointer whose frame does not answer the part of the hitbox
+    /// `outside` holds, which an element laid out after the frame sets in
+    /// its prepaint.
+    pub(crate) fn away(outside: Outside) -> Self {
+        Self {
+            outside,
+            ..Self::default()
+        }
+    }
+
+    /// The part of the hitbox the frame does not answer ([`Outside`]).
+    fn outside(&self) -> Outside {
+        self.outside.clone()
+    }
+
     /// Which of the three looks the frame that shares this slot shows:
     /// pressed from a press on its hitbox until the button is up, else
     /// hovered (`Hitbox::is_hovered`, [`Self::through_keys`]), else at rest.
@@ -220,7 +258,7 @@ impl FramePointer {
         if pressed {
             FrameLook::Pressed
         } else if self.hitbox.borrow().as_ref().is_some_and(|hitbox| {
-            hitbox.is_hovered(window)
+            answers(hitbox, &self.outside, window)
                 || (self.by_keys(window) && hitbox.should_handle_scroll(window))
         }) {
             FrameLook::Hovered
@@ -234,7 +272,9 @@ impl FramePointer {
     fn flags(&self, picked: FrameLook, window: &Window) -> WidgetState {
         let pointed = || {
             let hitbox = self.hitbox.borrow();
-            hitbox.as_ref().is_some_and(|h| h.is_hovered(window))
+            hitbox
+                .as_ref()
+                .is_some_and(|h| answers(h, &self.outside, window))
         };
         match picked {
             FrameLook::Rest => WidgetState::NONE,
@@ -247,10 +287,11 @@ impl FramePointer {
 
 /// An absolute box over the whole of its parent that lays the hitbox of
 /// `pointer` in its prepaint, so a frame sharing `pointer` and laid out
-/// after it answers the parent's whole region: a check box's indicator
-/// hovered and pressed with the pointer on the box or its label, as KDE's
-/// check box answers the pointer on its label (not measured; a probe is
-/// needed).
+/// after it answers the parent's whole region, less what
+/// [`FramePointer::outside`] takes from it: a check box's indicator hovered
+/// and pressed with the pointer on the box or its label, as KDE's check box
+/// answers the pointer on its label and not past its text (kde-more.md
+/// K111, K1072).
 pub(crate) fn pointer_area(pointer: &FramePointer) -> impl IntoElement + use<> {
     let pointer = pointer.clone();
     canvas(
@@ -374,7 +415,15 @@ impl PartFrame {
             hitbox: Rc::new(RefCell::new(self.hitbox.clone())),
             pressed: Rc::new(RefCell::new(self.pressed.clone())),
             through_keys: self.shared.as_ref().is_some_and(|p| p.through_keys),
+            outside: self.outside(),
         }
+    }
+
+    /// The part of its hitbox it does not answer, the shared pointer's.
+    fn outside(&self) -> Outside {
+        self.shared
+            .as_ref()
+            .map_or_else(Outside::default, FramePointer::outside)
     }
 
     /// Follows the pointer through `pointer`, shared with an element round
@@ -550,6 +599,71 @@ impl PartFrame {
         Ok(self)
     }
 
+    /// Its round corners drawn again over the content, over `ground`, what
+    /// lies round the frame: at each round corner what lies past the line's
+    /// inner edge (a square row reaching into the corner) is covered, past
+    /// the box's curve in `ground` and on the line in the line over the fill
+    /// over `ground`, as the frame drew them before the content. Only a look
+    /// of one line colour on quarter circles, one look painted (no passes,
+    /// [`PartFrame::corners_drawable`]); any other is left as drawn. The
+    /// corners are drawn by the element given beside the frame, a child of
+    /// the frame to put after the content and before what lies over the
+    /// corners, as a focus ring round the frame does: the frame's paint
+    /// hands it the look it shows.
+    pub(crate) fn corners_over(mut self, ground: Hsla) -> (Self, AnyElement) {
+        let slot: CornersSlot = Rc::default();
+        self.ground = Some((ground, slot.clone()));
+        let layer = canvas(
+            |_, _, _| (),
+            move |_, (), window, _| {
+                let taken = slot.borrow_mut().take();
+                if let Some((bounds, ground, look, shown)) = taken {
+                    look.paint_corners_over(bounds, ground, shown, window);
+                }
+            },
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_0()
+        .into_any_element();
+        (self, layer)
+    }
+
+    /// Whether [`PartFrame::corners_over`] draws the corners of every look
+    /// the frame may show: painted in no passes, not inside a box with round
+    /// top corners ([`PartFrame::within`]), and each look, its line where
+    /// another look's is drawn in its place ([`PartFrame::line_of`]),
+    /// without a shadow and with one line colour round it or none. A corner
+    /// that the box it is painted on makes a quarter ellipse is told only
+    /// there, and left as drawn.
+    pub(crate) fn corners_drawable(&self) -> bool {
+        let of = |looks: &Looks| -> Vec<Look> {
+            match looks {
+                Looks::One(look) => vec![(**look).clone()],
+                Looks::Three {
+                    rest,
+                    hovered,
+                    pressed,
+                    ..
+                } => vec![(**rest).clone(), (**hovered).clone(), (**pressed).clone()],
+            }
+        };
+        let mut looks = of(&self.looks);
+        if let Some(held) = &self.held_line {
+            for (look, line) in looks.iter_mut().zip(of(held)) {
+                look.sides = line.sides;
+            }
+        }
+        self.passes.is_none()
+            && self.within.is_none()
+            && looks.iter().all(|look| {
+                look.shadows.is_empty()
+                    && (look.sides.iter().all(Option::is_none)
+                        || border_colour(&look.sides).is_some())
+            })
+    }
+
     /// Whether it can be drawn inside a box whose top corners are round
     /// ([`PartFrame::within`]).
     ///
@@ -588,6 +702,7 @@ impl PartFrame {
             fading: None,
             tint: None,
             within: None,
+            ground: None,
         }
     }
 
@@ -605,7 +720,7 @@ impl PartFrame {
     /// put on device pixels.
     #[cfg(test)]
     pub(super) fn paint_at(&self, bounds: Bounds<Pixels>, window: &mut Window) {
-        self.rest().paint(bounds, None, window);
+        self.rest().paint(bounds, None, None, window);
     }
 
     /// The look at rest.
@@ -825,15 +940,26 @@ impl Element for PartFrame {
             None => (bounds, None),
         };
         let qt_corners = qt_corners(cx);
+        let clip = RoundClip::current(cx);
+        if let Some((ground, slot)) = &self.ground {
+            let over = match (looks.as_slice(), &top) {
+                ([look], None) => Some(Look {
+                    qt_corners,
+                    ..look.clone()
+                }),
+                _ => None,
+            };
+            *slot.borrow_mut() = over.map(|look| (bounds, *ground, look, laid.shown));
+        }
         for mut look in looks {
             look.qt_corners = qt_corners;
             if let Some(top) = &top {
                 top.shape(&mut look);
             }
-            look.paint(bounds, laid.shown, window);
+            look.paint(bounds, laid.shown, clip, window);
         }
         if let (Some(hitbox), Some(pressed)) = (self.hitbox.clone(), self.pressed.clone()) {
-            listen(hitbox, pressed, picked, window);
+            listen(hitbox, (pressed, self.outside()), picked, window);
         }
         let lettered = match (&self.tint, &colours.0) {
             (Some(tint), Some((_, clocks))) => {
@@ -854,7 +980,12 @@ impl Element for PartFrame {
 /// hover and active styles (gpui `elements/div.rs`, `Interactivity::paint`):
 /// a press on it holds until the button is up anywhere, and its view is
 /// drawn again only where the look `shown` changes.
-fn listen(hitbox: Hitbox, pressed: Rc<Cell<bool>>, shown: FrameLook, window: &mut Window) {
+fn listen(
+    hitbox: Hitbox,
+    (pressed, outside): (Rc<Cell<bool>>, Outside),
+    shown: FrameLook,
+    window: &mut Window,
+) {
     {
         let pressed = pressed.clone();
         window.on_mouse_event(move |_: &MouseUpEvent, phase, window, _| {
@@ -865,12 +996,12 @@ fn listen(hitbox: Hitbox, pressed: Rc<Cell<bool>>, shown: FrameLook, window: &mu
         });
     }
     {
-        let hitbox = hitbox.clone();
+        let (hitbox, outside) = (hitbox.clone(), outside.clone());
         window.on_mouse_event(move |event: &MouseDownEvent, phase, window, _| {
             if phase == DispatchPhase::Bubble
                 && !window.default_prevented()
                 && event.button == MouseButton::Left
-                && hitbox.is_hovered(window)
+                && answers(&hitbox, &outside, window)
             {
                 pressed.set(true);
                 if shown != FrameLook::Pressed {
@@ -884,7 +1015,7 @@ fn listen(hitbox: Hitbox, pressed: Rc<Cell<bool>>, shown: FrameLook, window: &mu
     window.on_mouse_event(move |_: &MouseMoveEvent, phase, window, cx| {
         if phase == DispatchPhase::Capture
             && shown != FrameLook::Pressed
-            && hitbox.is_hovered(window) != was_hovered
+            && answers(&hitbox, &outside, window) != was_hovered
         {
             cx.notify(view);
         }
@@ -1036,8 +1167,15 @@ impl Look {
     }
 
     /// Paints the look on the part's edge `bounds`, faded by its opacity
-    /// and by `shown`, the share of an appearing fade passed.
-    fn paint(&self, bounds: Bounds<Pixels>, shown: Option<f32>, window: &mut Window) {
+    /// and by `shown`, the share of an appearing fade passed, inside `clip`
+    /// where painting is inside one ([`Look::paint_within`]).
+    fn paint(
+        &self,
+        bounds: Bounds<Pixels>,
+        shown: Option<f32>,
+        clip: Option<RoundClip>,
+        window: &mut Window,
+    ) {
         let fade = match shown {
             Some(shown) => (self.opacity * shown).clamp(0.0, 1.0),
             None => self.opacity,
@@ -1049,6 +1187,11 @@ impl Look {
             a: colour.a * fade,
             ..colour
         };
+        if let Some(clip) = clip
+            && self.paint_within(bounds, clip, &faded, window)
+        {
+            return;
+        }
         let scale = window.scale_factor();
         // The radii as the box takes them ([`RoundBox::inside`]): a pill's
         // stated radius is far larger than any box, and gpui draws a quad
@@ -1150,6 +1293,168 @@ impl Look {
         }
     }
 
+    /// Paints the look's fill on `bounds` cut by `clip`, faded by `faded`
+    /// ([`RoundClip::fill`]): only a look that is a fill alone (no line, no
+    /// shadow); `false` for any other, and where the clip does not take
+    /// it, which is then painted as it is.
+    fn paint_within(
+        &self,
+        bounds: Bounds<Pixels>,
+        clip: RoundClip,
+        faded: &impl Fn(Hsla) -> Hsla,
+        window: &mut Window,
+    ) -> bool {
+        let Some(fill) = self.fill.filter(|fill| fill.a > 0.0) else {
+            return false;
+        };
+        if self.sides.iter().any(Option::is_some) || !self.shadows.is_empty() {
+            return false;
+        }
+        let own = self.fill_radii.unwrap_or(self.radii);
+        RoundClip::fill(clip, bounds, own, faded(fill), window)
+    }
+
+    /// Paints the look's round corners on `bounds` again, over what was
+    /// painted inside it, `ground` round it ([`PartFrame::corners_over`]),
+    /// faded as [`Look::paint`] fades it: inside each round corner's square,
+    /// everything past the line's inner edge in `ground` (a ring whose inner
+    /// edge is that edge, so what lay there shows in no pixel past it), then
+    /// the line in the line over the fill over `ground`, opaque where the
+    /// ground is (a ring on the line's box as wide as the line), so a pixel
+    /// past that edge is as the frame drew it round nothing. Nothing where
+    /// a corner is a quarter ellipse.
+    fn paint_corners_over(
+        &self,
+        bounds: Bounds<Pixels>,
+        ground: Hsla,
+        shown: Option<f32>,
+        window: &mut Window,
+    ) {
+        let fade = match shown {
+            Some(shown) => (self.opacity * shown).clamp(0.0, 1.0),
+            None => self.opacity,
+        };
+        let faded = |colour: Hsla| Hsla {
+            a: colour.a * fade,
+            ..colour
+        };
+        let Some(radii) = RoundBox::new(bounds, self.radii, self.qt_corners).circular() else {
+            return;
+        };
+        let scale = window.scale_factor();
+        let under = match self.fill {
+            Some(fill) => crate::colors::over(ground, faded(fill)),
+            None => ground,
+        };
+        let line = border_colour(&self.sides)
+            .filter(|(_, width)| *width > 0.0)
+            .map(|(colour, width)| {
+                let colour = faded(pixel_share(colour, width, scale));
+                (crate::colors::over(under, colour), width)
+            });
+        let by = self.line_offsets();
+        let (line_box, line_radii) = (moved(bounds, by), adjusted(radii, by));
+        // The ring reaches this far out of the line's box, so its inner
+        // edge, the line's, alone lies in a corner's square; it is as much
+        // wider as the line, whose inner edge is then its own.
+        let out = line_radii.iter().copied().fold(1.0_f32, f32::max) + 1.0;
+        let across = match line {
+            Some((_, width)) => out + width,
+            None => out,
+        };
+        let [l, t, r, b] = sides_of(bounds);
+        let [line_l, line_t, line_r, line_b] = sides_of(line_box);
+        let ring = from_sides(line_l - out, line_t - out, line_r + out, line_b + out);
+        let [top_left, top_right, bottom_right, bottom_left] = radii;
+        let squares = [
+            (from_sides(l, t, l + top_left, t + top_left), top_left),
+            (from_sides(r - top_right, t, r, t + top_right), top_right),
+            (
+                from_sides(r - bottom_right, b - bottom_right, r, b),
+                bottom_right,
+            ),
+            (
+                from_sides(l, b - bottom_left, l + bottom_left, b),
+                bottom_left,
+            ),
+        ];
+        for (square, radius) in squares {
+            if radius <= 0.0 {
+                continue;
+            }
+            window.with_content_mask(Some(gpui::ContentMask { bounds: square }), |window| {
+                window.paint_quad(
+                    gpui::fill(ring, gpui::transparent_black())
+                        .corner_radii(corners(line_radii.map(|radius| radius + out)))
+                        .border_widths(edges([across; 4]))
+                        .border_color(ground),
+                );
+                if let Some((colour, width)) = line {
+                    window.paint_quad(
+                        gpui::fill(line_box, gpui::transparent_black())
+                            .corner_radii(corners(line_radii))
+                            .border_widths(edges([width; 4]))
+                            .border_color(colour),
+                    );
+                }
+            });
+        }
+    }
+}
+
+impl RoundClip {
+    /// Paints `fill` on `bounds`, its corners rounded by `own` (top left,
+    /// top right, bottom right, bottom left), cut by the clip: the clip's
+    /// rounded box filled under a content mask of `bounds`, which leaves
+    /// `bounds` less what lies past the clip's curve, a sliver thinner than
+    /// the radius too. Only where `bounds` reaches one of the clip's round
+    /// corners, each of its own rounded corners standing at or past the
+    /// clip's same corner and no rounder (a view's first row rounded as the
+    /// frame); `false` where not, nothing painted.
+    fn fill(self, bounds: Bounds<Pixels>, own: [f32; 4], fill: Hsla, window: &mut Window) -> bool {
+        let clip = self;
+        let scale = window.scale_factor();
+        let edge = snapped(bounds, scale);
+        let sides = |b: Bounds<Pixels>| [b.left(), b.top(), b.right(), b.bottom()].map(f32::from);
+        let [left, top, right, bottom] = sides(edge);
+        let [c_left, c_top, c_right, c_bottom] = sides(clip.bounds);
+        if right <= c_left || left >= c_right || bottom <= c_top || top >= c_bottom {
+            return false;
+        }
+        // Within half a device pixel of the clip's side, or past it.
+        let half = 0.5 / scale;
+        let [tl, tr, br, bl] = clip.radii;
+        let reached = [
+            tl > 0.0 && left < c_left + tl && top < c_top + tl,
+            tr > 0.0 && right > c_right - tr && top < c_top + tr,
+            br > 0.0 && right > c_right - br && bottom > c_bottom - br,
+            bl > 0.0 && left < c_left + bl && bottom > c_bottom - bl,
+        ];
+        if !reached.contains(&true) {
+            return false;
+        }
+        let at_or_past = [
+            left <= c_left + half && top <= c_top + half,
+            right >= c_right - half && top <= c_top + half,
+            right >= c_right - half && bottom >= c_bottom - half,
+            left <= c_left + half && bottom >= c_bottom - half,
+        ];
+        let kept = own
+            .into_iter()
+            .zip(clip.radii)
+            .zip(at_or_past)
+            .all(|((own, radius), past)| own <= 0.0 || (past && own <= radius + half));
+        if !kept {
+            return false;
+        }
+        window.with_content_mask(Some(gpui::ContentMask { bounds: edge }), |window| {
+            window.paint_quad(gpui::fill(clip.bounds, fill).corner_radii(corners(clip.radii)));
+        });
+        true
+    }
+}
+
+impl Look {
     /// The alpha of what the look, faded by `fade`, lays over the share of
     /// an edge pixel that the part's box covers, which its outer shadows'
     /// edge cells are cut by (the shared spec's §4: everything drawn there,
@@ -1367,6 +1672,48 @@ impl Look {
             if let Some(band) = band {
                 window.paint_quad(gpui::fill(band, faded(partly(end))));
             }
+        }
+    }
+}
+
+/// The rounded box a view's frame cuts what is painted inside it by on
+/// official GPUI, whose content masks are rectangles: the line's inner
+/// edge, its box and its radii (top left, top right, bottom right, bottom
+/// left). A [`PartFrame`] painted inside it whose fill reaches one of its
+/// round corners paints that fill cut by it ([`Look::paint_within`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct RoundClip {
+    pub(crate) bounds: Bounds<Pixels>,
+    pub(crate) radii: [f32; 4],
+}
+
+/// The [`RoundClip`]s painting is inside, the innermost last.
+#[derive(Default)]
+struct RoundClips(Vec<RoundClip>);
+
+impl gpui::Global for RoundClips {}
+
+impl RoundClip {
+    /// Runs `paint` inside `clip`.
+    pub(crate) fn within<R>(clip: Self, cx: &mut App, paint: impl FnOnce(&mut App) -> R) -> R {
+        cx.default_global::<RoundClips>().0.push(clip);
+        let painted = paint(cx);
+        cx.default_global::<RoundClips>().0.pop();
+        painted
+    }
+
+    /// The innermost clip painting is inside.
+    fn current(cx: &App) -> Option<Self> {
+        cx.try_global::<RoundClips>()
+            .and_then(|clips| clips.0.last().copied())
+    }
+
+    /// Paints `fill` square on `bounds`, cut by the clip painting is inside
+    /// where it reaches one of its round corners ([`RoundClip::fill`]).
+    pub(crate) fn paint_square(bounds: Bounds<Pixels>, fill: Hsla, window: &mut Window, cx: &App) {
+        let cut = Self::current(cx).is_some_and(|clip| clip.fill(bounds, [0.0; 4], fill, window));
+        if !cut {
+            window.paint_quad(gpui::fill(bounds, fill));
         }
     }
 }

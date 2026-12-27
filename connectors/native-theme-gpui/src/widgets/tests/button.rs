@@ -549,6 +549,55 @@ fn the_ring_stays_until_the_focus_moves(cx: &mut TestAppContext) {
     );
 }
 
+/// The window made inactive and the ring asked for, then made active again.
+fn inactive_then_active(cx: &mut VisualTestContext) -> bool {
+    cx.deactivate_window();
+    let inactive = ringed(cx);
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    inactive
+}
+
+/// K949, K1009, K1010: under kde-breeze, whose trigger is keyboard only, a
+/// window made inactive keeps the ring a Tab gave; made active again, it
+/// gives the focus back as no key's, so the ring is gone while the button
+/// keeps the focus, until a key moves the focus. Under adwaita, which
+/// states no trigger, the toolkit's own answer stands: the ring stays.
+#[gpui::test]
+fn a_window_made_active_again_gives_the_focus_back_with_no_ring(base: &mut TestAppContext) {
+    let cx = one_button(
+        base,
+        Preset::KdeBreeze,
+        |_| {},
+        || Button::new("b").label("B"),
+    );
+    activate(cx);
+    tab_onto_first(cx);
+    assert!(ringed(cx), "a ring after a key");
+    assert!(inactive_then_active(cx), "inactive: the ring kept");
+    assert!(
+        cx.update(|window, cx| window.focused(cx).is_some()),
+        "the focus given back"
+    );
+    assert!(!ringed(cx), "active again: no ring");
+    cx.simulate_mouse_move(point(px(390.), px(390.)), None, Modifiers::default());
+    assert!(!ringed(cx), "a pointer move brings none");
+    tab_onto_first(cx);
+    assert!(ringed(cx), "a key moving the focus rings it again");
+
+    let cx = one_button(
+        base,
+        Preset::Adwaita,
+        |_| {},
+        || Button::new("b").label("B"),
+    );
+    activate(cx);
+    tab_onto_first(cx);
+    assert!(ringed(cx), "adwaita: a ring after a key");
+    assert!(inactive_then_active(cx), "adwaita: inactive, the ring kept");
+    assert!(ringed(cx), "adwaita: active again, the ring kept");
+}
+
 /// Whether a quad on the box `b` draws a line in `colour`.
 fn lined_on(cx: &mut VisualTestContext, b: Bounds<Pixels>, colour: Hsla) -> bool {
     quads_on(cx, b)
@@ -1009,6 +1058,55 @@ fn a_loading_button_is_inert_faded_and_a_tab_stop(cx: &mut TestAppContext) {
         cx.update(|window, cx| window.focused(cx).is_some()),
         "still a Tab stop"
     );
+}
+
+/// `toolbar.text_button_as_push_button` (adwaita: true, gnome-black-box.md
+/// GN-51): a toolbar's button showing a text and no icon is drawn with
+/// `button.body`'s fill at rest, a push button's; an icon button beside it
+/// keeps `toolbar.button`'s look, which fills nothing at rest; with the
+/// datum unstated the text button keeps the toolbar's look too.
+#[gpui::test]
+fn a_toolbar_text_button_is_drawn_as_a_push_button_where_stated(cx: &mut TestAppContext) {
+    let stated = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    assert_eq!(stated.toolbar.text_button_as_push_button, Some(true));
+    let push = match crate::fill(&stated.button.body(ButtonQuery::default()), "button.body") {
+        Ok(fill) => fill,
+        Err(e) => panic!("adwaita states a push button's fill: {e:?}"),
+    };
+    let mut unstated = stated.clone();
+    unstated.toolbar.text_button_as_push_button = None;
+    for (r, want) in [(stated, true), (unstated, false)] {
+        let mut app = cx.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(|_, _| {
+                div()
+                    .flex()
+                    .child(Button::new("text").toolbar().label("Save"))
+                    .child(
+                        Button::new("icon")
+                            .toolbar()
+                            .icon(gpui_component::IconName::Close)
+                            .accessibility_label("Close"),
+                    )
+                    .into_any_element()
+            }),
+        );
+        cx.simulate_mouse_move(point(px(390.), px(390.)), None, Modifiers::default());
+        redraw(cx);
+        let filled = |cx: &mut VisualTestContext, name: &'static str| {
+            let b = bounds(cx, name);
+            cx.update(|window, _| {
+                let b = b.scale(window.scale_factor());
+                scene_quads(window).iter().any(|q| {
+                    q.background.as_solid() == Some(push) && b.contains(&q.bounds.center())
+                })
+            })
+        };
+        assert_eq!(filled(cx, "text"), want, "the text button, datum {want}");
+        assert!(!filled(cx, "icon"), "the icon button, datum {want}");
+    }
 }
 
 /// Under kde-breeze, whose toolbar buttons take no focus (K140), a
@@ -1807,6 +1905,29 @@ pub(super) fn key_up(cx: &mut VisualTestContext, key: &'static str) {
     });
 }
 
+/// The fills and lines of quads, in paint order.
+pub(super) type Drawn = Vec<(Option<gpui::Hsla>, gpui::Hsla)>;
+
+/// The fills and lines of the window's first 400 by 400 pixels with the
+/// focused control at rest and while Space holds it, Space then released.
+pub(super) fn space_held_look(cx: &mut VisualTestContext) -> [Drawn; 2] {
+    let area = Bounds::new(gpui::point(px(0.), px(0.)), gpui::size(px(400.), px(400.)));
+    let drawn = |cx: &mut VisualTestContext| -> Drawn {
+        quads_within(cx, area)
+            .iter()
+            .map(|q| (q.background.as_solid(), q.border_color))
+            .collect()
+    };
+    settle(cx);
+    let rest = drawn(cx);
+    key_down(cx, "space", false);
+    settle(cx);
+    let held = drawn(cx);
+    key_up(cx, "space");
+    settle(cx);
+    [rest, held]
+}
+
 /// A button's menu, as `QPushButton::setMenu`'s (not measured; K558 its
 /// place; `Button::menu`): under kde-breeze the menu opens at the press,
 /// under the button at its left edge, no row highlighted, and stays at the
@@ -1869,7 +1990,8 @@ fn a_buttons_menu_opens_under_it_at_the_press(cx: &mut TestAppContext) {
 /// D10's item (10), gated: where the theme leaves `menu.interaction`
 /// unstated (kde-breeze's look kept), a button's menu opens at the left
 /// press, as gpui-base's `Popover` opens a gpui-component button's menu
-/// (the review of round 28, M1), and Space's press opens nothing.
+/// (the review of round 28, M1), a right or a middle press opens none and
+/// closes an open one outside it, and Space's press opens nothing.
 #[gpui::test]
 fn without_qmenu_a_buttons_menu_opens_at_the_press(cx: &mut TestAppContext) {
     use crate::widgets::MenuItem;
@@ -1893,6 +2015,20 @@ fn without_qmenu_a_buttons_menu_opens_at_the_press(cx: &mut TestAppContext) {
     );
     let b = bounds(cx, "b");
     let left = MouseButton::Left;
+    let outside = gpui::point(px(5.), px(300.));
+    for button in [MouseButton::Right, MouseButton::Middle] {
+        cx.simulate_mouse_down(b.center(), button, Modifiers::default());
+        cx.simulate_mouse_up(b.center(), button, Modifiers::default());
+        redraw(cx);
+        assert!(opened(cx).is_none(), "{button:?} opened the menu");
+        cx.simulate_mouse_down(b.center(), left, Modifiers::default());
+        cx.simulate_mouse_up(b.center(), left, Modifiers::default());
+        assert!(opened(cx).is_some(), "the left press did not open it");
+        cx.simulate_mouse_down(outside, button, Modifiers::default());
+        cx.simulate_mouse_up(outside, button, Modifiers::default());
+        redraw(cx);
+        assert!(opened(cx).is_none(), "{button:?} outside left it open");
+    }
     cx.simulate_mouse_down(b.center(), left, Modifiers::default());
     assert!(opened(cx).is_some(), "the press did not open the menu");
     cx.simulate_mouse_up(b.center(), left, Modifiers::default());
@@ -2087,7 +2223,8 @@ fn a_button_tells_whether_its_menu_is_open(cx: &mut TestAppContext) {
 
 /// A press in a kde-breeze push button's margin (1 a side, K180, K262) and
 /// in a tool button's (1 a side, K149) presses it, as KDE's buttons take a
-/// press in their margin (not measured);
+/// press in their margin, but for a push button's below its frame
+/// (K1075);
 /// through `geometry::button` and `geometry::toolbar_button_rest`
 /// gpui-component's Button lays the margin as gpui's, outside the box gpui
 /// tests a press against, and a press there does not reach it (README
@@ -2180,6 +2317,19 @@ fn a_press_in_a_buttons_margin_presses_it(cx: &mut TestAppContext) {
         (clicks.borrow()[1], clicks.borrow()[3]),
         (1, 1),
         "presses in geometry::button's and geometry::toolbar_button_rest's frames"
+    );
+    for selector in ["own-box", "own-tool-box"] {
+        let at = bounds(cx, selector);
+        cx.simulate_click(
+            point(at.center().x, at.bottom() - px(0.5)),
+            Modifiers::default(),
+        );
+        redraw(cx);
+    }
+    assert_eq!(
+        (clicks.borrow()[0], clicks.borrow()[2]),
+        (1, 2),
+        "K1075: none in a push button's margin below its frame; K149: a tool button's"
     );
 }
 

@@ -3846,6 +3846,25 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `IconRole::WindowClose`; under every other set the role's icon is drawn. Test
       `under_another_set_the_close_icons_are_the_roles` (Material's set: no `dialog-close` on the message's close
       button). `go-jump-today` has no role: the row 9 entry says so.
+- [x] [error 0.8.3] (gpui audit, row 9) The gpui connector's date field lays the whole `KDateComboBox` and `KDatePicker`
+      and takes their keys (K235, K187, K268, K272) where the theme states `calendar.table_placement` for the grid's
+      look alone (`widgets/date_field.rs` `DateField`, `grid_key`, `field_key`; `widgets/keys.rs` `DATE_FIELD`).
+      Left: a datum for the picker's layout and keys (core: a wider `calendar.table_placement` or a
+      `calendar.interaction`), then the rule only where it is stated; under `None` gpui-component's `DatePicker`
+      (Enter, Escape, Delete, Backspace) and gpui-base's `Calendar::handle_key` (the arrows, Home and End, Page Up and
+      Page Down a month, with Shift a year). The today button's `go-jump-today` is a freedesktop name with no icon
+      role, so under every other set the today button is not shown (the review of round 28, S4). Crates:
+      native-theme, gpui; size M; checked: the audit; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 29, 2a46bb82e):* `grid_key` takes KDE's date picker's keys (K235, K925)
+      and `field_key` the closed `KDateComboBox`'s only under `calendar.interaction` `KDatePicker` (core round
+      65); elsewhere gpui-base's `CalendarState::handle_key` (the arrows, Home and End the week's ends by the
+      locale's first day, Page Up and Page Down a month, with Shift a year, Enter and Space take the date) and
+      gpui-component's `DatePicker` on the closed field (Enter opens, Delete and Backspace take the date away,
+      `DateFieldEvent::Clear`). The picker's layout follows `calendar.table_placement` `KDateTable`, whose doc now
+      states the picker round the table (K187, K242, K272). Test `the_grids_keys_are_the_kits_without_kdatepicker`
+      (adwaita and kde-breeze; the old `grid_key` took no Home under adwaita). Left open: the core doc leaves the
+      closed field's keys to the toolkit's own under `KDatePicker` too (not measured), while the connector keeps
+      K187's KDE keys there; reported to the coordinator, not changed.
 - [x] [error 0.8.3] (gpui audit, row 10) The gpui connector's tab bar selects with Left and Right, stopping at the
       ends, and with Home and End (K231, K164) wherever the focus stays on the selected tab
       (`widgets/tab_bar.rs` `keys_select`, gated by the data's shape). Left: a `QTabBar` datum (core), then the rule
@@ -3886,6 +3905,138 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `a_pressed_row_is_shown_whole_the_interval_and_100_ms_later`, `widgets/tests/tables_mirror.rs`, and
       `a_pressed_list_row_is_shown_whole_the_interval_and_100_ms_later`, the showcase's list). Not tested, as the
       round 26 note says: a press in a table that selects cells, and a reorder during the wait.
+- [x] [error 0.8.3] (gpui audit, row 12) The gpui connector's scroll bar jumps at a track press and holds it for a drag
+      (K345), gives the view the focus at a press (K212) and asks a held handle HOVER wherever the pointer is
+      (Breeze), under every preset (`widgets/scroll_bar.rs`, the press handler). Left: a scroll bar interaction
+      datum (core), then the rules only where it is stated; under `None` gpui-base's `scrollbar.rs`, a thumb press
+      dragging, a track press moving the thumb's centre there with no hold, nothing focused. Crates: native-theme,
+      gpui; size S; checked: the audit; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 29, c7376b95a):* a track press holds the handle that jumped under it,
+      gives the view the focus and takes every button only under `scrollbar.interaction` `QScrollBar` (K345, K212;
+      core round 65); elsewhere gpui-base's `scrollbar.rs`: the track press moves the handle's middle there and
+      holds nothing, nothing is focused, the left button alone. Test
+      `a_track_press_holds_and_focuses_only_under_qscrollbar` (adwaita and kde-breeze).
+- [x] [error 0.8.3] (gpui audit, row 14) A disabled `ViewFrame` hands the focus on to the next Tab stop (Qt, not
+      measured), under every preset (`widgets/inert.rs` `keep_focus_out`). Left: a datum (core), then the hand-off
+      only where it is stated; under `None` the kit's three views keep their Tab stops. Crates: native-theme, gpui;
+      size S; checked: the audit; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 29, c7376b95a):* a disabled `ViewFrame` hands the focus on
+      (`keep_focus_out`) only under `list.interaction` `QtItemView` (core round 65); elsewhere the view keeps its
+      Tab stop. Test `without_qtitemview_a_disabled_view_keeps_its_tab_stop` (adwaita).
+- [x] [error 0.8.3] (gpui audit, row 16) The gpui connector's radio dot grows or shrinks with its opacity at its size's
+      share (K53) wherever `radio.dot` states a transition (`widgets/checkbox.rs` `dot_motion`); its circle keeps the
+      unchecked line while the dot changes (K179, `Drawn::off`) under every preset, where the check box's waits for
+      `checkbox.check_reveal`. Left: a datum for the dot's motion (core), then both rules only where it is stated;
+      under `None` gpui-component's opacity spring.
+      Crates: native-theme, gpui; size S; checked: the audit; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 29, c7376b95a):* the dot's growth (`dot_motion`, K53) and the circle's
+      unchecked line while it changes (K179) only under `radio.dot_reveal` `BreezeGrow` (core round 65); elsewhere
+      gpui-component's opacity spring and the line changing with the fill. Test
+      `without_the_reveals_the_line_changes_with_the_fill` (both reveals off and on, the check box too, on a
+      preset whose indicators state no fades, given a transition; the review of round 28, S2).
+- [x] [error 0.8.3] (gpui audit, row 17) The gpui connector's switch fills its track as unchecked with the checked fill
+      up to the thumb during the slide (K190) wherever `switch.thumb` states a transition (`widgets/switch.rs`
+      `Frames::of`, `slides`). Left: a datum for the track's motion (core), then the rule only where it is stated;
+      under `None` gpui-component's `switch.rs`, the track's colour changing by state at once. Crates: native-theme,
+      gpui; size S; checked: the audit; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 29, c7376b95a):* the track filled up to the sliding thumb (K190) only
+      under `switch.slide_fill` `BreezeTrack` (core round 65); elsewhere the state's track colour at once, as
+      gpui-component's `switch.rs`. Test `without_slide_fill_the_track_is_the_states_at_once`.
+- [x] [error 0.8.3] (gpui audit, row 18) The gpui connector's slider and scroll bar keep a held thumb's hovered look
+      wherever the pointer is (Breeze) wherever their fades are stated (`widgets/slider.rs` `fading_thumb`, the
+      scroll bar's thumb query). Left: a datum (core), then the rule only where it is stated; under `None` the
+      toolkit's own (not verified in gpui-base). Crates: native-theme, gpui; size S; checked: the audit; release in
+      the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 29, d6a17face and c7376b95a):* a held slider thumb takes the pressed look
+      only under `slider.interaction` `QSlider` (K918 to K921, core round 66), elsewhere drawn hovered as gpui-
+      component's `ThumbInteraction::is_active` ring; a held scroll bar handle keeps HOVER with PRESSED only under
+      `scrollbar.interaction` `QScrollBar` (K206), elsewhere PRESSED as gpui-base's dragged handle. Tests
+      `without_qslider_a_held_thumb_is_drawn_hovered` (qt off and on) and the scroll bar's five-fill tests.
+- [x] [error 0.8.3] (KDE K806) The gpui connector does not follow KDE's caret beyond its blink in gpui-base's text
+      field and text area: kde-breeze states that a read-only field shows no caret (`caret.shown_in_read_only`
+      `Some(false)`, K803), that a single-line field keeps it solid while typed in and restarts the blink at each
+      key's release (`input.caret_typing` `SolidUntilRelease`, K806) and a multi-line one shows it at each press and
+      keeps blinking (`text_area.caret_typing` `ShownAtPress`, K807), and that a line of both directions draws one
+      caret with a direction flag (`caret.direction_mark` `QtFlag`, K808). Crate: gpui; size S; checked: K803 to
+      K808, K954, K955; release in the sorting: 0.8.3.
+      *Core round 67 (2026-12-24):* the same datum holds a held key (K954, K955, probe Q42): it blinks from its press
+      until it repeats and stays shown while it repeats, and a modifier's press leaves the blink's phase, its
+      release restarting it.
+  *Closed 2026-12-24, fixed where gpui-base lets it (gpui round 28):* a focused read-only field (the `Input`'s
+      `readonly`) draws no caret where `caret.shown_in_read_only` is false (`widgets/text_field.rs` `layered`, the
+      editor style's caret clear; test `a_read_only_field_draws_its_caret_as_the_theme_states`, kde-breeze and the
+      datum cleared); under `input.caret_typing` `SolidUntilRelease` a single-line field's blink starts again, shown,
+      at each key's press (`App::observe_keystrokes`, after the action) and release (`typing_keeps_the_caret`; test
+      `typing_keeps_the_caret_as_the_theme_states`: held 400 ms shown, 450 ms after the release shown, 550 ms
+      hidden; the datum cleared, hidden at 400 ms as gpui-base's). Left as class U rows of limits.md ("gpui's caret
+      beyond its blink"): `text_area.caret_typing` `ShownAtPress` (K807) and `caret.direction_mark` `QtFlag` (K808),
+      gpui-base keeping its blink's phase and state crate-private; README Limits "The caret beyond its blink". Not
+      measured and as built: a key held past the shown half and before the auto-repeat (the caret hides at 500 ms).
+  *Closed 2026-12-25, fixed (gpui round 29, 3d25f23c9):* the held key and the modifier as core round 67 states
+      them (K954, K955): a modifier's press no longer restarts the blink and its release does; a held key blinks
+      from its press until it repeats, each repeat a press. The read-only caret, the text area's `ShownAtPress`
+      and the direction flag stood since round 28. Test `a_held_key_and_a_modifier_keep_the_caret_as_kde_does`.
+- [x] [measure 0.8.3] (KDE K806) widgets/input.rs, `CaretTyping::SolidUntilRelease` past the blink's half period: K806
+      read the caret of a `QLineEdit` held solid for keys held up to 450 ms, so whether a key held longer than the
+      blink's shown time (`caret.blink_on_ms`) and released before its first repeat still shows the caret is not known
+      (the review names 500 ms and a 600 ms repeat delay; not verified here); the gpui connector restarts the blink at
+      the press and at the release (`typing_keeps_the_caret`), which hides the caret then (the gpui lane's review of
+      round 28, a question; kept as it is by the coordinator). Crate: native-theme; size S; checked: K806. Run: probe
+      Q42, a `QLineEdit` with a key held past the blink's shown time and released before its repeat, the caret read
+      every 16 ms, light, at 1; release in the sorting: 0.8.3.
+  *Closed 2026-12-25, measured (probe Q42, K954, K955; core round 67):* a key held past the shown half and
+      released before its repeat blinks from its press, hidden one shown half after it (490 to 623 ms at a flash
+      time of 1000), and its release starts the blink again; built in the gpui connector (3d25f23c9).
+- [x] [error 0.8.3] (KDE K950) The gpui connector draws the window's tools area (core round 68): where
+      `window.tools_area_placement` is `Some(ToolsAreaPlacement::QtMainWindow)`, the showcase's `chrome::window_top`
+      and `menu_bar` and the toolbar rows (`geometry`'s toolbar refinement) draw `window.tools_area(_)`: row F from
+      `foot_row` with the menu bar's and the top tool bars' logical heights, the block's `fill` on rows 0 to F
+      after the top bars' fills and the bottom side's line on row F, on rule R's device rows (K721), before the
+      content below; the content draws no second fill over row F; a tool bar outside the window's top area (a page
+      sample, at the bottom, at a side) shows no line under kde-breeze (K951); under `None` nothing changes.
+      Crate: gpui; size M; checked: the work folder's `prep/datums-decision.md` §14.4, K950, K951; test: the four
+      cases at scale 1 drawn with one line, on rows 30, 41, 71 and 0, and the menu bar alone at 2 (rows 59 and 60
+      the line, 61 the block); release in the sorting: 0.8.3.
+  *Closed 2026-12-25, fixed (gpui round 29):* `chrome::tools_area` lays the menu-bar row and the toolbar on the
+      window's tools area where `window.tools_area_placement` is `QtMainWindow`: the block in `tools_area`'s fill
+      over logical rows 0 to F under the bars, F being `foot_row` of the two bars' laid heights, and the bottom
+      side's line on row F over them, on K721's rule R device rows; with neither bar the line on row 0; under a
+      client-side TitleBar the TitleBar stands above it, and a page's toolbar sample draws no line (kde-breeze's
+      `toolbar.bar` states none since core round 68). Under `None` the bars alone, as before. Test
+      `the_tools_area_draws_its_line_on_the_foot_row` (rows 30, 41, 71 and 0 at 1, rows 59 and 60 the line and 61
+      the block at 2, adwaita none), seen failing with rule R broken.
+- [x] [error 0.8.3] (KDE K952) The gpui connector draws the window icon (core round 68): where
+      `window.window_icon_rule` is `Some(WindowIconRule::KWinDecoration)` and `window.caption_layout` has
+      `CaptionButtonKind::WindowIcon` at an end, `TitleBar` gets the application's icon, or the rule's fallback
+      (`wayland`, under the freedesktop icon set alone), as that end's first item, in the box of
+      `caption_button(WindowIcon, _)` at its margin, `geometry::title_bar` stating the leading padding 0 under the
+      rule, the icon fitted by the rule; the crate offers the icon element and the showcase passes its icon in
+      `demo::title_bar` and `title_bar_sample`; under `None` gpui-component's own bar, with no icon. Crate: gpui;
+      size M; checked: the work folder's `prep/datums-decision.md` §14.7, K915, K952, K953; test: the Layout
+      sample under kde-breeze at 1 shows a 24 box at (6, 6), and a 16 px icon at (10, 10) to (25, 25); release in
+      the sorting: 0.8.3.
+  *Closed 2026-12-25, fixed (gpui round 29):* `icons::window_icon` gives the icon element for `TitleBar`'s leading
+      end where `window_icon_rule` is `KWinDecoration` and `caption_layout.leading` starts with `WindowIcon`: the
+      `caption_button(WindowIcon)` box at its margin, an icon of pixels smaller than the box at its own size and
+      centred, any other at `caption_icon(WindowIcon).size`; `icons::WindowIcon::new` converts an application's
+      icon once, `WindowIcon::fallback` loads `wayland` under the freedesktop set alone; `geometry::title_bar`
+      states the leading padding 0 under the rule. The showcase, which has no icon of its own, passes the fallback
+      in `demo::title_bar` and `title_bar_sample`. Under `None` gpui-component's bar, no icon. Test
+      `the_title_bar_sample_shows_the_window_icon_where_the_theme_places_it` (kde-breeze: the box at (6, 6), 24 x
+      24, a 16 px icon at (10, 10) 16 x 16, a 64 px one at the box; adwaita none), seen failing with the padding
+      kept. Not built: an icon at the trailing end (no preset states one, its margin is measured from the leading
+      corner only), right to left (not measured); the icon comes after gpui-component's start window controls
+      where the desktop's button layout puts any at the left.
+  *Closed again 2026-12-26 (gpui round 34), the open copy of core round 69's wording merged here:* what core round
+      69 added was built since: a monochrome icon in `caption_icon(WindowIcon, _)`'s colour (K970, 361e7c96c; test
+      `a_monochrome_theme_icon_takes_the_caption_icons_colour`, since round 34 also under a scheme with no Header
+      group, which keeps the icon's own ink) and the title bar laid out in `title_bar_direction` (K972, gpui round
+      30, e8482190f; tests `the_window_icon_lies_in_the_title_bars_direction` and
+      `the_caption_buttons_follow_the_layout_in_the_title_bars_direction`). The values as corrected: a box of 20 at
+      margin 4 in a bar 28 high under KWin's default title font and button size (K952 as corrected 2026-12-25, K914;
+      core round 75), and since core round 77 the box, its margin and the bar by the title font and the button size
+      (K1119 to K1135); `the_title_bar_sample_shows_the_window_icon_where_the_theme_places_it` reads them from the
+      datum since round 34, not the 24 box at (6, 6) of the first closing.
 
 ### Closed items from Upstream PR candidates from v0.5.8 (Tier U)
 
@@ -8608,26 +8759,6 @@ platform (`native-theme/src/watch/`).
       was never the field's (K270). The text field's side was gated in round 27. Test
       `without_qt_the_page_keys_step_by_none` (`widgets/tests/number_field.rs`); README Limits line as above. Left as
       K243's: the held arrow's pointer rules, which the D10 entry's item (6) holds.
-- [x] [error 0.8.3] (KDE K806) The gpui connector does not follow KDE's caret beyond its blink in gpui-base's text
-      field and text area: kde-breeze states that a read-only field shows no caret (`caret.shown_in_read_only`
-      `Some(false)`, K803), that a single-line field keeps it solid while typed in and restarts the blink at each
-      key's release (`input.caret_typing` `SolidUntilRelease`, K806) and a multi-line one shows it at each press and
-      keeps blinking (`text_area.caret_typing` `ShownAtPress`, K807), and that a line of both directions draws one
-      caret with a direction flag (`caret.direction_mark` `QtFlag`, K808). Crate: gpui; size S; checked: K803 to
-      K808, K954, K955; release in the sorting: 0.8.3.
-      *Core round 67 (2026-12-24):* the same datum holds a held key (K954, K955, probe Q42): it blinks from its press
-      until it repeats and stays shown while it repeats, and a modifier's press leaves the blink's phase, its
-      release restarting it.
-  *Closed 2026-12-24, fixed where gpui-base lets it (gpui round 28):* a focused read-only field (the `Input`'s
-      `readonly`) draws no caret where `caret.shown_in_read_only` is false (`widgets/text_field.rs` `layered`, the
-      editor style's caret clear; test `a_read_only_field_draws_its_caret_as_the_theme_states`, kde-breeze and the
-      datum cleared); under `input.caret_typing` `SolidUntilRelease` a single-line field's blink starts again, shown,
-      at each key's press (`App::observe_keystrokes`, after the action) and release (`typing_keeps_the_caret`; test
-      `typing_keeps_the_caret_as_the_theme_states`: held 400 ms shown, 450 ms after the release shown, 550 ms
-      hidden; the datum cleared, hidden at 400 ms as gpui-base's). Left as class U rows of limits.md ("gpui's caret
-      beyond its blink"): `text_area.caret_typing` `ShownAtPress` (K807) and `caret.direction_mark` `QtFlag` (K808),
-      gpui-base keeping its blink's phase and state crate-private; README Limits "The caret beyond its blink". Not
-      measured and as built: a key held past the shown half and before the auto-repeat (the caret hides at 500 ms).
 - [x] [error 0.8.3] (KDE K199) The gpui connector applies two Qt rules under every preset: it cuts an over-long
       corner radius per axis (the gpui lane's review of round 27, S4: adwaita's progress bar painted as paths), and
       it mixes every fade's and transition's colours by Breeze's premultiplied `KColorUtils::mix` (its minor 4).

@@ -65,8 +65,8 @@ use crate::support::{
     load_all_icons, load_gpui_icons, parse_icon_set_choice, release_sources, role_for_gpui_icon,
 };
 use crate::{
-    CHROME_HANDLE, CONTENT_ALERT, CONTENT_PANEL, CONTENT_SCROLL, LEFT_PANEL_WIDTH, PAGE_ROOT,
-    POINTER_SHIELD, Page, demo,
+    CHROME_CLIENT_AREA, CHROME_HANDLE, CONTENT_ALERT, CONTENT_PANEL, CONTENT_SCROLL,
+    LEFT_PANEL_WIDTH, PAGE_ROOT, POINTER_SHIELD, Page, demo,
 };
 
 /// gpui-component's mode for the showcase's light/dark flag.
@@ -673,6 +673,9 @@ pub(crate) struct Showcase {
     pub(crate) chat_scroller: Entity<MessageScrollerState>,
     /// The status the third `Attachment` card is in; clicking it advances.
     pub(crate) attachment_status: AttachmentStatus,
+    /// The checkable list's checks, a row's box toggling its own, and the
+    /// row selected (`demo::check_list`).
+    pub(crate) check_rows: ([bool; demo::CHECK_ROWS.len()], Option<usize>),
 
     // Buttons page
     pub(crate) toggle_bold: bool,
@@ -713,6 +716,11 @@ pub(crate) struct Showcase {
     pub(crate) icon_theme_name: String,
     /// Parsed `IconSet` for the current selection (`None` for "gpui-builtin").
     pub(crate) icon_set_enum: Option<IconSet>,
+    /// The window's icon in the title bar where the installed theme places
+    /// one (`native_theme_gpui::icons::window_icon`): the showcase has no
+    /// icon of its own, so the rule's for a window with none, in the chosen
+    /// set; loaded again with the icons (`reload_icons`).
+    pub(crate) window_icon: Option<native_theme_gpui::icons::WindowIcon>,
     pub(crate) loaded_icons: Vec<(IconRole, Option<IconData>, IconSource)>,
     pub(crate) gpui_icons: Vec<IconEntry>,
     /// Cached ImageSource per native icon (same indexing as loaded_icons).
@@ -1402,6 +1410,12 @@ impl Showcase {
             .icon_set_choice
             .effective_icon_set(self.current_icon_set);
         let theme = self.freedesktop_theme().map(str::to_string);
+        // Before the early return below: the place and size are the theme's,
+        // which may change while the set and its icon theme stay.
+        self.window_icon = self.icon_set_enum.and_then(|set| {
+            let r = cx.native_theme()?.resolved(cx)?;
+            native_theme_gpui::icons::WindowIcon::fallback(r, set, theme.as_deref())
+        });
         let fg_color = icon_tint(cx.native_theme().is_some(), &self.original_font);
         let colors = cx
             .native_theme()
@@ -2329,6 +2343,7 @@ impl Showcase {
             chat_messages: initial_chat,
             chat_scroller,
             attachment_status: AttachmentStatus::Uploading,
+            check_rows: ([true, false, false], Some(1)),
             toggle_bold: false,
             toggle_italic: false,
             alert_choice: None,
@@ -2344,6 +2359,7 @@ impl Showcase {
             icon_theme_select,
             icon_theme_name: String::new(),
             icon_set_enum: None,
+            window_icon: None,
             loaded_icons: Vec::new(),
             gpui_icons: Vec::new(),
             loaded_icon_sources: Vec::new(),
@@ -2648,7 +2664,18 @@ impl Showcase {
             contrast_held,
             palette_set_aside,
         });
-        cx.set_global(crate::support::Inactive(inactive));
+        cx.set_global(crate::support::Inactive(Rc::new(inactive)));
+        #[cfg(feature = "widgets")]
+        {
+            let system_colors = theme
+                .system_overrides()
+                .and_then(|system| {
+                    system.colors_for(resolved.context.scheme, resolved.context.contrast)
+                })
+                .cloned()
+                .map(Rc::new);
+            cx.set_global(crate::support::SystemColors(system_colors));
+        }
         Ok(())
     }
 
@@ -3106,7 +3133,7 @@ impl Render for Showcase {
                                 .debug_selector(|| PAGE_ROOT.into())
                                 .into_any_element(),
                             Page::Typography => self
-                                .render_typography_page(cx)
+                                .render_typography_page(window, cx)
                                 .debug_selector(|| PAGE_ROOT.into())
                                 .into_any_element(),
                             Page::Layout => self
@@ -3215,6 +3242,26 @@ impl Render for Showcase {
         // one by the theme's `window_radius` (gpui-component 0.9.1
         // window_border.rs:19-27); the status bar rounds the bottom two.
         let corners = gpui_component::window_corner_radii(window, cx);
+        let frame = self.frame(window);
+        let active = window.is_window_active();
+        let (title, tools) = chrome::window_top_and_tools(self, frame, active, cx);
+        let borders = chrome::frame_borders(frame, active, window, cx);
+        // Inside the frame's borders the status bar rounds its bottom corners
+        // by the window's less the border's width.
+        let inner = match borders {
+            Some((widths, _)) => gpui::Corners {
+                bottom_left: gpui::px(
+                    (f32::from(corners.bottom_left) - f32::from(widths.left.max(widths.bottom)))
+                        .max(0.),
+                ),
+                bottom_right: gpui::px(
+                    (f32::from(corners.bottom_right) - f32::from(widths.right.max(widths.bottom)))
+                        .max(0.),
+                ),
+                ..corners
+            },
+            None => corners,
+        };
         div()
             .relative()
             .size_full()
@@ -3227,33 +3274,40 @@ impl Render for Showcase {
             .track_focus(&self.focus_handle)
             .child(elements::record(&self.info_ui, "chrome.window"))
             .child(
-                v_flex()
-                    .size_full()
-                    .children(chrome::window_top(
-                        self,
-                        self.frame(window),
-                        window.is_window_active(),
-                        cx,
-                    ))
-                    .child(chrome::toolbar(self, cx))
-                    .child(
-                        h_flex()
-                            .w_full()
-                            .flex_1()
-                            // A flex item's minimum height is its content's
-                            // unless it clips; the body has to fit under the
-                            // toolbar, not push the window taller.
-                            .overflow_hidden()
-                            .child(div().flex_1().min_w_0().h_full().child(body)),
-                    )
-                    .child(chrome::status_bar(
-                        self,
-                        cx,
-                        &environment,
-                        environment_text,
-                        shown,
-                        corners,
-                    )),
+                v_flex().size_full().children(title).child(
+                    v_flex()
+                        .debug_selector(|| CHROME_CLIENT_AREA.into())
+                        .w_full()
+                        .flex_1()
+                        .min_h_0()
+                        .when_some(borders, |area, (widths, fill)| {
+                            area.border_l(widths.left)
+                                .border_r(widths.right)
+                                .border_b(widths.bottom)
+                                .border_color(fill)
+                                .rounded_bl(corners.bottom_left)
+                                .rounded_br(corners.bottom_right)
+                        })
+                        .child(tools)
+                        .child(
+                            h_flex()
+                                .w_full()
+                                .flex_1()
+                                // A flex item's minimum height is its content's
+                                // unless it clips; the body has to fit under the
+                                // toolbar, not push the window taller.
+                                .overflow_hidden()
+                                .child(div().flex_1().min_w_0().h_full().child(body)),
+                        )
+                        .child(chrome::status_bar(
+                            self,
+                            cx,
+                            &environment,
+                            environment_text,
+                            shown,
+                            inner,
+                        )),
+                ),
             )
             // Deferred at the highest priority, so it is the topmost hitbox:
             // dialogs, menus and popovers paint deferred themselves (gpui-base

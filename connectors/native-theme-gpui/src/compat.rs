@@ -108,7 +108,7 @@ fn manifest_versions(manifest: &str) -> BTreeMap<String, BTreeSet<String>> {
 /// version of its own.
 ///
 /// Three shapes: `iced_core = "0.14"`,
-/// `gpui-kit = { version = "1.0.0", features = [..] }` (and
+/// `gpui-kit = { version = "1.1.0", features = [..] }` (and
 /// `gpui = { version = "0.3.0", optional = true }`), and one whose `package`
 /// key names a package other than its key, read under the package's name.
 /// A dependency inherited from the workspace

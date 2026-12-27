@@ -21,15 +21,14 @@ use crate::support::drawn_state_fill;
 
 /// The window's `TitleBar` (showcase-app spec §2.1; unstated-sizes spec §3.4; showcase-layout S8),
 /// reading `label`: the window's title bar where the window was granted client-side decorations.
-/// Its geometry line is recorded by `native_info` where `demo::title_bar`
-/// applies the builder. `native` and `inactive` as `title_bar_colours`'.
+/// Its geometry line is recorded where `demo::title_bar` applies the
+/// builder. `native` and `inactive` as `title_bar_colours`'.
 pub fn title_bar(
     t: &Theme,
     label: &str,
     native: Option<&NtTheme>,
     inactive: Option<&NtTheme>,
 ) -> WidgetInfo {
-    let refined = inactive.is_some();
     // macOS draws no window controls of upstream's (title_bar.rs:367-369).
     let info = title_bar_colours(t, cfg!(not(target_os = "macos")), native, inactive);
     let info = if cfg!(target_os = "macos") {
@@ -40,11 +39,17 @@ pub fn title_bar(
             super::own_icons("the window controls' WindowMinimize, WindowMaximize or WindowRestore, and WindowClose (title_bar.rs, ControlIcon)"),
         )
     };
-    title_bar_notes(info, refined)
-    .instance(
-        "window",
-        "the window asked the window manager to draw its frame, and was granted client-side decorations instead -- a Wayland compositor that offers none, as GNOME's Mutter, leaves the frame to the application -- so this bar is the window's title bar, and Root draws the rest of the frame (window_border.rs, WindowBorder)",
-    )
+    let window = match native.and_then(|r| r.window.frame_borders) {
+        Some(edges) if cfg!(not(target_os = "macos")) => format!(
+            "the window asked the window manager to draw its frame, and was granted client-side decorations instead, so this bar is the window's title bar, and the showcase draws the rest of the frame: window.frame_borders' widths beside and below the client area ({}px left, {}px right, {}px bottom), in the title bar's fill, the inactive theme's while the window is inactive (kde-more.md K1134, K1136 to K1138), only in a normal window: none maximised, at full screen or tiled at an edge (showcase-gpui/chrome.rs, frame_borders)",
+            px_text(edges.left),
+            px_text(edges.right),
+            px_text(edges.bottom),
+        ),
+        _ => "the window asked the window manager to draw its frame, and was granted client-side decorations instead -- a Wayland compositor that offers none, as GNOME's Mutter, leaves the frame to the application -- so this bar is the window's title bar, and Root draws the rest of the frame (window_border.rs, WindowBorder)".to_string(),
+    };
+    title_bar_notes(info, native, inactive)
+    .instance("window", window)
     .instance(
         "label",
         format!("\"{label}\", this crate's name and version: the same string, WINDOW_TITLE, is the title the OS shows and the one the Windows screenshot capture finds the window by. The installed preset and colour mode are in the status bar. Plain text rather than a Label: a Label paints foreground on its own element (gpui-component/label.rs, Label), which would hide the colour native_theme_gpui::geometry::title_bar gives the bar"),
@@ -55,6 +60,10 @@ pub fn title_bar(
             "the OS hit-tests these buttons and upstream discards the close handler (title_bar.rs, TitleBar::on_close_window), so the X closes the window itself instead of dispatching Quit. TitleBar::window_controls(false) hides them, on Windows and Linux (gpui-component/title_bar.rs, window_controls)"
         } else if cfg!(target_os = "macos") {
             "none of upstream's: the system draws the traffic lights, which the bar leaves room for (title_bar.rs, TITLE_BAR_LEFT_PADDING)"
+        } else if cfg!(feature = "widgets")
+            && native.is_some_and(|r| r.window.caption_layout.is_some())
+        {
+            "the connector's widgets::TitleBar draws them, upstream's turned off (TitleBar::window_controls(false)): the theme's window.caption_layout, each end's buttons in its list's order from that end in the title bar's direction, close the leftmost from right to left (kde-more.md K915, K972), each where the window supports it (Window::window_controls), sized and coloured as window.caption_button and window.caption_icon state them: under window.window_icon_rule KWinDecoration a hovered or pressed state whose fill they leave unstated is drawn as the button at rest, elsewhere what they leave unstated is upstream's; while the window is inactive the looks are those of the theme resolved for an inactive window (TitleBar::inactive; kde-more.md K1125); the close button dispatches Quit. They are drawn only while the window is client-decorated: under server-side decorations the window manager draws its own"
         } else {
             "the close button dispatches Quit, which quits the application (title_bar.rs, TitleBar::on_close_window); dragging the bar moves the window and a double click zooms it. They are drawn only while the window is client-decorated: under server-side decorations the window manager draws its own (title_bar.rs, WindowControls). Upstream reads the desktop's button layout with cx.button_layout(), else WindowButtonLayout::linux_default() -- Minimize, Maximize and Close at the right --, follows its changes, and renders the controls at the start of the bar (window-controls-start), at its end (window-controls) or both (gpui-component/title_bar.rs, window_button_layout). TitleBar::window_controls(false) hides them, on Windows and Linux (gpui-component/title_bar.rs, window_controls)"
         },
@@ -63,6 +72,10 @@ pub fn title_bar(
         "menus",
         if cfg!(target_os = "macos") {
             "in the system's menu bar, through cx.set_menus; the bar holds none"
+        } else if native.is_some_and(|r| {
+            r.window.window_icon_rule == Some(native_theme::WindowIconRule::KWinDecoration)
+        }) {
+            "in the menu-bar row under the bar: window.window_icon_rule KWinDecoration states the whole bar KWin's, which holds only the window's icon, its caption and its buttons (kde-more.md K809)"
         } else {
             "the showcase's menus are the bar's second child, after the label"
         },
@@ -85,7 +98,7 @@ pub fn title_bar_sample(t: &Theme, label: &str, native: Option<&NtTheme>) -> Wid
     } else {
         info
     };
-    title_bar_notes(info, false)
+    title_bar_notes(info, native, None)
         .instance("sample", sample_window(std::env::consts::OS))
         .instance(
             "label",
@@ -144,29 +157,43 @@ pub fn menu_row_window(os: &str) -> String {
     }
 }
 
-/// What a `TitleBar` paints: its fill and border, and with `controls` drawn,
-/// its window controls' colours. `inactive` is the theme resolved for an
-/// inactive window where `native_theme_gpui::geometry::title_bar_inactive`
-/// refined the bar with it, whose geometry line then names the fill.
+/// What a `TitleBar` paints: its fill and border, with `controls` drawn its
+/// window controls' colours, and the homes of its title bar the theme
+/// leaves unstated, for which gpui-component's own stays
+/// (`native_theme_gpui::geometry::title_bar_unmapped`, and
+/// `title_bar_inactive_unmapped` of `inactive`). `inactive` is the theme
+/// resolved for an inactive window while the window is not the active one:
+/// the bar is then `native_theme_gpui::geometry::title_bar` of that theme,
+/// refined by `native_theme_gpui::geometry::title_bar_inactive`, whose
+/// geometry line names the fill.
 ///
 /// The controls draw their icons at rest in the bar's text colour, which
 /// they inherit (gpui-component/title_bar.rs, `RenderOnce for TitleBar`):
-/// upstream's `foreground`, claimed, where nothing refines the bar's text;
-/// where `native_theme_gpui::geometry::title_bar` refines it under the
-/// installed 0.8.0 theme `native`, `window.title(normal)`'s colour, claimed;
-/// and the inactive theme's where that refined it in turn, which a config
-/// line names: the claim's value would read another theme than the one the
-/// gate resolves.
+/// upstream's `foreground`, claimed, where nothing refines the bar's text,
+/// the theme the bar is drawn from stating no title colour included; where
+/// `native_theme_gpui::geometry::title_bar` refines it under the installed
+/// 0.8.0 theme `native`, `window.title(normal)`'s colour, claimed; and the
+/// inactive theme's where the bar is drawn from that, which a config line
+/// names: the claim's value would read another theme than the one the gate
+/// resolves.
 fn title_bar_colours(
     t: &Theme,
     controls: bool,
     native: Option<&NtTheme>,
     inactive: Option<&NtTheme>,
 ) -> WidgetInfo {
-    let title_refined = native.is_some_and(|r| native_theme_gpui::geometry::title_bar(r).is_ok());
-    let inactive = inactive.is_some();
+    let normal = WindowState::default();
+    let drawn = inactive
+        .or(native)
+        .filter(|r| native_theme_gpui::geometry::title_bar(r).is_ok());
+    let inactive_fill = inactive.is_some_and(|r| {
+        r.window
+            .title_bar(normal)
+            .stated
+            .contains(native_theme::PartStated::FILL)
+    });
     let info = WidgetInfo::new("TitleBar");
-    let info = if inactive {
+    let info = if inactive_fill {
         info
     } else {
         info.color(claim(
@@ -176,19 +203,56 @@ fn title_bar_colours(
             "gpui-component/title_bar.rs:519",
         ))
     };
-    let info = info.color(claim(
-        "border",
-        "title_bar_border",
-        t.title_bar_border,
-        "gpui-component/title_bar.rs:517",
-    ));
+    let info = match inactive {
+        Some(r) => info.config(
+            "border",
+            if native_theme_gpui::geometry::title_bar_inactive_unmapped(r)
+                .iter()
+                .any(|u| u.home() == "window.frame(normal).stroke.color, inactive")
+            {
+                "the line along the bar's foot in gpui-component's own window_border, which native_theme_gpui::geometry::title_bar_inactive gives it while the window is not the active one: the theme resolved for an inactive window states no window.frame(normal) line gpui draws in one colour, and no colour stands in, the active window's neither (title_bar.rs, border_b_1)"
+            } else {
+                "the line along the bar's foot in window.frame(normal).stroke.color of the theme resolved for an inactive window, which native_theme_gpui::geometry::title_bar_inactive gives it while the window is not the active one (title_bar.rs, border_b_1)"
+            },
+        ),
+        None => info.color(claim(
+            "border",
+            "title_bar_border",
+            t.title_bar_border,
+            "gpui-component/title_bar.rs:517",
+        )),
+    };
+    let mut unread = native
+        .map(native_theme_gpui::geometry::title_bar_unmapped)
+        .unwrap_or_default();
+    unread.extend(
+        inactive
+            .map(native_theme_gpui::geometry::title_bar_inactive_unmapped)
+            .unwrap_or_default(),
+    );
+    let info = if unread.is_empty() {
+        info
+    } else {
+        let homes: Vec<&str> = unread
+            .iter()
+            .map(native_theme_gpui::Unmapped::home)
+            .collect();
+        info.config(
+            "unread colours",
+            format!(
+                "gpui-component's own at {}: the theme states no value there gpui can draw (a scheme colour the reader could not read, or a frame line of more than one colour), and no colour stands in (native_theme_gpui::geometry::title_bar_unmapped and title_bar_inactive_unmapped name them)",
+                homes.join(", ")
+            ),
+        )
+    };
     if !controls {
         return info;
     }
-    let info = match (inactive, native.filter(|_| title_refined)) {
-        (true, _) => info.config(
+    let titled = drawn.filter(|r| text_color_of(&r.window.title(normal)).is_some());
+    let info = match (inactive.is_some(), titled) {
+        (true, Some(_)) => info.config(
             "window control icons",
-            "at rest in the bar's text colour, which they inherit: the window.title(normal).color of the theme resolved for an inactive window, which native_theme_gpui::geometry::title_bar_inactive gives the bar while the window is not the active one, in place of upstream's foreground (title_bar.rs, RenderOnce for TitleBar)",
+            "at rest in the bar's text colour, which they inherit: the window.title(normal).color of the theme resolved for an inactive window, which native_theme_gpui::geometry::title_bar of that theme gives the bar while the window is not the active one, in place of upstream's foreground (title_bar.rs, RenderOnce for TitleBar)",
         ),
         (false, Some(r)) => info.colors(stated_claim(
             "window control icon at rest, the bar's text colour",
@@ -196,7 +260,7 @@ fn title_bar_colours(
             text_color_of(&r.window.title(WindowState::default())),
             "showcase",
         )),
-        (false, None) => info.color(claim(
+        (_, None) => info.color(claim(
             "window control icon at rest, the bar's text colour",
             "foreground",
             t.foreground,
@@ -245,23 +309,54 @@ fn title_bar_colours(
     )
 }
 
-/// What cannot be given to a `TitleBar`; `inactive` as
-/// `title_bar_colours`'.
-fn title_bar_notes(info: WidgetInfo, inactive: bool) -> WidgetInfo {
-    let info = info.not_themeable(
-        "height",
-        "TITLE_BAR_HEIGHT, 34px, and settable: TitleBar applies the caller's refinement after it (title_bar.rs, TitleBar). The model states no title-bar height -- our gap. Only the window controls stay 34px wide",
-    );
-    if inactive {
-        info.config(
+/// What cannot be given to a `TitleBar`, and its height under the installed
+/// 0.8.0 theme `native`; `inactive` as `title_bar_colours`'.
+fn title_bar_notes(
+    info: WidgetInfo,
+    native: Option<&NtTheme>,
+    inactive: Option<&NtTheme>,
+) -> WidgetInfo {
+    let info = match native.and_then(|r| r.window.title_bar_height(WindowState::default())) {
+        Some(height) => info.config(
+            "height",
+            format!(
+                "{}px, window.title_bar(normal).min_size[1], which native_theme_gpui::geometry::title_bar gives the bar in place of upstream's TITLE_BAR_HEIGHT, 34px: TitleBar applies the caller's refinement after it (title_bar.rs, TitleBar). The window controls stay 34px wide where window.caption_button states no size",
+                px_text(height)
+            ),
+        ),
+        None => info.not_themeable(
+            "height",
+            "TITLE_BAR_HEIGHT, 34px, and settable: TitleBar applies the caller's refinement after it (title_bar.rs, TitleBar). The theme states no window.title_bar(normal).min_size[1]. Only the window controls stay 34px wide",
+        ),
+    };
+    let stated_fill = |r: &NtTheme| {
+        r.window
+            .title_bar(WindowState::default())
+            .stated
+            .contains(native_theme::PartStated::FILL)
+    };
+    let kwin = |r: &NtTheme| {
+        r.window.window_icon_rule == Some(native_theme::WindowIconRule::KWinDecoration)
+    };
+    // The theme the bar's fill is drawn from: the inactive window's while the
+    // window is not the active one.
+    match inactive.or(native) {
+        Some(r) if !stated_fill(r) => info.config(
             "fill",
-            "a gradient between window.title_bar(normal).fill of the theme resolved for an inactive window and window.frame(normal).fill, upstream's gradient drawn from the inactive colour, which native_theme_gpui::geometry::title_bar_inactive gives the bar while the window is not the active one, and that theme's window.title(normal).color over native_theme_gpui::geometry::title_bar's text (title_bar.rs, default_title_bar_background)",
-        )
-    } else {
-        info.not_themeable(
+            "a gradient between title_bar and background, gpui-component's own: the theme the bar is drawn from states no window.title_bar(normal).fill, a scheme colour the reader could not read, and no colour stands in (native_theme_gpui::geometry::title_bar_unmapped and title_bar_inactive_unmapped name it; title_bar.rs, default_title_bar_background)",
+        ),
+        Some(r) if kwin(r) => info.config(
+            "fill",
+            "window.title_bar(normal).fill, flat, as KWin's Breeze decoration fills its bar (kde-more.md K1037), which native_theme_gpui::geometry::title_bar gives the bar under window.window_icon_rule KWinDecoration in place of upstream's gradient (title_bar.rs, default_title_bar_background); while the window is not the active one, the fill of the theme resolved for an inactive window, flat too, which native_theme_gpui::geometry::title_bar of that theme gives the bar. A translucent title or caption colour is laid over that fill",
+        ),
+        Some(_) if inactive.is_some() => info.config(
+            "fill",
+            "a gradient between window.title_bar(normal).fill of the theme resolved for an inactive window and window.frame(normal).fill, upstream's gradient drawn from the inactive colour, which native_theme_gpui::geometry::title_bar_inactive gives the bar while the window is not the active one, over native_theme_gpui::geometry::title_bar of that theme, which gives the bar that theme's window.title(normal).color (title_bar.rs, default_title_bar_background)",
+        ),
+        _ => info.not_themeable(
             "fill",
             "a gradient between title_bar and background (title_bar.rs, default_title_bar_background); while the window is not the active one, the same gradient from window.title_bar(normal).fill of the theme resolved for an inactive window, through native_theme_gpui::geometry::title_bar_inactive, where that theme states it",
-        )
+        ),
     }
 }
 
@@ -274,14 +369,23 @@ pub enum MenuHost {
     TitleBar,
 }
 
+/// Whether `r` states the window's tools area's fill, which
+/// `chrome::tools_area` draws only where stated.
+pub(crate) fn tools_area_fill_stated(r: &NtTheme) -> bool {
+    crate::chrome::tools_area_paints(r).is_some_and(|paints| paints.fill_stated())
+}
+
 /// The menu-bar row (showcase-layout S8), at the top of a window whose frame the window
 /// manager draws, filled with the installed 0.8.0 theme `native`'s
-/// `menu_bar.bar(NONE).fill` where it states one. `margin` is the installed
-/// layout's `layout.container_margin`, which the row borrows, and `own` the
-/// showcase's `MENU_BAR_PADDING`.
+/// `menu_bar.bar(NONE).fill` where it states one. `tools` is the theme
+/// `chrome::tools_area` draws the window's tools area from, the one resolved
+/// for an inactive window while the window is not the active one. `margin`
+/// is the installed layout's `layout.container_margin`, which the row
+/// borrows, and `own` the showcase's `MENU_BAR_PADDING`.
 pub fn menu_bar(
     t: &Theme,
     native: Option<&NtTheme>,
+    tools: Option<&NtTheme>,
     margin: Option<Pixels>,
     own: Pixels,
 ) -> WidgetInfo {
@@ -302,11 +406,49 @@ pub fn menu_bar(
             "menu_bar.bar(NONE).fill",
         )
     });
-    let info = match (native, fill) {
-        (Some(_), Some(Err(unmapped))) => info
+    let none = native.is_some_and(|r| {
+        r.menu_bar.bar(WidgetState::NONE).fill == native_theme::Paint::None
+            && r.menu_bar
+                .bar(WidgetState::NONE)
+                .stated
+                .contains(native_theme::PartStated::FILL)
+    });
+    let info = match (native, fill, tools) {
+        (Some(_), Some(Err(unmapped)), _) => info
             .color(claim("bg (the window's)", "background", t.background, "showcase"))
             .fill_unmapped("bar bg", unmapped),
-        (Some(r), Some(Ok(Some(_)))) => info
+        (Some(_), _, Some(r))
+            if none
+                && r.window.tools_area_placement.is_some()
+                && !tools_area_fill_stated(r) =>
+        {
+            info.color(claim("bg (the window's)", "background", t.background, "showcase"))
+                .config(
+                    "fill",
+                    "none of its own: the theme states menu_bar.bar(NONE).fill as none, and the window's tools area under the row is not drawn: the theme states no window.tools_area(normal).fill, and nothing stands in; the window's fill shows (datums decision §16.4)",
+                )
+        }
+        (Some(_), _, Some(r)) if none && r.window.tools_area_placement.is_some() => info
+            .colors(stated_claim(
+                "bg (the tools area's)",
+                "window.tools_area(normal).fill",
+                fill_of(
+                    &r.window.tools_area(WindowState::default()),
+                    "window.tools_area(normal).fill",
+                ),
+                "showcase",
+            ))
+            .config(
+                "fill",
+                "none of its own: the theme states menu_bar.bar(NONE).fill as none, so the window's tools area under the row shows, drawn by chrome::tools_area (datums decision §16.4, kde-more.md K950, K968)",
+            ),
+        (Some(_), _, _) if none => info
+            .color(claim("bg (the window's)", "background", t.background, "showcase"))
+            .config(
+                "fill",
+                "none of its own: the theme states menu_bar.bar(NONE).fill as none, so the window's fill shows through (datums decision §16.4)",
+            ),
+        (Some(r), Some(Ok(Some(_))), _) => info
             .colors(stated_claim(
                 "bg",
                 "menu_bar.bar(NONE).fill",
@@ -315,15 +457,15 @@ pub fn menu_bar(
             ))
             .config(
                 "fill",
-                "menu_bar.bar(NONE).fill, the menu bar's own fill (platform-facts §2.6, §2.13: Breeze fills it as the toolbar, the one tools area it paints)",
+                "menu_bar.bar(NONE).fill, the menu bar's own fill (platform-facts §2.6)",
             ),
-        (Some(_), _) => info
+        (Some(_), _, _) => info
             .color(claim("bg (the window's)", "background", t.background, "showcase"))
             .config(
                 "fill",
                 "none of its own: the theme states no menu_bar.bar(NONE).fill, and the row is the application's own element, with no toolkit fill to keep, so the view's background shows through",
             ),
-        (None, _) => info
+        (None, _, _) => info
             .color(claim("bg (the window's)", "background", t.background, "showcase"))
             .not_themeable(
                 "fill",
@@ -378,6 +520,57 @@ pub fn app_menus(t: &Theme, host: MenuHost, native: Option<&NtTheme>) -> WidgetI
         )
 }
 
+/// `info`, the menus' Widget Info, with what the titles' colours are where
+/// `native`, the installed 0.8.0 theme, or `inactive`, the one resolved for
+/// an inactive window, leaves them unstated
+/// (`native_theme_gpui::widgets::menu_bar_title_unmapped`), and the theme
+/// an inactive window's bar is drawn from.
+#[cfg(feature = "widgets")]
+pub fn menu_titles_unread(
+    info: WidgetInfo,
+    native: Option<&NtTheme>,
+    inactive: Option<&NtTheme>,
+) -> WidgetInfo {
+    let Some(native) = native else {
+        return info;
+    };
+    let homes = |r: &NtTheme| {
+        native_theme_gpui::widgets::menu_bar_title_unmapped(r)
+            .iter()
+            .map(native_theme_gpui::Unmapped::home)
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let active = homes(native);
+    let info = if active.is_empty() {
+        info
+    } else {
+        info.config(
+            "unread title colours",
+            format!(
+                "the colour a title inherits at {active}: the theme states no value there (core leaves it so where it could not read the Header text), and no colour stands in (native_theme_gpui::widgets::menu_bar_title_unmapped names them)"
+            ),
+        )
+    };
+    let Some(inactive) = inactive else {
+        return info.config(
+            "inactive window",
+            "the installed theme's titles: no theme resolved for an inactive window is given (MenuBar::inactive)",
+        );
+    };
+    let unread = homes(inactive);
+    info.config(
+        "inactive window",
+        if unread.is_empty() {
+            "the bar drawn from the theme resolved for an inactive window, its titles in that theme's menu_bar.item_label colours (MenuBar::inactive)".to_string()
+        } else {
+            format!(
+                "the bar drawn from the theme resolved for an inactive window (MenuBar::inactive), whose titles take the colour they inherit at {unread}: that theme states no value there (core leaves it so where it could not read the inactive Header text, or where that differs from the active one), and no colour stands in, the active window's neither (native_theme_gpui::widgets::menu_bar_title_unmapped names them)"
+            )
+        },
+    )
+}
+
 /// The application's menus as the showcase draws them without `widgets`
 /// (showcase-app spec §2.2), in `host`: their titles, and the popups they
 /// open, in `native`'s menu theme where a native theme is installed
@@ -392,7 +585,7 @@ pub fn app_menus(t: &Theme, host: MenuHost, native: Option<&NtTheme>) -> WidgetI
                 "menu bg",
                 "popover",
                 t.popover,
-                "gpui-component/styled.rs:192",
+                "gpui-component/styled.rs:199",
             ))
             .color(claim("hovered item", "accent", t.accent, "showcase"))
             .color(claim("menu separator", "border", t.border, "showcase"))
@@ -492,7 +685,7 @@ fn menu_look(info: WidgetInfo, t: &Theme, r: &NtTheme) -> WidgetInfo {
                 "item text, none stated: the popup's own",
                 "popover_foreground",
                 t.popover_foreground,
-                "gpui-component/styled.rs:193",
+                "gpui-component/styled.rs:200",
             ))
             .not_themeable(
                 "title text",
@@ -759,14 +952,14 @@ fn menu_look(info: WidgetInfo, t: &Theme, r: &NtTheme) -> WidgetInfo {
                 "menu bg, the popup's own",
                 "popover",
                 t.popover,
-                "gpui-component/styled.rs:192",
+                "gpui-component/styled.rs:199",
             )),
         ),
         Ok(None) => info.color(claim(
             "menu bg, none stated: the popup's own",
             "popover",
             t.popover,
-            "gpui-component/styled.rs:192",
+            "gpui-component/styled.rs:199",
         )),
     };
     let info = match fill_of(&m.separator(WidgetState::NONE), "menu.separator(NONE).fill") {
@@ -858,26 +1051,26 @@ pub(super) fn widget_menu(
                 "danger item text",
                 "danger",
                 t.danger,
-                "native-theme-gpui/widgets/menu.rs:2958",
+                "native-theme-gpui/widgets/menu.rs:3224",
             ))
             .color(claim(
                 "danger item, hovered",
                 "danger",
                 t.danger.opacity(0.12),
-                "native-theme-gpui/widgets/menu.rs:2965",
+                "native-theme-gpui/widgets/menu.rs:3231",
             ))
         } else {
             info
         };
         return info
-            .color(claim("menu bg", "popover", t.popover, "native-theme-gpui/widgets/menu.rs:2553"))
+            .color(claim("menu bg", "popover", t.popover, "native-theme-gpui/widgets/menu.rs:2819"))
             .color(claim(
                 "menu item text",
                 "popover_foreground",
                 t.popover_foreground,
-                "native-theme-gpui/widgets/menu.rs:2962",
+                "native-theme-gpui/widgets/menu.rs:3228",
             ))
-            .color(claim("menu item hover", "accent", t.accent, "native-theme-gpui/widgets/menu.rs:2966"))
+            .color(claim("menu item hover", "accent", t.accent, "native-theme-gpui/widgets/menu.rs:3232"))
             .config(
                 "look",
                 match look {
@@ -916,13 +1109,13 @@ pub(super) fn widget_menu(
                 "danger item text",
                 "danger",
                 t.danger,
-                "native-theme-gpui/widgets/menu.rs:2733",
+                "native-theme-gpui/widgets/menu.rs:2999",
             ))
             .color(claim(
                 "danger item, hovered",
                 "danger",
                 t.danger.opacity(0.12),
-                "native-theme-gpui/widgets/menu.rs:2808",
+                "native-theme-gpui/widgets/menu.rs:3074",
             ))
             .config(
                 "danger row",
@@ -980,14 +1173,14 @@ pub(super) fn popup_menu(info: WidgetInfo, t: &Theme) -> WidgetInfo {
         "menu bg",
         "popover",
         t.popover,
-        "gpui-component/styled.rs:192",
+        "gpui-component/styled.rs:199",
     ))
     // POPOVER_RING_INK, a literal 0.1 (styled.rs:30).
     .color(claim(
         "menu edge ring, at 10%",
         "foreground",
         t.foreground.alpha(0.1),
-        "gpui-component/styled.rs:39",
+        "gpui-component/styled.rs:46",
     ))
     .color(claim(
         "menu item text",
@@ -1011,7 +1204,7 @@ pub(super) fn popup_menu(info: WidgetInfo, t: &Theme) -> WidgetInfo {
         "menu separator",
         "border",
         t.border,
-        "gpui-component/menu/popup_menu.rs:1443",
+        "gpui-component/menu/popup_menu.rs:1473",
     ))
     .config(
         "menu border-radius",
@@ -1027,12 +1220,12 @@ pub(super) fn popup_menu(info: WidgetInfo, t: &Theme) -> WidgetInfo {
     )
     .not_themeable(
         "menu separator",
-        "2px tall, a literal (menu/popup_menu.rs, PopupMenu::render_item)",
+        "a square row 2px tall with a 1px line along its bottom, literals (menu/popup_menu.rs, PopupMenu::render_item)",
     )
     .not_themeable(
         "menu items",
         format!(
-            "PopupMenu builds its own; geometry::menu_item has no receiver here (native-theme-gpui/mapping/geometry.rs, menu_item; menu/menu_item.rs: MenuItemElement is pub(crate)). An item is {} tall at the default Size, a rem being the theme's font_size, which gpui-component makes the window's rem (gpui-component/menu/popup_menu.rs, PopupMenu::render_item; gpui-component/root.rs, WindowState::prepare), rounded with the theme radius up to 8px (menu/popup_menu.rs, RenderOptions)",
+            "PopupMenu builds its own; geometry::menu_item has no receiver here (native-theme-gpui/mapping/geometry.rs, menu_item; menu/menu_item.rs: MenuItemElement is pub(crate)). An item is {} tall at the default Size, a rem being the theme's font_size, which gpui-component makes the window's rem (gpui-component/menu/popup_menu.rs, PopupMenu::render_item; gpui-component/root.rs, WindowState::prepare), rounded with the theme radius less 0.25rem, the items list's inset, and at least 0 at every Size (menu/popup_menu.rs, RenderOptions; gpui-component/styled.rs, concentric_radius)",
             super::rems_text(crate::demo::MENU_ROW_HEIGHT, t)
         ),
     )
@@ -1341,7 +1534,7 @@ pub fn theme_settings(widget_gap: Option<Pixels>, own: Pixels) -> WidgetInfo {
         )
 }
 
-/// What an Underline `TabBar` at `Size::Small` paints and how it is laid
+/// What an Underline `TabBar` at upstream's default size paints and how it is laid
 /// out, under `variant`: gpui-component's, each Tab given `native`'s
 /// `tab.tab(NONE).min_size[1]` where a 0.8.0 theme is installed and states
 /// it (`demo::tab_bar`, `demo::tab`).
@@ -1352,31 +1545,31 @@ fn underline_tab_bar(t: &Theme, variant: &'static str, native: Option<&NtTheme>)
             "text",
             "tab_foreground",
             t.tab_foreground,
-            "gpui-component/tab/tab.rs:206",
+            "gpui-component/tab/tab.rs:215",
         ))
         .color(claim(
             "hover text",
             "tab_active_foreground",
             t.tab_active_foreground,
-            "gpui-component/tab/tab.rs:260",
+            "gpui-component/tab/tab.rs:269",
         ))
         .color(claim(
             "active text",
             "tab_active_foreground",
             t.tab_active_foreground,
-            "gpui-component/tab/tab.rs:312",
+            "gpui-component/tab/tab.rs:321",
         ))
         .color(claim(
             "active underline",
             "primary",
             t.primary,
-            "gpui-component/tab/tab_bar.rs:314",
+            "gpui-component/tab/tab_bar.rs:434",
         ))
         .color(claim(
             "bottom rule",
             "border",
             t.border,
-            "gpui-component/tab/tab_bar.rs:751",
+            "gpui-component/tab/tab_bar.rs:930",
         ))
         .not_themeable(
             "tab fill",
@@ -1384,7 +1577,7 @@ fn underline_tab_bar(t: &Theme, variant: &'static str, native: Option<&NtTheme>)
         )
         .not_themeable(
             "fill",
-            "none, on the bar or on a tab: an Underline bar is transparent, and marks the active tab with its sliding indicator, a 2px primary bar under the tab (tab/tab_bar.rs:307-314). The active tab's own 2px primary bottom border (tab/tab.rs:311-320) is transparent once the indicator is drawn (tab/tab.rs:856-861). tab_active and tab_bar are the Tab variant's (tab/tab_bar.rs, TabBar::render; tab/tab.rs, TabVariant::selected)",
+            "none, on the bar or on a tab: an Underline bar is transparent, and marks the active tab with its sliding indicator, a 2px primary bar under the tab (tab/tab_bar.rs:427-434). The active tab's own 2px primary bottom border (tab/tab.rs:320-329) is transparent once the indicator is drawn (tab/tab.rs:883-888). tab_active and tab_bar are the Tab variant's (tab/tab_bar.rs, TabBar::render; tab/tab.rs, TabVariant::selected)",
         )
         .not_themeable(
             "corners",
@@ -1418,7 +1611,7 @@ pub(crate) fn tab_height_note(min_height: Option<Option<f32>>) -> String {
 /// unlike the content below it. `native` is the installed 0.8.0 theme, whose
 /// `tab.tab(NONE).min_size[1]` each Tab takes.
 pub fn inspector_tab_bar(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
-    underline_tab_bar(t, "Underline, small", native).instance(
+    underline_tab_bar(t, "Underline", native).instance(
         "tabs",
         "Widget, the info the pointer settled on, and Theme, what the theme and the window set that no widget carries",
     )
@@ -1458,11 +1651,46 @@ pub fn tab_bar_padding(container_margin: Option<Pixels>) -> String {
     }
 }
 
+/// A theme-drawn tab row's padding: no layout margin, `tab.bar`'s own as
+/// `widgets::TabBar` lays it under `r`'s `tab.layout`, the bar over pages
+/// in document mode (`over_pages`) or alone.
+#[cfg(feature = "widgets")]
+pub fn native_tab_bar_padding(r: &NtTheme, over_pages: bool) -> String {
+    use native_theme::{TabLayout, TabQuery, TabVariant};
+    let place = "the bar stands where its tab widget stands, with no layout margin (layout.container_margin is not laid round it), as a QTabWidget that is a window's central widget (kde-more.md K814)";
+    let sides = |query: TabQuery, home: &str| {
+        let [_, right, _, left] = native_theme_gpui::padding_of(&r.tab.bar(query));
+        let side = |side: Option<f32>| {
+            side.map_or_else(|| "none".to_string(), |v| format!("{}px", px_text(v)))
+        };
+        format!(
+            "its tabs start at {home}'s padding, which widgets::TabBar lays itself: {} at the left, {} at the right",
+            side(left),
+            side(right)
+        )
+    };
+    let tabs = match r.tab.layout {
+        Some(TabLayout::QTabBar) if over_pages => {
+            sides(
+                TabQuery::new(WidgetState::NONE).variant(TabVariant::Document),
+                "tab.bar(Document)",
+            ) + " (K813, K814)"
+        }
+        Some(TabLayout::QTabBar) => "a bar alone lays no padding of tab.bar's (K814)".to_string(),
+        Some(TabLayout::GtkNotebook) => {
+            sides(TabQuery::new(WidgetState::NONE), "tab.bar")
+                + " (gnome-black-box.md GN-80), none beside a notebook's scroll button (GN-77)"
+        }
+        _ => "the bar lays no padding of tab.bar's under this tab.layout".to_string(),
+    };
+    format!("{place}; {tabs}")
+}
+
 /// The content panel's page TabBar (showcase-layout S3), with upstream's menu of every
 /// tab. `native` is the installed 0.8.0 theme, whose
 /// `tab.tab(NONE).min_size[1]` each Tab takes.
 pub fn page_tab_bar(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
-    underline_tab_bar(t, "Underline, small, menu", native)
+    underline_tab_bar(t, "Underline, menu", native)
         .instance(
             "tabs",
             "one per page, the shown page's selected; a click dispatches ShowPage, the action the View menu's page items and the command palette's page entries run",
@@ -1631,31 +1859,31 @@ pub fn preset_combobox(t: &Theme, native: Option<&native_theme::ResolvedTheme>) 
             "popup bg",
             "popover",
             t.popover,
-            "gpui-component/styled.rs:192",
+            "gpui-component/styled.rs:199",
         ))
         .color(claim(
             "row hover, accent at 70%",
             "accent",
             t.accent.opacity(0.7),
-            "gpui-component/searchable_list/item.rs:117",
+            "gpui-component/searchable_list/item.rs:118",
         ))
         .color(claim(
             "row hover text",
             "accent_foreground",
             t.accent_foreground,
-            "gpui-component/searchable_list/item.rs:118",
+            "gpui-component/searchable_list/item.rs:119",
         ))
         .color(claim(
             "selected row",
             "accent",
             t.accent,
-            "gpui-component/searchable_list/item.rs:123",
+            "gpui-component/searchable_list/item.rs:124",
         ))
         .color(claim(
             "selected row text",
             "accent_foreground",
             t.accent_foreground,
-            "gpui-component/searchable_list/item.rs:124",
+            "gpui-component/searchable_list/item.rs:125",
         ))
         .color(claim(
             "focused border",
@@ -1926,11 +2154,11 @@ pub fn status_bar(t: &Theme, styled: bool, edge: bool, environment: &str) -> Wid
     let info = info
         .not_themeable(
             "region gap",
-            "gap_2, 0.5rem, between the regions: upstream sets it on the bar before refine_style (status_bar.rs:97, :105), so a refinement could replace it, but the model states no status-bar item gap and native_theme_gpui::geometry::status_bar sets none",
+            "gap_2, 0.5rem, between the regions: upstream sets it on the bar before refine_style (status_bar.rs:97, :105), so a refinement could replace it, but native_theme_gpui::geometry::status_bar sets none, and the regions' own gap_2 inside them stays (item gap)",
         )
         .not_themeable(
             "item gap",
-            "gap_2, 0.5rem, between the items of each region, on the region elements the refinement does not reach (status_bar.rs:86-92); the middle region opens with one item, the side-panel toggle and the environment text, which demo::status_bar spaces by layout.widget_gap, none where it is unstated",
+            "gap_2, 0.5rem, between the items of each region, on the region elements the refinement does not reach (status_bar.rs:86-92); the middle region opens with one item, the side-panel toggle and the environment text, which demo::status_bar spaces by status_bar.item_gap, by layout.widget_gap where that is unstated, none where both are",
         );
     // Where the theme states it, native_theme_gpui::geometry::status_bar
     // draws status_bar.bar.stroke's sides over upstream's border_t_1, and
@@ -2169,13 +2397,13 @@ pub(super) fn dialog_surface(
             "bg",
             "background",
             t.background,
-            "gpui-component/dialog/dialog.rs:839",
+            "gpui-component/dialog/dialog.rs:857",
         ))
         .color(claim(
             "border",
             "border",
             t.border,
-            "gpui-component/dialog/dialog.rs:841",
+            "gpui-component/dialog/dialog.rs:859",
         ))
         .not_themeable(
             "fill",
@@ -2186,7 +2414,7 @@ pub(super) fn dialog_surface(
         "backdrop",
         "overlay",
         t.overlay,
-        "gpui-component/dialog/dialog.rs:380",
+        "gpui-component/dialog/dialog.rs:381",
     ))
     .not_themeable(
         "width",
@@ -2206,8 +2434,8 @@ pub(super) fn dialog_surface(
             (ThemedEntrance::NoneStated, _) => "none: the theme states an entrance without motion (dialog.entrance), which geometry::dialog_entrance gives as DialogEntrance::None, so the Dialog appears at rest at once and leaves at once, reduced motion on or off (dialog/entrance.rs, DialogEntrance::None; dialog/dialog.rs, Dialog::exit_duration)",
             (ThemedEntrance::Unstated | ThemedEntrance::Unmapped(_), true) => "none: reduced motion is on, so the Dialog appears at rest at once and leaves at once (dialog/dialog.rs, Dialog::exit_duration, lines 603-605), where it would slide and fade in as it opens, and out as it closes, over 0.25s on a literal curve, the same both ways, not the theme's motion tokens -- the default entrance, which the showcase keeps where the theme states no dialog.entrance (dialog/entrance.rs, DialogEntrance::SlideDown; dialog/dialog.rs, ANIMATION_DURATION; dialog/dialog.rs, Dialog::exit_duration, lines 602-612; dialog/dialog.rs, Dialog::motion_transition, lines 614-624; gpui-component/root.rs, WindowState::dialog_layer, lines 391-396)",
             (ThemedEntrance::Unstated | ThemedEntrance::Unmapped(_), false) => "a 0.25s slide and fade on a literal curve, not the theme's motion tokens, in as the Dialog opens and out as it closes, on the same curve and duration both ways: the default entrance, which the showcase keeps where the theme states no dialog.entrance; Dialog::entrance's Fade and FadeSlide take the motion tokens instead (dialog/entrance.rs, DialogEntrance::SlideDown; dialog/dialog.rs, ANIMATION_DURATION; dialog/dialog.rs, Dialog::exit_duration, lines 602-612; dialog/dialog.rs, Dialog::motion_transition, lines 614-624; gpui-component/root.rs, WindowState::dialog_layer, lines 391-396)",
-            (ThemedEntrance::Stated, true) => "none: reduced motion is on, so the Dialog appears at rest at once and leaves at once (dialog/dialog.rs, Dialog::exit_duration, lines 603-605), where it would fade in place as it opens, and out as it closes, over the motion tokens' duration_normal on their easing_enter, the same both ways, held within 0 to 1 since it drives the opacity (dialog/dialog.rs:625, clamp) -- DialogEntrance::Fade, which geometry::dialog_entrance gives the theme's dialog.entrance (dialog/entrance.rs, DialogEntrance::Fade; dialog/dialog.rs, Dialog::entrance; dialog/dialog.rs, Dialog::exit_duration, lines 605-615; dialog/dialog.rs, Dialog::motion_transition, lines 614-624; gpui-component/root.rs, WindowState::dialog_layer, lines 391-396)",
-            (ThemedEntrance::Stated, false) => "a fade in place over the motion tokens' duration_normal on their easing_enter, held within 0 to 1 since it drives the opacity (dialog/dialog.rs:625, clamp), not a literal, in as the Dialog opens and out as it closes, on the same curve and duration both ways: DialogEntrance::Fade, which geometry::dialog_entrance gives the theme's dialog.entrance, the nearest entrance gpui-component draws (dialog/entrance.rs, DialogEntrance::Fade; dialog/dialog.rs, Dialog::entrance; dialog/dialog.rs, Dialog::exit_duration, lines 605-615; dialog/dialog.rs, Dialog::motion_transition, lines 614-624; gpui-component/root.rs, WindowState::dialog_layer, lines 391-396)",
+            (ThemedEntrance::Stated, true) => "none: reduced motion is on, so the Dialog appears at rest at once and leaves at once (dialog/dialog.rs, Dialog::exit_duration, lines 603-605), where it would fade in place as it opens, and out as it closes, over the motion tokens' duration_normal on their easing_enter, the same both ways, held within 0 to 1 since it drives the opacity (dialog/dialog.rs:626, clamp) -- DialogEntrance::Fade, which geometry::dialog_entrance gives the theme's dialog.entrance (dialog/entrance.rs, DialogEntrance::Fade; dialog/dialog.rs, Dialog::entrance; dialog/dialog.rs, Dialog::exit_duration, lines 605-615; dialog/dialog.rs, Dialog::motion_transition, lines 614-624; gpui-component/root.rs, WindowState::dialog_layer, lines 391-396)",
+            (ThemedEntrance::Stated, false) => "a fade in place over the motion tokens' duration_normal on their easing_enter, held within 0 to 1 since it drives the opacity (dialog/dialog.rs:626, clamp), not a literal, in as the Dialog opens and out as it closes, on the same curve and duration both ways: DialogEntrance::Fade, which geometry::dialog_entrance gives the theme's dialog.entrance, the nearest entrance gpui-component draws (dialog/entrance.rs, DialogEntrance::Fade; dialog/dialog.rs, Dialog::entrance; dialog/dialog.rs, Dialog::exit_duration, lines 605-615; dialog/dialog.rs, Dialog::motion_transition, lines 614-624; gpui-component/root.rs, WindowState::dialog_layer, lines 391-396)",
         }),
     )
     .instance(
@@ -2250,7 +2478,7 @@ pub fn palette_dialog(
     )
     .instance(
         "closes",
-        "when an entry runs, on Escape with an empty query, from its close button, or on a click on the backdrop 34px or more below the window's top -- TITLE_BAR_HEIGHT, whether or not a title bar is drawn there (title_bar.rs:21; dialog/dialog.rs:802; gpui-base/dialog.rs:667). Under client-side decorations upstream anchors the dialog's host and backdrop inside window_paddings, the inset of the client decoration's shadow (gpui-component/dialog/dialog.rs:790-796)",
+        "when an entry runs, on Escape with an empty query, from its close button, or on a click on the backdrop 34px or more below the window's top -- TITLE_BAR_HEIGHT, whether or not a title bar is drawn there (title_bar.rs:21; dialog/dialog.rs:803; gpui-base/dialog.rs:722). Under client-side decorations upstream anchors the dialog's host and backdrop inside window_paddings, the inset of the client decoration's shadow (gpui-component/dialog/dialog.rs:791-797)",
     )
 }
 
@@ -2267,55 +2495,55 @@ pub fn command_palette(t: &Theme, set: &str) -> WidgetInfo {
             "surface bg",
             "popover",
             t.popover,
-            "gpui-component/command/state.rs:1302",
+            "gpui-component/command/state.rs:1303",
         ))
         .color(claim(
             "surface text",
             "popover_foreground",
             t.popover_foreground,
-            "gpui-component/command/state.rs:1303",
+            "gpui-component/command/state.rs:1304",
         ))
         .color(claim(
             "search divider",
             "border",
             t.border,
-            "gpui-component/command/state.rs:1319",
+            "gpui-component/command/state.rs:1320",
         ))
         .color(claim(
             "search icon",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/command/state.rs:1328",
+            "gpui-component/command/state.rs:1332",
         ))
         .color(claim(
             "group label",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/command/state.rs:1062",
+            "gpui-component/command/state.rs:1063",
         ))
         .color(claim(
             "row icon",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/command/state.rs:1179",
+            "gpui-component/command/state.rs:1180",
         ))
         .color(claim(
             "highlighted row",
             "accent",
             t.accent,
-            "gpui-component/command/state.rs:1050",
+            "gpui-component/command/state.rs:1051",
         ))
         .color(claim(
             "highlighted row text",
             "accent_foreground",
             t.accent_foreground,
-            "gpui-component/command/state.rs:1051",
+            "gpui-component/command/state.rs:1052",
         ))
         .color(claim(
             "empty text",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/command/state.rs:1254",
+            "gpui-component/command/state.rs:1255",
         ))
         .not_themeable(
             "geometry",
@@ -2379,7 +2607,7 @@ pub(super) fn sheet_surface(
             "backdrop",
             "overlay",
             t.overlay,
-            "gpui-component/dialog/dialog.rs:380",
+            "gpui-component/dialog/dialog.rs:381",
         ))
         .not_themeable(
             "fill",
@@ -2458,19 +2686,19 @@ pub(super) fn settings(t: &Theme, variant: &'static str) -> WidgetInfo {
             "sidebar bg",
             "sidebar",
             t.sidebar,
-            "gpui-component/sidebar/mod.rs:451",
+            "gpui-component/sidebar/mod.rs:457",
         ))
         .color(claim(
             "sidebar text",
             "sidebar_foreground",
             t.sidebar_foreground,
-            "gpui-component/sidebar/mod.rs:452",
+            "gpui-component/sidebar/mod.rs:458",
         ))
         .color(claim(
             "page item",
             "sidebar_accent",
             t.sidebar_accent,
-            "gpui-component/sidebar/menu.rs:817",
+            "gpui-component/sidebar/menu.rs:828",
         ))
         .color(claim(
             "header rule",
@@ -2508,7 +2736,7 @@ pub(super) fn settings(t: &Theme, variant: &'static str) -> WidgetInfo {
         )
         .not_themeable(
             "focused row",
-            "marked as a focused control is (gpui-component/sidebar/menu.rs:909-910, focus_ring_style): the 3px band in ring at alpha 0.5 round it while Theme::focus_ring is on, else a 1px line at its edge in ring (gpui-component/styled.rs, focus_style), only while the last input was the keyboard, so after a key press and until the next pointer move or press",
+            "marked as a focused control is (gpui-component/sidebar/menu.rs:920-921, focus_ring_style): the 3px band in ring at alpha 0.5 round it while Theme::focus_ring is on, else a 1px line at its edge in ring (gpui-component/styled.rs, focus_style), only while the last input was the keyboard, so after a key press and until the next pointer move or press",
         )
 }
 
@@ -2536,7 +2764,7 @@ pub fn preferences_settings(t: &Theme) -> WidgetInfo {
             "step glyph at a bound, at 50%",
             "muted_foreground",
             t.muted_foreground.opacity(0.5),
-            "gpui-component/input/number_input.rs:150",
+            "gpui-component/input/number_input.rs:158",
         ))
         .instance(
             "text scale bounds",
@@ -2589,20 +2817,20 @@ pub fn preference_switch(
             "track",
             "primary",
             t.primary,
-            "gpui-component/switch.rs:196",
+            "gpui-component/switch.rs:204",
         ))),
         (false, false, _) => info.color(claim(
             "track",
             "switch",
             t.switch,
-            "gpui-component/switch.rs:197",
+            "gpui-component/switch.rs:205",
         )),
     };
     info.color(claim(
         "thumb",
         "switch_thumb",
         t.switch_thumb,
-        "gpui-component/switch.rs:203",
+        "gpui-component/switch.rs:211",
     ))
     .not_themeable(
         "size",

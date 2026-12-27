@@ -54,6 +54,9 @@ impl SeparatorLook {
 pub struct Separator {
     axis: Axis,
     style: StyleRefinement,
+    /// The line's thickness where the caller states it in place of
+    /// `separator.thickness` ([`Separator::thickness`]).
+    width: Option<Pixels>,
 }
 
 impl Separator {
@@ -63,7 +66,18 @@ impl Separator {
         Self {
             axis: Axis::Horizontal,
             style: StyleRefinement::default(),
+            width: None,
         }
+    }
+
+    /// The line `width` thick in place of `separator.thickness`, and at
+    /// least one device pixel thick as well: a line the theme states apart,
+    /// as a table's grid (`list.grid_width`). Without a native theme,
+    /// gpui-component's `Separator` draws its own 1 px.
+    #[must_use]
+    pub fn thickness(mut self, width: Pixels) -> Self {
+        self.width = Some(width);
+        self
     }
 
     /// A line as tall as the row it stands in, whatever the row's alignment
@@ -75,6 +89,7 @@ impl Separator {
         Self {
             axis: Axis::Vertical,
             style: StyleRefinement::default(),
+            width: None,
         }
     }
 
@@ -117,8 +132,9 @@ impl RenderOnce for Separator {
         // rule A): its device pixel is the one gpui lays the box on.
         let scale = window.scale_factor();
         let device_pixel = px(1.0 / scale);
-        let thickness = look.width.max(device_pixel);
-        let color = thin_share(look.raster_rule, look.color, f32::from(look.width), scale);
+        let width = self.width.unwrap_or(look.width);
+        let thickness = width.max(device_pixel);
+        let color = thin_share(look.raster_rule, look.color, f32::from(width), scale);
         let line = div().flex_none().bg(color);
         match self.axis {
             Axis::Horizontal => line.w_full().h(thickness),

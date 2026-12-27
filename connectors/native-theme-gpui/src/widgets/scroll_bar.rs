@@ -54,17 +54,23 @@ const CORNER: &str = "native-scroll-bar-corner";
 /// inset taken off its ends. It is asked `UNFOCUSED_VIEW` unless the view
 /// has the focus ([`ScrollBar::focused`], [`ScrollBar::of_view`]),
 /// `HOVER_WITHIN` while the pointer is on the bar, `HOVER` too while the
-/// pointer is on it, and with both `PRESSED` from a press until the button
-/// is up, wherever the pointer is, as Breeze's held handle keeps its hover.
+/// pointer is on it, and `PRESSED` from a press until the button is up,
+/// wherever the pointer is, as gpui-base's dragged handle keeps its active
+/// look; where the theme states `scrollbar.interaction` `QScrollBar`,
+/// `HOVER` with it, as Breeze's held handle keeps its hover (K206, K922).
 /// It goes from look to look by the fades the theme states for it
 /// (`PartStyle::stated_fades`), else over the look's `transition`. Each is
 /// as thick as its part's least size across the bar states, gpui-base's own
 /// widths where it states none, the handle centred.
 ///
 /// A press on the handle holds it; a press on the track moves the handle's
-/// middle to the press, as gpui-base's bar does, and then holds it, as
-/// Qt's does (kde-more.md K345: the handle jumps under the pointer). The
-/// wheel over the bar
+/// middle to the press, as gpui-base's bar does. Where the theme states
+/// `scrollbar.interaction` `QScrollBar`, that press then holds it, as Qt's
+/// does (kde-more.md K345, K923: the handle jumps under the pointer), a
+/// press on the bar gives its view the focus (K212), and a press of any
+/// button reaches nothing under the bar; elsewhere gpui-base's bar holds
+/// nothing at a press on the track, focuses nothing and takes the left
+/// button alone. The wheel over the bar
 /// scrolls its content. The bar shows as its [`ScrollbarMode`] says,
 /// gpui-base's theme's where the caller gives none, and fades in and out
 /// over gpui-base's scroll bar motion.
@@ -199,6 +205,9 @@ impl RenderOnce for ScrollBar {
             Some(view) => self.focused || view.contains_focused(window, cx),
             None => self.focused,
         };
+        let qt = ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
+            r.scrollbar.interaction == Some(native_theme::ScrollbarInteraction::QScrollBar)
+        });
         let bar = Bar {
             id: self.id,
             handle: self.handle,
@@ -209,6 +218,7 @@ impl RenderOnce for ScrollBar {
             mode: self.mode,
             from_layout: self.from_layout,
             end: self.end,
+            qt,
         };
         let drawn = ThemeSource::of(cx).and_then(|t| t.look(|r| bar.drawn(r)));
         match drawn {
@@ -353,6 +363,8 @@ struct Bar {
     mode: Option<ScrollbarMode>,
     from_layout: bool,
     end: Pixels,
+    /// Whether the theme states `scrollbar.interaction` `QScrollBar`.
+    qt: bool,
 }
 
 /// What a bar keeps from one frame to the next.
@@ -517,10 +529,15 @@ impl Bar {
         let axis = self.axis;
         let track = PartFrame::new(&s.track(query(view | on_track, axis)), "scrollbar.track")?;
         let part = |state| s.thumb(query(state, axis));
+        // Under `QScrollBar` a held handle keeps its hover wherever the
+        // pointer is (K206, K922); gpui-base draws a dragged handle in its
+        // active style alone, the pressed one.
         let thumbs = if self.disabled {
             FrameParts::inert(rest, part)
-        } else {
+        } else if self.qt {
             FrameParts::pointed(rest, part)
+        } else {
+            FrameParts::of(rest, part)
         };
         let thumb = PartFrame::told("native-scroll-bar-thumb", &thumbs, look, "scrollbar.thumb")?;
         let fading = Fading::of(r, rest, move |r, state| {
@@ -800,21 +817,31 @@ fn listen(bar: &Bar, laid: &Laid, window: &mut Window) {
         let memory = laid.memory.clone();
         let handle = bar.handle.clone();
         let focus = bar.view.clone();
+        let qt = bar.qt;
         window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
             if phase != DispatchPhase::Bubble || !hitbox.is_hovered(window) {
                 return;
             }
-            // A press of another button is the bar's too: it reaches
-            // nothing the bar floats over, as on a bar beside its content.
-            cx.stop_propagation();
+            // Under `QScrollBar` a press of another button is the bar's too:
+            // it reaches nothing the bar floats over, as on a bar beside its
+            // content. gpui-base's bar takes the left button's alone.
+            if qt || event.button == MouseButton::Left {
+                cx.stop_propagation();
+            }
             if event.button != MouseButton::Left {
                 return;
             }
-            if let Some(focus) = focus.as_ref().filter(|f| !f.contains_focused(window, cx)) {
+            // `QScrollBar`'s press gives the view the focus (K212);
+            // gpui-base's focuses nothing.
+            if let Some(focus) = focus
+                .as_ref()
+                .filter(|f| qt && !f.contains_focused(window, cx))
+            {
                 window.focus(focus, cx);
             }
             let pressed = less(at(event.position, axis), origin);
-            let grab = if thumb_bounds.contains(&event.position) {
+            let on_thumb = thumb_bounds.contains(&event.position);
+            let grab = if on_thumb {
                 px(pressed - f32::from(start))
             } else {
                 let grab = f32::from(length) / 2.;
@@ -823,10 +850,15 @@ fn listen(bar: &Bar, laid: &Laid, window: &mut Window) {
                 handle.set_offset(scrolled_to(handle.offset(), axis, scrolled));
                 px(grab)
             };
-            handle.start_drag();
-            let mut m = memory.get();
-            m.grab = Some(grab);
-            memory.set(m);
+            // A press on the track holds the handle that jumped under it
+            // under `QScrollBar` (K345, K923); gpui-base's moves the handle's
+            // middle there and holds nothing (`scrollbar.rs`).
+            if on_thumb || qt {
+                handle.start_drag();
+                let mut m = memory.get();
+                m.grab = Some(grab);
+                memory.set(m);
+            }
             cx.notify(view);
         });
     }

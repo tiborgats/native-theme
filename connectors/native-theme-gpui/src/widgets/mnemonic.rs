@@ -45,14 +45,37 @@ use native_theme::fonts::{
     any(target_os = "linux", target_os = "freebsd")
 ))]
 use native_theme::{
-    MnemonicUnderline,
+    FontHinting, MnemonicUnderline,
     fonts::{
-        MnemonicLineHost, mnemonic_line_shown, qt_line_ascent, qt_mark_kerns, qt_mnemonic_line,
+        MnemonicLineHost, QtMnemonicLine, mnemonic_line_shown, qt_line_ascent,
+        qt_line_ascent_hinted, qt_mark_kerns, qt_mnemonic_line, qt_mnemonic_line_hinted,
         qt_mnemonic_pieces, qt_mnemonic_underlines,
     },
 };
 
 use super::{Menu, MenuBar, ThemeSource, keys};
+
+/// The homes of `r` the mnemonic's line of Qt's band
+/// (`typography.mnemonic_line` `QtBand`) is laid without: the system's font
+/// hinting, `typography.rendering.hinting`, where the theme read none, as
+/// under the bundled presets, which read no system. The line is then laid
+/// by Qt's light rules (`fonts::qt_line_ascent`, `fonts::qt_mnemonic_line`),
+/// never left out, as KDE always draws it: slight, the hinting they follow,
+/// is the one K783's probe session read; under medium or full hinting at a
+/// scale of 1 Qt lays it a whole-pixel descent away (K783, K1024), which
+/// the line follows where the hinting is read
+/// (`fonts::qt_line_ascent_hinted`, `fonts::qt_mnemonic_line_hinted`).
+/// Empty where the theme places no band or read the hinting. The same
+/// report as the iced connector's of the same name.
+#[must_use]
+pub fn mnemonic_line_unmapped(r: &native_theme::ResolvedTheme) -> Vec<crate::Unmapped> {
+    let band = r.typography.mnemonic_line == Some(native_theme::MnemonicLinePlacement::QtBand);
+    if band && r.typography.rendering.hinting.is_none() {
+        vec![crate::Unmapped("typography.rendering.hinting")]
+    } else {
+        Vec::new()
+    }
+}
 
 /// What a control does with the effect its mnemonic has on it.
 pub(super) type Act = Rc<dyn Fn(MnemonicEffect, &mut Window, &mut App)>;
@@ -390,6 +413,8 @@ impl gpui::Element for Underlined {
             self.text.paint(window, cx);
             return;
         }
+        let hinting =
+            ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| r.typography.rendering.hinting);
         match self.split(window) {
             Some(split) => {
                 // A check box's or a radio button's label drawn wider than
@@ -398,7 +423,7 @@ impl gpui::Element for Underlined {
                     matches!(self.owner, Some(LabelOwner::CheckBox)) && split.drawn > split.unsplit;
                 let mut draw = |window: &mut Window| {
                     if split.paint(window, cx) {
-                        self.paint_line(Some(&split), window);
+                        self.paint_line(Some(&split), hinting, window);
                     }
                 };
                 if clip {
@@ -416,7 +441,7 @@ impl gpui::Element for Underlined {
             }
             None => {
                 self.text.paint(window, cx);
-                self.paint_line(None, window);
+                self.paint_line(None, hinting, window);
             }
         }
     }
@@ -621,7 +646,7 @@ impl Underlined {
     /// no face for the id of one it falls back to); where the marked
     /// character is drawn in more than one face; and where the core does not
     /// say which columns to paint or how to cut.
-    fn paint_line(&self, split: Option<&Split>, window: &mut Window) {
+    fn paint_line(&self, split: Option<&Split>, hinting: Option<FontHinting>, window: &mut Window) {
         let Some(line) = self.shaped.line_layouts().first().cloned() else {
             return;
         };
@@ -650,9 +675,8 @@ impl Underlined {
         else {
             return;
         };
-        let Some(qt_ascent) = super::bounding::face_data(as_key(&label))
-            .and_then(|(data, index)| qt_line_ascent(&data, index, size))
-        else {
+        let scale = window.scale_factor();
+        let Some((label_data, label_index)) = super::bounding::face_data(as_key(&label)) else {
             return;
         };
         let Some((data, index)) = super::bounding::face_data(as_key(&mark)) else {
@@ -668,10 +692,19 @@ impl Underlined {
             laid.descent,
         ]
         .map(f32::from);
-        let baseline = top + (high - ascent - descent) / 2.0 + qt_ascent;
-        let scale = window.scale_factor();
-        let Some(line) = qt_mnemonic_line(&data, index, size, scale, self.host, baseline, piece)
-        else {
+        let line = qt_line(
+            LineFaces {
+                label: (label_data.as_ref(), label_index),
+                mark: (data.as_ref(), index),
+            },
+            size,
+            scale,
+            hinting,
+            self.host,
+            top + (high - ascent - descent) / 2.0,
+            piece,
+        );
+        let Some(line) = line else {
             return;
         };
         let line = if let Some(LabelOwner::PushButton(rect)) = &self.owner {
@@ -724,6 +757,64 @@ impl Underlined {
             let edges = [columns.start, rows.start, columns.end, rows.end].map(|at| at as f32);
             band(edges, 1.0);
         }
+    }
+}
+
+/// The faces a mnemonic's line is laid in, each a face's file and its index
+/// in it: the label's, whose ascent places the baseline (K672), and the
+/// marked character's, whose figures place the line (K640, K1025).
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+pub(super) struct LineFaces<'a> {
+    pub(super) label: (&'a [u8], u32),
+    pub(super) mark: (&'a [u8], u32),
+}
+
+/// The mnemonic's line of Qt's band under the marked piece `piece` (its
+/// left and right edges in logical pixels from the window's left edge) of
+/// a label in `faces` at `size` px, whose line box's top lies at
+/// `line_top`, at the device-pixel ratio `scale`, by the rules the system's
+/// font hinting `hinting` takes: where it is read, the hinted ones
+/// (`fonts::qt_line_ascent_hinted`, `fonts::qt_mnemonic_line_hinted`; K783,
+/// K1024); where it is not, Qt's light ones (`fonts::qt_line_ascent`,
+/// `fonts::qt_mnemonic_line`), those of slight hinting, which K783's
+/// session read ([`mnemonic_line_unmapped`] reports the hinting). The
+/// baseline lies the label's Qt ascent below the line box's top (K672).
+/// `None` where the core refuses a face or a figure.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+pub(super) fn qt_line(
+    faces: LineFaces<'_>,
+    size: f32,
+    scale: f32,
+    hinting: Option<FontHinting>,
+    host: MnemonicLineHost,
+    line_top: f32,
+    piece: Range<f32>,
+) -> Option<QtMnemonicLine> {
+    let (face, index) = faces.label;
+    let ascent = match hinting {
+        Some(hinting) => qt_line_ascent_hinted(face, index, size, scale, Some(hinting)),
+        None => qt_line_ascent(face, index, size),
+    }?;
+    let baseline = line_top + ascent;
+    let (face, index) = faces.mark;
+    match hinting {
+        Some(hinting) => qt_mnemonic_line_hinted(
+            face,
+            index,
+            size,
+            scale,
+            Some(hinting),
+            host,
+            baseline,
+            piece,
+        ),
+        None => qt_mnemonic_line(face, index, size, scale, host, baseline, piece),
     }
 }
 

@@ -984,9 +984,11 @@ impl Frames {
     /// round, the track rounded as `look` says. No colour is mixed on its
     /// way: `switch.thumb`'s transition moves the thumb and nothing else
     /// (kde-more.md K190). While it `slides` (with the switch's disabled
-    /// flag and its ground), the track is filled as an unchecked one and
-    /// the checked one's fill lies over it up to the thumb, the line the
-    /// state's over both.
+    /// flag and its ground), where the theme states `switch.slide_fill`
+    /// `BreezeTrack`, the track is filled as an unchecked one and the
+    /// checked one's fill lies over it up to the thumb, the line the state's
+    /// over both; elsewhere the track is the state's at once, as
+    /// gpui-component's (`switch.rs`, the track's colour by state).
     fn of(
         r: &native_theme::ResolvedTheme,
         look: &SwitchLook,
@@ -1024,7 +1026,8 @@ impl Frames {
             [look.thumb_color; 3],
             look.thumb_border,
         )?;
-        let Some((disabled, ground)) = slides else {
+        let breeze = r.switch.slide_fill == Some(native_theme::SlideFill::BreezeTrack);
+        let Some((disabled, ground)) = slides.filter(|_| breeze) else {
             return Ok(Self {
                 track: frame(
                     "track-frame",

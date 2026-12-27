@@ -2549,26 +2549,18 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       (kde-more.md K1143, K1144, probe Q58): `[WM] activeForeground` / `inactiveForeground` where the scheme has a
       `[WM]` group, else the Window set's ForegroundNormal in both states; kde-breeze states both since core round
       78. What stays open is the real Plasma session above.
-- [ ] [error 0.8.3] (KDE K950) The gpui connector draws the window's tools area (core round 68): where
-      `window.tools_area_placement` is `Some(ToolsAreaPlacement::QtMainWindow)`, the showcase's `chrome::window_top`
-      and `menu_bar` and the toolbar rows (`geometry`'s toolbar refinement) draw `window.tools_area(_)`: row F from
-      `foot_row` with the menu bar's and the top tool bars' logical heights, the block's `fill` on rows 0 to F
-      after the top bars' fills and the bottom side's line on row F, on rule R's device rows (K721), before the
-      content below; the content draws no second fill over row F; a tool bar outside the window's top area (a page
-      sample, at the bottom, at a side) shows no line under kde-breeze (K951); under `None` nothing changes.
-      Since core round 69 (§16.4, K971) a bar whose fill is stated `Paint::None` (kde-breeze's `toolbar.bar` and
-      `menu_bar.bar`) draws no fill: under `QtMainWindow` the window shell draws `tools_area`, so the window
-      frame's fill shows under bottom and side bars and the page's ground under in-page samples; where a
-      toolkit panel cannot be left transparent over the window's ground, the connector gives it the colour
-      under it (`tools_area`'s fill for a top panel under `QtMainWindow`, `window.frame`'s fill elsewhere);
-      translucent tool-button fills are composited over that ground (K278's pressed fill over the tools area
-      at the top). Sites: `src/mapping/builders.rs` `toolbar`, `src/toolkit/geometry.rs`, the showcase's Widget
-      Info claims (`info/leaves.rs`, `info/buttons.rs`).
-      Crate: gpui; size M; checked: the work folder's `prep/datums-decision.md` §14.4 and §16.4, K950, K951,
-      K971; test: the four cases at scale 1 drawn with one line, on rows 30, 41, 71 and 0, and the menu bar alone
-      at 2 (rows 59 and 60 the line, 61 the block, whatever the drawing order), with the bars drawn transparent;
-      a bottom tool bar under kde-breeze, light and dark, active and inactive, shows #eff0f1 / #202326 on its
-      rows and no line at its top edge, the line staying on row 0; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K950) The gpui connector draws the window's tools area (core round 68): built in gpui
+      round 29 (todo_closed.md: `chrome::tools_area`, the block on rows 0 to F and the line on row F on rule R's
+      device rows, K950, K951, K721) and, of core round 69's §16.4 (K971), the bars stated `Paint::None` drawn with
+      no fill in gpui round 30 (e8482190f; test `a_bottom_tool_bar_shows_the_windows_fill_as_k971_read`: the window
+      frame's fill under a bottom tool bar, light and dark, active and inactive, the line staying on row 0). Left:
+      a test that a translucent tool-button fill at the window's top shows composited over the tools area's fill
+      (K278's pressed fill over the tools area); gpui leaves a panel with no fill transparent and blends a
+      translucent quad over what lies under it, so no code is expected, but no test reads it. Sites: the
+      showcase's tests and Widget Info claims (`info/leaves.rs`, `info/buttons.rs`). Crate: gpui; size S;
+      checked: the work folder's `prep/datums-decision.md` §14.4 and §16.4, K950, K951, K971; test: a pressed
+      tool button in the kde-breeze toolbar, light and dark, its quad's colour over the tools area's fill read
+      as one; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K950) The egui connector draws the window's tools area (core round 68): as the gpui entry
       `[error 0.8.3] (KDE K950)` says, at the menu-bar and tool-bar `TopBottomPanel`s and the central panel's
       fill; and one line in `mapping.md`: `egui::Window` is an in-app window, not the window manager's title bar,
@@ -2585,23 +2577,6 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       rule R's device rows; test `the_tools_areas_line_and_block_stand_on_k950s_rows`, the four cases at 1 and
       the menu bar alone at 2, adwaita nothing). Left: the `mapping.md` line on `window_icon_rule`, and the
       menu-bar-alone case in the showcase itself, which always shows its tool bar.
-- [ ] [error 0.8.3] (KDE K952) The gpui connector draws the window icon (core round 68): where
-      `window.window_icon_rule` is `Some(WindowIconRule::KWinDecoration)` and `window.caption_layout` has
-      `CaptionButtonKind::WindowIcon` at an end, `TitleBar` gets the application's icon, or the rule's fallback
-      (`wayland`, under the freedesktop icon set alone), as that end's first item, in the box of
-      `caption_button(WindowIcon, _)` at its margin, `geometry::title_bar` stating the leading padding 0 under the
-      rule, the icon fitted by the rule, a monochrome one in `caption_icon(WindowIcon, _)`'s colour (K970); the
-      crate offers the icon element and the showcase passes its icon in
-      `demo::title_bar` and `title_bar_sample`; under `None` gpui-component's own bar, with no icon. With K972
-      (core round 69): `TitleBar` lays `caption_layout` out in `r.context.title_bar_direction()`; from right to
-      left the icon goes at the right end, in its box at the margin's top and right sides, the buttons at the left
-      end in the list's order read right to left, the icon's pixmap unmirrored; the showcases leave
-      `decoration_direction` `None` (their right-to-left mode stands for a right-to-left session) and the Widget
-      Info names the field. Crate: gpui; size M; checked: the work folder's `prep/datums-decision.md` §14.7 and
-      §16.7, K915, K952, K953, K972; test: the Layout sample under kde-breeze at 1 shows a 24 box at (6, 6), and
-      a 16 px icon at (10, 10) to (25, 25); with a two-colour 64 px pixmap as K972's, `direction` Rtl puts the box
-      at x w - 30 to w - 7, rows 6 to 29, red still on its left half, close the leftmost button, and `direction`
-      Rtl with `decoration_direction` Ltr lays it out as left to right; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (kde-breeze, platform-facts §2.7) presets/kde.rs, `timings.tooltip_show_ms` 700: Qt's own
       `m_toolTipWakeUpDelay` for `SH_ToolTip_WakeUpDelay` (platform-facts.md §2.7, from qtbase's source), not
       verified in a Plasma session: whether the KDE platform theme there sets another wake-up delay is not read
@@ -2642,14 +2617,6 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       `platform-measure/kde/trace-699.md`, K105, K906, D33. Run: the asset run: a maximized window's title bar and
       frame under KWin, light and dark, at 1; for `icons.set`, a row that reads which icon set KDE's Qt loads
       (the next probe); release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (KDE K806) widgets/input.rs, `CaretTyping::SolidUntilRelease` past the blink's half period: K806
-      read the caret of a `QLineEdit` held solid for keys held up to 450 ms, so whether a key held longer than the
-      blink's shown time (`caret.blink_on_ms`) and released before its first repeat still shows the caret is not known
-      (the review names 500 ms and a 600 ms repeat delay; not verified here); the gpui connector restarts the blink at
-      the press and at the release (`typing_keeps_the_caret`), which hides the caret then (the gpui lane's review of
-      round 28, a question; kept as it is by the coordinator). Crate: native-theme; size S; checked: K806. Run: probe
-      Q42, a `QLineEdit` with a key held past the blink's shown time and released before its repeat, the caret read
-      every 16 ms, light, at 1; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (kde-breeze, trace 699) presets/kde.rs, `motion_tokens.theme_change`: how a KDE application
       shows a colour scheme change (at once or a fade); no row reads it, so kde-breeze states none; probe Q38 did not run it (K872: the load). Crate:
       native-theme; size S; checked: the work folder's `platform-measure/kde/trace-699.md`. Run: the asset run, or a probe on an idle machine: a
@@ -3081,41 +3048,21 @@ reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's h
       (`widgets/date_field.rs`), under it elsewhere; a button's menu opens at the press only under `menu.interaction`
       (`widgets/menu.rs` `ButtonMenu::pressed`), at the click elsewhere (test
       `without_qmenu_a_buttons_menu_opens_at_the_click`). The probes stay for kde-breeze.
-- [ ] [error 0.8.3] (gpui audit, row 9) The gpui connector's date field lays the whole `KDateComboBox` and `KDatePicker`
-      and takes their keys (K235, K187, K268, K272) where the theme states `calendar.table_placement` for the grid's
-      look alone (`widgets/date_field.rs` `DateField`, `grid_key`, `field_key`; `widgets/keys.rs` `DATE_FIELD`).
-      Left: a datum for the picker's layout and keys (core: a wider `calendar.table_placement` or a
-      `calendar.interaction`), then the rule only where it is stated; under `None` gpui-component's `DatePicker`
-      (Enter, Escape, Delete, Backspace) and gpui-base's `Calendar::handle_key` (the arrows, Home and End, Page Up and
-      Page Down a month, with Shift a year). The today button's `go-jump-today` is a freedesktop name with no icon
-      role, so under every other set the today button is not shown (the review of round 28, S4). Crates:
-      native-theme, gpui; size M; checked: the audit; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (gpui audit, row 12) The gpui connector's scroll bar jumps at a track press and holds it for a drag
-      (K345), gives the view the focus at a press (K212) and asks a held handle HOVER wherever the pointer is
-      (Breeze), under every preset (`widgets/scroll_bar.rs`, the press handler). Left: a scroll bar interaction
-      datum (core), then the rules only where it is stated; under `None` gpui-base's `scrollbar.rs`, a thumb press
-      dragging, a track press moving the thumb's centre there with no hold, nothing focused. Crates: native-theme,
-      gpui; size S; checked: the audit; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (gpui audit, row 14) A disabled `ViewFrame` hands the focus on to the next Tab stop (Qt, not
-      measured), under every preset (`widgets/inert.rs` `keep_focus_out`). Left: a datum (core), then the hand-off
-      only where it is stated; under `None` the kit's three views keep their Tab stops. Crates: native-theme, gpui;
-      size S; checked: the audit; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (gpui audit, row 16) The gpui connector's radio dot grows or shrinks with its opacity at its size's
-      share (K53) wherever `radio.dot` states a transition (`widgets/checkbox.rs` `dot_motion`); its circle keeps the
-      unchecked line while the dot changes (K179, `Drawn::off`) under every preset, where the check box's waits for
-      `checkbox.check_reveal`. Left: a datum for the dot's motion (core), then both rules only where it is stated;
-      under `None` gpui-component's opacity spring.
-      Crates: native-theme, gpui; size S; checked: the audit; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (gpui audit, row 17) The gpui connector's switch fills its track as unchecked with the checked fill
-      up to the thumb during the slide (K190) wherever `switch.thumb` states a transition (`widgets/switch.rs`
-      `Frames::of`, `slides`). Left: a datum for the track's motion (core), then the rule only where it is stated;
-      under `None` gpui-component's `switch.rs`, the track's colour changing by state at once. Crates: native-theme,
-      gpui; size S; checked: the audit; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (gpui audit, row 18) The gpui connector's slider and scroll bar keep a held thumb's hovered look
-      wherever the pointer is (Breeze) wherever their fades are stated (`widgets/slider.rs` `fading_thumb`, the
-      scroll bar's thumb query). Left: a datum (core), then the rule only where it is stated; under `None` the
-      toolkit's own (not verified in gpui-base). Crates: native-theme, gpui; size S; checked: the audit; release in
-      the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K939) Under `dialog.interaction` `KirigamiDialog` the gpui connector gives a dialog opened
+      again the focus on its first Tab stop (`widgets/overlay.rs` `enter`, `again`), where the datum's doc (core
+      round 67) states K939's rule: back on the control that had it as the dialog closed, the title's close button
+      and the content's controls included; on the accepting button where that was a footer button; on the footer
+      itself where the footer is one Close button. Left: the dialog's last focused control kept by its identity
+      (the opening closure's type, as `again` is) and given back at the next opening. Crates: gpui; size S;
+      checked: the datum's doc, K939; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (gpui round 29, the audit's row 10 left) Under `tab.interaction` `QTabBar` the gpui connector's
+      tab bar answers Left and Right with Ctrl as without, Ctrl+Tab and Ctrl+Shift+Tab from the page or the bar
+      (the next and the previous tab, wrapping, past a disabled one, the focus into the new page from the page),
+      and the wheel over the bar (a notch a tab, stopping at the ends, half notches adding up; a touchpad's
+      horizontal pixels scroll the strip) as the datum's doc states (K936, K937); today gpui-base's `Tabs` takes
+      no Control key and no wheel, so none of these does anything (`widgets/tab_bar.rs` `keys_select`). Left:
+      the rules only under `QTabBar`; under `None` gpui-base's `Tabs` as now. Crates: gpui; size S; checked: the
+      datum's doc, K936, K937; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (gpui audit, minor 4) The gpui connector asks a disabled part with HOVER while the pointer is over
       it, as Qt's disabled widgets are drawn (`widgets/frame.rs` `FrameParts::inert`, `widgets/list_row.rs`), under
       every preset; README Limits ("Disabled views") says so too. Left: a datum stating that a disabled part answers
@@ -3521,7 +3468,7 @@ connectors/native-theme-gpui/README.md*.
 
 #### Upstream PR candidates from v0.5.8 (Tier U)
 
-- [ ] [error 0.8.3] (backlog 2990) a `ghost_hover` / `ghost_hover_foreground` token pair separate from
+- [ ] [toolkit] (backlog 2990) a `ghost_hover` / `ghost_hover_foreground` token pair separate from
       `accent` / `accent_foreground` (0.6.4 hovers ghost buttons with the
       accent pair, which native themes map to the platform's selection
       colours, so a hovered ghost button becomes a selection-coloured pill;
@@ -3544,6 +3491,17 @@ connectors/native-theme-gpui/README.md*.
       `widgets/tests/button.rs`, f0441a2d4). Left: the flat buttons gpui-component builds inside its own widgets
       (a dialog's, a sheet's and a notification's close button, the date picker's, pagination) still hover in
       `accent` (README *Limits*); limits.md's L20 names this entry for it.
+      *gpui writer 9 (2026-12-26), ruled `[toolkit]` (the rationale's C13):* the dock's small buttons (zoom, the
+      panel's menu, a tab's close button, the fold buttons) cannot be drawn by a `TabGroupRenderer` of the
+      connector's in `DockSkin`: gpui-component's tab bar `TabGroupSkin` is `pub(crate)` and builds them
+      `.xsmall().ghost()` with no hook, and a bar of one's own would lose the dock-toggle event (`DockToggleEvent`,
+      made only by the `pub(crate)` `toggle_dock_by_user` and `report_user_toggle`), the skin's settings
+      (`SkinShared`, no getter), the drag preview (`DragPanelPreview`'s private `panel`) and gpui-component's
+      translated strings (gpui-component 1.0.0 and 1.1.0 `src/dock/tab_panel.rs`, `src/dock/mod.rs`). A per-frame
+      swap of the global `Theme` wakes every observer; `accent` set to the flat hover recolours every widget that
+      reads it. limits.md, *gpui's dock buttons and Markdown lists and quotes*, holds the row; the request to
+      GPUI Kit, not sent without the maintainer's approval, is
+      `docs/issues/upstream-gpui-kit_dock-small-buttons-rationale.md`.
 - [ ] [error 0.8.3] (backlog 3008) a menu-surface token. `PopupMenu` renders with `.popover_style(cx)`, i.e.
       `bg(theme.popover)` (`menu/popup_menu.rs:1476`, `styled.rs:193-199`), and
       there is no seam to override it. native-theme records
@@ -5039,6 +4997,52 @@ Checklist of likely needed PRs (discover exact gaps during connector work):
       state, or a caret the application draws. Crate: gpui; size -; checked: gpui-base 1.0.0 `input/base/element.rs`
       and `input/base/state.rs` read; release in the sorting: -. `[toolkit]`: class U with no release, what was
       tried and what stopped it being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-26: A Markdown list's marker is gpui-base's glyph or number)
+      native-theme-gpui README, Limits, *A Markdown `TextView`'s lists and quotes*: a list's marker is the text
+      "•" or the number, not `rich_text.bullet`'s 6 x 6 disc (K743) laid by `rich_text.layout` (K792 to K796).
+      gpui-base draws the marker's text in a column that `list_style` refines as a box only (gpui-base 1.0.0
+      `text/node.rs`, `render_list_item_row`). Tried in the connector: a `MarkdownExtensions` entry of its own for
+      the list item (drawn by gpui-base as an empty box) and for the whole list (one block, which a selection or
+      a range highlight takes whole), the trial
+      `a_markdown_entry_of_ours_draws_no_list_item_and_takes_a_list_or_quote_whole`
+      (`src/widgets/tests/toolkit_trials.rs`). The request, not sent without the maintainer's approval: the
+      marker's element given by the application. Crate: gpui; size -; checked: gpui-base 1.0.0 and 1.1.0
+      `text/node.rs` read, the trial written without a compile; release in the sorting: -. `[toolkit]`: class U
+      with no release, what was tried and what stopped it being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-26: A Markdown list item's continuation paragraph and a nested list keep gpui)
+      native-theme-gpui README, Limits, *A Markdown `TextView`'s lists and quotes*: an item's later paragraphs
+      and a nested list are indented gpui-base's 1.4 body sizes, not `rich_text.list_indent` (40, K743, K744,
+      K801). `geometry::list_marker` lays `list_indent` as the marker column's least width, which moves an item's
+      first line only; gpui-base indents the rest by a `pl` and an `ml` of its own (gpui-base 1.0.0
+      `text/node.rs`, `render_list_item_row`, `render_list_item`). Tried in the connector: the marker column, and
+      a `MarkdownExtensions` entry of its own (the trial
+      `a_markdown_entry_of_ours_draws_no_list_item_and_takes_a_list_or_quote_whole`). The request, not sent
+      without the maintainer's approval: the list's indent as a refinement. Crate: gpui; size -; checked:
+      gpui-base 1.0.0 and 1.1.0 `text/node.rs` read, the trial written without a compile; release in the
+      sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's own
+      (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-26: Markdown list items stand a quarter body size apart)
+      native-theme-gpui README, Limits, *A Markdown `TextView`'s lists and quotes*: list items stand a quarter
+      body size apart, not `rich_text.block_spacing` (6 at Noto Sans 10, K797, K798). gpui-base spaces items by
+      a `pt` of its own (gpui-base 1.0.0 `text/node.rs`, `render_list_item_row`), and the paragraph gap
+      `geometry::paragraph_gap` sets does not reach inside a list. Tried in the connector: `list_style`, which
+      refines the marker's column only, and a `MarkdownExtensions` entry of its own (the trial
+      `a_markdown_entry_of_ours_draws_no_list_item_and_takes_a_list_or_quote_whole`). The request, not sent
+      without the maintainer's approval: the items' gap as a style. Crate: gpui; size -; checked: gpui-base
+      1.0.0 and 1.1.0 `text/node.rs` read, the trial written without a compile; release in the sorting: -.
+      `[toolkit]`: class U with no release, what was tried and what stopped it being the row's own (the
+      rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-26: A Markdown quote inside a quote takes the stated right margin again)
+      native-theme-gpui README, Limits, *A Markdown `TextView`'s lists and quotes*: `geometry::blockquote` lays
+      `rich_text.quote`'s margins (40 either side, K745) by the quote's one refinement, which gpui-base applies
+      at every level (gpui-base 1.0.0 `text/node.rs`, `BlockNode::Blockquote`), so a nested quote narrows by the
+      right margin again, where Qt keeps one right margin at every level (K796). Tried in the connector: the
+      margins on the one refinement, and a `MarkdownExtensions` entry of its own (the trial
+      `a_markdown_entry_of_ours_draws_no_list_item_and_takes_a_list_or_quote_whole`). The request, not sent
+      without the maintainer's approval: the quote's level given to its style. Crate: gpui; size -; checked:
+      gpui-base 1.0.0 and 1.1.0 `text/node.rs` read, the trial written without a compile; release in the
+      sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's own
+      (the rationale's C13).
 - [ ] [toolkit] (limits L238) **A view whose scrolling can be made inert.** gpui README, Widgets, Disabled
       views: the scroll area round a disabled `List`, `Tree` or `DataTable` does not scroll by the wheel
       turned over the view, where a disabled Qt view keeps its place and its parent scroll area scrolls
@@ -7574,6 +7578,22 @@ entries below need a datum, a measurement or a ruling.
       markers and quotes keep the kit's look. Pass `code`/`code_label`, `bullet`/`number`/`list_indent` and
       `quote`/`quote_label` into them, the kit's own where a part is unstated. Crate: gpui; size S; checked: core
       round 50's widget, the test `rich_text_is_qt_s_markdown_view`; release in the sorting: 0.8.3.
+      *gpui round 26 (2026-12-24), checked, not built:* the connector does offer one of the three: the
+      refinement `geometry::inline_code` (`mapping/builders.rs` `inline_code`), which the showcase passes to
+      `TextView::inline_code_style`, fills inline code with `Theme::muted` under every theme, where kde-breeze
+      states `rich_text.code` with no fill, no line and no side padding (K746): it is to be rebuilt from `code`
+      and `code_label`, not added. `list_style` and `blockquote_style` have no refinement. The showcase's Widget
+      Info for the Markdown view (`info/typography.rs` `markdown`) still calls inline code not themeable, citing
+      this model gap, and changes with the build.
+      *gpui writer 9 (2026-12-26), written without a compile:* `geometry::list_marker` lays `list_indent` as the
+      marker column's least width and `bullet_gap` as its trailing padding where `block_spacing` is stated,
+      `geometry::blockquote` lays `quote`'s margin sides (its width then auto), and the new
+      `geometry::paragraph_gap` gives `block_spacing` for `TextViewStyle::paragraph_gap`, divided by the window's
+      rem size (tests `lists_quotes_and_blocks_take_the_stated_metrics`, `mapping/geometry.rs`, and
+      `a_markdown_view_lays_the_stated_list_indent_quote_margin_and_block_spacing`, `tests/seams.rs`). What
+      gpui-base's refinements do not reach is `[toolkit]`: limits.md, *gpui's dock buttons and Markdown lists and
+      quotes*, four rows, each with its entry in this file's gpui section, after the trial
+      `a_markdown_entry_of_ours_draws_no_list_item_and_takes_a_list_or_quote_whole`.
       *Core round 60 (2026-12-24):* `rich_text` states besides `layout` (`RichTextLayout::QTextDocument`: markers by
       the font, the direction and the level, kde-more.md K792 to K796) and `block_spacing` with
       `RichTextLayout::block_spacing` (one margin between any two blocks, floor(pixel size / 2), K797 to K801); the

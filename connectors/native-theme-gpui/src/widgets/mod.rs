@@ -84,7 +84,7 @@ pub use separator::{Separator, SeparatorLook};
 pub use slider::{Slider, SliderLook, ThumbOutline};
 pub use spinner::{Spinner, SpinnerLook};
 pub use switch::{Switch, SwitchLabelFont, SwitchLabelHome, SwitchLook};
-pub use tab_bar::{Tab, TabBar, TabIndicator, TabLook};
+pub use tab_bar::{Tab, TabBar, TabIndicator, TabLook, TabPages};
 
 into_element!(
     Checkbox,
@@ -115,8 +115,7 @@ use crate::colors::over;
 pub enum Part {
     /// A checkbox's box or a radio button's circle.
     Indicator,
-    /// A checkbox's check mark or a radio button's dot, laid out whether it
-    /// shows or not.
+    /// A checkbox's check mark or a radio button's dot, laid out whether it shows or not.
     Mark,
     /// The text beside a checkbox, a radio button or a switch.
     Label,
@@ -134,12 +133,13 @@ pub enum Part {
     /// [`Part::Tab`]'s bounds inside the strip the tabs scroll in, of no
     /// width where the tab is scrolled out of sight.
     TabSeen(usize),
+    /// The line a [`TabBar`] stands on, of no height where none is drawn.
+    TabBarLine,
     /// The segment at this index of a [`SegmentedControl`].
     Segment(usize),
-    /// The line before the segment at this index: its start edge, no width, where none is drawn.
+    /// The line before the segment at this index: its start edge, no width, where none is drawn; not reported where the theme states a `segment_gap`.
     SegmentLine(usize),
-    /// The item at this index of an [`Expander`], its title row and its
-    /// open content.
+    /// The item at this index of an [`Expander`], its title row and its open content.
     ExpanderItem(usize),
     /// The title row of an [`Expander`]'s item at this index.
     ExpanderHeader(usize),
@@ -147,6 +147,8 @@ pub enum Part {
     ExpanderArrow(usize),
     /// The title of an [`Expander`]'s item at this index.
     ExpanderTitle(usize),
+    /// A [`Button`]'s frame or a [`DropDown`]'s field: the control's box less the margin it keeps round it (`button.body(NONE).margin`, `toolbar.button(NONE).margin`, `combo_box.field(NONE).margin`).
+    Frame,
 }
 
 /// Where a theme-drawn control reports the bounds each of its parts was
@@ -785,14 +787,20 @@ struct FocusVisible {
 /// (`focus_ring.trigger`, keyboard-only), a control draws it only for a focus that
 /// followed a key press, decided when it gets the focus and kept until it loses it. The
 /// answer is taken at render, so a control that loses the focus and gets it back with no
-/// frame between keeps the first answer.
+/// frame between keeps the first answer. There a window made active again gives the focus
+/// back as no key's ([`regained_focus_by_no_key`]).
 fn focus_seen(
     key: impl Into<ElementId>,
     focused: bool,
     window: &mut Window,
     cx: &mut App,
 ) -> Option<bool> {
-    let state = window.use_keyed_state(key, cx, |_, _| FocusVisible::default());
+    let state = window.use_keyed_state(key, cx, |window, cx| {
+        regained_focus_by_no_key(window, cx, |seen: &mut FocusVisible| {
+            seen.keyboard = false;
+        });
+        FocusVisible::default()
+    });
     let last = *state.read(cx);
     let mut seen = last;
     if focused && !last.focused {
@@ -840,9 +848,20 @@ fn states_own_focus(
 /// not its own (`TabBar`: gpui-base's `Tab` keeps each tab's): decided at the render that
 /// first sees the focus on another element, and kept until it moves again
 /// (docs/issues/0004_kde-open-items-rationale.md D4). Taken at render, as `ring_shows`' answer.
+/// A window made active again gives the focus back as no key's where the theme says so
+/// ([`regained_focus_by_no_key`]).
 fn focus_followed_key(key: impl Into<ElementId>, window: &mut Window, cx: &mut App) -> bool {
     let now = window.focused(cx).map(|handle| handle.downgrade());
-    let state = window.use_keyed_state(key, cx, |_, _| (None::<gpui::WeakFocusHandle>, false));
+    let state = window.use_keyed_state(key, cx, |window, cx| {
+        regained_focus_by_no_key(
+            window,
+            cx,
+            |stored: &mut (Option<gpui::WeakFocusHandle>, bool)| {
+                stored.1 = false;
+            },
+        );
+        (None::<gpui::WeakFocusHandle>, false)
+    });
     let (stored, by_key) = state.read(cx).clone();
     if stored == now {
         return by_key;
@@ -850,6 +869,30 @@ fn focus_followed_key(key: impl Into<ElementId>, window: &mut Window, cx: &mut A
     let by_key = now.is_some() && window.last_input_was_keyboard();
     state.update(cx, |stored, _| *stored = (now, by_key));
     by_key
+}
+
+/// Has the focus answer of the keyed state `cx` builds made no key's by `no_key` each time
+/// the window is made active again, where the installed theme shows its focus ring for
+/// keyboard focus only (`focus_ring.trigger` is `FocusTrigger::KeyboardOnly`): the focus the
+/// window gives back then followed no key, so its ring is gone until a key moves the focus,
+/// as KDE's line edit, check box, segmented tool buttons and Kirigami switch draw none
+/// after the window's activation (kde-more.md K949, K1009, K1010). Under any other trigger,
+/// or none, the answer stands. The hook ends with the state.
+fn regained_focus_by_no_key<T: 'static>(
+    window: &mut Window,
+    cx: &mut gpui::Context<T>,
+    no_key: fn(&mut T),
+) {
+    cx.observe_window_activation(window, move |state, window, cx| {
+        let keyboard_only = ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
+            r.focus_ring.trigger == Some(FocusTrigger::KeyboardOnly)
+        });
+        if window.is_window_active() && keyboard_only {
+            no_key(state);
+            cx.notify();
+        }
+    })
+    .detach();
 }
 
 /// One colour of a control faded as one widget over `ground`, the colour
@@ -1293,7 +1336,7 @@ mod mnemonic;
 
 pub use menu::{
     ContextMenuExt, Menu, MenuBar, MenuBuilder, MenuEvent, MenuItem, MenuLook, MenuPart,
-    MenuPartBounds, NativeContextMenu, RowIconPaint,
+    MenuPartBounds, NativeContextMenu, RowIconPaint, menu_bar_title_unmapped,
 };
 
 // Drop-down lists (0.8.3 spec, the gpui part, G8).
@@ -1594,3 +1637,13 @@ impl LabelFont {
             )
     }
 }
+
+// The title bar's caption buttons in the theme's layout (kde-more.md K972),
+// declared at the end: Widget Info's claims cite the lines above by number.
+mod caption_bar;
+
+pub use caption_bar::{CaptionLabels, TitleBar, caption_unmapped};
+
+into_element!(TitleBar);
+
+pub use mnemonic::mnemonic_line_unmapped;

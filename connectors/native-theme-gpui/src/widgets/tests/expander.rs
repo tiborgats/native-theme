@@ -225,6 +225,48 @@ fn tab_then_space_or_enter_turns_the_focused_item(cx: &mut TestAppContext) {
     assert_eq!(*toggled.borrow(), vec![(0, false), (1, true)]);
 }
 
+/// A closed item's content is out of the Tab order, an open one's in it
+/// between its title row and the next: probe Q63, KQ-63.7, read a collapsed
+/// KCollapsibleGroupBox taking its children out of the Tab order, which a
+/// closed `AccordionPanel` does by laying nothing out (gpui-base
+/// `accordion.rs`, `RenderOnce for AccordionPanel`, unless `keep_mounted`).
+#[gpui::test]
+fn a_closed_items_content_is_out_of_the_tab_order(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    for open in [false, true] {
+        let mut app = cx.clone();
+        let inner = app.update(|cx| cx.focus_handle().tab_stop(true));
+        let held = inner.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(move |_, _| {
+                Expander::new("expander")
+                    .item(
+                        ExpanderItem::new("Details")
+                            .open(open)
+                            .child(div().id("inner").track_focus(&held).w(px(40.)).h(px(20.))),
+                    )
+                    .item(ExpanderItem::new("More").child("More content"))
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        let mut reached = Vec::new();
+        for _ in 0..3 {
+            focus_next(cx);
+            redraw(cx);
+            reached.push(cx.update(|window, _| inner.is_focused(window)));
+        }
+        let want = if open {
+            [false, true, false]
+        } else {
+            [false, false, false]
+        };
+        assert_eq!(reached, want, "open {open}: where Tab reached the content");
+    }
+}
+
 /// The focused title row draws the ring the theme states for it, and none
 /// under kde-breeze, whose indicator is the line under the title
 /// (K201), drawn, so nothing is reported. The ring is stated for any focus,

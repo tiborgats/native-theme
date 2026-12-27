@@ -22,7 +22,7 @@ use native_theme::{
 };
 
 use super::frame::{Fading, FramePointer, Group, Within, device_scale, pixel_share, thin_pen};
-use super::table::Layered;
+use super::table::{Layered, paint_over};
 use super::{FrameLook, FrameParts, Mark, PartFrame, ThemeSource};
 use crate::Mapped;
 
@@ -148,8 +148,9 @@ const ROW_GROUP: &str = "native-table-row";
 
 /// The width of a cell's grid line down its right edge: 1 px, the width
 /// component draws a row's line along its lower edge at (`border_b_1`,
-/// `table/state.rs`, `TableState::render_table_row`); the model states no
-/// width for the grid.
+/// `table/state.rs`, `TableState::render_table_row`). The model's
+/// `list.grid_width` is not read here yet: kde-breeze, the one preset that
+/// states it, states 1 (kde-more.md K818).
 const GRID_LINE: f32 = 1.0;
 
 /// How far right of its column a reversed `QHeaderView` draws a section,
@@ -333,6 +334,12 @@ pub(super) struct TableLook {
     /// drawing none and the empty rest its own, right to left each section
     /// one column right.
     pub(super) qt_header_lines: bool,
+    /// `list.header_label`'s family, size and slant where the header is laid
+    /// as `QHeaderView`'s ([`TableParts::contents_width`]).
+    header_face: Option<(std::sync::Arc<str>, f32, native_theme::FontStyle)>,
+    /// `list.header_min_section_size` where the header is laid as
+    /// `QHeaderView`'s: a section's least width.
+    least_section: Option<Pixels>,
     /// `list.interaction` stated `QtItemView`: the table's current cell and
     /// its keys as a Qt item view's ([`super::CurrentItem`], K267).
     pub(super) qt_item_view: bool,
@@ -510,6 +517,18 @@ impl TableLook {
             },
             raster_rule: r.layout.raster_rule,
             qt_header_lines: l.header_line_placement == Some(HeaderLinePlacement::AliasedClipped),
+            header_face: (l.header_line_placement == Some(HeaderLinePlacement::AliasedClipped))
+                .then(|| {
+                    let label = l.header_label(table(view));
+                    (label.family, label.size_px, label.style)
+                }),
+            least_section: match l.header_min_section_size {
+                _ if l.header_line_placement != Some(HeaderLinePlacement::AliasedClipped) => None,
+                Some(least) if !least.is_finite() || least < 0.0 => {
+                    return Err(crate::Unmapped("list.header_min_section_size"));
+                }
+                least => least.map(px),
+            },
             qt_item_view: l.interaction == Some(ListInteraction::QtItemView),
             edges: l.selected_edge_fills.is_some().then(|| Rc::new(l.clone())),
         })
@@ -554,6 +573,83 @@ struct HeaderSpan {
 /// The span of the header [`TableParts::header`] draws, `None` without it.
 type HeaderPlace = Rc<Cell<Option<HeaderSpan>>>;
 
+/// The lowest row a disabled view's table laid out in the frame being drawn
+/// ([`TableParts::row`]), known before anything of it is painted.
+#[derive(Clone, Copy, Debug)]
+struct RowEnd {
+    ix: usize,
+    /// Its top edge.
+    top: Pixels,
+    /// Its height as laid out.
+    height: Pixels,
+    /// The room the rows are shown in: the body's clip.
+    view: Bounds<Pixels>,
+}
+
+/// What a disabled view's striped table paints below its last row
+/// ([`TableParts::filler_look`]).
+#[derive(Clone, Copy, Debug)]
+struct FillerLook {
+    rows: DisabledRows,
+    /// The grid's colour, where the theme shows the grid.
+    line: Option<Hsla>,
+}
+
+/// The room below `end`, the lowest row of a disabled view's striped table,
+/// painted as gpui-component 1.1.0 fills it (`table/stripe_fill.rs`,
+/// `StripeFill::compute`) but in the disabled view's colours: the rule
+/// along the last row's lower edge and that row's height as laid out (as
+/// component steps by the rows' measured height) at a time below it,
+/// each row in the view's ground, an alternate one's on every other row
+/// counted on from the last, and its line along its lower edge, down to
+/// the bottom of the room the rows are shown in. Painted in a layer of its
+/// own inside a [`super::TableLayer`], over that fill.
+fn paint_filler(look: FillerLook, end: RowEnd, window: &mut Window, cx: &App) {
+    let step = f32::from(end.height);
+    let view = end.view;
+    let (left, width) = (f32::from(view.left()), f32::from(view.size.width));
+    let bottom = f32::from(view.bottom());
+    let below = f32::from(end.top) + step;
+    if step <= 0.0 || below >= bottom || width <= 0.0 {
+        return;
+    }
+    let band = |top: f32, height: f32| {
+        Bounds::new(
+            gpui::point(px(left), px(top)),
+            gpui::size(px(width), px(height)),
+        )
+    };
+    let room = band(below - GRID_LINE, bottom - below + GRID_LINE);
+    window.with_content_mask(Some(ContentMask { bounds: view }), |window| {
+        paint_over(room, window, cx, |window| {
+            if let Some(line) = look.line {
+                window.paint_quad(gpui::fill(band(below - GRID_LINE, GRID_LINE), line));
+            }
+            let mut ix = end.ix;
+            let mut top = below;
+            while top < bottom {
+                ix = ix.saturating_add(1);
+                let alternate = !ix.is_multiple_of(2);
+                let ground = look
+                    .rows
+                    .alternate
+                    .filter(|_| alternate)
+                    .or(look.rows.ground);
+                if let Some(ground) = ground {
+                    window.paint_quad(gpui::fill(band(top, step), ground));
+                }
+                if let Some(line) = look.line {
+                    window.paint_quad(gpui::fill(band(top + step - GRID_LINE, GRID_LINE), line));
+                }
+                top += step;
+            }
+        });
+    });
+}
+
+/// The [`RowEnd`] of a table's frame, taken when its header paints.
+type RowEnds = Rc<Cell<Option<RowEnd>>>;
+
 /// The header of `place` as the box with round top corners its parts are
 /// drawn inside ([`PartFrame::within`]), where its corners are round.
 fn header_corners(place: &HeaderPlace) -> Within {
@@ -594,6 +690,7 @@ pub struct TableParts {
     /// Whether the table stripes its rows, where the application says so.
     striped: Option<bool>,
     place: HeaderPlace,
+    ends: RowEnds,
 }
 
 impl Clone for TableParts {
@@ -606,6 +703,7 @@ impl Clone for TableParts {
             disabled: self.disabled,
             striped: self.striped,
             place: HeaderPlace::default(),
+            ends: RowEnds::default(),
         }
     }
 }
@@ -640,6 +738,7 @@ impl TableParts {
             disabled: false,
             striped: None,
             place: HeaderPlace::default(),
+            ends: RowEnds::default(),
         }
     }
 
@@ -663,9 +762,11 @@ impl TableParts {
     /// the pointer still answers it, as a disabled view's does in Qt.
     ///
     /// component has no such table: the parts paint over its own fills and
-    /// lines, the ground below the last row from [`TableParts::header`]. So
-    /// the table needs all of them, the rows that fill its height included
-    /// ([`TableParts::filler`]).
+    /// lines, the ground below the last row from [`TableParts::header`], and
+    /// in a striped table the rows that fill its height below the data from
+    /// it too, over component's fill there, which lies under them only in a
+    /// [`super::TableLayer`]. So the table needs all of them, the header
+    /// included, in a `TableLayer`.
     #[must_use]
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
@@ -727,6 +828,84 @@ impl TableParts {
         self.look().map_or(StripLook::default(), |look| look.strip)
     }
 
+    /// The width of a column sized to its header section's contents, as a
+    /// `QHeaderView` sizes a `ResizeToContents` section, for a column whose
+    /// width the application sets so (`Column::width`), where the theme lays
+    /// the header as `QHeaderView` does (`list.header_line_placement`
+    /// `AliasedClipped`, kde-more.md K1117: 3,774 of 3,774 readings): the
+    /// greater of `list.header_min_section_size`, the header's least section
+    /// size where the theme states it (K1117, K1146), and `12 + w`, plus 14
+    /// where `sort_shown`, the header showing its sort indicator, on every
+    /// section alike, sorted or not (K1145), and where `icon` the section shows an
+    /// icon 26, or 22 where `label` is empty. `w` is the widest line of
+    /// `label` in the bold copy of `list.header_label`'s font (weight 700,
+    /// Qt's `QFont::Bold`), though the header draws it at its own weight:
+    /// the ceiling of its advance there (the core's `qt_advance`, which K1117
+    /// matches for 32 of 34 labels; not the two whose `QFontMetrics::size`
+    /// is wider, which no rule found explains).
+    ///
+    /// `None` where the theme states no such header, for a label that is
+    /// not empty without the `system-fonts` feature or off Linux and
+    /// FreeBSD, where the system has
+    /// no bold face of the family, and where a line cannot be measured
+    /// (`bounding::advance`'s cases).
+    pub fn contents_width(&self, label: &str, sort_shown: bool, icon: bool) -> Option<Pixels> {
+        let hint = self.section_hint(label, sort_shown, icon)?;
+        Some(match self.look().and_then(|look| look.least_section) {
+            Some(least) => hint.max(least),
+            None => hint,
+        })
+    }
+
+    /// [`TableParts::contents_width`] short of the header's least section
+    /// size: `12 + w`, the sort indicator's 14 and the icon's room alone.
+    pub(super) fn section_hint(&self, label: &str, sort_shown: bool, icon: bool) -> Option<Pixels> {
+        let look = self.look()?;
+        let face = look.header_face.as_ref()?;
+        let text = Self::widest_bold_line(face, label)?;
+        let sort = if sort_shown { 14.0 } else { 0.0 };
+        let icon = match (icon, label.is_empty()) {
+            (false, _) => 0.0,
+            (true, false) => 26.0,
+            (true, true) => 22.0,
+        };
+        Some(px(12.0 + text + sort + icon))
+    }
+
+    /// The widest line of `label` in the bold copy of `face`, in whole
+    /// pixels, the ceiling of its advance; 0 for an empty label.
+    #[cfg(all(
+        feature = "system-fonts",
+        any(target_os = "linux", target_os = "freebsd")
+    ))]
+    fn widest_bold_line(
+        (family, size, style): &(std::sync::Arc<str>, f32, native_theme::FontStyle),
+        label: &str,
+    ) -> Option<f32> {
+        label.split('\n').try_fold(0.0_f32, |widest, line| {
+            if line.is_empty() {
+                return Some(widest);
+            }
+            let advance = super::bounding::advance((family, 700, *style), *size, line)?;
+            // a line's width in pixels lies far inside f32's exact integers
+            #[allow(clippy::cast_precision_loss)]
+            let width = advance.div_ceil(64) as f32;
+            Some(widest.max(width))
+        })
+    }
+
+    /// Without the system's faces no label is measured but an empty one.
+    #[cfg(not(all(
+        feature = "system-fonts",
+        any(target_os = "linux", target_os = "freebsd")
+    )))]
+    fn widest_bold_line(
+        _: &(std::sync::Arc<str>, f32, native_theme::FontStyle),
+        label: &str,
+    ) -> Option<f32> {
+        label.is_empty().then_some(0.0)
+    }
+
     /// Whether the table's view has the focus: a selected row of a view
     /// without it is drawn at `list.highlight` and `list.item_label` with
     /// `UNFOCUSED_VIEW`, as KDE draws a view's selected rows without the
@@ -760,7 +939,11 @@ impl TableParts {
     /// `DataTable` bordered outside a place keeps them square.
     ///
     /// In a disabled view it paints `list.container(DISABLED)`'s fill below
-    /// the header too, over component's own.
+    /// the header too, over component's own; in a striped one, inside a
+    /// [`super::TableLayer`], the room below the last row as component
+    /// fills it, a row's height at a time, in that view's ground, an
+    /// alternate row's on every other row, and its grid's line
+    /// ([`TableParts::row`] tells where the last row lies).
     pub fn header(&self, header: Stateful<Div>) -> Stateful<Div> {
         let Some(look) = self.look() else {
             return header;
@@ -770,6 +953,7 @@ impl TableParts {
         place.set(place.get().or(Some(HeaderSpan::default())));
         let ground = look.disabled.and_then(|rows| rows.ground);
         let corner = HEADER_CORNER.get();
+        let filler = self.filler_look(look).map(|look| (look, self.ends.clone()));
         let behind = canvas(
             move |bounds, _, _| {
                 place.set(Some(HeaderSpan {
@@ -778,7 +962,12 @@ impl TableParts {
                     corner,
                 }));
             },
-            move |bounds, (), window, _| {
+            move |bounds, (), window, cx| {
+                if let Some((look, ends)) = filler
+                    && let Some(end) = ends.take()
+                {
+                    paint_filler(look, end, window, cx);
+                }
                 let Some(ground) = ground else {
                     return;
                 };
@@ -991,6 +1180,7 @@ impl TableParts {
             });
         row.group(ROW_GROUP)
             .relative()
+            .children(self.row_end(look, row_ix))
             .when(look.grid == Some(false), |row| row.border_b_0())
             .when(look.disabled.is_some() && thin.is_none(), |row| {
                 row.border_color(look.grid_colour)
@@ -1024,30 +1214,39 @@ impl TableParts {
         with_row(state, || self.row(row_ix, row, selected))
     }
 
-    /// `row`, the `row_ix`th, one that fills a striped table's height below
-    /// its data (`render_tr` past the last row): in a disabled view it
-    /// draws that view's ground and line, as [`TableParts::row`] does; in
-    /// any other it is component's own.
-    pub fn filler(&self, row_ix: usize, row: Stateful<Div>) -> Stateful<Div> {
-        let Some(look) = self.look().filter(|look| look.disabled.is_some()) else {
-            return row;
-        };
-        let line = (look.grid != Some(false)).then_some(look.grid_colour);
-        let ground = self.ground(look, row_ix);
-        // component puts its line's width and colour on such a row after the
-        // delegate's own style (`table/state.rs`, `render_table_row`).
-        row.relative().child(Layered::new(
-            div()
-                .absolute()
-                .top_0()
-                .left_0()
-                .right_0()
-                .bottom(px(-GRID_LINE))
-                .when_some(ground, |over, ground| over.bg(ground))
-                .when_some(line, |over, line| {
-                    over.border_b(px(GRID_LINE)).border_color(line)
-                }),
-        ))
+    /// What a disabled view's striped table paints below its last row,
+    /// where it paints it ([`paint_filler`]).
+    fn filler_look(&self, look: &TableLook) -> Option<FillerLook> {
+        let rows = look.disabled?;
+        self.striped.unwrap_or(look.stripes).then_some(FillerLook {
+            rows,
+            line: (look.grid != Some(false)).then_some(look.grid_colour),
+        })
+    }
+
+    /// A child of the row `row_ix` that tells, as it is laid out, where the
+    /// lowest row of a disabled view's striped table lies
+    /// ([`TableParts::header`] paints the room below it).
+    fn row_end(&self, look: &TableLook, row_ix: usize) -> Option<impl IntoElement + use<>> {
+        self.filler_look(look)?;
+        let ends = self.ends.clone();
+        Some(
+            canvas(
+                move |bounds, window, _| {
+                    if ends.get().is_none_or(|end| end.ix <= row_ix) {
+                        ends.set(Some(RowEnd {
+                            ix: row_ix,
+                            top: bounds.top(),
+                            height: bounds.size.height,
+                            view: window.content_mask().bounds,
+                        }));
+                    }
+                },
+                |_, (), _, _| {},
+            )
+            .absolute()
+            .inset_0(),
+        )
     }
 
     /// The ground a disabled view's row `row_ix` draws.
@@ -1212,7 +1411,7 @@ impl EdgeTints {
                 .selected_edge_fill(query, scale, edge, cover)
                 .map(crate::hsla)
         };
-        let tie = |cover: f32| (cover * 100.0).round() == 50.0;
+        let tie = |cover: f32| (cover - 0.5).abs() <= 1e-4;
         let first = (f32::from(laid.top()) * scale).round();
         let last = (f32::from(laid.bottom()) * scale).round() - 1.0;
         let top_cover = 1.0 - share(top);
@@ -1591,8 +1790,7 @@ type OnSort = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// control of its own: the application sorts in its handler. Inside a
 /// [`super::TableLayer`] the fill and the separator are painted in a layer
 /// of their own, over component's 1 px line at a resizable column's edge;
-/// on GPUI Fast in a table without component's border alone
-/// ([`super::TableLayer`]).
+/// on GPUI Fast 0.1.24 under it ([`super::TableLayer`]).
 ///
 /// Right to left the cell is drawn as a reversed `QHeaderView` draws a
 /// section under Breeze (kde-more.md K246): its separator and its content
@@ -1629,9 +1827,12 @@ impl HeadCell {
     /// states Qt's item view (`list.interaction` `QtItemView`) the cell then
     /// answers the pointer with the header's hovered and pressed fills, and
     /// the click goes no further: a sorting click does not select the
-    /// column, as a `QTableView` with sorting on selects none (not measured;
-    /// K273's click on a section, which selects its column, names no
-    /// sorting). Elsewhere the cell keeps its resting fill and the click
+    /// column. In a `QTableView` that selects rows, with sorting on, a click
+    /// on a section sorts, the current item following its item, and
+    /// changes nothing else (kde-more.md K300, K276 (1)); in one that
+    /// selects cells a sorting click is not measured (K273's click on a
+    /// section, which selects its column, names no sorting). Elsewhere the
+    /// cell keeps its resting fill and the click
     /// goes on to gpui-component's header cell.
     #[must_use]
     pub fn on_sort(

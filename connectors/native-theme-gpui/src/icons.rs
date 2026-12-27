@@ -1640,6 +1640,336 @@ fn one_colour_deviation(rgba: &native_theme::icons::RgbaData) -> Option<u32> {
         .max()
 }
 
+/// The freedesktop icon a title bar under
+/// [`WindowIconRule::KWinDecoration`](native_theme::WindowIconRule::KWinDecoration)
+/// shows for a window with no icon of its own (kde-more.md K953).
+#[cfg(target_os = "linux")]
+const WINDOW_ICON_FALLBACK: &str = "wayland";
+
+/// Whether `r` places the window's icon first at the title bar's leading
+/// end: its `window.window_icon_rule` is `KWinDecoration` and its
+/// `caption_layout`'s leading end starts with
+/// [`CaptionButtonKind::WindowIcon`](native_theme::CaptionButtonKind::WindowIcon).
+pub(crate) fn window_icon_leads(r: &native_theme::ResolvedTheme) -> bool {
+    r.window.window_icon_rule == Some(native_theme::WindowIconRule::KWinDecoration)
+        && r.window.caption_layout.as_ref().is_some_and(|layout| {
+            layout.leading.first() == Some(&native_theme::CaptionButtonKind::WindowIcon)
+        })
+}
+
+/// The title bar's refinement before its font ([`crate::geometry::title_bar`]):
+/// where the window icon's rule ([`window_icon_leads`]) places its box, the
+/// box and the icon's size stated, the bar's leading padding is none, the
+/// box ([`window_icon`]) standing at its own margin from the bar's corner
+/// (kde-more.md K952); otherwise nothing, the bar's own padding kept. From
+/// right to left in the title bar's direction
+/// ([`ThemeContext::title_bar_direction`](native_theme::ThemeContext::title_bar_direction))
+/// the right padding is none and the left one the bar's own: the leading
+/// end is the right one, where gpui-component's bar has no padding on Linux
+/// (`title_bar.rs`, `pl` alone) and, off Linux and macOS, its start padding
+/// under a right-to-left layout direction (`ps`), and the box stands at its
+/// margin from the right corner (K972).
+pub(crate) fn title_bar_lead(r: &native_theme::ResolvedTheme) -> gpui::StyleRefinement {
+    let mut bar = gpui::StyleRefinement::default();
+    if !matches!(window_icon_place(r), Ok(Some(_))) {
+        return bar;
+    }
+    let none = Some(gpui::DefiniteLength::Absolute(
+        gpui::AbsoluteLength::Pixels(gpui::Pixels::ZERO),
+    ));
+    match r.context.title_bar_direction() {
+        native_theme::Direction::Rtl => bar.padding.right = none,
+        _ => bar.padding.left = none,
+    }
+    bar
+}
+
+/// A window's icon for [`window_icon`], converted once: keep it while the
+/// icon, the theme's `window.caption_icon(WindowIcon).size`, the icon set
+/// and the icon theme stay, since a source made again at each frame is
+/// uploaded again.
+#[derive(Clone)]
+pub struct WindowIcon {
+    source: ImageSource,
+    /// The icon's own pixels, for one of pixels; `None` for a vector icon.
+    pixels: Option<[f32; 2]>,
+}
+
+impl std::fmt::Debug for WindowIcon {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WindowIcon")
+            .field("pixels", &self.pixels)
+            .finish_non_exhaustive()
+    }
+}
+
+impl WindowIcon {
+    /// `data`, the application's icon, an SVG rasterised at `r`'s
+    /// `window.caption_icon(WindowIcon).size`; `None` where `r` places no
+    /// icon in the title bar or leaves its box or size unstated
+    /// ([`window_icon`] reports which), or `data` cannot be converted.
+    #[must_use]
+    pub fn new(r: &native_theme::ResolvedTheme, data: &IconData) -> Option<Self> {
+        let size = window_icon_place(r).ok()??.size;
+        let pixels = match data {
+            IconData::Rgba(rgba) => {
+                let own = |pixels: u32| u16::try_from(pixels).ok().map(f32::from);
+                Some([own(rgba.width())?, own(rgba.height())?])
+            }
+            _ => None,
+        };
+        Some(Self {
+            source: to_image_source(data, None, raster_size(size))?,
+            pixels,
+        })
+    }
+
+    /// The icon `r`'s rule gives a window with none of its own: the
+    /// freedesktop icon `wayland` at the box's size from `icon_theme` where
+    /// `set` is [`IconSet::Freedesktop`] (kde-more.md K953), none under any
+    /// other set (never another set's), nor where `r` places no icon or
+    /// leaves its box or size unstated.
+    #[must_use]
+    pub fn fallback(
+        r: &native_theme::ResolvedTheme,
+        set: IconSet,
+        icon_theme: Option<&str>,
+    ) -> Option<Self> {
+        let place = window_icon_place(r).ok()??;
+        let side = place.box_size[0].max(place.box_size[1]);
+        let data = window_icon_fallback(set, icon_theme, side)?;
+        Self::new(r, &data)
+    }
+
+    /// The application's icon as a theme icon, `name` from `icon_theme`
+    /// (the system's where `None`) at the box's size, under the freedesktop
+    /// set alone, as a window manager draws a window whose icon is a theme
+    /// icon. Where `r` states the icon's colour,
+    /// `window.caption_icon(WindowIcon).color`, it is written as the
+    /// `ColorScheme-Text` colour of the icon's `current-color-scheme` style
+    /// sheet, where the icon theme follows the colour scheme
+    /// ([`FreedesktopLoader::scheme_colors`]), so a monochrome theme icon,
+    /// one ink as Breeze's action icons, is drawn in it: kde-breeze states
+    /// the Header set's text colour, its Inactive group's in an inactive
+    /// window (kde-more.md K970), so the inactive bar takes one made from the
+    /// theme resolved for an inactive window (`ThemeContext::window_active`
+    /// false). A colour icon, an icon with no such sheet, one from an icon
+    /// theme that does not follow the colour scheme, and any icon where `r`
+    /// states no colour keep their own colours (K953).
+    ///
+    /// `None` under any other set, where `r` places no icon or leaves its box
+    /// or size unstated, or where the icon theme has no such icon.
+    #[must_use]
+    pub fn named(
+        r: &native_theme::ResolvedTheme,
+        set: IconSet,
+        name: &str,
+        icon_theme: Option<&str>,
+    ) -> Option<Self> {
+        use native_theme::{CaptionButtonKind, IconStated, WidgetState};
+        let place = window_icon_place(r).ok()??;
+        let side = place.box_size[0].max(place.box_size[1]);
+        let icon = r
+            .window
+            .caption_icon(CaptionButtonKind::WindowIcon, WidgetState::NONE);
+        let ink = icon
+            .stated
+            .contains(IconStated::COLOR)
+            .then_some(icon.color);
+        let data = window_icon_named(set, name, icon_theme, side, ink)?;
+        Self::new(r, &data)
+    }
+}
+
+/// Where `r` places the window's icon ([`window_icon_leads`]): the box's
+/// size and margin, `window.caption_button(WindowIcon)`'s `min_size` and
+/// `margin`, and the icon's size, `window.caption_icon(WindowIcon).size`.
+struct WindowIconPlace {
+    box_size: [f32; 2],
+    margin: native_theme::Edges,
+    size: f32,
+}
+
+/// [`WindowIconPlace`] of `r`; `None` where it places no icon, and
+/// [`Unmapped`](crate::Unmapped) where it places one but leaves the box's
+/// size or the icon's unstated.
+fn window_icon_place(r: &native_theme::ResolvedTheme) -> crate::Mapped<Option<WindowIconPlace>> {
+    use native_theme::{CaptionButtonKind, WidgetState};
+    if !window_icon_leads(r) {
+        return Ok(None);
+    }
+    let part = r
+        .window
+        .caption_button(CaptionButtonKind::WindowIcon, WidgetState::NONE);
+    let icon = r
+        .window
+        .caption_icon(CaptionButtonKind::WindowIcon, WidgetState::NONE);
+    let rtl = r.context.title_bar_direction() == native_theme::Direction::Rtl;
+    window_icon_place_of(&part, &icon, rtl).map(Some)
+}
+
+/// [`WindowIconPlace`] of the icon's box `part` and the icon `icon`, laid
+/// from the right where `rtl`; [`Unmapped`](crate::Unmapped) where the
+/// box's size or the icon's is unstated, or the box's margin on the top or
+/// on the side it is laid from.
+fn window_icon_place_of(
+    part: &native_theme::PartStyle,
+    icon: &native_theme::IconStyle,
+    rtl: bool,
+) -> crate::Mapped<WindowIconPlace> {
+    use native_theme::PartStated;
+    let [Some(width), Some(height)] = part.min_size else {
+        return Err(crate::Unmapped(
+            "window.caption_button(WindowIcon, NONE).min_size",
+        ));
+    };
+    let side = if rtl {
+        PartStated::MARGIN_RIGHT
+    } else {
+        PartStated::MARGIN_LEFT
+    };
+    if !part.stated.contains(PartStated::MARGIN_TOP | side) {
+        return Err(crate::Unmapped(
+            "window.caption_button(WindowIcon, NONE).margin",
+        ));
+    }
+    if !icon.stated.contains(native_theme::IconStated::SIZE) {
+        return Err(crate::Unmapped(
+            "window.caption_icon(WindowIcon, NONE).size",
+        ));
+    }
+    Ok(WindowIconPlace {
+        box_size: [width, height],
+        margin: part.margin,
+        size: icon.size,
+    })
+}
+
+/// The window's icon for the leading end of gpui-component's `TitleBar`,
+/// where the theme `r` places one there (its `window.window_icon_rule` is
+/// `KWinDecoration` and its `caption_layout`'s leading end starts with
+/// `WindowIcon`): give it as
+/// the bar's first child, or its last from right to left in the title
+/// bar's direction
+/// ([`ThemeContext::title_bar_direction`](native_theme::ThemeContext::title_bar_direction),
+/// K972). The box is `window.caption_button(WindowIcon)`'s
+/// size (its `min_size`), at its margin's top and left from the bar's top
+/// left corner, the bar's own leading padding being none under the rule
+/// ([`geometry::title_bar`](crate::geometry::title_bar)); from right to
+/// left at its margin's top and right from the top right corner of the
+/// bar's children, pushed to their end, the icon itself not mirrored.
+/// The connector's `widgets::TitleBar` lays the caption buttons out as the
+/// theme's `caption_layout` states them, close the leftmost from right to
+/// left; gpui-component's own `TitleBar` lays its window controls out by the
+/// platform's button layout (`title_bar.rs`, `window_button_layout`), which
+/// the connector cannot set. `icon` is the
+/// application's ([`WindowIcon::new`]), or the rule's for a window with
+/// none ([`WindowIcon::fallback`]). An icon of pixels smaller than the box
+/// on a side is drawn at its own size, centred, not scaled up; any other is
+/// drawn at `window.caption_icon(WindowIcon).size` (kde-more.md K952, K953).
+/// With no icon (`None`) the box is laid empty, so the title stands where
+/// it stands beside an icon, the bar's leading padding being none.
+///
+/// `Ok(None)` where the theme places no icon there (gpui-component's own
+/// bar, which has none, and its leading padding); [`Unmapped`](crate::Unmapped)
+/// where it places one but states no box size or no icon size, the bar then
+/// keeping its leading padding. A press on the box opens nothing (KWin
+/// opens the window menu at its release, K969), and the place of an icon
+/// the layout puts at the trailing end is not measured, so none is placed
+/// there.
+pub fn window_icon(
+    r: &native_theme::ResolvedTheme,
+    icon: Option<&WindowIcon>,
+) -> crate::Mapped<Option<gpui::Div>> {
+    use gpui::{InteractiveElement as _, ParentElement as _, Styled as _};
+    let Some(place) = window_icon_place(r)? else {
+        return Ok(None);
+    };
+    let [box_w, box_h] = place.box_size;
+    let image = icon.map(|icon| {
+        let drawn = match icon.pixels {
+            Some([w, h]) if w < box_w || h < box_h => [w, h],
+            _ => [place.size, place.size],
+        };
+        gpui::img(icon.source.clone())
+            .flex_none()
+            .w(gpui::px(drawn[0]))
+            .h(gpui::px(drawn[1]))
+            .debug_selector(|| "native-window-icon-image".into())
+    });
+    let rtl = r.context.title_bar_direction() == native_theme::Direction::Rtl;
+    let frame = gpui::div()
+        .flex_none()
+        .self_start()
+        .mt(gpui::px(place.margin.top));
+    let frame = if rtl {
+        frame.ml_auto().mr(gpui::px(place.margin.right))
+    } else {
+        frame.ml(gpui::px(place.margin.left))
+    };
+    Ok(Some(
+        frame
+            .w(gpui::px(box_w))
+            .h(gpui::px(box_h))
+            .flex()
+            .items_center()
+            .justify_center()
+            .debug_selector(|| "native-window-icon".into())
+            .children(image),
+    ))
+}
+
+/// `size` logical pixels rounded to the whole pixels an SVG is rasterised
+/// at; `None` where that is not from 1 to `u16::MAX`.
+fn raster_size(size: f32) -> Option<u32> {
+    let whole = size.round();
+    (whole >= 1.0 && whole <= f32::from(u16::MAX)).then_some(whole as u32)
+}
+
+/// [`WindowIcon::fallback`]'s icon data: [`WINDOW_ICON_FALLBACK`] at `size`
+/// from `icon_theme`, under the freedesktop set alone.
+fn window_icon_fallback(set: IconSet, icon_theme: Option<&str>, size: f32) -> Option<IconData> {
+    #[cfg(target_os = "linux")]
+    if set == IconSet::Freedesktop {
+        let mut loader = FreedesktopLoader::new(WINDOW_ICON_FALLBACK).size(raster_size(size)?);
+        if let Some(theme) = icon_theme {
+            loader = loader.theme(theme);
+        }
+        return loader.load();
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = (set, icon_theme, size);
+    None
+}
+
+/// [`WindowIcon::named`]'s icon data: `name` at `size` from `icon_theme`,
+/// under the freedesktop set alone, `ink` written as its style sheet's
+/// `ColorScheme-Text` where given.
+fn window_icon_named(
+    set: IconSet,
+    name: &str,
+    icon_theme: Option<&str>,
+    size: f32,
+    ink: Option<native_theme::Color>,
+) -> Option<IconData> {
+    #[cfg(target_os = "linux")]
+    if set == IconSet::Freedesktop {
+        let mut loader = FreedesktopLoader::new(name).size(raster_size(size)?);
+        if let Some(ink) = ink {
+            let mut colors = IconColors::default();
+            colors.text = Some(ink);
+            loader = loader.scheme_colors(colors);
+        }
+        if let Some(theme) = icon_theme {
+            loader = loader.theme(theme);
+        }
+        return loader.load();
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = (set, name, icon_theme, size, ink);
+    None
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
@@ -2739,6 +3069,142 @@ mod tests {
         Ok(())
     }
 
+    /// A monochrome theme icon in Breeze's form: its one ink the
+    /// `ColorScheme-Text` class of its `current-color-scheme` sheet, the
+    /// light Breeze icon's #232629.
+    #[cfg(all(
+        target_os = "linux",
+        feature = "system-icons",
+        feature = "svg-rasterize"
+    ))]
+    const MONOCHROME_EDIT: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><style type="text/css" id="current-color-scheme">.ColorScheme-Text { color:#232629; }</style><path class="ColorScheme-Text" style="fill:currentColor" d="M2 2h12v12H2z"/></svg>"##;
+
+    /// kde-more.md K970: under kde-breeze a monochrome theme icon in the
+    /// title bar is drawn in `window.caption_icon(WindowIcon).color`, the
+    /// Header set's text, #fcfcfc in the dark scheme, the file's #232629
+    /// gone; under a scheme with no Header group and no `[WM]` group too, in
+    /// the colour then stated (K1144); from an icon theme that does not
+    /// follow the colour scheme it keeps its own ink; under adwaita, which places no icon, there is
+    /// none. The themes are fixtures in a child process
+    /// ([`crate::icon_fixture`]).
+    #[cfg(all(
+        target_os = "linux",
+        feature = "system-icons",
+        feature = "svg-rasterize"
+    ))]
+    #[test]
+    fn a_monochrome_theme_icon_takes_the_caption_icons_colour()
+    -> Result<(), Box<dyn std::error::Error>> {
+        const NAME: &str = "icons::tests::a_monochrome_theme_icon_takes_the_caption_icons_colour";
+        if crate::icon_fixture::in_child() {
+            use native_theme::{CaptionButtonKind, Preset, Theme, ThemeContext, WidgetState};
+            let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+            let ink = r
+                .window
+                .caption_icon(CaptionButtonKind::WindowIcon, WidgetState::NONE)
+                .color;
+            let [red, green, blue, _] = ink.to_srgb8();
+            assert_eq!([red, green, blue], [0xfc, 0xfc, 0xfc], "K970: dark");
+            let size = window_icon_place(&r)
+                .ok()
+                .flatten()
+                .map(|place| place.size)
+                .ok_or("kde-breeze places no icon")?;
+            let drawn = |theme: &str| {
+                WindowIcon::named(&r, IconSet::Freedesktop, "document-edit", Some(theme))
+                    .map(|icon| icon.source)
+            };
+            let as_drawn = |svg: String| {
+                to_image_source(
+                    &IconData::Svg(Cow::Owned(svg.into_bytes())),
+                    None,
+                    raster_size(size),
+                )
+            };
+            let inked =
+                MONOCHROME_EDIT.replace("#232629", &format!("#{red:02x}{green:02x}{blue:02x}"));
+            let followed = drawn("follows").ok_or("no icon from the theme that follows")?;
+            let expected = as_drawn(inked).ok_or("the inked icon does not rasterize")?;
+            assert!(
+                rendered(followed).as_bytes(0) == rendered(expected).as_bytes(0),
+                "the icon is not drawn in the caption icon's colour"
+            );
+            let own = drawn("own").ok_or("no icon from the theme that keeps its ink")?;
+            let as_is =
+                as_drawn(MONOCHROME_EDIT.to_string()).ok_or("the icon does not rasterize")?;
+            assert!(
+                rendered(own).as_bytes(0) == rendered(as_is).as_bytes(0),
+                "an icon theme that does not follow the scheme keeps the icon's ink"
+            );
+            let mut headless = native_theme::OsColors::default();
+            headless.kde_no_header_group = true;
+            let mut system = native_theme::SystemOverrides::default();
+            system.color_schemes = vec![(
+                (native_theme::Scheme::Dark, native_theme::Contrast::Normal),
+                headless,
+            )];
+            let headless = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(system)
+                .resolve(&ThemeContext::dark());
+            let headless_icon = headless
+                .window
+                .caption_icon(CaptionButtonKind::WindowIcon, WidgetState::NONE);
+            assert!(
+                headless_icon
+                    .stated
+                    .contains(native_theme::IconStated::COLOR),
+                "K1144: with no Header group and no [WM] one, a colour is stated"
+            );
+            let [red, green, blue, _] = headless_icon.color.to_srgb8();
+            assert_ne!(
+                [red, green, blue],
+                [0x23, 0x26, 0x29],
+                "precondition: the stated ink is not the file's"
+            );
+            let headless_drawn = WindowIcon::named(
+                &headless,
+                IconSet::Freedesktop,
+                "document-edit",
+                Some("follows"),
+            )
+            .map(|icon| icon.source)
+            .ok_or("no icon under a scheme with no Header group")?;
+            let headless_inked =
+                MONOCHROME_EDIT.replace("#232629", &format!("#{red:02x}{green:02x}{blue:02x}"));
+            let expected = as_drawn(headless_inked).ok_or("the inked icon does not rasterize")?;
+            assert!(
+                rendered(headless_drawn).as_bytes(0) == rendered(expected).as_bytes(0),
+                "K1144: with no Header group the icon is drawn in the stated ink"
+            );
+            let adwaita = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::dark());
+            assert!(
+                WindowIcon::named(
+                    &adwaita,
+                    IconSet::Freedesktop,
+                    "document-edit",
+                    Some("follows")
+                )
+                .is_none(),
+                "adwaita places no icon"
+            );
+            return Ok(());
+        }
+        crate::icon_fixture::run(NAME, Child::kde("follows"), |icons| {
+            crate::icon_fixture::write_scalable_theme(
+                icons,
+                "follows",
+                &[("document-edit", MONOCHROME_EDIT)],
+            )?;
+            crate::icon_fixture::follow_color_scheme(icons, "follows")?;
+            crate::icon_fixture::write_scalable_theme(
+                icons,
+                "own",
+                &[("document-edit", MONOCHROME_EDIT)],
+            )
+        })?;
+        Ok(())
+    }
+
     /// A freedesktop theme's sprite-sheet indicator keeps the colour its own
     /// stylesheet gives `currentColor` (Breeze's `process-working`, under
     /// `.ColorScheme-Text { color:#232629 }`), and one whose `currentColor`
@@ -3561,6 +4027,94 @@ mod tests {
             }
         }
     }
+
+    /// The window icon's place (review 29 S1, review 30 minor 4): a box or
+    /// an icon size the theme leaves unstated, or the box's margin on the
+    /// top or the leading side, is reported at its home, never a box or an
+    /// icon of no size, nor a margin of 0.
+    #[test]
+    fn an_unstated_window_icon_size_is_reported() {
+        use native_theme::{
+            CaptionButtonKind, PartStated, Preset, Theme, ThemeContext, WidgetState,
+        };
+        let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        let part = r
+            .window
+            .caption_button(CaptionButtonKind::WindowIcon, WidgetState::NONE);
+        let icon = r
+            .window
+            .caption_icon(CaptionButtonKind::WindowIcon, WidgetState::NONE);
+        let place = window_icon_place_of(&part, &icon, false).expect("kde-breeze states both");
+        // kde-more.md K952, as corrected 2026-12-25: the 20 box, the icon at
+        // 20, 4 from the top and the leading side (K972).
+        assert_eq!((place.box_size, place.size), ([20.0, 20.0], 20.0));
+        assert_eq!((place.margin.top, place.margin.left), (4.0, 4.0));
+        let mut sizeless = icon.clone();
+        sizeless.stated = native_theme::IconStated::default();
+        let home = |placed: crate::Mapped<WindowIconPlace>| placed.err().map(|u| u.home());
+        assert_eq!(
+            home(window_icon_place_of(&part, &sizeless, false)),
+            Some("window.caption_icon(WindowIcon, NONE).size")
+        );
+        let mut boxless = part.clone();
+        boxless.min_size = [None, None];
+        assert_eq!(
+            home(window_icon_place_of(&boxless, &icon, false)),
+            Some("window.caption_button(WindowIcon, NONE).min_size")
+        );
+        let margin = "window.caption_button(WindowIcon, NONE).margin";
+        for (unstated, rtl) in [
+            (PartStated::MARGIN_TOP, false),
+            (PartStated::MARGIN_LEFT, false),
+            (PartStated::MARGIN_TOP, true),
+            (PartStated::MARGIN_RIGHT, true),
+        ] {
+            let mut sideless = part.clone();
+            sideless.stated = part
+                .stated
+                .union(PartStated::MARGIN_RIGHT)
+                .difference(unstated);
+            assert_eq!(
+                home(window_icon_place_of(&sideless, &icon, rtl)),
+                Some(margin),
+                "{unstated:?} {rtl}"
+            );
+        }
+    }
+
+    /// Review 29 S2, review 30 M1 and S1: under kde-breeze's rule the bar's
+    /// leading padding is none and the box is laid with no icon too, empty:
+    /// left to right the left padding, right to left the right one, the
+    /// left kept; where the theme places no icon (adwaita) the padding is
+    /// kept and nothing is laid.
+    #[test]
+    fn the_window_icons_box_stands_without_an_icon() {
+        use native_theme::{Direction, Preset, Theme, ThemeContext};
+        let kde = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        let lead = title_bar_lead(&kde);
+        assert!(lead.padding.left.is_some(), "kde: none");
+        assert!(lead.padding.right.is_none(), "kde: the bar's own");
+        assert!(matches!(window_icon(&kde, None), Ok(Some(_))), "kde: a box");
+        let rtl = Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+        let lead = title_bar_lead(&rtl);
+        assert!(
+            lead.padding.left.is_none(),
+            "kde, right to left: the bar's own"
+        );
+        assert!(lead.padding.right.is_some(), "kde, right to left: none");
+        assert!(
+            matches!(window_icon(&rtl, None), Ok(Some(_))),
+            "kde rtl: a box"
+        );
+        let adwaita = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+        let lead = title_bar_lead(&adwaita);
+        assert!(
+            lead.padding.left.is_none() && lead.padding.right.is_none(),
+            "adwaita"
+        );
+        assert!(matches!(window_icon(&adwaita, None), Ok(None)), "adwaita");
+    }
 }
 
 #[cfg(test)]
@@ -4292,6 +4846,44 @@ mod freedesktop_mapping_tests {
                  [scalable]\nSize=16\nType=Scalable\nMinSize=8\nMaxSize=512\n",
             )?;
             std::fs::write(theme.join("scalable/go-down.svg"), SHEET)
+        })?;
+        Ok(())
+    }
+
+    /// Review 29 M2, `window_icon_fallback`'s gate: a window with no icon
+    /// of its own gets the freedesktop `wayland` icon under the freedesktop
+    /// set alone, from the icon theme named; every other set gives none.
+    /// The theme is a fixture in a child process ([`crate::icon_fixture`]).
+    #[cfg(all(target_os = "linux", feature = "system-icons"))]
+    #[test]
+    fn the_window_icons_fallback_is_freedesktops_alone() -> Result<(), Box<dyn std::error::Error>> {
+        const NAME: &str =
+            "icons::freedesktop_mapping_tests::the_window_icons_fallback_is_freedesktops_alone";
+        const SQUARE: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="#da4453" d="M0 0h16v16H0z"/></svg>"##;
+        if crate::icon_fixture::in_child() {
+            assert!(
+                window_icon_fallback(IconSet::Freedesktop, Some("fallback"), 24.0).is_some(),
+                "freedesktop: wayland"
+            );
+            for set in [
+                IconSet::Material,
+                IconSet::Lucide,
+                IconSet::SfSymbols,
+                IconSet::SegoeFluent,
+            ] {
+                assert!(
+                    window_icon_fallback(set, Some("fallback"), 24.0).is_none(),
+                    "{set:?}"
+                );
+            }
+            return Ok(());
+        }
+        crate::icon_fixture::run(NAME, Child::kde("fallback"), |icons| {
+            crate::icon_fixture::write_scalable_theme(
+                icons,
+                "fallback",
+                &[(WINDOW_ICON_FALLBACK, SQUARE)],
+            )
         })?;
         Ok(())
     }

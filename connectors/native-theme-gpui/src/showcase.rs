@@ -623,6 +623,18 @@ fn code_calls(raw: &str, name: &str) -> Vec<usize> {
 /// `GEOMETRY_NOTES` entry describes, each with why.
 const UNNOTED_BUILDERS: &[(&str, &str)] = &[
     (
+        "title_bar_unmapped",
+        "the homes of the title bar the theme leaves unstated, which the title \
+         bar's Widget Info names on its `unread colours` line (info/chrome.rs, \
+         title_bar_colours), not on a geometry line",
+    ),
+    (
+        "title_bar_inactive_unmapped",
+        "the homes of an inactive window's title bar the theme leaves unstated, \
+         which the title bar's Widget Info names on its `unread colours` line \
+         (info/chrome.rs, title_bar_colours), not on a geometry line",
+    ),
+    (
         "toolbar_button_icon_color",
         "an Icon's colour in a state, which the demo records on the Button's \
          `icon colour` line with the builder's name (demo.rs, tool_icon_tinted), \

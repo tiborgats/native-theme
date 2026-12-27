@@ -695,6 +695,205 @@ fn unchecking_drops_the_mark_at_once_and_fades_the_fill(cx: &mut TestAppContext)
     );
 }
 
+/// A kde-breeze window drawing one disabled check box, or a radio where
+/// `round`, checked as `on` holds.
+fn disabled_window(
+    cx: &mut TestAppContext,
+    on: Rc<Cell<bool>>,
+    round: bool,
+) -> &mut VisualTestContext {
+    window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |_, _| {
+            if round {
+                Radio::new("r")
+                    .label("Label")
+                    .checked(on.get())
+                    .disabled(true)
+                    .into_any_element()
+            } else {
+                Checkbox::new("c")
+                    .label("Label")
+                    .checked(on.get())
+                    .disabled(true)
+                    .into_any_element()
+            }
+        }),
+    )
+}
+
+/// K319 (M41): a disabled box checked and unchecked by code fades its
+/// check as an enabled one: half-way through the indicator's transition
+/// its fill lies between the disabled unchecked fill and the disabled
+/// checked one (K319's light check box centre #f0f0f0, #dcddde, #d2d2d4 …),
+/// and at the end it is the other; a check box and a radio, both ways.
+#[gpui::test]
+fn a_disabled_box_fades_its_check_as_an_enabled_one(base: &mut TestAppContext) {
+    let r = breeze();
+    for round in [false, true] {
+        let part = |s: WidgetState| {
+            if round {
+                r.radio.indicator(s)
+            } else {
+                r.checkbox.indicator(s)
+            }
+        };
+        let fill = |s: WidgetState| crate::fill(&part(s), "fill").expect("a fill");
+        let off = fill(WidgetState::DISABLED);
+        let on = fill(WidgetState::DISABLED | WidgetState::CHECKED);
+        assert!(!same(off, on), "round {round}: the two fills differ");
+        let duration = part(WidgetState::DISABLED | WidgetState::CHECKED)
+            .transition
+            .map(|t| u64::from(t.duration_ms))
+            .expect("kde-breeze states the disabled indicator's transition");
+        assert!(duration > 0);
+        let mut app = base.clone();
+        let checked = Rc::new(Cell::new(false));
+        let cx = disabled_window(&mut app, checked.clone(), round);
+        after(cx, 200);
+        for (to, from, want) in [(true, off, on), (false, on, off)] {
+            checked.set(to);
+            cx.update(|window, _| window.refresh());
+            redraw(cx);
+            after(cx, duration / 2);
+            let drawn = indicator_quad(cx);
+            assert!(
+                drawn
+                    .background
+                    .as_solid()
+                    .is_some_and(|c| !same(c, from) && !same(c, want)),
+                "round {round}, checked {to}: half-way the fill between the two: {drawn:?}"
+            );
+            after(cx, 200);
+            let drawn = indicator_quad(cx);
+            assert!(
+                drawn.background.as_solid().is_some_and(|c| same(c, want)),
+                "round {round}, checked {to}: at the end: {drawn:?}"
+            );
+        }
+    }
+}
+
+/// A preset whose check box and radio state no fades for their indicator,
+/// the lines and fills checked and unchecked told apart, given a
+/// transition, so the box is drawn by it (`Passes` none): without `checkbox.check_reveal`
+/// and `radio.dot_reveal` (the review of round 28, S2; the gpui audit's row
+/// 16) the box's and the circle's line change with their fill while the
+/// check comes, half-way no longer the unchecked line; with them stated, as
+/// kde-breeze states them, the unchecked line stays (K179); the fill between
+/// the two either way.
+#[gpui::test]
+fn without_the_reveals_the_line_changes_with_the_fill(cx: &mut TestAppContext) {
+    use native_theme::{
+        CheckboxRule, DotReveal, MarkReveal, PartPatch, RadioRule, ThemePatch, Timing, Transition,
+    };
+    let drawn_by_transition = |r: &native_theme::ResolvedTheme| {
+        [
+            r.checkbox.indicator(WidgetState::NONE),
+            r.radio.indicator(WidgetState::NONE),
+        ]
+        .iter()
+        .all(|part| part.stated_fades().is_none())
+            && [
+                r.checkbox.indicator(WidgetState::CHECKED),
+                r.radio.indicator(WidgetState::CHECKED),
+            ]
+            .iter()
+            .zip([
+                r.checkbox.indicator(WidgetState::NONE),
+                r.radio.indicator(WidgetState::NONE),
+            ])
+            .all(|(on, off)| {
+                let line = |p: &native_theme::PartStyle| crate::stroke_color(p, "line").ok();
+                let fill = |p: &native_theme::PartStyle| crate::fill(p, "fill").ok();
+                matches!((line(on), line(&off)), (Some(a), Some(b)) if !same(a, b))
+                    && matches!((fill(on), fill(&off)), (Some(a), Some(b)) if !same(a, b))
+            })
+    };
+    let found = native_theme::Preset::ALL
+        .iter()
+        .map(|&preset| preset_resolved(preset, &ThemeContext::light()))
+        .find(|r| drawn_by_transition(r));
+    assert!(found.is_some(), "a preset whose indicators state no fades");
+    let Some(mut base) = found else {
+        return;
+    };
+    // The indicators' transition, a test's own, where the preset states
+    // none.
+    let transition = || {
+        PartPatch::new().transition(Some(Transition {
+            duration_ms: 200,
+            delay_ms: 0,
+            timing: Timing::Linear,
+        }))
+    };
+    base.apply_patch(
+        &ThemePatch::new()
+            .checkbox(CheckboxRule::new().indicator(transition()))
+            .radio(RadioRule::new().indicator(transition())),
+    );
+    for reveals in [false, true] {
+        let mut r = base.clone();
+        r.checkbox.check_reveal = reveals.then_some(MarkReveal::DrawnAlong);
+        r.radio.dot_reveal = reveals.then_some(DotReveal::BreezeGrow);
+        let mut app = cx.clone();
+        changing_line(&mut app, &r, reveals);
+    }
+}
+
+/// [`without_the_reveals_the_line_changes_with_the_fill`] under `r`: the
+/// line half-way the unchecked one where `kept`.
+fn changing_line(cx: &mut TestAppContext, r: &native_theme::ResolvedTheme, kept: bool) {
+    for (build, round) in [(checkbox as Control, false), (radio as Control, true)] {
+        let indicator = |s: WidgetState| {
+            if round {
+                r.radio.indicator(s)
+            } else {
+                r.checkbox.indicator(s)
+            }
+        };
+        let rest = indicator(WidgetState::NONE);
+        let checked = indicator(WidgetState::CHECKED);
+        let off_line = crate::stroke_color(&rest, "line").expect("a line");
+        let [off_fill, on_fill] =
+            [&rest, &checked].map(|p| crate::fill(p, "fill").expect("a fill"));
+        assert!(!same(
+            off_line,
+            crate::stroke_color(&checked, "line").expect("a line")
+        ));
+        let duration = rest
+            .transition
+            .map(|t| u64::from(t.duration_ms))
+            .expect("kde-breeze states the indicator's transition");
+        let on = Rc::new(Cell::new(false));
+        let shown = on.clone();
+        let mut app = cx.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            r,
+            Box::new(move |_, _| build(shown.get(), shown.clone())),
+        );
+        cx.simulate_mouse_move(point(px(390.), px(390.)), None, Modifiers::default());
+        after(cx, 200);
+        on.set(true);
+        cx.update(|window, _| window.refresh());
+        redraw(cx);
+        after(cx, duration / 2);
+        let drawn = indicator_quad(cx);
+        assert_eq!(
+            same(drawn.border_color, off_line),
+            kept,
+            "round {round}, kept {kept}: half-way the line: {drawn:?}"
+        );
+        let fill = drawn.background.as_solid();
+        assert!(
+            fill.is_some_and(|c| !same(c, off_fill) && !same(c, on_fill)),
+            "round {round}: half-way the fill between the two: {drawn:?}"
+        );
+    }
+}
+
 /// A theme switch snaps: the frame right after kde-breeze dark is installed
 /// over light draws the check box's and the radio's box in dark's colours,
 /// not on their way there over the box's `transition`, as Breeze repaints a
@@ -957,6 +1156,55 @@ fn the_checked_fill_follows_the_thumb(cx: &mut TestAppContext) {
     }
 }
 
+/// kde-breeze's look with `switch.slide_fill` taken away: while the thumb
+/// slides the track is the state's fill at once, as gpui-component's, one
+/// quad across the whole track, no checked fill laid up to the thumb.
+#[gpui::test]
+fn without_slide_fill_the_track_is_the_states_at_once(cx: &mut TestAppContext) {
+    let mut r = breeze();
+    r.switch.slide_fill = None;
+    let looks = (
+        crate::widgets::SwitchLook::of(&r, true, false),
+        crate::widgets::SwitchLook::of(&r, false, false),
+    );
+    assert!(looks.0.is_ok() && looks.1.is_ok(), "{looks:?}");
+    let (Ok(on), Ok(off)) = looks else {
+        return;
+    };
+    let count = |cx: &mut VisualTestContext, colour: Hsla| {
+        cx.update(|window, _| {
+            scene_quads(window)
+                .into_iter()
+                .filter(|q| q.background.as_solid().is_some_and(|c| same(c, colour)))
+                .count()
+        })
+    };
+    let flag = Rc::new(Cell::new(false));
+    let shown = flag.clone();
+    let sw = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| switch(shown.get(), shown.clone())),
+    );
+    let track = bounds(sw, "native-switch-track");
+    sw.simulate_click(centre(track), Modifiers::default());
+    assert!(flag.get());
+    sw.simulate_mouse_move(
+        track.origin + point(px(300.), px(300.)),
+        None,
+        Modifiers::default(),
+    );
+    redraw(sw);
+    after(sw, 45);
+    let thumb = bounds(sw, "native-switch-thumb");
+    assert!(thumb.origin.x > track.origin.x, "the thumb on its way");
+    assert_eq!(
+        (count(sw, on.track), count(sw, off.track)),
+        (1, 0),
+        "the checked track alone, at once"
+    );
+}
+
 /// Qt's buttons act on Space, on its release, and leave Enter to the
 /// dialog: Space toggles the check box, the radio and the switch on its
 /// release, not on its press; Enter toggles none, and its press and its
@@ -1036,6 +1284,28 @@ fn under_adwaita_enter_toggles(cx: &mut TestAppContext) {
         focus_next(cx);
         activate_key(cx, "enter");
         assert!(on.get(), "{what}: Enter toggles it");
+    }
+}
+
+/// The gpui audit's row 1, the Space hold gated: where the theme leaves
+/// `button.interaction` unstated (kde-breeze's look kept), a check box and
+/// a radio are gpui-base's: Space, held, draws no press, and its release
+/// toggles them.
+#[gpui::test]
+fn without_qabstractbutton_space_held_draws_no_press(cx: &mut TestAppContext) {
+    let mut r = breeze();
+    r.button.interaction = None;
+    let builds: [(Control, &str); 2] = [(checkbox, "check box"), (radio, "radio")];
+    for (build, what) in builds {
+        let on = Rc::new(Cell::new(false));
+        let o = on.clone();
+        let cx =
+            window_with_preset_resolved(cx, &r, Box::new(move |_, _| build(o.get(), o.clone())));
+        cx.simulate_mouse_move(point(px(390.), px(390.)), None, Modifiers::default());
+        focus_next(cx);
+        let [rest, held] = super::button::space_held_look(cx);
+        assert_eq!(held, rest, "{what}: Space held draws a press");
+        assert!(on.get(), "{what}: the release toggles it");
     }
 }
 
@@ -1149,5 +1419,54 @@ fn space_held_presses_the_box_and_toggles_at_the_release(cx: &mut TestAppContext
                 );
             }
         }
+    }
+}
+
+/// kde-more.md K1072: under kde-breeze (`button.interaction`
+/// `QAbstractButton`) a click past a check box's text, inside its row 200
+/// wide, does not toggle it, and a click on the text does; under adwaita,
+/// gpui-component's own, the click past the text toggles it too.
+#[gpui::test]
+fn a_click_past_a_check_boxs_text_toggles_it_only_where_the_theme_says(cx: &mut TestAppContext) {
+    for (preset, past) in [(Preset::KdeBreeze, false), (Preset::Adwaita, true)] {
+        let on = Rc::new(Cell::new(false));
+        let held = on.clone();
+        let mut app = cx.clone();
+        let cx = window_with(
+            &mut app,
+            Some((preset, ThemeContext::light())),
+            Box::new(move |_, _| {
+                let on = held.clone();
+                Checkbox::new("c")
+                    .w(px(200.))
+                    .label("Label")
+                    .checked(on.get())
+                    .on_change(move |next, window, _| {
+                        on.set(*next);
+                        window.refresh();
+                    })
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        let (row, label) = (
+            bounds(cx, "native-checkbox-row"),
+            bounds(cx, "native-checkbox-label"),
+        );
+        assert!(
+            label.right() + px(20.) < row.right(),
+            "{preset:?}: precondition: room past the text: {label:?} in {row:?}"
+        );
+        cx.simulate_click(
+            point(row.right() - px(5.), row.center().y),
+            Modifiers::default(),
+        );
+        redraw(cx);
+        assert_eq!(on.get(), past, "{preset:?}: a click past the text");
+        on.set(false);
+        redraw(cx);
+        cx.simulate_click(label.center(), Modifiers::default());
+        redraw(cx);
+        assert!(on.get(), "{preset:?}: a click on the text");
     }
 }

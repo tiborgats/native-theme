@@ -17,6 +17,20 @@ use super::frame::{Fade, Motion, padding_inside};
 use super::{PartFrame, ThemeSource};
 use crate::Mapped;
 
+/// The priority of the deferred layer of a popup, a menu or a drop-down's
+/// list, read while the element that opens it is laid out: `POPUP_PRIORITY`
+/// over the base of the dialog layer it is laid out in, so that it paints
+/// over the dialog it opened in and under one opened after that, and over
+/// the page alone where no dialog holds it (gpui-base `popup.rs`,
+/// `layer_priority`, as gpui-component's `Select` and `PopupMenu` lay theirs).
+/// `layer_priority` is gpui-base's `#[doc(hidden)]` export: the base it adds
+/// is a private value its dialogs set while they lay out their content, and
+/// its one public user, `gpui_base::Popup`, owns the trigger and the placing
+/// these widgets do themselves.
+pub(super) fn priority() -> usize {
+    gpui_base::layer_priority(gpui_base::POPUP_PRIORITY)
+}
+
 /// What is on its way out, painted in full and heard by nobody: laid out
 /// behind a mask that lets nothing through, so that no pointer is on any part
 /// of it, and a move, a press or the wheel goes to what lies under it.
@@ -81,7 +95,14 @@ impl Element for Inert {
 pub(super) struct QtPlaced {
     element: AnyElement,
     pointer: Option<AtPointer>,
+    /// Whether a menu higher than the window stands from its top
+    /// ([`QtPlaced::cut_to_window`]).
+    cut: bool,
 }
+
+/// How far short of the cut height a menu still counts as cut to the
+/// window: layout's rounding.
+const CUT_EDGE: f32 = 0.01;
 
 /// A context menu's pointer, for [`QtPlaced::at_pointer`].
 #[derive(Clone, Copy)]
@@ -101,7 +122,18 @@ impl QtPlaced {
         Self {
             element: element.into_any_element(),
             pointer: None,
+            cut: false,
         }
+    }
+
+    /// A menu cut to the window where the theme cuts one
+    /// ([`menu::cut_to_window`](super::menu::cut_to_window)): laid out as
+    /// high as the window less [`CUT_SHORT`](super::menu::CUT_SHORT) (the
+    /// menu's own room), it stands from the window's top, wherever it was
+    /// opened (kde-more.md K1005).
+    pub(super) fn cut_to_window(mut self) -> Self {
+        self.cut = true;
+        self
     }
 
     /// `element`, a context menu a theme stating
@@ -131,6 +163,7 @@ impl QtPlaced {
                 occludes,
                 pointer,
             }),
+            cut: false,
         }
     }
 }
@@ -201,6 +234,10 @@ impl Element for QtPlaced {
         {
             x += f(shift.x);
             y += f(shift.y);
+        }
+        let cut = f(window.viewport_size().height) - super::menu::CUT_SHORT;
+        if self.cut && f(bounds.size.height) >= cut - CUT_EDGE && super::menu::cut_to_window(cx) {
+            y = -f(bounds.top());
         }
         if self.pointer.is_some_and(|pointer| pointer.occludes) {
             window.insert_hitbox(
@@ -458,8 +495,7 @@ impl Popup {
         let positioner = Positioner::side(self.under)
             .placement(Placement::Bottom)
             .align(Align::Start);
-        let layer = deferred(positioner.child(QtPlaced::new(surface)))
-            .with_priority(gpui_base::POPUP_PRIORITY);
+        let layer = deferred(positioner.child(QtPlaced::new(surface))).with_priority(priority());
         #[cfg(feature = "gpui-fast")]
         let layer = if gpui_base::popups_beyond_window(cx) {
             layer.beyond_window()

@@ -570,6 +570,16 @@ fn without_qcombobox_the_closed_keys_choose_nothing(cx: &mut TestAppContext) {
     }
     press(cx, "space");
     assert!(cx.update(|_, cx| state.read(cx).is_open()), "Space opens");
+    press(cx, "escape");
+    assert!(
+        !cx.update(|_, cx| state.read(cx).is_open()),
+        "Escape closes it, as gpui-component's Select"
+    );
+    let field = cx.update(|_, cx| gpui::Focusable::focus_handle(state.read(cx), cx));
+    assert!(
+        cx.update(|window, _| field.is_focused(window)),
+        "the field has the focus"
+    );
 }
 
 /// K185, open: Down, Up, End and Home move the current row; Enter chooses
@@ -788,6 +798,39 @@ fn enter_on_no_row_keeps_the_list_open(cx: &mut TestAppContext) {
     assert!(opened.log.borrow().is_empty(), "nothing chosen");
 }
 
+/// Under a theme that states no `combo_box.interaction` (adwaita), as
+/// gpui's click on gpui-component's `Select`: a right or a middle press on
+/// the trigger opens nothing, a left click opens the list, and a right or a
+/// middle press outside it closes it, as a left one does.
+#[gpui::test]
+fn without_qcombobox_only_the_left_click_opens_and_any_outside_press_closes(
+    cx: &mut TestAppContext,
+) {
+    let setup = Setup {
+        preset: Preset::Adwaita,
+        ..Setup::kde()
+    };
+    let (cx, opened) = drop_window(cx, setup);
+    settle(cx);
+    let state = opened.state();
+    let is_open = |cx: &mut VisualTestContext| cx.update(|_, cx| state.read(cx).is_open());
+    let trigger = centre(bounds(cx, "dd"));
+    let outside = point(px(400.), px(500.));
+    for button in [gpui::MouseButton::Right, gpui::MouseButton::Middle] {
+        cx.simulate_mouse_down(trigger, button, Modifiers::default());
+        cx.simulate_mouse_up(trigger, button, Modifiers::default());
+        settle(cx);
+        assert!(!is_open(cx), "{button:?} on the trigger opened the list");
+        open(cx);
+        assert!(is_open(cx), "the left click opens the list");
+        cx.simulate_mouse_down(outside, button, Modifiers::default());
+        cx.simulate_mouse_up(outside, button, Modifiers::default());
+        settle(cx);
+        assert!(!is_open(cx), "{button:?} outside left the list open");
+    }
+    assert!(opened.log.borrow().is_empty(), "nothing chosen");
+}
+
 /// A press outside the open list closes it and gives the trigger the
 /// focus back.
 #[gpui::test]
@@ -878,6 +921,37 @@ fn fields_with_a_list() -> [(&'static str, Build); 3] {
             }),
         ),
     ]
+}
+
+/// K909 (`combo_box.edit_list_as_plain`): under kde-breeze a plain and an
+/// editable box of one size open the same list, at the widget's x and
+/// width; without the datum the editable box's list counts its margin from
+/// the editable field, the whole widget, and stands elsewhere.
+#[gpui::test]
+fn an_editable_boxs_list_stands_as_a_plain_ones(cx: &mut TestAppContext) {
+    let kde = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(kde.combo_box.edit_list_as_plain, Some(true), "precondition");
+    let mut unstated = kde.clone();
+    unstated.combo_box.edit_list_as_plain = None;
+    let panels = |r: &native_theme::ResolvedTheme| -> Vec<Bounds<Pixels>> {
+        fields_with_a_list()
+            .into_iter()
+            .take(2)
+            .map(|(_, field)| {
+                let mut app = cx.new_app();
+                let (mut cx, _) = over_a_page(&mut app, r, field);
+                focus_next(&mut cx);
+                press(&mut cx, "f4");
+                bounds(&mut cx, "native-drop-down-panel")
+            })
+            .collect()
+    };
+    let stated = panels(&kde);
+    assert_eq!(stated[0], stated[1], "kde-breeze: the plain box's list");
+    assert_eq!(stated[0].left(), px(20.), "at the widget's x");
+    let own = panels(&unstated);
+    assert_eq!(own[0], stated[0], "the plain box's is the same");
+    assert_ne!(own[1], own[0], "without the datum, from the editable field");
 }
 
 /// K59: a closed list vanishes over `combo_box.list_exit_transition`, 600 ms
@@ -1265,8 +1339,9 @@ fn without_qcombobox_the_arrow_answers_the_shown_focus(cx: &mut TestAppContext) 
 }
 
 /// The trigger's text in both schemes: the title in `combo_box.label`'s
-/// colour, the placeholder in `input.placeholder`'s, disabled in the
-/// disabled ones', each once and with no fade on top. GPUI Fast alone, as the
+/// colour, the placeholder in `combo_box.placeholder`'s (K820, K896),
+/// disabled in the disabled ones', each once and with no fade on top. GPUI
+/// Fast alone, as the
 /// arrow's and the rows' colour tests: gpui's test API gives the painted
 /// quads and underlines, no glyph and no path.
 #[cfg(feature = "gpui-fast")]
@@ -1276,7 +1351,7 @@ fn the_triggers_text_is_in_its_own_colours(base: &mut TestAppContext) {
         let r = preset_resolved(Preset::KdeBreeze, &ctx);
         for (disabled, at) in [(false, WidgetState::NONE), (true, WidgetState::DISABLED)] {
             let label = crate::text_color_of(&r.combo_box.label(at));
-            let placeholder = crate::text_color_of(&r.input.placeholder(at));
+            let placeholder = crate::text_color_of(&r.combo_box.placeholder(at));
             for (chosen, want) in [(Some(0), label), (None, placeholder)] {
                 let what = format!("{:?} {at:?} {chosen:?}", ctx.scheme);
                 let want = want.expect("kde-breeze states the text's colour");
@@ -1311,6 +1386,56 @@ fn the_triggers_text_is_in_its_own_colours(base: &mut TestAppContext) {
             }
         }
     }
+}
+
+/// K820: the placeholder is in `combo_box.placeholder`'s colour where the
+/// theme states it. kde-breeze's is its line edit's (`input.placeholder`),
+/// so it is marked here to tell the two apart. GPUI Fast alone, as
+/// [`the_triggers_text_is_in_its_own_colours`].
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn the_placeholder_is_in_the_combo_boxs_colour(base: &mut TestAppContext) {
+    let mark = native_theme::Color::new(0.8, 0.1, 0.1, 1.0);
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(scene_read::PaintedGlyphs),
+    );
+    let (cx, _) = drop_window(
+        &mut app,
+        Setup {
+            chosen: None,
+            edit: |r| {
+                r.apply_patch(
+                    &native_theme::ThemePatch::new().combo_box(
+                        native_theme::ComboBoxRule::new().placeholder(
+                            native_theme::TextPatch::new()
+                                .color(native_theme::Color::new(0.8, 0.1, 0.1, 1.0)),
+                        ),
+                    ),
+                );
+            },
+            ..Setup::kde()
+        },
+    );
+    settle(cx);
+    let trigger = bounds(cx, "dd");
+    let arrow = bounds(cx, "dd-arrow");
+    let glyphs = cx.update(|window, _| {
+        let scale = window.scale_factor();
+        let (b, arrow) = (trigger.scale(scale), arrow.scale(scale));
+        scene_read::scene_glyphs(window)
+            .into_iter()
+            .filter(|(g, _)| b.contains(&g.center()) && !arrow.contains(&g.center()))
+            .map(|(_, c)| c)
+            .collect::<Vec<_>>()
+    });
+    let want = crate::to_hsla(mark);
+    assert!(!glyphs.is_empty(), "the placeholder is painted");
+    assert!(
+        glyphs.iter().all(|c| same(*c, want)),
+        "the placeholder in combo_box.placeholder's colour: {glyphs:?}"
+    );
 }
 
 /// The accessibility tree holds the trigger as a combo box with its value,
@@ -1561,6 +1686,15 @@ impl Edited {
 /// A kde-breeze window drawing an editable combo box "ec" 150 wide over
 /// [`NAMES`], "Adwaita" chosen and its text.
 fn edit_window(cx: &mut TestAppContext) -> (&mut VisualTestContext, Edited) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    edit_window_under(cx, &r)
+}
+
+/// [`edit_window`] under `r`.
+fn edit_window_under<'a>(
+    cx: &'a mut TestAppContext,
+    r: &native_theme::ResolvedTheme,
+) -> (&'a mut VisualTestContext, Edited) {
     let edited = Edited {
         opened: Opened {
             state: Rc::new(RefCell::new(None)),
@@ -1582,9 +1716,9 @@ fn edit_window(cx: &mut TestAppContext) -> (&mut VisualTestContext, Edited) {
             off: false,
         })
         .collect();
-    let cx = window_with(
+    let cx = window_with_preset_resolved(
         cx,
-        Some((Preset::KdeBreeze, ThemeContext::light())),
+        r,
         Box::new(move |window, cx| {
             let items = items.clone();
             let state = window.use_keyed_state("ec-state", cx, move |window, cx| {
@@ -2083,6 +2217,53 @@ fn a_drop_down_measures_its_rows_once(cx: &mut TestAppContext) {
     redraw(cx);
     settle(cx);
     assert_eq!(laid(cx), first, "frames drawn again lay no text");
+}
+
+/// K948: an editable drop-down's field is ringed by `combo_box.edit_focus`
+/// where the theme states it, after a key alone, its offset from the
+/// widget's edge; without it by `input.field`'s focus. kde-breeze states
+/// both alike, so the test moves `edit_focus` 3 further out.
+#[gpui::test]
+fn the_editable_field_takes_edit_focus_where_stated(cx: &mut TestAppContext) {
+    let kde = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let Some(stated) = kde.combo_box.edit_focus.clone() else {
+        panic!("kde-breeze states combo_box.edit_focus");
+    };
+    let ringed = |r: &native_theme::ResolvedTheme, cx: &mut TestAppContext| {
+        let mut app = cx.clone();
+        let (cx, edited) = edit_window_under(&mut app, r);
+        settle(cx);
+        let input = edited.input();
+        cx.update(|window, cx| input.read(cx).focus_handle(cx).focus(window, cx));
+        settle(cx);
+        let clicked = cx.debug_bounds(crate::widgets::FOCUS_RING_SELECTOR);
+        cx.update(|window, cx| window.blur(cx));
+        settle(cx);
+        cx.simulate_keystrokes("tab");
+        cx.update(|window, cx| input.read(cx).focus_handle(cx).focus(window, cx));
+        settle(cx);
+        let ring = cx.debug_bounds(crate::widgets::FOCUS_RING_SELECTOR);
+        (clicked, ring, bounds(cx, "ec"))
+    };
+    let mut moved = kde.clone();
+    let mut further = stated;
+    further.offset += 3.;
+    moved.combo_box.edit_focus = Some(further);
+    let mut unstated = kde.clone();
+    unstated.combo_box.edit_focus = None;
+    let mut grown = Vec::new();
+    for r in [&moved, &unstated] {
+        let (clicked, ring, field) = ringed(r, cx);
+        assert!(clicked.is_none(), "no ring after a click: {clicked:?}");
+        let Some(ring) = ring else {
+            panic!("no ring after a key");
+        };
+        grown.push(f32::from(ring.size.width - field.size.width) / 2.);
+    }
+    assert!(
+        (grown[0] - grown[1] - 3.).abs() < 0.01,
+        "edit_focus's offset decides the ring: {grown:?}"
+    );
 }
 
 /// K185, editable: Up, Down, Page Up and Page Down choose and set the text

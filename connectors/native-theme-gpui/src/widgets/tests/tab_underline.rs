@@ -10,7 +10,7 @@ use native_theme::{FocusKind, Stroke};
 
 use super::scene_read::scene_quads;
 use super::*;
-use crate::widgets::tab_bar::TAB_FOCUS_UNDERLINE_SELECTOR;
+use crate::widgets::tab_bar::{TAB_FOCUS_UNDERLINE_SELECTOR, TAB_STRIP_SELECTOR};
 
 /// A kde-breeze tab bar of [`TAB_NAMES`], the first tab selected at first,
 /// then the one last activated, in the scheme `ctx`.
@@ -34,6 +34,9 @@ fn underline_tab_window(cx: &mut TestAppContext, ctx: ThemeContext) -> &mut Visu
     );
     redraw(cx);
     redraw(cx);
+    // The scroll buttons come in the frame after the one that finds the
+    // tabs overflowing (`tab_bar::scroll::overflow_probe`).
+    repaint(cx);
     cx
 }
 
@@ -52,7 +55,11 @@ fn settle(cx: &mut VisualTestContext) {
 /// line `stroke.width` thick, its centre `offset` below the box, reaching
 /// half the width past the box on either side, each edge times the scale
 /// rounded to a whole device pixel, halves up, and clipped to the tab's box
-/// so rounded; a click, as kde-breeze says keyboard only, leaves none.
+/// so rounded. A click on another tab of the focused bar moves the line
+/// under it, the bar keeping the focus; a click on a bar with no focus
+/// gives it none, and draws no line (kde-more.md K1009: under `QTabBar` the
+/// bar takes the focus by Tab and the application's call, never a click,
+/// and draws its line for every focus).
 #[gpui::test]
 fn a_keyboard_focused_tab_draws_the_line_under_its_label(cx: &mut TestAppContext) {
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
@@ -133,16 +140,29 @@ fn a_keyboard_focused_tab_draws_the_line_under_its_label(cx: &mut TestAppContext
             ctx.scheme
         );
 
-        // Tab 2 runs past the bar's right edge: the click lands on its
+        // Tab 2 runs past the strip's right edge: the click lands on its
         // visible part.
-        let (tab2, bar) = (bounds(cx, "tab2"), bounds(cx, "native-tab-bar"));
+        let (tab2, bar) = (bounds(cx, "tab2"), bounds(cx, TAB_STRIP_SELECTOR));
         let visible = point((tab2.left() + bar.right()) / 2., tab2.center().y);
         cx.simulate_click(visible, Modifiers::default());
         redraw(cx);
         settle(cx);
+        let line = cx.debug_bounds(TAB_FOCUS_UNDERLINE_SELECTOR);
+        assert!(
+            line.is_some_and(|line| bounds(cx, "tab2").contains(&line.center())),
+            "{:?}: the bar keeps the focus, the line under the tab clicked current",
+            ctx.scheme
+        );
+
+        // A click on a bar that has no focus gives it none (K1009).
+        let cx = underline_tab_window(cx, ctx.clone());
+        let tab1 = bounds(cx, "tab1");
+        cx.simulate_click(tab1.center(), Modifiers::default());
+        redraw(cx);
+        settle(cx);
         assert!(
             cx.debug_bounds(TAB_FOCUS_UNDERLINE_SELECTOR).is_none(),
-            "{:?}: no line after a click, keyboard only",
+            "{:?}: no line after a click, which gives no focus",
             ctx.scheme
         );
     }
@@ -250,18 +270,11 @@ fn at_a_fifth_the_focus_line_is_one_row_at_the_share_of_the_scale(base: &mut Tes
 
 /// Under `tab.interaction` `QTabBar` (kde-breeze's) Home and End do
 /// nothing (K231, K936): the focused tab stays selected, its line under its
-/// label; Right selects the next one. Under adwaita, which
-/// states none, gpui-base's `Tabs`: Right moves the focus and selects
-/// nothing.
+/// label; Right selects the next one. Under adwaita with its
+/// `tab.interaction` taken away, so stating none, gpui-base's `Tabs`:
+/// Right moves the focus and selects nothing.
 #[gpui::test]
 fn home_and_end_do_nothing_under_qtabbar(cx: &mut TestAppContext) {
-    assert!(
-        preset_resolved(Preset::Adwaita, &ThemeContext::light())
-            .tab
-            .interaction
-            .is_none(),
-        "precondition"
-    );
     for (preset, keys) in [
         (
             Preset::KdeBreeze,
@@ -291,7 +304,8 @@ fn home_and_end_do_nothing_under_qtabbar(cx: &mut TestAppContext) {
 
 /// Presses `keys` on a tab bar under `preset`, the first tab selected and
 /// focused, and checks the tabs asked for after each and, where a name is
-/// given, that its label has the line.
+/// given, that its label has the line. Under adwaita its `tab.interaction`
+/// is taken away.
 fn selecting_keys(
     cx: &mut TestAppContext,
     preset: Preset,
@@ -303,7 +317,11 @@ fn selecting_keys(
         cx,
         preset,
         ThemeContext::light(),
-        |_| {},
+        move |r| {
+            if preset == Preset::Adwaita {
+                r.tab.interaction = None;
+            }
+        },
         Box::new(move |_, _| {
             let log = log.clone();
             let at = log.borrow().last().copied();
@@ -1203,6 +1221,96 @@ fn right_to_left_the_arrows_are_mirrored(cx: &mut TestAppContext) {
     );
 }
 
+/// The wheel turned by `delta` over the bar of [`wheel_tab_window`],
+/// Control held where `control`.
+fn wheel_over_bar(cx: &mut VisualTestContext, delta: gpui::ScrollDelta, control: bool) {
+    // Over the strip, which scrolls a chosen tab into view, and not over
+    // its scroll buttons.
+    let at = centre(bounds(cx, crate::widgets::tab_bar::TAB_STRIP_SELECTOR));
+    cx.simulate_event(gpui::ScrollEvent {
+        position: at,
+        delta,
+        modifiers: if control {
+            Modifiers::control()
+        } else {
+            Modifiers::default()
+        },
+        touch_phase: gpui::TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
+    });
+    cx.run_until_parked();
+    redraw(cx);
+}
+
+/// A bar of [`TAB_NAMES`] under `preset`, the first tab selected at first,
+/// then the one last chosen, which `selected` holds.
+fn wheel_tab_window(
+    cx: &mut TestAppContext,
+    preset: Preset,
+    selected: Rc<RefCell<usize>>,
+) -> &mut VisualTestContext {
+    let cx = window_with_resolved(
+        cx,
+        preset,
+        ThemeContext::light(),
+        |_| {},
+        Box::new(move |_, _| {
+            let s = selected.clone();
+            let at = *s.borrow();
+            TabBar::new("t")
+                .w_full()
+                .children(TAB_NAMES.map(|name| Tab::new(name).debug_selector(|| name.into())))
+                .selected_index(at)
+                .on_click(move |ix, _, _| *s.borrow_mut() = *ix)
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    cx
+}
+
+/// Under `tab.interaction` `QTabBar` (kde-breeze) a notch of the wheel over
+/// the bar, 3 of gpui's lines, makes the next tab current turned down and
+/// the one before turned up, stopping at the ends, Control or not; two half
+/// notches add up to one; sideways it does the same where it turns neither
+/// up nor down; a touchpad's scroll up or down chooses none (kde-more.md
+/// K937).
+#[gpui::test]
+fn under_qtabbar_a_notch_of_the_wheel_chooses_the_tab_beside(cx: &mut TestAppContext) {
+    use gpui::ScrollDelta::{Lines, Pixels};
+    let selected: Rc<RefCell<usize>> = Rc::default();
+    let cx = wheel_tab_window(cx, Preset::KdeBreeze, selected.clone());
+    let chosen = |selected: &Rc<RefCell<usize>>| *selected.borrow();
+    wheel_over_bar(cx, Lines(point(0., 3.)), false);
+    assert_eq!(chosen(&selected), 0, "a notch up at the first tab");
+    wheel_over_bar(cx, Lines(point(0., -3.)), false);
+    assert_eq!(chosen(&selected), 1, "a notch down chooses the next");
+    wheel_over_bar(cx, Lines(point(0., -1.5)), false);
+    assert_eq!(chosen(&selected), 1, "half a notch alone chooses none");
+    wheel_over_bar(cx, Lines(point(0., -1.5)), false);
+    assert_eq!(chosen(&selected), 2, "two halves add up to a notch");
+    wheel_over_bar(cx, Lines(point(0., 3.)), true);
+    assert_eq!(chosen(&selected), 1, "Control changes nothing");
+    wheel_over_bar(cx, Lines(point(-3., 0.)), false);
+    assert_eq!(chosen(&selected), 2, "sideways, as up and down");
+    wheel_over_bar(cx, Pixels(point(px(0.), px(-12.))), false);
+    assert_eq!(chosen(&selected), 2, "a touchpad's scroll chooses none");
+    let last = TAB_NAMES.len() - 1;
+    wheel_over_bar(cx, Lines(point(0., -3. * 8.)), false);
+    assert_eq!(chosen(&selected), last, "past the last tab, no wrap");
+}
+
+/// Under `tab.interaction` `GtkNotebook` (adwaita) the wheel over the bar
+/// chooses no tab (gnome-black-box.md GN-81d), as gpui-base's `Tabs` takes
+/// none.
+#[gpui::test]
+fn without_qtabbar_the_wheel_chooses_no_tab(cx: &mut TestAppContext) {
+    let selected: Rc<RefCell<usize>> = Rc::default();
+    let cx = wheel_tab_window(cx, Preset::Adwaita, selected.clone());
+    wheel_over_bar(cx, gpui::ScrollDelta::Lines(point(0., -3.)), false);
+    assert_eq!(*selected.borrow(), 0);
+}
+
 /// Probe G1's readings this test compares with (`tab_foot_below_one.txt`).
 const TAB_FOOT: &str = include_str!("tab_foot_below_one.txt");
 
@@ -1671,13 +1779,18 @@ fn below_scale_one_a_wrapped_bars_selected_tab_stays_in_its_row(cx: &mut TestApp
         next.top() >= tab.bottom(),
         "the bar wraps: {tab:?}, {next:?}"
     );
+    // The bar's own line, under its last row and across it (`TabLayout`
+    // `QTabBar`, kde-more.md K813), is no tab's.
+    let bar = bounds(cx, "native-tab-bar");
     let below: Vec<_> = cx.update(|window, _| {
         let tab = tab.scale(window.scale_factor());
+        let bar = bar.scale(window.scale_factor());
         scene_quads(window)
             .into_iter()
             .filter(|q| {
                 let b = q.bounds;
                 (b.size.height.0 - 1.0).abs() < 0.01
+                    && b.size.width < bar.size.width
                     && b.top() >= tab.bottom()
                     && b.left() < tab.right()
                     && tab.left() < b.right()

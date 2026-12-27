@@ -776,7 +776,7 @@ pub(crate) fn apply_inner(
         install_text_rendering(rendering, cx);
     }
     install_observer_once(cx);
-    gpui_base::Root::register_plugin::<FocusBand>(cx, |_, _| FocusBand::default());
+    gpui_base::Root::register_plugin::<FocusBand>(cx, FocusBand::new);
     #[cfg(feature = "widgets")]
     {
         gpui_base::Root::register_plugin::<widgets::OverlayHost>(cx, widgets::OverlayHost::new);
@@ -1033,8 +1033,8 @@ fn install_observer_once(cx: &mut App) {
 /// this is what keeps the first three without a band after a click. Before a
 /// window's `Root` builds its content, this sets `Theme::focus_ring` for that window:
 /// on while its focus is one that followed a key press
-/// (`Window::last_input_was_keyboard` when the focus arrived, kept until it moves), off
-/// otherwise. On GPUI Fast 0.1.23 a Ctrl or Cmd shortcut is no such key press: it leaves
+/// (`Window::last_input_was_keyboard` when the focus arrived, kept until it moves or the
+/// window is made active again: `FocusBand::new`), off otherwise. On GPUI Fast 0.1.23 a Ctrl or Cmd shortcut is no such key press: it leaves
 /// the window's input mode as it was, unless the key types a character (gpui-fast 0.1.23
 /// `src/fast/input_modality.rs:20-22`, `counts_as_keyboard`), so focus moved by one shows
 /// the band only where the input before it was the keyboard. On any other theme it writes
@@ -1055,6 +1055,26 @@ struct FocusBand {
     focus: Option<gpui::WeakFocusHandle>,
     /// `Window::last_input_was_keyboard` at the render that first saw that focus.
     by_key: bool,
+}
+
+impl FocusBand {
+    /// A window's plugin. Under a theme that shows its ring for keyboard focus only, a
+    /// window made active again gives its focus back as no key's, and the band is off until
+    /// a key moves the focus (kde-more.md K949, K1009, K1010).
+    fn new(window: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> Self {
+        cx.observe_window_activation(window, |band, window, cx| {
+            let keyboard_only = cx
+                .native_theme()
+                .and_then(|nt| nt.source(nt.is_dark(cx)))
+                .is_some_and(|installed| installed.keyboard_focus_band);
+            if window.is_window_active() && keyboard_only {
+                band.by_key = false;
+                cx.notify();
+            }
+        })
+        .detach();
+        Self::default()
+    }
 }
 
 impl gpui::Render for FocusBand {

@@ -7,6 +7,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use gpui::prelude::FluentBuilder as _;
 use gpui::{Modifiers, MouseButton};
 use gpui_component::table::{Column, DataTable, TableDelegate, TableState};
 
@@ -55,6 +56,18 @@ impl TableDelegate for Rows {
 /// The pixels of a frame round `held` under Adwaita at scale 1, from `rtl`
 /// right to left.
 fn drawn(held: Held, rtl: bool) -> impl Fn(u32, u32) -> [u8; 3] {
+    drawn_on(held, rtl, false)
+}
+
+/// [`drawn`], the frame told its ground, the window's blue, where `ground`
+/// ([`ViewFrame::ground`]).
+fn drawn_on(held: Held, rtl: bool, ground: bool) -> impl Fn(u32, u32) -> [u8; 3] {
+    drawn_by(held, rtl, ground, false)
+}
+
+/// [`drawn_on`], the frame focused by a key press where `keyed`
+/// (`disabled::pixels_keyed`).
+fn drawn_by(held: Held, rtl: bool, ground: bool, keyed: bool) -> impl Fn(u32, u32) -> [u8; 3] {
     let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
     let build: Build = Box::new(move |window, cx| {
         use gpui_component::FocusableExt as _;
@@ -76,13 +89,19 @@ fn drawn(held: Held, rtl: bool) -> impl Fn(u32, u32) -> [u8; 3] {
             .p(px(AT as f32))
             .child(
                 ViewFrame::new("v")
+                    .when(ground, |frame| frame.ground(gpui::blue()))
+                    .focused(keyed && window.last_input_was_keyboard())
                     .w(px(SIZE[0] as f32))
                     .h(px(SIZE[1] as f32))
                     .child(div().flex_1().min_h_0().child(content)),
             )
             .into_any_element()
     });
-    let at = disabled::pixels(&r, rtl, None, build);
+    let at: Box<dyn Fn(u32, u32) -> [u8; 3]> = if keyed {
+        Box::new(disabled::pixels_keyed(&r, rtl, build))
+    } else {
+        Box::new(disabled::pixels(&r, rtl, None, build))
+    };
     move |x, y| at(AT + x, AT + y)
 }
 
@@ -126,9 +145,138 @@ fn a_view_stays_inside_its_frames_round_corners() {
     }
 }
 
+/// Review 36's S2, ruled: a frame told what lies round it
+/// ([`ViewFrame::ground`]) lays any view, a `DataTable` with its square
+/// ground too, at the full inner width, on either engine, and its four
+/// corners stay as they are drawn round nothing (the pixels past the line's
+/// inner edge), from left to right and from right to left; the view fills
+/// up to the line at a side's middle and inside the inner arc near a corner.
+#[test]
+fn a_view_on_a_stated_ground_runs_the_full_inner_width_inside_the_round_corners() {
+    if disabled::no_gpu() {
+        return;
+    }
+    for rtl in [false, true] {
+        let empty = drawn_on(Held::Nothing, rtl, true);
+        let unframed = drawn(Held::Nothing, rtl);
+        for held in [Held::Red, Held::Table] {
+            let filled = drawn_on(held, rtl, true);
+            for (right, bottom) in [(false, false), (true, false), (false, true), (true, true)] {
+                let at = |x: u32, y: u32| {
+                    (
+                        if right { SIZE[0] - 1 - x } else { x },
+                        if bottom { SIZE[1] - 1 - y } else { y },
+                    )
+                };
+                // Wholly outside the line's inner arc, 8 round about (9, 9):
+                // the pixel's nearest corner more than 8 from its centre.
+                for (x, y) in (0..5).flat_map(|x| (0..5).map(move |y| (x, y))) {
+                    let near = f32::hypot(8.0 - x as f32, 8.0 - y as f32);
+                    if near <= 8.0 {
+                        continue;
+                    }
+                    let (x, y) = at(x, y);
+                    assert_eq!(filled(x, y), empty(x, y), "{held:?}, rtl {rtl}: ({x}, {y})");
+                    assert_eq!(
+                        empty(x, y),
+                        unframed(x, y),
+                        "the ground changes the empty frame, rtl {rtl}: ({x}, {y})"
+                    );
+                }
+                if held == Held::Red {
+                    for (x, y) in [(1, SIZE[1] / 2), (SIZE[0] / 2, 1), (4, 4)] {
+                        let (x, y) = at(x, y);
+                        assert_eq!(filled(x, y), [255, 0, 0], "rtl {rtl}: ({x}, {y})");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Review 37a A M1: under Adwaita, whose focus ring lies 2 px wide inside
+/// the frame's edge, a frame told its ground and focused by a key draws its
+/// ring whole at the four corners: the corners drawn again over the view
+/// lie under the ring, so each pixel outside the line's inner arc is the
+/// focused empty frame's without a ground, from left to right and from
+/// right to left.
+#[test]
+fn the_focus_ring_lies_over_the_corners_drawn_on_a_stated_ground() {
+    if disabled::no_gpu() {
+        return;
+    }
+    for rtl in [false, true] {
+        let ringed = drawn_by(Held::Nothing, rtl, false, true);
+        let unfocused = drawn_by(Held::Nothing, rtl, false, false);
+        assert_ne!(
+            ringed(1, SIZE[1] / 2),
+            unfocused(1, SIZE[1] / 2),
+            "precondition: the ring is drawn, rtl {rtl}"
+        );
+        for held in [Held::Red, Held::Table] {
+            let filled = drawn_by(held, rtl, true, true);
+            for (right, bottom) in [(false, false), (true, false), (false, true), (true, true)] {
+                let at = |x: u32, y: u32| {
+                    (
+                        if right { SIZE[0] - 1 - x } else { x },
+                        if bottom { SIZE[1] - 1 - y } else { y },
+                    )
+                };
+                for (x, y) in (0..5).flat_map(|x| (0..5).map(move |y| (x, y))) {
+                    if f32::hypot(8.0 - x as f32, 8.0 - y as f32) <= 8.0 {
+                        continue;
+                    }
+                    let (x, y) = at(x, y);
+                    assert_eq!(
+                        filled(x, y),
+                        ringed(x, y),
+                        "{held:?}, rtl {rtl}: ({x}, {y})"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Review 37a A S1: a frame told its ground runs the view the full inner
+/// width only where it can draw its corners again over it
+/// (`PartFrame::corners_drawable`); under Adwaita with a shadow under its
+/// frame, which it cannot, the view is moved in from the round corners as
+/// without a ground, on official GPUI; GPUI Fast cuts the view at the line's
+/// inner edge either way.
+#[gpui::test]
+fn a_frame_that_cannot_draw_its_corners_again_moves_the_view_in(cx: &mut TestAppContext) {
+    use native_theme::{Color, ListRule, PartPatch, ShadowLayer, ThemePatch};
+    let plain = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let mut shadowed = plain.clone();
+    shadowed.apply_patch(&ThemePatch::new().list(ListRule::new().container(
+        PartPatch::new().shadows(Some(std::sync::Arc::from([ShadowLayer {
+            offset_y: 1.0,
+            blur: 2.0,
+            color: Color::rgb(0.0, 0.0, 0.0),
+            ..ShadowLayer::default()
+        }]))),
+    )));
+    let mut inset = Vec::new();
+    for r in [&plain, &shadowed] {
+        let (cx, _) = framed(cx, Some(r), |frame| frame.ground(gpui::blue()));
+        let frame = bounds(cx, "v-frame");
+        let rows = bounds(cx, "rows");
+        inset.push(f32::from(rows.left() - frame.left()));
+    }
+    assert_eq!(inset[0], 1.0, "the plain frame: the view at the line");
+    if cfg!(feature = "gpui-fast") {
+        assert_eq!(inset[1], 1.0, "GPUI Fast: the view at the line");
+    } else {
+        assert!(inset[1] > 1.0, "the shadowed frame: moved in, {inset:?}");
+    }
+}
+
 /// A view keeps Breeze's two pixels from the frame's edge, its corner 0.24
-/// over the line's inner arc as Breeze's viewport is, and one whose corners
-/// would lie over the line is cut by the engine or moved in.
+/// over the line's inner arc as Breeze's viewport is, uncut; one whose
+/// corners would lie over the line (Adwaita's) is cut by the line's inner
+/// edge, 8 round, at that edge, where it is cut (GPUI Fast, or rows of
+/// parts alone: ruling R-5), else moved in until its corners touch it.
 #[test]
 fn a_view_is_moved_in_only_from_corners_it_would_lie_over() {
     use crate::widgets::view_frame::Room;
@@ -246,6 +394,26 @@ fn a_press_on_the_line_focuses_the_view(cx: &mut TestAppContext) {
         let taken = cx.update(|window, _| focus.is_focused(window));
         assert_eq!(taken, takes, "disabled {off}");
     }
+}
+
+/// The gate of the frame's press (the gpui audit's row 13, K470): where
+/// the theme states no Qt item view (`list.interaction` `None`), a press
+/// on an enabled view's line gives the view no focus.
+#[gpui::test]
+fn without_qt_views_a_press_on_the_line_gives_no_focus(cx: &mut TestAppContext) {
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    r.list.interaction = None;
+    let (cx, focus) = framed(cx, Some(&r), |frame| frame);
+    let b = bounds(cx, "v-frame");
+    let edge = b.origin + point(px(1.0), b.size.height / 2.0);
+    assert!(!bounds(cx, "rows").contains(&edge), "outside the rows");
+    cx.simulate_mouse_down(edge, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(edge, MouseButton::Left, Modifiers::default());
+    redraw(cx);
+    assert!(
+        !cx.update(|window, _| focus.is_focused(window)),
+        "the press focused the view"
+    );
 }
 
 /// [`ViewFrame::focused`] draws the frame focused for a focus the view's

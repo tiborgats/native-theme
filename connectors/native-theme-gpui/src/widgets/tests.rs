@@ -55,6 +55,9 @@ mod segmented;
 mod sliders;
 mod splitter;
 mod status;
+mod tab_indicator;
+mod tab_line;
+mod tab_scroll;
 mod tab_underline;
 mod tables;
 mod tables_mirror;
@@ -920,7 +923,12 @@ fn a_tab_bar_paints_tab_theme() -> crate::Mapped<()> {
             radius(&selected, "tab.tab(SELECTED).corners")?
         };
         assert_eq!(look.radius, px(corners), "{preset:?}");
-        assert_eq!(Some(look.min_width), tab.min_size[0].map(px), "{preset:?}");
+        assert_eq!(look.min_width_stated, tab.min_size[0].map(px), "{preset:?}");
+        assert_eq!(
+            look.min_width,
+            px(tab.min_size[0].unwrap_or_default()),
+            "{preset:?}: 0.8.2's field, 0 where unstated"
+        );
         assert_eq!(Some(look.min_height), tab.min_size[1].map(px), "{preset:?}");
         if let Some(gap) = t.item_gap {
             assert_eq!(look.gap, px(gap), "{preset:?}: tab.item_gap");
@@ -1543,6 +1551,47 @@ fn an_unstated_tab_padding_is_three_quarters_of_a_rem(cx: &mut TestAppContext) {
     assert!(
         within(native, upstream),
         "the connector's: {native} against {upstream}"
+    );
+}
+
+/// The tab bar draws a tab at least [`TabLook::min_width_stated`] wide: a
+/// tab whose label is far narrower than a stated least width of 200 is
+/// 200 wide (0.8.2's `min_width` holds the same 200 here, and 0 where the
+/// theme states none, which the bar does not draw).
+#[gpui::test]
+fn the_tab_bar_draws_the_stated_least_width(cx: &mut TestAppContext) {
+    use native_theme::{PartPatch, TabRule, ThemePatch};
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    r.apply_patch(
+        &ThemePatch::new().tab(TabRule::new().tab(PartPatch::new().min_size([Some(200.), None]))),
+    );
+    let look = mapped(TabLook::of(&r), "kde-breeze's tab bar");
+    let Some(look) = look else {
+        return;
+    };
+    assert_eq!(
+        (look.min_width_stated, look.min_width),
+        (Some(px(200.)), px(200.)),
+        "both forms of the stated least width"
+    );
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(|_, _| {
+            div()
+                .w(px(600.))
+                .child(
+                    TabBar::new("t")
+                        .child(Tab::new("A").debug_selector(|| "a".into()))
+                        .selected_index(0),
+                )
+                .into_any_element()
+        }),
+    );
+    let tab = bounds(cx, "a");
+    assert!(
+        (f32::from(tab.size.width) - 200.).abs() <= 0.5,
+        "the tab is {tab:?}, under a stated least width of 200"
     );
 }
 
@@ -2329,6 +2378,145 @@ fn the_separator_is_the_stated_thickness(cx: &mut TestAppContext) {
     );
 }
 
+/// Adwaita's lines are translucent, libadwaita's `$border_color`
+/// (gnome-black-box.md GN-46's dumps: the window text at 15 % at normal
+/// contrast, at 50 % under High): the separator's line and an unchecked
+/// check box's outline are painted in the stated colour, its alpha kept,
+/// so the renderer lays them over whatever lies under them, never a grey
+/// made opaque over some ground first; and the colour gpui-component's own
+/// widgets take for their borders (`ThemeColor::border`) is the stated
+/// `colors.window.border`, its alpha kept too. Light and dark, at normal
+/// contrast and High. A list's frame and a splitter's line are painted in
+/// their stated colours too.
+#[gpui::test]
+fn adwaitas_translucent_lines_are_painted_translucent(base: &mut TestAppContext) {
+    use button::{quads_within, same};
+    use gpui_component::ActiveTheme as _;
+    use native_theme::Contrast;
+    for scheme in [ThemeContext::light(), ThemeContext::dark()] {
+        for contrast in [Contrast::Normal, Contrast::High] {
+            let ctx = scheme.clone().with_contrast(contrast);
+            let r = preset_resolved(Preset::Adwaita, &ctx);
+            let line = crate::hsla(r.separator.color);
+            assert!(
+                line.a > 0.0 && line.a < 1.0,
+                "precondition: {ctx:?}: adwaita's separator is translucent: {line:?}"
+            );
+            let look = CheckboxLook::of(&r, false, false);
+            assert!(look.is_ok(), "{ctx:?}: adwaita's check box maps");
+            let Ok(CheckboxLook {
+                border: outline, ..
+            }) = look
+            else {
+                return;
+            };
+            assert!(
+                outline.a < 1.0,
+                "precondition: {ctx:?}: the unchecked outline is translucent: {outline:?}"
+            );
+            let frame_line = crate::stroke_color_of(&r.list.container(WidgetState::NONE));
+            let handle = crate::fill_color(&r.splitter.handle(WidgetState::NONE));
+            assert!(
+                frame_line.is_some() && handle.is_some(),
+                "precondition: {ctx:?}: adwaita states the list frame's line and the splitter's"
+            );
+            let mut app = base.clone();
+            let cx = window_with_preset_resolved(
+                &mut app,
+                &r,
+                Box::new(|_, _| {
+                    gpui_component::v_flex()
+                        .w(px(200.))
+                        .child(Separator::horizontal())
+                        .child(Checkbox::new("c").label("C"))
+                        .child(
+                            div()
+                                .debug_selector(|| "framed".into())
+                                .child(ViewFrame::new("v").h(px(40.)).child(div().size_full())),
+                        )
+                        .child(
+                            div().h(px(40.)).child(
+                                crate::widgets::h_resizable("s")
+                                    .child(
+                                        gpui_base::resizable_panel()
+                                            .size(px(100.))
+                                            .child(div().size_full()),
+                                    )
+                                    .child(gpui_base::resizable_panel().child(div().size_full())),
+                            ),
+                        )
+                        .into_any_element()
+                }),
+            );
+            for (what, selector, stated) in [
+                ("list frame's line", "framed", frame_line),
+                ("splitter's line", "native-splitter-line", handle),
+            ] {
+                let Some(stated) = stated else {
+                    return;
+                };
+                let laid = bounds(cx, selector);
+                let quads = quads_within(cx, laid);
+                let painted = |q: &gpui::Quad| {
+                    (q.border_widths.top.0 > 0.0 && same(q.border_color, stated))
+                        || q.background.as_solid().is_some_and(|c| same(c, stated))
+                };
+                assert!(
+                    quads.iter().any(painted),
+                    "{ctx:?}: the {what} is not {stated:?}: {quads:?}"
+                );
+            }
+            // The frame's own line: every quad on the frame's box that draws
+            // a line draws it in the stated colour, its alpha kept.
+            let edge = bounds(cx, "v-frame");
+            let scaled = cx.update(|window, _| edge.scale(window.scale_factor()));
+            let lined: Vec<gpui::Quad> = quads_within(cx, edge)
+                .into_iter()
+                .filter(|q| {
+                    let (s, e) = (q.bounds, scaled);
+                    q.border_widths.top.0 > 0.0
+                        && (s.origin.x.0 - e.origin.x.0).abs() <= 1.0
+                        && (s.size.width.0 - e.size.width.0).abs() <= 2.0
+                })
+                .collect();
+            assert!(
+                !lined.is_empty()
+                    && frame_line.is_some_and(|stated| {
+                        lined.iter().all(|q| same(q.border_color, stated))
+                    }),
+                "{ctx:?}: the list frame's own line is not {frame_line:?}: {lined:?}"
+            );
+            let border = cx.update(|_, cx| cx.theme().border);
+            assert!(
+                r.colors
+                    .window
+                    .border
+                    .is_some_and(|stated| same(border, crate::hsla(stated))),
+                "{ctx:?}: ThemeColor::border {border:?}, stated {:?}",
+                r.colors.window.border
+            );
+            let laid = bounds(cx, "native-separator");
+            let separator = quads_within(cx, laid);
+            assert!(
+                separator
+                    .iter()
+                    .any(|q| q.background.as_solid().is_some_and(|c| same(c, line))),
+                "{ctx:?}: the separator's line is not {line:?}: {separator:?}"
+            );
+            let laid = bounds(cx, "native-checkbox-indicator");
+            let indicator = quads_within(cx, laid);
+            let painted = |q: &gpui::Quad| {
+                (q.border_widths.top.0 > 0.0 && same(q.border_color, outline))
+                    || q.background.as_solid().is_some_and(|c| same(c, outline))
+            };
+            assert!(
+                indicator.iter().any(painted),
+                "{ctx:?}: the unchecked outline is not {outline:?}: {indicator:?}"
+            );
+        }
+    }
+}
+
 /// 5420: a vertical line is as tall as its row, whatever the row's alignment
 /// of its items, where gpui-component's `h_full` took no height in a row
 /// whose height comes from its content: a row centring its items, a row
@@ -2653,7 +2841,7 @@ fn tab_window(
     on_click: Rc<dyn Fn(usize)>,
     handle: Option<gpui::ScrollHandle>,
 ) -> &mut VisualTestContext {
-    window_with_next(
+    let cx = window_with_next(
         cx,
         native_theme::Preset::KdeBreeze,
         &native_theme::ThemeContext::light(),
@@ -2668,12 +2856,18 @@ fn tab_window(
                 .when_some(handle.clone(), |bar, handle| bar.track_scroll(&handle))
                 .into_any_element()
         }),
-    )
+    );
+    // The scroll buttons come in the frame after the one that finds the
+    // tabs overflowing (`tab_bar::scroll::overflow_probe`).
+    repaint(cx);
+    cx
 }
 
-/// The first tab, of `tab_window`'s, that the bar's right edge cuts.
+/// The first tab, of `tab_window`'s, that the strip's right edge cuts: the
+/// bar's, less the scroll buttons kde-breeze's `QTabBar` layout lays
+/// beside it where the tabs overflow (kde-more.md K815, K1000).
 fn half_hidden_tab(cx: &mut VisualTestContext) -> (usize, &'static str) {
-    let bar = bounds(cx, "native-tab-bar");
+    let bar = bounds(cx, tab_bar::TAB_STRIP_SELECTOR);
     TAB_NAMES
         .into_iter()
         .enumerate()
@@ -2697,7 +2891,7 @@ fn a_clicked_half_hidden_tab_scrolls_into_view(cx: &mut TestAppContext) {
         Rc::new(move |ix| c.set(Some(ix))),
         None,
     );
-    let bar = bounds(cx, "native-tab-bar");
+    let bar = bounds(cx, tab_bar::TAB_STRIP_SELECTOR);
     let (ix, name) = half_hidden_tab(cx);
     let tab = bounds(cx, name);
     let visible = point((tab.left() + bar.right()) / 2., tab.center().y);
@@ -2720,7 +2914,7 @@ fn a_tracked_tab_bar_scrolls_its_handle_on_a_click(cx: &mut TestAppContext) {
         Some(handle.clone()),
     );
     let (_, name) = half_hidden_tab(cx);
-    let bar = bounds(cx, "native-tab-bar");
+    let bar = bounds(cx, tab_bar::TAB_STRIP_SELECTOR);
     let tab = bounds(cx, name);
     let visible = point((tab.left() + bar.right()) / 2., tab.center().y);
     cx.simulate_click(visible, Modifiers::default());
@@ -2742,7 +2936,7 @@ fn a_newly_selected_tab_scrolls_into_view(cx: &mut TestAppContext) {
     let handle = gpui::ScrollHandle::new();
     let selected = Rc::new(Cell::new(0));
     let cx = tab_window(cx, selected.clone(), Rc::new(|_| {}), Some(handle.clone()));
-    let bar = bounds(cx, "native-tab-bar");
+    let bar = bounds(cx, tab_bar::TAB_STRIP_SELECTOR);
     let last = TAB_NAMES.len() - 1;
     let tab = bounds(cx, TAB_NAMES[last]);
     assert!(
@@ -2826,7 +3020,7 @@ fn the_selected_tab_is_revealed_when_shown_resized_or_changed(cx: &mut TestAppCo
         redraw(cx);
     };
     let revealed = |cx: &mut VisualTestContext| {
-        let bar = bounds(cx, "native-tab-bar");
+        let bar = bounds(cx, tab_bar::TAB_STRIP_SELECTOR);
         bounds(cx, TAB_NAMES[last]).right() == bar.right()
     };
     rerender(cx);
@@ -2837,7 +3031,7 @@ fn the_selected_tab_is_revealed_when_shown_resized_or_changed(cx: &mut TestAppCo
     let away = |cx: &mut VisualTestContext| {
         handle.set_offset(point(px(0.), px(0.)));
         rerender(cx);
-        let bar = bounds(cx, "native-tab-bar");
+        let bar = bounds(cx, tab_bar::TAB_STRIP_SELECTOR);
         assert!(
             bounds(cx, TAB_NAMES[last]).left() >= bar.right(),
             "a frame that changes nothing scrolled the strip"
@@ -2874,10 +3068,15 @@ fn a_click_asks_for_the_reveal_before_the_handler(cx: &mut TestAppContext) {
         }),
         Some(handle.clone()),
     );
-    let bar = bounds(cx, "native-tab-bar");
+    let bar = bounds(cx, tab_bar::TAB_STRIP_SELECTOR);
     let (_, name) = half_hidden_tab(cx);
     let tab = bounds(cx, name);
     let visible = point((tab.left() + bar.right()) / 2., tab.center().y);
+    // kde-breeze's press focuses a tab only in a bar that has the focus
+    // (kde-more.md K1009): Tab gives it the bar, on its current tab.
+    focus_next(cx);
+    redraw(cx);
+    assert_eq!(handle.offset().x, px(0.), "the current tab is in view");
     cx.simulate_click(visible, Modifiers::default());
     redraw(cx);
     assert_eq!(
@@ -3454,6 +3653,61 @@ fn a_loading_progress_bar_stands_still_under_reduced_motion(cx: &mut TestAppCont
         "the theme's fill"
     );
     assert_eq!(fill_after(cx, 150), first, "still");
+}
+
+/// K199's gate as a widget paints it (the review of round 28, S1): adwaita's
+/// progress track, 8 high with corners of 9, is a quad of radii 4 and no
+/// path, as gpui fits a quad's radii; the same theme stating Qt's painter
+/// (`layout.raster_rule` `QtRaster`) paints it as a path of quarter
+/// ellipses.
+#[gpui::test]
+fn the_tracks_long_corners_are_cut_per_axis_only_under_qts_painter(cx: &mut TestAppContext) {
+    use native_theme::RasterRule;
+    let adwaita = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    assert_ne!(adwaita.layout.raster_rule, Some(RasterRule::QtRaster));
+    for qt in [false, true] {
+        let mut r = adwaita.clone();
+        if qt {
+            r.layout.raster_rule = Some(RasterRule::QtRaster);
+        }
+        let mut app = cx.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(|_, _| ProgressBar::new("p").into_any_element()),
+        );
+        let bar = bounds(cx, "native-progress");
+        assert_eq!(f32::from(bar.size.height), 8., "precondition: 8 high");
+        crate::widgets::frame::take_paths();
+        repaint(cx);
+        let paths = crate::widgets::frame::take_paths();
+        let (s, b) =
+            cx.update(|window, _| (window.scale_factor(), bar.scale(window.scale_factor())));
+        let near = |a: &Bounds<gpui::ScaledPixels>| {
+            (a.left().0 - b.left().0).abs() <= 0.01
+                && (a.top().0 - b.top().0).abs() <= 0.01
+                && (a.size.width.0 - b.size.width.0).abs() <= 0.01
+                && (a.size.height.0 - b.size.height.0).abs() <= 0.01
+        };
+        let path = paths
+            .iter()
+            .any(|(at, width, _)| width.is_none() && near(at));
+        assert_eq!(path, qt, "qt {qt}: the track a path: {paths:?}");
+        let quad = cx.update(|window, _| {
+            scene_quads(window)
+                .into_iter()
+                .find(|q| q.bounds == b && !q.background.is_transparent())
+        });
+        if qt {
+            assert!(quad.is_none(), "no quad under Qt's painter: {quad:?}");
+        } else {
+            assert_eq!(
+                quad.map(|q| q.corner_radii.top_left.0),
+                Some(4. * s),
+                "gpui's fit, a quarter circle"
+            );
+        }
+    }
 }
 
 /// The spinner draws the icon set's indicator where the set has one, filling
@@ -4685,9 +4939,25 @@ fn a_slider_steps_from_the_keyboard(cx: &mut TestAppContext) {
     assert_eq!(slider_value(cx, &state), 0.);
 }
 
+/// gpui-base's pointer, kde-breeze's look without its `slider.interaction`:
+/// a press puts the thumb under it.
 #[gpui::test]
 fn a_slider_follows_the_pointer_over_its_travel(cx: &mut TestAppContext) {
-    let (cx, state) = slider_window(cx, false);
+    let state = cx.new(|_| {
+        SliderState::new()
+            .min(0.)
+            .max(100.)
+            .step(1.)
+            .default_value(50.)
+    });
+    let s = state.clone();
+    let cx = window_with_resolved(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        |r| r.slider.interaction = None,
+        Box::new(move |_, _| Slider::new(&s).w(px(140.)).into_any_element()),
+    );
     let root = bounds(cx, "native-slider");
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
     let Some(radius) = slider_sizes(&r, "kde-breeze").map(|(_, diameter)| diameter / 2.) else {
@@ -4823,7 +5093,8 @@ fn a_range_slider_keeps_its_range_on_the_keys(cx: &mut TestAppContext) {
 
 /// M6-20: along the vertical axis the rail stands up the widget, its minimum
 /// at the bottom, as gpui-base maps the pointer (slider.rs:567-575), and the
-/// thumb travels it.
+/// thumb travels it. kde-breeze's look without its `slider.interaction`,
+/// under which a press on the rail is gpui-base's.
 #[gpui::test]
 fn a_vertical_slider_lays_its_rail_out_vertically(cx: &mut TestAppContext) {
     let state = cx.new(|_| {
@@ -4834,9 +5105,11 @@ fn a_vertical_slider_lays_its_rail_out_vertically(cx: &mut TestAppContext) {
             .default_value(25.)
     });
     let s = state.clone();
-    let cx = window_with(
+    let cx = window_with_resolved(
         cx,
-        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        |r| r.slider.interaction = None,
         Box::new(move |_, _| {
             Slider::new(&s)
                 .axis(gpui::Axis::Vertical)
@@ -4891,8 +5164,8 @@ fn a_vertical_slider_lays_its_rail_out_vertically(cx: &mut TestAppContext) {
 /// The solid fill of the quad painted at `b`, given in window pixels.
 /// [`painted_fill`], or the fill the frame painted on `b` as a path where
 /// a corner is a quarter ellipse (`frame::take_paths`, read off a frame
-/// painted anew, [`repaint`]): adwaita's track, 8 high with corners of 9,
-/// ends in quarter ellipses 9 across and 4 down.
+/// painted anew, [`repaint`]), as under Qt's painter (`layout.raster_rule`
+/// `QtRaster`) an over-long radius is cut per axis.
 fn painted_fill_or_path(cx: &mut VisualTestContext, b: Bounds<Pixels>) -> Option<gpui::Hsla> {
     crate::widgets::frame::take_paths();
     repaint(cx);
@@ -5093,10 +5366,12 @@ fn a_faded_thumb_outline_fades_its_rest_colour() -> crate::Mapped<()> {
 /// preset's hover and focus colours are both #3daee9), the thumb at rest is
 /// filled #d1d1d2 round an inner disc 1 px in, in its own colour; hovered
 /// #3daee9; focused (`focus_next`) and not hovered #f0a014; focused and
-/// hovered #3daee9, hover winning. A click on the thumb gives the slider no
-/// focus: the thumb stops the mouse-down (gpui-base 0.10.0 slider.rs,
-/// `SliderThumb::render`), before the slider's root takes it; a click on
-/// the rail, which lets it pass, does.
+/// hovered #3daee9, hover winning. Without `slider.interaction` a click on
+/// the thumb gives the slider no focus: the thumb stops the mouse-down
+/// (gpui-base 0.10.0 slider.rs, `SliderThumb::render`), before the slider's
+/// root takes it; a click on the rail, which lets it pass, does. (Under
+/// `QSlider` every press focuses it: `sliders.rs`,
+/// `under_qslider_a_press_on_the_rail_pages_towards_the_pointer_and_repeats`.)
 #[gpui::test]
 fn the_thumb_outline_is_the_themes(cx: &mut TestAppContext) {
     let focus = native_theme::Color::from_srgb8(0xf0, 0xa0, 0x14, 0xff);
@@ -5115,6 +5390,7 @@ fn the_thumb_outline_is_the_themes(cx: &mut TestAppContext) {
         ThemeContext::light(),
         |r| {
             use native_theme::{PartPatch, SliderRule, Stroke, ThemePatch};
+            r.slider.interaction = None;
             // kde-breeze's 1 px outline (asserted below), in the focus colour.
             let focused = PartPatch::new().stroke(Stroke::uniform(1., focus));
             // The preset's hover line, stated after it, which then wins.
@@ -5368,6 +5644,9 @@ fn edited_tab_window(
     );
     redraw(cx);
     redraw(cx);
+    // The scroll buttons come in the frame after the one that finds the
+    // tabs overflowing (`tab_bar::scroll::overflow_probe`).
+    repaint(cx);
     cx
 }
 
@@ -5512,10 +5791,11 @@ fn the_keyboard_focused_tab_draws_the_ring_inside(cx: &mut TestAppContext) {
         );
     }
 
-    // Tab 2 runs past the bar's right edge: the click lands on its visible
-    // part.
+    // Tab 2 runs past the strip's right edge, before the scroll buttons
+    // (K815): the click lands on its visible part.
     let tab2 = bounds(cx, "tab2");
-    let visible = point((tab2.left() + bar.right()) / 2., tab2.center().y);
+    let strip = bounds(cx, crate::widgets::tab_bar::TAB_STRIP_SELECTOR);
+    let visible = point((tab2.left() + strip.right()) / 2., tab2.center().y);
     cx.simulate_click(visible, Modifiers::default());
     redraw(cx);
     assert_eq!(
@@ -5563,11 +5843,13 @@ fn a_focused_tabs_ring_is_painted_over_its_fill(cx: &mut TestAppContext) {
     let Ok(look) = look else {
         return;
     };
+    // Its notebook's keys taken away, so the arrows move the focus alone
+    // (gpui-base's `Tabs`).
     let cx = window_with_resolved(
         cx,
         Preset::Adwaita,
         ThemeContext::light(),
-        |_| {},
+        |r| r.tab.interaction = None,
         Box::new(|_, _| {
             TabBar::new("t")
                 .w_full()
@@ -5842,7 +6124,7 @@ fn a_press_at_a_tabs_focus_probe_reaches_the_tab(cx: &mut TestAppContext) {
 fn the_strip_scrolls_the_focused_tab_into_view(cx: &mut TestAppContext) {
     let activated: Rc<RefCell<Vec<usize>>> = Rc::default();
     let cx = keyboard_tab_window(cx, 0, activated.clone());
-    let bar = bounds(cx, "native-tab-bar");
+    let bar = bounds(cx, tab_bar::TAB_STRIP_SELECTOR);
     let inside = |b: Bounds<Pixels>| b.left() >= bar.left() && b.right() <= bar.right();
     let (ix, name) = half_hidden_tab(cx);
     assert!(
@@ -5923,7 +6205,7 @@ fn right_to_left_the_tab_bar_runs_from_the_right(cx: &mut TestAppContext) {
 
     let activated: Rc<RefCell<Vec<usize>>> = Rc::default();
     let cx = keyboard_tab_window(cx, 0, activated.clone());
-    let bar = bounds(cx, "native-tab-bar");
+    let bar = bounds(cx, tab_bar::TAB_STRIP_SELECTOR);
     // The bar first shown reveals its current tab, the first, at the right.
     assert_eq!(
         bounds(cx, "tab0").right(),
@@ -6681,6 +6963,53 @@ fn upstreams_band_shows_after_a_key_only_where_the_theme_says_so(cx: &mut TestAp
         None,
         "adwaita, the band written off after apply: Tab",
     );
+}
+
+/// K949, K1009, K1010: under kde-breeze, whose trigger is keyboard only, a
+/// window made inactive keeps the band a Tab put round the button; made
+/// active again, it gives the focus back as no key's, so the plugin turns
+/// gpui-component's band off while the button keeps the focus, until a key
+/// moves the focus. Under adwaita, which states no trigger, the plugin writes
+/// nothing and the band stays as `apply` set it.
+#[gpui::test]
+fn a_window_made_active_again_takes_upstreams_band_off(cx: &mut TestAppContext) {
+    apply_light(cx, Preset::KdeBreeze);
+    let opened = band_window(cx);
+    assert!(opened.is_some(), "the field has a focus handle");
+    let Some(w) = opened else {
+        return;
+    };
+    let cx = &mut VisualTestContext::from_window(w.window, cx);
+    activate(cx);
+    click_on(cx, "band-field");
+    cx.simulate_keystrokes("tab");
+    assert!(focused_is(cx, &w.button), "Tab focused the button");
+    assert_band(cx, true, Some("band-button"), "Tab");
+    cx.deactivate_window();
+    redraw(cx);
+    assert!(band_flag(cx), "the window made inactive: Theme::focus_ring");
+    activate(cx);
+    redraw(cx);
+    assert!(focused_is(cx, &w.button), "the focus given back");
+    assert_band(cx, false, None, "the window made active again");
+    cx.simulate_keystrokes("shift-tab");
+    assert!(focused_is(cx, &w.field), "Shift+Tab focused the field");
+    assert_band(cx, true, Some("band-field"), "Shift+Tab after it");
+
+    apply_light(cx, Preset::Adwaita);
+    let opened = band_window(cx);
+    assert!(opened.is_some(), "the field has a focus handle");
+    let Some(w) = opened else {
+        return;
+    };
+    let cx = &mut VisualTestContext::from_window(w.window, cx);
+    activate(cx);
+    cx.simulate_keystrokes("tab");
+    assert!(band_flag(cx), "adwaita: Tab");
+    cx.deactivate_window();
+    activate(cx);
+    redraw(cx);
+    assert!(band_flag(cx), "adwaita: the window made active again");
 }
 
 /// Decision 18: each window's `Root` sets `Theme::focus_ring` for its own

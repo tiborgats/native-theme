@@ -30,7 +30,7 @@ use native_theme_gpui::icons::{IconUse, load_gpui_icon_with_scheme, mask_drawabl
 use native_theme_gpui::{AccessibilityPreferences, ActiveNativeTheme};
 use native_theme_showcase_support::rows;
 
-use crate::demo::{self, BodyRow, DataTableRow};
+use crate::demo::{self, BodyRow};
 use crate::info::InfoRegistry;
 use crate::info::buttons::ToolVariant;
 
@@ -252,9 +252,27 @@ The model's lengths are logical pixels (px<sub>logical</sub>), its areas px<sup>
 /// The 0.8.0 theme of the installed choice resolved for an inactive window
 /// (`ThemeContext::window_active` false), beside the one installed, for the
 /// views of an inactive window (`native_theme_gpui::geometry::title_bar_inactive`).
-pub(crate) struct Inactive(pub(crate) native_theme::ResolvedTheme);
+pub(crate) struct Inactive(pub(crate) Rc<native_theme::ResolvedTheme>);
 
 impl gpui::Global for Inactive {}
+
+/// The system's colours the installed choice was resolved from, for its
+/// scheme and contrast (`SystemOverrides::colors_for`); `None` for a preset
+/// read without the system's colours.
+#[cfg(feature = "widgets")]
+pub(crate) struct SystemColors(pub(crate) Option<Rc<native_theme::OsColors>>);
+
+#[cfg(feature = "widgets")]
+impl gpui::Global for SystemColors {}
+
+/// [`SystemColors`] of the installed choice: what `TitleBar::system_colors`
+/// reads.
+#[cfg(feature = "widgets")]
+pub(crate) fn system_colors(cx: &App) -> Option<Rc<native_theme::OsColors>> {
+    resolved(cx)?;
+    cx.try_global::<SystemColors>()
+        .and_then(|colors| colors.0.clone())
+}
 
 /// What the installed 0.8.0 theme was asked for (`Showcase::try_install`):
 /// the context it was resolved in (`Showcase::context`) and the
@@ -402,7 +420,25 @@ pub(crate) fn ghost_variant(cx: &App) -> ButtonCustomVariant {
 /// ([`Inactive`]), or `None` before `native_theme_gpui::apply` ran.
 pub(crate) fn inactive(cx: &App) -> Option<&native_theme::ResolvedTheme> {
     resolved(cx)?;
-    cx.try_global::<Inactive>().map(|inactive| &inactive.0)
+    cx.try_global::<Inactive>().map(|inactive| &*inactive.0)
+}
+
+/// [`inactive`], shared: what `TitleBar::inactive` keeps.
+#[cfg(feature = "widgets")]
+pub(crate) fn inactive_shared(cx: &App) -> Option<Rc<native_theme::ResolvedTheme>> {
+    resolved(cx)?;
+    cx.try_global::<Inactive>()
+        .map(|inactive| inactive.0.clone())
+}
+
+/// The page's ground, the installed 0.8.0 theme's `colors.window.background`,
+/// which a framed view's round corners stand on (`widgets::ViewFrame::ground`);
+/// `None` before `native_theme_gpui::apply` ran or where the theme states none.
+#[cfg(feature = "widgets")]
+pub(crate) fn page_ground(cx: &App) -> Option<gpui::Hsla> {
+    value(cx, |r| r.colors.window.background)
+        .flatten()
+        .map(native_theme_gpui::to_hsla)
 }
 
 /// The value `build` gives for the installed 0.8.0 theme, or `None` before
@@ -1615,35 +1651,24 @@ sample_table_delegate! {
         let stripes = self.parts.stripes();
         #[cfg(not(feature = "widgets"))]
         let stripes = data_table_stripes(cx);
-        let striped = stripes && !row_ix.is_multiple_of(2);
-        let (row, cells) = match self.rows.get(row_ix) {
-            Some(cells) => (
-                DataTableRow::Body(BodyRow {
-                    striped,
-                    last: row_ix.saturating_add(1) == self.rows.len(),
-                    selected: self.selected_row == Some(row_ix),
-                    selection_shown: self.selection_shown,
-                    right_clicked: self.right_clicked_row == Some(row_ix),
-                    unfocused: self.unfocused(),
-                }),
-                Some(cells.join(", ")),
-            ),
-            None => (DataTableRow::Filler { striped }, None),
+        let row = BodyRow {
+            striped: stripes && !row_ix.is_multiple_of(2),
+            last: row_ix.saturating_add(1) == self.rows.len(),
+            selected: self.selected_row == Some(row_ix),
+            selection_shown: self.selection_shown,
+            right_clicked: self.right_clicked_row == Some(row_ix),
+            unfocused: self.unfocused(),
         };
-        let filler = cells.is_none();
+        let cells = self.rows.get(row_ix).map(|cells| cells.join(", "));
         let tr = demo::data_table_row(&self.ui, cx, row_ix, row, cells);
         // A row of data outlined under the pointer and its grid as the theme
-        // states them (`widgets::TableParts::row_in`); the rows filling the
-        // table's height below the data are no rows a pointer marks.
+        // states them (`widgets::TableParts::row_in`).
         #[cfg(feature = "widgets")]
-        let tr = if filler {
-            self.parts.filler(row_ix, tr)
-        } else {
-            self.parts
-                .row_in(row_ix, tr, self.row_shown_selected(row_ix), window)
-        };
+        let tr = self
+            .parts
+            .row_in(row_ix, tr, self.row_shown_selected(row_ix), window);
         #[cfg(not(feature = "widgets"))]
-        let _ = (filler, window);
+        let _ = window;
         tr
     }
 
@@ -1746,12 +1771,8 @@ impl native_theme_gpui::widgets::TableSource for DisabledTableDelegate {
         _cx: &mut native_theme_gpui::widgets::TableCx<'_, Self>,
     ) -> Stateful<Div> {
         use gpui::InteractiveElement as _;
-        let tr = gpui::div().id(("row", row_ix));
-        if row_ix < Self::ROWS.len() {
-            self.parts.row(row_ix, tr, row_ix == 0)
-        } else {
-            self.parts.filler(row_ix, tr)
-        }
+        self.parts
+            .row(row_ix, gpui::div().id(("row", row_ix)), row_ix == 0)
     }
 
     fn render_td(

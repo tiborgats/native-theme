@@ -33,7 +33,7 @@ use crate::support::{metric, value, with_gap, with_padding};
 /// track lie at its ends (`switch.label_gap_stretches`). The model states no such width;
 /// it is the Basic page's own, the iced and egui showcases' `BASIC_WIDTH`
 /// too, so the three pages lay the same controls out alike.
-const BASIC_WIDTH: f32 = 140.0;
+pub(crate) const BASIC_WIDTH: f32 = 140.0;
 
 /// The width, in logical pixels, of the Basic page's text area, list,
 /// expander, card, separator and table: the Basic page's own, as
@@ -538,16 +538,30 @@ impl Showcase {
                         "basic-select",
                         &self.basic_select,
                         "Pick a fruit",
-                        // At least `combo_box.field(NONE).min_size[0]`, which
+                        // The field `BASIC_WIDTH` wide, at least
+                        // `combo_box.field(NONE).min_size[0]`, which
                         // `widgets::DropDown` (`geometry::select` without the
                         // theme-drawn widgets) sets on the trigger inside where
-                        // the theme states it: the box round it too, as the
-                        // iced and egui pages size theirs.
+                        // the theme states it, and the box round it the
+                        // field's stated margin wider, which the DropDown
+                        // keeps inside its box: as the iced and egui pages
+                        // size theirs.
                         value(cx, |r| {
-                            r.combo_box.field(native_theme::WidgetState::NONE).min_size[0]
+                            let field = r.combo_box.field(native_theme::WidgetState::NONE);
+                            let side = |bit: native_theme::PartStated, v: f32| {
+                                if field.stated.contains(bit) { v } else { 0.0 }
+                            };
+                            let margin =
+                                side(native_theme::PartStated::MARGIN_LEFT, field.margin.left)
+                                    + side(
+                                        native_theme::PartStated::MARGIN_RIGHT,
+                                        field.margin.right,
+                                    );
+                            let frame =
+                                field.min_size[0].map_or(BASIC_WIDTH, |min| BASIC_WIDTH.max(min));
+                            frame + margin
                         })
-                        .flatten()
-                        .map_or(width, |min| px(BASIC_WIDTH.max(min))),
+                        .map_or(width, px),
                     )
                     .into_any_element(),
                 ],

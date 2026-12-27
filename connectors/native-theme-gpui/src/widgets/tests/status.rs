@@ -1039,7 +1039,8 @@ fn the_sidebar_is_walked_by_arrows_and_is_one_tab_stop(cx: &mut TestAppContext) 
 /// K278's gate: where the theme leaves `sidebar.interaction` unstated
 /// (kde-breeze's look kept), the focused sidebar answers no key, a right
 /// or a middle press chooses nothing, and a click chooses its item, each
-/// click of a double click too.
+/// click of a double click too, and one with Control on the chosen current
+/// item, which KDE's page list unselects (K554).
 #[gpui::test]
 fn without_kpageview_a_click_alone_chooses_a_sidebar_item(cx: &mut TestAppContext) {
     let chosen = Chosen::default();
@@ -1068,6 +1069,16 @@ fn without_kpageview_a_click_alone_chooses_a_sidebar_item(cx: &mut TestAppContex
     click_on(cx, ITEMS[0]);
     click_on(cx, ITEMS[0]);
     assert_eq!(*chosen.borrow(), [0, 0], "each click");
+    settle(cx);
+    let zero = bounds(cx, ITEMS[0]).center();
+    cx.simulate_mouse_down(zero, gpui::MouseButton::Left, Modifiers::control());
+    cx.simulate_mouse_up(zero, gpui::MouseButton::Left, Modifiers::control());
+    settle(cx);
+    assert_eq!(
+        *chosen.borrow(),
+        [0, 0, 0],
+        "Control and a click on the chosen current item choose it"
+    );
 }
 
 /// A sidebar of twelve items in a window 200 high, the last part-shown
@@ -1884,6 +1895,33 @@ fn space_on_the_remove_button_removes_the_tag(cx: &mut TestAppContext) {
     }
 }
 
+/// The gpui audit's row 2, the tag's Space hold gated: where the theme
+/// leaves `button.interaction` unstated (kde-breeze's look kept), a tag is
+/// gpui-base's button: Space, held, draws no press, and its release clicks
+/// it.
+#[gpui::test]
+fn without_qabstractbutton_a_tags_space_is_gpui_bases(cx: &mut TestAppContext) {
+    let mut r = kde(&ThemeContext::light());
+    r.button.interaction = None;
+    let clicks = Rc::new(Cell::new(0));
+    let kept = clicks.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| {
+            let kept = kept.clone();
+            Tag::new("tag", "Tag")
+                .on_click(move |_, _, _| kept.set(kept.get() + 1))
+                .into_any_element()
+        }),
+    );
+    cx.simulate_mouse_move(point(px(390.), px(390.)), None, Modifiers::default());
+    focus_next(cx);
+    let [rest, held] = super::button::space_held_look(cx);
+    assert_eq!(held, rest, "Space held draws a press");
+    assert_eq!(clicks.get(), 1, "the release clicks it");
+}
+
 /// A badge without children stands beside its neighbour: a count and an
 /// icon, where the theme states a badge, where it does not and without a
 /// theme.
@@ -2358,4 +2396,1127 @@ fn a_tag_without_a_handler_is_no_button(cx: &mut TestAppContext) {
             "{label}: {nodes:?}"
         );
     }
+}
+
+/// §16.7 (core round 69, K972): a kde-breeze title bar lays the window's
+/// icon out in the title bar's direction, `title_bar_direction`. Left to
+/// right the 20 box stands at (4, 4) to (23, 23); with `direction` Rtl at
+/// x w − 24 to w − 5, rows 4 to 23, a 64 px pixmap scaled to the box, as
+/// KWin in a right-to-left locale draws it (kde-more.md K952, K972, as
+/// corrected 2026-12-25: x 616..635 of 640); with `direction` Rtl and
+/// `decoration_direction` Ltr as left to right. gpui-component's window
+/// controls are left out: they follow the platform's button layout, which
+/// the connector cannot set (`window_icon`), and the test scene gives no
+/// read of an image's pixels, so the pixmap's halves are not checked.
+#[gpui::test]
+fn the_window_icon_lies_in_the_title_bars_direction(cx: &mut TestAppContext) {
+    use gpui_component::TitleBar;
+    use native_theme::{Preset, ThemeContext};
+    let pixmap: Vec<u8> = (0..64 * 64)
+        .flat_map(|at| {
+            if at % 64 < 32 {
+                [0xff, 0x00, 0x00, 0xff]
+            } else {
+                [0x00, 0x00, 0xff, 0xff]
+            }
+        })
+        .collect();
+    let cases = [
+        (ThemeContext::light(), false),
+        (ThemeContext::light().with_direction(Direction::Rtl), true),
+        (
+            ThemeContext::light()
+                .with_direction(Direction::Rtl)
+                .with_decoration_direction(Direction::Ltr),
+            false,
+        ),
+    ];
+    for (context, rtl) in cases {
+        let r = preset_resolved(Preset::KdeBreeze, &context);
+        assert_eq!(
+            r.context.title_bar_direction() == Direction::Rtl,
+            rtl,
+            "{context:?}"
+        );
+        let data = native_theme::icons::IconData::rgba(64, 64, pixmap.clone());
+        let icon = data.and_then(|data| crate::icons::WindowIcon::new(&r, &data));
+        assert!(icon.is_some(), "{context:?}: the icon converts");
+        let laid = r.clone();
+        let cx = window_with_preset_resolved(
+            cx,
+            &r,
+            Box::new(move |_, _| {
+                let lead = crate::icons::window_icon(&laid, icon.as_ref())
+                    .ok()
+                    .flatten();
+                let mut bar = TitleBar::new().window_controls(false);
+                if let Ok(style) = crate::geometry::title_bar(&laid) {
+                    *bar.style() = style;
+                }
+                let label = gpui::div().child("Title");
+                let bar = if rtl {
+                    bar.child(label).children(lead)
+                } else {
+                    bar.children(lead).child(label)
+                };
+                div()
+                    .w(px(640.))
+                    .debug_selector(|| "title-bar".into())
+                    .child(bar)
+                    .into_any_element()
+            }),
+        );
+        let bar = bounds(cx, "title-bar");
+        let frame = bounds(cx, "native-window-icon");
+        let image = bounds(cx, "native-window-icon-image");
+        let x = f32::from(frame.left() - bar.left());
+        let want_x = if rtl { 640. - 24. } else { 4. };
+        assert_eq!(
+            (x, f32::from(frame.top() - bar.top())),
+            (want_x, 4.),
+            "{context:?}: the box's corner"
+        );
+        assert_eq!(frame.size, gpui::size(px(20.), px(20.)), "{context:?}");
+        assert_eq!(
+            bar.size.height,
+            px(28.),
+            "{context:?}: K914, the bar 28 high"
+        );
+        assert_eq!(image, frame, "{context:?}: the 64 px pixmap fills the box");
+    }
+}
+
+/// K972 (§16.7): in a window that draws its own decoration, the connector's
+/// `TitleBar` under kde-breeze draws the caption buttons as its
+/// `caption_layout` lays them, gpui-component's controls off, so each is
+/// there once: left to right minimise, maximise and close at the right
+/// end, close at the bar's edge; right to left at the left end, close the
+/// leftmost, at the bar's left edge, the bar mirrored whole (K987). Close
+/// calls the bar's `on_close_window`; a right press on it closes nothing and
+/// opens no window menu (the test window's `show_window_menu` panics).
+/// Under adwaita, which states no layout, and in a window the system
+/// decorates, the bar is gpui-component's with its own controls.
+#[cfg(target_os = "linux")]
+#[gpui::test]
+fn the_caption_buttons_follow_the_layout_in_the_title_bars_direction(cx: &mut TestAppContext) {
+    use native_theme::{Preset, ThemeContext};
+    let cases = [
+        (Preset::KdeBreeze, ThemeContext::light(), true, Some(false)),
+        (
+            Preset::KdeBreeze,
+            ThemeContext::light().with_direction(Direction::Rtl),
+            true,
+            Some(true),
+        ),
+        (Preset::KdeBreeze, ThemeContext::light(), false, None),
+        (Preset::Adwaita, ThemeContext::light(), true, None),
+    ];
+    for (preset, context, client, rtl) in cases {
+        let r = preset_resolved(preset, &context);
+        let closed = Rc::new(Cell::new(0));
+        let count = closed.clone();
+        let laid = r.clone();
+        let cx = window_with_preset_resolved(
+            cx,
+            &r,
+            Box::new(move |_, _| {
+                let count = count.clone();
+                // The bar as the connector's title bar is laid: its height
+                // where the theme states one (K1109's buttons in a 28 bar).
+                let mut bar = crate::widgets::TitleBar::new()
+                    .on_close_window(move |_, _, _| count.set(count.get() + 1));
+                if let Ok(style) = crate::geometry::title_bar(&laid) {
+                    *bar.style() = style;
+                }
+                div()
+                    .w(px(640.))
+                    .debug_selector(|| "title-bar".into())
+                    .child(bar.child(div().child("Title")))
+                    .into_any_element()
+            }),
+        );
+        if client {
+            let handle = cx.update(|window, _| window.window_handle());
+            let tiling = gpui::Tiling::default();
+            cx.simulate_window_decorations_change(handle, gpui::Decorations::Client { tiling });
+        }
+        cx.update(|window, _| window.refresh());
+        redraw(cx);
+        let nodes = a11y_tree(cx);
+        let told = |key: &str, value: &str, n: &serde_json::Value| {
+            n.get(key).and_then(|v| v.as_str()) == Some(value)
+        };
+        // A window the system decorates draws no controls of either.
+        for label in ["Minimize", "Maximize", "Close"] {
+            let drawn = nodes
+                .iter()
+                .filter(|n| told("label", label, n) && told("role", "Button", n))
+                .count();
+            assert_eq!(
+                drawn,
+                usize::from(client),
+                "{preset:?} {context:?}: {label}: {nodes:?}"
+            );
+        }
+        let Some(rtl) = rtl else {
+            assert!(
+                cx.debug_bounds("native-caption-close").is_none(),
+                "{preset:?}, client decorated {client}: gpui-component's own controls"
+            );
+            continue;
+        };
+        let bar = bounds(cx, "title-bar");
+        let [min, max, close] = [
+            "native-caption-minimize",
+            "native-caption-maximize",
+            "native-caption-close",
+        ]
+        .map(|name| bounds(cx, name));
+        // K1109 (core round 76): each button 20 square, 4 below the bar's
+        // top, the trailing one 4 from the trailing edge, at a pitch of 24.
+        for (name, button) in [("minimise", min), ("maximise", max), ("close", close)] {
+            assert_eq!(
+                (button.size, button.top() - bar.top()),
+                (gpui::size(px(20.), px(20.)), px(4.)),
+                "{context:?}: {name}"
+            );
+        }
+        if rtl {
+            assert!(
+                close.right() <= max.left() && max.right() <= min.left(),
+                "close, maximise, minimise from the left: {close:?} {max:?} {min:?}"
+            );
+            assert_eq!(
+                (
+                    close.left() - bar.left(),
+                    max.left() - close.left(),
+                    min.left() - max.left()
+                ),
+                (px(4.), px(24.), px(24.)),
+                "close 4 from the left edge, a pitch of 24"
+            );
+        } else {
+            assert!(
+                min.right() <= max.left() && max.right() <= close.left(),
+                "minimise, maximise, close from the left: {min:?} {max:?} {close:?}"
+            );
+            assert_eq!(
+                (
+                    bar.right() - close.right(),
+                    close.left() - max.left(),
+                    max.left() - min.left()
+                ),
+                (px(4.), px(24.), px(24.)),
+                "close 4 from the right edge, a pitch of 24"
+            );
+        }
+        let right = gpui::MouseButton::Right;
+        cx.simulate_mouse_down(close.center(), right, Modifiers::default());
+        cx.simulate_mouse_up(close.center(), right, Modifiers::default());
+        settle(cx);
+        assert_eq!(closed.get(), 0, "{context:?}: a right press closes nothing");
+        cx.simulate_click(close.center(), Modifiers::default());
+        settle(cx);
+        assert_eq!(closed.get(), 1, "{context:?}: close calls on_close_window");
+    }
+}
+
+/// K972: kde-breeze's caption keeps the buttons the window supports
+/// (`Window::window_controls`), close always, and draws a maximised
+/// window's maximise button as restore.
+#[test]
+fn the_caption_keeps_the_supported_buttons_and_restores_a_maximised_window() {
+    use crate::widgets::caption_bar::Caption;
+    use native_theme::{CaptionButtonKind as K, Preset, ThemeContext};
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let all = gpui::WindowControls::default();
+    let kinds = |maximized: bool, supported: gpui::WindowControls| {
+        let caption = Caption::of(&r, maximized, supported);
+        assert!(
+            matches!(caption, Ok(Some(_))),
+            "kde-breeze's caption maps: {caption:?}"
+        );
+        caption
+            .ok()
+            .flatten()
+            .map(|c| {
+                c.leading
+                    .iter()
+                    .chain(&c.trailing)
+                    .map(|(kind, _)| *kind)
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default()
+    };
+    assert_eq!(kinds(false, all), [K::Minimize, K::Maximize, K::Close]);
+    assert_eq!(kinds(true, all), [K::Minimize, K::Restore, K::Close]);
+    let none = gpui::WindowControls {
+        fullscreen: false,
+        maximize: false,
+        minimize: false,
+        window_menu: false,
+    };
+    assert_eq!(kinds(false, none), [K::Close]);
+    let no_minimize = gpui::WindowControls {
+        minimize: false,
+        ..all
+    };
+    assert_eq!(kinds(true, no_minimize), [K::Restore, K::Close]);
+}
+
+/// A caption button's look takes the least size, the margin and the solid
+/// fill its part states in each pointer state, the icon's colour in each
+/// and its size at rest; it refuses, at the part's or the icon's home, a
+/// property it does not draw, a most size other than the least, a fill of
+/// layers, a length that is no finite 0 or more, and an icon size under the
+/// pointer other than the resting one, a transition that is not at once and
+/// corners other than a pill. `caption_unmapped` is empty under kde-breeze
+/// (a layout and its looks, K1124 to K1128) and adwaita (none).
+#[test]
+fn a_caption_buttons_look_takes_its_values_and_refuses_what_it_does_not_draw() {
+    use crate::widgets::caption_bar::ButtonLook;
+    use native_theme::{
+        BlendMode, Color, IconStated, IconStyle, Paint, PaintLayer, PartStated, PartStyle, Preset,
+        ThemeContext, WidgetState,
+    };
+    const RED: Color = Color::rgb(1., 0., 0.);
+    const BLUE: Color = Color::rgb(0., 0., 1.);
+    const GREEN: Color = Color::rgb(0., 1., 0.);
+    const BLACK: Color = Color::rgb(0., 0., 0.);
+    const HOMES: (&str, &str) = ("part", "icon");
+    let hovered = |state: WidgetState| state.contains(WidgetState::HOVER);
+    let pressed = |state: WidgetState| state.contains(WidgetState::PRESSED);
+    let part = |state: WidgetState| {
+        let mut p = PartStyle::default();
+        p.stated = PartStated::FILL | PartStated::MARGIN_TOP | PartStated::MARGIN_LEFT;
+        p.min_size = [Some(30.), Some(if hovered(state) { 26. } else { 24. })];
+        p.margin.top = if pressed(state) { 3. } else { 2. };
+        p.margin.left = 1.;
+        p.fill = Paint::Solid(if hovered(state) { BLUE } else { RED });
+        p
+    };
+    let icon = |state: WidgetState| {
+        let mut i = IconStyle::default();
+        i.stated = IconStated::SIZE | IconStated::COLOR;
+        i.size = 16.;
+        i.color = if pressed(state) { GREEN } else { BLACK };
+        i
+    };
+    let look = ButtonLook::from_states(part, icon, HOMES);
+    assert!(look.is_ok(), "{look:?}");
+    let Ok(look) = look else { return };
+    let some = |v: f32| Some(px(v));
+    assert_eq!(
+        look.size,
+        [
+            [some(30.), some(24.)],
+            [some(30.), some(26.)],
+            [some(30.), some(26.)]
+        ]
+    );
+    assert_eq!(
+        look.margin,
+        [
+            [some(2.), None, None, some(1.)],
+            [some(2.), None, None, some(1.)],
+            [some(3.), None, None, some(1.)]
+        ]
+    );
+    let (red, blue) = (crate::hsla(RED), crate::hsla(BLUE));
+    assert_eq!(look.fill, [Some(red), Some(blue), Some(blue)]);
+    assert_eq!(look.icon_size, some(16.));
+    let (black, green) = (crate::hsla(BLACK), crate::hsla(GREEN));
+    assert_eq!(look.icon_color, [Some(black), Some(black), Some(green)]);
+
+    type PartEdit = fn(&mut PartStyle);
+    let refused_parts: [(&str, PartEdit); 9] = [
+        ("a fade", |p| {
+            p.stated |= PartStated::FADES;
+            p.fades = Some(
+                vec![native_theme::FlagFade::new(
+                    WidgetState::HOVER,
+                    WidgetState::NONE,
+                    PartStated::FILL,
+                    native_theme::FadeDrawn::Both,
+                    native_theme::Transition {
+                        duration_ms: 100,
+                        delay_ms: 0,
+                        timing: native_theme::Timing::Linear,
+                    },
+                )]
+                .into(),
+            );
+        }),
+        ("a pill whose curve is not circular", |p| {
+            p.stated |= PartStated::CORNERS;
+            p.corners.radius = native_theme::CornerRadius::Pill;
+            p.corners.curve = native_theme::CornerCurve::Continuous;
+        }),
+        ("a stroke", |p| p.stated |= PartStated::STROKE),
+        ("a transition of 100 ms", |p| {
+            p.stated |= PartStated::TRANSITION;
+            p.transition = Some(native_theme::Transition {
+                duration_ms: 100,
+                delay_ms: 0,
+                timing: native_theme::Timing::Linear,
+            });
+        }),
+        ("corners other than a pill", |p| {
+            p.stated |= PartStated::CORNERS;
+            p.corners.radius = native_theme::CornerRadius::Uniform(4.);
+        }),
+        ("a most size", |p| p.max_size = [Some(40.), None]),
+        ("a fill of layers", |p| {
+            p.fill = Paint::layers(vec![PaintLayer::Solid {
+                color: RED,
+                blend: BlendMode::default(),
+            }])
+        }),
+        ("a negative margin", |p| p.margin.left = -1.),
+        ("a size that is not finite", |p| {
+            p.min_size = [Some(f32::NAN), None]
+        }),
+    ];
+    for (what, edit) in refused_parts {
+        let refused = ButtonLook::from_states(
+            |state| {
+                let mut p = part(state);
+                edit(&mut p);
+                p
+            },
+            icon,
+            HOMES,
+        );
+        assert_eq!(refused, Err(crate::Unmapped("part")), "{what}");
+    }
+    type IconEdit = fn(&mut IconStyle, WidgetState);
+    let refused_icons: [(&str, IconEdit); 3] = [
+        ("an icon opacity", |i, _| i.stated |= IconStated::OPACITY),
+        ("an icon fade", |i, _| {
+            i.stated |= IconStated::FADES;
+            i.fades = Some(
+                vec![native_theme::FlagFade::new(
+                    WidgetState::HOVER,
+                    WidgetState::NONE,
+                    IconStated::COLOR,
+                    native_theme::FadeDrawn::Both,
+                    native_theme::Transition {
+                        duration_ms: 100,
+                        delay_ms: 0,
+                        timing: native_theme::Timing::Linear,
+                    },
+                )]
+                .into(),
+            );
+        }),
+        ("a hover icon size", |i, state| {
+            if state.contains(WidgetState::HOVER) {
+                i.size = 20.;
+            }
+        }),
+    ];
+    for (what, edit) in refused_icons {
+        let refused = ButtonLook::from_states(
+            part,
+            |state| {
+                let mut i = icon(state);
+                edit(&mut i, state);
+                i
+            },
+            HOMES,
+        );
+        assert_eq!(refused, Err(crate::Unmapped("icon")), "{what}");
+    }
+    for preset in [Preset::KdeBreeze, Preset::Adwaita] {
+        let r = preset_resolved(preset, &ThemeContext::light());
+        assert_eq!(
+            crate::widgets::caption_unmapped(&r),
+            [],
+            "{preset:?}: every caption look is drawn"
+        );
+    }
+}
+
+/// K1124 to K1128 (core round 78): kde-breeze's caption looks, light and
+/// dark. Minimise, maximise and restore are lit in the foreground
+/// (#232629 / #fcfcfc) hovered and at 30 % pressed, close #ff98a2 hovered
+/// and #6d2229 pressed in an active window; each lit fill a pill drawn on
+/// KWin's circle, 0.9 of the box, nothing at rest; the glyph in the
+/// foreground at rest and in the title bar's fill while lit.
+#[test]
+fn kde_breezes_caption_buttons_light_a_circle_in_their_stated_colours() {
+    use crate::widgets::caption_bar::ButtonLook;
+    use native_theme::{CaptionButtonKind as K, Color, WidgetState, WindowState};
+    let rgb = |hex: u32| {
+        let [r, g, b, a] = hex.to_be_bytes();
+        crate::hsla(Color::from_srgb8(r, g, b, a))
+    };
+    for (ctx, fg) in [
+        (ThemeContext::light(), 0x2326_29ff),
+        (ThemeContext::dark(), 0xfcfc_fcff),
+    ] {
+        let r = kde(&ctx);
+        let bar = crate::fill_of(
+            &r.window.title_bar(WindowState::default()),
+            "window.title_bar",
+        )
+        .ok()
+        .flatten();
+        assert!(bar.is_some(), "{ctx:?}: the bar's fill");
+        let fg = rgb(fg);
+        let faded = gpui::Hsla { a: 0.3, ..fg };
+        for (kind, hover, pressed) in [
+            (K::Minimize, fg, faded),
+            (K::Maximize, fg, faded),
+            (K::Restore, fg, faded),
+            (K::Close, rgb(0xff98_a2ff), rgb(0x6d22_29ff)),
+        ] {
+            let look = ButtonLook::of(&r, kind);
+            assert!(look.is_ok(), "{ctx:?} {kind:?}: {look:?}");
+            let Ok(look) = look else { continue };
+            let [rest, lit, held] = look.fill;
+            assert_eq!(rest, None, "{ctx:?} {kind:?}: no fill at rest");
+            assert!(
+                lit.is_some_and(|c| same(c, hover)) && held.is_some_and(|c| same(c, pressed)),
+                "{ctx:?} {kind:?}: {lit:?} {held:?}"
+            );
+            assert_eq!(look.pill, [false, true, true], "{ctx:?} {kind:?}");
+            assert_eq!(look.pill_share, 0.9, "{ctx:?} {kind:?}: K1124");
+            assert!(look.kwin, "{ctx:?} {kind:?}: KWin's decoration");
+            let ink = [Some(fg), bar, bar];
+            assert!(
+                look.icon_color
+                    .iter()
+                    .zip(ink)
+                    .all(|(got, want)| matches!((got, want), (Some(g), Some(w)) if same(*g, w))),
+                "{ctx:?} {kind:?}: the glyph {:?}",
+                look.icon_color
+            );
+        }
+        let at_once = r.window.caption_button(K::Close, WidgetState::HOVER);
+        assert_eq!(at_once.stated_fades(), Some(&[][..]), "K1127: no fade");
+    }
+}
+
+/// K1124, K1126: in a window that draws its own decoration, kde-breeze's
+/// close button lights a circle 18 across in its 20 box, centred, at 1 from
+/// each side, its corners round: #ff98a2 hovered, #6d2229 pressed and still
+/// pressed with the pointer moved off it, nothing once released off it; no
+/// fill of the whole box in any state.
+#[cfg(target_os = "linux")]
+#[gpui::test]
+fn kde_breezes_close_button_lights_kwins_circle(cx: &mut TestAppContext) {
+    let r = kde(&ThemeContext::light());
+    let laid = r.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| {
+            let mut bar = crate::widgets::TitleBar::new();
+            if let Ok(style) = crate::geometry::title_bar(&laid) {
+                *bar.style() = style;
+            }
+            div()
+                .w(px(640.))
+                .child(bar.child(div().child("Title")))
+                .into_any_element()
+        }),
+    );
+    let handle = cx.update(|window, _| window.window_handle());
+    let tiling = gpui::Tiling::default();
+    cx.simulate_window_decorations_change(handle, gpui::Decorations::Client { tiling });
+    cx.update(|window, _| window.refresh());
+    redraw(cx);
+    let close = bounds(cx, "native-caption-close");
+    assert_eq!(close.size, gpui::size(px(20.), px(20.)), "K1109");
+    let circle = Bounds::new(
+        close.origin + gpui::point(px(1.), px(1.)),
+        gpui::size(px(18.), px(18.)),
+    );
+    let colour = |hex: u32| {
+        let [r, g, b, a] = hex.to_be_bytes();
+        crate::hsla(native_theme::Color::from_srgb8(r, g, b, a))
+    };
+    let lit = |cx: &mut VisualTestContext| -> Vec<gpui::Hsla> {
+        let on_circle: Vec<gpui::Hsla> = quads_on(cx, circle)
+            .iter()
+            .filter(|q| {
+                let half = q.bounds.size.width.0 / 2.;
+                (q.corner_radii.top_left.0 - half).abs() < 1.
+                    && (q.corner_radii.bottom_right.0 - half).abs() < 1.
+            })
+            .filter_map(|q| q.background.as_solid())
+            .filter(|c| c.a > 0.)
+            .collect();
+        let on_box = quads_on(cx, close)
+            .iter()
+            .filter_map(|q| q.background.as_solid())
+            .filter(|c| c.a > 0.)
+            .count();
+        assert_eq!(on_box, 0, "no fill of the whole box");
+        on_circle
+    };
+    assert_eq!(lit(cx), [], "nothing at rest");
+    cx.simulate_mouse_move(close.center(), None, Modifiers::default());
+    settle(cx);
+    let hovered = lit(cx);
+    assert!(
+        hovered.len() == 1 && hovered.iter().all(|c| same(*c, colour(0xff98_a2ff))),
+        "hovered: {hovered:?}"
+    );
+    let left = gpui::MouseButton::Left;
+    cx.simulate_mouse_down(close.center(), left, Modifiers::default());
+    settle(cx);
+    let pressed_colour = colour(0x6d22_29ff);
+    let pressed = lit(cx);
+    assert!(
+        pressed.len() == 1 && pressed.iter().all(|c| same(*c, pressed_colour)),
+        "pressed: {pressed:?}"
+    );
+    let off = close.center() + gpui::point(px(0.), px(200.));
+    cx.simulate_mouse_move(off, Some(left), Modifiers::default());
+    settle(cx);
+    let held = lit(cx);
+    assert!(
+        held.len() == 1 && held.iter().all(|c| same(*c, pressed_colour)),
+        "held off the button: {held:?}"
+    );
+    cx.simulate_mouse_up(off, left, Modifiers::default());
+    settle(cx);
+    assert_eq!(lit(cx), [], "released off the button");
+}
+
+/// Review 35's M1 (K1125, core 79's Q60): in an inactive window the bar
+/// given the theme resolved for an inactive window (`TitleBar::inactive`)
+/// lights kde-breeze's hovered close button #da4453, not the active
+/// window's #ff98a2, and a hovered minimise button's glyph is lit in the
+/// inactive bar's fill.
+#[cfg(target_os = "linux")]
+#[gpui::test]
+fn an_inactive_windows_close_button_hovers_in_the_inactive_look(cx: &mut TestAppContext) {
+    use crate::widgets::caption_bar::ButtonLook;
+    use native_theme::CaptionButtonKind as K;
+    let r = kde(&ThemeContext::light());
+    let inactive = kde(&ThemeContext::light().with_window_active(false));
+    let colour = |hex: u32| {
+        let [r, g, b, a] = hex.to_be_bytes();
+        crate::hsla(native_theme::Color::from_srgb8(r, g, b, a))
+    };
+    let looks = (
+        ButtonLook::of(&inactive, K::Close),
+        ButtonLook::of(&inactive, K::Minimize),
+    );
+    let bar = crate::fill_of(
+        &inactive
+            .window
+            .title_bar(native_theme::WindowState::default()),
+        "window.title_bar",
+    )
+    .ok()
+    .flatten();
+    assert!(
+        looks
+            .0
+            .as_ref()
+            .is_ok_and(|l| l.fill[1].is_some_and(|c| same(c, colour(0xda44_53ff))))
+            && matches!((&looks.1, bar), (Ok(l), Some(bar)) if l.icon_color[1].is_some_and(|c| same(c, bar))),
+        "the inactive looks: {looks:?}, the bar {bar:?}"
+    );
+    let laid = r.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| {
+            let mut bar =
+                crate::widgets::TitleBar::new().inactive(std::rc::Rc::new(inactive.clone()));
+            if let Ok(style) = crate::geometry::title_bar(&laid) {
+                *bar.style() = style;
+            }
+            div()
+                .w(px(640.))
+                .child(bar.child(div().child("Title")))
+                .into_any_element()
+        }),
+    );
+    let handle = cx.update(|window, _| window.window_handle());
+    let tiling = gpui::Tiling::default();
+    cx.simulate_window_decorations_change(handle, gpui::Decorations::Client { tiling });
+    cx.deactivate_window();
+    cx.update(|window, _| window.refresh());
+    redraw(cx);
+    let close = bounds(cx, "native-caption-close");
+    let circle = Bounds::new(
+        close.origin + gpui::point(px(1.), px(1.)),
+        gpui::size(px(18.), px(18.)),
+    );
+    cx.simulate_mouse_move(close.center(), None, Modifiers::default());
+    settle(cx);
+    let lit: Vec<gpui::Hsla> = quads_on(cx, circle)
+        .iter()
+        .filter_map(|q| q.background.as_solid())
+        .filter(|c| c.a > 0.)
+        .collect();
+    assert!(
+        lit.len() == 1 && lit.iter().all(|c| same(*c, colour(0xda44_53ff))),
+        "inactive, hovered: {lit:?}"
+    );
+}
+
+/// kde-breeze resolved over the system's colours `colours` (light, normal
+/// contrast), in an active window or not.
+fn kde_over(colours: native_theme::OsColors, active: bool) -> ResolvedTheme {
+    use native_theme::{Contrast, Preset, Scheme, SystemOverrides, Theme};
+    let mut system = SystemOverrides::default();
+    system.color_schemes = vec![((Scheme::Light, Contrast::Normal), colours)];
+    system.scheme = Some(Scheme::Light);
+    Theme::preset(Preset::KdeBreeze)
+        .with_system_overrides(system)
+        .resolve(&ThemeContext::light().with_window_active(active))
+}
+
+/// The system's colours of a scheme whose title text KWin reads as invalid
+/// (`OsColors::kde_title_text_invalid`, kde-more.md K1235, K1242).
+fn invalid_title_text() -> native_theme::OsColors {
+    let mut colours = native_theme::OsColors::default();
+    colours.kde_title_text_invalid = [true; 2];
+    colours
+}
+
+/// The connector's title bar of `r` in a window that draws its own
+/// decoration, given the system's colours `colours` where some.
+#[cfg(target_os = "linux")]
+fn own_title_bar<'a>(
+    cx: &'a mut TestAppContext,
+    r: &ResolvedTheme,
+    colours: Option<native_theme::OsColors>,
+) -> &'a mut VisualTestContext {
+    let laid = r.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        r,
+        Box::new(move |_, _| {
+            let mut bar = crate::widgets::TitleBar::new();
+            if let Some(colours) = &colours {
+                bar = bar.system_colors(colours);
+            }
+            if let Ok(style) = crate::geometry::title_bar(&laid) {
+                *bar.style() = style;
+            }
+            div()
+                .w(px(640.))
+                .child(bar.child(div().debug_selector(|| "title".into()).child("Title")))
+                .into_any_element()
+        }),
+    );
+    let handle = cx.update(|window, _| window.window_handle());
+    let tiling = gpui::Tiling::default();
+    cx.simulate_window_decorations_change(handle, gpui::Decorations::Client { tiling });
+    cx.update(|window, _| window.refresh());
+    redraw(cx);
+    cx
+}
+
+/// Core 86 (kde-more.md K1235, K1242): under an invalid title text KWin
+/// draws no minimize, maximize or restore glyph and no resting close glyph;
+/// the theme leaves their colours unstated, and the bar draws none of the
+/// first three and the close glyph only where its colour is stated, no
+/// colour standing in. Elsewhere every glyph is drawn as before.
+#[test]
+fn an_invalid_title_text_leaves_the_glyphs_kwin_leaves_out() {
+    use crate::widgets::caption_bar::{ButtonLook, glyph_inks};
+    use native_theme::CaptionButtonKind as K;
+    let r = kde_over(invalid_title_text(), true);
+    let minimize = ButtonLook::of(&r, K::Minimize).map(|look| look.icon_color);
+    assert_eq!(minimize, Ok([None; 3]), "the theme states no glyph colour");
+    let hex = |hex: u32| {
+        let [r, g, b, a] = hex.to_be_bytes();
+        crate::hsla(native_theme::Color::from_srgb8(r, g, b, a))
+    };
+    let (lit, rest, own) = (hex(0xffff_ffff), hex(0x2326_29ff), hex(0x00ff_00ff));
+    let stated = [None, Some(lit), None];
+    let drawn = [Some(rest), Some(lit), Some(own)];
+    let clear = gpui::transparent_black();
+    for kind in [K::Minimize, K::Maximize, K::Restore, K::Close] {
+        assert_eq!(
+            glyph_inks(kind, false, stated, drawn),
+            Some(drawn),
+            "{kind:?}, a valid title text"
+        );
+    }
+    for kind in [K::Minimize, K::Maximize, K::Restore] {
+        assert_eq!(glyph_inks(kind, true, stated, drawn), None, "{kind:?}");
+    }
+    assert_eq!(
+        glyph_inks(K::Close, true, stated, drawn),
+        Some([Some(clear), Some(lit), Some(clear)]),
+        "close"
+    );
+}
+
+/// Core 86: a translucent close colour (the four-number form) is laid over
+/// the title bar's fill, as KWin lays it: the hovered close circle is
+/// painted in the stated fill, its alpha kept, after the bar's fill under
+/// it, which the renderer then shows through it. Official GPUI alone: GPUI
+/// Fast's scene is not read in paint order.
+#[cfg(all(target_os = "linux", not(feature = "gpui-fast")))]
+#[gpui::test]
+fn a_translucent_close_colour_is_laid_over_the_title_bars_fill(cx: &mut TestAppContext) {
+    use crate::widgets::caption_bar::ButtonLook;
+    use native_theme::CaptionButtonKind as K;
+    let mut colours = native_theme::OsColors::default();
+    colours.kde_title_bar_inactive_negative = Some(native_theme::Color::new(0.8, 0.2, 0.3, 0.5));
+    let r = kde_over(colours, true);
+    let fill = ButtonLook::of(&r, K::Close)
+        .ok()
+        .and_then(|look| look.fill[1])
+        .expect("a hovered close fill");
+    assert!(fill.a < 1.0, "the stated fill is translucent: {fill:?}");
+    let cx = own_title_bar(cx, &r, None);
+    let close = bounds(cx, "native-caption-close");
+    cx.simulate_mouse_move(close.center(), None, Modifiers::default());
+    settle(cx);
+    let (scale, quads) =
+        cx.update(|window, _| (window.scale_factor(), scene_read::scene_quads(window)));
+    let centre = close.center().scale(scale);
+    let lit = quads.iter().position(|q| {
+        q.bounds.contains(&centre) && q.background.as_solid().is_some_and(|c| same(c, fill))
+    });
+    // The bar's own fill: the last wide box under the circle before it.
+    let ground = lit.and_then(|lit| {
+        quads[..lit].iter().rposition(|q| {
+            q.bounds.contains(&centre)
+                && q.bounds.size.width.0 >= 600.0 * scale
+                && q.bounds.size.height.0 >= f32::from(close.size.height) * scale
+                && q.background.as_solid().is_none_or(|c| c.a > 0.)
+        })
+    });
+    let Some(ground) = ground else {
+        panic!("the bar's fill and the translucent circle over it: lit at {lit:?}: {quads:?}");
+    };
+    // Review gpui 37b S3: under KWin's decoration the bar is the theme's flat
+    // fill (kde-more.md K1037), not upstream's gradient.
+    let bar = crate::fill_color(&r.window.title_bar(native_theme::WindowState::default()))
+        .expect("kde-breeze states the title bar's fill");
+    assert!(
+        quads[ground]
+            .background
+            .as_solid()
+            .is_some_and(|c| same(c, bar)),
+        "the ground under the circle {:?}, the theme's bar {bar:?}",
+        quads[ground].background
+    );
+}
+
+/// Review gpui 37b S4: under an invalid title text the bar's own caption
+/// buttons lay no minimize or maximize glyph and the close one; with a
+/// valid title every glyph (kde-more.md K1235, K1242).
+#[cfg(target_os = "linux")]
+#[gpui::test]
+fn an_invalid_title_text_lays_no_glyph_kwin_leaves_out(base: &mut TestAppContext) {
+    let glyphs = |cx: &mut VisualTestContext| {
+        [
+            "native-caption-minimize-glyph",
+            "native-caption-maximize-glyph",
+            "native-caption-close-glyph",
+        ]
+        .map(|glyph| cx.debug_bounds(glyph).is_some())
+    };
+    for (what, colours, want) in [
+        (
+            "an invalid title text",
+            invalid_title_text(),
+            [false, false, true],
+        ),
+        (
+            "a valid title text",
+            native_theme::OsColors::default(),
+            [true, true, true],
+        ),
+    ] {
+        let cx = own_title_bar(base, &kde_over(colours.clone(), true), Some(colours));
+        assert!(
+            cx.debug_bounds("native-caption-close").is_some(),
+            "{what}, precondition: the bar's own caption buttons"
+        );
+        assert_eq!(glyphs(cx), want, "{what}");
+    }
+}
+
+/// Core 86: a translucent title colour (the four-number form) keeps its
+/// alpha in the bar's text colour, so the title is laid over the bar's
+/// fill, as KWin lays it.
+#[test]
+fn a_translucent_title_colour_keeps_its_alpha() {
+    let mut colours = native_theme::OsColors::default();
+    let mut surfaces = native_theme::OsSurfaceOverrides::default();
+    let title = native_theme::Color::new(0.1, 0.2, 0.3, 0.5);
+    surfaces.title_bar = Some(native_theme::SurfaceColors::new(
+        None,
+        Some(title),
+        None,
+        None,
+        None,
+    ));
+    colours.surfaces = Some(surfaces);
+    let r = kde_over(colours, true);
+    let stated = r.window.title(native_theme::WindowState::default());
+    assert!(
+        stated.stated.contains(native_theme::TextStated::COLOR)
+            && (stated.color.a - 0.5).abs() < 1e-3,
+        "the theme states the translucent title: {:?}",
+        stated.color
+    );
+    let style = crate::geometry::title_bar(&r).expect("the title bar maps");
+    let text = style.text.color.expect("a title colour");
+    assert!(
+        same(text, crate::hsla(stated.color)) && (text.a - 0.5).abs() < 1e-3,
+        "the bar's title {text:?}, the theme's {:?}",
+        stated.color
+    );
+}
+
+/// Core 80 (kde-more.md K1152): under KWin's decoration a lit state whose
+/// fill is stated and whose glyph is not (the close glyph under a negative
+/// colour other than #da4453, minimize without a Header group) keeps the
+/// resting glyph, gpui-component's where none is stated at rest; an
+/// unstated fill is the button at rest. Elsewhere what is unstated is
+/// gpui-component's.
+#[test]
+fn a_kwin_lit_state_without_a_glyph_keeps_the_resting_one() {
+    use crate::widgets::caption_bar::lit_look;
+    let hex = |hex: u32| {
+        let [r, g, b, a] = hex.to_be_bytes();
+        crate::hsla(native_theme::Color::from_srgb8(r, g, b, a))
+    };
+    let (fill, glyph, rest) = (hex(0xff98_a2ff), hex(0xffff_ffff), hex(0x2326_29ff));
+    let own = (hex(0x0000_ffff), hex(0x00ff_00ff));
+    let clear = gpui::transparent_black();
+    let cases = [
+        (
+            "kwin, no glyph",
+            true,
+            (Some(fill), None),
+            Some(rest),
+            (fill, rest),
+        ),
+        (
+            "kwin, nothing at rest",
+            true,
+            (Some(fill), None),
+            None,
+            (fill, own.1),
+        ),
+        (
+            "kwin, a glyph",
+            true,
+            (Some(fill), Some(glyph)),
+            Some(rest),
+            (fill, glyph),
+        ),
+        (
+            "kwin, no fill",
+            true,
+            (None, Some(glyph)),
+            Some(rest),
+            (clear, rest),
+        ),
+        (
+            "elsewhere, no glyph",
+            false,
+            (Some(fill), None),
+            Some(rest),
+            (fill, own.1),
+        ),
+        ("elsewhere, no fill", false, (None, None), Some(rest), own),
+    ];
+    for (what, kwin, stated, at_rest, want) in cases {
+        assert_eq!(lit_look(kwin, stated, at_rest, own), want, "{what}");
+    }
+}
+
+/// Review 35's S2: a pill fill under KWin's decoration is a circle 0.9 of
+/// the box's shorter side, centred, in a box that is not square: 18
+/// across in a 30 x 20 box, 6 in from its sides and 1 from its top.
+#[gpui::test]
+fn kwins_lit_circle_takes_the_boxs_shorter_side(cx: &mut TestAppContext) {
+    use crate::widgets::caption_bar::{ButtonLook, caption_button};
+    use native_theme::CaptionButtonKind;
+    let blue = gpui::blue();
+    let look = ButtonLook {
+        size: [[Some(px(30.)), Some(px(20.))]; 3],
+        margin: [[None; 4]; 3],
+        fill: [None, Some(blue), Some(blue)],
+        pill: [false, true, true],
+        pill_share: crate::widgets::caption_bar::KWIN_LIT_CIRCLE,
+        kwin: true,
+        icon_size: None,
+        icon_color: [None; 3],
+    };
+    let cx = window_with(
+        cx,
+        None,
+        Box::new(move |_, cx| {
+            div()
+                .flex()
+                .h(px(40.))
+                .child(caption_button(
+                    CaptionButtonKind::Maximize,
+                    look.clone(),
+                    false,
+                    "Maximize".into(),
+                    None,
+                    gpui::Corners::default(),
+                    cx,
+                ))
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    let button = bounds(cx, "native-caption-maximize");
+    cx.simulate_mouse_move(button.center(), None, Modifiers::default());
+    settle(cx);
+    let circle = Bounds::new(
+        button.origin + gpui::point(px(6.), px(1.)),
+        gpui::size(px(18.), px(18.)),
+    );
+    let lit = cx.update(|window, _| {
+        let s = window.scale_factor();
+        let want = circle.scale(s);
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| q.background.as_solid() == Some(blue))
+            .map(|q| (q.bounds == want, q.corner_radii.top_left.0 / s))
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(lit, [(true, 9.)], "the hovered circle on {circle:?}");
+}
+
+/// A caption button draws its look: the resting least size, margin and
+/// fill, and under the pointer the hover look's size and fill.
+#[gpui::test]
+fn a_caption_button_draws_its_size_margin_and_fill(cx: &mut TestAppContext) {
+    use crate::widgets::caption_bar::{ButtonLook, caption_button};
+    use native_theme::CaptionButtonKind;
+    let (red, blue) = (gpui::red(), gpui::blue());
+    let look = ButtonLook {
+        size: [
+            [Some(px(30.)), Some(px(24.))],
+            [Some(px(30.)), Some(px(26.))],
+            [Some(px(30.)), Some(px(26.))],
+        ],
+        margin: [[Some(px(2.)), None, None, Some(px(5.))]; 3],
+        fill: [Some(red), Some(blue), Some(blue)],
+        pill: [false; 3],
+        pill_share: 1.0,
+        kwin: false,
+        icon_size: None,
+        icon_color: [None; 3],
+    };
+    let cx = window_with(
+        cx,
+        None,
+        Box::new(move |_, cx| {
+            div()
+                .debug_selector(|| "caption-row".into())
+                .flex()
+                .h(px(40.))
+                .child(caption_button(
+                    CaptionButtonKind::Minimize,
+                    look.clone(),
+                    false,
+                    "Minimize".into(),
+                    None,
+                    gpui::Corners::default(),
+                    cx,
+                ))
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    let row = bounds(cx, "caption-row");
+    let button = bounds(cx, "native-caption-minimize");
+    assert_eq!(
+        (button.left() - row.left(), button.top() - row.top()),
+        (px(5.), px(2.)),
+        "the margin"
+    );
+    assert_eq!(button.size, gpui::size(px(30.), px(24.)), "the least size");
+    let filled = |cx: &mut VisualTestContext, b, colour: gpui::Hsla| {
+        quads_on(cx, b)
+            .iter()
+            .any(|q| q.background.as_solid() == Some(colour))
+    };
+    assert!(filled(cx, button, red), "the resting fill");
+    cx.simulate_mouse_move(button.center(), None, Modifiers::default());
+    redraw(cx);
+    redraw(cx);
+    let hovered = bounds(cx, "native-caption-minimize");
+    assert_eq!(hovered.size, gpui::size(px(30.), px(26.)), "the hover size");
+    assert!(filled(cx, hovered, blue), "the hover fill");
+}
+
+/// Core 79: under KWin's decoration a caption button whose hovered and
+/// pressed fills the theme leaves unstated (their glyph colours unstated
+/// with them) draws nothing extra under the pointer or pressed: no fill,
+/// neither the theme's nor gpui-component's own, and the resting glyph.
+#[gpui::test]
+fn a_kwin_caption_button_without_a_stated_lit_fill_draws_nothing_extra(cx: &mut TestAppContext) {
+    use crate::widgets::caption_bar::{ButtonLook, caption_button};
+    use native_theme::CaptionButtonKind;
+    let r = kde(&ThemeContext::light());
+    let stated = ButtonLook::of(&r, CaptionButtonKind::Close);
+    assert!(
+        stated
+            .as_ref()
+            .is_ok_and(|look| look.kwin && look.fill[1].is_some()),
+        "precondition: kde-breeze's close button lit in KWin's circle"
+    );
+    let Ok(stated) = stated else { return };
+    // As core states an unlit state: no fill, no pill corners, no glyph
+    // colour (review 35's MINOR 3).
+    let look = ButtonLook {
+        fill: [stated.fill[0], None, None],
+        pill: [stated.pill[0], false, false],
+        icon_color: [stated.icon_color[0], None, None],
+        ..stated
+    };
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, cx| {
+            div()
+                .flex()
+                .h(px(40.))
+                .child(caption_button(
+                    CaptionButtonKind::Close,
+                    look.clone(),
+                    false,
+                    "Close".into(),
+                    None,
+                    gpui::Corners::default(),
+                    cx,
+                ))
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    let close = bounds(cx, "native-caption-close");
+    let painted = |cx: &mut VisualTestContext| {
+        quads_within(cx, close)
+            .iter()
+            .filter_map(|q| q.background.as_solid())
+            .filter(|c| c.a > 0.)
+            .collect::<Vec<_>>()
+    };
+    let at_rest = painted(cx);
+    cx.simulate_mouse_move(close.center(), None, Modifiers::default());
+    settle(cx);
+    assert_eq!(painted(cx), at_rest, "hovered: nothing extra");
+    cx.simulate_mouse_down(
+        close.center(),
+        gpui::MouseButton::Left,
+        Modifiers::default(),
+    );
+    settle(cx);
+    assert_eq!(painted(cx), at_rest, "pressed: nothing extra");
 }

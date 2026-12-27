@@ -1,7 +1,7 @@
 //! `Checkbox`, `Radio` and `RadioGroup` (gpui-widgets spec §2.1, §2.2): gpui-base's
 //! headless checkbox and radio, painted from `CheckboxWidget` and `RadioWidget`.
 
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc};
 
 use gpui::{
     AnyElement, App, Axis, Bounds, ElementId, Hsla, InteractiveElement, IntoElement, MouseButton,
@@ -502,6 +502,9 @@ pub(super) struct Parts {
     /// Its label as written where it marked a character, for the line
     /// under the mark.
     written: Option<SharedString>,
+    /// The part of its row past its text, which answers neither the
+    /// pointer nor a click where it is set ([`beyond_text`]).
+    outside: Outside,
 }
 
 impl Parts {
@@ -523,6 +526,7 @@ impl Parts {
             style: StyleRefinement::default(),
             mnemonics: false,
             written: None,
+            outside: Outside::default(),
         }
     }
 
@@ -714,8 +718,21 @@ impl Parts {
             ))
         });
         let line = line.filter(|_| self.label.is_some());
+        // Under `button.interaction` `QAbstractButton` a check box answers
+        // the pointer over its indicator and its text alone, not past the
+        // text inside a wider row (kde-more.md K1072).
+        let text_at: Option<Rc<Cell<Option<Bounds<Pixels>>>>> =
+            (!round && super::button::qbutton(cx)).then(Rc::default);
+        let text = match &text_at {
+            Some(at) => text.child(recorded_at(at.clone())),
+            None => text,
+        };
         let (indicator, label) =
             indicator_and_label(&self, &look, round, (text, gap), indicator_ring, window, cx);
+        let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
+        let beyond = text_at
+            .filter(|_| label.is_some())
+            .map(|at| beyond_text(at, self.outside.clone(), rtl));
         let (style, id) = (std::mem::take(&mut self.style), self.id.clone());
         let [top, right, bottom, left] = around.padding.map(px);
         Ok(space_pressed(id, base(self, &focus_handle), window, cx)
@@ -743,6 +760,7 @@ impl Parts {
             )
             .children(indicator)
             .children(label)
+            .children(beyond)
             .children(line.map(|line| line.painter(label_box, [px(0.); 4])))
             .refine_style(&style)
             // The ring follows the row, for a radio as for a checkbox, as
@@ -750,6 +768,47 @@ impl Parts {
             // and the label, and after the caller's refinement.
             .when_some(row_ring, |row, ring| ring.draw(row, window)))
     }
+}
+
+/// A box over the whole of its parent, a label, that hands `at` the
+/// parent's bounds as it is laid out.
+fn recorded_at(at: Rc<Cell<Option<Bounds<Pixels>>>>) -> impl IntoElement {
+    canvas(move |bounds, _, _| at.set(Some(bounds)), |_, (), _, _| {})
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+}
+
+/// A box over the whole of its parent, a check box's row, that sets
+/// `outside` to the part of the row past the end of its text, the label
+/// `text` was laid at ([`recorded_at`], laid out before it): there the box
+/// is neither hovered nor pressed and a click does not toggle it, and the
+/// press goes on to what lies under the row (kde-more.md K1072: past the
+/// text, inside the widget, the away look and no toggle). The text's end is
+/// its right one, its left one right to left (`rtl`).
+fn beyond_text(
+    text: Rc<Cell<Option<Bounds<Pixels>>>>,
+    outside: Outside,
+    rtl: bool,
+) -> impl IntoElement {
+    canvas(
+        move |row, _, _| {
+            let past = text.get().map(|text| {
+                if rtl {
+                    Bounds::from_corners(row.origin, point(text.left(), row.bottom()))
+                } else {
+                    Bounds::from_corners(point(text.right(), row.top()), row.bottom_right())
+                }
+            });
+            outside.set(past.filter(|past| past.size.width > px(0.)));
+        },
+        |_, (), _, _| {},
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
 }
 
 /// The debug selector of the box laid over a check box's or radio's label
@@ -1088,7 +1147,7 @@ fn space_pressed<E: InteractiveElement>(
     super::button::space_held_row(space_only(row, true), &hold, &focus)
 }
 
-use super::frame::{Crossing, FramePointer, Motion, Passes, pointer_area};
+use super::frame::{Crossing, FramePointer, Motion, Outside, Passes, pointer_area};
 use super::{FrameParts, Mark, PartFrame};
 use native_theme::MarkShape;
 
@@ -1098,11 +1157,14 @@ use native_theme::MarkShape;
 struct Drawn {
     /// An enabled control's indicator, `PartFrame::answering` the whole
     /// row's pointer (kde-more.md K111; Qt's click rectangle, box and label);
-    /// `None` disabled, where the look's own box is drawn, faded as one where
-    /// the theme fades it, and where the frame is not mapped.
+    /// a disabled one's, answering no pointer, where it fades its check as an
+    /// enabled one ([`fades_disabled`]); `None` for any other disabled
+    /// control, where the look's own box is drawn, faded as one where the
+    /// theme fades it, and where the frame is not mapped.
     frame: Option<PartFrame>,
     /// A disabled control's box in the look's colours ([`still_box`]);
-    /// `None` enabled, and where the frame is not mapped.
+    /// `None` enabled, for a disabled one drawn in `frame`, and where the
+    /// frame is not mapped.
     still: Option<PartFrame>,
     /// The theme's mark (`marks.check`, `marks.mixed`) for a check box, its
     /// size and its stroke: `checkbox.checkmark`'s where stated, else the
@@ -1116,21 +1178,24 @@ struct Drawn {
     /// where the reveal or the indicator's transition is unstated, and
     /// gpui-component's opacity spring stays.
     mark_motion: Option<Option<Motion>>,
-    /// How a radio's dot grows and shrinks: over `radio.dot`'s
-    /// `transition` at the state it goes to (K53); `None` where none is
-    /// stated, and gpui-component's opacity spring stays.
+    /// How a radio's dot grows and shrinks, where the theme states
+    /// `radio.dot_reveal` `BreezeGrow` (K53, K179): over `radio.dot`'s
+    /// `transition` at the state it goes to; `None` where either is
+    /// unstated, and gpui-component's opacity spring stays.
     dot_motion: Option<Option<Motion>>,
-    /// How an enabled check box's or radio's check comes and goes: the
-    /// indicator's `transition` checked, then unchecked; at once disabled.
+    /// How a check box's or radio's check comes and goes: the indicator's
+    /// `transition` checked, then unchecked; for a disabled one at once but
+    /// where it fades as an enabled one ([`fades_disabled`]).
     check_motion: [Option<Motion>; 2],
     /// The box unchecked, whose line is drawn while the check changes
     /// ([`PartFrame::line_of`]; K179 for the radio's circle), where no
-    /// `passes` draw it; `None` where the frame is not mapped, and for a
-    /// check box where the theme states no `checkbox.check_reveal`, whose
-    /// line then changes with its fill.
+    /// `passes` draw it; `None` where the frame is not mapped, and where the
+    /// theme states no `checkbox.check_reveal` for a check box or no
+    /// `radio.dot_reveal` for a radio, whose line then changes with its
+    /// fill.
     off: Option<PartFrame>,
-    /// The passes an enabled box is painted in, settled, where the theme
-    /// states the indicator's fades; else the frame's looks are drawn.
+    /// The passes the box is painted in, settled, where the theme states the
+    /// indicator's fades; else the frame's looks are drawn.
     passes: Option<Passes>,
     /// The state of a control that is on, `CHECKED` or `INDETERMINATE`, as
     /// the indicator is read at it; of one that is off, `CHECKED`.
@@ -1175,23 +1240,27 @@ impl Drawn {
         } else {
             "checkbox.indicator"
         };
-        // Pressed while Space is held on it ([`space_pressed`]), else as the
-        // pointer has it.
-        let frame = (!parts.disabled)
-            .then(|| {
-                let id = (parts.id.clone(), "indicator");
-                let parts = if held {
-                    FrameParts::held(state, indicator)
-                } else {
-                    FrameParts::of(state, indicator)
-                };
-                PartFrame::answering(id, &parts, home).ok()
-            })
-            .flatten()
-            .map(|frame| frame.sharing(pointer));
         let at = super::checked_disabled(false, parts.disabled);
-        let still = parts
-            .disabled
+        let faded_off = parts.disabled && fades_disabled(r, round);
+        // Pressed while Space is held on it ([`space_pressed`]), else as the
+        // pointer has it; a disabled box that fades its check answers no
+        // pointer.
+        let frame = if parts.disabled {
+            faded_off
+                .then(|| PartFrame::new(&indicator(at | state), home).ok())
+                .flatten()
+        } else {
+            let id = (parts.id.clone(), "indicator");
+            let parts = if held {
+                FrameParts::held(state, indicator)
+            } else {
+                FrameParts::of(state, indicator)
+            };
+            PartFrame::answering(id, &parts, home)
+                .ok()
+                .map(|frame| frame.sharing(pointer))
+        };
+        let still = (parts.disabled && !faded_off)
             .then(|| still_box(&indicator(at | state), home, look, round))
             .flatten();
         let mark = theme_mark(r, round, mixed, at | on_state, look);
@@ -1212,18 +1281,28 @@ impl Drawn {
             at
         };
         let dot = r.radio.dot(dot_state);
-        let dot_motion = dot.transition.map(|_| Motion::of_part(&dot).flatten());
-        let check_motion = [at | on_state, at]
-            .map(|s| Motion::drawn(indicator(s).transition).filter(|_| !parts.disabled));
+        let grows = r.radio.dot_reveal == Some(native_theme::DotReveal::BreezeGrow);
+        let dot_motion = dot
+            .transition
+            .filter(|_| grows)
+            .map(|_| Motion::of_part(&dot).flatten());
+        let check_motion = [at | on_state, at].map(|s| {
+            Motion::drawn(indicator(s).transition).filter(|_| !parts.disabled || faded_off)
+        });
         let pressed = if held {
             WidgetState::PRESSED
         } else {
             WidgetState::NONE
         };
-        let passes = Passes::of(r, round, state | pressed);
+        let passes = Passes::of(r, round, at | state | pressed);
         // Breeze's box keeps its unchecked line while the check comes or
-        // goes; a check box's only where the theme states its reveal.
-        let breeze_line = round || r.checkbox.check_reveal.is_some();
+        // goes, where the theme states the check's reveal (a check box's)
+        // or the dot's (a radio's, K179).
+        let breeze_line = if round {
+            grows
+        } else {
+            r.checkbox.check_reveal.is_some()
+        };
         let off = (!parts.disabled && passes.is_none() && breeze_line)
             .then(|| {
                 let id = (parts.id.clone(), "indicator-off");
@@ -1242,6 +1321,33 @@ impl Drawn {
             off,
         }
     }
+}
+
+/// Whether a disabled check box (a radio where `round`) of the theme `r`
+/// fades its check as an enabled one, as KDE's does (kde-more.md K319: the
+/// fill and the mark in the Disabled group's colours, settled at 103 to
+/// 131 ms, the mark dropped at once on unchecking as K318's): where the
+/// theme states the indicator's fades, whose passes then paint the box
+/// ([`Passes`]), its fill for `DISABLED`, and no opacity below 1 that fades
+/// the control as one ([`CheckboxLook::faded_over`]).
+fn fades_disabled(r: &native_theme::ResolvedTheme, round: bool) -> bool {
+    use native_theme::{PartStated, WidgetState};
+    let (rest, disabled, opacity) = if round {
+        (
+            r.radio.indicator(WidgetState::NONE),
+            r.radio.indicator(WidgetState::DISABLED),
+            r.radio.disabled_opacity,
+        )
+    } else {
+        (
+            r.checkbox.indicator(WidgetState::NONE),
+            r.checkbox.indicator(WidgetState::DISABLED),
+            r.checkbox.disabled_opacity,
+        )
+    };
+    rest.stated_fades().is_some()
+        && disabled.from_state.contains(PartStated::FILL)
+        && !matches!(opacity, Some(a) if a < 1.0)
 }
 
 /// The theme's mark of a check box at `state` (`marks.check`, `marks.mixed`
@@ -1554,7 +1660,7 @@ fn indicator_and_label(
     window: &mut Window,
     cx: &mut App,
 ) -> (Vec<AnyElement>, Option<AnyElement>) {
-    let pointer = FramePointer::default();
+    let pointer = FramePointer::away(parts.outside.clone());
     let focused = window
         .use_keyed_state(parts.id.clone(), cx, |_, cx| cx.focus_handle())
         .read(cx)
@@ -1679,7 +1785,8 @@ fn indicator_and_label(
     };
     // An enabled control's box is its part's frame, its three looks and
     // their fades as the theme states them (K52, K111), the pointer the
-    // whole row's ([`Drawn::frame`]).
+    // whole row's ([`Drawn::frame`]); a disabled one's, where it fades its
+    // check (K319), its disabled look, answering no pointer.
     if let Some(frame) = drawn.frame {
         let frame = match (drawn.passes, drawn.off.filter(|_| running)) {
             (Some(passes), _) => frame.in_passes(passes.changing(changing.map(|c| (flag, c)))),
@@ -1716,10 +1823,8 @@ fn indicator_and_label(
                 .children(observer.map(|o| part_bounds(Part::Label, o, px(0.))))
                 .into_any_element()
         });
-        return (
-            vec![pointer_area(&pointer).into_any_element(), indicator],
-            label,
-        );
+        let pointed = (!parts.disabled).then(|| pointer_area(&pointer).into_any_element());
+        return (pointed.into_iter().chain([indicator]).collect(), label);
     }
     let indicator = look_box(look, round, drawn.still)
         .when(
@@ -1769,7 +1874,9 @@ fn indicator_and_label(
 /// Enabled, its box is a [`PartFrame`] of `checkbox.indicator`, hovered and
 /// pressed with the pointer on the box or its label, as Qt's click
 /// rectangle is both (kde-more.md K111): its fill, line and their fades are
-/// the theme's. Where the theme states `marks.check` (`marks.mixed` for an
+/// the theme's. Under `button.interaction` `QAbstractButton` the part of a
+/// wider row past its text answers neither the pointer nor a click, which
+/// goes on to what lies under it (K1072). Where the theme states `marks.check` (`marks.mixed` for an
 /// indeterminate box), that shape is drawn ([`Mark`]) at
 /// `checkbox.checkmark`'s size and stroke, centred on the box, drawn along
 /// its line over the indicator's `transition` and gone at once when
@@ -1950,12 +2057,28 @@ impl Checkbox {
                     |checkbox, name| checkbox.accessibility_label(name),
                 )
                 .when_some(parts.on_change, |checkbox, on_change| {
-                    checkbox.on_change(move |next, _, window, cx| {
+                    let outside = parts.outside;
+                    checkbox.on_change(move |next, event, window, cx| {
+                        if past_text(&outside, event) {
+                            return;
+                        }
                         window.prevent_default();
                         on_change(&(next == gpui_base::CheckboxState::Checked), window, cx);
                     })
                 })
         })
+    }
+}
+
+/// Whether the click `event` was pressed or let go past the text of its
+/// check box, where `outside` holds that part ([`beyond_text`]): a click
+/// there does not toggle it (kde-more.md K1072).
+fn past_text(outside: &Outside, event: &gpui::ClickEvent) -> bool {
+    match (outside.get(), event) {
+        (Some(past), gpui::ClickEvent::Mouse(click)) => {
+            past.contains(&click.down.position) || past.contains(&click.up.position)
+        }
+        _ => false,
     }
 }
 

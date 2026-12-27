@@ -1468,11 +1468,31 @@ gpui_font_check_ran() {
         return 1
     fi
 }
+# K323's face with variation axes (`a_variable_face_at_its_default_instance_is_measured`)
+# asserts its widths only where the system's Adwaita Sans Regular is the
+# very file K323 measured (its `head` revision and checksum), and otherwise
+# passes with a line "K323 gpui check skipped: <why>". A release is not
+# held to one font file's version (the ruling of 2026-12-26 on gpui writer
+# 10's steps): this step runs it with its output shown, prints that line
+# where it was skipped, and fails only where the test failed or did not run.
+gpui_font_check_ran_or_skipped() {
+    local test="$1" marker="$2" output
+    if ! output=$(cargo test -p native-theme-gpui --lib -- --nocapture --exact "$test" 2>&1); then
+        printf "%s\n" "$output"
+        return 1
+    fi
+    printf "%s\n" "$output" | grep "$marker" || true
+    if ! printf "%s\n" "$output" | grep -q "test result: ok. 1 passed"; then
+        printf "%s\n" "$output"
+        printf "the test %s did not run\n" "$test"
+        return 1
+    fi
+}
 # Two more of the gpui connector's figures in Noto Sans, a label ending in a
 # tab, a return or a format character refused (K257) and a text-only tool
 # button's width (K258), pass where the system's face is not static Noto Sans
-# Regular with a line "Noto Sans figures skipped: <why>": this step runs both
-# with their output shown and fails on that line, and where not both ran.
+# Regular with a line "Noto Sans figures skipped: <why>": this step runs the
+# two with their output shown and fails on that line, and where not both ran.
 gpui_noto_figures_ran() {
     local output
     if ! output=$(cargo test -p native-theme-gpui --lib -- --nocapture --exact \
@@ -1502,9 +1522,15 @@ if [ "$(uname -s)" = "Linux" ]; then
     run_check "K260 gpui check ran (native-theme-gpui)" gpui_font_check_ran \
         "widgets::bounding::tests::the_shaping_language_chooses_k260s_form" \
         "K260 gpui check skipped:"
+    run_check "K323 gpui check ran or was skipped (native-theme-gpui)" gpui_font_check_ran_or_skipped \
+        "widgets::bounding::tests::a_variable_face_at_its_default_instance_is_measured" \
+        "K323 gpui check skipped:"
+    run_check "K323 Noto gpui check ran or was skipped (native-theme-gpui)" gpui_font_check_ran_or_skipped \
+        "widgets::bounding::tests::a_text_of_several_items_is_as_wide_as_qt_boxes_it" \
+        "K323 Noto gpui check skipped:"
     run_check "Noto Sans figures ran (native-theme-gpui)" gpui_noto_figures_ran
 else
-    print_info "skipped the K251, K257 and K260 gpui checks and its Noto Sans figures (native-theme-gpui): their modules are Linux and FreeBSD only"
+    print_info "skipped the K251, K257, K260 and K323 gpui checks and its Noto Sans figures (native-theme-gpui): their modules are Linux and FreeBSD only"
 fi
 # The freedesktop stem index against freedesktop-icons' unfiltered lookup over
 # the host's installed Breeze and Adwaita themes: `#[ignore]`d for its run time

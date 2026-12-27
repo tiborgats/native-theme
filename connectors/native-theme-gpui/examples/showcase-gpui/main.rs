@@ -299,6 +299,10 @@ pub(crate) fn name_window(window: &mut gpui::Window) {
 /// was laid out.
 pub(crate) const CHROME_TITLE_BAR: &str = "chrome-title-bar";
 
+/// The debug selector the window's client area carries, under the title bar
+/// and inside the frame's borders (`chrome::frame_borders`).
+pub(crate) const CHROME_CLIENT_AREA: &str = "chrome-client-area";
+
 /// The debug selector the application's menus carry (`demo::app_menus`), in
 /// the menu-bar row or in the title bar.
 pub(crate) const CHROME_APP_MENU_BAR: &str = "chrome-app-menu-bar";
@@ -387,6 +391,10 @@ pub(crate) const INSPECTOR_TITLE: &str = "inspector-title";
 /// The debug selector a shown info not in the list's form carries, its
 /// title row and its sections.
 pub(crate) const INSPECTOR_INFO: &str = "inspector-info";
+
+/// The debug selector the box the hint wraps in carries, where no info is
+/// shown.
+pub(crate) const INSPECTOR_HINT: &str = "inspector-hint";
 
 /// The debug selector the inspector's TabBar carries.
 pub(crate) const INSPECTOR_TABS: &str = "inspector-tabs";
@@ -648,6 +656,13 @@ pub(crate) const OVERLAYS_DIALOG_TRIGGER: &str = "overlays-dialog-trigger";
 pub(crate) const OVERLAYS_DIALOG_CLOSE: &str = "overlays-dialog-close";
 #[cfg(not(feature = "widgets"))]
 pub(crate) const OVERLAYS_DIALOG_FOOTER: &str = "overlays-dialog-footer";
+/// The ids and debug selectors of the Overlays page's trigger of the Dialog
+/// with a button row by roles (kde-more.md K66), and of the line of text in
+/// it that reports it.
+#[cfg(feature = "widgets")]
+pub(crate) const OVERLAYS_ROLE_DIALOG_TRIGGER: &str = "overlays-role-dialog-trigger";
+#[cfg(feature = "widgets")]
+pub(crate) const OVERLAYS_ROLE_DIALOG_CONTENT: &str = "overlays-role-dialog-content";
 /// The ids and debug selectors of the Overlays page's two Sheet triggers and
 /// of the part of the Sheets they open that reports them, which
 /// `a_right_sheet_and_a_bottom_sheet_show_different_infos` hovers.

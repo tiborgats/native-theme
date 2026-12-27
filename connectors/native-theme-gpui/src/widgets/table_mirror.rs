@@ -1010,7 +1010,8 @@ impl<S: TableSource> TableMirror<S> {
     /// which it lays over the rows' far end where Qt's stands beside the
     /// viewport, keeps its own press. A press on a
     /// disabled row gives the table the focus and changes neither the
-    /// current cell nor the selection (kde-more.md K274 (6), K276 (3)). In a
+    /// current cell nor the selection (kde-more.md K274 (6), K276 (3)), in
+    /// a table that had not the focus too (K299). In a
     /// table that selects rows a press makes its cell current with the
     /// focus, as Qt's view does on the press, with Shift as without
     /// (K282): with Control it turns the cell's row over, unselected where
@@ -1631,7 +1632,7 @@ impl<S: TableSource> TableMirror<S> {
         }
         let column = mirror.source.column(col_ix, cx);
         let size = mirror.source.size(cx);
-        let Some(content) = table.delegate_mut().source.fit_column(col_ix, window, cx) else {
+        let Some(content) = table.delegate_mut().fitted_content(col_ix, window, cx) else {
             return false;
         };
         let padding = column.paddings.unwrap_or_else(|| size.table_cell_padding());
@@ -1646,6 +1647,37 @@ impl<S: TableSource> TableMirror<S> {
             Self::widths_changed(table, cx);
         }
         true
+    }
+
+    /// The content width a fit lays the application's column `col` to:
+    /// [`TableSource::fit_column`]'s, and where the theme lays the header as
+    /// `QHeaderView` does, at least its section's size hint
+    /// ([`super::TableParts::contents_width`], kde-more.md K1117, the
+    /// header's least section size included) less the cell's padding, as a
+    /// double click on a `QHeaderView` section's edge sizes it to the
+    /// greater of the section's size hint and its column's contents
+    /// (K1146). Where any column sorts ([`Column::sort`]) the table is
+    /// sortable and every section counts the sort indicator's room (K1145);
+    /// no column shows an icon.
+    fn fitted_content(
+        &mut self,
+        col: usize,
+        window: &mut Window,
+        cx: &mut TableCx<'_, S>,
+    ) -> Option<Pixels> {
+        let content = self.source.fit_column(col, window, cx)?;
+        let column = self.source.column(col, cx);
+        let size = self.source.size(cx);
+        let sortable =
+            (0..self.source.columns_count(cx)).any(|at| self.source.column(at, cx).sort.is_some());
+        let hint = super::TableParts::of(cx, size).contents_width(&column.name, sortable, false);
+        let padding = column.paddings.unwrap_or_else(|| size.table_cell_padding());
+        Some(match hint {
+            Some(hint) => content.max(px(f32::from(hint)
+                - f32::from(padding.left)
+                - f32::from(padding.right))),
+            None => content,
+        })
     }
 
     /// Resizes the application's column `col` to `width` within its least
@@ -1867,8 +1899,14 @@ impl<S: TableSource> TableMirror<S> {
 
     /// A drag of the handle of the application's column `col` to `x`: the
     /// width at the press grown by how far the pointer has moved left since,
-    /// as a reversed `QHeaderView` resizes (`firstPos - pos`).
+    /// as a reversed `QHeaderView` resizes (`firstPos - pos`). Where the
+    /// theme lays the header as `QHeaderView` does
+    /// (`list.header_line_placement` `AliasedClipped`), by `r(x₀) − r(x)`,
+    /// `x₀` and `x` the pointer's x at the press and now in the header's
+    /// view, the columns' scroll area, not mirrored, `r(v)` = `floor(v +
+    /// 0.5)` (kde-more.md K1118: 108 of 108 moves).
     fn drag_to(table: &mut TableState<Self>, col: usize, x: Pixels, cx: &mut TableCx<'_, S>) {
+        let view = Self::qt_header(cx).then(|| table.horizontal_scroll_handle.bounds().left());
         let mirror = table.delegate_mut();
         if mirror.fitted == Some(col) {
             return;
@@ -1877,8 +1915,27 @@ impl<S: TableSource> TableMirror<S> {
             return;
         };
         press.moved = true;
-        let width = px(f32::from(press.width) + (f32::from(press.x) - f32::from(x)));
+        let moved = match view {
+            Some(left) => {
+                let r = |at: Pixels| (f32::from(at) - f32::from(left) + 0.5).floor();
+                r(press.x) - r(x)
+            }
+            None => f32::from(press.x) - f32::from(x),
+        };
+        let width = px(f32::from(press.width) + moved);
         Self::resize(table, col, width, cx);
+    }
+
+    /// Whether the theme installed lays the header as `QHeaderView` does,
+    /// `list.header_line_placement` `AliasedClipped`.
+    fn qt_header(cx: &App) -> bool {
+        use crate::ActiveNativeTheme as _;
+        cx.native_theme()
+            .and_then(|theme| theme.resolved(cx))
+            .is_some_and(|r| {
+                r.list.header_line_placement
+                    == Some(native_theme::HeaderLinePlacement::AliasedClipped)
+            })
     }
 }
 
@@ -1942,7 +1999,7 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
         cx: &mut TableCx<'_, S>,
     ) -> Option<Pixels> {
         let col = self.column_at(col_ix, cx);
-        self.source.fit_column(col, window, cx)
+        self.fitted_content(col, window, cx)
     }
 
     fn render_header(&mut self, window: &mut Window, cx: &mut TableCx<'_, S>) -> Stateful<Div> {

@@ -119,6 +119,12 @@ pub struct InfoRegistry {
     /// Where each element of docs/showcase-elements.toml was laid out
     /// (`crate::elements`).
     layout: HashMap<&'static str, Record>,
+    /// The frame a control drawn as an element of the list reported
+    /// (`widgets::Part::Frame`), by the element's id, until the control's
+    /// [`InfoExt::info`] wrapper records it as the element: its box less the
+    /// margin the control keeps round it, as the list's rule reads "a
+    /// control's rect is its frame".
+    framed: HashMap<&'static str, Bounds<Pixels>>,
     /// The draws that recorded anything, counted, for the tests' check of
     /// two records under one id in one draw. A draw prepaints everything
     /// before it paints anything (gpui-fast src/window.rs:4577-4714, gpui
@@ -223,6 +229,13 @@ impl InfoRegistry {
             },
         );
     }
+    /// The element `id` of the list was drawn with its frame at `bounds`:
+    /// its [`InfoExt::info`] wrapper, prepainted after it in the same
+    /// frame, records that in place of its child's box.
+    #[cfg(feature = "widgets")]
+    pub fn record_frame(&mut self, id: &'static str, bounds: Bounds<Pixels>) {
+        self.framed.insert(id, bounds);
+    }
     /// Every element of the list the last frame drew, and where: where it
     /// last recorded, which inside a scroll area GPUI Fast composites is
     /// off by the scroll since the layer's last repaint (module docs).
@@ -293,8 +306,13 @@ impl InfoRegistry {
         // draw it, which starts from not hovered (gpui
         // elements/div.rs:3275-3284), so the hover it had is over. A frame
         // that took it away and recorded nothing did not prune it
-        // (`close_frame`).
-        if self.bounds.get(&id).is_some_and(|record| !record.drawn()) {
+        // (`close_frame`). So does one drawn at another id path, moved to
+        // another parent: gpui keeps element state by that path.
+        if self
+            .bounds
+            .get(&id)
+            .is_some_and(|record| !record.drawn() || record.path.as_ref() != Some(&path))
+        {
             self.hovered.retain(|(h, _)| *h != id);
         }
         if let Some((_, hovered)) = self.hovered.iter_mut().find(|(h, _)| *h == id)
@@ -619,7 +637,10 @@ pub trait InfoExt: IntoElement + Sized {
                     }
                     if let Some(listed) = listed {
                         let presence = begin_record(&on_layout, listed.into(), window, cx);
-                        on_layout.update(cx, |r, _| r.record_layout(listed, *bounds, presence));
+                        on_layout.update(cx, |r, _| {
+                            let bounds = r.framed.remove(listed).unwrap_or(*bounds);
+                            r.record_layout(listed, bounds, presence)
+                        });
                     }
                 })
             })

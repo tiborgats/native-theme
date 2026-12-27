@@ -185,7 +185,7 @@ impl Showcase {
             "layout-heading-disabled",
             "Disabled (sidebar, list, table, scroll area, tabs, expander)",
         );
-        let samples = demo::disabled_widgets(&self.info_ui, window, cx);
+        let samples = demo::disabled_widgets(&self.info_ui, &self.content_scroll, window, cx);
         vec![
             heading.into_any_element(),
             with_gap(h_flex(), widget_gap)
@@ -354,7 +354,13 @@ impl Showcase {
                     title_bar_heading(std::env::consts::OS),
                 ))
                 .child(
-                    demo::title_bar_sample(ui, cx, LAYOUT_TITLE_BAR, WINDOW_TITLE)
+                    demo::title_bar_sample(
+                        ui,
+                        cx,
+                        LAYOUT_TITLE_BAR,
+                        WINDOW_TITLE,
+                        self.window_icon.as_ref(),
+                    )
                         .debug_selector(|| LAYOUT_TITLE_BAR.into()),
                 )
             })

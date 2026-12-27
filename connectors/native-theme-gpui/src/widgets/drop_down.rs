@@ -32,8 +32,8 @@ use native_theme::{
 use super::frame::{Fade, FramePointer, Motion, Tint, pointer_area};
 use super::popup::{Inert, QtPlaced};
 use super::{
-    FrameParts, LabelFont, ListRow, Mark, OwnTrigger, PartFrame, RingHomes, ScrollBars,
-    ThemeSource, focus_seen, keys,
+    FrameParts, LabelFont, ListRow, Mark, OwnTrigger, Part, PartBounds, PartFrame, RingHomes,
+    ScrollBars, ThemeSource, focus_seen, keys,
 };
 use crate::{Mapped, Unmapped};
 
@@ -64,6 +64,7 @@ pub struct DropDownLook {
     label: Hsla,
     /// `combo_box.label(state | HOVER).color`, the label's where unstated.
     hover_label: Hsla,
+    /// `combo_box.placeholder(state).color` (kde-more.md K820), else
     /// `input.placeholder(state).color`.
     placeholder: Option<Hsla>,
     /// `combo_box.chevron(state).color`; `None` where unstated, for the
@@ -131,7 +132,8 @@ impl DropDownLook {
             field,
             label,
             hover_label,
-            placeholder: crate::text_color_of(&r.input.placeholder(state)),
+            placeholder: crate::text_color_of(&r.combo_box.placeholder(state))
+                .or_else(|| crate::text_color_of(&r.input.placeholder(state))),
             chevron: chevron_colour,
             hover_chevron,
             arrow,
@@ -1526,7 +1528,8 @@ pub(super) fn match_ranges(text: &str, query: &str) -> Vec<std::ops::Range<usize
 ///   box, which takes the pointer there and from whose field the list hangs
 ///   (K250, K254); the chosen title in `combo_box.label`'s font
 ///   and colour, under the pointer `combo_box.label(HOVER)`'s, or the
-///   placeholder in `input.placeholder`'s; the arrow `marks.arrow` at
+///   placeholder in `combo_box.placeholder`'s colour (K820), else
+///   `input.placeholder`'s; the arrow `marks.arrow` at
 ///   `combo_box.chevron`'s size and stroke in its colour, under the pointer
 ///   its HOVER colour, centred in a column `combo_box.arrow_area_width` wide
 ///   at the line's inner edge (mirrored right to left), else component's
@@ -1576,6 +1579,7 @@ pub struct DropDown<D: SearchableListDelegate> {
     /// ([`ColorField`]).
     swatch: Option<AnyElement>,
     takes: Option<TakesRow<D>>,
+    observer: Option<PartBounds>,
 }
 
 impl<D: SearchableListDelegate> DropDown<D> {
@@ -1596,6 +1600,7 @@ impl<D: SearchableListDelegate> DropDown<D> {
             id: None,
             swatch: None,
             takes: None,
+            observer: None,
         }
     }
 
@@ -1672,6 +1677,14 @@ impl<D: SearchableListDelegate> DropDown<D> {
     #[must_use]
     pub fn on_change(mut self, f: impl Fn(&[Value<D>], &mut Window, &mut App) + 'static) -> Self {
         self.on_change = Some(Rc::new(f));
+        self
+    }
+
+    /// Hands `observer` the bounds of the field, [`Part::Frame`], as a frame
+    /// lays it out under a theme that draws it ([`PartBounds`]).
+    #[must_use]
+    pub fn on_part_bounds(mut self, observer: PartBounds) -> Self {
+        self.observer = Some(observer);
         self
     }
 }
@@ -1815,6 +1828,7 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
             id,
             swatch,
             takes,
+            observer,
         } = self;
         let colours = swatch.is_some();
         keys::claim(cx);
@@ -1925,6 +1939,7 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
                 seen,
                 focused,
                 titled: title.is_some(),
+                observer,
             },
             window,
             cx,
@@ -1961,7 +1976,9 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
 /// [`DropDownState`]'s list at its end.
 ///
 /// * **Field:** [`TextField::input`](super::TextField::input), so
-///   `input.field`'s frame, letters and ring, the component's `Input` taking
+///   `input.field`'s frame, letters and ring, the ring
+///   `combo_box.edit_focus` where the theme states it, its offset from the
+///   widget's edge (K948), the component's `Input` taking
 ///   `geometry::input`'s refinement, as high as `combo_box.edit_height`
 ///   where the theme states it (K254), else as the text field; where
 ///   `combo_box.arrow_area_width` is
@@ -2173,6 +2190,7 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
         } else {
             super::TextField::input(&input, field.suffix(suffix))
         }
+        .edit_focus()
         .disabled(disabled);
         let (up, down, keys) = (state.clone(), state.clone(), state.clone());
         let qcombo = qcombo(cx);
@@ -2206,7 +2224,30 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
                 })
             })
             .child(field);
-        let panel = share.map(|share| panel(&state, &id, theme, None, (bounds, share), cx));
+        // The list counts from the editable field, the whole box, unless the
+        // theme states that it stands as a plain box's does
+        // (`combo_box.edit_list_as_plain`): from where a plain box's field
+        // would stand, the box less `combo_box.field`'s margin. A side the
+        // theme states as no length gpui can take leaves the list where the
+        // datum is unstated, from the whole box, and is reported where the
+        // box is refined: `geometry::combobox` answers `Unmapped` at that
+        // side's home (`builders::combo_field_stated_margin`).
+        let from = match theme.filter(|r| r.combo_box.edit_list_as_plain == Some(true)) {
+            Some(r) => match field_margin(r) {
+                Ok([top, right, bottom, left]) => {
+                    let [l, t, r, b] =
+                        [bounds.left(), bounds.top(), bounds.right(), bounds.bottom()]
+                            .map(f32::from);
+                    Bounds::from_corners(
+                        gpui::point(px(l + left), px(t + top)),
+                        gpui::point(px(r - right), px(b - bottom)),
+                    )
+                }
+                Err(_) => bounds,
+            },
+            None => bounds,
+        };
+        let panel = share.map(|share| panel(&state, &id, theme, None, (from, share), cx));
         let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
         let room = theme.and_then(|r| RowsRoom::of(r, true, rtl));
         // The field's placeholder is the line edit's, which the size hint
@@ -2726,6 +2767,8 @@ pub(super) struct Trigger {
     pub(super) focused: bool,
     /// Its label is a value, not the placeholder.
     pub(super) titled: bool,
+    /// What the field's bounds are handed to, as [`Part::Frame`].
+    pub(super) observer: Option<PartBounds>,
 }
 
 impl Trigger {
@@ -2892,7 +2935,12 @@ fn themed(
         .when(look.column.is_some(), |f| {
             f.child(div().flex_none().w(px(trail)))
         })
-        .child(arrow);
+        .child(arrow)
+        .children(
+            is.observer
+                .as_ref()
+                .map(|o| super::part_bounds(Part::Frame, o, px(0.))),
+        );
     let ring = seen.and_then(|by_key| {
         ThemeSource::of(cx)?.ring(
             by_key,
@@ -3069,7 +3117,15 @@ fn panel<D: SearchableListDelegate>(
         if qcombo {
             answering(popup, state).child(surface)
         } else {
-            dismissing(popup, state).child(surface)
+            let escape = state.clone();
+            // Escape closes the list and gives the field the focus, as
+            // gpui-component's `Select` (`select.rs`, `escape`).
+            dismissing(popup, state)
+                .capture_action(move |_: &gpui_base::actions::Cancel, window, cx| {
+                    cx.stop_propagation();
+                    escape.update(cx, |s, cx| s.dismiss(window, cx));
+                })
+                .child(surface)
         }
     };
     let placement = side.get().unwrap_or(Placement::Bottom);
@@ -3084,7 +3140,7 @@ fn panel<D: SearchableListDelegate>(
             }
         })
         .child(QtPlaced::new(surface));
-    let layer = deferred(positioner).with_priority(gpui_base::POPUP_PRIORITY);
+    let layer = deferred(positioner).with_priority(super::popup::priority());
     #[cfg(feature = "gpui-fast")]
     let layer = if gpui_base::popups_beyond_window(cx) {
         layer.beyond_window()

@@ -11,7 +11,9 @@ use super::{
     claim, drawn_font, edge_claim, px_text, radius_of, state_stroke_color_of, stated, stated_claim,
     stroke_color_of, stroke_width_of,
 };
-use crate::demo::{BubbleKind, DataTableRow, HeadState, ListRowState, inactive_selection_differs};
+use crate::demo::{
+    BodyRow, BubbleKind, HeadState, ListRowState, TableLineWidths, inactive_selection_differs,
+};
 use crate::support::SampleIcon;
 
 /// A `DescriptionList` of `items` items, `columns` wide, bordered as upstream
@@ -78,20 +80,39 @@ pub fn data_table(
     let framed: Option<&NtTheme> = None;
     let info = match framed {
         #[cfg(feature = "widgets")]
-        Some(r) => view_frame(info, r),
+        Some(r) => view_frame(info, r, false),
         _ => info.color(claim(
             "frame",
             "border",
             t.border,
-            "gpui-component/table/data_table.rs:264",
+            "gpui-component/table/data_table.rs:309",
         )),
     }
     .color(claim(
         "bg",
         "table",
         t.table,
-        "gpui-component/table/data_table.rs:260",
+        "gpui-component/table/data_table.rs:305",
     ));
+    // Below the last row a striped table fills its height with a decoration
+    // of its body, which takes no pointer and so reports nothing itself.
+    let info = if striped {
+        info.color(claim(
+            "stripe below the rows",
+            "table_even",
+            t.table_even,
+            "gpui-component/table/state.rs:3897",
+        ))
+        .color(claim(
+            "line below the rows",
+            "table_row_border",
+            t.table_row_border,
+            "gpui-component/table/state.rs:3898",
+        ))
+        .not_themeable("rows below the data", "a striped table fills the room below its last row a row's height at a time, the last cut off at the body's bottom: every other row in the stripe, each with the line along its lower edge, and the line along the last row's lower edge where that row draws none (table/stripe_fill.rs, StripeFill); no cells, no hover, no press")
+    } else {
+        info
+    };
     if parted.is_some() {
         return data_table_rest(
             info.config("parts", "the header cells, rows and cells are native_theme_gpui::widgets::TableParts' (native-theme-gpui/widgets/table_parts.rs, TableParts), each reporting itself; striped where list.alternate_rows is true (TableParts::stripes)")
@@ -107,25 +128,25 @@ pub fn data_table(
             "sort button icon",
             "secondary_foreground",
             t.secondary_foreground,
-            "gpui-component/table/state.rs:2401",
+            "gpui-component/table/state.rs:2891",
         ))
         .color(claim(
             "sort button hover",
             "secondary",
             t.secondary,
-            "gpui-component/table/state.rs:2393",
+            "gpui-component/table/state.rs:2883",
         ))
         .color(claim(
             "sort button pressed",
             "secondary_active",
             t.secondary_active,
-            "gpui-component/table/state.rs:2394",
+            "gpui-component/table/state.rs:2884",
         ))
         .color(claim(
             "sort button keyboard focus",
             "secondary_active",
             t.secondary_active,
-            "gpui-component/table/state.rs:2374",
+            "gpui-component/table/state.rs:2863",
         ))
         .config("border-radius", format!("radius: {}px", t.radius.as_f32()))
         .config(
@@ -173,7 +194,7 @@ fn data_table_rest(
     let info = if framed {
         info.config("keyboard focus", "its frame's: list.container(FOCUSED)'s line where the theme states one for it, and its focus indicator; where it states neither, focus_ring round the frame while the focus followed a key (native-theme-gpui/widgets/view_frame.rs, ViewFrame); gpui-component's own, `ring` round the table, is turned off (table/data_table.rs, DataTable::focus_ring)")
     } else {
-        info.config("keyboard focus", "a focused DataTable takes `ring` while the last input was a key press, so a click alone shows none of it, an arrow key after the click does, and a mouse move takes it away: its edge in `ring`, with the focus ring outside it where the theme's focus_ring is on (gpui-component/styled.rs:263-296, focus_style); DataTable::new turns it on (table/data_table.rs:117, 267-274)")
+        info.config("keyboard focus", "a focused DataTable takes `ring` while the last input was a key press, so a click alone shows none of it, an arrow key after the click does, and a mouse move takes it away: its edge in `ring`, with the focus ring outside it where the theme's focus_ring is on (gpui-component/styled.rs:270-303, focus_style); DataTable::new turns it on (table/data_table.rs:135, 312-319)")
     };
     info.instance("rows", format!("{rows} rows of {columns} columns from the delegate, each reporting itself; a click selects a row"))
         .instance("columns", "a click on a header selects its column, whose cells then take table_active (table/state.rs, TableState::render_col_wrap)")
@@ -334,59 +355,26 @@ pub fn data_table_header(t: &Theme, columns: &str, native: Option<&NtTheme>) -> 
             "bg",
             "table_head",
             t.table_head,
-            "gpui-component/table/state.rs:2627",
+            "gpui-component/table/state.rs:3124",
         ))
         .color(claim(
             "text",
             "table_head_foreground",
             t.table_head_foreground,
-            "gpui-component/table/state.rs:2628",
+            "gpui-component/table/state.rs:3125",
         ))
         .instance("columns", columns.to_string())
-        .instance("corners", "a bordered DataTable rounds the header's parts at its top corners at the theme's radius less 1px, so the head's fill meets the inside of the border (gpui-component/table/state.rs:2285-2289, header_corner_radius); the Data page's table is bordered where no frame of the connector's holds it (native_theme_gpui::widgets::TablePlace::bordered)")
+        .instance("corners", "a bordered DataTable rounds the header's parts at its top corners at the theme's radius less 1px, so the head's fill meets the inside of the border (gpui-component/table/state.rs:2776-2780, header_corner_radius); the Data page's table is bordered where no frame of the connector's holds it (native_theme_gpui::widgets::TablePlace::bordered)")
 }
 
-/// A row of the `DataTable` as the table paints it, reading `cells` where it
-/// is one of the delegate's rows.
+/// One of the delegate's rows of the `DataTable` as the table paints it,
+/// reading `cells`.
 pub fn data_table_row(
     t: &Theme,
-    row: DataTableRow,
+    body: BodyRow,
     cells: Option<String>,
     native: Option<&NtTheme>,
 ) -> WidgetInfo {
-    let body = match row {
-        DataTableRow::Filler { striped } => {
-            let info = WidgetInfo::new("DataTable row").variant(if striped {
-                "empty, striped"
-            } else {
-                "empty"
-            });
-            let info = if striped {
-                info.color(claim(
-                    "stripe",
-                    "table_even",
-                    t.table_even,
-                    "gpui-component/table/state.rs:3186",
-                ))
-            } else {
-                info.color(claim(
-                    "bg, the table's",
-                    "table",
-                    t.table,
-                    "gpui-component/table/data_table.rs:260",
-                ))
-            };
-            return info
-                .color(claim(
-                    "bottom border",
-                    "table_row_border",
-                    t.table_row_border,
-                    "gpui-component/table/state.rs:3185",
-                ))
-                .not_themeable("purpose", "a row a striped table draws below its data to fill its height: no cells, and no hover (table/state.rs, TableState::render_table_row)");
-        }
-        DataTableRow::Body(body) => body,
-    };
     let shown = body.selected && body.selection_shown;
     let mut states = Vec::new();
     if body.striped {
@@ -419,21 +407,21 @@ pub fn data_table_row(
             "selected bg",
             "table_active",
             t.table_active,
-            "gpui-component/table/state.rs:3142",
+            "gpui-component/table/state.rs:3644",
         ))
     } else if body.striped {
         info.color(claim(
             "stripe",
             "table_even",
             t.table_even,
-            "gpui-component/table/state.rs:3096",
+            "gpui-component/table/state.rs:3598",
         ))
     } else {
         info.color(claim(
             "bg, the table's",
             "table",
             t.table,
-            "gpui-component/table/data_table.rs:260",
+            "gpui-component/table/data_table.rs:305",
         ))
     };
     let info = match parted {
@@ -473,7 +461,7 @@ pub fn data_table_row(
             "hover",
             "table_hover",
             t.table_hover,
-            "gpui-component/table/state.rs:3102",
+            "gpui-component/table/state.rs:3604",
         ))
     };
     let info = if body.right_clicked {
@@ -481,7 +469,7 @@ pub fn data_table_row(
             "right-click frame",
             "selection",
             t.selection,
-            "gpui-component/table/state.rs:3158",
+            "gpui-component/table/state.rs:3682",
         ))
         .not_themeable("bottom border", "transparent while the row is right-clicked, under the frame drawn around it (table/state.rs, TableState::render_table_row)")
     } else if grid_off {
@@ -491,7 +479,7 @@ pub fn data_table_row(
             "bottom border",
             "table_row_border",
             t.table_row_border,
-            "gpui-component/table/state.rs:3094",
+            "gpui-component/table/state.rs:3596",
         ));
         if body.last && !body.selected {
             info.not_themeable("last border", "the last row's bottom border is drawn only while the rows leave room below them or the row is selected (table/state.rs, TableState::render_table_row)")
@@ -519,7 +507,7 @@ pub fn table(t: &Theme, rows: usize) -> WidgetInfo {
             "bg",
             "table",
             t.table,
-            "gpui-component/table/table.rs:126",
+            "gpui-component/table/table.rs:135",
         ))
         .not_themeable("cell padding", "inner (Tier U)")
         .instance("rows", format!("a header and {rows} body rows, written out rather than driven by a delegate; each reports itself"))
@@ -532,19 +520,19 @@ pub fn table_header(t: &Theme, columns: &str) -> WidgetInfo {
             "header bg",
             "table_head",
             t.table_head,
-            "gpui-component/table/table.rs:278",
+            "gpui-component/table/table.rs:287",
         ))
         .color(claim(
             "header text",
             "table_head_foreground",
             t.table_head_foreground,
-            "gpui-component/table/table.rs:279",
+            "gpui-component/table/table.rs:288",
         ))
         .color(claim(
             "row border",
             "table_row_border",
             t.table_row_border,
-            "gpui-component/table/table.rs:282",
+            "gpui-component/table/table.rs:291",
         ))
         .instance("columns", columns.to_string())
 }
@@ -557,7 +545,7 @@ pub fn table_row(t: &Theme, first: bool, cells: &str) -> WidgetInfo {
             "bg, the table's",
             "table",
             t.table,
-            "gpui-component/table/table.rs:126",
+            "gpui-component/table/table.rs:135",
         ))
         // Neither the Table nor the row sets a text colour, and
         // geometry::table carries no colour (native-theme-gpui geometry.rs,
@@ -575,7 +563,7 @@ pub fn table_row(t: &Theme, first: bool, cells: &str) -> WidgetInfo {
             "top border",
             "table_row_border",
             t.table_row_border,
-            "gpui-component/table/table.rs:513",
+            "gpui-component/table/table.rs:522",
         ))
     };
     info.instance("cells", cells.to_string())
@@ -745,8 +733,8 @@ pub fn native_table_header(r: &NtTheme, columns: &str, head: HeadState) -> Widge
         &r.list.header_separator(WidgetState::NONE),
         "list.header_separator(NONE).fill",
     ) {
-        Ok(None) => grid_lines(info, r, lines),
-        Ok(Some(_)) | Err(_) => section_lines(info, r, lines),
+        Ok(None) => header_grid_lines(info, r, lines, TableLineWidths::of(r, head)),
+        Ok(Some(_)) | Err(_) => section_lines(info, r, lines, TableLineWidths::of(r, head)),
     };
     info.config(
         "font",
@@ -773,21 +761,27 @@ pub fn native_table_row(r: &NtTheme, t: &Theme, selected: bool, cells: &str) -> 
     } else {
         "drawn by the showcase"
     });
+    // A selected row in a view without the focus, which the table never
+    // takes (`demo::selection_pair`).
     let info = if selected {
         let info = info
             .colors(stated_claim(
                 "bg",
-                "list.highlight(SELECTED).fill",
+                "list.highlight(SELECTED|UNFOCUSED_VIEW).fill",
                 fill_of(
-                    &r.list.highlight(WidgetState::SELECTED),
-                    "list.highlight(SELECTED).fill",
+                    &r.list
+                        .highlight(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW),
+                    "list.highlight(SELECTED|UNFOCUSED_VIEW).fill",
                 ),
                 "showcase",
             ))
             .colors(stated_claim(
                 "text",
-                "list.item_label(SELECTED).color",
-                text_color_of(&r.list.item_label(WidgetState::SELECTED)),
+                "list.item_label(SELECTED|UNFOCUSED_VIEW).color",
+                text_color_of(
+                    &r.list
+                        .item_label(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW),
+                ),
                 "showcase",
             ))
             .config(
@@ -811,7 +805,7 @@ pub fn native_table_row(r: &NtTheme, t: &Theme, selected: bool, cells: &str) -> 
             let text = if r.colors.selection.unfocused_foreground.is_some() {
                 "lettered colors.selection.unfocused_foreground"
             } else {
-                "lettered list.item_label(SELECTED).color, as the theme states no colors.selection.unfocused_foreground and gpui-component letters a selected row alike in either state (list/list_item.rs, ListItem::render)"
+                "lettered list.item_label(SELECTED|UNFOCUSED_VIEW).color, as the theme states no colors.selection.unfocused_foreground and gpui-component letters a selected row alike in either state (list/list_item.rs, ListItem::render)"
             };
             info.config(
                 "window not active",
@@ -859,7 +853,7 @@ pub fn native_table_row(r: &NtTheme, t: &Theme, selected: bool, cells: &str) -> 
                     "hovered bg",
                     "list_hover",
                     t.list_hover,
-                    "gpui-component/list/list_item.rs:233",
+                    "gpui-component/list/list_item.rs:243",
                 ))
                 .config(
                     "hovered bg",
@@ -927,38 +921,85 @@ pub fn native_table_row(r: &NtTheme, t: &Theme, selected: bool, cells: &str) -> 
         .instance("cells", cells.to_string())
 }
 
+/// The config line of the header's two lines (`demo::files_table`) in the
+/// colour `colour` names, `where_drawn` saying where, at `widths`' header
+/// and section widths; `Err` with the line that says none is drawn where
+/// both are 0.
+fn header_lines_text(
+    where_drawn: &str,
+    colour: &str,
+    widths: TableLineWidths,
+) -> Result<String, String> {
+    let (header, header_home) = widths.header;
+    let (section, section_home) = widths.section;
+    if header > 0.0 || section > 0.0 {
+        Ok(format!(
+            "{where_drawn}, {colour}, the bottom one at {header_home}, {}px, the one down at \
+             {section_home}, {}px, each one device pixel at least",
+            px_text(header),
+            px_text(section)
+        ))
+    } else if header_home == section_home {
+        Err(format!("none: {header_home} is 0"))
+    } else {
+        Err(format!("none: {header_home} and {section_home} are 0"))
+    }
+}
+
 /// `info` given the claim and the config line of the header's lines in
 /// `list.header_separator(NONE).fill` (`demo::files_table`), where the
-/// theme states it, as [`grid_lines`] gives a body row's.
-fn section_lines(info: WidgetInfo, r: &NtTheme, where_drawn: &str) -> WidgetInfo {
-    if r.separator.thickness > 0.0 {
-        info.colors(stated_claim(
-            "section line",
-            "list.header_separator(NONE).fill",
-            fill_of(
-                &r.list.header_separator(WidgetState::NONE),
+/// theme states it, at `widths`, as [`grid_lines`] gives a body row's.
+fn section_lines(
+    info: WidgetInfo,
+    r: &NtTheme,
+    where_drawn: &str,
+    widths: TableLineWidths,
+) -> WidgetInfo {
+    match header_lines_text(where_drawn, "list.header_separator(NONE).fill", widths) {
+        Ok(text) => info
+            .colors(stated_claim(
+                "section line",
                 "list.header_separator(NONE).fill",
-            ),
-            "showcase",
-        ))
-        .config(
-            "grid",
-            format!(
-                "{where_drawn}, list.header_separator(NONE).fill at separator.thickness, {}px, \
-                 one device pixel at least",
-                px_text(r.separator.thickness)
-            ),
-        )
-    } else {
-        info.config("grid", "none: separator.thickness is 0")
+                fill_of(
+                    &r.list.header_separator(WidgetState::NONE),
+                    "list.header_separator(NONE).fill",
+                ),
+                "showcase",
+            ))
+            .config("grid", text),
+        Err(none) => info.config("grid", none),
+    }
+}
+
+/// `info` given the claim and the config line of the header's lines in
+/// `list.grid_color`, where the theme states no
+/// `list.header_separator(NONE).fill`, at `widths`.
+fn header_grid_lines(
+    info: WidgetInfo,
+    r: &NtTheme,
+    where_drawn: &str,
+    widths: TableLineWidths,
+) -> WidgetInfo {
+    match header_lines_text(where_drawn, "list.grid_color", widths) {
+        Ok(text) => info
+            .color(claim(
+                "grid line",
+                "list.grid_color",
+                stated(r.list.grid_color),
+                "showcase",
+            ))
+            .config("grid", text),
+        Err(none) => info.config("grid", none),
     }
 }
 
 /// `info` given the claim and the config line of the grid lines a row of the
-/// Basic page's table draws, `where_drawn` saying which:
-/// `list.grid_color` at `separator.thickness`, or none at a 0 width.
+/// Basic page's table draws, `where_drawn` saying which: `list.grid_color`
+/// at `list.grid_width`, else at `separator.thickness`
+/// ([`TableLineWidths`]), or none at a 0 width.
 fn grid_lines(info: WidgetInfo, r: &NtTheme, where_drawn: &str) -> WidgetInfo {
-    if r.separator.thickness > 0.0 {
+    let (width, home) = TableLineWidths::of(r, HeadState::Rest).grid;
+    if width > 0.0 {
         info.color(claim(
             "grid line",
             "list.grid_color",
@@ -968,13 +1009,12 @@ fn grid_lines(info: WidgetInfo, r: &NtTheme, where_drawn: &str) -> WidgetInfo {
         .config(
             "grid",
             format!(
-                "{where_drawn}, list.grid_color at separator.thickness, {}px, one device \
-                 pixel at least",
-                px_text(r.separator.thickness)
+                "{where_drawn}, list.grid_color at {home}, {}px, one device pixel at least",
+                px_text(width)
             ),
         )
     } else {
-        info.config("grid", "none: separator.thickness is 0")
+        info.config("grid", format!("none: {home} is 0"))
     }
 }
 
@@ -1103,11 +1143,13 @@ const NO_LIST_FILL: &str = "none: a ListItem paints no idle background (list/lis
 /// The fill of the box around a List's or a Tree's rows:
 /// `list.container(NONE).fill`, which `native_theme_gpui::geometry::list` paints on it,
 /// where the installed 0.8.0 theme `native` gives that builder all it reads.
-fn list_fill(info: WidgetInfo, native: Option<&NtTheme>) -> WidgetInfo {
+fn list_fill(info: WidgetInfo, native: Option<&NtTheme>, parts: bool) -> WidgetInfo {
     #[cfg(feature = "widgets")]
     if let Some(r) = framed_view(native) {
-        return view_frame(info, r);
+        return view_frame(info, r, parts);
     }
+    #[cfg(not(feature = "widgets"))]
+    let _ = parts;
     match native.filter(|r| native_theme_gpui::geometry::list(r).is_ok()) {
         Some(r) => info.colors(stated_claim(
             "fill",
@@ -1132,12 +1174,17 @@ pub fn framed_view(native: Option<&NtTheme>) -> Option<&NtTheme> {
 /// `info` with what `native_theme_gpui::widgets::ViewFrame` draws round a
 /// List, a Tree or a `DataTable` under `r`.
 #[cfg(feature = "widgets")]
-fn view_frame(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
+fn view_frame(info: WidgetInfo, r: &NtTheme, parts: bool) -> WidgetInfo {
     let width = stroke_width_of(&r.list.container(WidgetState::NONE));
     let changes = match r.list.container(WidgetState::NONE).stated_fades() {
         Some(fades) if !fades.is_empty() => "by the fades list.container(NONE).fades states",
         Some(_) => "at once, as list.container(NONE).fades states none",
         None => "over the transition the theme states for the state it goes to",
+    };
+    let cut = if parts {
+        "the view, its rows at the frame's full inner width, is cut by the line's inner edge: by GPUI Fast's rounded clip, and on official GPUI, which clips to rectangles only, by its rows cutting their fills by that edge (ViewFrame::rows_cut) and the frame's corners drawn again over the page's colors.window.background (ViewFrame::ground)"
+    } else {
+        "the view, at the frame's full inner width, is cut by the line's inner edge: by GPUI Fast's rounded clip, and on official GPUI, which clips to rectangles only and cannot cut the view's own square fills, by the frame's round corners drawn again after the view, past the curve in the page's colors.window.background and the line over it (ViewFrame::ground)"
     };
     info.colors(stated_claim(
         "fill",
@@ -1166,14 +1213,14 @@ fn view_frame(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
         width,
         "showcase",
     ))
-    .config("frame", format!("native_theme_gpui::widgets::ViewFrame round the view and its scroll bars: list.container's fill and line, inside them its padding; hovered with the pointer on the view, focused while the view has the focus, the look changing {changes}; at the frame's round corners the view is cut by the line's inner edge on GPUI Fast, and on official GPUI, which clips to a rectangle only, moved in until its corners touch it (native-theme-gpui/widgets/view_frame.rs, ViewFrame)"))
+    .config("frame", format!("native_theme_gpui::widgets::ViewFrame round the view and its scroll bars: list.container's fill and line, inside them its padding; hovered with the pointer on the view, focused while the view has the focus, the look changing {changes}; at the frame's round corners {cut} (native-theme-gpui/widgets/view_frame.rs, ViewFrame)"))
 }
 
 /// The List, with the box around it that is its frame and its fill. Its
 /// geometry line is recorded where `demo::list` applies the builder; its
 /// rows report themselves (`list_row`).
 pub fn list(rows: usize, native: Option<&NtTheme>) -> WidgetInfo {
-    let info = list_fill(WidgetInfo::new("List").variant("selectable"), native);
+    let info = list_fill(WidgetInfo::new("List").variant("selectable"), native, true);
     let info = match native {
         Some(r) => super::own_ring_not_drawn(
             info,
@@ -1233,14 +1280,14 @@ fn list_item(
             "hover",
             "list_hover",
             t.list_hover,
-            "gpui-component/list/list_item.rs:233",
+            "gpui-component/list/list_item.rs:243",
         )),
         ListRowState::Selected => info
             .color(claim(
                 "selected bg",
                 "list_active",
                 t.list_active,
-                "gpui-component/list/list_item.rs:262",
+                "gpui-component/list/list_item.rs:272",
             ))
             .not_themeable(
                 "hover",
@@ -1251,7 +1298,7 @@ fn list_item(
                 "outline, 1px",
                 "selection",
                 t.selection,
-                "gpui-component/list/list_item.rs:274",
+                "gpui-component/list/list_item.rs:294",
             ))
             .not_themeable(
                 "fill",
@@ -1262,13 +1309,13 @@ fn list_item(
                 "selected bg",
                 "list_active",
                 t.list_active,
-                "gpui-component/list/list_item.rs:262",
+                "gpui-component/list/list_item.rs:272",
             ))
             .color(claim(
                 "outline, 1px, over the fill",
                 "selection",
                 t.selection,
-                "gpui-component/list/list_item.rs:274",
+                "gpui-component/list/list_item.rs:294",
             ))
             .not_themeable(
                 "hover",
@@ -1279,7 +1326,7 @@ fn list_item(
         .not_themeable("fill at rest", NO_LIST_FILL)
         .instance("right margin", room);
     // The label is plain text, so it takes the row's own text style: the
-    // foreground and text_base ListItem sets (list/list_item.rs:206-207),
+    // foreground and text_base ListItem sets (list/list_item.rs:216-217),
     // which geometry::list_item then refines with list.item_label(NONE),
     // colour included -- a colour no ThemeColor field holds. A selected row
     // is refined by geometry::list_item_selected after it, over that colour.
@@ -1296,7 +1343,7 @@ fn list_item(
             "text",
             "foreground",
             t.foreground,
-            "gpui-component/list/list_item.rs:207",
+            "gpui-component/list/list_item.rs:217",
         ))
         .not_themeable("text size", "text_base, ListItem's own: no native theme is installed, or it states no value gpui can take at a home geometry::list_item reads, so geometry::list_item gives the row no font (list/list_item.rs, ListItem::render)")
     }
@@ -1665,11 +1712,119 @@ pub fn native_list_row(
         .instance("click", click)
 }
 
+/// The Data page's checkable list of `rows` rows (`demo::check_list`), in
+/// the connector's `widgets::ViewFrame` under `native`; its rows report
+/// themselves (`check_row`).
+#[cfg(feature = "widgets")]
+pub fn check_list(rows: usize, native: Option<&NtTheme>) -> WidgetInfo {
+    let info = WidgetInfo::new("Checkable list")
+        .variant("native_theme_gpui::widgets::ViewFrame and ListRow::checked");
+    let info = match framed_view(native) {
+        Some(r) => view_frame(info, r, true),
+        None => info.not_themeable(
+            "frame",
+            "none: no native theme is installed, or its list.container is no frame gpui can draw, so ViewFrame draws nothing round the rows (native-theme-gpui/widgets/view_frame.rs, ViewFrame)",
+        ),
+    };
+    info.instance(
+        "rows",
+        format!("{rows}, as egui's showcase's checkable list: at start the first checked and the second selected; the third disabled; each reports itself"),
+    )
+    .instance(
+        "focus",
+        "none: the showcase's view takes no focus, so its rows are drawn at UNFOCUSED_VIEW, as a Qt view's without the focus, and none is framed as the current one (native-theme-gpui/widgets/list_row.rs, ListRow::view_focused)",
+    )
+}
+
+/// Without `widgets` the checkable list is gpui-component's `ListItem`s
+/// with their check icon, standing on the page.
+#[cfg(not(feature = "widgets"))]
+pub fn check_list(rows: usize, _: Option<&NtTheme>) -> WidgetInfo {
+    WidgetInfo::new("Checkable list")
+        .variant("ListItem::check_icon")
+        .not_themeable(
+            "frame",
+            "none: a ListItem draws no view round it (list/list_item.rs, ListItem::render), and the showcase lays the rows on the page",
+        )
+        .instance(
+            "rows",
+            format!("{rows}, as egui's showcase's checkable list: at start the first checked and the second selected; the third disabled; each reports itself"),
+        )
+}
+
+/// A row of the Data page's checkable list reading `label`, its box
+/// `checked`, `selected` or not, `disabled` or not, under `native`: the
+/// claims of a row in a view without the focus, as `native_list_row` makes
+/// them, and where its box lies and how it is drawn.
+#[cfg(feature = "widgets")]
+pub fn check_row(
+    native: Option<&NtTheme>,
+    label: &str,
+    checked: bool,
+    selected: bool,
+    disabled: bool,
+) -> WidgetInfo {
+    let check = if checked { "checked" } else { "unchecked" };
+    let variant = if disabled {
+        format!("{label}, {check}, disabled")
+    } else if selected {
+        format!("{label}, {check}, selected")
+    } else {
+        format!("{label}, {check}")
+    };
+    let info = WidgetInfo::new("ListRow").variant(variant);
+    let info = match native {
+        Some(r) if disabled => disabled_row_claims(info, r, true),
+        Some(r) => list_row_claims(info, r, selected, true),
+        None => info.not_themeable(
+            "look",
+            "gpui-component's ListItem with its check icon: no native theme is installed (native-theme-gpui/widgets/list_row.rs, ListRow)",
+        ),
+    };
+    let click = if disabled {
+        "nothing: a disabled row's box takes no press and the row is never selected (kde-more.md K1007)"
+    } else {
+        "a press on the box turns its check over and selects no row; a click elsewhere on the row selects it (kde-more.md K1007; native-theme-gpui/widgets/list_row.rs, ListRow::on_check)"
+    };
+    info.config("box", "before the text, list.item_check's size, its margin from the row's leading edge and its margin before the text, the row at least as high as the box and its margins above and below; drawn as the check box's indicator at the row's check state, hovered with the pointer on the row, disabled in a disabled row, and in a selected row as in an unselected one (kde-more.md K822, K1007; native-theme-gpui/widgets/list_row.rs, CheckPlace); where list.item_check states no size, or no margin on the row's leading side or before the text, gpui-component's ListItem with its check icon. Not drawn: a partly checked box")
+        .config("highlight", "list.highlight at the row's state with UNFOCUSED_VIEW, inset in the row's rectangle by its margin, with its corners and its line, hovered while the pointer is on the row; the row's height, padding and font are list.row(NONE)'s and list.item_label(NONE)'s, so no state changes its size (native-theme-gpui/widgets/list_row.rs, ListRow)")
+        .instance("click", click)
+}
+
+/// Without `widgets` a row of the checkable list is gpui-component's
+/// `ListItem` with its check icon.
+#[cfg(not(feature = "widgets"))]
+pub fn check_row(
+    _: Option<&NtTheme>,
+    label: &str,
+    checked: bool,
+    selected: bool,
+    disabled: bool,
+) -> WidgetInfo {
+    let check = if checked { "checked" } else { "unchecked" };
+    let variant = if disabled {
+        format!("{label}, {check}, disabled")
+    } else if selected {
+        format!("{label}, {check}, selected")
+    } else {
+        format!("{label}, {check}")
+    };
+    let click = if disabled {
+        "nothing: a disabled ListItem takes no click (list/list_item.rs, ListItem::render)"
+    } else {
+        "selects the row and turns its check over: a ListItem has no box of its own to press (list/list_item.rs, ListItem::render)"
+    };
+    WidgetInfo::new("ListItem")
+        .variant(variant)
+        .not_themeable("box", "none: a checked ListItem shows its check icon, IconName::Check at the small size in muted_foreground, after its text, and an unchecked one nothing; a checked row is drawn as an active one, with no hover fill (list/list_item.rs, ListItem::confirmed)")
+        .instance("click", click)
+}
+
 /// The Tree, with the box around it that is its frame. Its geometry line is
 /// recorded where `demo::tree` applies the builder; its rows report
 /// themselves (`tree_row`).
 pub fn tree(native: Option<&NtTheme>) -> WidgetInfo {
-    list_fill(WidgetInfo::new("Tree"), native)
+    list_fill(WidgetInfo::new("Tree"), native, false)
         .not_themeable("indent", "none here, and none upstream: Tree::new takes a render_item closure and tree.rs draws no row content of its own (gpui-component/tree.rs, Tree), so a row's indent is whatever the application's closure applies -- this demo's applies none")
         .not_themeable("disclosure icon", "the same: tree.rs contains no icon, so a chevron would be the closure's to draw. The panel used to claim a hardcoded ChevronRight, which is in neither this demo nor upstream")
         .instance("frame", "a tree is a list view and the model gives it no theme of its own, so its frame is the list's: the box around it")
@@ -1905,19 +2060,19 @@ pub fn message_scroller(t: &Theme, messages: usize) -> WidgetInfo {
             "jump button",
             "background",
             t.background,
-            "gpui-component/message_scroller.rs:672",
+            "gpui-component/message_scroller.rs:703",
         ))
         .color(claim(
             "jump button edge",
             "border",
             t.border,
-            "gpui-component/message_scroller.rs:671",
+            "gpui-component/message_scroller.rs:702",
         ))
         .color(claim(
             "jump button icon",
             "foreground",
             t.foreground,
-            "gpui-component/message_scroller.rs:673",
+            "gpui-component/message_scroller.rs:704",
         ))
         .color(claim("frame", "border", t.border, "showcase"))
         .not_themeable("jump button", "appears once the user scrolls away from the tail, fading over a 200ms module const rather than the theme's motion tokens (message_scroller.rs, JUMP_BUTTON_TRANSITION)")

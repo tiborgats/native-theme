@@ -18,7 +18,10 @@ use gpui_component::dock::DockSkin as ComponentSkin;
 /// [`splitter_handle`](super::splitter_handle): every other hook of
 /// gpui-base's `DockAreaRenderer` is the inner skin's. The handle at a
 /// dock's outer edge is built inside the inner skin's `render_dock` with
-/// gpui-component's own look, which no hook reaches.
+/// gpui-component's own look, which no hook reaches; it is kept, as a drag
+/// of it that opens or closes the dock is reported by gpui-component's
+/// `DockToggleEvent` (gpui-component 1.1.0 `dock/dock.rs`,
+/// `finish_dock_resize`), which only gpui-component can make.
 pub struct DockSkin {
     inner: Rc<ComponentSkin>,
 }

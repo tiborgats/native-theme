@@ -587,38 +587,38 @@ pub(crate) fn status_bar(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     ))
 }
 
-/// [`super::geometry::title_bar`].
+/// [`super::geometry::title_bar`]: the bar's frame ([`title_bar_frame`],
+/// flat under KWin's decoration, [`kwin_flat`]), its title in
+/// `window.title(normal)`'s font and in its colour where the theme states
+/// one ([`title_text`]): an unread scheme colour leaves gpui-component's.
 pub(crate) fn title_bar(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
-    Ok(geometry::coloured_text(
-        StyleRefinement::default(),
-        &font(&r.window.title(normal_window()), "window.title(normal)")?,
-        line_height(r),
-    ))
+    title_text(title_bar_frame(r)?, &r.window.title(normal_window()), r)
 }
 
-/// [`super::geometry::title_bar_inactive`]: the title bar's fill and the
-/// title's colour of `inactive`, the theme resolved for an inactive window
-/// (`ThemeContext::window_active` false, 0.8.0 spec §3), over the window's fill of
-/// `r`, the theme resolved for the context the connector shows.
+/// [`super::geometry::title_bar_inactive`]: the title bar's fill of
+/// `inactive`, the theme resolved for an inactive window
+/// (`ThemeContext::window_active` false, 0.8.0 spec §3), as upstream's
+/// gradient over [`window_fill`] of `r`, the theme the connector installs,
+/// or flat under KWin's decoration ([`kwin_flat`]); gpui-component's own
+/// where `inactive` states none ([`components_title_bar`]); then
+/// [`inactive_halves`]. Each is set outright, so 0.8.2's order, after
+/// [`title_bar`] of `r`, draws the colours [`title_bar`] of `inactive` does.
 pub(crate) fn title_bar_inactive(
     r: &ResolvedTheme,
     inactive: &ResolvedTheme,
 ) -> Mapped<StyleRefinement> {
-    let w = &inactive.window;
-    Ok(geometry::title_bar_inactive_from(
-        fill(
-            &w.title_bar(normal_window()),
-            "window.title_bar(normal).fill, inactive",
-        )?,
-        fill(
-            &r.window.frame(normal_window()),
-            "window.frame(normal).fill",
-        )?,
-        text_color(
-            &w.title(normal_window()),
-            "window.title(normal).color, inactive",
-        )?,
-    ))
+    let bar_fill = fill_of(
+        &inactive.window.title_bar(normal_window()),
+        "window.title_bar(normal).fill, inactive",
+    )?;
+    let bar = match bar_fill {
+        Some(bar_fill) if !kwin_decoration(inactive) => {
+            geometry::title_bar_inactive_from(bar_fill, window_fill(r)?)
+        }
+        Some(_) => kwin_flat(inactive, StyleRefinement::default())?,
+        None => components_title_bar(r)?,
+    };
+    inactive_halves(bar, r, inactive)
 }
 
 /// [`super::geometry::toolbar`]: the bar's frame, the toolbar button's label.
@@ -1118,7 +1118,155 @@ fn icon_color_in(icon: &IconStyle, state: WidgetState) -> Option<Hsla> {
 
 /// [`super::geometry::inline_code`].
 pub(crate) fn inline_code(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
-    Ok(StyleRefinement::default().bg(theme_color(r)?.muted))
+    let code = &r.rich_text.code;
+    let mut style = match fill_of(code, "rich_text.code.fill")? {
+        Some(fill) => StyleRefinement::default().bg(fill),
+        None => StyleRefinement::default().bg(theme_color(r)?.muted),
+    };
+    style = geometry::bordered(style, line_of(code, "rich_text.code.stroke.color"));
+    if let Some(width) = no_line_width(code) {
+        style = style.border(px(width));
+    }
+    if let Some(radius) = radius_of(code) {
+        style = style.rounded(px(radius));
+    }
+    let [top, right, bottom, left] = padding_of(code);
+    if let Some(top) = top {
+        style = style.pt(px(top));
+    }
+    if let Some(right) = right {
+        style = style.pr(px(right));
+    }
+    if let Some(bottom) = bottom {
+        style = style.pb(px(bottom));
+    }
+    if let Some(left) = left {
+        style = style.pl(px(left));
+    }
+    let colour = text_color_of(&r.rich_text.code_label);
+    Ok(text_refined(style, &r.rich_text.code_label, colour))
+}
+
+/// [`super::geometry::blockquote`].
+pub(crate) fn blockquote(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
+    let quote = &r.rich_text.quote;
+    let mut style = StyleRefinement::default();
+    if let Some(fill) = fill_of(quote, "rich_text.quote.fill")? {
+        style = style.bg(fill);
+    }
+    style = geometry::bordered(style, line_of(quote, "rich_text.quote.stroke.color"));
+    if let Some(width) = no_line_width(quote) {
+        style = style.border(px(width));
+    }
+    let [top, right, bottom, left] = padding_of(quote);
+    if let Some(top) = top {
+        style = style.pt(px(top));
+    }
+    if let Some(right) = right {
+        style = style.pr(px(right));
+    }
+    if let Some(bottom) = bottom {
+        style = style.pb(px(bottom));
+    }
+    if let Some(left) = left {
+        style = style.pl(px(left));
+    }
+    let [top, right, bottom, left] = super::stated_margin_of(
+        quote,
+        [
+            "rich_text.quote.margin.top",
+            "rich_text.quote.margin.right",
+            "rich_text.quote.margin.bottom",
+            "rich_text.quote.margin.left",
+        ],
+    )?;
+    if let Some(top) = top {
+        style = style.mt(px(top));
+    }
+    if let Some(bottom) = bottom {
+        style = style.mb(px(bottom));
+    }
+    if right.is_some() || left.is_some() {
+        style = style.w_auto();
+    }
+    if let Some(right) = right {
+        style = style.mr(px(right));
+    }
+    if let Some(left) = left {
+        style = style.ml(px(left));
+    }
+    let colour = text_color(&r.rich_text.quote_label, "rich_text.quote_label.color").ok();
+    Ok(text_refined(style, &r.rich_text.quote_label, colour))
+}
+
+/// [`super::geometry::list_marker`].
+pub(crate) fn list_marker(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
+    let rich = &r.rich_text;
+    let bullet = fill_of(&rich.bullet, "rich_text.bullet.fill")?;
+    let number = text_color_of(&rich.number);
+    let mut style = match bullet.zip(number) {
+        Some((bullet, number)) if bullet == number => StyleRefinement::default().text_color(bullet),
+        _ => StyleRefinement::default(),
+    };
+    if rich.block_spacing.is_none() {
+        return Ok(style);
+    }
+    if let Some(indent) = stated_length(rich.list_indent, "rich_text.list_indent")? {
+        style = style.min_w(px(indent));
+    }
+    if let Some(gap) = stated_length(rich.bullet_gap, "rich_text.bullet_gap")? {
+        style = style.pr(px(gap));
+    }
+    Ok(style)
+}
+
+/// [`super::geometry::paragraph_gap`].
+pub(crate) fn paragraph_gap(r: &ResolvedTheme) -> Mapped<Option<Pixels>> {
+    Ok(stated_length(r.rich_text.block_spacing, "rich_text.block_spacing")?.map(px))
+}
+
+/// `length`, where stated, as a refinement takes it.
+///
+/// # Errors
+///
+/// [`Unmapped`] at `home` where the theme states a length that is not
+/// finite or is below 0.
+fn stated_length(length: Option<f32>, home: &'static str) -> Mapped<Option<f32>> {
+    match length {
+        Some(length) if !(length.is_finite() && length >= 0.0) => Err(Unmapped(home)),
+        length => Ok(length),
+    }
+}
+
+/// `style` with `colour`, `label`'s where stated, and what `label`, a
+/// document's text, states of its family, its size, its weight and its
+/// slant, each where stated, as `TextView`'s inline code and block quote
+/// styles take them (gpui-base `text/style.rs`, `with_inline_code_style`,
+/// `with_blockquote_style`).
+fn text_refined(
+    mut style: StyleRefinement,
+    label: &TextStyle,
+    colour: Option<Hsla>,
+) -> StyleRefinement {
+    let stated = label.stated;
+    if let Some(colour) = colour {
+        style = style.text_color(colour);
+    }
+    if stated.contains(TextStated::FAMILY) {
+        style = style.font_family(crate::font_family(&label.family));
+    }
+    if stated.contains(TextStated::SIZE_PX) {
+        style = style.text_size(px(label.size_px));
+    }
+    if stated.contains(TextStated::WEIGHT) {
+        style = style.font_weight(gpui::FontWeight(f32::from(label.weight)));
+    }
+    if let Some(slant) =
+        super::font_style(label.style).filter(|_| stated.contains(TextStated::STYLE))
+    {
+        style.text_style().font_style = Some(slant);
+    }
+    style
 }
 
 /// [`super::geometry::input_token`].
@@ -1376,6 +1524,195 @@ fn button_body_stated_margin(r: &ResolvedTheme) -> Mapped<[Option<f32>; 4]> {
             "button.body(NONE).margin.left",
         ],
     )
+}
+
+/// [`title_bar`]'s refinement before its font: the window icon's lead
+/// ([`crate::icons::title_bar_lead`]), and the bar's height,
+/// `window.title_bar(normal).min_size[1]` (`WindowChrome::title_bar_height`),
+/// where the theme states it, in place of gpui-component's
+/// `TITLE_BAR_HEIGHT`, which its bar sets before the caller's refinement
+/// (`title_bar.rs`, `RenderOnce for TitleBar`); unstated, gpui-component's
+/// own. kde-breeze states 28, a maximized window's too (kde-more.md K914,
+/// K988, K1036, K1050).
+///
+/// # Errors
+///
+/// [`Unmapped`] where the stated height is not a finite length of 0 or
+/// more.
+fn title_bar_frame(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
+    let bar = kwin_flat(r, crate::icons::title_bar_lead(r))?;
+    match r.window.title_bar_height(normal_window()) {
+        Some(height) if height.is_finite() && height >= 0.0 => Ok(bar.h(px(height))),
+        Some(_) => Err(Unmapped("window.title_bar(normal).min_size[1]")),
+        None => Ok(bar),
+    }
+}
+
+/// `bar`, a title bar's refinement of `r`, filled flat with
+/// `window.title_bar(normal).fill` of `r` where `r` states KWin's decoration
+/// (`window.window_icon_rule` `KWinDecoration`) and that fill, one colour, as
+/// KWin's Breeze decoration fills its bar (kde-more.md K1037: no row of the
+/// bar differs from its fill, active and inactive, light and dark), in place
+/// of gpui-component's gradient; under any other rule, and where the fill is
+/// unstated (an unread scheme colour, core's `OsColors::kde_title_bar_unread`),
+/// `bar` as it is. [`title_bar`] gives it the theme it is called with, the
+/// one resolved for an inactive window too, whose bar [`title_bar_inactive`]
+/// then leaves flat.
+///
+/// # Errors
+///
+/// [`Unmapped`] where that fill is stated as layers of gradients.
+fn kwin_flat(r: &ResolvedTheme, bar: StyleRefinement) -> Mapped<StyleRefinement> {
+    if !kwin_decoration(r) {
+        return Ok(bar);
+    }
+    let fill = crate::fill_of(
+        &r.window.title_bar(normal_window()),
+        "window.title_bar(normal).fill",
+    )?;
+    Ok(match fill {
+        Some(fill) => bar.bg(fill),
+        None => bar,
+    })
+}
+
+/// `bar` lettered in `title`'s font at `r`'s line height, in `title`'s
+/// colour where the theme states one; where it states none, a scheme colour
+/// the reader could not read (core's `OsColors::kde_title_text_unread`), the
+/// title keeps gpui-component's own colour, for which no colour stands in
+/// ([`title_bar_unmapped`], [`title_bar_inactive_unmapped`] name it).
+///
+/// # Errors
+///
+/// [`Unmapped`] where `title` states no font gpui can letter it in.
+fn title_text(
+    bar: StyleRefinement,
+    title: &TextStyle,
+    r: &ResolvedTheme,
+) -> Mapped<StyleRefinement> {
+    let text = geometry::text(
+        bar,
+        &uncoloured_font(title, "window.title(normal)")?,
+        line_height(r),
+    );
+    Ok(match text_color_of(title) {
+        Some(color) => text.text_color(color),
+        None => text,
+    })
+}
+
+/// Whether `r` states KWin's decoration (`window.window_icon_rule`
+/// `KWinDecoration`), under which [`kwin_flat`] fills the title bar flat.
+fn kwin_decoration(r: &ResolvedTheme) -> bool {
+    r.window.window_icon_rule == Some(native_theme::WindowIconRule::KWinDecoration)
+}
+
+/// The window's fill of `r`, `window.frame(normal).fill`: the `background`
+/// gpui-component's title-bar gradient is mixed with, for
+/// [`title_bar_inactive`].
+///
+/// # Errors
+///
+/// [`Unmapped`] where `r` states no fill of one colour there.
+fn window_fill(r: &ResolvedTheme) -> Mapped<Hsla> {
+    fill(
+        &r.window.frame(normal_window()),
+        "window.frame(normal).fill",
+    )
+}
+
+/// [`super::geometry::title_bar_unmapped`]: the homes of `r`'s title bar
+/// the theme leaves unstated (core's `OsColors::kde_title_bar_unread`,
+/// `kde_title_text_unread`), each of which gpui-component's own stands in
+/// for: the bar's fill (`ThemeColor::title_bar`, under KWin's decoration
+/// too, [`kwin_flat`]), the title's colour ([`title_text`]) and the
+/// window's frame line (`title_bar_border` and `window_border`, which a
+/// line [`super::drawn_line`] cannot read leaves gpui-component's too).
+pub(crate) fn title_bar_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
+    let normal = normal_window();
+    let bar = r.window.title_bar(normal);
+    let fill = (!bar.stated.contains(PartStated::FILL))
+        .then_some(Unmapped("window.title_bar(normal).fill"));
+    let title = text_color_of(&r.window.title(normal))
+        .is_none()
+        .then_some(Unmapped("window.title(normal).color"));
+    let frame = super::drawn_line(&r.window.frame(normal))
+        .is_none()
+        .then_some(Unmapped("window.frame(normal).stroke.color"));
+    [fill, title, frame].into_iter().flatten().collect()
+}
+
+/// [`super::geometry::title_bar_inactive_unmapped`]: the homes of the title
+/// bar of `inactive`, the theme resolved for an inactive window, that it
+/// leaves unstated, each of which gpui-component's own stands in for on an
+/// inactive window's bar, never the active window's value: the bar's fill,
+/// the title's colour and the frame line along the bar's foot
+/// ([`inactive_halves`]), at the inactive keys.
+pub(crate) fn title_bar_inactive_unmapped(inactive: &ResolvedTheme) -> Vec<Unmapped> {
+    let normal = normal_window();
+    let bar = inactive.window.title_bar(normal);
+    let fill = (!bar.stated.contains(PartStated::FILL))
+        .then_some(Unmapped("window.title_bar(normal).fill, inactive"));
+    let title = text_color_of(&inactive.window.title(normal))
+        .is_none()
+        .then_some(Unmapped("window.title(normal).color, inactive"));
+    let frame = super::drawn_line(&inactive.window.frame(normal))
+        .is_none()
+        .then_some(Unmapped("window.frame(normal).stroke.color, inactive"));
+    [fill, title, frame].into_iter().flatten().collect()
+}
+
+/// gpui-component's own fill of a title bar under `r`, the theme the
+/// connector installs: upstream's gradient (`title_bar.rs`,
+/// `default_title_bar_background`) from the `title_bar` token
+/// [`super::widget_colors`] installs, `window.title_bar(normal).fill` of `r`
+/// or upstream's own where `r` states none, over the `background` it
+/// installs, [`window_fill`]. [`title_bar_inactive`] sets it outright where
+/// the theme resolved for an inactive window states no fill, so that a fill
+/// [`title_bar`] of `r` set before (KWin's, flat) does not stand in.
+///
+/// # Errors
+///
+/// [`Unmapped`] where `r` states the title bar's fill as layers of
+/// gradients, or no window fill of one colour.
+fn components_title_bar(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
+    let token = super::title_bar_fill(r)?.unwrap_or(super::upstream_colors(r).title_bar);
+    Ok(geometry::title_bar_inactive_from(token, window_fill(r)?))
+}
+
+/// `bar`, an inactive window's title bar, given the halves of it `inactive`,
+/// the theme resolved for an inactive window, states beside the fill
+/// [`title_bar_inactive`] draws: the title's colour, `window.title(normal)`'s,
+/// as [`title_text`] gives it; and the line along the bar's foot, which
+/// gpui-component draws in `title_bar_border` (`title_bar.rs`, `border_b_1`),
+/// in `inactive`'s frame line as [`super::drawn_line`] reads it, else in
+/// gpui-component's own `window_border`, as [`super::widget_colors`] leaves
+/// the installed token, no colour standing in. For an unstated title colour,
+/// gpui-component's own, the `foreground` the connector installs from `r`'s
+/// `colors.window.foreground` (`title_bar.rs`, `text_color`), so that a
+/// colour [`title_bar`] of `r` set before does not stand in.
+///
+/// # Errors
+///
+/// [`Unmapped`] where the title's colour is unstated and `r` states no
+/// `colors.window.foreground`.
+fn inactive_halves(
+    bar: StyleRefinement,
+    r: &ResolvedTheme,
+    inactive: &ResolvedTheme,
+) -> Mapped<StyleRefinement> {
+    let normal = normal_window();
+    let line = super::drawn_line(&inactive.window.frame(normal))
+        .map_or(super::upstream_colors(inactive).window_border, |(_, c)| c);
+    let bar = bar.border_color(line);
+    let text = match text_color_of(&inactive.window.title(normal)) {
+        Some(color) => color,
+        None => hsla(stated(
+            r.colors.window.foreground,
+            "colors.window.foreground",
+        )?),
+    };
+    Ok(bar.text_color(text))
 }
 
 #[cfg(test)]
@@ -1693,22 +2030,24 @@ mod tests {
     }
 
     /// `geometry::toolbar_button_rest` lays `toolbar.button(NONE).margin`
-    /// round the frame, 1 a side under kde-breeze (K149), and sets no side
-    /// where a preset states none.
+    /// round the frame, 1 a side under kde-breeze (K149), 0 a side under
+    /// adwaita (GN-51).
     #[test]
     fn a_toolbar_button_keeps_its_stated_margin_round_its_frame() -> Mapped<()> {
         let margin = |preset| -> Mapped<_> {
             let r = Theme::preset(preset).resolve(&ThemeContext::light());
             Ok(toolbar_button_rest(&r)?.margin)
         };
-        let one = StyleRefinement::default()
-            .mt(px(1.))
-            .mr(px(1.))
-            .mb(px(1.))
-            .ml(px(1.))
-            .margin;
-        assert_eq!(margin(Preset::KdeBreeze)?, one);
-        assert_eq!(margin(Preset::Adwaita)?, StyleRefinement::default().margin);
+        let sides = |v: f32| {
+            StyleRefinement::default()
+                .mt(px(v))
+                .mr(px(v))
+                .mb(px(v))
+                .ml(px(v))
+                .margin
+        };
+        assert_eq!(margin(Preset::KdeBreeze)?, sides(1.));
+        assert_eq!(margin(Preset::Adwaita)?, sides(0.));
         Ok(())
     }
 }

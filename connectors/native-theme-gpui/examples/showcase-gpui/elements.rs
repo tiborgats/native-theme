@@ -273,6 +273,7 @@ const PARTS: &[ControlParts] = &[
         &[
             (Part::Tab(0), "chrome.page_tabs.basic"),
             (Part::Tab(1), "chrome.page_tabs.buttons"),
+            (Part::TabBarLine, "chrome.page_tabs.rule"),
         ],
     ),
     (
@@ -324,17 +325,46 @@ pub fn label_of(button_id: &str) -> Option<&'static str> {
         .map(|(_, element)| *element)
 }
 
-/// What records the label of the theme-drawn Button `button_id` as its
-/// element of the list ([`LABELS`]), or `None` where its label is none.
+/// What records the parts of the theme-drawn Button `button_id`, reporting
+/// itself as `info_id`, that are elements of the list: its label as its
+/// element ([`LABELS`]), and its frame as the element the Button is
+/// ([`frame_observer`]); `None` where neither is one.
 #[cfg(feature = "widgets")]
-pub fn label_observer(ui: &Entity<InfoRegistry>, button_id: &str) -> Option<PartBounds> {
-    let id = label_of(button_id)?;
+pub fn button_observer(
+    ui: &Entity<InfoRegistry>,
+    button_id: &str,
+    info_id: &str,
+) -> Option<PartBounds> {
+    let label = label_of(button_id);
+    let frame = listed_for(info_id);
+    if label.is_none() && frame.is_none() {
+        return None;
+    }
     let ui = ui.clone();
     Some(std::rc::Rc::new(
-        move |part, bounds, window: &mut Window, cx: &mut App| {
-            if part == Part::Label {
+        move |part, bounds, window: &mut Window, cx: &mut App| match (part, label, frame) {
+            (Part::Label, Some(id), _) => {
                 let presence = begin_record(&ui, id.into(), window, cx);
                 ui.update(cx, |r, _| r.record_layout(id, bounds, presence));
+            }
+            (Part::Frame, _, Some(id)) => ui.update(cx, |r, _| r.record_frame(id, bounds)),
+            _ => {}
+        },
+    ))
+}
+
+/// What hands the frame of the theme-drawn control reporting itself as
+/// `info_id` to the registry, for its `InfoExt::info` wrapper to record as
+/// its element of the list in place of its box, which holds the control's
+/// margin round the frame; `None` where it is no element of the list.
+#[cfg(feature = "widgets")]
+pub fn frame_observer(ui: &Entity<InfoRegistry>, info_id: &str) -> Option<PartBounds> {
+    let id = listed_for(info_id)?;
+    let ui = ui.clone();
+    Some(std::rc::Rc::new(
+        move |part, bounds, _: &mut Window, cx: &mut App| {
+            if part == Part::Frame {
+                ui.update(cx, |r, _| r.record_frame(id, bounds));
             }
         },
     ))
@@ -407,6 +437,71 @@ pub fn record(ui: &Entity<InfoRegistry>, id: &'static str) -> impl IntoElement {
     .top_0()
     .left_0()
     .size_full()
+}
+
+/// Records, as the element `id` of the list, the box of `text` wrapped in the
+/// box it is laid out over (an absolute child pinned over its parent, as
+/// [`record`]), in the text style in force there: as tall as that box and
+/// as wide as its widest line, its trailing spaces left out, as a label's
+/// rectangle is its text's box. gpui lays the text out alike: one run in the
+/// text style, wrapped at the box's width.
+pub fn record_text(
+    ui: &Entity<InfoRegistry>,
+    id: &'static str,
+    text: &'static str,
+) -> impl IntoElement {
+    let (ui, on_paint) = (ui.clone(), ui.clone());
+    canvas(
+        move |bounds, window: &mut Window, cx: &mut App| {
+            let widest = widest_line(text, bounds.size.width, window);
+            let presence = begin_record(&ui, id.into(), window, cx);
+            let bounds = gpui::Bounds {
+                size: gpui::size(widest.unwrap_or(bounds.size.width), bounds.size.height),
+                ..bounds
+            };
+            ui.update(cx, |r, _| r.record_layout(id, bounds, presence));
+        },
+        move |_, _, _, cx: &mut App| painted(&on_paint, cx),
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
+}
+
+/// The width of `text`'s widest line wrapped at `width` in `window`'s text
+/// style, each line's trailing spaces left out; `None` where gpui shapes no
+/// line.
+fn widest_line(text: &str, width: gpui::Pixels, window: &Window) -> Option<gpui::Pixels> {
+    let style = window.text_style();
+    let font_size = style.font_size.to_pixels(window.rem_size());
+    let line_height = window.line_height();
+    let run = style.to_run(text.len());
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "its one run is the text's whole length, so it neither splits a character \
+                  nor runs past the text, the cases the ban names"
+    )]
+    let lines = window
+        .text_system()
+        .shape_text(text.to_owned().into(), font_size, &[run], Some(width), None)
+        .ok()?;
+    let line = lines.first()?;
+    // Each line ends where its last character other than a space does.
+    let mut rows: Vec<(gpui::Pixels, gpui::Pixels)> = Vec::new();
+    for (at, ch) in text.char_indices().filter(|(_, ch)| !ch.is_whitespace()) {
+        let Some(end) = at
+            .checked_add(ch.len_utf8())
+            .and_then(|after| line.position_for_index(after, line_height))
+        else {
+            continue;
+        };
+        match rows.iter_mut().find(|(y, _)| *y == end.y) {
+            Some((_, x)) => *x = (*x).max(end.x),
+            None => rows.push((end.y, end.x)),
+        }
+    }
+    rows.into_iter().map(|(_, x)| x).reduce(gpui::Pixels::max)
 }
 
 /// Records, as the row `id`'s, the text colour in force where it is

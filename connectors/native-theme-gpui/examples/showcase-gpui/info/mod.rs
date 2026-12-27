@@ -435,7 +435,7 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "accordion",
-        "expander.container(NONE).stroke.color on the Accordion's card and on each item's line under it, over the border token upstream draws both in first (gpui-component/accordion.rs, RenderOnce for Accordion and AccordionItem::render), and a width of 0 where the stroke is stated as none. A stated visible width is not set: the one refinement lands on the Accordion, edged on every side, and on each AccordionItem, edged only at the bottom and not the last (gpui-component/accordion.rs:116-122, :406-410), so a width on every side would frame each item, and upstream's border_1 and border_b_1 stand (native-theme-gpui mapping/builders.rs, accordion; the crate README, Limits)",
+        "expander.container(NONE).stroke.color on the Accordion's card and on each item's line under it, over the border token upstream draws both in first (gpui-component/accordion.rs, RenderOnce for Accordion and AccordionItem::render), and a width of 0 where the stroke is stated as none. A stated visible width is not set: the one refinement lands on the Accordion, edged on every side, and on each AccordionItem, edged only at the bottom and not the last (gpui-component/accordion.rs:116-122, :415-419), so a width on every side would frame each item, and upstream's border_1 and border_b_1 stand (native-theme-gpui mapping/builders.rs, accordion; the crate README, Limits)",
     ),
     (
         "accordion_hover",
@@ -443,11 +443,11 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "title_bar",
-        "window.title(normal)'s family, size, weight and style, and its colour, and typography.line_height_multiplier as the line height -- the colour displaces the foreground upstream sets on the bar before it refines, and the window controls inherit it, drawing their icons at rest in it; hovered and pressed, they set their own (title_bar.rs, RenderOnce for TitleBar and RenderOnce for WindowControl)",
+        "window.title(normal)'s family, size, weight and style, and its colour where stated, and typography.line_height_multiplier as the line height, and under window.window_icon_rule KWinDecoration window.title_bar(normal).fill where stated as the bar's flat fill in place of upstream's gradient (kde-more.md K1037) -- the colour displaces the foreground upstream sets on the bar before it refines, and the window controls inherit it, drawing their icons at rest in it; hovered and pressed, they set their own (title_bar.rs, RenderOnce for TitleBar and RenderOnce for WindowControl). While Window::is_window_active is false, the builder's of the theme resolved for an inactive window, so that no value of the active window lies under the inactive bar",
     ),
     (
         "title_bar_inactive",
-        "window.title_bar(normal).fill of the theme resolved for an inactive window, drawn as upstream's gradient is from title_bar and the background, window.frame(normal).fill here, and its window.title(normal).color over native_theme_gpui::geometry::title_bar's text, for a TitleBar while Window::is_window_active is false: TitleBar reads no window activation, painting every bar alike (title_bar.rs, default_title_bar_background and RenderOnce for TitleBar)",
+        "window.title_bar(normal).fill of the theme resolved for an inactive window, drawn as upstream's gradient is from title_bar and the background, window.frame(normal).fill here, over native_theme_gpui::geometry::title_bar of that theme, for a TitleBar while Window::is_window_active is false: TitleBar reads no window activation, painting every bar alike (title_bar.rs, default_title_bar_background and RenderOnce for TitleBar). Under window.window_icon_rule KWinDecoration that fill flat, as geometry::title_bar of that theme fills the bar already, as KWin's Breeze decoration fills it (kde-more.md K1037); where that theme states none, gpui-component's own gradient, from the installed title_bar and background tokens, set outright so that no fill geometry::title_bar of the active theme gave the bar stands in. Also that theme's window.title(normal).color, the installed foreground where it states none, and the line along the bar's foot, title_bar_border's (title_bar.rs, border_b_1), in that theme's window.frame(normal).stroke.color, gpui-component's own window_border where it states none",
     ),
     (
         "editor",
@@ -455,7 +455,19 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "inline_code",
-        "the fill the connector installs as muted, a code block's fill (gpui-component/text/mod.rs, with_code_background), over upstream's accent, through TextView::inline_code_style (gpui-component/text/compat.rs); list markers and blockquotes stay upstream's, as no platform states them",
+        "rich_text.code's fill (none: transparent), line, corners and padding sides and rich_text.code_label's colour, family, size, weight and slant, each where stated; where the fill is unstated the fill the connector installs as muted, a code block's fill (gpui-component/text/mod.rs, with_code_background), over upstream's accent; through TextView::inline_code_style (gpui-component/text/compat.rs)",
+    ),
+    (
+        "blockquote",
+        "rich_text.quote's fill (none: transparent), line (none: upstream's 2px bar taken away) and padding sides and rich_text.quote_label's text, each where stated, over upstream's muted text, bar and 0.9 body padding, and rich_text.quote's margin sides where stated, the width then auto so the margins narrow the quote inside the text's width (upstream lays it full width and refines it after: gpui-base/text/node.rs, BlockNode::Blockquote), through TextView::blockquote_style (gpui-component/text/compat.rs); a quote inside a quote takes its right margin again",
+    ),
+    (
+        "list_marker",
+        "rich_text.bullet's fill as the markers' colour where rich_text.number states the same colour, over upstream's muted_foreground, and where rich_text.block_spacing is stated, rich_text.list_indent as the marker column's least width and rich_text.bullet_gap as its trailing padding, each where stated, over upstream's 1.4 and 0.3 x 1.4 body sizes, through TextView::list_style (gpui-component/text/compat.rs; gpui-base/text/node.rs, render_list_item_row); the marker's glyph, a continuation paragraph's and a nested list's indent and the items' gap stay upstream's",
+    ),
+    (
+        "paragraph_gap",
+        "rich_text.block_spacing, the space between two blocks at the theme's body font, divided by the window's rem size into TextViewStyle::paragraph_gap, which gpui-base turns back into pixels by that rem size (gpui-component/text/compat.rs, resolve_component_style; gpui-base/text/node.rs); none where the theme states none, upstream's 0.75 rem",
     ),
     (
         "input_token",
@@ -601,7 +613,7 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "input",
-        "input.field(NONE).min_size[1], or the line, the vertical padding and the stroke the theme states where they come to more, by the control-height rule (the text's stated line as the line height, else typography.line_height_multiplier; that height at a text scale of 1 or less, a minimum with an automatic height above 1; upstream's height where the theme states none), the padding sides input.field(NONE) states -- which reach the field, because upstream pads it before the refinement (input/input.rs, Input::render: input_px then refine_style) --, its corner radius and stroke width, and input.text(NONE)'s font including its colour -- the root sets foreground before the refinement and the editor paints the field's text in the root's, so foreground without it (gpui-component/input/input.rs:957, text_color; gpui-base/input/base/element.rs, prepaint)",
+        "input.field(NONE).min_size[1], or the line, the vertical padding and the stroke the theme states where they come to more, by the control-height rule (the text's stated line as the line height, else typography.line_height_multiplier; that height at a text scale of 1 or less, a minimum with an automatic height above 1; upstream's height where the theme states none), the padding sides input.field(NONE) states -- which reach the field, because upstream pads it before the refinement (input/input.rs, Input::render: input_px then refine_style) --, its corner radius and stroke width, and input.text(NONE)'s font including its colour -- the root sets foreground before the refinement and the editor paints the field's text in the root's, so foreground without it (gpui-component/input/input.rs:969, text_color; gpui-base/input/base/element.rs, prepaint)",
     ),
     (
         "input_height",
@@ -757,7 +769,7 @@ pub fn own_icons(icons: &str) -> String {
 /// `FocusIndicator`: `PartStyle.focus`), that it is not mapped:
 /// gpui-component draws its own ring round the widget, from `ThemeColor`
 /// ring, the global ring's colour, and takes no ring of a part's
-/// (gpui-component/styled.rs:181-186, focus_ring_style; :263-323,
+/// (gpui-component/styled.rs:188-193, focus_ring_style; :263-323,
 /// focus_style), so the part's own is drawn nowhere (0.8.0 spec §10, rule 0).
 /// Where `keyboard_only`, the widget is one of gpui-component's that draw
 /// their ring only while the last input was the keyboard (a `Button`,
@@ -780,7 +792,7 @@ pub fn own_ring_not_drawn(
         part,
         home,
         &format!(
-            "which gpui cannot hand to gpui-component: the widget draws its own ring, ThemeColor ring 3px wide at alpha 0.5, the global ring's colour (gpui-component/styled.rs:181-186, focus_ring_style; :263-323, focus_style){when}"
+            "which gpui cannot hand to gpui-component: the widget draws its own ring, ThemeColor ring 3px wide at alpha 0.5, the global ring's colour (gpui-component/styled.rs:188-193, focus_ring_style; :263-323, focus_style){when}"
         ),
     )
 }

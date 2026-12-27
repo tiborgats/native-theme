@@ -42,6 +42,30 @@ fn paint_in_layer(
     }
 }
 
+/// What `paint` paints over `bounds`, in a layer of its own inside a
+/// [`TableLayer`], as a [`Layered`] part is; outside one, in place.
+pub(super) fn paint_over(
+    bounds: Bounds<Pixels>,
+    window: &mut Window,
+    cx: &App,
+    paint: impl FnOnce(&mut Window),
+) {
+    if !cx
+        .try_global::<TableLayerDepth>()
+        .is_some_and(|depth| depth.0 > 0)
+    {
+        paint(window);
+        return;
+    }
+    #[cfg(feature = "gpui-fast")]
+    window.paint_layer(bounds, paint);
+    #[cfg(not(feature = "gpui-fast"))]
+    {
+        let _ = bounds;
+        window.paint_layer(paint);
+    }
+}
+
 /// `child`, a table, painted in one of gpui's layers (*Open* 13).
 ///
 /// gpui draws a layer's own shapes at one place in the drawing order, by
@@ -62,11 +86,10 @@ fn paint_in_layer(
 /// column's edge, and its title and sort arrow in layers after that, above
 /// the fill.
 ///
-/// GPUI Fast draws what a rounded clip holds in a scene of its own, outside
-/// the layers open round the clip (gpui-fast `fast/rounded_clip_scene.rs`,
-/// `compile`): the header of a table with component's border, whose top
-/// corners it rounds (`TableState::header_corner_radius`), is then drawn
-/// part by part, component's line at a column's edge above the separator.
+/// On GPUI Fast 0.1.24 the cell's layer and component's line come out at
+/// one order, the line after it, so there component's line at a column's
+/// edge lies above the separator in every table (limits.md, gpui's table
+/// header on GPUI Fast).
 pub struct TableLayer {
     child: AnyElement,
 }
@@ -275,7 +298,9 @@ impl Element for Layered {
 /// current and selected. A press in the room on no enabled cell, on the
 /// empty area, a scroll bar, a column's header or a disabled row, keeps the
 /// current cell and the selection, and makes none current where none is,
-/// while the table keeps the focus (K274 (3), (6), K276); in a table that
+/// while the table keeps the focus, or takes it where it had it not, and so
+/// does a press on a column's header with Control or Shift (K274 (3), (6),
+/// K276, K299, K300); in a table that
 /// selects rows and not cells the place turns component's column selection
 /// off at the first press (`TableState::col_selectable`), as a click on a
 /// column's header there selects nothing.

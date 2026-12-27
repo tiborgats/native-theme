@@ -31,7 +31,8 @@ fn breeze<'a>(
 /// painted on the box `selector`: a line in its colour on the box, as wide
 /// as gpui lays it on device pixels, which has no fill of its own, and the
 /// fill on the box less the line's share at the top: whole device pixels
-/// past it, and the device row it ends in by the share it covers.
+/// past it, and the device row it ends in by the share it covers, or, for
+/// a box painted in its indicator's passes, a path ending at the share.
 fn ends_as_stated(
     cx: &mut VisualTestContext,
     selector: &'static str,
@@ -61,7 +62,10 @@ fn ends_as_stated(
         StrokeAlign::Outside => outer + width,
         _ => outer,
     };
-    let (line_fill, ends, bands, scale) = cx.update(|window, _| {
+    crate::widgets::frame::take_paths();
+    repaint(cx);
+    let paths = crate::widgets::frame::take_paths();
+    let (line_fill, ends, bands, scale, device_box) = cx.update(|window, _| {
         let scale = window.scale_factor();
         let b = b.scale(scale);
         let quads = scene_quads(window);
@@ -98,13 +102,32 @@ fn ends_as_stated(
             ends,
             bands,
             scale,
+            b,
         )
     });
     assert_eq!(line_fill, Some(true), "{what}: a line of its own");
+    let at = share * scale;
+    // A box painted in its indicator's passes ends a fill that ends within
+    // a device pixel there, as a path (`Look::fine`), where a share of the
+    // pixel would show outside a line 1 px wide.
+    let fine = at.fract() > 0.0
+        && paths.iter().any(|(path, width, colour)| {
+            let ends_at = [
+                path.origin.x.0 - device_box.origin.x.0,
+                path.origin.y.0 - device_box.origin.y.0,
+                device_box.right().0 - path.right().0,
+                device_box.bottom().0 - path.bottom().0,
+            ];
+            width.is_none()
+                && fill == Some(*colour)
+                && ends_at.iter().all(|end| (end - at).abs() < 0.01)
+        });
+    if fine {
+        return;
+    }
     // Where the line's centre or inner edge falls inside a device pixel, the
     // fill covers the pixels past it whole and that one by its share, as an
     // antialiased rect (kde-more.md K215, K216).
-    let at = share * scale;
     let whole = at.ceil() / scale;
     assert!(
         ends.contains(&whole),

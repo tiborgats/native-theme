@@ -3,7 +3,7 @@
 //! Every builder is a function of a 0.8.0 [`ResolvedTheme`] and returns a
 //! [`StyleRefinement`] the application applies with
 //! `gpui_component::StyledExt::refine_style`, or a size or a length, or the
-//! [`Unmapped`](super::Unmapped) source it lacks where the theme leaves a
+//! [`Unmapped`] source it lacks where the theme leaves a
 //! value it needs unstated. The four layout metrics, [`widget_gap`],
 //! [`container_margin`], [`window_margin`] and [`section_gap`], are read
 //! from the resolved theme's layout. [`title_bar_inactive`] takes, beside
@@ -89,8 +89,10 @@
 //! under [`data_table_size`] holding its cell's text at the same scales. It
 //! also checks that [`select`] and [`combobox`]
 //! keep upstream's right padding beside a stated arrow column and apply a
-//! stated one without it. The other builders rest on the source citations in
-//! their doc comments.
+//! stated one without it, and that a Markdown `TextView` under
+//! [`list_marker`], [`blockquote`] and [`paragraph_gap`] lays kde-breeze's
+//! list indent, quote margin and block spacing. The other builders rest on
+//! the source citations in their doc comments.
 //!
 //! Upstream citations in this module are verified against gpui-component 1.0.0,
 //! gpui-base 1.0.0 and gpui 0.3.0, unless a citation names another version.
@@ -100,7 +102,7 @@ use gpui_component::Size;
 use gpui_component::dialog::DialogEntrance;
 use native_theme::{ResolvedTheme, StatusKind, WidgetState};
 
-use super::{Mapped, builders};
+use super::{Mapped, Unmapped, builders};
 
 /// The builders of the form `fn(&ResolvedTheme) -> Mapped<T>`, each with
 /// its doc comment, and, for the tests, the comparison of each with the
@@ -260,13 +262,56 @@ builders! {
     /// theme's.
     editor -> StyleRefinement;
     /// Inline code in a `TextView`, for `TextView::inline_code_style`
-    /// (`src/text/compat.rs`): the fill the connector installs as
-    /// `Theme::muted`, which upstream gives a code block
-    /// (`src/text/mod.rs`, `with_code_background`), where upstream's own
-    /// inline code takes `Theme::accent`, the item highlight. Both mark code
-    /// and no platform states another fill for it. List markers and
-    /// blockquotes stay upstream's: no platform states them either.
+    /// (`src/text/compat.rs`): `rich_text.code`'s fill (a fill stated as none
+    /// is transparent), line, corners and padding sides, and
+    /// `rich_text.code_label`'s colour, family, size, weight and slant, each
+    /// where stated (kde-breeze: no fill, no line, no side padding, the fixed
+    /// font in the view's text colour, kde-more.md K192, K746). Where the fill
+    /// is unstated, the fill the connector installs as `Theme::muted`, which
+    /// upstream gives a code block (`src/text/mod.rs`,
+    /// `with_code_background`), where upstream's own inline code takes
+    /// `Theme::accent`, the item highlight.
     inline_code -> StyleRefinement;
+    /// A block quote in a `TextView`, for `TextView::blockquote_style`
+    /// (`src/text/compat.rs`; gpui-base `text/style.rs`,
+    /// `with_blockquote_style`): `rich_text.quote`'s fill (none:
+    /// transparent), its line (none: no line, which takes away upstream's
+    /// 2 px bar at the leading side) and its padding sides, and
+    /// `rich_text.quote_label`'s colour, family, size, weight and slant, each
+    /// where stated; what is unstated stays upstream's. And the quote's
+    /// margin sides where stated (kde-breeze's 40 at either side, K745):
+    /// upstream lays the quote `w_full` and refines it after
+    /// (gpui-base `text/node.rs`, `BlockNode::Blockquote`), so with a side
+    /// margin the width goes back to `auto` and the margins narrow the
+    /// quote inside the text's width. A quote inside a quote takes its right
+    /// margin again, where Qt keeps one (K796; the README's Limits).
+    blockquote -> StyleRefinement;
+    /// A list item's marker in a `TextView`, for `TextView::list_style`
+    /// (`src/text/compat.rs`; gpui-base `text/style.rs`, `with_list_style`):
+    /// the colour of `rich_text.bullet`'s fill where it is the colour
+    /// `rich_text.number` states too, as one style colours both kinds of
+    /// marker; nothing where either is unstated or they differ (upstream's
+    /// `muted_foreground` then). Where the theme states
+    /// `rich_text.block_spacing`, as a list of the theme's needs (the
+    /// model's `RichTextWidget::block_spacing`), the marker's column takes
+    /// `rich_text.list_indent` as its least width and `rich_text.bullet_gap`
+    /// as its trailing padding, each where stated: gpui-base lays the column
+    /// `min_w` 1.4 body sizes, `pr` 0.3 of that, and refines it after
+    /// (`text/node.rs`, `render_list_item_row`), so an item's first line
+    /// starts its text at the indent, the marker `bullet_gap` before it. A
+    /// continuation paragraph and a nested list keep upstream's 1.4 body
+    /// sizes, the items a quarter body size apart, and the marker is the
+    /// glyph "•" or the number, not the theme's disc (the README's Limits).
+    list_marker -> StyleRefinement;
+    /// For `TextViewStyle::paragraph_gap` (gpui-component `src/text/style.rs`,
+    /// folded onto the theme's style by `TextView::style`):
+    /// `rich_text.block_spacing`, the space between two blocks at the
+    /// theme's body font, or `None` where the theme states none and the
+    /// view keeps upstream's `0.75` rem. The gap is a `Rems`, which gpui-base
+    /// turns into pixels by the window's rem size as it lays the view out
+    /// (`text/node.rs`, `paragraph_gap().to_pixels(window.rem_size())`), so
+    /// the caller divides this by that rem size (`Window::rem_size`).
+    paragraph_gap -> Option<Pixels>;
     /// An unselected `InputToken` chip's paint (`src/input/token.rs`,
     /// `InputToken::render`, which refines the caller's style last):
     /// `tag.container(NONE)`'s fill, line (none stated draws none) and
@@ -727,13 +772,32 @@ builders! {
     /// the platform's disabled text colour from [`combo_box_fill`] instead.
     combobox -> StyleRefinement;
     /// `TitleBar` (`src/title_bar.rs:500` → `:525`): the normal window's
-    /// title font, `window.title(normal)`, its colour included; the height
-    /// has no theme field.
+    /// title font, `window.title(normal)`, its colour included; the bar's
+    /// height, `window.title_bar(normal).min_size[1]`, where the theme states
+    /// it (kde-breeze 28, kde-more.md K914, K1036), in place of upstream's
+    /// `TITLE_BAR_HEIGHT`, which it sets before it refines (`:500`), and
+    /// upstream's own where it states none. The refinement has no window
+    /// state: every preset that states the height states the same for a
+    /// maximized window (kde-breeze, K988, K1050).
     ///
     /// Upstream labels the bar with `foreground` before it refines (`:522-525`), so the
     /// carried colour displaces it, and the window controls, which inherit the bar's text
     /// colour, draw their icons at rest in it too. It is worth carrying: a colour scheme is
     /// free to contrast the title with the window's own text.
+    ///
+    /// Where the theme places the window's icon first at the bar's leading end
+    /// (`window.window_icon_rule`, [`crate::icons::window_icon`]), its box and the icon's
+    /// size stated, the leading padding is none: the icon's box, empty where the window
+    /// has no icon, stands at its own margin from the bar's corner.
+    ///
+    /// Where the theme states KWin's decoration (`window.window_icon_rule`
+    /// `KWinDecoration`) the bar is filled flat with `window.title_bar(normal).fill`,
+    /// as KWin's Breeze decoration fills it (kde-more.md K1037), in place of upstream's
+    /// gradient, so a translucent title or caption colour is laid over the colour the
+    /// theme states; unstated (an unread scheme colour), upstream's own, as
+    /// is the title's colour where unstated ([`title_bar_unmapped`] names
+    /// both). An inactive window's bar is this builder's of the theme
+    /// resolved for an inactive window, under [`title_bar_inactive`].
     title_bar -> StyleRefinement;
     /// A toolbar row (docs/platform-facts.md §2.13), the application's own or
     /// gpui-component's `Toolbar`: its height the content's, at least
@@ -983,14 +1047,29 @@ pub fn status_tag(r: &ResolvedTheme, kind: StatusKind) -> Mapped<StyleRefinement
     builders::status_tag(r, kind)
 }
 
-/// A `TitleBar` of a window that is not the active one: the title bar's
-/// fill, `window.title_bar(normal).fill`, and the title's colour,
-/// `window.title(normal).color`, of `inactive`, the theme `r` resolved for
-/// an inactive window (`ThemeContext::window_active` false), over the
-/// window's fill of `r`, `window.frame(normal).fill`. Apply it after
-/// [`title_bar`] while gpui's `Window::is_window_active` is false (gpui
-/// `src/window.rs:3663`); gpui redraws the window when that changes
-/// (`:2519-2536`).
+/// A `TitleBar` of a window that is not the active one: gpui-component's
+/// gradient drawn from the title bar's fill, `window.title_bar(normal).fill`,
+/// of `inactive`, the theme `r` resolved for an inactive window
+/// (`ThemeContext::window_active` false), over the window's fill of `r`,
+/// `window.frame(normal).fill`, and the inactive title's colour and frame
+/// line. While gpui's `Window::is_window_active` is false (gpui
+/// `src/window.rs:3663`; gpui redraws the window when that changes,
+/// `:2519-2536`), refine the bar with [`title_bar`] of `inactive`, not of
+/// `r`, which gives it the inactive title's font, colour and height and,
+/// under KWin's decoration, the inactive fill flat, and then with this, so
+/// that no value of the active window lies under the inactive bar. 0.8.2's
+/// order, [`title_bar`] of `r` and then this, draws the same colours, as
+/// this sets the fill, the title's colour and the line itself,
+/// gpui-component's own where `inactive` leaves one unstated.
+///
+/// The bar's foot is the line gpui-component draws in `title_bar_border`
+/// (`src/title_bar.rs:516-517`): this gives it `inactive`'s
+/// `window.frame(normal)` line, gpui-component's own `window_border` where
+/// `inactive` states none gpui draws in one colour. The client frame
+/// gpui-component's `Root` draws round a client-decorated window
+/// (`WindowBorder`, `src/window_border.rs`) reads the installed
+/// `window_border`, which knows no window's activation, so an inactive
+/// window's frame keeps the installed theme's line.
 ///
 /// Colour, carried because neither `TitleBar` nor `ThemeColor` knows of a
 /// window's activation: upstream paints every bar the same, a gradient from
@@ -999,13 +1078,52 @@ pub fn status_tag(r: &ResolvedTheme, kind: StatusKind) -> Mapped<StyleRefinement
 /// The refinement's fill is that gradient drawn from the inactive fill in
 /// place of `title_bar`, over the window's fill as `background`, so an
 /// inactive bar has the active one's shape, and a theme whose inactive pair
-/// is the active one draws the same bar in both states; its text colour
-/// replaces [`title_bar`]'s. A separate builder, not a parameter of
-/// [`title_bar`], as [`button_disabled`] and [`button_checked`] are for a
-/// Button's states: [`title_bar`]'s signature stays, and an active bar takes
-/// nothing more.
+/// is the active one draws the same bar in both states. Where `inactive`
+/// states KWin's decoration (`window.window_icon_rule` `KWinDecoration`) the
+/// fill is the inactive fill flat, as [`title_bar`] of `inactive` fills it,
+/// as it fills the active one (kde-more.md K1037). Where `inactive` leaves
+/// the fill unstated, a scheme colour the reader could not read, it sets
+/// gpui-component's own gradient, from the `title_bar` and `background`
+/// tokens the connector installs from `r`, under either rule; where it
+/// leaves the title's colour unstated, the installed `foreground`, `r`'s
+/// `colors.window.foreground`. [`title_bar_inactive_unmapped`] names each
+/// half of the inactive bar the theme leaves so, and each other half is
+/// drawn as stated. A separate builder, not a parameter of [`title_bar`], as
+/// [`button_disabled`] and [`button_checked`] are for a Button's states:
+/// [`title_bar`]'s signature stays, and an active bar takes nothing more.
 pub fn title_bar_inactive(r: &ResolvedTheme, inactive: &ResolvedTheme) -> Mapped<StyleRefinement> {
     builders::title_bar_inactive(r, inactive)
+}
+
+/// The homes of `r`'s title bar the theme leaves unstated, where the
+/// reader could not read a scheme colour (core's
+/// `OsColors::kde_title_bar_unread`, `kde_title_text_unread`):
+/// `window.title_bar(normal).fill`, the bar's fill, which [`title_bar`]
+/// and the installed `ThemeColor::title_bar` then leave gpui-component's;
+/// `window.title(normal).color`, the title's colour, which [`title_bar`]
+/// leaves gpui-component's; and `window.frame(normal).stroke.color`, the
+/// window's frame line, which the installed `title_bar_border` and
+/// `window_border` then leave gpui-component's (a per-side line gpui cannot
+/// draw in one colour too). No colour stands in for any of them. Empty
+/// where the theme states all three.
+#[must_use]
+pub fn title_bar_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
+    builders::title_bar_unmapped(r)
+}
+
+/// The homes of the title bar of `inactive`, the theme resolved for an
+/// inactive window, that it leaves unstated, at the inactive keys:
+/// `window.title_bar(normal).fill, inactive`,
+/// `window.title(normal).color, inactive` and
+/// `window.frame(normal).stroke.color, inactive`, the line along the bar's
+/// foot (a line gpui cannot draw in one colour too). An inactive window's
+/// bar, built by [`title_bar`] of `inactive` and [`title_bar_inactive`],
+/// keeps gpui-component's own there, never the active window's value, and
+/// draws the others as `inactive` states them. Empty where `inactive`
+/// states all three.
+#[must_use]
+pub fn title_bar_inactive_unmapped(inactive: &ResolvedTheme) -> Vec<Unmapped> {
+    builders::title_bar_inactive_unmapped(inactive)
 }
 
 /// The fill and label colour of a toggle Button that is on
@@ -1754,17 +1872,25 @@ mod tests {
         names
     }
 
-    /// The fewest builders this file declares: the 56 entries of its
+    /// The fewest builders this file declares: the 60 entries of its
     /// `builders!` invocation and its 12 explicit functions, so a scan that
     /// reads none of either cannot pass.
-    const LEAST_BUILDERS: usize = 68;
+    const LEAST_BUILDERS: usize = 72;
 
-    /// 5481: inline code is filled in the `Theme::muted` the connector
-    /// installs, a code block's fill, in both schemes.
+    /// 5481: where `rich_text.code` states no fill (adwaita), inline code is
+    /// filled in the `Theme::muted` the connector installs, a code block's
+    /// fill, in both schemes.
     #[test]
     fn inline_code_is_the_code_blocks_fill() -> Mapped<()> {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
-            let r = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+            let r = Theme::preset(Preset::Adwaita).resolve(&ctx);
+            assert!(
+                !r.rich_text
+                    .code
+                    .stated
+                    .contains(native_theme::PartStated::FILL),
+                "precondition"
+            );
             let installed = super::super::to_theme(&r)?;
             assert_eq!(
                 inline_code(&r)?.background,
@@ -1772,6 +1898,136 @@ mod tests {
                 "{:?}",
                 ctx.scheme
             );
+        }
+        Ok(())
+    }
+
+    /// kde-more.md K192, K746: under kde-breeze inline code has no fill
+    /// and no line, no padding at its sides, and its text is
+    /// `rich_text.code_label`'s, the system's fixed font in the view's text
+    /// colour, in both schemes.
+    #[test]
+    fn inline_code_follows_rich_text_code_where_stated() -> Mapped<()> {
+        use gpui::px;
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+            let style = inline_code(&r)?;
+            let label = &r.rich_text.code_label;
+            assert_eq!(
+                style.background,
+                Some(gpui::Fill::from(crate::hsla(
+                    native_theme::Color::TRANSPARENT
+                ))),
+                "no fill, {:?}",
+                ctx.scheme
+            );
+            assert_eq!(style.border_widths.left, Some(px(0.).into()), "no line");
+            assert_eq!(style.padding.left, Some(px(0.).into()), "no side padding");
+            assert_eq!(style.padding.right, Some(px(0.).into()), "no side padding");
+            assert_eq!(style.text.color, crate::text_color_of(label), "its colour");
+            assert_eq!(
+                style.text.font_family,
+                Some(crate::font_family(&label.family)),
+                "its family"
+            );
+            assert_eq!(
+                style.text.font_size,
+                Some(px(label.size_px).into()),
+                "its size"
+            );
+        }
+        Ok(())
+    }
+
+    /// kde-more.md K745, K743, K744: under kde-breeze a block quote has no
+    /// line, which takes away upstream's bar, no fill, and its text in the
+    /// view's text colour; a list's markers are in the view's text colour,
+    /// the bullet's fill and the number's colour both. adwaita states
+    /// neither: both styles are empty, upstream's own.
+    #[test]
+    fn quotes_and_list_markers_follow_rich_text_where_stated() -> Mapped<()> {
+        use gpui::px;
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+            let quote = blockquote(&r)?;
+            assert_eq!(quote.border_widths.left, Some(px(0.).into()), "no bar");
+            assert_eq!(
+                quote.background,
+                Some(gpui::Fill::from(crate::hsla(
+                    native_theme::Color::TRANSPARENT
+                ))),
+                "no fill"
+            );
+            let text = crate::text_color_of(&r.rich_text.quote_label);
+            assert!(text.is_some(), "precondition");
+            assert_eq!(quote.text.color, text, "the quote's text");
+            let number = crate::text_color_of(&r.rich_text.number);
+            assert!(number.is_some(), "precondition");
+            assert_eq!(list_marker(&r)?.text.color, number, "{:?}", ctx.scheme);
+
+            let r = Theme::preset(Preset::Adwaita).resolve(&ctx);
+            assert_eq!(
+                blockquote(&r)?,
+                StyleRefinement::default(),
+                "adwaita's quote"
+            );
+            assert_eq!(
+                list_marker(&r)?,
+                StyleRefinement::default(),
+                "adwaita's markers"
+            );
+        }
+        Ok(())
+    }
+
+    /// 5481, kde-more.md K743, K745, K797, K798: under kde-breeze a list
+    /// marker's column is `rich_text.list_indent` wide at least with
+    /// `rich_text.bullet_gap` after the marker, a quote has
+    /// `rich_text.quote`'s margin at either side with its width `auto`, and
+    /// the paragraph gap is `rich_text.block_spacing`; with no block spacing
+    /// stated the list keeps upstream's column and the gap is `None`.
+    #[test]
+    fn lists_quotes_and_blocks_take_the_stated_metrics() -> Mapped<()> {
+        use gpui::px;
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let mut r = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+            let rich = r.rich_text.clone();
+            let (Some(indent), Some(gap), Some(spacing)) =
+                (rich.list_indent, rich.bullet_gap, rich.block_spacing)
+            else {
+                panic!("kde-breeze states the list's indent and gap and the block spacing");
+            };
+            let marker = list_marker(&r)?;
+            assert_eq!(marker.min_size.width, Some(px(indent).into()), "the indent");
+            assert_eq!(marker.padding.right, Some(px(gap).into()), "the gap");
+            assert_eq!(paragraph_gap(&r)?, Some(px(spacing)), "the block spacing");
+
+            let quote = blockquote(&r)?;
+            let margin = &rich.quote.margin;
+            assert!(margin.left > 0.0 && margin.right > 0.0, "precondition");
+            assert_eq!(
+                quote.margin.left,
+                Some(px(margin.left).into()),
+                "its left margin"
+            );
+            assert_eq!(
+                quote.margin.right,
+                Some(px(margin.right).into()),
+                "its right margin"
+            );
+            assert_eq!(quote.size.width, Some(gpui::Length::Auto), "its width");
+
+            r.rich_text.block_spacing = None;
+            let marker = list_marker(&r)?;
+            assert_eq!(
+                marker.min_size.width, None,
+                "no block spacing: upstream's column"
+            );
+            assert_eq!(
+                marker.padding.right, None,
+                "no block spacing: upstream's gap"
+            );
+            assert_eq!(paragraph_gap(&r)?, None, "no block spacing: upstream's gap");
         }
         Ok(())
     }
@@ -1793,6 +2049,11 @@ mod tests {
             assert_eq!(
                 title_bar_inactive(&r, &inactive),
                 builders::title_bar_inactive(&r, &inactive)
+            );
+            assert_eq!(title_bar_unmapped(&r), builders::title_bar_unmapped(&r));
+            assert_eq!(
+                title_bar_inactive_unmapped(&inactive),
+                builders::title_bar_inactive_unmapped(&inactive)
             );
             assert_eq!(button_checked(&r), builders::button_checked(&r));
             assert_eq!(toolbar_button_rest(&r), builders::toolbar_button_rest(&r));
@@ -1842,6 +2103,8 @@ mod tests {
         names.extend([
             "status_tag",
             "title_bar_inactive",
+            "title_bar_unmapped",
+            "title_bar_inactive_unmapped",
             "button_checked",
             "toolbar_button_rest",
             "input_fill",

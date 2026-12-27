@@ -49,6 +49,27 @@ pub(super) fn pixels_held(
     held: bool,
     build: Build,
 ) -> impl Fn(u32, u32) -> [u8; 3] + use<> {
+    pixels_by(r, rtl, (pointer, held, false), build)
+}
+
+/// [`pixels`] after a key press, the last input the window had, and no
+/// pointer: what `build` lays focused while `window.last_input_was_keyboard()`
+/// is focused by key.
+pub(super) fn pixels_keyed(
+    r: &native_theme::ResolvedTheme,
+    rtl: bool,
+    build: Build,
+) -> impl Fn(u32, u32) -> [u8; 3] + use<> {
+    pixels_by(r, rtl, (None, false, true), build)
+}
+
+/// [`pixels_held`], or where `keyed` [`pixels_keyed`].
+fn pixels_by(
+    r: &native_theme::ResolvedTheme,
+    rtl: bool,
+    (pointer, held, keyed): (Option<[f32; 2]>, bool, bool),
+    build: Build,
+) -> impl Fn(u32, u32) -> [u8; 3] + use<> {
     let mut cx = HeadlessAppContext::with_platform(
         Arc::new(gpui::NoopTextSystem),
         Arc::new(()),
@@ -75,12 +96,23 @@ pub(super) fn pixels_held(
         cx.update_window(handle.into(), |_, window, cx| {
             let [x, y] = pointer.unwrap_or([159., 119.]);
             let position = point(px(x), px(y));
-            let moved = gpui::MouseMoveEvent {
-                position,
-                pressed_button: (held && frame > 0).then_some(gpui::MouseButton::Left),
-                modifiers: gpui::Modifiers::default(),
-            };
-            window.dispatch_event(gpui::PlatformInput::MouseMove(moved), cx);
+            if keyed {
+                if frame == 0 {
+                    let down = gpui::KeyDownEvent {
+                        keystroke: gpui::Keystroke::parse("f13").expect("a keystroke"),
+                        is_held: false,
+                        prefer_character_input: false,
+                    };
+                    window.dispatch_event(gpui::PlatformInput::KeyDown(down), cx);
+                }
+            } else {
+                let moved = gpui::MouseMoveEvent {
+                    position,
+                    pressed_button: (held && frame > 0).then_some(gpui::MouseButton::Left),
+                    modifiers: gpui::Modifiers::default(),
+                };
+                window.dispatch_event(gpui::PlatformInput::MouseMove(moved), cx);
+            }
             if held && frame == 0 {
                 let down = gpui::MouseDownEvent {
                     button: gpui::MouseButton::Left,
@@ -292,11 +324,12 @@ fn a_disabled_sidebar_is_drawn_in_the_disabled_colours() {
     }
 }
 
-/// Three rows of two columns 50 wide drawn through [`TableParts`], the first
-/// row selected, the header's cells counting their presses.
+/// `rows` rows of two columns 50 wide drawn through [`TableParts`], the
+/// first row selected, the header's cells counting their presses.
 struct OffTable {
     parts: TableParts,
     sorts: Rc<Cell<usize>>,
+    rows: usize,
 }
 
 impl TableDelegate for OffTable {
@@ -305,7 +338,7 @@ impl TableDelegate for OffTable {
     }
 
     fn rows_count(&self, _: &App) -> usize {
-        3
+        self.rows
     }
 
     fn column(&self, col_ix: usize, _: &App) -> Column {
@@ -339,12 +372,8 @@ impl TableDelegate for OffTable {
         _: &mut gpui::Window,
         _: &mut gpui::Context<TableState<Self>>,
     ) -> gpui::Stateful<gpui::Div> {
-        let row = div().id(("row", row_ix));
-        if row_ix < 3 {
-            self.parts.row(row_ix, row, row_ix == 0)
-        } else {
-            self.parts.filler(row_ix, row)
-        }
+        self.parts
+            .row(row_ix, div().id(("row", row_ix)), row_ix == 0)
     }
 
     fn render_td(
@@ -358,13 +387,25 @@ impl TableDelegate for OffTable {
     }
 }
 
-/// A table of [`OffTable`] 150 by 115 in its frame, disabled or not.
+/// A table of [`OffTable`] of three rows 150 by 115 in its frame, disabled
+/// or not.
 fn off_table(parts: TableParts, striped: bool, disabled: bool, sorts: Rc<Cell<usize>>) -> Build {
+    off_table_of(parts, striped, disabled, sorts, 3)
+}
+
+/// [`off_table`] of `rows` rows.
+fn off_table_of(
+    parts: TableParts,
+    striped: bool,
+    disabled: bool,
+    sorts: Rc<Cell<usize>>,
+    rows: usize,
+) -> Build {
     let parts = parts.disabled(disabled).striped(striped);
     Box::new(move |window, cx| {
         let (parts, sorts) = (parts.clone(), sorts.clone());
         let state = window.use_keyed_state("off", cx, |window, cx| {
-            TableState::new(OffTable { parts, sorts }, window, cx)
+            TableState::new(OffTable { parts, sorts, rows }, window, cx)
         });
         let focus = gpui::Focusable::focus_handle(state.read(cx), cx);
         let table = DataTable::new(&state).bordered(false).stripe(striped);
@@ -463,6 +504,62 @@ fn a_disabled_table_is_drawn_in_the_disabled_colours() {
         assert_close(plain(20, y), section, "below the sections");
         assert_close(plain(20, y - 1), header, "above the line");
         assert_close(plain(130, y - 1), header, "above the empty part's");
+    }
+}
+
+/// Since GPUI Kit 1.1.0 a striped table fills the room below its data with
+/// a decoration in the enabled stripe and line (gpui-component
+/// `table/stripe_fill.rs`); in a disabled view [`TableParts::header`]
+/// paints over it in the view's colours (K222): below the one row, a row's
+/// height that is the alternate row's, then one of the ground, the grid's
+/// line between them.
+#[test]
+fn a_disabled_striped_tables_room_below_its_rows_is_the_disabled_one() {
+    if no_gpu() {
+        return;
+    }
+    // Ground, alternate row, selected row, grid: as in
+    // `a_disabled_table_is_drawn_in_the_disabled_colours`.
+    let light = [0xf3f3f3, 0xebebeb, 0xe3e5e7, 0xbbc0c5];
+    let dark = [0x131517, 0x1c1e20, 0x1f2124, 0x1b1d20];
+    for (context, [ground, alternate, selected, grid]) in
+        [(ThemeContext::light(), light), (ThemeContext::dark(), dark)]
+    {
+        let r = preset_resolved(Preset::KdeBreeze, &context);
+        let parts =
+            TableParts::new(&r, gpui_component::Size::default()).expect("the table's parts map");
+        let drawn = |disabled| {
+            let build = off_table_of(parts.clone(), true, disabled, Rc::default(), 1);
+            pixels(&r, false, None, build)
+        };
+        let off = drawn(true);
+        let on = drawn(false);
+        let x = 30;
+        let row = (0..120)
+            .filter(|&y| at_is(&off, x, y, selected))
+            .max()
+            .expect("the selected row");
+        // Past the row's line, the middle of the first row below it, a row
+        // being component's height for the size.
+        let step = f32::from(gpui_component::Size::default().table_row_height()) as u32;
+        let first = row + 2 + step / 2;
+        assert!(first < 112, "no room below the row: {row}");
+        assert_close(off(x, first), alternate, "the first row below the data");
+        assert!(
+            !at_is(&on, x, first, alternate),
+            "the enabled stripe is the disabled one: the test shows nothing"
+        );
+        let second = first + step;
+        if second < 113 {
+            assert_close(off(x, second), ground, "the second row below the data");
+            let apart = |a: u32, b: u32| rgb(a).iter().zip(rgb(b)).any(|(p, q)| p.abs_diff(q) > 1);
+            if apart(grid, alternate) && apart(grid, ground) {
+                assert!(
+                    (first..second).any(|y| at_is(&off, x, y, grid)),
+                    "the grid's line between them"
+                );
+            }
+        }
     }
 }
 
@@ -604,10 +701,122 @@ fn a_wheel_over_a_disabled_table_scrolls_nothing(base: &mut TestAppContext) {
     }
 }
 
+/// K776: a disabled `ViewFrame` given the area round it
+/// (`ViewFrame::wheel_to`) passes the wheel turned over its table on to that
+/// area, which moves by the wheel's step, 20 px here, while the table keeps
+/// its place, as Qt's scroll area round a disabled view scrolls; without it
+/// the area stays still (`a_wheel_over_a_disabled_table_scrolls_nothing`).
+#[gpui::test]
+fn a_wheel_over_a_disabled_table_scrolls_the_area_given(base: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let handle = gpui::ScrollHandle::new();
+    let parent = handle.clone();
+    let cx = window_with_preset_resolved(
+        base,
+        &r,
+        Box::new(move |window, cx| {
+            let state = window.use_keyed_state("long", cx, |window, cx| {
+                TableState::new(LongTable, window, cx)
+            });
+            let focus = gpui::Focusable::focus_handle(state.read(cx), cx);
+            let view = ViewFrame::new("view")
+                .of_view(&focus)
+                .disabled(true)
+                .wheel_to(&handle, gpui_base::ScrollbarAxis::Vertical, false)
+                .w(px(150.))
+                .h(px(100.))
+                .child(DataTable::new(&state).bordered(false));
+            let content = div().w_full().h(px(400.)).child(view);
+            scroll_area("area", &handle, content)
+                .w(px(200.))
+                .h(px(200.))
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    redraw(cx);
+    let frame = bounds(cx, "view-frame");
+    let top = bounds(cx, "long-row-0").origin.y;
+    let at = centre(frame);
+    cx.simulate_mouse_move(at, None, gpui::Modifiers::default());
+    cx.simulate_event(gpui::ScrollEvent {
+        position: at,
+        delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-20.))),
+        ..Default::default()
+    });
+    redraw(cx);
+    assert_eq!(parent.offset().y, px(-20.), "the area by the wheel's step");
+    let row = bounds(cx, "long-row-0").origin.y;
+    assert_eq!(
+        top - row,
+        px(20.),
+        "the table moves with the area, not inside its frame"
+    );
+}
+
+/// Review 37a B MINOR 3: the area given to a disabled `ViewFrame`
+/// (`ViewFrame::wheel_to`) takes the wheel by gpui 0.3.0's `div.rs` axis
+/// rules: a vertical-only area not restricted to its axis moves down by a
+/// wheel turned only across, a restricted one does not; an area scrolling
+/// both ways moves along the axis a diagonal wheel turned farther alone.
+#[gpui::test]
+fn the_area_given_takes_the_wheel_by_gpuis_axis_rules(base: &mut TestAppContext) {
+    use gpui_base::ScrollbarAxis;
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    for (axis, restricted, delta, want) in [
+        (ScrollbarAxis::Vertical, false, (-20., 0.), (0., -20.)),
+        (ScrollbarAxis::Vertical, true, (-20., 0.), (0., 0.)),
+        (ScrollbarAxis::Both, false, (-30., -5.), (-30., 0.)),
+        (ScrollbarAxis::Both, false, (-5., -30.), (0., -30.)),
+    ] {
+        let handle = gpui::ScrollHandle::new();
+        let (area, parent) = (handle.clone(), handle.clone());
+        let cx = window_with_preset_resolved(
+            base,
+            &r,
+            Box::new(move |window, cx| {
+                let state = window.use_keyed_state("long", cx, |window, cx| {
+                    TableState::new(LongTable, window, cx)
+                });
+                let focus = gpui::Focusable::focus_handle(state.read(cx), cx);
+                let view = ViewFrame::new("view")
+                    .of_view(&focus)
+                    .disabled(true)
+                    .wheel_to(&area, axis, restricted)
+                    .w(px(150.))
+                    .h(px(100.))
+                    .child(DataTable::new(&state).bordered(false));
+                let content = div().w(px(400.)).h(px(400.)).child(view);
+                scroll_area("area", &area, content)
+                    .axis(axis)
+                    .w(px(200.))
+                    .h(px(200.))
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        redraw(cx);
+        let at = centre(bounds(cx, "view-frame"));
+        cx.simulate_mouse_move(at, None, gpui::Modifiers::default());
+        cx.simulate_event(gpui::ScrollEvent {
+            position: at,
+            delta: gpui::ScrollDelta::Pixels(point(px(delta.0), px(delta.1))),
+            ..Default::default()
+        });
+        redraw(cx);
+        assert_eq!(
+            parent.offset(),
+            point(px(want.0), px(want.1)),
+            "{axis:?}, restricted {restricted}, the wheel {delta:?}"
+        );
+    }
+}
+
 /// The gate of K470's stop (the gpui audit's row 13): where the theme states
 /// no Qt item view (`list.interaction` `None`), a disabled `ViewFrame` leaves
-/// the wheel to the kit's table, which scrolls as an enabled one does, and a
-/// press on the frame gives the view no focus.
+/// the wheel to the kit's table, which scrolls as an enabled one does. The
+/// frame's press under `None` is `view_frames.rs`'s
+/// `without_qt_views_a_press_on_the_line_gives_no_focus`.
 #[gpui::test]
 fn without_qt_views_a_disabled_table_takes_the_wheel(base: &mut TestAppContext) {
     let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
@@ -703,6 +912,60 @@ fn rows_draw_their_icons_and_disabled_colours() {
             let ends = (columns.first().copied(), columns.last().copied());
             assert_eq!(ends, (Some(first), Some(first + size - 1)), "rtl {rtl}");
         }
+    }
+}
+
+/// K304 (M27): a disabled row of an enabled view draws its icon in Qt's
+/// Disabled mode, K224's grey of each colour at half its alpha, over the
+/// row's own ground, the view's Base (K275): the square in #232629 on
+/// #ffffff is #929292, in #fcfcfc on #141618 #88898a, K304's farthest
+/// colours of the disabled icon; the enabled row beside it keeps its ink.
+#[test]
+fn a_disabled_rows_icon_is_the_disabled_mode_over_its_ground() {
+    if no_gpu() {
+        return;
+    }
+    for (context, (ink, ink_hex), base, grey) in [
+        (
+            ThemeContext::light(),
+            ("#232629", 0x232629),
+            0xffffff,
+            0x929292,
+        ),
+        (
+            ThemeContext::dark(),
+            ("#fcfcfc", 0xfcfcfc),
+            0x141618,
+            0x88898a,
+        ),
+    ] {
+        let r = preset_resolved(Preset::KdeBreeze, &context);
+        let build: Build = Box::new(move |_, _| {
+            let row = |id: &'static str, disabled| {
+                ListRow::new(id)
+                    .icon(square(ink, ""))
+                    .child("")
+                    .disabled(disabled)
+            };
+            div()
+                .w(px(120.))
+                .h(px(100.))
+                .bg(gpui::rgb(base))
+                .child(row("a", true))
+                .child(row("b", false))
+                .into_any_element()
+        });
+        let at = pixels(&r, false, None, build);
+        let count = seen(&at, grey);
+        assert!(
+            count >= 150,
+            "the disabled row's icon #{grey:06x}: {count} pixels"
+        );
+        let count = seen(&at, ink_hex);
+        assert!(
+            count >= 150,
+            "the enabled row's icon #{ink_hex:06x}: {count} pixels"
+        );
     }
 }
 
@@ -810,9 +1073,12 @@ fn a_disabled_tab_bar_is_inert(cx: &mut TestAppContext) {
         cx.simulate_click(at, gpui::Modifiers::default());
         redraw(cx);
         assert_eq!(hits.get(), usize::from(!disabled), "a click");
+        // Sideways: under `tab.interaction` `QTabBar` a touchpad's precise
+        // scroll up or down does nothing, sideways it scrolls the strip
+        // (kde-more.md K937).
         cx.simulate_event(gpui::ScrollEvent {
             position: at,
-            delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-20.))),
+            delta: gpui::ScrollDelta::Pixels(point(px(-20.), px(0.))),
             ..Default::default()
         });
         redraw(cx);
@@ -1129,6 +1395,42 @@ fn a_disabled_view_hands_on_the_focus(cx: &mut TestAppContext) {
     assert_eq!(set(cx, [false; 4]), None);
     focus(cx, 2);
     assert_eq!(set(cx, [false; 4]), Some(2));
+}
+
+/// Without `list.interaction` (adwaita) a disabled view is the kit's, which
+/// has no disabled state: it keeps the focus it has and stays a Tab stop.
+#[gpui::test]
+fn without_qtitemview_a_disabled_view_keeps_its_tab_stop(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    assert!(r.list.interaction.is_none(), "precondition");
+    let handles: Vec<gpui::FocusHandle> =
+        cx.update(|cx| (0..2).map(|_| cx.focus_handle().tab_stop(true)).collect());
+    let held = handles.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| {
+            let views = held.iter().enumerate().map(|(ix, handle)| {
+                ViewFrame::new(("v", ix))
+                    .of_view(handle)
+                    .disabled(ix == 1)
+                    .size(px(40.))
+                    .child(div().size_full().track_focus(handle))
+            });
+            div().flex().flex_col().children(views).into_any_element()
+        }),
+    );
+    redraw(cx);
+    let at = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        redraw(cx);
+        cx.update(|window, _| handles.iter().position(|handle| handle.is_focused(window)))
+    };
+    cx.update(|window, cx| window.focus(&handles[1], cx));
+    assert_eq!(at(cx), Some(1), "the disabled view keeps the focus");
+    cx.update(|window, cx| window.focus(&handles[0], cx));
+    cx.update(|window, cx| window.focus_next(cx));
+    assert_eq!(at(cx), Some(1), "Tab reaches it");
 }
 
 /// An icon alone takes no least width, a label does: the frame's, and the

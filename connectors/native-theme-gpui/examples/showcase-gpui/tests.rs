@@ -34,7 +34,7 @@ use crate::info::{
 use crate::inspector::InspectorTab;
 use crate::support::{CAROUSEL_SLIDES, ChromeIcon, drawn_fill, drawn_state_fill, load_gpui_icons};
 #[cfg(feature = "widgets")]
-use crate::{BASIC_INPUT_DISABLED, CHROME_SPLITTER_LINE};
+use crate::{BASIC_INPUT_DISABLED, CHROME_CLIENT_AREA, CHROME_SPLITTER_LINE};
 use crate::{
     BUTTONS_DANGER, BUTTONS_DISABLED_SECONDARY, BUTTONS_HEADING_VARIANTS, BUTTONS_PRIMARY,
     BUTTONS_TEXT, BUTTONS_TOGGLE_STAR, CHARTS_AREA_CHART, CHARTS_BAR_CHART,
@@ -424,8 +424,16 @@ fn view_insets(cx: &mut VisualTestContext, showcase: &Entity<Showcase>) -> [Pixe
         .as_ref()
         .map(native_theme_gpui::padding_of)
         .unwrap_or_default();
+    // The showcase tells its frames the page's ground where the theme states
+    // one (`support::page_ground`), and a frame told it moves no view in
+    // (`ViewFrame::ground`); GPUI Fast moves none in either.
+    let ground = theme(cx, showcase).is_some_and(|r| r.colors.window.background.is_some());
     let radius = match part.map(|part| part.corners.radius) {
-        Some(native_theme::CornerRadius::Uniform(radius)) if !cfg!(feature = "gpui-fast") => radius,
+        Some(native_theme::CornerRadius::Uniform(radius))
+            if !cfg!(feature = "gpui-fast") && !ground =>
+        {
+            radius
+        }
         _ => 0.,
     };
     let scale = cx.update(|window, _| window.scale_factor());
@@ -1255,27 +1263,39 @@ fn interactive_controls_respond(cx: &mut TestAppContext) {
     // --- Overlays page ------------------------------------------------
     show(&mut cx, &showcase, Page::Overlays);
 
-    // AlertDialog: opened by a click, then answered from the keyboard the
-    // dialog binds — Enter confirms, Escape cancels.
+    // AlertDialog: opened by a click, then answered from the keyboard —
+    // Escape cancels; Enter, pressed and released, presses the button the
+    // alert focused on opening, its Cancel (GPUI Kit 1.1.0: gpui-component
+    // `dialog/dialog.rs`, `enter_on_the_focused_cancel_button_of_an_alert_cancels`).
     click(&mut cx, PROBE_ALERT_DIALOG);
     assert!(
         cx.debug_bounds("dialog-layer").is_some(),
         "AlertDialog: the dialog layer never reached the screen"
     );
-    cx.simulate_keystrokes("enter");
-    draw(&mut cx);
-    assert_eq!(
-        read(&mut cx, &showcase, |this, _| this.alert_choice.clone()),
-        Some("Discard".into()),
-        "AlertDialog: confirming did not report a choice"
-    );
-    click(&mut cx, PROBE_ALERT_DIALOG);
     cx.simulate_keystrokes("escape");
     draw(&mut cx);
     assert_eq!(
         read(&mut cx, &showcase, |this, _| this.alert_choice.clone()),
         Some("Keep".into()),
         "AlertDialog: cancelling did not report a choice"
+    );
+    cx.update(|_, cx| showcase.update(cx, |this, _| this.alert_choice = None));
+    click(&mut cx, PROBE_ALERT_DIALOG);
+    let enter = gpui::Keystroke::parse("enter");
+    assert!(enter.is_ok(), "enter is a keystroke");
+    if let Ok(enter) = enter {
+        cx.simulate_event(gpui::KeyDownEvent {
+            keystroke: enter.clone(),
+            is_held: false,
+            prefer_character_input: false,
+        });
+        cx.simulate_event(gpui::KeyUpEvent { keystroke: enter });
+    }
+    draw(&mut cx);
+    assert_eq!(
+        read(&mut cx, &showcase, |this, _| this.alert_choice.clone()),
+        Some("Keep".into()),
+        "AlertDialog: Enter did not press the focused Cancel"
     );
 
     // --- Feedback page ------------------------------------------------
@@ -1530,9 +1550,14 @@ const CLIENT_SIDE: gpui::Decorations = gpui::Decorations::Client {
 /// Granted client-side decorations -- where a compositor draws none, as
 /// GNOME's Mutter does for a Wayland client -- the TitleBar is the window's
 /// title bar (showcase-layout S8): the first thing in the window, across its whole
-/// width, with the menus inside it where the platform has no menu bar
-/// of its own, and no menu-bar row. The Layout page then draws no TitleBar
-/// sample: the window's own title bar is one.
+/// width. Where the theme states no title bar height (adwaita), the bar is
+/// gpui-component's, with the menus inside it where the platform has no
+/// menu bar of its own, and no menu-bar row. Where it states one, the bar
+/// is the window manager's own (kde-breeze: KWin's, 28 high, kde-more.md
+/// K914, K1109) and holds only the window's icon, its caption and its
+/// buttons; the menus stand in the menu-bar row right under it (K809), the
+/// toolbar under that. The Layout page then draws no TitleBar sample: the
+/// window's own title bar is one.
 ///
 /// The test platform grants server-side decorations only, so the grant is
 /// the test's (`Showcase::frame_for_test`). In a window really granted
@@ -1545,8 +1570,348 @@ const CLIENT_SIDE: gpui::Decorations = gpui::Decorations::Client {
 fn under_client_decorations_the_title_bar_holds_the_menus(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     grant(&mut cx, &showcase, CLIENT_SIDE);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    client_chrome(&mut cx, true);
+    use_preset(&mut cx, &showcase, "adwaita");
+    client_chrome(&mut cx, false);
+
+    show(&mut cx, &showcase, Page::Layout);
+    assert_eq!(
+        cx.debug_bounds(LAYOUT_TITLE_BAR),
+        None,
+        "the Layout page draws a TitleBar sample under the window's own TitleBar"
+    );
+}
+
+/// Review gpui 37b S4: the window's title bar takes the installed choice's
+/// system colours: under a scheme whose title text KWin reads as invalid
+/// (`OsColors::kde_title_text_invalid`, kde-more.md K1235, K1242) its own
+/// caption buttons lay no minimize or maximize glyph and the close one;
+/// under kde-breeze's own colours every glyph.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_title_bar_leaves_out_the_glyphs_kwin_leaves_out_under_the_systems_colours(
+    cx: &mut TestAppContext,
+) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    grant(&mut cx, &showcase, CLIENT_SIDE);
+    use_light_preset(&mut cx, &showcase, "kde-breeze");
+    // The window's own decorations too, which the connector's title bar
+    // reads to draw its caption buttons.
+    let handle = cx.update(|window, _| window.window_handle());
+    cx.simulate_window_decorations_change(handle, CLIENT_SIDE);
+    cx.run_until_parked();
+    draw(&mut cx);
+    let glyphs = |cx: &mut VisualTestContext| {
+        [
+            "native-caption-minimize-glyph",
+            "native-caption-maximize-glyph",
+            "native-caption-close-glyph",
+        ]
+        .map(|glyph| cx.debug_bounds(glyph).is_some())
+    };
+    assert!(
+        cx.debug_bounds("native-caption-close").is_some(),
+        "precondition: the bar's own caption buttons"
+    );
+    assert_eq!(glyphs(&mut cx), [true; 3], "kde-breeze's own colours");
+    let mut invalid = native_theme::OsColors::default();
+    invalid.kde_title_text_invalid = [true; 2];
+    cx.update(|_, cx| {
+        cx.set_global(crate::support::SystemColors(Some(Rc::new(invalid))));
+    });
+    cx.update(|window, _| window.refresh());
+    draw(&mut cx);
+    assert_eq!(
+        glyphs(&mut cx),
+        [false, false, true],
+        "an invalid title text"
+    );
+}
+
+/// K1134, K1138 (core round 78): under a kde-breeze read with kwinrc's
+/// `BorderSizeAuto` false and `BorderSize` `Normal`, a window granted
+/// client-side decorations draws `window.frame_borders` beside and below
+/// its client area, in the title bar's fill, the title bar across the
+/// whole width above them, and the close button's margin from the frame's
+/// right edge is the side border and 2s (4 under the default font, K1109).
+/// Under the preset as it is, which states no border (`BorderSizeAuto`
+/// unset), the client area is the title bar's width.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn under_client_decorations_the_frame_borders_are_drawn_in_the_bars_fill(cx: &mut TestAppContext) {
+    use native_theme::{Preset, SystemOverrides, Theme as NtTheme, ThemeContext, WindowState};
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    grant(&mut cx, &showcase, CLIENT_SIDE);
+    use_light_preset(&mut cx, &showcase, "kde-breeze");
     let bar = bounds_of(&mut cx, CHROME_TITLE_BAR);
+    let area = bounds_of(&mut cx, CHROME_CLIENT_AREA);
+    assert!(
+        area.left() == bar.left() && area.right() == bar.right(),
+        "no borders: the client area {area:?} under the bar {bar:?}"
+    );
+
+    let mut system = SystemOverrides::default();
+    system.kde_decoration_border_size_auto = Some(false);
+    system.kde_decoration_border_size = Some("Normal".into());
+    let r = NtTheme::preset(Preset::KdeBreeze)
+        .with_system_overrides(system)
+        .resolve(&ThemeContext::light());
+    let edges = r.window.frame_borders;
+    assert!(
+        edges.is_some_and(|e| e.top == 0. && e.left > 0. && e.right > 0. && e.bottom > 0.),
+        "precondition: K1134's borders {edges:?}"
+    );
+    let fill = match r.window.title_bar(WindowState::default()).fill {
+        native_theme::Paint::Solid(c) => Some(native_theme_gpui::to_hsla(c)),
+        _ => None,
+    };
+    assert!(fill.is_some(), "precondition: the bar's fill one colour");
+    let (Some(edges), Some(fill)) = (edges, fill) else {
+        return;
+    };
+    assert_eq!(
+        native_theme_gpui::widgets::caption_unmapped(&r),
+        Vec::new(),
+        "every caption look drawn"
+    );
+    let applied = cx.update(|_, cx| native_theme_gpui::apply(&r, cx));
+    assert_eq!(applied, Ok(()), "the theme maps");
+    // The window's own decorations too, which the connector's title bar
+    // reads to draw its caption buttons.
+    let handle = cx.update(|window, _| window.window_handle());
+    cx.simulate_window_decorations_change(handle, CLIENT_SIDE);
+    activate(&mut cx);
+    cx.run_until_parked();
+    draw(&mut cx);
+    let bar = bounds_of(&mut cx, CHROME_TITLE_BAR);
+    let area = bounds_of(&mut cx, CHROME_CLIENT_AREA);
+    assert_eq!(area.top(), bar.bottom(), "the client area under the bar");
+    assert!(
+        area.left() == bar.left() && area.right() == bar.right(),
+        "the borders inside the area {area:?} under the bar {bar:?}"
+    );
     let toolbar = bounds_of(&mut cx, CHROME_TOOLBAR);
+    assert_eq!(
+        (toolbar.left() - area.left(), area.right() - toolbar.right()),
+        (px(edges.left), px(edges.right)),
+        "the content inside the side borders"
+    );
+    let (bordered, edged) = cx.update(|window, _| {
+        let scale = window.scale_factor();
+        let a = area.scale(scale);
+        let quads = scene_quads(window);
+        let bordered = quads.iter().any(|q| {
+            let b = q.bounds;
+            (b.origin.x.0 - a.origin.x.0).abs() <= 1.
+                && (b.size.width.0 - a.size.width.0).abs() <= 1.
+                && (q.border_widths.left.0 - edges.left * scale).abs() < 0.01
+                && (q.border_widths.right.0 - edges.right * scale).abs() < 0.01
+                && (q.border_widths.bottom.0 - edges.bottom * scale).abs() < 0.01
+                && q.border_widths.top.0 == 0.
+                && q.border_color == fill
+        });
+        let edged: Vec<_> = quads
+            .iter()
+            .filter(|q| q.border_widths.left.0 > 0. && q.border_widths.top.0 == 0.)
+            .map(|q| (q.bounds, q.border_widths, q.border_color))
+            .collect();
+        (bordered, edged)
+    });
+    assert!(
+        bordered,
+        "the borders in the bar's fill {fill:?} on {area:?}: {edged:?}"
+    );
+    let close = bounds_of(&mut cx, "native-caption-close");
+    assert_eq!(
+        bar.right() - close.right(),
+        px(edges.right + 4.),
+        "K1134: the close button b + 2s from the frame's edge"
+    );
+
+    // Review 35's MINOR 5: in an inactive window the borders take the bar's
+    // fill of the theme resolved for an inactive window.
+    let inactive_r = NtTheme::preset(Preset::KdeBreeze)
+        .with_system_overrides({
+            let mut system = SystemOverrides::default();
+            system.kde_decoration_border_size_auto = Some(false);
+            system.kde_decoration_border_size = Some("Normal".into());
+            system
+        })
+        .resolve(&ThemeContext::light().with_window_active(false));
+    let inactive_fill = match inactive_r.window.title_bar(WindowState::default()).fill {
+        native_theme::Paint::Solid(c) => Some(native_theme_gpui::to_hsla(c)),
+        _ => None,
+    };
+    assert!(
+        inactive_fill.is_some_and(|f| f != fill),
+        "precondition: the inactive bar's fill one colour, not the active one's"
+    );
+    let Some(inactive_fill) = inactive_fill else {
+        return;
+    };
+    cx.update(|_, cx| cx.set_global(crate::support::Inactive(Rc::new(inactive_r.clone()))));
+    cx.deactivate_window();
+    cx.run_until_parked();
+    draw(&mut cx);
+    let area = bounds_of(&mut cx, CHROME_CLIENT_AREA);
+    let border_colours = |cx: &mut VisualTestContext| {
+        cx.update(|window, _| {
+            let a = area.scale(window.scale_factor());
+            scene_quads(window)
+                .iter()
+                .filter(|q| {
+                    (q.bounds.origin.x.0 - a.origin.x.0).abs() <= 1.
+                        && q.border_widths.left.0 > 0.
+                        && q.border_widths.top.0 == 0.
+                })
+                .map(|q| q.border_color)
+                .collect::<Vec<_>>()
+        })
+    };
+    let inactive_borders = border_colours(&mut cx);
+    assert!(
+        inactive_borders.contains(&inactive_fill) && !inactive_borders.contains(&fill),
+        "inactive: the borders in {inactive_fill:?}: {inactive_borders:?}"
+    );
+
+    // Review 35's M2: the datum states a normal window's borders alone: none
+    // at full screen, nor in a window tiled at an edge.
+    activate(&mut cx);
+    let no_borders = |cx: &mut VisualTestContext, what: &str| {
+        cx.run_until_parked();
+        draw(cx);
+        let bar = bounds_of(cx, CHROME_TITLE_BAR);
+        let toolbar = bounds_of(cx, CHROME_TOOLBAR);
+        assert_eq!(
+            (toolbar.left(), toolbar.right()),
+            (bar.left(), bar.right()),
+            "{what}: no borders beside the content"
+        );
+    };
+    cx.update(|window, _| window.toggle_fullscreen());
+    no_borders(&mut cx, "full screen");
+    cx.update(|window, _| window.toggle_fullscreen());
+    cx.run_until_parked();
+    let tiling = gpui::Tiling {
+        left: true,
+        ..gpui::Tiling::default()
+    };
+    let tiled = gpui::Decorations::Client { tiling };
+    cx.simulate_window_decorations_change(handle, tiled);
+    grant(&mut cx, &showcase, tiled);
+    no_borders(&mut cx, "tiled at the left edge");
+}
+
+/// Review 35's MINOR 1: the frame's borders are drawn only in a title bar
+/// fill of one colour: none for no fill, nor for layers.
+#[test]
+fn the_frame_borders_take_a_bar_fill_of_one_colour_alone() {
+    use native_theme::{BlendMode, Color, Paint, PaintLayer};
+    let red = Color::from_srgb8(255, 0, 0, 255);
+    assert_eq!(
+        crate::chrome::border_fill(&Paint::Solid(red)),
+        Some(native_theme_gpui::to_hsla(red)),
+        "one colour"
+    );
+    assert_eq!(crate::chrome::border_fill(&Paint::None), None, "no fill");
+    let layers = Paint::layers(vec![PaintLayer::Solid {
+        color: red,
+        blend: BlendMode::default(),
+    }]);
+    assert_eq!(crate::chrome::border_fill(&layers), None, "layers");
+}
+
+/// Review 35's M2: `window.frame_borders` states a normal window's borders:
+/// a client-decorated window neither maximised nor full screen nor tiled.
+#[test]
+fn only_a_normal_window_takes_the_frame_borders() {
+    use gpui::{Decorations, Tiling};
+    let client = Decorations::Client {
+        tiling: Tiling::default(),
+    };
+    let tiled = Decorations::Client {
+        tiling: Tiling {
+            bottom: true,
+            ..Tiling::default()
+        },
+    };
+    for (frame, maximized, fullscreen, normal) in [
+        (client, false, false, true),
+        (client, true, false, false),
+        (client, false, true, false),
+        (tiled, false, false, false),
+        (Decorations::Server, false, false, false),
+    ] {
+        assert_eq!(
+            crate::chrome::normal_window(frame, maximized, fullscreen),
+            normal,
+            "{frame:?}, maximized {maximized}, full screen {fullscreen}"
+        );
+    }
+}
+
+/// Review 34's MINOR 3: under kde-breeze read with a title font the reader
+/// could not read, which states no title bar height but still KWin's
+/// decoration (`WindowIconRule::KWinDecoration`), the bar is KWin's and
+/// holds no menus: they stand in the menu-bar row under it (K809).
+#[cfg(not(target_os = "macos"))]
+#[gpui::test]
+fn kwins_bar_holds_no_menus_where_its_height_is_unstated(cx: &mut TestAppContext) {
+    use native_theme::{Preset, SystemOverrides, Theme as NtTheme, ThemeContext, WindowState};
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    grant(&mut cx, &showcase, CLIENT_SIDE);
+    use_light_preset(&mut cx, &showcase, "kde-breeze");
+    let mut system = SystemOverrides::default();
+    system.kde_title_bar_font_unread = true;
+    let r = NtTheme::preset(Preset::KdeBreeze)
+        .with_system_overrides(system)
+        .resolve(&ThemeContext::light());
+    assert_eq!(
+        (
+            r.window.title_bar_height(WindowState::default()),
+            r.window.window_icon_rule
+        ),
+        (None, Some(native_theme::WindowIconRule::KWinDecoration)),
+        "precondition: no height, KWin's decoration"
+    );
+    let applied = cx.update(|_, cx| native_theme_gpui::apply(&r, cx));
+    assert_eq!(applied, Ok(()), "the theme maps");
+    cx.run_until_parked();
+    draw(&mut cx);
+    let bar = bounds_of(&mut cx, CHROME_TITLE_BAR);
+    let row = bounds_of(&mut cx, CHROME_MENU_BAR);
+    let menus = bounds_of(&mut cx, CHROME_APP_MENU_BAR);
+    assert_eq!(row.top(), bar.bottom(), "the menu-bar row under the bar");
+    assert!(
+        within(menus, row) && menus.top() >= bar.bottom(),
+        "the menus {menus:?} in the row {row:?}, not in the bar {bar:?}"
+    );
+}
+
+/// The chrome of a window granted client-side decorations
+/// (`under_client_decorations_the_title_bar_holds_the_menus`): the title
+/// bar first, across the content's width; under the window manager's own
+/// bar (`kwin`) the menu-bar row right under it, holding the menus, and the
+/// toolbar under the row; else the menus inside the bar, no menu-bar row,
+/// and the toolbar right under the bar.
+fn client_chrome(cx: &mut VisualTestContext, kwin: bool) {
+    let (stated, rule) = cx.update(|_, cx| {
+        crate::support::resolved(cx).map_or((None, None), |r| {
+            (
+                r.window
+                    .title_bar_height(native_theme::WindowState::default()),
+                r.window.window_icon_rule,
+            )
+        })
+    });
+    assert_eq!(
+        rule == Some(native_theme::WindowIconRule::KWinDecoration),
+        kwin,
+        "precondition: the theme states KWin's decoration {rule:?}"
+    );
+    let bar = bounds_of(cx, CHROME_TITLE_BAR);
+    let toolbar = bounds_of(cx, CHROME_TOOLBAR);
     let (paddings, viewport) = cx.update(|window, _cx| {
         (
             gpui_component::window_paddings(window),
@@ -1569,36 +1934,64 @@ fn under_client_decorations_the_title_bar_holds_the_menus(cx: &mut TestAppContex
         "the title bar at {bar:?} is not as wide as the content, the toolbar at {toolbar:?}"
     );
     assert!(bar.size.height > px(0.), "the title bar has no height");
-    assert_eq!(
-        cx.debug_bounds(CHROME_MENU_BAR),
-        None,
-        "a menu-bar row is drawn beside a title bar"
+    if let Some(height) = stated {
+        assert_eq!(
+            bar.size.height,
+            px(height),
+            "the window manager's bar at the stated height"
+        );
+    }
+    if cfg!(target_os = "macos") {
+        assert_eq!(cx.debug_bounds(CHROME_MENU_BAR), None, "no menu-bar row");
+        assert_eq!(toolbar.top(), bar.bottom(), "the toolbar under the bar");
+        return;
+    }
+    let menus = bounds_of(cx, CHROME_APP_MENU_BAR);
+    assert!(
+        menus.size.width > px(0.) && menus.size.height > px(0.),
+        "the menu bar laid out at {:?}",
+        menus.size
     );
-    assert_eq!(
-        toolbar.top(),
-        bar.bottom(),
-        "the toolbar is not right under the title bar"
-    );
-
-    if cfg!(not(target_os = "macos")) {
-        let menus = bounds_of(&mut cx, CHROME_APP_MENU_BAR);
+    if kwin {
+        let row = bounds_of(cx, CHROME_MENU_BAR);
+        assert_eq!(
+            row.top(),
+            bar.bottom(),
+            "the menu-bar row right under the title bar"
+        );
         assert!(
-            menus.size.width > px(0.) && menus.size.height > px(0.),
-            "the menu bar laid out at {:?}",
-            menus.size
+            row.left() == bar.left() && row.right() == bar.right(),
+            "the menu-bar row at {row:?} as wide as the title bar at {bar:?}"
+        );
+        assert!(
+            within(menus, row),
+            "the menus at {menus:?} inside the menu-bar row at {row:?}"
+        );
+        assert!(
+            menus.top() >= bar.bottom(),
+            "the menus at {menus:?} not in the title bar at {bar:?}"
+        );
+        assert_eq!(
+            toolbar.top(),
+            row.bottom(),
+            "the toolbar right under the menu-bar row"
+        );
+    } else {
+        assert_eq!(
+            cx.debug_bounds(CHROME_MENU_BAR),
+            None,
+            "a menu-bar row is drawn beside a title bar"
+        );
+        assert_eq!(
+            toolbar.top(),
+            bar.bottom(),
+            "the toolbar is not right under the title bar"
         );
         assert!(
             bar.contains(&menus.origin) && menus.bottom() <= bar.bottom(),
             "the menu bar at {menus:?} is not inside the title bar at {bar:?}"
         );
     }
-
-    show(&mut cx, &showcase, Page::Layout);
-    assert_eq!(
-        cx.debug_bounds(LAYOUT_TITLE_BAR),
-        None,
-        "the Layout page draws a TitleBar sample under the window's own TitleBar"
-    );
 }
 
 /// While the window manager draws the window's frame, the Layout page shows
@@ -1654,6 +2047,101 @@ fn the_title_bar_sample_is_drawn_and_leaves_the_window_alone(cx: &mut TestAppCon
     );
 }
 
+/// §14.7 (core round 68, K952): under kde-breeze's `window_icon_rule`
+/// `KWinDecoration` the Layout page's TitleBar sample shows the window's
+/// icon in the box `caption_button(WindowIcon)` states at its margin (20 at
+/// (4, 4) under KWin's default title font and button size, kde-more.md
+/// K952 as corrected 2026-12-25; by the font and the button size since
+/// core round 77, K1119 to K1135), a 16 px icon at its own size, centred,
+/// and a 64 px one scaled to the box, in a bar of the stated height (K914).
+/// Under adwaita, which states no rule, no icon.
+#[gpui::test]
+fn the_title_bar_sample_shows_the_window_icon_where_the_theme_places_it(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    // The box's and the image's place in the bar: x, y, width, height.
+    type Placed = (f32, f32, f32, f32);
+    let place = |cx: &mut VisualTestContext, preset: &str, pixels: u32| -> Option<[Placed; 2]> {
+        cx.update(|window, cx| {
+            showcase.update(cx, |this, cx| {
+                this.apply_theme_by_name(preset, window, cx);
+                let side = usize::try_from(pixels).unwrap_or_default();
+                let data = native_theme::icons::IconData::rgba(
+                    pixels,
+                    pixels,
+                    [0x20, 0x40, 0x60, 0xff].repeat(side * side),
+                );
+                this.window_icon = data
+                    .zip(cx.native_theme().and_then(|n| n.resolved(cx)))
+                    .and_then(|(data, r)| native_theme_gpui::icons::WindowIcon::new(r, &data));
+                this.show_page(Page::Layout, cx);
+            });
+        });
+        cx.run_until_parked();
+        draw(cx);
+        let bar = bounds_of(cx, LAYOUT_TITLE_BAR);
+        let at = |b: Bounds<Pixels>| {
+            (
+                f32::from(b.origin.x - bar.origin.x),
+                f32::from(b.origin.y - bar.origin.y),
+                f32::from(b.size.width),
+                f32::from(b.size.height),
+            )
+        };
+        let frame = cx.debug_bounds("native-window-icon")?;
+        let image = cx.debug_bounds("native-window-icon-image")?;
+        Some([at(frame), at(image)])
+    };
+    let small = place(&mut cx, "kde-breeze", 16);
+    // The box, its margin and the bar's height, as kde-breeze states them.
+    let stated = cx.update(|_, cx| {
+        crate::support::resolved(cx).map(|r| {
+            let part = r.window.caption_button(
+                native_theme::CaptionButtonKind::WindowIcon,
+                native_theme::WidgetState::NONE,
+            );
+            (
+                part.min_size,
+                part.margin,
+                r.window
+                    .title_bar_height(native_theme::WindowState::default()),
+            )
+        })
+    });
+    assert!(
+        matches!(stated, Some(([Some(_), Some(_)], _, Some(_)))),
+        "kde-breeze states the icon's box and the bar's height: {stated:?}"
+    );
+    let Some(([Some(w), Some(h)], margin, Some(height))) = stated else {
+        return;
+    };
+    let frame = (margin.left, margin.top, w, h);
+    assert_eq!(
+        small,
+        Some([
+            frame,
+            (
+                margin.left + (w - 16.) / 2.,
+                margin.top + (h - 16.) / 2.,
+                16.,
+                16.
+            )
+        ]),
+        "the stated box at its margin, a 16 px icon not scaled up, centred"
+    );
+    assert_eq!(
+        place(&mut cx, "kde-breeze", 64),
+        Some([frame, frame]),
+        "a 64 px icon, scaled to the box"
+    );
+    assert_eq!(
+        bounds_of(&mut cx, LAYOUT_TITLE_BAR).size.height,
+        px(height),
+        "the bar at the stated height"
+    );
+    let none = place(&mut cx, "adwaita", 16);
+    assert!(none.is_none(), "adwaita places no icon: {none:?}");
+}
+
 /// A fill a theme states as layers that are all gradients, which gpui
 /// cannot paint, is named in Widget Info at its home, in a "fill" line
 /// saying the widget is gpui-component's own there
@@ -1697,6 +2185,42 @@ fn an_all_gradient_fill_is_named_in_widget_info() {
         header.contains("gpui-component's own: the theme states no value gpui can take at list.header_separator(NONE).fill"),
         "{header}"
     );
+}
+
+/// The Basic page's table draws its lines at the widths the theme states for
+/// a table: kde-breeze's grid at `list.grid_width`, its header's bottom line
+/// at the bottom side of `list.header`'s stroke and the line between its
+/// sections at `list.header_separator(NONE).min_size[0]`, each 1
+/// (kde-more.md K818); adwaita, which states none of them, each at the
+/// separator's own `separator.thickness`. The header's info names them.
+#[test]
+fn the_tables_lines_take_the_widths_the_theme_states() {
+    use crate::demo::{HeadState, TableLineWidths};
+    use native_theme::{Preset, Theme as NtTheme, ThemeContext};
+    let kde = NtTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let widths = TableLineWidths::of(&kde, HeadState::Selected);
+    assert_eq!(widths.grid, (1.0, "list.grid_width"));
+    assert_eq!(
+        widths.header,
+        (1.0, "list.header(SELECTED).stroke, its bottom side")
+    );
+    assert_eq!(
+        widths.section,
+        (1.0, "list.header_separator(NONE).min_size[0]")
+    );
+    let header =
+        crate::info::data::native_table_header(&kde, "Name, Size", HeadState::Selected).to_text();
+    assert!(
+        header.contains(
+            "the bottom one at list.header(SELECTED).stroke, its bottom side, 1px, the one down \
+             at list.header_separator(NONE).min_size[0], 1px"
+        ),
+        "{header}"
+    );
+    let adwaita = NtTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let own = (adwaita.separator.thickness, "separator.thickness");
+    let widths = TableLineWidths::of(&adwaita, HeadState::Rest);
+    assert_eq!([widths.grid, widths.header, widths.section], [own; 3]);
 }
 
 /// The fill sites no builder of the connector reads, which an installed
@@ -1803,8 +2327,12 @@ fn the_theme_tabs_window_section_names_the_mode() {
             .find(|(w, _)| *w == what)
             .map(|(_, v)| v.clone())
     };
-    let server =
-        crate::inspector::window_rows(gpui::Decorations::Server, None, gpui::Edges::all(px(0.)));
+    let server = crate::inspector::window_rows(
+        gpui::Decorations::Server,
+        None,
+        gpui::Edges::all(px(0.)),
+        None,
+    );
     assert!(
         value(&server, "decorations").is_some_and(|v| v.starts_with("server-side")),
         "the server-side rows do not name the mode: {server:?}"
@@ -1827,7 +2355,7 @@ fn the_theme_tabs_window_section_names_the_mode() {
         );
     }
     let client =
-        crate::inspector::window_rows(CLIENT_SIDE, Some(px(20.)), gpui::Edges::all(px(20.)));
+        crate::inspector::window_rows(CLIENT_SIDE, Some(px(20.)), gpui::Edges::all(px(20.)), None);
     assert!(
         value(&client, "decorations").is_some_and(|v| v.starts_with("client-side")),
         "the client-side rows do not name the mode: {client:?}"
@@ -1894,8 +2422,12 @@ fn the_window_frame_row_names_the_platforms_frame() {
             "{os}: {decorations}"
         );
     }
-    let rows =
-        crate::inspector::window_rows(gpui::Decorations::Server, None, gpui::Edges::all(px(0.)));
+    let rows = crate::inspector::window_rows(
+        gpui::Decorations::Server,
+        None,
+        gpui::Edges::all(px(0.)),
+        None,
+    );
     let value = |what: &str| {
         rows.iter()
             .find(|(w, _)| *w == what)
@@ -1965,7 +2497,7 @@ fn the_server_side_texts_name_the_platforms_frame_drawer() {
     );
     assert_eq!(
         instance(
-            &crate::info::chrome::menu_bar(&t, None, None, px(8.)),
+            &crate::info::chrome::menu_bar(&t, None, None, None, px(8.)),
             "window"
         ),
         Some(menu_row_window(os)),
@@ -2828,6 +3360,7 @@ fn the_theme_settings_switch_the_icon_theme(cx: &mut TestAppContext) {
 /// letter (`fonts::qt_mnemonic`), the titles each their own, and each
 /// menu's rows each their own, so that a row's letter runs it rather than
 /// taking turns (K580, K606).
+#[cfg(feature = "widgets")]
 #[test]
 fn every_menu_row_marks_a_letter_of_its_own() {
     use native_theme::fonts::qt_mnemonic;
@@ -3833,7 +4366,7 @@ fn the_resize_handle_reports_itself(cx: &mut TestAppContext) {
 #[cfg(feature = "widgets")]
 const PAGE_TABS_TITLE: &str = "TabBar · widgets::TabBar, menu";
 #[cfg(not(feature = "widgets"))]
-const PAGE_TABS_TITLE: &str = "TabBar · Underline, small, menu";
+const PAGE_TABS_TITLE: &str = "TabBar · Underline, menu";
 
 /// The title Widget Info shows for the page TabBar, an element of
 /// docs/showcase-elements.toml: its name and state there.
@@ -3843,7 +4376,7 @@ const PAGE_TABS_LISTED_TITLE: &str = "Tab bar · Normal";
 #[cfg(feature = "widgets")]
 const INSPECTOR_TABS_TITLE: &str = "TabBar · widgets::TabBar";
 #[cfg(not(feature = "widgets"))]
-const INSPECTOR_TABS_TITLE: &str = "TabBar · Underline, small";
+const INSPECTOR_TABS_TITLE: &str = "TabBar · Underline";
 
 /// The page TabBar sits at the top of the content panel, above the page's
 /// scroll area, across the panel (showcase-layout S3); it reports itself, and clicking a
@@ -4546,8 +5079,15 @@ fn the_tables_headers_take_the_themes_header_height(cx: &mut TestAppContext) {
         let padding = table_cell_padding_y(&r);
         assert!(padding.is_some(), "{preset}: no table cell padding");
         let Some((top, bottom)) = padding else { return };
-        let basic_row = r.list.row(native_theme::WidgetState::NONE).min_size[1]
-            .map_or(px(top + line + bottom), px);
+        // The Basic table's header is as tall as its body row, a table's
+        // cell (`ListVariant::Table`), where the theme states no header height.
+        let table_cell = native_theme::ListQuery::new(native_theme::WidgetState::NONE).variant(
+            native_theme::ListKind {
+                variant: native_theme::ListVariant::Table,
+                alternate: false,
+            },
+        );
+        let basic_row = r.list.row(table_cell).min_size[1].map_or(px(top + line + bottom), px);
         // The DataTable reads the installed 0.8.0 theme.
         let next = read(&mut cx, &showcase, |_, cx| {
             crate::support::resolved(cx).map(|r| {
@@ -5525,7 +6065,7 @@ fn the_selected_page_tab_curves_out_where_the_theme_states_it(cx: &mut TestAppCo
                 }
                 // The radius the engine paints: the theme's on official GPUI; on
                 // GPUI Fast the theme's clamped to half the side of the bounds it
-                // snaps to device pixels (gpui-fast 0.1.23 `src/window.rs:4127`,
+                // snaps to device pixels (gpui-fast 0.1.24 `src/window.rs:4123`,
                 // `snap_corner_radii`).
                 for q in painted {
                     let side = q.bounds.size.width.0.min(q.bounds.size.height.0);
@@ -5550,46 +6090,71 @@ fn the_selected_page_tab_curves_out_where_the_theme_states_it(cx: &mut TestAppCo
     );
 }
 
-/// Upstream's Underline TabBar pads neither itself nor its tabs
-/// (tab/tab.rs:127-128, tab/tab_bar.rs:436-445): it leaves the inset to the
-/// container it is in. So the page TabBar is inset by
-/// `layout.container_margin`, and the inspector's by what pads the side
-/// panel's content: the panel's own padding where the theme states a
-/// padding side of `sidebar.container(NONE)` (adwaita), a side it leaves unstated taking
-/// `layout.container_margin`, else `layout.container_margin` on the content
-/// (kde-breeze) -- read from the theme installed. Its first tab starts that
-/// far from the edge of its panel, not against the resize handle's line or
-/// the window's edge.
+/// The T-1 ruling (kde-more.md K813, K814; gnome-black-box.md GN-77,
+/// GN-80): a theme-drawn tab bar stands where its tab widget stands, with no
+/// layout margin (`layout.container_margin` is not laid round it), its tabs
+/// from `tab.bar`'s padding, which `widgets::TabBar` lays itself where
+/// stated. The page bar, over its pages in document mode, stands at the
+/// content panel's edges; the inspector's at the side panel's own padding
+/// where the theme states one (adwaita). Under kde-breeze's `QTabBar` the
+/// page bar's first tab starts `tab.bar`'s document-mode padding in (K814:
+/// none), and the inspector's bar, a bar alone, which is no `QTabWidget`,
+/// lays none; under adwaita's `GtkNotebook` `tab.bar`'s leading padding
+/// (GN-80), or, where the notebook's scroll buttons stand, the first tab 1
+/// under its back button (GN-77).
 ///
-/// On the right, the page TabBar's menu Button (tab/tab_bar.rs, `menu`)
-/// ends that far from the panel's right edge, and the inspector's last tab
-/// ends no nearer to it. The page row's rule is drawn under the bar, which
-/// spans the panel, so it spans the panel's whole width too.
+/// On the right, the page TabBar's menu Button ends the trailing padding so
+/// laid from the panel's right edge, and the inspector's last tab ends no
+/// nearer to it; under `GtkNotebook` there is no menu Button (GN-77). The
+/// page row's bar stands on its line, on its bottom rows; the bar spans the
+/// panel, so the line spans the panel's whole width too.
 #[gpui::test]
-fn the_tab_bars_are_inset_by_the_container_margin(cx: &mut TestAppContext) {
+fn the_tab_bars_stand_at_their_tab_widgets_place(cx: &mut TestAppContext) {
+    use native_theme::{TabLayout, TabQuery, TabVariant, WidgetState};
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     let slack = device_pixel(&mut cx);
     for preset in ["kde-breeze", "adwaita"] {
         use_preset(&mut cx, &showcase, preset);
-        let margin = layout_metric(
-            &mut cx,
-            &showcase,
-            native_theme_gpui::geometry::container_margin,
-        );
-        let Some(margin) = margin else {
-            panic!("{preset} states no layout.container_margin");
-        };
         let pad = side_panel_padding(&mut cx, &showcase);
-        let content = read(&mut cx, &showcase, |_, cx| {
-            crate::demo::side_panel_content_margin(cx, Some(margin))
-        })
-        .unwrap_or_default();
-        for (bar, selector, panel, (left, right), first, last) in [
+        // The leading and trailing padding the bar lays where stated, read
+        // from the theme installed: the page bar's, then the inspector's.
+        let laid = read(&mut cx, &showcase, |_, cx| {
+            let r = cx.native_theme().and_then(|n| n.resolved(cx))?;
+            let sides = |variant: TabVariant| {
+                let [_, right, _, left] = native_theme_gpui::padding_of(
+                    &r.tab.bar(TabQuery::new(WidgetState::NONE).variant(variant)),
+                );
+                (left.map(px), right.map(px))
+            };
+            match r.tab.layout {
+                Some(TabLayout::QTabBar) => {
+                    Some((false, sides(TabVariant::Document), (None, None)))
+                }
+                Some(TabLayout::GtkNotebook) => Some((
+                    true,
+                    sides(TabVariant::Standard),
+                    sides(TabVariant::Standard),
+                )),
+                _ => None,
+            }
+        });
+        assert!(laid.is_some(), "{preset} states no tab.layout");
+        let Some((notebook, page_sides, inspector_sides)) = laid else {
+            return;
+        };
+        if preset == "kde-breeze" {
+            assert!(
+                page_sides.0.is_none_or(|left| left == Pixels::ZERO),
+                "K814: a document-mode bar's first tab at the widget's edge: {page_sides:?}"
+            );
+        }
+        for (bar, selector, panel, base, sides, first, last) in [
             (
                 "page",
                 CHROME_PAGE_TABS,
                 CONTENT_PANEL,
-                (margin, margin),
+                (Pixels::ZERO, Pixels::ZERO),
+                page_sides,
                 Page::ALL[0].tab(),
                 None,
             ),
@@ -5597,28 +6162,42 @@ fn the_tab_bars_are_inset_by_the_container_margin(cx: &mut TestAppContext) {
                 "inspector",
                 INSPECTOR_TABS,
                 CHROME_SIDE_PANEL,
-                (pad.left + content, pad.right + content),
+                (pad.left, pad.right),
+                inspector_sides,
                 InspectorTab::Widget.tab(),
                 Some(InspectorTab::Theme.tab()),
             ),
         ] {
             let panel = bounds_of(&mut cx, panel);
             let tab = bounds_of(&mut cx, first);
+            let tabs = bounds_of(&mut cx, selector);
+            // A notebook's back button in this bar: its padding is not laid
+            // at the buttons' ends, the first tab 1 under the button (GN-77).
+            let back = cx
+                .debug_bounds("native-tab-scroll-back")
+                .filter(|back| notebook && tabs.contains(&back.center()));
+            let (left, right) = match back {
+                Some(back) => (back.right() - panel.left() - px(1.), base.1),
+                None => (
+                    sides.0.map_or(base.0, |side| base.0 + side),
+                    sides.1.map_or(base.1, |side| base.1 + side),
+                ),
+            };
             assert!(
                 (tab.left() - panel.left() - left).abs() <= slack,
                 "{preset}: the {bar} TabBar's first tab starts at {:?}, {:?} from its panel's \
-                 left edge, not {left:?} (layout.container_margin {margin:?}, the side panel's \
-                 padding {pad:?})",
+                 left edge, not {left:?} (the side panel's padding {pad:?}, the bar's padding \
+                 {sides:?}, the back button {back:?})",
                 tab.left(),
                 tab.left() - panel.left()
             );
-            let tabs = bounds_of(&mut cx, selector);
-            // The page row alone has a rule under it (demo::native_tab_bar,
-            // the theme-drawn tab row of the `widgets` feature), as
+            // The page row's bar stands on its line (demo::native_tab_bar,
+            // the theme-drawn tab row of the `widgets` feature, the line
+            // `widgets::TabBar`'s, `Part::TabBarLine`), as
             // docs/showcase-elements.toml's `chrome.page_tabs.rule`.
             if cfg!(feature = "widgets") && bar == "page" {
-                // Under the strip itself, the bar's first child, which the
-                // dump records as `chrome.page_tabs`.
+                // On the bar's last rows, the bar the dump records as
+                // `chrome.page_tabs`.
                 let (rule, strip) = read(&mut cx, &showcase, |this, cx| {
                     let drawn = this.info_ui.read(cx).layout_drawn();
                     (
@@ -5630,9 +6209,9 @@ fn the_tab_bars_are_inset_by_the_container_margin(cx: &mut TestAppContext) {
                 assert!(
                     rule.is_some_and(|rule| (rule.left() - panel.left()).abs() <= slack
                         && (rule.right() - panel.right()).abs() <= slack
-                        && (rule.top() - under).abs() <= slack),
-                    "{preset}: the {bar} TabBar's rule at {rule:?} does not span its panel \
-                     at {panel:?} under the bar at {tabs:?}"
+                        && (rule.bottom() - under).abs() <= slack),
+                    "{preset}: the {bar} TabBar's line at {rule:?} does not span its panel \
+                     at {panel:?} on the bar's bottom, under the tabs at {tabs:?}"
                 );
             }
             match last {
@@ -5670,12 +6249,17 @@ fn the_tab_bars_are_inset_by_the_container_margin(cx: &mut TestAppContext) {
                             .get("chrome.page_tabs.menu")
                             .copied()
                     });
+                    // A GTK notebook draws no menu of its pages (GN-77).
+                    if notebook {
+                        assert_eq!(menu, None, "{preset}: a notebook's menu Button");
+                        continue;
+                    }
                     assert!(
                         menu.is_some_and(
                             |menu| (panel.right() - menu.right() - right).abs() <= slack
                         ),
                         "{preset}: the {bar} TabBar's menu Button at {menu:?} does not end \
-                         layout.container_margin, {right:?}, from its panel's right edge at {:?}",
+                         the bar's trailing padding, {right:?}, from its panel's right edge at {:?}",
                         panel.right()
                     );
                 }
@@ -6496,9 +7080,9 @@ fn the_inspectors_theme_tab_lays_out(cx: &mut TestAppContext) {
 }
 
 /// The status bar's "item gap" note names the gap inside its middle
-/// region's first item, the toggle and the environment `layout.widget_gap` apart
-/// (demo::status_bar), beside upstream's `gap_2` between a region's items
-/// (M9-032).
+/// region's first item, the toggle and the environment `status_bar.item_gap`
+/// apart, `layout.widget_gap` where that is unstated (demo::status_bar),
+/// beside upstream's `gap_2` between a region's items (M9-032).
 #[gpui::test]
 fn the_status_bars_item_gap_note_names_the_widget_gap(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
@@ -6508,9 +7092,37 @@ fn the_status_bars_item_gap_note_names_the_widget_gap(cx: &mut TestAppContext) {
         .and_then(|info| info.not_themeable.iter().find(|n| n.what == "item gap"));
     assert!(
         note.is_some_and(|n| n.text.contains("gap_2")
+            && n.text.contains("status_bar.item_gap")
             && n.text.contains("layout.widget_gap")
             && n.text.contains("demo::status_bar")),
-        "the status bar's item gap note does not name the toggle item's layout.widget_gap: {note:?}"
+        "the status bar's item gap note does not name the toggle item's status_bar.item_gap: {note:?}"
+    );
+}
+
+/// The status bar's toggle and environment text stand `status_bar.item_gap`
+/// apart where the theme states it (kde-more.md K811), not
+/// `layout.widget_gap`, which the showcase took before: under adwaita,
+/// whose status bar states 4 (GN-76) and whose layout 6, the two differ.
+#[gpui::test]
+fn the_status_bars_items_stand_its_item_gap_apart(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_preset(&mut cx, &showcase, "adwaita");
+    let gaps = read(&mut cx, &showcase, |_this, cx| {
+        crate::support::value(cx, |r| (r.status_bar.item_gap, r.layout.widget_gap))
+    });
+    let (item_gap, widget_gap) = gaps.unwrap_or_default();
+    assert!(
+        item_gap.is_some() && item_gap != widget_gap,
+        "adwaita states no status_bar.item_gap, or one equal to layout.widget_gap, so this \
+         tells nothing: {item_gap:?}, {widget_gap:?}"
+    );
+    let item_gap = px(item_gap.unwrap_or_default());
+    let toggle = bounds_of(&mut cx, CHROME_SIDE_PANEL_TOGGLE);
+    let env = bounds_of(&mut cx, STATUS_ENVIRONMENT);
+    let slack = device_pixel(&mut cx);
+    assert!(
+        (env.left() - toggle.right() - item_gap).abs() <= slack,
+        "the toggle at {toggle:?} and the environment at {env:?} are not {item_gap:?} apart"
     );
 }
 
@@ -7245,7 +7857,8 @@ fn status_text_width(cx: &mut VisualTestContext, text: &str) -> Option<Pixels> {
 /// toggle, the environment text, the empty middle region, and the shown
 /// title where one is shown (showcase-layout S4), each next to the one before it by the
 /// bar's `gap_2` (status_bar.rs:86-92, :97), the toggle and the environment by
-/// `layout.widget_gap`, the last ending the bar's right padding in. So
+/// `status_bar.item_gap`, or `layout.widget_gap` where that is unstated, the
+/// last ending the bar's right padding in. So
 /// nothing else is drawn between them, none overlaps the next, and they keep
 /// their order. The environment draws `environment`, the text the showcase
 /// names (`chrome::status_environment`), whole and as wide as gpui's text
@@ -7321,10 +7934,17 @@ fn the_status_bar_items_abut(
             );
             drawn.push(("shown title", label));
         }
-        // The toggle and the environment are one item, `layout.widget_gap`
-        // apart (demo::status_bar); the bar's regions stay `gap_2` apart.
-        let widget_gap =
-            layout_metric(cx, showcase, native_theme_gpui::geometry::widget_gap).unwrap_or(px(0.));
+        // The toggle and the environment are one item, `status_bar.item_gap`
+        // apart, `layout.widget_gap` where that is unstated
+        // (demo::status_bar); the bar's regions stay `gap_2` apart.
+        let item_gap = read(cx, showcase, |_this, cx| {
+            crate::support::value(cx, |r| r.status_bar.item_gap)
+        })
+        .flatten()
+        .map(px);
+        let widget_gap = item_gap
+            .or_else(|| layout_metric(cx, showcase, native_theme_gpui::geometry::widget_gap))
+            .unwrap_or(px(0.));
         for (ix, pair) in drawn.windows(2).enumerate() {
             if let [(a, before), (b, after)] = pair {
                 let expected = if ix == 0 { widget_gap } else { gap };
@@ -7772,10 +8392,12 @@ fn the_chrome_bars_report_themselves(cx: &mut TestAppContext) {
     grant(&mut cx, &showcase, CLIENT_SIDE);
     let title_bar = bounds_of(&mut cx, CHROME_TITLE_BAR);
     if cfg!(not(target_os = "macos")) {
-        // The title bar's middle is empty only while the menus sit right of it.
+        // The title bar's middle is empty only while the menus it holds sit
+        // right of it; under the window manager's own bar they stand in the
+        // menu-bar row below it.
         let menus = bounds_of(&mut cx, CHROME_APP_MENU_BAR);
         assert!(
-            menus.left() > title_bar.center().x,
+            menus.top() >= title_bar.bottom() || menus.left() > title_bar.center().x,
             "the menu bar at {menus:?} reaches the title bar's middle"
         );
     }
@@ -8012,6 +8634,234 @@ fn the_push_button_takes_the_stated_vertical_padding(cx: &mut TestAppContext) {
         "the push button is {drawn}px tall; its line box, stated padding, border and margin \
          are {expected}px"
     );
+}
+
+/// The layout dump records a control that keeps a margin round its frame
+/// as its frame, the list's rule ("a control's rect is its frame",
+/// docs/showcase-elements.toml): under kde-breeze, which states a margin of 1
+/// a side round a push button's frame (`button.body(NONE).margin`,
+/// kde-more.md K262), a tool button's (`toolbar.button(NONE).margin`, K149)
+/// and a combo box's field (`combo_box.field(NONE).margin`, K261), the
+/// Basic page's push button, Copy tool button and drop-down are recorded at
+/// their boxes less that margin.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_layout_dump_records_a_controls_frame_inside_its_margin(cx: &mut TestAppContext) {
+    use native_theme::WidgetState;
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Basic);
+    draw(&mut cx);
+    let r = theme(&mut cx, &showcase);
+    assert!(r.is_some(), "no 0.8.0 theme is installed");
+    let Some(r) = r else { return };
+    let none = WidgetState::NONE;
+    let margins = [
+        (
+            "basic-button",
+            "basic.buttons.default",
+            r.button.body(none).margin,
+        ),
+        (
+            "basic-icon-copy",
+            "basic.icons.copy",
+            r.toolbar.button(none).margin,
+        ),
+        (
+            "basic-select",
+            "basic.drop_down.trigger",
+            r.combo_box.field(none).margin,
+        ),
+    ];
+    let drawn = read(&mut cx, &showcase, |this, cx| {
+        this.info_ui.read(cx).layout_drawn()
+    });
+    let mut faults = Vec::new();
+    for (selector, element, margin) in margins {
+        if [margin.top, margin.right, margin.bottom, margin.left] != [1.0; 4] {
+            faults.push(format!(
+                "{element}: kde-breeze's margin is {margin:?}, not 1 a side, so the test proves \
+                 nothing"
+            ));
+            continue;
+        }
+        let boxed = bounds_of(&mut cx, selector);
+        let frame = Bounds::from_corners(
+            point(boxed.left() + px(margin.left), boxed.top() + px(margin.top)),
+            point(
+                boxed.right() - px(margin.right),
+                boxed.bottom() - px(margin.bottom),
+            ),
+        );
+        match drawn.get(element).copied() {
+            Some(dumped) if dumped == frame => {}
+            other => faults.push(format!(
+                "{element} is dumped at {other:?}; its box is {boxed:?}, its frame {frame:?}"
+            )),
+        }
+    }
+    // The drop-down's frame `BASIC_WIDTH` wide, at least the field's least
+    // width, its box the margin wider: as the iced and egui pages lay it.
+    let width = r.combo_box.field(none).min_size[0]
+        .map_or(crate::pages::basic::BASIC_WIDTH, |min| {
+            crate::pages::basic::BASIC_WIDTH.max(min)
+        });
+    let dumped = drawn.get("basic.drop_down.trigger").map(|b| b.size.width);
+    if dumped != Some(px(width)) {
+        faults.push(format!(
+            "basic.drop_down.trigger is dumped {dumped:?} wide, not {width}"
+        ));
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// The status bar's panel toggle draws its icon at `icons.sizes.small` where
+/// the button states no icon size (adwaita), not at the Button's 1 rem.
+#[gpui::test]
+fn the_panel_toggles_icon_is_the_small_icon_size(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_preset(&mut cx, &showcase, "adwaita");
+    draw(&mut cx);
+    let r = theme(&mut cx, &showcase);
+    assert!(r.is_some(), "no 0.8.0 theme is installed");
+    let Some(r) = r else { return };
+    let small = r.icons.sizes.small;
+    assert!(small.is_some(), "adwaita states icons.sizes.small");
+    let drawn = read(&mut cx, &showcase, |this, cx| {
+        this.info_ui
+            .read(cx)
+            .layout_drawn()
+            .get("chrome.status_bar.toggle.icon")
+            .copied()
+    });
+    assert_eq!(
+        drawn.map(|b| (f32::from(b.size.width), f32::from(b.size.height))),
+        small.map(|s| (s, s)),
+        "the toggle's icon is not icons.sizes.small square"
+    );
+}
+
+/// The side panel's hint is dumped as its text's box, as wide as its widest
+/// line, not as the box it wraps in: a label's rectangle is its text's box.
+#[gpui::test]
+fn the_hint_is_dumped_as_wide_as_its_widest_line(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    draw(&mut cx);
+    let wrap = bounds_of(&mut cx, crate::INSPECTOR_HINT);
+    let drawn = read(&mut cx, &showcase, |this, cx| {
+        this.info_ui
+            .read(cx)
+            .layout_drawn()
+            .get("chrome.info.hint")
+            .copied()
+    });
+    assert!(drawn.is_some(), "the hint is not dumped");
+    let Some(drawn) = drawn else { return };
+    assert_eq!(
+        (drawn.origin, drawn.size.height),
+        (wrap.origin, wrap.size.height),
+        "the hint's text box starts and ends where the box it wraps in does"
+    );
+    assert!(
+        drawn.size.width > px(0.) && drawn.size.width < wrap.size.width,
+        "the hint is dumped {:?} wide in a box {:?} wide: the wrap width, not its widest line",
+        drawn.size.width,
+        wrap.size.width
+    );
+}
+
+/// The menu bar's sides are `menu_bar.bar(NONE).padding`'s where the theme
+/// states it: under kde-breeze, 0 (kde-more.md K809), so the first title
+/// stands at the bar's left edge.
+#[gpui::test]
+fn the_menu_bar_takes_its_stated_padding(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    draw(&mut cx);
+    let r = theme(&mut cx, &showcase);
+    let left = r.map(|r| {
+        native_theme_gpui::padding_of(&r.menu_bar.bar(native_theme::WidgetState::NONE))[3]
+    });
+    assert_eq!(left, Some(Some(0.)), "kde-breeze's menu bar padding (K809)");
+    let drawn = read(&mut cx, &showcase, |this, cx| {
+        this.info_ui.read(cx).layout_drawn()
+    });
+    let (bar, file) = (
+        drawn.get("chrome.menu_bar").copied(),
+        drawn.get("chrome.menu_bar.file").copied(),
+    );
+    assert!(bar.is_some() && file.is_some(), "{bar:?} {file:?}");
+    if let (Some(bar), Some(file)) = (bar, file) {
+        assert_eq!(file.left(), bar.left(), "the first title at the bar's edge");
+    }
+}
+
+/// The segment dividers are elements of the list only where the theme
+/// states no `segmented_control.segment_gap` (docs/showcase-elements.toml,
+/// their `when`): with kde-breeze's gap (K19, K25) the segments draw their
+/// own lines and the dump holds no divider; under adwaita, which states no
+/// gap, it holds both.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_segment_dividers_are_dumped_only_without_a_segment_gap(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    for preset in ["kde-breeze", "adwaita"] {
+        use_preset(&mut cx, &showcase, preset);
+        show(&mut cx, &showcase, Page::Basic);
+        draw(&mut cx);
+        let gap = theme(&mut cx, &showcase).map(|r| r.segmented_control.segment_gap.is_some());
+        assert_eq!(
+            gap,
+            Some(preset == "kde-breeze"),
+            "{preset}: the gap stated"
+        );
+        let drawn = read(&mut cx, &showcase, |this, cx| {
+            this.info_ui.read(cx).layout_drawn()
+        });
+        for id in ["basic.segmented.divider_1", "basic.segmented.divider_2"] {
+            assert_eq!(
+                drawn.contains_key(id),
+                gap == Some(false),
+                "{preset}: {id} dumped"
+            );
+        }
+    }
+}
+
+/// Under adwaita, which gives the default button no look of its own (no
+/// rule states `button.body(DEFAULT).fill`), the Basic page's dialog default
+/// button is the theme-drawn primary button, filled as the primary one beside
+/// it, as gpui-component's dialog draws its OK button and the iced and egui
+/// showcases draw theirs: under catppuccin-mocha too, the release's run.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn without_a_default_look_the_dialog_default_button_is_the_primary_one(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    for palette in [None, Some("catppuccin-mocha")] {
+        match palette {
+            Some(palette) => use_preset_with_palette(&mut cx, &showcase, "adwaita", palette),
+            None => use_preset(&mut cx, &showcase, "adwaita"),
+        }
+        show(&mut cx, &showcase, Page::Basic);
+        draw(&mut cx);
+        let r = theme(&mut cx, &showcase);
+        assert!(
+            r.as_ref().is_some_and(|r| {
+                let default = r.button.body(native_theme::WidgetState::DEFAULT);
+                !default.from_state.contains(native_theme::PartStated::FILL)
+            }),
+            "{palette:?}: adwaita states a default look, so the test proves nothing"
+        );
+        let primary = painted_fill(&mut cx, "basic-button-primary");
+        let default = painted_fill(&mut cx, "basic-button-dialog-default");
+        let plain = painted_fill(&mut cx, "basic-button");
+        assert!(
+            primary.is_some() && primary != plain,
+            "{palette:?}: {primary:?} {plain:?}"
+        );
+        assert_eq!(default, primary, "{palette:?}: the default button's fill");
+    }
 }
 
 /// The Basic page's dialog default button takes the installed 0.8.0
@@ -8640,10 +9490,18 @@ fn the_basic_icons_drop_down_and_list_frame_follow_the_installed_theme(cx: &mut 
         px(gap),
         "the icon buttons are not the patched toolbar.item_gap apart"
     );
+    // The box holds the field's stated margin round it (kde-breeze's 1 a
+    // side, K254).
+    let field = r.combo_box.field(WidgetState::NONE);
+    let side = |bit: native_theme::PartStated, v: f32| {
+        if field.stated.contains(bit) { v } else { 0.0 }
+    };
+    let margin = side(native_theme::PartStated::MARGIN_LEFT, field.margin.left)
+        + side(native_theme::PartStated::MARGIN_RIGHT, field.margin.right);
     assert_eq!(
         bounds_of(&mut cx, "basic-select").size.width,
-        px(width),
-        "the drop-down's box is not the patched combo_box.field(NONE).min_size[0] wide"
+        px(width + margin),
+        "the drop-down's box is not the patched combo_box.field(NONE).min_size[0] and its margin wide"
     );
     let list = bounds_of(&mut cx, "basic-list");
     let row = bounds_of(&mut cx, "basic-list-row-0");
@@ -8651,6 +9509,300 @@ fn the_basic_icons_drop_down_and_list_frame_follow_the_installed_theme(cx: &mut 
         list.size.height,
         row.size.height * 3. + px(4. * frame),
         "the List is not three rows and the patched frame tall"
+    );
+}
+
+/// Ruling R-5 (review 34's M1): under adwaita on official GPUI, which clips
+/// to rectangles alone, nothing the Basic List paints shows past its
+/// frame's round inner edge, scrolled to its top, a row and a half down and
+/// to its end, a row under the pointer each time (`widgets::ViewFrame`'s
+/// rows cut by the edge, at the frame's full inner width). Every device
+/// pixel wholly outside the line's inner arc at the frame's four corners
+/// (the line, its curve and the ground past it) is the colour the scene
+/// gives it up to the frame's own quad: composited from the quads in paint
+/// order, translucent ones over what lies under them, at 16 points a pixel.
+#[cfg(all(feature = "widgets", not(feature = "gpui-fast")))]
+#[gpui::test]
+fn on_official_gpui_no_scrolled_list_row_shows_past_the_frames_curve(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_preset(&mut cx, &showcase, "adwaita");
+    show(&mut cx, &showcase, Page::Basic);
+    let r = theme(&mut cx, &showcase);
+    let line = r.as_ref().and_then(|r| {
+        native_theme_gpui::stroke_width_of(&r.list.container(native_theme::WidgetState::NONE))
+    });
+    let inner = r.as_ref().and_then(crate::demo::list_inner_radius);
+    assert!(
+        line.is_some() && inner.is_some_and(|inner| inner > px(0.)),
+        "precondition: adwaita states the list frame's line and round corners"
+    );
+    let (Some(line), Some(inner)) = (line, inner.map(f32::from)) else {
+        return;
+    };
+    let frame = bounds_of(&mut cx, "basic-list");
+    let height = f32::from(bounds_of(&mut cx, "basic-list-row-0").size.height);
+    let rows = read(&mut cx, &showcase, |this, cx| {
+        // a few rows, far inside f32's exact integers
+        #[allow(clippy::cast_precision_loss)]
+        let rows = this.basic_list.read(cx).delegate().items.len() as f32;
+        rows
+    });
+    let inside = f32::from(frame.size.height) - 2. * line;
+    for (offset, pointed) in [
+        (0., frame.top() + px(line + 2.)),
+        (-1.5 * height, frame.top() + px(line + 2.)),
+        (inside - rows * height, frame.bottom() - px(line + 2.)),
+    ] {
+        read(&mut cx, &showcase, |this, cx| {
+            let handle = this.basic_list.read(cx).scroll_handle().clone();
+            handle.set_offset(gpui::point(px(0.), px(offset)));
+        });
+        cx.run_until_parked();
+        draw(&mut cx);
+        hover(&mut cx, point(frame.center().x, pointed));
+        draw(&mut cx);
+        let outside = cx.update(|window, _| {
+            let s = window.scale_factor();
+            let [left, top, right, bottom] =
+                [frame.left(), frame.top(), frame.right(), frame.bottom()]
+                    .map(|edge| f32::from(edge) * s);
+            let (line, inner) = (line * s, inner * s);
+            let inset = [left + line, top + line, right - line, bottom - line];
+            let centres = [
+                (inset[0] + inner, inset[1] + inner),
+                (inset[2] - inner, inset[1] + inner),
+                (inset[2] - inner, inset[3] - inner),
+                (inset[0] + inner, inset[3] - inner),
+            ];
+            let quads = scene_quads(window);
+            // The frame's own quad, its fill and its line: the last painted on
+            // its box, before the view inside it.
+            let near = |a: f32, b: f32| (a - b).abs() <= 1.;
+            let framed = quads.iter().rposition(|q| {
+                near(q.bounds.left().0, left)
+                    && near(q.bounds.top().0, top)
+                    && near(q.bounds.right().0, right)
+                    && near(q.bounds.bottom().0, bottom)
+                    && q.border_widths.top.0 > 0.
+            });
+            let Some(framed) = framed else {
+                return Err(format!("no quad of the frame's line on {frame:?}"));
+            };
+            // Each device pixel lying wholly outside the line's inner arc, in
+            // the squares from the frame's corners to the arcs' centres: the
+            // line, its curve and what lies past it.
+            let mut pixels = Vec::new();
+            for (ix, &(ox, oy)) in centres.iter().enumerate() {
+                let xs = if ix == 0 || ix == 3 {
+                    (left, ox)
+                } else {
+                    (ox, right)
+                };
+                let ys = if ix < 2 { (top, oy) } else { (oy, bottom) };
+                let mut y = ys.0.floor();
+                while y < ys.1 {
+                    let mut x = xs.0.floor();
+                    while x < xs.1 {
+                        // The pixel's point nearest the arc's centre.
+                        let dx = ox - ox.clamp(x, x + 1.);
+                        let dy = oy - oy.clamp(y, y + 1.);
+                        if dx.hypot(dy) > inner {
+                            pixels.push((x, y));
+                        }
+                        x += 1.;
+                    }
+                    y += 1.;
+                }
+            }
+            // A point's colour where `quads` are painted over black, in
+            // paint order: each one's fill inside its rounded box and its
+            // content mask, its line over the fill outside the line's inner
+            // edge.
+            let rounded_in = |b: gpui::Bounds<gpui::ScaledPixels>, r: [f32; 4], x: f32, y: f32| {
+                let [l, t, rt, bm] = [b.left().0, b.top().0, b.right().0, b.bottom().0];
+                if x < l || x >= rt || y < t || y >= bm {
+                    return false;
+                }
+                let corner = |cx: f32, cy: f32, radius: f32, inside: bool| {
+                    !inside || (x - cx).hypot(y - cy) <= radius
+                };
+                corner(l + r[0], t + r[0], r[0], x < l + r[0] && y < t + r[0])
+                    && corner(rt - r[1], t + r[1], r[1], x > rt - r[1] && y < t + r[1])
+                    && corner(rt - r[2], bm - r[2], r[2], x > rt - r[2] && y > bm - r[2])
+                    && corner(l + r[3], bm - r[3], r[3], x < l + r[3] && y > bm - r[3])
+            };
+            let over = |dst: [f32; 3], src: gpui::Hsla| {
+                let c = src.to_rgb();
+                [
+                    c.r * c.a + dst[0] * (1. - c.a),
+                    c.g * c.a + dst[1] * (1. - c.a),
+                    c.b * c.a + dst[2] * (1. - c.a),
+                ]
+            };
+            let colour = |quads: &[gpui::Quad], x: f32, y: f32| {
+                quads.iter().fold([0.; 3], |dst, q| {
+                    let mask = q.content_mask.bounds;
+                    let masked = x >= mask.left().0
+                        && x < mask.right().0
+                        && y >= mask.top().0
+                        && y < mask.bottom().0;
+                    let c = q.corner_radii;
+                    let radii = [
+                        c.top_left.0,
+                        c.top_right.0,
+                        c.bottom_right.0,
+                        c.bottom_left.0,
+                    ];
+                    if !masked || !rounded_in(q.bounds, radii, x, y) {
+                        return dst;
+                    }
+                    let dst = q.background.as_solid().map_or(dst, |fill| over(dst, fill));
+                    let w = q.border_widths;
+                    let widest = [w.top.0, w.right.0, w.bottom.0, w.left.0]
+                        .into_iter()
+                        .fold(0., f32::max);
+                    if widest <= 0. {
+                        return dst;
+                    }
+                    let inner_box = gpui::Bounds::from_corners(
+                        point(q.bounds.left() + w.left, q.bounds.top() + w.top),
+                        point(q.bounds.right() - w.right, q.bounds.bottom() - w.bottom),
+                    );
+                    if rounded_in(inner_box, radii.map(|r| (r - widest).max(0.)), x, y) {
+                        dst
+                    } else {
+                        over(dst, q.border_color)
+                    }
+                })
+            };
+            // Averaged over 4 x 4 points of the pixel.
+            let pixel = |quads: &[gpui::Quad], (x, y): (f32, f32)| {
+                let mut sum = [0.; 3];
+                let steps = [0.125, 0.375, 0.625, 0.875];
+                for i in steps {
+                    for j in steps {
+                        let at = colour(quads, x + i, y + j);
+                        for (s, a) in sum.iter_mut().zip(at) {
+                            *s += a / 16.;
+                        }
+                    }
+                }
+                sum
+            };
+            let before = quads.get(..=framed).unwrap_or_default();
+            let changed: Vec<_> = pixels
+                .iter()
+                .filter_map(|&at| {
+                    let (want, got) = (pixel(before, at), pixel(&quads, at));
+                    want.iter()
+                        .zip(got)
+                        .any(|(w, g)| (w - g).abs() > 0.5 / 255.)
+                        .then_some((at, want, got))
+                })
+                .collect();
+            Ok((pixels.len(), changed))
+        });
+        assert!(
+            outside
+                .as_ref()
+                .is_ok_and(|(read, changed)| *read > 0 && changed.is_empty()),
+            "scrolled to {offset}: the frame's corner pixels changed by what the view paints \
+             past its inner radius {inner}: {outside:?}"
+        );
+    }
+}
+
+/// Ruling R-5: under adwaita, on either engine, the Basic List's rows run
+/// the frame's full inner width, inset by its line alone, as GTK's boxed
+/// list lays them, and the fills of its first and last rows take the
+/// frame's inner radius on their outer corners (`list_inner_radius`), at
+/// each end of the list: on GPUI Fast their own quads, on official GPUI the
+/// frame's inner box filled under a mask of the row (`ViewFrame`'s cut),
+/// read by the part of each quad its mask shows.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn adwaitas_list_rows_run_the_frames_inner_width(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_preset(&mut cx, &showcase, "adwaita");
+    show(&mut cx, &showcase, Page::Basic);
+    let r = theme(&mut cx, &showcase);
+    let line = r.as_ref().and_then(|r| {
+        native_theme_gpui::stroke_width_of(&r.list.container(native_theme::WidgetState::NONE))
+    });
+    let inner = r.as_ref().and_then(crate::demo::list_inner_radius);
+    assert!(
+        line.is_some() && inner.is_some_and(|inner| inner > px(0.)),
+        "precondition: adwaita states the list frame's line and round corners"
+    );
+    let (Some(line), Some(inner)) = (line, inner) else {
+        return;
+    };
+    let frame = bounds_of(&mut cx, "basic-list");
+    let first = bounds_of(&mut cx, "basic-list-row-0");
+    assert_eq!(first.left(), frame.left() + px(line), "the row's left");
+    assert_eq!(first.top(), frame.top() + px(line), "the first row's top");
+    assert_eq!(
+        first.size.width,
+        frame.size.width - px(2. * line),
+        "the row's width"
+    );
+    let rounded = |cx: &mut VisualTestContext, row: Bounds<Pixels>| {
+        cx.update(|window, _| {
+            let s = window.scale_factor();
+            let row = row.scale(s);
+            scene_quads(window)
+                .iter()
+                .filter(|q| {
+                    let seen = q.bounds.intersect(&q.content_mask.bounds);
+                    q.background.as_solid().is_some()
+                        && seen.top() >= row.top() - px(1.).scale(s)
+                        && seen.bottom() <= row.bottom() + px(1.).scale(s)
+                        && seen.left() <= row.left()
+                        && seen.right() >= row.right()
+                })
+                .map(|q| {
+                    let c = q.corner_radii;
+                    [c.top_left, c.top_right, c.bottom_right, c.bottom_left].map(|r| r.0 / s)
+                })
+                .collect::<Vec<_>>()
+        })
+    };
+    let at = |radii: &[f32; 4], corners: [usize; 2]| {
+        corners
+            .iter()
+            .all(|&ix| (radii[ix] - f32::from(inner)).abs() < 1e-3)
+    };
+    hover(&mut cx, first.center());
+    draw(&mut cx);
+    let painted = rounded(&mut cx, first);
+    assert!(
+        painted.iter().any(|radii| at(radii, [0, 1])),
+        "the first row's fill not rounded {inner:?} at its top: {painted:?}"
+    );
+    read(&mut cx, &showcase, |this, cx| {
+        let list = this.basic_list.read(cx);
+        let handle = list.scroll_handle().clone();
+        // a few rows, far inside f32's exact integers
+        #[allow(clippy::cast_precision_loss)]
+        let rows = list.delegate().items.len() as f32;
+        let inside = f32::from(frame.size.height) - 2. * line;
+        let height = f32::from(first.size.height);
+        handle.set_offset(gpui::point(px(0.), px(inside - rows * height)));
+    });
+    cx.run_until_parked();
+    draw(&mut cx);
+    let last = bounds_of(&mut cx, "basic-list-row-7");
+    assert_eq!(
+        last.bottom(),
+        frame.bottom() - px(line),
+        "the last row's bottom"
+    );
+    hover(&mut cx, last.center());
+    draw(&mut cx);
+    let painted = rounded(&mut cx, last);
+    assert!(
+        painted.iter().any(|radii| at(radii, [2, 3])),
+        "the last row's fill not rounded {inner:?} at its bottom: {painted:?}"
     );
 }
 
@@ -10267,7 +11419,7 @@ fn a_list_rows_text_is_the_list_font(cx: &mut TestAppContext) {
     } else {
         assert_eq!(
             text_claim.map(|c| c.cited_at),
-            Some("gpui-component/list/list_item.rs:207"),
+            Some("gpui-component/list/list_item.rs:217"),
             "the unstyled row's text is ListItem's foreground: {info:?}"
         );
     }
@@ -11583,6 +12735,69 @@ fn a_tree_row_keeps_clear_of_a_scrollbar_that_is_no_overlay(cx: &mut TestAppCont
                  which leaves no {gutter:?} for a {groove:?} scrollbar (overlay: {overlay})",
             row.right(),
             tree.right() - edge,
+        );
+    }
+}
+
+/// A scrolled `MessageScroller`'s rows keep clear of its scrollbar where the
+/// theme's is not an overlay: the scroller lays its bar over the viewport
+/// that holds its rows (gpui-component `src/message_scroller.rs`,
+/// `MessageScroller::render`), and `geometry::scrollbar_gutter` pads that
+/// viewport by the groove, so every row laid out ends left of the groove
+/// inside the showcase's frame. kde-breeze's groove is no overlay.
+#[gpui::test]
+fn a_scrolled_message_row_keeps_clear_of_a_scrollbar_that_is_no_overlay(cx: &mut TestAppContext) {
+    const ROWS: [&str; 5] = [
+        "data-scroller-message-0",
+        "data-scroller-message-1",
+        "data-scroller-message-2",
+        "data-scroller-message-3",
+        "data-scroller-message-4",
+    ];
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Data);
+    let measured = scrollbar_of(&mut cx, &showcase);
+    assert!(
+        matches!(measured, Some((Some(g), false)) if g > px(0.)),
+        "kde-breeze: no native theme is installed, it states no groove width, or its \
+         scrollbar is an overlay: {measured:?}"
+    );
+    let Some((Some(groove), false)) = measured else {
+        return;
+    };
+
+    let scroller = bounds_of(&mut cx, "data-message-scroller");
+    let top = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| {
+            format!("{:?}", this.chat_scroller.read(cx).logical_scroll_top())
+        })
+    };
+    let before = top(&mut cx);
+    scroll_at(&mut cx, scroller.center(), scroller.size.height / 4.);
+    assert_ne!(
+        top(&mut cx),
+        before,
+        "the wheel did not scroll the MessageScroller, so no row was seen scrolled"
+    );
+
+    let border = read(&mut cx, &showcase, |_, cx| {
+        crate::support::demo_border_width(cx)
+    });
+    let groove_left = scroller.right() - border - groove;
+    let laid_out: Vec<_> = ROWS
+        .iter()
+        .filter_map(|&row| cx.debug_bounds(row).map(|bounds| (row, bounds)))
+        .collect();
+    assert!(
+        !laid_out.is_empty(),
+        "the scrolled MessageScroller laid out none of its rows"
+    );
+    for (row, bounds) in laid_out {
+        assert!(
+            bounds.right() <= groove_left,
+            "{row}: ends at {:?}, past the {groove:?} groove's left edge at {groove_left:?}",
+            bounds.right(),
         );
     }
 }
@@ -12958,6 +14173,70 @@ fn the_overlays_dialog_is_the_themes_and_reports_itself(cx: &mut TestAppContext)
         click(&mut cx, button);
         draw(&mut cx);
         assert!(!a_dialog_is_open(&mut cx), "{button} did not close it");
+    }
+}
+
+/// K66's demo: the Overlays page's dialog of four roles, open under
+/// kde-breeze, shows Help, OK, Apply and Cancel (`native-dialog-button-` by
+/// the application's index) on one row, in the order the theme places
+/// their roles (`dialog.button_places`, K375), its content reported as
+/// `overlays-role-dialog-content`; OK and Cancel close it, Help and Apply
+/// leave it open.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_role_dialog_shows_its_four_roles_and_closes_by_two(cx: &mut TestAppContext) {
+    use native_theme::DialogButtonRole as Role;
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Overlays);
+    let roles = [Role::Help, Role::Accept, Role::Apply, Role::Reject];
+    let places = theme(&mut cx, &showcase).and_then(|r| r.dialog.button_places(&roles));
+    assert!(
+        places.is_some(),
+        "precondition: kde-breeze places the four roles"
+    );
+    let Some(places) = places else { return };
+    let buttons = [
+        "native-dialog-button-0",
+        "native-dialog-button-1",
+        "native-dialog-button-2",
+        "native-dialog-button-3",
+    ];
+    click(&mut cx, crate::OVERLAYS_ROLE_DIALOG_TRIGGER);
+    draw(&mut cx);
+    assert!(a_dialog_is_open(&mut cx), "the dialog did not open");
+    assert!(
+        cx.debug_bounds(crate::OVERLAYS_ROLE_DIALOG_CONTENT)
+            .is_some(),
+        "no content"
+    );
+    let laid: Vec<Bounds<Pixels>> = buttons.iter().map(|id| bounds_of(&mut cx, id)).collect();
+    assert_eq!(
+        places.main.len(),
+        roles.len(),
+        "every role placed in the row"
+    );
+    for pair in places.main.windows(2) {
+        let [before, after] = pair else { continue };
+        let (Some(before), Some(after)) = (laid.get(*before), laid.get(*after)) else {
+            continue;
+        };
+        assert!(
+            before.right() <= after.left(),
+            "{pair:?}: {before:?} before {after:?}"
+        );
+        assert_eq!(before.center().y, after.center().y, "{pair:?}: one row");
+    }
+    for (index, closes) in [(0, false), (1, true), (2, false), (3, true)] {
+        if !a_dialog_is_open(&mut cx) {
+            click(&mut cx, crate::OVERLAYS_ROLE_DIALOG_TRIGGER);
+            draw(&mut cx);
+        }
+        let button = bounds_of(&mut cx, buttons[index]);
+        click_at(&mut cx, button.center());
+        draw(&mut cx);
+        assert_eq!(!a_dialog_is_open(&mut cx), closes, "button {index}");
     }
 }
 
@@ -16279,6 +17558,99 @@ fn the_context_menus_danger_row_follows_the_menus_origin(cx: &mut TestAppContext
     }
 }
 
+/// The Overlays page's long menu, a `widgets::Menu` opened by a
+/// `widgets::Button`, under kde-breeze in a window that holds it: a press
+/// opens it with its [`crate::demo::LONG_MENU_ROWS`] rows, the first above
+/// the last, and no scroller, as the rows fit (kde-more.md K1005: the top
+/// scroller only once scrolled, the bottom one only where rows lie below).
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_long_menu_opens_all_its_rows(cx: &mut TestAppContext) {
+    const FIRST: &str = "native-menu-row-0-0";
+    const LAST: &str = "native-menu-row-0-39";
+    assert_eq!(
+        crate::demo::LONG_MENU_ROWS,
+        40,
+        "precondition: LAST names the last row"
+    );
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    use_light_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Overlays);
+    click(&mut cx, "overlays-long-menu");
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(400));
+    draw(&mut cx);
+    draw(&mut cx);
+    assert!(
+        cx.debug_bounds("native-menu-panel-0").is_some(),
+        "the long menu did not open"
+    );
+    let (first, last) = (bounds_of(&mut cx, FIRST), bounds_of(&mut cx, LAST));
+    assert!(
+        first.bottom() <= last.top(),
+        "the first row {first:?} is not above the last {last:?}"
+    );
+    for scroller in ["native-menu-scroller-up-0", "native-menu-scroller-down-0"] {
+        assert!(
+            cx.debug_bounds(scroller).is_none(),
+            "{scroller} shows on a menu that fits its window"
+        );
+    }
+    press(&mut cx, "escape");
+}
+
+/// kde-more.md K1007, on the Data page's checkable list under kde-breeze: a
+/// press on an enabled row's box turns its check over and selects no row; a
+/// click elsewhere on the row selects it and leaves its check; the disabled
+/// row's box and text do nothing.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_checkable_lists_box_turns_its_check_and_the_row_selects_it(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_light_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Data);
+    let state = |cx: &mut VisualTestContext| read(cx, &showcase, |this, _| this.check_rows);
+    assert_eq!(
+        state(&mut cx),
+        ([true, false, false], Some(1)),
+        "the list at start"
+    );
+    // Every row's box lies at the same place across its row, so the one a
+    // frame drew under the shared selector gives the column of all three.
+    let boxed = cx.debug_bounds("native-list-row-check");
+    assert!(
+        boxed.is_some(),
+        "kde-breeze states list.item_check's place (K822), but no row drew its box"
+    );
+    let Some(boxed) = boxed else { return };
+    let column = boxed.center().x;
+    let off_the_box = |row: Bounds<Pixels>| point(row.right() - px(8.), row.center().y);
+
+    let row = bounds_of(&mut cx, "data-check-list-row-0");
+    click_at(&mut cx, point(column, row.center().y));
+    assert_eq!(
+        state(&mut cx),
+        ([false, false, false], Some(1)),
+        "a press on the first row's box"
+    );
+    click_at(&mut cx, off_the_box(row));
+    assert_eq!(
+        state(&mut cx),
+        ([false, false, false], Some(0)),
+        "a click on the first row off its box"
+    );
+
+    let row = bounds_of(&mut cx, "data-check-list-row-2");
+    click_at(&mut cx, point(column, row.center().y));
+    click_at(&mut cx, off_the_box(row));
+    assert_eq!(
+        state(&mut cx),
+        ([false, false, false], Some(0)),
+        "a press on the disabled row's box and a click on its text"
+    );
+}
+
 /// The bounds of the quads of the last frame filled `fill`, in scaled
 /// pixels.
 fn quads_filled(cx: &mut VisualTestContext, fill: gpui::Hsla) -> Vec<Bounds<gpui::ScaledPixels>> {
@@ -16945,36 +18317,56 @@ fn a_hovered_menu_row_takes_the_hover_border(cx: &mut TestAppContext) {
     }
 }
 
-/// The menu-bar row is filled with the installed 0.8.0 theme's
-/// `menu_bar.bar(NONE).fill`: kde-breeze light's, which differs from its
-/// window's fill, so the row's fill cannot be the window's showing through.
-/// On macOS the menus are in the system's menu bar and there is no row.
+/// The menu-bar row draws no fill where the theme states its
+/// `menu_bar.bar(NONE).fill` as none: kde-breeze light's (§16.4, K950,
+/// K968), so the row shows the window's tools area under it,
+/// `window.tools_area(normal).fill`, which differs from the window's fill,
+/// and no quad of the row's own paints it. On macOS the menus are in the
+/// system's menu bar and there is no row.
 #[cfg(not(target_os = "macos"))]
 #[gpui::test]
-fn the_menu_bar_takes_the_toolbars_fill(cx: &mut TestAppContext) {
-    use native_theme::{WidgetState, WindowState};
+fn the_menu_bar_shows_the_tools_area_under_it(cx: &mut TestAppContext) {
+    use native_theme::{Paint, WidgetState, WindowState};
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_light_preset(&mut cx, &showcase, "kde-breeze");
     let r = theme(&mut cx, &showcase);
     assert!(r.is_some(), "no 0.8.0 theme is installed");
     let Some(r) = r else { return };
-    let fill = drawn_fill(&r.menu_bar.bar(WidgetState::NONE));
-    assert!(
-        fill.is_some() && fill != drawn_fill(&r.window.frame(WindowState::default())),
-        "kde-breeze light states no menu_bar.bar(NONE).fill apart from its window's, so the test could not tell them apart"
+    assert_eq!(
+        r.menu_bar.bar(WidgetState::NONE).fill,
+        Paint::None,
+        "precondition: kde-breeze light states the bar's fill as none"
     );
+    let block = drawn_fill(&r.window.tools_area(WindowState::default()));
+    assert!(
+        block.is_some() && block != drawn_fill(&r.window.frame(WindowState::default())),
+        "kde-breeze light states no tools area fill apart from its window's, so the test could not tell them apart"
+    );
+    // The block of an active window, which a window opened by `open` is not.
+    activate(&mut cx);
     hover(&mut cx, point(px(1200.), px(700.)));
     draw(&mut cx);
     assert_eq!(
         painted_fill(&mut cx, CHROME_MENU_BAR),
-        fill,
-        "the menu-bar row is not filled with menu_bar.bar(NONE).fill"
+        None,
+        "the menu-bar row paints a fill of its own"
     );
-    let painted = quads_inside(&mut cx, CHROME_MENU_BAR)
-        .iter()
-        .filter(|q| q.background.as_solid() == fill)
-        .count();
-    assert_eq!(painted, 1, "the bar's fill is painted once, by the row");
+    let row = bounds_of(&mut cx, CHROME_MENU_BAR);
+    let under = cx.update(|window, _| {
+        let row = row.scale(window.scale_factor());
+        scene_quads(window)
+            .into_iter()
+            .rfind(|q| {
+                !q.background.is_transparent()
+                    && q.bounds.contains(&row.origin)
+                    && q.bounds.contains(&gpui::point(
+                        row.right() - gpui::ScaledPixels(1.),
+                        row.bottom() - gpui::ScaledPixels(1.),
+                    ))
+            })
+            .and_then(|q| q.background.as_solid())
+    });
+    assert_eq!(under, block, "the row shows the tools area's block");
 }
 
 /// A menu title takes the bar's own look where the theme states it
@@ -17181,6 +18573,10 @@ fn a_menu_title_takes_the_bars_fills_and_padding(cx: &mut TestAppContext) {
     let far = point(px(1200.), px(700.));
     let (title, closed) = ("native-menu-title-2", "native-menu-title-1");
     without_motion(&mut cx);
+    // An inactive window's bar is drawn from the theme resolved for it
+    // (`MenuBar::inactive`), which the patch above leaves as it is; this test
+    // reads the active look.
+    activate(&mut cx);
     hover(&mut cx, far);
     draw(&mut cx);
     open_menu(&mut cx, &showcase, "theme");
@@ -17949,8 +19345,78 @@ fn the_table_headers_separators_take_their_colour(cx: &mut TestAppContext) {
         }
         assert_eq!(
             filled(&mut cx, "basic-table-row-0", grid),
-            1,
-            "{preset}: the first row's column line is not list.grid_color"
+            if r.list.grid_shown == Some(true) {
+                2
+            } else {
+                1
+            },
+            "{preset}: the first row's column line, and its grid line where the grid is shown, are not list.grid_color"
+        );
+    }
+}
+
+/// The unsourced-showcase sweep's finding 1: the Basic table asks a
+/// table's parts (`ListVariant::Table`), as a `QTableView` is drawn: under
+/// kde-breeze a body row is a table cell's 30 tall (K152); the header
+/// starts inside the frame by its stroke and `list.container(NONE)`'s
+/// padding (D42: at 2); each body row is closed by a line in
+/// `list.grid_color` across its width on its last row of pixels, where
+/// `list.grid_shown` is `Some(true)` (K75, K256). Under adwaita, which
+/// states no grid, no line closes a row.
+#[gpui::test]
+fn the_basic_table_reads_a_tables_parts(cx: &mut TestAppContext) {
+    use native_theme::WidgetState;
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    for preset in ["kde-breeze", "adwaita"] {
+        use_light_preset(&mut cx, &showcase, preset);
+        show(&mut cx, &showcase, Page::Basic);
+        let r = theme(&mut cx, &showcase);
+        assert!(r.is_some(), "{preset}: no 0.8.0 theme is installed");
+        let Some(r) = r else { return };
+        let table =
+            native_theme::ListQuery::new(WidgetState::NONE).variant(native_theme::ListKind {
+                variant: native_theme::ListVariant::Table,
+                alternate: false,
+            });
+        let cell = r.list.row(table);
+        if preset == "kde-breeze" {
+            assert_eq!(cell.min_size[1], Some(30.), "precondition: K152's cell");
+            assert_eq!(r.list.grid_shown, Some(true), "precondition: K75");
+        }
+        hover(&mut cx, point(px(1200.), px(8900.)));
+        draw(&mut cx);
+        let row = bounds_of(&mut cx, "basic-table-row-0");
+        if let Some(height) = cell.min_size[1] {
+            assert_eq!(row.size.height, px(height), "{preset}: a body row's height");
+        }
+        let container = r.list.container(WidgetState::NONE);
+        let inset = crate::info::stroke_width_of(&container).unwrap_or_default()
+            + native_theme_gpui::padding_of(&container)[0].unwrap_or_default();
+        let frame = bounds_of(&mut cx, "basic-table");
+        let header = bounds_of(&mut cx, "basic-table-header");
+        assert_eq!(
+            header.origin.y - frame.origin.y,
+            px(inset),
+            "{preset}: the header's inset in the frame"
+        );
+        let grid = crate::info::stated(r.list.grid_color);
+        let lines: Vec<_> = quads_inside(&mut cx, "basic-table-row-0")
+            .iter()
+            .filter(|q| q.background.as_solid() == Some(grid))
+            .map(|q| q.bounds)
+            .collect();
+        let device = cx.update(|window, _| row.scale(window.scale_factor()));
+        let closing = lines
+            .iter()
+            .filter(|b| {
+                b.size.width.0 >= device.size.width.0 - 1.
+                    && (b.bottom().0 - device.bottom().0).abs() < 0.01
+            })
+            .count();
+        assert_eq!(
+            closing,
+            usize::from(r.list.grid_shown == Some(true)),
+            "{preset}: the line closing a body row {row:?}, among its lines {lines:?}"
         );
     }
 }
@@ -18265,11 +19731,8 @@ fn install_next_layout(
     install_next(cx, &r);
 }
 
-/// The installed 0.8.0 theme's layout metric `build` reads
-/// (`native_theme_gpui::geometry::widget_gap`, `container_margin`, `window_margin` or
-/// `section_gap`), as the pages read it.
-/// The width of a border side `geometry::toolbar` sets, none where it sets
-/// no side.
+/// The width of a border side `geometry::toolbar` sets, 0 where it sets no
+/// side, `None` for a width not in pixels.
 fn border_side(side: Option<gpui::AbsoluteLength>) -> Option<Pixels> {
     match side {
         Some(gpui::AbsoluteLength::Pixels(width)) => Some(width),
@@ -18292,12 +19755,763 @@ fn toolbar_line_top(r: &native_theme::ResolvedTheme) -> native_theme_gpui::Mappe
     ))
 }
 
+/// The installed 0.8.0 theme's layout metric `build` reads
+/// (`native_theme_gpui::geometry::widget_gap`, `container_margin`, `window_margin` or
+/// `section_gap`), as the pages read it.
 fn layout_metric(
     cx: &mut VisualTestContext,
     showcase: &Entity<Showcase>,
     build: fn(&native_theme::ResolvedTheme) -> native_theme_gpui::Mapped<Option<Pixels>>,
 ) -> Option<Pixels> {
     read(cx, showcase, |_, cx| crate::support::metric(cx, build))
+}
+
+/// `chrome::tools_area` over a menu bar and a tool bar of the heights
+/// given, each none where `None`, in an active window.
+struct ToolsSample(Option<f32>, Option<f32>);
+
+impl gpui::Render for ToolsSample {
+    fn render(&mut self, _: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+        let bar =
+            |height: Option<f32>| height.map(|h| gpui::div().w_full().h(px(h)).into_any_element());
+        gpui::div().size_full().child(crate::chrome::tools_area(
+            bar(self.0),
+            bar(self.1),
+            true,
+            cx,
+        ))
+    }
+}
+
+/// The tools area's block fill and line colour `r` states, where it
+/// states both as solid colours.
+fn tools_area_colours(r: &native_theme::ResolvedTheme) -> Option<(gpui::Hsla, gpui::Hsla)> {
+    let part = r.window.tools_area(native_theme::WindowState::default());
+    let block = match part.fill {
+        native_theme::Paint::Solid(c) => native_theme_gpui::to_hsla(c),
+        _ => return None,
+    };
+    let line = match &part.stroke {
+        native_theme::Stroke::Complex(sides) => match sides.bottom.paint {
+            native_theme::Paint::Solid(c) => native_theme_gpui::to_hsla(c),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    Some((block, line))
+}
+
+/// §14.4 (core round 68, K950, K951): under kde-breeze's
+/// `tools_area_placement` `QtMainWindow` the window's tools area draws one
+/// line across the window, in `tools_area`'s bottom side, on row F: 30
+/// with a menu bar 30 high alone, 41 with a tool bar 42 high alone, 71 with
+/// both, 0 with neither; the block in its fill from row 0 to F. At scale 2
+/// with the menu bar alone the line covers device rows 59 and 60 and the
+/// block reaches 61 (rule R); with neither bar the line covers device rows
+/// 0 and 1 (K950 as amended 2026-12-25, K1016). Under adwaita, which states
+/// no placement, no line and no block.
+#[gpui::test]
+fn the_tools_area_draws_its_line_on_the_foot_row(cx: &mut TestAppContext) {
+    let kde = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+        .resolve(&native_theme::ThemeContext::light());
+    assert!(kde.window.tools_area_placement.is_some(), "precondition");
+    let colours = tools_area_colours(&kde);
+    assert!(
+        colours.is_some(),
+        "kde-breeze states the block and the line"
+    );
+    let Some((block, line)) = colours else {
+        return;
+    };
+    let rows = |cx: &mut VisualTestContext, colour: gpui::Hsla| -> Vec<(f32, f32)> {
+        cx.update(|window, _| {
+            scene_quads(window)
+                .into_iter()
+                .filter(|q| q.background.as_solid() == Some(colour))
+                .map(|q| (q.bounds.top().0, q.bounds.bottom().0))
+                .collect()
+        })
+    };
+    let cases: [(Option<f32>, Option<f32>, f32, f32); 6] = [
+        (Some(30.), None, 1., 30.),
+        (None, Some(42.), 1., 41.),
+        (Some(30.), Some(42.), 1., 71.),
+        (None, None, 1., 0.),
+        (Some(30.), None, 2., 30.),
+        (None, None, 2., 0.),
+    ];
+    for (menu, tools, scale, foot) in cases {
+        let mut app = cx.clone();
+        app.update(gpui_kit::init);
+        let (_, cx) = app.add_window_view(move |_, _| ToolsSample(menu, tools));
+        cx.simulate_scale_factor_change(scale);
+        install_next(cx, &kde);
+        let want_line = match (scale == 2., menu.is_none() && tools.is_none()) {
+            (true, true) => (0., 2.),
+            (true, false) => (2. * foot - 1., 2. * foot + 1.),
+            (false, _) => (foot, foot + 1.),
+        };
+        assert_eq!(
+            rows(cx, line),
+            [want_line],
+            "{menu:?}, {tools:?} at {scale}: the line"
+        );
+        let blocks = rows(cx, block);
+        if menu.is_none() && tools.is_none() {
+            assert!(blocks.is_empty(), "no block with neither bar: {blocks:?}");
+        } else {
+            assert_eq!(
+                blocks,
+                [(0., scale * (foot + 1.))],
+                "{menu:?}, {tools:?} at {scale}: the block"
+            );
+        }
+    }
+    let adwaita = native_theme::Theme::preset(native_theme::Preset::Adwaita)
+        .resolve(&native_theme::ThemeContext::light());
+    assert_eq!(adwaita.window.tools_area_placement, None, "precondition");
+    let mut app = cx.clone();
+    app.update(gpui_kit::init);
+    let (_, cx) = app.add_window_view(|_, _| ToolsSample(Some(30.), Some(42.)));
+    install_next(cx, &adwaita);
+    assert!(
+        rows(cx, line).is_empty() && rows(cx, block).is_empty(),
+        "adwaita draws none"
+    );
+}
+
+/// A window on the installed theme's window fill with the tools area and
+/// no bar at the top and a tool bar 42 high at the bottom, refined by
+/// `native_theme_gpui::geometry::toolbar`.
+struct BottomToolsSample;
+
+impl gpui::Render for BottomToolsSample {
+    fn render(&mut self, _: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+        use gpui_component::ActiveTheme as _;
+        let bar = crate::support::resolved(cx)
+            .and_then(|r| native_theme_gpui::geometry::toolbar(r).ok())
+            .map(|style| {
+                let mut bar = gpui::div().w_full();
+                *bar.style() = style;
+                bar.w_full().h(px(42.))
+            });
+        gpui::div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(cx.theme().background)
+            .child(crate::chrome::tools_area(None, None, true, cx))
+            .child(gpui::div().flex_1())
+            .children(bar)
+    }
+}
+
+/// §16.4 (core round 69, K971): a tool bar at the bottom of a kde-breeze
+/// window, whose `toolbar.bar(NONE).fill` is stated as none, draws no fill
+/// and no line at its top edge: its rows show the window's fill, #eff0f1
+/// light and #202326 dark, in an active and an inactive window alike, and
+/// the tools area's line stays on row 0.
+#[gpui::test]
+fn a_bottom_tool_bar_shows_the_windows_fill_as_k971_read(cx: &mut TestAppContext) {
+    for (context, want) in [
+        (native_theme::ThemeContext::light(), 0x00ef_f0f1),
+        (native_theme::ThemeContext::dark(), 0x0020_2326),
+    ] {
+        for active in [true, false] {
+            let r = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+                .resolve(&context.clone().with_window_active(active));
+            assert_eq!(
+                r.toolbar.bar(native_theme::WidgetState::NONE).fill,
+                native_theme::Paint::None,
+                "precondition: kde-breeze's tool bar states no fill"
+            );
+            let colours = tools_area_colours(&r);
+            assert!(
+                colours.is_some(),
+                "kde-breeze states the block and the line"
+            );
+            let Some((_, line)) = colours else {
+                return;
+            };
+            let want = gpui::Hsla::from(gpui::rgb(want));
+            let mut app = cx.clone();
+            app.update(gpui_kit::init);
+            let (_, cx) = app.add_window_view(|_, _| BottomToolsSample);
+            cx.simulate_scale_factor_change(1.);
+            install_next(cx, &r);
+            let (quads, height) = cx.update(|window, _| {
+                (
+                    scene_quads(window),
+                    f32::from(window.viewport_size().height),
+                )
+            });
+            let bar_top = height - 42.;
+            let in_bar: Vec<_> = quads
+                .iter()
+                .filter(|q| q.bounds.bottom().0 > bar_top && q.bounds.top().0 < height)
+                .filter_map(|q| q.background.as_solid())
+                .filter(|c| c.a > 0.)
+                .collect();
+            assert_eq!(
+                in_bar,
+                [want],
+                "{context:?}, active {active}: the bar's rows show only the window's fill"
+            );
+            let lines: Vec<(f32, f32)> = quads
+                .iter()
+                .filter(|q| q.background.as_solid() == Some(line))
+                .map(|q| (q.bounds.top().0, q.bounds.bottom().0))
+                .collect();
+            assert_eq!(
+                lines,
+                [(0., 1.)],
+                "{context:?}, active {active}: one line, on row 0"
+            );
+        }
+    }
+}
+
+/// `chrome::tools_area` over a menu bar 30 high, in a window that is not
+/// active.
+struct InactiveToolsSample;
+
+impl gpui::Render for InactiveToolsSample {
+    fn render(&mut self, _: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+        let menu = gpui::div().w_full().h(px(30.)).into_any_element();
+        gpui::div()
+            .size_full()
+            .child(crate::chrome::tools_area(Some(menu), None, false, cx))
+    }
+}
+
+/// Review 30 M1 (K968): in a window that is not active the tools area's
+/// block is the fill of the theme resolved for an inactive window
+/// (`support::inactive`), kde-breeze's #eff0f1 light, not the active
+/// window's.
+#[gpui::test]
+fn an_inactive_windows_tools_area_takes_the_inactive_theme(cx: &mut TestAppContext) {
+    let resolve = |active: bool| {
+        native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+            .resolve(&native_theme::ThemeContext::light().with_window_active(active))
+    };
+    let (active, inactive) = (resolve(true), resolve(false));
+    let fills = (tools_area_colours(&active), tools_area_colours(&inactive));
+    assert!(
+        fills.0.is_some() && fills.1.is_some(),
+        "kde-breeze states both blocks"
+    );
+    let (Some((active_block, _)), Some((inactive_block, _))) = fills else {
+        return;
+    };
+    assert_ne!(active_block, inactive_block, "precondition");
+    assert_eq!(
+        inactive_block,
+        gpui::Hsla::from(gpui::rgb(0x00ef_f0f1)),
+        "precondition"
+    );
+    let mut app = cx.clone();
+    app.update(gpui_kit::init);
+    let (_, cx) = app.add_window_view(|_, _| InactiveToolsSample);
+    cx.simulate_scale_factor_change(1.);
+    cx.update(|_, cx| cx.set_global(crate::support::Inactive(Rc::new(inactive.clone()))));
+    install_next(cx, &active);
+    let quads = cx.update(|window, _| scene_quads(window));
+    let blocks = |colour: gpui::Hsla| {
+        quads
+            .iter()
+            .filter(|q| q.background.as_solid() == Some(colour) && q.bounds.top().0 == 0.)
+            .count()
+    };
+    assert_eq!(blocks(inactive_block), 1, "the inactive theme's block");
+    assert_eq!(blocks(active_block), 0, "not the active one's");
+}
+
+/// Core round 88: where the inactive Header background is a colour the
+/// client does not have (`OsColors::kde_header_inactive_background_unread`)
+/// the theme resolved for an inactive window states no tools-area fill, and
+/// an inactive window draws no block: neither the active theme's nor the
+/// preset's inactive #eff0f1 stands in.
+#[gpui::test]
+fn an_unread_inactive_header_background_leaves_the_tools_area_unfilled(cx: &mut TestAppContext) {
+    use native_theme::{Contrast, OsColors, Scheme, SystemOverrides};
+    let mut colours = OsColors::default();
+    colours.kde_header_inactive_background_unread = true;
+    let mut system = SystemOverrides::default();
+    system.color_schemes = vec![((Scheme::Light, Contrast::Normal), colours)];
+    system.scheme = Some(Scheme::Light);
+    let theme =
+        native_theme::Theme::preset(native_theme::Preset::KdeBreeze).with_system_overrides(system);
+    let resolve = |active: bool| {
+        theme.resolve(&native_theme::ThemeContext::light().with_window_active(active))
+    };
+    let (active, inactive) = (resolve(true), resolve(false));
+    let active_colours = tools_area_colours(&active);
+    assert!(
+        active_colours.is_some(),
+        "precondition: the active window's block stated"
+    );
+    let Some((active_block, _)) = active_colours else {
+        return;
+    };
+    assert_eq!(
+        inactive
+            .window
+            .tools_area(native_theme::WindowState::default())
+            .fill,
+        native_theme::Paint::None,
+        "precondition: the inactive window's block unstated"
+    );
+    let preset_block = gpui::Hsla::from(gpui::rgb(0x00ef_f0f1));
+    let mut app = cx.clone();
+    app.update(gpui_kit::init);
+    let (_, cx) = app.add_window_view(|_, _| InactiveToolsSample);
+    cx.simulate_scale_factor_change(1.);
+    cx.update(|_, cx| cx.set_global(crate::support::Inactive(Rc::new(inactive.clone()))));
+    install_next(cx, &active);
+    let quads = cx.update(|window, _| scene_quads(window));
+    let blocks = |colour: gpui::Hsla| {
+        quads
+            .iter()
+            .filter(|q| q.background.as_solid() == Some(colour) && q.bounds.top().0 == 0.)
+            .count()
+    };
+    assert_eq!(blocks(active_block), 0, "the active theme's block");
+    assert_eq!(blocks(preset_block), 0, "the preset's inactive block");
+    // Review gpui 37e, MINOR 2: no block of any colour, the window's fill
+    // among them: no quad drawn across the sample's width from row 0.
+    let width = cx.update(|window, _| f32::from(window.viewport_size().width));
+    let blocks_at_top: Vec<_> = quads
+        .iter()
+        .filter(|q| q.bounds.top().0 == 0. && q.bounds.size.width.0 >= width)
+        .filter(|q| q.background.as_solid().is_none_or(|c| c.a > 0.))
+        .map(|q| (q.bounds, q.background.as_solid()))
+        .collect();
+    assert!(
+        blocks_at_top.is_empty(),
+        "a block across the tools area from row 0: {blocks_at_top:?}"
+    );
+}
+
+/// `chrome::tools_area` over a menu bar 30 high, in the active window.
+struct ActiveToolsSample;
+
+impl gpui::Render for ActiveToolsSample {
+    fn render(&mut self, _: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+        let menu = gpui::div().w_full().h(px(30.)).into_any_element();
+        gpui::div()
+            .size_full()
+            .child(crate::chrome::tools_area(Some(menu), None, true, cx))
+    }
+}
+
+/// Core round 89 (M1): where the Header set's colours are ones the reader
+/// does not know (`OsColors::kde_header_unread`, the background and the
+/// text), the active window's tools area states no line, which mixes both,
+/// and with the background unknown no fill. The showcase draws what is
+/// stated alone: with both unknown nothing across the window, with the
+/// text alone unknown the block from row 0 to the menu bar's foot (row 30)
+/// in the stated fill and no line under it, and nothing in place of either
+/// (review gpui 37e, MINOR 3: `chrome::tools_area_paints` reads the stated
+/// bits).
+#[gpui::test]
+fn an_unread_header_colour_leaves_the_tools_area_undrawn(cx: &mut TestAppContext) {
+    use native_theme::{Contrast, OsColors, PartStated, Scheme, SystemOverrides, WindowState};
+    let light = native_theme::ThemeContext::light();
+    let bundled = native_theme::Theme::preset(native_theme::Preset::KdeBreeze).resolve(&light);
+    assert!(
+        tools_area_colours(&bundled).is_some(),
+        "precondition: kde-breeze as bundled states the block and the line"
+    );
+    for (unread, filled) in [([true, true], false), ([false, true], true)] {
+        let mut colours = OsColors::default();
+        colours.kde_header_unread = unread;
+        let mut system = SystemOverrides::default();
+        system.color_schemes = vec![((Scheme::Light, Contrast::Normal), colours)];
+        system.scheme = Some(Scheme::Light);
+        let r = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+            .with_system_overrides(system)
+            .resolve(&light);
+        let part = r.window.tools_area(WindowState::default());
+        assert_eq!(
+            (
+                part.stated.contains(PartStated::FILL),
+                part.stated.contains(PartStated::STROKE)
+            ),
+            (filled, false),
+            "precondition, {unread:?}: the stated fill and line"
+        );
+        let block = match part.fill {
+            native_theme::Paint::Solid(c) if filled => Some(native_theme_gpui::to_hsla(c)),
+            _ => None,
+        };
+        let mut app = cx.clone();
+        app.update(gpui_kit::init);
+        let (_, cx) = app.add_window_view(|_, _| ActiveToolsSample);
+        cx.simulate_scale_factor_change(1.);
+        install_next(cx, &r);
+        let quads = cx.update(|window, _| scene_quads(window));
+        let width = cx.update(|window, _| f32::from(window.viewport_size().width));
+        let across: Vec<_> = quads
+            .iter()
+            .filter(|q| q.bounds.size.width.0 >= width)
+            .filter(|q| q.background.as_solid().is_none_or(|c| c.a > 0.))
+            .map(|q| {
+                (
+                    q.bounds.top().0,
+                    q.bounds.size.height.0,
+                    q.background.as_solid(),
+                )
+            })
+            .collect();
+        let want: Vec<_> = block
+            .map(|block| (0., 31., Some(block)))
+            .into_iter()
+            .collect();
+        assert_eq!(across, want, "{unread:?}: what is drawn across the window");
+    }
+}
+
+/// Review gpui 37g MINOR 5: the showcase's window draws an inactive
+/// window's title bar from the theme resolved for an inactive window
+/// (`demo::title_bar`), not from the installed one. Under kde-breeze read
+/// with the inactive title bar's colour unread
+/// (`OsColors::kde_title_bar_unread` `[false, true]`) and an inactive title
+/// text of the system's own, the active bar is
+/// KWin's flat active fill; the inactive one is gpui-component's gradient,
+/// not that flat fill, which `geometry::title_bar` of the installed theme
+/// would give it; and on GPUI Fast its title is lettered in the inactive
+/// title's colour, not the active one.
+#[cfg(not(target_os = "macos"))]
+#[gpui::test]
+fn an_inactive_windows_title_bar_is_drawn_from_the_inactive_theme(base: &mut TestAppContext) {
+    use native_theme::{Contrast, OsColors, PartStated, Scheme, SystemOverrides, WindowState};
+    #[cfg(feature = "gpui-fast")]
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(PaintedGlyphs),
+    );
+    #[cfg(feature = "gpui-fast")]
+    let base = &mut app;
+    let mut colours = OsColors::default();
+    colours.kde_title_bar_unread = [false, true];
+    // An inactive title text of its own: kde-breeze states the active one's
+    // for it, which would not tell the two themes apart.
+    let mut surfaces = native_theme::OsSurfaceOverrides::default();
+    surfaces.title_bar_inactive = Some(native_theme::SurfaceColors::new(
+        None,
+        Some(native_theme::Color::rgb(0.8, 0.2, 0.2)),
+        None,
+        None,
+        None,
+    ));
+    colours.surfaces = Some(surfaces);
+    let mut system = SystemOverrides::default();
+    system.color_schemes = vec![((Scheme::Light, Contrast::Normal), colours)];
+    system.scheme = Some(Scheme::Light);
+    let theme =
+        native_theme::Theme::preset(native_theme::Preset::KdeBreeze).with_system_overrides(system);
+    let r = theme.resolve(&native_theme::ThemeContext::light());
+    let inactive = theme.resolve(&native_theme::ThemeContext::light().with_window_active(false));
+    let normal = WindowState::default();
+    let active_fill = native_theme_gpui::fill_of(&r.window.title_bar(normal), "title bar");
+    let title =
+        |t: &native_theme::ResolvedTheme| native_theme_gpui::text_color_of(&t.window.title(normal));
+    assert!(
+        matches!(active_fill, Ok(Some(_)))
+            && !inactive
+                .window
+                .title_bar(normal)
+                .stated
+                .contains(PartStated::FILL)
+            && title(&inactive).is_some()
+            && title(&inactive) != title(&r),
+        "precondition: the active fill stated, the inactive one not, the inactive title's colour stated and not the active one's"
+    );
+    let Ok(Some(active_fill)) = active_fill else {
+        return;
+    };
+    let (showcase, _root, mut cx) = open(base, WINDOW_SIZE);
+    grant(&mut cx, &showcase, CLIENT_SIDE);
+    use_light_preset(&mut cx, &showcase, "kde-breeze");
+    let applied = cx.update(|_, cx| native_theme_gpui::apply(&r, cx));
+    assert_eq!(applied, Ok(()), "the theme maps");
+    cx.update(|_, cx| cx.set_global(crate::support::Inactive(Rc::new(inactive.clone()))));
+    let handle = cx.update(|window, _| window.window_handle());
+    cx.simulate_window_decorations_change(handle, CLIENT_SIDE);
+    activate(&mut cx);
+    cx.run_until_parked();
+    draw(&mut cx);
+    let bar_fills = |cx: &mut VisualTestContext| {
+        let bar = bounds_of(cx, CHROME_TITLE_BAR);
+        cx.update(|window, _| {
+            let b = bar.scale(window.scale_factor());
+            scene_quads(window)
+                .iter()
+                .filter(|q| {
+                    (q.bounds.origin.x.0 - b.origin.x.0).abs() <= 1.
+                        && (q.bounds.origin.y.0 - b.origin.y.0).abs() <= 1.
+                        && (q.bounds.size.width.0 - b.size.width.0).abs() <= 1.
+                })
+                .map(|q| q.background)
+                .collect::<Vec<_>>()
+        })
+    };
+    let active = bar_fills(&mut cx);
+    assert!(
+        active.iter().any(|f| f.as_solid() == Some(active_fill)),
+        "the active bar flat in the active fill {active_fill:?}: {active:?}"
+    );
+    cx.deactivate_window();
+    cx.run_until_parked();
+    draw(&mut cx);
+    let fills = bar_fills(&mut cx);
+    assert!(
+        !fills.iter().any(|f| f.as_solid() == Some(active_fill))
+            && fills.iter().any(|f| f.as_solid().is_none()),
+        "the inactive bar gpui-component's gradient, not the active fill {active_fill:?}: {fills:?}"
+    );
+    #[cfg(feature = "gpui-fast")]
+    {
+        let bar = bounds_of(&mut cx, CHROME_TITLE_BAR);
+        let glyphs: Vec<gpui::Hsla> = cx.update(|window, _| {
+            let b = bar.scale(window.scale_factor());
+            // A glyph is one device pixel under `PaintedGlyphs`, two in bold;
+            // an icon is larger.
+            scene_glyphs(window)
+                .into_iter()
+                .filter(|(g, _)| b.contains(&g.center()) && g.size.height.0 <= 2.)
+                .map(|(_, c)| c)
+                .collect()
+        });
+        let want = title(&inactive);
+        assert!(
+            !glyphs.is_empty() && glyphs.iter().all(|&c| Some(c) == want),
+            "the inactive title's text {glyphs:?}, not {want:?}"
+        );
+        drop(cx);
+        app.run_until_parked();
+        app.update(|cx| cx.quit());
+        app.run_until_parked();
+    }
+}
+
+/// Review gpui 37g MINOR 2: `chrome::paints_of` draws no fill and no line
+/// of a part whose fill is one colour and whose stroke is one line but whose
+/// stated bits are off, and names both homes as unstated; with the bits on
+/// it draws both and names none.
+#[test]
+fn the_tools_areas_paints_follow_the_stated_bits() {
+    use native_theme::{Color, Paint, PartStated, PartStyle, Stroke, ToolsAreaPlacement};
+    let (fill, line) = (Color::rgb(0.9, 0.1, 0.1), Color::rgb(0.1, 0.1, 0.9));
+    let mut part = PartStyle::default();
+    part.fill = Paint::Solid(fill);
+    part.stroke = Stroke::uniform(1.0, line);
+    part.stated = PartStated::default();
+    let unstated = crate::chrome::paints_of(ToolsAreaPlacement::QtMainWindow, &part);
+    assert_eq!(
+        unstated.drawn(),
+        (Ok(None), Ok(None)),
+        "the bits off: nothing drawn"
+    );
+    assert_eq!(
+        unstated.unstated().collect::<Vec<_>>(),
+        [
+            "window.tools_area(normal).fill",
+            "window.tools_area(normal).stroke"
+        ]
+    );
+    assert!(!unstated.fill_stated());
+    part.stated = PartStated::FILL | PartStated::STROKE;
+    let stated = crate::chrome::paints_of(ToolsAreaPlacement::QtMainWindow, &part);
+    assert_eq!(
+        stated.drawn(),
+        (
+            Ok(Some(native_theme_gpui::to_hsla(fill))),
+            Ok(Some((1.0, native_theme_gpui::to_hsla(line))))
+        ),
+        "the bits on: both drawn"
+    );
+    assert_eq!(stated.unstated().count(), 0);
+    assert!(stated.fill_stated());
+}
+
+/// Review gpui 37g S2: under kde-breeze read with the Header colours
+/// unread (`OsColors::kde_header_unread` `[true; 2]`), which leaves the
+/// tools area's fill and line unstated, the menu bar's and the toolbar's
+/// Widget Info say the tools area is not drawn and the window's fill shows,
+/// and the toolbar row's lists both unstated homes; under kde-breeze as
+/// bundled they say the tools area shows. In an inactive window the notes
+/// follow the theme resolved for it, whichever the installed theme states.
+#[test]
+fn an_unread_tools_area_is_said_to_be_undrawn() {
+    use native_theme::{Contrast, OsColors, Scheme, SystemOverrides};
+    let light = native_theme::ThemeContext::light();
+    let bundled = native_theme::Theme::preset(native_theme::Preset::KdeBreeze).resolve(&light);
+    let mut colours = OsColors::default();
+    colours.kde_header_unread = [true; 2];
+    let mut system = SystemOverrides::default();
+    system.color_schemes = vec![((Scheme::Light, Contrast::Normal), colours)];
+    system.scheme = Some(Scheme::Light);
+    let r = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+        .with_system_overrides(system)
+        .resolve(&light);
+    let paints = crate::chrome::tools_area_paints(&r);
+    assert_eq!(
+        paints
+            .as_ref()
+            .map(|p| p.unstated().collect::<Vec<_>>())
+            .unwrap_or_default(),
+        [
+            "window.tools_area(normal).fill",
+            "window.tools_area(normal).stroke"
+        ],
+        "the unstated homes"
+    );
+    let not_drawn = "the theme states no window.tools_area(normal).fill, and nothing stands in; the window's fill shows";
+    // Review gpui 37h MINOR 1: the tools area the notes describe is the one
+    // drawn from the theme for the window's state (`tools`), not the
+    // installed one, in an inactive window whose theme states it otherwise.
+    for (name, theme, tools, undrawn) in [
+        ("unread", &r, &r, true),
+        ("bundled", &bundled, &bundled, false),
+        ("unread in the inactive window", &bundled, &r, true),
+        ("stated in the inactive window", &r, &bundled, false),
+    ] {
+        let t = native_theme_gpui::to_theme(theme);
+        assert!(t.is_ok(), "{name}: the theme maps");
+        let Ok(t) = t else {
+            return;
+        };
+        let menu_bar =
+            crate::info::chrome::menu_bar(&t, Some(theme), Some(tools), None, px(8.)).to_text();
+        let toolbar = crate::info::buttons::toolbar(None, Some(theme), Some(tools)).to_text();
+        for (what, text) in [("menu bar", &menu_bar), ("toolbar", &toolbar)] {
+            assert_eq!(
+                text.contains(not_drawn),
+                undrawn,
+                "{name}, the {what}'s Widget Info: {text}"
+            );
+            assert_eq!(
+                text.contains("the window's tools area at the window's top")
+                    || text.contains("the window's tools area under the row shows"),
+                !undrawn,
+                "{name}, the {what}'s Widget Info: {text}"
+            );
+        }
+    }
+}
+
+/// Review gpui 37e S2: under kde-breeze read with the title bar's colour
+/// unread in both window states (`OsColors::kde_title_bar_unread`
+/// `[true; 2]`), which leaves the title bar's fill and the window's frame
+/// line unstated (core rounds 87 and 88), the installed `title_bar`,
+/// `title_bar_border` and `window_border` are gpui-component's own,
+/// `geometry::title_bar_unmapped` and `title_bar_inactive_unmapped` name the
+/// homes, and the showcase says so where it named the model's keys: the
+/// three Theme Map swatches' branch notes, which say the stated value under
+/// kde-breeze as bundled, the Theme tab's frame colour, and the title bar's
+/// Widget Info in an active and an inactive window.
+#[test]
+fn an_unread_title_bar_colour_is_components_and_said_so() {
+    use crate::demo::ThemeToken;
+    use native_theme::{Contrast, OsColors, PartStated, Scheme, SystemOverrides, WindowState};
+    let mut colours = OsColors::default();
+    colours.kde_title_bar_unread = [true; 2];
+    let mut system = SystemOverrides::default();
+    system.color_schemes = vec![((Scheme::Light, Contrast::Normal), colours)];
+    system.scheme = Some(Scheme::Light);
+    let theme =
+        native_theme::Theme::preset(native_theme::Preset::KdeBreeze).with_system_overrides(system);
+    let light = native_theme::ThemeContext::light();
+    let r = theme.resolve(&light);
+    let inactive = theme.resolve(&native_theme::ThemeContext::light().with_window_active(false));
+    let bundled = native_theme::Theme::preset(native_theme::Preset::KdeBreeze).resolve(&light);
+    let normal = WindowState::default();
+    assert!(
+        !r.window.title_bar(normal).stated.contains(PartStated::FILL)
+            && !r.window.frame(normal).stated.contains(PartStated::STROKE),
+        "precondition: no title-bar fill and no frame line stated"
+    );
+    let homes = |unmapped: Vec<native_theme_gpui::Unmapped>| {
+        unmapped
+            .iter()
+            .map(native_theme_gpui::Unmapped::home)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        homes(native_theme_gpui::geometry::title_bar_unmapped(&r)),
+        [
+            "window.title_bar(normal).fill",
+            "window.frame(normal).stroke.color"
+        ],
+        "the active bar's report"
+    );
+    assert_eq!(
+        homes(native_theme_gpui::geometry::title_bar_inactive_unmapped(
+            &inactive
+        )),
+        [
+            "window.title_bar(normal).fill, inactive",
+            "window.frame(normal).stroke.color, inactive"
+        ],
+        "the inactive bar's report"
+    );
+    let mapped = native_theme_gpui::to_theme(&r);
+    assert!(
+        mapped.is_ok(),
+        "the theme maps: {:?}",
+        mapped.as_ref().err()
+    );
+    let Ok(t) = mapped else {
+        return;
+    };
+    // The connector writes one frame line to both borders
+    // (native-theme-gpui/colors.rs, `assign_tab_sidebar`), so where the theme
+    // states none both are gpui-component's own window_border.
+    let own = gpui_component::theme::ThemeColor::light();
+    assert_eq!(
+        (t.title_bar, t.title_bar_border, t.window_border),
+        (own.title_bar, own.window_border, own.window_border),
+        "gpui-component's own title_bar and window_border"
+    );
+    for (name, token) in [
+        ("title_bar", ThemeToken::TitleBar),
+        ("title_bar_border", ThemeToken::TitleBarBorder),
+        ("window_border", ThemeToken::WindowBorder),
+    ] {
+        let swatch = crate::info::theme_map::swatch(&t, token, Some(&r)).to_text();
+        assert!(
+            swatch.contains("is gpui-component's own"),
+            "{name}: the swatch does not say gpui-component's own: {swatch}"
+        );
+        assert!(
+            crate::info::theme_map::title_bar_note(token, &bundled)
+                .is_some_and(|note| note.ends_with("as it is")),
+            "{name}: kde-breeze as bundled states the value"
+        );
+    }
+    assert!(
+        crate::inspector::frame_colour(Some(&r)).contains("gpui-component's own"),
+        "the frame colour row"
+    );
+    assert!(
+        !crate::inspector::frame_colour(Some(&bundled)).contains("gpui-component's own"),
+        "the frame colour row under kde-breeze as bundled"
+    );
+    let active_info = crate::info::chrome::title_bar(&t, "title", Some(&r), None).to_text();
+    assert!(
+        active_info.contains(
+            "gpui-component's own at window.title_bar(normal).fill, window.frame(normal).stroke.color:"
+        ),
+        "the active bar's Widget Info: {active_info}"
+    );
+    let inactive_info =
+        crate::info::chrome::title_bar(&t, "title", Some(&r), Some(&inactive)).to_text();
+    assert!(
+        inactive_info.contains("window.title_bar(normal).fill, inactive"),
+        "the inactive bar's Widget Info: {inactive_info}"
+    );
 }
 
 /// Install `r` as the 0.8.0 theme, as an application that changed the
@@ -20436,7 +22650,7 @@ fn each_family_of_the_stack_is_named_where_it_is_drawn() {
 /// The showcase's copies of gpui's fallback stack are each engine's, at the lines their docs
 /// cite: `inspector::OFFICIAL_GPUI_FALLBACK_STACK` official GPUI's, gpui 0.3.0
 /// `src/text_system.rs:264-275`, and `inspector::GPUI_FAST_FALLBACK_STACK` GPUI Fast's,
-/// gpui-fast 0.1.23 `:330-341`, read from the sources `cargo metadata` names; the copy the
+/// gpui-fast 0.1.24 `:330-341`, read from the sources `cargo metadata` names; the copy the
 /// showcase draws with (`inspector::GPUI_FALLBACK_STACK`) is the one of the engine it is built
 /// on. The field is private in both, so the source is the only place to read it whole. Each
 /// core is found by its name,
@@ -20471,7 +22685,7 @@ fn the_fallback_stack_copy_is_gpuis() {
         .expect("cargo metadata lists packages");
     for (core, version, first, last, copy) in [
         ("gpui", "0.3.0", 264, 275, OFFICIAL_GPUI_FALLBACK_STACK),
-        ("gpui-fast", "0.1.23", 330, 341, GPUI_FAST_FALLBACK_STACK),
+        ("gpui-fast", "0.1.24", 330, 341, GPUI_FAST_FALLBACK_STACK),
     ] {
         let held: Vec<(&str, &str)> = packages
             .iter()
@@ -20817,14 +23031,15 @@ fn the_basic_tables_infos_report_what_it_draws(cx: &mut TestAppContext) {
         .all(Option::is_some),
         "kde-breeze light no longer states a fill or colour this test reads"
     );
+    let unfocused = crate::demo::table_query(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW);
     for (leaf, want) in [
         (
-            "list.highlight(SELECTED).fill",
-            drawn_fill(&l.highlight(WidgetState::SELECTED)),
+            "list.highlight(SELECTED|UNFOCUSED_VIEW).fill",
+            drawn_fill(&l.highlight(unfocused)),
         ),
         (
-            "list.item_label(SELECTED).color",
-            text_color_of(&l.item_label(WidgetState::SELECTED)),
+            "list.item_label(SELECTED|UNFOCUSED_VIEW).color",
+            text_color_of(&l.item_label(unfocused)),
         ),
         ("list.grid_color", grid),
     ] {
@@ -20923,9 +23138,29 @@ fn the_basic_tables_infos_report_what_it_draws(cx: &mut TestAppContext) {
     draw(&mut cx);
     assert_eq!(
         painted_fill(&mut cx, "basic-table-row-1"),
-        claim_of(&selected, "list.highlight(SELECTED).fill"),
+        claim_of(&selected, "list.highlight(SELECTED|UNFOCUSED_VIEW).fill"),
         "the fill painted on the selected row is not the fill its info claims"
     );
+}
+
+/// A TEST FIXTURE, never a shipped preset: `r` (kde-breeze light) with
+/// `colors.selection.unfocused_foreground` patched to its selection's own
+/// text, so a row's text in an inactive window can be told from its text in
+/// an active one. No bundled theme that swaps the fill letters its inactive
+/// selection otherwise than the list's selected row (kde-breeze, macOS
+/// Monterey and Tahoe, light and dark; measured in gpui round 37b), so no
+/// preset shows the text's swap. A role is patched, so the derived parts and
+/// every fill stay kde-breeze's.
+#[cfg(feature = "gpui-fast")]
+fn unfocused_text_apart_fixture(mut r: native_theme::ResolvedTheme) -> native_theme::ResolvedTheme {
+    let own = r.colors.selection.foreground;
+    r.apply_patch(
+        &native_theme::ThemePatch::new().color_overrides(
+            native_theme::ColorPatch::new()
+                .selection(native_theme::SelectionPatch::new().unfocused_foreground(own)),
+        ),
+    );
+    r
 }
 
 /// The Basic table's selected row follows its window's state where the
@@ -20938,7 +23173,8 @@ fn the_basic_tables_infos_report_what_it_draws(cx: &mut TestAppContext) {
 /// focus, without it a `ListItem`'s `list_active`. Under GPUI Fast, whose frames paint glyphs under
 /// [`PaintedGlyphs`], the row's glyphs are lettered in the pair's text:
 /// `list.item_label(SELECTED).color` in the active window,
-/// `colors.selection.unfocused_foreground` in the inactive one.
+/// `colors.selection.unfocused_foreground` in the inactive one, patched
+/// there to differ from the former ([`unfocused_text_apart_fixture`]).
 #[gpui::test]
 fn the_basic_tables_selected_row_follows_the_windows_state(base: &mut TestAppContext) {
     use crate::info::stated;
@@ -20960,24 +23196,33 @@ fn the_basic_tables_selected_row_follows_the_windows_state(base: &mut TestAppCon
         crate::demo::inactive_selection_differs(&r).is_some(),
         "kde-breeze's inactive selection fill is its selection's, so this test would see no swap"
     );
+    #[cfg(feature = "gpui-fast")]
+    let r = {
+        let r = unfocused_text_apart_fixture(r);
+        install_next(&mut cx, &r);
+        r
+    };
     let info = settle_on(&mut cx, &showcase, "basic-table-row-1");
     assert!(info.is_some(), "the selected row shows no info");
     let Some(info) = info else { return };
     let claimed = [
-        "list.highlight(SELECTED).fill",
-        "list.item_label(SELECTED).color",
+        "list.highlight(SELECTED|UNFOCUSED_VIEW).fill",
+        "list.item_label(SELECTED|UNFOCUSED_VIEW).color",
         "colors.selection.unfocused_background",
         "colors.selection.unfocused_foreground",
     ]
     .map(|field| claim_of(&info, field));
     let selection = &r.colors.selection;
+    // The table never takes the focus: its selected row is a view's without
+    // it (`demo::selection_pair`).
+    let unfocused = crate::demo::table_query(
+        native_theme::WidgetState::SELECTED | native_theme::WidgetState::UNFOCUSED_VIEW,
+    );
     assert_eq!(
         claimed,
         [
-            drawn_fill(&r.list.highlight(native_theme::WidgetState::SELECTED)),
-            native_theme_gpui::text_color_of(
-                &r.list.item_label(native_theme::WidgetState::SELECTED)
-            ),
+            drawn_fill(&r.list.highlight(unfocused)),
+            native_theme_gpui::text_color_of(&r.list.item_label(unfocused)),
             selection.unfocused_background.map(stated),
             selection.unfocused_foreground.map(stated),
         ],
@@ -20995,7 +23240,7 @@ fn the_basic_tables_selected_row_follows_the_windows_state(base: &mut TestAppCon
     #[cfg(feature = "gpui-fast")]
     assert_ne!(
         claimed[1], claimed[3],
-        "kde-breeze's inactive selection text is its selection's, so this test would see no swap of the text"
+        "the patched inactive selection text is the list's selected text, so this test would see no swap of the text"
     );
     #[cfg(feature = "gpui-fast")]
     let mut lettered = Vec::new();
@@ -21058,7 +23303,9 @@ fn the_basic_tables_selected_row_follows_the_windows_state(base: &mut TestAppCon
 }
 
 /// On every bundled 0.8.0 combination, `selection_pair` gives the list's own
-/// pair in an active window, and in an inactive one the unfocused
+/// pair of a table view without the focus (`SELECTED | UNFOCUSED_VIEW`,
+/// `ListVariant::Table`; kde-more.md K162) in an active window, and in an
+/// inactive one the unfocused
 /// selection's pair on exactly the combinations that state a
 /// `colors.selection.unfocused_background` other than
 /// `colors.selection.background` -- kde-breeze's and the two macOS
@@ -21071,10 +23318,15 @@ fn the_selection_pair_swaps_only_where_the_inactive_fill_differs() {
     use native_theme_gpui::text_color_of;
     let mut swapped = Vec::new();
     let mut wrong = Vec::new();
+    let at = native_theme::ListQuery::new(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW)
+        .variant(native_theme::ListKind {
+            variant: native_theme::ListVariant::Table,
+            alternate: false,
+        });
     for (name, r, _) in every_next_variant() {
         let list = (
-            drawn_fill(&r.list.highlight(WidgetState::SELECTED)),
-            text_color_of(&r.list.item_label(WidgetState::SELECTED)),
+            drawn_fill(&r.list.highlight(at)),
+            text_color_of(&r.list.item_label(at)),
         );
         let Some(list) = list.0.zip(list.1) else {
             wrong.push(format!("{name}: no selected row's pair"));
@@ -23758,7 +26010,7 @@ fn a_theme_error_is_an_alert(cx: &mut TestAppContext) {
         tabs, tabs_before,
         "the page TabBar moved when the Alert appeared"
     );
-    // Under the rule that parts the page TabBar from the page.
+    // Under the page TabBar's line, on the bar's bottom rows.
     let under = read(&mut cx, &showcase, |this, cx| {
         this.info_ui
             .read(cx)
@@ -26126,20 +28378,45 @@ fn the_row_fills_are_rounded_where_they_meet_the_frame(cx: &mut TestAppContext) 
         ("basic-list-row-0", true, false),
     ] {
         let bounds = bounds_of(&mut cx, selector);
+        // The fill seen: the quad's bounds within its mask. A row cut by the
+        // frame (`ViewFrame::rows_cut`) is the frame's rounded inner box
+        // under a mask of the row, so a corner is the quad's own only where
+        // the quad's corner is the seen box's, else the mask's square one.
         let radii = cx.update(|window, _| {
             let s = window.scale_factor();
+            let near = |a: f32, b: f32| (a - b).abs() <= 1.0;
             scene_quads(window)
                 .into_iter()
                 .filter(|q| !q.background.is_transparent())
-                .find(|q| {
-                    (q.bounds.origin.x.0 - f32::from(bounds.origin.x) * s).abs() <= 1.0
-                        && (q.bounds.origin.y.0 - f32::from(bounds.origin.y) * s).abs() <= 1.0
-                        && (q.bounds.size.width.0 - f32::from(bounds.size.width) * s).abs() <= 1.0
-                        && (q.bounds.size.height.0 - f32::from(bounds.size.height) * s).abs() <= 1.0
-                })
-                .map(|q| {
+                .find_map(|q| {
+                    let seen = q.bounds.intersect(&q.content_mask.bounds);
+                    let fits = near(seen.origin.x.0, f32::from(bounds.origin.x) * s)
+                        && near(seen.origin.y.0, f32::from(bounds.origin.y) * s)
+                        && near(seen.size.width.0, f32::from(bounds.size.width) * s)
+                        && near(seen.size.height.0, f32::from(bounds.size.height) * s);
+                    if !fits {
+                        return None;
+                    }
+                    let own = |x: bool, y: bool| {
+                        let at = |b: gpui::Bounds<gpui::ScaledPixels>| {
+                            (
+                                if x { b.right().0 } else { b.left().0 },
+                                if y { b.bottom().0 } else { b.top().0 },
+                            )
+                        };
+                        let ((qx, qy), (sx, sy)) = (at(q.bounds), at(seen));
+                        near(qx, sx) && near(qy, sy)
+                    };
                     let c = q.corner_radii;
-                    [c.top_left, c.top_right, c.bottom_left, c.bottom_right].map(|r| r.0 / s)
+                    Some(
+                        [
+                            (c.top_left, own(false, false)),
+                            (c.top_right, own(true, false)),
+                            (c.bottom_left, own(false, true)),
+                            (c.bottom_right, own(true, true)),
+                        ]
+                        .map(|(r, own)| if own { r.0 / s } else { 0.0 }),
+                    )
                 })
         });
         let want = [top, top, bottom, bottom].map(|rounded| if rounded { inner } else { 0.0 });
@@ -26357,15 +28634,19 @@ fn the_line_height_and_status_gap_routes_name_what_applies_them() {
     );
 }
 
-/// The page row's rule is drawn by demo::native_tab_bar, a box under the
-/// strip in `separator.color`, `separator.thickness` tall; the strip itself,
+/// The page row's line is the line `widgets::TabBar` stands on, the bar
+/// over its pages in document mode as demo::native_tab_bar lays it, so the
+/// `separator.*` homes the element lists are not applied; the strip itself,
 /// demo::native_tab_strip, is a bare widgets::TabBar.
 #[test]
 fn the_page_rows_rule_routes_name_what_draws_it() {
     for home in ["separator.color", "separator.thickness"] {
         let how = crate::info::leaves::how("chrome.page_tabs.rule", home).unwrap_or_default();
         assert!(
-            how.contains("demo::native_tab_bar") && !how.contains("native_tab_strip"),
+            how.starts_with("gpui: not applied")
+                && how.contains("demo::native_tab_bar")
+                && how.contains("Part::TabBarLine")
+                && !how.contains("native_tab_strip"),
             "chrome.page_tabs.rule's {home} route: {how:?}"
         );
     }
@@ -27845,22 +30126,22 @@ fn checkbox_homes(
         at(
             (
                 "checkbox.indicator(HOVER|CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:907",
+                "native-theme-gpui/widgets/checkbox.rs:966",
             ),
             (
                 "radio.indicator(HOVER|CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:909",
+                "native-theme-gpui/widgets/checkbox.rs:968",
             ),
         )
     } else if drawn_state_fill(&indicator(WidgetState::HOVER.into())).is_some() {
         at(
             (
                 "checkbox.indicator(HOVER).fill",
-                "native-theme-gpui/widgets/checkbox.rs:906",
+                "native-theme-gpui/widgets/checkbox.rs:965",
             ),
             (
                 "radio.indicator(HOVER).fill",
-                "native-theme-gpui/widgets/checkbox.rs:908",
+                "native-theme-gpui/widgets/checkbox.rs:967",
             ),
         )
     } else {
@@ -27993,7 +30274,7 @@ fn checkbox_homes(
         at(
             (
                 "checkbox.checkmark(DISABLED|CHECKED).color",
-                "native-theme-gpui/widgets/checkbox.rs:849",
+                "native-theme-gpui/widgets/checkbox.rs:908",
             ),
             (
                 "radio.dot(DISABLED|CHECKED).fill",
@@ -28468,7 +30749,7 @@ fn a_theme_drawn_buttons_info_prints_its_look() {
 /// ring the controls draw -- one stroke above 0 wide, a finite offset and
 /// nothing `widgets::part_ring_unmapped` names. The global ring is claimed
 /// as `focus_ring.stroke`'s colour, read by `FocusRing::of`
-/// (native-theme-gpui/widgets/mod.rs:504); a ring of the part's own (0.8.0 spec
+/// (native-theme-gpui/widgets/mod.rs:506); a ring of the part's own (0.8.0 spec
 /// §2, `FocusIndicator`: `PartStyle.focus`) claims no global colour, and a
 /// focus ring line names it at its home (`RingHomes::stroke`); with no ring
 /// drawn, no ring is claimed.
@@ -28499,7 +30780,7 @@ fn ring_findings(
             (
                 crate::info::stated(color),
                 "focus_ring.stroke.color",
-                "native-theme-gpui/widgets/mod.rs:519",
+                "native-theme-gpui/widgets/mod.rs:521",
             )
         });
     let mut wrong = Vec::new();
@@ -29118,7 +31399,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                     line(&r.slider.track(WidgetState::NONE)),
                     (
                         "slider.track(NONE).stroke.color",
-                        "native-theme-gpui/widgets/slider.rs:962",
+                        "native-theme-gpui/widgets/slider.rs:998",
                     ),
                 ),
                 (
@@ -29126,7 +31407,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                     line(&r.slider.active_track(WidgetState::NONE)),
                     (
                         "slider.active_track(NONE).stroke.color",
-                        "native-theme-gpui/widgets/slider.rs:969",
+                        "native-theme-gpui/widgets/slider.rs:1005",
                     ),
                 ),
                 (
@@ -33659,15 +35940,13 @@ fn a_raster_sets_icons_are_drawn_as_images_on_the_basic_page(cx: &mut TestAppCon
     }
 }
 
-/// Part A's review, item 13(c): the page row's rule is laid out under the
-/// tab strip, so it covers none of the strip's pixels: under macos-tahoe at
-/// scale 1, where the rule is one device pixel thick for its 0.5 px
-/// `separator.thickness`, its top is the strip's bottom, where a margin of
-/// the stated 0.5 and an offset of -0.5 rounded to nothing and laid the rule
-/// over the strip's last row.
+/// The page row's bar stands on its line, `widgets::TabBar`'s
+/// (`Part::TabBarLine`): under macos-tahoe, which states no `tab.layout`,
+/// gpui-component's, 1 px on the bar's bottom, so at scale 1 the bar's last
+/// device row, the tabs laid over it.
 #[cfg(feature = "widgets")]
 #[gpui::test]
-fn the_page_row_rule_lies_under_the_tab_strip_at_scale_one(cx: &mut TestAppContext) {
+fn the_page_row_line_lies_on_the_bars_last_row_at_scale_one(cx: &mut TestAppContext) {
     let (showcase, root, mut cx) = open(cx, WINDOW_SIZE);
     use_preset(&mut cx, &showcase, "macos-tahoe");
     cx.simulate_window_scale_factor_change(root, 1.0);
@@ -33682,8 +35961,11 @@ fn the_page_row_rule_lies_under_the_tab_strip_at_scale_one(cx: &mut TestAppConte
     });
     assert!(
         rule.zip(strip)
-            .is_some_and(|(rule, strip)| rule.top() >= strip.bottom() && rule.size.height >= px(1.)),
-        "the rule at {rule:?} is not laid out under the tab strip at {strip:?}"
+            .is_some_and(|(rule, strip)| rule.bottom() == strip.bottom()
+                && rule.size.height == px(1.)
+                && rule.left() == strip.left()
+                && rule.right() == strip.right()),
+        "the line at {rule:?} is not the last row of the bar at {strip:?}"
     );
 }
 
@@ -33752,8 +36034,7 @@ fn a_raster_sets_icons_are_drawn_as_images_in_the_chrome(cx: &mut TestAppContext
     };
     // The theme-drawn side-panel toggle, a flat Button, draws its icon at
     // `button.icon`'s size where the theme states it, else at
-    // `widgets::BUTTON_ICON_SIZE` (native-theme-gpui/widgets/button.rs,
-    // Button::built).
+    // `icons.sizes.small` (`demo::panel_toggle`).
     #[cfg(feature = "widgets")]
     let toggle = {
         use native_theme::{ButtonQuery, WidgetState};
@@ -33769,12 +36050,7 @@ fn a_raster_sets_icons_are_drawn_as_images_in_the_chrome(cx: &mut TestAppContext
         let stated = native_theme_gpui::widgets::ButtonLook::of(&r, query, false)
             .ok()
             .and_then(|look| look.icon_size);
-        match stated {
-            Some(side) => side,
-            None => cx.update(|window, _cx| {
-                native_theme_gpui::widgets::BUTTON_ICON_SIZE.to_pixels(window.rem_size())
-            }),
-        }
+        stated.unwrap_or(small)
     };
     #[cfg(not(feature = "widgets"))]
     let toggle = small;
@@ -33958,9 +36234,10 @@ fn the_window_frame_takes_the_installed_themes_mode(cx: &mut TestAppContext) {
 }
 
 /// Under macos-tahoe, whose `separator.thickness` is 0.5, on a 1x display
-/// -- the macOS runners' -- the Basic page's Separator and the page row's
-/// rule are one device pixel thick, as gpui draws the preset's 0.5 px
-/// frames, where they took no room and painted nothing (M9-165).
+/// -- the macOS runners' -- the Basic page's Separator is one device pixel
+/// thick, as gpui draws the preset's 0.5 px frames, where it took no room
+/// and painted nothing (M9-165); the page row's line, gpui-component's
+/// under a theme that states no `tab.layout`, is 1 px.
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn a_hairline_separator_is_drawn_at_scale_one(cx: &mut TestAppContext) {
@@ -33988,10 +36265,28 @@ fn a_hairline_separator_is_drawn_at_scale_one(cx: &mut TestAppContext) {
     }
 }
 
-/// K249: under kde-breeze the page row's rule is open under the selected
-/// tab between its side lines, the tab's fill running on into the page, as
-/// a document-mode `QTabWidget`'s line under its tabs is; beside the tab the
-/// rule is drawn in `separator.color`.
+/// The colour of the line a document-mode tab bar stands on under the
+/// installed theme: `tab.bar`'s stroke at its bottom, for
+/// `TabVariant::Document`.
+#[cfg(feature = "widgets")]
+fn document_bar_line(cx: &App) -> Option<gpui::Hsla> {
+    use native_theme::{TabQuery, TabVariant, WidgetState};
+    crate::support::value(cx, |r| {
+        let bar = r
+            .tab
+            .bar(TabQuery::new(WidgetState::NONE).variant(TabVariant::Document));
+        let [_, _, bottom, _] =
+            native_theme_gpui::widgets::stroke_sides_of(&bar, "tab.bar").ok()?;
+        bottom.map(|(colour, _)| colour)
+    })
+    .flatten()
+}
+
+/// K249: under kde-breeze the page row's bar stands over its pages in
+/// document mode, and its line is open under the selected tab between its
+/// side lines, the tab's fill running on into the page, as a document-mode
+/// `QTabWidget`'s line under its tabs is; beside the tab the line is drawn
+/// in `tab.bar`'s stroke colour.
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_page_rule_is_open_under_the_selected_tab(cx: &mut TestAppContext) {
@@ -34002,13 +36297,13 @@ fn the_page_rule_is_open_under_the_selected_tab(cx: &mut TestAppContext) {
     draw(&mut cx);
     let (line, fill) = read(&mut cx, &showcase, |_this, cx| {
         (
-            crate::support::value(cx, |r| crate::info::stated(r.separator.color)),
+            document_bar_line(cx),
             crate::support::value(cx, |r| drawn_fill(&r.tab.tab(WidgetState::SELECTED))).flatten(),
         )
     });
     assert!(
         line.is_some() && fill.is_some(),
-        "kde-breeze states the separator's colour and the selected tab's fill"
+        "kde-breeze states the tab bar's line and the selected tab's fill"
     );
     let (Some(line), Some(fill)) = (line, fill) else {
         return;
@@ -34054,9 +36349,9 @@ fn the_page_rule_is_open_under_the_selected_tab(cx: &mut TestAppContext) {
     );
 }
 
-/// K249 with the tabs overflowing: the page rule is open under the part of
-/// the selected tab the strip shows, and drawn whole under the part scrolled
-/// out of sight, under the page row's menu.
+/// K249 with the tabs overflowing: the page row's line is open under the
+/// part of the selected tab the strip shows, and drawn whole under the part
+/// scrolled out of sight, under the page row's menu.
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_page_rule_opens_under_the_selected_tabs_seen_part_alone(cx: &mut TestAppContext) {
@@ -34067,13 +36362,13 @@ fn the_page_rule_opens_under_the_selected_tabs_seen_part_alone(cx: &mut TestAppC
     draw(&mut cx);
     let (line, fill) = read(&mut cx, &showcase, |_this, cx| {
         (
-            crate::support::value(cx, |r| crate::info::stated(r.separator.color)),
+            document_bar_line(cx),
             crate::support::value(cx, |r| drawn_fill(&r.tab.tab(WidgetState::SELECTED))).flatten(),
         )
     });
     assert!(
         line.is_some() && fill.is_some(),
-        "kde-breeze states the separator's colour and the selected tab's fill"
+        "kde-breeze states the tab bar's line and the selected tab's fill"
     );
     let (Some(line), Some(fill)) = (line, fill) else {
         return;
@@ -34100,18 +36395,31 @@ fn the_page_rule_opens_under_the_selected_tabs_seen_part_alone(cx: &mut TestAppC
         first.left() < rule.left() && tab.right() <= menu.left(),
         "precondition: the tabs overflow the strip, the first at {first:?}, and the selected last at {tab:?} is scrolled into view"
     );
-    // The selected tab, the last, half under the menu.
+    // The selected tab, the last, half under the menu: a sideways scroll,
+    // as a QTabBar strip takes no precise scroll up or down (kde-more.md
+    // K937).
     let strip = bounds_of(&mut cx, Page::ThemeMap.tab()).center();
-    scroll_at(
-        &mut cx,
-        point(rule.left() + px(20.), strip.y),
-        menu.left() - tab.center().x,
-    );
+    cx.simulate_event(gpui::ScrollEvent {
+        position: point(rule.left() + px(20.), strip.y),
+        delta: gpui::ScrollDelta::Pixels(point(menu.left() - tab.center().x, px(0.))),
+        modifiers: Modifiers::default(),
+        touch_phase: gpui::TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
+    });
+    cx.run_until_parked();
+    draw(&mut cx);
     let tab = bounds_of(&mut cx, Page::ThemeMap.tab());
+    // The strip shows its tabs up to its scroll buttons (kde-more.md K815,
+    // K1000, K1001), which stand before the menu.
+    let buttons = bounds_of(&mut cx, "native-tab-scroll-back")
+        .left()
+        .min(bounds_of(&mut cx, "native-tab-scroll-forward").left());
     assert!(
-        tab.left() < menu.left() && tab.right() > menu.left() + px(4.),
-        "precondition: the selected tab at {tab:?} runs under the menu at {menu:?}"
+        tab.left() + px(8.) < buttons && tab.right() > menu.left() + px(4.),
+        "precondition: the selected tab at {tab:?} shows before the scroll buttons at {buttons:?} and runs under the menu at {menu:?}"
     );
+    // The line as the bar draws it, recorded from `Part::TabBarLine`: the
+    // topmost quad painted over its middle row at `x`.
     let top_at = |cx: &mut VisualTestContext, x: Pixels| {
         cx.update(|window, _| {
             let at = point(x, rule.center().y).scale(window.scale_factor());
@@ -34123,9 +36431,14 @@ fn the_page_rule_opens_under_the_selected_tabs_seen_part_alone(cx: &mut TestAppC
         })
     };
     assert_eq!(
-        top_at(&mut cx, (tab.left() + menu.left()) / 2.),
+        top_at(&mut cx, (tab.left() + buttons) / 2.),
         Some(fill),
         "under the selected tab's seen part"
+    );
+    assert_eq!(
+        top_at(&mut cx, buttons + px(2.)),
+        Some(line),
+        "under the selected tab's part under the scroll buttons"
     );
     assert_eq!(
         top_at(&mut cx, menu.left() + px(2.)),
@@ -34135,7 +36448,9 @@ fn the_page_rule_opens_under_the_selected_tabs_seen_part_alone(cx: &mut TestAppC
 }
 
 /// M9x CI items 11 and 13(b) (M9-165): under macos-tahoe at scale 1 the
-/// Basic page's Separator, the page row's rule and the Basic table's two grid
+/// Basic page's Separator, the page row's line (gpui-component's, in its
+/// `border` token, under a theme that states no `tab.layout`) and the Basic
+/// table's two grid
 /// lines are painted as filled quads at least one device pixel thick, which
 /// every gpui renderer draws, where the grid lines were boxes
 /// `separator.thickness` 0.5 thick that took no room and the two lines a
@@ -34150,10 +36465,11 @@ fn the_hairlines_are_filled_quads_at_scale_one(cx: &mut TestAppContext) {
     cx.simulate_window_scale_factor_change(root, 1.0);
     cx.run_until_parked();
     draw(&mut cx);
-    let (grid, line) = read(&mut cx, &showcase, |_this, cx| {
+    let (grid, line, border) = read(&mut cx, &showcase, |_this, cx| {
         (
             crate::support::value(cx, |r| crate::info::stated(r.list.grid_color)),
             crate::support::value(cx, |r| crate::info::stated(r.separator.color)),
+            Theme::global(cx).border,
         )
     });
     let drawn = read(&mut cx, &showcase, |this, cx| {
@@ -34182,9 +36498,16 @@ fn the_hairlines_are_filled_quads_at_scale_one(cx: &mut TestAppContext) {
         grid_lines >= 2,
         "the table's grid lines: {grid_lines} filled quads"
     );
-    for id in ["basic.separator.line", "chrome.page_tabs.rule"] {
-        let n = filled(line, drawn.get(id).copied());
-        assert!(n >= 1, "{id}: no filled quad of separator.color");
+    for (id, colour, named) in [
+        ("basic.separator.line", line, "separator.color"),
+        (
+            "chrome.page_tabs.rule",
+            Some(border),
+            "gpui-component's border",
+        ),
+    ] {
+        let n = filled(colour, drawn.get(id).copied());
+        assert!(n >= 1, "{id}: no filled quad of {named}");
     }
     // The in-window menu's separators, `widgets::Separator`s in
     // menu.separator(NONE).fill (part B's review, item 14(c)).

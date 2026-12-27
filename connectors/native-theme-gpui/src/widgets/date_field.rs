@@ -35,17 +35,10 @@ use super::{
 };
 use crate::{Mapped, Unmapped};
 
-/// The space between the arrows and the month and year buttons, measured
-/// in KDE's date picker (kde-more.md K187).
-const GROUP_GAP: f32 = 6.0;
-
-/// The line under the weekdays' names (kde-more.md K133), a pen centred
-/// this far above the names' row's bottom (K242).
-const NAMES_LINE: f32 = 1.0;
-
-/// KDE's date table centres a cell's text in the cell less this at its
-/// right and its bottom (kde-more.md K242).
-const CELL_LESS: f32 = 1.0;
+/// KDE's date table, whose numbers core states by its methods: the
+/// navigation row's group gap, the names' and today's weights, the line
+/// under the names and the cell's text room (kde-more.md K133, K187, K242).
+const KDATE: native_theme::DateTablePlacement = native_theme::DateTablePlacement::KDateTable;
 
 /// The highlight's box in `cell` by `calendar.highlight_margin`'s contract,
 /// `margin` top, right, bottom and left: `left` and `top` from the cell's
@@ -177,12 +170,14 @@ fn names_end(
 }
 
 /// The line's box in the names' `row`, as the line's element lays it: a
-/// pen of [`NAMES_LINE`] centred [`NAMES_LINE`] above the row's bottom.
+/// pen of [`KDATE`]'s `names_line_width` centred its `names_line_centre`
+/// above the row's bottom.
 fn names_line(row: Bounds<Pixels>) -> Bounds<Pixels> {
-    let bottom = f32::from(row.bottom()) - NAMES_LINE / 2.0;
+    let centre = f32::from(row.bottom()) - KDATE.names_line_centre();
+    let half = KDATE.names_line_width() / 2.0;
     Bounds::from_corners(
-        gpui::point(row.left(), px(bottom - NAMES_LINE)),
-        gpui::point(row.right(), px(bottom)),
+        gpui::point(row.left(), px(centre - half)),
+        gpui::point(row.right(), px(centre + half)),
     )
 }
 
@@ -273,6 +268,9 @@ fn nearest(v: f64) -> f64 {
 /// Everything is cut to the table's device columns, from r(s × x0) to
 /// r(fma(s, W, s × x0)) − 1 (a child widget's span, K409), and to its rows
 /// from r(s × top) to r(fma(s, 7h, s × top)) − 1, r(v) being floor(v + 0.5).
+/// At 0.7, where the far edge's product is a decimal half, the far edge is
+/// not stated (`RasterRule::QtRaster`'s doc: the fused product fits K409's
+/// six such readings and misses K718's), so there this one is not claimed.
 /// Where Qt's description gives no fill or no pen, the fill's columns and
 /// rows as above and the pen at alpha s on floor(l), floor(r), floor(t) and
 /// floor(b), as measured (K389).
@@ -284,7 +282,7 @@ pub(super) fn names_below_one(
     height: f64,
     rtl: bool,
 ) -> Vec<Layer> {
-    let pen = f64::from(NAMES_LINE);
+    let pen = f64::from(KDATE.names_line_width());
     let (places, cell) = names_cells(width, rtl);
     let (first, last) = (
         nearest(scale * left),
@@ -536,6 +534,10 @@ impl DateLocale {
 pub enum DateFieldEvent {
     /// The user chose this date.
     Change(Date),
+    /// The user took the date away: Delete or Backspace on the closed field
+    /// where the theme states no `calendar.interaction`, as gpui-component's
+    /// `DatePicker`.
+    Clear,
 }
 
 /// An entry of the weeks' list: the week that the day `start` lies in.
@@ -963,9 +965,15 @@ impl DateFieldState {
         self.go(start.checked_add(Span::new().days(days)).ok(), window, cx);
     }
 
-    /// A key on the grid: Up and Down a week, Left, Right, Minus and Plus a
-    /// day, N today, Enter and Return take the date (kde-more.md K235 the
-    /// arrows; the rest not measured). Whether it took the key.
+    /// A key on the grid. Where the theme states `calendar.interaction`
+    /// `KDatePicker` (kde-more.md K235, K925): Up and Down a week, Left and
+    /// Right a day, the same from right to left; with Shift, Ctrl or Alt or
+    /// without, Minus and Plus a day, N today, Enter and Return take the
+    /// date; Page Up, Page Down, Home and End do nothing. Elsewhere
+    /// gpui-base's calendar's (`calendar.rs`, `CalendarState::handle_key`):
+    /// the arrows a day and a week, Home and End the week's first and last
+    /// day, Page Up and Page Down a month, with Shift a year, Enter and
+    /// Space take the date. Whether it took the key.
     fn grid_key(
         &mut self,
         event: &KeyDownEvent,
@@ -974,32 +982,79 @@ impl DateFieldState {
     ) -> bool {
         let stroke = &event.keystroke;
         let m = stroke.modifiers;
-        if m.control || m.alt || m.platform || m.function {
+        if m.platform || m.function {
             return false;
         }
+        let kde = kdate_keys(cx);
         let date = self.shown();
         let plus = |days: i64| date.checked_add(Span::new().days(days)).ok();
-        let target = match (stroke.key.as_str(), stroke.key_char.as_deref()) {
-            ("up", _) => plus(-7),
-            ("down", _) => plus(7),
-            ("left" | "-", _) | (_, Some("-")) => plus(-1),
-            ("right" | "+", _) | (_, Some("+")) => plus(1),
-            ("n", _) => Some((self.today)()),
-            ("enter", _) => {
-                self.accept(date, window, cx);
-                return true;
+        let key = stroke.key.as_str();
+        let arrow = match key {
+            "up" => Some(-7),
+            "down" => Some(7),
+            "left" => Some(-1),
+            "right" => Some(1),
+            _ => None,
+        };
+        if let Some(days) = arrow {
+            if m.control || m.alt || (kde && m.shift) {
+                return false;
             }
-            _ => return false,
+            self.go(plus(days), window, cx);
+            return true;
+        }
+        let target = if kde {
+            match (key, stroke.key_char.as_deref()) {
+                ("-", _) | (_, Some("-")) => plus(-1),
+                ("+", _) | (_, Some("+")) => plus(1),
+                ("n", _) => Some((self.today)()),
+                ("enter", _) => {
+                    self.accept(date, window, cx);
+                    return true;
+                }
+                ("pageup" | "pagedown" | "home" | "end", _) => return true,
+                _ => return false,
+            }
+        } else {
+            if m.control || m.alt {
+                return false;
+            }
+            let of = |day: Weekday| i64::from(day.to_sunday_zero_offset());
+            let back = of(date.weekday())
+                .saturating_sub(of(self.locale.first_weekday))
+                .rem_euclid(7);
+            let page = |by: i32| {
+                let span = if m.shift {
+                    Span::new().years(by)
+                } else {
+                    Span::new().months(by)
+                };
+                date.checked_add(span).ok()
+            };
+            match key {
+                "home" => plus(0_i64.saturating_sub(back)),
+                "end" => plus(6_i64.saturating_sub(back)),
+                "pageup" => page(-1),
+                "pagedown" => page(1),
+                "enter" | "space" => {
+                    self.accept(date, window, cx);
+                    return true;
+                }
+                _ => return false,
+            }
         };
         self.go(target, window, cx);
         true
     }
 
-    /// A key on the closed field: Space, Alt+Down and F4 open the calendar
-    /// as a combo box's list; Up and Down the day after and before, Page Up
-    /// and Page Down the month (not measured), each
-    /// on to the first date that way the user may choose, where there is
-    /// one.
+    /// A key on the closed field. Where the theme states
+    /// `calendar.interaction` `KDatePicker`: Space, Alt+Down and F4 open the
+    /// calendar as a combo box's list; Up and Down the day after and before,
+    /// Page Up and Page Down the month (K187), each on to the first date
+    /// that way the user may choose, where there is one. Elsewhere
+    /// gpui-component's `DatePicker`'s (`date_picker.rs`, its `Confirm` and
+    /// `Delete`): Enter opens the calendar, Delete and Backspace take the
+    /// date away.
     fn field_key(
         &mut self,
         event: &KeyDownEvent,
@@ -1010,6 +1065,19 @@ impl DateFieldState {
         let m = stroke.modifiers;
         let plain = !(m.control || m.alt || m.platform || m.function);
         let key = stroke.key.as_str();
+        if !kdate_keys(cx) {
+            match key {
+                "enter" if plain => self.open(window, cx),
+                "delete" | "backspace" if plain => {
+                    if self.value.take().is_some() {
+                        cx.emit(DateFieldEvent::Clear);
+                        cx.notify();
+                    }
+                }
+                _ => return false,
+            }
+            return true;
+        }
         if (key == "space" && plain) || (key == "down" && m.alt) || (key == "f4" && plain) {
             self.open(window, cx);
             return true;
@@ -1035,6 +1103,14 @@ impl DateFieldState {
     }
 }
 
+/// Whether the theme states KDE's date picker's keys (`calendar.interaction`
+/// `KDatePicker`, kde-more.md K235, K925).
+fn kdate_keys(cx: &App) -> bool {
+    ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
+        r.calendar.interaction == Some(native_theme::CalendarInteraction::KDatePicker)
+    })
+}
+
 /// A day's highlight.
 enum Highlight {
     /// `list.highlight` of a day and of the chosen one, `margin` (top,
@@ -1055,8 +1131,8 @@ enum Highlight {
 struct CalendarLook {
     /// Whether the theme states KDE's date table
     /// (`calendar.table_placement` `KDateTable`, [`CalendarLook::of`]): the
-    /// top row's groups [`GROUP_GAP`] apart, the names and today in bold
-    /// (kde-more.md K133), and the table laid on device pixels as
+    /// top row's groups [`KDATE`]'s `group_gap` apart, the names and today
+    /// in its weights (kde-more.md K133), and the table laid on device pixels as
     /// `KDateTable` lays it, the names' ground and line ended on its last
     /// device column ([`names_end`]) and below 1 its cells as Qt lays them
     /// ([`names_below_one`]); else gpui-component's for these.
@@ -1284,8 +1360,9 @@ impl CalendarLook {
     /// only where the theme states its table (`calendar.table_placement`
     /// `DateTablePlacement::KDateTable`): the names' ground in the window's
     /// colours, the line under them in the view's text colour, the names
-    /// and today in bold, today in a visited link's colour, the other
-    /// months' days in the disabled one, [`GROUP_GAP`] and [`CELL_LESS`];
+    /// and today in [`KDATE`]'s weights, today in a visited link's colour,
+    /// the other months' days in the disabled one, its `group_gap` and its
+    /// `cell_text_less`;
     /// elsewhere those are `kit`'s, gpui-component's
     /// ([`CalendarLook::upstream`]).
     fn of(r: &ResolvedTheme, kit: &Self) -> Mapped<Self> {
@@ -1357,7 +1434,11 @@ impl CalendarLook {
             row: r.calendar.cell_min_height.or(row.min_size[1]),
             room: top + bottom,
             wider: r.calendar.cell_extra_width.unwrap_or_default(),
-            less: if kdate { CELL_LESS } else { kit.less },
+            less: if kdate {
+                KDATE.cell_text_less()
+            } else {
+                kit.less
+            },
             year: YearBox::of(r, multiplier)?,
             font,
             title,
@@ -1532,7 +1613,11 @@ impl RenderOnce for DateField {
         let trigger = div()
             .id(id.clone())
             .debug_selector(move || format!("{name}"))
-            .key_context(super::keys::DATE_FIELD)
+            .key_context(if kdate_keys(cx) {
+                super::keys::DATE_FIELD
+            } else {
+                super::keys::LINK
+            })
             .role(Role::ComboBox)
             .aria_expanded(open)
             .when_some(title, |t, title| t.aria_value(title))
@@ -1563,6 +1648,7 @@ impl RenderOnce for DateField {
                 seen,
                 focused,
                 titled,
+                observer: None,
             },
             window,
             cx,
@@ -1859,7 +1945,9 @@ fn navigation(
         .items_center()
         // gpui-base's calendar spreads its header's items over the row with
         // no gap (`Calendar`'s `justify_between`).
-        .when(look.kdate, |row| row.justify_center().gap(px(GROUP_GAP)))
+        .when(look.kdate, |row| {
+            row.justify_center().gap(px(KDATE.group_gap()))
+        })
         .when(!look.kdate, |row| row.justify_between())
         // A press on an arrow, the month or the year gives no control the
         // focus, as KDatePicker's (kde-more.md K330); without this the
@@ -1913,7 +2001,7 @@ fn grid(
     // gpui-component letters the weekdays' names in the normal weight
     // (`font_normal`).
     let names_weight = if look.kdate {
-        FontWeight::BOLD
+        FontWeight(f32::from(KDATE.names_weight()))
     } else {
         FontWeight::NORMAL
     };
@@ -2272,7 +2360,7 @@ impl Day {
                     .text()
                     .debug_selector(move || format!("native-day-text-{date}"))
                     .when(look.kdate && self.today && self.of_month, |text| {
-                        text.font_weight(FontWeight::BOLD)
+                        text.font_weight(FontWeight(f32::from(KDATE.today_weight())))
                     })
                     .text_color(self.colour(look))
                     .child(format!("{}", date.day()))

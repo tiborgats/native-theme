@@ -8,6 +8,8 @@ use native_theme_gpui::{state_fill_of, state_text_color_of};
 
 #[cfg(not(feature = "widgets"))]
 use super::chrome::{HoverText, hovered_menu_edge_unmapped, pressed_menu_edge};
+#[cfg(feature = "widgets")]
+use super::icon_color_of;
 #[cfg(not(feature = "widgets"))]
 use super::state_stroke_color_of;
 use super::{
@@ -137,7 +139,7 @@ pub fn dialog(
         )
         .instance(
             "closes",
-            "from its Close Button or the close button in its corner, on Escape, or on a click on the backdrop 34px or more below the window's top -- TITLE_BAR_HEIGHT, whether or not a title bar is drawn there (title_bar.rs:21; dialog/dialog.rs:802; gpui-base/dialog.rs:667). Under client-side decorations upstream anchors the dialog's host and backdrop inside window_paddings, the inset of the client decoration's shadow (gpui-component/dialog/dialog.rs:790-796)",
+            "from its Close Button or the close button in its corner, on Escape, or on a click on the backdrop 34px or more below the window's top -- TITLE_BAR_HEIGHT, whether or not a title bar is drawn there (title_bar.rs:21; dialog/dialog.rs:803; gpui-base/dialog.rs:722). Under client-side decorations upstream anchors the dialog's host and backdrop inside window_paddings, the inset of the client decoration's shadow (gpui-component/dialog/dialog.rs:791-797)",
         )
         .instance(
             "focus",
@@ -231,7 +233,7 @@ pub fn alert_dialog(
     )
     .instance(
         "buttons",
-        "Keep, of the Default variant, and Discard, of the Danger variant: upstream builds both from the button props (dialog/dialog.rs, DialogButtonProps::render_ok), so they show no info of their own and report here. Enter confirms and Escape cancels",
+        "Keep, of the Default variant, and Discard, of the Danger variant: upstream builds both from the button props (dialog/dialog.rs, DialogButtonProps::render_ok), so they show no info of their own and report here. Enter presses the focused button, Keep as the alert opens (dialog/dialog.rs, enter_on_the_focused_cancel_button_of_an_alert_cancels), and Escape cancels",
     )
     .instance(
         "icon",
@@ -284,20 +286,20 @@ fn popover_surface(info: WidgetInfo, t: &Theme, native: Option<&NtTheme>) -> Wid
             "bg",
             "popover",
             t.popover,
-            "gpui-component/styled.rs:192",
+            "gpui-component/styled.rs:199",
         ))
         .color(claim(
             "text",
             "popover_foreground",
             t.popover_foreground,
-            "gpui-component/styled.rs:193",
+            "gpui-component/styled.rs:200",
         ))
         // POPOVER_RING_INK, a literal 0.1 (styled.rs:30).
         .color(claim(
             "edge ring, at 10%",
             "foreground",
             t.foreground.alpha(0.1),
-            "gpui-component/styled.rs:39",
+            "gpui-component/styled.rs:46",
         ))
         .color(claim(
             "secondary text",
@@ -558,6 +560,87 @@ fn dropdown_popup_menu(t: &Theme) -> WidgetInfo {
         "a Default Button reading Click for Menu, which reports the menu: a click opens it, anchored at its top-left corner (menu/dropdown_menu.rs, DropdownMenu::dropdown_menu), and the Button is drawn selected while it is open (gpui-component/popover.rs, Popover::trigger). Its own colours are a Default Button's, which the Buttons page's Default Button states",
     )
     .instance("items", menu_items(POPUP_DANGER))
+    .instance(
+        "unreported",
+        "the menu shows no info of its own: PopupMenu builds its items itself (menu/popup_menu.rs, PopupMenu::render_item) on a layer above the page, where nothing of the showcase's can wrap them, so the Button reports the menu",
+    )
+}
+
+/// The page's long menu of `rows` rows, `native_theme_gpui::widgets::Menu`'s
+/// opened by the connector's `widgets::Button` (`demo::long_menu`), which
+/// reports it, under the installed 0.8.0 theme `native`: the menu's look,
+/// and its scrollers where the theme states `menu.interaction` `QMenu`.
+#[cfg(feature = "widgets")]
+pub fn long_menu(t: &Theme, native: Option<&NtTheme>, rows: usize) -> WidgetInfo {
+    let info = super::chrome::widget_menu(
+        WidgetInfo::new("Long menu").variant("native_theme_gpui::widgets::Button::menu"),
+        t,
+        native,
+        false,
+    );
+    let qmenu = native.filter(|r| r.menu.interaction == Some(native_theme::MenuInteraction::QMenu));
+    let info = match qmenu {
+        Some(r) => {
+            let height = match r.menu.scroller(WidgetState::NONE).min_size[1] {
+                Some(height) => format!("{}px high, menu.scroller(NONE).min_size[1]", px_text(height)),
+                None => "none: menu.scroller(NONE) states no height, so the menu scrolls in an area with scroll bars".to_string(),
+            };
+            info.colors(stated_claim(
+                "scroller arrow",
+                "menu.scroller_arrow(NONE).color",
+                icon_color_of(&r.menu.scroller_arrow(WidgetState::NONE)),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "scroller ground",
+                "menu.scroller(NONE).fill",
+                fill_of(&r.menu.scroller(WidgetState::NONE), "menu.scroller(NONE).fill"),
+                "showcase",
+            ))
+            .config(
+                "scrollers",
+                format!("under menu.interaction QMenu (kde-more.md K823, K1005): a scroller at the top and one at the bottom of the rows, each {height}, over the rows' full width, the top one only once the rows are scrolled and the bottom one only while rows lie below; each covers the rows under it with menu.scroller's fill, else the panel's, the menu's ground, where that ground is opaque (else the menu scrolls in an area with scroll bars), and shows marks.arrow at menu.scroller_arrow's size and stroke where the three are stated, else gpui-component's chevron, pointing the way it scrolls (native-theme-gpui/widgets/menu.rs, ScrollersLook)"),
+            )
+            .config(
+                "scrolling",
+                "a menu higher than the window is cut to it, standing from its top and one pixel less high, where Qt's is cut to the screen; the pointer resting on a scroller scrolls a step about every 50 ms, a step bringing the next hidden row's edge to the scroller's height from the menu's outer edge; a wheel notch scrolls a step; Down past the last row shown scrolls it into view, Up on the first row goes round to the last; Home and End go to the first and the last row; Page Down makes the row under the bottom scroller current and brings its top just under the top scroller, or to the menu's top edge where the rows were not scrolled yet, Page Up mirrors it, both clamped at the rows' ends, and with no current row neither does anything (kde-more.md K1005, K1090 to K1092; native-theme-gpui/widgets/menu.rs, ScrollersLook)",
+            )
+        }
+        None => info.config(
+            "scrolling",
+            "the theme states no menu.interaction QMenu, so the menu has no scrollers: a menu higher than the window keeps gpui-component's margin from the window's edges, and its rows scroll within what is left, in an area with scroll bars (native-theme-gpui/widgets/menu.rs, VIEWPORT_MARGIN)",
+        ),
+    };
+    info.instance(
+        "trigger",
+        "a native_theme_gpui::widgets::Button reading Long menu: a press opens the menu under it, and the Button stays down while the menu is open (native-theme-gpui/widgets/button.rs, Button::menu)",
+    )
+    .instance(
+        "rows",
+        format!("{rows}: Item 1 to Item {rows}, each running gpui::NoAction, more than the 720 px high window holds, as egui's showcase's long menu"),
+    )
+}
+
+/// Without `widgets` the long menu is gpui-component's `PopupMenu`, which
+/// its Button reports.
+#[cfg(not(feature = "widgets"))]
+pub fn long_menu(t: &Theme, _: Option<&NtTheme>, rows: usize) -> WidgetInfo {
+    popup_menu(
+        WidgetInfo::new("PopupMenu").variant("Button::dropdown_menu, long"),
+        t,
+    )
+    .not_themeable(
+        "scrolling",
+        "past 20 items the PopupMenu makes itself scrollable at each render: its height capped at half the window's, at most 28.125rem, its rows scrolling with gpui-component's scroll bar; it has no scrollers (menu/popup_menu.rs, SCROLLABLE_ITEM_COUNT)",
+    )
+    .instance(
+        "trigger",
+        "a Default Button reading Long menu, which reports the menu: a click opens it, anchored at its top-left corner (menu/dropdown_menu.rs, DropdownMenu::dropdown_menu)",
+    )
+    .instance(
+        "rows",
+        format!("{rows}: Item 1 to Item {rows}, each running gpui::NoAction, more than the 720 px high window holds, as egui's showcase's long menu"),
+    )
     .instance(
         "unreported",
         "the menu shows no info of its own: PopupMenu builds its items itself (menu/popup_menu.rs, PopupMenu::render_item) on a layer above the page, where nothing of the showcase's can wrap them, so the Button reports the menu",

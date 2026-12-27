@@ -2,9 +2,11 @@
 //! `ListDelegate`'s item drawn from `list.row`, `list.highlight` and
 //! `list.item_label` at its state.
 
+use std::rc::Rc;
+
 use gpui::{
     AnyElement, App, DefiniteLength, ElementId, Hsla, InteractiveElement as _, IntoElement,
-    ParentElement, Pixels, Rems, RenderOnce, StyleRefinement, Styled, Window, div,
+    ParentElement, Pixels, Rems, RenderOnce, StyleRefinement, Styled, Window, canvas, div,
     prelude::FluentBuilder as _, px, rems,
 };
 use gpui_base::{LayoutDirection, LogicalStyledExt as _};
@@ -15,8 +17,10 @@ use native_theme::{
     WidgetState,
 };
 
-use super::frame::{FramePointer, pointer_area};
-use super::{BUTTON_ICON_SIZE, ButtonIcon, FrameParts, LabelFont, PartFrame, ThemeSource};
+use super::frame::{FramePointer, RoundClip, pointer_area};
+use super::{
+    BUTTON_ICON_SIZE, ButtonIcon, FrameLook, FrameParts, LabelFont, PartFrame, ThemeSource,
+};
 use crate::Mapped;
 use crate::icons::OwnColours;
 
@@ -182,6 +186,18 @@ pub(super) fn margin_of(part: &PartStyle) -> [f32; 4] {
 ///   `list.item_icon` at the state says; the row is then as high as the
 ///   larger of its line and the icon plus `list.icon_room`.
 ///
+/// - for a checkable row ([`ListRow::checked`]), before its icon and its
+///   text, its box: `list.item_check`'s size, its margin from the row's
+///   leading edge and before the text, the row at least as high as the box
+///   and its margins above and below, drawn as the check box's indicator
+///   at the row's check state, disabled where the row is, under the pointer
+///   on the row the indicator's hovered look but in a disabled row, and in
+///   a selected row as in an unselected one (kde-more.md K822, K1007). A
+///   left press on an enabled row's box goes to [`ListRow::on_check`] and
+///   to no row. Where the theme states no size or no margin on the row's
+///   leading side or before its text, the row is gpui-component's
+///   `ListItem` with its check icon. Not drawn: a partly checked box.
+///
 /// - for the view's current row ([`ListRow::current`]) in a view with the
 ///   focus, `list.item_focus` at the row's state with `FOCUSED`, at rest,
 ///   under the pointer and pressed as the highlight is asked, after the
@@ -211,7 +227,13 @@ pub(super) fn margin_of(part: &PartStyle) -> [f32; 4] {
 /// Every size is the resting row's: a state's highlight and outline lie
 /// inside the rectangle and never move the content. A right-clicked row
 /// (`secondary_selected`) draws nothing of its own, as the model states no
-/// such state. Without an installed theme, or where it states a home the
+/// such state. A selected row among selected neighbours
+/// (`selected_neighbors`, a multiple selection's) draws its highlight as a
+/// lone selected row does, each row inset by its own margin with its own
+/// corners, as KDE draws several selected rows (probe Q63, KQ-63.2: two
+/// rows of the view's ground between adjacent rows, from the highlight's
+/// margin 1 above and below); only gpui-component's own row joins a run
+/// into one block. Without an installed theme, or where it states a home the
 /// look needs in a form gpui cannot draw, it is gpui-component's
 /// `ListItem`.
 pub struct ListRow {
@@ -220,6 +242,7 @@ pub struct ListRow {
     style: StyleRefinement,
     selected: bool,
     secondary: bool,
+    neighbours: (bool, bool),
     alternate: bool,
     current: bool,
     unfocused: bool,
@@ -227,7 +250,12 @@ pub struct ListRow {
     view_disabled: bool,
     icon: Option<ButtonIcon>,
     covers: bool,
+    check: Option<bool>,
+    on_check: Option<Rc<CheckToggle>>,
 }
+
+/// What a press on a checkable row's box hands its new state to.
+type CheckToggle = dyn Fn(&bool, &mut Window, &mut App);
 
 impl ListRow {
     /// An empty row named `id`.
@@ -238,6 +266,7 @@ impl ListRow {
             style: StyleRefinement::default(),
             selected: false,
             secondary: false,
+            neighbours: (false, false),
             alternate: false,
             current: false,
             unfocused: false,
@@ -245,7 +274,26 @@ impl ListRow {
             view_disabled: false,
             icon: None,
             covers: false,
+            check: None,
+            on_check: None,
         }
+    }
+
+    /// Makes the row a checkable one, its box `checked` or not
+    /// (`list.item_check`).
+    #[must_use]
+    pub fn checked(mut self, checked: bool) -> Self {
+        self.check = Some(checked);
+        self
+    }
+
+    /// What a left press on the box of an enabled checkable row hands the
+    /// box's new state to; the press goes no further, so it selects no row
+    /// (kde-more.md K1007).
+    #[must_use]
+    pub fn on_check(mut self, on_check: impl Fn(&bool, &mut Window, &mut App) + 'static) -> Self {
+        self.on_check = Some(Rc::new(on_check));
+        self
     }
 
     /// Whether this one row of its view is disabled.
@@ -304,8 +352,13 @@ impl ListRow {
         });
         let item = ListItem::new(self.id)
             .selected(self.selected)
+            .selected_neighbors(self.neighbours.0, self.neighbours.1)
             .secondary_selected(self.secondary)
             .disabled(self.disabled || self.view_disabled)
+            .when_some(self.check, |item, checked| {
+                item.check_icon(gpui_component::IconName::Check)
+                    .confirmed(checked)
+            })
             .refine_style(&self.style);
         match icon {
             Some(icon) => item.child(
@@ -342,6 +395,11 @@ impl Selectable for ListRow {
 
     fn secondary_selected(mut self, selected: bool) -> Self {
         self.secondary = selected;
+        self
+    }
+
+    fn selected_neighbors(mut self, previous: bool, next: bool) -> Self {
+        self.neighbours = (previous, next);
         self
     }
 }
@@ -422,6 +480,29 @@ impl RenderOnce for ListRow {
             },
             None => None,
         };
+        let rtl = LayoutDirection::global(cx).is_rtl();
+        let check = match self.check {
+            Some(checked) => {
+                let ThemeSource::Next(r) = source;
+                let Some(place) = CheckPlace::of(r, query, rtl) else {
+                    return self.fallback();
+                };
+                let state = if off {
+                    WidgetState::DISABLED
+                } else {
+                    WidgetState::NONE
+                };
+                let indicator =
+                    |state| super::checkbox::indicator_alone(r, false, checked, state, cx);
+                let Some(rest) = indicator(state) else {
+                    return self.fallback();
+                };
+                // A disabled row's box is unchanged by the pointer (K1007).
+                let hovered = (!off).then(|| indicator(WidgetState::HOVER)).flatten();
+                Some((checked, place, rest, hovered))
+            }
+            None => None,
+        };
         // The corners the caller rounds the row by, where it meets a rounded
         // frame, which the highlight takes where it reaches them.
         let rem = window.rem_size();
@@ -448,7 +529,34 @@ impl RenderOnce for ListRow {
         };
         let pointer = FramePointer::default();
         let [top, right, bottom, left] = look.margin.map(px);
-        let rtl = LayoutDirection::global(cx).is_rtl();
+        // Under Qt's raster rule a hovered highlight over the row's own
+        // opaque ground is painted as Qt lays it, its corner pixels
+        // included (kde-more.md K306), where it changes at once.
+        let ThemeSource::Next(r) = source;
+        let qt_raster = r.layout.raster_rule == Some(native_theme::RasterRule::QtRaster);
+        let at_once = |part: &PartStyle| {
+            part.transition
+                .is_none_or(|t| t.duration_ms == 0 && t.delay_ms == 0)
+        };
+        let raster = look
+            .stripe
+            .or(look.ground.filter(|_| self.covers))
+            .filter(|ground| {
+                qt_raster
+                    && ground.a >= 1.0
+                    && self.style.background.is_none()
+                    && at_once(&parts.rest)
+                    && at_once(&parts.hovered)
+                    && at_once(&parts.pressed)
+            })
+            .map(|ground| {
+                qt_layer(&pointer, parts.clone(), ground)
+                    .absolute()
+                    .top(top)
+                    .right(right)
+                    .bottom(bottom)
+                    .left(left)
+            });
         let icon_inset = with_icon.as_ref().and_then(|at| at.inset);
         // Asked with the flags the highlight is asked with, and `FOCUSED`.
         let focused = query.state | WidgetState::FOCUSED;
@@ -551,6 +659,51 @@ impl RenderOnce for ListRow {
                 .group_hover(ROW_GROUP, move |style| style.text_color(hovered))
                 .child(icon.drawn_as(size, own, on_selection))
         });
+        let check_lead = check.as_ref().map(|(_, place, _, _)| place.leading);
+        let check_high = check.as_ref().and_then(|(_, place, _, _)| place.high);
+        let on_check = self.on_check.filter(|_| !off);
+        let check = check.map(|(checked, place, rest, hovered)| {
+            let layer = |indicator: AnyElement| {
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(indicator)
+            };
+            let shows_hover = hovered.is_some();
+            div()
+                .id("check")
+                .debug_selector(|| "native-list-row-check".into())
+                .relative()
+                .flex_none()
+                .w(px(place.size[0]))
+                .h(px(place.size[1]))
+                .map(|b| {
+                    if rtl {
+                        b.ml(px(place.before_text))
+                    } else {
+                        b.mr(px(place.before_text))
+                    }
+                })
+                .child(layer(rest).when(shows_hover, |rest| {
+                    rest.group_hover(ROW_GROUP, |style| style.invisible())
+                }))
+                .children(hovered.map(|hovered| {
+                    layer(hovered)
+                        .invisible()
+                        .group_hover(ROW_GROUP, |style| style.visible())
+                }))
+                .when_some(on_check, |b, on_check| {
+                    b.on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
+                        cx.stop_propagation();
+                        on_check(&!checked, window, cx);
+                    })
+                })
+        });
         div()
             .id(self.id)
             .group(ROW_GROUP)
@@ -558,7 +711,29 @@ impl RenderOnce for ListRow {
             .flex_row_dir(cx)
             .items_center()
             .w_full()
-            .when_some(look.stripe.or(ground), |row, fill| row.bg(fill))
+            // Painted as a fill a `ViewFrame` cuts by its round corners
+            // (`ViewFrame::rows_cut`), a `bg` being square on official GPUI;
+            // a background of the caller's takes its place, as its style
+            // refines the row's.
+            .when_some(
+                look.stripe
+                    .or(ground)
+                    .filter(|_| self.style.background.is_none()),
+                |row, fill| {
+                    row.child(
+                        canvas(
+                            |_, _, _| {},
+                            move |bounds, (), window, cx| {
+                                RoundClip::paint_square(bounds, fill, window, cx);
+                            },
+                        )
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size_full(),
+                    )
+                },
+            )
             .refine_style(&look.row)
             .when_some(icon_inset, |row, inset| {
                 if rtl {
@@ -567,6 +742,14 @@ impl RenderOnce for ListRow {
                     row.pl(px(inset))
                 }
             })
+            .when_some(check_lead, |row, lead| {
+                if rtl {
+                    row.pr(px(lead))
+                } else {
+                    row.pl(px(lead))
+                }
+            })
+            .when_some(check_high, |row, high| row.min_h(px(high)))
             .refine_style(&self.style)
             .child(pointer_area(&pointer))
             .child(
@@ -578,7 +761,9 @@ impl RenderOnce for ListRow {
                     .bottom(bottom)
                     .left(left),
             )
+            .children(raster)
             .children(focus)
+            .children(check)
             .children(icon)
             .child(label)
             .into_any_element()
@@ -610,4 +795,222 @@ fn text_lead(
         (caller, _) => laid(caller.or(leading(row)))?,
     };
     Some(f32::from(start) - f32::from(padding))
+}
+
+/// Where a checkable row's box lies (`list.item_check`, kde-more.md K822,
+/// K1007): its size, its room from the row's leading edge and before the
+/// row's text, and the least height of the row that holds it.
+#[derive(Clone, Copy, Debug)]
+struct CheckPlace {
+    size: [f32; 2],
+    leading: f32,
+    before_text: f32,
+    /// The box's height and its room above and below it, where both rooms
+    /// are stated.
+    high: Option<f32>,
+}
+
+impl CheckPlace {
+    /// The place `list.item_check` states for `query` under `r`, `rtl` the
+    /// reading direction; `None` where it states no size, or no room on the
+    /// row's leading side or before the text (kde-breeze's right to left,
+    /// which the probe read no ink of).
+    fn of(r: &ResolvedTheme, query: ListQuery, rtl: bool) -> Option<Self> {
+        let part = r.list.item_check(query);
+        let length = |v: f32| (v.is_finite() && v >= 0.0).then_some(v);
+        let side =
+            |flag: PartStated, v: f32| part.stated.contains(flag).then(|| length(v)).flatten();
+        // A dimension's `Option` says whether it is stated.
+        let size = |v: Option<f32>| v.and_then(length);
+        let m = &part.margin;
+        let (leading, trailing) = if rtl {
+            (
+                side(PartStated::MARGIN_RIGHT, m.right),
+                side(PartStated::MARGIN_LEFT, m.left),
+            )
+        } else {
+            (
+                side(PartStated::MARGIN_LEFT, m.left),
+                side(PartStated::MARGIN_RIGHT, m.right),
+            )
+        };
+        let [width, height] = [size(part.min_size[0])?, size(part.min_size[1])?];
+        let above = side(PartStated::MARGIN_TOP, m.top);
+        let below = side(PartStated::MARGIN_BOTTOM, m.bottom);
+        Some(Self {
+            size: [width, height],
+            leading: leading?,
+            before_text: trailing?,
+            high: above
+                .zip(below)
+                .map(|(above, below)| above + height + below),
+        })
+    }
+}
+
+/// An element laid over a row's highlight box, under `layout.raster_rule`
+/// `QtRaster`, that paints the box hovered or pressed as Qt's raster lays
+/// it ([`qt_highlight`]) over `ground`, the row's opaque fill, while the
+/// frame sharing `pointer` shows that look; nothing at rest, nor where the
+/// look is no box [`qt_highlight`] lays.
+fn qt_layer(
+    pointer: &FramePointer,
+    parts: FrameParts,
+    ground: Hsla,
+) -> impl IntoElement + Styled + use<> {
+    let pointer = pointer.clone();
+    gpui::canvas(
+        |_, _, _| (),
+        move |bounds, (), window, _| {
+            let part = match pointer.look(window) {
+                FrameLook::Rest => return,
+                FrameLook::Hovered => &parts.hovered,
+                FrameLook::Pressed => &parts.pressed,
+            };
+            let scale = window.scale_factor();
+            let viewport = window.viewport_size();
+            let device_at = |v: Pixels| (f64::from(f32::from(v)) * f64::from(scale)).round() as i64;
+            let device = native_theme::DevicePixels::new(
+                0,
+                0,
+                device_at(viewport.width).saturating_sub(1),
+                device_at(viewport.height).saturating_sub(1),
+            );
+            if let Some(quads) = qt_highlight(bounds, part, ground, scale, device) {
+                for (bounds, colour) in quads {
+                    window.paint_quad(gpui::fill(bounds, colour));
+                }
+            }
+        },
+    )
+}
+
+/// The quads, each one device row's run of one colour, of a row's
+/// highlight `part` in the box `boxed` as Qt's raster paints Breeze's row
+/// (kde-more.md K461, probe H4 (a)): one path, `part.stroke_inset` inside
+/// the box (half the line where unstated), its corners the part's less the
+/// inset round, in `drawRoundedRect`'s order; its brush the part's fill to
+/// the path ([`native_theme::qt_fill_path`]) and its line by Qt's thin line
+/// drawer ([`native_theme::qt_pen_path`]), each laid over `ground` in Qt's
+/// 8-bit steps ([`native_theme::qt_raster_composite`]), a pixel two pieces
+/// of a corner's curve meet in taking both passes (K306's corner pixels,
+/// #e5e7e9 and #1d2124). Every device pixel of the box, cut to the box as
+/// whole device pixels ([`native_theme::qt_clip_rect`]), the part's clip
+/// `PartClip::DevicePixelBox` (K451, K764), on `device`, the window's.
+/// `None` where the part states another clip or none, is no solid fill with
+/// one line at full opacity, the line is no thin pen at `scale`, or a
+/// colour cannot be laid.
+fn qt_highlight(
+    boxed: gpui::Bounds<Pixels>,
+    part: &PartStyle,
+    ground: Hsla,
+    scale: f32,
+    device: native_theme::DevicePixels,
+) -> Option<Vec<(gpui::Bounds<Pixels>, Hsla)>> {
+    use native_theme::{Paint, QtBoxPath, QtFillRule, QtPath, QtPenJoin, QtPenLaid, Stroke};
+    let Paint::Solid(fill) = &part.fill else {
+        return None;
+    };
+    let Stroke::Uniform { width, color, .. } = &part.stroke else {
+        return None;
+    };
+    if part.clip != Some(native_theme::PartClip::DevicePixelBox)
+        || part.opacity < 1.0
+        || ground.a < 1.0
+        || !(scale.is_finite() && scale > 0.0)
+    {
+        return None;
+    }
+    let s = f64::from(scale);
+    let f = |v: Pixels| f64::from(f32::from(v));
+    let inset = f64::from(part.stroke_inset.unwrap_or(*width / 2.0));
+    let radii = if part.stated.contains(PartStated::CORNERS) {
+        super::ring_corners(&part.corners, "list.highlight.corners").ok()?
+    } else {
+        [0.0; 4]
+    };
+    let radii = radii.map(|radius| [(f64::from(radius) - inset).max(0.0); 2]);
+    let path = QtPath::rounded_box(
+        [
+            f(boxed.left()) + inset,
+            f(boxed.top()) + inset,
+            f(boxed.size.width) - inset - inset,
+            f(boxed.size.height) - inset - inset,
+        ],
+        radii,
+        QtBoxPath::TopClockwise,
+    )?;
+    let mut outline = QtPath::default();
+    outline.add_rect([
+        f(boxed.left()),
+        f(boxed.top()),
+        f(boxed.size.width),
+        f(boxed.size.height),
+    ]);
+    let clip = native_theme::qt_clip_rect(&outline, s, [0.0, 0.0], device)?;
+    if clip.right < clip.left || clip.bottom < clip.top {
+        return None;
+    }
+    let QtPenLaid::Thin(pen) = native_theme::qt_pen_path(
+        &path,
+        s,
+        [0.0, 0.0],
+        f64::from(*width),
+        QtPenJoin::default(),
+        device,
+        clip,
+    )?
+    else {
+        return None;
+    };
+    let brush = native_theme::qt_fill_path(&path, QtFillRule::OddEven, s, [0.0, 0.0], clip)?;
+    let under = {
+        let rgba: gpui::Rgba = ground.into();
+        [rgba.r, rgba.g, rgba.b].map(crate::colors::channel_byte)
+    };
+    let fill = native_theme::qt_raster_source8(*fill, 1.0)?;
+    let ink = native_theme::qt_raster_source8(*color, 1.0)?;
+    let pixel = |x: i64, y: i64| -> Option<[u8; 3]> {
+        let filled = match brush.at(x, y) {
+            Some(cover) if cover > 0 => native_theme::qt_raster_composite(under, fill, &[cover])?,
+            _ => under,
+        };
+        native_theme::qt_raster_composite(filled, ink, pen.at(x, y))
+    };
+    let at = |v: i64| px((v as f64 / s) as f32);
+    let quad_of = |y: i64, from: i64, to: i64, [r, g, b]: [u8; 3]| {
+        let colour: Hsla = gpui::Rgba {
+            r: f32::from(r) / 255.0,
+            g: f32::from(g) / 255.0,
+            b: f32::from(b) / 255.0,
+            a: 1.0,
+        }
+        .into();
+        (
+            gpui::Bounds::from_corners(
+                gpui::point(at(from), at(y)),
+                gpui::point(at(to), at(y.saturating_add(1))),
+            ),
+            colour,
+        )
+    };
+    let mut quads = Vec::new();
+    for y in clip.top..=clip.bottom {
+        let mut run: Option<(i64, [u8; 3])> = None;
+        for x in clip.left..=clip.right {
+            let now = pixel(x, y)?;
+            match run {
+                Some((_, colour)) if colour == now => {}
+                Some((from, colour)) => {
+                    quads.push(quad_of(y, from, x, colour));
+                    run = Some((x, now));
+                }
+                None => run = Some((x, now)),
+            }
+        }
+        if let Some((from, colour)) = run {
+            quads.push(quad_of(y, from, clip.right.saturating_add(1), colour));
+        }
+    }
+    Some(quads)
 }

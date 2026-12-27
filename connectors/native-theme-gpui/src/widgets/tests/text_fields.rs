@@ -341,21 +341,20 @@ fn a_time_field_is_framed_as_a_text_field(cx: &mut TestAppContext) {
     }
 }
 
-/// K162: kde-breeze shows a focused field by its line, in DecorationFocus
-/// (`input.field(FOCUSED)`'s stroke, #3daee9 in light, platform-facts.md
-/// §2.4), after a click and after a key, and draws no ring round it:
-/// `input.field`'s focus is stated as none.
+/// K162, K948: kde-breeze shows a focused field by its line, in
+/// DecorationFocus (`input.field(FOCUSED)`'s stroke, #3daee9 in light,
+/// platform-facts.md §2.4), after a click and after a key; the ring
+/// `input.field` states, `FocusTrigger::KeyboardOnly` (core round 67), goes
+/// round it after a key alone.
 #[gpui::test]
-fn kde_shows_a_focused_field_by_its_line_alone(cx: &mut TestAppContext) {
+fn kde_shows_a_focused_field_by_its_line_and_a_keys_by_its_ring(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
-    for state in [WidgetState::FOCUSED, WidgetState::FOCUS_VISIBLE] {
-        let field = r.input.field(state);
-        assert!(
-            field.stated.contains(native_theme::PartStated::FOCUS) && field.focus.is_none(),
-            "precondition: K162, input.field({state:?}) states no ring: {:?}",
-            field.focus
-        );
-    }
+    let ring = r.input.field(WidgetState::FOCUS_VISIBLE).focus;
+    assert!(
+        ring.as_ref()
+            .is_some_and(|f| f.trigger == Some(native_theme::FocusTrigger::KeyboardOnly)),
+        "precondition: K948, input.field states a ring by the keyboard alone: {ring:?}"
+    );
     let line = crate::stroke_color_of(&r.input.field(WidgetState::FOCUSED));
     let rest = crate::stroke_color_of(&r.input.field(WidgetState::NONE));
     assert!(
@@ -396,9 +395,10 @@ fn kde_shows_a_focused_field_by_its_line_alone(cx: &mut TestAppContext) {
             edged,
             "by key {by_key}: the focused field's line is not {line:?}"
         );
-        assert!(
-            cx.debug_bounds(FOCUS_RING_SELECTOR).is_none(),
-            "by key {by_key}: a ring round the focused field"
+        assert_eq!(
+            cx.debug_bounds(FOCUS_RING_SELECTOR).is_some(),
+            by_key,
+            "by key {by_key}: the ring round the focused field"
         );
     }
 }
@@ -1522,7 +1522,8 @@ fn the_field_menu_labels_are_english_unless_set(cx: &mut TestAppContext) {
 }
 
 /// A label set reaches the menu a right click opens: Select All lettered
-/// "All" is narrower than in English.
+/// past the widest English row widens the menu, whose labels share one
+/// column at least its least width wide.
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 #[gpui::test]
 fn a_label_set_letters_the_fields_menu(cx: &mut TestAppContext) {
@@ -1534,15 +1535,16 @@ fn a_label_set_letters_the_fields_menu(cx: &mut TestAppContext) {
         false,
     );
     let at = bounds(cx, FIELD).center();
+    let long = "Select All of the Text in This Field";
     let mut widths = Vec::new();
-    for labels in [None, Some(InputMenuLabels::default().select_all("All"))] {
+    for labels in [None, Some(InputMenuLabels::default().select_all(long))] {
         if let Some(labels) = labels {
             cx.update(|_, cx| InputMenuLabels::set_global(cx, labels));
         }
         cx.simulate_mouse_down(at, gpui::MouseButton::Right, gpui::Modifiers::default());
         cx.simulate_mouse_up(at, gpui::MouseButton::Right, gpui::Modifiers::default());
         menu_shown(cx);
-        widths.push(bounds(cx, "native-menu-label-0-4").size.width);
+        widths.push(bounds(cx, "native-menu-panel-0").size.width);
         cx.simulate_keystrokes("escape");
         redraw(cx);
         assert!(
@@ -1554,8 +1556,8 @@ fn a_label_set_letters_the_fields_menu(cx: &mut TestAppContext) {
         panic!("not two widths: {widths:?}");
     };
     assert!(
-        set < english,
-        "the label set ({set:?}) is not narrower than the English one ({english:?})"
+        set > english,
+        "the menu with the label set ({set:?}) is not wider than the English one ({english:?})"
     );
 }
 
@@ -1646,6 +1648,47 @@ fn a_read_only_field_draws_its_caret_as_the_theme_states(cx: &mut TestAppContext
     }
 }
 
+/// K954, K955 (core round 67): under kde-breeze's `SolidUntilRelease` a
+/// held key blinks from its press, hidden one shown half (500 ms) after it,
+/// until it repeats, and stays shown while it repeats; a modifier's press
+/// leaves the blink's phase, its release starts it again.
+#[gpui::test]
+fn a_held_key_and_a_modifier_keep_the_caret_as_kde_does(cx: &mut TestAppContext) {
+    use std::time::Duration;
+    let (cx, _) = caret_window(cx, false, |_| {});
+    let wait = |cx: &mut VisualTestContext, ms: u64| {
+        cx.executor().advance_clock(Duration::from_millis(ms));
+        cx.run_until_parked();
+    };
+    super::button::key_down(cx, "a", false);
+    cx.run_until_parked();
+    wait(cx, 450);
+    assert!(caret_shown(cx), "450 ms after the press");
+    wait(cx, 150);
+    assert!(!caret_shown(cx), "600 ms after the press, before a repeat");
+    wait(cx, 60);
+    for repeat in 0..20 {
+        super::button::key_down(cx, "a", true);
+        cx.run_until_parked();
+        wait(cx, 40);
+        assert!(caret_shown(cx), "repeat {repeat}");
+    }
+    super::button::key_up(cx, "a");
+    cx.run_until_parked();
+    wait(cx, 250);
+    cx.simulate_modifiers_change(Modifiers::shift());
+    cx.run_until_parked();
+    wait(cx, 350);
+    assert!(!caret_shown(cx), "Shift's press left the phase");
+    wait(cx, 500);
+    cx.simulate_modifiers_change(Modifiers::default());
+    cx.run_until_parked();
+    wait(cx, 450);
+    assert!(caret_shown(cx), "Shift's release started it again");
+    wait(cx, 100);
+    assert!(!caret_shown(cx), "one shown half after the release");
+}
+
 /// K806: where `input.caret_typing` is `SolidUntilRelease` (kde-breeze) the
 /// caret stays shown while a key is held, and its blink starts again,
 /// shown, at the key's release, the first hide one shown half (500 ms)
@@ -1686,4 +1729,236 @@ fn typing_keeps_the_caret_as_the_theme_states(cx: &mut TestAppContext) {
         wait(cx, 100);
         assert!(!caret_shown(cx), "550 ms after the release");
     }
+}
+
+/// kde-more.md K957: under kde-breeze (`input.interaction` `QLineEdit`) Tab
+/// into a field selects its whole text; under adwaita, which states no
+/// interaction, the field keeps gpui-component's caret with nothing
+/// selected.
+#[gpui::test]
+fn tab_into_a_kde_line_field_selects_its_text(cx: &mut TestAppContext) {
+    for (preset, whole) in [(Preset::KdeBreeze, true), (Preset::Adwaita, false)] {
+        let mut app = cx.clone();
+        let (cx, state) = field_window(&mut app, preset, ThemeContext::light(), Some("abc"), false);
+        cx.update(|window, _| window.activate_window());
+        // The test window binds no Tab: the key is pressed, and the focus
+        // moved as the key would move it.
+        cx.simulate_keystrokes("tab");
+        cx.update(|window, cx| window.focus_next(cx));
+        cx.run_until_parked();
+        redraw(cx);
+        let (focused, range) = cx.update(|window, cx| {
+            (
+                gpui::Focusable::focus_handle(state.read(cx), cx).is_focused(window),
+                state.read(cx).selected_range(),
+            )
+        });
+        assert!(focused, "{preset:?}: Tab focuses the field");
+        assert_eq!(
+            range.len() == 3,
+            whole,
+            "{preset:?}: the selection {range:?}"
+        );
+    }
+}
+
+/// kde-more.md K957 and K1157 measured Tab and Shift+Tab
+/// alone: under kde-breeze a focus by Ctrl+Tab, by a click (after a Tab
+/// that moved no focus too), after Escape (a popup handing the focus back)
+/// or after a mnemonic's Alt+letter (its buddy field) keeps
+/// gpui-component's caret, nothing selected.
+#[gpui::test]
+fn only_a_plain_tab_into_a_kde_line_field_selects_its_text(cx: &mut TestAppContext) {
+    for way in ["ctrl-tab", "click", "tab then click", "escape", "alt-f"] {
+        let mut app = cx.clone();
+        let (cx, state) = field_window(
+            &mut app,
+            Preset::KdeBreeze,
+            ThemeContext::light(),
+            Some("abc"),
+            false,
+        );
+        cx.update(|window, _| window.activate_window());
+        if way.ends_with("click") {
+            if way == "tab then click" {
+                // The test window binds no Tab: the key moves no focus.
+                cx.simulate_keystrokes("tab");
+            }
+            let field = bounds(cx, FIELD);
+            cx.simulate_click(centre(field), Modifiers::default());
+        } else {
+            cx.simulate_keystrokes(way);
+            cx.update(|window, cx| {
+                if way == "ctrl-tab" {
+                    window.focus_next(cx);
+                } else {
+                    let handle = gpui::Focusable::focus_handle(state.read(cx), cx);
+                    window.focus(&handle, cx);
+                }
+            });
+        }
+        cx.run_until_parked();
+        redraw(cx);
+        let (focused, range) = cx.update(|window, cx| {
+            (
+                gpui::Focusable::focus_handle(state.read(cx), cx).is_focused(window),
+                state.read(cx).selected_range(),
+            )
+        });
+        assert!(focused, "{way}: the field focused");
+        assert!(range.is_empty(), "{way}: the selection {range:?}");
+    }
+}
+
+/// kde-more.md K1157: under kde-breeze three
+/// fields in a column, the middle one focused by code: Shift+Tab focuses
+/// the first and selects all its text, Shift+Tab again wraps to the last
+/// and selects all of it, and Tab from there wraps to the first and
+/// selects all. The field focused by code selects nothing.
+#[gpui::test]
+fn shift_tab_and_the_wrap_into_a_kde_line_field_select_its_text(cx: &mut TestAppContext) {
+    let held: Rc<RefCell<Vec<Entity<InputState>>>> = Rc::default();
+    let kept = held.clone();
+    let texts = ["alpha one", "beta two", "gamma three"];
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |window, cx| {
+            let states = texts.map(|text| {
+                window.use_keyed_state(text, cx, |window, cx| {
+                    InputState::new(window, cx).default_value(text)
+                })
+            });
+            *kept.borrow_mut() = states.to_vec();
+            div()
+                .flex()
+                .flex_col()
+                .children(
+                    states
+                        .iter()
+                        .map(|state| TextField::input(state, Input::new(state))),
+                )
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    let states = held.borrow().clone();
+    assert_eq!(states.len(), 3, "the three fields built");
+    let (Some(first), Some(middle), Some(last)) = (states.first(), states.get(1), states.get(2))
+    else {
+        return;
+    };
+    cx.update(|window, _| window.activate_window());
+    cx.update(|window, cx| {
+        let handle = gpui::Focusable::focus_handle(middle.read(cx), cx);
+        window.focus(&handle, cx);
+    });
+    cx.run_until_parked();
+    redraw(cx);
+    let selected = |cx: &mut VisualTestContext, state: &Entity<InputState>| {
+        cx.update(|window, cx| {
+            (
+                gpui::Focusable::focus_handle(state.read(cx), cx).is_focused(window),
+                state.read(cx).selected_range(),
+            )
+        })
+    };
+    let (focused, range) = selected(cx, middle);
+    assert!(focused, "code: the middle field focused");
+    assert!(range.is_empty(), "code: the selection {range:?}");
+    for (keys, from, to, length, what) in [
+        ("shift-tab", middle, first, 9, "Shift+Tab to the first"),
+        (
+            "shift-tab",
+            first,
+            last,
+            11,
+            "Shift+Tab wrapping to the last",
+        ),
+        ("tab", last, first, 9, "Tab wrapping to the first"),
+    ] {
+        // The test window binds no Tab, so the key reaches the focused
+        // field as text, which would replace its selection: left at a caret.
+        from.update(cx, |input, cx| input.set_selected_range(0..0, cx));
+        to.update(cx, |input, cx| input.set_selected_range(0..0, cx));
+        // The key is pressed, and the focus moved as the key would move it.
+        cx.simulate_keystrokes(keys);
+        cx.update(|window, cx| {
+            if keys == "tab" {
+                window.focus_next(cx);
+            } else {
+                window.focus_prev(cx);
+            }
+        });
+        cx.run_until_parked();
+        redraw(cx);
+        let (focused, range) = selected(cx, to);
+        assert!(focused, "{what}: the field focused");
+        assert_eq!(range, 0..length, "{what}: the selection");
+    }
+}
+
+/// Probe Q63, KQ-63.1: in KDE's fields Ctrl+Insert copies, Shift+Insert
+/// pastes and Shift+Delete cuts, and Shift+Delete with nothing selected
+/// does nothing, the clipboard kept; GPUI Kit 1.1.0 binds the three so off
+/// macOS (gpui-base `input/base/state.rs`, `init`, and `InputState::cut`,
+/// which writes nothing without a selection), and the text field keeps them.
+#[cfg(not(target_os = "macos"))]
+#[gpui::test]
+fn the_text_field_keeps_the_insert_and_delete_clipboard_keys(cx: &mut TestAppContext) {
+    let (cx, state) = field_window(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        Some("alpha beta gamma"),
+        false,
+    );
+    cx.update(|window, cx| {
+        let handle = gpui::Focusable::focus_handle(state.read(cx), cx);
+        window.focus(&handle, cx);
+    });
+    redraw(cx);
+    let clipboard =
+        |cx: &mut VisualTestContext| cx.read_from_clipboard().and_then(|item| item.text());
+    let select = |cx: &mut VisualTestContext, range: std::ops::Range<usize>| {
+        cx.update(|_, cx| state.update(cx, |state, cx| state.set_selected_range(range, cx)));
+    };
+    let value = |cx: &mut VisualTestContext| cx.update(|_, cx| state.read(cx).value().to_string());
+
+    select(cx, 6..10);
+    cx.simulate_keystrokes("ctrl-insert");
+    cx.run_until_parked();
+    assert_eq!(clipboard(cx).as_deref(), Some("beta"), "Ctrl+Insert copies");
+    assert_eq!(value(cx), "alpha beta gamma", "Ctrl+Insert keeps the text");
+
+    cx.write_to_clipboard(gpui::ClipboardItem::new_string("CLIP".to_string()));
+    select(cx, 6..6);
+    cx.simulate_keystrokes("shift-delete");
+    cx.run_until_parked();
+    assert_eq!(
+        value(cx),
+        "alpha beta gamma",
+        "Shift+Delete with nothing selected"
+    );
+    assert_eq!(clipboard(cx).as_deref(), Some("CLIP"), "the clipboard kept");
+
+    select(cx, 6..10);
+    cx.simulate_keystrokes("shift-insert");
+    cx.run_until_parked();
+    assert_eq!(
+        value(cx),
+        "alpha CLIP gamma",
+        "Shift+Insert pastes over the selection"
+    );
+
+    cx.write_to_clipboard(gpui::ClipboardItem::new_string("X".to_string()));
+    select(cx, 6..10);
+    cx.simulate_keystrokes("shift-delete");
+    cx.run_until_parked();
+    assert_eq!(value(cx), "alpha  gamma", "Shift+Delete cuts");
+    assert_eq!(
+        clipboard(cx).as_deref(),
+        Some("CLIP"),
+        "the cut text on the clipboard"
+    );
 }

@@ -11,8 +11,8 @@ use gpui::{
 };
 use gpui_base::ToastTransitionStatus;
 use gpui_base::{
-    LayoutDirection, LogicalStyledExt as _, POPUP_PRIORITY, ToastManager, ToastMotion,
-    ToastOptions, ToastStack, ToastStackState, logical_anchor,
+    LayoutDirection, LogicalStyledExt as _, TOP_PRIORITY, ToastManager, ToastMotion, ToastOptions,
+    ToastStack, ToastStackState, logical_anchor,
 };
 use gpui_component::notification::{Notification, NotificationDelivery, NotificationType};
 use gpui_component::{ActiveTheme as _, IconName, WindowExt as _, window_paddings};
@@ -277,6 +277,9 @@ pub(super) fn drawn(
             Anchor::TopRight => stack.top(margins.top).right(margins.right),
         });
     let edge = window_paddings(window);
+    // Over every dialog and the popups inside it, ours and
+    // gpui-component's, at the priority of gpui-component's notifications
+    // (`root.rs`, `TOP_PRIORITY`).
     Some(
         deferred(
             div()
@@ -287,7 +290,7 @@ pub(super) fn drawn(
                 .left(edge.left)
                 .child(stack),
         )
-        .with_priority(POPUP_PRIORITY - 1),
+        .with_priority(TOP_PRIORITY),
     )
 }
 

@@ -223,6 +223,100 @@ fn the_docks_split_has_the_themes_line(cx: &mut TestAppContext) {
     );
 }
 
+/// 5523 and round 37a's item 3: in a dock area wearing `widgets::DockSkin`
+/// under a theme, a drag of a dock's outer edge, gpui-component's own
+/// handle, that closes the dock is reported by gpui-component's
+/// `DockToggleEvent` (gpui-component 1.1.0 `dock/dock.rs`,
+/// `finish_dock_resize`), as without the skin: the reason the skin keeps
+/// that handle, which no hook of ours can take over without losing it. The
+/// dock is a bottom one, which gpui-base closes on a release below half its
+/// least size (gpui-base 1.1.0 `dock/dock_area.rs`, `end_dock_resize`); a
+/// drag only opens a side dock.
+#[gpui::test]
+fn a_drag_closing_a_dock_by_its_edge_is_a_dock_toggle(cx: &mut TestAppContext) {
+    use gpui_base::dock::{DockArea, DockLayout, DockPlacement};
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    three_fills(&mut r);
+    let area: Rc<RefCell<Option<Entity<DockArea>>>> = Rc::default();
+    let toggles: Rc<RefCell<Vec<(DockPlacement, bool)>>> = Rc::default();
+    let heard = toggles.clone();
+    let built = area.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |window, cx| {
+            let area = built
+                .borrow_mut()
+                .get_or_insert_with(|| {
+                    let (area, _) = crate::widgets::DockSkin::dock_area("dock", None, window, cx);
+                    let centre = DockLayout::tabs().panel(cx.new(|cx| Marked(cx.focus_handle())));
+                    let bottom = DockLayout::tabs().panel(cx.new(|cx| Plain(cx.focus_handle())));
+                    area.update(cx, |area, cx| {
+                        area.set_center(centre, window, cx);
+                        area.set_dock(DockPlacement::Bottom, bottom, window, cx);
+                        area.set_dock_size(DockPlacement::Bottom, px(200.), window, cx);
+                        if !area.is_dock_open(DockPlacement::Bottom) {
+                            area.toggle_dock(DockPlacement::Bottom, window, cx);
+                        }
+                    });
+                    let heard = heard.clone();
+                    cx.subscribe(
+                        &area,
+                        move |_, _, event: &gpui_component::dock::DockToggleEvent, _| {
+                            heard
+                                .borrow_mut()
+                                .push((event.placement(), event.is_open()));
+                        },
+                    )
+                    .detach();
+                    area
+                })
+                .clone();
+            div().size(px(400.)).child(area).into_any_element()
+        }),
+    );
+    redraw(cx);
+    let open = |cx: &mut VisualTestContext| {
+        let area = area.borrow().clone();
+        area.map(|area| area.read_with(cx, |area, _| area.is_dock_open(DockPlacement::Bottom)))
+    };
+    assert_eq!(open(cx), Some(true), "the bottom dock open");
+    let size = |cx: &mut VisualTestContext| {
+        let area = area.borrow().clone();
+        area.and_then(|area| area.read_with(cx, |area, _| area.dock_size(DockPlacement::Bottom)))
+    };
+    // gpui-component's handle lies inside the dock's leading side, where
+    // the centre's panel ends.
+    let centre = bounds(cx, MARKED);
+    let on = point(centre.center().x, centre.bottom() + px(2.));
+    cx.simulate_mouse_move(on, None, Modifiers::default());
+    cx.simulate_mouse_down(on, MouseButton::Left, Modifiers::default());
+    for step in [3., 10.] {
+        cx.simulate_mouse_move(
+            on + point(px(0.), px(step)),
+            MouseButton::Left,
+            Modifiers::default(),
+        );
+        redraw(cx);
+    }
+    let sized = size(cx);
+    assert!(
+        sized.is_some_and(|sized| sized < px(200.)),
+        "the drag lowered the dock ({sized:?}), the centre's panel at {centre:?}"
+    );
+    let to = point(on.x, centre.bottom() + px(199.));
+    cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::default());
+    redraw(cx);
+    cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+    redraw(cx);
+    assert_eq!(open(cx), Some(false), "the drag closed the dock");
+    assert_eq!(
+        *toggles.borrow(),
+        [(DockPlacement::Bottom, false)],
+        "the drag reported as a toggle"
+    );
+}
+
 /// A dock area wearing `widgets::DockSkin`, its centre split in two panels.
 fn docked_area(window: &mut Window, cx: &mut gpui::App) -> Entity<gpui_base::dock::DockArea> {
     use gpui_base::dock::DockLayout;
@@ -258,6 +352,34 @@ impl gpui::Focusable for Plain {
 impl Render for Plain {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div().size_full()
+    }
+}
+
+/// The debug selector of [`Marked`]'s box.
+const MARKED: &str = "marked-panel";
+
+/// A panel that draws nothing in a box the tests find by [`MARKED`].
+struct Marked(gpui::FocusHandle);
+
+impl gpui_base::dock::Panel for Marked {
+    fn panel_name(&self) -> &'static str {
+        "Marked"
+    }
+}
+
+impl gpui_component::dock::Panel for Marked {}
+
+impl gpui::EventEmitter<gpui_base::dock::PanelEvent> for Marked {}
+
+impl gpui::Focusable for Marked {
+    fn focus_handle(&self, _: &gpui::App) -> gpui::FocusHandle {
+        self.0.clone()
+    }
+}
+
+impl Render for Marked {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().debug_selector(|| MARKED.into())
     }
 }
 

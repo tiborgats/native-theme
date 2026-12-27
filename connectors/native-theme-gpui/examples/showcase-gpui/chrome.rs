@@ -2,9 +2,9 @@
 
 use gpui::{
     Action, AnyElement, App, Context, Corners, Decorations, InteractiveElement as _, IntoElement,
-    Menu, MenuItem, Pixels, SharedString, Styled as _, StyledText, Window, px,
+    Menu, MenuItem, ParentElement as _, Pixels, SharedString, Styled as _, StyledText, Window, px,
 };
-use gpui_component::{ActiveTheme as _, IconName, WindowExt as _};
+use gpui_component::{ActiveTheme as _, ElementExt as _, IconName, WindowExt as _};
 use native_theme_showcase_support::status;
 
 use crate::Page;
@@ -210,27 +210,352 @@ pub(crate) fn window_top(
     match frame {
         Decorations::Client { .. } => Some(title_bar(app, active, cx).into_any_element()),
         Decorations::Server if cfg!(target_os = "macos") => None,
-        Decorations::Server => Some(menu_bar(app, cx).into_any_element()),
+        Decorations::Server => Some(menu_bar(app, active, cx).into_any_element()),
     }
+}
+
+/// The window's top and its toolbar: under client-side decorations the
+/// TitleBar ([`window_top`]), standing for the window manager's frame, over
+/// the toolbar on the tools area, and between them the menu-bar row where
+/// the bar is the window manager's own and holds no menus
+/// (`demo::title_bar_holds_menus`; none on macOS); elsewhere the menu-bar
+/// row and the toolbar on it ([`tools_area`]). The title bar, where there is
+/// one, apart from the rest, which stands inside the frame's borders
+/// ([`frame_borders`]).
+pub(crate) fn window_top_and_tools(
+    app: &Showcase,
+    frame: Decorations,
+    active: bool,
+    cx: &App,
+) -> (Option<AnyElement>, AnyElement) {
+    let top = window_top(app, frame, active, cx);
+    let (title, menu) = match frame {
+        Decorations::Client { .. } => (
+            top,
+            (cfg!(not(target_os = "macos")) && !demo::title_bar_holds_menus(cx))
+                .then(|| menu_bar(app, active, cx).into_any_element()),
+        ),
+        Decorations::Server => (None, top),
+    };
+    let tools = toolbar(app, active, cx).into_any_element();
+    (title, tools_area(menu, Some(tools), active, cx))
+}
+
+/// The frame's borders beside and below the client area under client-side
+/// decorations: `window.frame_borders`' widths (the top 0, the title bar
+/// standing there), in the title bar's fill, `window.title_bar(normal).fill`,
+/// of the theme resolved for an inactive window while the window is not
+/// `active` (kde-more.md K1134, K1136 to K1138: every border pixel the bar's
+/// fill). The caption buttons' outermost margins already count the side
+/// border (K1134, `window.caption_button`'s margin). `None` under the window
+/// manager's frame, in a window that is not a normal one ([`normal_window`]:
+/// the datum states a normal window's borders alone), where the theme
+/// states no borders, or where the bar's fill is not one colour.
+pub(crate) fn frame_borders(
+    frame: Decorations,
+    active: bool,
+    window: &gpui::Window,
+    cx: &App,
+) -> Option<(gpui::Edges<Pixels>, gpui::Hsla)> {
+    if !normal_window(frame, window.is_maximized(), window.is_fullscreen()) {
+        return None;
+    }
+    let r = crate::support::resolved(cx)?;
+    let edges = r.window.frame_borders?;
+    let theme = if active {
+        r
+    } else {
+        crate::support::inactive(cx)?
+    };
+    let fill = border_fill(
+        &theme
+            .window
+            .title_bar(native_theme::WindowState::default())
+            .fill,
+    )?;
+    let widths = gpui::Edges {
+        top: px(0.),
+        right: px(edges.right),
+        bottom: px(edges.bottom),
+        left: px(edges.left),
+    };
+    Some((widths, fill))
+}
+
+/// The colour the frame's borders are drawn in, of the title bar's fill
+/// `paint`: `None` where it is not one colour (no fill, or layers).
+pub(crate) fn border_fill(paint: &native_theme::Paint) -> Option<gpui::Hsla> {
+    match paint {
+        native_theme::Paint::Solid(c) => Some(native_theme_gpui::to_hsla(*c)),
+        _ => None,
+    }
+}
+
+/// Whether a window of the decorations `frame`, `maximized` and
+/// `fullscreen` or not, is the normal window `window.frame_borders` states
+/// the borders of: client-decorated, neither maximised nor full screen,
+/// and tiled at no edge (a tiled window is laid by the window manager as a
+/// maximised one is along that edge).
+pub(crate) fn normal_window(frame: Decorations, maximized: bool, fullscreen: bool) -> bool {
+    match frame {
+        Decorations::Client { tiling } => !maximized && !fullscreen && !tiling.is_tiled(),
+        Decorations::Server => false,
+    }
+}
+
+/// The window's first logical row, where the tools area's line stands with
+/// neither a menu bar nor a top tool bar (`ToolsAreaPlacement::foot_row`
+/// `None`; kde-more.md K951).
+const FIRST_ROW: f32 = 0.0;
+
+/// The theme [`tools_area`] draws the window's tools area from: the
+/// installed one, the one resolved for an inactive window while the window
+/// is not `active`; `None` before `native_theme_gpui::apply` ran.
+pub(crate) fn tools_theme(active: bool, cx: &App) -> Option<&native_theme::ResolvedTheme> {
+    if active {
+        crate::support::resolved(cx)
+    } else {
+        crate::support::inactive(cx)
+    }
+}
+
+/// What [`tools_area`] draws of `r`'s tools area: its placement, the
+/// block's fill and the line's width and colour, each `Err` naming its home
+/// where `r` states it as a paint gpui cannot draw as one colour (it is then
+/// not drawn, and the toolbar's Widget Info says so); a paint `r` leaves
+/// unstated (its stated bit off, a scheme colour the reader could not read)
+/// is not drawn either; `None` where `r` states no placement.
+pub(crate) fn tools_area_paints(r: &native_theme::ResolvedTheme) -> Option<ToolsAreaPaints> {
+    let placement = r.window.tools_area_placement?;
+    Some(paints_of(
+        placement,
+        &r.window.tools_area(native_theme::WindowState::default()),
+    ))
+}
+
+/// [`tools_area_paints`] of the tools area `part` at `placement`.
+pub(crate) fn paints_of(
+    placement: native_theme::ToolsAreaPlacement,
+    part: &native_theme::PartStyle,
+) -> ToolsAreaPaints {
+    let stated = |bit: native_theme::PartStated| part.stated.contains(bit);
+    let fill = match part.fill {
+        _ if !stated(native_theme::PartStated::FILL) => Ok(None),
+        native_theme::Paint::Solid(c) => Ok(Some(native_theme_gpui::to_hsla(c))),
+        native_theme::Paint::None => Ok(None),
+        _ => Err("window.tools_area.fill"),
+    };
+    let line = match &part.stroke {
+        _ if !stated(native_theme::PartStated::STROKE) => Ok(None),
+        native_theme::Stroke::Uniform { width, color, .. } => {
+            Ok(Some((*width, native_theme_gpui::to_hsla(*color))))
+        }
+        native_theme::Stroke::Complex(sides) => match sides.bottom.paint {
+            native_theme::Paint::Solid(c) if sides.bottom.width > 0. => {
+                Ok(Some((sides.bottom.width, native_theme_gpui::to_hsla(c))))
+            }
+            native_theme::Paint::Solid(_) | native_theme::Paint::None => Ok(None),
+            _ => Err("window.tools_area.stroke.bottom"),
+        },
+        _ => Ok(None),
+    };
+    let unstated = [
+        (
+            native_theme::PartStated::FILL,
+            "window.tools_area(normal).fill",
+        ),
+        (
+            native_theme::PartStated::STROKE,
+            "window.tools_area(normal).stroke",
+        ),
+    ]
+    .map(|(bit, home)| (!stated(bit)).then_some(home));
+    ToolsAreaPaints {
+        placement,
+        fill,
+        line,
+        unstated,
+    }
+}
+
+/// [`tools_area_paints`]' answer.
+pub(crate) struct ToolsAreaPaints {
+    placement: native_theme::ToolsAreaPlacement,
+    fill: Result<Option<gpui::Hsla>, &'static str>,
+    line: Result<Option<(f32, gpui::Hsla)>, &'static str>,
+    /// The homes of the fill and the line the theme leaves unstated.
+    unstated: [Option<&'static str>; 2],
+}
+
+impl ToolsAreaPaints {
+    /// The homes of the paints gpui cannot draw.
+    pub(crate) fn undrawn(&self) -> impl Iterator<Item = &'static str> {
+        [self.fill.err(), self.line.err()].into_iter().flatten()
+    }
+
+    /// The homes of the paints the theme leaves unstated (a scheme colour
+    /// the reader could not read), which are not drawn either.
+    pub(crate) fn unstated(&self) -> impl Iterator<Item = &'static str> {
+        self.unstated.into_iter().flatten()
+    }
+
+    /// The block's fill and the line [`tools_area`] draws, as read.
+    #[cfg(test)]
+    #[allow(clippy::type_complexity, reason = "the two fields as they are")]
+    pub(crate) fn drawn(
+        &self,
+    ) -> (
+        Result<Option<gpui::Hsla>, &'static str>,
+        Result<Option<(f32, gpui::Hsla)>, &'static str>,
+    ) {
+        (self.fill, self.line)
+    }
+
+    /// Whether the theme states the block's fill.
+    pub(crate) fn fill_stated(&self) -> bool {
+        let [fill, _] = self.unstated;
+        fill.is_none()
+    }
+}
+
+/// The window's top bars, `menu` (the menu-bar row, where the window has
+/// one under the window manager's frame) over `tools` (the toolbar), on the
+/// window's tools area where the theme states `window.tools_area_placement`
+/// `QtMainWindow` (kde-breeze; kde-more.md K950, K951): the block in
+/// `tools_area`'s fill over the logical rows 0 to F, under the bars' own
+/// fills, and the line in its stroke's bottom side on row F over them, F
+/// being `ToolsAreaPlacement::foot_row` of the two bars' laid heights;
+/// the line on the device rows `ToolsAreaPlacement::line_device_rows`
+/// states (rows 0 and 1 at scale 2 on row 0; kde-more.md K950, K1016), at
+/// a scale it states none on K721's rule R's. The theme is the
+/// one resolved for an inactive window while the window is not `active`.
+/// Under no placement the bars alone, as before.
+pub(crate) fn tools_area(
+    menu: Option<AnyElement>,
+    tools: Option<AnyElement>,
+    active: bool,
+    cx: &App,
+) -> AnyElement {
+    use std::cell::Cell;
+    use std::rc::Rc;
+    // The block shows where the bars do not cover it (its last row above
+    // scale 1, a bar with no fill), so an inactive window's is the theme's
+    // resolved for one.
+    let drawn = tools_theme(active, cx)
+        .and_then(tools_area_paints)
+        .map(|paints| {
+            (
+                paints.placement,
+                paints.fill.ok().flatten(),
+                paints.line.ok().flatten(),
+            )
+        });
+    let Some((placement, fill, line)) = drawn else {
+        return gpui::div()
+            .flex()
+            .flex_col()
+            .children(menu)
+            .children(tools)
+            .into_any_element();
+    };
+    let heights: Rc<Cell<[Option<f32>; 2]>> = Rc::default();
+    let (menu_seen, tools_seen) = (heights.clone(), heights.clone());
+    // A bar's height is recorded only where the bar is laid.
+    let foot = move |heights: [Option<f32>; 2]| {
+        let [menu, tools] = heights;
+        placement.foot_row(menu, tools)
+    };
+    let (under, over) = (heights.clone(), heights);
+    let block = gpui::canvas(
+        |_, _, _| {},
+        move |bounds, (), window, _| {
+            let (Some(fill), Some(foot)) = (fill, foot(under.get())) else {
+                return;
+            };
+            let rows = gpui::size(bounds.size.width, px(foot + 1.));
+            window.paint_quad(gpui::fill(gpui::Bounds::new(bounds.origin, rows), fill));
+        },
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full();
+    let line = gpui::canvas(
+        |_, _, _| {},
+        move |bounds, (), window, _| {
+            let Some((width, color)) = line else {
+                return;
+            };
+            let foot = foot(over.get());
+            let row = foot.unwrap_or(FIRST_ROW);
+            let s = window.scale_factor();
+            // The measured rows where the core states them; elsewhere K721's
+            // rule R: the device rows whose centre lies in
+            // (s (F − w/2), s (F + w/2)].
+            let [first, last] = placement.line_device_rows(foot, s).unwrap_or_else(|| {
+                let first = (s * (row - width / 2.) - 0.5).floor() + 1.;
+                [first, ((s * (row + width / 2.) - 0.5).floor()).max(first)]
+            });
+            let at = gpui::point(bounds.origin.x, px(f32::from(bounds.origin.y) + first / s));
+            let size = gpui::size(bounds.size.width, px((last - first + 1.) / s));
+            window.paint_quad(gpui::fill(gpui::Bounds::new(at, size), color));
+        },
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full();
+    gpui::div()
+        .relative()
+        .flex()
+        .flex_col()
+        .child(block)
+        .children(menu.map(|menu| {
+            gpui::div()
+                .on_prepaint(move |b, _, _| {
+                    let [_, tools] = menu_seen.get();
+                    menu_seen.set([Some(f32::from(b.size.height)), tools]);
+                })
+                .child(menu)
+        }))
+        .children(tools.map(|tools| {
+            gpui::div()
+                .on_prepaint(move |b, _, _| {
+                    let [menu, _] = tools_seen.get();
+                    tools_seen.set([menu, Some(f32::from(b.size.height))]);
+                })
+                .child(tools)
+        }))
+        .child(line)
+        .into_any_element()
 }
 
 /// The window's title bar under client-side decorations (showcase-app spec §2.1; unstated-sizes
 /// spec §3.4; showcase-layout S8): this crate's name and version, the window's title, and the
 /// application's menus where the platform has no menu bar of its own.
 fn title_bar(app: &Showcase, active: bool, cx: &App) -> impl IntoElement {
-    demo::title_bar(&app.info_ui, cx, WINDOW_TITLE, &app.menus, active)
-        .debug_selector(|| CHROME_TITLE_BAR.into())
+    demo::title_bar(
+        &app.info_ui,
+        cx,
+        WINDOW_TITLE,
+        &app.menus,
+        active,
+        app.window_icon.as_ref(),
+    )
+    .debug_selector(|| CHROME_TITLE_BAR.into())
 }
 
 /// The menu-bar row under the window manager's frame (showcase-layout S8): the
 /// application's menus at the top of the window, their sides borrowing the
 /// installed layout's `container_margin`: the model states no menu-bar inset.
-fn menu_bar(app: &Showcase, cx: &App) -> impl IntoElement {
+/// `active` is whether the window is the active one.
+fn menu_bar(app: &Showcase, active: bool, cx: &App) -> impl IntoElement {
     demo::menu_bar(
         &app.info_ui,
         cx,
         metric(cx, native_theme_gpui::geometry::container_margin),
         &app.menus,
+        active,
     )
     .debug_selector(|| CHROME_MENU_BAR.into())
 }
@@ -255,13 +580,14 @@ fn preset_and_mode(app: &Showcase) -> (String, &str) {
 /// The window's toolbar (showcase-app spec §2.3; unstated-sizes spec §3.3; showcase-layout S8),
 /// under the title bar or the menu-bar row: buttons for three of the actions -- the command
 /// palette, a theme reload and the Preferences sheet -- their icons of the chosen icon
-/// theme.
-pub(crate) fn toolbar(app: &Showcase, cx: &App) -> impl IntoElement {
+/// theme. `active` is whether the window is the active one.
+pub(crate) fn toolbar(app: &Showcase, active: bool, cx: &App) -> impl IntoElement {
     let ui = &app.info_ui;
     let set = app.icon_set_label();
     demo::toolbar(
         ui,
         cx,
+        active,
         metric(cx, native_theme_gpui::geometry::container_margin),
         metric(cx, native_theme_gpui::geometry::widget_gap),
         [

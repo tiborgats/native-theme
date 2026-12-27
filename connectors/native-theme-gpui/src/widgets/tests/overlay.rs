@@ -240,8 +240,12 @@ fn upstream_three(cx: &mut VisualTestContext) {
     settle(cx);
     assert!(shown(cx, "dialog-0"), "component's dialog opens");
     assert!(shown(cx, "body"), "with our body");
+    // Enter goes first to the control the dialog focused on opening, the
+    // first of its Tab order, which presses it (GPUI Kit 1.1.0:
+    // gpui-component `dialog/mod.rs`, `CONTENT_CONTEXT`): not the accepting
+    // button, so the dialog closes unaccepted.
     press(cx, "enter");
-    assert_eq!(accepted.get(), 1, "Enter accepts it");
+    assert_eq!(accepted.get(), 0, "Enter pressed the accepting button");
     assert!(!cx.update(|window, cx| window.has_active_dialog(cx)));
 
     open(cx, |dialog| sample(dialog, 40.));
@@ -648,6 +652,107 @@ fn enter_presses_what_has_the_focus_in_a_dialogs_body(cx: &mut TestAppContext) {
     assert_eq!(place(cx), "control", "round to the check box");
     press(cx, "shift-tab");
     assert_eq!(place(cx), "close");
+}
+
+/// The gpui audit's row 3, the link's key gated: where the theme leaves
+/// `button.interaction` unstated, Enter on a focused link in a dialog is
+/// the dialog's `Confirm`, which accepts it (gpui-base `dialog.rs`), and
+/// does not follow the link.
+#[gpui::test]
+fn without_qabstractbutton_enter_on_a_link_accepts_the_dialog(cx: &mut TestAppContext) {
+    use crate::widgets::Link;
+    let mut r = qt_dialog();
+    r.button.interaction = None;
+    let (mut cx, _) = themed(cx, &r);
+    let cx = &mut cx;
+    let log: Rc<RefCell<Vec<&str>>> = Rc::default();
+    let said = log.clone();
+    open(cx, move |dialog| {
+        let say = |word: &'static str| {
+            let log = said.clone();
+            move |_: &mut Window, _: &mut App| {
+                log.borrow_mut().push(word);
+                false
+            }
+        };
+        let link = say("link");
+        dialog
+            .title("Title")
+            .child(Link::new("l").child("L").on_click(move |_, window, cx| {
+                link(window, cx);
+            }))
+            .buttons(
+                DialogButton::new("OK").on_click(say("ok")),
+                DialogButton::new("Cancel").on_click(say("cancel")),
+            )
+    });
+    settle(cx);
+    press(cx, "enter");
+    assert_eq!(*log.borrow(), ["ok"]);
+}
+
+/// kde-more.md K989: in kde-breeze's
+/// Kirigami dialog a focused link is a Tab stop, Enter and Space open it,
+/// and the dialog neither accepts nor closes; Enter on the dialog's own
+/// buttons presses none of them (K377). The dialog's datum gates it, so
+/// it holds where the theme leaves `button.interaction` unstated too.
+#[gpui::test]
+fn in_kirigamis_dialog_enter_and_space_open_a_focused_link(base: &mut TestAppContext) {
+    let mut unstated = kde();
+    unstated.button.interaction = None;
+    for r in [kde(), unstated] {
+        let mut app = base.clone();
+        kirigami_link(&mut app, &r);
+    }
+}
+
+/// [`in_kirigamis_dialog_enter_and_space_open_a_focused_link`] under `r`.
+fn kirigami_link(cx: &mut TestAppContext, r: &ResolvedTheme) {
+    use crate::widgets::Link;
+    assert_eq!(
+        r.dialog.interaction,
+        Some(native_theme::DialogInteraction::KirigamiDialog),
+        "precondition"
+    );
+    let (mut cx, _) = themed(cx, r);
+    let cx = &mut cx;
+    let log: Rc<RefCell<Vec<&str>>> = Rc::default();
+    let said = log.clone();
+    open(cx, move |dialog| {
+        let say = |word: &'static str| {
+            let log = said.clone();
+            move |_: &mut Window, _: &mut App| {
+                log.borrow_mut().push(word);
+                false
+            }
+        };
+        let link = say("link");
+        dialog
+            .title("Title")
+            .child(Link::new("l").child("L").on_click(move |_, window, cx| {
+                link(window, cx);
+            }))
+            .buttons(
+                DialogButton::new("OK").on_click(say("ok")),
+                DialogButton::new("Cancel").on_click(say("cancel")),
+            )
+    });
+    settle(cx);
+    // Tab to the link, Enter at each stop: only the link takes it.
+    let mut stops = 0;
+    while log.borrow().is_empty() && stops < 8 {
+        press(cx, "tab");
+        press(cx, "enter");
+        stops += 1;
+    }
+    assert_eq!(
+        *log.borrow(),
+        ["link"],
+        "Enter opens the focused link alone"
+    );
+    press(cx, "space");
+    assert_eq!(*log.borrow(), ["link", "link"], "Space opens it too");
+    assert!(shown(cx, "native-dialog-0"), "the dialog stays open");
 }
 
 /// The rejecting button.
@@ -1125,8 +1230,8 @@ fn enter_on_a_colour_fields_custom_row_does_not_accept_its_dialog(cx: &mut TestA
 
 /// A button of ours in gpui-component's dialog takes Enter from the
 /// dialog's own under a theme that states `button.interaction` (K234);
-/// without a theme it is gpui-component's button, and Enter the dialog's
-/// `Confirm` (the gpui audit, row 3).
+/// without a theme it is gpui-component's button, which takes it too in
+/// GPUI Kit 1.1.0 (gpui-component `dialog/mod.rs`, `CONTENT_CONTEXT`).
 #[gpui::test]
 fn enter_presses_a_button_of_ours_in_components_dialog(cx: &mut TestAppContext) {
     for themed in [false, true] {
@@ -1166,29 +1271,38 @@ fn enter_presses_a_button_of_ours_in_components_dialog(cx: &mut TestAppContext) 
             tabs += 1;
         }
         press(&mut cx, "enter");
-        let want = if themed { (1, 1) } else { (0, 2) };
-        assert_eq!((pressed.get(), accepted.get()), want, "themed: {themed}");
+        assert_eq!((pressed.get(), accepted.get()), (1, 1), "themed: {themed}");
     }
 }
 
-/// A dialog without an accepting button leaves Enter to what lies round it.
+/// A dialog without an accepting button stays open on Enter, no action
+/// bound to the key taking it. gpui-base's dialog keeps an Enter that no
+/// control takes (GPUI Kit 1.1.0: gpui-base `dialog.rs`,
+/// `confirm_unclaimed_enter`), so the key no longer reaches what lies round
+/// the dialog.
 #[gpui::test]
-fn enter_goes_through_a_dialog_with_nothing_to_accept(cx: &mut TestAppContext) {
+fn enter_leaves_a_dialog_with_nothing_to_accept_open(cx: &mut TestAppContext) {
     let (mut cx, _) = themed(cx, &qt_dialog());
-    let seen = Rc::new(Cell::new(0));
     open(&mut cx, |dialog| dialog.title("Title").child(body(40.)));
     settle(&mut cx);
-    let count = seen.clone();
+    let actions = Rc::new(RefCell::new(Vec::new()));
+    let named = actions.clone();
     let _watch = cx.update(|_, cx| {
         cx.observe_keystrokes(move |event, _, _| {
-            if event.action.is_none() && event.keystroke.key == "enter" {
-                count.set(count.get() + 1);
+            if event.keystroke.key == "enter" {
+                named
+                    .borrow_mut()
+                    .push(event.action.as_ref().map(|a| a.name()));
             }
         })
     });
     press(&mut cx, "enter");
     assert!(shown(&mut cx, "native-dialog-0"));
-    assert_eq!(seen.get(), 1, "no action took it");
+    assert!(
+        actions.borrow().iter().all(Option::is_none),
+        "an action took Enter: {:?}",
+        actions.borrow()
+    );
 }
 
 /// Where what closes a dialog gives the focus to the page's container,
@@ -2074,7 +2188,8 @@ fn under_adwaita_the_dialog_is_gpui_components(cx: &mut TestAppContext) {
 /// focus on the dialog or on the accepting button; Tab goes through the
 /// footer's buttons, the title's close button, then the body, and round
 /// again; Space presses a focused button; the focus goes back where it was
-/// at close; the same dialog opened again starts on its first Tab stop; and
+/// at close; the same dialog opened again, closed by its accepting button,
+/// starts on that button (K939); and
 /// Escape rejects it.
 #[gpui::test]
 fn under_kde_the_dialog_keeps_kirigamis_rules(cx: &mut TestAppContext) {
@@ -2140,11 +2255,323 @@ fn under_kde_the_dialog_keeps_kirigamis_rules(cx: &mut TestAppContext) {
     log.borrow_mut().clear();
     open(cx, again);
     settle(cx);
-    assert_eq!(place(cx), first, "opened again, on its first Tab stop");
+    assert_eq!(place(cx), "accept", "opened again, on the accepting button");
     press(cx, "escape");
     assert_eq!(*log.borrow(), ["cancel"], "Escape rejects it");
     assert!(!shown(cx, "native-dialog-0"));
     assert!(cx.update(|window, _| page.focus.is_focused(window)), "back");
+}
+
+/// K939, kde-breeze (`KirigamiDialog`): the same dialog opened again gives
+/// the focus back where it was as the dialog closed: the content's control,
+/// the title's close button, the accepting button where it was on the other
+/// footer button, and the dialog itself where that had it.
+#[gpui::test]
+fn under_kde_a_dialog_opened_again_has_the_focus_where_it_closed(cx: &mut TestAppContext) {
+    let (mut cx, _) = themed(cx, &kde());
+    let cx = &mut cx;
+    let log: Rc<RefCell<Vec<&str>>> = Rc::default();
+    let build = two_buttons(&log);
+    let shut = |cx: &mut VisualTestContext| {
+        cx.update(close_dialog);
+        settle(cx);
+    };
+    open(cx, build.clone());
+    settle(cx);
+    while place(cx) != "control" {
+        press(cx, "tab");
+    }
+    shut(cx);
+    open(cx, build.clone());
+    settle(cx);
+    assert_eq!(place(cx), "control", "back on the content's control");
+    while place(cx) != "close" {
+        press(cx, "tab");
+    }
+    shut(cx);
+    open(cx, build.clone());
+    settle(cx);
+    assert_eq!(place(cx), "close", "back on the close button");
+    while place(cx) != "button" {
+        press(cx, "tab");
+    }
+    shut(cx);
+    open(cx, build.clone());
+    settle(cx);
+    assert_eq!(
+        place(cx),
+        "accept",
+        "a footer button gives the accepting one"
+    );
+    cx.update(|window, cx| {
+        if let Some(dialog) = gpui_base::active_focus_trap(window, cx) {
+            dialog.focus(window, cx);
+        }
+    });
+    assert_eq!(place(cx), "dialog", "precondition");
+    shut(cx);
+    open(cx, build);
+    settle(cx);
+    assert_eq!(place(cx), "dialog", "back on the dialog itself");
+    assert!(log.borrow().is_empty(), "no button pressed");
+}
+
+/// A dialog titled "Title" with a check box, OK and Cancel, its buttons'
+/// clicks told in `log`.
+fn two_buttons(
+    log: &Rc<RefCell<Vec<&'static str>>>,
+) -> impl Fn(Dialog) -> Dialog + Clone + 'static {
+    let said = log.clone();
+    move |dialog: Dialog| {
+        let (ok, no) = (said.clone(), said.clone());
+        dialog
+            .title("Title")
+            .child(Checkbox::new("c").label("C"))
+            .buttons(
+                DialogButton::new("OK").on_click(move |_, _| {
+                    ok.borrow_mut().push("ok");
+                    true
+                }),
+                DialogButton::new("Cancel").on_click(move |_, _| {
+                    no.borrow_mut().push("cancel");
+                    true
+                }),
+            )
+    }
+}
+
+/// K1012, kde-breeze (`KirigamiDialog`): Return and keypad Enter
+/// ([`KEYPAD_ENTER`]), alone, with Shift or with Alt, on OK, Cancel, the
+/// title's close button or a button in the body, press none of them and
+/// leave the dialog open; Space presses each: the body's button clicks,
+/// Cancel rejects and the close button closes the dialog. K1011: the
+/// connector's dialog has OK and Cancel alone, which reopens on OK after a
+/// footer button had the focus (K939's test); an untouched dialog closed
+/// by Escape reopens on itself.
+#[gpui::test]
+fn under_kde_a_dialogs_buttons_take_space_and_no_return(cx: &mut TestAppContext) {
+    let (mut cx, _) = themed(cx, &kde());
+    let cx = &mut cx;
+    let log: Rc<RefCell<Vec<&'static str>>> = Rc::default();
+    let said = log.clone();
+    let build = move |dialog: Dialog| {
+        let (ok, no, body) = (said.clone(), said.clone(), said.clone());
+        dialog
+            .title("Title")
+            .child(
+                Button::new("body")
+                    .label("Body")
+                    .on_click(move |_, _, _| body.borrow_mut().push("body")),
+            )
+            .buttons(
+                DialogButton::new("OK").on_click(move |_, _| {
+                    ok.borrow_mut().push("ok");
+                    true
+                }),
+                DialogButton::new("Cancel").on_click(move |_, _| {
+                    no.borrow_mut().push("cancel");
+                    true
+                }),
+            )
+    };
+    open(cx, build.clone());
+    settle(cx);
+    let mut seen = Vec::new();
+    for _ in 0..4 {
+        press(cx, "tab");
+        let at = place(cx);
+        seen.push(at);
+        for key in ["enter", "shift-enter", "alt-enter"] {
+            press(cx, key);
+            assert!(log.borrow().is_empty(), "{key} on {at}: {:?}", log.borrow());
+            assert!(shown(cx, "native-dialog-0"), "{key} on {at} closed it");
+        }
+    }
+    assert!(
+        seen.contains(&"accept") && seen.contains(&"close"),
+        "every button reached: {seen:?}"
+    );
+
+    while place(cx) != "close" {
+        press(cx, "tab");
+    }
+    press(cx, "tab");
+    assert_eq!(
+        place(cx),
+        "button",
+        "the body's button after the close button"
+    );
+    press(cx, "space");
+    assert_eq!(*log.borrow(), ["body"], "Space presses the body's button");
+    assert!(shown(cx, "native-dialog-0"), "and the dialog stays");
+    press(cx, "tab");
+    if place(cx) == "accept" {
+        press(cx, "tab");
+    }
+    assert_eq!(place(cx), "button", "Cancel");
+    press(cx, "space");
+    assert_eq!(*log.borrow(), ["body", "cancel"], "Space presses Cancel");
+    assert!(!shown(cx, "native-dialog-0"), "which rejects the dialog");
+
+    open(cx, build.clone());
+    settle(cx);
+    while place(cx) != "close" {
+        press(cx, "tab");
+    }
+    press(cx, "space");
+    assert!(
+        !shown(cx, "native-dialog-0"),
+        "Space presses the close button"
+    );
+
+    open(cx, build.clone());
+    settle(cx);
+    cx.update(|window, cx| {
+        if let Some(dialog) = gpui_base::active_focus_trap(window, cx) {
+            dialog.focus(window, cx);
+        }
+    });
+    press(cx, "escape");
+    assert!(!shown(cx, "native-dialog-0"), "Escape closed it");
+    open(cx, build);
+    settle(cx);
+    assert_eq!(place(cx), "dialog", "untouched, it opens again on itself");
+}
+
+/// K958, K956 (core round 67), Kirigami's rules (kde-breeze): Left and
+/// Right among the footer's buttons go to the button on that side,
+/// stopping at the row's end, Up and Down do nothing there, and no arrow
+/// does anything on the title's close button; Space holds a button and acts
+/// at its release.
+#[gpui::test]
+fn kirigamis_arrows_stop_at_the_footers_ends(cx: &mut TestAppContext) {
+    let (mut cx, _) = themed(cx, &kde());
+    let cx = &mut cx;
+    let log: Rc<RefCell<Vec<&str>>> = Rc::default();
+    open(cx, two_buttons(&log));
+    settle(cx);
+    press(cx, "tab");
+    let first = place(cx);
+    press(cx, "tab");
+    let second = place(cx);
+    press(cx, "shift-tab");
+    for (key, want) in [
+        ("left", first),
+        ("right", second),
+        ("right", second),
+        ("up", second),
+        ("down", second),
+        ("left", first),
+        ("left", first),
+    ] {
+        press(cx, key);
+        assert_eq!(place(cx), want, "{key}");
+    }
+    while place(cx) != "close" {
+        press(cx, "tab");
+    }
+    for key in ["left", "right", "up", "down"] {
+        press(cx, key);
+        assert_eq!(place(cx), "close", "{key} on the close button");
+    }
+    while place(cx) != "accept" {
+        press(cx, "tab");
+    }
+    super::button::key_down(cx, "space", false);
+    cx.run_until_parked();
+    assert!(log.borrow().is_empty(), "Space's press presses nothing yet");
+    super::button::key_up(cx, "space");
+    cx.run_until_parked();
+    redraw(cx);
+    assert_eq!(*log.borrow(), ["ok"], "Space's release accepts");
+    settle(cx);
+    assert!(!shown(cx, "native-dialog-0"), "and closes it");
+}
+
+/// K958 from right to left (review 29 minor 3): the footer's row is
+/// mirrored, so Left goes on to the next button, on its left on the screen,
+/// and Right back to the one before, each stopping at the row's end.
+#[gpui::test]
+fn right_to_left_kirigamis_arrows_follow_the_screen(cx: &mut TestAppContext) {
+    let mut app = cx.new_app();
+    app.update(|cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+    let (mut cx, _) = themed(&mut app, &kde());
+    let cx = &mut cx;
+    let log: Rc<RefCell<Vec<&str>>> = Rc::default();
+    open(cx, two_buttons(&log));
+    settle(cx);
+    press(cx, "tab");
+    let first = place(cx);
+    press(cx, "tab");
+    let second = place(cx);
+    press(cx, "shift-tab");
+    for (key, want) in [
+        ("left", second),
+        ("left", second),
+        ("right", first),
+        ("right", first),
+    ] {
+        press(cx, key);
+        assert_eq!(place(cx), want, "{key}");
+    }
+}
+
+/// K959 (core round 67), `QDialog`'s rules: on a push button Right and Down
+/// go to the next Tab stop and Left and Up to the one before, round within
+/// the dialog; from right to left Left and Right swap. Under adwaita, which
+/// states no `dialog.interaction`, the arrows move nothing, as in
+/// gpui-component's dialog.
+#[gpui::test]
+fn qdialogs_arrows_walk_the_tab_order(cx: &mut TestAppContext) {
+    let log: Rc<RefCell<Vec<&str>>> = Rc::default();
+    for rtl in [false, true] {
+        let mut app = cx.new_app();
+        if rtl {
+            app.update(|cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+        }
+        let (mut cx, _) = themed(&mut app, &qt_dialog());
+        let cx = &mut cx;
+        open(cx, two_buttons(&log));
+        settle(cx);
+        while place(cx) != "accept" {
+            press(cx, "tab");
+        }
+        press(cx, "tab");
+        let next = place(cx);
+        press(cx, "shift-tab");
+        press(cx, "shift-tab");
+        let before = place(cx);
+        press(cx, "tab");
+        let (on, back) = if rtl {
+            ("left", "right")
+        } else {
+            ("right", "left")
+        };
+        for (key, want) in [
+            (on, next),
+            (back, "accept"),
+            ("down", next),
+            ("up", "accept"),
+            (back, before),
+        ] {
+            press(cx, key);
+            assert_eq!(place(cx), want, "rtl {rtl}: {key}");
+        }
+    }
+    let (mut cx, _) = themed(
+        cx,
+        &preset_resolved(Preset::Adwaita, &ThemeContext::light()),
+    );
+    let cx = &mut cx;
+    open(cx, two_buttons(&log));
+    settle(cx);
+    while place(cx) != "accept" {
+        press(cx, "tab");
+    }
+    for key in ["left", "right", "up", "down"] {
+        press(cx, key);
+        assert_eq!(place(cx), "accept", "adwaita: {key}");
+    }
 }
 
 /// K189's `CloseOnReleaseOutside`: the press outside keeps it open, its
@@ -2177,6 +2604,60 @@ fn a_release_outside_closes_it(cx: &mut TestAppContext) {
     press(&mut cx, "escape");
     assert!(shown(&mut cx, "native-dialog-0"), "it is not closable");
     assert!(!shown(&mut cx, "native-dialog-close"));
+}
+
+/// K942: under kde-breeze (`KirigamiDialog`) a right or a middle press and
+/// release outside close the dialog, as the left; under `QDialog` and with
+/// no dialog rule stated (adwaita), gpui-base's backdrop's, the left press
+/// alone closes it.
+#[gpui::test]
+fn any_button_outside_closes_kirigamis_dialog_the_left_alone_elsewhere(cx: &mut TestAppContext) {
+    let none = Modifiers::default();
+    for (r, any) in [(kde(), true), (qt_dialog(), false), (adwaita(), false)] {
+        let (mut cx, _) = themed(cx, &r);
+        for button in [MouseButton::Right, MouseButton::Middle] {
+            open(&mut cx, |dialog| sample(dialog, 40.));
+            settle(&mut cx);
+            cx.simulate_mouse_down(OUTSIDE, button, none);
+            cx.simulate_mouse_up(OUTSIDE, button, none);
+            settle(&mut cx);
+            assert_eq!(
+                shown(&mut cx, "native-dialog-0"),
+                !any,
+                "{:?}, {button:?}",
+                r.dialog.interaction
+            );
+            if !any {
+                cx.simulate_click(OUTSIDE, none);
+                settle(&mut cx);
+                assert!(!shown(&mut cx, "native-dialog-0"), "the left closes it");
+            }
+        }
+    }
+}
+
+/// Review 30 minor 1 (K942): under kde-breeze a back press outside does not
+/// prime the close, so a later left press on the panel released outside
+/// still leaves the dialog open.
+#[gpui::test]
+fn a_back_press_outside_primes_no_close(cx: &mut TestAppContext) {
+    let none = Modifiers::default();
+    let (mut cx, _) = themed(cx, &kde());
+    open(&mut cx, |dialog| sample(dialog, 40.));
+    settle(&mut cx);
+    let back = MouseButton::Navigate(gpui::NavigationDirection::Back);
+    cx.simulate_mouse_down(OUTSIDE, back, none);
+    cx.simulate_mouse_up(OUTSIDE, back, none);
+    settle(&mut cx);
+    assert!(shown(&mut cx, "native-dialog-0"), "the back button");
+    let within = centre(bounds(&mut cx, "body"));
+    cx.simulate_mouse_down(within, MouseButton::Left, none);
+    cx.simulate_mouse_up(OUTSIDE, MouseButton::Left, none);
+    settle(&mut cx);
+    assert!(
+        shown(&mut cx, "native-dialog-0"),
+        "the press was on the panel"
+    );
 }
 
 #[cfg(all(target_os = "linux", feature = "system-icons"))]
@@ -3041,4 +3522,201 @@ fn a_toast_is_the_popovers_panel_and_goes_by_itself(cx: &mut TestAppContext) {
         later(&mut cx, 500);
     }
     assert!(!shown(&mut cx, "native-toast"));
+}
+
+/// The application's buttons by roles, Cancel, Apply, OK and Help in its
+/// order, each told by its own press.
+fn role_row(dialog: Dialog, pressed: &Rc<RefCell<Vec<&'static str>>>) -> Dialog {
+    use native_theme::DialogButtonRole as Role;
+    let button = |label: &'static str| {
+        let pressed = pressed.clone();
+        DialogButton::new(label).on_click(move |_, _| {
+            pressed.borrow_mut().push(label);
+            true
+        })
+    };
+    dialog.title("Title").child(body(40.)).role_buttons([
+        (Role::Reject, button("Cancel")),
+        (Role::Apply, button("Apply")),
+        (Role::Accept, button("OK")),
+        (Role::Help, button("Help")),
+    ])
+}
+
+/// kde-breeze's row by roles (kde-more.md K66, K375, K376): Help, OK, Apply
+/// and Cancel from the leading end, in one block at the trailing end, the
+/// footer's padding 8 from the panel's outer edge, boxes 84 x 34 `button_gap`
+/// 6 apart, the i-th from the trailing end at W - p - 84 - 90 i; right to
+/// left the mirror, the same widths. No button is the default (K377): none
+/// drawn apart. Each press tells its own button.
+#[gpui::test]
+fn kdes_role_row_stands_as_measured(cx: &mut TestAppContext) {
+    let r = kde();
+    assert_eq!(r.dialog.button_gap, 6.0);
+    assert_eq!(
+        r.dialog.default_button,
+        Some(native_theme::DialogDefaultButton::None)
+    );
+    use native_theme::DialogButtonRole as Role;
+    let placed = crate::widgets::overlay::RoleRow::of(
+        &r.dialog,
+        &[Role::Reject, Role::Apply, Role::Accept, Role::Help],
+    );
+    assert_eq!(placed.order, [3, 2, 1, 0], "Help, OK, Apply, Cancel");
+    assert_eq!(placed.default, None, "no default button (K377)");
+    // The application's index of each, from the trailing end.
+    let trailing_first = [0_usize, 1, 2, 3];
+    let selectors = [
+        "native-dialog-button-0",
+        "native-dialog-button-1",
+        "native-dialog-button-2",
+        "native-dialog-button-3",
+    ];
+    for rtl in [false, true] {
+        let direction = if rtl {
+            gpui_base::LayoutDirection::Rtl
+        } else {
+            gpui_base::LayoutDirection::Ltr
+        };
+        cx.update(|cx| direction.set_global(cx));
+        let pressed = Rc::new(RefCell::new(Vec::new()));
+        let (mut cx, _) = themed(cx, &r);
+        let told = pressed.clone();
+        open(&mut cx, move |dialog| role_row(dialog, &told));
+        settle(&mut cx);
+        let panel = bounds(&mut cx, "native-dialog-0");
+        for (i, at) in trailing_first.into_iter().enumerate() {
+            let b = bounds(&mut cx, selectors[at]);
+            let what = format!("rtl {rtl}, button {at}");
+            assert_eq!(b.size, size(px(84.), px(34.)), "{what}");
+            assert_eq!(panel.bottom() - b.bottom(), px(8.), "{what}");
+            let step = px(8. + 90. * i as f32);
+            if rtl {
+                assert_eq!(b.left() - panel.left(), step, "{what}");
+            } else {
+                assert_eq!(panel.right() - b.right(), step, "{what}");
+            }
+        }
+        let apply = bounds(&mut cx, selectors[1]);
+        cx.simulate_click(apply.center(), gpui::Modifiers::default());
+        settle(&mut cx);
+        assert_eq!(*pressed.borrow(), ["Apply"], "rtl {rtl}");
+    }
+    cx.update(|cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+}
+
+/// Where the theme places no role row (adwaita states no `button_roles`,
+/// and its `button_order` places only accepting and rejecting buttons), the
+/// buttons stand in the application's order; where it states no default
+/// button, the first accepting button in the row's order is the default,
+/// pressed by Enter under Qt's dialog rules, and Escape presses the first
+/// rejecting one.
+#[gpui::test]
+fn an_unplaced_role_row_keeps_the_applications_order(cx: &mut TestAppContext) {
+    let r = adwaita();
+    assert_eq!(r.dialog.button_roles, None);
+    assert_eq!(r.dialog.default_button, None);
+    let pressed = Rc::new(RefCell::new(Vec::new()));
+    let (mut cx, _) = themed(cx, &r);
+    let told = pressed.clone();
+    open(&mut cx, move |dialog| role_row(dialog, &told));
+    settle(&mut cx);
+    // In reading order, a row wrapped where the panel is too narrow.
+    let places = [
+        "native-dialog-button-0",
+        "native-dialog-button-1",
+        "native-dialog-button-2",
+        "native-dialog-button-3",
+    ]
+    .map(|name| {
+        let b = bounds(&mut cx, name);
+        (b.top(), b.left())
+    });
+    assert!(
+        places.windows(2).all(|pair| pair[0] < pair[1]),
+        "not in the application's order: {places:?}"
+    );
+    use native_theme::DialogButtonRole as Role;
+    let row = crate::widgets::overlay::RoleRow::of(
+        &r.dialog,
+        &[Role::Reject, Role::Apply, Role::Accept, Role::Help],
+    );
+    assert_eq!(
+        (row.order, row.align, row.default, row.reject),
+        (vec![0, 1, 2, 3], r.dialog.button_align, Some(2), Some(0))
+    );
+    cx.simulate_keystrokes("escape");
+    settle(&mut cx);
+    assert_eq!(*pressed.borrow(), ["Cancel"]);
+}
+
+/// A control of a dialog's body, its changes written into the cell.
+type Toggle = fn(Rc<Cell<bool>>) -> AnyElement;
+
+/// K177, K234 under GPUI Kit 1.1.0: gpui-base's check box, radio and switch
+/// now keep an unmodified Enter's press from a host's own fallback
+/// (gpui-base `actions.rs`, `claim_enter`), and under Qt's dialog rules
+/// Enter on each of them in a dialog of ours still accepts the dialog,
+/// toggling nothing: the dialog's `enter` binding is matched before any
+/// key-down listener runs (gpui 0.3.0 `window.rs`, `dispatch_key_event`).
+#[gpui::test]
+fn enter_on_a_check_box_radio_or_switch_still_accepts_a_dialog(cx: &mut TestAppContext) {
+    let (mut cx, _) = themed(cx, &qt_dialog());
+    let cx = &mut cx;
+    let builds: [(Toggle, &str); 3] = [
+        (
+            |on| {
+                Checkbox::new("c")
+                    .label("C")
+                    .on_change(move |next, _, _| on.set(*next))
+                    .into_any_element()
+            },
+            "check box",
+        ),
+        (
+            |on| {
+                Radio::new("r")
+                    .label("R")
+                    .on_change(move |next, _, _| on.set(*next))
+                    .into_any_element()
+            },
+            "radio",
+        ),
+        (
+            |on| {
+                Switch::new("s")
+                    .label("S")
+                    .on_change(move |next, _, _| on.set(*next))
+                    .into_any_element()
+            },
+            "switch",
+        ),
+    ];
+    for (build, what) in builds {
+        let log: Rc<RefCell<Vec<&str>>> = Rc::default();
+        let toggled = Rc::new(Cell::new(false));
+        let (said, on) = (log.clone(), toggled.clone());
+        open(cx, move |dialog| {
+            let say = |word: &'static str| {
+                let log = said.clone();
+                move |_: &mut Window, _: &mut App| {
+                    log.borrow_mut().push(word);
+                    true
+                }
+            };
+            dialog.title("Title").child(build(on.clone())).buttons(
+                DialogButton::new("OK").on_click(say("ok")),
+                DialogButton::new("Cancel").on_click(say("cancel")),
+            )
+        });
+        settle(cx);
+        assert_eq!(place(cx), "control", "{what}: the focus starts on it");
+        press(cx, "enter");
+        assert_eq!(*log.borrow(), ["ok"], "{what}: Enter accepts the dialog");
+        assert!(!toggled.get(), "{what}: Enter toggled it");
+        assert!(
+            !shown(cx, "native-dialog-0"),
+            "{what}: the accepted dialog closed"
+        );
+    }
 }

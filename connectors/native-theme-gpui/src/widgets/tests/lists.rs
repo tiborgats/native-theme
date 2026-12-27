@@ -422,6 +422,53 @@ fn an_alternate_row_takes_the_alternate_fill(cx: &mut TestAppContext) {
     );
 }
 
+/// Review 36's MINOR 1: a background the caller gives an alternate row is
+/// its fill, as its style refines the row's, and the alternate fill is not
+/// painted over it.
+#[gpui::test]
+fn a_callers_background_on_an_alternate_row_is_its_fill(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let query = native_theme::ListQuery::new(WidgetState::NONE).alternate(true);
+    let stripe = crate::fill_of(&r.list.row(query), "list.row")
+        .ok()
+        .flatten();
+    assert!(
+        stripe.is_some(),
+        "kde-breeze states the alternate row's fill"
+    );
+    let own = gpui::Hsla::from(gpui::rgb(0xff_0000));
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |_, _| {
+            div()
+                .w(px(200.))
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .debug_selector(|| ROWS[1].into())
+                        .child(ListRow::new("one").child("One").alternate(true).bg(own)),
+                )
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    let one = bounds(cx, ROWS[1]);
+    let scale = cx.update(|window, _| window.scale_factor());
+    assert_eq!(
+        filled(cx, one, own).map(|q| q.bounds),
+        Some(one.scale(scale)),
+        "the caller's background over the row"
+    );
+    if let Some(stripe) = stripe {
+        assert!(
+            filled(cx, one, stripe).is_none(),
+            "the alternate fill painted over the caller's"
+        );
+    }
+}
+
 /// Unfocused selection: a selected row of a view without the focus is filled
 /// `list.highlight(SELECTED|UNFOCUSED_VIEW)`, kde-breeze's inactive
 /// selection, and one of a focused view `list.highlight(SELECTED)`.
@@ -953,6 +1000,327 @@ fn every_preset_states_the_ground_a_row_covers_an_item_with() {
                     ctx.scheme
                 );
             }
+        }
+    }
+}
+
+/// A window under kde-breeze light drawing two checkable rows 200 wide, the
+/// first checked, the second disabled and unchecked, each holding a text
+/// box 20 wide; `toggled` keeps what a press on a box handed on.
+fn checkable_window(
+    cx: &mut TestAppContext,
+    toggled: Rc<RefCell<Vec<bool>>>,
+) -> &mut VisualTestContext {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| {
+            let text = |name: &'static str| {
+                div()
+                    .debug_selector(move || name.into())
+                    .w(px(20.))
+                    .h(px(10.))
+            };
+            let (first, second) = (toggled.clone(), toggled.clone());
+            div()
+                .w(px(200.))
+                .flex()
+                .flex_col()
+                .child(
+                    div().debug_selector(|| ROWS[0].into()).child(
+                        ListRow::new("zero")
+                            .checked(true)
+                            .on_check(move |on, _, _| first.borrow_mut().push(*on))
+                            .child(text("text-0")),
+                    ),
+                )
+                .child(
+                    div().debug_selector(|| ROWS[1].into()).child(
+                        ListRow::new("one")
+                            .checked(false)
+                            .disabled(true)
+                            .on_check(move |on, _, _| second.borrow_mut().push(*on))
+                            .child(text("text-1")),
+                    ),
+                )
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    cx
+}
+
+/// K822, K1007: under kde-breeze a checkable row's box is
+/// `list.item_check`'s size, its stated room from the row's leading edge,
+/// the text its stated room after it, and the row at least as high as the
+/// box and its rooms above and below.
+#[gpui::test]
+fn a_checkable_rows_box_stands_where_list_item_check_says(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let part = r
+        .list
+        .item_check(native_theme::ListQuery::new(WidgetState::NONE));
+    let m = &part.margin;
+    let (Some(width), Some(height)) = (part.min_size[0], part.min_size[1]) else {
+        panic!("kde-breeze states the box's size");
+    };
+    let cx = checkable_window(cx, Rc::default());
+    let row = bounds(cx, ROWS[0]);
+    let check = bounds(cx, "native-list-row-check");
+    let text = bounds(cx, "text-0");
+    let near = |a: Pixels, b: f32| (f32::from(a) - b).abs() < 0.01;
+    assert!(
+        near(check.size.width, width) && near(check.size.height, height),
+        "{check:?}"
+    );
+    assert!(
+        near(check.left() - row.left(), m.left),
+        "{check:?} in {row:?}"
+    );
+    assert!(
+        near(text.left() - check.right(), m.right),
+        "{text:?} after {check:?}"
+    );
+    assert!(
+        f32::from(row.size.height) >= m.top + height + m.bottom - 0.01,
+        "{row:?} lower than the box and its rooms"
+    );
+}
+
+/// K1007: a left press on an enabled row's box hands on its new state; on
+/// a disabled row's box, nothing.
+#[gpui::test]
+fn a_press_on_a_checkable_rows_box_toggles_it(cx: &mut TestAppContext) {
+    let toggled: Rc<RefCell<Vec<bool>>> = Rc::default();
+    let cx = checkable_window(cx, toggled.clone());
+    let boxes = |cx: &mut VisualTestContext, row: &'static str| {
+        let row = bounds(cx, row);
+        let check = bounds(cx, "native-list-row-check");
+        point(check.center().x, row.center().y)
+    };
+    let at = boxes(cx, ROWS[0]);
+    cx.simulate_mouse_down(at, gpui::MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(at, gpui::MouseButton::Left, Modifiers::default());
+    redraw(cx);
+    assert_eq!(*toggled.borrow(), [false], "the checked box unchecked");
+    let at = boxes(cx, ROWS[1]);
+    cx.simulate_mouse_down(at, gpui::MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(at, gpui::MouseButton::Left, Modifiers::default());
+    redraw(cx);
+    assert_eq!(*toggled.borrow(), [false], "the disabled box toggled");
+}
+
+/// Three rows selected together, as a multiple selection tells each of its
+/// neighbours (`selected_neighbors`), the third with none after it.
+fn selected_run<'a>(
+    theme: Option<&native_theme::ResolvedTheme>,
+    cx: &'a mut TestAppContext,
+) -> &'a mut VisualTestContext {
+    let build: Build = Box::new(|_, _| {
+        let neighbours = [(false, true), (true, true), (true, false)];
+        div()
+            .w(px(200.))
+            .flex()
+            .flex_col()
+            .children(ROWS.iter().zip(neighbours).enumerate().map(
+                |(ix, (&name, (previous, next)))| {
+                    div().debug_selector(move || name.into()).child(
+                        ListRow::new(("run", ix))
+                            .child("Row")
+                            .selected(true)
+                            .selected_neighbors(previous, next),
+                    )
+                },
+            ))
+            .into_any_element()
+    });
+    match theme {
+        Some(r) => window_with_preset_resolved(cx, r, build),
+        None => window_with(cx, None, build),
+    }
+}
+
+/// Probe Q63, KQ-63.2: KDE draws each of several adjacent selected rows as
+/// a lone selected one, its fill inset by the highlight's margin with all
+/// four corners round, so two rows of the view's ground lie between two
+/// selected rows (list y 73 and 74 at scale 1). kde-breeze states that in
+/// `list.highlight(SELECTED)`'s margin, 1 above and below, and its corners,
+/// which the row keeps whatever its neighbours.
+#[gpui::test]
+fn adjacent_selected_rows_are_drawn_apart(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let chosen = r.list.highlight(WidgetState::SELECTED);
+    let fill = crate::fill_of(&chosen, "list.highlight(SELECTED)");
+    let (Ok(Some(fill)), Some(radius)) = (fill, crate::radius_of(&chosen)) else {
+        panic!("kde-breeze states the selected row's fill and corners");
+    };
+    let margin = margin_of(&chosen);
+    assert_eq!(
+        [margin[0], margin[2]],
+        [1.0, 1.0],
+        "kde-breeze's highlight margin above and below"
+    );
+    let cx = selected_run(Some(&r), cx);
+    // The pointer off the rows, which a hovered selected row would show.
+    cx.simulate_mouse_move(point(px(500.), px(400.)), None, Modifiers::default());
+    redraw(cx);
+    let scale = cx.update(|window, _| window.scale_factor());
+    let fills = ROWS.map(|name| {
+        let row = bounds(cx, name);
+        let quad = filled(cx, row, fill).unwrap_or_else(|| {
+            let seen: Vec<_> = quads_in(cx, row)
+                .iter()
+                .map(|q| (q.bounds, q.background.as_solid(), q.border_widths.top))
+                .collect();
+            panic!(
+                "{name}: no selected fill {fill:?} among {seen:?}, paths {:?}",
+                crate::widgets::frame::take_paths()
+            )
+        });
+        assert_eq!(
+            quad.bounds,
+            inset(row, margin, scale),
+            "{name}: its own inset"
+        );
+        let c = quad.corner_radii;
+        let corners = [c.top_left, c.top_right, c.bottom_right, c.bottom_left];
+        assert!(
+            radius > 0.0
+                && corners
+                    .iter()
+                    .all(|corner| *corner == c.top_left && corner.0 > 0.0),
+            "{name}: a corner squared, {c:?}"
+        );
+        quad.bounds
+    });
+    for pair in fills.windows(2) {
+        let [above, below] = pair else { continue };
+        assert_eq!(
+            below.top().0 - above.bottom().0,
+            2.0 * scale,
+            "the ground between two selected rows"
+        );
+    }
+}
+
+/// Without a theme a row is gpui-component's `ListItem`, which joins a run
+/// of selected rows into one block, squaring the corners where it meets a
+/// selected neighbour (list/list_item.rs, `RenderOnce for ListItem`).
+#[cfg(not(feature = "gpui-fast"))]
+#[gpui::test]
+fn without_a_theme_a_selected_run_is_components_block(cx: &mut TestAppContext) {
+    let cx = selected_run(None, cx);
+    redraw(cx);
+    let active = cx.update(|_, cx| cx.theme().list_active);
+    let corners = ROWS.map(|name| {
+        let row = bounds(cx, name);
+        let quad = filled(cx, row, active).unwrap_or_else(|| panic!("{name}: no selected fill"));
+        let c = quad.corner_radii;
+        (c.top_left.0, c.bottom_left.0)
+    });
+    assert_eq!(corners[1], (0.0, 0.0), "the middle row's corners");
+    assert_eq!(corners[0].1, 0.0, "the first row's bottom corner");
+    assert_eq!(corners[2].0, 0.0, "the last row's top corner");
+}
+
+/// Review 37a B MINOR 4: [`a_hovered_rows_corner_pixels_are_qts`] on GPUI
+/// Fast, which gives a test no read of the composited quads: the window
+/// drawn to pixels (`disabled::pixels`), the pointer on the row, shows K306's
+/// corner pixels within a step of each channel.
+#[cfg(feature = "gpui-fast")]
+#[test]
+fn a_hovered_rows_corner_pixels_are_qts_on_gpui_fast() {
+    if super::disabled::no_gpu() {
+        return;
+    }
+    let dark: &[((u32, u32), u32)] = &[((5, 76), 0x1d2124), ((4, 77), 0x1d2124)];
+    let light: &[((u32, u32), u32)] = &[((5, 95), 0xe5e7e9)];
+    for (ctx, pixels) in [(ThemeContext::dark(), dark), (ThemeContext::light(), light)] {
+        let what = format!("{:?}", ctx.scheme);
+        let r = preset_resolved(Preset::KdeBreeze, &ctx);
+        let build: Build = Box::new(|_, _| {
+            div()
+                .pl(px(2.))
+                .pt(px(74.))
+                .child(
+                    div().w(px(175.)).child(
+                        ListRow::new("zero")
+                            .child("Zero")
+                            .alternate(true)
+                            .disabled(true)
+                            .h(px(24.)),
+                    ),
+                )
+                .into_any_element()
+        });
+        let at = super::disabled::pixels(&r, false, Some([60., 86.]), build);
+        for &((x, y), want) in pixels {
+            super::disabled::assert_close(at(x, y), want, &format!("{what}: ({x}, {y})"));
+        }
+    }
+}
+
+/// kde-more.md K306, K461 (probe H4 (a), measured): a hovered disabled
+/// alternate row of a list at scale 1, its hover box 1 inside a row laid at
+/// (2, 74), 175 by 24, as in the probe's viewport, shows the corner pixels
+/// Qt's raster lays where two pieces of a corner's curve meet: #1d2124 at
+/// (5, 76) and (4, 77) in dark, #e5e7e9 at (5, 95) in light, over the
+/// alternate row's #1c1e20 and #ebebeb. Read as gpui-component's quad with
+/// a straight edge, those pixels are the straight side's fill, #1d1f21 and
+/// #e8e9e9 (K306), so this fails on a row that does not lay its box as Qt
+/// does.
+#[cfg(not(feature = "gpui-fast"))]
+#[gpui::test]
+fn a_hovered_rows_corner_pixels_are_qts(cx: &mut TestAppContext) {
+    use super::scroll_bars::composited;
+    let dark: &[((u32, u32), [u8; 3])] =
+        &[((5, 76), [0x1d, 0x21, 0x24]), ((4, 77), [0x1d, 0x21, 0x24])];
+    let light: &[((u32, u32), [u8; 3])] = &[((5, 95), [0xe5, 0xe7, 0xe9])];
+    for (ctx, ground, pixels) in [
+        (ThemeContext::dark(), 0x1c1e20_u32, dark),
+        (ThemeContext::light(), 0xebebeb, light),
+    ] {
+        let what = format!("{:?}", ctx.scheme);
+        let cx = window_with(
+            cx,
+            Some((Preset::KdeBreeze, ctx)),
+            Box::new(move |_, _| {
+                div()
+                    .pl(px(2.))
+                    .pt(px(74.))
+                    .child(
+                        div().debug_selector(|| ROWS[0].into()).w(px(175.)).child(
+                            ListRow::new("zero")
+                                .child("Zero")
+                                .alternate(true)
+                                .disabled(true)
+                                .h(px(24.)),
+                        ),
+                    )
+                    .into_any_element()
+            }),
+        );
+        cx.simulate_scale_factor_change(1.0);
+        let row = bounds(cx, ROWS[0]);
+        assert_eq!(
+            (f32::from(row.left()), f32::from(row.top())),
+            (2., 74.),
+            "{what}: the row's place"
+        );
+        cx.simulate_mouse_move(centre(row), None, Modifiers::default());
+        redraw(cx);
+        let [_, r, g, b] = ground.to_be_bytes();
+        let under: Hsla = gpui::Rgba {
+            r: f32::from(r) / 255.0,
+            g: f32::from(g) / 255.0,
+            b: f32::from(b) / 255.0,
+            a: 1.0,
+        }
+        .into();
+        for &((x, y), want) in pixels {
+            let got = composited(cx, x as f32 + 0.5, y as f32 + 0.5, under);
+            assert_eq!(got, want, "{what}: device pixel ({x}, {y})");
         }
     }
 }
