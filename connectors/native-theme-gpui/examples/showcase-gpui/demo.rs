@@ -2895,6 +2895,7 @@ pub(crate) fn selection_tables(
     let ground = crate::support::page_ground(cx);
     let list = widgets::ViewFrame::new("data-modes-list-view")
         .of_view(&list_focus)
+        .when(ground.is_none(), widgets::ViewFrame::rows_cut)
         .when_some(ground, widgets::ViewFrame::ground)
         .child(list);
     vec![
@@ -2951,6 +2952,7 @@ fn selection_table(
     cx: &mut App,
 ) -> AnyElement {
     use crate::support::ModeTableDelegate;
+    use gpui_component::FocusableExt as _;
     let columns = mode.1 == widgets::SelectionUnit::Columns;
     let none = mode.0 == widgets::SelectionMode::NoSelection;
     let table = window.use_keyed_state(state_key, cx, |window, cx| {
