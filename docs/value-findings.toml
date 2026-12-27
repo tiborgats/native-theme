@@ -26598,7 +26598,7 @@ preset = "kde-breeze"
 scheme = "light"
 at = "window.window_icon_rule"
 value = "k_win_decoration"
-source = "kde-more.md K952 (probe Q42, the private KWin 6.8.4's Breeze decoration, default kwinrc, light and dark, active and inactive, scale 1): the window's icon in a 24 x 24 box at dev (6, 6) of the 36-high title bar, a larger icon scaled to it, a 16 px one at its own size centred; K953: with no icon set, the freedesktop icon wayland (core round 68)"
+source = "kde-more.md K952 (probe Q42, the private KWin 6.8.4's Breeze decoration, default kwinrc, light and dark, active and inactive, scale 1; as corrected 2026-12-25, KWin under Noto Sans 10, gridUnit 10, KE-9, KE-10): the window's icon in a 20 x 20 box at dev (4, 4) of the 28-high title bar, a larger icon scaled to it, a 16 px one at its own size centred; K953: with no icon set, the freedesktop icon wayland (core round 68; the box and the bar of core round 75, the first runs' 24 x 24 at (6, 6) of a 36-high bar having come from a KWin without KDE_FULL_SESSION)"
 
 [[entry]]
 row = "KDE K952"
@@ -26607,7 +26607,7 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "window.window_icon_rule"
 value = "k_win_decoration"
-source = "kde-more.md K952 (probe Q42, the private KWin 6.8.4's Breeze decoration, default kwinrc, light and dark, active and inactive, scale 1): the window's icon in a 24 x 24 box at dev (6, 6) of the 36-high title bar, a larger icon scaled to it, a 16 px one at its own size centred; K953: with no icon set, the freedesktop icon wayland (core round 68)"
+source = "kde-more.md K952 (probe Q42, the private KWin 6.8.4's Breeze decoration, default kwinrc, light and dark, active and inactive, scale 1; as corrected 2026-12-25, KWin under Noto Sans 10, gridUnit 10, KE-9, KE-10): the window's icon in a 20 x 20 box at dev (4, 4) of the 28-high title bar, a larger icon scaled to it, a 16 px one at its own size centred; K953: with no icon set, the freedesktop icon wayland (core round 68; the box and the bar of core round 75, the first runs' 24 x 24 at (6, 6) of a 36-high bar having come from a KWin without KDE_FULL_SESSION)"
 
 # datums decision §16 (core round 69): the bars paint no fill (K971), the title bar lies in its own direction (K972)
 
@@ -26684,8 +26684,8 @@ preset = "kde-breeze"
 scheme = "light"
 at = "window.caption_button(WindowIcon).margin.right"
 context = { direction = "rtl" }
-value = 6.0
-source = "kde-more.md K972 (measured, probe Q43): with KWin in he_IL or ar_EG the whole title bar mirrors, the icon's box at x 610..633 of 640, 6 from the right edge, rows 6..29; with decoration_direction none the title bar lies in the application's direction"
+value = 4.0
+source = "kde-more.md K972 (measured, probe Q43; as corrected 2026-12-25, KWin under Noto Sans 10, gridUnit 10, KE-18): with KWin in he_IL or ar_EG the whole title bar mirrors, the icon's box at x 616..635 of 640, 4 from the right edge, rows 4..23; with decoration_direction none the title bar lies in the application's direction (core round 75; the first runs' 6, a box at x 610..633, came from a KWin without KDE_FULL_SESSION)"
 
 [[entry]]
 row = "KDE K972"
@@ -26694,8 +26694,8 @@ preset = "kde-breeze"
 scheme = "light"
 at = "window.caption_button(WindowIcon).margin.left"
 context = { direction = "rtl", decoration_direction = "ltr" }
-value = 6.0
-source = "kde-more.md K972 (measured, probe Q43): with KWin in C.UTF-8 the application's direction (setLayoutDirection, LANG he or ar, a Hebrew caption) mirrors nothing, the icon's box at x 6..29, rows 6..29; decoration_direction gives the title bar's direction"
+value = 4.0
+source = "kde-more.md K972 (measured, probe Q43; as corrected 2026-12-25, KWin under Noto Sans 10, gridUnit 10, KE-18): with KWin in C.UTF-8 the application's direction (setLayoutDirection, LANG he or ar, a Hebrew caption) mirrors nothing, the icon's box at x 4..23, rows 4..23; decoration_direction gives the title bar's direction (core round 75; the first runs' 6, a box at x 6..29, came from a KWin without KDE_FULL_SESSION)"
 
 [[entry]]
 row = "KDE B21"
@@ -26770,8 +26770,8 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "window.caption_button(WindowIcon).margin.right"
 context = { direction = "rtl" }
-value = 6.0
-source = "kde-more.md K972 (measured, probe Q43): with KWin in he_IL or ar_EG the whole title bar mirrors, the icon's box at x 610..633 of 640, 6 from the right edge, rows 6..29; with decoration_direction none the title bar lies in the application's direction"
+value = 4.0
+source = "kde-more.md K972 (measured, probe Q43; as corrected 2026-12-25, KWin under Noto Sans 10, gridUnit 10, KE-18): with KWin in he_IL or ar_EG the whole title bar mirrors, the icon's box at x 616..635 of 640, 4 from the right edge, rows 4..23; with decoration_direction none the title bar lies in the application's direction (core round 75; the first runs' 6, a box at x 610..633, came from a KWin without KDE_FULL_SESSION)"
 
 [[entry]]
 row = "KDE K972"
@@ -26780,8 +26780,8 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "window.caption_button(WindowIcon).margin.left"
 context = { direction = "rtl", decoration_direction = "ltr" }
-value = 6.0
-source = "kde-more.md K972 (measured, probe Q43): with KWin in C.UTF-8 the application's direction (setLayoutDirection, LANG he or ar, a Hebrew caption) mirrors nothing, the icon's box at x 6..29, rows 6..29; decoration_direction gives the title bar's direction"
+value = 4.0
+source = "kde-more.md K972 (measured, probe Q43; as corrected 2026-12-25, KWin under Noto Sans 10, gridUnit 10, KE-18): with KWin in C.UTF-8 the application's direction (setLayoutDirection, LANG he or ar, a Hebrew caption) mirrors nothing, the icon's box at x 4..23, rows 4..23; decoration_direction gives the title bar's direction (core round 75; the first runs' 6, a box at x 6..29, came from a KWin without KDE_FULL_SESSION)"
 
 [[entry]]
 row = "KDE K815"
@@ -28910,3 +28910,1394 @@ at = "window.window_icon_rule"
 value = "k_win_decoration"
 source = "kde-more.md K1110 (probe Q52): the hover shape's sizes, which K1124 (probe Q55, light and dark, active and inactive) fits as a filled circle 0.9 B across centred in the button's box, K1110's eight readings among those it matches; kde-breeze states the hovered and pressed minimize, maximize, restore and close fills with pill corners under WindowIconRule::KWinDecoration, whose doc draws them at 0.9 of the button's box (commit 34ce33c54, core round 77)"
 test = "src/presets/kde/tests.rs::the_caption_buttons_hover_and_press_as_q55_read"
+
+# Probe Q47's footer shares and the edge tint under other palettes (0.8.3 core round 74)
+
+[[entry]]
+row = "KDE K1070"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "dialog.button_row_shares"
+value = "equal_up_to_natural"
+source = "kde-more.md K1070 (probe Q47, a Kirigami.Dialog's footer of standard buttons, the window 1200 down to 100 wide, light, scale 1, offscreen: each standard button an equal share, at most its natural width, w = min(natural, floor((F - 16 - 6 (n - 1)) / n)), F the footer's width, no least width, 33 of 33 widths for each set; custom actions keep their natural width) (core round 74)"
+
+[[entry]]
+row = "KDE K1070"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "dialog.button_row_shares"
+value = "equal_up_to_natural"
+source = "kde-more.md K1070 (probe Q47, a Kirigami.Dialog's footer of standard buttons, the window 1200 down to 100 wide, light, scale 1, offscreen: each standard button an equal share, at most its natural width, w = min(natural, floor((F - 16 - 6 (n - 1)) / n)), F the footer's width, no least width, 33 of 33 widths for each set; custom actions keep their natural width; read in the light scheme alone, the preset states the one datum for both schemes) (core round 74)"
+
+[[entry]]
+row = "KDE K1069"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.selected_edge_fills[0]"
+context = { reader_fixture = "custom-accent" }
+value = { scale = 0.95, edge = "top", cover = 0.6, focused = "#ee7101", unfocused = "#6a3a0f" }
+source = "kde-more.md K1069 (probe Q47, Q29's QTableWidget with a pure palette, scales 0.95 to 0.5: the device row an edge of a selected alternate row goes to is fill + (AlternateBase - fill) x a, a set by the scale and the cover alone, a = 9/255 at 0.95 and 0.6, top and bottom edges alike); the fixture as the KDE reader resolves it: colors.selection.background #f67400, colors.selection.unfocused_background #6d3b0e, list.row(alternate) fill #1e2124 ([Colors:View] BackgroundAlternate 30,33,36); each channel fill + (alternate - fill) x 9/255 rounded to the nearest level, a tie up, computed by a script (python3 -I, exact fractions) (core round 74)"
+
+[[entry]]
+row = "KDE K1069"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.selected_edge_fills[16]"
+context = { reader_fixture = "custom-accent" }
+value = { scale = 0.9, edge = "bottom", cover = 0.5, focused = "#f07201", unfocused = "#6b3a0f" }
+source = "kde-more.md K1069 (probe Q47: a = 7/255 at scale 0.9 and cover 0.5, a cover of 1/2 read at bottom edges only, so stated at the bottom edge alone; the cells before it, scale 0.95 at covers 0.6 to 0.95, stated at both edges, 16 entries); the fixture as the KDE reader resolves it: colors.selection.background #f67400, colors.selection.unfocused_background #6d3b0e, list.row(alternate) fill #1e2124; each channel fill + (alternate - fill) x 7/255 rounded to the nearest level, a tie up, computed by a script (python3 -I, exact fractions) (core round 74)"
+
+[[entry]]
+row = "KDE K1069"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.selected_edge_fills[79]"
+context = { reader_fixture = "custom-accent" }
+value = { scale = 0.5, edge = "bottom", cover = 0.5, focused = "#db6a05", unfocused = "#633811" }
+source = "kde-more.md K1069 (probe Q47: a = 32/255 at scale 0.5 and cover 0.5, the last of the 43 cells read with a single share, 80 entries in all: the cells of a cover above 1/2 at both edges, of 1/2 at the bottom alone); the fixture as the KDE reader resolves it: colors.selection.background #f67400, colors.selection.unfocused_background #6d3b0e, list.row(alternate) fill #1e2124; each channel fill + (alternate - fill) x 32/255 rounded to the nearest level, a tie up, computed by a script (python3 -I, exact fractions) (core round 74)"
+
+[[entry]]
+row = "KDE K1069"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.selected_edge_fills[0]"
+context = { reader_fixture = "breeze-dark" }
+value = { scale = 0.95, edge = "top", cover = 0.6, focused = "#3ca9e2", unfocused = "#224c63" }
+source = "kde-more.md K1069 (probe Q47: a = 9/255 at scale 0.95 and cover 0.6); the fixture's view colours are not those K747 to K998 were read under (its inactive selection #224e65, the preset's #1b4155), so the shares apply; as the KDE reader resolves it: colors.selection.background #3daee9, colors.selection.unfocused_background #224e65, list.row(alternate) fill #1e2124; each channel fill + (alternate - fill) x 9/255 rounded to the nearest level, a tie up, computed by a script (python3 -I, exact fractions) (core round 74)"
+
+[[entry]]
+row = "KDE K1069"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.selected_edge_fills[79]"
+context = { reader_fixture = "breeze-dark" }
+value = { scale = 0.5, edge = "bottom", cover = 0.5, focused = "#399cd0", unfocused = "#21485d" }
+source = "kde-more.md K1069 (probe Q47: a = 32/255 at scale 0.5 and cover 0.5, at the bottom edge alone); as the KDE reader resolves the fixture: colors.selection.background #3daee9, colors.selection.unfocused_background #224e65, list.row(alternate) fill #1e2124; each channel fill + (alternate - fill) x 32/255 rounded to the nearest level, a tie up, computed by a script (python3 -I, exact fractions) (core round 74)"
+
+# kde-more.md as corrected 2026-12-25 (core round 75): the title bar's height and a monochrome window icon's ink
+
+[[entry]]
+row = "KDE K914"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.title_bar(normal).min_size[1]"
+value = 28.0
+source = "kde-more.md K914 (measured, kwin_wayland 6.8.4 --virtual, default kwinrc, scale 1, light and dark, active and inactive; as corrected 2026-12-25, KWin under Noto Sans 10, gridUnit 10, KE-2, KE-3): the title bar 28 high, frame [640, 376, 640, 328], client [640, 404, 640, 300]; confirmed by the real session's K1036 to K1038 at scale 1; the first run's 36 came from a KWin without KDE_FULL_SESSION (DejaVu LGC Sans 12, gridUnit 12) (core round 75)"
+
+[[entry]]
+row = "KDE K914"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.title_bar(normal).min_size[1]"
+value = 28.0
+source = "kde-more.md K914 (measured, kwin_wayland 6.8.4 --virtual, default kwinrc, scale 1, light and dark, active and inactive; as corrected 2026-12-25, KWin under Noto Sans 10, gridUnit 10, KE-2, KE-3): the title bar 28 high, frame [640, 376, 640, 328], client [640, 404, 640, 300]; confirmed by the real session's K1036 to K1038 at scale 1; the first run's 36 came from a KWin without KDE_FULL_SESSION (DejaVu LGC Sans 12, gridUnit 12) (core round 75)"
+
+[[entry]]
+row = "KDE K988"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.title_bar(maximized).min_size[1]"
+value = 28.0
+source = "kde-more.md K988 (measured, probe Q44, a window maximized under KWin, 1920 x 1080, active and inactive, light and dark, scale 1; as corrected 2026-12-25, KWin under Noto Sans 10, gridUnit 10, KE-6 to KE-8): frame [0, 0, 1920, 1080], client [0, 28, 1920, 1052], the title bar 28 high and square; confirmed by the real session's K1050, K1051 at scale 1 (core round 75)"
+
+[[entry]]
+row = "KDE K988"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.title_bar(maximized).min_size[1]"
+value = 28.0
+source = "kde-more.md K988 (measured, probe Q44, a window maximized under KWin, 1920 x 1080, active and inactive, light and dark, scale 1; as corrected 2026-12-25, KWin under Noto Sans 10, gridUnit 10, KE-6 to KE-8): frame [0, 0, 1920, 1080], client [0, 28, 1920, 1052], the title bar 28 high and square; confirmed by the real session's K1050, K1051 at scale 1 (core round 75)"
+
+[[entry]]
+row = "KDE K970"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_icon.rules[0].caption_icon.color"
+value = "#232629"
+source = "kde-more.md K970 (measured, probe Q43, the private KWin with Q42's title bar icon probe, window icon QIcon.fromTheme(document-edit), active and inactive; as corrected 2026-12-25, KWin under Noto Sans 10, gridUnit 10, KE-13): a monochrome window icon's ink is the Header set's text colour, [Colors:Header] ForegroundNormal, its [Inactive] group's in an inactive window: light #232629 active and inactive, dark #fcfcfc active and inactive (the marked schemes #2828fa active, #fafa28 inactive); a scheme without a Header group not measured; the rule's only item is the WindowIcon variant's (core round 75; #232629 in every scheme from core round 68)"
+
+[[entry]]
+row = "KDE K970"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_icon.rules[0].caption_icon.color"
+context = { window_active = false }
+value = "#232629"
+source = "kde-more.md K970 (measured, probe Q43, the private KWin with Q42's title bar icon probe, window icon QIcon.fromTheme(document-edit), active and inactive; as corrected 2026-12-25, KWin under Noto Sans 10, gridUnit 10, KE-13): a monochrome window icon's ink is the Header set's text colour, [Colors:Header] ForegroundNormal, its [Inactive] group's in an inactive window: light #232629 active and inactive, dark #fcfcfc active and inactive (the marked schemes #2828fa active, #fafa28 inactive); a scheme without a Header group not measured; the rule's only item is the WindowIcon variant's (core round 75; #232629 in every scheme from core round 68)"
+
+[[entry]]
+row = "KDE K970"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_icon.rules[0].caption_icon.color"
+value = "#fcfcfc"
+source = "kde-more.md K970 (measured, probe Q43, the private KWin with Q42's title bar icon probe, window icon QIcon.fromTheme(document-edit), active and inactive; as corrected 2026-12-25, KWin under Noto Sans 10, gridUnit 10, KE-13): a monochrome window icon's ink is the Header set's text colour, [Colors:Header] ForegroundNormal, its [Inactive] group's in an inactive window: light #232629 active and inactive, dark #fcfcfc active and inactive (the marked schemes #2828fa active, #fafa28 inactive); a scheme without a Header group not measured; the rule's only item is the WindowIcon variant's (core round 75; #232629 in every scheme from core round 68)"
+
+[[entry]]
+row = "KDE K970"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_icon.rules[0].caption_icon.color"
+context = { window_active = false }
+value = "#fcfcfc"
+source = "kde-more.md K970 (measured, probe Q43, the private KWin with Q42's title bar icon probe, window icon QIcon.fromTheme(document-edit), active and inactive; as corrected 2026-12-25, KWin under Noto Sans 10, gridUnit 10, KE-13): a monochrome window icon's ink is the Header set's text colour, [Colors:Header] ForegroundNormal, its [Inactive] group's in an inactive window: light #232629 active and inactive, dark #fcfcfc active and inactive (the marked schemes #2828fa active, #fafa28 inactive); a scheme without a Header group not measured; the rule's only item is the WindowIcon variant's (core round 75; #232629 in every scheme from core round 68)"
+
+# gnome-black-box.md (GNOME's measured GN rows): the adwaita values that shipped in 0.8.3's core
+
+[[entry]]
+row = "GNOME GN-51"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "toolbar.text_button_as_push_button"
+value = true
+source = "gnome-black-box.md GN-51 (S(L)): a text button in a toolbar keeps its fill (fg 10 %), image buttons flat; read again from the dumps (toolbar__rest, light, dark, right to left): the text button 66 x 34, its label's box 32 x 24 at 17 from its side and 5 from its top"
+
+[[entry]]
+row = "GNOME GN-51"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "toolbar.text_button_as_push_button"
+value = true
+source = "gnome-black-box.md GN-51 (S(D)): a text button in a toolbar keeps its fill (fg 10 %), image buttons flat; read again from the dumps (toolbar__rest, light, dark, right to left): the text button 66 x 34, its label's box 32 x 24 at 17 from its side and 5 from its top"
+
+[[entry]]
+row = "GNOME GN-49"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "list.grid_shown"
+value = false
+source = "gnome-black-box.md GN-49, read again from the dumps (core round 74, columnview__rest, light_normal_t1, both runs): a GtkColumnView with show-row-separators and show-column-separators at their defaults draws no line between its rows and none between its columns (the second column's 1 px left border rgba(0,0,0,0)); the lines come only when the two are set"
+
+[[entry]]
+row = "GNOME GN-49"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "list.grid_shown"
+value = false
+source = "gnome-black-box.md GN-49, read again from the dumps (core round 74, columnview__rest, dark_normal_t1, both runs): a GtkColumnView with show-row-separators and show-column-separators at their defaults draws no line between its rows and none between its columns (the second column's 1 px left border rgba(0,0,0,0)); the lines come only when the two are set"
+
+[[entry]]
+row = "GNOME GN-77"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "tab.layout"
+value = "gtk_notebook"
+source = "gnome-black-box.md GN-77 (a Gtk.Notebook, scrollable, 12 tabs, 360 x 120, light and dark, left to right and right to left): on overflow two arrows, one at each end of the bar, 32 x 37, the bar's full height, over the frame's 1 px side line, the one at the strip's end insensitive; enable-popup adds no drawn button; with GN-78 (the bar's line a 1 px bottom border drawn first) and GN-80 (the 8 at each end, the tabs 8 apart): TabLayout::GtkNotebook (core round 75)"
+
+[[entry]]
+row = "GNOME GN-77"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.layout"
+value = "gtk_notebook"
+source = "gnome-black-box.md GN-77 (a Gtk.Notebook, scrollable, 12 tabs, 360 x 120, light and dark, left to right and right to left): on overflow two arrows, one at each end of the bar, 32 x 37, the bar's full height, over the frame's 1 px side line, the one at the strip's end insensitive; enable-popup adds no drawn button; with GN-78 (the bar's line a 1 px bottom border drawn first) and GN-80 (the 8 at each end, the tabs 8 apart): TabLayout::GtkNotebook (core round 75)"
+
+[[entry]]
+row = "GNOME GN-49"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "list.row(NONE; alternate=true).fill"
+value = "none"
+source = "gnome-black-box.md GN-49, read again from the dumps (core round 75, columnview__rest and listbox_plain__rest, light_normal_t1, both runs): one color node under the view and one per-row fill only, the selected row's rgba(53,132,228,0.25); no other row, odd or even, has a fill node, and the PNGs show none: adwaita draws no alternate rows, so its alternate row states no fill (0.7.2's #f5f5f5 / #2a2a2e had no source)"
+
+[[entry]]
+row = "GNOME GN-49"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "list.row(NONE; alternate=true).fill"
+value = "none"
+source = "gnome-black-box.md GN-49, read again from the dumps (core round 75, columnview__rest and listbox_plain__rest, dark_normal_t1, both runs): one color node under the view and one per-row fill only, the selected row's rgba(53,132,228,0.25); no other row, odd or even, has a fill node, and the PNGs show none: adwaita draws no alternate rows, so its alternate row states no fill (0.7.2's #f5f5f5 / #2a2a2e had no source)"
+
+# Core rounds 76 and 77 (2026-12-25 to 26): adwaita's alternate rows (GN-49) and selected tab (GN-46), its
+# $border_color lines at normal contrast and under Contrast::High (GN-46's dumps, gnome-black-box.md section I)
+
+[[entry]]
+row = "GNOME GN-49"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "list.alternate_rows"
+value = false
+source = "gnome-black-box.md GN-49, read again from the dumps (core rounds 74 and 75, columnview__rest and listbox_plain__rest, both runs): GTK's column view and list box draw no alternate rows, no per-row fill but the selected row's; so alternate rows are off (core round 76, review 75 S2)"
+
+[[entry]]
+row = "GNOME GN-49"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "list.alternate_rows"
+value = false
+source = "gnome-black-box.md GN-49, read again from the dumps (core rounds 74 and 75, columnview__rest and listbox_plain__rest, both runs): GTK's column view and list box draw no alternate rows, no per-row fill but the selected row's; so alternate rows are off (core round 76, review 75 S2)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "tab.tab(SELECTED).fill"
+value = "none"
+source = "gnome-black-box.md GN-46 (notebook__rest, notebook__tab1_hover): the selected tab has no fill node, only its 4 px accent line, and hovered it takes the hover fill under the accent line; 0.7.2's window-background fill had no source (core round 76, review 75 MINOR 2)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.tab(SELECTED).fill"
+value = "none"
+source = "gnome-black-box.md GN-46 (notebook__rest, notebook__tab1_hover): the selected tab has no fill node, only its 4 px accent line, and hovered it takes the hover fill under the accent line; 0.7.2's window-background fill had no source (core round 76, review 75 MINOR 2)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "separator.color"
+value = "#0000061f"
+source = "gnome-black-box.md GN-46, its normal dumps read again (core round 77, section I; out/sheet/run{1,2}/light_normal_t1/, both runs): the separator (separator__rest, a color node) rgba(0,0,6,0.12), the window text rgba(0,0,6,0.8) at 15 %, drawn translucent; 0.7.2's opaque #d5d5d5 had no source"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "separator.color"
+value = "#ffffff26"
+source = "gnome-black-box.md GN-46, its normal dumps read again (core round 77, section I; out/sheet/run{1,2}/dark_normal_t1/, both runs): the separator (separator__rest, a color node) rgba(255,255,255,0.15), the window text #ffffff at 15 %, drawn translucent; 0.7.2's opaque #4a4a4e had no source"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "checkbox.indicator(NONE).stroke.color"
+value = "#0000061f"
+source = "gnome-black-box.md GN-46, its normal dumps read again (core round 77, section I; out/sheet/run{1,2}/light_normal_t1/, both runs): an unchecked check box's outline (check_off__rest, an inset shadow) rgba(0,0,6,0.12), the window text rgba(0,0,6,0.8) at 15 %, drawn translucent; 0.7.2's opaque #d5d5d5 had no source"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "checkbox.indicator(NONE).stroke.color"
+value = "#ffffff26"
+source = "gnome-black-box.md GN-46, its normal dumps read again (core round 77, section I; out/sheet/run{1,2}/dark_normal_t1/, both runs): an unchecked check box's outline (check_off__rest, an inset shadow) rgba(255,255,255,0.15), the window text #ffffff at 15 %, drawn translucent; 0.7.2's opaque #4a4a4e had no source"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "radio.indicator(NONE).stroke.color"
+value = "#0000061f"
+source = "gnome-black-box.md GN-46, its normal dumps read again (core round 77, section I; out/sheet/run{1,2}/light_normal_t1/, both runs): an unchecked radio button's outline (radio_off__rest, an inset shadow) rgba(0,0,6,0.12), the window text rgba(0,0,6,0.8) at 15 %, drawn translucent; 0.7.2's opaque #d5d5d5 had no source"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "radio.indicator(NONE).stroke.color"
+value = "#ffffff26"
+source = "gnome-black-box.md GN-46, its normal dumps read again (core round 77, section I; out/sheet/run{1,2}/dark_normal_t1/, both runs): an unchecked radio button's outline (radio_off__rest, an inset shadow) rgba(255,255,255,0.15), the window text #ffffff at 15 %, drawn translucent; 0.7.2's opaque #4a4a4e had no source"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "layout.border_opacity"
+context = { contrast = "high" }
+value = 0.5
+source = "gnome-black-box.md GN-46, its high-contrast dumps (core round 76, review 75 M1; out/sheet/run{1,2}/light_hc_t1/notebook__rest and frame__rest, both runs): the notebook's frame and a GtkFrame's border rgba(0,0,6,0.4), the window text rgba(0,0,6,0.8) at 50 %, against 15 % at normal contrast: the share of the text in a border line, measured"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "layout.border_opacity"
+context = { contrast = "high" }
+value = 0.5
+source = "gnome-black-box.md GN-46, its high-contrast dumps (core round 76, review 75 M1; out/sheet/run{1,2}/dark_hc_t1/notebook__rest and frame__rest, both runs): the notebook's frame and a GtkFrame's border rgba(255,255,255,0.5), the window text #ffffff at 50 %, against 15 % at normal contrast: the share of the text in a border line, measured"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "tab.bar(NONE).stroke.bottom.paint"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome-black-box.md GN-46, its high-contrast dumps (core round 76, review 75 M1; out/sheet/run{1,2}/light_hc_t1/notebook__rest, both runs): the line under the tabs rgba(0,0,6,0.4), the window text rgba(0,0,6,0.8) at exactly 50 % (15 % at normal contrast)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.bar(NONE).stroke.bottom.paint"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome-black-box.md GN-46, its high-contrast dumps (core round 76, review 75 M1; out/sheet/run{1,2}/dark_hc_t1/notebook__rest, both runs): the line under the tabs rgba(255,255,255,0.5), the window text #ffffff at exactly 50 % (15 % at normal contrast)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "tab.indicator(HOVER).fill"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome-black-box.md GN-46, its high-contrast dumps (core round 76, review 75 M1; out/sheet/run{1,2}/light_hc_t1/notebook__tab2_hover, both runs): a hovered unselected tab's 4 px line rgba(0,0,6,0.4), the window text rgba(0,0,6,0.8) at exactly 50 % (15 % at normal contrast)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.indicator(HOVER).fill"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome-black-box.md GN-46, its high-contrast dumps (core round 76, review 75 M1; out/sheet/run{1,2}/dark_hc_t1/notebook__tab2_hover, both runs): a hovered unselected tab's 4 px line rgba(255,255,255,0.5), the window text #ffffff at exactly 50 % (15 % at normal contrast)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "tab.indicator(PRESSED).fill"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome-black-box.md GN-46, its high-contrast dumps (core round 76, review 75 M1; out/sheet/run{1,2}/light_hc_t1/notebook__rest and notebook__tab2_hover, both runs): a hovered or pressed unselected tab's 4 px line, as the line under the tabs, rgba(0,0,6,0.4), the window text rgba(0,0,6,0.8) at exactly 50 %; the pressed state stated with the hovered one (core round 76)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.indicator(PRESSED).fill"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome-black-box.md GN-46, its high-contrast dumps (core round 76, review 75 M1; out/sheet/run{1,2}/dark_hc_t1/notebook__rest and notebook__tab2_hover, both runs): a hovered or pressed unselected tab's 4 px line, as the line under the tabs, rgba(255,255,255,0.5), the window text #ffffff at exactly 50 %; the pressed state stated with the hovered one (core round 76)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "colors.window.border"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome-black-box.md GN-46, its high-contrast dumps read again (core round 77, section I; out/sheet/run{1,2}/light_hc_t1/, both runs): every $border_color line rgba(0,0,6,0.4), the window text rgba(0,0,6,0.8) at 50 %, drawn translucent: the default border colour, a GtkFrame's 1 px border (frame__rest, its PNG #969699 over the window's #fafafb) and the notebook's frame (notebook__rest)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "colors.window.border"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome-black-box.md GN-46, its high-contrast dumps read again (core round 77, section I; out/sheet/run{1,2}/dark_hc_t1/, both runs): every $border_color line rgba(255,255,255,0.5), the window text #ffffff at 50 %, drawn translucent: the default border colour, a GtkFrame's 1 px border (frame__rest, its PNG #919193 over the window's #222226) and the notebook's frame (notebook__rest)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "separator.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome-black-box.md GN-46, its high-contrast dumps read again (core round 77, section I; out/sheet/run{1,2}/light_hc_t1/, both runs): the separator (separator__rest) rgba(0,0,6,0.4), the window text rgba(0,0,6,0.8) at 50 %, drawn translucent (15 % at normal contrast)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "separator.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome-black-box.md GN-46, its high-contrast dumps read again (core round 77, section I; out/sheet/run{1,2}/dark_hc_t1/, both runs): the separator (separator__rest) rgba(255,255,255,0.5), the window text #ffffff at 50 %, drawn translucent (15 % at normal contrast)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "splitter.handle(NONE).fill"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome-black-box.md GN-46, its high-contrast dumps read again (core round 77, section I; out/sheet/run{1,2}/light_hc_t1/, both runs): the paned's line (paned__rest) rgba(0,0,6,0.4), the window text rgba(0,0,6,0.8) at 50 %, drawn translucent (15 % at normal contrast)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "splitter.handle(NONE).fill"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome-black-box.md GN-46, its high-contrast dumps read again (core round 77, section I; out/sheet/run{1,2}/dark_hc_t1/, both runs): the paned's line (paned__rest) rgba(255,255,255,0.5), the window text #ffffff at 50 %, drawn translucent (15 % at normal contrast)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "list.container(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome-black-box.md GN-46, its high-contrast dumps read again (core round 77, section I; out/sheet/run{1,2}/light_hc_t1/, both runs): the boxed list's 1 px outline (listbox_boxed__rest) rgba(0,0,6,0.4), the window text rgba(0,0,6,0.8) at 50 %, drawn translucent"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "list.container(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome-black-box.md GN-46, its high-contrast dumps read again (core round 77, section I; out/sheet/run{1,2}/dark_hc_t1/, both runs): the boxed list's 1 px outline (listbox_boxed__rest) rgba(255,255,255,0.5), the window text #ffffff at 50 %, drawn translucent"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "checkbox.indicator(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome-black-box.md GN-46, its high-contrast dumps read again (core round 77, section I; out/sheet/run{1,2}/light_hc_t1/, both runs): an unchecked check box's outline (check_off__rest, an inset shadow) rgba(0,0,6,0.4), the window text rgba(0,0,6,0.8) at 50 %, drawn translucent (15 % at normal contrast)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "checkbox.indicator(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome-black-box.md GN-46, its high-contrast dumps read again (core round 77, section I; out/sheet/run{1,2}/dark_hc_t1/, both runs): an unchecked check box's outline (check_off__rest, an inset shadow) rgba(255,255,255,0.5), the window text #ffffff at 50 %, drawn translucent (15 % at normal contrast)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "radio.indicator(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome-black-box.md GN-46, its high-contrast dumps read again (core round 77, section I; out/sheet/run{1,2}/light_hc_t1/, both runs): an unchecked radio button's outline (radio_off__rest, an inset shadow) rgba(0,0,6,0.4), the window text rgba(0,0,6,0.8) at 50 %, drawn translucent (15 % at normal contrast)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "radio.indicator(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome-black-box.md GN-46, its high-contrast dumps read again (core round 77, section I; out/sheet/run{1,2}/dark_hc_t1/, both runs): an unchecked radio button's outline (radio_off__rest, an inset shadow) rgba(255,255,255,0.5), the window text #ffffff at 50 %, drawn translucent (15 % at normal contrast)"
+
+# kde-more.md K1120 and K1133 (core round 77): kde-breeze's title bar under another title font and another
+# button size; the values hang on the reader's inputs (the title font's face, breezerc), so tests hold them
+
+[[entry]]
+row = "KDE K1120"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "the title font's M height T (SystemOverrides::kde_title_font_m_height), fonts::qt_tight_m::qt_tight_m_height for a face and a pixel size"
+value = "K6 in 64-bit integers: scale = (px·64·65536 + U/2) / U; v = (o_top·scale + 32768) >> 16; fit = (v + 40) / 64 · 64; ns = (scale·fit + v/2) / v; cap = (M_top·ns + 32768) >> 16; T = (cap + 32) / 64; for a group A face alone (glyf outlines, the glyphs o, M and H, M's box from 0 to H's top, no synthetic bold), None elsewhere"
+source = "kde-more.md K1120 (measured, probe Q54, KQ-54.2: 2418 of 2418 readings of group A, 39 faces of 20 families, Qt with fontconfig's slight hinting at scale 1; a fit, traced in no source), K1119 (a point size drawn at px = round(pt · 96 / 72)), K1122 (an emboldened face), K1123 (no rule outside group A); worked check Noto Sans 10 pt, px 13, T 9 (core round 77)"
+test = "src/fonts/qt_tight_m.rs::every_reading_of_q54_s_group_a_faces_is_reproduced"
+
+[[entry]]
+row = "KDE K1120"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.title_bar(normal).min_size[1]; window.caption_button(WindowIcon | Minimize | Maximize | Close).min_size, max_size and margin; window.caption_icon(WindowIcon)'s size; under a title font other than Noto Sans 10 pt, from its T, at the default button size"
+value = "bar 2g + 4s, box and buttons 2g, margin 2s, g = 2 · ceil(T / 2), s = floor(g / 4): T 14 (Noto Sans 14 pt) 40, 28, 6; T 7 (6 pt) 24, 16, 4; T 24 (24 pt) 72, 48, 12; stated only at a known display scale of 1, the hint style unread or slight, antialiasing unread or on, no side borders and a title font read; the maximized bar stated under the default font and button size alone"
+source = "kde-more.md K1120 (T by K6, probe Q54) with K1107's fit (probe Q52, 44 readings; Noto Sans 6, 14 and 24 pt measured T 7, 14, 24 and bars 24, 40, 72) and K1134 (no side borders); the test gives T to the preset, so the face's T is K1120's own entry above (core round 77)"
+test = "src/presets/kde/tests.rs::another_title_font_lays_the_bar_by_its_m_height"
+
+[[entry]]
+row = "KDE K1133"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.title_bar(normal).min_size[1]; window.caption_button(WindowIcon | Minimize | Maximize | Close).min_size, max_size and margin; under breezerc [Windeco] ButtonSize"
+value = "B = k g, k 1, 1.5, 2, 2.5, 3.5 for ButtonTiny, ButtonSmall, ButtonDefault, ButtonLarge, ButtonVeryLarge (or 0 to 4); bar max(B, H) + 4s, box and buttons B, margin 2s: g 10 (the default font) Tiny 26, 10; Small 26, 15; Large 33, 25; VeryLarge 43, 35; g 14 (Noto Sans 14 pt) Tiny 38, 14; Small 38, 21; Large 47, 35; VeryLarge 61, 49; the values that take no effect (ButtonHuge and others) the default's 28, 20, 4; any other value None"
+source = "kde-more.md K1133 (measured, probe Q55, KQ-55.10: readings at g 10 and 14), K1135 (the one rule); H from the title font's line metrics, None where Qt's height() and the rounded-up line spacing differ and either passes B; the reader reads breezerc's key (SystemOverrides::kde_decoration_button_size) (core round 77)"
+test = "src/presets/kde/tests.rs::another_title_font_lays_the_bar_by_its_m_height"
+
+# Core round 78 (2026-12-26): adwaita's window border as GTK draws it (GN-46's pixels); kde-breeze's caption
+# buttons hovered and pressed and their glyphs (K1124 to K1128), the frame's borders (K1134, K1136, K1137), the
+# header's least section (K1117, K1146) and the window icon's ink without a Header group (K1143, K1144). The
+# rules' indices are those of the snapshots at f06c60fff (native-theme/tests/snapshots/kde-breeze.{light,dark}.json)
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "light"
+at = "colors.window.border"
+value = "#dcdcdd"
+source = "gnome-black-box.md GN-46, section I (frame__rest's PNG, out/sheet/run{1,2}/light_normal_t1/, both runs, GTK 4.24.2, libadwaita 1.10.0): a GtkFrame's 1 px border drawn #dcdcdd over the window's #fafafb; platform-facts.md §2.1.3's #dcdcde is the computed blend of the window text at 15 %, its blue channel rounded up where GTK's pixel has it rounded down (core round 78)"
+
+[[entry]]
+row = "GNOME GN-46"
+release = "0.8.3"
+preset = "adwaita"
+scheme = "dark"
+at = "colors.window.border"
+value = "#434346"
+source = "gnome-black-box.md GN-46, section I (frame__rest's PNG, out/sheet/run{1,2}/dark_normal_t1/, both runs, GTK 4.24.2, libadwaita 1.10.0): a GtkFrame's 1 px border drawn #434346 over the window's #222226; platform-facts.md §2.1.3's #434347 is the computed blend of the window text at 15 %, its blue channel rounded up where GTK's pixel has it rounded down (core round 78)"
+
+[[entry]]
+row = "KDE K1127"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_button.rules[5].caption_button"
+value = { transition = { duration_ms = 0, delay_ms = 0, timing = "linear" }, fades = "none" }
+source = "kde-more.md K1127 (measured, probe Q55, KQ-55.4, the private virtual KWin: in all 288 series, hover in, leave, press and release off, every frame equals the series' final look; no fade with [KDE] AnimationDurationFactor=4 or breezerc AnimationsEnabled=true, AnimationsDuration=1000 either): the minimize button at rest, no transition and no fade, so its hover and press looks come in the next frame (core round 78)"
+
+[[entry]]
+row = "KDE K1127"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_button.rules[6].caption_button"
+value = { transition = { duration_ms = 0, delay_ms = 0, timing = "linear" }, fades = "none" }
+source = "kde-more.md K1127 (measured, probe Q55, KQ-55.4, the private virtual KWin: in all 288 series, hover in, leave, press and release off, every frame equals the series' final look; no fade with [KDE] AnimationDurationFactor=4 or breezerc AnimationsEnabled=true, AnimationsDuration=1000 either): the maximize button at rest, no transition and no fade, so its hover and press looks come in the next frame (core round 78)"
+
+[[entry]]
+row = "KDE K1127"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_button.rules[7].caption_button"
+value = { transition = { duration_ms = 0, delay_ms = 0, timing = "linear" }, fades = "none" }
+source = "kde-more.md K1127 (measured, probe Q55, KQ-55.4, the private virtual KWin: in all 288 series, hover in, leave, press and release off, every frame equals the series' final look; no fade with [KDE] AnimationDurationFactor=4 or breezerc AnimationsEnabled=true, AnimationsDuration=1000 either): the restore button at rest, no transition and no fade, so its hover and press looks come in the next frame (core round 78)"
+
+[[entry]]
+row = "KDE K1127"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_button.rules[8].caption_button"
+value = { transition = { duration_ms = 0, delay_ms = 0, timing = "linear" }, fades = "none" }
+source = "kde-more.md K1127 (measured, probe Q55, KQ-55.4, the private virtual KWin: in all 288 series, hover in, leave, press and release off, every frame equals the series' final look; no fade with [KDE] AnimationDurationFactor=4 or breezerc AnimationsEnabled=true, AnimationsDuration=1000 either): the close button at rest, no transition and no fade, so its hover and press looks come in the next frame (core round 78)"
+
+[[entry]]
+row = "KDE K1125"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_button.rules[9].caption_button"
+value = { fill = "#232629", corners = "pill" }
+source = "kde-more.md K1125 (measured, probe Q55, KQ-55.2, light and dark, active and inactive): a hovered minimize, maximize or restore button is the foreground, opaque, over every bar colour read; #232629 is the Header, the Window and the Button set's ForegroundNormal alike, so the preset states it where all three are one; K1124 (KQ-55.1): a filled circle 0.9 B across centred on the button's box, no outline, stated as a pill on the box (the 0.9 in WindowIconRule::KWinDecoration's doc); the minimize button hovered (core round 78)"
+
+[[entry]]
+row = "KDE K1125"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_button.rules[10].caption_button"
+value = { fill = "#232629", corners = "pill" }
+source = "kde-more.md K1125 (measured, probe Q55, KQ-55.2, light and dark, active and inactive): a hovered minimize, maximize or restore button is the foreground, opaque, over every bar colour read; #232629 is the Header, the Window and the Button set's ForegroundNormal alike, so the preset states it where all three are one; K1124 (KQ-55.1): a filled circle 0.9 B across centred on the button's box, no outline, stated as a pill on the box (the 0.9 in WindowIconRule::KWinDecoration's doc); the maximize button hovered (core round 78)"
+
+[[entry]]
+row = "KDE K1125"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_button.rules[11].caption_button"
+value = { fill = "#232629", corners = "pill" }
+source = "kde-more.md K1125 (measured, probe Q55, KQ-55.2, light and dark, active and inactive): a hovered minimize, maximize or restore button is the foreground, opaque, over every bar colour read; #232629 is the Header, the Window and the Button set's ForegroundNormal alike, so the preset states it where all three are one; K1124 (KQ-55.1): a filled circle 0.9 B across centred on the button's box, no outline, stated as a pill on the box (the 0.9 in WindowIconRule::KWinDecoration's doc); the restore button hovered (core round 78)"
+
+[[entry]]
+row = "KDE K1126"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_button.rules[12].caption_button"
+value = { fill = "#2326294d", corners = "pill" }
+source = "kde-more.md K1126 (measured, probe Q55, KQ-55.3): a pressed minimize, maximize or restore button is the foreground at 30 % over the bar, per reading 0.299 to 0.305 over 12, 0.30 within 1 per channel (#a6a8ab over the active bar #dee0e2); the alpha 0.30 written floor(0.30 · 255 + 0.5) = 77; the same circle as hovered (K1124); the minimize button pressed (core round 78)"
+
+[[entry]]
+row = "KDE K1126"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_button.rules[13].caption_button"
+value = { fill = "#2326294d", corners = "pill" }
+source = "kde-more.md K1126 (measured, probe Q55, KQ-55.3): a pressed minimize, maximize or restore button is the foreground at 30 % over the bar, per reading 0.299 to 0.305 over 12, 0.30 within 1 per channel (#a6a8ab over the active bar #dee0e2); the alpha 0.30 written floor(0.30 · 255 + 0.5) = 77; the same circle as hovered (K1124); the maximize button pressed (core round 78)"
+
+[[entry]]
+row = "KDE K1126"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_button.rules[14].caption_button"
+value = { fill = "#2326294d", corners = "pill" }
+source = "kde-more.md K1126 (measured, probe Q55, KQ-55.3): a pressed minimize, maximize or restore button is the foreground at 30 % over the bar, per reading 0.299 to 0.305 over 12, 0.30 within 1 per channel (#a6a8ab over the active bar #dee0e2); the alpha 0.30 written floor(0.30 · 255 + 0.5) = 77; the same circle as hovered (K1124); the restore button pressed (core round 78)"
+
+[[entry]]
+row = "KDE K1125"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_button.rules[15].caption_button"
+value = { fill = "#ff98a2", corners = "pill" }
+source = "kde-more.md K1125 (measured, probe Q55, KQ-55.2): a hovered close button is #ff98a2 in the active window, opaque, light and dark alike (no value of either scheme file); stated where the scheme's negative text is #da4453, as in both schemes read, and a Header group is present; K1124: the circle, a pill on the box (core round 78)"
+
+[[entry]]
+row = "KDE K1126"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_button.rules[16].caption_button"
+value = { fill = "#6d2229", corners = "pill" }
+source = "kde-more.md K1126 (measured, probe Q55, KQ-55.3): a pressed close button is #6d2229, opaque, active and inactive, light and dark, over all three bar colours read; stated as the close button's hover colour (K1125); K1124: the circle, a pill on the box (core round 78)"
+
+[[entry]]
+row = "KDE K1128"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_icon.rules[1].caption_icon"
+value = { color = "#232629", fades = "none" }
+source = "kde-more.md K1128 (measured, probe Q55, KQ-55.5): the resting glyphs in the foreground, in the inactive window too (the files' inactive [WM] foregrounds #707d8a / #a1a9b1 not used); K1127: no fade; the minimize glyph at rest, stated where the foreground is (core round 78)"
+
+[[entry]]
+row = "KDE K1128"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_icon.rules[2].caption_icon"
+value = { color = "#232629", fades = "none" }
+source = "kde-more.md K1128 (measured, probe Q55, KQ-55.5): the resting glyphs in the foreground, in the inactive window too (the files' inactive [WM] foregrounds #707d8a / #a1a9b1 not used); K1127: no fade; the maximize glyph at rest, stated where the foreground is (core round 78)"
+
+[[entry]]
+row = "KDE K1128"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_icon.rules[3].caption_icon"
+value = { color = "#232629", fades = "none" }
+source = "kde-more.md K1128 (measured, probe Q55, KQ-55.5): the resting glyphs in the foreground, in the inactive window too (the files' inactive [WM] foregrounds #707d8a / #a1a9b1 not used); K1127: no fade; the restore glyph at rest, stated where the foreground is (core round 78)"
+
+[[entry]]
+row = "KDE K1128"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_icon.rules[4].caption_icon"
+value = { color = "#232629", fades = "none" }
+source = "kde-more.md K1128 (measured, probe Q55, KQ-55.5): the resting glyphs in the foreground, in the inactive window too (the files' inactive [WM] foregrounds #707d8a / #a1a9b1 not used); K1127: no fade; the close glyph at rest, stated where the foreground is (core round 78)"
+
+[[entry]]
+row = "KDE K1125"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_icon.rules[5].caption_icon"
+value = { color = "#dee0e2" }
+source = "kde-more.md K1125, K1126 (measured, probe Q55, KQ-55.2, KQ-55.3): the glyph of a hovered or pressed button in the title bar's own fill, its fully covered pixels exactly the bar's colour, over every bar colour read; the active bar #dee0e2 (kde.md D33); the minimize glyph hovered (core round 78)"
+
+[[entry]]
+row = "KDE K1125"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_icon.rules[6].caption_icon"
+value = { color = "#dee0e2" }
+source = "kde-more.md K1125, K1126 (measured, probe Q55, KQ-55.2, KQ-55.3): the glyph of a hovered or pressed button in the title bar's own fill, its fully covered pixels exactly the bar's colour, over every bar colour read; the active bar #dee0e2 (kde.md D33); the minimize glyph pressed (core round 78)"
+
+[[entry]]
+row = "KDE K1125"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_icon.rules[7].caption_icon"
+value = { color = "#dee0e2" }
+source = "kde-more.md K1125, K1126 (measured, probe Q55, KQ-55.2, KQ-55.3): the glyph of a hovered or pressed button in the title bar's own fill, its fully covered pixels exactly the bar's colour, over every bar colour read; the active bar #dee0e2 (kde.md D33); the maximize glyph hovered (core round 78)"
+
+[[entry]]
+row = "KDE K1125"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_icon.rules[8].caption_icon"
+value = { color = "#dee0e2" }
+source = "kde-more.md K1125, K1126 (measured, probe Q55, KQ-55.2, KQ-55.3): the glyph of a hovered or pressed button in the title bar's own fill, its fully covered pixels exactly the bar's colour, over every bar colour read; the active bar #dee0e2 (kde.md D33); the maximize glyph pressed (core round 78)"
+
+[[entry]]
+row = "KDE K1125"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_icon.rules[9].caption_icon"
+value = { color = "#dee0e2" }
+source = "kde-more.md K1125, K1126 (measured, probe Q55, KQ-55.2, KQ-55.3): the glyph of a hovered or pressed button in the title bar's own fill, its fully covered pixels exactly the bar's colour, over every bar colour read; the active bar #dee0e2 (kde.md D33); the restore glyph hovered (core round 78)"
+
+[[entry]]
+row = "KDE K1125"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_icon.rules[10].caption_icon"
+value = { color = "#dee0e2" }
+source = "kde-more.md K1125, K1126 (measured, probe Q55, KQ-55.2, KQ-55.3): the glyph of a hovered or pressed button in the title bar's own fill, its fully covered pixels exactly the bar's colour, over every bar colour read; the active bar #dee0e2 (kde.md D33); the restore glyph pressed (core round 78)"
+
+[[entry]]
+row = "KDE K1125"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_icon.rules[11].caption_icon"
+value = { color = "#dee0e2" }
+source = "kde-more.md K1125, K1126 (measured, probe Q55, KQ-55.2, KQ-55.3): the glyph of a hovered or pressed button in the title bar's own fill, its fully covered pixels exactly the bar's colour, over every bar colour read; the active bar #dee0e2 (kde.md D33); the close glyph hovered (core round 78)"
+
+[[entry]]
+row = "KDE K1125"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_icon.rules[12].caption_icon"
+value = { color = "#dee0e2" }
+source = "kde-more.md K1125, K1126 (measured, probe Q55, KQ-55.2, KQ-55.3): the glyph of a hovered or pressed button in the title bar's own fill, its fully covered pixels exactly the bar's colour, over every bar colour read; the active bar #dee0e2 (kde.md D33); the close glyph pressed (core round 78)"
+
+[[entry]]
+row = "KDE K1125"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_button(Minimize | Maximize | Restore | Close) and window.caption_icon of the same kinds, HOVER and PRESSED, in an inactive window"
+context = { window_active = false }
+value = "minimize, maximize and restore hovered #232629, pressed #2326294d (#b2b3b5 over the inactive bar #eff0f1 within 1); close hovered #da4453, pressed #6d2229; every one a pill; the glyphs #232629 at rest and the inactive bar's #eff0f1 hovered and pressed; no fade"
+source = "kde-more.md K1124 to K1128 (measured, probe Q55, active and inactive): close hovered #da4453 in the inactive window (the files' ForegroundNegative), #ff98a2 in the active one; the pressed foreground at 30 % reads #b2b3b5 over the inactive bar #eff0f1; the glyphs in the foreground at rest in the inactive window too and in the bar's own fill hovered and pressed (core round 78)"
+test = "src/presets/kde/tests.rs::the_caption_buttons_hover_and_press_as_q55_read"
+
+[[entry]]
+row = "KDE K1134"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.frame_borders"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "kde-more.md K1134 (measured, probe Q55, KQ-55.11): kwinrc BorderSizeAuto true, or unset, ignores BorderSize and gives None's 0 borders; the preset, read with no kwinrc, states no border on any side (core round 78)"
+
+[[entry]]
+row = "KDE K1117"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.header_min_section_size"
+value = 49.0
+source = "kde-more.md K1117 (measured, probe Q56, KQ-56.1: minimumSectionSize 49 is the floor of a ResizeToContents section, an empty label 49; the header font Noto Sans 10 pt, 13 px, weight 400, at scales 1 and 0.75, both directions); K1146 (Q56's addendum: 46 under Qt's own default font), so stated at the font K1117 read alone (core round 78)"
+
+[[entry]]
+row = "KDE K1146"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.header_min_section_size under another body font or a text scale"
+value = "unstated under Noto Sans 11 pt, Inter 10 pt and at text scale 1.5; 49 under Noto Sans 10 pt"
+source = "kde-more.md K1146 (measured, Q56's addendum: without the KDE platform theme, Qt's own default font, the least section size 46 against 49 at Noto Sans 10): the least size follows the font, so K1117's 49 holds at its font alone (core round 78)"
+test = "src/presets/kde/tests.rs::the_header_s_least_section_is_k1117_s_at_the_font_it_was_read_at"
+
+[[entry]]
+row = "KDE K1127"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_button.rules[5].caption_button"
+value = { transition = { duration_ms = 0, delay_ms = 0, timing = "linear" }, fades = "none" }
+source = "kde-more.md K1127 (measured, probe Q55, KQ-55.4, the private virtual KWin: in all 288 series, hover in, leave, press and release off, every frame equals the series' final look; no fade with [KDE] AnimationDurationFactor=4 or breezerc AnimationsEnabled=true, AnimationsDuration=1000 either): the minimize button at rest, no transition and no fade, so its hover and press looks come in the next frame (core round 78)"
+
+[[entry]]
+row = "KDE K1127"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_button.rules[6].caption_button"
+value = { transition = { duration_ms = 0, delay_ms = 0, timing = "linear" }, fades = "none" }
+source = "kde-more.md K1127 (measured, probe Q55, KQ-55.4, the private virtual KWin: in all 288 series, hover in, leave, press and release off, every frame equals the series' final look; no fade with [KDE] AnimationDurationFactor=4 or breezerc AnimationsEnabled=true, AnimationsDuration=1000 either): the maximize button at rest, no transition and no fade, so its hover and press looks come in the next frame (core round 78)"
+
+[[entry]]
+row = "KDE K1127"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_button.rules[7].caption_button"
+value = { transition = { duration_ms = 0, delay_ms = 0, timing = "linear" }, fades = "none" }
+source = "kde-more.md K1127 (measured, probe Q55, KQ-55.4, the private virtual KWin: in all 288 series, hover in, leave, press and release off, every frame equals the series' final look; no fade with [KDE] AnimationDurationFactor=4 or breezerc AnimationsEnabled=true, AnimationsDuration=1000 either): the restore button at rest, no transition and no fade, so its hover and press looks come in the next frame (core round 78)"
+
+[[entry]]
+row = "KDE K1127"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_button.rules[8].caption_button"
+value = { transition = { duration_ms = 0, delay_ms = 0, timing = "linear" }, fades = "none" }
+source = "kde-more.md K1127 (measured, probe Q55, KQ-55.4, the private virtual KWin: in all 288 series, hover in, leave, press and release off, every frame equals the series' final look; no fade with [KDE] AnimationDurationFactor=4 or breezerc AnimationsEnabled=true, AnimationsDuration=1000 either): the close button at rest, no transition and no fade, so its hover and press looks come in the next frame (core round 78)"
+
+[[entry]]
+row = "KDE K1125"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_button.rules[9].caption_button"
+value = { fill = "#fcfcfc", corners = "pill" }
+source = "kde-more.md K1125 (measured, probe Q55, KQ-55.2, light and dark, active and inactive): a hovered minimize, maximize or restore button is the foreground, opaque, over every bar colour read; #fcfcfc is the Header, the Window and the Button set's ForegroundNormal alike, so the preset states it where all three are one; K1124 (KQ-55.1): a filled circle 0.9 B across centred on the button's box, no outline, stated as a pill on the box (the 0.9 in WindowIconRule::KWinDecoration's doc); the minimize button hovered (core round 78)"
+
+[[entry]]
+row = "KDE K1125"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_button.rules[10].caption_button"
+value = { fill = "#fcfcfc", corners = "pill" }
+source = "kde-more.md K1125 (measured, probe Q55, KQ-55.2, light and dark, active and inactive): a hovered minimize, maximize or restore button is the foreground, opaque, over every bar colour read; #fcfcfc is the Header, the Window and the Button set's ForegroundNormal alike, so the preset states it where all three are one; K1124 (KQ-55.1): a filled circle 0.9 B across centred on the button's box, no outline, stated as a pill on the box (the 0.9 in WindowIconRule::KWinDecoration's doc); the maximize button hovered (core round 78)"
+
+[[entry]]
+row = "KDE K1125"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_button.rules[11].caption_button"
+value = { fill = "#fcfcfc", corners = "pill" }
+source = "kde-more.md K1125 (measured, probe Q55, KQ-55.2, light and dark, active and inactive): a hovered minimize, maximize or restore button is the foreground, opaque, over every bar colour read; #fcfcfc is the Header, the Window and the Button set's ForegroundNormal alike, so the preset states it where all three are one; K1124 (KQ-55.1): a filled circle 0.9 B across centred on the button's box, no outline, stated as a pill on the box (the 0.9 in WindowIconRule::KWinDecoration's doc); the restore button hovered (core round 78)"
+
+[[entry]]
+row = "KDE K1126"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_button.rules[12].caption_button"
+value = { fill = "#fcfcfc4d", corners = "pill" }
+source = "kde-more.md K1126 (measured, probe Q55, KQ-55.3): a pressed minimize, maximize or restore button is the foreground at 30 % over the bar, per reading 0.299 to 0.305 over 12, 0.30 within 1 per channel (#686a6d over the active bar #292c30); the alpha 0.30 written floor(0.30 · 255 + 0.5) = 77; the same circle as hovered (K1124); the minimize button pressed (core round 78)"
+
+[[entry]]
+row = "KDE K1126"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_button.rules[13].caption_button"
+value = { fill = "#fcfcfc4d", corners = "pill" }
+source = "kde-more.md K1126 (measured, probe Q55, KQ-55.3): a pressed minimize, maximize or restore button is the foreground at 30 % over the bar, per reading 0.299 to 0.305 over 12, 0.30 within 1 per channel (#686a6d over the active bar #292c30); the alpha 0.30 written floor(0.30 · 255 + 0.5) = 77; the same circle as hovered (K1124); the maximize button pressed (core round 78)"
+
+[[entry]]
+row = "KDE K1126"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_button.rules[14].caption_button"
+value = { fill = "#fcfcfc4d", corners = "pill" }
+source = "kde-more.md K1126 (measured, probe Q55, KQ-55.3): a pressed minimize, maximize or restore button is the foreground at 30 % over the bar, per reading 0.299 to 0.305 over 12, 0.30 within 1 per channel (#686a6d over the active bar #292c30); the alpha 0.30 written floor(0.30 · 255 + 0.5) = 77; the same circle as hovered (K1124); the restore button pressed (core round 78)"
+
+[[entry]]
+row = "KDE K1125"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_button.rules[15].caption_button"
+value = { fill = "#ff98a2", corners = "pill" }
+source = "kde-more.md K1125 (measured, probe Q55, KQ-55.2): a hovered close button is #ff98a2 in the active window, opaque, light and dark alike (no value of either scheme file); stated where the scheme's negative text is #da4453, as in both schemes read, and a Header group is present; K1124: the circle, a pill on the box (core round 78)"
+
+[[entry]]
+row = "KDE K1126"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_button.rules[16].caption_button"
+value = { fill = "#6d2229", corners = "pill" }
+source = "kde-more.md K1126 (measured, probe Q55, KQ-55.3): a pressed close button is #6d2229, opaque, active and inactive, light and dark, over all three bar colours read; stated as the close button's hover colour (K1125); K1124: the circle, a pill on the box (core round 78)"
+
+[[entry]]
+row = "KDE K1128"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_icon.rules[1].caption_icon"
+value = { color = "#fcfcfc", fades = "none" }
+source = "kde-more.md K1128 (measured, probe Q55, KQ-55.5): the resting glyphs in the foreground, in the inactive window too (the files' inactive [WM] foregrounds #707d8a / #a1a9b1 not used); K1127: no fade; the minimize glyph at rest, stated where the foreground is (core round 78)"
+
+[[entry]]
+row = "KDE K1128"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_icon.rules[2].caption_icon"
+value = { color = "#fcfcfc", fades = "none" }
+source = "kde-more.md K1128 (measured, probe Q55, KQ-55.5): the resting glyphs in the foreground, in the inactive window too (the files' inactive [WM] foregrounds #707d8a / #a1a9b1 not used); K1127: no fade; the maximize glyph at rest, stated where the foreground is (core round 78)"
+
+[[entry]]
+row = "KDE K1128"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_icon.rules[3].caption_icon"
+value = { color = "#fcfcfc", fades = "none" }
+source = "kde-more.md K1128 (measured, probe Q55, KQ-55.5): the resting glyphs in the foreground, in the inactive window too (the files' inactive [WM] foregrounds #707d8a / #a1a9b1 not used); K1127: no fade; the restore glyph at rest, stated where the foreground is (core round 78)"
+
+[[entry]]
+row = "KDE K1128"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_icon.rules[4].caption_icon"
+value = { color = "#fcfcfc", fades = "none" }
+source = "kde-more.md K1128 (measured, probe Q55, KQ-55.5): the resting glyphs in the foreground, in the inactive window too (the files' inactive [WM] foregrounds #707d8a / #a1a9b1 not used); K1127: no fade; the close glyph at rest, stated where the foreground is (core round 78)"
+
+[[entry]]
+row = "KDE K1125"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_icon.rules[5].caption_icon"
+value = { color = "#292c30" }
+source = "kde-more.md K1125, K1126 (measured, probe Q55, KQ-55.2, KQ-55.3): the glyph of a hovered or pressed button in the title bar's own fill, its fully covered pixels exactly the bar's colour, over every bar colour read; the active bar #292c30 (kde.md D33); the minimize glyph hovered (core round 78)"
+
+[[entry]]
+row = "KDE K1125"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_icon.rules[6].caption_icon"
+value = { color = "#292c30" }
+source = "kde-more.md K1125, K1126 (measured, probe Q55, KQ-55.2, KQ-55.3): the glyph of a hovered or pressed button in the title bar's own fill, its fully covered pixels exactly the bar's colour, over every bar colour read; the active bar #292c30 (kde.md D33); the minimize glyph pressed (core round 78)"
+
+[[entry]]
+row = "KDE K1125"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_icon.rules[7].caption_icon"
+value = { color = "#292c30" }
+source = "kde-more.md K1125, K1126 (measured, probe Q55, KQ-55.2, KQ-55.3): the glyph of a hovered or pressed button in the title bar's own fill, its fully covered pixels exactly the bar's colour, over every bar colour read; the active bar #292c30 (kde.md D33); the maximize glyph hovered (core round 78)"
+
+[[entry]]
+row = "KDE K1125"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_icon.rules[8].caption_icon"
+value = { color = "#292c30" }
+source = "kde-more.md K1125, K1126 (measured, probe Q55, KQ-55.2, KQ-55.3): the glyph of a hovered or pressed button in the title bar's own fill, its fully covered pixels exactly the bar's colour, over every bar colour read; the active bar #292c30 (kde.md D33); the maximize glyph pressed (core round 78)"
+
+[[entry]]
+row = "KDE K1125"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_icon.rules[9].caption_icon"
+value = { color = "#292c30" }
+source = "kde-more.md K1125, K1126 (measured, probe Q55, KQ-55.2, KQ-55.3): the glyph of a hovered or pressed button in the title bar's own fill, its fully covered pixels exactly the bar's colour, over every bar colour read; the active bar #292c30 (kde.md D33); the restore glyph hovered (core round 78)"
+
+[[entry]]
+row = "KDE K1125"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_icon.rules[10].caption_icon"
+value = { color = "#292c30" }
+source = "kde-more.md K1125, K1126 (measured, probe Q55, KQ-55.2, KQ-55.3): the glyph of a hovered or pressed button in the title bar's own fill, its fully covered pixels exactly the bar's colour, over every bar colour read; the active bar #292c30 (kde.md D33); the restore glyph pressed (core round 78)"
+
+[[entry]]
+row = "KDE K1125"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_icon.rules[11].caption_icon"
+value = { color = "#292c30" }
+source = "kde-more.md K1125, K1126 (measured, probe Q55, KQ-55.2, KQ-55.3): the glyph of a hovered or pressed button in the title bar's own fill, its fully covered pixels exactly the bar's colour, over every bar colour read; the active bar #292c30 (kde.md D33); the close glyph hovered (core round 78)"
+
+[[entry]]
+row = "KDE K1125"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_icon.rules[12].caption_icon"
+value = { color = "#292c30" }
+source = "kde-more.md K1125, K1126 (measured, probe Q55, KQ-55.2, KQ-55.3): the glyph of a hovered or pressed button in the title bar's own fill, its fully covered pixels exactly the bar's colour, over every bar colour read; the active bar #292c30 (kde.md D33); the close glyph pressed (core round 78)"
+
+[[entry]]
+row = "KDE K1125"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_button(Minimize | Maximize | Restore | Close) and window.caption_icon of the same kinds, HOVER and PRESSED, in an inactive window"
+context = { window_active = false }
+value = "minimize, maximize and restore hovered #fcfcfc, pressed #fcfcfc4d (#626466 over the inactive bar #202326 within 1); close hovered #da4453, pressed #6d2229; every one a pill; the glyphs #fcfcfc at rest and the inactive bar's #202326 hovered and pressed; no fade"
+source = "kde-more.md K1124 to K1128 (measured, probe Q55, active and inactive): close hovered #da4453 in the inactive window (the files' ForegroundNegative), #ff98a2 in the active one; the pressed foreground at 30 % reads #626466 over the inactive bar #202326; the glyphs in the foreground at rest in the inactive window too and in the bar's own fill hovered and pressed (core round 78)"
+test = "src/presets/kde/tests.rs::the_caption_buttons_hover_and_press_as_q55_read"
+
+[[entry]]
+row = "KDE K1134"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.frame_borders"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "kde-more.md K1134 (measured, probe Q55, KQ-55.11): kwinrc BorderSizeAuto true, or unset, ignores BorderSize and gives None's 0 borders; the preset, read with no kwinrc, states no border on any side (core round 78)"
+
+[[entry]]
+row = "KDE K1117"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.header_min_section_size"
+value = 49.0
+source = "kde-more.md K1117 (measured, probe Q56, KQ-56.1: minimumSectionSize 49 is the floor of a ResizeToContents section, an empty label 49; the header font Noto Sans 10 pt, 13 px, weight 400, at scales 1 and 0.75, both directions); K1146 (Q56's addendum: 46 under Qt's own default font), so stated at the font K1117 read alone (core round 78)"
+
+[[entry]]
+row = "KDE K1146"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.header_min_section_size under another body font or a text scale"
+value = "unstated under Noto Sans 11 pt, Inter 10 pt and at text scale 1.5; 49 under Noto Sans 10 pt"
+source = "kde-more.md K1146 (measured, Q56's addendum: without the KDE platform theme, Qt's own default font, the least section size 46 against 49 at Noto Sans 10): the least size follows the font, so K1117's 49 holds at its font alone (core round 78)"
+test = "src/presets/kde/tests.rs::the_header_s_least_section_is_k1117_s_at_the_font_it_was_read_at"
+
+[[entry]]
+row = "KDE K1134"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.frame_borders and the caption row's outermost item's margin, under kwinrc BorderSize with BorderSizeAuto=false, at the default button size"
+value = "sides k s, k None 0, NoSides 0, Tiny 1, Normal 2, Large 3, VeryLarge 4, Huge 5, VeryHuge 6, Oversized 10; top 0; the bottom the sides' from Normal up, None 0; the outermost item's margin b + 2s: s 2 Normal b 4, bottom 4; s 2 Oversized b 20, bottom 20; s 3 Normal b 6, bottom 6; s 7 Large b 21, bottom 21; Tiny under ButtonLarge, or an unknown BorderSize: None"
+source = "kde-more.md K1134 (measured, probe Q55, KQ-55.11): the bar stays max(B, H) + 4s for every value, the side borders k s, the bottom the sides' from Normal up, the icon and the buttons moved in by the border to b + 2s from the frame's edge; BorderSizeAuto=false with no BorderSize gives Normal (core round 78)"
+test = "src/presets/kde/tests.rs::side_borders_move_the_outermost_items_in_and_lay_the_frame_s_borders"
+
+[[entry]]
+row = "KDE K1136"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.frame_borders under kwinrc BorderSize=Tiny, BorderSizeAuto=false, at the default button size"
+value = "sides s, bottom max(s, 4), top 0: s 2 sides 2, bottom 4; s 3 sides 3, bottom 4; s 6 sides 6, bottom 6; s 7 (outside the measured s 2 to 6) None"
+source = "kde-more.md K1136 (measured, probe Q57, KQ-57.1: the default font, left 2, right 2, bottom 4; bottom max(s, 4) over s 2 to 6, the s 6 pair run after the fit and matching it); K1138: every border pixel the bar's fill (core round 78)"
+test = "src/presets/kde/tests.rs::side_borders_move_the_outermost_items_in_and_lay_the_frame_s_borders"
+
+[[entry]]
+row = "KDE K1137"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.frame_borders under kwinrc BorderSize=NoSides, BorderSizeAuto=false, at the default button size"
+value = "sides 0, bottom s + 3, top 0: s 2 bottom 5; s 3 bottom 6; s 6 bottom 9; s 7 (outside the measured s 2 to 6) None"
+source = "kde-more.md K1137 (measured, probe Q57, KQ-57.2: the default font, left 0, right 0, bottom 5; bottom s + 3 over s 2 to 6, the s 6 pair a test after the fit and matching it) (core round 78)"
+test = "src/presets/kde/tests.rs::side_borders_move_the_outermost_items_in_and_lay_the_frame_s_borders"
+
+[[entry]]
+row = "KDE K1144"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_icon.rules[0].caption_icon.color"
+context = { reader_fixture = "minimal" }
+value = "#eff0f1"
+source = "kde-more.md K1144 (measured, probe Q58, Q58-16, a virtual KWin on marked schemes, light and dark): under a scheme with neither a Header nor a [WM] group a monochrome window icon's ink is the Window set's ForegroundNormal, active and inactive; the fixture minimal.ini has neither group and its [Colors:Window] ForegroundNormal is 239,240,241 (core round 78)"
+
+[[entry]]
+row = "KDE K1144"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_icon.rules[0].caption_icon.color"
+context = { reader_fixture = "missing-groups" }
+value = "#eff0f1"
+source = "kde-more.md K1144 (measured, probe Q58, Q58-16, a virtual KWin on marked schemes, light and dark): under a scheme with neither a Header nor a [WM] group a monochrome window icon's ink is the Window set's ForegroundNormal, active and inactive; the fixture missing-groups.ini has neither group and its [Colors:Window] ForegroundNormal is 239,240,241 (core round 78)"
+
+[[entry]]
+row = "KDE K1144"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_icon.rules[0].caption_icon.color"
+context = { reader_fixture = "high-dpi" }
+value = "#eff0f1"
+source = "kde-more.md K1144 (measured, probe Q58, Q58-16, a virtual KWin on marked schemes, light and dark): under a scheme with neither a Header nor a [WM] group a monochrome window icon's ink is the Window set's ForegroundNormal, active and inactive; the fixture high-dpi.ini has neither group and its [Colors:Window] ForegroundNormal is 239,240,241 (core round 78)"
+
+[[entry]]
+row = "KDE K1143"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_icon(WindowIcon, NONE).color under a scheme with no Header group and a [WM] group"
+value = "[WM] activeForeground in an active window and inactiveForeground in an inactive one, each where stated (K970's marked scheme without its Header groups: #288cfa and #8cfa28)"
+source = "kde-more.md K1143 (measured, probe Q58, Q58-15, lightmark-nohdr and darkmark-nohdr): the icon's ink [WM] activeForeground #288cfa active, inactiveForeground #8cfa28 inactive, light and dark, not the Window set's #8c28fa (core round 78)"
+test = "src/presets/kde/tests.rs::a_monochrome_window_icon_without_a_header_group_takes_q58_s_colours"
+
+[[entry]]
+row = "KDE K1144"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_icon(WindowIcon, NONE).color under a scheme with neither a Header nor a [WM] group"
+value = "the Window set's ForegroundNormal in both states (K970's marked scheme without its Header and [WM] groups: #8c28fa)"
+source = "kde-more.md K1144 (measured, probe Q58, Q58-16, lightmark-nohdr-nowm and darkmark-nohdr-nowm): the icon's ink the Window set's ForegroundNormal #8c28fa, active and inactive (core round 78)"
+test = "src/presets/kde/tests.rs::a_monochrome_window_icon_without_a_header_group_takes_q58_s_colours"
+
+# Core rounds 79 and 80 (2026-12-26): kde-breeze's close button lit from [Colors:Header][Inactive] ForegroundNegative
+# (K1150, K1151) and its fallbacks (K1152), the title bar by height() (K1153, K1154), the forced font DPI on X11 alone
+# (K1155, K1156), the frame's borders at each border size's measured spacings alone (K1134), and Tab and Shift+Tab
+# into a QLineEdit field (K1157, K1163). The rules' indices are those of the snapshots at 80c50b6d6
+# (native-theme/tests/snapshots/kde-breeze.{breeze-light,breeze-dark,custom-accent}.json)
+
+[[entry]]
+row = "KDE K1150"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_button.rules[15].caption_button"
+context = { reader_fixture = "breeze-light" }
+value = { fill = "#ff98a2", corners = "pill" }
+source = "kde-more.md K1150 (measured, probe Q60, KQ-60.1: the close button's colours come from [Colors:Header][Inactive] ForegroundNegative, active and inactive window), K1151 (hovered in the active window n.lighter(150)): the fixture breeze-light.ini writes that group with ForegroundNegative 218,68,83, n = #da4453, lighter(150) #ff98a2 (K1151's reading); K1124: the circle, a pill on the box (core rounds 79 and 80, review 79 MINOR 2)"
+
+[[entry]]
+row = "KDE K1150"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_button.rules[16].caption_button"
+context = { reader_fixture = "breeze-light" }
+value = { fill = "#6d2229", corners = "pill" }
+source = "kde-more.md K1150 (measured, probe Q60, KQ-60.1: the close button's colours come from [Colors:Header][Inactive] ForegroundNegative), K1151 (pressed, active and inactive, n.darker(200)): the fixture breeze-light.ini writes ForegroundNegative 218,68,83 in that group, n = #da4453, darker(200) #6d2229 (K1151's reading); K1124: a pill (core rounds 79 and 80, review 79 MINOR 2)"
+
+[[entry]]
+row = "KDE K1150"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_icon.rules[11].caption_icon"
+context = { reader_fixture = "breeze-light" }
+value = { color = "#dee0e2" }
+source = "kde-more.md K1150, K1125 (measured, probes Q60 and Q55): the hovered close button's glyph in the title bar's own fill, the fixture breeze-light.ini's [Colors:Header] BackgroundNormal 222,224,226; stated where the close fill is (core round 79, review 78 M2) and at n = #da4453 alone, the n it was read at (core round 80, review 79 MINOR 3)"
+
+[[entry]]
+row = "KDE K1150"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_icon.rules[12].caption_icon"
+context = { reader_fixture = "breeze-light" }
+value = { color = "#dee0e2" }
+source = "kde-more.md K1150, K1126 (measured, probes Q60 and Q55): the pressed close button's glyph in the title bar's own fill, the fixture breeze-light.ini's [Colors:Header] BackgroundNormal 222,224,226; stated where the close fill is (core round 79, review 78 M2) and at n = #da4453 alone, the n it was read at (core round 80, review 79 MINOR 3)"
+
+[[entry]]
+row = "KDE K1150"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_button.rules[9].caption_button"
+context = { reader_fixture = "breeze-dark" }
+value = { fill = "#ff98a2", corners = "pill" }
+source = "kde-more.md K1150 (measured, probe Q60, KQ-60.1: the close button's colours come from [Colors:Header][Inactive] ForegroundNegative, active and inactive window), K1151 (hovered in the active window n.lighter(150)): the fixture breeze-dark.ini writes that group with ForegroundNegative 218,68,83, n = #da4453, lighter(150) #ff98a2 (K1151's reading); K1124: a pill (core rounds 79 and 80, review 79 MINOR 2)"
+
+[[entry]]
+row = "KDE K1150"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_button.rules[10].caption_button"
+context = { reader_fixture = "breeze-dark" }
+value = { fill = "#6d2229", corners = "pill" }
+source = "kde-more.md K1150 (measured, probe Q60, KQ-60.1), K1151 (pressed, active and inactive, n.darker(200)): the fixture breeze-dark.ini writes ForegroundNegative 218,68,83 in [Colors:Header][Inactive], n = #da4453, darker(200) #6d2229 (K1151's reading); K1124: a pill (core rounds 79 and 80, review 79 MINOR 2)"
+
+[[entry]]
+row = "KDE K1150"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_icon.rules[5].caption_icon"
+context = { reader_fixture = "breeze-dark" }
+value = { color = "#232629" }
+source = "kde-more.md K1150, K1125 (measured, probes Q60 and Q55): the hovered close button's glyph in the title bar's own fill, the fixture breeze-dark.ini's [Colors:Header] BackgroundNormal 35,38,41; stated where the close fill is (core round 79, review 78 M2) and at n = #da4453 alone (core round 80, review 79 MINOR 3)"
+
+[[entry]]
+row = "KDE K1150"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_icon.rules[6].caption_icon"
+context = { reader_fixture = "breeze-dark" }
+value = { color = "#232629" }
+source = "kde-more.md K1150, K1126 (measured, probes Q60 and Q55): the pressed close button's glyph in the title bar's own fill, the fixture breeze-dark.ini's [Colors:Header] BackgroundNormal 35,38,41; stated where the close fill is (core round 79, review 78 M2) and at n = #da4453 alone (core round 80, review 79 MINOR 3)"
+
+[[entry]]
+row = "KDE K1150"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_button.rules[9].caption_button"
+context = { reader_fixture = "custom-accent" }
+value = { fill = "#ff98a2", corners = "pill" }
+source = "kde-more.md K1150 (measured, probe Q60, KQ-60.1: the close button's colours come from [Colors:Header][Inactive] ForegroundNegative), K1151 (hovered in the active window n.lighter(150)): the fixture custom-accent.ini writes that group with ForegroundNegative 218,68,83, n = #da4453, lighter(150) #ff98a2 (K1151's reading); K1124: a pill (core rounds 79 and 80, review 79 MINOR 2)"
+
+[[entry]]
+row = "KDE K1150"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_button.rules[10].caption_button"
+context = { reader_fixture = "custom-accent" }
+value = { fill = "#6d2229", corners = "pill" }
+source = "kde-more.md K1150 (measured, probe Q60, KQ-60.1), K1151 (pressed, active and inactive, n.darker(200)): the fixture custom-accent.ini writes ForegroundNegative 218,68,83 in [Colors:Header][Inactive], n = #da4453, darker(200) #6d2229 (K1151's reading); K1124: a pill (core rounds 79 and 80, review 79 MINOR 2)"
+
+[[entry]]
+row = "KDE K1150"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_icon.rules[5].caption_icon"
+context = { reader_fixture = "custom-accent" }
+value = { color = "#232629" }
+source = "kde-more.md K1150, K1125 (measured, probes Q60 and Q55): the hovered close button's glyph in the title bar's own fill, the fixture custom-accent.ini's [Colors:Header] BackgroundNormal 35,38,41; stated where the close fill is (core round 79, review 78 M2) and at n = #da4453 alone (core round 80, review 79 MINOR 3)"
+
+[[entry]]
+row = "KDE K1150"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.caption_icon.rules[6].caption_icon"
+context = { reader_fixture = "custom-accent" }
+value = { color = "#232629" }
+source = "kde-more.md K1150, K1126 (measured, probes Q60 and Q55): the pressed close button's glyph in the title bar's own fill, the fixture custom-accent.ini's [Colors:Header] BackgroundNormal 35,38,41; stated where the close fill is (core round 79, review 78 M2) and at n = #da4453 alone (core round 80, review 79 MINOR 3)"
+
+[[entry]]
+row = "KDE K1151"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_button(Close, HOVER | PRESSED).fill and window.caption_icon(Close, HOVER | PRESSED).color, active and inactive window, under OsColors::kde_title_bar_inactive_negative n"
+value = "hovered active n.lighter(150), hovered inactive n, pressed n.darker(200): #da4453 #ff98a2 / #6d2229, #787828 #b4b43c / #3c3c14, #6428dc #a679ff / #32146e, #f0f0e6 #ffffff / #787873, #0000ff #7f7fff / #00007f, #323232 #4b4b4b / #191919, #c87814 #ffad46 / #643c0a, #1e8cc8 #53c2ff / #0f4664; the lit glyph the bar's fill (#dee0e2 active, #eff0f1 inactive) at n = #da4453 alone, the rest colour #232629 under another n; a translucent n states no hover"
+source = "kde-more.md K1150, K1151 (measured, probe Q60, KQ-60.1 and KQ-60.2: 168 of 168 readings over the eight n, light and dark, active and inactive) (core round 79; the glyph at the read n alone, core round 80, review 79 MINOR 3)"
+test = "src/presets/kde/tests.rs::the_close_button_is_lit_from_the_inactive_header_s_negative_text"
+
+[[entry]]
+row = "KDE K1151"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "presets::kde close_hover_active and close_pressed, for any opaque n"
+value = "Qt's own QColor::lighter(150) and darker(200) of n, in Qt's 16-bit HSV, for each of the 2197 colours of tests/fixtures/qt-qcolor-lighter-darker.txt (from that file: #000133 lighter #00024c, darker #000119, where floor(n / 2) gives #000019)"
+source = "kde-more.md K1151's model column (core round 80, review 79 S2): Qt's lighter(150) and darker(200) of 2197 colours measured with PySide6 6.12.1, two runs byte-identical (kde-measure/qcolor-vec), QColor reproducing KWin's eight measured close colours; floor(n / 2) misses 569 of the 2197 darker(200) results. Not settled (K1151): the eight readings fit both floor(n / 2) and darker(200)"
+test = "src/presets/kde/tests.rs::the_close_colours_are_qcolor_s_lighter_and_darker_over_qt_s_vector"
+
+[[entry]]
+row = "KDE K1152"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.caption_button(Close | Minimize, HOVER | PRESSED).fill and the title bar's fill, active and inactive window, read from BreezeLight.colors without [Colors:Header][Inactive], and without both Header groups"
+value = "without the inactive subgroup ([Colors:Header] ForegroundNegative 200,120,20): close hovered #ffad46 active, #c87814 inactive, pressed #643c0a, the bar #dee0e2, minimize hovered #232629, pressed #a6a8ab over the bar, active and inactive; without both Header groups ([Colors:Window] ForegroundNegative 30,140,200): close hovered #53c2ff / #1e8cc8, pressed #0f4664, the bar #e3e5e7 / #eff0f1, minimize hovered #232629 / #707d8a, pressed #a9acae / #c9ced2 over the bar, active / inactive; no lit glyph there; an inactive [WM] inactiveForeground unlike the Window set's ForegroundInactive (100,100,100): no inactive minimize fill"
+source = "kde-more.md K1152 (measured, probe Q60, KQ-60.3, one case each, two runs; ruling R-4: the measured fallbacks stated) (core round 80; minimize pressed compared over the bar within 1 per channel)"
+test = "src/presets/kde/tests.rs::without_the_inactive_header_group_the_close_colours_follow_k1152_s_keys"
+
+[[entry]]
+row = "KDE K1153"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "the title font's height H in window.title_bar(normal).min_size[1] = max(B, H) + 4s, under a face with a line gap"
+value = "H = the font's height(), its line gap not added: the test's Noto Sans 14 pt line metrics with a line gap of 200 units set, T 14, ButtonTiny: bar 38, buttons 14, margin 6"
+source = "kde-more.md K1153 (measured, probe Q60, KQ-60.4: Qt's leading() is 0 for every face whose hhea gap stands without USE_TYPO_METRICS), K1154 (the bar by height(), 17 of 17) (core round 79)"
+test = "src/presets/kde/tests.rs::another_title_font_lays_the_bar_by_its_m_height"
+
+[[entry]]
+row = "KDE K1154"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.title_bar(normal).min_size[1]; window.caption_button(WindowIcon | Close).min_size and margin, under ButtonTiny and a title font with a line gap"
+value = "bar max(B, H) + 4s with H the font's height(): the test's Noto Sans 14 pt line metrics with a line gap of 200 units set, T 14, ButtonTiny: bar 38, buttons 14, margin 6"
+source = "kde-more.md K1154 (measured, probe Q60, KQ-60.5: bar = max(B, H) + 4s reproduces 17 of 17 cases, lineSpacing() in place of H 11 of 17), settling K1133's open point (core round 79)"
+test = "src/presets/kde/tests.rs::another_title_font_lays_the_bar_by_its_m_height"
+
+[[entry]]
+row = "KDE K1155"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.title_bar(normal).min_size[1], the icon's box and the caption buttons under kcmfonts [General] forceFontDPI (SystemOverrides::kde_forced_font_dpi) and the session (kde_x11_session)"
+value = "stated (bar 28, the icon's box and the close button 20 square) under forceFontDPI 96, 0, -1 or off in an X11 session, 120 in a Wayland session, 120 with the session unknown; unstated under 120 in an X11 session"
+source = "kde-more.md K1155 (measured, probe Q60, KQ-60.6: forceFontDPI 0, absent and 120 change nothing in a private KWin Wayland, in kcmfonts and in kcmfontsrc alike), K1156 (Plasma 6.8's fonts KCM shows no forced-DPI control and its Apply writes neither file), platform-facts.md (§1.3.7): the key read from kcmfonts, in an X11 session alone, 0, negative or unparsable forcing none (core round 79, review 78 M1); a real X11 KWin under the key not measured"
+test = "src/presets/kde/tests.rs::the_title_bar_s_sizes_hold_under_q52_s_decoration_settings_alone"
+
+[[entry]]
+row = "KDE K1134"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.frame_borders and the caption row's outermost item's margin under kwinrc BorderSize with BorderSizeAuto=false, at the default button size, by the bar's s"
+value = "each border size at the s it was read at alone: Tiny and NoSides s 2 to 6, Normal, Large and Oversized s 2 and 3, None, VeryLarge, Huge and VeryHuge s 2; elsewhere neither the frame's borders nor the outermost items' margins: s 2 VeryHuge b 12, bottom 12; s 3 Normal b 6, bottom 6; s 3 Oversized b 30, bottom 30; s 3 VeryHuge and None, s 4 Normal, s 6 Normal, s 7 Large, Tiny and NoSides, s 1 Tiny, NoSides, Normal and VeryHuge: None"
+source = "kde-more.md K1134's model column as core round 79 corrected it (review 78 M3, review 79 S1), K1136, K1137 (probes Q55 and Q57, the spacings each border size was read at); this entry states what the round-78 entry of the same test said for s 7 Large (b 21), now None (core rounds 79 and 80)"
+test = "src/presets/kde/tests.rs::side_borders_move_the_outermost_items_in_and_lay_the_frame_s_borders"
+
+[[entry]]
+row = "KDE K1157"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "input.interaction"
+value = "q_line_edit"
+source = "kde-more.md K1157 (measured, the KQ-59.x addendum, offscreen, PySide6 / Qt 6.12.1, Breeze: Shift+Tab into a QLineEdit selects all its text, and so does the wrap-round both ways, extending K957); a behaviour of the toolkit, stated in InputInteraction::QLineEdit's doc (core round 80)"
+
+[[entry]]
+row = "KDE K1157"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "input.interaction"
+value = "q_line_edit"
+source = "kde-more.md K1157 (measured, the KQ-59.x addendum, offscreen, PySide6 / Qt 6.12.1, Breeze: Shift+Tab into a QLineEdit selects all its text, and so does the wrap-round both ways, extending K957; read in the light scheme alone); a behaviour of the toolkit, stated in InputInteraction::QLineEdit's doc (core round 80)"
+
+[[entry]]
+row = "KDE K1163"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "input.interaction"
+value = "q_line_edit"
+source = "kde-more.md K1163 (measured, the set-up of K1157: a Tab or Shift+Tab that lands on a QLineEdit already focused, its window's only focusable widget, keeps the caret and any selection); a behaviour of the toolkit, stated in InputInteraction::QLineEdit's doc (core round 80)"
+
+[[entry]]
+row = "KDE K1163"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "input.interaction"
+value = "q_line_edit"
+source = "kde-more.md K1163 (measured, the set-up of K1157, read in the light scheme alone: a Tab or Shift+Tab that lands on a QLineEdit already focused, its window's only focusable widget, keeps the caret and any selection); a behaviour of the toolkit, stated in InputInteraction::QLineEdit's doc (core round 80)"

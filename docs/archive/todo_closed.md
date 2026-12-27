@@ -10359,3 +10359,41 @@ Core round 58 reworded four iced entries that the iced lane had built or was bui
       `TitleBar` is the gpui entry `[error 0.8.3] (KDE K952)`. Tests `the_title_bar_direction_is_the_decoration_s_or_else_the_application_s`,
       `a_context_without_a_decoration_direction_is_read`, `the_title_bar_lies_in_its_own_direction_as_k972_read`,
       `right_to_left_is_left_to_right_mirrored`.
+
+### Closed items from Limits: connectors/native-theme-egui-widgets/README.md
+
+- [x] [measure 0.8.3] (limits, 2026-12-23: A press on a row scrolls the current item whole) the scroll's lag: probe
+      Q35 saw the scroll come 54 to 339 ms after the double-click interval, offscreen and on xcb alike, the machine
+      loaded (kde-more.md K780); whether the lag is Qt's (a second delay) or the load's was not read. Crate:
+      egui-widgets, egui; size S; checked: K780, K846. Probe Q37 did not run it: the load average stayed 55 to 66 all
+      afternoon (K846). Run: K780's set-up on an idle machine, the load read by `uptime` before and after; release in
+      the sorting: 0.8.3.
+  *Closed 2026-12-25, measured (core round 74; kde-more.md K1064, K1067):* there is no second delay. The scroll
+      never came before a coarse timer of the double-click interval + 100 started at the press, and lay within 1 ms
+      of it in 144 of 180 trials, the rest up to 123 ms after it with the loop busy (K1067); a coarse timer fires at
+      its deadline moved toward the clock's nearest mark, by at most 5 % of the interval either way (K1064). So
+      K780's lag is the wait's interval + 100 on a coarse timer and the loop's lateness under load.
+      `UiTimings::row_reveal_wait_ms`' doc states both. The limits row's other open parts keep their own entries.
+
+### Closed items from Model: a selected row over adwaita's alternate row (2026-12-25)
+
+- [x] [measure 0.8.4] (adwaita: a selected alternate row) presets/adwaita.rs, `list.row(alternate)` under
+      `list.highlight(SELECTED)`: adwaita states the alternate row's fill (#2a2a2e dark, 0.7.2's value, uncited) and
+      the selection as a translucent fill, so the egui showcase draws the stripe under a selected row and the
+      highlight over it (the Basic table's second row #494b56 dark, where gpui and iced draw #414356 with no stripe
+      under a selected row; the differences fit about a third of the highlight's alpha over the stripe, the parity
+      finding E-5 of egui round AM). egui follows the model as written. Not read: whether GTK 4 draws the stripe
+      under a selected row (in GTK CSS a `:selected` background on the same row node replaces it), and whether gpui
+      and iced leave it out on purpose. gnome.md finds no source for the stripe at all
+      (`list.alternate_row_background`, NO SOURCE: GNOME's tables have no stripes); stating none there settles this
+      too. Crate: native-theme, the connectors; size S; checked: the egui, gpui and iced showcases' Basic table
+      under adwaita dark, read in egui round AM. Run: gnome.md's row on the stripe first; if a stripe stays, a GNOME
+      black-box sample of a selected row over it; release in the sorting: 0.8.4.
+  *Closed 2026-12-25, settled from the dumps (core round 75; gnome-black-box.md GN-49):* GTK 4 draws no stripe.
+      In GN-49's `columnview__rest` and `listbox_plain__rest` (a `GtkColumnView` and a plain `GtkListBox`, the
+      first row selected, both runs, light and dark) the only per-row fill is the selected row's
+      `rgba(53,132,228,0.25)`, drawn #cce0f8 / #233751 over the view's #ffffff / #1d1d20; no other row, odd or
+      even, has a fill node, and the PNGs show none. adwaita's alternate row now states no fill (`Paint::None`;
+      0.7.2's #f5f5f5 / #2a2a2e had no source), so a selected row is the selection alone over the view. The test
+      `an_alternate_row_has_no_stripe_as_gn_49_reads_it`. egui's extra layer under the selected row goes with it
+      (core round 75's items for the lanes).

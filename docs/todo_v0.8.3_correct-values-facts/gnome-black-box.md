@@ -5,6 +5,11 @@ for 0.8.4 in advance. The rows below are copied word for word. The measurements,
 the work folder (`platform-measure/gnome/probe/`); the paths in the "files" column are relative to it. The section
 "Read again from the dumps" at the end adds what core round 73 read from the same dumps for the preset's citations.
 
+`scripts/check_known_errors.py` reads this file as a fact file, as it reads gnome.md: each row of a table whose header
+starts `#` and has a `verdict` column is the value row `GNOME GN-n`, of the preset adwaita and the release 0.8.3 (the
+adwaita values these rows give shipped in 0.8.3). Its verdicts (**new**, **confirms**, **refutes**) name none of WRONG,
+UNSTATED, CHOICE and NO SOURCE, so no row needs an entry; an entry of `docs/value-findings.toml` may name one.
+
 ## How they were measured (from rows.md)
 
 Measured 2026-12-24 from 15:24:53 CET to 16:25:00 CET. GTK 4.24.2, libadwaita 1.10.0, PyGObject 3.58.1, Arch Linux

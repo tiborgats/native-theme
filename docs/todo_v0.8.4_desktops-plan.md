@@ -97,9 +97,9 @@ expected gets a row and is fixed in this release.
    updated together, and that `ios-13` and `material-3` are corrected in 0.8.5.
 4. `check_known_errors.py --version 0.8.4` finds nothing open. What ended as `[toolkit]`, `[unknown]`, `[wish]` or *no
    longer true*, and any entry that changed its release, is listed for the maintainer.
-5. The specification and this plan move to `docs/archive/`, with `gnome.md`, `windows.md`, `macos.md` and
-   `desktops-more.md`; links to them are corrected in the same commit. The check finds them there. The rationale and the
-   other fact files stay until 0.8.5.
+5. The specification and this plan move to `docs/archive/`; links to them are corrected in the same commit. The
+   rationale and the fact files, `gnome.md`, `windows.md`, `macos.md` and `desktops-more.md` among them, stay in
+   `docs/todo_v0.8.3_correct-values-facts/` until 0.8.5: the check reads one folder (0.8.3's close-out).
 6. The version, 0.8.4, which makes the comparing test strict. The compatibility run, the full check, CI green.
 7. The asset run, with the desktop unlocked and untouched; then the release commit, and on it the full check and CI.
    Nothing changes the tree after it.

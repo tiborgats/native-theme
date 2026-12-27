@@ -21,8 +21,9 @@ Inputs
 - `docs/showcase-exceptions.toml`;
 - the fact files, in `docs/todo_vX.Y.Z_correct-values-facts/` or, after a
   release, in `docs/archive/` (one such folder): kde.md, kde-more.md,
-  gnome.md, windows.md, macos.md, ios.md, material.md (the value rows), and
-  backlog.md, limits.md, exceptions.md (the sorted rows);
+  gnome.md, gnome-black-box.md, windows.md, macos.md, ios.md, material.md
+  (the value rows), and backlog.md, limits.md, exceptions.md (the sorted
+  rows);
 - the builders of the presets a release corrects
   (`native-theme/src/presets/*.rs`) and `CHANGELOG.md`;
 - `git`: the last release's `docs/todo.md` and `docs/archive/todo_closed.md`,
@@ -49,13 +50,16 @@ space. A closed entry keeps the tags it had, so in
 Rows
 ----
 A value row is named by its file's word and its key: `KDE D17` (kde.md, and
-kde-more.md's K and S rows), `GNOME 1.1`, `Windows D11`, `macOS 18`, `iOS 26`,
-`Material 10`. A value row needs an entry in `docs/value-findings.toml` or a
-`[[not_taken]]` when its verdict says WRONG, UNSTATED, CHOICE or NO SOURCE.
+kde-more.md's K and S rows), `GNOME 1.1` (gnome.md, and gnome-black-box.md's
+GN rows: `GNOME GN-49`), `Windows D11`, `macOS 18`, `iOS 26`, `Material 10`.
+A value row needs an entry in `docs/value-findings.toml` or a `[[not_taken]]`
+when its verdict says WRONG, UNSTATED, CHOICE or NO SOURCE.
 A file's rows are of the presets and the release FILES (below) names, from
 the rationale's §1.3: "the values' rows follow their file (kde.md 0.8.3;
 gnome.md, windows.md and macos.md 0.8.4; ios.md and material.md 0.8.5)";
-kde-more.md is KDE's (the specification's §1).
+kde-more.md is KDE's (the specification's §1); gnome-black-box.md's rows are
+the measured GNOME rows the adwaita preset cites, whose values shipped in
+0.8.3, so 0.8.3's.
 
 `docs/value-findings.toml` holds `[[entry]]` tables, one per final value:
 `row`, `release`, then either `test` (the name of the test that holds it) or
@@ -160,11 +164,13 @@ BUILDERS = "native-theme/src/presets"
 FACT_DIR = re.compile(r"^docs/(?:archive/)?todo_v\d+\.\d+\.\d+_correct-values-facts$")
 
 # The value files: the word that names their rows, the release that corrects
-# their presets, and those presets (rationale §1.3; kde-more.md: spec §1).
+# their presets, and those presets (rationale §1.3; kde-more.md: spec §1;
+# gnome-black-box.md: the adwaita values its rows give shipped in 0.8.3).
 FILES: dict[str, tuple[str, str, tuple[str, ...]]] = {
     "kde.md": ("KDE", "0.8.3", ("kde-breeze",)),
     "kde-more.md": ("KDE", "0.8.3", ("kde-breeze",)),
     "gnome.md": ("GNOME", "0.8.4", ("adwaita",)),
+    "gnome-black-box.md": ("GNOME", "0.8.3", ("adwaita",)),
     "windows.md": ("Windows", "0.8.4", ("windows-11",)),
     "macos.md": ("macOS", "0.8.4", ("macos-monterey", "macos-tahoe")),
     "ios.md": ("iOS", "0.8.5", ("ios-13",)),
@@ -1152,6 +1158,13 @@ def self_test() -> int:
         ["exceptions 160", "limits L7", "limits L9", "limits, 2026-12-16: Counted elsewhere"],
     )
     expect("an exception's key", exception_key(rows["exceptions 30"]), "gpui Thing")
+    black_box = "| # | part | verdict |\n|---|---|---|\n| GN-49 | 25 | **new** |\n"
+    gn = parse_facts({**files, "gnome-black-box.md": black_box}).get("GNOME GN-49")
+    expect(
+        "a black-box row: its name, release, preset, need",
+        (gn.release, gn.preset, gn.needs) if gn else None,
+        ("0.8.3", ("adwaita",), False),
+    )
     for label, bad in (
         ("a missing fact file", {k: v for k, v in files.items() if k != "gnome.md"}),
         ("a release that is no version", {**files, "backlog.md": SELF_BACKLOG.replace("0.8.4 |", "soon |")}),
