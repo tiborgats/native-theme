@@ -3690,7 +3690,11 @@ where
                 state.pressed = None;
                 self.shared.released_cell.set(hit);
                 let released = hit.map(|(r, _)| r);
+                // A cancelled touch is no release: it clears no choice (not
+                // measured).
+                let lost = matches!(event, Event::Touch(touch::Event::FingerLost { .. }));
                 if state.toggles.take().is_some_and(|r| released == Some(r))
+                    && !lost
                     && let Some(deselect) = &self.on_deselect
                 {
                     shell.publish(deselect());

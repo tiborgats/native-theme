@@ -6034,7 +6034,8 @@ fn menu_row(
 /// while its menu is `open` or the title is pressed
 /// `menu_bar.item(OPEN).fill`, else the hover fill, lettered
 /// `menu_bar.item_label(OPEN).color`, else `menu.item_label(HOVER).color`;
-/// `menu.item_label(DISABLED).color` disabled; rounded by
+/// `menu_bar.item_label(DISABLED).color` disabled, a menu bar's title's,
+/// none standing in where the theme leaves it unstated; rounded by
 /// [`menu_item_radius`], with no outline. Each property a status leaves
 /// unstated is iced's own flat button's, `button::text` ([`in_state`]). The
 /// open title is the bar's current item, drawn so whether or not the
@@ -6059,7 +6060,7 @@ fn menu_title(
     let open_label =
         native_theme_iced::state_text_color_of(&b.item_label(WidgetState::OPEN)).or(menu_lit);
     let disabled_label =
-        native_theme_iced::state_text_color_of(&m.item_label(WidgetState::DISABLED));
+        native_theme_iced::state_text_color_of(&b.item_label(WidgetState::DISABLED));
     let radius = menu_item_radius(m);
     move |theme, status| {
         let shown = match status {
@@ -24202,7 +24203,9 @@ fn aw_menu_info(state: &State) -> String {
                  a title menu_title, menu_bar.item(HOVER).fill (else \
                  menu.item(HOVER).fill) under the pointer and while iced_aw \
                  marks its menu open, lettered menu_bar.item_label(HOVER).color \
-                 (else menu.item_label(HOVER).color), with no outline",
+                 (else menu.item_label(HOVER).color), with no outline, \
+                 menu_bar.item_label(DISABLED).color disabled, iced's own \
+                 where unstated",
             ),
             (
                 "title padding",
@@ -31486,6 +31489,10 @@ mod tests {
         (
             "button::primary",
             "fn a_selected_flat_button_is_drawn_checked(",
+        ),
+        (
+            "button::text",
+            "fn a_disabled_menu_title_is_lettered_as_a_titles(",
         ),
     ];
 
@@ -46407,6 +46414,55 @@ mod tests {
                 if style.border.width != 0.0 {
                     failures.push(format!("{label}, {status:?}: outlined {style:?}"));
                 }
+            }
+        }
+        if failures.is_empty() {
+            Ok(())
+        } else {
+            Err(format!("{failures:#?}"))
+        }
+    }
+
+    /// A disabled title of the Extra page's menu bar ([`menu_title`]) is
+    /// lettered in `menu_bar.item_label(DISABLED).color`, a menu bar's
+    /// title's: under kde-breeze light with it patched to #2468ac, in
+    /// #2468ac, open or not; under adwaita light, which states no title
+    /// label, in iced's own flat button's disabled colour, a menu row's
+    /// disabled label patched to #f0a014 not standing in.
+    #[test]
+    fn a_disabled_menu_title_is_lettered_as_a_titles() -> Result<(), String> {
+        let disabled = button::Status::Disabled;
+        let kde = loaded("kde-breeze", false);
+        let r = with_home(
+            kde.shown(),
+            "menu_bar.item_label(DISABLED).color",
+            "#2468ac",
+        )
+        .ok_or("no patch reaches menu_bar.item_label(DISABLED)")?;
+        let mut failures = Vec::new();
+        for open in [false, true] {
+            let text = menu_title(&r, open)(&kde.current_theme, disabled).text_color;
+            if color_to_hex(text) != "#2468ac" {
+                failures.push(format!("kde-breeze, open {open}: {}", color_to_hex(text)));
+            }
+        }
+        let adwaita = loaded("adwaita", false);
+        let theme = &adwaita.current_theme;
+        let r = with_home(
+            adwaita.shown(),
+            "menu.item_label(DISABLED).color",
+            "#f0a014",
+        )
+        .ok_or("no patch reaches menu.item_label(DISABLED)")?;
+        if native_theme_iced::text_color_of(&r.menu_bar.item_label(WidgetState::DISABLED)).is_some()
+        {
+            return Err("adwaita states a disabled title label".into());
+        }
+        let own = button::text(theme, disabled).text_color;
+        for open in [false, true] {
+            let text = menu_title(&r, open)(theme, disabled).text_color;
+            if text != own {
+                failures.push(format!("adwaita, open {open}: {}", color_to_hex(text)));
             }
         }
         if failures.is_empty() {

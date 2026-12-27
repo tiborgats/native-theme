@@ -2764,7 +2764,10 @@ where
                 self.view
                     .released
                     .set(state.pressed.take().filter(|i| hit == Some(*i)));
-                if let Some(i) = state.toggles.take().filter(|i| hit == Some(*i)) {
+                // A cancelled touch is no release: it clears no choice (not
+                // measured).
+                let lost = matches!(event, Event::Touch(touch::Event::FingerLost { .. }));
+                if let Some(i) = state.toggles.take().filter(|i| hit == Some(*i) && !lost) {
                     self.view.toggled.set(Some(i));
                     if let Some(deselect) = &self.on_deselect {
                         shell.publish(deselect());

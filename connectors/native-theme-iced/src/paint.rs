@@ -2953,6 +2953,7 @@ where
 /// # Errors
 ///
 /// As [`part_box`].
+#[cfg(feature = "iced_aw")]
 pub(crate) fn part_over<'a, Message, Renderer>(
     part: &PartStyle,
     home: &'static str,
@@ -2987,12 +2988,12 @@ where
     })
 }
 
-/// The widget [`part_box`] and [`part_over`] return.
+/// The widget [`part_box`] and `part_over` (feature `iced_aw`) return.
 struct PartBox<'a, Message, Renderer> {
     look: Look,
     content: Element<'a, Message, Theme, Renderer>,
-    /// Whether the part is drawn over `content` ([`part_over`]), else
-    /// under it.
+    /// Whether the part is drawn over `content` (`part_over`), else under
+    /// it.
     over: bool,
 }
 

@@ -1611,6 +1611,54 @@ fn tab_stops_at_no_title() -> TestResult {
     Ok(())
 }
 
+/// Core rounds 89 to 92: where the Header set's text is unknown
+/// (`OsColors::kde_header_unread`), kde-breeze states no title label at
+/// rest, and where either of the set's colours is, none disabled, with the
+/// pointer on the title or not; the title is then lettered in iced's own
+/// flat button's colour for that status, no other value standing in.
+#[test]
+fn an_unknown_header_set_letters_the_titles_as_iceds_own() -> TestResult {
+    use iced_widget::button::{self, Status};
+    use native_theme::{Contrast, OsColors, Scheme, SystemOverrides, TextStated};
+    let own = |status| button::text(&Theme::Light, status).text_color;
+    for unread in [[false, true], [true, false], [true, true]] {
+        let mut colors = OsColors::default();
+        colors.kde_header_unread = unread;
+        let mut system = SystemOverrides::default();
+        system.color_schemes = vec![((Scheme::Light, Contrast::Normal), colors)];
+        let r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(system)
+            .resolve(&ThemeContext::light());
+        let stated = |state| (r.menu_bar.item_label(state).stated).contains(TextStated::COLOR);
+        let [_, text_unread] = unread;
+        assert_eq!(stated(WidgetState::NONE), !text_unread, "{unread:?}");
+        let disabled = [
+            WidgetState::DISABLED,
+            WidgetState::DISABLED | WidgetState::HOVER,
+        ];
+        for state in disabled {
+            assert!(!stated(state), "{unread:?} {state:?}");
+        }
+        let rest = title_style(&r, 0, Rc::new(Cell::new(None)))?;
+        let rest = rest(&Theme::Light, Status::Active).text_color;
+        if text_unread {
+            assert_eq!(rest, own(Status::Active), "{unread:?}");
+        } else {
+            let label = text_color_of(&r.menu_bar.item_label(WidgetState::NONE));
+            assert_eq!(Some(rest), label, "{unread:?}");
+        }
+        for open in [None, Some(0)] {
+            let style = title_style(&r, 0, Rc::new(Cell::new(open)))?;
+            assert_eq!(
+                style(&Theme::Light, Status::Disabled).text_color,
+                own(Status::Disabled),
+                "{unread:?} {open:?}"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// The open title is drawn in `menu_bar.item(OPEN).fill` with its menu
 /// open, the pointer gone; a hovered one in `(HOVER).fill`.
 #[test]

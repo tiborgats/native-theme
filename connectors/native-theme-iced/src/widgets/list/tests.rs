@@ -2009,6 +2009,37 @@ fn control_click_on_the_chosen_row_clears_the_choice() -> TestResult {
     Ok(())
 }
 
+/// K271 (3) with a finger, a cancelled touch no release (not measured):
+/// Ctrl held, a finger pressed on the chosen row sends nothing, and lost
+/// there clears no choice; lifted there, as a left button's release, it
+/// sends the cleared choice.
+#[test]
+fn a_lost_finger_with_control_clears_no_choice() -> TestResult {
+    use iced_core::touch;
+    let r = kde_dark(Direction::Ltr);
+    let id = touch::Finger(0);
+    let control = Event::Keyboard(keyboard::Event::ModifiersChanged(keyboard::Modifiers::CTRL));
+    for (lost, want) in [(true, 0), (false, 1)] {
+        let chosen: Chosen = Rc::default();
+        let mut window = Window::new(deselecting(&r, 3, Some(2), &chosen, true)?, SIZE)?;
+        let _ = send(&mut window, control.clone(), mouse::Cursor::Unavailable);
+        let position = nodes(&window).1.get(2).ok_or("no row")?.bounds().center();
+        window.a_while_later();
+        let touched = Event::Touch(touch::Event::FingerPressed { id, position });
+        let (_, told) = send_told(&mut window, touched, at(position));
+        assert_eq!(told, 0, "lost {lost}: the press");
+        let ended = if lost {
+            touch::Event::FingerLost { id, position }
+        } else {
+            touch::Event::FingerLifted { id, position }
+        };
+        let (_, told) = send_told(&mut window, Event::Touch(ended), at(position));
+        assert_eq!(told, want, "lost {lost}");
+        assert!(chosen.borrow().is_empty(), "lost {lost}: nothing chosen");
+    }
+    Ok(())
+}
+
 /// K273 (2): a press on the scroll bar of a list with no current row gives
 /// it the focus with none current: Down then chooses the first, not the
 /// second.
