@@ -697,6 +697,11 @@ pub(crate) struct PushButton {
     /// Whether it is the button Enter presses in a dialog
     /// ([`ButtonKind::Default`]).
     pub(crate) accepts: bool,
+    /// Whether it accepts the dialog it stands in: the default button, or
+    /// one of the accepting role ([`native_theme::DialogButtonRole::Accept`]).
+    pub(crate) accepting: bool,
+    /// Whether its focus follows, a Tab stop.
+    pub(crate) focusable: bool,
     /// Set by the operation to click the button, which it answers in the
     /// next frame.
     pub(crate) click: bool,
@@ -845,7 +850,12 @@ where
 /// it ([`button_kind_content_min_size`]). A toolbar button that shows its
 /// label alone keeps `toolbar.button_label_spaces` advances of its font's
 /// space beside it, its label's text as wide as Qt's natural width where
-/// the label is a [`super::TextLine`] or iced's `text` (K258, K257).
+/// the label is a [`super::TextLine`] or iced's `text` (K258, K257). Where
+/// the theme states `toolbar.text_button_as_push_button` `true` (adwaita,
+/// GN-51), a toolbar button that shows its text and no icon is drawn as a
+/// [`ButtonKind::Plain`] one: `button.body`'s and `button.label`'s look,
+/// padding and least size in every state; it takes the focus as the bar's
+/// buttons do.
 ///
 /// Requires the `widgets` feature (on by default) and a renderer that draws
 /// svgs and images (iced's `svg` and `image` features).
@@ -893,6 +903,12 @@ pub struct Button<'a, Message, Renderer> {
     /// `QtFontMetrics`): an icon and the label after it lie where KDE's Qt
     /// lays them ([`beside::BesideIcon`]).
     qt: bool,
+    /// Whether it accepts the dialog it stands in ([`Self::accepting`]).
+    accepting: bool,
+    /// A tool button drawn as a push button while it shows its text alone
+    /// (`toolbar.text_button_as_push_button`): its tool button's form,
+    /// which an icon given it brings back ([`Self::icon`]).
+    tool: Option<Box<Form<'a>>>,
 }
 
 impl<'a, Message, Renderer> Button<'a, Message, Renderer>
@@ -936,6 +952,84 @@ where
         label: Option<Element<'a, Message, Theme, Renderer>>,
         icon: Option<Icon>,
     ) -> Mapped<Self> {
+        // A tool button that shows its text alone, drawn as a push button
+        // where `toolbar.text_button_as_push_button` states it (adwaita,
+        // GN-51); its tool form kept for an icon given later.
+        let pushed = kind == ButtonKind::Toolbar
+            && label.is_some()
+            && icon.is_none()
+            && r.toolbar.text_button_as_push_button == Some(true);
+        let drawn = if pushed { ButtonKind::Plain } else { kind };
+        let tool = if pushed {
+            Some(Box::new(Form::of(r, kind, true)?))
+        } else {
+            None
+        };
+        // Breeze's tool button takes its text's own height, its push button,
+        // a flat one too, the even box (`Style::pushButtonSizeFromContents`).
+        let label = match r.button.even_label_box {
+            Some(true) if drawn != ButtonKind::Toolbar => {
+                label.map(|label| Element::new(EvenBox(label)))
+            }
+            _ => label,
+        };
+        let mut form = Form::of(r, drawn, label.is_some())?;
+        if let Some(tool) = &tool {
+            form.look.takes_focus = tool.look.takes_focus;
+        }
+        let Form {
+            style,
+            checked_style,
+            look,
+            padding,
+            margin,
+            min,
+            label_spaces,
+        } = form;
+        Ok(Self {
+            kind,
+            label,
+            icon,
+            over_icon: None,
+            on_press: None,
+            enabled: None,
+            checked: false,
+            id: None,
+            style,
+            checked_style,
+            look,
+            padding,
+            margin,
+            min,
+            gap: r.button.icon_text_gap,
+            arrow: None,
+            expanded: false,
+            rtl: r.context.direction == native_theme::Direction::Rtl,
+            label_spaces,
+            mnemonic: None,
+            qt: super::drop_down::bounding::qt_metrics(r),
+            accepting: false,
+            tool,
+        })
+    }
+}
+
+/// What a button of a kind is drawn by: its styles, its look, its padding,
+/// its margin, its least size and a tool button's room beside its label.
+struct Form<'a> {
+    style: StyleFn<'a>,
+    checked_style: StyleFn<'a>,
+    look: Box<ButtonLook>,
+    padding: Padding,
+    margin: Padding,
+    min: [Option<f32>; 2],
+    label_spaces: Option<(f32, (bool, bool))>,
+}
+
+impl<'a> Form<'a> {
+    /// The form of a `kind` button of `r`, one that shows a label where
+    /// `labelled`.
+    fn of(r: &ResolvedTheme, kind: ButtonKind, labelled: bool) -> Mapped<Self> {
         fn boxed<'a>(style: Mapped<impl Fn(&Theme, Status) -> Style + 'a>) -> Mapped<StyleFn<'a>> {
             style.map(|style| Box::new(style) as StyleFn<'a>)
         }
@@ -980,18 +1074,10 @@ where
         let (_, rest) = button_kind_body(r, kind);
         let padding = button_kind_padding(r, kind);
         let margin = button_margin(r, kind)?;
-        // Breeze's tool button takes its text's own height, its push button,
-        // a flat one too, the even box (`Style::pushButtonSizeFromContents`).
-        let label = match r.button.even_label_box {
-            Some(true) if kind != ButtonKind::Toolbar => {
-                label.map(|label| Element::new(EvenBox(label)))
-            }
-            _ => label,
-        };
         // Breeze gives a button a least width only where it has text
         // (`Style::pushButtonSizeFromContents`, Breeze 6.8.4).
         let [width, height] = rest.min_size;
-        let min = [width.filter(|_| label.is_some()), height];
+        let min = [width.filter(|_| labelled), height];
         // Qt's tool button keeps two spaces beside its text (K258).
         let label_spaces = match (kind, r.toolbar.button_label_spaces) {
             (ButtonKind::Toolbar, Some(spaces)) if spaces.is_finite() && spaces >= 0.0 => {
@@ -1004,30 +1090,22 @@ where
             _ => None,
         };
         Ok(Self {
-            kind,
-            label,
-            icon,
-            over_icon: None,
-            on_press: None,
-            enabled: None,
-            checked: false,
-            id: None,
             style,
             checked_style,
             look: Box::new(button_look(r, kind)?),
             padding,
             margin,
             min,
-            gap: r.button.icon_text_gap,
-            arrow: None,
-            expanded: false,
-            rtl: r.context.direction == native_theme::Direction::Rtl,
             label_spaces,
-            mnemonic: None,
-            qt: super::drop_down::bounding::qt_metrics(r),
         })
     }
+}
 
+impl<'a, Message, Renderer> Button<'a, Message, Renderer>
+where
+    Message: Clone + 'a,
+    Renderer: svg::Renderer + image::Renderer<Handle = image::Handle> + 'a,
+{
     /// A `kind` button of the theme `r` showing `label` centred, whose
     /// marked letter takes Alt and it across the window under a
     /// [`super::window_scale`], as `native_theme::fonts::mnemonic_in_window`
@@ -1081,6 +1159,8 @@ where
             label_spaces: None,
             mnemonic: None,
             qt: false,
+            accepting: false,
+            tool: None,
         }
     }
 
@@ -1170,9 +1250,30 @@ where
         self
     }
 
-    /// The icon before the label.
+    /// The icon before the label. A toolbar button drawn as a push button
+    /// while it showed its text alone (`toolbar.text_button_as_push_button`)
+    /// is a tool button again, its padding the tool button's: give the icon
+    /// before [`Self::padding`].
     #[must_use]
     pub fn icon(mut self, icon: Icon) -> Self {
+        if let Some(tool) = self.tool.take() {
+            let Form {
+                style,
+                checked_style,
+                look,
+                padding,
+                margin,
+                min,
+                label_spaces,
+            } = *tool;
+            self.style = style;
+            self.checked_style = checked_style;
+            self.look = look;
+            self.padding = padding;
+            self.margin = margin;
+            self.min = min;
+            self.label_spaces = label_spaces;
+        }
         self.icon = Some(icon);
         self
     }
@@ -1190,6 +1291,16 @@ where
     #[must_use]
     pub(super) fn tab_stop(mut self) -> Self {
         self.look.takes_focus = true;
+        self
+    }
+
+    /// The button as one that accepts the dialog it stands in, as a
+    /// [`native_theme::DialogButtonRole::Accept`] one does: a Kirigami dialog
+    /// opened again gives it the focus that was on a footer button
+    /// ([`super::Dialog`]). The default button accepts whatever this says.
+    #[must_use]
+    pub(super) fn accepting(mut self, accepting: bool) -> Self {
+        self.accepting = accepting;
         self
     }
 
@@ -1281,6 +1392,8 @@ struct ButtonWidget<'a, Message, Renderer> {
     own_colors: [bool; 2],
     /// Whether Enter presses it in a dialog.
     accepts: bool,
+    /// Whether it accepts the dialog it stands in.
+    accepting: bool,
     /// An expander header's title: its index in the content's row.
     title: Option<usize>,
     /// Whether the expander whose header this is stands open.
@@ -1376,10 +1489,12 @@ impl<Message, Renderer> ButtonWidget<'_, Message, Renderer> {
         body_look(&self.style, &self.look, self.checked, theme, state)
     }
 
-    /// Whether the button is a Tab stop and takes the focus: enabled and
-    /// of a kind that does.
+    /// Whether the button is a Tab stop and takes the focus: enabled, of a
+    /// kind that does, and where the theme states `button.interaction`
+    /// `QAbstractButton`; iced 0.14's own `button` takes none (iced_widget
+    /// 0.14.2 `src/button.rs`, `operate`, reports no focusable).
     fn focusable(&self) -> bool {
-        self.enabled && self.look.takes_focus
+        self.enabled && self.look.takes_focus && self.look.qt
     }
 
     fn status(&self, state: &State, bounds: Rectangle, cursor: mouse::Cursor) -> Status {
@@ -1485,17 +1600,23 @@ where
                 state.mnemonic = spot.effect;
             }
         }
-        if self.focusable()
+        if self.enabled
+            && self.look.takes_focus
             && let Some(state) = state_mut::<State>(tree)
         {
+            let focusable = self.focusable();
             let mut button = PushButton {
                 accepts: self.accepts,
+                accepting: self.accepting,
+                focusable,
                 click: false,
             };
             operation.custom(self.id.as_ref(), bounds, &mut button);
             state.clicked |= button.click;
-            operation.focusable(self.id.as_ref(), bounds, &mut state.focus);
-        } else if self.look.takes_focus {
+            if focusable {
+                operation.focusable(self.id.as_ref(), bounds, &mut state.focus);
+            }
+        } else if !self.enabled && self.look.takes_focus {
             operation.custom(self.id.as_ref(), bounds, &mut Disabled(self.id.clone()));
         }
         operation.container(self.id.as_ref(), bounds);
@@ -1677,7 +1798,7 @@ where
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
             state.status = Some(status);
             if std::mem::take(&mut state.clicked)
-                && focusable
+                && self.enabled
                 && let Some(message) = &self.on_press
             {
                 shell.publish(message.clone());
@@ -1949,6 +2070,7 @@ where
             icon: paint,
             own_colors,
             accepts: button.kind == ButtonKind::Default,
+            accepting: button.kind == ButtonKind::Default || button.accepting,
             title,
             expanded: button.expanded,
             mnemonic: button.mnemonic,

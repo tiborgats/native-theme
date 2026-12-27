@@ -798,15 +798,27 @@ fn grown(bounds: Rectangle, [top, right, bottom, left]: [f32; 4]) -> Rectangle {
     }
 }
 
-/// A quad of `bounds` with `border`, not snapped, so it lies where the
-/// shadows were computed.
+/// A quad of `bounds` with `border`, snapped as iced snaps its own
+/// ([`snapped_as_iced`]).
 fn quad(bounds: Rectangle, border: Border) -> Quad {
     Quad {
         bounds,
         border,
-        snap: false,
+        snap: snapped_as_iced(),
         ..Quad::default()
     }
+}
+
+/// Whether the renderer is told to snap a part's quad: where the theme
+/// states no `layout.raster_rule`, as iced snaps its own
+/// (`Quad::default().snap`, its `crisp` feature, on in iced 0.14's default
+/// features; iced_wgpu 0.14.0 `src/shader/quad/solid.wgsl`,
+/// `solid_vs_main`, at the window's real scale), the toolkit's own
+/// behaviour; under `QtRaster` not, so that the part lies on the cells
+/// laid for Qt's raster and where the shadows were computed
+/// ([`crate::scale::on_pixels`]).
+pub(crate) fn snapped_as_iced() -> bool {
+    !crate::scale::qt_raster() && Quad::default().snap
 }
 
 /// Draws `look` on `bounds`, each side of it on the physical pixels
@@ -2228,7 +2240,13 @@ fn qt_part<Renderer: iced_core::Renderer>(
     pen: bool,
     scale: f32,
 ) -> bool {
-    let mut passes = Vec::with_capacity(2);
+    let mut passes = Vec::with_capacity(3);
+    // Over the ground its painter states, the box's every pixel that
+    // colour first, so that the brush and the pen are laid on it in Qt's
+    // 8 bits where they cover a pixel in part ([`crate::scale::with_ground`]).
+    if let Some(ground) = crate::scale::ground() {
+        passes.push(qt_fill(physical(bounds, [0.0; 4], scale), ground, scale));
+    }
     let line = match line {
         Some((width, color, align)) => {
             match qt_line(bounds, radii, (width, align, inset), color, scale) {
@@ -2924,6 +2942,31 @@ where
     Ok(Element::new(PartBox {
         look: Look::of(part, home, text)?,
         content: content.into(),
+        over: false,
+    }))
+}
+
+/// `content` with `part` drawn over it, where [`part_box`] draws it under:
+/// for a widget that paints its own ground, which would cover a line drawn
+/// under it (`iced_aw`'s menu bar, which draws its fill alone).
+///
+/// # Errors
+///
+/// As [`part_box`].
+#[cfg(feature = "iced_aw")]
+pub(crate) fn part_over<'a, Message, Renderer>(
+    part: &PartStyle,
+    home: &'static str,
+    content: impl Into<Element<'a, Message, Theme, Renderer>>,
+) -> Mapped<Element<'a, Message, Theme, Renderer>>
+where
+    Message: 'a,
+    Renderer: iced_core::Renderer + 'a,
+{
+    Ok(Element::new(PartBox {
+        look: Look::of(part, home, None)?,
+        content: content.into(),
+        over: true,
     }))
 }
 
@@ -2941,13 +2984,17 @@ where
     Element::new(PartBox {
         look,
         content: content.into(),
+        over: false,
     })
 }
 
-/// The widget [`part_box`] returns.
+/// The widget [`part_box`] and `part_over` (feature `iced_aw`) return.
 struct PartBox<'a, Message, Renderer> {
     look: Look,
     content: Element<'a, Message, Theme, Renderer>,
+    /// Whether the part is drawn over `content` (`part_over`), else under
+    /// it.
+    over: bool,
 }
 
 impl<Message, Renderer> iced_core::Widget<Message, Theme, Renderer>
@@ -2999,8 +3046,14 @@ where
         viewport: &Rectangle,
     ) {
         let bounds = layout.bounds();
-        if viewport.intersects(&painted_bounds(bounds, &self.look)) {
-            crate::scale::with_widget(bounds, || paint_part(renderer, bounds, &self.look));
+        let shown = viewport.intersects(&painted_bounds(bounds, &self.look));
+        let paint = |renderer: &mut Renderer| {
+            if shown {
+                crate::scale::with_widget(bounds, || paint_part(renderer, bounds, &self.look));
+            }
+        };
+        if !self.over {
+            paint(renderer);
         }
         let style = renderer::Style {
             text_color: self.look.text.map_or(style.text_color, ink),
@@ -3008,6 +3061,9 @@ where
         self.content
             .as_widget()
             .draw(tree, renderer, theme, &style, layout, cursor, viewport);
+        if self.over {
+            paint(renderer);
+        }
     }
 
     fn operate(

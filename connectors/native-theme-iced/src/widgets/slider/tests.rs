@@ -254,6 +254,106 @@ fn the_handle_is_hovered_over_the_handle_alone() -> TestResult {
     Ok(())
 }
 
+/// Under kde-breeze's `QSlider` the handle takes its hovered look over its
+/// whole square box, where a press holds it, at the corners outside the
+/// round knob too, and is at rest 1 outside the box on the groove
+/// (`SliderInteraction::QSlider`, "The hover"; kde-more.md K1113, K1114).
+/// From 0 to 10 at 5 the handle's centre is 110 along the slider: the box
+/// from 100 to 120 along it and 0 to 20 across, the knob 1 inside it; read
+/// on the outline's pixel left of the knob's centre, as
+/// [`the_handle_is_hovered_over_the_handle_alone`] reads it.
+#[test]
+fn the_handle_is_hovered_over_its_whole_box_as_k1113_reads() -> TestResult {
+    let r = kde();
+    let outline = |flags: WidgetState| -> Result<Color, Box<dyn std::error::Error>> {
+        match r.slider.thumb(flags).stroke {
+            native_theme::Stroke::Uniform { color, .. } => {
+                Ok(over(fill(&r.slider.thumb(flags))?, to_color(color)))
+            }
+            _ => Err("no uniform outline".into()),
+        }
+    };
+    let rest = outline(WidgetState::NONE)?;
+    let hovered = outline(WidgetState::HOVER)?;
+    // How far `pixel` is from `color`, the largest channel's difference.
+    let off = |pixel: Option<[u8; 3]>, color: Color| -> f32 {
+        let want = [color.r, color.g, color.b].map(|c| c * 255.0);
+        pixel.map_or(f32::INFINITY, |got| {
+            got.iter()
+                .zip(want)
+                .map(|(&got, want)| (f32::from(got) - want).abs())
+                .fold(0.0, f32::max)
+        })
+    };
+    for (along, across, want, other) in [
+        (100.5, 0.5, hovered, rest),
+        (119.5, 0.5, hovered, rest),
+        (100.5, 19.5, hovered, rest),
+        (119.5, 19.5, hovered, rest),
+        (99.5, 10.0, rest, hovered),
+        (120.5, 10.0, rest, hovered),
+    ] {
+        let seen = Rc::new(Cell::new(5.0));
+        let mut window = Window::new(framed(slider(&r, 5.0, &seen)?), WIDE)?;
+        let b = bounds(&window).ok_or("no slider")?;
+        let cursor = mouse::Cursor::Available(Point::new(b.x + along, b.y + across));
+        redraw(&mut window, cursor);
+        let shot = window.shot(1.0);
+        let edge = window.pixel(&shot, 1.0, (b.x + 110.0 - 9.0) as u32, b.center_y() as u32);
+        assert!(
+            off(edge, want) < off(edge, other),
+            "pointer at ({along}, {across}): {edge:?}"
+        );
+    }
+    Ok(())
+}
+
+/// Without `QSlider` (kde-breeze with no `slider.interaction`), the handle
+/// keeps its drawn hit: at a corner of its square box, outside the knob, it
+/// is at rest; over the knob's middle, hovered.
+#[test]
+fn without_qslider_the_handle_keeps_its_drawn_hit() -> TestResult {
+    let mut r = kde();
+    r.slider.interaction = None;
+    let outline = |flags: WidgetState| -> Result<Color, Box<dyn std::error::Error>> {
+        match r.slider.thumb(flags).stroke {
+            native_theme::Stroke::Uniform { color, .. } => {
+                Ok(over(fill(&r.slider.thumb(flags))?, to_color(color)))
+            }
+            _ => Err("no uniform outline".into()),
+        }
+    };
+    let rest = outline(WidgetState::NONE)?;
+    let hovered = outline(WidgetState::HOVER)?;
+    let off = |pixel: Option<[u8; 3]>, color: Color| -> f32 {
+        let want = [color.r, color.g, color.b].map(|c| c * 255.0);
+        pixel.map_or(f32::INFINITY, |got| {
+            got.iter()
+                .zip(want)
+                .map(|(&got, want)| (f32::from(got) - want).abs())
+                .fold(0.0, f32::max)
+        })
+    };
+    for (along, across, want, other) in [
+        (100.5, 0.5, rest, hovered),
+        (119.5, 19.5, rest, hovered),
+        (110.0, 10.0, hovered, rest),
+    ] {
+        let seen = Rc::new(Cell::new(5.0));
+        let mut window = Window::new(framed(slider(&r, 5.0, &seen)?), WIDE)?;
+        let b = bounds(&window).ok_or("no slider")?;
+        let cursor = mouse::Cursor::Available(Point::new(b.x + along, b.y + across));
+        redraw(&mut window, cursor);
+        let shot = window.shot(1.0);
+        let edge = window.pixel(&shot, 1.0, (b.x + 110.0 - 9.0) as u32, b.center_y() as u32);
+        assert!(
+            off(edge, want) < off(edge, other),
+            "pointer at ({along}, {across}): {edge:?}"
+        );
+    }
+    Ok(())
+}
+
 /// The ring round the handle shows for a focus by a key and not for a
 /// focus by a press (`focus_ring.trigger` keyboard-only in `kde-breeze`).
 #[test]
@@ -409,8 +509,9 @@ impl iced_core::Renderer for Quads {
 /// pixel where the theme states `layout.raster_rule` `QtRaster`
 /// (kde-breeze, K130): at a scale of 1.25 its centre less half its width
 /// in whole pixels, rounded; else at its centre less half its width, as it
-/// falls. The groove is drawn over the marks under `QtRaster` alone, as
-/// Breeze draws it (K428), else under them.
+/// falls, a quad the renderer snaps as iced its own. The groove is drawn
+/// over the marks under `QtRaster` alone, as Breeze draws it (K428), else
+/// under them.
 #[test]
 fn marks_start_on_whole_pixels_under_qts_raster_alone() -> TestResult {
     const SCALE: f32 = 1.25;
@@ -859,14 +960,18 @@ fn breeze_s_measured_rows_vertical() -> TestResult {
     breeze_s_measured_rows(Orientation::Vertical)
 }
 
-/// The focused slider moves by the step on the arrows, by `shift_step` on
-/// Page Up and Page Down and to its ends on Home and End, a repeat as a
-/// press, held to the range; unfocused, it takes no key.
+/// Under `QSlider` the focused slider moves by the single step on the
+/// arrows, by the page step on Page Up and Page Down and to its ends on
+/// Home and End, a repeat as a press, held to the range; unfocused, it
+/// takes no key. iced's `step` and `shift_step` do not set them; unset,
+/// they are Qt's 1 and 10.
 #[test]
 fn keys_move_by_step_page_and_ends() -> TestResult {
     let r = kde();
     let seen = Rc::new(Cell::new(5.0));
-    let ours = slider(&r, 5.0, &seen)?.step(1.0_f32).shift_step(3.0_f32);
+    let ours = (slider(&r, 5.0, &seen)?.step(2.0_f32).shift_step(4.0_f32))
+        .single_step(1.0_f32)
+        .page_step(3.0_f32);
     let mut window = Window::new(framed(ours), WIDE)?;
     let none = mouse::Cursor::Unavailable;
     let unfocused = window.event(key_event(key::Named::ArrowRight, false), none);
@@ -887,6 +992,17 @@ fn keys_move_by_step_page_and_ends() -> TestResult {
     ] {
         let _ = window.event(key_event(named, repeat), none);
         assert_eq!(seen.get(), want, "{named:?}");
+    }
+    let ours = slider(&r, 5.0, &seen)?.step(2.0_f32).shift_step(4.0_f32);
+    let mut window = Window::new(framed(ours), WIDE)?;
+    window.operate_chained(focusable::focus_next());
+    for (named, want) in [
+        (key::Named::ArrowRight, 6.0),
+        (key::Named::PageDown, 0.0),
+        (key::Named::PageUp, 10.0),
+    ] {
+        let _ = window.event(key_event(named, false), none);
+        assert_eq!(seen.get(), want, "Qt's steps: {named:?}");
     }
     Ok(())
 }
@@ -923,7 +1039,7 @@ fn a_press_and_a_drag_move_the_value_on_the_step() -> TestResult {
         Some(native_theme::SliderInteraction::QSlider)
     );
     let seen = Rc::new(Cell::new(5.0));
-    let ours = slider(&r, 5.0, &seen)?.on_release(()).shift_step(2.0_f32);
+    let ours = slider(&r, 5.0, &seen)?.on_release(()).page_step(2.0_f32);
     let mut window = Window::new(framed(ours), WIDE)?;
     let b = bounds(&window).ok_or("no slider")?;
     let at = |x: f32| mouse::Cursor::Available(Point::new(b.x + x, b.center_y()));
@@ -969,14 +1085,280 @@ fn a_press_and_a_drag_move_the_value_on_the_step() -> TestResult {
     Ok(())
 }
 
+/// Under kde-breeze's `QSlider` a left press anywhere in the handle's
+/// square box, its size with `slider.thumb`'s margin on both sides, holds
+/// the handle, at its corners outside the 18 px knob drawn too, and 1 and
+/// 2 px outside the box along the slider is the groove's page step
+/// (kde-more.md K1015: every point of Qt's 20 x 20 rect grabs the knob).
+/// From 0 to 100 at 50, the handle's centre is at 10 + 50 * 2 = 110 of
+/// the slider's 220: the box from 100 to 120 along it and 0 to 20 across.
+#[test]
+fn a_press_in_the_handle_s_box_holds_it_as_k1015_reads() -> TestResult {
+    use mouse::Button::Left;
+    let r = kde();
+    let seen = Rc::new(Cell::new(50.0));
+    let press_at = |along: f32, over: f32| -> Result<(f32, f32), Box<dyn std::error::Error>> {
+        let ours = Slider::new(&r, 0.0..=100.0, 50.0_f32, {
+            let seen = Rc::clone(&seen);
+            move |v| seen.set(v)
+        })?
+        .id(ID)
+        .page_step(10.0_f32);
+        seen.set(50.0);
+        let mut window = Window::new(framed(ours), WIDE)?;
+        let b = bounds(&window).ok_or("no slider")?;
+        let at = |along: f32| mouse::Cursor::Available(Point::new(b.x + along, b.y + over));
+        let _ = window.event(button(Left, true), at(along));
+        let pressed = seen.get();
+        let _ = window.event(moved(at(along + 12.0)), at(along + 12.0));
+        let dragged = seen.get();
+        let _ = window.event(button(Left, false), at(along + 12.0));
+        Ok((pressed, dragged))
+    };
+    for (along, over) in [(100.5, 0.5), (119.5, 0.5), (100.5, 19.5), (119.5, 19.5)] {
+        let (pressed, dragged) = press_at(along, over)?;
+        assert_eq!(
+            pressed, 50.0,
+            "a press at the box's corner ({along}, {over})"
+        );
+        assert_eq!(
+            dragged, 56.0,
+            "the corner's press holds the handle, 12 px on 6 ({along}, {over})"
+        );
+    }
+    for (along, want) in [(99.5, 40.0), (98.5, 40.0), (120.5, 60.0), (121.5, 60.0)] {
+        let (pressed, dragged) = press_at(along, 10.0)?;
+        assert_eq!(pressed, want, "a press {along} along, outside the box");
+        assert_eq!(dragged, want, "the groove's press drags nothing ({along})");
+    }
+    Ok(())
+}
+
+/// Under kde-breeze's `QSlider` a left press held on the groove moves one
+/// page step at once, the next 500 ms later and then one every 50 ms, past
+/// the pointer up to the range's end, where it stops; the release stops it
+/// (kde-more.md K1033, the coordinator's ruling: Qt's `setRepeatAction`'s
+/// 500 and 50 ms; K1014: not stopping at the pointer).
+#[test]
+fn a_held_press_on_the_groove_repeats_as_k1033_reads() -> TestResult {
+    use mouse::Button::Left;
+    let r = kde();
+    let seen = Rc::new(Cell::new(50.0));
+    let build = || -> Mapped<Ours> {
+        let into = Rc::clone(&seen);
+        Ok(
+            Slider::new(&r, 0.0..=100.0, 50.0_f32, move |v| into.set(v))?
+                .id(ID)
+                .page_step(10.0_f32),
+        )
+    };
+    let mut window = Window::new(framed(build()?), WIDE)?;
+    let b = bounds(&window).ok_or("no slider")?;
+    // At 190 along, the value 90 under the pointer.
+    let at = mouse::Cursor::Available(Point::new(b.x + 190.0, b.center_y()));
+    let before = Instant::now();
+    let _ = window.event(button(Left, true), at);
+    let after = Instant::now();
+    assert_eq!(seen.get(), 60.0, "the press's own page step");
+    let half = Duration::from_millis(500);
+    let start = match window.frame(before, at).asked {
+        window::RedrawRequest::At(due) => due - half,
+        other => return Err(format!("the first repeat asked {other:?}").into()),
+    };
+    assert!(
+        before <= start && start <= after,
+        "the first repeat asked for 500 ms after the press"
+    );
+    for (ms, want) in [
+        (499, 60.0),
+        (500, 70.0),
+        (549, 70.0),
+        (550, 80.0),
+        (600, 90.0),
+        (650, 100.0),
+        (700, 100.0),
+    ] {
+        let _ = window.frame(start + Duration::from_millis(ms), at);
+        assert_eq!(seen.get(), want, "{ms} ms after the press");
+    }
+    let ended = window.frame(start + Duration::from_millis(750), at);
+    assert_eq!(
+        ended.asked,
+        window::RedrawRequest::Wait,
+        "no frame asked once the range's end is reached"
+    );
+
+    seen.set(50.0);
+    let mut window = Window::new(framed(build()?), WIDE)?;
+    let _ = window.event(button(Left, true), at);
+    let start = Instant::now();
+    let _ = window.frame(start + half, at);
+    assert_eq!(seen.get(), 70.0);
+    let _ = window.event(button(Left, false), at);
+    let _ = window.frame(start + Duration::from_millis(550), at);
+    assert_eq!(seen.get(), 70.0, "the release stops the repeat");
+    Ok(())
+}
+
+/// A press held on the groove whose release comes while the slider is
+/// disabled, or while the theme states no `QSlider` (adwaita), repeats no
+/// more once it is enabled again or the theme switched back: a frame past
+/// 500 ms after the press leaves the value as the press left it.
+#[test]
+fn a_held_press_released_while_disabled_or_unthemed_repeats_no_more() -> TestResult {
+    use mouse::Button::Left;
+    let kde = kde();
+    let adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let seen = Rc::new(Cell::new(50.0));
+    let build = |r: &ResolvedTheme, enabled: bool| -> Mapped<Ours> {
+        let into = Rc::clone(&seen);
+        Ok(Slider::new(r, 0.0..=100.0, 50.0_f32, move |v| into.set(v))?
+            .id(ID)
+            .page_step(10.0_f32)
+            .enabled(enabled))
+    };
+    for (between, what) in [((&kde, false), "disabled"), ((&adwaita, true), "adwaita")] {
+        seen.set(50.0);
+        let mut window = Window::new(framed(build(&kde, true)?), WIDE)?;
+        let b = bounds(&window).ok_or("no slider")?;
+        let at = mouse::Cursor::Available(Point::new(b.x + 190.0, b.center_y()));
+        let _ = window.event(button(Left, true), at);
+        let start = Instant::now();
+        assert_eq!(seen.get(), 60.0, "{what}: the press's own page step");
+        window.rebuild(framed(build(between.0, between.1)?));
+        let _ = window.event(button(Left, false), at);
+        window.rebuild(framed(build(&kde, true)?));
+        let _ = window.frame(start + Duration::from_millis(501), at);
+        assert_eq!(
+            seen.get(),
+            60.0,
+            "{what}: the press repeated after its release"
+        );
+    }
+    Ok(())
+}
+
+/// A widget 10 high that captures every mouse release, as one that takes
+/// the release for itself does.
+pub(crate) struct TakesReleases;
+
+impl iced_core::Widget<(), Theme, iced::Renderer> for TakesReleases {
+    fn size(&self) -> Size<iced_core::Length> {
+        Size::new(iced_core::Length::Fill, iced_core::Length::Fixed(10.0))
+    }
+
+    fn layout(
+        &mut self,
+        _tree: &mut iced_core::widget::Tree,
+        _renderer: &iced::Renderer,
+        limits: &iced_core::layout::Limits,
+    ) -> iced_core::layout::Node {
+        iced_core::layout::Node::new(limits.resolve(
+            iced_core::Length::Fill,
+            iced_core::Length::Fixed(10.0),
+            Size::ZERO,
+        ))
+    }
+
+    fn draw(
+        &self,
+        _tree: &iced_core::widget::Tree,
+        _renderer: &mut iced::Renderer,
+        _theme: &Theme,
+        _style: &iced_core::renderer::Style,
+        _layout: Layout<'_>,
+        _cursor: mouse::Cursor,
+        _viewport: &Rectangle,
+    ) {
+    }
+
+    fn update(
+        &mut self,
+        _tree: &mut iced_core::widget::Tree,
+        event: &Event,
+        _layout: Layout<'_>,
+        _cursor: mouse::Cursor,
+        _renderer: &iced::Renderer,
+        _clipboard: &mut dyn iced_core::Clipboard,
+        shell: &mut iced_core::Shell<'_, ()>,
+        _viewport: &Rectangle,
+    ) {
+        if let Event::Mouse(mouse::Event::ButtonReleased(_)) = event {
+            shell.capture_event();
+        }
+    }
+}
+
+/// A release that another widget captures ends a press held on the groove
+/// too, as iced's own slider sees every release: a frame 501 ms after the
+/// press leaves the value as the press left it (kde-breeze).
+#[test]
+fn a_held_press_released_where_another_widget_captures_repeats_no_more() -> TestResult {
+    use mouse::Button::Left;
+    let r = kde();
+    let seen = Rc::new(Cell::new(50.0));
+    let into = Rc::clone(&seen);
+    let ours: Ours = Slider::new(&r, 0.0..=100.0, 50.0_f32, move |v| into.set(v))?
+        .id(ID)
+        .page_step(10.0_f32);
+    let page: El<'static> = iced_widget::column![Element::new(TakesReleases), framed(ours)].into();
+    let mut window = Window::new(page, Size::new(260.0, 100.0))?;
+    let b = (Layout::new(&window.node).children().nth(1))
+        .and_then(|framed| framed.children().next())
+        .map(|slider| slider.bounds())
+        .ok_or("no slider")?;
+    let at = mouse::Cursor::Available(Point::new(b.x + 190.0, b.center_y()));
+    let _ = window.event(button(Left, true), at);
+    let start = Instant::now();
+    assert_eq!(seen.get(), 60.0, "the press's own page step");
+    let released = window.event(button(Left, false), at);
+    assert!(released.captured, "the release taken by the widget above");
+    let _ = window.frame(start + Duration::from_millis(501), at);
+    assert_eq!(seen.get(), 60.0, "the press repeated after its release");
+    Ok(())
+}
+
+/// A drag of the handle ends at a release another widget captures, as
+/// iced's own slider sees every release: `on_release` is sent, and the
+/// pointer moved after it moves nothing.
+#[test]
+fn a_drag_released_where_another_widget_captures_ends() -> TestResult {
+    use mouse::Button::Left;
+    let r = kde();
+    let seen = Rc::new(Cell::new(50.0));
+    let into = Rc::clone(&seen);
+    let ours: Ours = Slider::new(&r, 0.0..=100.0, 50.0_f32, move |v| into.set(v))?
+        .id(ID)
+        .page_step(10.0_f32)
+        .on_release(());
+    let page: El<'static> = iced_widget::column![Element::new(TakesReleases), framed(ours)].into();
+    let mut window = Window::new(page, Size::new(260.0, 100.0))?;
+    let b = (Layout::new(&window.node).children().nth(1))
+        .and_then(|framed| framed.children().next())
+        .map(|slider| slider.bounds())
+        .ok_or("no slider")?;
+    let at = mouse::Cursor::Available(b.center());
+    let _ = window.event(moved(at), at);
+    let _ = window.event(button(Left, true), at);
+    assert_eq!(seen.get(), 50.0, "a press on the handle holds it");
+    let released = window.event(button(Left, false), at);
+    assert!(released.captured, "the release taken by the widget above");
+    assert_eq!(released.published, 1, "on_release sent");
+    let away = mouse::Cursor::Available(Point::new(b.x + 220.0, b.center_y()));
+    let _ = window.event(moved(away), away);
+    assert_eq!(seen.get(), 50.0, "no drag after the release");
+    Ok(())
+}
+
 /// Under `QSlider` (K919) the wheel over the slider moves it without the
 /// focus and gives none: a notch up three single steps, a notch down three
-/// back, with Ctrl or Shift one page step; parts of a notch add up.
+/// back, with Ctrl or Shift one page step; parts of a notch add up in
+/// single steps, with Ctrl or Shift too.
 #[test]
 fn the_wheel_moves_three_steps_a_notch() -> TestResult {
     let r = kde();
     let seen = Rc::new(Cell::new(5.0));
-    let ours = slider(&r, 1.0, &seen)?.shift_step(2.0_f32);
+    let ours = slider(&r, 1.0, &seen)?.page_step(2.0_f32);
     let mut window = Window::new(framed(ours), WIDE)?;
     let b = bounds(&window).ok_or("no slider")?;
     let over = mouse::Cursor::Available(b.center());
@@ -1002,12 +1384,59 @@ fn the_wheel_moves_three_steps_a_notch() -> TestResult {
         assert_eq!(seen.get(), 6.0, "{held:?}: a page step");
         let _ = window.event(wheel(-1.0), over);
         assert_eq!(seen.get(), 4.0, "{held:?}: a page step back");
+        let _ = window.event(wheel(0.25), over);
+        assert_eq!(seen.get(), 4.0, "{held:?}: a quarter notch, half a step");
+        let _ = window.event(wheel(0.25), over);
+        assert_eq!(seen.get(), 5.0, "{held:?}: the other quarter, one step");
+        let _ = window.event(wheel(-0.5), over);
+        assert_eq!(seen.get(), 4.0, "{held:?}: half a notch back, one step");
     }
     let away = mouse::Cursor::Available(Point::new(1.0, 1.0));
     let _ = window.event(modifiers(keyboard::Modifiers::empty()), away);
     let elsewhere = window.event(wheel(1.0), away);
     assert!(!elsewhere.captured);
     assert_eq!(seen.get(), 4.0);
+
+    // K1013: a sideways notch to the left (winit's x 1, X11's button 6)
+    // three single steps down, to the right three up, with Shift a page
+    // step; a touchpad's pixels alone move nothing and are not taken.
+    let sideways = |x: f32| {
+        Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Lines { x, y: 0.0 },
+        })
+    };
+    for vertical in [false, true] {
+        let orientation = if vertical { "vertical" } else { "horizontal" };
+        let mut ours = slider(&r, 5.0, &seen)?.page_step(2.0_f32);
+        if vertical {
+            ours = ours.vertical();
+        }
+        let mut window = Window::new(framed(ours), if vertical { TALL } else { WIDE })?;
+        let over = mouse::Cursor::Available(bounds(&window).ok_or("no slider")?.center());
+        assert!(window.event(sideways(1.0), over).captured);
+        assert_eq!(seen.get(), 2.0, "{orientation:?}: to the left");
+        let _ = window.event(sideways(-1.0), over);
+        assert_eq!(seen.get(), 5.0, "{orientation:?}: to the right");
+        let _ = window.event(modifiers(keyboard::Modifiers::SHIFT), over);
+        let _ = window.event(sideways(1.0), over);
+        assert_eq!(seen.get(), 3.0, "{orientation:?}: Shift, a page step");
+        let _ = window.event(modifiers(keyboard::Modifiers::empty()), over);
+        let pixels = Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Pixels { x: 0.0, y: 15.0 },
+        });
+        assert!(!window.event(pixels, over).captured, "{orientation:?}");
+        assert_eq!(seen.get(), 3.0, "{orientation:?}: pixels alone");
+    }
+
+    // K919 with Qt's page of 10: with Ctrl an angle of 60 moves 5, one of
+    // 15 moves 1, a quarter step left over.
+    let ours = slider(&r, 1.0, &seen)?;
+    let mut window = Window::new(framed(ours), WIDE)?;
+    let _ = window.event(modifiers(keyboard::Modifiers::CTRL), over);
+    let _ = window.event(wheel(60.0 / 120.0), over);
+    assert_eq!(seen.get(), 6.0, "an angle of 60");
+    let _ = window.event(wheel(15.0 / 120.0), over);
+    assert_eq!(seen.get(), 7.0, "an angle of 15");
     Ok(())
 }
 
@@ -1016,9 +1445,9 @@ fn the_wheel_moves_three_steps_a_notch() -> TestResult {
 /// puts the value at the pointer and holds it, giving no focus, a drag
 /// follows and the release sends `on_release`; with Ctrl held a press
 /// changes nothing (iced's sets a default value); the wheel moves it a step
-/// only with Ctrl held, and Up and Down only with the pointer over it, not
-/// with the focus; Right, Page Up, Home and End move nothing; a middle press
-/// nothing.
+/// only with Ctrl held, and Up and Down only with the pointer over it; it
+/// is no Tab stop and takes no focus; Right, Page Up, Home and End move
+/// nothing; a middle press nothing.
 #[test]
 fn without_an_interaction_the_slider_is_iceds_own() -> TestResult {
     use mouse::Button::{Left, Middle};
@@ -1069,8 +1498,11 @@ fn without_an_interaction_the_slider_is_iceds_own() -> TestResult {
     assert_eq!(seen.get(), 8.0, "Down over it");
     let _ = window.event(key_event(key::Named::ArrowUp, false), at(3.0));
     assert_eq!(seen.get(), 9.0, "Up over it");
+    // iced's slider is no Tab stop (iced_widget 0.14.2 `src/slider.rs`).
     window.operate_chained(focusable::focus_next());
-    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    assert_eq!(window.focused(), None, "Tab passes it");
+    window.operate_chained(focusable::focus(widget::Id::new(ID)));
+    assert_eq!(window.focused(), None, "it takes no focus");
     let away = mouse::Cursor::Unavailable;
     for named in [
         key::Named::ArrowUp,
@@ -1080,7 +1512,7 @@ fn without_an_interaction_the_slider_is_iceds_own() -> TestResult {
         key::Named::End,
     ] {
         let sent = window.event(key_event(named, false), away);
-        assert_eq!(sent.published, 0, "{named:?} with the focus");
+        assert_eq!(sent.published, 0, "{named:?}");
     }
     let middle = window.event(button(Middle, true), at(3.0));
     assert_eq!(middle.published, 0, "a middle press");
@@ -1155,6 +1587,43 @@ fn a_disabled_slider_answers_nothing_and_is_no_tab_stop() -> TestResult {
     assert_eq!(seen.get(), 5.0);
     let state = state_of::<State>(&window.tree).ok_or("no slider state")?;
     assert!(!state.focus.field, "the disabled slider kept the focus");
+    Ok(())
+}
+
+/// A mark's thickness is its `min_size` on the slider's axis, width and
+/// height on screen (`SliderWidget::tick`): kde-breeze's 1 (K130) is the
+/// first for a horizontal slider and the second for a vertical one; with
+/// both stated, 3 wide and 2 high, a horizontal mark is 3 thick and a
+/// vertical one 2.
+#[test]
+fn a_mark_s_thickness_is_its_size_on_the_slider_s_axis() -> TestResult {
+    use native_theme::Orientation as Axis;
+    let r = kde();
+    for (axis, at) in [(Axis::Horizontal, 0), (Axis::Vertical, 1)] {
+        let size = r
+            .slider
+            .tick(StyleQuery::new(WidgetState::NONE).orientation(axis))
+            .min_size;
+        assert_eq!(size.get(at).copied().flatten(), Some(1.0), "{axis:?}");
+        assert_eq!(size.get(1 - at).copied().flatten(), None, "{axis:?}");
+        assert_eq!(slider_look(&r, axis)?.tick_thickness, 1.0, "{axis:?}");
+    }
+    let patch =
+        [Axis::Horizontal, Axis::Vertical]
+            .into_iter()
+            .fold(ThemePatch::new(), |patch, axis| {
+                patch.slider(
+                    SliderRule::new()
+                        .orientation(axis)
+                        .tick(PartPatch::new().min_size([Some(3.0), Some(2.0)])),
+                )
+            });
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    for (axis, want) in [(Axis::Horizontal, 3.0), (Axis::Vertical, 2.0)] {
+        assert_eq!(slider_look(&r, axis)?.tick_thickness, want, "{axis:?}");
+    }
     Ok(())
 }
 
@@ -1324,6 +1793,32 @@ fn the_hover_fade_shows_before_the_focus_fade() -> TestResult {
     Ok(())
 }
 
+/// K1116: with the pointer at a corner of the handle's box, outside the
+/// round knob, the hovered line fades in and out over 100 ms as from the
+/// knob's centre.
+#[test]
+fn the_hover_fades_from_a_corner_of_the_box() -> TestResult {
+    let (mut s, centre, line) = followed(MotionPreference::Full)?;
+    let mouse::Cursor::Available(at) = centre else {
+        return Err("no pointer".into());
+    };
+    let corner = mouse::Cursor::Available(Point::new(at.x - 9.5, at.y - 9.5));
+    let none = mouse::Cursor::Unavailable;
+    let rest = s.at(0, none).px(line);
+    assert_eq!(s.at(100, corner).px(line), rest, "the fade's start");
+    assert!(s.redraw, "no fade from the corner");
+    let midway = s.at(150, corner).px(line);
+    let hovered = s.at(200, corner).px(line);
+    assert!(hovered != rest, "no hovered line from the corner");
+    assert!(
+        midway != rest && midway != hovered,
+        "no fade midway from the corner: {midway:?}"
+    );
+    let _ = s.at(300, none);
+    assert_between(s.at(350, none).px(line), hovered, rest, 0.5, "leaving");
+    Ok(())
+}
+
 /// K206: a held handle keeps the pointer's line, dragged off it too, until
 /// the release. The line's outer pixels show a step of the shadow, which a
 /// pressed handle has none of.
@@ -1385,4 +1880,16 @@ fn every_preset_maps_its_slider() -> TestResult {
         }
     }
     Ok(())
+}
+
+/// A slider focused under kde-breeze keeps no focus through a theme that
+/// states no `slider.interaction`.
+#[test]
+fn a_theme_without_an_interaction_clears_the_sliders_focus() -> TestResult {
+    let seen = Rc::new(Cell::new(5.0));
+    crate::widgets::text_field::tests::assert_no_interaction_clears_the_focus(
+        "the slider",
+        WIDE,
+        |r| Ok(framed(slider(r, 5.0, &seen)?)),
+    )
 }

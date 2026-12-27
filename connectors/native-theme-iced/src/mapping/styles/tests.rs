@@ -3936,6 +3936,70 @@ fn an_application_keeps_iceds_own_per_property() -> TestResult {
     Ok(())
 }
 
+/// adwaita's translucent lines (GN-46: the window text at 50 % under
+/// `Contrast::High`, #00000666 light and #ffffff80 dark; at normal contrast
+/// the frame, the separators and the outlines #0000061f / #ffffff26) reach
+/// iced as stated, to lie over whatever is under them, never flattened to an
+/// opaque grey: the separator's rule and the hovered and picked split in the
+/// separator's colour, under `High` the default border too; the unchecked
+/// check box's outline, a line inside its box, is laid over the box's own
+/// fill, which iced paints only inside the border, not over the window,
+/// whose colour differs from the box's.
+#[test]
+fn adwaitas_translucent_lines_reach_iced_unflattened() -> TestResult {
+    use iced_widget::checkbox::Status;
+    use native_theme::Contrast;
+    let hex = |value: &str| -> Result<IcedColor, Box<dyn std::error::Error>> {
+        Ok(to_color(Color::from_hex(value)?))
+    };
+    let contexts = [
+        (ThemeContext::light(), "#0000061f"),
+        (ThemeContext::dark(), "#ffffff26"),
+        (
+            ThemeContext::light().with_contrast(Contrast::High),
+            "#00000666",
+        ),
+        (
+            ThemeContext::dark().with_contrast(Contrast::High),
+            "#ffffff80",
+        ),
+    ];
+    for (ctx, line) in contexts {
+        let r = Theme::preset(Preset::Adwaita).resolve(&ctx);
+        let theme = to_theme(&r)?;
+        let line = hex(line)?;
+        let at = format!("{ctx:?}");
+        assert_eq!(to_color(r.separator.color), line, "{at}");
+        assert_eq!(super::rule(&r)(&theme).color, line, "{at}");
+        let grid = super::pane_grid(&r)?(&theme);
+        assert_eq!(grid.hovered_split.color, line, "{at}");
+        assert_eq!(grid.picked_split.color, line, "{at}");
+        if ctx.contrast == Contrast::High {
+            assert_eq!(crate::border_color(&r)?, line, "{at}");
+        }
+        let indicator = r.checkbox.indicator(WidgetState::NONE);
+        let outline = match &indicator.stroke {
+            Stroke::Uniform {
+                color,
+                align: StrokeAlign::Inside,
+                ..
+            } => to_color(*color),
+            other => return Err(format!("{at}: the outline {other:?}").into()),
+        };
+        assert_eq!(outline, line, "{at}");
+        let style = super::checkbox(&r)?(&theme, Status::Active { is_checked: false });
+        let fill = background_color(Some(style.background)).ok_or("no box fill")?;
+        let window = to_color(r.colors.window.background.ok_or("no window")?);
+        assert_ne!(fill, window, "{at}: the box's fill tells the grounds apart");
+        assert_eq!(
+            style.border.color,
+            crate::toolkit::styles::composite_over(line, fill),
+            "{at}: the outline over the box's fill"
+        );
+    }
+    Ok(())
+}
+
 /// The toolbar's rule keeps iced's own rule per property (spec §10, rule
 /// 0): the colour of the bottom side of a stroke per side where it is
 /// stated (transparent where that side draws no line, and for one line all

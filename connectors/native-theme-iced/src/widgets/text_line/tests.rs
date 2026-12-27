@@ -368,9 +368,9 @@ fn a_gap_parts_lines_alone() -> TestResult {
 
 /// A renderer that draws nothing and keeps where each paragraph is drawn,
 /// its width as iced laid it and its advance and natural width as Qt gives
-/// them, and the bounds of each svg.
+/// them, the bounds of each svg, and each quad.
 #[derive(Default)]
-struct Pens(Vec<Pen>, Vec<Rectangle>);
+pub(crate) struct Pens(Vec<Pen>, Vec<Rectangle>, pub(crate) Vec<renderer::Quad>);
 
 /// Where a paragraph is drawn, its width as iced laid it, its advance as Qt
 /// gives it and its natural width at the scale drawn.
@@ -385,7 +385,9 @@ impl iced_core::Renderer for Pens {
 
     fn end_transformation(&mut self) {}
 
-    fn fill_quad(&mut self, _: renderer::Quad, _: impl Into<iced_core::Background>) {}
+    fn fill_quad(&mut self, quad: renderer::Quad, _: impl Into<iced_core::Background>) {
+        self.2.push(quad);
+    }
 
     fn reset(&mut self, _: Rectangle) {}
 
@@ -562,6 +564,49 @@ fn a_centred_label_starts_at_qts_pen() -> TestResult {
                 }
             }
         }
+    }
+    Ok(())
+}
+
+/// A progress bar's value text, a `QLabel` centred in its box, starts where
+/// KDE's Qt starts the pen of a text it centres, on its advance (K325,
+/// K350: `qt_centred_pen_x` across the box `QProgressBar` sizes, K237),
+/// where the theme states `typography.text_metrics` `QtFontMetrics`; else
+/// at the left of the box iced lays it in.
+#[test]
+fn a_progress_bars_text_starts_at_qts_pen() -> TestResult {
+    use crate::widgets::ProgressBar;
+    for qt in [true, false] {
+        let mut r = kde();
+        if !qt {
+            r.typography.text_metrics = None;
+        }
+        let mut moved = false;
+        for text in ["7%", "40%", "100%"] {
+            let bar: Element<'_, (), Theme, Pens> =
+                ProgressBar::new(&r, Some(0.4))?.label(text).into();
+            let Drawn { pens, laid, .. } = pens_of(bar);
+            let [(at, width, Some(advance), _)] = pens[..] else {
+                return Err(format!("{text:?}: {pens:?}").into());
+            };
+            let label = laid
+                .iter()
+                .filter(|leaf| leaf.height > 0.0 && leaf.width > width - 1.0 / 64.0)
+                .min_by(|a, b| a.width.total_cmp(&b.width))
+                .ok_or_else(|| format!("{text:?}: {width} not in {laid:?}"))?;
+            let want = if qt {
+                label.center_x() - advance as f32 / 128.0
+            } else {
+                label.x
+            };
+            assert!(
+                (at.x - want).abs() <= 1.0 / 64.0,
+                "{text:?}, Qt's metrics: {qt}: at {}, want {want}",
+                at.x
+            );
+            moved |= at.x != label.x;
+        }
+        assert_eq!(moved, qt, "Qt's metrics: {qt}: moved");
     }
     Ok(())
 }

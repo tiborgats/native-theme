@@ -352,16 +352,20 @@ fn a_drop_down_s_texts_stand_on_qt_s_rows() -> TestResult {
         let now = Instant::now();
         let _ = frame(&mut window, now);
         let shot = frame(&mut window, now + Duration::from_secs(1));
-        let height = area.height / 2.0;
+        // The first row its own padding high (K982).
+        let list_look = crate::widgets::drop_down::drop_down_look(&r)?.list;
+        let (first, rest) = (list_look.first_row_padding, list_look.row_padding);
+        let extra = first.top + first.bottom - rest.top - rest.bottom;
+        let height = (area.height - extra) / 2.0;
         let second = Rectangle {
             x: area.x + 4.0,
-            y: area.y + height + 1.0,
+            y: area.y + height + extra + 1.0,
             width: 50.0,
             height: height - 2.0,
         };
         assert_eq!(
             baseline_row(&window, &shot, 1.0, second),
-            Some(row(area.y + height * 1.5)),
+            Some(row(area.y + extra + height * 1.5)),
             "a row at {size} px"
         );
     }

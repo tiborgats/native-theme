@@ -499,7 +499,10 @@ where
         _renderer: &Renderer,
         operation: &mut dyn iced_core::widget::Operation,
     ) {
+        // iced 0.14's own `toggler` takes no focus (iced_widget 0.14.2
+        // `src/toggler.rs` reports no focusable).
         if self.on_toggle.is_some()
+            && self.slide.qt
             && let Some(state) = widgets::state_mut::<SwitchState>(tree)
         {
             operation.focusable(None, layout.bounds(), &mut state.focus);
@@ -542,10 +545,11 @@ where
         if let Some(key) = focus_ring::key_or_pointer(event) {
             state.focus.key_last = key;
         }
-        match event {
-            Event::Window(window::Event::Focused) => state.focus.window = true,
-            Event::Window(window::Event::Unfocused) => state.focus.window = false,
-            _ => {}
+        // Its focus back with the window's is no keyboard focus: no ring
+        // until the next (K949, K1010: Kirigami's `Switch` takes it by
+        // `ActiveWindowFocusReason`, `visualFocus` false).
+        if let Event::Window(window_event) = event {
+            state.focus.window_event(window_event);
         }
         let pressed = matches!(
             event,
@@ -554,7 +558,9 @@ where
         );
         // A press elsewhere takes the focus even where a widget before this
         // one captured it: iced's `Column` hands every child each event.
-        if self.on_toggle.is_none() || (pressed && !cursor.is_over(bounds)) {
+        // A theme switched to one that states no interaction leaves no
+        // focus, as the switch takes none there.
+        if self.on_toggle.is_none() || !self.slide.qt || (pressed && !cursor.is_over(bounds)) {
             state.focus.unfocus();
         }
         if self.on_toggle.is_none() {

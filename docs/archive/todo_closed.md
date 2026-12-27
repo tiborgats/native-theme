@@ -10094,6 +10094,11 @@ Core round 58 reworded four iced entries that the iced lane had built or was bui
       showcase's shell is one: its menu bar and tool bar over its body and status bar. Test
       `the_tools_area_stands_where_k950_reads_it` (scale 1: the line on rows 30, 41, 71 and 0, the block above it,
       none below; at 2 under the menu bar alone rows 59 and 60 the line and 61 the block; adwaita draws nothing).
+  *Since core round 69 (K971, datums decision §16.4), iced round 51:* the bars state no fill, which iced draws as
+      none (`styles::toolbar`, `widgets::tool_bar`, the menu's bar), so the tools area shows through them; the
+      showcase's menu-bar row takes the bar's none, and its Boxes info lists no colour for a fill stated none. Test
+      `a_bottom_tool_bar_shows_the_window_s_fill_as_k971_read` (a bottom tool bar under kde-breeze, light and dark,
+      active and inactive: #eff0f1 / #202326 on its padding's rows and above its top edge, the line on row 0).
 - [x] [measure 0.8.3] (KDE K948) presets/kde.rs, the keyboard focus ring of a text area and a spin box: K948 read
       the `QFocusFrame`'s band on a `QLineEdit`, an editable and a plain `QComboBox` (2 wide from 1 outside the
       widget to 1 inside, radii 5 and 7, Tab focus alone, K949), which kde-breeze's `input.field` now states, the
@@ -10528,3 +10533,28 @@ Core round 58 reworded four iced entries that the iced lane had built or was bui
       0.7.2's #f5f5f5 / #2a2a2e had no source), so a selected row is the selection alone over the view. The test
       `an_alternate_row_has_no_stripe_as_gn_49_reads_it`. egui's extra layer under the selected row goes with it
       (core round 75's items for the lanes).
+
+### Closed items of the iced connector (iced round 59)
+
+- [x] [error 0.8.3] (KDE K1117) Under kde-breeze's `QHeaderView` (`list.header_line_placement` `AliasedClipped`) a
+      column of `widgets::Table` sized to its title asks 12 + Wb (+ 14 while the indicator shows), where K1117
+      measured the hint as the greater of that and the header's least section size (49 under Breeze, K1085's short
+      labels): no theme field states the least section size, so the iced connector lays none, and a short title's
+      column (an empty one, "Type") is narrower than Qt's. To fix: core states the size (core round 78, if measured),
+      then `Table::layout` lays max(min, …). Crate: native-theme, iced; size S; checked: K1085, K1117; release in the
+      sorting: 0.8.3 (iced w3 review, SHOULD 3).
+  *Closed 2026-12-26, fixed (iced round 58, d25994974, after core round 78; review 58 S3):* a column sized to its
+      title is never narrower than `list.header_min_section_size` wherever the theme states it (K1117, K1146), the
+      size validated (`Unmapped("list.header_min_section_size")` for an invalid one). Test
+      `a_short_titles_column_is_the_least_section_size_wide`.
+
+- [x] [error 0.8.3] (limits, 2026-12-26: `[toolkit]`: End after iced's triple click goes to the visual line's end, not the paragraph's)
+      native-theme-iced `TextArea`, iced's `text_editor`: Qt's third click selects the whole paragraph, its cursor
+      at the paragraph's end, and End stays there (K1160); iced's third click performs `Action::SelectLine`, which
+      keeps the cursor inside the paragraph, and End from there was iced's own, to that cursor's visual line's end.
+      Refiled from `[toolkit]` (review 62 S4): iced's `Action::Move(Motion::Right)` with a selection sets the
+      cursor at the selection's end and drops it (iced_graphics 0.14.0 `src/text/editor.rs`, `perform`).
+  *Closed 2026-12-26, fixed (iced round 63, a2d6f617e; review 62 S4):* under `caret.direction_mark` `QtFlag`,
+      End from a paragraph a triple click chose sends `Move(Right)` in place of iced's End, so the cursor goes to
+      the paragraph's end and the selection drops (`TextArea::line_end`). Test
+      `end_with_a_selection_goes_from_the_cursor_as_k1162_reads`.

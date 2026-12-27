@@ -159,7 +159,9 @@ pub(crate) struct Typed {
 
 /// Whether `key` is a modifier: one of the modifier keys of iced's keys,
 /// the W3C's (iced_core 0.14.0 `src/keyboard/key.rs`, `Named`, its first
-/// group, from `Alt` to `Super`).
+/// group, from `Alt` to `Super`). K955 measured the left Shift alone; that
+/// the others, Caps Lock, Num Lock, Scroll Lock and Fn among them, keep the
+/// blink's phase as it does is not measured.
 fn is_modifier(key: &keyboard::Key) -> bool {
     use keyboard::key::Named;
     matches!(

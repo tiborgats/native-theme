@@ -361,16 +361,19 @@ fn ring_round_the_box_alone_where_the_indicator_states_focus() -> TestResult {
 }
 
 /// Where `checkbox.indicator` states no focus the global ring goes round
-/// the whole control, past the label's end.
+/// the whole control, past the label's end. The presets that state so
+/// state no `button.interaction`, under which the box takes no focus, as
+/// iced's: the theme here states Qt's.
 #[test]
 fn ring_round_the_row_otherwise() -> TestResult {
-    let Some(r) = Preset::ALL.iter().find_map(|&preset| {
+    let Some(mut r) = Preset::ALL.iter().find_map(|&preset| {
         let r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
         let look = toggle_look(&r, Control::Checkbox).ok()?;
         (!look.ring_on_indicator && look.rings.1.is_some()).then_some(r)
     }) else {
         return Err("a preset rings a check box's row".into());
     };
+    r.button.interaction = Some(native_theme::ButtonInteraction::QAbstractButton);
     let look = toggle_look(&r, Control::Checkbox)?;
     let ring = look.rings.1.ok_or("no ring")?;
     let mut window = Window::new(checkbox(&r, Checked::Off, true)?, SIZE)?;
@@ -658,7 +661,8 @@ fn a_held_space_draws_no_hover_line_with_the_pointer_away() -> TestResult {
 /// box, the radio button and the switch answer as iced's own `checkbox`,
 /// `radio` and `toggler` (iced_widget 0.14.2: each toggles at a left
 /// press): a left press toggles, its release does nothing, the press gives
-/// no focus, and focused they take no Space, Select or Enter.
+/// no focus, they are no Tab stops and take no focus, and they take no
+/// Space, Select or Enter.
 #[test]
 fn without_an_interaction_the_toggles_are_iceds_own() -> TestResult {
     let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
@@ -675,9 +679,11 @@ fn without_an_interaction_the_toggles_are_iceds_own() -> TestResult {
         let at = mouse::Cursor::Available(b.center());
         assert_eq!(window.event(press.clone(), at).published, 1, "{what}");
         assert_eq!(window.event(release.clone(), at).published, 0, "{what}");
-        assert_ne!(window.focused(), Some(widget::Id::new(ID)), "{what}");
+        assert_eq!(window.focused(), None, "{what}");
+        window.operate_chained(focusable::focus_next());
+        assert_eq!(window.focused(), None, "{what}: Tab passes it");
         window.focus(ID);
-        assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{what}");
+        assert_eq!(window.focused(), None, "{what}: it takes no focus");
         for key in keys {
             assert_eq!(tap(&mut window, key), 0, "{what}: {key:?}");
         }
@@ -686,6 +692,8 @@ fn without_an_interaction_the_toggles_are_iceds_own() -> TestResult {
     let at = mouse::Cursor::Available(bounds(&window).ok_or("no switch")?.center());
     assert_eq!(window.event(press, at).published, 1, "the switch");
     assert_eq!(window.event(release, at).published, 0, "the switch");
+    window.operate_chained(focusable::focus_next());
+    assert_eq!(window.focused(), None, "the switch: Tab passes it");
     for key in keys {
         assert_eq!(tap(&mut window, key), 0, "the switch pressed: {key:?}");
     }
@@ -771,6 +779,67 @@ fn radio_dot_at_its_size() -> TestResult {
     Ok(())
 }
 
+/// Review 55, MUST: under no raster rule (adwaita) at 1.25 a selected
+/// radio's dot, drawn on its box wherever that lies
+/// (`paint::paint_part_at`), is handed to the renderer on that box, centred
+/// in the indicator laid between device pixels, and snapped as iced snaps
+/// its own quads (`Quad::default().snap`), as is every quad of the
+/// indicator.
+#[test]
+fn a_radio_dot_under_no_rule_is_snapped_as_iceds_own() -> TestResult {
+    use crate::widgets::text_line::tests::Pens;
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(r.layout.raster_rule, None);
+    assert!(
+        renderer::Quad::default().snap,
+        "iced's `crisp` is on in the tests"
+    );
+    let toggle = toggle_look(&r, Control::Radio)?;
+    let side = toggle.dot;
+    assert!(side > 0.0, "adwaita's radio states a dot");
+    let bounds = Rectangle::new(Point::new(10.3, 10.3), Size::new(16.0, 16.0));
+    let mut pens = Pens::default();
+    crate::scale::with_scale(Some(1.25), || {
+        draw_indicator(
+            &mut pens,
+            bounds,
+            (&toggle, Control::Radio),
+            (WidgetState::CHECKED, &IndicatorFades::default()),
+            |state| toggle.at(state).cloned(),
+            Color::BLACK,
+            &Rectangle::with_size(Size::new(100.0, 100.0)),
+        );
+    });
+    let quads = &pens.2;
+    let centre = bounds.center();
+    let dot = Rectangle::new(
+        Point::new(centre.x - side / 2.0, centre.y - side / 2.0),
+        Size::new(side, side),
+    );
+    let on = |quad: &&renderer::Quad| {
+        let b = quad.bounds;
+        [
+            (b.x, dot.x),
+            (b.y, dot.y),
+            (b.width, dot.width),
+            (b.height, dot.height),
+        ]
+        .iter()
+        .all(|(got, want)| (got - want).abs() < 1e-4)
+    };
+    let found: Vec<_> = quads.iter().filter(on).collect();
+    assert!(
+        !found.is_empty(),
+        "no quad on the dot's box {dot:?}: {quads:?}"
+    );
+    assert!(
+        quads.iter().all(|quad| quad.snap),
+        "unsnapped: {:?}",
+        quads.iter().filter(|quad| !quad.snap).collect::<Vec<_>>()
+    );
+    Ok(())
+}
+
 /// The switch takes the focus at a press, draws the ring while focused by
 /// a key, toggles at the release of Space or Select and lets Enter go on,
 /// and a disabled one holds none.
@@ -831,6 +900,65 @@ fn switch_takes_focus_and_ring() -> TestResult {
     assert_eq!(
         count_in(&window, &shot, 0..SIZE.width as u32, ring.color),
         0
+    );
+    Ok(())
+}
+
+/// Under kde-breeze a check box and a switch ringed for a focus by Tab
+/// draw no ring once the window is made inactive and active again, the
+/// focus kept (K949; K1009 a `QCheckBox`, K1010 Kirigami's
+/// `Switch`); a radio button keeps its ring, as its behaviour is not
+/// measured.
+#[test]
+fn the_window_s_focus_regained_takes_a_toggle_s_ring() -> TestResult {
+    let r = kde();
+    let none = mouse::Cursor::Unavailable;
+    let reactivate = |window: &mut Window<'_>| {
+        for event in [window::Event::Unfocused, window::Event::Focused] {
+            let _ = window.event(Event::Window(event), none);
+        }
+        let _ = window.event(
+            Event::Window(window::Event::RedrawRequested(Instant::now())),
+            none,
+        );
+    };
+    for (control, gone) in [(Control::Checkbox, true), (Control::Radio, false)] {
+        let ring = (toggle_look(&r, control)?.rings.1).ok_or("kde-breeze rings it")?;
+        let mut window = Window::new(super::tests::control(&r, control, false, 1.0)?, SIZE)?;
+        Shown::FocusedByKey.bring(&mut window).ok_or("no control")?;
+        let shot = window.shot(1.0);
+        let all = 0..SIZE.width as u32;
+        assert!(
+            count_in(&window, &shot, all.clone(), ring.color) > 0,
+            "{control:?}"
+        );
+        reactivate(&mut window);
+        let shot = window.shot(1.0);
+        assert_eq!(
+            count_in(&window, &shot, all, ring.color) == 0,
+            gone,
+            "{control:?}: the window active again"
+        );
+    }
+
+    let (_, by_key) = crate::mapping::switch_rings(&r)?;
+    let ring = by_key.ok_or("kde-breeze rings a switch")?;
+    let switch = framed(crate::switch::<(), iced::Renderer>(&r, false, Some(()))?);
+    let mut window = Window::new(switch, SIZE)?;
+    let _ = window.event(key_press(key::Named::Tab, false), none);
+    window.operate_chained(focusable::focus_next());
+    let all = 0..SIZE.width as u32;
+    let shot = window.shot(1.0);
+    assert!(
+        count_in(&window, &shot, all.clone(), ring.color) > 0,
+        "the switch"
+    );
+    reactivate(&mut window);
+    let shot = window.shot(1.0);
+    assert_eq!(
+        count_in(&window, &shot, all, ring.color),
+        0,
+        "the switch: the window active again"
     );
     Ok(())
 }
@@ -1991,4 +2119,18 @@ fn less_motion_moves_the_thumb_at_once() -> TestResult {
         assert!(t.window.shot(1.0) == settled, "{running}");
     }
     Ok(())
+}
+
+/// A check box, a radio button and a switch focused under kde-breeze keep
+/// no focus through a theme that states no `button.interaction`.
+#[test]
+fn a_theme_without_an_interaction_clears_the_toggles_focus() -> TestResult {
+    use crate::widgets::text_field::tests::assert_no_interaction_clears_the_focus;
+    assert_no_interaction_clears_the_focus("the check box", SIZE, |r| {
+        control(r, Control::Checkbox, false, 1.0)
+    })?;
+    assert_no_interaction_clears_the_focus("the radio button", SIZE, |r| {
+        control(r, Control::Radio, false, 1.0)
+    })?;
+    assert_no_interaction_clears_the_focus("the switch", SIZE, |r| switch(r, false))
 }

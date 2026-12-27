@@ -14,6 +14,30 @@ use native_theme::{ResolvedTheme, TextStyle};
 use super::baseline::{Baseline, line_top};
 use super::drop_down::{line_text, text_size};
 
+/// The homes of `r` the mnemonic's line of Qt's band
+/// (`typography.mnemonic_line` `QtBand`) is laid without: the system's font
+/// hinting, `typography.rendering.hinting`, where the theme read none, as
+/// under the bundled presets, which read no system. The line is then laid
+/// by the light functions (`native_theme::fonts::qt_mnemonic_line`), as
+/// KDE always draws it: slight, the hinting they follow, is the one K783's
+/// probe session read; under medium or full hinting at a scale of 1 Qt
+/// lays it a whole-pixel descent away (K783, K1024). Empty where the theme
+/// places no band or read the hinting.
+///
+/// Requires the `widgets` feature (on by default).
+#[must_use]
+pub fn mnemonic_line_unmapped(r: &ResolvedTheme) -> Vec<crate::Unmapped> {
+    let band = matches!(
+        r.typography.mnemonic_line,
+        Some(native_theme::MnemonicLinePlacement::QtBand)
+    );
+    if band && r.typography.rendering.hinting.is_none() {
+        vec![crate::Unmapped("typography.rendering.hinting")]
+    } else {
+        Vec::new()
+    }
+}
+
 /// What a label read as KDE's Qt reads it marks (`menu::Entry::mnemonic`,
 /// `menu::mnemonic_bar`, [`super::MnemonicLine`]): its key, the byte
 /// ranges of the characters it underlines in the text it shows, and the
@@ -55,6 +79,10 @@ pub(crate) struct TextLook {
     /// Whether the theme places a mnemonic's line as Qt's band
     /// (`typography.mnemonic_line` `QtBand`, [`Self::qt_line_of`]).
     pub(crate) qt_band: bool,
+    /// The system's font hinting the theme read
+    /// (`typography.rendering.hinting`), which places the band's line
+    /// ([`Self::qt_line_of`]).
+    pub(crate) hinting: Option<native_theme::FontHinting>,
 }
 
 impl TextLook {
@@ -74,6 +102,7 @@ impl TextLook {
                 r.typography.mnemonic_line,
                 Some(native_theme::MnemonicLinePlacement::QtBand)
             ),
+            hinting: r.typography.rendering.hinting,
         }
     }
 
@@ -391,7 +420,15 @@ impl TextLook {
     /// middle less a scroll area's offset plus the style's
     /// `centre_baseline`), at the scale a [`crate::window_scale`] states,
     /// cut to the label's rect where the mark kerns (K670; a cut of a kind
-    /// that was not measured leaves the line whole). `None` where the theme
+    /// that was not measured leaves the line whole). Under the system's font
+    /// hinting where the theme read it (`typography.rendering.hinting`:
+    /// medium or full at a scale of 1 rounds the face's descent, K783,
+    /// K1024, and its ascent, the baseline then the hinted ascent below the
+    /// line box's top); where it read none, by the light functions, as KDE always
+    /// draws the line: the bundled preset reads no system, and slight, which
+    /// they follow, is the hinting K783's session read (core round 83's
+    /// ruling, 2026-12-27); [`crate::widgets::mnemonic_line_unmapped`]
+    /// reports the hinting not read. `None` where the theme
     /// places no line as Qt's band (`typography.mnemonic_line`) or states no
     /// baseline, no scale is stated, the face cannot be read, or
     /// the core gives none. Found once for a piece at a place
@@ -415,12 +452,13 @@ impl TextLook {
         let figures = [size, height, scale, at, from, to, start, end, left, right];
         let mut key = Found::key(under.text, font, &figures);
         key.host = Some(under.host);
+        key.hinting = self.hinting;
         let line = found(&LINES, key, || {
             let paragraph =
                 Renderer::Paragraph::with_text(line_text(under.text, size, height, font));
             let line = super::drop_down::bounding::mnemonic_line(
                 &paragraph,
-                scale,
+                (scale, self.hinting),
                 under.host,
                 at,
                 from..to,
@@ -442,25 +480,27 @@ impl TextLook {
 }
 
 /// What decides what [`found`] keeps: a text, its font, the figures it was
-/// found from, as their bits, the label's host where it matters, and the
-/// fonts loaded then.
+/// found from, as their bits, the label's host and the hinting where they
+/// matter, and the fonts loaded then.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Found {
     text: String,
     font: iced_core::Font,
     figures: Vec<u32>,
     host: Option<MnemonicLineHost>,
+    hinting: Option<native_theme::FontHinting>,
     fonts: super::drop_down::bounding::Fonts,
 }
 
 impl Found {
-    /// The key of `text` in `font` from `figures`, no host.
+    /// The key of `text` in `font` from `figures`, no host, no hinting.
     fn key(text: &str, font: iced_core::Font, figures: &[f32]) -> Self {
         Self {
             text: text.to_owned(),
             font,
             figures: figures.iter().map(|figure| figure.to_bits()).collect(),
             host: None,
+            hinting: None,
             fonts: super::drop_down::bounding::fonts_loaded(),
         }
     }

@@ -1027,7 +1027,7 @@ where
                 },
             };
             let control = MnemonicControl::new(Some(mark), self.enabled(), true, kind);
-            let mut spot = Spot::new(control, self.enabled(), owner(tree, 0));
+            let mut spot = Spot::new(control, self.enabled() && self.look.qt, owner(tree, 0));
             operation.custom(self.id.as_ref(), bounds, &mut spot);
             if spot.set
                 && let Some(state) = state_mut::<State>(tree)
@@ -1037,7 +1037,11 @@ where
         }
         if !self.enabled() {
             operation.custom(self.id.as_ref(), bounds, &mut Disabled(self.id.clone()));
-        } else if let Some(state) = state_mut::<State>(tree) {
+        } else if self.look.qt
+            && let Some(state) = state_mut::<State>(tree)
+        {
+            // iced 0.14's own `checkbox` and `radio` take no focus
+            // (iced_widget 0.14.2 `src/checkbox.rs`, `src/radio.rs`).
             operation.focusable(self.id.as_ref(), bounds, &mut state.focus);
         }
         operation.container(self.id.as_ref(), bounds);
@@ -1090,6 +1094,13 @@ where
             return;
         }
         match event {
+            // A check box's focus back with the window's is no keyboard
+            // focus: no ring until the next (K949, K1009: a `QCheckBox`'s
+            // `QFocusFrame` gone after the window is made inactive and
+            // active again; a radio button's not measured).
+            Event::Window(window_event) if self.control == Control::Checkbox => {
+                state.focus.window_event(window_event);
+            }
             Event::Window(window::Event::Focused) => state.focus.window = true,
             Event::Window(window::Event::Unfocused) => state.focus.window = false,
             _ => {}
@@ -1098,6 +1109,11 @@ where
             state.focus.unfocus();
             state.pressed = false;
             state.key_held = false;
+        }
+        // A theme switched to one that states no interaction leaves no
+        // focus, as the box takes none there.
+        if !self.look.qt {
+            state.focus.unfocus();
         }
         if let (Some(child), Some(label)) = (tree.children.first_mut(), layout.children().nth(1)) {
             self.label.as_widget_mut().update(

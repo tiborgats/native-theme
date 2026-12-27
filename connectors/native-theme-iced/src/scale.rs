@@ -4,15 +4,16 @@
 //! hands it in through [`window_scale`], which [`window_scale_changes`]
 //! tells it when to ask again.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 use std::thread::LocalKey;
 
 use iced_core::layout::{self, Layout};
 use iced_core::widget::operation::Focusable;
 use iced_core::widget::{Id, Operation, Tree, tree};
 use iced_core::{
-    Clipboard, Element, Event, Length, Point, Rectangle, Shell, Size, Theme, Vector, keyboard,
-    mouse, overlay, renderer, window,
+    Clipboard, Color, Element, Event, Length, Point, Rectangle, Shell, Size, Theme, Vector,
+    keyboard, mouse, overlay, renderer, window,
 };
 use iced_futures::Subscription;
 use native_theme::{PopupPlacement, RasterRule};
@@ -62,6 +63,123 @@ thread_local! {
     /// The device origin of the window's client area on the screen, as the
     /// innermost [`window_scale_at`] states it ([`origin`]).
     static ORIGIN: Cell<Option<Point>> = const { Cell::new(None) };
+    /// The opaque colour under the part being painted, where its painter
+    /// knows it ([`with_ground`]).
+    static GROUND: Cell<Option<Color>> = const { Cell::new(None) };
+    /// Where the item view that took the Menu key now asks the context
+    /// menu round it to open ([`menu_key_at`]).
+    static MENU_KEY_AT: Cell<Option<Point>> = const { Cell::new(None) };
+    /// What the item view that took the Menu key with no item current asks
+    /// the context menu round it to set when that menu closes
+    /// ([`menu_key_closing`]).
+    static MENU_KEY_CLOSING: RefCell<Option<Rc<Cell<bool>>>> = const { RefCell::new(None) };
+}
+
+/// Whether `event` is a press of the Menu key (iced's `Named::ContextMenu`),
+/// a repeat too.
+pub(crate) fn is_menu_key(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::Keyboard(keyboard::Event::KeyPressed {
+            key: keyboard::Key::Named(keyboard::key::Named::ContextMenu),
+            ..
+        })
+    )
+}
+
+/// States `point`, in the window, as where the context menu round the item
+/// view that takes the Menu key now opens, as Qt's item view opens it at
+/// the current item's centre (kde-more.md K1185); read and cleared by the
+/// context menu round it ([`take_menu_key_at`]).
+pub(crate) fn menu_key_at(point: Point) {
+    MENU_KEY_AT.with(|at| at.set(Some(point)));
+}
+
+/// Where the Menu key opens the context menu round an item view for its
+/// current item, whose box lies at `item` in the window and is drawn
+/// `scrolled` up and left in the view whose top left corner is at `view`:
+/// that box's centre as Qt's `QRect::center()` takes it in the view,
+/// (left + right) / 2 and (top + bottom) / 2 with the right and bottom
+/// edges inside the box, the division truncated toward zero, wherever the
+/// box lies, out of view too, then placed in the window: x + (w − 1) / 2
+/// and y + (h − 1) / 2 of the box in the view, the half rounded down where
+/// that centre lies at or past the view's left or top edge and up where
+/// before it. A row 24 high at −72 in a view at 2 opens at −58, not at the
+/// −59 of rounding down (probe Q72, KQ-72.1, KQ-72.2; KQ-65.4).
+pub(crate) fn menu_key_item_point(item: Rectangle, scrolled: Vector, view: Point) -> Point {
+    let centre = |start: f32, length: f32, origin: f32| {
+        let (start, half) = (start - origin, (length - 1.0) / 2.0);
+        let half = if start + half < 0.0 {
+            half.ceil()
+        } else {
+            half.floor()
+        };
+        origin + start + half
+    };
+    Point::new(
+        centre(item.x - scrolled.x, item.width, view.x),
+        centre(item.y - scrolled.y, item.height, view.y),
+    )
+}
+
+/// Where the Menu key opens the context menu round an item view at `view`
+/// in the window with no current item: w / 2 and (h − 1) / 2 of the view,
+/// rounded down, in both directions (probe Q72, KQ-72.3).
+pub(crate) fn menu_key_view_point(view: Rectangle) -> Point {
+    Point::new(
+        view.x + (view.width / 2.0).floor(),
+        view.y + ((view.height - 1.0) / 2.0).floor(),
+    )
+}
+
+/// The point [`menu_key_at`] stated, cleared.
+pub(crate) fn take_menu_key_at() -> Option<Point> {
+    MENU_KEY_AT.with(Cell::take)
+}
+
+/// States `closed` as what the context menu round the item view that took
+/// the Menu key with no item current sets when the menu it opens closes, as
+/// Qt's view, given the focus back by the closed menu, makes its first item
+/// current, nothing selected (probe Q72, KQ-72.3; KQ-65.4); read and cleared
+/// by that context menu ([`take_menu_key_closing`]).
+pub(crate) fn menu_key_closing(closed: Rc<Cell<bool>>) {
+    MENU_KEY_CLOSING.with(|closing| closing.replace(Some(closed)));
+}
+
+/// What [`menu_key_closing`] stated, cleared.
+pub(crate) fn take_menu_key_closing() -> Option<Rc<Cell<bool>>> {
+    MENU_KEY_CLOSING.with(RefCell::take)
+}
+
+/// What an item view stated at the Menu key for the context menu round it
+/// ([`menu_key_at`], [`menu_key_closing`]) cleared at an `event` other than
+/// the Menu key, which no view states anything at: where no context menu
+/// round the view took it at the Menu key's own event, none being round
+/// it or the one round it being open already, it is nobody's after that
+/// event.
+pub(crate) fn menu_key_settle(event: &Event) {
+    if !is_menu_key(event) {
+        let _ = take_menu_key_at();
+        let _ = take_menu_key_closing();
+    }
+}
+
+/// `draw` with `ground` stated as the opaque colour under the part it
+/// paints, where its painter knows it (an item view's row over the view's
+/// own fill), none where `None` or not opaque, restored after it as
+/// [`with_scale`] does: a part Qt's raster engine lays ([`qt_raster`]) is
+/// then laid over that colour in Qt's 8-bit arithmetic on every pixel of
+/// its box, as Qt paints it over what the view drew, so that a pixel its
+/// brush and its pen cover in part holds Qt's colour (kde-more.md K306,
+/// K461: a hovered row's corner pixels).
+pub(crate) fn with_ground<R>(ground: Option<Color>, draw: impl FnOnce() -> R) -> R {
+    with(&GROUND, ground.filter(|ground| ground.a >= 1.0), draw)
+}
+
+/// The colour [`with_ground`] states now, where one does and [`qt_raster`]
+/// holds.
+pub(crate) fn ground() -> Option<Color> {
+    GROUND.with(Cell::get).filter(|_| qt_raster())
 }
 
 /// The room the innermost [`window_scale`] laying out its content or an
@@ -337,10 +455,13 @@ pub(crate) fn window_length(length: f32, scale: f32) -> f32 {
 
 /// A widget's device span along one axis at `scale` below 1, as KDE lays a
 /// child widget there (rule CHILD, the ruling on scales below 1, part 2,
-/// sections 1 and 4; probe P21f, 768 of 768 readings): from the device
-/// pixel r(s × `at`) to r(fma(s, `length`, s × `at`)), that end not in it,
-/// `at` and `length` logical from the window's origin, s the stated decimal
-/// ([`device_scale`]), halves away from zero.
+/// sections 1 and 4; kde-more.md K409): from the device pixel r(s × `at`)
+/// to r(fma(s, `length`, s × `at`)), that end not in it, `at` and `length`
+/// logical from the window's origin, s the stated decimal
+/// ([`device_scale`]), halves away from zero. Where s × (`at` + `length`)
+/// is a decimal half at 0.7 (x 12, 13 wide) the far edge is not stated:
+/// the fused sum is one Qt build's, the unfused another's (K409, K423), and
+/// this crate's end there is the fused one, claimed by no test.
 pub(crate) fn span(at: f32, length: f32, scale: f32) -> (f64, f64) {
     let s = device_scale(scale);
     let first = s * f64::from(at);
@@ -371,7 +492,9 @@ pub(crate) fn with_scrolled<R>(by: f32, draw: impl FnOnce() -> R) -> R {
 /// one. A side on a whole logical pixel stays there at every scale, as a KDE
 /// widget's sides, which are whole numbers, do. Where the theme states no
 /// `layout.raster_rule` `QtRaster` ([`qt_raster`]), `bounds` as they are,
-/// for iced to place as its renderers do.
+/// for iced to place as its renderers do: the part painter hands such a
+/// part's quads to iced snapped as its own are
+/// (`crate::paint::snapped_as_iced`).
 pub(crate) fn on_pixels(bounds: Rectangle) -> Rectangle {
     let Some(scale) = stated().filter(|_| qt_raster()) else {
         return bounds;
@@ -1272,5 +1395,24 @@ mod tests {
         let mut tree = Tree::new(&element);
         let _ = element.as_widget_mut().layout(&mut tree, &(), &limits);
         assert_eq!(seen.get(), Some((Some((76.0, 50.0)), false)));
+    }
+
+    /// KQ-72.2: the list's row 1, 24 high, scrolled to row 4 in a view whose
+    /// top is at 2, lies at −72 to −49 in the view; Qt opens the menu at y
+    /// −58 (−121 / 2 truncated, −60, then + 2), rounding down in the window
+    /// would give −59; row 11 below, scrolled to 0, at 277. Across, a cell
+    /// 24 wide scrolled out to the left the same way (Qt's rule for x is
+    /// its rule for y; not measured apart).
+    #[test]
+    fn the_menu_key_point_of_an_item_out_of_view_is_qts() {
+        let view = Point::new(2.0, 2.0);
+        let row = |i: f32| Rectangle::new(Point::new(0.0, 2.0 + 24.0 * i), Size::new(300.0, 24.0));
+        let above = menu_key_item_point(row(1.0), Vector::new(0.0, 96.0), view);
+        assert_eq!(above.y, -58.0);
+        let below = menu_key_item_point(row(11.0), Vector::ZERO, view);
+        assert_eq!(below.y, 277.0);
+        let cell = Rectangle::new(Point::new(26.0, 2.0), Size::new(24.0, 24.0));
+        let left = menu_key_item_point(cell, Vector::new(96.0, 0.0), view);
+        assert_eq!((left.x, left.y), (-58.0, 13.0));
     }
 }

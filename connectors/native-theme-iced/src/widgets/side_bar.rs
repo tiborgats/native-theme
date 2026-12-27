@@ -387,6 +387,7 @@ where
             selected: Some(bar.selected),
             on_select: bar.on_select,
             on_deselect: None,
+            many: None,
             width: bar.width,
             height: Length::Fill,
             id: bar.id,

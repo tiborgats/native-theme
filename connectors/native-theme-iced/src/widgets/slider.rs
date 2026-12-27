@@ -7,6 +7,7 @@ use std::ops::RangeInclusive;
 
 use iced_core::layout::{self, Layout};
 use iced_core::renderer::{self, Quad};
+use iced_core::time::{Duration, Instant};
 use iced_core::widget::operation::Focusable as _;
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
@@ -300,18 +301,24 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
 /// A slider of the theme's look over a range of `T`, which Tab focuses.
 /// Where the theme states `slider.interaction` `QSlider` (kde-breeze,
 /// K918 to K921) a press of any button focuses it too, the arrows move it
-/// by `step` (Left raising it from right to left, along either
-/// orientation), Page Up and Page Down by `shift_step`, Home and End to
+/// by the single step (Left raising it from right to left, along either
+/// orientation), Page Up and Page Down by the page step, Home and End to
 /// the range's ends; a left press on the groove moves it one page step
 /// towards the pointer, one on the handle holds the handle where it was
 /// taken, a middle press puts the handle under the pointer and holds it,
-/// and a notch of the wheel over it moves it three steps, a page step with
-/// Ctrl or Shift. Elsewhere it is iced's own slider: a left press puts the
+/// and a notch of the wheel over it moves it three single steps, a page
+/// step with Ctrl or Shift, a part of a notch its part of those single
+/// steps, the whole ones moved (K919 measured a page step of 10 single
+/// ones; a page step that is no whole number of single steps counts as its
+/// share of them, which is not measured). The steps are
+/// [`Slider::single_step`]'s and [`Slider::page_step`]'s, Qt's 1 and 10
+/// where unset. Elsewhere it is iced's own slider: a left press puts the
 /// value at the pointer and holds it, Up and Down with the pointer over it
 /// and the wheel with Ctrl move it a step (`shift_step` with Shift), and it
 /// takes no other key.
-/// The handle shows hovered while the pointer is over it, the other parts
-/// while it is over the slider. With [`Slider::ticks`] it draws marks
+/// The handle shows hovered while the pointer is over it, under `QSlider`
+/// over its whole square box, the corners outside the round knob included
+/// (K1113, K1114), the other parts while it is over the slider. With [`Slider::ticks`] it draws marks
 /// beside the groove. From right to left a horizontal one starts at its
 /// right end.
 pub struct Slider<'a, T, Message> {
@@ -323,6 +330,9 @@ pub struct Slider<'a, T, Message> {
     step: Option<f64>,
     /// The step of Page Up and Page Down; the step where unset.
     shift_step: Option<f64>,
+    /// Under `QSlider`, the single step and the page step the application
+    /// set ([`Slider::single_step`], [`Slider::page_step`]).
+    qt_steps: [Option<f64>; 2],
     vertical: bool,
     enabled: bool,
     backdrop: Option<Color>,
@@ -371,6 +381,7 @@ where
             on_release: None,
             step,
             shift_step: None,
+            qt_steps: [None; 2],
             vertical: false,
             enabled: true,
             backdrop: None,
@@ -400,6 +411,39 @@ where
     pub fn shift_step(mut self, step: impl Into<T>) -> Self {
         self.shift_step = Some(step.into().into());
         self
+    }
+
+    /// The single step where the theme states `slider.interaction`
+    /// `QSlider`: the arrows' and a wheel line's, Qt's `singleStep`; 1 where
+    /// unset, Qt's default. A drag and a middle press still round the value
+    /// to [`Self::step`]; elsewhere [`Self::step`] is the step of all.
+    #[must_use]
+    pub fn single_step(mut self, step: impl Into<T>) -> Self {
+        let [single, _] = &mut self.qt_steps;
+        *single = Some(step.into().into());
+        self
+    }
+
+    /// The page step where the theme states `slider.interaction`
+    /// `QSlider`: Page Up's and Page Down's, a press on the groove's and a
+    /// wheel notch's with Ctrl or Shift, Qt's `pageStep`; 10 where unset,
+    /// Qt's default. Elsewhere [`Self::shift_step`] is the step with Shift.
+    #[must_use]
+    pub fn page_step(mut self, step: impl Into<T>) -> Self {
+        let [_, page] = &mut self.qt_steps;
+        *page = Some(step.into().into());
+        self
+    }
+
+    /// The single step and the page step under `QSlider`: the
+    /// application's, else Qt's defaults ([`QT_STEPS`]).
+    fn qt_steps(&self) -> (f64, f64) {
+        let [single, page] = self.qt_steps;
+        let [single_default, page_default] = QT_STEPS;
+        (
+            single.unwrap_or(single_default),
+            page.unwrap_or(page_default),
+        )
     }
 
     /// The message sent when a drag ends.
@@ -523,10 +567,23 @@ struct State {
     /// Under `QSlider`, the steps the wheel turned that are not yet whole,
     /// and whether they are page steps.
     wheel: (f32, bool),
+    /// Under `QSlider`, a left press held on the groove, which repeats
+    /// its page step.
+    held: Option<Held>,
     focus: Focus,
     pointer: Option<[usize; 2]>,
     /// The handle's fades.
     fades: Fades,
+}
+
+/// A left press held on the groove under `QSlider`.
+#[derive(Clone, Copy)]
+struct Held {
+    /// The page step it moves the value by, up or down.
+    toward: f64,
+    /// When it steps again, the first time [`GROOVE_REPEAT`]'s 500 ms
+    /// after the press.
+    due: Instant,
 }
 
 /// The index into [`FOCUS`] of `focus`, as the window holds it.
@@ -685,13 +742,12 @@ where
             }
             key => key,
         };
-        let step = || self.step;
-        let page = || self.shift_step.or(self.step);
+        let (step, page) = self.qt_steps();
         let moved = match key {
-            keyboard::Key::Named(Named::ArrowRight | Named::ArrowUp) => value + step()?,
-            keyboard::Key::Named(Named::ArrowLeft | Named::ArrowDown) => value - step()?,
-            keyboard::Key::Named(Named::PageUp) => value + page()?,
-            keyboard::Key::Named(Named::PageDown) => value - page()?,
+            keyboard::Key::Named(Named::ArrowRight | Named::ArrowUp) => value + step,
+            keyboard::Key::Named(Named::ArrowLeft | Named::ArrowDown) => value - step,
+            keyboard::Key::Named(Named::PageUp) => value + page,
+            keyboard::Key::Named(Named::PageDown) => value - page,
             keyboard::Key::Named(Named::Home) => start,
             keyboard::Key::Named(Named::End) => end,
             _ => return None,
@@ -701,7 +757,22 @@ where
 
     /// The handle's rectangle at the slider's value.
     fn handle(&self, geometry: &Geometry) -> Option<Rectangle> {
-        let [along, across] = self.look()?.handle;
+        self.centred(geometry, self.look()?.handle)
+    }
+
+    /// The handle's square box at the slider's value, its space: a left
+    /// press anywhere in it holds the handle under `QSlider`, at the
+    /// corners outside the round handle drawn too, and 1 outside it is the
+    /// groove's (kde-more.md K1015: Qt's 20 x 20 handle rect round
+    /// kde-breeze's 18 px handle).
+    fn handle_box(&self, geometry: &Geometry) -> Option<Rectangle> {
+        self.centred(geometry, self.look()?.space)
+    }
+
+    /// The rectangle `along` long and `across` wide centred on the
+    /// handle's centre at the slider's value, across on the groove's
+    /// middle.
+    fn centred(&self, geometry: &Geometry, [along, across]: [f32; 2]) -> Option<Rectangle> {
         let at = self.position(geometry, self.value.into())?;
         Some(geometry.rect(
             (at - along / 2.0, along),
@@ -710,15 +781,24 @@ where
     }
 
     /// The pointer's states, the slider's and the handle's, as indices of
-    /// [`POINTER`].
+    /// [`POINTER`]. Under `QSlider` the handle is hovered over its whole
+    /// square box, where a press holds it, the corners outside the round
+    /// knob included, and nowhere outside it ([`Self::handle_box`];
+    /// `SliderInteraction::QSlider`, "The hover": kde-more.md K1113,
+    /// K1114); else over its drawn rectangle.
     fn pointer(&self, state: &State, geometry: &Geometry, cursor: mouse::Cursor) -> [usize; 2] {
         if state.dragging {
             [2, 2]
         } else {
             let over = |bounds: Option<Rectangle>| bounds.is_some_and(|b| cursor.is_over(b));
+            let handle = if self.look().is_some_and(|look| look.qt) {
+                self.handle_box(geometry)
+            } else {
+                self.handle(geometry)
+            };
             [
                 usize::from(over(Some(geometry.bounds))),
-                usize::from(over(self.handle(geometry))),
+                usize::from(over(handle)),
             ]
         }
     }
@@ -731,6 +811,20 @@ where
             shell.publish((self.on_change)(new));
             self.value = new;
         }
+    }
+
+    /// Moves the value by `toward`, a page step up or down, held to the
+    /// range; whether it moved.
+    fn page_moved(&mut self, toward: f64, shell: &mut Shell<'_, Message>) -> bool {
+        let value: f64 = self.value.into();
+        let moved = value + toward;
+        if !moved.is_finite() {
+            return false;
+        }
+        let moved = self.clamped(moved);
+        let changes = (moved - value).abs() > f64::EPSILON;
+        self.change(moved, shell);
+        changes
     }
 
     /// Lets the handle go, where it is held, and sends the release message.
@@ -748,14 +842,18 @@ where
     }
 
     /// The events under `QSlider` (K918 to K921): a press of any button on
-    /// the slider gives it the focus; a left press on the handle holds it
-    /// where it was taken, one on the groove moves the value one page step
-    /// towards the pointer, a middle press puts the handle under the pointer
+    /// the slider gives it the focus; a left press in the handle's box
+    /// ([`Self::handle_box`], K1015) holds the handle where it was taken,
+    /// one on the groove moves the value one page step towards the pointer
+    /// and, while it is held, one more [`GROOVE_REPEAT`]'s 500 ms later and
+    /// then every 50 ms, past the pointer up to the range's end (K1014,
+    /// K1033), a middle press puts the handle under the pointer
     /// and holds it; the wheel over the slider, focused or not, moves it
     /// [`WHEEL_LINES`] single steps a notch, one page step with Ctrl or
-    /// Shift, the parts of a notch adding up; with the focus the keys of
-    /// [`Self::keyed`]. The groove's repeat while the press is held is not
-    /// measured on an idle machine, so the groove moves once.
+    /// Shift, counted in single steps whose parts add up (K919: with Ctrl
+    /// an angle of 60, half a notch, moves 5 of a page of 10, one of 15
+    /// moves 1); with the focus the keys of
+    /// [`Self::keyed`].
     fn qt_update(
         &mut self,
         state: &mut State,
@@ -775,20 +873,23 @@ where
                 let at = self.position(geometry, self.value.into());
                 match button {
                     mouse::Button::Left => {
-                        let on_handle = self.handle(geometry).is_some_and(|b| b.contains(point));
+                        let on_handle =
+                            (self.handle_box(geometry)).is_some_and(|b| b.contains(point));
                         if on_handle {
                             state.dragging = true;
                             state.grab = at.map(|at| geometry.along(point) - at);
-                        } else if let (Some(at), Some(page)) = (at, self.shift_step.or(self.step)) {
+                        } else if let Some(at) = at {
+                            let (_, page) = self.qt_steps();
                             let toward = if geometry.along(point) > at {
                                 page
                             } else {
                                 -page
                             };
-                            let value: f64 = self.value.into();
-                            let moved = value + toward;
-                            if moved.is_finite() {
-                                self.change(self.clamped(moved), shell);
+                            if self.page_moved(toward, shell)
+                                && let Some(due) = Instant::now().checked_add(GROOVE_REPEAT[0])
+                            {
+                                state.held = Some(Held { toward, due });
+                                shell.request_redraw_at(due);
                             }
                         }
                     }
@@ -819,7 +920,30 @@ where
                 mouse::Button::Left | mouse::Button::Middle,
             ))
             | Event::Touch(touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. }) => {
+                state.held = None;
                 self.let_go(state, shell);
+            }
+            Event::Window(window::Event::Unfocused) => state.held = None,
+            Event::Window(window::Event::RedrawRequested(now)) => {
+                let Some(held) = state.held else {
+                    return;
+                };
+                let due = held.due;
+                let next = if *now < due {
+                    Some(due)
+                } else {
+                    if !self.page_moved(held.toward, shell) {
+                        state.held = None;
+                        return;
+                    }
+                    due.checked_add(GROOVE_REPEAT[1])
+                        .filter(|next| next > now)
+                        .or_else(|| now.checked_add(GROOVE_REPEAT[1]))
+                };
+                state.held = next.map(|due| Held { due, ..held });
+                if let Some(next) = next {
+                    shell.request_redraw_at(next);
+                }
             }
             Event::Mouse(mouse::Event::CursorMoved { .. })
             | Event::Touch(touch::Event::FingerMoved { .. }) => {
@@ -834,22 +958,30 @@ where
                 }
             }
             Event::Mouse(mouse::Event::WheelScrolled {
-                delta: mouse::ScrollDelta::Lines { y, .. },
+                delta: mouse::ScrollDelta::Lines { x, y },
             }) if cursor.is_over(geometry.bounds) => {
+                // A sideways turn to the left, winit's positive x (its X11
+                // button 6), lowers the value, to the right raises it, on
+                // either orientation (K1013); a turn on both axes at
+                // once, not measured, by its vertical part.
+                let turn = if *y == 0.0 { -*x } else { *y };
                 let pages = state.modifiers.control() || state.modifiers.shift();
+                let (step, page) = self.qt_steps();
                 let (sum, were_pages) = state.wheel;
                 let sum = if were_pages == pages { sum } else { 0.0 };
-                let sum = sum + if pages { *y } else { *y * WHEEL_LINES };
-                let whole = sum.trunc();
-                state.wheel = (sum - whole, pages);
-                let step = if pages {
-                    self.shift_step.or(self.step)
+                let per_notch = if pages {
+                    (page / step) as f32
                 } else {
-                    self.step
+                    WHEEL_LINES
                 };
-                if let Some(step) = step
-                    && whole != 0.0
-                {
+                let sum = sum + turn * per_notch;
+                let (whole, rest) = if sum.is_finite() {
+                    (sum.trunc(), sum - sum.trunc())
+                } else {
+                    (0.0, 0.0)
+                };
+                state.wheel = (rest, pages);
+                if whole != 0.0 {
                     let value: f64 = self.value.into();
                     let moved = value + f64::from(whole) * step;
                     if moved.is_finite() {
@@ -948,6 +1080,19 @@ where
 /// the system's wheel lines, three (kde-more.md K919).
 const WHEEL_LINES: f32 = 3.0;
 
+/// When a left press held on the groove under `QSlider` repeats its page
+/// step: 500 ms after the press, then every 50 ms
+/// (`SliderInteraction::QSlider`; kde-more.md K1033, the coordinator's
+/// ruling of 2026-12-25: Qt's `QAbstractSlider::setRepeatAction`'s
+/// `thresholdTime = 500` and `repeatTime = 50`; K977 and K1014 read 475
+/// to 532 ms, then 42 to 58).
+const GROOVE_REPEAT: [Duration; 2] = [Duration::from_millis(500), Duration::from_millis(50)];
+
+/// Qt's defaults of a slider's single step and page step, 1 and 10 (Qt 6
+/// documentation, `QAbstractSlider`'s `singleStep` and `pageStep`
+/// properties; datums decision §15), in which K918 to K921 were measured.
+const QT_STEPS: [f64; 2] = [1.0, 10.0];
+
 impl<T, Message, Renderer> Widget<Message, Theme, Renderer> for Slider<'_, T, Message>
 where
     T: Copy + Into<f64> + FromPrimitive,
@@ -964,6 +1109,7 @@ where
             grab: None,
             modifiers: keyboard::Modifiers::empty(),
             wheel: (0.0, false),
+            held: None,
             focus: Focus {
                 field: false,
                 window: true,
@@ -1007,7 +1153,10 @@ where
         _renderer: &Renderer,
         operation: &mut dyn Operation,
     ) {
+        // iced 0.14's own slider takes no focus (iced_widget 0.14.2
+        // `src/slider.rs` reports no focusable).
         if self.enabled
+            && self.look().is_some_and(|look| look.qt)
             && let Some(state) = state_mut::<State>(tree)
         {
             operation.focusable(self.id.as_ref(), layout.bounds(), &mut state.focus);
@@ -1052,11 +1201,35 @@ where
         if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = event {
             state.modifiers = *modifiers;
         }
+        let qt = self.look().is_some_and(|look| look.qt);
+        // A theme switched to one that states no interaction leaves no
+        // focus, as the slider takes none there ([`Self::operate`]).
+        // Nor does it keep a press held on the groove, whose release iced's
+        // own slider would not see.
+        if !qt {
+            state.focus.unfocus();
+            state.held = None;
+        }
+        // A release ends a press held on the groove and a drag of the
+        // handle wherever it lands, one another widget captured included,
+        // as iced's own slider sees every release.
+        if let Event::Mouse(mouse::Event::ButtonReleased(
+            mouse::Button::Left | mouse::Button::Middle,
+        ))
+        | Event::Touch(touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. }) =
+            event
+        {
+            state.held = None;
+            if shell.is_event_captured() {
+                self.let_go(state, shell);
+            }
+        }
         if !self.enabled {
             state.focus.unfocus();
             state.dragging = false;
+            state.held = None;
         } else if !shell.is_event_captured() {
-            if self.look().is_some_and(|look| look.qt) {
+            if qt {
                 self.qt_update(state, &geometry, event, cursor, shell);
             } else {
                 self.iced_update(state, &geometry, event, cursor, shell);
@@ -1345,4 +1518,4 @@ where
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

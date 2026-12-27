@@ -1462,6 +1462,110 @@ fn the_bars_padding_gap_and_menu_place_are_the_themes() -> TestResult {
     Ok(())
 }
 
+/// Review 54, S2: the bar draws its stroke on each side the theme states,
+/// inside it: adwaita's 1 px line of `menu_bar.bar(NONE)` on the bar's
+/// bottom row, over its fill (GN-48), the row above it the fill alone, and
+/// no line on its top row; the enabled bar and the disabled one alike.
+#[test]
+fn the_bar_draws_its_stated_line_along_the_bottom() -> TestResult {
+    use crate::widgets::drop_down::tests::{near as close, over};
+    use crate::widgets::text_field::tests::Swatch;
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    for state in [WidgetState::NONE, WidgetState::DISABLED] {
+        let part = r.menu_bar.bar(state);
+        let native_theme::Stroke::Complex(sides) = &part.stroke else {
+            return Err(format!("{state:?}: no line on one side: {:?}", part.stroke).into());
+        };
+        let native_theme::Paint::Solid(line) = sides.bottom.paint else {
+            return Err(format!("{state:?}: no line colour: {sides:?}").into());
+        };
+        assert_eq!(sides.bottom.width, 1.0, "{state:?}");
+        assert_eq!(sides.top.width, 0.0, "{state:?}");
+        let fill = crate::fill_of(&part, "fill")?.ok_or("no bar fill")?;
+        let element = if state == WidgetState::DISABLED {
+            bar_disabled(&r, vec![El::new(Swatch(16.0))])?
+        } else {
+            bar(&r, vec![(title("File"), file_rows(&r))])?
+        };
+        let mut window = Window::new(framed(element, None), SIZE)?;
+        let shown = Layout::new(&window.node)
+            .children()
+            .next()
+            .ok_or("no bar")?
+            .bounds();
+        let pixels = shot(&mut window, mouse::Cursor::Unavailable);
+        let x = (shown.x + shown.width - 2.0) as u32;
+        let foot = (shown.y + shown.height) as u32;
+        let under = over(Color::WHITE, fill);
+        let lined = over(under, crate::to_color(line));
+        for (y, want, what) in [
+            (foot - 1, lined, "the bottom row"),
+            (foot - 2, under, "the row above it"),
+            (shown.y as u32, under, "the top row"),
+        ] {
+            let got = window.pixel(&pixels, 1.0, x, y);
+            assert!(close(got, want, 1.0), "{state:?}, {what}: {got:?}");
+        }
+    }
+    Ok(())
+}
+
+/// Review 55b, S3: an outer shadow stated on `menu_bar.bar` is drawn round
+/// the bar, under it (a black one 4 below with no blur shows under the
+/// bar's foot, where nothing shows without it), and an inner one, which
+/// would lie over the titles, is not mapped.
+#[test]
+fn the_bars_stated_outer_shadow_is_drawn_and_an_inner_one_unmapped() -> TestResult {
+    use std::sync::Arc;
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let part = r.menu_bar.bar(WidgetState::NONE);
+    let layer = native_theme::ShadowLayer {
+        offset_y: 4.0,
+        color: native_theme::Color::from_srgb8(0, 0, 0, 0xff),
+        ..native_theme::ShadowLayer::default()
+    };
+    let foot_pixel = |part: PartStyle| -> Result<Option<[u8; 3]>, Box<dyn std::error::Error>> {
+        let element = lined(part, "menu_bar.bar(NONE)", El::new(Swatch(16.0)))?;
+        let mut window = Window::new(framed(element, None), SIZE)?;
+        let shown = Layout::new(&window.node)
+            .children()
+            .next()
+            .ok_or("no bar")?
+            .bounds();
+        let pixels = shot(&mut window, mouse::Cursor::Unavailable);
+        Ok(window.pixel(
+            &pixels,
+            1.0,
+            shown.center_x() as u32,
+            (shown.y + shown.height + 2.0) as u32,
+        ))
+    };
+    assert_eq!(
+        foot_pixel(part.clone())?,
+        Some([255, 255, 255]),
+        "no shadow"
+    );
+    let mut shadowed = part.clone();
+    shadowed.shadows = Some(Arc::from([layer]));
+    shadowed.stated |= PartStated::SHADOWS;
+    assert_eq!(
+        foot_pixel(shadowed)?,
+        Some([0, 0, 0]),
+        "the shadow under the foot"
+    );
+    let mut inner = part;
+    inner.shadows = Some(Arc::from([native_theme::ShadowLayer {
+        inset: true,
+        ..layer
+    }]));
+    inner.stated |= PartStated::SHADOWS;
+    assert!(matches!(
+        lined::<(), iced::Renderer>(inner, "menu_bar.bar(NONE)", El::new(Swatch(16.0))),
+        Err(crate::Unmapped("menu_bar.bar(NONE)"))
+    ));
+    Ok(())
+}
+
 /// No title is a Tab stop, and a title with no message looks enabled: it
 /// is drawn at rest in the title's own label colour (kde-breeze's
 /// `menu_bar.item_label` at rest, #232629, K809), and where a theme states
@@ -1504,6 +1608,85 @@ fn tab_stops_at_no_title() -> TestResult {
         style(&Theme::Light, Status::Active).text_color,
         crate::to_color(stated)
     );
+    Ok(())
+}
+
+/// The titles' unstated colours are reported at their homes: where the
+/// Header set's text is unknown (`OsColors::kde_header_unread`) kde-breeze
+/// states neither the rest nor the disabled title colour, and bundled
+/// kde-breeze states both.
+#[test]
+fn an_unknown_header_text_reports_both_title_colours() -> TestResult {
+    use native_theme::{Contrast, OsColors, Scheme, SystemOverrides};
+    let homes = |r: &ResolvedTheme| {
+        crate::widgets::menu_bar_title_unmapped(r)
+            .iter()
+            .map(crate::Unmapped::home)
+            .collect::<Vec<_>>()
+    };
+    assert!(homes(&kde()).is_empty(), "bundled kde-breeze");
+    let mut colors = OsColors::default();
+    colors.kde_header_unread = [false, true];
+    let mut system = SystemOverrides::default();
+    system.color_schemes = vec![((Scheme::Light, Contrast::Normal), colors)];
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_system_overrides(system)
+        .resolve(&ThemeContext::light());
+    assert_eq!(
+        homes(&r),
+        [
+            "menu_bar.item_label(NONE).color",
+            "menu_bar.item_label(DISABLED).color"
+        ]
+    );
+    Ok(())
+}
+
+/// Core rounds 89 to 92: where the Header set's text is unknown
+/// (`OsColors::kde_header_unread`), kde-breeze states no title label at
+/// rest, and where either of the set's colours is, none disabled, with the
+/// pointer on the title or not; the title is then lettered in iced's own
+/// flat button's colour for that status, no other value standing in.
+#[test]
+fn an_unknown_header_set_letters_the_titles_as_iceds_own() -> TestResult {
+    use iced_widget::button::{self, Status};
+    use native_theme::{Contrast, OsColors, Scheme, SystemOverrides, TextStated};
+    let own = |status| button::text(&Theme::Light, status).text_color;
+    for unread in [[false, true], [true, false], [true, true]] {
+        let mut colors = OsColors::default();
+        colors.kde_header_unread = unread;
+        let mut system = SystemOverrides::default();
+        system.color_schemes = vec![((Scheme::Light, Contrast::Normal), colors)];
+        let r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(system)
+            .resolve(&ThemeContext::light());
+        let stated = |state| (r.menu_bar.item_label(state).stated).contains(TextStated::COLOR);
+        let [_, text_unread] = unread;
+        assert_eq!(stated(WidgetState::NONE), !text_unread, "{unread:?}");
+        let disabled = [
+            WidgetState::DISABLED,
+            WidgetState::DISABLED | WidgetState::HOVER,
+        ];
+        for state in disabled {
+            assert!(!stated(state), "{unread:?} {state:?}");
+        }
+        let rest = title_style(&r, 0, Rc::new(Cell::new(None)))?;
+        let rest = rest(&Theme::Light, Status::Active).text_color;
+        if text_unread {
+            assert_eq!(rest, own(Status::Active), "{unread:?}");
+        } else {
+            let label = text_color_of(&r.menu_bar.item_label(WidgetState::NONE));
+            assert_eq!(Some(rest), label, "{unread:?}");
+        }
+        for open in [None, Some(0)] {
+            let style = title_style(&r, 0, Rc::new(Cell::new(open)))?;
+            assert_eq!(
+                style(&Theme::Light, Status::Disabled).text_color,
+                own(Status::Disabled),
+                "{unread:?} {open:?}"
+            );
+        }
+    }
     Ok(())
 }
 
@@ -4315,7 +4498,8 @@ fn a_theme_that_states_no_qt_band_draws_its_own_line() -> TestResult {
 /// [`crate::window_scale`] states, a mnemonic's line lies where core's
 /// `qt_mnemonic_line` lays KDE's under Noto Sans 10: `&File`'s title line
 /// on the closed bar antialiased on rows 22 and 23 of the title at scale 1
-/// (44 to 46 at 2), the text's colour over the bar's #dee0e2 at K671's
+/// (44 to 46 at 2), the text's colour over the bar's ground, the window's
+/// tools area #dee0e2 (K950, K971), at K671's
 /// 0.953 and 0.047, from column 10 to 15 of the title (20 to 31 at 2);
 /// `&New`'s entry line one
 /// solid row (two at 2) in the label's #232629, from column 16 to 24 of the
@@ -4341,7 +4525,12 @@ fn the_line_lies_where_kdes_qt_lays_it() -> TestResult {
             let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
             let element = mnemonic_bar(&r, vec![("&File", vec![row("&New")])])
                 .map_err(|e| format!("{e:?}"))?;
-            let element = crate::window_scale(Some(scale), framed(element, None));
+            // The bar paints no fill: the window's tools area under it is its
+            // ground (K950, K971).
+            let main = crate::widgets::MainWindow::new(&r, iced_widget::Space::new())
+                .map_err(|e| format!("{e:?}"))?
+                .menu_bar(framed(element, None));
+            let element = crate::window_scale(Some(scale), main);
             let mut window = Window::new(element, SIZE)?;
             let file = *titles(&window).first().ok_or("no File")?;
             let closed = shot_at(&mut window, scale);
@@ -4552,6 +4741,77 @@ fn a_fallback_faces_line_lies_by_its_own_figures() -> TestResult {
     Ok(())
 }
 
+/// The ruling of 2026-12-27 on core round 83's unread hinting: the line is
+/// laid under the hinting the theme read, by the core's hinted rule (K783,
+/// K1024: medium or full at a scale of 1 round the face's descent; slight
+/// is the light rule's, Noto Sans 8 to 30 px), full hinting on the
+/// baseline the hinted ascent lays, which moves it at some of those sizes,
+/// and with none read by the
+/// light functions, as before, the hinting reported unread under `QtBand`
+/// alone.
+#[test]
+fn the_line_follows_the_hinting_read_and_an_unread_one_is_reported() -> TestResult {
+    use crate::widgets::drop_down::bounding::{self, mnemonic_line};
+    use crate::widgets::drop_down::tests::{not_static_noto_sans, shaped_at};
+    use native_theme::FontHinting;
+    let mut r = kde();
+    assert_eq!(
+        crate::widgets::mnemonic_line_unmapped(&r)
+            .iter()
+            .map(crate::Unmapped::home)
+            .collect::<Vec<_>>(),
+        ["typography.rendering.hinting"],
+        "the bundled preset reads no hinting"
+    );
+    r.typography.rendering.hinting = Some(FontHinting::Slight);
+    assert!(crate::widgets::mnemonic_line_unmapped(&r).is_empty());
+    assert_eq!(
+        TextLook::of(&r, &r.menu.item_label(WidgetState::NONE)).hinting,
+        Some(FontHinting::Slight)
+    );
+    r.typography.rendering.hinting = None;
+    r.typography.mnemonic_line = None;
+    assert!(
+        crate::widgets::mnemonic_line_unmapped(&r).is_empty(),
+        "no band"
+    );
+    if let Some(reason) = not_static_noto_sans()? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
+    let (host, baseline, piece) = (MnemonicLineHost::MenuEntry, 20675.0 / 64.0, 720.0..729.0);
+    let mut moved = 0;
+    for size in 8..=30_u8 {
+        let (paragraph, _) = shaped_at("N", "Noto Sans", f32::from(size))?;
+        let line =
+            |hinting| mnemonic_line(&paragraph, (1.0, hinting), host, baseline, piece.clone());
+        let light = line(None);
+        assert!(light.is_some(), "{size} px: a light line");
+        assert_eq!(line(Some(FontHinting::Slight)), light, "{size} px: slight");
+        // Under full hinting the line hangs from the baseline the hinted
+        // ascent lays below the line box's top, the box where the light
+        // ascent put it (`qt_line_ascent_hinted`).
+        let full = Some(FontHinting::Full);
+        let (shift, want) = bounding::with_first_face(&paragraph, |face, index, px| {
+            use native_theme::fonts;
+            let light = fonts::qt_line_ascent(face, index, px)?;
+            let shift = fonts::qt_line_ascent_hinted(face, index, px, 1.0, full)? - light;
+            let at = baseline + shift;
+            let want =
+                fonts::qt_mnemonic_line_hinted(face, index, px, 1.0, full, host, at, piece.clone());
+            Some((shift, want))
+        })
+        .ok_or("no face")?;
+        assert!(want.is_some(), "{size} px: a full line");
+        assert_eq!(line(full), want, "{size} px: full");
+        if shift != 0.0 {
+            moved += 1;
+        }
+    }
+    assert!(moved > 0, "no size whose hinted ascent moves the baseline");
+    Ok(())
+}
+
 /// K640, K667, with the face passed explicitly where the window's fallback
 /// is another than KDE's Qt's: the line the connector reads from the face
 /// a piece is shaped in (`bounding::mnemonic_line`) under `פתח` shaped in
@@ -4579,7 +4839,7 @@ fn a_fallback_faces_line_lies_by_its_own_figures_in_the_face_passed() -> TestRes
         let rows = |paragraph: &<iced::Renderer as text::Renderer>::Paragraph| {
             mnemonic_line(
                 paragraph,
-                scale,
+                (scale, None),
                 MnemonicLineHost::MenuEntry,
                 baseline,
                 720.0..729.0,
@@ -4613,7 +4873,7 @@ fn an_open_columns_line_is_drawn_on_the_certain_columns() -> TestResult {
     let (latin, _) = shaped_in("N", "Noto Sans")?;
     let mut line = mnemonic_line(
         &latin,
-        1.25,
+        (1.25, None),
         MnemonicLineHost::MenuEntry,
         20675.0 / 64.0,
         720.0..729.0,
@@ -5725,5 +5985,591 @@ fn a_bar_s_titles_and_the_window_s_buttons_share_a_letter() -> TestResult {
     assert_eq!(typed_at(&mut window, alt_f(), off), 0, "Find's turn again");
     assert_eq!(open_title(&window)?, None, "no menu");
     assert_eq!(window.focused(), Some(widget::Id::new("find")));
+    Ok(())
+}
+
+/// The choices a list or a table published, in order.
+type Chosen = Rc<RefCell<Vec<usize>>>;
+
+/// The id of [`context_over_list`]'s list.
+const LIST: &str = "list";
+
+/// A window of a context menu of `&Copy` over a kde-breeze list of `rows`
+/// rows, named [`LIST`], filling the window, each choice pushed to the list
+/// returned.
+fn context_over_list(
+    r: &ResolvedTheme,
+    rows: usize,
+) -> Result<(Window<'static>, Chosen), Box<dyn std::error::Error>> {
+    let chosen: Rc<RefCell<Vec<usize>>> = Rc::default();
+    let push = Rc::clone(&chosen);
+    let rows: Vec<crate::widgets::ListRow<'static, (), iced::Renderer>> = (0..rows)
+        .map(|_| crate::widgets::ListRow::new(iced_widget::text("Row")))
+        .collect();
+    let list = crate::widgets::List::new(r, rows, None, move |i| push.borrow_mut().push(i))?
+        .id(widget::Id::new(LIST))
+        .height(Length::Fill);
+    let entries = vec![Entry::mnemonic(r, "&Copy").on_press_maybe(Some(()))];
+    let menu = context(r, list, entries, Vec::new())?;
+    Ok((Window::new(Element::from(menu), SIZE)?, chosen))
+}
+
+/// A window of a context menu of `&Copy` over a kde-breeze table of
+/// `rows` rows and two columns 100 wide, named [`TABLE`], filling the
+/// window, each choice pushed to the list returned.
+fn context_over_table(
+    r: &ResolvedTheme,
+    rows: usize,
+) -> Result<(Window<'static>, Chosen), Box<dyn std::error::Error>> {
+    let chosen: Chosen = Rc::default();
+    let push = Rc::clone(&chosen);
+    let table = table_of(r, rows, push)?.height(Length::Fill);
+    let entries = vec![Entry::mnemonic(r, "&Copy").on_press_maybe(Some(()))];
+    let menu = context(r, table, entries, Vec::new())?;
+    Ok((Window::new(Element::from(menu), SIZE)?, chosen))
+}
+
+/// The id of [`table_of`]'s table.
+const TABLE: &str = "table";
+
+/// A kde-breeze table of `rows` rows and two columns 100 wide, named
+/// [`TABLE`], each choice pushed to `chosen`.
+fn table_of(
+    r: &ResolvedTheme,
+    rows: usize,
+    chosen: Chosen,
+) -> Result<crate::widgets::Table<'static, (), iced::Renderer>, Box<dyn std::error::Error>> {
+    use crate::widgets::{Column, Table};
+    let cell =
+        || -> Element<'static, (), Theme, iced::Renderer> { iced_widget::text("Cell").into() };
+    let columns = vec![
+        Column::new(iced_widget::text("Name")).width(Length::Fixed(100.0)),
+        Column::new(iced_widget::text("Size")).width(Length::Fixed(100.0)),
+    ];
+    let rows = (0..rows).map(|_| vec![cell(), cell()]).collect();
+    Ok(
+        Table::new(r, columns, rows, None, move |i| chosen.borrow_mut().push(i))?
+            .id(widget::Id::new(TABLE)),
+    )
+}
+
+/// The centre of `item` as Qt's `QRect::center()` takes it, x + (w − 1) / 2
+/// and y + (h − 1) / 2 rounded down (probe Q72, KQ-72.1).
+fn qt_centre(item: Rectangle) -> Point {
+    Point::new(
+        item.x + ((item.width - 1.0) / 2.0).floor(),
+        item.y + ((item.height - 1.0) / 2.0).floor(),
+    )
+}
+
+/// The centre, as [`qt_centre`] takes it, of the cell at `row` and `column`
+/// of the table laid out at `table`, as laid, unscrolled.
+fn cell_centre(table: Layout<'_>, row: usize, column: usize) -> Result<Point, &'static str> {
+    crate::widgets::table::body(table)
+        .and_then(|body| body.children().nth(row))
+        .and_then(|row| row.children().nth(column))
+        .map(|cell| qt_centre(cell.bounds()))
+        .ok_or("no cell")
+}
+
+/// A point under the rows of a view filling the window, a few rows long:
+/// a press there gives the view the focus and makes no row current
+/// (K273 (2)).
+fn under_the_rows() -> Point {
+    Point::new(SIZE.width / 2.0, SIZE.height - 10.0)
+}
+
+/// The centre, as [`qt_centre`] takes it, of row `index` of the list laid
+/// out at `list`, as laid, unscrolled.
+fn row_centre(list: Layout<'_>, index: usize) -> Result<Point, &'static str> {
+    crate::widgets::rows::content(list)
+        .and_then(|rows| rows.children().nth(index))
+        .map(|row| qt_centre(row.bounds()))
+        .ok_or("no row")
+}
+
+/// Where the Menu key opens the menu round a view at `view` with no current
+/// item: w / 2 and (h − 1) / 2 of it, rounded down (probe Q72, KQ-72.3).
+fn view_middle(view: Rectangle) -> Point {
+    Point::new(
+        view.x + (view.width / 2.0).floor(),
+        view.y + ((view.height - 1.0) / 2.0).floor(),
+    )
+}
+
+/// A click of the left button at `point`.
+fn left_click(window: &mut Window<'_>, point: Point) {
+    hover(window, point);
+    for event in [
+        mouse::Event::ButtonPressed(mouse::Button::Left),
+        mouse::Event::ButtonReleased(mouse::Button::Left),
+    ] {
+        let _ = send(window, Event::Mouse(event), at(point));
+    }
+}
+
+/// kde-more.md K1185, K1186 (probe Q72, KQ-72.1, KQ-72.3, KQ-72.4,
+/// KQ-72.6): in a table under Qt's item view model, the view focused with
+/// no current cell (by a press under the rows), the Menu key opens the
+/// context menu at the view's middle, w / 2 and (h − 1) / 2 rounded down,
+/// and once that menu closes cell (0, 0) is current, nothing chosen, the
+/// Menu key opening the next menu at its centre (KQ-72.3, KQ-65.4; review 63
+/// S3); cell (3, 1) made current by a click, whose choice the
+/// application does not take (the table built with none chosen), at the
+/// cell's centre as Qt's `QRect::center()` takes
+/// it, wherever the pointer is: left to right its corner
+/// there; right to left too, to the right of it, with the pointer last
+/// seen far from it, and to the left of the pointer's x where the pointer
+/// was last seen within 3 px left and 2 px right of it (one px off it
+/// here, over the cell). The opening press reaches no row: row 3 is not
+/// chosen again, as a press of the right button on it would choose it.
+/// Shift+F10 opens nothing.
+#[test]
+fn the_menu_key_opens_the_context_menu_at_the_current_cells_centre() -> TestResult {
+    use crate::widgets::drop_down::tests::{held_key, key_event};
+    use keyboard::key::Named;
+    let menu_key = || key_event(keyboard::Key::Named(Named::ContextMenu), None, false);
+    let rtl = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(native_theme::Direction::Rtl));
+    let far = Point::new(SIZE.width - 10.0, SIZE.height - 10.0);
+    let r = |v: f32| (v + 0.5).floor();
+    let escape = || {
+        held_key(
+            keyboard::Key::Named(Named::Escape),
+            None,
+            false,
+            keyboard::Modifiers::empty(),
+        )
+    };
+    for (theme, right_to_left) in [(kde(), false), (rtl, true)] {
+        let what = format!("right to left {right_to_left}");
+        let (mut window, chosen) = context_over_table(&theme, 6)?;
+        left_click(&mut window, under_the_rows());
+        assert!(
+            window.holds_focus(),
+            "{what}: focused by a press under the rows"
+        );
+        hover(&mut window, far);
+        let _ = send(&mut window, menu_key(), at(far));
+        let (panel, _) = context_open(&mut window).ok_or("not open with no current cell")?;
+        let middle = view_middle(window.node.bounds());
+        assert_eq!(
+            (panel.x, panel.y),
+            (middle.x, middle.y),
+            "{what}: no current cell"
+        );
+        let _ = send(&mut window, escape(), at(far));
+        assert!(context_open(&mut window).is_none(), "{what}: Escape");
+        hover(&mut window, far);
+        let _ = send(&mut window, menu_key(), at(far));
+        let (panel, _) = context_open(&mut window).ok_or("not open after the close")?;
+        let first = cell_centre(Layout::new(&window.node), 0, 0)?;
+        assert_eq!(
+            (panel.x, panel.y),
+            (r(first.x).min(SIZE.width - panel.width), r(first.y)),
+            "{what}: (0, 0) current after the close"
+        );
+        assert!(chosen.borrow().is_empty(), "{what}: nothing chosen");
+        let _ = send(&mut window, escape(), at(far));
+        let three = cell_centre(Layout::new(&window.node), 3, 1)?;
+        left_click(&mut window, three);
+        assert_eq!(*chosen.borrow(), vec![3], "{what}: the click");
+        let centre = three;
+        hover(&mut window, far);
+        let shift_f10 = held_key(
+            keyboard::Key::Named(Named::F10),
+            None,
+            false,
+            keyboard::Modifiers::SHIFT,
+        );
+        let _ = send(&mut window, shift_f10, at(far));
+        assert!(context_open(&mut window).is_none(), "{what}: Shift+F10");
+        let _ = send(&mut window, menu_key(), at(far));
+        let (panel, _) = context_open(&mut window).ok_or("not open")?;
+        assert_eq!(
+            (panel.x, panel.y),
+            (r(centre.x), r(centre.y)),
+            "{what}: the pointer far"
+        );
+        let _ = send(&mut window, escape(), at(far));
+        assert!(context_open(&mut window).is_none(), "{what}: Escape");
+        let near = Point::new(centre.x + 1.0, centre.y);
+        hover(&mut window, near);
+        let _ = send(&mut window, menu_key(), at(near));
+        let (panel, _) = context_open(&mut window).ok_or("not open")?;
+        let want = if right_to_left {
+            (r(near.x) - panel.width, r(centre.y))
+        } else {
+            (r(centre.x), r(centre.y))
+        };
+        assert_eq!((panel.x, panel.y), want, "{what}: the pointer near");
+        assert_eq!(*chosen.borrow(), vec![3], "{what}: the opening press");
+    }
+    Ok(())
+}
+
+/// kde-more.md K1185: the Menu key opens the context menu at the current
+/// cell's centre also where the cell is scrolled out of view: cell (2, 1)
+/// of 30 rows made current by a click, then the table scrolled by the
+/// wheel past it, the point above the view; iced keeps the menu inside the
+/// window, so it opens at the window's top, at the cell's x, where KDE's
+/// opens above the window on the screen. Before the scroll it opens at the
+/// cell's centre. The opening press chooses no row. A row clicked at the
+/// end and scrolled out below the view: the menu at the window's bottom
+/// (review 63 M1), where KDE's opens below the window (KQ-72.2).
+#[test]
+fn the_menu_key_opens_the_context_menu_for_a_cell_scrolled_out_of_view() -> TestResult {
+    use crate::widgets::drop_down::tests::{held_key, key_event};
+    use keyboard::key::Named;
+    let menu_key = || key_event(keyboard::Key::Named(Named::ContextMenu), None, false);
+    let r = |v: f32| (v + 0.5).floor();
+    let (mut window, chosen) = context_over_table(&kde(), 30)?;
+    let two = cell_centre(Layout::new(&window.node), 2, 1)?;
+    left_click(&mut window, two);
+    assert_eq!(*chosen.borrow(), vec![2], "the click");
+    let far = Point::new(SIZE.width - 10.0, SIZE.height - 10.0);
+    hover(&mut window, far);
+    let _ = send(&mut window, menu_key(), at(far));
+    let (panel, _) = context_open(&mut window).ok_or("not open in view")?;
+    assert_eq!((panel.x, panel.y), (r(two.x), r(two.y)), "in view");
+    let escape = held_key(
+        keyboard::Key::Named(Named::Escape),
+        None,
+        false,
+        keyboard::Modifiers::empty(),
+    );
+    let _ = send(&mut window, escape.clone(), at(far));
+    let middle = window.node.bounds().center();
+    hover(&mut window, middle);
+    let wheel = mouse::Event::WheelScrolled {
+        delta: mouse::ScrollDelta::Lines { x: 0.0, y: -10.0 },
+    };
+    let _ = send(&mut window, Event::Mouse(wheel), at(middle));
+    hover(&mut window, far);
+    let _ = send(&mut window, menu_key(), at(far));
+    let (panel, _) = context_open(&mut window).ok_or("not open out of view")?;
+    assert_eq!((panel.x, panel.y), (r(two.x), 0.0), "out of view");
+    assert_eq!(*chosen.borrow(), vec![2], "the opening press");
+    let _ = send(&mut window, escape, at(far));
+    let (low, cell) = scrolled_out_below(&mut window, &chosen, |node, row| {
+        cell_centre(Layout::new(node), row, 1)
+    })?;
+    hover(&mut window, far);
+    let _ = send(&mut window, menu_key(), at(far));
+    let (panel, _) = context_open(&mut window).ok_or("not open out of view below")?;
+    assert!(cell.y > SIZE.height + panel.height, "row {low} far below");
+    assert_eq!(
+        (panel.x, panel.y),
+        (r(cell.x), SIZE.height - panel.height),
+        "out of view below"
+    );
+    Ok(())
+}
+
+/// Scrolls the view filling `window` to its end by the wheel, clicks the
+/// row at the window's middle, at the x of the centre `centre` gives row 0
+/// (a table's cell), and scrolls back to the top by the
+/// wheel: the row clicked, as `chosen` was told it, and its centre as laid,
+/// unscrolled, by `centre`, below the view.
+fn scrolled_out_below(
+    window: &mut Window<'_>,
+    chosen: &Chosen,
+    centre: impl Fn(&layout::Node, usize) -> Result<Point, &'static str>,
+) -> Result<(usize, Point), &'static str> {
+    let middle = window.node.bounds().center();
+    let wheel = |y: f32| {
+        Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Lines { x: 0.0, y },
+        })
+    };
+    hover(window, middle);
+    let _ = send(window, wheel(-100.0), at(middle));
+    left_click(window, Point::new(centre(&window.node, 0)?.x, middle.y));
+    let low = chosen.borrow().last().copied().ok_or("no row clicked")?;
+    hover(window, middle);
+    let _ = send(window, wheel(100.0), at(middle));
+    Ok((low, centre(&window.node, low)?))
+}
+
+/// Probe Q72, KQ-72.1 to KQ-72.4, KQ-72.6: in a list under Qt's item view
+/// model the Menu key opens the context menu as in a table: a list of 12
+/// rows focused with no current row (by a press under the rows), at the
+/// list's middle, w / 2 and (h − 1) / 2 rounded down, and once that menu
+/// closes at row 0's centre, row 0 then current (KQ-72.3; review 63 S3); in
+/// a list of 40
+/// rows, row 3 made current by a click, at the row's
+/// centre as Qt's `QRect::center()` takes it, the pointer far; right to
+/// left with the pointer 1 px right of that centre, to the left of the
+/// pointer's x; after the wheel scrolled the row out above the view, at
+/// the row's x, the window's top (iced keeps the menu inside the window,
+/// where KDE's opens above it on the screen), and after a row clicked at the
+/// end is scrolled out below, at the window's bottom (review 63 M1).
+/// Shift+F10 opens nothing. The opening press chooses no row.
+#[test]
+fn the_menu_key_opens_a_lists_context_menu_at_the_current_rows_centre() -> TestResult {
+    use crate::widgets::drop_down::tests::{held_key, key_event};
+    use keyboard::key::Named;
+    let menu_key = || key_event(keyboard::Key::Named(Named::ContextMenu), None, false);
+    let escape = || {
+        held_key(
+            keyboard::Key::Named(Named::Escape),
+            None,
+            false,
+            keyboard::Modifiers::empty(),
+        )
+    };
+    let rtl = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(native_theme::Direction::Rtl));
+    let far = Point::new(SIZE.width - 10.0, SIZE.height - 10.0);
+    let r = |v: f32| (v + 0.5).floor();
+    for (theme, right_to_left) in [(kde(), false), (rtl, true)] {
+        let what = format!("right to left {right_to_left}");
+        let (mut window, _) = context_over_list(&theme, 12)?;
+        left_click(&mut window, under_the_rows());
+        assert!(
+            window.holds_focus(),
+            "{what}: focused by a press under the rows"
+        );
+        hover(&mut window, far);
+        let _ = send(&mut window, menu_key(), at(far));
+        let (panel, _) = context_open(&mut window).ok_or("not open with no current row")?;
+        let middle = view_middle(window.node.bounds());
+        assert_eq!(
+            (panel.x, panel.y),
+            (middle.x, middle.y),
+            "{what}: no current row"
+        );
+        let _ = send(&mut window, escape(), at(far));
+        hover(&mut window, far);
+        let _ = send(&mut window, menu_key(), at(far));
+        let (panel, _) = context_open(&mut window).ok_or("not open after the close")?;
+        let first = row_centre(Layout::new(&window.node), 0)?;
+        assert_eq!(
+            (panel.x, panel.y),
+            (r(first.x).min(SIZE.width - panel.width), r(first.y)),
+            "{what}: row 0 current after the close"
+        );
+        let (mut window, chosen) = context_over_list(&theme, 40)?;
+        let three = row_centre(Layout::new(&window.node), 3)?;
+        left_click(&mut window, three);
+        assert_eq!(*chosen.borrow(), vec![3], "{what}: the click");
+        hover(&mut window, far);
+        let shift_f10 = held_key(
+            keyboard::Key::Named(Named::F10),
+            None,
+            false,
+            keyboard::Modifiers::SHIFT,
+        );
+        let _ = send(&mut window, shift_f10, at(far));
+        assert!(context_open(&mut window).is_none(), "{what}: Shift+F10");
+        let _ = send(&mut window, menu_key(), at(far));
+        let (panel, _) = context_open(&mut window).ok_or("not open")?;
+        assert_eq!(
+            (panel.x, panel.y),
+            (r(three.x), r(three.y)),
+            "{what}: the pointer far"
+        );
+        let _ = send(&mut window, escape(), at(far));
+        let near = Point::new(three.x + 1.0, three.y);
+        hover(&mut window, near);
+        let _ = send(&mut window, menu_key(), at(near));
+        let (panel, _) = context_open(&mut window).ok_or("not open")?;
+        let want = if right_to_left {
+            (r(near.x) - panel.width, r(three.y))
+        } else {
+            (r(three.x), r(three.y))
+        };
+        assert_eq!((panel.x, panel.y), want, "{what}: the pointer near");
+        let _ = send(&mut window, escape(), at(near));
+        let wheel = mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Lines { x: 0.0, y: -10.0 },
+        };
+        let mid = window.node.bounds().center();
+        hover(&mut window, mid);
+        let _ = send(&mut window, Event::Mouse(wheel), at(mid));
+        hover(&mut window, far);
+        let _ = send(&mut window, menu_key(), at(far));
+        let (panel, _) = context_open(&mut window).ok_or("not open out of view")?;
+        assert_eq!((panel.x, panel.y), (r(three.x), 0.0), "{what}: out of view");
+        assert_eq!(*chosen.borrow(), vec![3], "{what}: the opening presses");
+        let _ = send(&mut window, escape(), at(far));
+        let (low, row) = scrolled_out_below(&mut window, &chosen, |node, index| {
+            row_centre(Layout::new(node), index)
+        })?;
+        hover(&mut window, far);
+        let _ = send(&mut window, menu_key(), at(far));
+        let (panel, _) = context_open(&mut window).ok_or("not open out of view below")?;
+        assert!(
+            row.y > SIZE.height + panel.height,
+            "{what}: row {low} far below"
+        );
+        let x = r(row.x).min(SIZE.width - panel.width);
+        assert_eq!(
+            (panel.x, panel.y),
+            (x, SIZE.height - panel.height),
+            "{what}: out of view below"
+        );
+    }
+    Ok(())
+}
+
+/// Review 62 S2, K1186: the pointer last seen near the point is judged in
+/// the window, also inside a scrolled scrollable: a right-to-left table
+/// under a context menu, below 300 px of room in a scrollable scrolled 200
+/// px down, cell (2, 1) clicked, the pointer then 1 px right of its centre
+/// as the window shows it: the Menu key opens the menu to the left of the
+/// pointer's x.
+#[test]
+fn the_menu_keys_near_pointer_is_judged_in_the_window_inside_a_scrolled_scrollable() -> TestResult {
+    use crate::widgets::drop_down::tests::key_event;
+    use iced_core::widget::operation::scrollable::{AbsoluteOffset, scroll_to};
+    use keyboard::key::Named;
+    let theme = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(native_theme::Direction::Rtl));
+    let chosen: Chosen = Rc::default();
+    let table = table_of(&theme, 6, Rc::clone(&chosen))?.height(Length::Fixed(300.0));
+    let entries = vec![Entry::mnemonic(&theme, "&Copy").on_press_maybe(Some(()))];
+    let menu = context(&theme, table, entries, Vec::new())?;
+    let body = iced_widget::column![
+        iced_widget::Space::new().height(Length::Fixed(300.0)),
+        Element::from(menu),
+    ];
+    let page = iced_widget::scrollable(body)
+        .id(widget::Id::new("page"))
+        .height(Length::Fill);
+    let mut window = Window::new(Element::from(page), SIZE)?;
+    let shift = 200.0;
+    window.operate_chained(scroll_to(
+        widget::Id::new("page"),
+        AbsoluteOffset {
+            x: None,
+            y: Some(shift),
+        },
+    ));
+    let table_layout = Layout::new(&window.node)
+        .children()
+        .next()
+        .and_then(|content| content.children().nth(1))
+        .ok_or("no table")?;
+    let laid = cell_centre(table_layout, 2, 1)?;
+    let shown = Point::new(laid.x, laid.y - shift);
+    left_click(&mut window, shown);
+    assert_eq!(
+        *chosen.borrow(),
+        vec![2],
+        "the click where the window shows the cell"
+    );
+    let near = Point::new(shown.x + 1.0, shown.y);
+    hover(&mut window, near);
+    let menu_key = key_event(keyboard::Key::Named(Named::ContextMenu), None, false);
+    let _ = send(&mut window, menu_key, at(near));
+    let panel = nested_panel(&mut window).ok_or("not open")?;
+    let r = |v: f32| (v + 0.5).floor();
+    assert_eq!(
+        (panel.x, panel.y),
+        (r(near.x) - panel.width, r(shown.y)),
+        "the pointer near"
+    );
+    Ok(())
+}
+
+/// The bounds of the open context menu's panel where the overlay is
+/// nested in another's, as a scrollable's group holds it: the first node
+/// under the overlay's that does not cover the whole window.
+fn nested_panel(window: &mut Window<'_>) -> Option<Rectangle> {
+    let whole = Rectangle::with_size(window.size);
+    let mut overlay = window.element.as_widget_mut().overlay(
+        &mut window.tree,
+        Layout::new(&window.node),
+        &window.renderer,
+        &whole,
+        Vector::ZERO,
+    )?;
+    let node = overlay
+        .as_overlay_mut()
+        .layout(&window.renderer, window.size);
+    let mut layout = Layout::new(&node);
+    while layout.bounds() == whole {
+        layout = layout.children().next()?;
+    }
+    Some(layout.bounds())
+}
+
+/// kde-more.md K300: under Qt's item view model (`list.interaction`
+/// `QtItemView`) a press of the right button on a row of a list or a table
+/// under a context menu chooses the row, as a left one, and opens the menu
+/// at the pointer, as KDE's view chooses the row and then sends its
+/// context menu event. A right press on another row while the menu is open
+/// only closes it (K705, K706): no row is chosen by it.
+#[test]
+fn a_right_press_on_a_row_chooses_it_and_opens_the_context_menu() -> TestResult {
+    let r = kde();
+    let right = |pressed: bool| {
+        Event::Mouse(if pressed {
+            mouse::Event::ButtonPressed(mouse::Button::Right)
+        } else {
+            mouse::Event::ButtonReleased(mouse::Button::Right)
+        })
+    };
+    let (mut window, chosen) = context_over_list(&r, 12)?;
+    let row_at = |window: &Window<'_>, index: usize| {
+        crate::widgets::rows::content(Layout::new(&window.node))
+            .and_then(|rows| rows.children().nth(index))
+            .map(|row| row.bounds().center())
+            .ok_or("no row")
+    };
+    let (five, seven) = (row_at(&window, 5)?, row_at(&window, 7)?);
+    hover(&mut window, five);
+    let _ = send(&mut window, right(true), at(five));
+    let _ = send(&mut window, right(false), at(five));
+    assert_eq!(*chosen.borrow(), vec![5], "the list's row 5");
+    let (panel, _) = context_open(&mut window).ok_or("the list's menu not open")?;
+    let r_of = |v: f32| (v + 0.5).floor();
+    assert_eq!((panel.x, panel.y), (r_of(five.x), r_of(five.y)));
+    hover(&mut window, seven);
+    let _ = send(&mut window, right(true), at(seven));
+    let _ = send(&mut window, right(false), at(seven));
+    assert!(context_open(&mut window).is_none(), "closed by the press");
+    assert_eq!(*chosen.borrow(), vec![5], "the closing press chooses none");
+
+    let (mut window, chosen) = context_over_table(&r, 6)?;
+    let cell = cell_centre(Layout::new(&window.node), 4, 1)?;
+    hover(&mut window, cell);
+    let _ = send(&mut window, right(true), at(cell));
+    let _ = send(&mut window, right(false), at(cell));
+    assert_eq!(*chosen.borrow(), vec![4], "the table's row 4");
+    let (panel, _) = context_open(&mut window).ok_or("the table's menu not open")?;
+    assert_eq!((panel.x, panel.y), (r_of(cell.x), r_of(cell.y)));
+    Ok(())
+}
+
+/// K300 with K705: two right presses in one batch of events, as iced's
+/// runtime hands a batch to the window's widgets alone where no menu was open
+/// at its start (iced_runtime 0.14.0 `UserInterface::update`). The first
+/// chooses its row and opens the menu; the second closes it and chooses no
+/// row, as KDE's menu, open from the first press, takes the second.
+#[test]
+fn a_second_right_press_in_the_opening_batch_closes_the_menu_and_chooses_no_row() -> TestResult {
+    let r = kde();
+    let (mut window, chosen) = context_over_list(&r, 12)?;
+    let row_at = |window: &Window<'_>, index: usize| {
+        crate::widgets::rows::content(Layout::new(&window.node))
+            .and_then(|rows| rows.children().nth(index))
+            .map(|row| row.bounds().center())
+            .ok_or("no row")
+    };
+    let (five, seven) = (row_at(&window, 5)?, row_at(&window, 7)?);
+    hover(&mut window, five);
+    let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right));
+    let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Right));
+    let _ = window.event(press.clone(), at(five));
+    let _ = window.event(release.clone(), at(five));
+    let _ = window.event(press, at(seven));
+    let _ = window.event(release, at(seven));
+    assert_eq!(*chosen.borrow(), vec![5], "the second press chooses none");
+    assert!(
+        context_open(&mut window).is_none(),
+        "closed by the second press"
+    );
     Ok(())
 }

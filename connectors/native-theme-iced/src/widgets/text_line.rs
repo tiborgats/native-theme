@@ -45,8 +45,8 @@ use crate::scale;
 /// all of them centred together.
 ///
 /// Where the theme states `typography.text_metrics` `QtFontMetrics`
-/// (kde-breeze), a one-line label of a push button without an icon or of a
-/// tab, centred in it, starts where KDE's Qt starts the pen of a text it
+/// (kde-breeze), a one-line label of a push button without an icon, of a
+/// tab or a progress bar's value text, centred in it, starts where KDE's Qt starts the pen of a text it
 /// centres: on the line's advance as Qt gives it, not iced's width
 /// (`fonts::qt_centred_pen_x`, K325, K350). Elsewhere it starts at the
 /// left of the box it is laid in.
@@ -108,7 +108,8 @@ fn stated<R>(centring: Centring, draw: impl FnOnce() -> R) -> R {
 /// theme states `typography.text_metrics` `QtFontMetrics` starts where
 /// KDE's Qt starts the pen of a centred text, on the line's advance
 /// (`fonts::qt_centred_pen_x`, K325, K350), where iced centres its own
-/// width. A push button without an icon and a tab state theirs; a
+/// width. A push button without an icon, a tab and a progress bar's text
+/// box state theirs; a
 /// button's icon and label take it as their room ([`beside_icon`]).
 pub(crate) fn with_centring<R>(room: Rectangle, draw: impl FnOnce() -> R) -> R {
     stated(Centring::Across(room), draw)
@@ -248,6 +249,30 @@ impl<'a> TextLine<'a> {
         renderer: &Renderer,
     ) -> Size {
         self.size_of(&self.content, renderer)
+    }
+
+    /// The width Qt gives this line's text in the bold copy of its font
+    /// (weight 700), in whole logical pixels: the ceiling of the text's
+    /// advance ([`native_theme::fonts::qt_advance`], read as
+    /// [`super::drop_down::bounding::advance`] reads it) in the face iced
+    /// takes for that copy, as a `QHeaderView` section sized to its contents
+    /// measures its label (`HeaderLinePlacement::AliasedClipped`, kde-more.md
+    /// K1117: 32 of 34 labels). `None` where no advance is read.
+    pub(crate) fn bold_advance_width<Renderer: text::Renderer<Font = Font>>(
+        &self,
+        renderer: &Renderer,
+    ) -> Option<f32> {
+        let line = self.line_of(&self.content, renderer);
+        let bold = text::Text {
+            font: Font {
+                weight: iced_core::font::Weight::Bold,
+                ..line.font
+            },
+            ..line
+        };
+        let paragraph = <Renderer::Paragraph as text::Paragraph>::with_text(bold);
+        let advance = super::drop_down::bounding::advance(&paragraph)?;
+        u16::try_from(advance.div_ceil(64)).ok().map(f32::from)
     }
 
     /// What lies between two lines of a text of `size`, negative where they

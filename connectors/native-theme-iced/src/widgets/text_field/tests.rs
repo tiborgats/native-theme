@@ -27,6 +27,26 @@ pub(crate) fn kde() -> ResolvedTheme {
     native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light())
 }
 
+/// The control `make` builds, focused by Tab under kde-breeze, then built
+/// under adwaita, which states no interaction, for one event, and under
+/// kde-breeze again: it holds no focus, as a theme that gives it none
+/// clears it (as [`crate::widgets::Button`] does).
+pub(crate) fn assert_no_interaction_clears_the_focus(
+    what: &str,
+    size: Size,
+    make: impl Fn(&ResolvedTheme) -> Mapped<El<'static>>,
+) -> TestResult {
+    let adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let mut window = Window::new(make(&kde())?, size)?;
+    window.operate_chained(focusable::focus_next());
+    assert!(window.holds_focus(), "{what}: precondition, Tab focuses it");
+    window.rebuild(make(&adwaita)?);
+    let _ = window.redraw_at(Instant::now());
+    window.rebuild(make(&kde())?);
+    assert!(!window.holds_focus(), "{what}: the focus kept");
+    Ok(())
+}
+
 /// kde-breeze's line edit is ringed as `input.field`'s focus states (K948,
 /// K949): the `QFocusFrame`'s band 2 wide from 1 inside the field, its inner
 /// edge's corners 5, for a key's focus alone; a click's focus shows none.
@@ -173,6 +193,28 @@ impl<'a> Window<'a> {
         }
     }
 
+    /// Whether a widget that reports itself focusable holds the focus, with
+    /// an id or without.
+    pub(crate) fn holds_focus(&mut self) -> bool {
+        struct Any(bool);
+        impl Operation for Any {
+            fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+                operate(self);
+            }
+            fn focusable(
+                &mut self,
+                _id: Option<&widget::Id>,
+                _bounds: Rectangle,
+                state: &mut dyn widget::operation::Focusable,
+            ) {
+                self.0 |= state.is_focused();
+            }
+        }
+        let mut any = Any(false);
+        self.operate(&mut any);
+        any.0
+    }
+
     /// The id of the focused widget, where one with an id is focused.
     pub(crate) fn focused(&mut self) -> Option<widget::Id> {
         let mut find = focusable::find_focused();
@@ -184,6 +226,16 @@ impl<'a> Window<'a> {
     }
 
     pub(crate) fn event(&mut self, event: Event, cursor: mouse::Cursor) -> Handled {
+        self.event_with(event, cursor, &mut clipboard::Null)
+    }
+
+    /// [`Self::event`] with `clipboard` as the window's clipboard.
+    pub(crate) fn event_with(
+        &mut self,
+        event: Event,
+        cursor: mouse::Cursor,
+        clipboard: &mut dyn clipboard::Clipboard,
+    ) -> Handled {
         let mut messages = Vec::new();
         let mut shell = Shell::new(&mut messages);
         self.element.as_widget_mut().update(
@@ -192,7 +244,7 @@ impl<'a> Window<'a> {
             Layout::new(&self.node),
             cursor,
             &self.renderer,
-            &mut clipboard::Null,
+            clipboard,
             &mut shell,
             &Rectangle::with_size(self.size),
         );
@@ -558,6 +610,187 @@ fn focused_shot(
     Ok(window.shot(scale))
 }
 
+/// K957: Tab into a field of a theme stating `input.interaction`
+/// `QLineEdit` (kde-breeze), `focus_next_by_tab`, selects all its text, and
+/// so does Shift+Tab's `focus_previous_by_tab` (K1157); iced's own
+/// `focus_next`, a Tab key the field saw before it, and a theme stating no
+/// interaction (adwaita) leave iced's caret at the end.
+#[test]
+fn tab_into_a_qt_field_selects_all_its_text() -> TestResult {
+    let adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let value = Value::new("abc");
+    let all = cursor::State::Selection { start: 0, end: 3 };
+    let end = cursor::State::Index(3);
+    let tab_key = || {
+        crate::widgets::drop_down::tests::held_key(
+            keyboard::Key::Named(keyboard::key::Named::Tab),
+            None,
+            false,
+            keyboard::Modifiers::default(),
+        )
+    };
+    type Move = fn() -> Box<dyn Operation>;
+    let next: Move = || Box::new(super::super::focus_next_by_tab());
+    let previous: Move = || Box::new(super::super::focus_previous_by_tab());
+    let iced_next: Move = || Box::new(focusable::focus_next());
+    for (r, key, operation, want, what) in [
+        (kde(), false, next, all, "Tab, QLineEdit"),
+        (kde(), false, previous, all, "Shift+Tab"),
+        (
+            adwaita.clone(),
+            false,
+            previous,
+            end,
+            "Shift+Tab, none stated",
+        ),
+        (
+            kde(),
+            true,
+            iced_next,
+            end,
+            "a Tab key, then iced's focus_next",
+        ),
+        (adwaita, false, next, end, "Tab, no interaction stated"),
+    ] {
+        let mut window = Window::new(ours(&r, "abc", |f| f)?, SIZE)?;
+        if key {
+            let _ = window.event(tab_key(), mouse::Cursor::Unavailable);
+        }
+        window.operate_chained(operation());
+        let (focused, cursor) = input_of::<Paragraph>(&window.tree).ok_or("no field")?;
+        assert!(focused, "{what}: focused");
+        assert_eq!(cursor.state(&value), want, "{what}");
+    }
+    Ok(())
+}
+
+/// Two of [`ours`] under kde-breeze, ids `a` and `b`, each holding "abc",
+/// one over the other.
+fn two_fields() -> Result<El<'static>, Unmapped> {
+    let r = kde();
+    let field = |id: &'static str| -> Result<El<'static>, Unmapped> {
+        Ok(Element::new(
+            TextField::new(&r, "", "abc")?
+                .on_input(|_| ())
+                .id(id)
+                .width(160.0)
+                .size(14.0),
+        ))
+    };
+    Ok(iced_widget::column![field("a")?, field("b")?].into())
+}
+
+/// The focus and cursor state of field `index` of [`two_fields`].
+fn field_of(window: &Window<'_>, index: usize) -> Option<(bool, cursor::State)> {
+    let value = Value::new("abc");
+    let tree = window.tree.children.get(index)?;
+    input_of::<Paragraph>(tree).map(|(focused, cursor)| (focused, cursor.state(&value)))
+}
+
+/// The Tab operations move as iced's `focus_next` and `focus_previous`,
+/// but wrap straight round (the rulings of 2026-12-26, R-2b): from field
+/// `b`, the last, Tab focuses `a`, the first, which selects all its text
+/// (K957) and leaves `b`; from `a`, Shift+Tab focuses `b`, all selected
+/// (K1157), and leaves `a`; Tab from `a` focuses `b`, all selected.
+#[test]
+fn a_tab_wraps_round_and_selects_all_in_the_field_it_reaches() -> TestResult {
+    let all = cursor::State::Selection { start: 0, end: 3 };
+    let mut window = Window::new(two_fields()?, SIZE)?;
+    window.focus("b");
+    window.operate_chained(super::super::focus_next_by_tab());
+    assert_eq!(field_of(&window, 0), Some((true, all)), "Tab round into a");
+    assert_eq!(field_of(&window, 1).map(|f| f.0), Some(false), "b left");
+    window.operate_chained(super::super::focus_previous_by_tab());
+    assert_eq!(
+        field_of(&window, 1),
+        Some((true, all)),
+        "Shift+Tab round into b"
+    );
+    assert_eq!(field_of(&window, 0).map(|f| f.0), Some(false), "a left");
+    window.focus("a");
+    window.operate_chained(super::super::focus_next_by_tab());
+    assert_eq!(field_of(&window, 1), Some((true, all)), "Tab into b");
+    Ok(())
+}
+
+/// K1163: in a window whose only focusable widget is
+/// the field "hello" under kde-breeze, Tab and Shift+Tab keep the focus
+/// there and change nothing, the caret at 2 kept, and "ll" (2 to 4)
+/// selected kept.
+#[test]
+fn a_tab_onto_the_only_field_changes_nothing() -> TestResult {
+    let r = kde();
+    let value = Value::new("hello");
+    type Move = fn() -> Box<dyn Operation>;
+    let next: Move = || Box::new(super::super::focus_next_by_tab());
+    let previous: Move = || Box::new(super::super::focus_previous_by_tab());
+    let caret: Move = || Box::new(text_operation::move_cursor_to(widget::Id::new(ID), 2));
+    let ll: Move = || Box::new(text_operation::select_range(widget::Id::new(ID), 2, 4));
+    for (place, want) in [
+        (caret, cursor::State::Index(2)),
+        (ll, cursor::State::Selection { start: 2, end: 4 }),
+    ] {
+        for (operation, what) in [(next, "Tab"), (previous, "Shift+Tab")] {
+            let mut window = Window::new(ours(&r, "hello", |f| f)?, SIZE)?;
+            window.focus(ID);
+            window.operate_chained(place());
+            window.operate_chained(operation());
+            let (focused, cursor) = input_of::<Paragraph>(&window.tree).ok_or("no field")?;
+            assert!(focused, "{what}: focused");
+            assert_eq!(cursor.state(&value), want, "{what}");
+        }
+    }
+    Ok(())
+}
+
+/// A Tab's select-all ends with its move (the rulings of 2026-12-26,
+/// R-2b): after Tab's move into `a` or Shift+Tab's into `b`, or a Tab key
+/// that started no move, then 0, 1 or 5 frames, a focus by code of the
+/// other field leaves iced's caret at its end.
+#[test]
+fn a_focus_by_code_after_a_tab_selects_nothing() -> TestResult {
+    let end = cursor::State::Index(3);
+    type Move = fn() -> Box<dyn Operation>;
+    let next: Move = || Box::new(super::super::focus_next_by_tab());
+    let previous: Move = || Box::new(super::super::focus_previous_by_tab());
+    for (before, (id, index), what) in [
+        (Some(next), ("b", 1), "Tab"),
+        (Some(previous), ("a", 0), "Shift+Tab"),
+        (None, ("b", 1), "a Tab key alone"),
+    ] {
+        for frames in [0, 1, 5] {
+            let mut window = Window::new(two_fields()?, SIZE)?;
+            let _ = window.event(
+                crate::widgets::drop_down::tests::held_key(
+                    keyboard::Key::Named(keyboard::key::Named::Tab),
+                    None,
+                    false,
+                    keyboard::Modifiers::default(),
+                ),
+                mouse::Cursor::Unavailable,
+            );
+            if let Some(operation) = before {
+                window.operate_chained(operation());
+                assert_eq!(
+                    field_of(&window, 1 - index).map(|f| f.0),
+                    Some(true),
+                    "{what}: precondition, the move focuses the field"
+                );
+            }
+            for _ in 0..frames {
+                let _ = window.redraw_at(Instant::now());
+            }
+            window.focus(id);
+            assert_eq!(
+                field_of(&window, index),
+                Some((true, end)),
+                "{what}, {frames} frames, then {id} by code"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// Escape with the focus in the field, its caret at 3 or characters 2 to 7
 /// selected: the key goes on to the parent, and the focus, the text, the
 /// caret and the selection stay, after one press and after a second, as
@@ -599,6 +832,105 @@ fn escape_leaves_the_field_as_it_is() -> TestResult {
             );
         }
     }
+    Ok(())
+}
+
+/// A clipboard of one text, the standard one.
+#[derive(Debug, Default)]
+pub(crate) struct Clip(pub(crate) Option<String>);
+
+impl clipboard::Clipboard for Clip {
+    fn read(&self, kind: clipboard::Kind) -> Option<String> {
+        (kind == clipboard::Kind::Standard)
+            .then(|| self.0.clone())
+            .flatten()
+    }
+
+    fn write(&mut self, kind: clipboard::Kind, contents: String) {
+        if kind == clipboard::Kind::Standard {
+            self.0 = Some(contents);
+        }
+    }
+}
+
+/// kde-more.md K1171, under kde-breeze's `input.interaction` `QLineEdit`:
+/// in a field holding "alpha beta gamma", "beta" (6..10) selected, the
+/// clipboard "CLIP", Ctrl+Insert copies "beta", the text kept; Shift+Insert
+/// replaces it by "CLIP"; Shift+Delete cuts it, "alpha  gamma" and "beta"
+/// on the clipboard. With the caret at 6 and nothing selected Shift+Delete
+/// deletes nothing. (The field has no read-only state.) Under a theme
+/// stating no interaction (adwaita) the three are iced's own: Ctrl+Insert
+/// copies nothing.
+#[test]
+fn ctrl_insert_shift_insert_and_shift_delete_copy_paste_and_cut() -> TestResult {
+    use crate::widgets::drop_down::tests::held_key;
+    use keyboard::key::Named;
+    let id = widget::Id::new(ID);
+    let key = |named: Named, modifiers: keyboard::Modifiers| {
+        held_key(keyboard::Key::Named(named), None, false, modifiers)
+    };
+    let (ctrl, shift) = (keyboard::Modifiers::CTRL, keyboard::Modifiers::SHIFT);
+    // Whether the last press was taken.
+    let captured = std::cell::Cell::new(false);
+    // What a press leaves: the values published and the clipboard.
+    let pressed = |r: &ResolvedTheme,
+                   range: Option<(usize, usize)>,
+                   named: Named,
+                   modifiers: keyboard::Modifiers|
+     -> Result<(Vec<String>, Option<String>), Box<dyn std::error::Error>> {
+        let values: Rc<std::cell::RefCell<Vec<String>>> = Rc::default();
+        let push = Rc::clone(&values);
+        let field = TextField::new(r, "", "alpha beta gamma")?
+            .on_input(move |value: String| push.borrow_mut().push(value))
+            .id(ID)
+            .width(240.0)
+            .size(14.0);
+        let mut window = Window::new(Element::new(field), SIZE)?;
+        window.focus(ID);
+        let mut place: Box<dyn Operation> = match range {
+            Some((start, end)) => Box::new(text_operation::select_range(id.clone(), start, end)),
+            None => Box::new(text_operation::move_cursor_to(id.clone(), 6)),
+        };
+        window.operate(place.as_mut());
+        let mut clip = Clip(Some("CLIP".to_owned()));
+        let held = Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers));
+        let _ = window.event_with(held, mouse::Cursor::Unavailable, &mut clip);
+        let handled =
+            window.event_with(key(named, modifiers), mouse::Cursor::Unavailable, &mut clip);
+        captured.set(handled.captured);
+        let values = values.borrow().clone();
+        Ok((values, clip.0))
+    };
+    let r = kde();
+    let beta = Some((6, 10));
+    let clip = |text: &str| Some(text.to_owned());
+    assert_eq!(
+        pressed(&r, beta, Named::Insert, ctrl)?,
+        (vec![], clip("beta")),
+        "Ctrl+Insert"
+    );
+    assert_eq!(
+        pressed(&r, beta, Named::Insert, shift)?,
+        (vec!["alpha CLIP gamma".to_owned()], clip("CLIP")),
+        "Shift+Insert"
+    );
+    assert_eq!(
+        pressed(&r, beta, Named::Delete, shift)?,
+        (vec!["alpha  gamma".to_owned()], clip("beta")),
+        "Shift+Delete"
+    );
+    assert_eq!(
+        pressed(&r, None, Named::Delete, shift)?,
+        (vec![], clip("CLIP")),
+        "Shift+Delete, nothing selected"
+    );
+    assert!(captured.get(), "Shift+Delete, nothing selected, taken");
+    let adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(
+        pressed(&adwaita, beta, Named::Insert, ctrl)?,
+        (vec![], clip("CLIP")),
+        "adwaita's Ctrl+Insert"
+    );
     Ok(())
 }
 
@@ -1030,6 +1362,39 @@ fn a_line_of_both_directions_flags_its_caret_as_k808_reads() -> TestResult {
             off.is_empty(),
             "at {scale}, from ({s}, {t}): {off:?} changed"
         );
+    }
+    Ok(())
+}
+
+/// The flag K1031 read at every one of its two paragraphs' 40 positions:
+/// against the paragraph's direction only where the characters on both
+/// sides of the caret are resolved against it (positions 11 to 18 and 31
+/// to 33 in both), else the paragraph's way, its end the paragraph's way
+/// too.
+#[test]
+fn a_line_s_flag_points_as_k1031_reads() -> TestResult {
+    let r = kde();
+    let mark = r.caret.direction_mark;
+    for (text, rtl) in [
+        ("abcd efgh אבגד הוזח ijkl mnop שלום qrst", false),
+        ("אבגד הוזח abcd efgh שלום אבגד ijkl הוזח", true),
+    ] {
+        let mut window = Window::new(ours(&r, text, |f| f)?, Size::new(600.0, SIZE.height))?;
+        window.focus(ID);
+        let raw = state_of::<State<Paragraph>>(&window.tree)
+            .ok_or("no state")?
+            .value
+            .raw();
+        let ways: Vec<Option<bool>> = (0..40)
+            .map(|i| caret_flag(mark, raw, i).map(|(_, left)| left))
+            .collect();
+        let want: Vec<Option<bool>> = (0..40)
+            .map(|i| {
+                let against = (11..=18).contains(&i) || (31..=33).contains(&i);
+                Some(against != rtl)
+            })
+            .collect();
+        assert_eq!(ways, want, "{text:?}");
     }
     Ok(())
 }

@@ -253,6 +253,29 @@ impl ProgressBar {
         let label = self.label.as_deref()?;
         Some(self.look().label.with_content(label))
     }
+
+    /// The box `line`, the text drawn, is centred in: its width, and the
+    /// height of the text that sizes it. Under `QProgressBar` Qt's box, as
+    /// wide as the wider of the text and [`WHOLE`] on whole pixels, as Qt's
+    /// font metrics give it (K237); else the text's own.
+    fn label_box<Renderer: text::Renderer<Font = iced_core::Font>>(
+        &self,
+        line: &TextLine<'_>,
+        renderer: &Renderer,
+    ) -> Size {
+        let qt = self.look().qt_label;
+        let own = self
+            .label
+            .as_deref()
+            .map_or(Size::ZERO, |own| line.size_of(own, renderer));
+        let whole = if qt {
+            line.size_of(WHOLE, renderer)
+        } else {
+            own
+        };
+        let room = whole.width.max(own.width);
+        Size::new(if qt { room.ceil() } else { room }, whole.height)
+    }
 }
 
 /// A busy bar's stripes as Breeze draws them (K56): bands `width` wide in
@@ -279,6 +302,8 @@ struct State {
     /// While moving stripes are shown: when they set off, and the time of
     /// the last frame.
     busy: Option<(Instant, Instant)>,
+    /// The label's box's width at the last layout ([`ProgressBar::label_box`]).
+    label_width: Option<f32>,
 }
 
 /// One pair of bands `width` wide at `scale`, in whole physical pixels, at
@@ -426,26 +451,18 @@ where
             Some(width) => limits.min_width(width),
             None => *limits,
         };
-        let line = self.line().zip(tree.children.first_mut());
-        let Some((mut line, tree)) = line else {
+        let label_box = self.line().map(|line| self.label_box(&line, renderer));
+        if let Some(state) = state_mut::<State>(tree) {
+            state.label_width = label_box.map(|label_box| label_box.width);
+        }
+        let line = self.line().zip(label_box).zip(tree.children.first_mut());
+        let Some(((mut line, label_box), tree)) = line else {
             let size = limits.resolve(self.width, look.height, Size::new(0.0, look.height));
             let groove = layout::Node::new(size);
             return layout::Node::with_children(size, vec![groove]);
         };
-        let own = self
-            .label
-            .as_deref()
-            .map_or(Size::ZERO, |own| line.size_of(own, renderer));
-        // Qt's box: the whole text's on whole pixels, as Qt's font metrics
-        // give it (K237); else the text's own.
-        let whole = if look.qt_label {
-            line.size_of(WHOLE, renderer)
-        } else {
-            own
-        };
-        let room = whole.width.max(own.width);
-        let room = if look.qt_label { room.ceil() } else { room };
-        let height = look.height.max(whole.height);
+        let room = label_box.width;
+        let height = look.height.max(label_box.height);
         let size = limits.resolve(self.width, height, Size::new(0.0, height));
         let [gap, inset] = look.label_room;
         let width = (size.width - room - gap - inset).max(0.0);
@@ -559,12 +576,27 @@ where
         let Some(bounds) = parts.next().map(|groove| groove.bounds()) else {
             return;
         };
+        let label_width = state_of::<State>(tree).and_then(|state| state.label_width);
         if let Some(((line, tree), layout)) =
             self.line().zip(tree.children.first()).zip(parts.next())
         {
-            Widget::<Message, Theme, Renderer>::draw(
-                &line, tree, renderer, theme, style, layout, cursor, viewport,
-            );
+            // Centred in its box as Qt centres a label's text, where the
+            // theme states `QtFontMetrics` (K325, K350).
+            let width = match label_width {
+                Some(width) => width,
+                None => self.label_box(&line, renderer).width,
+            };
+            let text = layout.bounds();
+            let room = Rectangle {
+                x: text.center_x() - width / 2.0,
+                width,
+                ..text
+            };
+            super::text_line::with_centring(room, || {
+                Widget::<Message, Theme, Renderer>::draw(
+                    &line, tree, renderer, theme, style, layout, cursor, viewport,
+                );
+            });
         }
         paint_part(renderer, bounds, &look.track);
         let [top, right, bottom, left] = look.padding;

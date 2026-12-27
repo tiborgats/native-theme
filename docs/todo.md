@@ -4062,7 +4062,7 @@ What is still open on the iced side:
       carries no selected flag, so a hovered *selected* tab loses its selected
       look and no style function can prevent it (`SelectionList` tests the
       selection first and is fine).
-- [ ] [error 0.8.3] (backlog 3635) File upstream iced_aw issue: Card close button ignores the caller's
+- [ ] [toolkit] (backlog 3635) File upstream iced_aw issue: Card close button ignores the caller's
       class. `Card::on_close` styles its button with a closure that reads
       `<Theme as Catalog>::default()` rather than the card's `class`
       (iced_aw 0.14.1 `widget/card.rs:193-206`), and an iced button draws its
@@ -4072,7 +4072,14 @@ What is still open on the iced side:
       (`style/card.rs:78-80`, `:141-149`), so `card::Style::close_color` never
       reaches the icon. The connector lists it as `UNREACHABLE` and the iced
       showcase dismisses its card with its own button; both go once upstream
-      reads the card's class.
+      reads the card's class. Tried (iced round 62, 2026-12-26): the
+      connector's style is the card's class, which the button's closure does
+      not read, and a card of our own would copy an `iced_aw` widget for one
+      glyph's colour; the README's advice (`widgets::close_button` in the
+      card's head) gives the themed look. The options and the decision:
+      docs/issues/iced-aw-upstream_card-close-button-class-rationale.md; the
+      upstream draft beside it, not posted. Closed when iced_aw's close
+      button reads the card's class.
 
 #### Research
 
@@ -5092,6 +5099,11 @@ iced's parts of those rows is built.
       and Return on a button Tab reached does nothing, where `Dialog` opens on its first control and a push
       button takes Return (K234, K584 to K586, Qt Widgets' dialog); which of the two kde-breeze's dialog follows
       wants a datum or a ruling.
+      *iced, 2026-12-25 (iced round 51):* K377's focus is built under `dialog.interaction` `KirigamiDialog`
+      (K939, K940): the first opening's focus on the dialog itself, Return and the keypad's Enter, with Ctrl or
+      without, pressing no button, a dialog opened again giving the focus back to the control that held it, the
+      footer itself focusable (tests `a_kirigami_dialog_opened_again_gives_the_focus_back` and the Kirigami
+      Enter test of `widgets::dialog`). Left: the showcase's demo, with egui's and gpui's.
 - [ ] [error 0.8.3] (KDE K325) iced, where a centred text starts across (K350): the labels the widgets place
       themselves start at the core's pen (`fonts::qt_centred_pen_x`, built in the core, cfb16ab59), a button
       with an icon and a tool button with text beside its icon at the core's places, where iced lays them
@@ -6299,6 +6311,36 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       alone (iced round 42). Ask iced for a way to list or register a window's shortcuts. Crate: iced;
       size -; checked: probe Q24 (K691), probe Q28 (K696 to K700), iced_runtime 0.14.0 `UserInterface::update`;
       release in the sorting: closed when iced lets a widget see the window's shortcuts.
+- [ ] [toolkit] (limits, 2026-12-26: `[toolkit]`: iced draws no highlight for a selected part of a right-to-left run that ends its visual line)
+      native-theme-iced `TextArea`, iced's `text_editor`: `[toolkit]`: iced draws no highlight for a selected part
+      of a right-to-left run that ends its visual line. iced 0.14 lays a visual line's highlight from the range
+      between its first glyph's start and its last glyph's end in visual order (iced_graphics 0.14.0
+      `src/text/editor.rs`, `highlight_line`); where a right-to-left run ends the line, that end is the run's first
+      character's, and a selection inside the run gets an empty range, so no fill, in every theme (seen in iced
+      round 60's debug run: "ה", " ה", "ד", "ד " at K1093's break, the caret reported at the text box's corner).
+      The function is drawn inside iced's `TextEditor`; the connector draws no highlight of its own (iced round
+      61's ruling). Ask iced to lay the range per run in logical order. Crate: iced; size -; checked:
+      iced_graphics 0.14.0 `highlight_line`, iced_widget 0.14.2 `input_method`; release in the sorting: closed
+      when iced highlights such a selection. `[toolkit]`: class U with no release, what was tried and what
+      stopped it being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-27: `[toolkit]`: a menu-bar menu taller than the window scrolls by the wheel alone, with no scrollers)
+      native-theme-iced, the bar's menus, iced_aw's `MenuBar`: `[toolkit]`: a menu-bar menu taller than the window
+      scrolls by the wheel alone, with no scrollers. A QMenu taller than the screen shows a scroller at each end,
+      steps a row every 50 ms under the pointer and scrolls by the keys (K1005, K1090, K1091), as the connector's
+      context menu does (iced writer 3). iced_aw keeps a bar menu's offset in `MenuState::scroll_offset`, both
+      `pub(super)` (iced_aw 0.14.1 `src/widget/menu/menu_tree.rs`), and scrolls it by the wheel alone. Tried, by
+      reading: a bar menu of one `Item` holding the connector's scrolled rows loses its rows' submenus and iced_aw's
+      own hover and choice of a row, each row being an `Item` of its own. Issue to draft for iced_aw: "Menu: expose
+      the scroll offset of an open menu, or scroll it by a row a step and by the keys", with the three QMenu
+      behaviours above and the `pub(super)` fields named. The draft's facts, iced_aw 0.14.1: `MenuState` is
+      `pub(super)` and so is its `scroll_offset` (`src/widget/menu/menu_tree.rs`); a bar menu scrolls by the wheel
+      alone, by `GlobalParameters::scroll_speed`, which `MenuBar::new` sets to 60 a line and 1 a pixel
+      (`src/widget/menu/menu_bar.rs`) and `MenuBar::scroll_speed` changes; no key and no scroller moves it. The
+      one-`Item` trial above was done by reading only, not built. The bar menus scrolled by the wheel alone at
+      v0.8.2 already; the row is new in 0.8.3. Crate: iced; size -; checked: iced_aw 0.14.1
+      `menu_tree.rs` read; release in the sorting: closed when iced_aw lets the offset be driven.
+      `[toolkit]`: class U with no release, what was tried and what stopped it being the row's own (the
+      rationale's C13).
 - [ ] [error 0.8.3] (limits, 2026-12-24: Alt and a letter: no group box that can be checked, another toolkit's disabled widget not told, no control with a mnemonic in the showcase)
       native-theme-iced `widgets::mnemonic`: slice 2's window dispatch is built for push buttons, check boxes and
       radio buttons (iced round 42), group boxes (`group_box_mnemonic`, `FocusFirstChild`, K619, K657), labels with

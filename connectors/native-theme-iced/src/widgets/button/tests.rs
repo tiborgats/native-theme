@@ -508,6 +508,36 @@ fn an_unstated_icon_takes_the_labels_colour_and_its_own_size() -> TestResult {
     Ok(())
 }
 
+/// `toolbar.text_button_as_push_button` (adwaita `true`, GN-51): a toolbar
+/// button showing its text alone takes the push button's padding, least
+/// size and look; given an icon it is the tool button again; one showing
+/// its icon alone keeps the tool button's; where the theme states none
+/// (kde-breeze) a text tool button keeps the tool button's.
+#[test]
+fn a_text_tool_button_is_a_push_button_where_the_theme_states_it() -> TestResult {
+    let ad = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(ad.toolbar.text_button_as_push_button, Some(true));
+    let (push, tool) = (
+        button_kind_padding(&ad, ButtonKind::Plain),
+        button_kind_padding(&ad, ButtonKind::Toolbar),
+    );
+    assert_ne!(push, tool, "the two forms tell nothing apart");
+    let text: Ours = Button::new(&ad, ButtonKind::Toolbar, iced_widget::text("Label"))?;
+    let plain: Ours = Button::new(&ad, ButtonKind::Plain, iced_widget::text("Label"))?;
+    assert_eq!((text.padding, text.min), (push, plain.min));
+    assert_eq!(text.look.states, plain.look.states);
+    let handle = svg::Handle::from_memory(SQUARE.as_bytes());
+    let with_icon = text.icon(Icon::in_text_color(handle.clone()));
+    assert_eq!(with_icon.padding, tool, "an icon given: the tool button");
+    let icon: Ours = Button::icon_only(&ad, ButtonKind::Toolbar, Icon::in_text_color(handle))?;
+    assert_eq!(icon.padding, tool, "an icon alone: the tool button");
+    let r = kde();
+    assert_eq!(r.toolbar.text_button_as_push_button, None);
+    let text: Ours = Button::new(&r, ButtonKind::Toolbar, iced_widget::text("Label"))?;
+    assert_eq!(text.padding, button_kind_padding(&r, ButtonKind::Toolbar));
+    Ok(())
+}
+
 /// A button showing its icon alone lays no gap beside it: the icon, the
 /// first leaf of the content, sits at the button's centre at the size the
 /// toolbar states for it, and is drawn in the label's colour.
@@ -857,9 +887,9 @@ fn space_and_enter_press_once_for_each_press() -> TestResult {
 /// Where the theme states no `button.interaction` (adwaita), a button
 /// answers as iced's own `button` (iced_widget 0.14.2 `src/button.rs`,
 /// `update`): a left press and its release over it click it once, the
-/// press giving no focus; a focused button takes no Space, Enter or
-/// Select; and the expander's header, which iced lacks, toggles at a left
-/// press alone and takes no key.
+/// press giving no focus; it is no Tab stop, takes no focus and no Space,
+/// Enter or Select; and the expander's header, which iced lacks, toggles
+/// at a left press alone and takes no key.
 #[test]
 fn without_an_interaction_a_button_is_iceds_own() -> TestResult {
     let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
@@ -872,7 +902,11 @@ fn without_an_interaction_a_button_is_iceds_own() -> TestResult {
     assert_eq!(window.event(press(mouse::Button::Left), at).published, 0);
     assert_ne!(window.focused(), Some(widget::Id::new(ID)), "a press");
     assert_eq!(window.event(release(mouse::Button::Left), at).published, 1);
+    // iced's `button` is no Tab stop (`operate` reports no focusable).
+    window.operate_chained(focusable::focus_next());
+    assert_eq!(window.focused(), None, "Tab passes it");
     window.focus(ID);
+    assert_eq!(window.focused(), None, "it takes no focus");
     for key in [key::Named::Space, key::Named::Enter, key::Named::Select] {
         let pressed = window.event(key_press(key, false), none);
         let released = window.event(key_release(key), none);
@@ -2487,7 +2521,8 @@ fn every_preset_maps_a_push_button_margin_as_the_kinds_buttons() -> TestResult {
 
 /// Every preset, light and dark: a [`Button`] of each kind pads its content
 /// by [`button_kind_padding`], and its least size less that padding is
-/// [`button_kind_content_min_size`], so iced's own `button` in the kind's
+/// [`button_kind_content_min_size`] (a text-only tool button drawn as a
+/// push button, adwaita's, the plain kind's), so iced's own `button` in the kind's
 /// style function, padded so round a label at least that large, is its
 /// size. A theme stating each body a padding and a least size of its own
 /// gives each kind its own body's: the plain body 2 and 60 x 20, the
@@ -2502,8 +2537,17 @@ fn each_kind_pads_and_floors_its_content_as_its_body() -> TestResult {
     let mut check = |what: &str, r: &ResolvedTheme| -> TestResult {
         for kind in KINDS {
             let ours: Ours = Button::new(r, kind, iced_widget::text("A"))?;
-            let padding = button_kind_padding(r, kind);
-            let content = button_kind_content_min_size(r, kind);
+            // A tool button showing its text alone is a push button where
+            // the theme says so (`toolbar.text_button_as_push_button`).
+            let drawn = if kind == ButtonKind::Toolbar
+                && r.toolbar.text_button_as_push_button == Some(true)
+            {
+                ButtonKind::Plain
+            } else {
+                kind
+            };
+            let padding = button_kind_padding(r, drawn);
+            let content = button_kind_content_min_size(r, drawn);
             let floor = ours
                 .min
                 .iter()

@@ -1,11 +1,40 @@
 //! [`Footer`], the buttons under a dialog's content.
 
 use iced_core::layout::{self, Layout, flex};
-use iced_core::widget::{Operation, Tree};
+use iced_core::widget::operation::Focusable;
+use iced_core::widget::{Operation, Tree, tree};
 use iced_core::{
     Alignment, Clipboard, Element, Event, Length, Padding, Point, Rectangle, Shell, Size, Theme,
-    Vector, Widget, mouse, overlay, renderer,
+    Vector, Widget, mouse, overlay, renderer, touch,
 };
+
+use crate::widgets::text_field::state_mut;
+
+/// The footer's own focus, which a Kirigami dialog opened again gives it
+/// where its footer is one Close button (kde-more.md K939): a Tab stop
+/// while it holds the focus alone, Tab going on from it to its first
+/// button, as from the dialog itself; it draws no ring and takes no key,
+/// and a press anywhere takes it away, as one does iced's `text_input`'s.
+/// It hands an operation itself (`Operation::custom`) before its focus, so
+/// that the dialog can give it the focus ([`super::focus::focus_footer`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct FooterFocus {
+    pub(super) focused: bool,
+}
+
+impl Focusable for FooterFocus {
+    fn is_focused(&self) -> bool {
+        self.focused
+    }
+
+    fn focus(&mut self) {
+        self.focused = true;
+    }
+
+    fn unfocus(&mut self) {
+        self.focused = false;
+    }
+}
 
 /// Buttons in a row, as iced's `Row` lays them, and where they do not fit
 /// in one, in as many as they need, each row at the right end: the dialog
@@ -84,6 +113,14 @@ impl<Message, Renderer> Widget<Message, Theme, Renderer> for Footer<'_, Message,
 where
     Renderer: iced_core::Renderer,
 {
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<FooterFocus>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new(FooterFocus::default())
+    }
+
     fn children(&self) -> Vec<Tree> {
         self.buttons.iter().map(Tree::new).collect()
     }
@@ -146,7 +183,14 @@ where
         renderer: &Renderer,
         operation: &mut dyn Operation,
     ) {
-        operation.container(None, layout.bounds());
+        let bounds = layout.bounds();
+        if let Some(focus) = state_mut::<FooterFocus>(tree) {
+            operation.custom(None, bounds, focus);
+            if focus.focused {
+                operation.focusable(None, bounds, focus);
+            }
+        }
+        operation.container(None, bounds);
         operation.traverse(&mut |operation| {
             super::visit(
                 &mut self.buttons,
@@ -169,6 +213,14 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        if matches!(
+            event,
+            Event::Mouse(mouse::Event::ButtonPressed(_))
+                | Event::Touch(touch::Event::FingerPressed { .. })
+        ) && let Some(focus) = state_mut::<FooterFocus>(tree)
+        {
+            focus.focused = false;
+        }
         for ((button, tree), layout) in
             (self.buttons.iter_mut().zip(&mut tree.children)).zip(layout.children())
         {

@@ -385,8 +385,9 @@ fn every_segment_a_tab_stop_space_chooses() -> TestResult {
 /// Where the theme states no `button.interaction` (adwaita), the control,
 /// which iced lacks, keeps a press choosing a segment and binds no key
 /// (`native_theme`'s `ButtonWidget::interaction`): a left press chooses at
-/// the press and gives no focus, its release does nothing, and a segment
-/// Tab focused takes no Space, Select or Enter.
+/// the press and gives no focus, its release does nothing, its segments
+/// are no Tab stops and take no focus, as iced's buttons, and none takes
+/// Space, Select or Enter.
 #[test]
 fn without_an_interaction_a_press_chooses_and_no_key_does() -> TestResult {
     let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
@@ -400,8 +401,10 @@ fn without_an_interaction_a_press_chooses_and_no_key_does() -> TestResult {
     assert_ne!(window.focused(), Some(widget::Id::new(ID)), "no focus");
     let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
     assert_eq!(send_told(&mut window, release, at).1, 0, "the release");
+    window.operate_chained(focusable::focus_next::<()>());
+    assert_eq!(window.focused(), None, "no Tab stop");
     window.focus(ID);
-    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    assert_eq!(window.focused(), None, "no focus");
     for named in [key::Named::Space, key::Named::Select, key::Named::Enter] {
         let pressed = key_event(keyboard::Key::Named(named), None, false);
         let (captured, told) = send_told(&mut window, pressed, mouse::Cursor::Unavailable);
@@ -492,6 +495,45 @@ fn a_held_space_presses_and_escape_or_focus_loss_cancels() -> TestResult {
     );
     let _ = send(&mut window, space_released(), mouse::Cursor::Unavailable);
     assert_eq!(chosen.borrow().len(), 1, "the focus leaving cancels");
+    Ok(())
+}
+
+/// Under kde-breeze a segment focused by Tab shows the focus's line, and
+/// once the window is made inactive and active again no longer, the focus
+/// kept (K949; K1009, a `QToolButton` of a `QButtonGroup`).
+#[test]
+fn the_window_s_focus_regained_takes_a_segment_s_focus_line() -> TestResult {
+    let r = kde();
+    let none = mouse::Cursor::Unavailable;
+    let (mut window, _) = window_of(&r, 3, true)?;
+    let _ = send(
+        &mut window,
+        key_event(keyboard::Key::Named(key::Named::Tab), None, false),
+        none,
+    );
+    window.focus(ID);
+    let first = *segments(&window).first().ok_or("no segment")?;
+    let blue = line_color(&segment_part(
+        &r,
+        WidgetState::FOCUS_VISIBLE,
+        GroupPosition::First,
+    ))
+    .ok_or("no line")?;
+    let shot = window.shot(1.0);
+    assert!(near(
+        px(&window, &shot, first.x, first.center_y()),
+        blue,
+        2.0
+    ));
+    for event in [window::Event::Unfocused, window::Event::Focused] {
+        let _ = send(&mut window, Event::Window(event), none);
+    }
+    let shot = window.shot(1.0);
+    assert!(
+        !near(px(&window, &shot, first.x, first.center_y()), blue, 2.0),
+        "the window active again"
+    );
+    assert_eq!(window.focused(), Some(iced_core::widget::Id::new(ID)));
     Ok(())
 }
 
@@ -629,4 +671,19 @@ fn todays_track_keeps_its_shadows_spread() -> TestResult {
     let drawn = track_look(&style, track_spread(&patched)).shadows();
     assert_eq!(drawn.first().map(|layer| layer.spread), Some(3.0));
     Ok(())
+}
+
+/// A segment focused under kde-breeze keeps no focus through a theme that
+/// states no `button.interaction`.
+#[test]
+fn a_theme_without_an_interaction_clears_the_segments_focus() -> TestResult {
+    crate::widgets::text_field::tests::assert_no_interaction_clears_the_focus(
+        "the segments",
+        SIZE,
+        |r| {
+            let control = Segmented::new(r, LABELS.iter().map(|t| whole(t)).collect(), 0, |_| ())?
+                .id(widget::Id::new(ID));
+            Ok(framed(control, None))
+        },
+    )
 }

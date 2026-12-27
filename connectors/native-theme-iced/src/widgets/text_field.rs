@@ -23,6 +23,7 @@ use native_theme::{
 use super::baseline::FieldText;
 use super::blink::{Blink, Typed};
 use super::caret_flag::{caret_flag, draw_flag};
+use super::tab_moves::TabFocus;
 use crate::LineAlign;
 use crate::fade::{Fades, FlagRuns, faded_look};
 use crate::focus_ring::{FocusRing, RingLook};
@@ -403,6 +404,14 @@ where
 /// theme leaves them unstated, as iced draws it), and no caret shows. The theme's focus ring is
 /// drawn round the field while it holds the focus, as
 /// [`crate::focus_rings_with`] draws it, so it needs no ring round it.
+/// Where the theme states `input.interaction` `QLineEdit`, the focus that
+/// Tab or Shift+Tab gives the field ([`super::focus_next_by_tab`] and
+/// [`super::focus_previous_by_tab`], which the application runs for the
+/// keys), the wrap-round from the last widget to the first and back too,
+/// selects all its text, as Qt's line edit (K957, K1157); a move that
+/// lands on the field already focused changes nothing (K1163). Any other way in
+/// (iced's own `focus_next`, a focus by code, a press), and under any other
+/// theme, the caret stands at the end, as iced puts it.
 ///
 /// Requires the `widgets` feature (on by default).
 pub struct TextField<'a, Message, Renderer>
@@ -803,6 +812,52 @@ pub(crate) struct CaretPlace {
     pub(crate) set: Option<cursor::State>,
 }
 
+/// What iced's field is handed for the press of `key` with `modifiers`
+/// held, where it is Ctrl+Insert, Shift+Insert or Shift+Delete, which Qt's
+/// line edit takes as copy, paste and cut, as Ctrl+C, Ctrl+V and Ctrl+X
+/// (kde-more.md K1171): iced's field takes those three by their letters
+/// with the platform's command key (`Modifiers::command`, Control but on
+/// macOS, where it is the Logo key) as it last saw the modifiers
+/// (iced_widget 0.14.2 `src/text_input.rs`, `update`), so it is handed
+/// that key, the letter, and the modifiers as they are (review 63 minor 2).
+/// Shift+Delete with nothing selected (`selected` false) hands it nothing,
+/// as Qt's deletes no character there and iced's Delete would; the key is
+/// taken, as the text area's binding takes it (review 63 minor 1). `None`
+/// for any other key.
+fn clipboard_keys(
+    key: &keyboard::Key,
+    modifiers: keyboard::Modifiers,
+    selected: bool,
+) -> Option<Vec<Event>> {
+    use keyboard::key::Named;
+    let letter = match (key.as_ref(), modifiers) {
+        (keyboard::Key::Named(Named::Insert), keyboard::Modifiers::CTRL) => "c",
+        (keyboard::Key::Named(Named::Insert), keyboard::Modifiers::SHIFT) => "v",
+        (keyboard::Key::Named(Named::Delete), keyboard::Modifiers::SHIFT) if selected => "x",
+        (keyboard::Key::Named(Named::Delete), keyboard::Modifiers::SHIFT) => {
+            return Some(Vec::new());
+        }
+        _ => return None,
+    };
+    let held = |modifiers| Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers));
+    let letter = keyboard::Key::Character(letter.into());
+    Some(vec![
+        held(keyboard::Modifiers::COMMAND),
+        Event::Keyboard(keyboard::Event::KeyPressed {
+            key: letter.clone(),
+            modified_key: letter,
+            physical_key: keyboard::key::Physical::Unidentified(
+                keyboard::key::NativeCode::Unidentified,
+            ),
+            location: keyboard::Location::Standard,
+            modifiers: keyboard::Modifiers::COMMAND,
+            text: None,
+            repeat: false,
+        }),
+        held(modifiers),
+    ])
+}
+
 /// The focus and cursor of iced's field in its tree, the first child of
 /// the field's.
 pub(crate) fn input_of<P: text::Paragraph + 'static>(
@@ -931,6 +986,18 @@ where
         }
         Widget::operate(&mut self.input, child, layout, renderer, operation);
         if let Some(input) = state_mut::<text_input::State<Renderer::Paragraph>>(child) {
+            // Tab and Shift+Tab into the field select all its text (K957,
+            // K1157), where the theme states `input.interaction`
+            // `QLineEdit`: the focus that `focus_next_by_tab` or
+            // `focus_previous_by_tab` has just given it. iced's field puts
+            // the caret at the end, and keeps it there for any other way in.
+            if self.qt_keys {
+                let mut tab = TabFocus(None);
+                operation.custom(None, layout.bounds(), &mut tab);
+                if tab.0.is_some() && input.is_focused() {
+                    input.select_all();
+                }
+            }
             let mut place = CaretPlace {
                 now: input.cursor().state(&self.value),
                 set: None,
@@ -1028,24 +1095,42 @@ where
                 return;
             }
         }
+        let events = match event {
+            Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. })
+                if self.qt_keys
+                    && input_of::<Renderer::Paragraph>(tree)
+                        .is_some_and(|(focused, _)| focused) =>
+            {
+                let selected = input_of::<Renderer::Paragraph>(tree).is_some_and(|(_, caret)| {
+                    matches!(caret.state(&self.shown()), cursor::State::Selection { .. })
+                });
+                clipboard_keys(key, *modifiers, selected).unwrap_or_else(|| vec![event.clone()])
+            }
+            _ => vec![event.clone()],
+        };
         let Some(child) = tree.children.first_mut() else {
             return;
         };
         let mut messages = Vec::new();
         let mut inner = Shell::new(&mut messages);
-        Widget::update(
-            &mut self.input,
-            child,
-            event,
-            layout,
-            cursor,
-            renderer,
-            clipboard,
-            &mut inner,
-            viewport,
-        );
+        for event in &events {
+            Widget::update(
+                &mut self.input,
+                child,
+                event,
+                layout,
+                cursor,
+                renderer,
+                clipboard,
+                &mut inner,
+                viewport,
+            );
+        }
         let published = !inner.is_empty();
         shell.merge(inner, |message| message);
+        if events.is_empty() {
+            shell.capture_event();
+        }
 
         let input = input_of::<Renderer::Paragraph>(tree);
         let value = self.shown();

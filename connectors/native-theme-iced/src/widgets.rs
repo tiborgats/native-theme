@@ -20,6 +20,7 @@ mod button;
 #[cfg(feature = "iced_aw")]
 mod calendar;
 mod caret_flag;
+mod check_row;
 mod checkbox;
 mod combo_box;
 mod dialog;
@@ -49,12 +50,14 @@ mod row;
 mod rows;
 mod scroll;
 mod segmented;
+mod selection;
 mod side_bar;
 #[cfg(test)]
 mod sizes;
 mod slider;
 mod steps;
 mod tab_bar;
+mod tab_moves;
 mod table;
 mod text_area;
 mod text_field;
@@ -82,6 +85,7 @@ pub use button::{
 };
 #[cfg(feature = "iced_aw")]
 pub use calendar::date_picker;
+pub use check_row::CheckRow;
 pub(crate) use checkbox::is_click_key;
 pub use checkbox::{Checkbox, Checked, Radio};
 #[cfg(test)]
@@ -105,6 +109,9 @@ pub(crate) use mark::MarkPaint;
 #[cfg(feature = "iced_aw")]
 pub use mark::number_arrows;
 pub use mark::{Turn, expander_arrow, mark};
+pub use marked::mnemonic_line_unmapped;
+#[cfg(feature = "iced_aw")]
+pub use menu::menu_bar_title_unmapped;
 pub use mnemonic::MnemonicLine;
 pub(crate) use mnemonic::{
     Dispatch, deferred, defers, dispatch, dispatched, dispatching, forwarding,
@@ -137,6 +144,7 @@ pub(crate) use steps::{StepColors, StepColumn};
 pub use tab_bar::TabBar;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use tab_bar::{tab_bar_look, tab_states};
+pub use tab_moves::{focus_next_by_tab, focus_previous_by_tab};
 pub use table::{Column, Sort, Table};
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use table::{cell_states as table_cell_states, header_states, table_look};

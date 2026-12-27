@@ -695,7 +695,10 @@ where
         renderer: &Renderer,
         operation: &mut dyn Operation,
     ) {
+        // Under no `button.interaction` its segments, iced's buttons, take
+        // no focus (iced_widget 0.14.2 `src/button.rs` reports none).
         if self.enabled
+            && self.look.qt
             && let Some(state) = state_mut::<State>(tree)
         {
             for (i, (focus, segment)) in state.focus.iter_mut().zip(layout.children()).enumerate() {
@@ -732,6 +735,7 @@ where
         viewport: &Rectangle,
     ) {
         let enabled = self.enabled;
+        let qt = self.look.qt;
         let Some(state) = state_mut::<State>(tree) else {
             return;
         };
@@ -740,12 +744,16 @@ where
             if let Some(key) = key_or_pointer(event) {
                 focus.key_last = key;
             }
-            match event {
-                Event::Window(window::Event::Focused) => focus.window = true,
-                Event::Window(window::Event::Unfocused) => focus.window = false,
-                _ => {}
+            // A segment's focus back with the window's is no keyboard
+            // focus: no ring until the next (K949, K1009: the
+            // `QFocusFrame` of a `QToolButton` in a `QButtonGroup` gone
+            // after the window is made inactive and active again).
+            if let Event::Window(window_event) = event {
+                focus.window_event(window_event);
             }
-            if !enabled {
+            // A theme switched to one that states no interaction leaves no
+            // focus, as the segments take none there.
+            if !enabled || !qt {
                 focus.unfocus();
             }
         }

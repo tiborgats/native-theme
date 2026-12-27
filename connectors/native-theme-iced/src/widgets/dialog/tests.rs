@@ -34,6 +34,8 @@ enum Msg {
     Number(i32),
     /// The button of a row of roles at this index pressed.
     Role(usize),
+    /// The row the table or the list chose.
+    Row(usize),
 }
 
 /// The application: what its view shows and what it was sent.
@@ -54,6 +56,10 @@ struct App {
     log: Vec<Msg>,
     /// The number field's number.
     number: i32,
+    /// Whether the footer is one Close button, in place of OK and Cancel.
+    lone_close: bool,
+    /// The row the table or the list has chosen.
+    row: Option<usize>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -71,6 +77,10 @@ enum Content {
     /// iced_aw's number input of 0 to 100 in [`crate::widgets::number_arrows`].
     #[cfg(feature = "iced_aw")]
     AwNumber,
+    /// A [`crate::widgets::Table`] of two columns over two rows.
+    Table,
+    /// A [`crate::widgets::List`] of three rows.
+    Rows,
 }
 
 impl App {
@@ -88,6 +98,8 @@ impl App {
             size: Size::new(400.0, 300.0),
             log: Vec::new(),
             number: 5,
+            lone_close: false,
+            row: None,
         }
     }
 
@@ -98,6 +110,7 @@ impl App {
             Msg::Typed(text) => self.typed.clone_from(text),
             Msg::Number(number) => self.number = *number,
             Msg::Edited(action) => self.area.perform(action.clone()),
+            Msg::Row(row) => self.row = Some(*row),
             Msg::Inner | Msg::Submitted | Msg::Picked(_) | Msg::Role(_) => {}
         }
         self.log.push(message);
@@ -164,6 +177,23 @@ impl App {
                     .id("number");
                 crate::widgets::number_arrows(r, input)?
             }
+            Content::Table => {
+                let columns = ["Name", "Size"]
+                    .map(|title| crate::widgets::Column::titled(r, title))
+                    .into();
+                let rows = (0..2)
+                    .map(|_| vec![text("Cell").into(), text("Cell").into()])
+                    .collect();
+                crate::widgets::Table::new(r, columns, rows, self.row, Msg::Row)?
+                    .id("table")
+                    .into()
+            }
+            Content::Rows => {
+                let rows = ["one", "two", "three"].map(|label| View::from(text(label)));
+                crate::widgets::List::new(r, rows, self.row, Msg::Row)?
+                    .id("rows")
+                    .into()
+            }
         })
     }
 
@@ -176,12 +206,17 @@ impl App {
                     .id(id),
             )
         };
-        Ok(Dialog::new(r, self.window()?, self.body()?)?
-            .title(self.title)
-            .footer([
+        let footer = if self.lone_close {
+            vec![button(ButtonKind::Plain, "Close", Msg::Cancel, "close")?]
+        } else {
+            vec![
                 button(ButtonKind::Default, "OK", Msg::Ok, "ok")?,
                 button(ButtonKind::Plain, "Cancel", Msg::Cancel, "cancel")?,
-            ])
+            ]
+        };
+        Ok(Dialog::new(r, self.window()?, self.body()?)?
+            .title(self.title)
+            .footer(footer)
             .on_dismiss(Msg::Away)
             .open(self.open)
             .id(self.id)
@@ -235,11 +270,38 @@ impl Stage {
 
     /// `events` in one go, and each message they send to the application.
     fn send(&mut self, events: &[Event]) -> Mapped<()> {
+        self.sent(events).map(|_| ())
+    }
+
+    /// Tab, or Shift+Tab where `back`, as the application takes it: to the
+    /// widgets first, and where none takes the key, iced's `focus_next` or
+    /// `focus_previous` (`keyboard::listen` sees only the keys no widget
+    /// took).
+    fn tab(&mut self, back: bool) -> Mapped<()> {
+        let modifiers = if back {
+            keyboard::Modifiers::SHIFT
+        } else {
+            keyboard::Modifiers::empty()
+        };
+        let key = held_key(keyboard::Key::Named(Named::Tab), None, false, modifiers);
+        let taken = self.sent(&[key])?;
+        if taken.contains(&iced_core::event::Status::Captured) {
+            return Ok(());
+        }
+        if back {
+            self.operate(focusable::focus_previous::<()>())
+        } else {
+            self.operate(focusable::focus_next::<()>())
+        }
+    }
+
+    /// As [`Self::send`], and whether each event was taken.
+    fn sent(&mut self, events: &[Event]) -> Mapped<Vec<iced_core::event::Status>> {
         let mut messages = Vec::new();
         let cache = std::mem::take(&mut self.cache);
         let view = (self.view)(&self.app)?;
         let mut ui = UserInterface::build(view, self.app.size, cache, &mut self.renderer);
-        let (state, _) = ui.update(
+        let (state, statuses) = ui.update(
             events,
             self.cursor,
             &mut self.renderer,
@@ -266,7 +328,7 @@ impl Stage {
         for message in messages {
             self.app.take(message);
         }
-        Ok(())
+        Ok(statuses)
     }
 
     /// The frame `ms` ms in, drawn over white.
@@ -839,6 +901,150 @@ fn tab_stays_on_the_only_control() -> TestResult {
     Ok(())
 }
 
+/// The crate's Tab operations in a dialog whose content is one field
+/// "abc", under kde-breeze's `input.interaction` `QLineEdit`: their
+/// wrap-round stays in the dialog and a field it reaches selects all its
+/// text (K957, K1157). Under `QDialog` Shift+Tab from the field, the
+/// first control, goes round to the close button and Tab from there back
+/// to the field; under `KirigamiDialog` Tab from the field, the last, goes
+/// round to OK and Shift+Tab from OK back to the field; with no rule stated
+/// they go round as under `QDialog`.
+#[test]
+fn the_tab_operations_go_round_in_a_dialog_and_select_all() -> TestResult {
+    fn field_and_footer(app: &App) -> Mapped<View<'_>> {
+        let r = &app.r;
+        let field = TextField::new(r, "", &app.typed)?
+            .width(120.0)
+            .on_input(Msg::Typed)
+            .id("field");
+        let footer = vec![
+            Button::new(r, ButtonKind::Default, text("OK"))?
+                .on_press_maybe(Some(Msg::Ok))
+                .id("ok"),
+            Button::new(r, ButtonKind::Plain, text("Cancel"))?
+                .on_press_maybe(Some(Msg::Cancel))
+                .id("cancel"),
+        ];
+        Ok(Dialog::new(r, iced_widget::Space::new(), field)?
+            .title("Title")
+            .footer(footer)
+            .on_dismiss(Msg::Away)
+            .into())
+    }
+    let mut none = qdialog();
+    none.dialog.interaction = None;
+    type Move = fn() -> Box<dyn Operation>;
+    let next: Move = || Box::new(crate::widgets::focus_next_by_tab());
+    let previous: Move = || Box::new(crate::widgets::focus_previous_by_tab());
+    for (r, end, into, out, what) in [
+        (qdialog(), "unnamed", next, previous, "QDialog"),
+        (kde(), "ok", previous, next, "KirigamiDialog"),
+        (none, "unnamed", next, previous, "none stated"),
+    ] {
+        let mut app = App::new(r, Content::Form);
+        app.stays = true;
+        "abc".clone_into(&mut app.typed);
+        let mut stage = Stage::of(app, field_and_footer)?;
+        stage.frame(0)?;
+        stage.frame(1000)?;
+        stage.focus("field")?;
+        stage.operate(out())?;
+        assert_eq!(stage.focused()?, ids([end]), "{what}: round out");
+        stage.operate(into())?;
+        assert_eq!(stage.focused()?, ids(["field"]), "{what}: round in");
+        stage.send(&[typed("X")])?;
+        assert_eq!(
+            stage.log(),
+            [Msg::Typed("X".to_owned())],
+            "{what}: all selected"
+        );
+    }
+    Ok(())
+}
+
+/// `KirigamiDialog`'s doc (K1099, K1102 to K1105), kde-breeze, which states
+/// it and `list.interaction` `QtItemView`: a table standing last in the
+/// content is the stop Shift+Tab from the dialog itself reaches first;
+/// once it holds the focus Tab and Shift+Tab are its own, moving its
+/// current cell, past its last cell and back past its first too, and the
+/// focus never leaves it; Return and the keypad's Enter in it neither
+/// accept nor close the dialog.
+#[test]
+fn a_table_in_a_kirigami_dialog_keeps_tab_and_enter() -> TestResult {
+    let r = kde();
+    assert_eq!(
+        r.dialog.interaction,
+        Some(DialogInteraction::KirigamiDialog)
+    );
+    assert_eq!(
+        r.list.interaction,
+        Some(native_theme::ListInteraction::QtItemView)
+    );
+    let mut stage = Stage::settled(App::new(r, Content::Table))?;
+    assert_eq!(stage.focused()?, [], "on the dialog itself");
+    stage.tab(true)?;
+    assert_eq!(
+        stage.focused()?,
+        ids(["table"]),
+        "Shift+Tab from the dialog"
+    );
+    for back in [false, true] {
+        for i in 0..6 {
+            stage.tab(back)?;
+            assert_eq!(stage.focused()?, ids(["table"]), "{back} {i}");
+        }
+    }
+    let rows: Vec<Msg> = stage.log();
+    assert!(
+        rows.len() >= 6 && rows.iter().all(|m| matches!(m, Msg::Row(_))),
+        "the table's own steps: {rows:?}"
+    );
+    for (keypad, modifiers) in [
+        (false, keyboard::Modifiers::empty()),
+        (true, keyboard::Modifiers::empty()),
+    ] {
+        stage.send(&[enter(keypad, modifiers)])?;
+        stage.frame(2000)?;
+        let log = stage.log();
+        assert!(
+            !log.iter()
+                .any(|m| matches!(m, Msg::Ok | Msg::Cancel | Msg::Away)),
+            "{keypad}: {log:?}"
+        );
+        assert!(stage.app.open, "{keypad}");
+        assert_eq!(stage.focused()?, ids(["table"]), "{keypad}");
+    }
+    Ok(())
+}
+
+/// `KirigamiDialog`'s doc (K1100, K1104): a list, which lets Tab out under
+/// `QtItemView`, standing last in the content: Tab from it goes round to
+/// the footer's first button, Shift+Tab to the close button before it, and
+/// back in it the current row is the one it kept (Down then chooses the
+/// row after it).
+#[test]
+fn a_list_in_a_kirigami_dialog_lets_tab_out_and_keeps_its_row() -> TestResult {
+    let mut stage = Stage::settled(App::new(kde(), Content::Rows))?;
+    stage.tab(true)?;
+    assert_eq!(stage.focused()?, ids(["rows"]), "Shift+Tab from the dialog");
+    stage.key(Named::ArrowDown)?;
+    stage.frame(2000)?;
+    assert_eq!(stage.app.row, Some(1), "Down from the first row");
+    stage.tab(false)?;
+    assert_eq!(stage.focused()?, ids(["ok"]), "Tab round to the footer");
+    stage.tab(true)?;
+    assert_eq!(stage.focused()?, ids(["rows"]), "Shift+Tab back");
+    stage.tab(true)?;
+    assert_eq!(stage.focused()?, ids(["unnamed"]), "the close button");
+    stage.tab(false)?;
+    assert_eq!(stage.focused()?, ids(["rows"]), "Tab back");
+    stage.frame(3000)?;
+    stage.key(Named::ArrowDown)?;
+    stage.frame(4000)?;
+    assert_eq!(stage.app.row, Some(2), "the row kept");
+    Ok(())
+}
+
 /// K255: Kirigami's header counts its padding from the panel's outer edge,
 /// the panel's line inside it: kde-breeze's close button, a tool button
 /// 34 x 34 with its margin, stands 8 below the panel's outer top and 8 in
@@ -986,7 +1192,8 @@ fn placed_under(
         Some(inset) => container(dialog).padding(inset).into(),
         None => dialog.into(),
     };
-    let window = Window::new(crate::widgets::window_scale(Some(scale), element), window)?;
+    let ruled = crate::widgets::window_scale_ruled(Some(scale), r.layout.raster_rule, element);
+    let window = Window::new(ruled, window)?;
     let root = Layout::new(&window.node);
     let dialog = match inset {
         Some(_) => root.children().next().ok_or("no dialog")?,
@@ -1456,9 +1663,13 @@ fn without_an_interaction_the_dialog_binds_no_key() -> TestResult {
     stage.click(AWAY)?;
     stage.frame(1020)?;
     assert_eq!(stage.log(), [], "no key and no press outside");
-    // adwaita states no close button: Cancel is the last control.
+    // adwaita states no close button and no `button.interaction`, so its
+    // buttons are no Tab stops, as iced's: the field is the only control.
     assert_ne!(stage.app.r.dialog.close_button, Some(true));
+    assert_eq!(stage.app.r.button.interaction, None);
     stage.focus("cancel")?;
+    assert_eq!(stage.focused()?, [], "a button takes no focus");
+    stage.focus("field")?;
     stage.operate(focusable::focus_next::<()>())?;
     assert_eq!(stage.focused()?, [], "past the last control");
     stage.operate(focusable::focus_next::<()>())?;
@@ -1483,8 +1694,10 @@ fn without_an_interaction_the_dialog_binds_no_key() -> TestResult {
 /// the focus on none of its controls, the window's field's taken; Enter
 /// presses no button, with no control focused and with the focus on the
 /// default button or another one; Escape dismisses it; at close the
-/// window's field gets the focus back; opened again, the dialog starts on
-/// its first Tab stop, the footer's first button.
+/// window's field gets the focus back; opened again, the dialog gives the
+/// focus that was on Cancel to OK (K939). Return, the keypad's Enter and
+/// Ctrl, Shift or Alt with either press neither OK, Cancel, the title's
+/// close button nor a button of the content (K940, K1012).
 #[test]
 fn under_kirigamis_rule_enter_presses_no_button() -> TestResult {
     let r = kde();
@@ -1504,13 +1717,33 @@ fn under_kirigamis_rule_enter_presses_no_button() -> TestResult {
     stage.key(Named::Enter)?;
     stage.frame(3010)?;
     assert_eq!(stage.log(), [], "no control focused");
-    for id in ["ok", "cancel"] {
-        stage.focus(id)?;
-        stage.key(Named::Enter)?;
-        stage.frame(3020)?;
-        assert_eq!(stage.log(), [], "{id} focused");
-        assert!(stage.app.open, "{id}");
+    let none = keyboard::Modifiers::empty();
+    let modified = [
+        keyboard::Modifiers::CTRL,
+        keyboard::Modifiers::SHIFT,
+        keyboard::Modifiers::ALT,
+    ];
+    // OK, Cancel, the title's close button and a button of the content:
+    // Return, the keypad's Enter and Ctrl, Shift or Alt with either (K940,
+    // K1012).
+    let keys: Vec<(bool, keyboard::Modifiers)> = [false, true]
+        .into_iter()
+        .flat_map(|keypad| {
+            std::iter::once(none)
+                .chain(modified)
+                .map(move |m| (keypad, m))
+        })
+        .collect();
+    for id in ["ok", "cancel", "unnamed", "inner"] {
+        for &(keypad, modifiers) in &keys {
+            focus_on(&mut stage, id)?;
+            stage.send(&[enter(keypad, modifiers)])?;
+            stage.frame(3020)?;
+            assert_eq!(stage.log(), [], "{id} focused, {keypad} {modifiers:?}");
+            assert!(stage.app.open, "{id}, {keypad} {modifiers:?}");
+        }
     }
+    stage.focus("cancel")?;
     stage.key(Named::Escape)?;
     assert_eq!(stage.log(), [Msg::Away]);
     stage.app.open = false;
@@ -1521,6 +1754,107 @@ fn under_kirigamis_rule_enter_presses_no_button() -> TestResult {
     stage.frame(5000)?;
     stage.frame(6000)?;
     assert_eq!(stage.focused()?, ids(["ok"]), "opened again");
+    Ok(())
+}
+
+/// Closes the open dialog of `stage` by Escape at `ms`, opens it again
+/// and gives the control with the focus then.
+fn reopened(stage: &mut Stage, ms: u64) -> Result<Vec<widget::Id>, Box<dyn std::error::Error>> {
+    stage.key(Named::Escape)?;
+    assert_eq!(stage.log(), [Msg::Away], "Escape at {ms}");
+    stage.app.open = false;
+    stage.frame(ms)?;
+    stage.frame(ms + 1000)?;
+    stage.app.open = true;
+    stage.frame(ms + 2000)?;
+    stage.frame(ms + 3000)?;
+    Ok(stage.focused()?)
+}
+
+/// A Kirigami dialog opened again gives the focus back to the control that
+/// had it as it closed (K939): a field of the content, a button of it and
+/// the title's close button to themselves; a footer button, Cancel too,
+/// to the accepting one, OK; none to none; in a dialog whose footer is
+/// one Close button, a footer button to the footer itself, which Tab
+/// leaves for that button. Opened the first time, and as a dialog of
+/// another id, on none. The same under less motion, where the dialog goes
+/// in the frame that closes it.
+#[test]
+fn a_kirigami_dialog_opened_again_gives_the_focus_back() -> TestResult {
+    reopens_where_the_focus_was(kde())?;
+    let still = {
+        let context = ThemeContext::light().with_motion(MotionPreference::None);
+        Model::preset(Preset::KdeBreeze).resolve(&context)
+    };
+    assert!(
+        crate::widgets::appear::Comings::dialog(&still)
+            .exit
+            .is_none(),
+        "precondition: no exit motion"
+    );
+    reopens_where_the_focus_was(still)
+}
+
+fn reopens_where_the_focus_was(r: ResolvedTheme) -> TestResult {
+    let mut app = App::new(r.clone(), Content::Form);
+    app.stays = true;
+    let mut stage = Stage::settled(app)?;
+    assert_eq!(stage.focused()?, [], "the first time");
+    let mut ms = 2000;
+    for (id, want) in [
+        ("field", "field"),
+        ("inner", "inner"),
+        ("unnamed", "unnamed"),
+        ("cancel", "ok"),
+        ("ok", "ok"),
+    ] {
+        focus_on(&mut stage, id)?;
+        assert_eq!(reopened(&mut stage, ms)?, ids([want]), "{id} at the close");
+        ms += 4000;
+    }
+    stage.operate(focusable::unfocus::<()>())?;
+    assert_eq!(reopened(&mut stage, ms)?, [], "none at the close");
+    ms += 4000;
+
+    focus_on(&mut stage, "inner")?;
+    stage.key(Named::Escape)?;
+    stage.app.open = false;
+    stage.frame(ms)?;
+    stage.frame(ms + 1000)?;
+    stage.app.id = "another";
+    stage.app.open = true;
+    stage.frame(ms + 2000)?;
+    stage.frame(ms + 3000)?;
+    assert_eq!(stage.focused()?, [], "another dialog");
+    ms += 4000;
+
+    let mut app = App::new(r, Content::Form);
+    app.stays = true;
+    app.lone_close = true;
+    let mut stage = Stage::settled(app)?;
+    stage.focus("close")?;
+    assert_eq!(
+        reopened(&mut stage, ms)?,
+        ids(["unnamed"]),
+        "the footer itself"
+    );
+    let footer = stage
+        .reach()?
+        .focusables
+        .first()
+        .copied()
+        .ok_or("no stop")?;
+    let close = stage.bounds("close")?;
+    assert!(
+        footer.contains(close.center()),
+        "the first stop, the footer round the Close button: {footer:?}"
+    );
+    stage.send(&[enter(false, keyboard::Modifiers::empty())])?;
+    stage.key(Named::Space)?;
+    stage.frame(ms + 3100)?;
+    assert_eq!(stage.log(), [], "the footer takes no key");
+    stage.operate(focusable::focus_next::<()>())?;
+    assert_eq!(stage.focused()?, ids(["close"]), "Tab: its button");
     Ok(())
 }
 
@@ -1655,6 +1989,49 @@ fn kirigamis_arrows_go_by_the_footers_sides() -> TestResult {
         stage.key(key)?;
         assert_eq!(stage.focused()?, ids(["ok"]), "{key:?} under none");
     }
+    Ok(())
+}
+
+/// Under `QDialog`, with the tools area's line stated
+/// (`window.tools_area_placement` `QtMainWindow`), the panel's row 0 is
+/// that line, #b9bbbd light (K950), and its row 1 is not; under
+/// kde-breeze's Kirigami dialog, and under `QDialog` with no placement,
+/// row 0 is the panel's own.
+#[test]
+fn a_qdialog_draws_the_tools_areas_line_on_its_row_0() -> TestResult {
+    let mut unplaced = qdialog();
+    unplaced.window.tools_area_placement = None;
+    for (what, r, drawn) in [
+        ("QDialog", qdialog(), true),
+        ("Kirigami", kde(), false),
+        ("no placement", unplaced, false),
+    ] {
+        let line = [0xb9, 0xbb, 0xbd];
+        let mut stage = Stage::settled(App::new(r, Content::Box(200.0, 80.0)))?;
+        let at = panel(&mut stage)?;
+        let x = at.x + at.width / 2.0;
+        assert_eq!(stage.px(x, at.y) == line, drawn, "{what}: row 0");
+        assert_ne!(stage.px(x, at.y + 1.0), line, "{what}: row 1");
+    }
+    // A rounded panel: the line between its top corners' arcs alone.
+    let r = qdialog();
+    let [left, right, ..] = dialog_look(&r)?.panel.radii();
+    assert!(left > 1.0 && right > 1.0, "precondition: rounded");
+    let line = [0xb9, 0xbb, 0xbd];
+    let mut stage = Stage::settled(App::new(r, Content::Box(200.0, 80.0)))?;
+    let at = panel(&mut stage)?;
+    assert_ne!(stage.px(at.x, at.y), line, "the top left corner");
+    assert_ne!(
+        stage.px(at.x + at.width - 1.0, at.y),
+        line,
+        "the top right corner"
+    );
+    assert_eq!(stage.px(at.x + left, at.y), line, "past the left arc");
+    assert_eq!(
+        stage.px(at.x + at.width - right - 1.0, at.y),
+        line,
+        "before the right arc"
+    );
     Ok(())
 }
 
@@ -2459,6 +2836,34 @@ fn noted(
 /// The character `c` typed.
 fn typed(c: &str) -> Event {
     key_event(keyboard::Key::Character(c.into()), Some(c), false)
+}
+
+/// Review 55b, MINOR 1: the window under an open dialog takes no key, also
+/// where its field held the focus as the dialog opened: "q" typed then
+/// reaches the field not, where with no dialog open it is typed in.
+#[test]
+fn a_base_field_that_held_the_focus_gets_no_key_under_an_open_dialog() -> TestResult {
+    let mut stage = noted("ab", |stage| stage.focus("window-field"))?;
+    stage.send(&[typed("q")])?;
+    let log = stage.log();
+    assert!(
+        !log.iter().any(|message| matches!(message, Msg::Typed(_))),
+        "{log:?}"
+    );
+    assert_eq!(stage.app.typed, "ab");
+    stage.app.open = false;
+    stage.frame(3000)?;
+    stage.frame(3500)?;
+    assert_eq!(stage.focused()?, ids(["window-field"]), "the focus back");
+    stage.send(&[typed("q")])?;
+    assert!(
+        stage
+            .log()
+            .iter()
+            .any(|message| matches!(message, Msg::Typed(_))),
+        "typed with the dialog closed"
+    );
+    Ok(())
 }
 
 /// A text field that gets the focus back has its caret where it was, its
