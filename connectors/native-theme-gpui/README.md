@@ -849,6 +849,13 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `apply` themes. The roadmap's
   [Upstream receivers for the gpui connector](../../ROADMAP.md#upstream-receivers-for-the-gpui-connector)
   lists the changes proposed upstream.
+- **Theme parts with no widget to draw them:** `list.drop_indicator`, as no
+  list here takes a drag and drop (gpui-component's `List` has none);
+  `toolbar.handle`, as no toolbar can be moved; and
+  `toolbar.extension_button` with its `toolbar.extension_arrow`, as no toolbar
+  moves the items it has no room for into an overflow menu (gpui-base's
+  `Toolbar` lays out and moves the focus, nothing more). The theme states
+  them, and no call of this connector reads them.
 - **Dialogs, sheets and toasts:** `widgets::open_dialog`, `open_sheet` and
   `show_toast` draw the theme's in a window whose `Root` was opened after the
   first `apply` (`widgets::has_overlay_host`); in one opened before, or where

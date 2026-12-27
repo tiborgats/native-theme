@@ -1712,6 +1712,114 @@ pub fn native_list_row(
         .instance("click", click)
 }
 
+/// The Data page's checkable list of `rows` rows (`demo::check_list`), in
+/// the connector's `widgets::ViewFrame` under `native`; its rows report
+/// themselves (`check_row`).
+#[cfg(feature = "widgets")]
+pub fn check_list(rows: usize, native: Option<&NtTheme>) -> WidgetInfo {
+    let info = WidgetInfo::new("Checkable list")
+        .variant("native_theme_gpui::widgets::ViewFrame and ListRow::checked");
+    let info = match framed_view(native) {
+        Some(r) => view_frame(info, r),
+        None => info.not_themeable(
+            "frame",
+            "none: no native theme is installed, or its list.container is no frame gpui can draw, so ViewFrame draws nothing round the rows (native-theme-gpui/widgets/view_frame.rs, ViewFrame)",
+        ),
+    };
+    info.instance(
+        "rows",
+        format!("{rows}, as egui's showcase's checkable list: at start the first checked and the second selected; the third disabled; each reports itself"),
+    )
+    .instance(
+        "focus",
+        "none: the showcase's view takes no focus, so its rows are drawn at UNFOCUSED_VIEW, as a Qt view's without the focus, and none is framed as the current one (native-theme-gpui/widgets/list_row.rs, ListRow::view_focused)",
+    )
+}
+
+/// Without `widgets` the checkable list is gpui-component's `ListItem`s
+/// with their check icon, standing on the page.
+#[cfg(not(feature = "widgets"))]
+pub fn check_list(rows: usize, _: Option<&NtTheme>) -> WidgetInfo {
+    WidgetInfo::new("Checkable list")
+        .variant("ListItem::check_icon")
+        .not_themeable(
+            "frame",
+            "none: a ListItem draws no view round it (list/list_item.rs, ListItem::render), and the showcase lays the rows on the page",
+        )
+        .instance(
+            "rows",
+            format!("{rows}, as egui's showcase's checkable list: at start the first checked and the second selected; the third disabled; each reports itself"),
+        )
+}
+
+/// A row of the Data page's checkable list reading `label`, its box
+/// `checked`, `selected` or not, `disabled` or not, under `native`: the
+/// claims of a row in a view without the focus, as `native_list_row` makes
+/// them, and where its box lies and how it is drawn.
+#[cfg(feature = "widgets")]
+pub fn check_row(
+    native: Option<&NtTheme>,
+    label: &str,
+    checked: bool,
+    selected: bool,
+    disabled: bool,
+) -> WidgetInfo {
+    let check = if checked { "checked" } else { "unchecked" };
+    let variant = if disabled {
+        format!("{label}, {check}, disabled")
+    } else if selected {
+        format!("{label}, {check}, selected")
+    } else {
+        format!("{label}, {check}")
+    };
+    let info = WidgetInfo::new("ListRow").variant(variant);
+    let info = match native {
+        Some(r) if disabled => disabled_row_claims(info, r, true),
+        Some(r) => list_row_claims(info, r, selected, true),
+        None => info.not_themeable(
+            "look",
+            "gpui-component's ListItem with its check icon: no native theme is installed (native-theme-gpui/widgets/list_row.rs, ListRow)",
+        ),
+    };
+    let click = if disabled {
+        "nothing: a disabled row's box takes no press and the row is never selected (kde-more.md K1007)"
+    } else {
+        "a press on the box turns its check over and selects no row; a click elsewhere on the row selects it (kde-more.md K1007; native-theme-gpui/widgets/list_row.rs, ListRow::on_check)"
+    };
+    info.config("box", "before the text, list.item_check's size, its margin from the row's leading edge and its margin before the text, the row at least as high as the box and its margins above and below; drawn as the check box's indicator at the row's check state, hovered with the pointer on the row, disabled in a disabled row, and in a selected row as in an unselected one (kde-more.md K822, K1007; native-theme-gpui/widgets/list_row.rs, CheckPlace); where list.item_check states no size, or no margin on the row's leading side or before the text, gpui-component's ListItem with its check icon. Not drawn: a partly checked box")
+        .config("highlight", "list.highlight at the row's state with UNFOCUSED_VIEW, inset in the row's rectangle by its margin, with its corners and its line, hovered while the pointer is on the row; the row's height, padding and font are list.row(NONE)'s and list.item_label(NONE)'s, so no state changes its size (native-theme-gpui/widgets/list_row.rs, ListRow)")
+        .instance("click", click)
+}
+
+/// Without `widgets` a row of the checkable list is gpui-component's
+/// `ListItem` with its check icon.
+#[cfg(not(feature = "widgets"))]
+pub fn check_row(
+    _: Option<&NtTheme>,
+    label: &str,
+    checked: bool,
+    selected: bool,
+    disabled: bool,
+) -> WidgetInfo {
+    let check = if checked { "checked" } else { "unchecked" };
+    let variant = if disabled {
+        format!("{label}, {check}, disabled")
+    } else if selected {
+        format!("{label}, {check}, selected")
+    } else {
+        format!("{label}, {check}")
+    };
+    let click = if disabled {
+        "nothing: a disabled ListItem takes no click (list/list_item.rs, ListItem::render)"
+    } else {
+        "selects the row and turns its check over: a ListItem has no box of its own to press (list/list_item.rs, ListItem::render)"
+    };
+    WidgetInfo::new("ListItem")
+        .variant(variant)
+        .not_themeable("box", "none: a checked ListItem shows its check icon, IconName::Check at the small size in muted_foreground, after its text, and an unchecked one nothing; a checked row is drawn as an active one, with no hover fill (list/list_item.rs, ListItem::confirmed)")
+        .instance("click", click)
+}
+
 /// The Tree, with the box around it that is its frame. Its geometry line is
 /// recorded where `demo::tree` applies the builder; its rows report
 /// themselves (`tree_row`).

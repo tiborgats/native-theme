@@ -13,12 +13,17 @@ use crate::{
 };
 
 /// The Labels above the masked one, as `(id, kind, text)`.
-const LABELS: [(&str, LabelKind, &str); 2] = [
+const LABELS: [(&str, LabelKind, &str); 3] = [
     (TYPOGRAPHY_LABEL_PLAIN, LabelKind::Plain, "Regular label"),
     (
         TYPOGRAPHY_LABEL_SECONDARY,
         LabelKind::Secondary("(secondary text)"),
         "Label with secondary",
+    ),
+    (
+        "typography-label-selectable",
+        LabelKind::Selectable,
+        "Selectable label: drag across it to select its text",
     ),
 ];
 

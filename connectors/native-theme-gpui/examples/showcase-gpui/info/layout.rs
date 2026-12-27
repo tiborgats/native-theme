@@ -2572,7 +2572,7 @@ fn themed_scroll_area(t: &Theme, r: &NtTheme, items: usize) -> WidgetInfo {
 /// `demo::settings` applies the builder to its groups.
 pub fn settings(t: &Theme) -> WidgetInfo {
     super::chrome::settings(t, "two pages")
-        .not_themeable("own icons", super::own_icons("Search before its sidebar's search field (setting/settings.rs, Settings), Undo2 on the reset button a page shows while one of its settings can be reset (setting/page.rs, SettingPage), the checkbox field's Check while it is checked (setting/fields/bool.rs, BoolField; checkbox.rs, checkbox_check_icon), and the dropdown field's caret, ChevronDown, and Check beside the chosen option in its menu (setting/fields/dropdown.rs, DropdownField; select.rs, Caret; menu/popup_menu.rs, PopupMenu)"))
+        .not_themeable("own icons", super::own_icons("Search before its sidebar's search field (setting/settings.rs, Settings), Close on that field's clear button while it holds text (gpui-component/input/clear_button.rs, clear_button), Undo2 on the reset button a page shows while one of its settings can be reset (setting/page.rs, SettingPage), the checkbox field's Check while it is checked (setting/fields/bool.rs, BoolField; checkbox.rs, checkbox_check_icon), and the dropdown field's caret, ChevronDown, and Check beside the chosen option in its menu (setting/fields/dropdown.rs, DropdownField; select.rs, Caret; menu/popup_menu.rs, PopupMenu)"))
         .color(claim(
             "group title",
             "muted_foreground",
@@ -2591,6 +2591,27 @@ pub fn settings(t: &Theme) -> WidgetInfo {
             t.selection,
             "gpui-component/setting/reveal.rs:209",
         ))
+        // The search field's clear button is a Text Button (input/clear_button.rs),
+        // which paints no fill and letters its icon in foreground at 90%, 100%
+        // under the pointer and 70% pressed.
+        .color(claim(
+            "search clear button's icon, at 90%",
+            "foreground",
+            t.foreground.opacity(0.9),
+            "gpui-component/button/button.rs:1165",
+        ))
+        .color(claim(
+            "search clear button's icon under the pointer",
+            "foreground",
+            t.foreground,
+            "gpui-component/button/button.rs:1311",
+        ))
+        .color(claim(
+            "search clear button's icon pressed, at 70%",
+            "foreground",
+            t.foreground.opacity(0.7),
+            "gpui-component/button/button.rs:1388",
+        ))
         .config(
             "revealed item tint radius",
             format!("radius: {}px (setting/reveal.rs, ItemMark)", t.radius.as_f32()),
@@ -2602,6 +2623,7 @@ pub fn settings(t: &Theme) -> WidgetInfo {
         .instance("pages", "Appearance, open, with the groups Theme and Editor, and Keyboard, with Shortcuts; the sidebar lists the pages, each in a section of its own: Appearance under the heading General, Keyboard under Input")
         .instance("section headings", "a SidebarGroup label row, text_xs at 70% of sidebar_foreground, with no fill, edge or hover of its own; a heading hides while the search leaves none of its pages (gpui-component/setting/settings.rs, Settings::section)")
         .instance("fields", "switch, checkbox, input, number input, dropdown, or an element of the application's own (setting/fields/mod.rs, SettingFieldType). This sample shows the first three and a dropdown, which upstream builds inside each SettingItem, so they report through the Settings. The Theme group also holds a whole-row item of the showcase's own, a 1px strip built with SettingItem::render (setting/item.rs, SettingItem::render), whose right edge is where a row ends: the self-tests measure it against the page's scrollbar")
+        .instance("search clear button", "type in the sidebar's search field: while it holds text, an extra-small Text Button with the Close icon stands at its end, out of the Tab order, and a click empties the field, which shows every page again (gpui-component/setting/settings.rs, cleanable; gpui-component/input/clear_button.rs, clear_button)")
         .instance("revealed item", "Word Wrap, whose id the Reveal Word Wrap button above the frame asks the showcase's own SettingsState to reveal: the Settings select its page, scroll it into view and tint it (setting/settings.rs, SettingsState::reveal_item)")
 }
 
@@ -2675,6 +2697,44 @@ pub fn grid_layout(t: &Theme) -> WidgetInfo {
     .not_themeable("row height", "2.5 rem unless the caller sets one, a literal (gpui-base/grid_layout/grid_layout.rs, GridLayout::row_height)")
     .instance("cards", format!("{} of the showcase's own cards in 12 columns (GRID_LAYOUT_ITEMS), each framed and rounded as the showcase frames a demonstration (demo_frame)", GRID_LAYOUT_ITEMS.len()))
     .instance("editing", "drag a card to move it and its bottom-right corner to resize it; a click selects one; with the grid focused the arrow keys move it, Shift with them resizes it, Tab moves the selection (gpui-base/grid_layout/grid_layout.rs, GridLayout)")
+}
+
+/// The Layout page's `DockArea`, gpui-component's `DockSkin` drawing its
+/// tab bars in the `TabVariant` named `variant`, its bottom dock beneath the
+/// side docks where `bottom_spans_sides` (`demo::dock_sample_area`).
+pub fn dock_area(t: &Theme, variant: &str, bottom_spans_sides: bool) -> WidgetInfo {
+    let info = WidgetInfo::new("DockArea")
+        .variant(format!("{variant} tabs"))
+        .color(claim(
+            "panel ground",
+            "background",
+            t.background,
+            "gpui-component/dock/tab_panel.rs:934",
+        ));
+    // Only the Tab variant joins the bar's buttons to the tabs, in the bar's
+    // fill with its rule under them (dock/tab_panel.rs, `joined`); the other
+    // variants are drawn as their TabBar draws them.
+    let info = if variant == "Tab" {
+        upstream_tab_row(t, info).color(claim(
+            "button area's rule",
+            "border",
+            t.border,
+            "gpui-component/dock/tab_panel.rs:909",
+        ))
+    } else {
+        info.not_themeable("tabs", format!("drawn as gpui-component's TabBar of the {variant} variant draws them, in that variant's tokens, and the bar's buttons stand on the bar's own ground with no rule of their own (gpui-component/tab/tab.rs, TabVariant; gpui-component/dock/tab_panel.rs, joined)"))
+    };
+    let bottom = if bottom_spans_sides {
+        "beneath the left and right docks, the area's whole width: DockArea::set_bottom_dock_spans_sides(true), GPUI Kit 1.1.0's (gpui-base/dock/dock_area.rs, set_bottom_dock_spans_sides)"
+    } else {
+        "in the centre's column, between the left and right docks: upstream's default (gpui-base/dock/dock_area.rs, bottom_dock_spans_sides)"
+    };
+    info.instance("panels", format!("a centre of one tab group, {}; a left dock, {}; a right dock, {}; a bottom dock of one tab group, {}. Each is a panel of the showcase's own, its name in muted_foreground; none can be closed", crate::demo::DOCK_CENTER_PANELS.join(", "), crate::demo::DOCK_LEFT_PANEL, crate::demo::DOCK_RIGHT_PANEL, crate::demo::DOCK_BOTTOM_PANELS.join(", ")))
+        .instance("tab variant", format!("{variant}: the radio buttons above choose it, and DockSkin::set_tab_variant, GPUI Kit 1.1.0's, hands it to every tab bar of the area (gpui-component/dock/mod.rs, set_tab_variant)"))
+        .instance("overflow button", "while a tab group's tabs are wider than its bar (the centre holds nine for that), an extra-small ghost Button with a caret stands at the bar's end, and its menu lists the group's tabs, the shown one checked; a group whose tabs fit shows none (gpui-component/tab/tab_bar.rs, menu_when_overflowing). Its colours are a ghost Button's and the menu's, which the Buttons page and the menus state")
+        .instance("bottom dock", bottom)
+        .not_themeable("dock sizes", "each dock at the size a new dock takes, gpui-base's PANEL_MIN_SIZE twice, until a drag of its edge (gpui-base/dock/dock_area.rs, set_dock), and a centre of at least PANEL_MIN_SIZE (gpui-base/dock/dock_area.rs, center_min_size): px literals, and native-theme states no dock")
+        .not_themeable("dock edges", "a dock's outer edge is gpui-component's own resize handle, a 1px line in border and a pill in muted_foreground under the pointer, built inside the skin's render_dock where no hook reaches it (gpui-component/resizable.rs, render_resize_handle_with). The README's Limits say so")
 }
 
 /// One of the Layout page's `Sidebar` samples (showcase-layout S5), `collapsed` to its

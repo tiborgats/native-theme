@@ -17504,6 +17504,99 @@ fn the_context_menus_danger_row_follows_the_menus_origin(cx: &mut TestAppContext
     }
 }
 
+/// The Overlays page's long menu, a `widgets::Menu` opened by a
+/// `widgets::Button`, under kde-breeze in a window that holds it: a press
+/// opens it with its [`crate::demo::LONG_MENU_ROWS`] rows, the first above
+/// the last, and no scroller, as the rows fit (kde-more.md K1005: the top
+/// scroller only once scrolled, the bottom one only where rows lie below).
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_long_menu_opens_all_its_rows(cx: &mut TestAppContext) {
+    const FIRST: &str = "native-menu-row-0-0";
+    const LAST: &str = "native-menu-row-0-39";
+    assert_eq!(
+        crate::demo::LONG_MENU_ROWS,
+        40,
+        "precondition: LAST names the last row"
+    );
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    use_light_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Overlays);
+    click(&mut cx, "overlays-long-menu");
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(400));
+    draw(&mut cx);
+    draw(&mut cx);
+    assert!(
+        cx.debug_bounds("native-menu-panel-0").is_some(),
+        "the long menu did not open"
+    );
+    let (first, last) = (bounds_of(&mut cx, FIRST), bounds_of(&mut cx, LAST));
+    assert!(
+        first.bottom() <= last.top(),
+        "the first row {first:?} is not above the last {last:?}"
+    );
+    for scroller in ["native-menu-scroller-up-0", "native-menu-scroller-down-0"] {
+        assert!(
+            cx.debug_bounds(scroller).is_none(),
+            "{scroller} shows on a menu that fits its window"
+        );
+    }
+    press(&mut cx, "escape");
+}
+
+/// kde-more.md K1007, on the Data page's checkable list under kde-breeze: a
+/// press on an enabled row's box turns its check over and selects no row; a
+/// click elsewhere on the row selects it and leaves its check; the disabled
+/// row's box and text do nothing.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_checkable_lists_box_turns_its_check_and_the_row_selects_it(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_light_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Data);
+    let state = |cx: &mut VisualTestContext| read(cx, &showcase, |this, _| this.check_rows);
+    assert_eq!(
+        state(&mut cx),
+        ([true, false, false], Some(1)),
+        "the list at start"
+    );
+    // Every row's box lies at the same place across its row, so the one a
+    // frame drew under the shared selector gives the column of all three.
+    let boxed = cx.debug_bounds("native-list-row-check");
+    assert!(
+        boxed.is_some(),
+        "kde-breeze states list.item_check's place (K822), but no row drew its box"
+    );
+    let Some(boxed) = boxed else { return };
+    let column = boxed.center().x;
+    let off_the_box = |row: Bounds<Pixels>| point(row.right() - px(8.), row.center().y);
+
+    let row = bounds_of(&mut cx, "data-check-list-row-0");
+    click_at(&mut cx, point(column, row.center().y));
+    assert_eq!(
+        state(&mut cx),
+        ([false, false, false], Some(1)),
+        "a press on the first row's box"
+    );
+    click_at(&mut cx, off_the_box(row));
+    assert_eq!(
+        state(&mut cx),
+        ([false, false, false], Some(0)),
+        "a click on the first row off its box"
+    );
+
+    let row = bounds_of(&mut cx, "data-check-list-row-2");
+    click_at(&mut cx, point(column, row.center().y));
+    click_at(&mut cx, off_the_box(row));
+    assert_eq!(
+        state(&mut cx),
+        ([false, false, false], Some(0)),
+        "a press on the disabled row's box and a click on its text"
+    );
+}
+
 /// The bounds of the quads of the last frame filled `fill`, in scaled
 /// pixels.
 fn quads_filled(cx: &mut VisualTestContext, fill: gpui::Hsla) -> Vec<Bounds<gpui::ScaledPixels>> {

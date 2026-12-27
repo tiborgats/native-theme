@@ -578,7 +578,14 @@ impl Showcase {
                     ))
                     .children(NOTIFICATIONS.map(|(id, severity, label, message)| {
                         demo::notification_button(ui, cx, id, severity, label, message)
-                    })),
+                    }))
+                    .child(demo::unclosable_notification_button(
+                        ui,
+                        cx,
+                        "feedback-notify-unclosable",
+                        "Info, not closable",
+                        "This notification has no close button; it goes by itself.",
+                    )),
             )
             .child(demo::heading(
                 ui,
