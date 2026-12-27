@@ -1064,6 +1064,12 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   one current row (`combo_box.item(HOVER)`). `native-theme-egui-widgets`'
   `combo_box::row` draws that row with its line, and keeps the row the pointer
   was on last.
+- **Theme parts no egui widget draws:** `list.drop_indicator` (no list of
+  egui's or of `native-theme-egui-widgets` takes a drag and drop of its rows),
+  `toolbar.handle` (no toolbar moves) and `toolbar.extension_button` with
+  `toolbar.extension_arrow` (no toolbar gathers the items it has no room for
+  into a menu). Neither the gpui nor the iced connector has these widgets
+  either.
 
 ## Semver
 

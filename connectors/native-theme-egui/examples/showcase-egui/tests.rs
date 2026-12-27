@@ -6009,6 +6009,78 @@ fn a_click_on_a_data_cells_text_chooses_its_row() -> Result<(), String> {
     Ok(())
 }
 
+/// The Data table's context menu holds the gpui showcase's entries (`pages::data::TABLE_MENU`,
+/// its `SAMPLE_MENU`): a secondary click on a row opens it at the pointer, and under kde-breeze
+/// the Menu key opens it at the current cell's centre (`table::Look::menu_key_point`, kde-more.md
+/// K1185); Escape closes it.
+#[test]
+fn the_data_tables_menu_opens_by_the_secondary_button_and_by_the_menu_key() -> Result<(), String> {
+    let (first, last, end) = crate::pages::data::TABLE_MENU;
+    let entries: Vec<&str> = first.into_iter().chain([last, end]).collect();
+    let items = |harness: &Harness<'static, App>| -> Vec<egui::Rect> {
+        harness
+            .state()
+            .registry
+            .records()
+            .iter()
+            .filter(|r| r.info.kind == "table context menu item")
+            .map(|r| {
+                harness
+                    .ctx
+                    .layer_transform_to_global(r.layer)
+                    .map_or(r.rect, |t| t.mul_rect(r.rect))
+            })
+            .collect()
+    };
+    let mut harness = open_page_under(Page::Data, egui::Theme::Light, "kde-breeze");
+    let cell = harness
+        .query_all_by_label("macos-monterey")
+        .next()
+        .ok_or("no macos-monterey cell")?
+        .rect();
+    let at = cell.center();
+    assert!(items(&harness).is_empty(), "closed at first");
+    harness.hover_at(at);
+    harness.run_steps(1);
+    for pressed in [true, false] {
+        harness.event(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.run_steps(1);
+    }
+    harness.run_steps(3);
+    let opened = items(&harness);
+    assert_eq!(opened.len(), entries.len(), "the menu's items: {opened:?}");
+    for words in &entries {
+        let found = harness
+            .query_all_by_role_and_label(Role::MenuItem, words)
+            .next()
+            .is_some();
+        assert!(found, "no item {words}");
+    }
+    let top = opened.iter().map(|r| r.top()).fold(f32::INFINITY, f32::min);
+    assert!(top >= at.y, "opened at the pointer {at:?}: {top}");
+    harness.key_press(egui::Key::Escape);
+    harness.run_steps(3);
+    assert!(items(&harness).is_empty(), "Escape closes it");
+    // a click makes the row current; the Menu key then opens the menu at its cell's centre
+    click_row(&mut harness, cell);
+    assert_eq!(harness.state().demo_state.table_selected, Some(2));
+    harness.key_press(egui::Key::Menu);
+    harness.run_steps(3);
+    let by_key = items(&harness);
+    assert_eq!(by_key.len(), entries.len(), "by the Menu key: {by_key:?}");
+    let top = by_key.iter().map(|r| r.top()).fold(f32::INFINITY, f32::min);
+    assert!(
+        top >= at.y - 1.0 && top < cell.bottom(),
+        "by the key at {at:?}: {top}"
+    );
+    Ok(())
+}
+
 /// The *Not themeable* lines of every record this pass names the element `id`, as Widget Info
 /// shows them (`what: note`), one list per record; at least one record.
 fn element_notes(harness: &Harness<'_, App>, id: &str) -> Vec<Vec<String>> {

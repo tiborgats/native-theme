@@ -20,6 +20,9 @@ use crate::demo::{self, Registry};
 /// The lines the window scrolls: a datum.
 const WINDOW_LINES: usize = 30;
 
+/// The items of the long menu, more than the 720 point high window holds: a datum.
+const LONG_MENU_ROWS: usize = 40;
+
 /// What the resizable window's Widget Info says of its edges under the pointer.
 const WINDOW_EDGE_NOTES: [(&str, &str); 2] = [
     (
@@ -501,6 +504,20 @@ pub(crate) fn show(
                     });
                     menu.record(reg, &r.response, "ui.menu_image_text_button");
                 }
+                // a menu taller than the window, scrolled by its scrollers where the theme says
+                // so (menu::scrolled)
+                let r = ui.menu_button("Long menu", |ui| {
+                    demo::styled(reg, ui, Role::Menu, normal, "long menu (open)");
+                    demo::menu_rows(ui);
+                    menu::scrolled(ui, |ui| {
+                        for row in 1..=LONG_MENU_ROWS {
+                            demo::scoped(reg, ui, Role::Menu, normal, "long menu item", |ui| {
+                                ui.add(menu::Item::new(format!("Item {row}")))
+                            });
+                        }
+                    });
+                });
+                menu.record(reg, &r.response, "menu button (long menu)");
             })
             .response
         },

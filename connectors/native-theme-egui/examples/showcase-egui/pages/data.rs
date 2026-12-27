@@ -3,6 +3,7 @@
 
 use egui_extras::{Size, StripBuilder};
 use native_theme_egui::{Role, RoleVariant};
+use native_theme_egui_widgets::list::CheckRow;
 use native_theme_egui_widgets::table::{Column, Table};
 
 use super::{DemoState, caption};
@@ -39,6 +40,11 @@ pub(crate) const HEADER_SHORT_NOTE: (&str, &str) = (
      gives every cell one margin (egui_extras-0.38.0 src/table.rs, new_table_ui), so the header \
      is taller by the difference (native_theme_egui_widgets::table::Look::header_overrun)",
 );
+
+/// The items of the table's context menu, the gpui showcase's context menu's (its `SAMPLE_MENU`):
+/// a group, then, after a separator, one more, and after a second separator a last one.
+pub(crate) const TABLE_MENU: ([&str; 3], &str, &str) =
+    (["Cut", "Copy", "Paste"], "Select All", "Delete");
 
 /// What the grids' Widget Info says of egui's own `Grid` in the list scope.
 const GRID_NOTES: [(&str, &str); 2] = [
@@ -117,6 +123,13 @@ pub(crate) fn show(
         }
     });
 
+    caption(
+        reg,
+        ui,
+        "list::CheckRow: a checkable list, its third row disabled (Role::List)",
+    );
+    check_list(reg, state, ui);
+
     caption(reg, ui, "StripBuilder (the base style)");
     demo::contained(reg, ui, "StripBuilder", |ui, reg| {
         egui::Resize::default()
@@ -136,8 +149,45 @@ pub(crate) fn show(
     });
 }
 
-/// The page's table of [`ROWS`], the row `DemoState::table_selected` selected; not `enabled`, the
-/// same table in a disabled `Ui`.
+/// The checkable list's rows: data of the page.
+pub(crate) const CHECK_ROWS: [&str; 3] = ["Show hidden files", "Sort folders first", "Preview"];
+
+/// The checkable list's width: the showcase's layout choice, room for its longest row.
+const CHECK_LIST_WIDTH: f32 = 240.0;
+
+/// The page's checkable list: a row of [`CHECK_ROWS`] each, `list::CheckRow`s in the list's
+/// scope, the row `DemoState::check_rows.1` selected; a click on a row's text selects it, on its
+/// box toggles its check alone (kde-more.md K1007); the third row disabled.
+fn check_list(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui) {
+    let (checks, selected) = &mut state.check_rows;
+    demo::scoped_container(
+        reg,
+        ui,
+        Role::List,
+        RoleVariant::Normal,
+        "checkable list",
+        |ui, list, reg| {
+            ui.vertical(|ui| {
+                ui.set_width(CHECK_LIST_WIDTH);
+                for (at, (words, checked)) in CHECK_ROWS.iter().zip(checks.iter_mut()).enumerate() {
+                    let row = list.add(reg, ui, "checkable list row", |ui| {
+                        let row = CheckRow::new(checked, *words).selected(*selected == Some(at));
+                        ui.add_enabled(at != 2, row)
+                    });
+                    if row.clicked() {
+                        *selected = Some(at);
+                    }
+                }
+            })
+            .response
+        },
+    );
+}
+
+/// The page's table of [`ROWS`], the row `DemoState::table_selected` selected, its context menu
+/// of [`TABLE_MENU`] opened by a secondary click on a row and by the Menu key at the point the
+/// table gives for it (`table::Look::menu_key_point`: the current cell's centre, as KDE's view,
+/// kde-more.md K1185, K1186); not `enabled`, the same table in a disabled `Ui`, with no menu.
 fn table(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui, enabled: bool) {
     let (variant, kind, id, parts) = if enabled {
         let parts = ("table header", "table cell");
@@ -151,6 +201,9 @@ fn table(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui, enabled: 
         )
     };
     let overrun = std::cell::Cell::new(0.0_f32);
+    // the rows' responses as one, which the context menu opens from, and the Menu key's point
+    let rows_target = std::cell::RefCell::new(None::<egui::Response>);
+    let menu_key = std::cell::Cell::new(None);
     demo::scoped_container(reg, ui, Role::List, variant, kind, |ui, list, reg| {
         if !enabled {
             ui.disable();
@@ -223,12 +276,48 @@ fn table(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui, enabled: 
                                     let toggled = selected && rows.clicked_with_ctrl(&response);
                                     state.table_selected = (!toggled).then_some(i);
                                 }
+                                let mut target = rows_target.borrow_mut();
+                                *target = Some(match target.take() {
+                                    Some(rows) => rows.union(response),
+                                    None => response,
+                                });
                             });
                         });
+                    menu_key.set(look.menu_key_point());
                 })
             })
         };
-        demo::nested_scroll_in(ui, table, |inner| inner.response.rect).response
+        let shown = demo::nested_scroll_in(ui, table, |inner| inner.response.rect).response;
+        if let Some(target) = rows_target.take().filter(|_| enabled) {
+            let menu = (Role::Menu, RoleVariant::Normal);
+            let at = (&target, menu_key.get());
+            demo::context_menu_by_key(reg, ui, at, menu, "table context menu (open)", |ui, reg| {
+                let (first, last, end) = TABLE_MENU;
+                let item = |ui: &mut egui::Ui, reg: &mut Registry, words: &str| {
+                    demo::scoped(
+                        reg,
+                        ui,
+                        Role::Menu,
+                        menu.1,
+                        "table context menu item",
+                        |ui| ui.add(native_theme_egui_widgets::menu::Item::new(words)),
+                    );
+                };
+                let line = |ui: &mut egui::Ui, reg: &mut Registry| {
+                    let kind = "table context menu separator";
+                    let separator = native_theme_egui_widgets::menu::separator;
+                    demo::scoped(reg, ui, Role::Menu, menu.1, kind, separator);
+                };
+                for words in first {
+                    item(ui, reg, words);
+                }
+                line(ui, reg);
+                item(ui, reg, last);
+                line(ui, reg);
+                item(ui, reg, end);
+            });
+        }
+        shown
     });
     for (what, note) in TABLE_NOTES {
         reg.note_last(what, note);

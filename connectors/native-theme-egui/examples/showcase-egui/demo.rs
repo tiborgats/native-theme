@@ -985,8 +985,21 @@ pub(crate) fn context_menu(
     kind: &'static str,
     add: impl FnOnce(&mut egui::Ui, &mut Registry),
 ) {
+    context_menu_by_key(reg, ui, (target, None), menu, kind, add);
+}
+
+/// [`context_menu`], opened in this pass at `by_key` too where it is `Some`, a key's point in the
+/// window (`menu::ContextMenu::by_key`: a table's Menu key, `table::Look::menu_key_point`).
+pub(crate) fn context_menu_by_key(
+    reg: &mut Registry,
+    ui: &egui::Ui,
+    (target, by_key): (&egui::Response, Option<egui::Pos2>),
+    menu: (Role, RoleVariant),
+    kind: &'static str,
+    add: impl FnOnce(&mut egui::Ui, &mut Registry),
+) {
     let (role, variant) = menu;
-    let mut popup = native_theme_egui_widgets::menu::ContextMenu::new(target);
+    let mut popup = native_theme_egui_widgets::menu::ContextMenu::new(target).by_key(by_key);
     if let Some(modifier) = role_modifier(ui, role, variant) {
         popup = popup.style(modifier);
     }

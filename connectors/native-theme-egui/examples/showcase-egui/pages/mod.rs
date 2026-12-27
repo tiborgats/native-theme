@@ -67,6 +67,8 @@ pub(crate) struct DemoState {
     /// The code view's theme, with the scheme and `Monospace` font it was made from.
     pub code_theme: Option<(CodeThemeKey, egui_extras::syntax_highlighting::CodeTheme)>,
     pub table_selected: Option<usize>,
+    /// The Data page's checkable list: each row's check, and the row selected.
+    pub check_rows: ([bool; 3], Option<usize>),
     pub window_open: bool,
     pub modal_open: bool,
     /// Whether the dialog of four roles is open (`overlays::ROLE_DIALOG_BUTTONS`, K66).
@@ -191,6 +193,7 @@ impl Default for DemoState {
             rgba_unmultiplied: unmultiplied,
             code_theme: None,
             table_selected: Some(1),
+            check_rows: ([true, false, false], Some(1)),
             window_open: false,
             modal_open: false,
             role_dialog_open: false,
