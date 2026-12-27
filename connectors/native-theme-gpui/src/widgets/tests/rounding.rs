@@ -181,6 +181,14 @@ pub(super) mod baselines {
     /// baseline row, at the glyph's origin.
     pub(in crate::widgets::tests) struct NotoSansLines;
 
+    thread_local! {
+        /// Each glyph [`NotoSansLines`] was asked the raster bounds of, at
+        /// its scale, with its horizontal subpixel variant: both engines ask
+        /// as they paint a glyph not yet cached (`Window::paint_glyph`).
+        static VARIANTS: std::cell::RefCell<Vec<(GlyphId, f32, u8)>> =
+            const { std::cell::RefCell::new(Vec::new()) };
+    }
+
     impl gpui::PlatformTextSystem for NotoSansLines {
         fn add_fonts(&self, fonts: Vec<std::borrow::Cow<'static, [u8]>>) -> gpui::Result<()> {
             gpui::NoopTextSystem.add_fonts(fonts)
@@ -213,8 +221,15 @@ pub(super) mod baselines {
         }
         fn glyph_raster_bounds(
             &self,
-            _: &gpui::RenderGlyphParams,
+            params: &gpui::RenderGlyphParams,
         ) -> gpui::Result<Bounds<gpui::DevicePixels>> {
+            VARIANTS.with(|told| {
+                told.borrow_mut().push((
+                    params.glyph_id,
+                    params.scale_factor,
+                    params.subpixel_variant.x,
+                ))
+            });
             Ok(Bounds {
                 origin: gpui::point(gpui::DevicePixels(0), gpui::DevicePixels(0)),
                 size: gpui::size(gpui::DevicePixels(1), gpui::DevicePixels(1)),
@@ -232,7 +247,19 @@ pub(super) mod baselines {
                 clippy::disallowed_methods,
                 reason = "gpui's no-op test text system, not the Linux or macOS one the ban is for"
             )]
-            let line = gpui::NoopTextSystem.layout_line(text, font_size, runs);
+            let mut line = gpui::NoopTextSystem.layout_line(text, font_size, runs);
+            // Each glyph by its character, which gpui's no-op system gives one
+            // id for every character of one UTF-16 unit: [`VARIANTS`] tells
+            // a label's first glyph by it.
+            for run in &mut line.runs {
+                let mut glyphs = std::mem::take(&mut run.glyphs).into_vec();
+                for glyph in &mut glyphs {
+                    if let Some(c) = text.get(glyph.index..).and_then(|rest| rest.chars().next()) {
+                        glyph.id = GlyphId(u32::from(c));
+                    }
+                }
+                run.glyphs = gpui::ShapedGlyphs::from_vec(glyphs);
+            }
             LineLayout {
                 ascent: font_size * (f32::from(ASCENT) / 1000.0),
                 descent: font_size * (f32::from(DESCENT) / 1000.0),
@@ -1266,15 +1293,18 @@ pub(super) mod baselines {
     /// text it centres across the tab, the core's `qt_centred_pen_x` on the
     /// label's advance as Qt lays it (`bounding::advance`) in the tab's outer
     /// bounds, at each of [`SCALES`], for K325's texts "H", "Ok", "Apply" and
-    /// "First" in 10 pt Noto Sans: the first glyph on the device pixel GPUI
-    /// Fast puts that pen on (the pixel at or below it, the last of four
-    /// steps within it carried into the next, gpui-fast 0.1.23
-    /// fast/glyphs.rs, `quantize_axis`). The old label started at its box's
-    /// left edge, on a whole device pixel: at least one case is checked to
-    /// lie elsewhere. Skipped without the system's static Noto Sans Regular,
-    /// its reason printed after "Noto Sans figures skipped:".
+    /// "First" in 10 pt Noto Sans, within a quarter device pixel on both
+    /// engines: the first glyph's subpixel variant (the quarter step within
+    /// its pixel) is the step both engines quantise that pen to (the pixel at
+    /// or below it, the nearest of four steps within it, ties toward the
+    /// pixel, the last carried into the next: gpui 0.3.0 `Window::paint_glyph`,
+    /// `round_half_toward_zero`; gpui-fast 0.1.24 fast/glyphs.rs,
+    /// `quantize_axis`), and on GPUI Fast, whose scene the test reads, the
+    /// glyph's pixel is that pixel. The old label started at its box's left
+    /// edge, on a whole device pixel, variant 0: at least one case is checked
+    /// to lie elsewhere. Skipped without the system's static Noto Sans
+    /// Regular, its reason printed after "Noto Sans figures skipped:".
     #[cfg(all(
-        feature = "gpui-fast",
         feature = "system-fonts",
         any(target_os = "linux", target_os = "freebsd")
     ))]
@@ -1302,6 +1332,7 @@ pub(super) mod baselines {
                 std::sync::Arc::new(NotoSansLines),
             );
             let shown = gpui::SharedString::from(label);
+            VARIANTS.with(|told| told.borrow_mut().clear());
             let cx = window_with_preset_resolved(
                 &mut app,
                 &r,
@@ -1311,11 +1342,11 @@ pub(super) mod baselines {
                         .into_any_element()
                 }),
             );
+            let first_glyph = label.chars().next().map(|c| GlyphId(u32::from(c)));
             for scale in SCALES {
                 cx.simulate_scale_factor_change(scale);
                 redraw(cx);
                 let tab = bounds(cx, "tab");
-                let laid = bounds(cx, "tab-label");
                 let pen = native_theme::fonts::qt_centred_pen_x(
                     f32::from(tab.left()),
                     f32::from(tab.size.width),
@@ -1323,20 +1354,50 @@ pub(super) mod baselines {
                 ) * scale;
                 let whole = pen.floor();
                 let steps = ((pen - whole) * 4.0 - 0.5).ceil();
-                let expected = if steps >= 4.0 { whole + 1.0 } else { whole };
-                let [left, right] = [tab.left(), tab.right()].map(|v| f32::from(v) * scale);
-                let first = cx
-                    .update(|window, _| scene_read::scene_glyphs(window))
-                    .into_iter()
-                    .map(|(glyph, _)| glyph.origin.x.0)
-                    .filter(|x| (left..right).contains(x))
-                    .reduce(f32::min);
+                let (expected, variant) = if steps >= 4.0 {
+                    (whole + 1.0, 0)
+                } else {
+                    #[allow(
+                        clippy::cast_possible_truncation,
+                        clippy::cast_sign_loss,
+                        reason = "a step of 0 to 3"
+                    )]
+                    (whole, steps as u8)
+                };
+                // Each glyph is asked once per scale and variant (both
+                // engines cache its raster), the window's first frame at 2
+                // included: every variant the label's first glyph took at
+                // this scale.
+                let mut variants: Vec<u8> = VARIANTS.with(|told| {
+                    told.borrow()
+                        .iter()
+                        .filter(|(glyph, at, _)| Some(*glyph) == first_glyph && *at == scale)
+                        .map(|(_, _, variant)| *variant)
+                        .collect()
+                });
+                variants.dedup();
                 assert_eq!(
-                    first,
-                    Some(expected),
-                    "{label:?} at {scale}: Qt's pen at {pen} device px"
+                    variants,
+                    [variant],
+                    "{label:?} at {scale}: Qt's pen at {pen} device px, its quarter step"
                 );
-                if expected != (f32::from(laid.left()) * scale).round() {
+                #[cfg(feature = "gpui-fast")]
+                {
+                    let [left, right] = [tab.left(), tab.right()].map(|v| f32::from(v) * scale);
+                    let first = cx
+                        .update(|window, _| scene_read::scene_glyphs(window))
+                        .into_iter()
+                        .map(|(glyph, _)| glyph.origin.x.0)
+                        .filter(|x| (left..right).contains(x))
+                        .reduce(f32::min);
+                    assert_eq!(
+                        first,
+                        Some(expected),
+                        "{label:?} at {scale}: Qt's pen at {pen} device px, its pixel"
+                    );
+                }
+                let _ = expected;
+                if variant != 0 {
                     apart += 1;
                 }
             }

@@ -443,7 +443,7 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "title_bar",
-        "window.title(normal)'s family, size, weight and style, and its colour, and typography.line_height_multiplier as the line height -- the colour displaces the foreground upstream sets on the bar before it refines, and the window controls inherit it, drawing their icons at rest in it; hovered and pressed, they set their own (title_bar.rs, RenderOnce for TitleBar and RenderOnce for WindowControl)",
+        "window.title(normal)'s family, size, weight and style, and its colour, and typography.line_height_multiplier as the line height, and under window.window_icon_rule KWinDecoration window.title_bar(normal).fill as the bar's flat fill in place of upstream's gradient (kde-more.md K1037) -- the colour displaces the foreground upstream sets on the bar before it refines, and the window controls inherit it, drawing their icons at rest in it; hovered and pressed, they set their own (title_bar.rs, RenderOnce for TitleBar and RenderOnce for WindowControl)",
     ),
     (
         "title_bar_inactive",

@@ -789,6 +789,12 @@ builders! {
     /// (`window.window_icon_rule`, [`crate::icons::window_icon`]), its box and the icon's
     /// size stated, the leading padding is none: the icon's box, empty where the window
     /// has no icon, stands at its own margin from the bar's corner.
+    ///
+    /// Where the theme states KWin's decoration (`window.window_icon_rule`
+    /// `KWinDecoration`) the bar is filled flat with `window.title_bar(normal).fill`,
+    /// as KWin's Breeze decoration fills it (kde-more.md K1037), in place of upstream's
+    /// gradient, so a translucent title or caption colour is laid over the colour the
+    /// theme states; unstated (an unread scheme colour), upstream's own.
     title_bar -> StyleRefinement;
     /// A toolbar row (docs/platform-facts.md §2.13), the application's own or
     /// gpui-component's `Toolbar`: its height the content's, at least
@@ -1055,7 +1061,10 @@ pub fn status_tag(r: &ResolvedTheme, kind: StatusKind) -> Mapped<StyleRefinement
 /// place of `title_bar`, over the window's fill as `background`, so an
 /// inactive bar has the active one's shape, and a theme whose inactive pair
 /// is the active one draws the same bar in both states; its text colour
-/// replaces [`title_bar`]'s. A separate builder, not a parameter of
+/// replaces [`title_bar`]'s. Where `inactive` states KWin's decoration
+/// (`window.window_icon_rule` `KWinDecoration`) and the inactive fill, the
+/// bar is filled flat with that fill, as [`title_bar`] fills the active one
+/// (kde-more.md K1037). A separate builder, not a parameter of
 /// [`title_bar`], as [`button_disabled`] and [`button_checked`] are for a
 /// Button's states: [`title_bar`]'s signature stays, and an active bar takes
 /// nothing more.

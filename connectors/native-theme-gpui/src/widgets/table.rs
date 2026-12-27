@@ -6,10 +6,11 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Bounds, Edges, Element, ElementId, Entity, FocusHandle, Focusable as _,
-    Global, GlobalElementId, InspectorElementId, InteractiveElement as _, IntoElement,
-    KeyDownEvent, LayoutId, MouseButton, MouseDownEvent, ParentElement as _, Pixels, RenderOnce,
-    Styled as _, Window, canvas, div, prelude::FluentBuilder as _, px,
+    AnyElement, App, Bounds, ContentMask, Edges, Element, ElementId, Entity, FocusHandle,
+    Focusable as _, Global, GlobalElementId, InspectorElementId, InteractiveElement as _,
+    IntoElement, KeyDownEvent, LayoutId, MouseButton, MouseDownEvent, PaintQuad,
+    ParentElement as _, Pixels, RenderOnce, Styled as _, Window, canvas, div,
+    prelude::FluentBuilder as _, px,
 };
 use gpui_component::table::{DataTable, TableDelegate as _, TableSelection, TableState};
 use gpui_component::{ActiveTheme as _, h_flex};
@@ -25,6 +26,58 @@ use super::{CurrentAct, CurrentKey, PartFrame};
 struct TableLayerDepth(usize);
 
 impl Global for TableLayerDepth {}
+
+/// The boxes [`paint_after`] keeps for each [`TableLayer`] painting round the
+/// element being painted, the innermost last, each with the content mask it
+/// was given under.
+#[derive(Default)]
+struct LaterBoxes(Vec<Vec<(PaintQuad, ContentMask<Pixels>)>>);
+
+impl Global for LaterBoxes {}
+
+/// Paints `quad` after everything else in the innermost [`TableLayer`]
+/// painting round it, in a layer of its own, so it lies above every shape
+/// and every layer the table paints, gpui-component's lines included, under
+/// the content mask it is given here; outside one, in place.
+///
+/// On GPUI Fast 0.1.24 gpui-component's 1 px line at a resizable column's
+/// edge (`TableState::render_resize_handle`), painted after the header cell,
+/// lies over a header cell's separator painted in a [`Layered`] part: the
+/// scene holds it after the separator, at the same draw order (measured,
+/// gpui round 37b). Painted after the whole table, the separator lies over
+/// it on both engines.
+pub(super) fn paint_after(quad: PaintQuad, window: &mut Window, cx: &mut App) {
+    let mask = window.content_mask();
+    match cx.default_global::<LaterBoxes>().0.last_mut() {
+        Some(later) => later.push((quad, mask)),
+        None => window.paint_quad(quad),
+    }
+}
+
+/// Paints the boxes [`paint_after`] kept for the [`TableLayer`] over
+/// `bounds` now ending, in a layer of their own.
+fn paint_kept(bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+    let later = cx
+        .default_global::<LaterBoxes>()
+        .0
+        .pop()
+        .unwrap_or_default();
+    if later.is_empty() {
+        return;
+    }
+    let paint = |window: &mut Window| {
+        for (quad, mask) in later {
+            window.with_content_mask(Some(mask), |window| window.paint_quad(quad));
+        }
+    };
+    #[cfg(feature = "gpui-fast")]
+    window.paint_layer(bounds, paint);
+    #[cfg(not(feature = "gpui-fast"))]
+    {
+        let _ = bounds;
+        window.paint_layer(paint);
+    }
+}
 
 /// Paints `child` in a layer of its own (gpui `Window::paint_layer`).
 fn paint_in_layer(
@@ -150,7 +203,18 @@ impl Element for TableLayer {
     ) {
         let depth = cx.default_global::<TableLayerDepth>();
         depth.0 = depth.0.saturating_add(1);
-        paint_in_layer(bounds, &mut self.child, window, cx);
+        cx.default_global::<LaterBoxes>().0.push(Vec::new());
+        let child = &mut self.child;
+        #[cfg(feature = "gpui-fast")]
+        window.paint_layer(bounds, |window| {
+            child.paint(window, cx);
+            paint_kept(bounds, window, cx);
+        });
+        #[cfg(not(feature = "gpui-fast"))]
+        window.paint_layer(|window| {
+            child.paint(window, cx);
+            paint_kept(bounds, window, cx);
+        });
         let depth = cx.default_global::<TableLayerDepth>();
         depth.0 = depth.0.saturating_sub(1);
     }

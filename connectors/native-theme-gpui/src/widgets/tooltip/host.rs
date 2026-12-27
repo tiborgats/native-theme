@@ -3,6 +3,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
+use std::task::{Poll, Waker};
 use std::time::{Duration, Instant};
 
 use gpui::{
@@ -23,19 +24,62 @@ use crate::widgets::ThemeSource;
 const PRIORITY: usize = gpui_base::TOP_PRIORITY.saturating_add(1);
 const _: () = assert!(PRIORITY > gpui_base::TOP_PRIORITY);
 
+/// Told when the window lets go of a control's [`Place`], which wakes the
+/// host's task that then looks at its tooltips' controls again.
+#[derive(Default)]
+struct Gone {
+    told: Cell<bool>,
+    waker: RefCell<Option<Waker>>,
+}
+
+impl Gone {
+    fn tell(&self) {
+        self.told.set(true);
+        if let Some(waker) = self.waker.borrow_mut().take() {
+            waker.wake();
+        }
+    }
+
+    /// Ready once told since the last time it was.
+    async fn heard(&self) {
+        std::future::poll_fn(|cx| {
+            if self.told.replace(false) {
+                Poll::Ready(())
+            } else {
+                *self.waker.borrow_mut() = Some(cx.waker().clone());
+                Poll::Pending
+            }
+        })
+        .await;
+    }
+}
+
+/// Where a control is, held by the window for as long as it draws the
+/// control: letting go of it tells the host.
+struct Place {
+    bounds: Cell<Bounds<Pixels>>,
+    gone: Rc<Gone>,
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        self.gone.tell();
+    }
+}
+
 /// The control a tooltip is of.
 #[derive(Clone)]
 struct Trigger {
     id: GlobalElementId,
     /// Where it is, held by the window for as long as it draws the control.
-    place: Weak<Cell<Bounds<Pixels>>>,
+    place: Weak<Place>,
     text: SharedString,
 }
 
 impl Trigger {
     /// Where the control is; `None` once the window draws it no longer.
     fn bounds(&self) -> Option<Bounds<Pixels>> {
-        self.place.upgrade().map(|place| place.get())
+        self.place.upgrade().map(|place| place.bounds.get())
     }
 
     /// Whether `other`'s control lies inside this one: its path goes through
@@ -132,6 +176,12 @@ pub(crate) struct Tips {
     waiting: Option<Task<()>>,
     lingering: Option<Task<()>>,
     staying: Option<Task<()>>,
+    /// Told when the window lets go of a control's place.
+    gone: Rc<Gone>,
+    /// Looks at the controls again whenever `gone` is told: the `Root`, whose
+    /// render prepares its plugins, is not drawn again each frame on GPUI
+    /// Fast, which draws again only the views told of a change.
+    _gone: Task<()>,
     _keys: Subscription,
     _active: Subscription,
 }
@@ -147,6 +197,17 @@ impl Tips {
             }
         });
         let active = cx.observe_window_activation(window, |tips, _, cx| tips.dismiss(cx));
+        let gone = Rc::new(Gone::default());
+        let heard = gone.clone();
+        let looks = cx.spawn_in(window, async move |tips, cx| {
+            loop {
+                heard.heard().await;
+                // An error is a window or a host gone, and no tooltip with it.
+                if tips.update_in(cx, Self::check_place).is_err() {
+                    break;
+                }
+            }
+        });
         Self {
             this: cx.weak_entity(),
             overlay: cx.new(|_| TooltipOverlay::new()),
@@ -160,6 +221,8 @@ impl Tips {
             waiting: None,
             lingering: None,
             staying: None,
+            gone,
+            _gone: looks,
             _keys: keys,
             _active: active,
         }
@@ -534,15 +597,21 @@ where
             None => element,
         };
     };
+    let gone = tips.read(cx).gone.clone();
     let tips = tips.downgrade();
     let drawn: Rc<RefCell<Option<Trigger>>> = Rc::default();
     let seen = drawn.clone();
     let recorder = canvas(
         move |bounds, window, _| {
             let id = window.with_global_id("native-tooltip-trigger".into(), |id, _| id.clone());
-            let place = window.with_element_state(&id, |held: Option<Rc<Cell<_>>>, _| {
-                let held = held.unwrap_or_default();
-                held.set(bounds);
+            let place = window.with_element_state(&id, |held: Option<Rc<Place>>, _| {
+                let held = held.unwrap_or_else(|| {
+                    Rc::new(Place {
+                        bounds: Cell::new(bounds),
+                        gone,
+                    })
+                });
+                held.bounds.set(bounds);
                 (Rc::downgrade(&held), held)
             });
             *drawn.borrow_mut() = Some(Trigger { id, place, text });

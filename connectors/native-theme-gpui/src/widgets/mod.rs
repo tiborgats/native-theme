@@ -1645,3 +1645,5 @@ mod caption_bar;
 pub use caption_bar::{CaptionLabels, TitleBar, caption_unmapped};
 
 into_element!(TitleBar);
+
+pub use mnemonic::mnemonic_line_unmapped;

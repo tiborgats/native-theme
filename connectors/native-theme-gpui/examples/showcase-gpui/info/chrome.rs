@@ -275,7 +275,19 @@ fn title_bar_notes(info: WidgetInfo, native: Option<&NtTheme>, inactive: bool) -
             "TITLE_BAR_HEIGHT, 34px, and settable: TitleBar applies the caller's refinement after it (title_bar.rs, TitleBar). The theme states no window.title_bar(normal).min_size[1]. Only the window controls stay 34px wide",
         ),
     };
-    if inactive {
+    let kwin_fill = |r: &NtTheme| {
+        r.window.window_icon_rule == Some(native_theme::WindowIconRule::KWinDecoration)
+            && r.window
+                .title_bar(WindowState::default())
+                .stated
+                .contains(native_theme::PartStated::FILL)
+    };
+    if native.is_some_and(kwin_fill) {
+        info.config(
+            "fill",
+            "window.title_bar(normal).fill, flat, as KWin's Breeze decoration fills its bar (kde-more.md K1037), which native_theme_gpui::geometry::title_bar gives the bar under window.window_icon_rule KWinDecoration in place of upstream's gradient (title_bar.rs, default_title_bar_background); while the window is not the active one, the fill of the theme resolved for an inactive window, flat too, through native_theme_gpui::geometry::title_bar_inactive, where that theme states it. A translucent title or caption colour is laid over that fill",
+        )
+    } else if inactive {
         info.config(
             "fill",
             "a gradient between window.title_bar(normal).fill of the theme resolved for an inactive window and window.frame(normal).fill, upstream's gradient drawn from the inactive colour, which native_theme_gpui::geometry::title_bar_inactive gives the bar while the window is not the active one, and that theme's window.title(normal).color over native_theme_gpui::geometry::title_bar's text (title_bar.rs, default_title_bar_background)",

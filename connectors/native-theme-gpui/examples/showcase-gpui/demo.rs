@@ -380,7 +380,8 @@ pub(crate) fn title_bar(
     let label: SharedString = label.into();
     let inactive_theme = inactive(cx);
     // After `native_theme_gpui::geometry::title_bar`: the inactive window's fill and
-    // text, over upstream's gradient (title_bar.rs:518-525), from the theme
+    // text, over upstream's gradient (title_bar.rs:518-525), flat under KWin's
+    // decoration, from the theme
     // resolved for an inactive window; upstream's where it leaves one
     // unmapped (0.8.0 spec §10, rule 0).
     let inactive = (!active)

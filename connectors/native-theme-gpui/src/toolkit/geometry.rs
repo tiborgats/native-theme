@@ -646,11 +646,23 @@ pub(crate) fn combobox_from(
 }
 
 /// [`crate::geometry::title_bar_inactive`] of the inactive bar's fill
-/// `bar` and text colour `text`, over the window's fill `background`.
-pub(crate) fn title_bar_inactive_from(bar: Hsla, background: Hsla, text: Hsla) -> StyleRefinement {
-    StyleRefinement::default()
-        .bg(title_bar_gradient(bar, background))
-        .text_color(text)
+/// `bar` and text colour `text`, over the window's fill `background`; an
+/// unstated fill or colour (`None`, a scheme colour the reader could not
+/// read) leaves gpui-component's own.
+pub(crate) fn title_bar_inactive_from(
+    bar: Option<Hsla>,
+    background: Hsla,
+    text: Option<Hsla>,
+) -> StyleRefinement {
+    let r = StyleRefinement::default();
+    let r = match bar {
+        Some(bar) => r.bg(title_bar_gradient(bar, background)),
+        None => r,
+    };
+    match text {
+        Some(text) => r.text_color(text),
+        None => r,
+    }
 }
 
 /// The weight of the bar's own colour in the colour its gradient starts
@@ -1726,8 +1738,13 @@ mod tests {
         use gpui::Refineable as _;
         for (at, r) in unscaled() {
             let tc = crate::theme_color(&r)?;
-            let active =
-                crate::geometry::title_bar(&r)?.bg(upstream_bar(tc.title_bar, tc.background));
+            // Under KWin's decoration the bar is filled flat already.
+            let bar = crate::geometry::title_bar(&r)?;
+            let active = if bar.background.is_some() {
+                bar
+            } else {
+                bar.bg(upstream_bar(tc.title_bar, tc.background))
+            };
             let mut inactive = crate::geometry::title_bar(&r)?;
             inactive.refine(&crate::geometry::title_bar_inactive(&r, &r)?);
             assert_eq!(inactive, active, "{at}");
@@ -1753,10 +1770,17 @@ mod tests {
         let mut differs = 0usize;
         for (at, r, inactive) in with_inactive() {
             let window = crate::fill(&r.window.frame(normal), "window.frame(normal).fill")?;
+            let kwin = inactive.window.window_icon_rule
+                == Some(native_theme::WindowIconRule::KWinDecoration);
+            let ground: gpui::Background = if kwin {
+                bar(&inactive)?.into()
+            } else {
+                upstream_bar(bar(&inactive)?, window)
+            };
             assert_eq!(
                 crate::geometry::title_bar_inactive(&r, &inactive)?,
                 StyleRefinement::default()
-                    .bg(upstream_bar(bar(&inactive)?, window))
+                    .bg(ground)
                     .text_color(title(&inactive)?),
                 "{at}"
             );
@@ -1766,6 +1790,37 @@ mod tests {
             differs > 0,
             "no preset's inactive title bar differs from its active one"
         );
+        Ok(())
+    }
+
+    /// Review gpui 37b S3: under KWin's decoration (`window.window_icon_rule`
+    /// `KWinDecoration`) `title_bar` fills the bar flat with
+    /// `window.title_bar(normal).fill`, as KWin's Breeze decoration does
+    /// (kde-more.md K1037); under any other rule it sets no fill and the bar
+    /// keeps upstream's gradient. kde-breeze is among the first.
+    #[test]
+    fn the_title_bar_is_flat_under_kwins_decoration() -> Mapped<()> {
+        let normal = WindowState::default();
+        let mut flat = 0usize;
+        for (at, r) in unscaled() {
+            let kwin =
+                r.window.window_icon_rule == Some(native_theme::WindowIconRule::KWinDecoration);
+            let want: Option<gpui::Background> = if kwin {
+                Some(
+                    crate::fill(&r.window.title_bar(normal), "window.title_bar(normal).fill")?
+                        .into(),
+                )
+            } else {
+                None
+            };
+            flat += usize::from(want.is_some());
+            assert_eq!(
+                crate::geometry::title_bar(&r)?.background,
+                want.map(gpui::Fill::from),
+                "{at}"
+            );
+        }
+        assert!(flat > 0, "no preset states KWin's decoration");
         Ok(())
     }
 

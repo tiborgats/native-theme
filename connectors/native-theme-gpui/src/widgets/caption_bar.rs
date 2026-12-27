@@ -871,5 +871,11 @@ pub(super) fn caption_button(
                 _ => window.zoom_window(),
             }
         })
-        .children(inks.map(|_| icon))
+        .children(inks.map(|_| {
+            div()
+                .debug_selector(move || format!("{id}-glyph"))
+                .flex()
+                .flex_none()
+                .child(icon)
+        }))
 }

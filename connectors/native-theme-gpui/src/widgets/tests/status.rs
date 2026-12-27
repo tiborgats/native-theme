@@ -3083,15 +3083,22 @@ fn invalid_title_text() -> native_theme::OsColors {
 }
 
 /// The connector's title bar of `r` in a window that draws its own
-/// decoration.
-#[cfg(all(target_os = "linux", not(feature = "gpui-fast")))]
-fn own_title_bar<'a>(cx: &'a mut TestAppContext, r: &ResolvedTheme) -> &'a mut VisualTestContext {
+/// decoration, given the system's colours `colours` where some.
+#[cfg(target_os = "linux")]
+fn own_title_bar<'a>(
+    cx: &'a mut TestAppContext,
+    r: &ResolvedTheme,
+    colours: Option<native_theme::OsColors>,
+) -> &'a mut VisualTestContext {
     let laid = r.clone();
     let cx = window_with_preset_resolved(
         cx,
         r,
         Box::new(move |_, _| {
             let mut bar = crate::widgets::TitleBar::new();
+            if let Some(colours) = &colours {
+                bar = bar.system_colors(colours);
+            }
             if let Ok(style) = crate::geometry::title_bar(&laid) {
                 *bar.style() = style;
             }
@@ -3164,7 +3171,7 @@ fn a_translucent_close_colour_is_laid_over_the_title_bars_fill(cx: &mut TestAppC
         .and_then(|look| look.fill[1])
         .expect("a hovered close fill");
     assert!(fill.a < 1.0, "the stated fill is translucent: {fill:?}");
-    let cx = own_title_bar(cx, &r);
+    let cx = own_title_bar(cx, &r, None);
     let close = bounds(cx, "native-caption-close");
     cx.simulate_mouse_move(close.center(), None, Modifiers::default());
     settle(cx);
@@ -3174,16 +3181,65 @@ fn a_translucent_close_colour_is_laid_over_the_title_bars_fill(cx: &mut TestAppC
     let lit = quads.iter().position(|q| {
         q.bounds.contains(&centre) && q.background.as_solid().is_some_and(|c| same(c, fill))
     });
-    let ground = quads.iter().position(|q| {
-        q.bounds.contains(&centre)
-            && q.bounds.size.width.0 >= 600.0 * scale
-            && q.bounds.size.height.0 >= f32::from(close.size.height) * scale
-            && q.background.as_solid().is_none_or(|c| c.a > 0.)
+    // The bar's own fill: the last wide box under the circle before it.
+    let ground = lit.and_then(|lit| {
+        quads[..lit].iter().rposition(|q| {
+            q.bounds.contains(&centre)
+                && q.bounds.size.width.0 >= 600.0 * scale
+                && q.bounds.size.height.0 >= f32::from(close.size.height) * scale
+                && q.background.as_solid().is_none_or(|c| c.a > 0.)
+        })
     });
+    let Some(ground) = ground else {
+        panic!("the bar's fill and the translucent circle over it: lit at {lit:?}: {quads:?}");
+    };
+    // Review gpui 37b S3: under KWin's decoration the bar is the theme's flat
+    // fill (kde-more.md K1037), not upstream's gradient.
+    let bar = crate::fill_color(&r.window.title_bar(native_theme::WindowState::default()))
+        .expect("kde-breeze states the title bar's fill");
     assert!(
-        matches!((ground, lit), (Some(ground), Some(lit)) if ground < lit),
-        "the bar's fill at {ground:?}, the translucent circle at {lit:?}: {quads:?}"
+        quads[ground]
+            .background
+            .as_solid()
+            .is_some_and(|c| same(c, bar)),
+        "the ground under the circle {:?}, the theme's bar {bar:?}",
+        quads[ground].background
     );
+}
+
+/// Review gpui 37b S4: under an invalid title text the bar's own caption
+/// buttons lay no minimize or maximize glyph and the close one; with a
+/// valid title every glyph (kde-more.md K1235, K1242).
+#[cfg(target_os = "linux")]
+#[gpui::test]
+fn an_invalid_title_text_lays_no_glyph_kwin_leaves_out(base: &mut TestAppContext) {
+    let glyphs = |cx: &mut VisualTestContext| {
+        [
+            "native-caption-minimize-glyph",
+            "native-caption-maximize-glyph",
+            "native-caption-close-glyph",
+        ]
+        .map(|glyph| cx.debug_bounds(glyph).is_some())
+    };
+    for (what, colours, want) in [
+        (
+            "an invalid title text",
+            invalid_title_text(),
+            [false, false, true],
+        ),
+        (
+            "a valid title text",
+            native_theme::OsColors::default(),
+            [true, true, true],
+        ),
+    ] {
+        let cx = own_title_bar(base, &kde_over(colours.clone(), true), Some(colours));
+        assert!(
+            cx.debug_bounds("native-caption-close").is_some(),
+            "{what}, precondition: the bar's own caption buttons"
+        );
+        assert_eq!(glyphs(cx), want, "{what}");
+    }
 }
 
 /// Core 86: a translucent title colour (the four-number form) keeps its

@@ -1583,6 +1583,52 @@ fn under_client_decorations_the_title_bar_holds_the_menus(cx: &mut TestAppContex
     );
 }
 
+/// Review gpui 37b S4: the window's title bar takes the installed choice's
+/// system colours: under a scheme whose title text KWin reads as invalid
+/// (`OsColors::kde_title_text_invalid`, kde-more.md K1235, K1242) its own
+/// caption buttons lay no minimize or maximize glyph and the close one;
+/// under kde-breeze's own colours every glyph.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_title_bar_leaves_out_the_glyphs_kwin_leaves_out_under_the_systems_colours(
+    cx: &mut TestAppContext,
+) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    grant(&mut cx, &showcase, CLIENT_SIDE);
+    use_light_preset(&mut cx, &showcase, "kde-breeze");
+    // The window's own decorations too, which the connector's title bar
+    // reads to draw its caption buttons.
+    let handle = cx.update(|window, _| window.window_handle());
+    cx.simulate_window_decorations_change(handle, CLIENT_SIDE);
+    cx.run_until_parked();
+    draw(&mut cx);
+    let glyphs = |cx: &mut VisualTestContext| {
+        [
+            "native-caption-minimize-glyph",
+            "native-caption-maximize-glyph",
+            "native-caption-close-glyph",
+        ]
+        .map(|glyph| cx.debug_bounds(glyph).is_some())
+    };
+    assert!(
+        cx.debug_bounds("native-caption-close").is_some(),
+        "precondition: the bar's own caption buttons"
+    );
+    assert_eq!(glyphs(&mut cx), [true; 3], "kde-breeze's own colours");
+    let mut invalid = native_theme::OsColors::default();
+    invalid.kde_title_text_invalid = [true; 2];
+    cx.update(|_, cx| {
+        cx.set_global(crate::support::SystemColors(Some(Rc::new(invalid))));
+    });
+    cx.update(|window, _| window.refresh());
+    draw(&mut cx);
+    assert_eq!(
+        glyphs(&mut cx),
+        [false, false, true],
+        "an invalid title text"
+    );
+}
+
 /// K1134, K1138 (core round 78): under a kde-breeze read with kwinrc's
 /// `BorderSizeAuto` false and `BorderSize` `Normal`, a window granted
 /// client-side decorations draws `window.frame_borders` beside and below
@@ -22597,6 +22643,26 @@ fn the_basic_tables_infos_report_what_it_draws(cx: &mut TestAppContext) {
     );
 }
 
+/// A TEST FIXTURE, never a shipped preset: `r` (kde-breeze light) with
+/// `colors.selection.unfocused_foreground` patched to its selection's own
+/// text, so a row's text in an inactive window can be told from its text in
+/// an active one. No bundled theme that swaps the fill letters its inactive
+/// selection otherwise than the list's selected row (kde-breeze, macOS
+/// Monterey and Tahoe, light and dark; measured in gpui round 37b), so no
+/// preset shows the text's swap. A role is patched, so the derived parts and
+/// every fill stay kde-breeze's.
+#[cfg(feature = "gpui-fast")]
+fn unfocused_text_apart_fixture(mut r: native_theme::ResolvedTheme) -> native_theme::ResolvedTheme {
+    let own = r.colors.selection.foreground;
+    r.apply_patch(
+        &native_theme::ThemePatch::new().color_overrides(
+            native_theme::ColorPatch::new()
+                .selection(native_theme::SelectionPatch::new().unfocused_foreground(own)),
+        ),
+    );
+    r
+}
+
 /// The Basic table's selected row follows its window's state where the
 /// theme's unfocused selection has a fill of its own (decision 16), under
 /// kde-breeze light: in the active window it paints the list's selection,
@@ -22608,7 +22674,7 @@ fn the_basic_tables_infos_report_what_it_draws(cx: &mut TestAppContext) {
 /// [`PaintedGlyphs`], the row's glyphs are lettered in the pair's text:
 /// `list.item_label(SELECTED).color` in the active window,
 /// `colors.selection.unfocused_foreground` in the inactive one, patched
-/// there to differ from the former.
+/// there to differ from the former ([`unfocused_text_apart_fixture`]).
 #[gpui::test]
 fn the_basic_tables_selected_row_follows_the_windows_state(base: &mut TestAppContext) {
     use crate::info::stated;
@@ -22630,22 +22696,9 @@ fn the_basic_tables_selected_row_follows_the_windows_state(base: &mut TestAppCon
         crate::demo::inactive_selection_differs(&r).is_some(),
         "kde-breeze's inactive selection fill is its selection's, so this test would see no swap"
     );
-    // No bundled theme that swaps the fill letters its inactive selection
-    // otherwise than the list's selected row (kde-breeze, macOS Monterey and
-    // Tahoe, light and dark), so the text's swap is seen with kde-breeze's
-    // `colors.selection.unfocused_foreground` patched to its selection's own
-    // text: a role, so the derived parts and every fill stay kde-breeze's.
     #[cfg(feature = "gpui-fast")]
     let r = {
-        let mut r = r;
-        r.apply_patch(
-            &native_theme::ThemePatch::new().color_overrides(
-                native_theme::ColorPatch::new().selection(
-                    native_theme::SelectionPatch::new()
-                        .unfocused_foreground(r.colors.selection.foreground),
-                ),
-            ),
-        );
+        let r = unfocused_text_apart_fixture(r);
         install_next(&mut cx, &r);
         r
     };

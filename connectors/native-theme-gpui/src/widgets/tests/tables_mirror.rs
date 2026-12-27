@@ -6084,6 +6084,25 @@ fn a_selected_rows_section_and_a_press_then_down(cx: &mut TestAppContext) {
     assert_eq!(fill_of(cx, 2), Some(chosen), "row 2's section after Down");
 }
 
+/// Right to left a press on row 1's section selects the row as left to
+/// right: KDE's table there leaves nothing current and nothing selected
+/// (kde-more.md K1272), a Qt defect the connector does not copy (the
+/// README's Limits).
+#[gpui::test]
+fn right_to_left_a_press_on_a_rows_section_selects_the_row(cx: &mut TestAppContext) {
+    use gpui_component::table::TableSelection;
+    let (cx, state) = cells_window(cx, true);
+    wait_ms(cx, 1000);
+    let section = bounds(cx, "native-row-header-1");
+    cx.simulate_click(section.center(), Modifiers::none());
+    redraw(cx);
+    assert_eq!(
+        cx.update(|_, cx| state.read(cx).selection()),
+        TableSelection::Row(1),
+        "the press"
+    );
+}
+
 /// Review 20 of the gpui lane, M3: under kde-breeze dark with row 1
 /// selected, its section of the strip shows its lines over the section's
 /// own selected fill as KDE's #566a76 (kde-more.md K152). A pin of K152's

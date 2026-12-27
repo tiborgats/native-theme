@@ -892,6 +892,59 @@ fn a_controls_mnemonic_line_shows_while_alt_is_held(base: &mut TestAppContext) {
     }
 }
 
+/// The coordinator's ruling of 07:0x (all lanes): where the theme states no
+/// hinting (`typography.rendering.hinting` `None`, the bundled preset's) the
+/// line under a check box's mark is still drawn, by Qt's light rules, and
+/// `mnemonic_line_unmapped` reports the hinting's home; where the system's
+/// hinting is read (full, at a scale of 1, which rounds the ascent and the
+/// descent, kde-more.md K783) the line is drawn too and nothing is reported.
+/// Skipped as [`the_mnemonic_line_shows_while_alt_is_held`] is.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+#[gpui::test]
+fn an_unread_hinting_draws_the_light_line_and_is_reported(base: &mut TestAppContext) {
+    use crate::widgets::bounding::tests::noto_sans;
+    use native_theme::FontHinting;
+    if let Err(reason) = noto_sans() {
+        println!("Noto Sans figures skipped: {reason}");
+        return;
+    }
+    for hinting in [None, Some(FontHinting::Full)] {
+        let mut r = kde();
+        r.typography.rendering.hinting = hinting;
+        assert_eq!(
+            crate::widgets::mnemonic_line_unmapped(&r),
+            hinting
+                .is_none()
+                .then_some(crate::Unmapped("typography.rendering.hinting"))
+                .into_iter()
+                .collect::<Vec<_>>(),
+            "{hinting:?}: the report"
+        );
+        let mut app = TestAppContext::build_with_text_system(
+            base.dispatcher.clone(),
+            None,
+            std::sync::Arc::new(FontsTold::default()),
+        );
+        let (cx, _) = stage(&mut app, &r, move |_, _| {
+            Checkbox::new("wrap")
+                .label("&Wrap")
+                .mnemonics()
+                .into_any_element()
+        });
+        redraw(cx);
+        let label = bounds(cx, "native-checkbox-label");
+        let (rows, after) = line_rows(cx, label);
+        assert!(after.is_empty(), "{hinting:?}: a line after Alt: {after:?}");
+        let [(_, a)] = rows[..] else {
+            panic!("{hinting:?}: the line is not one quad: {rows:?}");
+        };
+        assert_eq!(a, 1.0, "{hinting:?}: the line not solid");
+    }
+}
+
 /// The line under `A&V`'s mark, Alt held, as a bar title and as its menu's
 /// entry, at `scale`, under a text system that kerns `AV` by `kern`; and
 /// the title's and the entry's label boxes.

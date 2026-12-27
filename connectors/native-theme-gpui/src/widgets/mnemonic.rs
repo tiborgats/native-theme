@@ -45,14 +45,37 @@ use native_theme::fonts::{
     any(target_os = "linux", target_os = "freebsd")
 ))]
 use native_theme::{
-    MnemonicUnderline,
+    FontHinting, MnemonicUnderline,
     fonts::{
-        MnemonicLineHost, mnemonic_line_shown, qt_line_ascent, qt_mark_kerns, qt_mnemonic_line,
-        qt_mnemonic_pieces, qt_mnemonic_underlines,
+        MnemonicLineHost, mnemonic_line_shown, qt_line_ascent, qt_line_ascent_hinted,
+        qt_mark_kerns, qt_mnemonic_line, qt_mnemonic_line_hinted, qt_mnemonic_pieces,
+        qt_mnemonic_underlines,
     },
 };
 
 use super::{Menu, MenuBar, ThemeSource, keys};
+
+/// The homes of `r` the mnemonic's line of Qt's band
+/// (`typography.mnemonic_line` `QtBand`) is laid without: the system's font
+/// hinting, `typography.rendering.hinting`, where the theme read none, as
+/// under the bundled presets, which read no system. The line is then laid
+/// by Qt's light rules (`fonts::qt_line_ascent`, `fonts::qt_mnemonic_line`),
+/// never left out, as KDE always draws it: slight, the hinting they follow,
+/// is the one K783's probe session read; under medium or full hinting at a
+/// scale of 1 Qt lays it a whole-pixel descent away (K783, K1024), which
+/// the line follows where the hinting is read
+/// (`fonts::qt_line_ascent_hinted`, `fonts::qt_mnemonic_line_hinted`).
+/// Empty where the theme places no band or read the hinting. The same
+/// report as the iced connector's of the same name.
+#[must_use]
+pub fn mnemonic_line_unmapped(r: &native_theme::ResolvedTheme) -> Vec<crate::Unmapped> {
+    let band = r.typography.mnemonic_line == Some(native_theme::MnemonicLinePlacement::QtBand);
+    if band && r.typography.rendering.hinting.is_none() {
+        vec![crate::Unmapped("typography.rendering.hinting")]
+    } else {
+        Vec::new()
+    }
+}
 
 /// What a control does with the effect its mnemonic has on it.
 pub(super) type Act = Rc<dyn Fn(MnemonicEffect, &mut Window, &mut App)>;
@@ -390,6 +413,8 @@ impl gpui::Element for Underlined {
             self.text.paint(window, cx);
             return;
         }
+        let hinting =
+            ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| r.typography.rendering.hinting);
         match self.split(window) {
             Some(split) => {
                 // A check box's or a radio button's label drawn wider than
@@ -398,7 +423,7 @@ impl gpui::Element for Underlined {
                     matches!(self.owner, Some(LabelOwner::CheckBox)) && split.drawn > split.unsplit;
                 let mut draw = |window: &mut Window| {
                     if split.paint(window, cx) {
-                        self.paint_line(Some(&split), window);
+                        self.paint_line(Some(&split), hinting, window);
                     }
                 };
                 if clip {
@@ -416,7 +441,7 @@ impl gpui::Element for Underlined {
             }
             None => {
                 self.text.paint(window, cx);
-                self.paint_line(None, window);
+                self.paint_line(None, hinting, window);
             }
         }
     }
@@ -621,7 +646,7 @@ impl Underlined {
     /// no face for the id of one it falls back to); where the marked
     /// character is drawn in more than one face; and where the core does not
     /// say which columns to paint or how to cut.
-    fn paint_line(&self, split: Option<&Split>, window: &mut Window) {
+    fn paint_line(&self, split: Option<&Split>, hinting: Option<FontHinting>, window: &mut Window) {
         let Some(line) = self.shaped.line_layouts().first().cloned() else {
             return;
         };
@@ -650,8 +675,14 @@ impl Underlined {
         else {
             return;
         };
-        let Some(qt_ascent) = super::bounding::face_data(as_key(&label))
-            .and_then(|(data, index)| qt_line_ascent(&data, index, size))
+        let scale = window.scale_factor();
+        // A hinting not read is laid with the light rules
+        // ([`mnemonic_line_unmapped`] reports it).
+        let Some(qt_ascent) =
+            super::bounding::face_data(as_key(&label)).and_then(|(data, index)| match hinting {
+                Some(hinting) => qt_line_ascent_hinted(&data, index, size, scale, Some(hinting)),
+                None => qt_line_ascent(&data, index, size),
+            })
         else {
             return;
         };
@@ -669,9 +700,20 @@ impl Underlined {
         ]
         .map(f32::from);
         let baseline = top + (high - ascent - descent) / 2.0 + qt_ascent;
-        let scale = window.scale_factor();
-        let Some(line) = qt_mnemonic_line(&data, index, size, scale, self.host, baseline, piece)
-        else {
+        let line = match hinting {
+            Some(hinting) => qt_mnemonic_line_hinted(
+                &data,
+                index,
+                size,
+                scale,
+                Some(hinting),
+                self.host,
+                baseline,
+                piece,
+            ),
+            None => qt_mnemonic_line(&data, index, size, scale, self.host, baseline, piece),
+        };
+        let Some(line) = line else {
             return;
         };
         let line = if let Some(LabelOwner::PushButton(rect)) = &self.owner {
