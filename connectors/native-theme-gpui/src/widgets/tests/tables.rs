@@ -1449,13 +1449,13 @@ fn in_a_table_layer_the_separator_lies_over_components_line(cx: &mut TestAppCont
 }
 
 /// A box painted after a table over its header, as a sheet or a bar
-/// floating over the table is, lies above the header's separators: at a
-/// later order, or at theirs after them in the scene; with and without a
-/// [`TableLayer`] and component's border. On GPUI Fast 0.1.24 not in a
-/// bordered table inside a `TableLayer`: there the separator comes out at
-/// a later order than the box (3 against 2), also where the header's
-/// sections and cell parts are painted in place, without [`Layered`] (a
-/// trial of round 37e), why not read (limits.md, gpui's table header on GPUI Fast).
+/// floating over the table is, lies above the header's separators, with and
+/// without a [`TableLayer`] and component's border, on both engines: drawn
+/// at a later place (`scene_read::painted_place`). On GPUI Fast a bordered
+/// table's content is drawn in the scene of the rounded clip component's
+/// border makes, so the separator's place there is the clip group's in the
+/// window's scene; the separator's own order, 3, is the group's, not
+/// comparable with the box's 2 in the window's scene (round 37f).
 #[gpui::test]
 fn a_box_painted_after_the_table_lies_over_its_separators(cx: &mut TestAppContext) {
     let mut under = Vec::new();
@@ -1476,35 +1476,31 @@ fn a_box_painted_after_the_table_lies_over_its_separators(cx: &mut TestAppContex
         let drawn = cx.update(|window, _| {
             let scale = window.scale_factor();
             let (edge, middle) = (head.right().scale(scale), head.center().y.scale(scale));
-            let quads = scene_quads(window);
-            let line = quads.iter().enumerate().find_map(|(ix, q)| {
-                (q.background.as_solid() == Some(separator)
+            let line = scene_read::painted_place(window, &|q: &gpui::Quad| {
+                q.background.as_solid() == Some(separator)
                     && q.bounds.right() == edge
                     && q.bounds.top() <= middle
-                    && q.bounds.bottom() >= middle)
-                    .then_some((q.order, ix))
+                    && q.bounds.bottom() >= middle
             });
-            let over = quads
-                .iter()
-                .enumerate()
-                .find_map(|(ix, q)| (q.bounds == cover.scale(scale)).then_some((q.order, ix)));
+            let box_bounds = cover.scale(scale);
+            let over = scene_read::painted_place(window, &|q: &gpui::Quad| q.bounds == box_bounds);
             (line, over)
         });
         let (Some(line), Some(over)) = drawn else {
             panic!("borderless {borderless}: the separator and the box: {drawn:?}");
         };
+        assert_eq!(
+            line.1,
+            u8::from(cfg!(feature = "gpui-fast") && !borderless),
+            "layered {layered}, borderless {borderless}: the separator in a clip group"
+        );
         if over < line {
-            under.push((layered, borderless));
+            under.push((layered, borderless, over, line));
         }
     }
-    let expected: &[(bool, bool)] = if cfg!(feature = "gpui-fast") {
-        &[(true, false)]
-    } else {
-        &[]
-    };
-    assert_eq!(
-        under, expected,
-        "(layered, borderless) with the box under the separator"
+    assert!(
+        under.is_empty(),
+        "(layered, borderless, the box, the separator) with the box under: {under:?}"
     );
 }
 

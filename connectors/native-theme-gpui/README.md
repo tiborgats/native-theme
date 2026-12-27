@@ -1223,10 +1223,7 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   table, `[toolkit]`: there the separator's layer and the line come out at
   one order, the line after it; painted after the table the separators
   doubled, and drawn deferred they lay over what the window paints after
-  the table too. On GPUI Fast 0.1.24 the separators of a table with
-  gpui-component's border inside a `widgets::TableLayer` also lie over a
-  box the window paints after the table over its header, as a sheet, not
-  yet settled. gpui-component lays a `DataTable`'s columns from the left under
+  the table too. gpui-component lays a `DataTable`'s columns from the left under
   a right-to-left layout as well; `widgets::TableMirror` lays them from the
   right, as a reversed `QHeaderView` does. The application implements
   `widgets::TableSource` (`TableDelegate`'s methods, the same defaults, each

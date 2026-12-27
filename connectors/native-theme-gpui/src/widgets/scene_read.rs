@@ -351,6 +351,63 @@ pub(super) fn scene_paths(
     paths
 }
 
+/// Where the window's last frame draws the first quad `pick` chooses, as
+/// `(order, kind, place)`: a later place is drawn over an earlier one. On
+/// official GPUI the quad's own order, its kind 0, and its place among the
+/// quads ([`scene_quads`]). On GPUI Fast a quad inside a rounded clip is
+/// drawn in its clip group's scene, whose orders are its own, and the group
+/// is drawn in its parent's scene as one polychrome sprite (gpui-fast
+/// 0.1.24 src/fast/rounded_clip_scene.rs, `compile`): there the place is the
+/// group sprite's in the window's own scene, its kind 1 (a polychrome
+/// sprite is drawn after a quad of its order, `PrimitiveKind`), the place of
+/// a quad outside every clip its own, kind 0. A quad of one clip group
+/// against a quad of another or of the window's scene is compared only so.
+#[allow(dead_code, reason = "the showcase's tests read the quads alone")]
+pub(super) fn painted_place(
+    window: &gpui::Window,
+    pick: &dyn Fn(&gpui::Quad) -> bool,
+) -> Option<(u32, u8, usize)> {
+    #[cfg(feature = "gpui-fast")]
+    {
+        place_in(window.painted_scene(), pick)
+    }
+    #[cfg(not(feature = "gpui-fast"))]
+    {
+        let quads = rebuild_quads(&window.painted_quads());
+        let place = quads.iter().position(pick)?;
+        quads.get(place).map(|quad| (quad.order, 0, place))
+    }
+}
+
+/// [`painted_place`] in `scene` and the clip groups inside it.
+#[cfg(feature = "gpui-fast")]
+#[allow(dead_code, reason = "the showcase's tests read the quads alone")]
+fn place_in(scene: &gpui::Scene, pick: &dyn Fn(&gpui::Quad) -> bool) -> Option<(u32, u8, usize)> {
+    // A clip group's frame key and its sprite's texture index
+    // (rounded_clip_scene.rs, `CLIP_TEXTURE_BASE`, `compile`).
+    const GROUP_KEYS: u32 = 0x0100_0000;
+    const GROUP_TEXTURES: u32 = 0xF100_0000;
+    let quads = rebuild_quads(&scene.quads);
+    if let Some(place) = quads.iter().position(pick) {
+        return quads.get(place).map(|quad| (quad.order, 0, place));
+    }
+    scene.layers.frames.iter().find_map(|frame| {
+        let group = frame.content.scene().filter(|_| frame.tile_size == 0)?;
+        place_in(group, pick)?;
+        let texture = frame
+            .key
+            .0
+            .checked_sub(GROUP_KEYS)
+            .and_then(|slot| GROUP_TEXTURES.checked_add(slot))?;
+        scene
+            .polychrome_sprites
+            .iter()
+            .enumerate()
+            .find(|(_, sprite)| sprite.tile.texture_id.index == texture)
+            .map(|(place, sprite)| (sprite.order, 1, place))
+    })
+}
+
 /// `scene`, then the scene of each of its clip-group frames, depth first.
 #[cfg(feature = "gpui-fast")]
 fn for_each_clip_group_scene(scene: &gpui::Scene, f: &mut impl FnMut(&gpui::Scene)) {
