@@ -595,30 +595,30 @@ pub(crate) fn title_bar(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     title_text(title_bar_frame(r)?, &r.window.title(normal_window()), r)
 }
 
-/// [`super::geometry::title_bar_inactive`]: the title bar's fill and the
-/// title's colour of `inactive`, the theme resolved for an inactive window
-/// (`ThemeContext::window_active` false, 0.8.0 spec §3), over the window's fill of
-/// `r`, the theme resolved for the context the connector shows; the fill flat
-/// under KWin's decoration ([`kwin_flat`]). Where neither `inactive` nor `r`
-/// states the fill or the colour, a scheme colour the reader could not read
-/// (core's `OsColors::kde_title_bar_unread`, `kde_title_text_unread`), it
-/// stays component's in both states; where `inactive` alone leaves one
-/// unstated, [`Unmapped`] naming the inactive key ([`inactive_title`]), never
-/// the active value.
+/// [`super::geometry::title_bar_inactive`]: upstream's gradient drawn from
+/// the title bar's fill of `inactive`, the theme resolved for an inactive
+/// window (`ThemeContext::window_active` false, 0.8.0 spec §3), over the
+/// window's fill of `r`, the theme resolved for the context the connector
+/// shows, for the bar [`title_bar`] gives `inactive`. Nothing under KWin's
+/// decoration, where that bar is flat already ([`kwin_flat`]), nor where
+/// `inactive` states no fill (core's `OsColors::kde_title_bar_unread`): the
+/// bar keeps what `inactive` gives it, never an active value
+/// ([`title_bar_inactive_unmapped`] names what it leaves unstated). The
+/// window's fill is [`window_fill`].
 pub(crate) fn title_bar_inactive(
     r: &ResolvedTheme,
     inactive: &ResolvedTheme,
 ) -> Mapped<StyleRefinement> {
-    let (bar_fill, text) = inactive_title(r, inactive)?;
-    let bar = geometry::title_bar_inactive_from(
-        bar_fill,
-        fill(
-            &r.window.frame(normal_window()),
-            "window.frame(normal).fill",
-        )?,
-        text,
-    );
-    kwin_flat(inactive, bar)
+    let bar_fill = fill_of(
+        &inactive.window.title_bar(normal_window()),
+        "window.title_bar(normal).fill, inactive",
+    )?;
+    Ok(match bar_fill {
+        Some(bar_fill) if !kwin_decoration(inactive) => {
+            geometry::title_bar_inactive_from(bar_fill, window_fill(r)?)
+        }
+        _ => StyleRefinement::default(),
+    })
 }
 
 /// [`super::geometry::toolbar`]: the bar's frame, the toolbar button's label.
@@ -1555,14 +1555,15 @@ fn title_bar_frame(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// bar differs from its fill, active and inactive, light and dark), in place
 /// of gpui-component's gradient; under any other rule, and where the fill is
 /// unstated (an unread scheme colour, core's `OsColors::kde_title_bar_unread`),
-/// `bar` as it is. [`title_bar`] gives it the active theme,
-/// [`title_bar_inactive`] the inactive one.
+/// `bar` as it is. [`title_bar`] gives it the theme it is called with, the
+/// one resolved for an inactive window too, whose bar [`title_bar_inactive`]
+/// then leaves flat.
 ///
 /// # Errors
 ///
 /// [`Unmapped`] where that fill is stated as layers of gradients.
 fn kwin_flat(r: &ResolvedTheme, bar: StyleRefinement) -> Mapped<StyleRefinement> {
-    if r.window.window_icon_rule != Some(native_theme::WindowIconRule::KWinDecoration) {
+    if !kwin_decoration(r) {
         return Ok(bar);
     }
     let fill = crate::fill_of(
@@ -1578,7 +1579,8 @@ fn kwin_flat(r: &ResolvedTheme, bar: StyleRefinement) -> Mapped<StyleRefinement>
 /// `bar` lettered in `title`'s font at `r`'s line height, in `title`'s
 /// colour where the theme states one; where it states none, a scheme colour
 /// the reader could not read (core's `OsColors::kde_title_text_unread`), the
-/// title keeps gpui-component's own colour, for which no colour stands in.
+/// title keeps gpui-component's own colour, for which no colour stands in
+/// ([`title_bar_unmapped`], [`title_bar_inactive_unmapped`] name it).
 ///
 /// # Errors
 ///
@@ -1599,35 +1601,61 @@ fn title_text(
     })
 }
 
-/// The title bar's fill and the title's colour `inactive` states, for
+/// Whether `r` states KWin's decoration (`window.window_icon_rule`
+/// `KWinDecoration`), under which [`kwin_flat`] fills the title bar flat.
+fn kwin_decoration(r: &ResolvedTheme) -> bool {
+    r.window.window_icon_rule == Some(native_theme::WindowIconRule::KWinDecoration)
+}
+
+/// The window's fill of `r`, `window.frame(normal).fill`: the `background`
+/// gpui-component's title-bar gradient is mixed with, for
 /// [`title_bar_inactive`].
 ///
 /// # Errors
 ///
-/// [`Unmapped`] naming the inactive key where `inactive` leaves the fill or
-/// the colour unstated and `r` states the active one: the inactive bar would
-/// else keep the active bar's, an active value standing in for an unread
-/// inactive one.
-fn inactive_title(
-    r: &ResolvedTheme,
-    inactive: &ResolvedTheme,
-) -> Mapped<(Option<Hsla>, Option<Hsla>)> {
-    let bar_fill = fill_of(
-        &inactive.window.title_bar(normal_window()),
-        "window.title_bar(normal).fill, inactive",
-    )?;
-    let active_fill = fill_of(
-        &r.window.title_bar(normal_window()),
-        "window.title_bar(normal).fill",
-    )?;
-    if bar_fill.is_none() && active_fill.is_some() {
-        return Err(Unmapped("window.title_bar(normal).fill, inactive"));
-    }
-    let text = text_color_of(&inactive.window.title(normal_window()));
-    if text.is_none() && text_color_of(&r.window.title(normal_window())).is_some() {
-        return Err(Unmapped("window.title(normal).color, inactive"));
-    }
-    Ok((bar_fill, text))
+/// [`Unmapped`] where `r` states no fill of one colour there.
+fn window_fill(r: &ResolvedTheme) -> Mapped<Hsla> {
+    fill(
+        &r.window.frame(normal_window()),
+        "window.frame(normal).fill",
+    )
+}
+
+/// [`super::geometry::title_bar_unmapped`]: the homes of `r`'s title bar
+/// the theme leaves unstated (core's `OsColors::kde_title_bar_unread`,
+/// `kde_title_text_unread`), each of which gpui-component's own stands in
+/// for: the bar's fill (`ThemeColor::title_bar`, under KWin's decoration
+/// too, [`kwin_flat`]), the title's colour ([`title_text`]) and the
+/// window's frame line (`title_bar_border` and `window_border`, which a
+/// line [`super::drawn_line`] cannot read leaves gpui-component's too).
+pub(crate) fn title_bar_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
+    let normal = normal_window();
+    let bar = r.window.title_bar(normal);
+    let fill = (!bar.stated.contains(PartStated::FILL))
+        .then_some(Unmapped("window.title_bar(normal).fill"));
+    let title = text_color_of(&r.window.title(normal))
+        .is_none()
+        .then_some(Unmapped("window.title(normal).color"));
+    let frame = super::drawn_line(&r.window.frame(normal))
+        .is_none()
+        .then_some(Unmapped("window.frame(normal).stroke.color"));
+    [fill, title, frame].into_iter().flatten().collect()
+}
+
+/// [`super::geometry::title_bar_inactive_unmapped`]: the homes of the title
+/// bar of `inactive`, the theme resolved for an inactive window, that it
+/// leaves unstated, each of which gpui-component's own stands in for in an
+/// inactive window, never the active window's value: the bar's fill and the
+/// title's colour, at the inactive keys.
+pub(crate) fn title_bar_inactive_unmapped(inactive: &ResolvedTheme) -> Vec<Unmapped> {
+    let normal = normal_window();
+    let bar = inactive.window.title_bar(normal);
+    let fill = (!bar.stated.contains(PartStated::FILL))
+        .then_some(Unmapped("window.title_bar(normal).fill, inactive"));
+    let title = text_color_of(&inactive.window.title(normal))
+        .is_none()
+        .then_some(Unmapped("window.title(normal).color, inactive"));
+    [fill, title].into_iter().flatten().collect()
 }
 
 #[cfg(test)]

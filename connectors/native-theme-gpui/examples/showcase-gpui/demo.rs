@@ -365,9 +365,11 @@ fn window_icon_lead(
 /// menu bar of its own and the bar is not the window manager's own
 /// ([`title_bar_holds_menus`]), and quitting the application from its close
 /// button: the window's title bar, where the window was granted client-side
-/// decorations (showcase-layout S8). While the window is not `active` it is refined by
-/// `native_theme_gpui::geometry::title_bar_inactive` as well, from the theme resolved for
-/// an inactive window (`support::inactive`).
+/// decorations (showcase-layout S8). While the window is not `active` the bar is
+/// `native_theme_gpui::geometry::title_bar` of the theme resolved for an inactive window
+/// (`support::inactive`), not of the active one, refined by
+/// `native_theme_gpui::geometry::title_bar_inactive` in turn, so that no value of the
+/// active window lies under the inactive bar.
 pub(crate) fn title_bar(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -378,33 +380,30 @@ pub(crate) fn title_bar(
 ) -> Stateful<Div> {
     let holds_menus = cfg!(not(target_os = "macos")) && title_bar_holds_menus(cx);
     let label: SharedString = label.into();
-    let inactive_theme = inactive(cx);
-    // After `native_theme_gpui::geometry::title_bar`: the inactive window's fill and
-    // text, over upstream's gradient (title_bar.rs:518-525), flat under KWin's
-    // decoration, from the theme
-    // resolved for an inactive window; upstream's where it leaves one
-    // unmapped (0.8.0 spec §10, rule 0).
-    let inactive = (!active)
-        .then(|| {
-            resolved(cx)
-                .zip(inactive_theme)
-                .map(|(r, inactive)| native_theme_gpui::geometry::title_bar_inactive(r, inactive))
-        })
-        .flatten();
+    let inactive_theme = (!active).then(|| inactive(cx)).flatten();
+    // After `native_theme_gpui::geometry::title_bar` of the theme resolved for an
+    // inactive window: upstream's gradient (title_bar.rs:518-525) drawn from that
+    // theme's fill, nothing under KWin's decoration, where that bar is flat already,
+    // nor where the theme states no fill, upstream's then (0.8.0 spec §10, rule 0).
+    let inactive = resolved(cx)
+        .zip(inactive_theme)
+        .map(|(r, inactive)| native_theme_gpui::geometry::title_bar_inactive(r, inactive));
     let applied = inactive.as_ref().and_then(|built| built.as_ref().ok());
-    let mut bar_info = info::title_bar(
-        cx.theme(),
-        &label,
-        resolved(cx),
-        inactive_theme.filter(|_| applied.is_some()),
-    );
-    let bar = native_info(
-        WindowTitleBar::new(),
-        cx,
-        native_theme_gpui::geometry::title_bar,
-        "title_bar",
-        &mut bar_info,
-    );
+    let mut bar_info = info::title_bar(cx.theme(), &label, resolved(cx), inactive_theme);
+    let bar = match inactive_theme
+        .or(resolved(cx))
+        .map(native_theme_gpui::geometry::title_bar)
+    {
+        Some(Ok(style)) => {
+            bar_info = bar_info.geometry("title_bar");
+            refined(WindowTitleBar::new(), Some(&style))
+        }
+        Some(Err(unstated)) => {
+            bar_info = bar_info.unmapped("title_bar", unstated);
+            WindowTitleBar::new()
+        }
+        None => WindowTitleBar::new(),
+    };
     // The caption buttons' looks of an inactive window (K1125).
     #[cfg(feature = "widgets")]
     let bar = match crate::support::inactive_shared(cx) {

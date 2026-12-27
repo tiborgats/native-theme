@@ -299,9 +299,16 @@ the inactive window's from the theme resolved for one), or the rule's own for a 
 with none, `WindowIcon::fallback` (`wayland`, under the freedesktop set
 alone); `geometry::title_bar` then states no leading padding, and gives the bar
 `window.title_bar(normal).min_size[1]` as its height where the theme states it. Under that
-rule's `KWinDecoration` `geometry::title_bar` and `geometry::title_bar_inactive` fill the bar
+rule's `KWinDecoration` `geometry::title_bar` fills the bar
 flat with `window.title_bar(normal).fill`, as KWin's Breeze decoration fills it (kde-more.md
-K1037), in place of gpui-component's gradient. Where the theme
+K1037), in place of gpui-component's gradient. A window that is not the active one takes
+`geometry::title_bar` of the theme resolved for an inactive window, so that no active value
+lies under its bar, refined by `geometry::title_bar_inactive`, which draws gpui-component's
+gradient from that theme's fill under any other rule. Where the theme leaves the title bar's
+fill, the title's colour or the window's frame line unstated (a scheme colour the reader could
+not read), the bar keeps gpui-component's own there, the other values drawn as stated, and
+`geometry::title_bar_unmapped` and `geometry::title_bar_inactive_unmapped` name what is left
+so. Where the theme
 states `window.tools_area_placement` (Qt's `QMainWindow`), the application
 draws `window.tools_area` behind and under its top bars: the showcase's
 `chrome::tools_area` shows how.
@@ -1195,7 +1202,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   there does from code too (kde-more.md K1272): Qt 6.12.1 breaks
   `QTableView::selectRow`'s documented contract (doc.qt.io: it "Selects the
   given row in the table view if the current SelectionMode and
-  SelectionBehavior allows rows to be selected") right to left only. A known
+  SelectionBehavior allows rows to be selected") right to left (left to
+  right, a press selects the row). A known
   deviation, not copied: a press on a row's header makes the row's first
   cell current and selects the row in both directions. `TableParts` draws a
   disabled row of an enabled view at `DISABLED`, never selected, its hover

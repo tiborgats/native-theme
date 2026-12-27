@@ -21,15 +21,14 @@ use crate::support::drawn_state_fill;
 
 /// The window's `TitleBar` (showcase-app spec §2.1; unstated-sizes spec §3.4; showcase-layout S8),
 /// reading `label`: the window's title bar where the window was granted client-side decorations.
-/// Its geometry line is recorded by `native_info` where `demo::title_bar`
-/// applies the builder. `native` and `inactive` as `title_bar_colours`'.
+/// Its geometry line is recorded where `demo::title_bar` applies the
+/// builder. `native` and `inactive` as `title_bar_colours`'.
 pub fn title_bar(
     t: &Theme,
     label: &str,
     native: Option<&NtTheme>,
     inactive: Option<&NtTheme>,
 ) -> WidgetInfo {
-    let refined = inactive.is_some();
     // macOS draws no window controls of upstream's (title_bar.rs:367-369).
     let info = title_bar_colours(t, cfg!(not(target_os = "macos")), native, inactive);
     let info = if cfg!(target_os = "macos") {
@@ -49,7 +48,7 @@ pub fn title_bar(
         ),
         _ => "the window asked the window manager to draw its frame, and was granted client-side decorations instead -- a Wayland compositor that offers none, as GNOME's Mutter, leaves the frame to the application -- so this bar is the window's title bar, and Root draws the rest of the frame (window_border.rs, WindowBorder)".to_string(),
     };
-    title_bar_notes(info, native, refined)
+    title_bar_notes(info, native, inactive)
     .instance("window", window)
     .instance(
         "label",
@@ -99,7 +98,7 @@ pub fn title_bar_sample(t: &Theme, label: &str, native: Option<&NtTheme>) -> Wid
     } else {
         info
     };
-    title_bar_notes(info, native, false)
+    title_bar_notes(info, native, None)
         .instance("sample", sample_window(std::env::consts::OS))
         .instance(
             "label",
@@ -158,29 +157,43 @@ pub fn menu_row_window(os: &str) -> String {
     }
 }
 
-/// What a `TitleBar` paints: its fill and border, and with `controls` drawn,
-/// its window controls' colours. `inactive` is the theme resolved for an
-/// inactive window where `native_theme_gpui::geometry::title_bar_inactive`
-/// refined the bar with it, whose geometry line then names the fill.
+/// What a `TitleBar` paints: its fill and border, with `controls` drawn its
+/// window controls' colours, and the homes of its title bar the theme
+/// leaves unstated, for which gpui-component's own stays
+/// (`native_theme_gpui::geometry::title_bar_unmapped`, and
+/// `title_bar_inactive_unmapped` of `inactive`). `inactive` is the theme
+/// resolved for an inactive window while the window is not the active one:
+/// the bar is then `native_theme_gpui::geometry::title_bar` of that theme,
+/// refined by `native_theme_gpui::geometry::title_bar_inactive`, whose
+/// geometry line names the fill.
 ///
 /// The controls draw their icons at rest in the bar's text colour, which
 /// they inherit (gpui-component/title_bar.rs, `RenderOnce for TitleBar`):
-/// upstream's `foreground`, claimed, where nothing refines the bar's text;
-/// where `native_theme_gpui::geometry::title_bar` refines it under the
-/// installed 0.8.0 theme `native`, `window.title(normal)`'s colour, claimed;
-/// and the inactive theme's where that refined it in turn, which a config
-/// line names: the claim's value would read another theme than the one the
-/// gate resolves.
+/// upstream's `foreground`, claimed, where nothing refines the bar's text,
+/// the theme the bar is drawn from stating no title colour included; where
+/// `native_theme_gpui::geometry::title_bar` refines it under the installed
+/// 0.8.0 theme `native`, `window.title(normal)`'s colour, claimed; and the
+/// inactive theme's where the bar is drawn from that, which a config line
+/// names: the claim's value would read another theme than the one the gate
+/// resolves.
 fn title_bar_colours(
     t: &Theme,
     controls: bool,
     native: Option<&NtTheme>,
     inactive: Option<&NtTheme>,
 ) -> WidgetInfo {
-    let title_refined = native.is_some_and(|r| native_theme_gpui::geometry::title_bar(r).is_ok());
-    let inactive = inactive.is_some();
+    let normal = WindowState::default();
+    let drawn = inactive
+        .or(native)
+        .filter(|r| native_theme_gpui::geometry::title_bar(r).is_ok());
+    let inactive_fill = inactive.is_some_and(|r| {
+        r.window
+            .title_bar(normal)
+            .stated
+            .contains(native_theme::PartStated::FILL)
+    });
     let info = WidgetInfo::new("TitleBar");
-    let info = if inactive {
+    let info = if inactive_fill {
         info
     } else {
         info.color(claim(
@@ -196,21 +209,45 @@ fn title_bar_colours(
         t.title_bar_border,
         "gpui-component/title_bar.rs:517",
     ));
+    let mut unread = native
+        .map(native_theme_gpui::geometry::title_bar_unmapped)
+        .unwrap_or_default();
+    unread.extend(
+        inactive
+            .map(native_theme_gpui::geometry::title_bar_inactive_unmapped)
+            .unwrap_or_default(),
+    );
+    let info = if unread.is_empty() {
+        info
+    } else {
+        let homes: Vec<&str> = unread
+            .iter()
+            .map(native_theme_gpui::Unmapped::home)
+            .collect();
+        info.config(
+            "unread colours",
+            format!(
+                "gpui-component's own at {}: the theme states no value there, a scheme colour the reader could not read, and no colour stands in, in either window state (native_theme_gpui::geometry::title_bar_unmapped and title_bar_inactive_unmapped name them)",
+                homes.join(", ")
+            ),
+        )
+    };
     if !controls {
         return info;
     }
-    let info = match (inactive, native.filter(|_| title_refined)) {
-        (true, _) => info.config(
+    let title = drawn.and_then(|r| text_color_of(&r.window.title(normal)));
+    let info = match (inactive.is_some(), title) {
+        (true, Some(_)) => info.config(
             "window control icons",
-            "at rest in the bar's text colour, which they inherit: the window.title(normal).color of the theme resolved for an inactive window, which native_theme_gpui::geometry::title_bar_inactive gives the bar while the window is not the active one, in place of upstream's foreground (title_bar.rs, RenderOnce for TitleBar)",
+            "at rest in the bar's text colour, which they inherit: the window.title(normal).color of the theme resolved for an inactive window, which native_theme_gpui::geometry::title_bar of that theme gives the bar while the window is not the active one, in place of upstream's foreground (title_bar.rs, RenderOnce for TitleBar)",
         ),
-        (false, Some(r)) => info.colors(stated_claim(
+        (false, Some(colour)) => info.color(claim(
             "window control icon at rest, the bar's text colour",
             "window.title(normal).color",
-            text_color_of(&r.window.title(WindowState::default())),
+            colour,
             "showcase",
         )),
-        (false, None) => info.color(claim(
+        (_, None) => info.color(claim(
             "window control icon at rest, the bar's text colour",
             "foreground",
             t.foreground,
@@ -261,7 +298,11 @@ fn title_bar_colours(
 
 /// What cannot be given to a `TitleBar`, and its height under the installed
 /// 0.8.0 theme `native`; `inactive` as `title_bar_colours`'.
-fn title_bar_notes(info: WidgetInfo, native: Option<&NtTheme>, inactive: bool) -> WidgetInfo {
+fn title_bar_notes(
+    info: WidgetInfo,
+    native: Option<&NtTheme>,
+    inactive: Option<&NtTheme>,
+) -> WidgetInfo {
     let info = match native.and_then(|r| r.window.title_bar_height(WindowState::default())) {
         Some(height) => info.config(
             "height",
@@ -275,28 +316,34 @@ fn title_bar_notes(info: WidgetInfo, native: Option<&NtTheme>, inactive: bool) -
             "TITLE_BAR_HEIGHT, 34px, and settable: TitleBar applies the caller's refinement after it (title_bar.rs, TitleBar). The theme states no window.title_bar(normal).min_size[1]. Only the window controls stay 34px wide",
         ),
     };
-    let kwin_fill = |r: &NtTheme| {
-        r.window.window_icon_rule == Some(native_theme::WindowIconRule::KWinDecoration)
-            && r.window
-                .title_bar(WindowState::default())
-                .stated
-                .contains(native_theme::PartStated::FILL)
+    let stated_fill = |r: &NtTheme| {
+        r.window
+            .title_bar(WindowState::default())
+            .stated
+            .contains(native_theme::PartStated::FILL)
     };
-    if native.is_some_and(kwin_fill) {
-        info.config(
+    let kwin = |r: &NtTheme| {
+        r.window.window_icon_rule == Some(native_theme::WindowIconRule::KWinDecoration)
+    };
+    // The theme the bar's fill is drawn from: the inactive window's while the
+    // window is not the active one.
+    match inactive.or(native) {
+        Some(r) if !stated_fill(r) => info.config(
             "fill",
-            "window.title_bar(normal).fill, flat, as KWin's Breeze decoration fills its bar (kde-more.md K1037), which native_theme_gpui::geometry::title_bar gives the bar under window.window_icon_rule KWinDecoration in place of upstream's gradient (title_bar.rs, default_title_bar_background); while the window is not the active one, the fill of the theme resolved for an inactive window, flat too, through native_theme_gpui::geometry::title_bar_inactive, where that theme states it. A translucent title or caption colour is laid over that fill",
-        )
-    } else if inactive {
-        info.config(
+            "a gradient between title_bar and background, gpui-component's own: the theme the bar is drawn from states no window.title_bar(normal).fill, a scheme colour the reader could not read, and no colour stands in (native_theme_gpui::geometry::title_bar_unmapped and title_bar_inactive_unmapped name it; title_bar.rs, default_title_bar_background)",
+        ),
+        Some(r) if kwin(r) => info.config(
             "fill",
-            "a gradient between window.title_bar(normal).fill of the theme resolved for an inactive window and window.frame(normal).fill, upstream's gradient drawn from the inactive colour, which native_theme_gpui::geometry::title_bar_inactive gives the bar while the window is not the active one, and that theme's window.title(normal).color over native_theme_gpui::geometry::title_bar's text (title_bar.rs, default_title_bar_background)",
-        )
-    } else {
-        info.not_themeable(
+            "window.title_bar(normal).fill, flat, as KWin's Breeze decoration fills its bar (kde-more.md K1037), which native_theme_gpui::geometry::title_bar gives the bar under window.window_icon_rule KWinDecoration in place of upstream's gradient (title_bar.rs, default_title_bar_background); while the window is not the active one, the fill of the theme resolved for an inactive window, flat too, which native_theme_gpui::geometry::title_bar of that theme gives the bar. A translucent title or caption colour is laid over that fill",
+        ),
+        Some(_) if inactive.is_some() => info.config(
+            "fill",
+            "a gradient between window.title_bar(normal).fill of the theme resolved for an inactive window and window.frame(normal).fill, upstream's gradient drawn from the inactive colour, which native_theme_gpui::geometry::title_bar_inactive gives the bar while the window is not the active one, over native_theme_gpui::geometry::title_bar of that theme, which gives the bar that theme's window.title(normal).color (title_bar.rs, default_title_bar_background)",
+        ),
+        _ => info.not_themeable(
             "fill",
             "a gradient between title_bar and background (title_bar.rs, default_title_bar_background); while the window is not the active one, the same gradient from window.title_bar(normal).fill of the theme resolved for an inactive window, through native_theme_gpui::geometry::title_bar_inactive, where that theme states it",
-        )
+        ),
     }
 }
 

@@ -443,11 +443,11 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "title_bar",
-        "window.title(normal)'s family, size, weight and style, and its colour, and typography.line_height_multiplier as the line height, and under window.window_icon_rule KWinDecoration window.title_bar(normal).fill as the bar's flat fill in place of upstream's gradient (kde-more.md K1037) -- the colour displaces the foreground upstream sets on the bar before it refines, and the window controls inherit it, drawing their icons at rest in it; hovered and pressed, they set their own (title_bar.rs, RenderOnce for TitleBar and RenderOnce for WindowControl)",
+        "window.title(normal)'s family, size, weight and style, and its colour where stated, and typography.line_height_multiplier as the line height, and under window.window_icon_rule KWinDecoration window.title_bar(normal).fill where stated as the bar's flat fill in place of upstream's gradient (kde-more.md K1037) -- the colour displaces the foreground upstream sets on the bar before it refines, and the window controls inherit it, drawing their icons at rest in it; hovered and pressed, they set their own (title_bar.rs, RenderOnce for TitleBar and RenderOnce for WindowControl). While Window::is_window_active is false, the builder's of the theme resolved for an inactive window, so that no value of the active window lies under the inactive bar",
     ),
     (
         "title_bar_inactive",
-        "window.title_bar(normal).fill of the theme resolved for an inactive window, drawn as upstream's gradient is from title_bar and the background, window.frame(normal).fill here, or flat under window.window_icon_rule KWinDecoration, as KWin's Breeze decoration fills its bar (kde-more.md K1037), and its window.title(normal).color over native_theme_gpui::geometry::title_bar's text, for a TitleBar while Window::is_window_active is false: TitleBar reads no window activation, painting every bar alike (title_bar.rs, default_title_bar_background and RenderOnce for TitleBar)",
+        "window.title_bar(normal).fill of the theme resolved for an inactive window, drawn as upstream's gradient is from title_bar and the background, window.frame(normal).fill here, over native_theme_gpui::geometry::title_bar of that theme, for a TitleBar while Window::is_window_active is false: TitleBar reads no window activation, painting every bar alike (title_bar.rs, default_title_bar_background and RenderOnce for TitleBar). Nothing under window.window_icon_rule KWinDecoration, where geometry::title_bar of that theme fills the bar flat already, as KWin's Breeze decoration fills it (kde-more.md K1037), nor where that theme states no fill: gpui-component's own gradient stays",
     ),
     (
         "editor",

@@ -2327,8 +2327,12 @@ fn the_theme_tabs_window_section_names_the_mode() {
             .find(|(w, _)| *w == what)
             .map(|(_, v)| v.clone())
     };
-    let server =
-        crate::inspector::window_rows(gpui::Decorations::Server, None, gpui::Edges::all(px(0.)));
+    let server = crate::inspector::window_rows(
+        gpui::Decorations::Server,
+        None,
+        gpui::Edges::all(px(0.)),
+        None,
+    );
     assert!(
         value(&server, "decorations").is_some_and(|v| v.starts_with("server-side")),
         "the server-side rows do not name the mode: {server:?}"
@@ -2351,7 +2355,7 @@ fn the_theme_tabs_window_section_names_the_mode() {
         );
     }
     let client =
-        crate::inspector::window_rows(CLIENT_SIDE, Some(px(20.)), gpui::Edges::all(px(20.)));
+        crate::inspector::window_rows(CLIENT_SIDE, Some(px(20.)), gpui::Edges::all(px(20.)), None);
     assert!(
         value(&client, "decorations").is_some_and(|v| v.starts_with("client-side")),
         "the client-side rows do not name the mode: {client:?}"
@@ -2418,8 +2422,12 @@ fn the_window_frame_row_names_the_platforms_frame() {
             "{os}: {decorations}"
         );
     }
-    let rows =
-        crate::inspector::window_rows(gpui::Decorations::Server, None, gpui::Edges::all(px(0.)));
+    let rows = crate::inspector::window_rows(
+        gpui::Decorations::Server,
+        None,
+        gpui::Edges::all(px(0.)),
+        None,
+    );
     let value = |what: &str| {
         rows.iter()
             .find(|(w, _)| *w == what)
@@ -20065,6 +20073,128 @@ fn an_unread_inactive_header_background_leaves_the_tools_area_unfilled(cx: &mut 
     };
     assert_eq!(blocks(active_block), 0, "the active theme's block");
     assert_eq!(blocks(preset_block), 0, "the preset's inactive block");
+    // Review gpui 37e, MINOR 2: no block of any colour, the window's fill
+    // among them: no quad drawn across the sample's width from row 0.
+    let width = cx.update(|window, _| f32::from(window.viewport_size().width));
+    let blocks_at_top: Vec<_> = quads
+        .iter()
+        .filter(|q| q.bounds.top().0 == 0. && q.bounds.size.width.0 >= width)
+        .filter(|q| q.background.as_solid().is_none_or(|c| c.a > 0.))
+        .map(|q| (q.bounds, q.background.as_solid()))
+        .collect();
+    assert!(
+        blocks_at_top.is_empty(),
+        "a block across the tools area from row 0: {blocks_at_top:?}"
+    );
+}
+
+/// Review gpui 37e S2: under kde-breeze read with the title bar's colour
+/// unread in both window states (`OsColors::kde_title_bar_unread`
+/// `[true; 2]`), which leaves the title bar's fill and the window's frame
+/// line unstated (core rounds 87 and 88), the installed `title_bar`,
+/// `title_bar_border` and `window_border` are gpui-component's own,
+/// `geometry::title_bar_unmapped` and `title_bar_inactive_unmapped` name the
+/// homes, and the showcase says so where it named the model's keys: the
+/// three Theme Map swatches' branch notes, which say the stated value under
+/// kde-breeze as bundled, the Theme tab's frame colour, and the title bar's
+/// Widget Info in an active and an inactive window.
+#[test]
+fn an_unread_title_bar_colour_is_components_and_said_so() {
+    use crate::demo::ThemeToken;
+    use native_theme::{Contrast, OsColors, PartStated, Scheme, SystemOverrides, WindowState};
+    let mut colours = OsColors::default();
+    colours.kde_title_bar_unread = [true; 2];
+    let mut system = SystemOverrides::default();
+    system.color_schemes = vec![((Scheme::Light, Contrast::Normal), colours)];
+    system.scheme = Some(Scheme::Light);
+    let theme =
+        native_theme::Theme::preset(native_theme::Preset::KdeBreeze).with_system_overrides(system);
+    let light = native_theme::ThemeContext::light();
+    let r = theme.resolve(&light);
+    let inactive = theme.resolve(&native_theme::ThemeContext::light().with_window_active(false));
+    let bundled = native_theme::Theme::preset(native_theme::Preset::KdeBreeze).resolve(&light);
+    let normal = WindowState::default();
+    assert!(
+        !r.window.title_bar(normal).stated.contains(PartStated::FILL)
+            && !r.window.frame(normal).stated.contains(PartStated::STROKE),
+        "precondition: no title-bar fill and no frame line stated"
+    );
+    let homes = |unmapped: Vec<native_theme_gpui::Unmapped>| {
+        unmapped
+            .iter()
+            .map(native_theme_gpui::Unmapped::home)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        homes(native_theme_gpui::geometry::title_bar_unmapped(&r)),
+        [
+            "window.title_bar(normal).fill",
+            "window.frame(normal).stroke.color"
+        ],
+        "the active bar's report"
+    );
+    assert_eq!(
+        homes(native_theme_gpui::geometry::title_bar_inactive_unmapped(
+            &inactive
+        )),
+        ["window.title_bar(normal).fill, inactive"],
+        "the inactive bar's report"
+    );
+    let mapped = native_theme_gpui::to_theme(&r);
+    assert!(
+        mapped.is_ok(),
+        "the theme maps: {:?}",
+        mapped.as_ref().err()
+    );
+    let Ok(t) = mapped else {
+        return;
+    };
+    // The connector writes one frame line to both borders
+    // (native-theme-gpui/colors.rs, `assign_tab_sidebar`), so where the theme
+    // states none both are gpui-component's own window_border.
+    let own = gpui_component::theme::ThemeColor::light();
+    assert_eq!(
+        (t.title_bar, t.title_bar_border, t.window_border),
+        (own.title_bar, own.window_border, own.window_border),
+        "gpui-component's own title_bar and window_border"
+    );
+    for (name, token) in [
+        ("title_bar", ThemeToken::TitleBar),
+        ("title_bar_border", ThemeToken::TitleBarBorder),
+        ("window_border", ThemeToken::WindowBorder),
+    ] {
+        let swatch = crate::info::theme_map::swatch(&t, token, Some(&r)).to_text();
+        assert!(
+            swatch.contains("is gpui-component's own"),
+            "{name}: the swatch does not say gpui-component's own: {swatch}"
+        );
+        assert!(
+            crate::info::theme_map::title_bar_note(token, &bundled)
+                .is_some_and(|note| note.ends_with("as it is")),
+            "{name}: kde-breeze as bundled states the value"
+        );
+    }
+    assert!(
+        crate::inspector::frame_colour(Some(&r)).contains("gpui-component's own"),
+        "the frame colour row"
+    );
+    assert!(
+        !crate::inspector::frame_colour(Some(&bundled)).contains("gpui-component's own"),
+        "the frame colour row under kde-breeze as bundled"
+    );
+    let active_info = crate::info::chrome::title_bar(&t, "title", Some(&r), None).to_text();
+    assert!(
+        active_info.contains(
+            "gpui-component's own at window.title_bar(normal).fill, window.frame(normal).stroke.color:"
+        ),
+        "the active bar's Widget Info: {active_info}"
+    );
+    let inactive_info =
+        crate::info::chrome::title_bar(&t, "title", Some(&r), Some(&inactive)).to_text();
+    assert!(
+        inactive_info.contains("window.title_bar(normal).fill, inactive"),
+        "the inactive bar's Widget Info: {inactive_info}"
+    );
 }
 
 /// Install `r` as the 0.8.0 theme, as an application that changed the

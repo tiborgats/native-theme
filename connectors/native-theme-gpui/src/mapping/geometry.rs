@@ -102,7 +102,7 @@ use gpui_component::Size;
 use gpui_component::dialog::DialogEntrance;
 use native_theme::{ResolvedTheme, StatusKind, WidgetState};
 
-use super::{Mapped, builders};
+use super::{Mapped, Unmapped, builders};
 
 /// The builders of the form `fn(&ResolvedTheme) -> Mapped<T>`, each with
 /// its doc comment, and, for the tests, the comparison of each with the
@@ -794,7 +794,10 @@ builders! {
     /// `KWinDecoration`) the bar is filled flat with `window.title_bar(normal).fill`,
     /// as KWin's Breeze decoration fills it (kde-more.md K1037), in place of upstream's
     /// gradient, so a translucent title or caption colour is laid over the colour the
-    /// theme states; unstated (an unread scheme colour), upstream's own.
+    /// theme states; unstated (an unread scheme colour), upstream's own, as
+    /// is the title's colour where unstated ([`title_bar_unmapped`] names
+    /// both). An inactive window's bar is this builder's of the theme
+    /// resolved for an inactive window, under [`title_bar_inactive`].
     title_bar -> StyleRefinement;
     /// A toolbar row (docs/platform-facts.md §2.13), the application's own or
     /// gpui-component's `Toolbar`: its height the content's, at least
@@ -1044,14 +1047,16 @@ pub fn status_tag(r: &ResolvedTheme, kind: StatusKind) -> Mapped<StyleRefinement
     builders::status_tag(r, kind)
 }
 
-/// A `TitleBar` of a window that is not the active one: the title bar's
-/// fill, `window.title_bar(normal).fill`, and the title's colour,
-/// `window.title(normal).color`, of `inactive`, the theme `r` resolved for
-/// an inactive window (`ThemeContext::window_active` false), over the
-/// window's fill of `r`, `window.frame(normal).fill`. Apply it after
-/// [`title_bar`] while gpui's `Window::is_window_active` is false (gpui
-/// `src/window.rs:3663`); gpui redraws the window when that changes
-/// (`:2519-2536`).
+/// A `TitleBar` of a window that is not the active one: gpui-component's
+/// gradient drawn from the title bar's fill, `window.title_bar(normal).fill`,
+/// of `inactive`, the theme `r` resolved for an inactive window
+/// (`ThemeContext::window_active` false), over the window's fill of `r`,
+/// `window.frame(normal).fill`. While gpui's `Window::is_window_active` is
+/// false (gpui `src/window.rs:3663`; gpui redraws the window when that
+/// changes, `:2519-2536`), refine the bar with [`title_bar`] of `inactive`,
+/// not of `r`, which gives it the inactive title's colour and, under KWin's
+/// decoration, the inactive fill flat, and then with this, so that no value
+/// of the active window lies under the inactive bar.
 ///
 /// Colour, carried because neither `TitleBar` nor `ThemeColor` knows of a
 /// window's activation: upstream paints every bar the same, a gradient from
@@ -1060,22 +1065,48 @@ pub fn status_tag(r: &ResolvedTheme, kind: StatusKind) -> Mapped<StyleRefinement
 /// The refinement's fill is that gradient drawn from the inactive fill in
 /// place of `title_bar`, over the window's fill as `background`, so an
 /// inactive bar has the active one's shape, and a theme whose inactive pair
-/// is the active one draws the same bar in both states; its text colour
-/// replaces [`title_bar`]'s. Where `inactive` states KWin's decoration
-/// (`window.window_icon_rule` `KWinDecoration`) and the inactive fill, the
-/// bar is filled flat with that fill, as [`title_bar`] fills the active one
-/// (kde-more.md K1037). Where `inactive` leaves the fill or the colour
-/// unstated, a scheme colour the reader could not read, and `r` states the
-/// active one, it is `Unmapped` at the inactive key
-/// (`window.title_bar(normal).fill, inactive` or
-/// `window.title(normal).color, inactive`), as the inactive bar would else
-/// keep the active one's; where neither states it, both bars keep
-/// gpui-component's. A separate builder, not a parameter of
-/// [`title_bar`], as [`button_disabled`] and [`button_checked`] are for a
-/// Button's states: [`title_bar`]'s signature stays, and an active bar takes
-/// nothing more.
+/// is the active one draws the same bar in both states. Where `inactive`
+/// states KWin's decoration (`window.window_icon_rule` `KWinDecoration`) it
+/// sets nothing: [`title_bar`] of `inactive` fills the bar flat with the
+/// inactive fill, as it fills the active one (kde-more.md K1037). Where
+/// `inactive` leaves the fill unstated, a scheme colour the reader could
+/// not read, it sets nothing either, and the bar keeps gpui-component's own
+/// gradient from `title_bar`; [`title_bar_inactive_unmapped`] names each
+/// half of the inactive bar the theme leaves so, and each other half is
+/// drawn as stated. A separate builder, not a parameter of [`title_bar`], as
+/// [`button_disabled`] and [`button_checked`] are for a Button's states:
+/// [`title_bar`]'s signature stays, and an active bar takes nothing more.
 pub fn title_bar_inactive(r: &ResolvedTheme, inactive: &ResolvedTheme) -> Mapped<StyleRefinement> {
     builders::title_bar_inactive(r, inactive)
+}
+
+/// The homes of `r`'s title bar the theme leaves unstated, where the
+/// reader could not read a scheme colour (core's
+/// `OsColors::kde_title_bar_unread`, `kde_title_text_unread`):
+/// `window.title_bar(normal).fill`, the bar's fill, which [`title_bar`]
+/// and the installed `ThemeColor::title_bar` then leave gpui-component's;
+/// `window.title(normal).color`, the title's colour, which [`title_bar`]
+/// leaves gpui-component's; and `window.frame(normal).stroke.color`, the
+/// window's frame line, which the installed `title_bar_border` and
+/// `window_border` then leave gpui-component's (a per-side line gpui cannot
+/// draw in one colour too). No colour stands in for any of them. Empty
+/// where the theme states all three.
+#[must_use]
+pub fn title_bar_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
+    builders::title_bar_unmapped(r)
+}
+
+/// The homes of the title bar of `inactive`, the theme resolved for an
+/// inactive window, that it leaves unstated, at the inactive keys:
+/// `window.title_bar(normal).fill, inactive` and
+/// `window.title(normal).color, inactive`. An inactive window's bar, built
+/// by [`title_bar`] of `inactive` and [`title_bar_inactive`], keeps
+/// gpui-component's own there, never the active window's value, and draws
+/// the other half as `inactive` states it. Empty where `inactive` states
+/// both.
+#[must_use]
+pub fn title_bar_inactive_unmapped(inactive: &ResolvedTheme) -> Vec<Unmapped> {
+    builders::title_bar_inactive_unmapped(inactive)
 }
 
 /// The fill and label colour of a toggle Button that is on
