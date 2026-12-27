@@ -404,11 +404,6 @@
     },
     "frame": {
       "fill": "#31363b",
-      "stroke": {
-        "width": 1.0,
-        "color": "#535659",
-        "align": "outside"
-      },
       "corners": 5.0,
       "shadows": [
         {

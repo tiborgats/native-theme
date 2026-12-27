@@ -427,7 +427,10 @@ pub struct OsColors {
     /// a colour the client does not have as read: with the Header group the
     /// `[Colors:Header][Inactive]` subgroup's where the file has it, else
     /// the Header group's, a missing one the Window group's, as
-    /// [`Self::kde_header_unread`]; without the Header group the active
+    /// [`Self::kde_header_unread`], but, without that subgroup, unknown where
+    /// the Header group lacks it, the file has `[Colors:Window][Inactive]` and
+    /// the inactive effects are off (which Window group the client reads then
+    /// not measured); without the Header group the active
     /// one's, through the inactive effects where they are on (measured, probe
     /// Q73, its `analysis/client.txt`: under `[WM]` the client's inactive
     /// Header background the Window set's, #eff0f1 in K1236's
@@ -442,10 +445,19 @@ pub struct OsColors {
     /// effects on also where that background is unknown, as the effects take
     /// the text against it.
     pub kde_header_inactive_foreground_unread: bool,
-    /// KDE: whether `[Colors:View] ForegroundNormal` is written in a form
-    /// the reader does not read: the window's outline, which KWin's Breeze
-    /// mixes from the View set's text (kde.md B16), is then not stated.
+    /// KDE: whether `[Colors:View] ForegroundNormal` is a colour the reader
+    /// does not know where the file states a scheme: written in a form the
+    /// reader does not read, or missing, KColorScheme's default View text not
+    /// measured. The window's outline, which KWin's Breeze mixes from the
+    /// View set's text (kde.md B16), is then not stated.
     pub kde_view_foreground_unread: bool,
+    /// KDE: whether the file states a colour scheme, a `[Colors:*]` group,
+    /// without the `[Colors:Header]` group: the client's Header set is then
+    /// the Window set's, an inactive window's the active one through the
+    /// inactive effects (measured, probe Q73, its `analysis/client.txt`;
+    /// [`Self::kde_header_inactive_background_unread`]). A file that states
+    /// no scheme reads `false`: its Header set is the preset's.
+    pub kde_header_from_window: bool,
 }
 
 impl OsColors {
@@ -513,6 +525,7 @@ impl OsColors {
             kde_header_inactive_background_unread: false,
             kde_header_inactive_foreground_unread: false,
             kde_view_foreground_unread: false,
+            kde_header_from_window: false,
         }
     }
 
@@ -556,6 +569,7 @@ impl OsColors {
             kde_header_inactive_background_unread: _,
             kde_header_inactive_foreground_unread: _,
             kde_view_foreground_unread: _,
+            kde_header_from_window: _,
         } = self;
         surfaces
             .as_ref()

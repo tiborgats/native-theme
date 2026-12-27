@@ -673,6 +673,12 @@ struct SchemeColors {
     /// ([`OsColors::kde_view_foreground_unread`]): the outline then not
     /// stated.
     view_foreground_unread: bool,
+    /// Whether the client's Header set is the Window set's, the system's
+    /// scheme stated without a `[Colors:Header]` group
+    /// ([`OsColors::kde_header_from_window`]): an inactive window's Header
+    /// pair then the active one through the inactive effects
+    /// ([`header_pair`]); false in the constants.
+    header_from_window: bool,
 }
 
 /// The light scheme's constants.
@@ -1431,6 +1437,7 @@ const LIGHT: SchemeColors = SchemeColors {
     header_background_unread: [false; 2],
     header_foreground_unread: [false; 2],
     view_foreground_unread: false,
+    header_from_window: false,
 };
 
 /// The dark scheme's constants.
@@ -2126,6 +2133,7 @@ const DARK: SchemeColors = SchemeColors {
     header_background_unread: [false; 2],
     header_foreground_unread: [false; 2],
     view_foreground_unread: false,
+    header_from_window: false,
 };
 
 /// The UI font's family.
@@ -5909,6 +5917,7 @@ fn lay_system_over(c: &mut SchemeColors, os: &OsColors) {
     c.header_background_unread = [header_bg_unread, os.kde_header_inactive_background_unread];
     c.header_foreground_unread = [header_fg_unread, os.kde_header_inactive_foreground_unread];
     c.view_foreground_unread = os.kde_view_foreground_unread;
+    c.header_from_window = os.kde_header_from_window;
 
     derive(
         c,
@@ -13174,9 +13183,11 @@ fn menu(
 /// K950, K968, K971): the Header set's background,
 /// its Inactive one in an inactive window (`window_active` false) (kde.md
 /// B17: breezestyle.cpp:1341 at breeze v6.8.2; BreezeLight.colors:73,
-/// BreezeDark.colors:74; measured), the inactive title bar's colour (K968:
-/// a marked `[Colors:Header][Inactive]` BackgroundNormal is the block's and
-/// the bars', the window's fill staying its own); the
+/// BreezeDark.colors:74; measured), as [`header_pair`] gives it: with the
+/// Header group the inactive title bar's colour (K968: a marked
+/// `[Colors:Header][Inactive]` BackgroundNormal is the block's and the
+/// bars', the window's fill staying its own), without it the active Header
+/// background through the inactive effects; the
 /// window's background where Breeze does not draw the tools area (kde.md R9:
 /// breezestyle.cpp `drawWidgetPrimitive` at breeze v6.8.4 guards the fill
 /// alone, the line below it is drawn either way). `None` where the
@@ -13196,14 +13207,16 @@ fn bar_background(c: &SchemeColors, window_active: bool) -> Option<Color> {
 /// `None` where the system's colours leave it unknown
 /// ([`SchemeColors::header_background_unread`],
 /// [`SchemeColors::header_foreground_unread`]), the preset's not standing
-/// in. In an inactive window, with the Header group, the Inactive group's
-/// (the inactive title bar's, kde.md B17, kde-more.md K916, K968: the
-/// `[Colors:Header][Inactive]` subgroup's where the file has it, else the
-/// group's, through the inactive effects); without it the active Header
-/// colours through the inactive effects, not the title bar's `[WM]`
+/// in. In an inactive window, where the system's scheme is stated without
+/// the Header group ([`SchemeColors::header_from_window`]), the active
+/// Header colours through the inactive effects, not the title bar's `[WM]`
 /// colours (measured, probe Q73, K1236's `wmnn_raw_nosub_light`, its
 /// `analysis/client.txt`: the client's inactive Header background #eff0f1,
-/// the Window set's, under `[WM]`'s #ebd7e1).
+/// the Window set's, under `[WM]`'s #ebd7e1); else the Inactive group's
+/// (the inactive title bar's, kde.md B17, kde-more.md K916, K968: the
+/// `[Colors:Header][Inactive]` subgroup's where the file has it, else the
+/// group's, through the inactive effects), the preset's where the system
+/// states no scheme.
 fn header_pair(c: &SchemeColors, window_active: bool) -> SurfaceColors {
     let [active_bg_unread, inactive_bg_unread] = c.header_background_unread;
     let [active_fg_unread, inactive_fg_unread] = c.header_foreground_unread;
@@ -13214,17 +13227,17 @@ fn header_pair(c: &SchemeColors, window_active: bool) -> SurfaceColors {
             active_bg_unread,
             active_fg_unread,
         )
-    } else if c.header_group {
+    } else if c.header_from_window {
         (
-            c.title_bar_inactive_background,
-            c.title_bar_inactive_foreground,
+            c.toolbar_background,
+            c.header_foreground,
             inactive_bg_unread,
             inactive_fg_unread,
         )
     } else {
         (
-            c.toolbar_background,
-            c.header_foreground,
+            c.title_bar_inactive_background,
+            c.title_bar_inactive_foreground,
             inactive_bg_unread,
             inactive_fg_unread,
         )
@@ -13312,15 +13325,21 @@ fn menu_bar(c: &SchemeColors, roles: &ColorRoles, window_active: bool) -> MenuBa
             [PartProp::Fill(Paint::None), PartProp::Stroke(Stroke::None)],
         )
         .build();
+    // The Header set's background and text, active and in the window's state, all known: the
+    // disabled title's colour is derived from them, and where it is not stated the rest colour,
+    // which a disabled title would take then, is not stated either ([`header_pair`])
+    let [active_header, state_header] = [true, window_active].map(|state| header_pair(c, state));
+    let header_known = [active_header, state_header]
+        .iter()
+        .all(|pair| pair.background.is_some() && pair.foreground.is_some());
     let item_label = RuleBuilder::new(TextStyle::default())
-        // `menu_bar.item_label` at rest: kde-more.md K809 (measured, probe Q37): #232629 / #fcfcfc,
-        // the colours `header_foreground` holds (the row does not tell which colour set Qt drew
-        // them from); where the system's colours leave the Header set's text unknown, not stated
-        // ([`header_pair`])
+        // `menu_bar.item_label` at rest: kde-more.md K809 (measured, probe Q37, an active window):
+        // #232629 / #fcfcfc, the colours `header_foreground` holds (the row does not tell which
+        // colour set Qt drew them from); where the system's colours leave the Header set unknown,
+        // not stated, nor in an inactive window whose Inactive Header text is another than the
+        // active one (not measured)
         .base(
-            [true, window_active]
-                .iter()
-                .all(|&state| header_pair(c, state).foreground.is_some())
+            (header_known && state_header.foreground == active_header.foreground)
                 .then_some(TextProp::Color(c.header_foreground)),
         )
         .rules(
@@ -13336,9 +13355,11 @@ fn menu_bar(c: &SchemeColors, roles: &ColorRoles, window_active: bool) -> MenuBa
             [TextProp::Color(roles.accent.foreground)],
         )
         // `menu_bar.item_label` DISABLED: kde-more.md K222 (measured): the Header set's Disabled
-        // WindowText, a disabled tool bar button's
-        .rule(
-            RuleSelector::on(WidgetState::DISABLED),
+        // WindowText, a disabled tool bar button's, derived from the Header set's background and
+        // text: where the system's colours leave either unknown, active or in the window's state,
+        // not stated
+        .rules(
+            header_known.then(|| RuleSelector::on(WidgetState::DISABLED)),
             [TextProp::Color(c.toolbar_button_disabled_foreground)],
         )
         .build();

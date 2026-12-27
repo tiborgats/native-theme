@@ -21573,8 +21573,17 @@ fn a_window_value_the_reader_does_not_read_leaves_the_header_set_unstated() {
                     let separator = theme.toolbar.separator(state);
                     assert_eq!(separator.stated.contains(PartStated::FILL), line, "{at}");
                 }
-                let label = theme.menu_bar.item_label(WidgetState::NONE);
-                assert_eq!(label.stated.contains(TextStated::COLOR), fg_known, "{at}");
+                // Review 89, M2: the disabled title's colour is derived from the Header set's
+                // background and text; where either is unknown neither it nor the rest colour,
+                // which a disabled title would take, is stated
+                for state in [WidgetState::NONE, WidgetState::DISABLED] {
+                    let label = theme.menu_bar.item_label(state);
+                    assert_eq!(
+                        label.stated.contains(TextStated::COLOR),
+                        line,
+                        "{at} {state:?}"
+                    );
+                }
             }
         }
     }
@@ -21633,22 +21642,27 @@ fn an_inactive_window_s_header_set_is_the_client_s() -> TestResult {
     Ok(())
 }
 
-/// Review 88, S3: the window's outline mixes the View set's text: where the reader does not read
-/// it, not stated, the preset's not standing in.
+/// Review 88, S3; review 89, S1: the window's outline mixes the View set's text: where the reader
+/// does not read it, or the file states a scheme without it (KColorScheme's default View text not
+/// measured), not stated, the preset's not standing in.
 #[cfg(all(target_os = "linux", feature = "kde"))]
 #[test]
 fn a_view_text_the_reader_does_not_read_states_no_outline() {
     use crate::reader::kde::snapshot_from_kdeglobals;
     use crate::window::WindowState;
 
-    for (view, stated) in [("252,252,252", true), ("252,252", false)] {
+    for (view, stated) in [
+        ("ForegroundNormal=252,252,252\n", true),
+        ("ForegroundNormal=252,252\n", false),
+        ("BackgroundNormal=35,38,41\n", false),
+    ] {
         let mut ini = crate::kde::create_kde_parser();
         crate::kde::read_kconfig(
             &mut ini,
             &format!(
                 "[Colors:Window]\nBackgroundNormal=32,35,38\nForegroundNormal=10,20,30\n\
                  [Colors:Header]\nBackgroundNormal=41,44,48\nForegroundNormal=4,5,6\n\
-                 [Colors:View]\nForegroundNormal={view}\n"
+                 [Colors:View]\n{view}"
             ),
         );
         let snapshot = snapshot_from_kdeglobals(&ini, None, None);
@@ -21663,6 +21677,119 @@ fn a_view_text_the_reader_does_not_read_states_no_outline() {
                 "{view} {active}"
             );
         }
+    }
+}
+
+/// Review 89, M1: a kdeglobals that states no colour scheme, `[KDE] contrast` alone, keeps the
+/// preset's Inactive Header set in an inactive window, Breeze's #eff0f1 / #232629 and #202326 /
+/// #fcfcfc (K916, K968), in `colors.header` and the tools area's fill, not the active Header set.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn a_file_that_states_no_scheme_keeps_the_preset_s_inactive_header_set() {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::WindowState;
+
+    let mut ini = crate::kde::create_kde_parser();
+    crate::kde::read_kconfig(&mut ini, "[KDE]\ncontrast=4\n");
+    let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+    assert!(!snapshot.overrides.color_schemes.is_empty());
+    for (scheme, [background, foreground]) in [
+        (Scheme::Light, [0xeff0f1, 0x232629]),
+        (Scheme::Dark, [0x202326, 0xfcfcfc]),
+    ] {
+        let mut overrides = snapshot.overrides.clone();
+        for ((of, _), _) in &mut overrides.color_schemes {
+            *of = scheme;
+        }
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(overrides)
+            .resolve(
+                &snapshot
+                    .context
+                    .clone()
+                    .with_scheme(scheme)
+                    .with_window_active(false),
+            );
+        let header = &theme.colors.header;
+        assert_eq!(header.background, Some(hex(background)), "{scheme:?}");
+        assert_eq!(header.foreground, Some(hex(foreground)), "{scheme:?}");
+        let area = theme.window.tools_area(WindowState::default());
+        assert_eq!(area.fill, Paint::Solid(hex(background)), "{scheme:?}");
+    }
+}
+
+/// Review 89, S2: the menu bar's titles at rest are lettered in the active Header text (K809, an
+/// active window); in an inactive window whose Inactive Header text is another (probe Q76's
+/// `b_h_hex_raw_<s>`: #8c5a28 / #dcaa6e against #3c145a / #e6d296) not measured, not stated; with
+/// no `[Colors:Header][Inactive]` subgroup, the same text, stated in both states.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn an_inactive_title_s_text_unlike_the_active_one_is_not_stated() -> TestResult {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+
+    let fixture = |name: &str| {
+        std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures/kde-q76")
+                .join(format!("{name}.kdeglobals")),
+        )
+    };
+    let lone = "[Colors:View]\nBackgroundNormal=1,1,1\nForegroundNormal=2,2,2\n\
+                [Colors:Window]\nBackgroundNormal=32,35,38\nForegroundNormal=10,20,30\n\
+                [Colors:Header]\nBackgroundNormal=41,44,48\nForegroundNormal=4,5,6\n";
+    for (text, inactive_stated) in [
+        (fixture("b_h_hex_raw_light")?, false),
+        (fixture("b_h_hex_raw_dark")?, false),
+        (lone.to_owned(), true),
+    ] {
+        let mut ini = crate::kde::create_kde_parser();
+        crate::kde::read_kconfig(&mut ini, &text);
+        let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+        for (active, stated) in [(true, true), (false, inactive_stated)] {
+            let at = format!("{text} {active}");
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(snapshot.overrides.clone())
+                .resolve(&snapshot.context.clone().with_window_active(active));
+            let label = theme.menu_bar.item_label(WidgetState::NONE);
+            assert_eq!(label.stated.contains(TextStated::COLOR), stated, "{at}");
+            let disabled = theme.menu_bar.item_label(WidgetState::DISABLED);
+            assert!(disabled.stated.contains(TextStated::COLOR), "{at}");
+        }
+    }
+    Ok(())
+}
+
+/// Review 89, MINOR 4: with the Header group, no `[Colors:Header][Inactive]` subgroup, the
+/// Window group's `[Inactive]` subgroup and the inactive effects off, a key the Header group
+/// lacks, which the client takes from the Window set, is unknown in an inactive window (which
+/// Window group it reads then not measured, as without the Header group): the inactive Header
+/// background and the tools area's fill not stated, the Header group's own text stated; the
+/// active ones the Window group's background and the Header group's text.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn an_inactive_header_key_from_the_window_subgroup_is_not_stated() {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::WindowState;
+
+    let mut ini = crate::kde::create_kde_parser();
+    crate::kde::read_kconfig(
+        &mut ini,
+        "[Colors:View]\nBackgroundNormal=1,1,1\nForegroundNormal=2,2,2\n\
+         [Colors:Window]\nBackgroundNormal=32,35,38\nForegroundNormal=10,20,30\n\
+         [Colors:Window][Inactive]\nBackgroundNormal=215,230,205\n\
+         [Colors:Header]\nForegroundNormal=4,5,6\n",
+    );
+    let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+    for active in [true, false] {
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(snapshot.overrides.clone())
+            .resolve(&snapshot.context.clone().with_window_active(active));
+        let header = &theme.colors.header;
+        let background = active.then(|| hex(0x202326));
+        assert_eq!(header.background, background, "{active}");
+        assert_eq!(header.foreground, Some(hex(0x040506)), "{active}");
+        let area = theme.window.tools_area(WindowState::default());
+        assert_eq!(area.stated.contains(PartStated::FILL), active, "{active}");
     }
 }
 
@@ -22287,6 +22414,7 @@ fn a_title_bar_colour_the_reader_does_not_read_is_not_stated() {
             &mut ini,
             &format!(
                 "[Colors:Window]\nBackgroundNormal=32,35,38\nForegroundNormal=10,20,30\n\
+                 [Colors:View]\nForegroundNormal=252,252,252\n\
                  [Colors:Header]\n{header}[Colors:Header][Inactive]\n{sub}"
             ),
         );

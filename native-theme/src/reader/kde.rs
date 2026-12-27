@@ -227,7 +227,7 @@ pub(crate) fn overrides_from_kdeglobals(
         diagnostics.push(diagnostic);
         None
     });
-    diagnostics.extend(unread_values(ini, KDEGLOBALS_SOURCE));
+    diagnostics.extend(unread_values(ini, KDEGLOBALS_SOURCE, &[]));
     diagnostics.extend(negative_factor_report(ini));
     SystemOverrides {
         color_schemes: stated(colors)
@@ -459,8 +459,15 @@ fn look_and_feel_files(
 /// TintFactor` where the key is there (a value that is no number reads as
 /// KConfig's default, `DefaultTintFactor`: kconfiggroup.cpp
 /// `convertToQVariant` at kconfig v6.33.0) and `TitlebarIsAccentColored`, else
-/// `accentActiveTitlebar`, else false.
-pub(crate) fn scheme_file(text: &str) -> KdeSchemeFile {
+/// `accentActiveTitlebar`, else false. With it the diagnostics of the values
+/// the file states that the reader does not read as written
+/// ([`unread_values`] over the file as Plasma writes it, the source
+/// [`SCHEME_FILE_SOURCE`]), whose colours are left to the preset: only values
+/// that reach the colours, so not `[Colors:Header][Inactive]`'s where Plasma
+/// writes the `[Colors:Window]` keys over them (those reported as the Window
+/// group's), nor `[Colors:Window][Inactive]`'s, which is not read, where the
+/// file has neither a Header group nor `[WM]`.
+fn read_scheme_file(text: &str) -> (KdeSchemeFile, Vec<DiagnosticEntry>) {
     let mut file = create_kde_parser();
     read_kconfig(&mut file, text);
     let has_header = has_group(&file, HEADER);
@@ -473,7 +480,15 @@ pub(crate) fn scheme_file(text: &str) -> KdeSchemeFile {
             .unwrap_or(DEFAULT_TINT_FACTOR)
     });
     let mut written = file.clone();
-    if has_header && has_group(&file, HEADER_INACTIVE) && tint_factor.is_none() {
+    let header_inactive_replaced =
+        has_header && has_group(&file, HEADER_INACTIVE) && tint_factor.is_none();
+    let window_set_to_wm = !has_header && !has_group(&file, "WM");
+    let skip: &[&str] = match (header_inactive_replaced, window_set_to_wm) {
+        (true, _) => &[HEADER_INACTIVE],
+        (false, true) => &[WINDOW_INACTIVE],
+        (false, false) => &[],
+    };
+    if header_inactive_replaced {
         written.remove_section(HEADER_INACTIVE);
         for key in COLOUR_SET_KEYS {
             if let Some(value) = file.get(WINDOW, key) {
@@ -493,7 +508,7 @@ pub(crate) fn scheme_file(text: &str) -> KdeSchemeFile {
     // With both Header groups the tool writes `[WM]` from them, which KWin does not draw: it
     // draws the Header groups as written, the subgroup Window's, the close Window's negative or
     // 218,68,83 (K1249, K1250, probe Q75).
-    if !has_header && !has_group(&file, "WM") {
+    if window_set_to_wm {
         let background = window_title_value(&file, WINDOW, "BackgroundNormal");
         let foreground = window_title_value(&file, WINDOW, "ForegroundNormal");
         let [invalid, _] = title_text_invalid(&file);
@@ -529,7 +544,18 @@ pub(crate) fn scheme_file(text: &str) -> KdeSchemeFile {
     let titlebar_is_accent_colored = kconfig_bool(file.get("General", "TitlebarIsAccentColored"))
         .or_else(|| kconfig_bool(file.get("General", "accentActiveTitlebar")))
         .unwrap_or(false);
-    KdeSchemeFile::new(colors, tint_factor, titlebar_is_accent_colored)
+    (
+        KdeSchemeFile::new(colors, tint_factor, titlebar_is_accent_colored),
+        unread_values(&written, SCHEME_FILE_SOURCE, skip),
+    )
+}
+
+/// The colour scheme file `text` as [`read_scheme_file`] reads it, without
+/// its diagnostics.
+#[cfg(test)]
+pub(crate) fn scheme_file(text: &str) -> KdeSchemeFile {
+    let (file, _) = read_scheme_file(text);
+    file
 }
 
 /// The twelve colour keys of a colour set.
@@ -555,9 +581,12 @@ const COLOUR_SET_KEYS: [&str; 12] = [
 /// scheme, its colours with `[General] AccentColor` laid in as Plasma lays it
 /// when it switches ([`kde_scheme_under_accent`]; kde-more.md K104 (3), K156),
 /// as the other scheme's entry of `color_schemes`, the values of that file
-/// the reader does not read in `diagnostics` ([`scheme_file_reports`]), and
+/// the reader does not read in `diagnostics` ([`read_scheme_file`]), and
 /// the icon theme it names with its sizes as the other scheme's (backlog
-/// 1671).
+/// 1671). The values of `in_use` the reader does not read are reported too,
+/// as an explicit accent is laid into that file's colours, not into
+/// kdeglobals' ([`kde_scheme_under_accent`]); a report kdeglobals already
+/// gives, the same value, once.
 pub(crate) fn lay_scheme_files(
     overrides: &mut SystemOverrides,
     ini: &Ini,
@@ -565,16 +594,24 @@ pub(crate) fn lay_scheme_files(
     other: Option<(Scheme, LookAndFeelFiles)>,
 ) {
     if let Some(text) = in_use {
-        overrides
-            .kde_scheme_files
-            .push((scheme(ini), scheme_file(text)));
+        let (file, reports) = read_scheme_file(text);
+        for entry in reports {
+            if !overrides
+                .diagnostics
+                .iter()
+                .any(|reported| reported.message == entry.message)
+            {
+                overrides.diagnostics.push(entry);
+            }
+        }
+        overrides.kde_scheme_files.push((scheme(ini), file));
     }
     let Some((other, files)) = other else {
         return;
     };
     if let Some(text) = files.colors.as_deref() {
-        overrides.diagnostics.extend(scheme_file_reports(text));
-        let file = scheme_file(text);
+        let (file, reports) = read_scheme_file(text);
+        overrides.diagnostics.extend(reports);
         let colors = match get_color(ini, "General", "AccentColor") {
             Some(accent) => kde_scheme_under_accent(&file, accent),
             None => file.colors.clone(),
@@ -788,8 +825,8 @@ const ENVIRONMENT_SOURCE: &str = "environment";
 /// read ([`double_click_interval`], [`start_drag_distance`], [`unread_values`]).
 const KDEGLOBALS_SOURCE: &str = "kdeglobals";
 
-/// The source of the diagnostics of the other global theme's colour scheme
-/// file ([`scheme_file_reports`]).
+/// The source of the diagnostics of a colour scheme file, the one in use or
+/// the other global theme's ([`read_scheme_file`]).
 const SCHEME_FILE_SOURCE: &str = "colour scheme file";
 
 /// How the reader reads a kdeglobals value, each kind as the read that takes
@@ -879,11 +916,12 @@ impl ValueKind {
 /// written, and a value with a comma in a form measured as a missing key
 /// ([`SchemeKey::Missing`]: KConfig's default, which the reader states, as
 /// kde-more.md K1234 and K1241 measured) is read as KDE reads it: neither is
-/// reported. This is the channel that reports a key whose value the preset
-/// stands in for where the model requires one (`SystemOverrides::diagnostics`,
-/// source `source`: `kdeglobals`, or a colour scheme file's,
-/// [`SCHEME_FILE_SOURCE`]).
-fn unread_values(ini: &Ini, source: &'static str) -> Vec<DiagnosticEntry> {
+/// reported. A key of the sections `skip`, whose values never reach the
+/// colours, is not checked either. This is the channel that reports a key
+/// whose value the preset stands in for where the model requires one
+/// (`SystemOverrides::diagnostics`, source `source`: `kdeglobals`, or a
+/// colour scheme file's, [`SCHEME_FILE_SOURCE`]).
+fn unread_values(ini: &Ini, source: &'static str, skip: &[&str]) -> Vec<DiagnosticEntry> {
     const HINT_STYLES: &[&str] = &["hintnone", "hintslight", "hintmedium", "hintfull"];
     const SUBPIXEL_ORDERS: &[&str] = &["none", "rgb", "bgr", "vrgb", "vbgr"];
     const EFFECT_KEYS: [(&str, ValueKind); 8] = [
@@ -983,7 +1021,7 @@ fn unread_values(ini: &Ini, source: &'static str) -> Vec<DiagnosticEntry> {
     }
     // The Window and the Header groups' colours in every form the reader reads there
     let read_as_written = |section: &str, key: &str| {
-        matches!(section, WINDOW | WINDOW_INACTIVE | HEADER | HEADER_INACTIVE)
+        matches!(section, WINDOW | HEADER | HEADER_INACTIVE)
             && matches!(
                 scheme_key(ini, section, key),
                 SchemeKey::Colour(_) | SchemeKey::Missing
@@ -992,7 +1030,7 @@ fn unread_values(ini: &Ini, source: &'static str) -> Vec<DiagnosticEntry> {
     keys.into_iter()
         .filter_map(|(section, key, kind)| {
             let value = ini.get(section, key)?;
-            if read_as_written(section, key) {
+            if skip.contains(&section) || read_as_written(section, key) {
                 return None;
             }
             let why = kind.refusal(&value)?;
@@ -1002,16 +1040,6 @@ fn unread_values(ini: &Ini, source: &'static str) -> Vec<DiagnosticEntry> {
             ))
         })
         .collect()
-}
-
-/// The diagnostics of the colour scheme file `text` ([`unread_values`] over
-/// it, the source [`SCHEME_FILE_SOURCE`]): the values it states that the
-/// reader does not read as written, whose colours [`scheme_file`] leaves to
-/// the preset.
-fn scheme_file_reports(text: &str) -> Vec<DiagnosticEntry> {
-    let mut file = create_kde_parser();
-    read_kconfig(&mut file, text);
-    unread_values(&file, SCHEME_FILE_SOURCE)
 }
 
 /// The font rendering `ini` states in `[General]`, where Plasma's font
@@ -1214,8 +1242,8 @@ fn os_colors(ini: &Ini) -> OsColors {
         kde_title_text_unread,
         kde_header_inactive_background_unread,
         kde_header_inactive_foreground_unread,
-        kde_view_foreground_unread: ini.get("Colors:View", "ForegroundNormal").is_some()
-            && view("ForegroundNormal").is_none(),
+        kde_view_foreground_unread: states_a_scheme(ini) && view("ForegroundNormal").is_none(),
+        kde_header_from_window: states_a_scheme(ini) && !has_group(ini, HEADER),
         ..OsColors::default()
     };
     // A file that states nothing of the scheme leaves the preset's, which has a Header group.
@@ -1805,12 +1833,15 @@ fn header_unknown(ini: &Ini, section: &str, key: &str) -> bool {
 /// `wmnn_raw_nosub_<s>` and `wmnn_fx_nosub_<s>`; with
 /// `[Colors:Window][Inactive]` and the effects on, `wmnn_fx_<s>` and, without
 /// `[WM]`, `fxpart_<s>`, the subgroup not read); with that subgroup and the
-/// effects off not measured, both unknown. With the inactive effects on, the
-/// text, which they take against the background, is unknown also where the
-/// background is.
+/// effects off not measured, both unknown; likewise, with the Header group
+/// and without its `[Inactive]` subgroup, a key the Header group lacks, which
+/// the client takes from the Window set, not measured with that subgroup and
+/// the effects off. With the inactive effects on, the text, which they take
+/// against the background, is unknown also where the background is.
 fn header_inactive_unread(ini: &Ini) -> [bool; 2] {
+    let window_subgroup_unknown = has_group(ini, WINDOW_INACTIVE) && !inactive_effects_on(ini);
     let section = if !has_group(ini, HEADER) {
-        if has_group(ini, WINDOW_INACTIVE) && !inactive_effects_on(ini) {
+        if window_subgroup_unknown {
             return [true; 2];
         }
         HEADER
@@ -1819,9 +1850,14 @@ fn header_inactive_unread(ini: &Ini) -> [bool; 2] {
     } else {
         HEADER
     };
-    let background = header_unknown(ini, section, "BackgroundNormal");
-    let foreground = header_unknown(ini, section, "ForegroundNormal")
-        || (background && inactive_effects_on(ini));
+    let unknown = |key: &str| {
+        header_unknown(ini, section, key)
+            || (section == HEADER
+                && window_subgroup_unknown
+                && scheme_key(ini, HEADER, key) == SchemeKey::Missing)
+    };
+    let background = unknown("BackgroundNormal");
+    let foreground = unknown("ForegroundNormal") || (background && inactive_effects_on(ini));
     [background, foreground]
 }
 
