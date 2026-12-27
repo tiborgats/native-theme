@@ -2456,8 +2456,10 @@ impl RenderOnce for TabBar {
         // The dragged tab's picture, taken in the drag's first frame.
         if let Some(line) = taken {
             moving.update(cx, |m, _| {
-                if let Some(drag) = m.drag.as_mut() {
-                    drag.picture.get_or_insert(line);
+                if let Some(drag) = m.drag.as_mut()
+                    && drag.picture.is_none()
+                {
+                    drag.picture = Some(line);
                 }
             });
         }
@@ -2548,7 +2550,7 @@ fn swap_kept<T: Clone + 'static>(kept: &[gpui::Entity<T>], a: usize, b: usize, c
 /// the application's `on_move`, the tabs' probes and line clocks swapped
 /// with it; the left button coming up, or a move without it, releases the
 /// tab into its slot.
-fn drag_listener(follow: Follow) -> gpui::Canvas<()> {
+fn drag_listener(follow: Follow) -> impl IntoElement {
     canvas(
         |_, _, _| {},
         move |_, (), window, _| {
