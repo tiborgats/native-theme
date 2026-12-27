@@ -560,8 +560,10 @@ fn a_text_only_tool_button_is_its_own_height_centred_in_its_row() -> TestResult 
             for _ in 0..3 {
                 let _ = pass(&ctx, idle(), |ui| {
                     let frame = ui.native_frame(Surface::Panel(PanelSide::Top));
+                    let line = ui.native_separator_line(Surface::Panel(PanelSide::Top));
                     let shown = ui.native_scope(Role::Toolbar, RoleVariant::Normal, |ui| {
-                        egui::Panel::top("bar").frame(frame).show(ui, |ui| {
+                        let bar = egui::Panel::top("bar").frame(frame);
+                        bar.show_separator_line(line).show(ui, |ui| {
                             ui.horizontal(|ui| {
                                 let mut rects = vec![ui.add(text("Save")).rect];
                                 if with_icon {
@@ -1611,6 +1613,54 @@ fn a_tool_button_filled_at_rest_shows_its_frame() -> TestResult {
         let (frame, _) = painted(&out, shown.rect, "Bold");
         assert_eq!(frame.map(|(fill, _)| fill), want);
     }
+    Ok(())
+}
+
+/// `toolbar.text_button_as_push_button` (gnome-black-box.md GN-51): under adwaita a tool button
+/// of a text and no image is drawn as a push button, its fill at rest and its size a push
+/// button's; patched to `false` it is the bar's flat button.
+#[test]
+fn adwaitas_text_tool_button_is_drawn_as_a_push_button() -> TestResult {
+    let adwaita = NtTheme::preset(Preset::Adwaita);
+    assert_eq!(
+        light(&adwaita).toolbar.text_button_as_push_button,
+        Some(true),
+        "the premise"
+    );
+    let flat = patched_theme(
+        Preset::Adwaita,
+        "[widgets.toolbar]\ntext_button_as_push_button = false\n",
+    );
+    let laid = |theme: &NtTheme, kind: ButtonKind| {
+        let ctx = installed(theme);
+        let (out, shown) = driven(&ctx, Drive::Rest, |ui| {
+            ui.add(Button::new("Bold").kind(kind))
+        });
+        let (frame, _) = painted(&out, shown.rect, "Bold");
+        (frame.map(|(fill, _)| fill), shown.rect.size())
+    };
+    let (push_fill, push_size) = laid(&adwaita, ButtonKind::Push);
+    assert!(push_fill.is_some(), "the premise: a push button's fill");
+    let (tool_fill, tool_size) = laid(&adwaita, ButtonKind::Tool);
+    assert_eq!(tool_fill, push_fill);
+    assert_eq!(tool_size, push_size);
+    let (flat_fill, _) = laid(&flat, ButtonKind::Tool);
+    assert_eq!(flat_fill, None, "patched to false");
+    // a tool button with an image beside its text is no text button: the bar's flat one
+    let ctx = installed(&adwaita);
+    let icon = egui::Image::from_texture(egui::load::SizedTexture::new(
+        egui::TextureId::User(1),
+        [16.0, 16.0],
+    ));
+    let (out, shown) = driven(&ctx, Drive::Rest, |ui| {
+        ui.add(Button::new((icon.clone(), "Bold")).kind(ButtonKind::Tool))
+    });
+    let (frame, _) = painted(&out, shown.rect, "Bold");
+    assert_eq!(
+        frame.map(|(fill, _)| fill),
+        None,
+        "an image and a text: the bar's own"
+    );
     Ok(())
 }
 

@@ -11,7 +11,7 @@ use crate::style::base::sanitised_size;
 use crate::style::{SchemeInput, Sources, compile_from, egui_preset};
 use crate::{AccessibilityPreferences, IconSet, Role, RoleVariant, Surface};
 
-/// A non-fatal observation made while compiling a [`ThemeAtlas`]. Seven variants.
+/// A non-fatal observation made while compiling a [`ThemeAtlas`]. Eight variants.
 ///
 /// `#[non_exhaustive]` on the *enum* keeps adding a variant non-breaking; it does **not**
 /// protect a variant's payload, which stays exhaustively patternable downstream (verified with
@@ -100,6 +100,28 @@ pub enum Note {
         /// (`"button.body(NONE).corners"`).
         path: &'static str,
     },
+    /// Two parts whose frames egui's own widgets draw lie on different paths (their stated
+    /// stroke insets or corners differ), but the atlas wrote both frames with one line width,
+    /// one corner radius, one line colour and one fill. Below scale 1, where the theme states
+    /// `layout.raster_rule` `QtRaster`, the install plugin names a frame's part by its line, and
+    /// by its fill where the line is shared, to lay its line on the part's stated path; it cannot
+    /// tell these two apart, so a frame drawn with them keeps egui's place, its line half its
+    /// width inside the box and egui's whole radius.
+    #[non_exhaustive]
+    FramePathShared {
+        /// The homes of the two parts, as `"menu.item"` and `"combo_box.item"`.
+        parts: [&'static str; 2],
+    },
+    /// A value the theme's reader did not read (`None` in the resolved theme) that a line the
+    /// crate lays depends on, laid as its documentation states in its place:
+    /// `typography.rendering.hinting` where the theme lays a mnemonic's line as KDE's Qt does
+    /// (`typography.mnemonic_line` `QtBand`), the line then laid under the light functions'
+    /// metrics ([`fonts::mnemonic_line`](crate::fonts::mnemonic_line) says why).
+    #[non_exhaustive]
+    Unread {
+        /// The value's home in the 0.8.0 model (`"typography.rendering.hinting"`).
+        path: &'static str,
+    },
 }
 
 impl Note {
@@ -137,10 +159,10 @@ pub(crate) struct SchemeStyles {
     /// `Normal` `Arc` (spec §3.4), and a `SelectedDisabled` one its `Disabled` `Arc`.
     pub(crate) cells: [[Arc<egui::Style>; 4]; 27],
     /// `frames[surface.index()]`.
-    pub(crate) frames: [egui::Frame; 12],
-    /// Whether `frames[surface.index()]` draws a bar's stated stroke itself
+    pub(crate) frames: [egui::Frame; 13],
+    /// Whether a panel framed by `frames[surface.index()]` shows no separator line
     /// (`style::frames::draws_bar_line`).
-    pub(crate) bar_lines: [bool; 12],
+    pub(crate) bar_lines: [bool; 13],
     /// The ring the install plugin paints (spec §6.18); `None` for a zero or non-finite width or a
     /// non-finite offset, which paints no ring.
     pub(crate) focus_ring: Option<FocusRing>,
@@ -148,11 +170,20 @@ pub(crate) struct SchemeStyles {
     /// of its own, which the install plugin paints in place of `focus_ring` round a widget in
     /// that cell's scope.
     pub(crate) part_rings: [[crate::plugin::PartRings; 4]; 27],
+    /// The rings of an editable combo box's field ([`crate::ring_as_editable_combo_box`]):
+    /// `combo_box.edit_focus` where the theme states it, else the plain combo box's part's
+    /// (`part_rings`, `Role::ComboBox`, `Normal`), as the model's `ComboBox::edit_focus` says.
+    pub(crate) edit_rings: crate::plugin::PartRings,
     /// What [`ThemeAtlas::menu_bar_modifier`] writes over the `Role::Menu` cell.
     pub(crate) menu_bar: crate::style::roles::MenuBarTitles,
     /// The carrier of every frame and style of the scheme, and what the install plugin draws for
     /// each (`shadow::carrier`, the 0.8.3 spec's E10).
     pub(crate) carriers: crate::shadow::carrier::Carriers,
+    /// The frames egui's own widgets draw from the scheme's styles, each by the width, corners
+    /// and colour the atlas wrote, with its part's stated path, which the install plugin lays
+    /// their thin lines on below scale 1 (`style::frame_paths`, audit 152); empty where the
+    /// theme states no `layout.raster_rule` `QtRaster`.
+    pub(crate) frame_paths: crate::pixels::FramePaths,
 }
 
 impl SchemeStyles {
@@ -177,7 +208,7 @@ impl SchemeStyles {
             .unwrap_or_default()
     }
 
-    /// The frame of a surface; the index is below 12 by construction (`SURFACES`), and
+    /// The frame of a surface; the index is below 13 by construction (`SURFACES`), and
     /// egui's own preset over the base is the fallback the lint-free `get` needs.
     pub(crate) fn frame(&self, surface: Surface) -> egui::Frame {
         self.frames
@@ -187,7 +218,8 @@ impl SchemeStyles {
     }
 
     /// Whether a panel framed by [`SchemeStyles::frame`]`(surface)` shows egui's separator line:
-    /// not where the frame draws the bar's stated stroke itself ([`SchemeStyles::bar_lines`]).
+    /// not where the frame draws the bar's stated stroke itself, nor where the toolbar's scope
+    /// holds the toolbar separator's line ([`SchemeStyles::bar_lines`]).
     pub(crate) fn separator_line(&self, surface: Surface) -> bool {
         !self
             .bar_lines

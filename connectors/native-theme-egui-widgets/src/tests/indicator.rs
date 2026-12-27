@@ -309,6 +309,34 @@ fn a_fractional_corner_needs_no_motion() {
     assert!(paths.count() > 0, "{:?}", drawn.shapes);
 }
 
+/// A check box whose line the theme lays on an inset off half its width is drawn by the crate,
+/// on the path at that inset, not by egui inside by its stroke kind (K215, probe FP); on half
+/// the width egui's own box stands (limits, 2026-12-23: a check box's frame where nothing is
+/// stated).
+#[test]
+fn a_check_box_line_on_a_stated_inset_is_the_crate_s() {
+    for (inset, own) in [(1.5, true), (1.0, false)] {
+        let patch = format!(
+            "[[widgets.checkbox.rules]]\nstates = []\n\
+             indicator.stroke = {{ width = 2.0, color = \"#00ff00\", align = \"inside\" }}\n\
+             indicator.stroke_inset = {inset}\n"
+        );
+        let theme = patched_theme(Preset::Windows11, &patch);
+        let r = light(&theme);
+        let rest = r.checkbox.indicator(S::NONE);
+        let stated = (r.checkbox.checked_fill_alpha, r.checkbox.hover_line_over);
+        assert!(!crate::indicator::stated(&rest, stated), "the premise");
+        let shown = Cell::new(Check::Off);
+        let mut scene = Scene::new(&theme, check_box(&shown));
+        let drawn = shot(&mut scene, &r, 0.0, vec![]);
+        let paths = drawn.shapes.iter().filter(|shape| {
+            matches!(shape, egui::Shape::Path(path)
+                if path.closed && drawn.place.expand(1.0).contains_rect(shape.visual_bounding_rect()))
+        });
+        assert_eq!(paths.count() > 0, own, "inset {inset}: {:?}", drawn.shapes);
+    }
+}
+
 /// K211: a checked indicator's line is laid twice, so on a pixel it covers partly, at a box's
 /// corner or along a circle, the pixel is the one two strokes give and not the one of one.
 #[test]
@@ -1029,5 +1057,72 @@ fn an_outline_s_line_lies_on_its_inset_and_its_corners_are_cut_per_axis() -> Tes
         (top - (side + along)).abs() < 1e-4,
         "unstated: {top}, {points:?}"
     );
+    Ok(())
+}
+
+/// Below scale 1, where the theme states Qt's raster (kde-breeze), a box is laid at its logical
+/// place, not on the device pixels egui rounds it to, and painted cut to its device pixels as
+/// Qt's painter clips a widget (kde-more.md K390: D42's list frame and K162's focus frame on one
+/// logical place at 0.9 to 0.5; K449, K450, K451, probes G8 and G9: the paths at their logical
+/// places, the clips on whole device pixels); at 1, and with no theme, on egui's pixels.
+#[test]
+fn below_one_a_box_lies_at_its_logical_place_cut_to_its_device_pixels() -> TestResult {
+    use native_theme_egui::pixels::DeviceBox;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let line = egui::Stroke::new(1.0, egui::Color32::RED);
+    let fill = egui::Color32::BLUE;
+    // its edges on no device pixel at 1, 0.75 or 0.5
+    let rect = egui::Rect::from_min_size(egui::pos2(10.3, 13.7), egui::vec2(40.6, 20.9));
+    let outline = Outline::Box(rect, egui::CornerRadius::ZERO);
+    for (ppp, themed, logical) in [
+        (0.75_f32, true, true),
+        (0.5, true, true),
+        (1.0, true, false),
+        (0.75, false, false),
+    ] {
+        let at_place = format!("{ppp}, themed {themed}");
+        let ctx = if themed { installed(&theme) } else { bare() };
+        ctx.set_pixels_per_point(ppp);
+        let mut laid = Vec::new();
+        let mut add = |ui: &mut egui::Ui| {
+            let painter = ui.painter();
+            laid = outline.shapes_at(painter, Some(fill), line, (0.0, None));
+            outline.paint_at(painter, Some(fill), line, (0.0, None));
+        };
+        let _ = pass(&ctx, at(0.0), &mut add);
+        let out = pass(&ctx, at(0.0), &mut add);
+        let filled = laid
+            .iter()
+            .find_map(|shape| match shape {
+                egui::Shape::Rect(r) if r.fill == fill => Some(r.rect),
+                _ => None,
+            })
+            .ok_or_else(|| format!("{at_place}: no fill in {laid:?}"))?;
+        assert_eq!(filled == rect, logical, "{at_place}: {filled:?}");
+        let clips: Vec<egui::Rect> = out
+            .shapes
+            .iter()
+            .filter(|c| matches!(&c.shape, egui::Shape::Rect(r) if r.fill == fill))
+            .map(|c| c.clip_rect)
+            .collect();
+        let [clip] = clips[..] else {
+            return Err(format!("{at_place}: {clips:?}").into());
+        };
+        if logical {
+            let device = DeviceBox::of_widget(rect, ppp)
+                .and_then(DeviceBox::to_rect)
+                .ok_or("the box's device pixels")?;
+            let near = |a: f32, b: f32| (a - b).abs() < 1e-4;
+            assert!(
+                near(clip.min.x, device.min.x)
+                    && near(clip.min.y, device.min.y)
+                    && near(clip.max.x, device.max.x)
+                    && near(clip.max.y, device.max.y),
+                "{at_place}: the clip {clip:?}, the box's device pixels {device:?}"
+            );
+        } else {
+            assert!(clip.contains_rect(rect), "{at_place}: the clip {clip:?}");
+        }
+    }
     Ok(())
 }

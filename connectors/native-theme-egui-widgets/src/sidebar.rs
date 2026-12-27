@@ -8,7 +8,9 @@ use native_theme_egui::native_theme::{
     Direction, IconStated, PartStated, ResolvedTheme, SidebarInteraction, TextStated, TextStyle,
     UiTimings, WidgetState,
 };
-use native_theme_egui::{Note, Role, ThemeAtlas, focus_by_key, padding_of, register_focus_shape};
+use native_theme_egui::{
+    NativeThemeUiExt as _, Note, Role, ThemeAtlas, focus_by_key, padding_of, register_focus_shape,
+};
 
 use crate::highlight::Highlight;
 use crate::indicator::item_focus_shapes;
@@ -111,6 +113,15 @@ pub struct SidebarResponse {
     /// Where the theme states no `sidebar.interaction`, the item egui tells a double click of,
     /// at the second click's release.
     pub double_clicked: Option<(usize, egui::PointerButton)>,
+    /// The point, in points in the window, at which the Menu key pressed in this pass on the
+    /// focused side bar asks for its context menu, as KDE's list sends it
+    /// ([`views::menu_key_point`]; kde-more.md KQ-72.1 to KQ-72.4): the centre of the current
+    /// item's row as Qt's `QRect::center` gives it, wherever it lies, the view not scrolled to
+    /// it; with no current item, `(width / 2, (height − 1) / 2)` of the side bar's view, rounded
+    /// down; none at Shift+F10. An application opens its menu there
+    /// ([`ContextMenu::by_key`](crate::menu::ContextMenu::by_key)). Where the theme states
+    /// `sidebar.interaction`; `None` in every other pass.
+    pub menu_key: Option<egui::Pos2>,
     /// The whole side bar, which holds the keyboard focus.
     pub response: egui::Response,
 }
@@ -186,6 +197,13 @@ pub struct SidebarResponse {
 ///   press; an assistive technology's click chooses as a press does. A press on the side bar
 ///   where no item lies, a section's heading or the room between and under the items, gives it
 ///   the focus and changes nothing else (K538, K539).
+/// - *Shown whole:* a press on an item the view shows in part scrolls nothing; the theme's
+///   `timings.row_reveal_wait_ms()` after it the view scrolls the least that shows the current
+///   item whole (K466, K503). A double click's second press, a key the side bar receives or a
+///   scroll of the view itself, on either axis, ends that wait with no scroll; a scroll of an
+///   area round the view does not (K465, K779, K1065). The side bar scrolls in its own view
+///   ([`Sidebar::view`]), whose bar, pressed, gives it the focus where the theme states KDE's
+///   page list (K212).
 /// - *The current item* not selected, while the side bar holds the focus in an active window, is
 ///   ringed by `sidebar.item_focus` asked with the item's flags and `FOCUSED`, `FOCUS_VISIBLE`
 ///   too where a key gave the focus: its fill and line round the item's rectangle, from the
@@ -213,6 +231,7 @@ pub struct SidebarResponse {
 pub struct Sidebar<'a> {
     id_salt: egui::IdSalt,
     entries: Vec<Entry<'a>>,
+    view: Option<egui::ScrollArea>,
 }
 
 impl<'a> Sidebar<'a> {
@@ -221,7 +240,16 @@ impl<'a> Sidebar<'a> {
         Self {
             id_salt: egui::IdSalt::new(id_salt),
             entries: Vec::new(),
+            view: None,
         }
+    }
+
+    /// The scroll area the side bar shows its rows in, its view: `egui::ScrollArea::vertical()`
+    /// unless set. The side bar gives it its own id and shows it with the theme's scroll bars
+    /// (`NativeThemeUiExt::native_scroll`).
+    pub fn view(mut self, area: egui::ScrollArea) -> Self {
+        self.view = Some(area);
+        self
     }
 
     /// Adds `item` after what the side bar holds.
@@ -236,13 +264,48 @@ impl<'a> Sidebar<'a> {
         self
     }
 
-    /// Draws the side bar's rows.
-    pub fn show(self, ui: &mut egui::Ui) -> SidebarResponse {
+    /// Draws the side bar's rows in its view ([`Sidebar::view`]).
+    pub fn show(mut self, ui: &mut egui::Ui) -> SidebarResponse {
+        let id = ui.make_persistent_id(self.id_salt);
+        let area = self
+            .view
+            .take()
+            .unwrap_or_else(egui::ScrollArea::vertical)
+            .id_salt(id.with("view"));
+        // its bar drawn focused while the side bar has the focus, as of the last pass; in a row
+        // that wraps, the view wrapped by its widest row with its text on one line where an
+        // atlas is installed, as egui leaves its own area without one
+        let focused = ui.memory(|m| m.has_focus(id));
+        let lay = |ui: &mut egui::Ui| ui.native_scroll(area, focused, |ui| self.rows(ui, id));
+        let scrolled = if ThemeAtlas::from_ctx(ui.ctx()).is_some() {
+            scope::in_row(ui, scope::Room::Line, |ui| {
+                let scrolled = lay(ui);
+                let (_, _, _, widest) = &scrolled.inner;
+                let widest = *widest;
+                (scrolled, widest)
+            })
+        } else {
+            lay(ui)
+        };
+        let (shown, mut wait, qt, _) = scrolled.inner;
+        if qt {
+            let pixel = 1.0 / ui.ctx().pixels_per_point();
+            wait.scrolled(scrolled.state.clamped_offset(), pixel);
+            // a press on the view's bar gives the side bar the focus, as on KDE (K212)
+            native_theme_egui::scroll_bar_focuses_view(ui, scrolled.id, shown.response.id);
+        }
+        ui.data_mut(|d| d.insert_temp(id.with("wait"), wait));
+        shown
+    }
+
+    /// The rows, laid in the view's `Ui`, `id` the side bar's: its answer, its wait as this pass
+    /// leaves it but for the view's scroll ([`Wait::scrolled`]), whether it runs KDE's page
+    /// list's model, and its widest row's width with its text on one line.
+    fn rows(self, ui: &mut egui::Ui, id: egui::Id) -> (SidebarResponse, Wait, bool, f32) {
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let r = atlas.as_ref().and_then(|a| a.resolved(ui.ctx()));
         // KDE's page list's model where the theme states it ([`page_view`]); else press-only
         let qt = r.is_some_and(page_view);
-        let id = ui.make_persistent_id(self.id_salt);
         let selected: Vec<bool> = self
             .entries
             .iter()
@@ -273,18 +336,20 @@ impl<'a> Sidebar<'a> {
         // (`timings.row_reveal_wait_ms()`, counted from the press, each press on an item
         // starting it anew; K503) the side bar scrolls the least that shows the item current then whole,
         // as a list's does, KDE's page list too (kde-more.md K303, K348; K466); a double
-        // click's second press, a key the side bar receives or a scroll of its view ends the wait
-        // with no scroll (K362, K363; K465)
+        // click's second press, a key the side bar receives or a scroll of its view, not of an
+        // area round it, ends the wait with no scroll (K362, K363; K465; K779 and K1065 for
+        // KDE's page list)
         let wait_id = id.with("wait");
         let mut wait: Wait = ui.data(|d| d.get_temp(wait_id)).unwrap_or_default();
         let timings = r.map(|r| r.timings).unwrap_or_default();
         let reveal = views::reveal_wait(&timings).filter(|_| qt);
         let now = ui.input(|i| i.time);
+        // Tab, the focus leaving the side bar, ends none (K779); a lone Shift does
         let keyed = ui.memory(|m| m.has_focus(id))
             && ui.input(|i| {
-                i.events
-                    .iter()
-                    .any(|e| matches!(e, egui::Event::Key { pressed: true, .. }))
+                i.events.iter().any(|e| {
+                    matches!(e, egui::Event::Key { key, pressed: true, .. } if *key != egui::Key::Tab)
+                })
             });
         if keyed {
             wait.end = None;
@@ -346,21 +411,24 @@ impl<'a> Sidebar<'a> {
                 .map(|(item, _)| item),
         };
         let lengths = r.filter(|r| drawn(r)).map(Lengths::of);
-        let laid = match (atlas.as_ref(), r, lengths) {
+        // the view's `Ui` is no wrapping row: [`Sidebar::show`] wraps the view by `widest`
+        let (laid, widest) = match (atlas.as_ref(), r, lengths) {
             (Some(atlas), Some(r), Some(Ok(lengths))) => {
                 // its rows one under another, also in a row, in a vertical child
                 scope::open_in_line(ui, Role::Sidebar, true, |ui| {
                     let metrics = Metrics::of(ui, &lengths, r);
                     let at = (shown, current);
                     let laid = ui.vertical(|ui| bar.painted(ui, id, (atlas, r), &metrics, at));
-                    (laid.inner, metrics.widest.get())
+                    let widest = metrics.widest.get();
+                    ((laid.inner, widest), widest)
                 })
             }
             (_, Some(_), _) => scope::open_in_line(ui, Role::Sidebar, true, |ui| {
                 // egui's own rows, as wide as their contents
-                ui.vertical(|ui| bar.stock(ui, shown)).inner
+                let (laid, widest) = ui.vertical(|ui| bar.stock(ui, shown)).inner;
+                ((laid, widest), widest)
             }),
-            (_, None, _) => bar.stock(ui, shown).0,
+            (_, None, _) => bar.stock(ui, shown),
         };
         let rect = laid.rect();
         ui.data_mut(|d| d.insert_temp(page_id, laid.page(ui.clip_rect().height())));
@@ -369,7 +437,6 @@ impl<'a> Sidebar<'a> {
         } else {
             wait.doubled = laid.doubled;
         }
-        ui.data_mut(|d| d.insert_temp(wait_id, wait));
         // a press of any button on an item chooses it and takes the focus at once, as KDE's page
         // list changes its page at the press, the release adding nothing (K466, K467); egui
         // takes the focus from a widget at a click it does not hover, as the side bar's own
@@ -378,6 +445,14 @@ impl<'a> Sidebar<'a> {
         // it since the first too, and toggles nothing (K504, K447); where a key took the
         // focus elsewhere while the button was held, the release leaves it there
         let held = ui.memory(|m| m.has_focus(id));
+        // the Menu key on the focused side bar: its context menu at the current item's centre,
+        // or the view's middle with none, the view being the part of the side bar shown
+        // (kde-more.md KQ-72.1 to KQ-72.3)
+        let menu_key = (qt && held && views::menu_key_taken(ui.ctx())).then(|| {
+            let current = moved.or(current).and_then(|at| laid.items.get(at).copied());
+            let view = rect.intersect(ui.clip_rect());
+            views::menu_key_point(view, current, view.min)
+        });
         let response = ui.interact(rect, id, egui::Sense::focusable_noninteractive());
         let kept = laid.released.is_some() && held;
         // a press on the side bar where no item lies, a section's heading or the room between
@@ -448,12 +523,14 @@ impl<'a> Sidebar<'a> {
         let _ = ui.ctx().accesskit_node_builder(id, |node| {
             node.set_role(egui::accesskit::Role::List);
         });
-        SidebarResponse {
+        let shown = SidebarResponse {
             chosen: pressed.or(moved),
             activated,
             double_clicked: wait.doubled,
+            menu_key,
             response,
-        }
+        };
+        (shown, wait, qt, widest)
     }
 
     /// The rows in the theme `r`, laid by `metrics`, the item `shown` scrolled into view, the
@@ -560,30 +637,18 @@ struct Wait {
     /// The item a double click's second press of any button went down on this pass, and the
     /// button ([`SidebarResponse::double_clicked`]).
     doubled: Option<(usize, egui::PointerButton)>,
-    /// How far the scroll area round the rows was scrolled at the press that started the wait
-    /// ([`scroll_offset`]).
-    scrolled: Option<f32>,
+    /// The view's scroll offset at the end of the pass of the press that started the wait
+    /// ([`Wait::scrolled`]), `None` in that pass until its end.
+    offset: Option<egui::Vec2>,
 }
 
 impl Wait {
-    /// After the rows `laid`: a scroll of the scroll area they lie in ends the wait, a move of
-    /// the rows by the layout round them or by the window not; a press of any button on an item
-    /// starts it anew, ending `reveal` after the press ([`views::reveal_at`]), but a left double
-    /// click's second ([`views::Presses::double_on`], paired by the theme's `timings`) ends it
-    /// with no scroll (K465), and a right or a middle one's leaves the first's running
-    /// (K552). The scroll is counted from the press, and only from a whole device
-    /// pixel on: egui rounds the scroll area's contents to device pixels, so a move of the area
-    /// by part of a pixel shifts the offset read by up to half a pixel either way.
+    /// After the rows `laid`: a press of any button on an item starts the wait anew, ending
+    /// `reveal` after the press ([`views::reveal_at`]), but a left double click's second
+    /// ([`views::Presses::double_on`], paired by the theme's `timings`) ends it with no scroll
+    /// (K465), and a right or a middle one's leaves the first's running (K552). The view's own
+    /// scroll is read at the pass's end ([`Wait::scrolled`]).
     fn after(&mut self, ui: &egui::Ui, laid: &Laid, timings: &UiTimings, reveal: Option<f64>) {
-        let scrolled = scroll_offset(ui);
-        let pixel = 1.0 / ui.ctx().pixels_per_point();
-        let moved = self
-            .scrolled
-            .zip(scrolled)
-            .is_some_and(|(at_press, now)| (at_press - now).abs() >= pixel);
-        if moved {
-            self.end = None;
-        }
         self.presses.take(ui.ctx(), timings);
         let (now, press) = ui.input(|i| (i.time, i.pointer.press_start_time().unwrap_or(i.time)));
         self.doubled = None;
@@ -596,7 +661,7 @@ impl Wait {
                 self.end = reveal
                     .filter(|_| !second)
                     .map(|wait| views::reveal_at(press, wait));
-                self.scrolled = scrolled;
+                self.offset = None;
             }
         }
         if let Some(end) = self.end {
@@ -604,16 +669,24 @@ impl Wait {
                 .request_repaint_after_secs((end - now).max(0.0) as f32);
         }
     }
-}
 
-/// How far the nearest scroll area round `ui` is scrolled down: its view's top less its
-/// contents' top, as egui laid them this pass; `None` outside a scroll area.
-fn scroll_offset(ui: &egui::Ui) -> Option<f32> {
-    let stack = ui.stack();
-    let area = stack
-        .iter()
-        .find(|frame| frame.kind() == Some(egui::UiKind::ScrollArea))?;
-    Some(ui.clip_rect().top() - area.max_rect.top())
+    /// At the pass's end, `offset` the side bar's view's scroll offset as egui keeps it, within
+    /// its range (`scroll_area::State::clamped_offset`: a rubber band past an end scrolls
+    /// nothing): kept in the pass that started the wait; in a later pass a
+    /// change from it of `pixel` (a device pixel) or more on either axis, a scroll of the view
+    /// itself, ends the wait. A scroll of an area round the view, a move of the view by the
+    /// layout round it or by the window, and a wheel step that moves nothing change no offset,
+    /// and end none, as only the view's own scroll ends KDE's (kde-more.md K1065).
+    fn scrolled(&mut self, offset: egui::Vec2, pixel: f32) {
+        let Some(at_press) = self.offset else {
+            self.offset = Some(offset);
+            return;
+        };
+        let moved = |now: f32, then: f32| (now - then).abs() >= pixel;
+        if moved(offset.x, at_press.x) || moved(offset.y, at_press.y) {
+            self.end = None;
+        }
+    }
 }
 
 /// What a pass laid of a side bar's rows.
@@ -1230,5 +1303,35 @@ pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
     }
     if let Err(home) = Lengths::of(r) {
         unmapped.push(Note::unmapped(home));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Wait, egui};
+
+    /// K1065: the view's own offset, kept at the end of the pass that started the wait, ends it
+    /// once it has moved a device pixel on either axis, across as down (at 2 a device pixel is
+    /// half a point), and not by less.
+    #[test]
+    fn the_views_offset_moved_a_device_pixel_on_either_axis_ends_the_wait() {
+        let pixel = 0.5;
+        for (moved, ends) in [
+            (egui::vec2(0.5, 0.0), true),
+            (egui::vec2(0.0, 0.5), true),
+            (egui::vec2(-0.5, 0.0), true),
+            (egui::vec2(0.25, 0.25), false),
+            (egui::Vec2::ZERO, false),
+        ] {
+            let mut wait = Wait {
+                end: Some(1.0),
+                ..Wait::default()
+            };
+            let at_press = egui::vec2(10.0, 20.0);
+            wait.scrolled(at_press, pixel);
+            assert_eq!(wait.end, Some(1.0), "{moved:?}: the press's own pass");
+            wait.scrolled(at_press + moved, pixel);
+            assert_eq!(wait.end.is_none(), ends, "{moved:?}");
+        }
     }
 }

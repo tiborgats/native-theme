@@ -1312,6 +1312,21 @@ fn escape_is_passed_on_and_the_field_keeps_the_focus() {
     assert_eq!((field.text(), field.value), ("5".into(), 30.0));
 }
 
+/// K264, K270: the field keeps the focus at Escape only where the theme states
+/// `input.interaction` `QLineEdit`; adwaita states none, and there the field lets go of the focus
+/// at the first Escape, as egui's own field does.
+#[test]
+fn escape_keeps_the_focus_only_where_the_theme_states_a_line_edit() {
+    for (preset, kept) in [(Preset::KdeBreeze, true), (Preset::Adwaita, false)] {
+        let ctx = installed_still(&NtTheme::preset(preset));
+        let mut field = Typing::in_ctx(ctx, (10.0..=100.0, 0, 30.0), None);
+        assert!(field.focused(), "{preset:?}: focused before the key");
+        field.frame(pressed(egui::Key::Escape));
+        field.frame(idle());
+        assert_eq!(field.focused(), kept, "{preset:?}: focused after Escape");
+    }
+}
+
 /// kde-more.md K336 (M58): 4 and x typed over the text show "4", the x refused; an emptied field
 /// keeps its empty text at Escape, which it passes on, and the focus leaving gives back the
 /// number, with no change reported, as `QSpinBox` (not Qt Quick's, which turns it 0).

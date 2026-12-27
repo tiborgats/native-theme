@@ -34,6 +34,7 @@ mod combo_color;
 mod combo_items;
 mod combo_list;
 mod context_menu;
+mod control_mnemonics;
 #[cfg(feature = "datepicker")]
 mod date_in_dialog;
 #[cfg(feature = "datepicker")]
@@ -48,23 +49,31 @@ mod field_escape;
 mod field_heights;
 mod focus_line;
 mod focus_ring;
+mod frames;
 mod group_box;
 mod indicator;
 mod keys;
 mod layers;
+mod line_field;
 mod line_gap;
 mod list_bars;
+mod list_check;
+#[cfg(feature = "tables")]
+mod list_view;
 mod marks;
 mod menu;
 mod menu_keys;
+mod menu_scroll;
 mod mnemonics;
 mod motion;
+mod pens;
 mod pixels;
 mod progress_text;
 mod right_to_left;
 mod rows;
 mod segments;
 mod sidebar;
+mod slider_qt;
 mod spin_box;
 mod spinner;
 mod tab_rows;
@@ -404,6 +413,19 @@ fn patched_theme(preset: Preset, patch: &str) -> NtTheme {
 /// `theme` resolved light.
 fn light(theme: &NtTheme) -> Resolved {
     theme.resolve(&ThemeContext::light())
+}
+
+/// kde-breeze as a session that read slight hinting gives it (`typography.rendering.hinting`),
+/// the rest the preset's: the lines the bundled preset, which reads none, lays by the light
+/// functions, the same as slight's (K783), from a hinting read.
+fn kde_hinted() -> NtTheme {
+    hinted(NtTheme::preset(Preset::KdeBreeze))
+}
+
+/// `theme` with slight hinting read ([`kde_hinted`]), nothing else changed.
+fn hinted(theme: NtTheme) -> NtTheme {
+    use native_theme_egui::native_theme::FontHinting;
+    theme.with_transform(|r| r.typography.rendering.hinting = Some(FontHinting::Slight))
 }
 
 fn tab() -> egui::RawInput {
@@ -2888,10 +2910,13 @@ fn literals(code: &str) -> Vec<String> {
 /// egui's slider key step `1.0`, egui's combo-box arrow proportions `0.7` `0.45`, egui's radio
 /// dot divisor `3.0`, egui's collapsing-header arrow share `0.75` and egui's slider knob divisor
 /// `2.5`; and, each only as the value of its one named constant ([`NAMED_LITERALS`]), an empty
-/// drop-down's advances, the calendar's, Qt's mitre limit `2.0`, egui's separator room `6.0`, the
+/// drop-down's advances, the calendar's, Qt's mitre limit `2.0`, egui's separator room `6.0`, a
+/// menu scroller's step interval `0.050`, the icon widths' grid `64.0`, the
 /// 1/1024 px lengths are taken to (frame-pen design §5), the percent in a
 /// whole, the spin box's ten steps and its group separators' reach, a selected row's edge
-/// share's hundredths, a table row's pieces, and
+/// share's hundredths, a table row's pieces, Qt's header section sides and sort indicator room
+/// (K1117), the passes a text link gives the focus back within, those a line field is taken to
+/// hold the focus within across a Tab (K1163), and
 /// egui_extras' shrinkage a frame.
 #[test]
 fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
@@ -2906,7 +2931,8 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
                 let declared = line
                     .trim()
                     .trim_start_matches("pub(super) ")
-                    .trim_start_matches("pub(crate) ");
+                    .trim_start_matches("pub(crate) ")
+                    .trim_start_matches("pub ");
                 file == *f && declared == format!("const {name} = {value};")
             });
             if let Some(entry) = own {
@@ -2929,33 +2955,42 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
 
 /// The literals T6 allows only as the value of one named constant, each with its file, in that
 /// order: the advances of an "x" an empty drop-down takes (`combo_box::EMPTY_TEXT`), the
-/// calendar's gap, twelve months, bold weight, seven days and six weeks (`date_picker`), Qt's
+/// calendar's twelve months and seven days (`date_picker`), Qt's
 /// mitre limit (`marks::MITRE_LIMIT`), egui's separator room
 /// (`menu::EGUI_SEPARATOR_SPACING`), the 1/1024 px grid (`indicator::GRID`),
 /// egui's least width of a progress bar
 /// (`progress_bar::EGUI_PROGRESS_BAR_FLOOR`), the percent in a whole (`progress_bar::WHOLE`),
-/// the spin box's ten steps (`spin_box::PAGE`), the reach from zero from which it reads group
+/// Qt's documented page step of a slider (`slider::QT_PAGE_STEP`) and its rail's repeat interval
+/// (`slider::QT_RAIL_REPEAT_INTERVAL`), a menu scroller's step interval
+/// (`menu::scroll::STEP_EVERY`, kde-more.md K1005), the spin box's ten steps
+/// (`spin_box::PAGE`), the reach from zero from which it reads group
 /// separators (`spin_box::numbers::GROUPED_FROM`), the hundredths a selected row's edge share is
 /// matched to (`table::HUNDREDTHS`), the pieces a table's body row lays in shapes of their own
 /// (`table::ROW_PIECES`), egui_extras' allowance for a column narrower than its cells used
-/// (`table::resize::MAX_SHRINKAGE_PER_FRAME`).
-const NAMED_LITERALS: [(&str, &str, &str); 16] = [
+/// (`table::resize::MAX_SHRINKAGE_PER_FRAME`), the grid a button's and its icon's widths are put on
+/// (`text::ICON_GRID`).
+const NAMED_LITERALS: [(&str, &str, &str); 21] = [
     ("combo_box.rs", "EMPTY_TEXT: f32", "7.0"),
-    ("date_picker.rs", "GROUP_GAP: f32", "6.0"),
     ("date_picker.rs", "MONTHS: usize", "12"),
-    ("date_picker/grid.rs", "BOLD: u16", "700"),
     ("date_picker/grid.rs", "COLUMNS: usize", "7"),
-    ("date_picker/grid.rs", "WEEKS: usize", "6"),
     ("indicator.rs", "GRID: f32", "1024.0"),
+    ("line_field.rs", "HELD_PASSES: u64", "2"),
+    ("links.rs", "BACK_PASSES: u64", "2"),
     ("marks.rs", "MITRE_LIMIT: f32", "2.0"),
     ("menu.rs", "EGUI_SEPARATOR_SPACING: f32", "6.0"),
+    ("menu/scroll.rs", "STEP_EVERY: f64", "0.050"),
     ("progress_bar.rs", "EGUI_PROGRESS_BAR_FLOOR: f32", "96.0"),
     ("progress_bar.rs", "WHOLE: f32", "100.0"),
+    ("slider.rs", "QT_PAGE_STEP: f64", "10.0"),
+    ("slider.rs", "QT_RAIL_REPEAT_INTERVAL: f64", "0.05"),
     ("spin_box.rs", "PAGE: f64", "10.0"),
     ("spin_box/numbers.rs", "GROUPED_FROM: f64", "1000.0"),
     ("table.rs", "HUNDREDTHS: f64", "100.0"),
+    ("table.rs", "QT_SECTION_SIDES: f32", "12.0"),
+    ("table.rs", "QT_SECTION_SORT_INDICATOR: f32", "14.0"),
     ("table.rs", "ROW_PIECES: usize", "4"),
     ("table/resize.rs", "MAX_SHRINKAGE_PER_FRAME: f32", "8.0"),
+    ("text.rs", "ICON_GRID: f32", "64.0"),
 ];
 
 // ---- T7: the Tier P promotions are still justified --------------------------------------------
@@ -4860,6 +4895,41 @@ fn looks(r: &Resolved) -> Vec<(&'static str, String)> {
     ]
 }
 
+/// `part`'s line with the side `side` (top, right, bottom, left: 0 to 3) painted `colour`, its
+/// width kept where the part states a line of sides, else 1 px on that side alone.
+fn side_paint(
+    part: &mut native_theme_egui::native_theme::PartStyle,
+    side: usize,
+    colour: native_theme_egui::native_theme::Color,
+) {
+    use native_theme_egui::native_theme::{Paint, PartStated, Stroke, StrokeAlign, StrokeSide};
+    let (mut sides, align) = match &part.stroke {
+        Stroke::Complex(s) => (
+            [
+                s.top.clone(),
+                s.right.clone(),
+                s.bottom.clone(),
+                s.left.clone(),
+            ],
+            s.align,
+        ),
+        _ => (
+            std::array::from_fn(|_| StrokeSide::default()),
+            StrokeAlign::Inside,
+        ),
+    };
+    if let Some(at) = sides.get_mut(side) {
+        let width = if at.width > 0.0 { at.width } else { 1.0 };
+        *at = StrokeSide {
+            width,
+            paint: Paint::Solid(colour),
+        };
+    }
+    let [top, right, bottom, left] = sides;
+    part.stroke = Stroke::sides(top, right, bottom, left, align);
+    part.stated |= PartStated::STROKE;
+}
+
 /// The two colours a home is spliced with, each as 8-bit sRGB channels.
 const SPLICES: [[u8; 3]; 2] = [[0x13, 0x57, 0x9b], [0x24, 0x57, 0x9b]];
 
@@ -4942,6 +5012,17 @@ fn spliced(
         "rich_text.code_label.color" => text(&mut r.rich_text.code_label),
         "rich_text.number.color" => text(&mut r.rich_text.number),
         "rich_text.quote_label.color" => text(&mut r.rich_text.quote_label),
+        "rich_text.link.color" => text(&mut r.rich_text.link),
+        "rich_text.rule.fill" => fill(&mut r.rich_text.rule),
+        "rich_text.task_box.stroke.color" => stroke(&mut r.rich_text.task_box),
+        "rich_text.table.stroke.bottom.paint" => side_paint(&mut r.rich_text.table, 2, colour),
+        "rich_text.table.stroke.right.paint" => side_paint(&mut r.rich_text.table, 1, colour),
+        "rich_text.table_cell.stroke.bottom.paint" => {
+            side_paint(&mut r.rich_text.table_cell, 2, colour);
+        }
+        "rich_text.table_cell.stroke.right.paint" => {
+            side_paint(&mut r.rich_text.table_cell, 1, colour);
+        }
         "status_bar.bar.fill" => fill(&mut r.status_bar.bar),
         "status_bar.bar.stroke.color" => stroke(&mut r.status_bar.bar),
         "status_bar.bar.stroke.top.paint" => {
@@ -5394,6 +5475,11 @@ fn snapshot_colour_homes() -> Result<(Vec<String>, Vec<String>), Box<dyn std::er
             let Some(fields) = value.as_object() else {
                 continue;
             };
+            // the window's chrome is the window manager's: no widget of the crate reads a
+            // `window.*` part (egui draws no title bar), and no patch states one
+            if widget == "window" {
+                continue;
+            }
             let ruled = fields.values().any(|v| v.get("base").is_some());
             if !ruled {
                 colour_leaves(widget, value, &mut globals);

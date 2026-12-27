@@ -1,4 +1,5 @@
-//! **Tier W**: egui's `Link` and `Hyperlink` in the theme's `link` colours.
+//! **Tier W**: egui's `Link` and `Hyperlink` in the theme's `link` colours, and
+//! [`text_link`], a link inside a text that is no Tab stop.
 //!
 //! The text takes `link.label`'s colour for the link's state, each where the theme states
 //! it: disabled in a disabled `Ui`; else, by the link's interaction in the previous pass,
@@ -13,7 +14,8 @@
 //! underline states, a bare [`link`] carries no URL, so it has no visited colour, and a link
 //! wrapped over several rows answers on its first row only.
 //!
-//! With no atlas installed, both render egui's own widget unchanged.
+//! With no atlas installed, [`link`] and [`hyperlink`] render egui's own widget unchanged, and
+//! [`text_link`] egui's `Link` as it draws itself, sensing clicks alone.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -25,6 +27,10 @@ use native_theme_egui::native_theme::{
 use native_theme_egui::{NativeThemeUiExt as _, Note, Role, RoleVariant, ThemeAtlas};
 
 use crate::{reads, text};
+
+/// The passes after a [`text_link`]'s click within which the focus is given back: the click's
+/// release pass may hold more pointer events, so the one after it too.
+const BACK_PASSES: u64 = 2;
 
 /// The URLs a [`hyperlink`] of this `Context` was clicked for: its visited set, kept in
 /// `Context` data for the life of the `Context`. Shared, so a read clones the `Arc` and not the
@@ -130,9 +136,103 @@ pub fn link<'a>(ui: &egui::Ui, text: impl Into<egui::WidgetText>) -> impl egui::
     let theme = link_theme(ui);
     let text = text.into();
     move |ui: &mut egui::Ui| match theme {
-        Some(l) => themed(ui, &l, text, None).0,
+        Some(l) => themed(ui, &l, text, Kind::Link).0,
         None => ui.add(egui::Link::new(text)),
     }
+}
+
+/// A link inside a text, as Kirigami's link in a `Text`: egui's `Link` in `link.*`'s colours
+/// that senses clicks alone, so it is no Tab stop and no key reaches it, where [`link`] and
+/// [`hyperlink`] are Tab stops, as Kirigami's `UrlButton` (kde-more.md K989, K990). What its
+/// click does is the application's
+/// ([`egui::Response::clicked`](native_theme_egui::egui::Response::clicked)); in a
+/// [`crate::dialog::Dialog`] whose theme states `dialog.interaction` `KirigamiDialog` the focus
+/// is then on the accept button of [`crate::dialog::buttons`]; in one whose theme states
+/// `QDialog` it stays where it was, where egui takes it from the focused widget at a click
+/// elsewhere (`SurrenderFocusOn`): the focus goes there in the pass after the click, and not
+/// later. Elsewhere egui's own: the focus let go. `ui` is read for the atlas and the scheme
+/// only.
+pub fn text_link<'a>(ui: &egui::Ui, text: impl Into<egui::WidgetText>) -> impl egui::Widget + 'a {
+    let theme = link_theme(ui);
+    let text = text.into();
+    move |ui: &mut egui::Ui| {
+        let key = ui
+            .next_auto_id()
+            .with("native_theme_egui_widgets::links::focus");
+        let (held_key, back_key) = (key.with("held"), key.with("back"));
+        let ctx = ui.ctx().clone();
+        let pointer = ui.input(|i| i.pointer.any_released() || i.pointer.any_pressed());
+        let pass = ctx.cumulative_pass_nr();
+        if !pointer
+            && let Some((at, back)) = ctx
+                .data_mut(|d| d.remove_temp::<Option<(u64, egui::Id)>>(back_key))
+                .flatten()
+            // given back in the passes right after the click alone, never later
+            && at.saturating_add(BACK_PASSES) >= pass
+        {
+            ctx.memory_mut(|m| m.request_focus(back));
+        }
+        let response = match theme {
+            Some(l) => themed(ui, &l, text, Kind::InText).0,
+            None => ui.add(in_text(text)),
+        };
+        if response.clicked() {
+            // the focus where it was in a dialog of Qt Widgets' rules alone
+            let held = crate::dialog::in_qdialog(ui)
+                .then(|| {
+                    ctx.data(|d| d.get_temp::<Option<egui::Id>>(held_key))
+                        .flatten()
+                })
+                .flatten();
+            if let Some(back) = crate::dialog::accept_after_link(ui).or(held) {
+                ctx.data_mut(|d| d.insert_temp(back_key, Some((pass, back))));
+            }
+        } else if !pointer {
+            let focused = ctx.memory(egui::Memory::focused);
+            ctx.data_mut(|d| d.insert_temp(held_key, focused));
+        }
+        response
+    }
+}
+
+/// egui's `Link` sensing clicks alone, so no Tab stop: a `Label` in the `hyperlink_color` with
+/// no text selection, underlined while hovered, the pointing hand over it, as `Link` draws itself
+/// (egui-0.38.0 `src/widgets/hyperlink.rs`, `Link::ui`, whose `Sense::click()` is focusable).
+fn in_text(words: egui::WidgetText) -> impl egui::Widget {
+    move |ui: &mut egui::Ui| {
+        let label = egui::Label::new(words)
+            .selectable(false)
+            .sense(egui::Sense::CLICK);
+        let (pos, galley, response) = label.layout_in_ui(ui);
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::Role::Link, ui.is_enabled(), galley.text())
+        });
+        if ui.is_rect_visible(response.rect) {
+            let color = ui.visuals().hyperlink_color;
+            let underline = if response.hovered() {
+                egui::Stroke::new(ui.style().interact(&response).fg_stroke.width, color)
+            } else {
+                egui::Stroke::NONE
+            };
+            let line = egui::epaint::TextShape::new(pos, galley, color).with_underline(underline);
+            ui.painter().add(line);
+            if response.hovered() {
+                ui.set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+        }
+        response
+    }
+}
+
+/// Which of the links [`themed`] adds.
+#[derive(Clone, Copy, Debug)]
+enum Kind<'u> {
+    /// egui's `Link`.
+    Link,
+    /// egui's `Hyperlink` to the URL.
+    To(&'u str),
+    /// A link inside a text ([`in_text`]).
+    InText,
 }
 
 /// egui's `Hyperlink` in `link.*`'s colours, with `link.label(VISITED)`'s at rest once this
@@ -148,7 +248,7 @@ pub fn hyperlink<'a>(
     let url = url.to_string();
     move |ui: &mut egui::Ui| match theme {
         Some(l) => {
-            let (response, visited) = themed(ui, &l, text, Some(&url));
+            let (response, visited) = themed(ui, &l, text, Kind::To(&url));
             if response.clicked() && !visited {
                 ui.ctx().data_mut(|d| {
                     Arc::make_mut(&mut d.get_temp_mut_or_default::<Visited>(visited_key()).0)
@@ -162,14 +262,18 @@ pub fn hyperlink<'a>(
     }
 }
 
-/// Add the link, or the hyperlink to `url`, in the link scope with its colours; whether `url`
+/// Add the link of `kind` in the link scope with its colours; whether its URL, where it has one,
 /// was visited.
 fn themed(
     ui: &mut egui::Ui,
     l: &Look,
     words: egui::WidgetText,
-    url: Option<&str>,
+    kind: Kind<'_>,
 ) -> (egui::Response, bool) {
+    let url = match kind {
+        Kind::To(url) => Some(url),
+        Kind::Link | Kind::InText => None,
+    };
     // laid in a wrapping row by the width it takes, as the crate's other scopes
     crate::scope::in_row(ui, crate::scope::Room::Row, |ui| {
         let shown = ui.native_scope(Role::Link, RoleVariant::Normal, |ui| {
@@ -180,8 +284,8 @@ fn themed(
                 })
             });
             // The interaction of the previous pass, as `Checkbox` reads it
-            // (`egui/src/widgets/checkbox.rs:72-73`): `Hyperlink` adds its `Link` first, so the
-            // link's id is the next one either way.
+            // (`egui/src/widgets/checkbox.rs:72-73`): `Hyperlink` adds its `Link` first, and a
+            // link inside a text its `Label`, so the link's id is the next one every way.
             let previous = ui.ctx().read_response(ui.next_auto_id());
             let hovered = previous.as_ref().is_some_and(egui::Response::hovered);
             let pressed = previous
@@ -212,9 +316,10 @@ fn themed(
                 job.halign = ui.layout().horizontal_placement();
                 words = text::several(ui, job.into(), label.as_ref(), None, font);
             }
-            let response = text::settled(ui, label.as_ref(), |ui| match url {
-                Some(url) => ui.add(egui::Hyperlink::from_label_and_url(words, url)),
-                None => ui.add(egui::Link::new(words)),
+            let response = text::settled(ui, label.as_ref(), |ui| match kind {
+                Kind::To(url) => ui.add(egui::Hyperlink::from_label_and_url(words, url)),
+                Kind::Link => ui.add(egui::Link::new(words)),
+                Kind::InText => ui.add(in_text(words)),
             });
             if visited {
                 ui.ctx().accesskit_node_builder(response.id, |node| {

@@ -9,6 +9,11 @@ use native_theme_egui::{ThemeAtlas, text_color_of};
 
 use crate::scope;
 
+/// The steps per point of the grid a button's width and its icon's are put on before Qt's places
+/// are taken from them ([`icon_beside_text`]): egui's layout leaves a width a few ulps off
+/// (16.000002 at 1.5), which Qt's whole widths would take for one more pixel.
+const ICON_GRID: f32 = 64.0;
+
 /// `text`'s font in `ui`: its size where stated, lowered to the atlas's `text_size_cap`, else the
 /// `Body` slot's of the `Ui`'s style, in the family the atlas draws it in
 /// (`ThemeAtlas::font_family`).
@@ -195,6 +200,15 @@ pub(crate) enum QtWidth {
     /// `QFontMetrics::horizontalAdvance(u' ')` (K258), the space a text tool button keeps two of
     /// beside its label (`native_theme_egui::fonts::space_advance`), whatever the text.
     Space,
+    /// `QFontMetrics::size(0, text).width()`, the widest line's, logical: the same at every
+    /// scale (K1117), what a header section sized to its contents measures its label by in the
+    /// bold copy of the header's font, each line's [`QtWidth::Natural`] at scale 1 with every
+    /// `&` shown, with the `tables` feature.
+    #[cfg(feature = "tables")]
+    Section,
+    /// `QFontMetricsF::horizontalAdvance(text)`, of one line, in 1/64 px, logical: what KDE's Qt
+    /// centres a text by (`native_theme_egui::fonts::advance_units`, K325, K350).
+    Advance,
 }
 
 /// The widths [`qt_width`] measured in the last pass and in this one, by rule, face (its name and
@@ -230,13 +244,11 @@ pub(crate) fn qt_width(
     if !qt_metrics(ctx) {
         return None;
     }
-    // the face by its name and its data, which an application may replace under the same name
-    let (face, data) = ctx.fonts(|f| {
-        let defs = f.definitions();
-        let face = defs.families.get(&font.family)?.first()?;
-        let data = Arc::as_ptr(defs.font_data.get(face)?);
-        Some((face.clone(), data))
-    })?;
+    // the face by its name and its data, which an application may replace under the same name,
+    // in a family of the `Context`'s definitions or one an atlas named
+    let defs = native_theme_egui::fonts::family_definitions(ctx, &font.family)?;
+    let face = defs.families.get(&font.family)?.first()?.clone();
+    let data = Arc::as_ptr(defs.font_data.get(&face)?);
     let scale = ctx.pixels_per_point();
     let key = egui::Id::unique((rule, face, data, font, scale.to_bits(), text));
     let store = egui::Id::unique("native_theme_egui_widgets::text::Measured");
@@ -257,14 +269,21 @@ pub(crate) fn qt_width(
     if let Some(known) = known {
         return known;
     }
-    let width = ctx.fonts(|f| {
-        let defs = f.definitions();
-        match rule {
-            QtWidth::Bounding => native_theme_egui::fonts::bounding_width(defs, font, text, scale),
-            QtWidth::Natural => native_theme_egui::fonts::natural_width(defs, font, text, scale),
-            QtWidth::Space => native_theme_egui::fonts::space_advance(defs, font),
+    let width = match rule {
+        QtWidth::Bounding => native_theme_egui::fonts::bounding_width(&defs, font, text, scale),
+        QtWidth::Natural => native_theme_egui::fonts::natural_width(&defs, font, text, scale),
+        QtWidth::Space => native_theme_egui::fonts::space_advance(&defs, font),
+        // an advance in 1/64 px lies far inside f32's exact integers
+        QtWidth::Advance => {
+            native_theme_egui::fonts::advance_units(&defs, font, text).map(|units| units as f32)
         }
-    });
+        #[cfg(feature = "tables")]
+        QtWidth::Section => text.split('\n').try_fold(0.0, |widest: f32, line| {
+            let line = as_qt_label(line);
+            native_theme_egui::fonts::natural_width(&defs, font, &line, 1.0)
+                .map(|width| widest.max(width))
+        }),
+    };
     ctx.data_mut(|d| {
         let measured = d.get_temp_mut_or_default::<Measured>(store);
         measured.now.insert(key, width);
@@ -278,6 +297,169 @@ pub(crate) fn qt_width(
 pub(crate) fn natural_width(ctx: &egui::Context, galley: &egui::Galley) -> Option<f32> {
     let font = &galley.job.sections.first()?.format.font_id;
     qt_width(ctx, font, &as_qt_label(galley.text()), QtWidth::Natural)
+}
+
+/// Where the pen of `galley`, one line of one font laid centred across `room`, starts where KDE's
+/// Qt starts the pen of a text it centres, where the theme installed in `ctx` states
+/// `typography.text_metrics` `QtFontMetrics`: `native_theme::fonts::qt_centred_pen_x` across
+/// `room` on the text's advance as Qt gives it ([`QtWidth::Advance`]), not egui's width
+/// (kde-more.md K325, K350). `None` where it states none, `galley` is not one line of one font,
+/// or the rule does not reach its face or text: egui's own centring then.
+pub(crate) fn qt_centred_x(
+    ctx: &egui::Context,
+    galley: &egui::Galley,
+    room: egui::Rect,
+) -> Option<f32> {
+    let [section] = galley.job.sections.as_slice() else {
+        return None;
+    };
+    if galley.rows.len() != 1 {
+        return None;
+    }
+    let advance = qt_width(
+        ctx,
+        &section.format.font_id,
+        galley.text(),
+        QtWidth::Advance,
+    )?;
+    // an advance in 1/64 px, read from a u32, is a whole number f32 holds exactly
+    let advance = advance as u32;
+    Some(native_theme_egui::native_theme::fonts::qt_centred_pen_x(
+        room.left(),
+        room.width(),
+        advance,
+    ))
+}
+
+/// Where the left of `galley`, laid centred across `room`, stands: Qt's pen where
+/// [`qt_centred_x`] gives one, else its middle on `room`'s.
+pub(crate) fn centred_x(ctx: &egui::Context, galley: &egui::Galley, room: egui::Rect) -> f32 {
+    qt_centred_x(ctx, galley, room).unwrap_or(room.center().x - 0.5 * galley.size().x)
+}
+
+/// Where KDE's Qt lays the icon and starts the pen of a button of one icon `icon` wide and one
+/// line `galley`, `gap` between them, in a button `width` wide, each from the button's left edge
+/// in logical px, where the theme installed in `ctx` states `typography.text_metrics`
+/// `QtFontMetrics` (kde-more.md K350): a tool button's (`tool`, its text beside its icon) by
+/// `native_theme::fonts::qt_tool_button_with_icon_x` on the text's natural width
+/// ([`QtWidth::Natural`]), a push button's by `qt_push_button_with_icon_x` on that width and the
+/// text's advance ([`QtWidth::Advance`]). `None` where it states none, `galley` is not one line
+/// of one font, or the rule does not reach its face or text.
+fn qt_icon_places(
+    ctx: &egui::Context,
+    galley: &egui::Galley,
+    (width, icon, gap): (f32, f32, f32),
+    tool: bool,
+) -> Option<(f32, f32)> {
+    let [section] = galley.job.sections.as_slice() else {
+        return None;
+    };
+    if galley.rows.len() != 1 {
+        return None;
+    }
+    // both widths are whole numbers a u32 held, which f32 holds exactly
+    let natural = natural_width(ctx, galley)? as u32;
+    if tool {
+        return Some(
+            native_theme_egui::native_theme::fonts::qt_tool_button_with_icon_x(
+                width, icon, gap, natural,
+            ),
+        );
+    }
+    let font = &section.format.font_id;
+    let advance = qt_width(ctx, font, galley.text(), QtWidth::Advance)? as u32;
+    Some(
+        native_theme_egui::native_theme::fonts::qt_push_button_with_icon_x(
+            width, icon, gap, natural, advance,
+        ),
+    )
+}
+
+/// What `add` adds to `ui`, a button of one icon and one text beside it, its icon laid and its
+/// text's pen started where KDE's Qt lays them across the response's rect ([`qt_icon_places`]:
+/// a tool button's where `tool`, else a push button's; kde-more.md K350), the gap between them
+/// `ui`'s `icon_spacing`, the icon's left edge on the device pixel Qt starts its run at,
+/// `floor(x × s + 0.5)`; as egui paints it where the theme states no `typography.text_metrics`
+/// `QtFontMetrics`, and where it paints other than one image and one text.
+pub(crate) fn icon_beside_text(
+    ui: &mut egui::Ui,
+    tool: bool,
+    add: impl FnOnce(&mut egui::Ui) -> egui::Response,
+) -> egui::Response {
+    let gap = ui.spacing().icon_spacing;
+    let first = next_shape(ui);
+    let response = add(ui);
+    if !qt_metrics(ui.ctx()) {
+        return response;
+    }
+    let mut icons = Vec::new();
+    let mut lines = Vec::new();
+    each_shape(ui, first, |shape| match shape {
+        egui::Shape::Rect(image) if image.brush.is_some() => icons.push(image.rect),
+        egui::Shape::Text(line) => lines.push(Arc::clone(&line.galley)),
+        _ => {}
+    });
+    let ([icon], [galley]) = (icons.as_slice(), lines.as_slice()) else {
+        return response;
+    };
+    let room = response.rect;
+    let on_grid = |v: f32| (v * ICON_GRID).round() / ICON_GRID;
+    let places = (on_grid(room.width()), on_grid(icon.width()), gap);
+    let Some((icon_x, pen)) = qt_icon_places(ui.ctx(), galley, places, tool) else {
+        return response;
+    };
+    let s = ui.ctx().pixels_per_point();
+    let icon_left = ((room.left() + icon_x) * s + 0.5).floor() / s;
+    let icon_move = egui::vec2(icon_left - icon.left(), 0.0);
+    each_shape(ui, first, |shape| match shape {
+        egui::Shape::Rect(image) if image.brush.is_some() => {
+            image.rect = image.rect.translate(icon_move);
+        }
+        egui::Shape::Text(line) => line.pos.x = room.left() + pen,
+        _ => {}
+    });
+    response
+}
+
+/// What `add` adds to `ui`, each text it paints whose middle egui put within half a point of the
+/// middle of the response's rect started where [`qt_centred_x`] starts it across that rect; as
+/// egui paints it where the theme states no `typography.text_metrics` `QtFontMetrics`, and every
+/// text not centred so (beside an icon, or laid at an end).
+pub(crate) fn pens_centred(
+    ui: &mut egui::Ui,
+    add: impl FnOnce(&mut egui::Ui) -> egui::Response,
+) -> egui::Response {
+    let first = next_shape(ui);
+    let response = add(ui);
+    if !qt_metrics(ui.ctx()) {
+        return response;
+    }
+    let room = response.rect;
+    let mut lines = Vec::new();
+    each_shape(ui, first, |shape| {
+        if let egui::Shape::Text(line) = shape {
+            lines.push((line.pos.x, Arc::clone(&line.galley)));
+        }
+    });
+    let ctx = ui.ctx().clone();
+    let mut to = lines
+        .iter()
+        .map(|(left, galley)| {
+            let middle = left + 0.5 * galley.size().x;
+            ((middle - room.center().x).abs() < 0.5)
+                .then(|| qt_centred_x(&ctx, galley, room))
+                .flatten()
+        })
+        .collect::<Vec<_>>()
+        .into_iter();
+    each_shape(ui, first, |shape| {
+        if let egui::Shape::Text(line) = shape
+            && let Some(Some(left)) = to.next()
+        {
+            line.pos.x = left;
+        }
+    });
+    response
 }
 
 /// `text` as egui draws it, written as a Qt label: each `&` doubled, which Qt shows as one, as
@@ -304,14 +486,31 @@ pub(crate) fn each_shape(ui: &egui::Ui, first: ShapeIdx, mut change: impl FnMut(
 
 /// `top`, where `galley` would be painted, moved by whole pixels so that its baseline is on the
 /// pixel row `text`'s `centre_baseline` below `middle` falls on, the nearest, a half the lower
-/// one. `None` where `text` states none, or `galley` is not one line in `text`'s size, which the
-/// figure belongs to.
+/// one, below scale 1 too, as Qt lays a check box's, a radio button's and a label's there
+/// (`RasterRule::QtRaster`, its bullet on a text's row below scale 1; kde-more.md K1068). `None`
+/// where `text` states none, or `galley` is not one line in `text`'s size, which the figure
+/// belongs to.
 pub(crate) fn on_row(
     ppp: f32,
     galley: &egui::Galley,
     top: f32,
     middle: f32,
     text: &TextStyle,
+) -> Option<f32> {
+    on_row_by(ppp, galley, top, middle, text, |v| (v + 0.5).floor())
+}
+
+/// [`on_row`], the baseline's device row taken from the exact one by `round`: Qt's line edit
+/// below scale 1 rounds its exact halves up the screen, `ceil(v - 1/2)`, where the theme states
+/// Qt's raster engine (`RasterRule::QtRaster`, its bullet on a text's row below scale 1;
+/// kde-more.md K1068).
+pub(crate) fn on_row_by(
+    ppp: f32,
+    galley: &egui::Galley,
+    top: f32,
+    middle: f32,
+    text: &TextStyle,
+    round: impl Fn(f32) -> f32,
 ) -> Option<f32> {
     let below = text.centre_baseline.filter(|below| below.is_finite())?;
     let [row] = galley.rows.as_slice() else {
@@ -324,7 +523,7 @@ pub(crate) fn on_row(
     // epaint paints a galley from the whole pixel its top is nearest to
     let from = (top * ppp).round();
     let own = from + (row.pos.y + glyph.pos.y) * ppp;
-    let wanted = ((middle + below) * ppp + 0.5).floor();
+    let wanted = round((middle + below) * ppp);
     Some((from + (wanted - own).round()) / ppp)
 }
 

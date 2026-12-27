@@ -26,12 +26,52 @@ enum Way {
 
 /// [`crate::context_menu_place`].
 pub(crate) fn place(ctx: &Context, pointer: Pos2, size: Option<Vec2>) -> Option<Pos2> {
+    let rtl = placed_rtl(ctx)?;
+    let across = if rtl { Way::FlipsAfter } else { Way::Slides };
+    place_from(ctx, pointer, size, across)
+}
+
+/// Whether the installed theme reads from right to left, where it states
+/// `layout.popup_placement` `GlobalRounded`; `None` where it states another or none.
+fn placed_rtl(ctx: &Context) -> Option<bool> {
     let atlas = ThemeAtlas::from_ctx(ctx)?;
     let r = atlas.resolved(ctx)?;
     if r.layout.popup_placement != Some(PopupPlacement::GlobalRounded) {
         return None;
     }
-    let rtl = r.context.direction == Direction::Rtl;
+    Some(r.context.direction == Direction::Rtl)
+}
+
+/// How far from the point a context-menu key opens a menu at the pointer's last place may lie
+/// for the menu to stand before the pointer right to left, in logical pixels: from 3 left or
+/// above to 2 right or below (kde-more.md K1186).
+const KEY_POINTER_BOX: (f32, f32) = (-3.0, 2.0);
+
+/// [`crate::context_menu_place_by_key`].
+pub(crate) fn place_by_key(
+    ctx: &Context,
+    point: Pos2,
+    pointer: Option<Pos2>,
+    size: Option<Vec2>,
+) -> Option<Pos2> {
+    let rtl = placed_rtl(ctx)?;
+    let (low, high) = KEY_POINTER_BOX;
+    let near = |pointer: Pos2| {
+        let (dx, dy) = (pointer.x - point.x, pointer.y - point.y);
+        (low..=high).contains(&dx) && (low..=high).contains(&dy)
+    };
+    match pointer.filter(|&pointer| rtl && near(pointer)) {
+        Some(pointer) => {
+            let before = place_from(ctx, pointer, size, Way::FlipsAfter)?;
+            let below = place_from(ctx, point, size, Way::Slides)?;
+            Some(Pos2::new(before.x, below.y))
+        }
+        None => place_from(ctx, point, size, Way::Slides),
+    }
+}
+
+/// Where a context menu opened at `pointer` stands, `across` its way across.
+fn place_from(ctx: &Context, pointer: Pos2, size: Option<Vec2>, across: Way) -> Option<Pos2> {
     let scale = ctx.pixels_per_point();
     let inner = ctx.input(|i| i.viewport().inner_rect)?;
     // the window's device place, which egui gives over its scale
@@ -52,7 +92,6 @@ pub(crate) fn place(ctx: &Context, pointer: Pos2, size: Option<Vec2>) -> Option<
         // its device place on the screen, rounded, less the window's (`GlobalRounded`)
         (qt_round(scale * at) - window) / scale
     };
-    let across = if rtl { Way::FlipsAfter } else { Way::Slides };
     Some(Pos2::new(
         axis(
             (pointer.x, window.x),

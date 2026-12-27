@@ -1,6 +1,7 @@
 //! A menu's rows in the theme's look of each state: [`Item`], [`SubMenu`], [`BarTitle`],
-//! [`separator`] and [`section`] (the 0.8.3 spec, E3); and a context menu placed and closed as
-//! the theme says ([`ContextMenu`]).
+//! [`separator`] and [`section`] (the 0.8.3 spec, E3); a context menu placed and closed as the
+//! theme says ([`ContextMenu`]); and a menu taller than the window scrolled by its scrollers
+//! ([`scrolled`]).
 //!
 //! Put them in an egui menu (`egui::MenuBar`, `egui::Popup::menu`, `Response::context_menu`)
 //! whose style is the connector's `Role::Menu` modifier
@@ -26,11 +27,13 @@ use crate::indicator::{Outline, line_inset, under_line};
 use crate::{look, marks, reads, scope, text};
 
 mod current;
-mod mnemonic;
+pub(crate) mod mnemonic;
+mod scroll;
 
 use current::Bar;
 pub use mnemonic::{AltShortcut, ShortcutPress, alt_shortcut_press, alt_shortcuts};
 use mnemonic::{Keep, Marked};
+pub use scroll::scrolled;
 
 const NONE: WidgetState = WidgetState::NONE;
 
@@ -215,6 +218,7 @@ impl<'a> Item<'a> {
 impl egui::Widget for Item<'_> {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
         let response = draw(ui, self.row, false, false);
+        scroll::record(ui, response.id, response.rect, response.enabled());
         // Return runs a row and closes every menu of its chain, as a `QMenu`'s (K577); egui
         // closes a menu at a click of the pointer alone
         let by_key = response.clicked() && !response.clicked_by(egui::PointerButton::Primary);
@@ -254,7 +258,9 @@ impl egui::Widget for Item<'_> {
 /// The submenu stands `menu.submenu_offset[0]` from its menu's edge (`MenuConfig::submenu_gap`,
 /// which egui counts from the menu's frame) and its panel `menu.submenu_offset[1]` below the
 /// item's top: egui lifts it by half its frame's margins, so the response handed over is moved
-/// by the difference. Unstated, egui's own: its 2-point gap, no waits.
+/// by the difference. From right to left it opens on the menu's left, its right edge
+/// `menu.submenu_offset[0]` from the menu's left edge (K775, K913), where egui opens every
+/// submenu on the right. Unstated, egui's own: its 2-point gap on the right, no waits.
 #[must_use = "You should show this submenu with `SubMenu::show`"]
 pub struct SubMenu<'a> {
     row: Row<'a>,
@@ -299,12 +305,20 @@ impl<'a> SubMenu<'a> {
         let closes = r.timings.menu_hover_close_ms.filter(|_| open);
         let waits = closes.is_some() && waits_to_close(ui, id, sub);
         let response = draw(ui, self.row, true, open && !waits);
+        scroll::record(ui, response.id, response.rect, response.enabled());
         let mut config = MenuConfig::find(ui);
         let mut handed = response.clone();
         if let Some([gap, down]) = r.menu.submenu_offset {
             config = config.submenu_gap(gap);
-            let lift = 0.5 * egui::Frame::menu(ui.style()).total_margin().sum().y;
+            let margin = egui::Frame::menu(ui.style()).total_margin().sum();
+            let lift = 0.5 * margin.y;
             handed.interact_rect = handed.interact_rect.translate(egui::vec2(0.0, down + lift));
+            let leftwards = (r.context.direction == Direction::Rtl)
+                .then(|| leftwards(ui, handed.interact_rect, sub, margin.x, gap))
+                .flatten();
+            if let Some(across) = leftwards {
+                handed.interact_rect = handed.interact_rect.translate(egui::vec2(across, 0.0));
+            }
         }
         let rested = hovered_long_enough(ui, &response, r.timings.menu_hover_open_ms);
         // a click and a key that opens a submenu (Right, Left from right to left, and Return)
@@ -367,6 +381,22 @@ impl<'a> SubMenu<'a> {
         }
         (response, inner)
     }
+}
+
+/// How far across the row `row` (its `interact_rect`) handed to egui's `SubMenu` is moved for the
+/// submenu `sub` to open on the menu's left, from right to left: egui lays a submenu only on the
+/// right, its left edge half the menu frame's `margin` across and `gap` right of the row
+/// (`RectAlign::RIGHT_START`, `egui-0.38.0/src/containers/menu.rs`); moved by the row's width,
+/// the margin, twice the gap and the submenu's width as egui laid it in the last pass, its right
+/// edge stands `gap` left of the menu's left edge, as a `QMenu`'s submenu stands over its menu's
+/// left edge from right to left (kde-more.md K775 on X11, K913 under KWin Wayland). `None`, the
+/// row left where it is, before egui has laid the submenu (its first pass, which egui sizes
+/// unseen) and where that place would leave the window, as egui then puts the submenu where it
+/// fits (a menu at the screen's edge, not measured).
+fn leftwards(ui: &egui::Ui, row: egui::Rect, sub: egui::Id, margin: f32, gap: f32) -> Option<f32> {
+    let width = ui.ctx().memory(|m| m.area_rect(sub))?.width();
+    let left = row.left() - 0.5 * margin - gap - width;
+    (left >= ui.ctx().content_rect().left()).then(|| -(row.width() + margin + gap + gap + width))
 }
 
 /// The place egui lays the submenu `sub` of the row `handed` at, before it rounds it, read before
@@ -654,7 +684,7 @@ impl<'a> BarTitle<'a> {
             let last = ui.ctx().read_response(ui.next_auto_id());
             let bar = Bar::of(ui);
             // Alt and a title's letter while every menu of the bar is closed (K171, K590)
-            mnemonic::bar_keys(ui, r, bar);
+            mnemonic::bar_keys(ui, bar);
             let (atoms, underlined) = self.laid(ui, Some(r));
             // the pointer on this title while the bar holds a title with no entries lit opens
             // this one's menu (probe Q13)
@@ -729,7 +759,9 @@ impl<'a> BarTitle<'a> {
     /// (probe Q13): a click opens nothing and lights the title in the open look
     /// (`menu_bar.item(OPEN)`), which a second click, a press elsewhere, Escape and the pointer
     /// leaving leave lit; the pointer on another title of the bar then opens that one's menu.
-    /// A title lit by a click takes no key: Left, Right and Escape leave it lit (K567).
+    /// A title lit by a click takes no key: Left, Right and Escape leave it lit (K567); but where
+    /// the bar holds the focus, as after Escape from a menu a key reached from another title's
+    /// (K634), it takes them as a title the pointer lit from an open menu does (K635).
     /// The pointer moved onto it while another title's menu is open closes that menu and lights
     /// it, the bar taking the keys where the focus is on no widget, on a title or on a row of a
     /// menu, and was so before the menu opened, as a `QMenuBar` that holds the focus (K568: a
@@ -756,7 +788,7 @@ impl<'a> BarTitle<'a> {
         ui.scope(|ui| {
             let last = ui.ctx().read_response(ui.next_auto_id());
             let bar = Bar::of(ui);
-            mnemonic::bar_keys(ui, r, bar);
+            mnemonic::bar_keys(ui, bar);
             let (atoms, underlined) = self.laid(ui, Some(r));
             let mut lit = bar.lit(ui);
             let on = last.as_ref().is_some_and(|last| last.contains_pointer()) && ui.is_enabled();
@@ -789,7 +821,8 @@ impl<'a> BarTitle<'a> {
                 ui.ctx()
                     .request_discard("a menu closed by the pointer onto a title with no entries");
             } else if response.clicked() {
-                let keys = this(lit).is_some_and(|(_, keys)| keys);
+                // a bar that holds the focus gives the keys to the title a click lights (K635)
+                let keys = this(lit).is_some_and(|(_, keys)| keys) || bar.holds_focus(ui);
                 lit = Some((response.id, keys));
             } else if this(lit).is_some()
                 && !response.contains_pointer()
@@ -878,9 +911,13 @@ fn lay(entry: &mut egui::style::WidgetVisuals, part: &PartStyle, text: Option<eg
 /// is egui's own. Its rows are the caller's ([`Item`], [`SubMenu`], [`separator`]).
 ///
 /// egui's own `Response::context_menu` keeps egui's place and lets the press through.
+///
+/// The keyboard opens it where the application asks ([`ContextMenu::by_key`]), as an item view
+/// does at its Menu key (the `tables` feature's `table::Look::menu_key_point`).
 pub struct ContextMenu<'a> {
     target: &'a egui::Response,
     style: Option<egui::style::StyleModifier>,
+    by_key: Option<egui::Pos2>,
 }
 
 impl<'a> ContextMenu<'a> {
@@ -889,7 +926,18 @@ impl<'a> ContextMenu<'a> {
         Self {
             target,
             style: None,
+            by_key: None,
         }
+    }
+
+    /// Opens the menu in this pass where `point` is `Some`, a key's event at that point in the
+    /// window: where the theme states `layout.popup_placement` `GlobalRounded`, at the place
+    /// `native_theme_egui::context_menu_place_by_key` gives for it and the pointer's last place
+    /// the window saw (kde-more.md K1185, K1186), elsewhere its top left corner at `point`.
+    #[must_use]
+    pub fn by_key(mut self, point: Option<egui::Pos2>) -> Self {
+        self.by_key = point;
+        self
     }
 
     /// The menu's style, as `egui::Popup::style`: the connector's `Role::Menu` modifier frames
@@ -910,14 +958,34 @@ impl<'a> ContextMenu<'a> {
         let id = popup.get_id();
         // where the pointer was when the menu opened, as egui's own anchor keeps it
         let key = id.with("native-theme-egui-widgets/context-pointer");
+        // the point a key opened it at, and the pointer's last place the window saw then
+        let by_key = id.with("native-theme-egui-widgets/context-key");
+        let seen = id.with("native-theme-egui-widgets/context-seen");
+        if let Some(at) = ctx.input(|i| i.pointer.latest_pos()) {
+            ctx.data_mut(|d| d.insert_temp(seen, at));
+        }
         if self.target.secondary_clicked()
             && let Some(at) = ctx.pointer_hover_pos()
         {
-            ctx.data_mut(|d| d.insert_temp(key, at));
+            ctx.data_mut(|d| {
+                d.insert_temp(key, at);
+                d.remove_temp::<(egui::Pos2, Option<egui::Pos2>)>(by_key);
+            });
+        } else if let Some(point) = self.by_key {
+            let pointer = ctx.data(|d| d.get_temp::<egui::Pos2>(seen));
+            ctx.data_mut(|d| d.insert_temp(by_key, (point, pointer)));
+            popup = popup.open_memory(egui::SetOpenCommand::Bool(true));
         }
-        let pointer = ctx.data(|d| d.get_temp::<egui::Pos2>(key));
         let size = egui::AreaState::load(ctx, id).and_then(|state| state.size);
-        let place = pointer.and_then(|at| native_theme_egui::context_menu_place(ctx, at, size));
+        let place = match ctx.data(|d| d.get_temp::<(egui::Pos2, Option<egui::Pos2>)>(by_key)) {
+            Some((point, pointer)) => {
+                native_theme_egui::context_menu_place_by_key(ctx, point, pointer, size)
+                    .or(Some(point))
+            }
+            None => ctx
+                .data(|d| d.get_temp::<egui::Pos2>(key))
+                .and_then(|at| native_theme_egui::context_menu_place(ctx, at, size)),
+        };
         if let Some(at) = place {
             popup = popup
                 .anchor(egui::PopupAnchor::Position(at))
@@ -939,7 +1007,9 @@ impl<'a> ContextMenu<'a> {
 pub fn separator(ui: &mut egui::Ui) -> egui::Response {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
     let r = atlas.as_ref().and_then(|a| a.resolved(ui.ctx()));
-    apart(ui, r, |ui| separator_in(ui, r))
+    let response = apart(ui, r, |ui| separator_in(ui, r));
+    scroll::record(ui, response.id, response.rect, false);
+    response
 }
 
 /// [`separator`] under the theme `r`.
@@ -1048,7 +1118,9 @@ impl Line {
 pub fn section(ui: &mut egui::Ui, text: &str) -> egui::Response {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
     let r = atlas.as_ref().and_then(|a| a.resolved(ui.ctx()));
-    apart(ui, r, |ui| section_in(ui, atlas.as_ref(), r, text))
+    let response = apart(ui, r, |ui| section_in(ui, atlas.as_ref(), r, text));
+    scroll::record(ui, response.id, response.rect, false);
+    response
 }
 
 /// [`section`] under the theme `r` of `atlas`.
@@ -1288,6 +1360,23 @@ fn menu_has(ui: &egui::Ui, kind: &'static str, this: bool) -> bool {
         d.insert_temp(key, seen);
         seen.this || seen.last
     })
+}
+
+/// A check box in the square `rect` as a checkable item's is painted, `checkbox.indicator` in
+/// the state `q` with `CHECKED` where `on`, its mark the theme's: a checkable list row's box
+/// ([`crate::list::CheckRow`]).
+pub(crate) fn paint_check_box(
+    ui: &egui::Ui,
+    r: &ResolvedTheme,
+    rect: egui::Rect,
+    (q, on): (WidgetState, bool),
+) {
+    Indicator {
+        check: Check::Box(on),
+        style: None,
+        q,
+    }
+    .paint(ui, r, rect);
 }
 
 /// The indicator of a checkable item in the item's state `q`.

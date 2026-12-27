@@ -1481,7 +1481,7 @@ pub fn disabled_opacity(r: &ResolvedTheme) -> f32 {
 
 /// A part's stroke colour as egui draws it: the stated colour, or
 /// transparent where the stroke is stated as none.
-fn line_color(part: &PartStyle, home: &'static str) -> Mapped<Color32> {
+pub(crate) fn line_color(part: &PartStyle, home: &'static str) -> Mapped<Color32> {
     match part.stroke.prevailing() {
         Stroke::None if part.stated.contains(PartStated::STROKE) => Ok(Color32::TRANSPARENT),
         _ => stated(stroke_color_of(part), home),
@@ -1490,7 +1490,7 @@ fn line_color(part: &PartStyle, home: &'static str) -> Mapped<Color32> {
 
 /// A part's stroke colour as [`line_color`] reads it, where a rule states
 /// the stroke for the queried state; `None` where none does.
-fn state_line_color(part: &PartStyle, home: &'static str) -> Mapped<Option<Color32>> {
+pub(crate) fn state_line_color(part: &PartStyle, home: &'static str) -> Mapped<Option<Color32>> {
     if part.from_state.contains(PartStated::STROKE) {
         line_color(part, home).map(Some)
     } else {
@@ -1500,7 +1500,7 @@ fn state_line_color(part: &PartStyle, home: &'static str) -> Mapped<Option<Color
 
 /// A part's stroke width where the theme states a stroke, 0 for a stroke
 /// stated as none; `None` where it states no stroke.
-fn line_width(part: &PartStyle, home: &'static str) -> Mapped<Option<f32>> {
+pub(crate) fn line_width(part: &PartStyle, home: &'static str) -> Mapped<Option<f32>> {
     if part.stated.contains(PartStated::STROKE) {
         stated(stroke_width_of(part), home).map(Some)
     } else {
@@ -1543,7 +1543,7 @@ fn padded_by_side(part: &PartStyle, width_home: &'static str) -> Mapped<crate::a
 /// A part's stroke side by side, top, right, bottom, left, each side's width where it has a
 /// line, where the theme states a line on some sides that egui's one stroke cannot hold
 /// ([`stroke_width_of`] gives none) and [`edge_strokes_of`] reads one; `None` otherwise.
-fn edge_lines(part: &PartStyle) -> Option<[Option<f32>; 4]> {
+pub(crate) fn edge_lines(part: &PartStyle) -> Option<[Option<f32>; 4]> {
     if stroke_width_of(part).is_some() {
         return None;
     }
@@ -1865,6 +1865,10 @@ pub fn input_frame(ui: &egui::Ui, id: egui::Id, r: &ResolvedTheme) -> Mapped<egu
 /// by corner or are concentric, which keep the scope's radius
 /// ([`radius_of`]).
 ///
+/// The field `id` is then a text area for the pass: at Escape in its `Role::Input` scope it keeps
+/// the focus where the theme states `text_area.interaction` `QLineEdit`, not `input`'s
+/// (`NativeThemeUiExt::native_scope`, kde-more.md K264).
+///
 /// The `Role::Input` scope lays text at the single-line field's line
 /// (`input.text(NONE).line_height`, where the theme states one); call
 /// [`text_area_line`] in the text area's scope so that its lines are the text
@@ -1885,6 +1889,8 @@ pub fn text_area_frame(
     id: egui::Id,
     r: &ResolvedTheme,
 ) -> Mapped<(egui::Frame, Vec<crate::Note>)> {
+    // the field is a text area: Escape follows `text_area.interaction` (K264)
+    crate::plugin::mark_text_area(ui.ctx(), id);
     let field = r.text_area.field(WidgetState::NONE);
     let strokeless = edge_lines(&field).is_some();
     let lined = field.stated.contains(PartStated::STROKE) && !strokeless;

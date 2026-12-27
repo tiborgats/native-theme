@@ -73,7 +73,10 @@ fn natural(ui: &egui::Ui, label: egui::WidgetText) -> (Arc<egui::Galley>, Option
 /// floor(D × (y + H / 2 + `centre_baseline`) + ½), D the pixels per point, y the tab's top as its
 /// frame is painted, on the nearest whole pixel, and H its height (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K259: Qt centres a tab's label
 /// on the font's ascent and descent, not on its text line, where egui centres the line). The
-/// label is the selected tab's where `selected`, a disabled one's in a disabled `Ui`.
+/// label is the selected tab's where `selected`, a disabled one's in a disabled `Ui`. Where the
+/// theme states `typography.text_metrics` `QtFontMetrics`, a label egui centres in the tab starts
+/// across it where KDE's Qt starts the pen of a text it centres, on the text's advance as Qt gives
+/// it, not egui's width (`native_theme::fonts::qt_centred_pen_x`, kde-more.md K325, K350).
 ///
 /// **Tier W.** egui's `Button` lays its label in the middle of its text row by the `Ui`'s
 /// alignment and pads it alike above and below (`AtomLayout`, `Margin` from `button_padding`),
@@ -97,7 +100,7 @@ pub fn label_on_row(
         .and_then(|atlas| atlas.resolved(ui.ctx()).map(|r| r.tab.label(state)))
         .filter(|label| label.centre_baseline.is_some());
     let first = text::next_shape(ui);
-    let response = add(ui);
+    let response = text::pens_centred(ui, add);
     if let Some(label) = label {
         let ppp = ui.ctx().pixels_per_point();
         // from the top the frame is painted at, the whole pixel nearest to where egui keeps it

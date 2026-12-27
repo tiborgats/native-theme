@@ -2,8 +2,8 @@
 
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    ComboBoxInteraction, Direction, PartStated, PartStyle, ResolvedTheme as NtResolvedTheme,
-    TextStyle, WidgetState,
+    ComboBoxInteraction, Direction, PartStated, PartStyle, PopupPlacement,
+    ResolvedTheme as NtResolvedTheme, TextStyle, WidgetState,
 };
 use native_theme_egui::{Note, Role, RoleVariant, ThemeAtlas};
 use native_theme_egui::{padding_of, register_popup, stroke_color_over, stroke_width_of};
@@ -73,6 +73,8 @@ const ACTIVE: WidgetState = WidgetState::PRESSED
 pub struct ComboBox {
     id_salt: egui::IdSalt,
     selected_text: egui::WidgetText,
+    /// The icon before the selected text, and its side.
+    selected_image: Option<(egui::Image<'static>, f32)>,
     selected_color: Option<egui::Color32>,
     /// The list is one of colours.
     colors: bool,
@@ -96,6 +98,7 @@ impl ComboBox {
         Self {
             id_salt: egui::IdSalt::new(id_salt),
             selected_text: egui::WidgetText::default(),
+            selected_image: None,
             selected_color: None,
             colors: false,
             width: None,
@@ -106,13 +109,23 @@ impl ComboBox {
         }
     }
 
-    /// The text shown in the drop-down, the selected row's. The field shows text alone: egui's
-    /// own `ComboBox::selected_text` takes atoms, an image among them, but this drop-down lays
-    /// its frame, arrow and height by the text's galley, and the height KDE gives a field with
-    /// an item's icon (kde-more.md K314: the taller of the label's line and the icon) is not
-    /// built here.
+    /// The text shown in the drop-down, the selected row's; an icon before it is
+    /// [`Self::selected_image`].
     pub fn selected_text(mut self, text: impl Into<egui::WidgetText>) -> Self {
         self.selected_text = text.into();
+        self
+    }
+
+    /// An icon shown before the selected text, `side` points square, as a `QComboBox` shows its
+    /// current item's icon, egui's `icon_spacing` between them. The icon's size is the
+    /// application's (KDE's default the small icon size, 16). The drop-down is at least as tall
+    /// as `combo_box.height_for` makes a field whose content is the taller of the label's line
+    /// and the icon (kde-more.md K314): under kde-breeze 36 with a 22 px icon at 9 to 12 pt, and
+    /// a 16 px one changes nothing. With no atlas installed it is egui's own image atom before
+    /// the text.
+    pub fn selected_image(mut self, image: impl Into<egui::Image<'static>>, side: f32) -> Self {
+        let image = image.into().fit_to_exact_size(egui::Vec2::splat(side));
+        self.selected_image = Some((image, side));
         self
     }
 
@@ -187,6 +200,7 @@ impl ComboBox {
         let ComboBox {
             id_salt,
             selected_text,
+            selected_image,
             selected_color,
             colors,
             width,
@@ -198,7 +212,10 @@ impl ComboBox {
         let Some(atlas) = ThemeAtlas::from_ctx(ui.ctx()) else {
             let mut combo = egui::ComboBox::from_id_salt(id_salt);
             if selected_color.is_none() {
-                combo = combo.selected_text(selected_text);
+                combo = match selected_image {
+                    Some((image, _)) => combo.selected_text((image, selected_text)),
+                    None => combo.selected_text(selected_text),
+                };
             }
             if let Some(width) = width {
                 combo = combo.width(width);
@@ -294,7 +311,11 @@ impl ComboBox {
                         font.clone(),
                     )
                     .size();
-                let line = text_size.y;
+                // the icon before the text, where no colour stands in their place
+                let image = selected_image.filter(|_| color.is_none());
+                let side = image.as_ref().map(|(_, side)| *side);
+                // the content egui lays, the taller of the text's line and the icon
+                let line = side.map_or(text_size.y, |side| text_size.y.max(side));
                 // The room the frame takes, as egui lays the button out by it
                 // (`egui-0.37.0/src/atomics/container_atom.rs`, `ContainerAtom::measure` and
                 // `SizedContainerAtom::paint_at`), in the look egui chooses for this pass, the open
@@ -302,6 +323,9 @@ impl ComboBox {
                 // left (`egui-0.38.0/src/containers/combo_box.rs:368-373`,
                 // `egui-0.38.0/src/theme/mod.rs:26-48`); no class of this drop-down asks for a frame.
                 let open = egui::ComboBox::is_open(ui.ctx(), button_id);
+                if !open {
+                    forget_rows(ui.ctx(), popup_id(button_id));
+                }
                 let look = if open {
                     ui.visuals().widgets.open
                 } else if let Some(last) = ui.ctx().read_response(button_id) {
@@ -310,12 +334,25 @@ impl ComboBox {
                     ui.visuals().widgets.inactive
                 };
                 let margin = scope::button_margin(ui.style(), &look);
+                // with an icon, the frame at least as tall as `combo_box.height_for` makes a field
+                // of that content, less the room round the frame (kde-more.md K314); egui's
+                // `ButtonStyle` takes `interact_size.y` for the button's least height
+                if let Some(r) = atlas.resolved(ui.ctx()).filter(|_| side.is_some()) {
+                    let frame = r.combo_box.height_for(WidgetState::NONE, line) - room.sum().y;
+                    if frame.is_finite() {
+                        let least = &mut ui.spacing_mut().interact_size.y;
+                        *least = least.max(frame);
+                    }
+                }
                 let end = atlas.resolved(ui.ctx()).and_then(|r| EndRoom::of(r, None));
                 let width = width.or_else(|| rows_width(ui, ui.style(), (sides, end), &rows));
                 let arrow = ui.spacing().icon_width;
                 let arrow_gap = ui.spacing().icon_spacing;
-                let mut combo =
-                    egui::ComboBox::from_id_salt(id_salt).selected_text(selected_text.clone());
+                let combo = egui::ComboBox::from_id_salt(id_salt);
+                let mut combo = match &image {
+                    Some((image, _)) => combo.selected_text((image.clone(), selected_text.clone())),
+                    None => combo.selected_text(selected_text.clone()),
+                };
                 // the style the open list is laid out in: the context's, which `Popup::show` gives
                 // the popup's `Area`, with the list's laid over it
                 // (`egui-0.38.0/src/containers/popup.rs`, `Popup::show`)
@@ -324,7 +361,22 @@ impl ComboBox {
                     modifier.apply(&mut style);
                     style
                 });
+                // below scale 1 egui lays the list at least as wide as the drop-down, where Qt
+                // lays it at its own size (K410): egui's frame is emptied and the list's laid
+                // inside it ([`qt_rows`])
+                let qt_sized = list_style
+                    .as_ref()
+                    .filter(|_| {
+                        let one = egui::vec2(1.0, 1.0);
+                        qt_popup_size(ui.ctx(), atlas.resolved(ui.ctx()), one).is_some()
+                    })
+                    .cloned();
                 if let Some(style) = popup_style {
+                    let style = if qt_sized.is_some() {
+                        unframed(style)
+                    } else {
+                        style
+                    };
                     combo = combo.popup_style(style);
                 }
                 if let Some(width) = width {
@@ -336,7 +388,10 @@ impl ComboBox {
                     }
                     _ => shown_height(ui, list, atlas.resolved(ui.ctx())?.combo_box.max_rows?),
                 });
-                if let Some(height) = height {
+                let cap = height.unwrap_or(ui.spacing().combo_height);
+                if qt_sized.is_some() {
+                    combo = combo.height(f32::INFINITY);
+                } else if let Some(height) = height {
                     combo = combo.height(height);
                 }
                 let grow = if line.is_finite() && line < arrow {
@@ -361,12 +416,18 @@ impl ComboBox {
                     ui.wrap_mode()
                 };
                 let spacing = ui.spacing();
+                // the icon and egui's gap after it, before the text
+                let lead = side.map(|side| side + spacing.icon_spacing);
                 let room = ui
                     .available_width()
                     .max(width.unwrap_or(spacing.combo_width))
                     - margin.sum().x
                     - spacing.icon_spacing
                     - spacing.icon_width;
+                let room = match lead {
+                    Some(lead) => room - lead,
+                    None => room,
+                };
                 let arrow_side = spacing.icon_width;
                 let text_size = selected_text
                     .into_galley(ui, Some(wrap_mode), room, font)
@@ -442,7 +503,31 @@ impl ComboBox {
                 let contents = |ui: &mut egui::Ui| {
                     register_popup(ui, Role::ComboBoxList);
                     list_bars = Some(bars::ListBars::begin(ui));
-                    contents(ui)
+                    let Some(list) = qt_sized else {
+                        return contents(ui);
+                    };
+                    let popup = popup_id(button_id);
+                    let frame = egui::Frame::popup(&list);
+                    let margin = frame.total_margin().sum();
+                    let width = ui.ctx().read_response(button_id).map(|b| b.rect.width());
+                    let inside = width.and_then(|width| {
+                        qt_list_inside(ui.ctx(), resolved, popup, (margin, width, cap))
+                    });
+                    ui.scope(|ui| {
+                        ui.set_style(list);
+                        frame
+                            .show(ui, |ui| match inside {
+                                Some(inside) => qt_rows(ui, popup, inside, |ui, area| {
+                                    area.show(ui, |ui| {
+                                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                                        contents(ui)
+                                    })
+                                }),
+                                None => contents(ui),
+                            })
+                            .inner
+                    })
+                    .inner
                 };
                 let rtl = resolved.is_some_and(|r| r.context.direction == Direction::Rtl);
                 let first = text::next_shape(ui);
@@ -510,15 +595,26 @@ impl ComboBox {
                         button.bottom() - margin.bottom,
                     ),
                 );
-                let block = egui::Align2([egui::Align::Min, vertical]).align_size_within_rect(
-                    egui::vec2(inner.width(), text_size.y.max(arrow_side)),
-                    inner,
-                );
+                let high = text_size.y.max(arrow_side);
+                let high = side.map_or(high, |side| high.max(side));
+                let block = egui::Align2([egui::Align::Min, vertical])
+                    .align_size_within_rect(egui::vec2(inner.width(), high), inner);
                 let mut parts = Parts::default();
+                let mut left = inner.left();
+                if let Some((side, lead)) = side.zip(lead) {
+                    parts.push(
+                        "image",
+                        placed(egui::Rect::from_min_size(
+                            egui::pos2(left, block.center().y - 0.5 * side),
+                            egui::Vec2::splat(side),
+                        )),
+                    );
+                    left += lead;
+                }
                 parts.push(
                     "text",
                     placed(egui::Rect::from_min_size(
-                        egui::pos2(inner.left(), block.center().y - 0.5 * text_size.y + down),
+                        egui::pos2(left, block.center().y - 0.5 * text_size.y + down),
                         text_size,
                     )),
                 );
@@ -905,6 +1001,159 @@ fn shown_height(ui: &egui::Ui, list: &egui::Style, max_rows: u32) -> Option<f32>
     let padding = list.spacing.button_padding.y;
     let row = (padding + line(ui, list) + padding).max(list.spacing.interact_size.y);
     rows_height(max_rows, row)
+}
+
+/// The size, on each axis, of a popup asked `asked` logical pixels where the theme states
+/// `layout.popup_placement` `GlobalRounded` and the pass's pixel density `s` is below 1: `r(s ×
+/// L)` device pixels (`PopupPlacement::device_size`; kde-more.md K408, K410), as Qt lays it, a
+/// pixel smaller than asked as often as larger, never grown to fit what it holds. `None`
+/// elsewhere, where egui's own size stands.
+pub(crate) fn qt_popup_size(
+    ctx: &egui::Context,
+    r: Option<&NtResolvedTheme>,
+    asked: egui::Vec2,
+) -> Option<egui::Vec2> {
+    let placement = r?
+        .layout
+        .popup_placement
+        .filter(|p| *p == PopupPlacement::GlobalRounded)?;
+    let s = ctx.pixels_per_point();
+    if s >= 1.0 {
+        return None;
+    }
+    let width = placement.device_size(s, asked.x)? / s;
+    let height = placement.device_size(s, asked.y)? / s;
+    Some(egui::vec2(width, height))
+}
+
+/// What `add` lays in a popup's `frame` in `ui`, the popup's own frame emptied
+/// (`egui::Frame::NONE`): where [`qt_popup_size`] gives a size for the frame's natural one, its
+/// content's size and the frame's margin, the frame is that size, its content at its start, as
+/// Qt lays a popup `r(s × L)` device pixels on each axis below scale 1 (kde-more.md K408, K410);
+/// elsewhere `frame.show`'s. Where Qt's size is smaller than the natural one, by less than a
+/// device pixel, the content stays inside the frame's margin.
+#[cfg(feature = "datepicker")]
+pub(crate) fn qt_sized_frame<R>(
+    ui: &mut egui::Ui,
+    r: Option<&NtResolvedTheme>,
+    frame: egui::Frame,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    if r.is_none_or(|r| r.layout.popup_placement != Some(PopupPlacement::GlobalRounded))
+        || ui.ctx().pixels_per_point() >= 1.0
+    {
+        return frame.show(ui, add).inner;
+    }
+    let back = ui.painter().add(egui::Shape::Noop);
+    let mut prepared = frame.begin(ui);
+    let out = add(&mut prepared.content_ui);
+    let content = prepared.content_ui.min_rect();
+    let margin = frame.total_margin().sum();
+    let natural = egui::vec2(content.width() + margin.x, content.height() + margin.y);
+    let laid = qt_popup_size(ui.ctx(), r, natural).unwrap_or(natural);
+    let inside = egui::vec2((laid.x - margin.x).max(0.0), (laid.y - margin.y).max(0.0));
+    let content = egui::Rect::from_min_size(content.min, inside);
+    ui.painter().set(back, frame.paint(content));
+    let _ = ui.allocate_rect(frame.outer_rect(content), egui::Sense::hover());
+    out
+}
+
+/// The inside of the list `popup`'s frame where it is laid at Qt's size ([`qt_popup_size`]):
+/// the list asked as wide as `width`, the drop-down's or the field's, or as its frame's `margin`
+/// and its rows' natural width where that is wider, as egui grows its own list to its rows; and
+/// as high as that margin and its rows' natural height up to `cap`, the shown height of
+/// `max_rows`. The rows are laid after the size is chosen, so their size is the last pass's
+/// ([`keep_rows`]); `None` where egui's own size stands.
+fn qt_list_inside(
+    ctx: &egui::Context,
+    r: Option<&NtResolvedTheme>,
+    popup: egui::Id,
+    (margin, width, cap): (egui::Vec2, f32, f32),
+) -> Option<QtList> {
+    let kept = ctx.data(|d| d.get_temp::<egui::Vec2>(rows_key(popup)));
+    let rows = kept.map_or(cap, |rows| rows.y.min(cap));
+    let width = kept.map_or(width, |rows| width.max(margin.x + rows.x));
+    let laid = qt_popup_size(ctx, r, egui::vec2(width, margin.y + rows))?;
+    Some(QtList {
+        inside: egui::vec2((laid.x - margin.x).max(0.0), (laid.y - margin.y).max(0.0)),
+        scrolls: kept.is_none_or(|rows| rows.y > cap),
+    })
+}
+
+/// A list laid at Qt's size ([`qt_list_inside`]).
+#[derive(Clone, Copy, Debug)]
+struct QtList {
+    /// The inside of its frame.
+    inside: egui::Vec2,
+    /// Whether its rows pass `max_rows`' height, so that it scrolls; a list whose rows all
+    /// stand in it is cut, never scrolled.
+    scrolls: bool,
+}
+
+/// Keeps the list `popup`'s rows' natural size, `rows`, for [`qt_list_inside`], and asks for
+/// the next pass where it changed.
+fn keep_rows(ctx: &egui::Context, popup: egui::Id, rows: egui::Vec2) {
+    let key = rows_key(popup);
+    let kept = ctx.data(|d| d.get_temp::<egui::Vec2>(key));
+    if kept != Some(rows) {
+        ctx.data_mut(|d| d.insert_temp(key, rows));
+        ctx.request_repaint();
+    }
+}
+
+/// Drops what [`keep_rows`] kept of the closed list `popup`, so that it opens again at its
+/// drop-down's width and grows to its rows as they are then: the rows are laid justified, so
+/// their kept width is never less than the list's last, and a list kept from an earlier opening
+/// would not narrow to shorter rows.
+pub(crate) fn forget_rows(ctx: &egui::Context, popup: egui::Id) {
+    ctx.data_mut(|d| d.remove::<egui::Vec2>(rows_key(popup)));
+}
+
+/// Where [`keep_rows`] keeps the list `popup`'s rows' height.
+fn rows_key(popup: egui::Id) -> egui::Id {
+    popup.with("native_theme_egui_widgets::combo_box::rows_height")
+}
+
+/// The list's rows in a vertical `ScrollArea` the size of the inside of a frame laid at Qt's
+/// size ([`qt_list_inside`]): a larger list leaves room under its rows, a smaller one cuts its
+/// last row, by less than a device pixel (kde-more.md K410), and scrolls only where its rows
+/// pass `max_rows`' height: a cut list's area does not scroll, as egui would show a bar for the
+/// fraction of a point cut (`egui-0.38.0/src/containers/scroll_area.rs`, a bar where the rows
+/// pass the view's height rounded up). The room is taken first and the area laid in a child of
+/// it cut to it, so what passes it, a row or a bar egui lays past the view's width, is cut and
+/// the frame round it stays at Qt's size. The rows' natural height is kept for the next pass
+/// ([`keep_rows`]).
+fn qt_rows<R>(
+    ui: &mut egui::Ui,
+    popup: egui::Id,
+    QtList { inside, scrolls }: QtList,
+    show: impl FnOnce(&mut egui::Ui, egui::ScrollArea) -> egui::scroll_area::ScrollAreaOutput<R>,
+) -> R {
+    let (_, room) = ui.allocate_space(inside);
+    let place = egui::UiBuilder::new().max_rect(room).layout(*ui.layout());
+    let mut child = ui.new_child(place);
+    child.set_clip_rect(room.intersect(ui.clip_rect()));
+    let area = egui::ScrollArea::vertical()
+        .scroll([false, scrolls])
+        .max_height(inside.y)
+        .min_scrolled_height(inside.y)
+        .auto_shrink([false, false]);
+    let out = show(&mut child, area);
+    keep_rows(ui.ctx(), popup, out.content_size);
+    out.inner
+}
+
+/// `modifier`, its popup's own frame then emptied, no fill, line, shadow or margin: the list
+/// of egui's `ComboBox`, which egui lays at least as wide as the drop-down, draws its frame
+/// inside it at Qt's size ([`qt_list_inside`]).
+fn unframed(modifier: egui::style::StyleModifier) -> egui::style::StyleModifier {
+    egui::style::StyleModifier::new(move |style| {
+        modifier.apply(style);
+        style.visuals.window_fill = egui::Color32::TRANSPARENT;
+        style.visuals.window_stroke = egui::Stroke::NONE;
+        style.visuals.popup_shadow = egui::Shadow::NONE;
+        style.spacing.menu_margin = egui::Margin::ZERO;
+    })
 }
 
 /// `rows` rows of `row`, where that is finite.

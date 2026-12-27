@@ -6,8 +6,8 @@ use std::cell::Cell;
 use super::motion::{enter, press};
 use super::*;
 
-use crate::dialog::{Choice, Dialog, buttons};
-use native_theme_egui::native_theme::Direction;
+use crate::dialog::{Choice, Dialog, DialogButton, buttons, role_buttons};
+use native_theme_egui::native_theme::{DialogButtonRole, DialogButtonShares, Direction};
 
 /// A window of 800 x 600 with one button, and a dialog over it.
 struct Stage {
@@ -24,6 +24,11 @@ struct Stage {
     clicks: Cell<u32>,
     body_at: Cell<egui::Rect>,
     choice: Cell<Option<Choice>>,
+    /// The footer's buttons by their roles ([`role_buttons`]) in place of the two, and the index
+    /// of the one pressed.
+    roles: Option<Vec<DialogButton>>,
+    pressed: Cell<Option<usize>>,
+    frames: std::cell::RefCell<Vec<egui::Rect>>,
 }
 
 impl Stage {
@@ -40,6 +45,9 @@ impl Stage {
             clicks: Cell::new(0),
             body_at: Cell::new(egui::Rect::NOTHING),
             choice: Cell::new(None),
+            roles: None,
+            pressed: Cell::new(None),
+            frames: std::cell::RefCell::new(Vec::new()),
         }
     }
 
@@ -77,7 +85,11 @@ impl Stage {
                     self.body_at.set(rect);
                 },
                 |ui| {
-                    if self.footer {
+                    if let Some(roles) = &self.roles {
+                        let row = role_buttons(ui, roles);
+                        self.pressed.set(row.pressed);
+                        self.frames.replace(row.frames);
+                    } else if self.footer {
                         self.choice.set(buttons(ui, "Yes", "No"));
                     }
                 },
@@ -666,6 +678,48 @@ fn a_long_title_and_the_close_button_fit() -> TestResult {
     Ok(())
 }
 
+/// The title ends `dialog.title_close_gap` before the close button's box (kde-breeze, K833: 4;
+/// 30 by a patch), whole in a dialog as wide as its title, and cut off there in a window too
+/// narrow for it; the box is the frame's with its margin of 1 (K149, K255).
+#[test]
+fn the_title_ends_the_stated_gap_before_the_close_button() -> TestResult {
+    const TITLE: &str = "A title that is wider than the body and the two buttons";
+    let mut wrong = Vec::new();
+    for (patch, gap) in [
+        ("", 4.0),
+        ("[widgets.dialog]\ntitle_close_gap = 30.0\n", 30.0),
+    ] {
+        let theme = patched_theme(Preset::KdeBreeze, patch);
+        assert_eq!(
+            light(&theme).dialog.title_close_gap,
+            Some(gap),
+            "the premise"
+        );
+        for window in [800.0, 360.0] {
+            let mut stage = Stage::of(&theme);
+            stage.title = Some(TITLE);
+            stage.body = egui::vec2(40.0, 20.0);
+            stage.window = egui::vec2(window, 600.0);
+            let shown = stage.settled();
+            let title = shown.text(TITLE).ok_or("no title")?;
+            let close = shown.button("Close")?;
+            let room = close.left() - 1.0 - gap;
+            let cut = shown.elided(TITLE).ok_or("no title")?;
+            let case = format!("{gap} in {window}: {title:?} {close:?}, cut {cut}");
+            let ends = if cut {
+                title.right() <= room + 0.01
+            } else {
+                (title.right() - room).abs() <= 1.0
+            };
+            if !ends || cut != (window < 500.0) {
+                wrong.push(case);
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
 /// A footer that adds nothing takes no room, and the body has its own padding below it.
 #[test]
 fn a_dialog_without_buttons_has_no_footer() -> TestResult {
@@ -1177,6 +1231,415 @@ fn the_buttons_mirror_right_to_left() -> TestResult {
         shown.button("Close")?.left(),
         panel.left() + 8.0 + 1.0
     ));
+    Ok(())
+}
+
+/// The buttons of a row of roles in the application's order: Cancel, Apply, OK and Help.
+fn four_roles() -> Vec<DialogButton> {
+    [
+        (DialogButtonRole::Reject, "Cancel"),
+        (DialogButtonRole::Apply, "Apply"),
+        (DialogButtonRole::Accept, "OK"),
+        (DialogButtonRole::Help, "Help"),
+    ]
+    .into_iter()
+    .map(|(role, text)| DialogButton::new(role, text))
+    .collect()
+}
+
+/// K66, K375, K376: a row of roles stands in the order `dialog.button_places` gives, kde-breeze's
+/// Help, OK, Apply and Cancel, at the row's right end, `dialog.button_gap` apart, mirrored right
+/// to left; a press answers with the button's index in the application's order. Where the theme
+/// places none of them (adwaita), the application's order.
+#[test]
+fn a_row_of_roles_stands_in_the_themes_order_of_roles() -> TestResult {
+    let names = ["Cancel", "Apply", "OK", "Help"];
+    let roles = four_roles();
+    let row = |stage: &Stage| -> Result<Vec<egui::Rect>, String> {
+        let shown = stage.settled();
+        names.iter().map(|name| shown.button(name)).collect()
+    };
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let gap = r.dialog.button_gap;
+    let mut stage = Stage::of(&theme);
+    stage.roles = Some(roles.clone());
+    let panel = stage.settled().place()?;
+    let [cancel, apply, ok, help] =
+        <[egui::Rect; 4]>::try_from(row(&stage)?).map_err(|_| "four buttons")?;
+    // each frame 1 inside its box (K261), the boxes `gap` apart
+    for (before, after) in [(help, ok), (ok, apply), (apply, cancel)] {
+        assert!(
+            close_to(after.left(), before.right() + gap + 2.0),
+            "{before:?} {after:?}"
+        );
+    }
+    assert!(
+        close_to(cancel.right(), panel.right() - 9.0),
+        "{cancel:?} {panel:?}"
+    );
+    // each button's frame by its index in the application's order, as assistive technology
+    // reads it
+    let frames = stage.frames.borrow().clone();
+    assert_eq!(frames.len(), 4, "a frame a button");
+    for (frame, read) in frames.iter().zip([cancel, apply, ok, help]) {
+        assert!(
+            close_to(frame.left(), read.left()) && close_to(frame.right(), read.right()),
+            "{frame:?} {read:?}"
+        );
+    }
+    let _ = click(&stage, 0.0, apply.center());
+    assert_eq!(stage.pressed.get(), Some(1), "Apply");
+    let _ = click(&stage, 100.0, help.center());
+    assert_eq!(stage.pressed.get(), Some(3), "Help");
+
+    let atlas = atlas_of(&theme, |ctx| ctx.with_direction(Direction::Rtl));
+    let mut stage = Stage::on(installed_atlas(&atlas));
+    stage.roles = Some(roles.clone());
+    let panel = stage.settled().place()?;
+    let [cancel, apply, ok, help] =
+        <[egui::Rect; 4]>::try_from(row(&stage)?).map_err(|_| "four buttons")?;
+    assert!(cancel.right() < apply.left() && apply.right() < ok.left());
+    assert!(ok.right() < help.left());
+    assert!(
+        close_to(cancel.left(), panel.left() + 9.0),
+        "{cancel:?} {panel:?}"
+    );
+
+    let adwaita = NtTheme::preset(Preset::Adwaita);
+    let places = light(&adwaita).dialog.button_places(
+        &roles
+            .iter()
+            .map(|_| DialogButtonRole::Help)
+            .collect::<Vec<_>>(),
+    );
+    assert_eq!(places, None, "the premise: adwaita places no Help");
+    let mut stage = Stage::of(&adwaita);
+    stage.roles = Some(roles);
+    let [cancel, apply, ok, help] =
+        <[egui::Rect; 4]>::try_from(row(&stage)?).map_err(|_| "four buttons")?;
+    assert!(cancel.right() < apply.left() && apply.right() < ok.left());
+    assert!(ok.right() < help.left());
+    Ok(())
+}
+
+/// The fills of the rectangles `frame` painted inside `rect`.
+fn fills_in(frame: &Frame, rect: egui::Rect) -> Vec<egui::Color32> {
+    flat(&frame.out.shapes)
+        .into_iter()
+        .filter_map(|shape| match shape {
+            egui::Shape::Rect(r) if rect.expand(1.0).contains_rect(r.rect) && r.fill.a() > 0 => {
+                Some(r.fill)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// K66, K374: where the theme's `dialog.default_button` names a role, the first button of that
+/// role in the application's order is drawn as the default button (`button.body(DEFAULT)`'s
+/// fill), the others not; where no button has that role, or the theme states none (kde-breeze,
+/// K377), none is. Fails on a row that does not read the role `dialog.default_button` names.
+#[test]
+fn a_row_of_roles_takes_the_themes_default_button() -> TestResult {
+    use native_theme_egui::fill_of;
+    use native_theme_egui::native_theme::{DialogDefaultButton, WidgetState};
+    let names = ["Cancel", "Apply", "OK", "Help"];
+    let base = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&base);
+    let default = fill_of(&r.button.body(WidgetState::DEFAULT), "default")
+        .ok()
+        .flatten()
+        .ok_or("a default button's fill")?;
+    let plain = fill_of(&r.button.body(WidgetState::NONE), "plain")
+        .ok()
+        .flatten()
+        .ok_or("a button's fill")?;
+    assert_ne!(
+        default, plain,
+        "the premise: the default button is drawn apart"
+    );
+    assert_eq!(
+        r.dialog.default_button,
+        Some(DialogDefaultButton::None),
+        "the premise: kde-breeze states none (K377)"
+    );
+    let cases: [(Option<DialogDefaultButton>, Option<&str>); 4] = [
+        (
+            Some(DialogDefaultButton::Role(DialogButtonRole::Accept)),
+            Some("OK"),
+        ),
+        (
+            Some(DialogDefaultButton::Role(DialogButtonRole::Apply)),
+            Some("Apply"),
+        ),
+        (
+            Some(DialogDefaultButton::Role(DialogButtonRole::Reset)),
+            None,
+        ),
+        (Some(DialogDefaultButton::None), None),
+    ];
+    for (stated, want) in cases {
+        let theme = base
+            .clone()
+            .with_transform(move |r| r.dialog.default_button = stated);
+        let mut stage = Stage::of(&theme);
+        stage.roles = Some(four_roles());
+        let shown = stage.settled();
+        for name in names {
+            let fills = fills_in(&shown, shown.button(name)?);
+            let drawn = fills.contains(&default);
+            assert_eq!(drawn, want == Some(name), "{stated:?}: {name} {fills:?}");
+        }
+    }
+    Ok(())
+}
+
+/// K66: the row stands where `dialog.button_align` puts it: at the footer's leading end, its
+/// first button the footer's padding (9) from the panel's left, or centred along it; kde-breeze's
+/// own `End` is [`a_row_of_roles_stands_in_the_themes_order_of_roles`]'s. Fails on a row that
+/// stands at the trailing end whatever the theme states.
+#[test]
+fn a_row_of_roles_stands_where_the_theme_aligns_it() -> TestResult {
+    use native_theme_egui::native_theme::DialogButtonAlign;
+    for align in [DialogButtonAlign::Start, DialogButtonAlign::Center] {
+        let theme = NtTheme::preset(Preset::KdeBreeze)
+            .with_transform(move |r| r.dialog.button_align = Some(align));
+        let mut stage = Stage::of(&theme);
+        stage.roles = Some(four_roles());
+        // a body wider than the row, so that the row has room to stand in
+        stage.body = egui::vec2(600.0, 60.0);
+        let shown = stage.settled();
+        let panel = shown.place()?;
+        // kde-breeze's order: Help first, Cancel last
+        let (first, last) = (shown.button("Help")?, shown.button("Cancel")?);
+        match align {
+            DialogButtonAlign::Start => assert!(
+                close_to(first.left(), panel.left() + 9.0),
+                "{align:?}: {first:?} {panel:?}"
+            ),
+            _ => {
+                let middle = 0.5 * (first.left() + last.right());
+                assert!(
+                    (middle - panel.center().x).abs() <= 1.0,
+                    "{align:?}: {first:?} to {last:?} in {panel:?}"
+                );
+            }
+        }
+        assert!(
+            last.right() < panel.right() - 9.0 - 1.0,
+            "{align:?}: not at the trailing end, {last:?} {panel:?}"
+        );
+    }
+    Ok(())
+}
+
+/// K1070 (probe Q47, `Kirigami.Dialog`): in a footer too narrow for its standard buttons each
+/// is `min(natural, floor((F − left − right − gap (n − 1)) / n))` wide, `F` the footer's width,
+/// with no least width, the row ending at the right padding: OK keeps its own width beside a
+/// cut Restore Defaults, and the room it leaves goes to no other. Each width counted on the
+/// button's box, its frame 1 inside (K261).
+#[test]
+fn a_kirigami_footer_too_narrow_gives_each_button_a_share_up_to_its_own() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    assert_eq!(
+        r.dialog.button_row_shares,
+        Some(DialogButtonShares::EqualUpToNatural),
+        "the premise"
+    );
+    let padding = r.dialog.footer_padding.ok_or("no footer padding")?;
+    let gap = r.dialog.button_gap;
+    let names = ["OK", "Cancel", "Restore Defaults"];
+    let roles: Vec<DialogButton> = [
+        DialogButtonRole::Accept,
+        DialogButtonRole::Reject,
+        DialogButtonRole::Reset,
+    ]
+    .into_iter()
+    .zip(names)
+    .map(|(role, text)| DialogButton::new(role, text))
+    .collect();
+    let laid = |window: f32| -> Result<(egui::Rect, Vec<egui::Rect>), String> {
+        let mut stage = Stage::of(&theme);
+        stage.window = egui::vec2(window, 600.0);
+        stage.body = egui::vec2(40.0, 40.0);
+        stage.roles = Some(roles.clone());
+        let shown = stage.settled();
+        let frames: Result<Vec<egui::Rect>, String> =
+            names.iter().map(|name| shown.button(name)).collect();
+        Ok((shown.place()?, frames?))
+    };
+    let (_, natural) = laid(800.0)?;
+    // a window that leaves the row less than its own width, but a share wider than OK's box:
+    // under kde-breeze the boxes are 84, 84 and 114 with two gaps of 6 (294), and a window of
+    // 312 leaves the row 280, a share of 89
+    let (panel, narrow) = laid(312.0)?;
+    let room = panel.width() - padding.left - padding.right - gap - gap;
+    let share = (room / 3.0).floor();
+    let own = |frame: &egui::Rect| frame.width() + 2.0;
+    let case = format!("{panel:?}, share {share}, {natural:?}, {narrow:?}");
+    let (ok, defaults) = (natural.first(), natural.last());
+    assert!(
+        ok.is_some_and(|ok| own(ok) < share) && defaults.is_some_and(|d| own(d) > share),
+        "the premise: OK within its share, Restore Defaults past it: {case}"
+    );
+    for (wide, cut) in natural.iter().zip(&narrow) {
+        assert!(
+            close_to(own(cut), own(wide).min(share)),
+            "{wide:?} {cut:?}: {case}"
+        );
+        // the label cut on its one line, not wrapped onto a second
+        assert!(
+            close_to(cut.height(), wide.height()),
+            "{wide:?} {cut:?}: {case}"
+        );
+    }
+    // a custom action of the application's own in the row: no button narrows
+    let mut with_action = roles.clone();
+    with_action.push(DialogButton::new(DialogButtonRole::Action, "Act"));
+    let mut stage = Stage::of(&theme);
+    stage.window = egui::vec2(312.0, 600.0);
+    stage.body = egui::vec2(40.0, 40.0);
+    stage.roles = Some(with_action);
+    let shown = stage.settled();
+    for (name, wide) in names.iter().zip(&natural) {
+        let kept = shown.button(name)?;
+        assert!(
+            close_to(own(&kept), own(wide)),
+            "{name} with an action beside: {kept:?}, not narrowed from {wide:?}"
+        );
+    }
+    let mut boxes = narrow.clone();
+    boxes.sort_by(|a, b| a.left().total_cmp(&b.left()));
+    for pair in boxes.windows(2) {
+        if let [before, after] = pair {
+            assert!(close_to(after.left(), before.right() + gap + 2.0), "{case}");
+        }
+    }
+    let last = boxes.last().ok_or("no button")?;
+    assert!(
+        close_to(last.right() + 1.0, panel.right() - padding.right),
+        "the row's end: {case}"
+    );
+    Ok(())
+}
+
+/// K1070 with every button as wide as the theme's least width (kde-breeze's OK and Cancel, 84
+/// each with their margin): a share below that keeps each button at the share, under its least
+/// width, and stays laid so: pass after pass the same places, and no repaint asked for.
+#[test]
+fn a_kirigami_footer_share_below_the_least_width_holds_still() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let padding = r.dialog.footer_padding.ok_or("no footer padding")?;
+    let gap = r.dialog.button_gap;
+    let names = ["OK", "Cancel"];
+    let roles: Vec<DialogButton> = [DialogButtonRole::Accept, DialogButtonRole::Reject]
+        .into_iter()
+        .zip(names)
+        .map(|(role, text)| DialogButton::new(role, text))
+        .collect();
+    let stage_at = |window: f32| {
+        let mut stage = Stage::of(&theme);
+        stage.window = egui::vec2(window, 600.0);
+        stage.body = egui::vec2(40.0, 40.0);
+        stage.roles = Some(roles.clone());
+        stage
+    };
+    let own = |frame: &egui::Rect| frame.width() + 2.0;
+    let wide = stage_at(800.0).settled();
+    let natural: Vec<egui::Rect> = names
+        .iter()
+        .map(|name| wide.button(name))
+        .collect::<Result<_, _>>()?;
+    let least = natural.iter().map(own).fold(f32::INFINITY, f32::min);
+    // the narrowest window whose share is still 6 under the least width
+    let mut found = None;
+    for window in (150_u16..400).rev() {
+        let stage = stage_at(f32::from(window));
+        let panel = stage.settled().place()?;
+        let share = ((panel.width() - padding.left - padding.right - gap) / 2.0).floor();
+        if share <= least - 6.0 {
+            found = Some((stage, share));
+            break;
+        }
+    }
+    let (stage, share) = found.ok_or("no window gives a share under the least width")?;
+    let mut seen = Vec::new();
+    for ms in [0.0, 10.0, 20.0, 30.0] {
+        let shown = stage.pass(ms, vec![]);
+        let boxes: Vec<egui::Rect> = names
+            .iter()
+            .map(|name| shown.button(name))
+            .collect::<Result<_, _>>()?;
+        let repaint = shown
+            .out
+            .viewport_output
+            .get(&egui::ViewportId::ROOT)
+            .map(|v| v.repaint_delay);
+        seen.push((boxes, repaint));
+    }
+    for (boxes, repaint) in &seen {
+        for frame in boxes {
+            assert!(
+                close_to(own(frame), share),
+                "each at the share {share}, under {least}: {seen:?}"
+            );
+        }
+        assert_eq!(
+            *repaint,
+            Some(std::time::Duration::MAX),
+            "no repaint asked for: {seen:?}"
+        );
+    }
+    assert!(
+        seen.windows(2).all(|pair| pair[0].0 == pair[1].0),
+        "the same places pass after pass: {seen:?}"
+    );
+    Ok(())
+}
+
+/// K1070 after a label changed while the share holds: the width a button has without the share
+/// follows its label, so a row that fits once Restore Defaults reads Reset lays each button at its
+/// own width again, as a row laid with Reset from the start (kde-breeze, a window of 312).
+#[test]
+fn a_kirigami_footer_share_ends_when_a_shorter_label_makes_the_row_fit() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let row = |last: &'static str| -> Vec<DialogButton> {
+        [
+            (DialogButtonRole::Accept, "OK"),
+            (DialogButtonRole::Reject, "Cancel"),
+            (DialogButtonRole::Reset, last),
+        ]
+        .into_iter()
+        .map(|(role, text)| DialogButton::new(role, text))
+        .collect()
+    };
+    let own = |frame: &egui::Rect| frame.width() + 2.0;
+    let mut stage = Stage::of(&theme);
+    stage.window = egui::vec2(312.0, 600.0);
+    stage.body = egui::vec2(40.0, 40.0);
+    stage.roles = Some(row("Restore Defaults"));
+    let cut = stage.settled().button("Restore Defaults")?;
+    let mut fresh = Stage::of(&theme);
+    fresh.window = stage.window;
+    fresh.body = stage.body;
+    fresh.roles = Some(row("Reset"));
+    let alone = fresh.settled().button("Reset")?;
+    assert!(
+        own(&alone) < own(&cut),
+        "the premise: Reset laid alone narrower than the cut Restore Defaults: {alone:?} {cut:?}"
+    );
+    stage.roles = Some(row("Reset"));
+    let mut after = egui::Rect::NOTHING;
+    for ms in [0.0, 10.0, 20.0, 30.0, 40.0] {
+        after = stage.pass(ms, vec![]).button("Reset")?;
+    }
+    assert!(
+        close_to(own(&after), own(&alone)),
+        "Reset at its own width: {after:?}, not {alone:?} (the cut was {cut:?})"
+    );
     Ok(())
 }
 

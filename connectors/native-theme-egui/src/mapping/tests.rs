@@ -3791,3 +3791,109 @@ fn disabled_line_holds(theme: &Theme) -> Result<(), Box<dyn std::error::Error>> 
     }
     Ok(())
 }
+
+/// adwaita's lines (core round 77, item 2; gnome-black-box.md GN-46): under
+/// `Contrast::High` the default border, the separator and the splitter's line are the window
+/// text at half its alpha (#00000666 light, #ffffff80 dark), at normal contrast the separator at
+/// 0.12 / 0.15 (#0000061f, #ffffff26), all translucent, laid over what lies under them. The atlas
+/// hands each to egui as stated, its alpha kept: the base style's frame and separator line
+/// (`noninteractive.bg_stroke`), the `Role::Separator` cell's line and the `Role::Splitter`
+/// cell's resting line, never flattened to an opaque grey over a ground it does not know, so
+/// egui composites each over the pixels it is drawn on; under `Contrast::High` the list's frame
+/// (`Role::List`) too, and the unchecked box's outline (`Role::Checkbox`), laid inside its own
+/// opaque fill, over that fill alone.
+#[test]
+fn adwaitas_translucent_lines_reach_egui_unflattened() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::{Role, RoleVariant};
+    use native_theme::Contrast;
+    let theme = Theme::preset(Preset::Adwaita);
+    for contrast in [Contrast::Normal, Contrast::High] {
+        let [light, light_inactive, dark, dark_inactive] = [
+            ThemeContext::light(),
+            ThemeContext::light().with_window_active(false),
+            ThemeContext::dark(),
+            ThemeContext::dark().with_window_active(false),
+        ]
+        .map(|ctx| theme.resolve(&ctx.with_contrast(contrast)));
+        let atlas = super::to_theme(&light, &light_inactive, &dark, &dark_inactive)?;
+        for (scheme, r) in [(egui::Theme::Light, &light), (egui::Theme::Dark, &dark)] {
+            let case = format!("{contrast:?} {scheme:?}");
+            let styles = atlas.scheme(scheme);
+            let separator = super::to_color32(r.separator.color);
+            assert!(separator.a() < u8::MAX, "{case}: the separator translucent");
+            let drawn = styles
+                .cell(Role::Separator, RoleVariant::Normal)
+                .visuals
+                .widgets
+                .noninteractive
+                .bg_stroke
+                .color;
+            assert_eq!(drawn, separator, "{case}: the separator as stated");
+            if contrast != Contrast::High {
+                continue;
+            }
+            let border = r
+                .colors
+                .window
+                .border
+                .map(super::to_color32)
+                .ok_or("colors.window.border")?;
+            assert!(border.a() < u8::MAX, "{case}: the border translucent");
+            assert_eq!(border, separator, "{case}: one line, the text at half");
+            let base = &styles.base.visuals;
+            assert_eq!(
+                base.widgets.noninteractive.bg_stroke.color, border,
+                "{case}"
+            );
+            let splitter = super::fill_color(&r.splitter.handle(WidgetState::NONE))
+                .ok_or("splitter.handle(NONE).fill")?;
+            assert!(
+                splitter.a() < u8::MAX,
+                "{case}: the splitter line translucent"
+            );
+            let drawn = styles
+                .cell(Role::Splitter, RoleVariant::Normal)
+                .visuals
+                .widgets
+                .noninteractive
+                .bg_stroke
+                .color;
+            assert_eq!(drawn, splitter, "{case}: the splitter line as stated");
+            // the list's frame as stated; the unchecked box's outline, which lies inside its
+            // opaque fill, over that fill alone (`stroke_color_over`), egui ending the fill at
+            // the stroke's inner edge, never over a guessed ground
+            for (name, role, part, own_box) in [
+                (
+                    "the list frame",
+                    Role::List,
+                    r.list.container(WidgetState::NONE),
+                    false,
+                ),
+                (
+                    "the unchecked outline",
+                    Role::Checkbox,
+                    r.checkbox.indicator(WidgetState::NONE),
+                    true,
+                ),
+            ] {
+                let stated = crate::stroke_color_of(&part)
+                    .ok_or_else(|| format!("{case}: {name} states a line"))?;
+                assert!(stated.a() < u8::MAX, "{case}: {name} translucent");
+                let w = &styles.cell(role, RoleVariant::Normal).visuals.widgets;
+                let (drawn, want) = if own_box {
+                    let fill = super::fill_color(&part);
+                    assert!(
+                        fill.is_some_and(|fill| fill.a() == u8::MAX),
+                        "{case}: {name}'s box filled opaque: {fill:?}"
+                    );
+                    let over = crate::stroke_color_over(&part, stated, fill);
+                    (w.inactive.bg_stroke.color, over)
+                } else {
+                    (w.noninteractive.bg_stroke.color, stated)
+                };
+                assert_eq!(drawn, want, "{case}: {name}");
+            }
+        }
+    }
+    Ok(())
+}

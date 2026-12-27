@@ -354,13 +354,15 @@ fn toolbar_bar_height(style: &mut egui::Style, tb: &ToolbarCell, notes: &mut Vec
         }
         None => {}
     }
-    // the panel reserves no separator room where its frame draws the line and it shows no
-    // separator line (`NativeThemeUiExt::native_separator_line`)
-    let separator = match tb.frame_line {
-        Some(_) => 0.0,
-        None => f32::from(i8_from_f32_saturating(
+    // the panel reserves no separator room where it shows no separator line, its frame drawing
+    // the line or the scope's line the toolbar separator's
+    // (`NativeThemeUiExt::native_separator_line`)
+    let separator = if tb.panel_line {
+        f32::from(i8_from_f32_saturating(
             style.visuals.widgets.noninteractive.bg_stroke.width,
-        )),
+        ))
+    } else {
+        0.0
     };
     let total_v = f32::from(inner.top)
         + f32::from(inner.bottom)
@@ -1023,10 +1025,12 @@ mod tests {
 
     // ---- R-BAR, §6.10 ----------------------------------------------------------------------
 
-    /// The toolbar of `theme()` with its bar height replaced.
+    /// The toolbar of `theme()` with its bar height replaced, under a panel that shows its
+    /// separator line.
     fn toolbar(bar_height: Read<f32>) -> ToolbarCell {
         ToolbarCell {
             bar_height,
+            panel_line: true,
             ..cells().toolbar
         }
     }

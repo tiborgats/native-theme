@@ -202,18 +202,6 @@ pub(crate) fn field_frame(ui: &egui::Ui, id: egui::Id, src: &FieldFrameSource<'_
     let focused = ctx.input(|i| i.focused) && ctx.memory(|m| m.has_focus(id));
     let style = ui.style();
     let widgets = &style.visuals.widgets;
-    // the entry `Widgets::style` gives a response in a state (`egui/src/style.rs:1273-1282`)
-    let entry = |state: WidgetState| {
-        if state.contains(WidgetState::DISABLED) {
-            &widgets.noninteractive
-        } else if state.intersects(WidgetState::PRESSED | WidgetState::FOCUSED) {
-            &widgets.active
-        } else if state.contains(WidgetState::HOVER) {
-            &widgets.hovered
-        } else {
-            &widgets.inactive
-        }
-    };
     let mut state = WidgetState::NONE;
     if focused {
         state |= WidgetState::FOCUSED;
@@ -229,32 +217,7 @@ pub(crate) fn field_frame(ui: &egui::Ui, id: egui::Id, src: &FieldFrameSource<'_
             state |= WidgetState::HOVER;
         }
     }
-    let line = |state: WidgetState| {
-        let stroke = if state.contains(WidgetState::FOCUSED) {
-            match src.focus {
-                // at the state's own width, so the frame's total margin never changes on focus
-                Some(color) => egui::Stroke::new(entry(state).bg_stroke.width, color),
-                // the resting stroke where the soft option is `None`: the border does not change
-                None => widgets.inactive.bg_stroke,
-            }
-        } else {
-            entry(state).bg_stroke
-        };
-        let Some(own) = &src.own else {
-            return stroke;
-        };
-        // `own`'s width in every state, its colour at rest and disabled
-        let resting = state.contains(WidgetState::DISABLED)
-            || !state.intersects(WidgetState::HOVER | WidgetState::PRESSED);
-        egui::Stroke::new(
-            own.width
-                .map_or(stroke.width, |w| clamp_length(finite_or(w, 0.0))),
-            match own.color {
-                Some(color) if resting && !state.contains(WidgetState::FOCUSED) => color,
-                _ => stroke.color,
-            },
-        )
-    };
+    let line = |state: WidgetState| field_line(widgets, src.focus, src.own.as_ref(), state);
     let stroke = if src.strokeless {
         egui::Stroke::NONE
     } else if let Some(fades) = src.fades {
@@ -266,13 +229,8 @@ pub(crate) fn field_frame(ui: &egui::Ui, id: egui::Id, src: &FieldFrameSource<'_
         let motion = Motion::of(src.theme, (src.transition)(state), "");
         fade(ctx, id, line(state), motion.ok().flatten())
     };
-    let state = entry(state);
-    let corner_radius = match &src.own {
-        Some(OwnBorder {
-            radius: Some(r), ..
-        }) => to_corner_radius(state.corner_radius, *r),
-        _ => state.corner_radius,
-    };
+    let corner_radius = field_corners(widgets, src.own.as_ref(), state);
+    let state = entry_in(widgets, state);
     // egui's own frame for a mutable text, built as `StyleProvider<TextEditStyle>` builds it
     // (`egui-0.37.0/src/theme/default_style.rs`)
     egui::Frame {
@@ -282,6 +240,71 @@ pub(crate) fn field_frame(ui: &egui::Ui, id: egui::Id, src: &FieldFrameSource<'_
         ..Default::default()
     }
     .apply_stroke_and_expansion_without_layout_shift(stroke, state.expansion)
+}
+
+/// The entry `Widgets::style` gives a response in `state` (`egui/src/style.rs:1273-1282`).
+fn entry_in(widgets: &egui::style::Widgets, state: WidgetState) -> &egui::style::WidgetVisuals {
+    if state.contains(WidgetState::DISABLED) {
+        &widgets.noninteractive
+    } else if state.intersects(WidgetState::PRESSED | WidgetState::FOCUSED) {
+        &widgets.active
+    } else if state.contains(WidgetState::HOVER) {
+        &widgets.hovered
+    } else {
+        &widgets.inactive
+    }
+}
+
+/// The line [`field_frame`] draws round a field in `state` over `widgets`, before any fade:
+/// focused, `focus` at the state's own width, else the resting stroke; otherwise the state's
+/// entry's; then `own`'s width in every state and its colour at rest and disabled, where it
+/// states them. The install plugin's table of frames reads it too (`style::frame_paths`).
+pub(crate) fn field_line(
+    widgets: &egui::style::Widgets,
+    focus: Option<egui::Color32>,
+    own: Option<&OwnBorder>,
+    state: WidgetState,
+) -> egui::Stroke {
+    let stroke = if state.contains(WidgetState::FOCUSED) {
+        match focus {
+            // at the state's own width, so the frame's total margin never changes on focus
+            Some(color) => egui::Stroke::new(entry_in(widgets, state).bg_stroke.width, color),
+            // the resting stroke where the soft option is `None`: the border does not change
+            None => widgets.inactive.bg_stroke,
+        }
+    } else {
+        entry_in(widgets, state).bg_stroke
+    };
+    let Some(own) = own else {
+        return stroke;
+    };
+    // `own`'s width in every state, its colour at rest and disabled
+    let resting = state.contains(WidgetState::DISABLED)
+        || !state.intersects(WidgetState::HOVER | WidgetState::PRESSED);
+    egui::Stroke::new(
+        own.width
+            .map_or(stroke.width, |w| clamp_length(finite_or(w, 0.0))),
+        match own.color {
+            Some(color) if resting && !state.contains(WidgetState::FOCUSED) => color,
+            _ => stroke.color,
+        },
+    )
+}
+
+/// The corners [`field_frame`] rounds a field by in `state` over `widgets`: `own`'s radius over
+/// the state's entry's where it states one, else the entry's.
+pub(crate) fn field_corners(
+    widgets: &egui::style::Widgets,
+    own: Option<&OwnBorder>,
+    state: WidgetState,
+) -> egui::CornerRadius {
+    let entry = entry_in(widgets, state);
+    match own {
+        Some(OwnBorder {
+            radius: Some(r), ..
+        }) => to_corner_radius(entry.corner_radius, *r),
+        _ => entry.corner_radius,
+    }
 }
 
 /// [`crate::expander_icon`]'s closure, painting in `arrow`, or egui's own arrow where it

@@ -2,6 +2,9 @@
 
 use native_theme_egui::convert::to_corner_radius;
 use native_theme_egui::egui;
+use native_theme_egui::native_theme::fonts::{
+    MnemonicControlKind, MnemonicEffect, MnemonicLineHost,
+};
 use native_theme_egui::native_theme::{
     ButtonQuery, Direction, IconStyle, PartStated, PartStyle, ResolvedTheme as NtResolvedTheme,
     StyleQuery, TextStated, TextStyle, WholePixelCentring, WidgetState,
@@ -9,6 +12,7 @@ use native_theme_egui::native_theme::{
 use native_theme_egui::stroke_color_over;
 use native_theme_egui::{Note, Role, ThemeAtlas};
 
+use crate::menu::mnemonic::{self, Keep, Marked};
 use crate::{dialog, keys, layers, look, motion, reads, scope, text};
 
 /// Which button a [`Button`] is: which of the theme's parts it is drawn from.
@@ -97,6 +101,10 @@ pub struct Button<'a> {
     image_lightened: Option<egui::Image<'a>>,
     image_tint_follows_icon_color: bool,
     tab_stop: bool,
+    /// The label written with Qt's `&` marks, where it opted in ([`Button::mnemonic`]).
+    marked: Option<Marked>,
+    /// Whether the button is cut to the room it is given ([`Button::cut_to_room`]).
+    cut: bool,
 }
 
 impl<'a> Button<'a> {
@@ -114,7 +122,38 @@ impl<'a> Button<'a> {
             image_lightened: None,
             image_tint_follows_icon_color: false,
             tab_stop: false,
+            marked: None,
+            cut: false,
         }
+    }
+
+    /// Lays the button no wider than the room its `Ui` gives it: a label wider than that room is
+    /// cut, and the theme's least width (`button.body(NONE).min_size[0]`) gives way to the room,
+    /// as a row of buttons sharing a footer too narrow for them lays each (K1070).
+    pub(crate) fn cut_to_room(mut self) -> Self {
+        self.cut = true;
+        self
+    }
+
+    /// A push button showing `label` written with Qt's mnemonics, as
+    /// [`crate::menu::Item::mnemonic`] reads it: `&x` marks x, `&&` is a literal `&`
+    /// (`native_theme::fonts::qt_mnemonic`, K599 to K602), shown with its marks stripped. Where
+    /// the theme states a mode (`typography.mnemonic_underline`, kde-breeze), the marked character
+    /// is underlined while the mode shows the line, one solid row in the label's colour at scale
+    /// 1 and two at 2 (K627; Qt's band where the theme states `typography.mnemonic_line`
+    /// `qt_band`, K667 to K669), the label then shaped in pieces split at its mark and centred on
+    /// the width the pieces are drawn in (K707), the line cut 2 logical pixels inside the
+    /// button's rect, its margin within, kerning or not (K708); and Alt with its letter, while
+    /// every menu is closed, clicks it, the focus where it was (K616), or, where other controls,
+    /// titles of the window's bar or shortcuts handed in (`menu::alt_shortcuts`) share the
+    /// letter, gives it the focus alone on its turn (K621, K622, K691), by core's
+    /// `fonts::mnemonic_in_window`. A disabled button takes no letter and leaves every tie
+    /// (K623), as one not laid does (K624). Where the theme states no mode, the marks are
+    /// stripped alone, no line and no key.
+    pub fn mnemonic(label: impl Into<egui::RichText>) -> Self {
+        let mut button = Self::new(());
+        button.marked = Some(Marked::new(label));
+        button
     }
 
     /// Keeps a tool button in the Tab order whatever `toolbar.button_takes_focus` says, for one
@@ -224,6 +263,13 @@ fn egui_button<'a>(
 /// Whether there is a text in `atoms`, not an icon alone.
 fn shows_text(atoms: &egui::Atoms<'_>) -> bool {
     atoms.iter_texts().any(|text| !text.is_empty())
+}
+
+/// Whether `atoms` show an image.
+fn shows_image(atoms: &egui::Atoms<'_>) -> bool {
+    atoms
+        .iter()
+        .any(|atom| matches!(atom.kind, egui::AtomKind::Image(_)))
 }
 
 /// The room a text-only tool button keeps beside its label, `toolbar.button_label_spaces`, in
@@ -409,9 +455,15 @@ impl egui::Widget for Button<'_> {
             image_lightened,
             image_tint_follows_icon_color,
             tab_stop,
+            marked,
+            cut,
         } = self;
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let Some(r) = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx())) else {
+            if let Some(marked) = &marked {
+                let font = egui::FontSelection::FontId(text::button_font(ui.style()));
+                atoms = egui::Atoms::new(marked.stripped(ui, font));
+            }
             let button = egui_button(atoms, kind, selected, false, (small, min_size))
                 .image_tint_follows_text_color(image_tint_follows_icon_color);
             let response = ui.add_enabled(enabled, button);
@@ -431,6 +483,24 @@ impl egui::Widget for Button<'_> {
         };
         let skips_tab =
             kind == ButtonKind::Tool && !tab_stop && r.toolbar.button_takes_focus == Some(false);
+        // a bar's button of a text and no image drawn as a push button where the theme says so
+        // (`toolbar.text_button_as_push_button`, GN-51): the push button's scope, look, padding,
+        // margin and least size, still the bar's in its keys, focus and place in the bar
+        let tool = kind == ButtonKind::Tool;
+        let kind = if tool
+            && r.toolbar.text_button_as_push_button == Some(true)
+            && shows_text(&atoms)
+            && !shows_image(&atoms)
+        {
+            ButtonKind::Push
+        } else {
+            kind
+        };
+        let role = if kind == ButtonKind::Tool {
+            role
+        } else {
+            Role::Button
+        };
         let filled_at_rest = kind == ButtonKind::Tool
             && reads::fill_of(
                 &r.toolbar.button(WidgetState::NONE),
@@ -445,6 +515,9 @@ impl egui::Widget for Button<'_> {
         let margin = box_margin(r, kind).unwrap_or(egui::Margin::ZERO);
         let lay = |ui: &mut egui::Ui| {
             scope::open_selected(ui, role, on, enabled, |ui| {
+                if cut {
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                }
                 if kind == ButtonKind::Tool {
                     // its own height, not the toolbar cell's `interact_size.y`, the bar's
                     // (`toolbar.bar(NONE).min_size[1]`) where stated ([`in_tool_box`])
@@ -453,6 +526,12 @@ impl egui::Widget for Button<'_> {
                 // The id egui's `Button::atom_ui` styles the button by: the scope's next.
                 let id = ui.next_auto_id();
                 keys::add(ui, id, enter, |ui, press| {
+                    // Alt and its letter of this pass (K616, K621): clicked below, or focused
+                    // now, before it is laid
+                    let effect = marked.as_ref().and_then(|_| mnemonic::control_key(ui, id));
+                    if effect == Some(MnemonicEffect::Focus) {
+                        ui.memory_mut(|m| m.request_focus(id));
+                    }
                     let mut state = look::pass_state(ui, id);
                     if press.held {
                         state |= WidgetState::PRESSED;
@@ -523,12 +602,27 @@ impl egui::Widget for Button<'_> {
                             _ => reads::picture(image, (grey.take(), lit.take()), &icon),
                         }
                     });
+                    // a marked label laid as Qt lays it while its line shows: split at its mark
+                    // and centred on the pieces' width (K637, K707)
+                    let mut underlined = None;
+                    if let Some(marked) = &marked {
+                        let font = egui::FontSelection::FontId(text::button_font(ui.style()));
+                        let shown = mnemonic::line_shown(ui, r);
+                        let galley = marked.galley(ui, font, shown, Keep::Centre);
+                        atoms = egui::Atoms::new(egui::WidgetText::from(galley.clone()));
+                        underlined = Some((marked, galley, shown));
+                    }
                     if r.context.direction == Direction::Rtl {
                         from_right(&mut atoms);
                     }
                     let framed = filled_at_rest || changing;
                     let min_size = match rest.min_size[0].and_then(scope::length) {
                         Some(width) if kind != ButtonKind::Tool && shows_text(&atoms) => {
+                            let width = if cut {
+                                width.min(ui.available_width())
+                            } else {
+                                width
+                            };
                             min_size.max(egui::vec2(width, 0.0))
                         }
                         _ => min_size,
@@ -546,6 +640,16 @@ impl egui::Widget for Button<'_> {
                     if even || text::line_gap(Some(&words)).is_some() {
                         own_label(ui, &mut atoms, min_size.x, (&words, even));
                     }
+                    // a push button's label without an icon starts at Qt's pen (K325, K350)
+                    let at_qt_pen =
+                        kind != ButtonKind::Tool && !shows_image(&atoms) && underlined.is_none();
+                    // an icon and a text beside it at Qt's places, left to right, a tool button
+                    // only where it is not raised on hover alone, as K350 measured them
+                    let at_qt_places = shows_image(&atoms)
+                        && shows_text(&atoms)
+                        && underlined.is_none()
+                        && r.context.direction != Direction::Rtl
+                        && (kind != ButtonKind::Tool || filled_at_rest);
                     let (atoms, gapless) = in_the_middle(ui, atoms);
                     let mut button = egui_button(atoms, kind, selected, framed, (small, min_size))
                         .image_tint_follows_text_color(
@@ -560,20 +664,61 @@ impl egui::Widget for Button<'_> {
                     // the body's outer layers under it, in the state it is drawn in (the 0.8.3
                     // spec, E10): egui draws its box `expansion` beyond the response, in the
                     // selectable look (`egui::Button::atom_ui`)
+                    let first = text::next_shape(ui);
                     let slot = layers::Slot::take(ui);
-                    let response = text::settled(ui, Some(&words), |ui| ui.add(button));
+                    let mut response = text::settled(ui, Some(&words), |ui| {
+                        if at_qt_pen {
+                            text::pens_centred(ui, |ui| ui.add(button))
+                        } else if at_qt_places {
+                            let tool = kind == ButtonKind::Tool;
+                            text::icon_beside_text(ui, tool, |ui| ui.add(button))
+                        } else {
+                            ui.add(button)
+                        }
+                    });
                     let visuals = ui.style().interact_selectable(&response, on);
                     let rect = response.rect.expand(visuals.expansion);
                     slot.fill(ui, &look.body, layers::Drawn::boxed(rect, &visuals));
+                    if let Some((marked, galley, true)) = &underlined {
+                        if kind == ButtonKind::Tool {
+                            // a tool button's line: the rule's rows and columns (K1029)
+                            let host = MnemonicLineHost::ToolButton;
+                            marked.underline(ui, r, first, galley, host);
+                        } else {
+                            // the button's rect as Qt's widget holds it, its margin within (K149)
+                            let at = response.rect;
+                            let button = egui::Rect::from_min_max(
+                                egui::pos2(
+                                    at.left() - f32::from(margin.left),
+                                    at.top() - f32::from(margin.top),
+                                ),
+                                egui::pos2(
+                                    at.right() + f32::from(margin.right),
+                                    at.bottom() + f32::from(margin.bottom),
+                                ),
+                            );
+                            marked.underline_in_button(ui, r, (first, galley), button);
+                        }
+                    }
+                    if let Some(marked) = &marked {
+                        if effect == Some(MnemonicEffect::Click) && response.enabled() {
+                            // clicked, the focus where it was (K616)
+                            use egui::response::Flags;
+                            response.flags.set(Flags::FAKE_PRIMARY_CLICKED, true);
+                        }
+                        let offered = (marked.mark(), response.enabled());
+                        mnemonic::offer(ui, response.id, offered, MnemonicControlKind::Button);
+                    }
                     response
                 })
             })
         };
-        let response = if kind == ButtonKind::Tool {
+        let response = if tool {
             in_tool_box(ui, margin, lay)
         } else {
             in_margin(ui, margin, lay)
         };
+        let kind = if tool { ButtonKind::Tool } else { kind };
         dialog::keep_button(ui, kind, &response);
         response
     }

@@ -2572,11 +2572,14 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       `contract.rs` (`panel_top`, `toolbar`), `examples/showcase-egui/chrome.rs`. Crate: egui; size M; checked:
       the work folder's `prep/datums-decision.md` §14.4, §14.7 and §16.4, K950, K951, K971; test: as gpui's, the
       bottom tool bar's included; release in the sorting: 0.8.3.
-      *2026-12-25 (egui round AK):* the showcase draws it (`demo::tools_area_shapes`, called by
-      `chrome::chrome_bar`: the block in a shape reserved before the menu bar, the line after the tool bar,
-      rule R's device rows; test `the_tools_areas_line_and_block_stand_on_k950s_rows`, the four cases at 1 and
-      the menu bar alone at 2, adwaita nothing). Left: the `mapping.md` line on `window_icon_rule`, and the
-      menu-bar-alone case in the showcase itself, which always shows its tool bar.
+      *2026-12-25 (egui round AK):* built: the showcase draws the block and the line (`demo::tools_area_shapes`,
+      `chrome::chrome_bar`; test `the_tools_areas_line_and_block_stand_on_k950s_rows`, the four cases at 1 and the
+      menu bar alone at 2); a bar stated `Paint::None` draws no fill, its frame transparent (test
+      `a_bottom_tool_bar_shows_the_windows_ground_and_no_line`); `mapping.md` states that `decoration_direction` and
+      `window_icon_rule` are not read. Left: the frame taking the colour under it (an egui panel left transparent
+      shows eframe's clear colour): `Surface::Panel(Top)` `tools_area`'s fill under `QtMainWindow`, else
+      `window.frame`'s, which needs a `window.tools_area(normal).fill` row with a `panel_top` sink, T2's
+      chrome-whole splice moving `panel_top` through `tools_area_placement`, and T10's `panel_top` fill arm.
 - [ ] [measure 0.8.3] (kde-breeze, platform-facts §2.7) presets/kde.rs, `timings.tooltip_show_ms` 700: Qt's own
       `m_toolTipWakeUpDelay` for `SH_ToolTip_WakeUpDelay` (platform-facts.md §2.7, from qtbase's source), not
       verified in a Plasma session: whether the KDE platform theme there sets another wake-up delay is not read
@@ -3003,6 +3006,11 @@ reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's h
       `KDatePicker`'s); under `None`, egui_extras' date picker's own: no key and no focus move, closed by Escape
       or a click elsewhere (egui_extras-0.38.0 `src/datepicker/button.rs`). Crate: egui-widgets; size S; checked:
       `reviews/audit-none-egui.md` row 4; release in the sorting: 0.8.3.
+      *2026-12-25 (egui round AK, on core round 66's `calendar.interaction`):* built: the day table's keys, the
+      arrows' focus lock, the focus after a step and at the open, the month menu over its button with the current
+      month focused only under `KDatePicker` (K235, K925 with Shift, Ctrl or Alt, K330, K927); under `None` no key
+      and no focus move and the menu at egui's place (test `the_day_tables_keys_are_kdes_only_under_its_rule`).
+      Left: the open month menu's keys (K947).
 - [ ] [error 0.8.3] (audit egui row 10) egui-widgets' date picker lays `KDateTable`'s month under every theme:
       always six week rows, a month starting on the first column starting in the second row (not measured), the
       week box's entries, the 6 px gap between the groups (K187), the days' names and today in bold and a 1 px
@@ -5949,6 +5957,12 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       (the rationale's C13).
 ### Limits: connectors/native-theme-egui-widgets/README.md
 
+- [ ] [measure 0.8.3] (limits, 2026-12-26: A Hebrew header title is measured narrower than Qt sizes its section)
+      egui-widgets `QtWidth::Section`: probe Q56's "שם הקובץ" in the bold copy of Noto Sans 10 pt is 62 in Qt
+      (K1117) and 57 in the crate, so a Hebrew column sized to its title is 5 px narrower; the other 33 labels
+      agree. To read first: which face Qt draws the Hebrew letters in (Noto Sans has none) and its width there.
+      Crate: egui-widgets; size S; checked: the K1117 replay in the crate's table tests, which leaves the label
+      out; review AR S2; release in the sorting: 0.8.3.
 - [ ] [toolkit] (limits, 2026-12-23: Below scale 1 what an application lays in a table's body cell, and where
       egui tests the pointer, stand up to half a device pixel off the cell's ground and lines) egui-widgets
       `table::Table`: the table draws its body in the header's frame (the ruling 3a); a cell's contents and its
@@ -6166,12 +6180,31 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `a_context_menu_flips_and_slides_at_the_edges_as_kdes`,
       `a_press_outside_a_context_menu_is_used_up_where_the_theme_says_so`; release in the sorting: -. `[toolkit]`:
       class U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
-- [ ] [error 0.8.3] (limits, 2026-12-23: A frame egui's own widget draws lies on egui's stroke kind, not on
-      the part's stated stroke inset) egui: a `Button`'s, `TextEdit`'s, `ComboBox`'s or `Frame`'s line drawn
-      by egui keeps egui's place (inside by its `StrokeKind`, half-width inset, circular corners), where
-      Breeze lays the pen on the part's stated inset with its corners cut per axis (K215; probe FP); egui's
-      `Visuals` and `Frame` hold no inset. Crate: egui; size M; checked: K215, probe FP, round AD's report
-      item 4; review AD S2; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: At scale 1 and above a frame egui's own widget draws lies on egui's
+      stroke kind, not on the part's stated stroke inset) egui: at scale 1 and above a `Button`'s,
+      `TextEdit`'s, `ComboBox`'s or `Frame`'s line drawn by egui keeps egui's place (inside by its
+      `StrokeKind`, half-width inset, circular corners), where Breeze lays the pen on the part's stated inset
+      with its corners cut per axis (K215; probe FP); egui's `Visuals` and `Frame` hold no inset. Below scale
+      1 under `QtRaster` audit 152 lays every frame the install plugin names on its part's stated path
+      (`style::frame_paths`, `pixels::thin_strokes`; tests
+      `below_one_a_named_frame_lies_on_its_part_s_stated_path`,
+      `below_one_kde_breezes_frames_lie_on_their_parts_stated_paths`; the close-out run of the ignored
+      `below_one_every_named_frame_lies_on_its_stated_path_through_a_period` closes it there). Crate: egui;
+      size M; checked: K215, probe FP, round AD's report item 4; review AD S2; design-audit-152.md; release
+      in the sorting: 0.8.3.
+- [ ] [toolkit] (limits, 2026-12-25: Below scale 1 a frame of egui's own widget is laid on its part's stated
+      path only where the plugin can name the part) egui `style::frame_paths`, `pixels::thin_strokes`: the
+      plugin names a surface's and a popup's frame by its carrier, a widget's frame by the exact width,
+      corners and colour the atlas wrote for it, and where two parts of different paths share those by the
+      fill written under it; a widget frame whose colour changed after it was written (an
+      application's `Ui::multiply_opacity` or `set_opacity`, a `disabled_opacity` below 1, a row hovered while
+      its popup fades, a field's line while its fade runs) keeps egui's geometry, 0.0005 or 0.001 off the
+      stated inset and up to 0.0015 off the stated corner; egui 0.38's widget frames carry nothing else that
+      names the part (`Frame::paint`, `theme/default_style.rs`). Crate: egui; size -; checked:
+      design-audit-152.md, sections 6 and 7; design-audit-152b.md; test
+      `no_two_frames_of_different_paths_share_a_line_and_a_fill`;
+      release in the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it
+      being the row's own (the rationale's C13).
 - [ ] [error 0.8.3] (limits, 2026-12-23: A fill the crate lays through `filled_to` ends by its share of the
       line's width, not by the part's stated stroke inset) egui-widgets `layers::Drawn::filled_to`: the
       table frame's fill, the switch's, the slider's and the segmented control's fills end where a
@@ -7053,6 +7086,23 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       "al"). An application can write it in its delegate's `set_selected_index`. Crate: gpui; size -; checked:
       gpui-component 1.0.0 `input/list_popup.rs`; release in the sorting: -. `[toolkit]`: class U with no
       release: the list and its rows are gpui-component's and the application's.
+- [ ] [toolkit] (limits, 2026-12-25: Under `input.interaction` `QLineEdit` an egui `TextEdit` that takes
+      the focus by Tab keeps egui's own caret at the end of its text) egui: egui's TextEdit keeps no
+      single-line mark readable from outside, so the install plugin cannot tell K957's single-line field from
+      a field of many lines, whose text Qt does not select; the widgets crate's `LineField` selects all its
+      text on a Tab where the theme states `QLineEdit` (K957), and the showcase uses it. Crate: egui; size -;
+      checked: egui 0.38.0 source; release in the sorting: -. `[toolkit]`: class U with no release, what was
+      tried and what stopped it being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-25: In a Kirigami dialog a field of many lines keeps Tab only where the
+      application gives it `TextEdit::lock_focus(true)`) egui-widgets, `Dialog` under `KirigamiDialog`: a field of many lines keeps Tab (K943) only
+      where the application gives it `TextEdit::lock_focus(true)`; one without gives Tab to the dialog's order,
+      and a locked field at its `char_limit` types no tab, so the dialog moves the focus (Kirigami's
+      `TextArea` has no such limit: no KDE case meets it). egui tells no one outside the field whether it has
+      many lines or which keys it locks: `Focus::focused_widget.filter` is private (egui 0.38.0
+      `src/memory/mod.rs`), and AccessKit's `MultilineTextInput` role exists only with AccessKit on. The
+      README asks an application to give a dialog's field of many lines `lock_focus(true)`. Crate:
+      egui-widgets; size -; checked: egui 0.38.0 source; release in the sorting: -. `[toolkit]`: class U with
+      no release, what was tried and what stopped it being the row's own (the rationale's C13).
 - [ ] [error 0.8.3] (KDE K779) iced, the side bar's wait: the list and the table wait one double-click interval
       after a press on a row before showing the current row whole (K348, K362, K363; built: tests
       `a_press_shows_the_current_row_one_double_click_later`,

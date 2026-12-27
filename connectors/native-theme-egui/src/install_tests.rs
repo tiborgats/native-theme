@@ -14,6 +14,7 @@ use native_theme::{
 };
 
 mod escape;
+mod frames;
 mod tabs;
 mod text;
 
@@ -168,7 +169,7 @@ fn the_atlas_is_send_and_sync() {
     assert_send_sync::<ThemeAtlas>();
 }
 
-/// `surface_frame` is total over the twelve surfaces and both themes, and every frame equals
+/// `surface_frame` is total over the thirteen surfaces and both themes, and every frame equals
 /// itself (no `NaN`); `style::frames`'s tests and T10 pin the values.
 #[test]
 fn surface_frame_is_total_over_both_themes() -> TestResult {
@@ -355,6 +356,17 @@ fn t18_a_the_menu_bar_modifier_is_the_menu_cell_with_the_bar_fields() -> TestRes
         for e in [&mut w.hovered, &mut w.active, &mut w.open] {
             e.bg_stroke = egui::Stroke::NONE;
         }
+        // and the titles' padding adwaita states (GN-48), left and top
+        let context = match theme {
+            egui::Theme::Light => ThemeContext::light(),
+            egui::Theme::Dark => ThemeContext::dark(),
+        };
+        let r = NtTheme::preset(Preset::Adwaita).resolve(&context);
+        let [top, _, _, left] =
+            crate::padding_of(&r.menu_bar.item(native_theme::WidgetState::NONE));
+        let stated = left.zip(top).map(|(x, y)| egui::vec2(x, y));
+        assert_eq!(Some(bar.spacing.button_padding), stated, "{theme:?}");
+        cell.spacing.button_padding = bar.spacing.button_padding;
         assert_eq!(bar, cell, "{theme:?}");
     }
     Ok(())
@@ -1247,6 +1259,45 @@ fn a_widget_focused_by_the_program_draws_no_ring_where_keyboard_only() -> TestRe
         rings_on(&seen(&probe), layer, stroke).is_empty(),
         "no ring without a key"
     );
+    Ok(())
+}
+
+/// The window made inactive and active again: under kde-breeze, which states `KeyboardOnly`,
+/// the focus it gives back to the button Tab focused follows no key (kde-more.md K949, K1010);
+/// under adwaita, which states no trigger, it keeps its answer (review AM's plugin S2).
+#[test]
+fn a_window_made_active_again_resets_the_key_focus_only_where_keyboard_only() -> TestResult {
+    for (preset, kept) in [(Preset::KdeBreeze, false), (Preset::Adwaita, true)] {
+        let (ctx, atlas, _probe) = ring_harness(preset)?;
+        let trigger = atlas
+            .resolved_for(ctx.theme())
+            .map(|t| t.focus_ring.trigger);
+        let stated = trigger == Some(Some(native_theme::FocusTrigger::KeyboardOnly));
+        assert_eq!(
+            stated, !kept,
+            "{preset:?} states the trigger the test reads"
+        );
+        let mut show = |ui: &mut egui::Ui| in_window(ui, |ui| ui.button("focus me"));
+        let _ = pass_ui(&ctx, egui::RawInput::default(), &mut show);
+        let button = pass_ui(&ctx, tab_press(), &mut show);
+        assert!(button.has_focus(), "{preset:?}: Tab focuses the button");
+        assert!(crate::focus_by_key(&ctx, button.id), "{preset:?}: by key");
+        for focused in [false, true] {
+            let input = egui::RawInput {
+                focused,
+                events: vec![egui::Event::WindowFocused(focused)],
+                ..Default::default()
+            };
+            let _ = pass_ui(&ctx, input, &mut show);
+        }
+        let button = pass_ui(&ctx, egui::RawInput::default(), &mut show);
+        assert!(button.has_focus(), "{preset:?}: the focus given back");
+        assert_eq!(
+            crate::focus_by_key(&ctx, button.id),
+            kept,
+            "{preset:?}: the answer after the window is active again"
+        );
+    }
     Ok(())
 }
 
@@ -5814,6 +5865,69 @@ fn a_parts_own_ring_is_drawn_in_place_of_the_global_one() -> Result<(), Box<dyn 
     Ok(())
 }
 
+/// K948: a field in a `Role::Input` scope whose `Ui` is passed to `ring_as_editable_combo_box`
+/// is ringed with `combo_box.edit_focus` where the theme states it, in place of `input.field`'s
+/// ring, which a field without the call keeps; where the theme states none, as adwaita, the
+/// field's rings are the plain combo box's part's (`combo_box.field`'s focus).
+#[test]
+fn an_editable_combo_box_s_field_takes_the_edit_focus_ring()
+-> Result<(), Box<dyn std::error::Error>> {
+    use crate::plugin::PartRing;
+    use native_theme::{Color, ComboBoxPatch, FocusIndicator, FocusKind, Stroke, WidgetPatchMap};
+    let patch = || {
+        let ring = FocusIndicator::new(
+            FocusKind::Ring,
+            Stroke::uniform(3.0, Color::new(1.0, 0.0, 1.0, 1.0)),
+            Stroke::None,
+            1.0,
+            None,
+            None,
+        );
+        ThemePatch::new()
+            .widget_rules(WidgetPatchMap::new().combo_box(ComboBoxPatch::new().edit_focus(ring)))
+    };
+    for editable in [true, false] {
+        let (ctx, atlas, probe) = patched_ring_harness(patch())?;
+        let theme = ctx.theme();
+        let PartRing::Own(Some(own)) = atlas.scheme(theme).edit_rings.keyboard else {
+            return Err("the patched edit_focus gives no ring".into());
+        };
+        assert_eq!((own.stroke.width, own.offset), (3.0, 1.0));
+        let mut text = String::from("text");
+        let mut show = |ui: &mut egui::Ui| {
+            in_window(ui, |ui| {
+                ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
+                    if editable {
+                        crate::ring_as_editable_combo_box(ui);
+                    }
+                    ui.text_edit_singleline(&mut text)
+                })
+                .inner
+            })
+        };
+        let first = pass_ui(&ctx, egui::RawInput::default(), &mut show);
+        watch(&probe, &[first.layer_id]);
+        let focused = pass_ui(&ctx, tab_press(), &mut show);
+        assert!(focused.has_focus(), "Tab focuses the field");
+        let owns = rings_on(&seen(&probe), first.layer_id, own.stroke);
+        assert_eq!(
+            owns.len(),
+            usize::from(editable),
+            "editable {editable}: the edit_focus ring"
+        );
+    }
+    let atlas = preset_atlas(Preset::Adwaita)?;
+    for theme in [egui::Theme::Light, egui::Theme::Dark] {
+        let scheme = atlas.scheme(theme);
+        assert_eq!(
+            scheme.edit_rings,
+            scheme.part_rings(Role::ComboBox, RoleVariant::Normal),
+            "{theme:?}: adwaita states no combo_box.edit_focus"
+        );
+    }
+    Ok(())
+}
+
 /// FR4: a part's own ring is asked at `FOCUS_VISIBLE` for a focus that followed a key press
 /// and at `FOCUSED` for another (which `FOCUS_VISIBLE` holds too), a checked check box's with
 /// `CHECKED`; one egui cannot draw (a fill) is none, noted unmapped at its home.
@@ -7570,6 +7684,34 @@ fn an_output_hook_split_of_the_fill_reaches_the_applications_rectangles_too() ->
     Ok(())
 }
 
+/// K239, K951: where a bar's frame draws its stated stroke (a line all round the toolbar,
+/// patched over adwaita) and the theme states `toolbar.separator`'s fill (patched too), the
+/// separator takes the toolbar scope's line, its fill the colour and its least width the width,
+/// though the bar states a line of its own (`mapping::build::separator_takes`).
+#[test]
+fn a_framed_bar_with_a_stated_separator_gives_its_scope_the_separators_line() -> TestResult {
+    let theme = patched(
+        Preset::Adwaita,
+        "[[widgets.toolbar.rules]]\nstates = []\nbar.stroke = { width = 1.0, color = \"#ff00ff\" }\n\
+         separator.fill = \"#00ff00\"\nseparator.min_size = [3.0, \"none\"]\n",
+    )?;
+    let r = theme.resolve(&ThemeContext::light());
+    let none = native_theme::WidgetState::NONE;
+    assert!(crate::mapping::build::separator_takes(
+        &r.toolbar.bar(none),
+        &r.toolbar.separator(none)
+    ));
+    let atlas = theme_atlas(&theme)?;
+    let cell = atlas
+        .scheme_in(egui::Theme::Light, true)
+        .cell(Role::Toolbar, RoleVariant::Normal);
+    assert_eq!(
+        cell.visuals.widgets.noninteractive.bg_stroke,
+        egui::Stroke::new(3.0, egui::Color32::from_rgb(0x00, 0xff, 0x00))
+    );
+    Ok(())
+}
+
 /// Datums-decision §15: where a bar's frame draws its stated stroke (a line all round the
 /// toolbar, patched over adwaita), the panel shows no separator line
 /// (`native_separator_line` false) and the toolbar's scope keeps the base style's
@@ -7637,8 +7779,12 @@ fn a_bar_whose_frame_draws_its_stroke_draws_its_line_once() -> TestResult {
         )
         .count();
     assert_eq!(outlines, 1, "the bar's outline, the frame's");
-    // kde-breeze's toolbar states no line (core round 68), and with no atlas egui's own
-    for atlas in [Some(preset_atlas(Preset::KdeBreeze)?), None] {
+    // kde-breeze's toolbar states no line (core round 68) and a separator, whose line the
+    // scope holds, the panel showing none (K239, K951); with no atlas egui's own
+    for (atlas, want) in [
+        (Some(preset_atlas(Preset::KdeBreeze)?), false),
+        (None, true),
+    ] {
         let plain = bare_context();
         if let Some(atlas) = &atlas {
             atlas.install(&plain);
@@ -7647,7 +7793,174 @@ fn a_bar_whose_frame_draws_its_stroke_draws_its_line_once() -> TestResult {
         let _ = pass(&plain, egui::RawInput::default(), |ui| {
             plain_shown = Some(ui.native_separator_line(bar));
         });
-        assert_eq!(plain_shown, Some(true), "{}", atlas.is_some());
+        assert_eq!(plain_shown, Some(want), "{}", atlas.is_some());
     }
+    // the status bar: a line all round, which its frame draws, shows no separator line;
+    // kde-breeze's line above it alone is the panel's separator, which shows
+    let status = Surface::Panel(crate::PanelSide::Bottom);
+    let framed = patched(
+        Preset::Adwaita,
+        "[widgets.status_bar]\nbar = { stroke = { width = 1.0, color = \"#ff00ff\" } }\n",
+    )?;
+    for (atlas, want) in [
+        (theme_atlas(&framed)?, false),
+        (preset_atlas(Preset::KdeBreeze)?, true),
+    ] {
+        let ctx = bare_context();
+        atlas.install(&ctx);
+        let mut status_shown = None;
+        let _ = pass(&ctx, egui::RawInput::default(), |ui| {
+            status_shown = Some(ui.native_separator_line(status));
+        });
+        assert_eq!(status_shown, Some(want), "the status bar's separator line");
+    }
+    Ok(())
+}
+
+/// Datums-decision §16.4 (K950, K971): kde-breeze's tool bar states `Paint::None`, and egui shows
+/// eframe's clear colour through a transparent panel, so the top panel's frame
+/// (`Surface::Panel(Top)`) takes the colour of what lies under it, light and dark, active and
+/// inactive, with no line at its edge: under `window.tools_area_placement` `QtMainWindow`
+/// `window.tools_area`'s fill; with no such placement the window's fill, #eff0f1 / #202326,
+/// active and inactive (K971's bottom bar's ground).
+#[test]
+fn a_tool_bar_that_paints_no_fill_takes_the_colour_under_it() -> TestResult {
+    let bar = Surface::Panel(crate::PanelSide::Top);
+    let normal = native_theme::WindowState::default();
+    let [light, light_inactive, dark, dark_inactive] = schemes(&NtTheme::preset(Preset::KdeBreeze));
+    let atlas = ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive).build()?;
+    let mut plain = [light, light_inactive, dark, dark_inactive];
+    for r in &mut plain {
+        r.window.tools_area_placement = None;
+    }
+    let [pl, pli, pd, pdi] = &plain;
+    let unplaced = ThemeAtlas::builder(pl, pli, pd, pdi).build()?;
+    let light_ground = egui::Color32::from_rgb(0xef, 0xf0, 0xf1);
+    let dark_ground = egui::Color32::from_rgb(0x20, 0x23, 0x26);
+    for (theme, active, ground, slot) in [
+        (egui::Theme::Light, true, light_ground, 0),
+        (egui::Theme::Light, false, light_ground, 1),
+        (egui::Theme::Dark, true, dark_ground, 2),
+        (egui::Theme::Dark, false, dark_ground, 3),
+    ] {
+        let at = format!("{theme:?}, active {active}");
+        let r = plain.get(slot).ok_or("a scheme")?;
+        let block = crate::fill_color(&r.window.tools_area(normal)).ok_or("the block's fill")?;
+        if active {
+            assert_ne!(block, ground, "{at}: or the two cases prove nothing");
+        }
+        let scheme = atlas.scheme_in(theme, active);
+        let frame = scheme.frame(bar);
+        assert_eq!(frame.fill, block, "{at}: the tools area's fill");
+        assert_eq!(frame.stroke.width, 0.0, "{at}: no outline");
+        assert!(
+            !scheme.separator_line(bar),
+            "{at}: no separator line at its edge"
+        );
+        let scheme = unplaced.scheme_in(theme, active);
+        assert_eq!(scheme.frame(bar).fill, ground, "{at}: the window's fill");
+    }
+    Ok(())
+}
+
+/// K971: a tool bar at the window's foot under kde-breeze, the preset as shipped (its tools
+/// area placed), shows the window's colour, #eff0f1 light and #202326 dark, active and inactive,
+/// with no line at its edge (`Surface::ToolbarAtFoot`), where the top panel shows the tools
+/// area's (K950).
+#[test]
+fn a_tool_bar_at_the_foot_shows_the_windows_colour() -> TestResult {
+    let foot = Surface::ToolbarAtFoot;
+    let top = Surface::Panel(crate::PanelSide::Top);
+    let atlas = preset_atlas(Preset::KdeBreeze)?;
+    let light = egui::Color32::from_rgb(0xef, 0xf0, 0xf1);
+    let dark = egui::Color32::from_rgb(0x20, 0x23, 0x26);
+    for (theme, active, ground) in [
+        (egui::Theme::Light, true, light),
+        (egui::Theme::Light, false, light),
+        (egui::Theme::Dark, true, dark),
+        (egui::Theme::Dark, false, dark),
+    ] {
+        let at = format!("{theme:?}, active {active}");
+        let scheme = atlas.scheme_in(theme, active);
+        let frame = scheme.frame(foot);
+        assert_eq!(frame.fill, ground, "{at}: the window's colour");
+        assert_eq!(frame.stroke.width, 0.0, "{at}: no outline");
+        assert!(
+            !scheme.separator_line(foot),
+            "{at}: no separator line at its edge"
+        );
+        if active {
+            assert_ne!(
+                scheme.frame(top).fill,
+                ground,
+                "{at}: the top bar's is another"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The other side of [`a_tool_bar_at_the_foot_shows_the_windows_colour`]: a tool bar that
+/// states a fill of its own keeps it at the window's foot, not the window's. kde-breeze's bar
+/// states `Paint::None` (the case K971 reads); patched with a colour of its own, the foot bar
+/// takes that colour.
+#[test]
+fn a_tool_bar_with_its_own_fill_keeps_it_at_the_foot() -> TestResult {
+    use native_theme::{Color, Paint, PartPatch, ThemePatch, ToolbarRule};
+    let own = Color::from_hex("#123456")?;
+    let theme = NtTheme::preset(Preset::KdeBreeze).with_patch(
+        ThemePatch::new().toolbar(ToolbarRule::new().bar(PartPatch::new().fill(Paint::Solid(own)))),
+    );
+    let atlas = theme_atlas(&theme)?;
+    let plain = preset_atlas(Preset::KdeBreeze)?;
+    for theme in [egui::Theme::Light, egui::Theme::Dark] {
+        let window = plain.scheme(theme).frame(Surface::ToolbarAtFoot).fill;
+        let frame = atlas.scheme(theme).frame(Surface::ToolbarAtFoot);
+        assert_eq!(frame.fill, crate::to_color32(own), "{theme:?}: its own");
+        assert_ne!(frame.fill, window, "{theme:?}: not the window's");
+    }
+    Ok(())
+}
+
+/// K239, K951: kde-breeze's tool bar draws no line of its own (K951) and states
+/// `toolbar.separator` (K239), so the toolbar scope's `noninteractive.bg_stroke` is that
+/// separator's, its fill and its width 1, and an application's `Separator` in the bar draws it,
+/// the panel showing no separator line; adwaita states no tool bar separator, and its scope's
+/// line stays the bar's.
+#[test]
+fn a_separator_in_a_kde_tool_bar_draws_the_tool_bar_separators_line() -> TestResult {
+    use native_theme::WidgetState as S;
+    let bar = Surface::Panel(crate::PanelSide::Top);
+    for (theme, context) in [
+        (egui::Theme::Light, ThemeContext::light()),
+        (egui::Theme::Dark, ThemeContext::dark()),
+    ] {
+        let r = NtTheme::preset(Preset::KdeBreeze).resolve(&context);
+        let separator = r.toolbar.separator(S::NONE);
+        let colour =
+            crate::fill_color(&separator).ok_or("kde-breeze states the separator's fill")?;
+        let width = separator.min_size[0].ok_or("kde-breeze states the separator's width")?;
+        let atlas = preset_atlas(Preset::KdeBreeze)?;
+        let scheme = atlas.scheme_in(theme, true);
+        let cell = scheme.cell(Role::Toolbar, RoleVariant::Normal);
+        assert_eq!(
+            cell.visuals.widgets.noninteractive.bg_stroke,
+            egui::Stroke::new(width, colour),
+            "{theme:?}"
+        );
+        assert!(!scheme.separator_line(bar), "{theme:?}: no panel line");
+    }
+    let r = NtTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert!(
+        crate::fill_color(&r.toolbar.separator(S::NONE)).is_none(),
+        "adwaita states no tool bar separator"
+    );
+    assert!(
+        !crate::mapping::build::separator_takes(
+            &r.toolbar.bar(S::NONE),
+            &r.toolbar.separator(S::NONE)
+        ),
+        "adwaita's scope keeps the bar's line"
+    );
     Ok(())
 }

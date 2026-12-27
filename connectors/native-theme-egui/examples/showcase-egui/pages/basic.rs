@@ -381,10 +381,14 @@ pub(crate) fn show(
             reg.basic_groups.push((ix, _laid.response.rect));
         }
         let content = child.min_rect();
+        // The column's edges on the pixels egui paints them on, both rounded the same way: the
+        // left one snapped above, the right one, `width` on from it, snapped too, not a rounded
+        // left edge with the unrounded width.
+        let right = snap(rect.right());
         reg.place(
             ui,
             &format!("basic.column_{}", column.saturating_add(1)),
-            egui::Rect::from_min_size(rect.min, egui::vec2(rect.width(), content.height())),
+            egui::Rect::from_min_max(rect.min, egui::pos2(right, rect.top() + content.height())),
         );
         used = used.union(content);
     }
@@ -1269,10 +1273,12 @@ fn segmented(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui) {
 }
 
 /// The Tabs group: a tab bar of two tabs, the first selected, on the installed 0.8.0 theme
-/// (`demo::TabLook::of`).
+/// (`demo::TabLook::of`), padded by `tab.bar(NONE).padding` where the theme states it
+/// (kde-breeze: the first tab 1 in, kde-more.md K814).
 fn tabs(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut egui::Ui) {
     heading(reg, ui, "basic.tabs.heading", "Tabs");
     let tabs: Vec<(usize, &'static str)> = TABS.into_iter().enumerate().collect();
+    let padding = demo::tab_bar_padding(ui, None);
     let picked = demo::tab_bar(
         reg,
         ui,
@@ -1282,11 +1288,13 @@ fn tabs(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
             tab_kind: "Tab · Basic",
             tabs: &tabs,
             current: state.basic_tab,
-            padding: [None; 4],
+            padding,
             scroll: false,
             full_width: false,
             element: "basic.tabs.bar",
             tab_elements: &["basic.tabs.one", "basic.tabs.two"],
+            alone: true,
+            icons: None,
         },
         |_, _, _| {},
     );
@@ -1905,10 +1913,13 @@ fn view_state(ui: &egui::Ui) -> NtState {
 /// The frame a list of `variant` draws, of the installed 0.8.0 theme `r`:
 /// `list.container(view)`'s fill, stroke and corners, each where the theme states it, else
 /// egui's own, a frame with none (`Frame::NONE`), and all of them without an installed 0.8.0
-/// theme; no padding of its own (a row pads its text). With it, the radius of its inside, its
-/// corners' radius less its stroke's width (egui lays a frame's content inside its stroke, and
-/// the frame has no margin), none where that is not a positive length; a pill's inside is a
-/// pill, the same largest radius (`native_theme_egui::radius_of`), which epaint clamps to each fill.
+/// theme; `list.container(view)`'s padding on each side the theme states it, the room between
+/// the line and the rows (kde-breeze's blank pixel, kde.md D42: a framed view's rows start 2
+/// in, kde-more.md K267), egui's own frame's none on a side it leaves unstated (a row pads its
+/// text). With it, the radius of the inside of its line, its corners' radius less its stroke's
+/// width (egui lays a frame's content inside its stroke), none where that is not a positive
+/// length, the caller taking the padding off as `table::Table` does; a pill's inside is a pill,
+/// the same largest radius (`native_theme_egui::radius_of`), which epaint clamps to each fill.
 pub(crate) fn list_frame(
     r: Option<&ResolvedTheme>,
     variant: ListVariant,
@@ -1929,6 +1940,11 @@ pub(crate) fn list_frame(
     }
     let radius = native_theme_egui::radius_of(&part).unwrap_or(own);
     frame = frame.corner_radius(to_corner_radius(frame.corner_radius, radius));
+    let padding = native_theme_egui::padding_of(&part);
+    frame = frame.inner_margin(native_theme_egui::convert::to_margin(
+        frame.inner_margin,
+        padding,
+    ));
     let pill = part.stated.contains(PartStated::CORNERS)
         && matches!(part.corners.radius, native_theme::CornerRadius::Pill);
     if pill {
@@ -2385,7 +2401,11 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                 [padding.y, padding.x, padding.y, padding.x],
                 0.0,
             );
-            let (frame, inner_radius) = list_frame(r, ListVariant::Plain, view_state(ui));
+            let (frame, line_radius) = list_frame(r, ListVariant::Plain, view_state(ui));
+            // the rows inside the frame's padding too, rounded by the radius less it, as
+            // `table::Table` rounds its corners
+            let padded = frame.inner_margin;
+            let inner_radius = (line_radius - f32::from(padded.top.max(padded.left))).max(0.0);
             let inner = (BASIC_WIDE - frame.total_margin().sum().x).max(0.0);
             let visible = row_height * LIST_VISIBLE as f32;
             frame
@@ -3127,6 +3147,15 @@ fn table(reg: &mut Registry, ui: &mut egui::Ui) {
             ui.set_max_width(BASIC_WIDE);
             let lines = ui.visuals().table;
             let spacing = 2.0 * lines.cell_margin.sum().x + lines.column_stroke.width;
+            // A box with the line under it, in the gap below it, as Qt counts a cell's grid line
+            // in its height (kde-more.md K152: 30, the cell 29 and the line 1; K818): the
+            // header's line, the line between a row and the next, and the last row's, which the
+            // page draws itself (K152: every row the cell and its line).
+            let last_row = std::cell::Cell::new(None::<egui::Rect>);
+            let with_line = |rect: egui::Rect, line: egui::Stroke| {
+                let below = if line.is_empty() { 0.0 } else { line.width };
+                rect.with_max_y(rect.max.y + below)
+            };
             ui.scope(|ui| {
                 Table::new(ui).show(|builder, look| {
                     overrun.set(look.header_overrun());
@@ -3149,7 +3178,7 @@ fn table(reg: &mut Registry, ui: &mut egui::Ui) {
                                 };
                                 let title = look.title(header, text, None);
                                 list.record(reg, &title, "table header");
-                                let cell = title.rect;
+                                let cell = with_line(title.rect, lines.header_stroke);
                                 whole = Some(whole.map_or(cell, |w| w.union(cell)));
                                 places.push((id.to_string(), cell));
                             });
@@ -3174,11 +3203,28 @@ fn table(reg: &mut Registry, ui: &mut egui::Ui) {
                                         });
                                     });
                                     let id = format!("basic.table.row_{}", i.saturating_add(1));
-                                    places.push((id, row.rect));
+                                    if i.saturating_add(1) == TABLE_ROWS.len() {
+                                        last_row.set(Some(row.rect));
+                                    }
+                                    places.push((id, with_line(row.rect, lines.row_stroke)));
                                 });
                             }
                         });
                 });
+                // the line under the last row, which egui_extras draws only between two rows
+                // (`StripLayout::add_row_line`), where the theme states the grid: QTableView
+                // counts it in every row, the last included (K152: the cell 29 and the line 1)
+                if let Some(last) = last_row.get()
+                    && !lines.row_stroke.is_empty()
+                {
+                    let width = lines.row_stroke.width;
+                    ui.painter().hline(
+                        last.x_range(),
+                        last.bottom() + 0.5 * width,
+                        lines.row_stroke,
+                    );
+                    ui.expand_to_include_y(last.bottom() + width);
+                }
             })
             .response
         },

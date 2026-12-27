@@ -257,6 +257,36 @@ fn field_key_of(viewport: egui::ViewportId) -> Id {
     Id::unique(("native-theme-egui/focused field", viewport))
 }
 
+/// The key under which a pass of `viewport` keeps the text areas it framed
+/// ([`mark_text_area`]).
+fn text_areas_key_of(viewport: egui::ViewportId) -> Id {
+    Id::unique(("native-theme-egui/text areas", viewport))
+}
+
+/// Records the field `id` as a text area for the pass, the field [`crate::text_area_frame`]
+/// gives its frame: egui's `TextEdit` keeps no word of whether it is multi-line where another
+/// crate may read it.
+pub(crate) fn mark_text_area(ctx: &Context, id: Id) {
+    let pass = ctx.cumulative_pass_nr();
+    let key = text_areas_key_of(ctx.viewport_id());
+    ctx.data_mut(|d| {
+        let areas = d.get_temp_mut_or_default::<(u64, Vec<Id>)>(key);
+        if areas.0 != pass {
+            *areas = (pass, Vec::new());
+        }
+        if !areas.1.contains(&id) {
+            areas.1.push(id);
+        }
+    });
+}
+
+/// Whether `id` was framed as a text area in this pass ([`mark_text_area`]).
+fn is_text_area(ctx: &Context, id: Id) -> bool {
+    let key = text_areas_key_of(ctx.viewport_id());
+    ctx.data(|d| d.get_temp::<(u64, Vec<Id>)>(key))
+        .is_some_and(|(pass, areas)| pass == ctx.cumulative_pass_nr() && areas.contains(&id))
+}
+
 /// Records for the next pass the focused widget where it is a text field (a `TextEdit`, which
 /// keeps its state under its id) inside `ui`, a `Role::Input` scope's `Ui` whose contents were
 /// added: at an Escape in that pass's input, which egui takes the focus away on (egui-0.38.0
@@ -266,13 +296,20 @@ fn field_key_of(viewport: egui::ViewportId) -> Id {
 /// and what is around it still sees the key, a dialog closing at it: KDE's `QLineEdit`,
 /// `QPlainTextEdit` and `QTextEdit` ignore Escape and pass it on (kde-more.md K264).
 /// `first` is the count of widgets on `ui`'s layer before the contents were added
-/// ([`widgets_laid`]).
-pub(crate) fn mark_focused_field(ui: &egui::Ui, first: usize) {
+/// ([`widgets_laid`]). `keeps` is whether the theme states Qt's rule for a field of one line
+/// (`input.interaction`) and for a text area (`text_area.interaction`): a field whose frame
+/// [`crate::text_area_frame`] gave in this pass is a text area.
+pub(crate) fn mark_focused_field(ui: &egui::Ui, first: usize, keeps: [bool; 2]) {
     let ctx = ui.ctx();
     let Some(id) = ctx.memory(|m| m.focused()) else {
         return;
     };
     if egui::TextEdit::load_state(ctx, id).is_none() {
+        return;
+    }
+    let [line, area] = keeps;
+    let ruled = if is_text_area(ctx, id) { area } else { line };
+    if !ruled {
         return;
     }
     // the field as this pass registered it, read without `Context::read_response`, which lets
@@ -390,6 +427,24 @@ pub fn register_focus_shape(ctx: &Context, id: Id, rect: Rect, corner_radius: Co
         return;
     }
     with_entry(ctx, |entry| entry.shapes.push((id, rect, corner_radius)));
+}
+
+/// Ring a widget focused in `ui` for **this pass** as an editable combo box's field: with the
+/// indicator the installed theme states for an editable combo box (`combo_box.edit_focus`,
+/// kde-more.md K948), else with the plain combo box's part's (`combo_box.field`'s focus), as
+/// the model's `ComboBoxWidget::edit_focus` says, in place of the ring of the role whose scope
+/// `ui` is; the ring keeps `ui`'s style's corner radius. Call it on the `Ui` of the field's
+/// scope ([`NativeThemeUiExt::native_scope`](crate::NativeThemeUiExt::native_scope)), whose
+/// record it replaces for the whole `Ui`, as
+/// [`NativeThemeUiExt::native_set_style`](crate::NativeThemeUiExt::native_set_style) does. With
+/// no atlas installed it does nothing.
+pub fn ring_as_editable_combo_box(ui: &egui::Ui) {
+    let Some(atlas) = ThemeAtlas::from_ctx(ui.ctx()) else {
+        return;
+    };
+    let rings = atlas.styles(ui.ctx()).edit_rings;
+    let look = ScopeLook::of(crate::Role::Input, ui.style(), rings);
+    record_scope(ui.ctx(), ui.unique_id(), look, true);
 }
 
 /// The pixels `path.control_box().expand()` can add to a glyph outline's width or height
@@ -656,6 +711,11 @@ pub(crate) struct FocusOrigin {
     focused: Option<egui::Id>,
     /// Whether that widget's focus followed a key.
     by_key: bool,
+    /// Whether the window made active again gives its focus back following no key: where the
+    /// installed theme states `FocusTrigger::KeyboardOnly` for its ring (kde-more.md K949,
+    /// K1010), set before each [`FocusOrigin::read`]; under no rule stated, the focus keeps its
+    /// answer, as egui moves no focus then.
+    resets_on_activation: bool,
 }
 
 impl FocusOrigin {
@@ -666,8 +726,10 @@ impl FocusOrigin {
     /// follows gpui's modifier keys: on Wayland a keysym that `is_modifier_key` holds of, Caps
     /// Lock and Num Lock among them (xkeysym 0.2.1 `src/lib.rs:168-176`), reaches gpui as no
     /// key; a pointer button press or a touch's start is the pointer's press; a
-    /// pointer move or any other touch event is the pointer; every other event changes
-    /// nothing. A pass after the first of a frame gets no events (egui 0.37.0
+    /// pointer move or any other touch event is the pointer; the window made active again
+    /// (`Event::WindowFocused(true)`) leaves the focused widget's focus following no key where
+    /// `resets_on_activation` holds; every
+    /// other event changes nothing. A pass after the first of a frame gets no events (egui 0.37.0
     /// `src/data/input/raw_input.rs:124-143`), so its previous pass is the one that had them.
     fn read(&mut self, events: &[egui::Event]) {
         use egui::Key;
@@ -705,6 +767,12 @@ impl FocusOrigin {
                     self.pointer_now = true;
                 }
                 egui::Event::PointerMoved(_) | egui::Event::Touch { .. } => self.key_last = false,
+                // the window made active again: the focus it gives back follows no key, as
+                // `FocusTrigger::KeyboardOnly` states (kde-more.md K949, K1010)
+                egui::Event::WindowFocused(true) if self.resets_on_activation => {
+                    self.key_last = false;
+                    self.by_key = false;
+                }
                 _ => {}
             }
         }
@@ -1141,10 +1209,15 @@ impl egui::plugin::Plugin for NativeThemePlugin {
         self.filled.insert(input.viewport_id, filled);
         // before the focus origin reads the presses: one a context menu uses up is none
         crate::popups::context::take_outside_press(ctx, input);
-        self.focus_origin
-            .entry(input.viewport_id)
-            .or_default()
-            .read(&input.events);
+        let keyboard_only = atlas
+            .as_ref()
+            .and_then(|atlas| atlas.resolved_for(ctx.theme()))
+            .is_some_and(|r| {
+                r.focus_ring.trigger == Some(native_theme::FocusTrigger::KeyboardOnly)
+            });
+        let origin = self.focus_origin.entry(input.viewport_id).or_default();
+        origin.resets_on_activation = keyboard_only;
+        origin.read(&input.events);
         let max_texture_side = input
             .max_texture_side
             .unwrap_or_else(|| ctx.input_for(input.viewport_id, |i| i.max_texture_side));
@@ -1316,17 +1389,30 @@ impl egui::plugin::Plugin for NativeThemePlugin {
                 }
             });
         }
+        let mut carried = Vec::new();
         if let (Some(&(_, _, _, focused)), Some(atlas)) =
             (self.passes.last(), ThemeAtlas::from_ctx(ctx))
         {
-            crate::shadow::carrier::draw_carried(ctx, &atlas, focused, output);
+            carried = crate::shadow::carrier::draw_carried(ctx, &atlas, focused, output);
         }
-        let qt_raster = ThemeAtlas::from_ctx(ctx).is_some_and(|atlas| {
+        let atlas = ThemeAtlas::from_ctx(ctx);
+        let qt_raster = atlas.as_ref().is_some_and(|atlas| {
             atlas
                 .resolved(ctx)
                 .is_some_and(|r| r.layout.raster_rule == Some(native_theme::RasterRule::QtRaster))
         });
-        if qt_raster {
+        if let (true, Some(atlas)) = (qt_raster, &atlas) {
+            // the pass's window state's table first, then the other's, as `draw_carried` reads
+            // its carriers (audit 152)
+            let active = self
+                .passes
+                .last()
+                .map_or_else(|| window_active(ctx), |&(_, _, _, focused)| focused);
+            let theme = ctx.theme();
+            let frames = [
+                &atlas.scheme_in(theme, active).frame_paths,
+                &atlas.scheme_in(theme, !active).frame_paths,
+            ];
             crate::pixels::thin_strokes(
                 &mut output.shapes,
                 output.pixels_per_point,
@@ -1334,6 +1420,7 @@ impl egui::plugin::Plugin for NativeThemePlugin {
                     ctx.viewport_rect(),
                     ctx.tessellation_options(|o| o.round_rects_to_pixels),
                 ),
+                (&frames, &carried),
             );
         }
         self.passes.pop();
@@ -1926,6 +2013,44 @@ mod tests {
 
     fn widget(name: &str) -> Option<egui::Id> {
         Some(egui::Id::unique(name))
+    }
+
+    /// A window made inactive keeps its focus's answer; made active again it gives the focus
+    /// back with no key, until a key moves it, where the theme states `KeyboardOnly`
+    /// (kde-more.md K949, K1010).
+    #[test]
+    fn focus_origin_a_window_made_active_again() {
+        let mut origin = FocusOrigin {
+            resets_on_activation: true,
+            ..FocusOrigin::default()
+        };
+        origin.read(&[key(egui::Key::Tab)]);
+        assert!(origin.settle(widget("a")));
+        origin.read(&[egui::Event::WindowFocused(false)]);
+        assert!(origin.settle(widget("a")), "inactive: kept");
+        origin.read(&[egui::Event::WindowFocused(true)]);
+        assert!(!origin.settle(widget("a")), "active again: no key");
+        origin.read(&[]);
+        assert!(!origin.settle(widget("a")), "the pass after");
+        origin.read(&[key(egui::Key::Tab)]);
+        assert!(origin.settle(widget("b")), "a Tab after it");
+    }
+
+    /// Where the theme states no `KeyboardOnly`, the window made active again leaves the
+    /// focus's answer as it was (review AM's plugin S2).
+    #[test]
+    fn focus_origin_a_window_made_active_again_under_no_keyboard_only() {
+        let mut origin = FocusOrigin::default();
+        origin.read(&[key(egui::Key::Tab)]);
+        assert!(origin.settle(widget("a")));
+        origin.read(&[egui::Event::WindowFocused(false)]);
+        origin.read(&[egui::Event::WindowFocused(true)]);
+        assert!(
+            origin.settle(widget("a")),
+            "active again: the key's focus kept"
+        );
+        origin.read(&[]);
+        assert!(origin.settle(widget("a")), "the pass after");
     }
 
     /// Tab moves the focus inside its pass; a pointer move after it in the same input clears

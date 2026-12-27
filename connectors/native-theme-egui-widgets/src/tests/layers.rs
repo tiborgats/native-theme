@@ -293,6 +293,33 @@ fn hostile_layers(v: f32, blur: f32) -> NtTheme {
     NtTheme::preset(Preset::KdeBreeze).with_patch(patch)
 }
 
+/// A fill under a line ends where the line's centre lies on the part's stated inset, moved
+/// from where a line half its width in would end it (K215, probe FP): a line 1 wide whose
+/// centre lies 0.75 in ends a fill under its whole width at 1.25, one under half its width at
+/// 0.75; with no inset stated, at 1 and 0.5, as before; with no fill under the line, at the
+/// edge.
+#[test]
+fn a_drawn_fill_ends_by_the_stated_inset() {
+    let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(20.0, 10.0));
+    let frame = egui::Frame::NONE
+        .fill(egui::Color32::WHITE)
+        .stroke(egui::Stroke::new(1.0, egui::Color32::BLACK));
+    let drawn = crate::layers::Drawn::framed(rect, &frame);
+    for (under, inset, want) in [
+        (1.0, Some(0.75), 1.25),
+        (0.5, Some(0.75), 0.75),
+        (1.0, None, 1.0),
+        (0.5, None, 0.5),
+        (0.0, Some(0.75), 0.0),
+    ] {
+        let end = drawn.filled_to(under, inset).fill_end();
+        assert!(
+            (end - want).abs() < 1e-6,
+            "{under} under, inset {inset:?}: {end}"
+        );
+    }
+}
+
 /// A hostile theme's huge corner, blurred a little or as much as it is large, is drawn in finite
 /// time and space, as `a_hostile_theme_allocates_finite_space` asks of the lengths: the button and
 /// the slider, whose box is the corner's; every mesh drawn lies at finite points.

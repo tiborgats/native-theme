@@ -176,7 +176,11 @@ physical pixels per egui point: `Context::pixels_per_point`, which eframe knows
 before it makes the application. kde-breeze reads it: where the system's font
 hinting is medium or full, Qt takes a font's ascent and descent in whole pixels
 at the scale 1 and at no other, so its lines are some a pixel lower or higher
-there. Without the scale the theme has the lines of the other scales. The
+there. Without the scale the theme has the lines of the other scales. A theme
+whose hinting was not read (the bundled kde-breeze reads no system's) has its
+mnemonic lines laid as under slight hinting, the one the measuring KDE session
+read (kde-more.md K783), and the atlas reports it as `Note::Unread`, as
+`widgets::mnemonic_line_unmapped` names it for a theme of the application's. The
 connector resolves no theme of an application's, so the application resolves
 and installs its themes again when the scale changes, as when the window moves
 to another display:
@@ -286,7 +290,10 @@ reaches is then shown a frame later where the passes run out.
   state (`Normal`, `Selected`, `Disabled`, `SelectedDisabled`).
 - **`Surface`** — precompiled `egui::Frame`s (`Window`, `Dialog`, `Card`,
   `GroupBox`, `Popover`, `Tooltip`, `Panel(PanelSide)`, …) via
-  `ui.native_frame(surface)`. A group box with its title where the theme lays
+  `ui.native_frame(surface)`. `Panel(Top)` is the tool bar's and
+  `Panel(Bottom)` the status bar's; a tool bar at the window's foot takes
+  `ToolbarAtFoot`, which shows the window's colour where the bar paints no
+  fill. A group box with its title where the theme lays
   it is the `group_box` of
   [`native-theme-egui-widgets`](../native-theme-egui-widgets/README.md).
 - **`Area`-based containers** (`Window`, `Modal`, `Popup`, menus, `ComboBox`)
@@ -820,7 +827,13 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   `.show_separator_line(ui.native_separator_line(surface))`, so the line is
   drawn once; the bar's scope keeps the base style's
   `noninteractive.bg_stroke`, so a `Separator` or a group in the bar keeps its
-  line. On a window's, dialog's,
+  line. Where the theme states `toolbar.separator`'s fill and the toolbar
+  draws no line of its own (kde-breeze's, kde-more.md K239, K951) or its
+  frame draws its stroke, the toolbar's scope takes that separator's line
+  instead, its fill and its least width, and
+  `ui.native_separator_line(surface)` is false: a `Separator` in the bar draws
+  the tool bar separator's line, and an application's `Panel` that does not
+  ask `native_separator_line` draws that line under the bar too. On a window's, dialog's,
   popover's, tooltip's, card's, group box's, toolbar's or status bar's frame
   whose corners between two differing sides are square, the install plugin
   draws each side's line, held in the frame's inner margin. Any other
@@ -859,9 +872,16 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   Breeze's row. The parts this crate and `native-theme-egui-widgets` paint
   themselves follow Breeze's rule under that datum too (`pixels::ThinPen`,
   `pixels::DeviceBox`); where it is unstated every line is epaint's own.
-  A path's line is laid along the points egui flattened its curves to, not
-  Qt's own cut of them, and an ellipse's and a Bézier curve's line stay one
-  device pixel at the share. Below scale 1 the showcase's selected tab is
+  A path egui gives as points (`Shape::Path`) has its line laid along those
+  points, not Qt's own cut of its curves; an ellipse's, a Bézier curve's and
+  a rounded box's thin line (the scroll bar's thumb) are laid on Qt's own path
+  of the shape (`pixels::qt_box_line`). The thin line of a frame egui's own
+  widget or container draws lies on its part's stated path, the part's
+  `stroke_inset` and its stated corners, where the install plugin can name the
+  part: a surface's or a popup's by its carrier, a widget's by the width, corners
+  and colour the atlas wrote for it and, where those are shared, its fill (egui's
+  `Ui::group` frame is the group box's); a frame whose colour changed after that (an
+  opacity, a fade while it runs) keeps egui's place. Below scale 1 the showcase's selected tab is
   laid as Breeze's Qt paints its current tab (`pixels::qt_current_tab`), its
   foot's line on the bar's last device row.
 - **The run-out after a touch drag is egui's:** egui coasts only after a drag
@@ -961,7 +981,11 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   button in a `Role::Checkbox` scope). `slider.thumb`'s goes round the handle
   of `native-theme-egui-widgets`' `Slider` and `RangeSlider`; egui's own
   `Slider` is ringed whole, as it tells nobody where its handle is. A widget
-  of your own names its shape with `register_focus_shape`.
+  of your own names its shape with `register_focus_shape`. An editable combo
+  box's field, a text field in a `Role::Input` scope, takes
+  `combo_box.edit_focus` where the theme states it, else `combo_box.field`'s
+  ring, once its scope's `Ui` is passed to `ring_as_editable_combo_box`, as
+  `native-theme-egui-widgets`' editable `ComboBox` does (K948).
 - **Tables:** inside `native_scope(Role::List, …)` a `TableBuilder` (and an
   `egui_table` table, which reads the same style) draws the header's fill, the
   line under it, the column lines and the row's padding from the theme. To
@@ -1044,6 +1068,22 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   one current row (`combo_box.item(HOVER)`). `native-theme-egui-widgets`'
   `combo_box::row` draws that row with its line, and keeps the row the pointer
   was on last.
+- **Theme parts no egui widget draws:** `list.drop_indicator` (no list of
+  egui's or of `native-theme-egui-widgets` takes a drag and drop of its rows),
+  `toolbar.handle` (no toolbar moves) and `toolbar.extension_button` with
+  `toolbar.extension_arrow` (no toolbar gathers the items it has no room for
+  into a menu). Neither the gpui nor the iced connector has these widgets
+  either.
+- **The window's title bar:** the window system draws it (eframe's
+  `ViewportBuilder::with_decorations(true)`), and egui hands it light or dark
+  alone (`ViewportCommand::SetTheme`, `Options::sync_window_theme`), not the
+  theme's title-bar colours. KWin 6.8.4 takes a window's colours as a colour
+  scheme file, named by the X11 property `_KDE_NET_WM_COLOR_SCHEME` or the
+  Wayland object `org_kde_kwin_server_decoration_palette`. Under Wayland the
+  second needs new `unsafe`, which the connector does not take; the X11 route
+  could not be tried, as Plasma 6.8 has no X11 session and no `kwin_x11` is
+  in its distribution's repositories (2026-12-26). So the bar keeps the
+  desktop's own colours.
 
 ## Semver
 

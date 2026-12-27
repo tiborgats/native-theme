@@ -41,6 +41,7 @@ pub(crate) struct DemoState {
     pub text: String,
     pub hint: String,
     pub completion: String,
+    pub line: String,
     pub multiline: String,
     pub password: String,
     pub code: String,
@@ -66,8 +67,15 @@ pub(crate) struct DemoState {
     /// The code view's theme, with the scheme and `Monospace` font it was made from.
     pub code_theme: Option<(CodeThemeKey, egui_extras::syntax_highlighting::CodeTheme)>,
     pub table_selected: Option<usize>,
+    /// The Data page's checkable list: each row's check, and the row selected.
+    pub check_rows: ([bool; 3], Option<usize>),
+    /// The Data page's lists (`list::List`): the rows each draws selected, one row at a time
+    /// and several, as the list last kept them or the application chose them.
+    pub lists_selected: (Vec<usize>, Vec<usize>),
     pub window_open: bool,
     pub modal_open: bool,
+    /// Whether the dialog of four roles is open (`overlays::ROLE_DIALOG_BUTTONS`, K66).
+    pub role_dialog_open: bool,
     /// The part of the `Scene` in view; `Rect::ZERO` lets the scene fit its contents first.
     pub scene_rect: egui::Rect,
     /// The drag-and-drop demo: the items, and which column each sits in.
@@ -164,6 +172,7 @@ impl Default for DemoState {
             text: "Single line".to_string(),
             hint: String::new(),
             completion: String::new(),
+            line: "Line field".to_owned(),
             multiline: "First line\nSecond line".to_string(),
             password: "secret".to_string(),
             code: "fn main() {\n    println!(\"hello\");\n}".to_string(),
@@ -187,8 +196,11 @@ impl Default for DemoState {
             rgba_unmultiplied: unmultiplied,
             code_theme: None,
             table_selected: Some(1),
+            check_rows: ([true, false, false], Some(1)),
+            lists_selected: (vec![1], vec![0, 2]),
             window_open: false,
             modal_open: false,
+            role_dialog_open: false,
             scene_rect: egui::Rect::ZERO,
             dnd_columns: [vec!["First", "Second"], vec!["Third"]],
             theme_map_filter: None,

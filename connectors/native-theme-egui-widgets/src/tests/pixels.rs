@@ -116,6 +116,45 @@ fn inside([a, b, c]: [egui::Pos2; 3], p: egui::Pos2) -> Option<[f32; 3]> {
     shares.iter().all(|share| *share >= 0.0).then_some(shares)
 }
 
+/// How much of `frame`'s line covers each of the first three device pixels inside its edge, as
+/// `picture` draws them over `ground`, the top edge's at the frame's middle column and the left
+/// edge's at its middle row; and the same from the bottom and the right edge, the device pixel
+/// the edge's rounded place ends before first: `(F − P) / (F − L)` over the colour channels, `F`
+/// the frame's fill and `L` its line's colour (kde-more.md K1200's
+/// coverage). `[top, left, bottom, right]`.
+pub(super) fn edge_cover(
+    picture: &Picture,
+    ground: egui::Color32,
+    frame: &egui::epaint::RectShape,
+) -> [[f32; 3]; 4] {
+    let s = picture.pixels_per_point;
+    let rect = frame.rect;
+    let (fill, line) = (frame.fill.to_array(), frame.stroke.color.to_array());
+    let cover = |at: egui::Pos2| {
+        let pixel = picture.at(ground, at).to_array();
+        let shares = (0..3)
+            .filter(|&i| fill[i] != line[i])
+            .map(|i| {
+                (f32::from(fill[i]) - f32::from(pixel[i]))
+                    / (f32::from(fill[i]) - f32::from(line[i]))
+            })
+            .collect::<Vec<_>>();
+        shares.iter().sum::<f32>() / shares.len() as f32
+    };
+    let centre = |device: f32| (device + 0.5) / s;
+    let middle_x = centre((rect.center().x * s).floor());
+    let middle_y = centre((rect.center().y * s).floor());
+    let (top, left) = ((rect.top() * s).round(), (rect.left() * s).round());
+    let (bottom, right) = ((rect.bottom() * s).round(), (rect.right() * s).round());
+    let each = |at: &dyn Fn(f32) -> egui::Pos2| [0.0, 1.0, 2.0].map(|i| cover(at(i)));
+    [
+        each(&|i| egui::pos2(middle_x, centre(top + i))),
+        each(&|i| egui::pos2(centre(left + i), middle_y)),
+        each(&|i| egui::pos2(middle_x, centre(bottom - 1.0 - i))),
+        each(&|i| egui::pos2(centre(right - 1.0 - i), middle_y)),
+    ]
+}
+
 /// How far apart two colours are: their channel furthest apart.
 pub(super) fn apart(a: egui::Color32, b: egui::Color32) -> u8 {
     a.to_array()

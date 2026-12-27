@@ -548,3 +548,123 @@ fn o6_what_moves_a_centred_text_s_baseline() -> TestResult {
     }
     Ok(())
 }
+
+/// The glyph a rasterizer of the trial O5 draws for `cluster`: 6 by 8 device pixels, two posts
+/// and a bar, each pixel `ink` where it is inked and clear elsewhere.
+fn o5_glyph(ink: Color32) -> egui::epaint::text::RasterizedGlyph {
+    use egui::epaint::text::{GlyphBitmap, RasterizedGlyph};
+    let pixels = (0..48)
+        .map(|i| {
+            let (x, y) = (i % 6, i / 6);
+            if x == 0 || x == 5 || y == 4 {
+                ink
+            } else {
+                Color32::TRANSPARENT
+            }
+        })
+        .collect();
+    RasterizedGlyph {
+        bitmap: GlyphBitmap {
+            image: egui::ColorImage::new([6, 8], pixels),
+            offset_px: Vec2::new(0.0, -8.0),
+            is_color: false,
+        },
+        advance_px: 7.0,
+    }
+}
+
+/// The trial O5 of 0.8.3 (spec, the egui part): are text without antialiasing and LCD text
+/// within egui's reach? A `GlyphRasterizer` of the highest priority stands in for the face:
+/// "H" drawn with a coverage of 0 or 255 alone, "I" with a coverage of its own per channel.
+/// Hard edges: the glyph's quad lies on whole device pixels, one atlas texel a device pixel, and
+/// the atlas keeps 0 and 255 under egui's coverage transfer, so each pixel is inked wholly or
+/// not at all; antialiasing off is reachable for an application that rasterizes the face's
+/// outlines itself, unsmoothed. Per channel: the atlas makes a coverage glyph white with one
+/// alpha (`FontColorTransferFunction`), its channels' coverages dropped, and egui's painters
+/// blend a pixel with one alpha (`egui_glow-0.38.0/src/painter.rs`, `blend_func_separate(ONE,
+/// ONE_MINUS_SRC_ALPHA, ..)`), so LCD text's blend of a coverage per channel is out of reach.
+#[test]
+fn o5_unsmoothed_glyphs_are_reachable_and_lcd_coverage_is_not() -> TestResult {
+    use egui::epaint::text::{FontPriority, GlyphRasterizer, GlyphRasterizerRequest};
+    let lcd = Color32::from_rgba_premultiplied(255, 128, 64, 255);
+    for ppp in SCALES {
+        let ctx = context(
+            epaint_default_fonts::UBUNTU_LIGHT,
+            FontTweak::default(),
+            ppp,
+        );
+        let rasterizer = move |request: &GlyphRasterizerRequest<'_>| match request.cluster {
+            "H" => Some(o5_glyph(Color32::WHITE)),
+            "I" => Some(o5_glyph(lcd)),
+            _ => None,
+        };
+        ctx.add_glyph_rasterizer(
+            GlyphRasterizer::new("text_trials::o5", rasterizer)
+                .with_priority(FontPriority::Highest),
+        );
+        for _ in 0..2 {
+            let _ = run(&ctx, |_| {});
+        }
+        for (text, channels) in [("H", false), ("I", true)] {
+            let galley =
+                ctx.fonts_mut(|fonts| fonts.layout_job(job(text, 13.0, LINE, Align::BOTTOM)));
+            let at = Pos2::new(10.0, 10.0);
+            let shape = Shape::galley(at, Arc::clone(&galley), Color32::BLACK);
+            let quad = mesh(&ctx, shape, TessellationOptions::default(), ppp);
+            let atlas = ctx.fonts(|fonts| fonts.image());
+            let [width, height] = atlas.resolution();
+            let [first, .., last] = quad.vertices.as_slice() else {
+                return Err(format!("{text} at {ppp}: no quad").into());
+            };
+            let corners = [first.pos, last.pos].map(|p| (p.x * ppp, p.y * ppp));
+            let texels = [first.uv, last.uv].map(|uv| (uv.x * width as f32, uv.y * height as f32));
+            println!(
+                "O5: {text:?} at {ppp}: the quad from {:?} to {:?} device px, texels {:?} to {:?}",
+                corners[0], corners[1], texels[0], texels[1]
+            );
+            for (x, y) in corners.iter().chain(&texels) {
+                assert!(
+                    is_whole(*x) && is_whole(*y),
+                    "{text} at {ppp}: {corners:?} {texels:?}"
+                );
+            }
+            // whole within `is_whole`'s tolerance, so counted rounded
+            let span = |a: f32, b: f32| (b.round() - a.round()).abs();
+            assert_eq!(
+                (
+                    span(corners[0].0, corners[1].0),
+                    span(corners[0].1, corners[1].1)
+                ),
+                (
+                    span(texels[0].0, texels[1].0),
+                    span(texels[0].1, texels[1].1)
+                ),
+                "{text} at {ppp}: one texel a device pixel"
+            );
+            let (x0, y0) = (texels[0].0.min(texels[1].0), texels[0].1.min(texels[1].1));
+            let mut inked = Vec::new();
+            for y in 0..8 {
+                for x in 0..6 {
+                    let at = (x0 as usize + x) + (y0 as usize + y) * width;
+                    let texel = atlas.pixels().get(at).copied().ok_or("off the atlas")?;
+                    inked.push(texel);
+                }
+            }
+            for texel in &inked {
+                let [r, g, b, a] = texel.to_array();
+                assert!(a == 0 || a == 255, "{text} at {ppp}: alpha {a}");
+                if channels {
+                    assert!(
+                        r == g && g == b,
+                        "{text} at {ppp}: {texel:?} keeps its channels"
+                    );
+                }
+            }
+            assert!(
+                inked.iter().any(|t| t.a() == 255),
+                "{text} at {ppp}: nothing inked"
+            );
+        }
+    }
+    Ok(())
+}

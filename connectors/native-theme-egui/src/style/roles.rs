@@ -3268,7 +3268,14 @@ mod tests {
                 // a bar whose frame draws its stated stroke keeps the base's line, the panel
                 // showing none (datums-decision §15, `mapping::build::bar_frame_draws`)
                 let framed = crate::mapping::build::bar_frame_draws_stroke(&panel, key);
-                let (line_color, line_width) = if framed {
+                // a toolbar that draws no line of its own takes its separator's (review AK,
+                // S4, `mapping::build::separator_takes`)
+                let separator = r.toolbar.separator(S::NONE);
+                let (line_color, line_width) = if role == Role::Toolbar
+                    && crate::mapping::build::separator_takes(&panel, &separator)
+                {
+                    (crate::fill_color(&separator), separator.min_size[0])
+                } else if framed {
                     (None, None)
                 } else {
                     (
@@ -3584,8 +3591,8 @@ mod tests {
 
     /// A status bar's items are `status_bar.item_gap` apart where stated, the scope's
     /// `item_spacing.x` (kde-breeze's 6, kde-more.md K811, is the base's gap too, so a patch
-    /// states another), egui's own under adwaita, which states none. Test data, no platform's
-    /// value.
+    /// states another; adwaita's 4, gnome-black-box.md GN-76). The patch's 11 is test data, no
+    /// platform's value.
     #[test]
     fn a_status_bars_items_are_its_stated_gap_apart() -> Result<(), String> {
         let patch = ThemePatch::from_toml("[widgets.status_bar]\nitem_gap = 11.0\n")
@@ -3601,12 +3608,12 @@ mod tests {
                 "{scheme:?}: the test proves nothing"
             );
             let r = resolved(Preset::Adwaita, scheme);
-            assert_eq!(r.status_bar.item_gap, None);
-            let (c, base, _) = cell(&r, scheme, Role::StatusBar);
-            assert_eq!(
-                c.spacing.item_spacing.x, base.spacing.item_spacing.x,
-                "egui's own"
-            );
+            let gap = r
+                .status_bar
+                .item_gap
+                .ok_or("adwaita states its gap (GN-76)")?;
+            let (c, _, _) = cell(&r, scheme, Role::StatusBar);
+            assert_eq!(c.spacing.item_spacing.x, gap, "{scheme:?}: adwaita");
         }
         Ok(())
     }

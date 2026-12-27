@@ -190,6 +190,75 @@ fn a_popup_fades_in_over_its_parts_transition() -> TestResult {
     Ok(())
 }
 
+/// The spec's open trial O8 (`docs/todo_v0.8.3_kde-spec-egui.md`): at 60 and 144 frames a second
+/// (passes and `predicted_dt` 1000/60 and 1000/144 ms apart) a menu's and a popover's fade in
+/// (K59, K60) shows no step in its first frames, where egui's own opacity, which `appear` divides
+/// by, is nearest 0: every drawn pass is within 3/255 of the stated curve at its age, half a
+/// frame into the pass. The worst difference of the first three drawn passes is printed.
+#[test]
+fn a_popup_fades_in_without_a_step_at_60_and_144_frames() -> TestResult {
+    let quad = |t: f32| {
+        if t < 0.5 {
+            2.0 * t * t
+        } else {
+            1.0 - 2.0 * (1.0 - t) * (1.0 - t)
+        }
+    };
+    for step in [1000.0 / 60.0, 1000.0 / 144.0] {
+        for (role, length) in [(Some(Role::Menu), 150.0_f32), (Some(Role::Popover), 200.0)] {
+            let at = |ctx: &Context, ms: f64, add: &mut dyn FnMut(&mut egui::Ui)| {
+                let input = egui::RawInput {
+                    time: Some(ms / 1000.0),
+                    predicted_dt: (step / 1000.0) as f32,
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 300.0))),
+                    ..Default::default()
+                };
+                let mut out = ctx.run_ui(input, add);
+                out.textures_delta.clear();
+                Pass {
+                    shapes: out.shapes,
+                    repaint: false,
+                }
+            };
+            let ctx = kde(MotionPreference::Full)?;
+            for n in 0..4 {
+                let _ = at(&ctx, f64::from(n) * step, &mut |_| {});
+            }
+            let _ = at(&ctx, 1000.0, &mut |ui| popup(ui, "p", role, MARK));
+            let mut worst_first = 0.0_f32;
+            let mut n = 1;
+            loop {
+                let ms = f64::from(n) * step;
+                let age = (ms + step / 2.0) as f32;
+                if age >= length + 40.0 {
+                    break;
+                }
+                let drawn = at(&ctx, 1000.0 + ms, &mut |ui| popup(ui, "p", role, MARK));
+                let expected = match (age >= length, role) {
+                    (true, _) => 1.0,
+                    (false, Some(Role::Popover)) => quad(age / length),
+                    (false, _) => age / length,
+                };
+                let off = (drawn.opacity(MARK) - expected).abs();
+                if n <= 3 {
+                    worst_first = worst_first.max(off);
+                }
+                assert!(
+                    off <= 3.0 / 255.0,
+                    "{role:?} at {step} ms a frame, pass {n} ({ms} ms): {off} off {expected}"
+                );
+                n += 1;
+            }
+            println!(
+                "O8: {role:?} at {step} ms a frame: the first three passes at most {} off ({} / 255)",
+                worst_first,
+                worst_first * 255.0
+            );
+        }
+    }
+    Ok(())
+}
+
 /// K97: a closed menu leaves over 600 ms, `QuartOut`, as a picture of what it last showed, above
 /// the window's content: 0.0625 of it is left at 300 ms. A popover leaves over 200 ms (K60).
 #[test]
@@ -716,6 +785,108 @@ fn a_window_enters_as_the_dialog_does() -> TestResult {
         assert!((got.0 - want).abs() < 0.02, "{motion:?}: {}", got.0);
         assert_eq!(Some(got.1.top()), place, "{motion:?}");
     }
+    Ok(())
+}
+
+thread_local! {
+    /// What the last pass of a nested viewport drew, for the trial O4.
+    static CHILD: std::cell::RefCell<Option<Pass>> = const { std::cell::RefCell::new(None) };
+    /// The nested viewport's clock, in ms.
+    static CHILD_MS: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
+}
+
+/// One pass at `ms` of the root of `ctx`, which shows the viewport `child` inside its pass
+/// (`Context::show_viewport_immediate`), a window entering as the dialog does in it; what the
+/// child drew.
+fn nested(ctx: &Context, child: egui::ViewportId, ms: f64) -> Pass {
+    CHILD_MS.with(|clock| clock.set(ms));
+    pass(ctx, ms, |ui| {
+        ui.ctx()
+            .show_viewport_immediate(child, egui::ViewportBuilder::default(), |ui, _| {
+                egui::Window::new("w").show(ui.ctx(), |ui| {
+                    ui.native_entrance();
+                    mark(ui, MARK);
+                });
+            });
+    });
+    CHILD
+        .with(|drawn| drawn.take())
+        .expect("the child viewport drew")
+}
+
+/// The spec's open trial O4 (`docs/todo_v0.8.3_kde-spec-egui.md`): a layer moved in
+/// `on_end_pass` inside a nested viewport. A window with `native_entrance` shown inside
+/// `show_viewport_immediate`, its viewport's output read from the renderer, enters as in the
+/// root (`a_window_enters_as_the_dialog_does`): its mark at the stated opacity and moved by
+/// 36 × (1 − p) along the curve; at rest its tessellated shapes equal, vertex for vertex, those
+/// of a run with motion reduced.
+#[test]
+fn a_window_in_a_nested_viewport_enters_and_rests_as_in_the_root() -> TestResult {
+    egui::Context::set_immediate_viewport_renderer(|ctx, mut viewport| {
+        let input = egui::RawInput {
+            viewport_id: viewport.ids.this,
+            viewports: std::iter::once((viewport.ids.this, egui::ViewportInfo::default()))
+                .collect(),
+            time: Some(CHILD_MS.with(std::cell::Cell::get) / 1000.0),
+            predicted_dt: (STEP_MS / 1000.0) as f32,
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 300.0))),
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| (viewport.viewport_ui_cb)(ui));
+        out.textures_delta.clear();
+        let repaint = out
+            .viewport_output
+            .values()
+            .any(|viewport| viewport.repaint_delay.is_zero());
+        CHILD.with(|drawn| {
+            drawn.replace(Some(Pass {
+                shapes: out.shapes,
+                repaint,
+            }))
+        });
+    });
+    let child = egui::ViewportId::from_hash_of("the trial O4's viewport");
+    let ctx = settled(MotionPreference::Full)?;
+    ctx.set_embed_viewports(false);
+    let mut place = None;
+    let _ = nested(&ctx, child, 1000.0);
+    for (ms, want) in [(45.0, 0.125), (95.0, 0.5), (145.0, 0.875), (195.0, 1.0)] {
+        let drawn = nested(&ctx, child, 1000.0 + ms);
+        let (opacity, rect) = drawn.rects(MARK)[0];
+        assert!((opacity - want).abs() <= 2.0 / 255.0, "{ms}: {opacity}");
+        let at = rect.top() - 36.0 * (1.0 - want);
+        let stood = *place.get_or_insert(at);
+        assert!((at - stood).abs() < 0.01, "{ms}: {at}, not {stood}");
+        println!(
+            "O4: at {ms} ms the mark at {}, opacity {opacity}",
+            rect.top()
+        );
+    }
+    let tessellated = |ctx: &Context, drawn: Pass| {
+        ctx.tessellate(drawn.shapes, 1.0)
+            .into_iter()
+            .filter_map(|clipped| match clipped.primitive {
+                egui::epaint::Primitive::Mesh(mesh) => Some(
+                    mesh.vertices
+                        .iter()
+                        .map(|v| (v.pos, v.uv, v.color))
+                        .collect::<Vec<_>>(),
+                ),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let rest = nested(&ctx, child, 1500.0);
+    assert_eq!(Some(rest.rects(MARK)[0].1.top()), place, "at rest");
+    let moving = tessellated(&ctx, rest);
+    let still = settled(MotionPreference::Reduced)?;
+    still.set_embed_viewports(false);
+    for ms in [1000.0, 1045.0, 1500.0] {
+        let _ = nested(&still, child, ms);
+    }
+    let reduced = tessellated(&still, nested(&still, child, 1510.0));
+    assert!(!moving.is_empty(), "nothing drawn at rest");
+    assert_eq!(moving, reduced, "at rest, as with motion reduced");
     Ok(())
 }
 

@@ -230,6 +230,67 @@ fn a_combo_box_is_qts_height_at_every_size() -> TestResult {
     Ok(())
 }
 
+/// K314: a plain `QComboBox` whose item shows an icon is 12 higher than the largest of
+/// ceil(font height) + 2, 20 and icon + 2, measured at 9, 10, 10.5, 11, 12, 13.5 and 14 pt: with
+/// a 22 px icon 36 up to 12 pt, then the font's 39 and 40; with a 16 px one, KDE's default,
+/// K254's heights unchanged. The crate's drop-down given the icon (`ComboBox::selected_image`) is
+/// that box, its frame 1 inside it, and its text starts past the icon. Fails on the old code,
+/// whose drop-down shows text alone (no `selected_image`).
+#[test]
+fn a_combo_box_with_an_icon_is_qts_height() -> TestResult {
+    const MEASURED: [(f32, f32, f32); 7] = [
+        (9.0, 36.0, 32.0),
+        (10.0, 36.0, 32.0),
+        (10.5, 36.0, 34.0),
+        (11.0, 36.0, 35.0),
+        (12.0, 36.0, 36.0),
+        (13.5, 39.0, 39.0),
+        (14.0, 40.0, 40.0),
+    ];
+    let mut wrong = Vec::new();
+    for (points, with_22, with_16) in MEASURED {
+        let theme = breeze(points);
+        for (side, want) in [(22.0, with_22), (16.0, with_16)] {
+            for ppp in SCALES {
+                let frame = std::cell::Cell::new(egui::Rect::NOTHING);
+                let (out, taken) = settled(&theme, ppp, |ui| {
+                    ui.scope(|ui| {
+                        let icon =
+                            egui::load::SizedTexture::new(egui::TextureId::User(1), [side, side]);
+                        let combo = ComboBox::from_id_salt("fruit")
+                            .selected_image(egui::Image::from_texture(icon), side)
+                            .selected_text("Apple")
+                            .show_ui(ui, |ui| ui.label("Banana"));
+                        frame.set(combo.response.rect);
+                    })
+                    .response
+                });
+                let case = format!("{points} pt, {side} px icon at {ppp}");
+                let (frame, taken) = (frame.get(), taken.rect);
+                let got = taken.height();
+                if !near(got, want, ppp) {
+                    wrong.push(format!("{case}: the box {got}, want {want}"));
+                }
+                if !near(frame.height(), want - 2.0, ppp) {
+                    wrong.push(format!("{case}: the frame {frame:?} in {taken:?}"));
+                }
+                let text = flat(&out.shapes).into_iter().find_map(|shape| match shape {
+                    egui::Shape::Text(t) if t.galley.text() == "Apple" => {
+                        Some(t.pos.x + t.galley.rect.left())
+                    }
+                    _ => None,
+                });
+                match text {
+                    Some(left) if left >= frame.left() + side => {}
+                    other => wrong.push(format!("{case}: the text at {other:?} in {frame:?}")),
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
 /// A combo box given a width (`ComboBox::width`) in a `Ui` A wide under kde-breeze, whose frame
 /// stands m / 2 inside its box on each side (`combo_box.field(NONE).margin`, K250; m = 2): a width
 /// W that fits with the margin, W ≤ A - m, is the frame's, the box W + m; one that fits only
@@ -299,5 +360,54 @@ fn an_editable_combo_box_is_qts_height_at_every_size() -> TestResult {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
+/// Under kde-breeze, which states Qt's raster (`layout.raster_rule` `QtRaster`), the editable
+/// combo box, whose frame is the whole widget, paints inside its own device pixels, as Qt clips
+/// a child widget (kde-more.md K254, K413: its strokes clipped to the widget's device rows;
+/// K409, rule CHILD), at 0.75, 0.5 and 1.25, the box at a place on no device pixel.
+#[test]
+fn an_editable_combo_box_is_cut_to_its_device_pixels() -> TestResult {
+    use native_theme_egui::pixels::DeviceBox;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    for ppp in [0.75_f32, 0.5, 1.25] {
+        let ctx = installed(&theme);
+        ctx.set_pixels_per_point(ppp);
+        let mut text = String::from("Apple");
+        let mut add = |ui: &mut egui::Ui| {
+            ui.add_space(10.3);
+            ComboBox::from_id_salt("fruit")
+                .show_editable(ui, &mut text, 2, |row| ["Apple", "Banana"][row % 2])
+                .response
+        };
+        let _ = response(&ctx, at(0.0), &mut add);
+        let (out, combo) = response(&ctx, at(0.0), &mut add);
+        let device = DeviceBox::of_widget(combo.rect, ppp)
+            .and_then(DeviceBox::to_rect)
+            .ok_or("the box's device pixels")?;
+        let clips: Vec<egui::Rect> = out
+            .shapes
+            .iter()
+            .filter(|c| {
+                combo
+                    .rect
+                    .expand(2.0)
+                    .contains_rect(c.shape.visual_bounding_rect())
+            })
+            .map(|c| c.clip_rect)
+            .collect();
+        assert!(
+            !clips.is_empty(),
+            "{ppp}: nothing painted in {:?}",
+            combo.rect
+        );
+        for clip in &clips {
+            assert!(
+                device.expand(1e-4).contains_rect(*clip),
+                "{ppp}: a shape clipped to {clip:?}, the box's device pixels {device:?}"
+            );
+        }
+    }
     Ok(())
 }

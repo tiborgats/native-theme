@@ -27,20 +27,23 @@ struct Scene {
     dismissed: bool,
     /// The menu's content, a room of this size in place of its three buttons where set.
     content: Option<egui::Vec2>,
+    /// The point a key asks the menu at in the next pass alone ([`ContextMenu::by_key`]).
+    by_key: Option<egui::Pos2>,
 }
 
 /// The target `target` and the push button at `push`, and the target's context menu, its
-/// content `content`'s room where set: whether the button was clicked, and the menu's rect
-/// where it is open.
+/// content `content`'s room where set, opened by a key at `by_key` where set: whether the
+/// button was clicked, and the menu's rect where it is open.
 fn lay(
     ui: &mut egui::Ui,
     target: egui::Rect,
     push: egui::Rect,
-    content: Option<egui::Vec2>,
+    (content, by_key): (Option<egui::Vec2>, Option<egui::Pos2>),
 ) -> (bool, Option<egui::Rect>) {
     let target = ui.interact(target, egui::Id::unique("target"), egui::Sense::click());
     let clicked = ui.put(push, egui::Button::new("Push")).clicked();
     let menu = ContextMenu::new(&target)
+        .by_key(by_key)
         .show(|ui| match content {
             Some(size) => {
                 let _ = ui.allocate_exact_size(size, egui::Sense::hover());
@@ -93,6 +96,7 @@ impl Scene {
             laid: None,
             dismissed: false,
             content: None,
+            by_key: None,
         };
         for _ in 0..2 {
             scene.frame(Vec::new());
@@ -110,7 +114,7 @@ impl Scene {
         };
         let input = on_x11(input, self.x11);
         let (mut clicked, mut menu, mut laid, mut dismissed) = (false, None, None, false);
-        let (dialog, content) = (self.dialog, self.content);
+        let (dialog, content) = (self.dialog, (self.content, self.by_key.take()));
         let _ = pass(&self.ctx, input, |ui| {
             let push_at = |min: egui::Pos2| {
                 egui::Rect::from_min_size(min + egui::vec2(20.0, 20.0), egui::vec2(60.0, 24.0))
@@ -214,6 +218,113 @@ fn a_context_menu_opens_at_the_pointers_rounded_logical_place() -> TestResult {
             "{preset:?}: the menu's corner on the device"
         );
     }
+    Ok(())
+}
+
+/// K1186: a menu the Menu key opens at a point stands with its top left corner there left to
+/// right, and right to left too, unless the pointer's last place lies from 3 left or above to 2
+/// right or below of the point, where its right edge is at the pointer, its top at the point;
+/// under adwaita, which states no placement, none.
+#[test]
+fn a_menu_the_menu_key_opens_stands_at_its_point_as_kdes() -> TestResult {
+    let point = egui::pos2(149.0, 164.0);
+    let size = egui::vec2(79.0, 153.0);
+    let place = |preset, direction, pointer: Option<egui::Pos2>| {
+        let ctx = installed_atlas(&atlas_of(&NtTheme::preset(preset), |c| {
+            c.with_direction(direction)
+        }));
+        let mut placed = None;
+        let _ = pass(&ctx, on_x11(super::idle(), (1.0, egui::Pos2::ZERO)), |ui| {
+            placed =
+                native_theme_egui::context_menu_place_by_key(ui.ctx(), point, pointer, Some(size));
+        });
+        placed
+    };
+    let at = |x: f32, y: f32| Some(egui::pos2(x, y));
+    let kde = Preset::KdeBreeze;
+    assert_eq!(
+        place(kde, Direction::Ltr, None),
+        Some(point),
+        "left to right"
+    );
+    assert_eq!(
+        place(kde, Direction::Ltr, at(149.0, 164.0)),
+        Some(point),
+        "left to right, the pointer at the point"
+    );
+    assert_eq!(place(kde, Direction::Rtl, None), Some(point), "no pointer");
+    for (dx, dy, before) in [
+        (0.0, 0.0, true),
+        (2.0, 0.0, true),
+        (-3.0, 0.0, true),
+        (0.0, 2.0, true),
+        (-3.0, -3.0, true),
+        (2.0, -2.0, true),
+        (3.0, 0.0, false),
+        (-4.0, 0.0, false),
+        (0.0, 3.0, false),
+        (0.0, -4.0, false),
+    ] {
+        let pointer = egui::pos2(point.x + dx, point.y + dy);
+        let want = if before {
+            egui::pos2(pointer.x - size.x, point.y)
+        } else {
+            point
+        };
+        assert_eq!(
+            place(kde, Direction::Rtl, Some(pointer)),
+            Some(want),
+            "right to left, the pointer at ({dx}, {dy})"
+        );
+    }
+    assert_eq!(
+        place(Preset::Adwaita, Direction::Ltr, None),
+        None,
+        "adwaita"
+    );
+    Ok(())
+}
+
+/// Review AS MINOR 1, K1186 through [`ContextMenu::show`]: right to left under kde-breeze, a
+/// menu a key opens at a point where the pointer was last seen, the pointer since gone from the
+/// window, stands at the pointer's left, its top at the point, and stays open without the key;
+/// once closed, a right click elsewhere opens it at the click's place, not the key's.
+#[test]
+fn a_menu_opened_by_key_reads_the_pointers_last_place_and_a_right_click_forgets_it() -> TestResult {
+    let point = egui::pos2(149.0, 164.0);
+    let mut scene = Scene::new(Preset::KdeBreeze, Direction::Rtl, (1.0, egui::Pos2::ZERO));
+    scene.frame(vec![egui::Event::PointerMoved(point)]);
+    scene.frame(vec![egui::Event::PointerGone]);
+    scene.by_key = Some(point);
+    scene.frame(Vec::new());
+    for _ in 0..3 {
+        scene.frame(Vec::new());
+    }
+    let menu = scene.menu.ok_or("the key opened no menu")?;
+    let want = egui::pos2(
+        kde(1.0, 0.0, point.x, |g| g - menu.width()),
+        kde(1.0, 0.0, point.y, |g| g),
+    );
+    assert_eq!(
+        scene.drawn()?,
+        want,
+        "at the pointer's left, its top at the point: {menu:?}"
+    );
+    scene.frame(vec![egui::Event::Key {
+        key: egui::Key::Escape,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    }]);
+    scene.frame(Vec::new());
+    assert!(scene.menu.is_none(), "Escape closes it");
+    let click = egui::pos2(300.0, 60.0);
+    scene.click(click, egui::PointerButton::Secondary);
+    let by_click = scene.menu.ok_or("the right click opened no menu")?;
+    let mut fresh = Scene::new(Preset::KdeBreeze, Direction::Rtl, (1.0, egui::Pos2::ZERO));
+    fresh.click(click, egui::PointerButton::Secondary);
+    assert_eq!(Some(by_click), fresh.menu, "the right click's place");
     Ok(())
 }
 

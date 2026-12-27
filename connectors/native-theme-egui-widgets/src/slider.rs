@@ -7,8 +7,8 @@ use native_theme_egui::convert::to_corner_radius;
 use native_theme_egui::egui::emath::Numeric as _;
 use native_theme_egui::egui::{self, accesskit};
 use native_theme_egui::native_theme::{
-    Direction, Orientation, PartStated, PartStyle, ResolvedTheme as NtResolvedTheme, StyleQuery,
-    WidgetState,
+    Direction, Orientation, PartStated, PartStyle, RasterRule, ResolvedTheme as NtResolvedTheme,
+    SliderInteraction, StyleQuery, WidgetState,
 };
 use native_theme_egui::{
     NativeThemeUiExt as _, Note, Role, RoleVariant, ThemeAtlas, register_focus_shape,
@@ -22,6 +22,32 @@ use crate::{layers, motion, reads, scope, text};
 /// How far, in points, one arrow-key press or AccessKit increment moves the knob: egui's own
 /// slider step (`ui_point_per_step`, `egui/src/widgets/slider.rs:722`).
 const KEY_STEP: f32 = 1.0;
+
+/// A `QSlider`'s single step where the application sets none ([`Slider::single_step`]): Qt's
+/// documented default of `QAbstractSlider::singleStep`, 1 (Qt 6 documentation, `QAbstractSlider`
+/// class, the `singleStep` property), the step K918 measured the keys in.
+pub const QT_SINGLE_STEP: f64 = 1.0;
+
+/// A `QSlider`'s page step where the application sets none ([`Slider::page_step`]): Qt's
+/// documented default of `QAbstractSlider::pageStep`, 10 (Qt 6 documentation, `QAbstractSlider`
+/// class, the `pageStep` property), the step K918 and K920 measured in.
+pub const QT_PAGE_STEP: f64 = 10.0;
+
+/// The seconds from a held press on a `QSlider`'s rail to its first repeat: Qt's documented
+/// `QAbstractSlider::setRepeatAction(action, thresholdTime = 500, repeatTime = 50)` (Qt 6
+/// documentation, `QAbstractSlider` class), the times `SliderInteraction::QSlider` states and
+/// K977, K1014 and K1033 read (kde-more.md).
+const QT_RAIL_REPEAT_DELAY: f64 = 0.5;
+
+/// The seconds from one repeat of a held `QSlider` rail to the next: `repeatTime = 50`, as
+/// [`QT_RAIL_REPEAT_DELAY`].
+const QT_RAIL_REPEAT_INTERVAL: f64 = 0.05;
+
+/// The single steps one wheel notch moves a `QSlider` by: the system's wheel lines, read as Qt's
+/// documented default of `QApplication::wheelScrollLines`, 3 (Qt 6 documentation,
+/// `QApplication` class), the only setting K919 measured (one notch, three single steps); egui
+/// reads no such setting.
+const WHEEL_SINGLE_STEPS: f64 = 3.0;
 
 /// egui's knob radius is the slider's height over this (`SliderGeometry::handle_radius`,
 /// `egui-0.37.0/src/widgets/slider_core.rs`).
@@ -183,7 +209,8 @@ impl Ticks {
 ///   in its fill; while hovered in `slider.thumb(HOVER)`'s fill where a rule for `HOVER`
 ///   states it, taken as it is. Where the theme states the thumb's stroke width, the outline
 ///   is that wide inside the knob: at rest in `slider.thumb(NONE)`'s stroke colour, with the
-///   pointer on the knob or while it is dragged in `slider.thumb(HOVER)`'s, while the slider
+///   pointer on the knob (under `slider.interaction` `QSlider` anywhere in its square box,
+///   corners included, K1113 to K1116) or while it is dragged in `slider.thumb(HOVER)`'s, while the slider
 ///   has the focus in `slider.thumb(FOCUSED)`'s (each where a rule states it, else the rest
 ///   colour; hover wins over focus), a disabled knob in the rest colour; a width of 0, or no
 ///   colour for the state, draws no line. egui gives a slider the focus by keyboard only, so
@@ -205,10 +232,29 @@ impl Ticks {
 ///   translucent knob therefore shows the backdrop's composite where it overlaps the rail,
 ///   not the rail's; an opaque knob is exact everywhere.
 ///
-/// Interaction is egui's on a linear range: a drag sets the value from the pointer; while
-/// focused, the arrow keys along the rail move the knob one point per press and do not move
-/// focus; AccessKit's `Increment`, `Decrement` and `SetValue` act as in egui. The value is
-/// kept inside the range.
+/// Where the theme states `slider.interaction` `QSlider` (kde-breeze), it runs as Qt's
+/// `QSlider` (kde-more.md K918 to K921), in the application's single and page steps
+/// ([`Self::single_step`], [`Self::page_step`]): with the focus, Right and Up one single step up,
+/// Left and Down one down (from right to left Left up and Right down, on a vertical slider too),
+/// Page Up and Page Down one page step, Home the least value and End the greatest, each at its
+/// press, whatever modifier is held; the wheel over the slider, focused or not, three single
+/// steps a notch (Ctrl or Shift: one page step), the parts of a notch adding up, giving no
+/// focus; a press of any button gives the focus; a left press on the knob drags it from where
+/// it was taken, one on the rail moves one page step towards the pointer and, held, another
+/// 500 ms later and then one every 50 ms, up to the end of the range, not stopping at the
+/// pointer (K920, K1014, K1033), a middle press puts the knob under the pointer and drags it, a
+/// right press changes nothing. Not drawn: a wheel's points or pages (a touchpad's), which K919
+/// did not measure.
+/// A range given high to low (`100.0..=0.0`) is laid from its start, as egui lays it, while the
+/// keys and the wheel raise and lower the number itself: Right raises it and so moves such a
+/// slider's knob back towards the range's start; a press on the rail still steps towards the
+/// pointer. Qt has no such range (a
+/// `QSlider`'s minimum lies below its maximum), so no measurement reaches it.
+///
+/// Elsewhere interaction is egui's on a linear range: a drag sets the value from the pointer;
+/// while focused, the arrow keys along the rail move the knob one point per press and do not
+/// move focus. AccessKit's `Increment` and `Decrement` act as in egui (under `QSlider` one single
+/// step each), `SetValue` as in egui. The value is kept inside the range.
 ///
 /// Where the theme's `context.direction` is `Rtl` a horizontal slider is mirrored: the lowest
 /// value and the trailing fill begin at the right, the label is at the left, and the left arrow
@@ -230,6 +276,8 @@ pub struct Slider<'a> {
     backdrop: Option<egui::Color32>,
     ticks: Ticks,
     axis: Axis,
+    single_step: Option<f64>,
+    page_step: Option<f64>,
 }
 
 impl<'a> Slider<'a> {
@@ -243,7 +291,27 @@ impl<'a> Slider<'a> {
             backdrop: None,
             ticks: Ticks::default(),
             axis: Axis::Horizontal,
+            single_step: None,
+            page_step: None,
         }
+    }
+
+    /// The value one arrow key moves by, and a third of one wheel notch, where the theme runs
+    /// the slider as Qt's `QSlider`, as `QAbstractSlider::singleStep`; without the call, or with
+    /// a step that is not finite and above 0, Qt's documented default, [`QT_SINGLE_STEP`].
+    /// Under no such rule egui's own steps stand.
+    pub fn single_step(mut self, step: f64) -> Self {
+        self.single_step = Some(step);
+        self
+    }
+
+    /// The value Page Up and Page Down, a press on the rail and a notch with Ctrl or Shift move
+    /// by, where the theme runs the slider as Qt's `QSlider`, as `QAbstractSlider::pageStep`;
+    /// without the call, or with a step that is not finite and above 0, Qt's documented
+    /// default, [`QT_PAGE_STEP`]. Under no such rule egui's own steps stand.
+    pub fn page_step(mut self, step: f64) -> Self {
+        self.page_step = Some(step);
+        self
     }
 
     /// An upright slider: its lowest value at the bottom, as Qt's and egui's vertical sliders,
@@ -645,7 +713,12 @@ impl TickGeometry {
                 stated_margin(&tick, PartStated::MARGIN_RIGHT, m.right)?,
             ),
         };
-        let [width, _] = tick.min_size;
+        // the mark's width lies along the slider's axis: across a horizontal rail's marks, down
+        // a vertical one's
+        let width = match axis {
+            Axis::Horizontal => tick.min_size[0],
+            Axis::Vertical => tick.min_size[1],
+        };
         let length = scope::length(sl.tick_length)?;
         Some(Self {
             length,
@@ -863,6 +936,315 @@ fn set_value_request(ui: &egui::Ui, id: egui::Id) -> Option<f64> {
     })
 }
 
+/// A knob where a press may land on it: its centre and its radius.
+#[derive(Clone, Copy)]
+struct Grip {
+    centre: egui::Pos2,
+    radius: f32,
+}
+
+impl Grip {
+    /// Whether a press at `at` takes the knob: anywhere in the square round its circle, the
+    /// corners outside the drawn knob included (kde-more.md K1015: every point of the 20 x 20
+    /// handle rect grabs, 1 px outside it is a press on the rail).
+    fn holds(self, at: egui::Pos2) -> bool {
+        egui::Rect::from_center_size(self.centre, egui::Vec2::splat(self.radius + self.radius))
+            .contains(at)
+    }
+}
+
+/// What a press held on a `QSlider` holds, from its press to its release.
+#[derive(Clone, Copy, Debug)]
+enum Held {
+    /// The knob, taken this far along the rail from its centre, which keeps that distance from
+    /// the pointer while dragged.
+    Knob(f32),
+    /// The rail, pressed on the side of the knob that raises the value (`up`, `None` at the
+    /// knob's own value), with the time of its next repeat.
+    Rail { up: Option<bool>, next: f64 },
+}
+
+/// `value` after this pass's pointer on a `QSlider` (K920): a press of any button on it gives
+/// the focus; a left press on the knob holds it where it was taken, one on the rail moves one
+/// page step towards the pointer, a middle press puts the knob under the pointer and holds it;
+/// a held knob follows the pointer until every button is released. A rail held repeats its
+/// page step the same way ([`QT_RAIL_REPEAT_DELAY`], [`QT_RAIL_REPEAT_INTERVAL`], one a pass however late it comes) up to the end
+/// of the range, not stopping at the pointer, wherever the pointer goes (K920, K1014).
+fn qt_pointer(
+    ui: &egui::Ui,
+    response: &egui::Response,
+    track: &Track,
+    knob: Grip,
+    value: f64,
+    steps: QtSteps,
+) -> f64 {
+    use egui::PointerButton as B;
+    let id = response.id.with("qt-held");
+    let (pressed, at, none_down) = ui.input(|i| {
+        let pressed = [B::Primary, B::Middle, B::Secondary]
+            .into_iter()
+            .find(|b| i.pointer.button_pressed(*b));
+        (pressed, i.pointer.interact_pos(), !i.pointer.any_down())
+    });
+    let along = at
+        .map(|at| (at, track.axis.along_of(at)))
+        .filter(|(_, x)| x.is_finite());
+    if let (Some(button), Some((at, x)), true) = (pressed, along, response.hovered()) {
+        response.request_focus();
+        let (held, moved) = match button {
+            B::Primary if knob.holds(at) => (
+                Some(Held::Knob(x - track.axis.along_of(knob.centre))),
+                value,
+            ),
+            B::Primary => {
+                let towards = track.value_of(x);
+                let up = if towards > value {
+                    Some(true)
+                } else if towards < value {
+                    Some(false)
+                } else {
+                    None
+                };
+                let delay = QT_RAIL_REPEAT_DELAY;
+                let next = ui.input(|i| i.time) + delay;
+                let moved = paged(value, up, steps, &track.range);
+                if up.is_some() {
+                    ui.ctx().request_repaint_after_secs(delay as f32);
+                }
+                (Some(Held::Rail { up, next }), moved)
+            }
+            B::Middle => (Some(Held::Knob(0.0)), track.value_of(x)),
+            _ => (None, value),
+        };
+        ui.data_mut(|d| match held {
+            Some(held) => {
+                d.insert_temp(id, held);
+            }
+            None => d.remove::<Held>(id),
+        });
+        return moved;
+    }
+    if none_down {
+        ui.data_mut(|d| d.remove::<Held>(id));
+        return value;
+    }
+    match (ui.data(|d| d.get_temp::<Held>(id)), along) {
+        (Some(Held::Knob(offset)), Some((_, x))) => track.value_of(x - offset),
+        (Some(Held::Rail { up, next }), _) => {
+            let now = ui.input(|i| i.time);
+            let interval = QT_RAIL_REPEAT_INTERVAL;
+            let moved = if now >= next {
+                let on_time = next + interval;
+                let next = if on_time > now {
+                    on_time
+                } else {
+                    now + interval
+                };
+                ui.data_mut(|d| d.insert_temp(id, Held::Rail { up, next }));
+                paged(value, up, steps, &track.range)
+            } else {
+                value
+            };
+            // a rail at the range's end repeats into nothing more
+            if up.is_some() && paged(moved, up, steps, &track.range) != moved {
+                let due = ui.data(|d| d.get_temp::<Held>(id));
+                if let Some(Held::Rail { next, .. }) = due {
+                    let wait = std::time::Duration::try_from_secs_f64(next - now);
+                    ui.ctx().request_repaint_after(wait.unwrap_or_default());
+                }
+            }
+            moved
+        }
+        _ => value,
+    }
+}
+
+/// `value` one page step up (`up` true) or down, kept inside `range`; `value` where `up` is
+/// `None`.
+fn paged(value: f64, up: Option<bool>, steps: QtSteps, range: &RangeInclusive<f64>) -> f64 {
+    match up {
+        Some(true) => clamp_to(value + steps.page, range),
+        Some(false) => clamp_to(value - steps.page, range),
+        None => value,
+    }
+}
+
+/// `value` after this pass's keys on a `QSlider` with the focus (K918), and its AccessKit
+/// increments and decrements, one single step each: Right and Up one single step up, Left and
+/// Down one down (from right to left Left up and Right down), Page Up and Page Down one page
+/// step, Home the least value, End the greatest, in the order pressed, each at its press; while
+/// focused the arrows move no focus.
+fn qt_keys(
+    ui: &egui::Ui,
+    response: &egui::Response,
+    track: &Track,
+    value: f64,
+    steps: QtSteps,
+) -> f64 {
+    use egui::Key;
+    let (lo, hi) = sorted(&track.range);
+    let mut value = value;
+    if response.has_focus() {
+        let filter = egui::EventFilter {
+            horizontal_arrows: true,
+            vertical_arrows: true,
+            ..Default::default()
+        };
+        ui.memory_mut(|m| m.set_focus_lock_filter(response.id, filter));
+        let (up, down) = if rtl(ui) {
+            (Key::ArrowLeft, Key::ArrowRight)
+        } else {
+            (Key::ArrowRight, Key::ArrowLeft)
+        };
+        let keys: Vec<Key> = ui.input(|i| {
+            i.events
+                .iter()
+                .filter_map(|e| match e {
+                    egui::Event::Key {
+                        key, pressed: true, ..
+                    } => Some(*key),
+                    _ => None,
+                })
+                .collect()
+        });
+        for key in keys {
+            value = match key {
+                Key::ArrowUp => value + steps.single,
+                Key::ArrowDown => value - steps.single,
+                k if k == up => value + steps.single,
+                k if k == down => value - steps.single,
+                Key::PageUp => value + steps.page,
+                Key::PageDown => value - steps.page,
+                Key::Home => lo,
+                Key::End => hi,
+                _ => continue,
+            };
+            value = clamp_to(value, &track.range);
+        }
+    }
+    let (increment, decrement) = ui.input(|i| {
+        (
+            i.num_accesskit_action_requests(response.id, accesskit::Action::Increment),
+            i.num_accesskit_action_requests(response.id, accesskit::Action::Decrement),
+        )
+    });
+    for _ in 0..increment {
+        value = clamp_to(value + steps.single, &track.range);
+    }
+    for _ in 0..decrement {
+        value = clamp_to(value - steps.single, &track.range);
+    }
+    value
+}
+
+/// `value` after this pass's wheel over a `QSlider` (K919), focused or not, giving no focus: a
+/// notch up raises the value, one sideways (egui's content moved right) lowers it, each
+/// [`WHEEL_SINGLE_STEPS`] single steps, with Ctrl or Shift one page step (K1013: Qt's +120
+/// sideways 50 to 47 and with Shift 40, a real wheel's button 6, left, 3 down and 7, right, 3
+/// up; a delta in pixels alone moves nothing); the parts of a notch
+/// add up in single steps (K919: with Ctrl half a notch is 5 and an eighth 1 of the 10 a page
+/// step holds), the value moving by the whole single steps of the sum and the part left over
+/// carried to the next notch (a page step that is no whole number of single steps, which K919
+/// did not measure, so moves by the whole single steps it holds, its rest carried); whether a
+/// part left over is kept across Ctrl's press or release is not measured, and it is kept. Only a
+/// wheel's finite lines are taken (the class doc), and a sum that is no longer finite starts
+/// again from 0, moving nothing; the wheel moving the slider scrolls nothing under it, neither
+/// in the pass of its notch nor in the passes egui spreads the notch's scroll over
+/// (`egui/src/input_state/wheel_state.rs`) while that scroll lasts, until a wheel turns with
+/// the pointer off the slider, which scrolls as egui's own.
+fn qt_wheel(
+    ui: &egui::Ui,
+    response: &egui::Response,
+    track: &Track,
+    value: f64,
+    steps: QtSteps,
+) -> f64 {
+    let taken = response.id.with("qt-wheel-taken");
+    if ui.data(|d| d.get_temp::<bool>(taken)).unwrap_or_default() {
+        let wheeled = ui.input(|i| {
+            i.events
+                .iter()
+                .any(|e| matches!(e, egui::Event::MouseWheel { .. }))
+        });
+        if wheeled && !response.hovered() {
+            ui.data_mut(|d| d.remove::<bool>(taken));
+        } else if ui.input(|i| i.is_scrolling()) {
+            ui.ctx()
+                .input_mut(|i| i.smooth_scroll_delta = egui::Vec2::ZERO);
+        } else {
+            ui.data_mut(|d| d.remove::<bool>(taken));
+        }
+    }
+    if !response.hovered() {
+        return value;
+    }
+    let notches: Vec<(f64, bool)> = ui.input(|i| {
+        i.events
+            .iter()
+            .filter_map(|e| match e {
+                egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Line,
+                    delta,
+                    modifiers,
+                    ..
+                } => Some((
+                    f64::from(delta.y) - f64::from(delta.x),
+                    modifiers.ctrl || modifiers.shift,
+                )),
+                _ => None,
+            })
+            .collect()
+    });
+    if !notches.iter().any(|(notch, _)| notch.is_finite()) {
+        return value;
+    }
+    let id = response.id.with("qt-wheel");
+    let sum = ui.data(|d| d.get_temp::<f64>(id)).unwrap_or_default();
+    let (value, sum) = wheel_notches(
+        (value, sum),
+        &notches,
+        (steps.single, steps.page),
+        &track.range,
+    );
+    ui.data_mut(|d| {
+        d.insert_temp(id, sum);
+        d.insert_temp(taken, true);
+    });
+    ui.ctx()
+        .input_mut(|i| i.smooth_scroll_delta = egui::Vec2::ZERO);
+    value
+}
+
+/// `value` and the part of a single step left over, `sum`, after the wheel's `notches`, each
+/// its lines and whether Ctrl or Shift was held, as [`qt_wheel`] takes them: a notch that is
+/// not finite is passed over, the parts kept; a sum no longer finite starts again from 0,
+/// moving nothing; each notch moves `value` by the whole `single` steps of the sum, kept in
+/// `range`.
+pub(crate) fn wheel_notches(
+    (value, sum): (f64, f64),
+    notches: &[(f64, bool)],
+    (single, page): (f64, f64),
+    range: &RangeInclusive<f64>,
+) -> (f64, f64) {
+    let (mut value, mut sum) = (value, sum);
+    for &(notch, paged) in notches.iter().filter(|(notch, _)| notch.is_finite()) {
+        let per_notch = if paged {
+            page / single
+        } else {
+            WHEEL_SINGLE_STEPS
+        };
+        sum += notch * per_notch;
+        if !sum.is_finite() {
+            sum = 0.0;
+            continue;
+        }
+        let whole = sum.trunc();
+        sum -= whole;
+        value = clamp_to(value + whole * single, range);
+    }
+    (value, sum)
+}
+
 /// Declare `id` an AccessKit slider between `min` and `max`, settable, and stepping up or
 /// down where `value` is not at that end.
 fn declare_slider(ui: &egui::Ui, id: egui::Id, value: f64, (min, max): (f64, f64)) {
@@ -982,7 +1364,10 @@ impl egui::Widget for Slider<'_> {
             backdrop,
             ticks,
             axis,
+            single_step,
+            page_step,
         } = self;
+        let qt = qt_steps(ui, single_step, page_step);
         // Faded as one where disabled here, or under a disabled calling `Ui` whose fade it
         // takes back.
         let under = crate::fade::outer_fade(ui);
@@ -1006,6 +1391,7 @@ impl egui::Widget for Slider<'_> {
                 ticks: &ticks,
                 marks,
                 axis,
+                qt,
             };
             labelled(ui, label, parts.height(ui), |ui, text| {
                 slider_ui(ui, value, &range, text, &parts)
@@ -1022,6 +1408,32 @@ struct SliderParts<'p> {
     ticks: &'p Ticks,
     marks: Option<(TickSide, TickGeometry)>,
     axis: Axis,
+    /// The steps the slider runs in as Qt's `QSlider`; `None` where the theme states no such
+    /// rule, egui's own then standing.
+    qt: Option<QtSteps>,
+}
+
+/// A slider's single and page steps under `slider.interaction` `QSlider`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct QtSteps {
+    single: f64,
+    page: f64,
+}
+
+/// The steps a slider runs in where the theme installed in `ui` states `slider.interaction`
+/// `QSlider`: the application's, else Qt's documented defaults ([`QT_SINGLE_STEP`],
+/// [`QT_PAGE_STEP`]); `None` under no such rule.
+fn qt_steps(ui: &egui::Ui, single: Option<f64>, page: Option<f64>) -> Option<QtSteps> {
+    let qt = ThemeAtlas::from_ctx(ui.ctx()).is_some_and(|atlas| {
+        atlas
+            .resolved(ui.ctx())
+            .is_some_and(|r| r.slider.interaction == Some(SliderInteraction::QSlider))
+    });
+    let usable = |step: Option<f64>| step.filter(|s| s.is_finite() && *s > 0.0);
+    qt.then(|| QtSteps {
+        single: usable(single).unwrap_or(QT_SINGLE_STEP),
+        page: usable(page).unwrap_or(QT_PAGE_STEP),
+    })
 }
 
 impl SliderParts<'_> {
@@ -1083,13 +1495,27 @@ fn slider_ui(
     let knob_radius = 0.5 * sizes.thumb;
     let track = Track::new(rect, &sizes, range, rtl(ui));
 
-    if let Some(pointer) = response.interact_pointer_pos()
-        && p.axis.along_of(pointer).is_finite()
-    {
-        *value = track.value_of(p.axis.along_of(pointer));
-    }
-    if let Some(stepped) = track.stepped(ui, &response, *value) {
-        *value = stepped;
+    match p.qt {
+        Some(steps) => {
+            let across = p.axis.across(sizes.rail(rect)).center();
+            let knob = Grip {
+                centre: p.axis.pos(track.position_of(*value), across),
+                radius: knob_radius,
+            };
+            *value = qt_pointer(ui, &response, &track, knob, *value, steps);
+            *value = qt_keys(ui, &response, &track, *value, steps);
+            *value = qt_wheel(ui, &response, &track, *value, steps);
+        }
+        None => {
+            if let Some(pointer) = response.interact_pointer_pos()
+                && p.axis.along_of(pointer).is_finite()
+            {
+                *value = track.value_of(p.axis.along_of(pointer));
+            }
+            if let Some(stepped) = track.stepped(ui, &response, *value) {
+                *value = stepped;
+            }
+        }
     }
     if let Some(v) = set_value_request(ui, response.id) {
         *value = clamp_to(v, range);
@@ -1121,14 +1547,31 @@ fn slider_ui(
         paint_rail(ui, rail, span, p.axis, colours, lines);
         if let Some(marks) = p.marks {
             let reached = fraction(current, range);
-            paint_ticks(ui, p, marks, rail, &track, |v| {
+            paint_ticks(ui, p, marks, (rect, rail), &track, |v| {
                 fraction(v, range) <= reached
             });
         }
-        let on_knob = response.dragged()
-            || response
-                .hover_pos()
-                .is_some_and(|p| p.distance(centre) <= knob_radius);
+        // under `QSlider` the knob is pressed only while a press holds it (K920, K921), not
+        // while the rail or a right press holds the slider, which egui counts as a drag
+        let pressed = match p.qt {
+            Some(_) => matches!(
+                ui.data(|d| d.get_temp::<Held>(response.id.with("qt-held"))),
+                Some(Held::Knob(_))
+            ),
+            None => response.dragged(),
+        };
+        // under `QSlider` the knob answers to the pointer over its whole square box, its corners
+        // outside the drawn circle included, and nowhere outside it (`SliderInteraction::QSlider`,
+        // "The hover"; kde-more.md K1113 to K1116); else over its drawn circle
+        let grip = Grip {
+            centre,
+            radius: knob_radius,
+        };
+        let on_knob = pressed
+            || response.hover_pos().is_some_and(|at| match p.qt {
+                Some(_) => grip.holds(at),
+                None => at.distance(centre) <= knob_radius,
+            });
         let knob = Knob {
             id: response.id,
             slider: rect,
@@ -1138,7 +1581,7 @@ fn slider_ui(
             lit: response.hovered(),
             on_knob,
             focused: response.has_focus(),
-            pressed: response.dragged(),
+            pressed,
         };
         paint_handle(ui, p, &knob);
     }
@@ -1260,14 +1703,32 @@ fn from_lowest(track: &Track, rail: egui::Rect, at: f32) -> egui::Rangef {
     }
 }
 
+/// The rows (a vertical slider's columns) a mark whose first and last logical row at scale 1
+/// are `u0` and `u1`, from the window's origin, is laid on below scale 1 where the theme lays
+/// lines as Qt's raster does: floor(s × u0) to floor(s × u1), cut to the slider's device pixels
+/// across its axis, `span` (kde-more.md K428, probe F4: each mark one `drawLine`, its rows so
+/// away from the groove in every reading, cut to the slider's span); in logical pixels, `None`
+/// where the cut leaves none.
+fn qt_mark_rows(
+    (u0, u1): (f32, f32),
+    span: (f64, f64),
+    pixels_per_point: f32,
+) -> Option<egui::Rangef> {
+    let s = native_theme_egui::pixels::device_scale(pixels_per_point);
+    let first = (s * f64::from(u0)).floor().max(span.0);
+    let past = ((s * f64::from(u1)).floor() + 1.0).min(span.1);
+    (first < past).then(|| egui::Rangef::new((first / s) as f32, (past / s) as f32))
+}
+
 /// Paint a mark on `marks`' side or sides of `rail` for each value of `p.ticks` with a place on
 /// it, at the knob's centre for the value along `track`: [`Slider::ticks`]' rule, a mark
-/// `passed` in the passed fill.
+/// `passed` in the passed fill. Below scale 1, where the theme states `layout.raster_rule`
+/// `QtRaster`, its ends across the rail are Qt's, cut to the slider's `rect` ([`qt_mark_rows`]).
 fn paint_ticks(
     ui: &egui::Ui,
     p: &SliderParts<'_>,
     (side, t): (TickSide, TickGeometry),
-    rail: egui::Rect,
+    (rect, rail): (egui::Rect, egui::Rect),
     track: &Track,
     passed: impl Fn(f64) -> bool,
 ) {
@@ -1276,6 +1737,25 @@ fn paint_ticks(
     let ppp = ui.pixels_per_point();
     let sl = p.sl;
     let painter = ui.painter();
+    let ctx = ui.ctx();
+    let qt = ppp < 1.0
+        && ThemeAtlas::from_ctx(ctx)
+            .as_ref()
+            .and_then(|atlas| atlas.resolved(ctx))
+            .is_some_and(|r| r.layout.raster_rule == Some(RasterRule::QtRaster));
+    let span = qt
+        .then(|| native_theme_egui::pixels::DeviceBox::of_widget(rect, ppp))
+        .flatten()
+        .map(|device| match p.axis {
+            Axis::Horizontal => device.y,
+            Axis::Vertical => device.x,
+        });
+    let unrounded = p.axis.across(rail);
+    // Qt's rows where they are laid so, else those `rounded` gives
+    let laid = |(u0, u1): (f32, f32), rounded: egui::Rangef| match span {
+        Some(span) => qt_mark_rows((u0, u1), span, ppp),
+        None => Some(rounded),
+    };
     for v in p.ticks.inside(&track.range) {
         let colour = match (enabled, passed(v)) {
             (true, false) => sl.tick_color,
@@ -1299,12 +1779,18 @@ fn paint_ticks(
         if side.above() {
             let end = across.min - t.near;
             let y = whole(egui::Rangef::new(end - t.before(side), end));
-            painter.rect_filled(p.axis.rect(along, y), 0.0, colour);
+            let qt_end = unrounded.min - t.near;
+            if let Some(y) = laid((qt_end - t.before(side), qt_end - 1.0), y) {
+                painter.rect_filled(p.axis.rect(along, y), 0.0, colour);
+            }
         }
         if side.below() {
             let start = across.max + t.near;
             let y = whole(egui::Rangef::new(start, start + t.length));
-            painter.rect_filled(p.axis.rect(along, y), 0.0, colour);
+            let qt_start = unrounded.max + t.near;
+            if let Some(y) = laid((qt_start, qt_start + t.length - 1.0), y) {
+                painter.rect_filled(p.axis.rect(along, y), 0.0, colour);
+            }
         }
     }
 }
@@ -1438,7 +1924,7 @@ fn paint_handle(ui: &egui::Ui, p: &SliderParts<'_>, knob: &Knob) {
     // the knob's own layers in its state (the 0.8.3 spec, E10): the outer ones under it, the
     // inner ones over it, nothing lying over a knob; faded as the knob is
     let drawn = layers::Drawn::round(place, thumb, outline)
-        .filled_to(end)
+        .filled_to(end, part.as_ref().and_then(crate::indicator::line_inset))
         .faded(fade.map(|f| f.alpha));
     if let Some(part) = &part {
         layers::paint_outer(ui, part, drawn);
@@ -1588,6 +2074,8 @@ impl egui::Widget for RangeSlider<'_> {
                 ticks: &ticks,
                 marks,
                 axis,
+                // Qt has no slider of two knobs: no `QSlider` rule reaches it
+                qt: None,
             };
             labelled(ui, label, parts.height(ui), |ui, text| {
                 let ends = Ends {
@@ -1761,7 +2249,7 @@ fn range_ui(
         if let Some(marks) = p.marks {
             let (from, to) = (fraction(low, range), fraction(high, range));
             let (from, to) = (from.min(to), from.max(to));
-            paint_ticks(ui, p, marks, rail, &track, |v| {
+            paint_ticks(ui, p, marks, (rect, rail), &track, |v| {
                 (from..=to).contains(&fraction(v, range))
             });
         }

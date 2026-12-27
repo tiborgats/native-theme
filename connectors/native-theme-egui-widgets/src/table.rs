@@ -1,18 +1,20 @@
 //! [`Table`]: egui_extras' table in the theme's frame, header and rows (the 0.8.3 spec, E7).
 //!
 //! A layer over [`egui_extras::TableBuilder`], which keeps the widths, resizing, scrolling and
-//! virtual rows, but from right to left, where the table resizes its columns itself
-//! ([`Look::columns`]): the frame round table and scroll bar is `list.container`'s, a title
-//! ([`Look::title`]) is `list.header`'s section with its label, its line to the title before it
-//! and the sort arrow, and a body row ([`Rows::row`]) is filled as `list.row` and
-//! `list.highlight` state it.
+//! virtual rows, but from right to left, and where the theme states Qt's header sections, where
+//! the table resizes its columns itself ([`Look::columns`]): the frame round table and scroll
+//! bar is `list.container`'s, a title ([`Look::title`]) is `list.header`'s section with its
+//! label, its line to the title before it and the sort arrow, and a body row ([`Rows::row`]) is
+//! filled as `list.row` and `list.highlight` state it.
 
 pub use egui_extras;
 
 mod column;
 mod resize;
+mod select;
 
 pub use column::Column;
+pub use select::Selection;
 
 use std::cell::{Cell, RefCell};
 
@@ -73,10 +75,30 @@ pub struct Table<'a> {
     across: bool,
     row_count: Option<usize>,
     rows_key: Option<u64>,
+    sort_indicator: bool,
     changes: Vec<Change>,
+    selection: Option<Selection>,
+    select: Option<Vec<usize>>,
+    list: bool,
+    disabled: Option<Vec<usize>>,
 }
 
 impl<'a> Table<'a> {
+    /// The table as a list view's body ([`crate::list::List`]): its keys a `QListWidget`'s.
+    pub(crate) fn list_view(mut self) -> Self {
+        self.list = true;
+        self
+    }
+
+    /// The rows the body lays disabled ([`Rows::disabled_row`]), each by its number after the
+    /// rows told inserted, removed or reordered in this pass, in place of those the passes
+    /// before laid disabled: the keys, Ctrl+A and [`Table::select`] pass over a disabled row
+    /// the body has not laid ([`crate::list::List::disabled`]).
+    pub(crate) fn disabled_rows(mut self, rows: &[usize]) -> Self {
+        self.disabled = Some(rows.to_vec());
+        self
+    }
+
     /// A table in `ui`.
     pub fn new(ui: &'a mut egui::Ui) -> Self {
         Self {
@@ -90,8 +112,127 @@ impl<'a> Table<'a> {
             across: false,
             row_count: None,
             rows_key: None,
+            sort_indicator: false,
             changes: Vec::new(),
+            selection: None,
+            select: None,
+            list: false,
+            disabled: None,
         }
+    }
+
+    /// The table keeps its selection itself, of rows or columns, one or several, or selects
+    /// nothing, as a `QTableWidget` of that selection behaviour and mode, where the theme states
+    /// `list.interaction` `QtItemView`; [`Look::selected_rows`] and [`Look::selected_columns`]
+    /// read it, and the `selected` an application gives [`Rows::row`] is not read. The keys and
+    /// presses change it as KDE's view (kde-more.md K274, K277, K1172, K1173; probes Q77 and
+    /// Q78, KQ-77.1 to KQ-77.13, KQ-78.1 to KQ-78.7): a plain move, Tab (as Right, from a row's
+    /// end to the next row's start), Shift+Tab (as Left) or a click selects its row (its
+    /// column) alone, the anchor set there (KQ-77.2); a middle press acts as a left one, a
+    /// press on a selected row among several keeping them until its release (KQ-77.4), any
+    /// release over the row, a press held long as a short one (K474, held 1 s), one moved on
+    /// the row or dragged off it and back chosen at its release over it, a release off the
+    /// row changing nothing (those three not measured; the same for the Ctrl press below); a
+    /// touch held past egui's click duration and a press whose body the user scrolled while it
+    /// waited (not a scroll still moving at the press, nor the table's own to its current row)
+    /// choose nothing at the release (not measured; [`Look::chosen_by_release`]).
+    /// Ctrl+Tab and Ctrl+Shift+Tab move as Tab and Shift+Tab and change the selection as a
+    /// Ctrl move (KQ-78.2; the anchor after them not measured, moved as by the Ctrl arrows);
+    /// Ctrl+Shift+Home and Ctrl+Shift+End act as Ctrl+Home and Ctrl+End, no range selected
+    /// (K1173, KQ-78.3). One line at a time, Ctrl turns the line over, a Ctrl move inside the
+    /// selected line deselecting it and one to another selecting that alone, Ctrl+Space and a
+    /// Ctrl+click turning it off and on, a Ctrl press on the selected row deselecting it at its
+    /// release over the row, not at the press (K447), and Space selects the current line alone
+    /// (K274 (1), KQ-78.1, KQ-78.2); one column at a time a click with Shift or Ctrl selects its
+    /// column alone (KQ-78.4's set-up, K1276), a Ctrl+click on the selected column turning it off (not
+    /// measured; off at the press, where a row's waits for its release, K447). Several, a Ctrl
+    /// move, Ctrl with a page key too, goes
+    /// without selecting, the anchor moved (K1173, KQ-77.11, KQ-78.3); Ctrl+click and Ctrl+Space turn
+    /// their line over and keep the others; Space adds the current line, the others kept, and
+    /// on a selected one changes nothing (KQ-77.1, KQ-77.3, KQ-78.1); Shift with a move or a
+    /// click selects the range from the anchor besides what the last Ctrl+click left, the
+    /// Ctrl+clicked line itself not kept (K1172, K1173, KQ-77.11, KQ-78.3), after Ctrl+A the
+    /// anchor's range only (K1173), and where no anchor is kept
+    /// from the current item, else from the item at the view's top left corner, nothing
+    /// selected where no item lies there (KQ-77.9); Ctrl+A selects every line that is not
+    /// disabled, the current item kept, none made current where none is (KQ-77.12); a right
+    /// press without Shift or Ctrl selects an unselected row alone and keeps a selection it
+    /// lands in, its row the anchor a later range runs from (K380, KQ-77.10, KQ-77.13), with
+    /// either it moves the current item alone, the context menu still asked for (KQ-77.6,
+    /// which ran views selecting several rows; one row at a time not measured, alike).
+    /// Shift is not read one row at a time (K282). A column-selecting table is a row-selecting
+    /// one with rows and columns traded for the keys (K1182, KQ-77.1), its selected columns'
+    /// cells filled and their titles `SELECTED` (K1182, K1183); a right press there makes the
+    /// pressed cell current and asks for the menu, one column at a time selecting the column
+    /// alone whatever is held, several without Shift or Ctrl an unselected column alone and
+    /// keeping a selection it lands in, with them nothing (KQ-78.4); a left press on a title of a
+    /// table that selects columns or nothing makes the column's first cell, row 0, current,
+    /// disabled or not, and chooses the column as a click does, with Shift the range from the
+    /// anchor column, with Ctrl the column turned over where several are selected (K1182 to
+    /// K1184, KQ-77.7, KQ-77.8); a press on a title of a row-selecting table gives the focus
+    /// alone (K274 (3)), one on a column's resize handle changes neither the current item nor
+    /// the selection, in every mode, and gives the focus with nothing made current (K276,
+    /// KQ-78.5, KQ-78.7). A table that
+    /// selects nothing rings its current cell whenever it has the focus (K1184). A disabled
+    /// row is never selected, and leaves the selection as it is laid disabled (K773).
+    ///
+    /// The selection is kept by the rows' (the columns') numbers, as the current item is:
+    /// rows inserted, removed or reordered and told ([`Table::rows_inserted`],
+    /// [`Table::rows_removed`], [`Table::rows_reordered`]) move the selected rows with their
+    /// rows, the removed ones dropped; the current row removed, one row at a time the row made
+    /// current in its place is selected alone (K275 (7)), several at a time the row above is
+    /// current, keeping its own state, the others kept (KQ-77.5; `ContiguousSelection` alike,
+    /// KQ-78.6). Rows replaced ([`Table::rows_key`])
+    /// leave nothing selected; rows past [`Table::row_count`] are dropped. Untold changes leave
+    /// the selection on the rows' old numbers: without `row_count` or `rows_key`, rows the
+    /// application removed stay selected by number and are selected again when rows come back
+    /// at those numbers.
+    ///
+    /// Not measured, and left as egui's own model leaves them, the selection and the anchor
+    /// unchanged: a click with Shift and Ctrl together; a middle press with Shift or Ctrl; in a
+    /// column-selecting table a click on a cell with Shift (a Ctrl+click turns the column over,
+    /// as KQ-78.4's set-up selected columns), a middle press, and
+    /// Ctrl+Shift+Home and Ctrl+Shift+End (KQ-78.3 ran rows and cells); one column at a time
+    /// (`SingleSelection`, which Q77 did not run) Shift with a key or a title, and
+    /// Ctrl with a title or a key to another row (Ctrl+Up, Ctrl+Down, the page keys);
+    /// a title pressed with another button. Not measured either, and done as stated: one column
+    /// at a time a Shift+click on the selected column, which keeps it selected alone, and a
+    /// Ctrl+click on it, which deselects it at the press (a row's waits for its release, K447);
+    /// Ctrl+Shift with an arrow or a page key, which acts as Ctrl with it (several lines
+    /// at a time the selection kept, the anchor moved; one at a time as the Ctrl move); Shift+Space
+    /// and Ctrl+Shift+Space, which act as Space and Ctrl+Space (K282 ran the arrows); the
+    /// anchor after [`Table::select`], at the lowest line it selects and none where it selects
+    /// none (a clear from code), a range then running from the current item, else the item at
+    /// the view's top left corner (KQ-77.9); several columns at a time, a plain left press on a
+    /// selected column, which selects it alone at the press (K446's wait for the release ran
+    /// rows); and the current row removed in a table that selects columns or nothing, the
+    /// next row made current by K275 (7)'s rule ([`Table::rows_removed`]), the selection
+    /// untouched. Where a right press in a column-selecting table
+    /// leaves the anchor (not run in KQ-78.4: kept where the press keeps the selection). Where
+    /// Tab with Ctrl leaves the table (Tab does at a disabled row 0 or 11, K277) is not
+    /// measured: as Tab. Measured with one row removed at a time alone: where a disabled row
+    /// lies above the current row, or several rows are removed at once, the current item moves
+    /// as one row at a time, the selection only moving with its rows. A title's Shift press
+    /// with no anchor and no current item selects nothing (not measured). Where several are
+    /// selected, where a Space leaves the anchor (not measured; not moved). Ctrl+A where one
+    /// line is selected at a time is
+    /// left to the application. Ctrl+A is the key in A's place on a Latin key map as egui reads
+    /// it (`Key::A`); on a key map of another script, not measured (KQ-77.14), egui's own
+    /// reading of the key stands. Without the theme's item view the application's `selected`
+    /// stands, as without it.
+    pub fn selection(mut self, selection: Selection) -> Self {
+        self.selection = Some(selection);
+        self
+    }
+
+    /// The rows (where the table selects columns, the columns) the application selects, in
+    /// place of those the table keeps ([`Table::selection`]), told once, in the pass it selects
+    /// them in, the anchor at the lowest of them; where one line is selected at a time, the
+    /// first given alone. A disabled row stays unselected. Read after the rows told inserted, removed or reordered
+    /// in the same pass.
+    pub fn select(mut self, lines: &[usize]) -> Self {
+        self.select = Some(lines.to_vec());
+        self
     }
 
     /// `count` rows inserted before the row numbered `at` (at the end where `at` is the number
@@ -99,7 +240,8 @@ impl<'a> Table<'a> {
     /// changes, its [`Table::rows_key`] kept: the current item moves with its row where they are
     /// inserted at its row's number or before it, and stays where they are inserted after it, as
     /// a `QTableWidget`'s (kde-more.md K275 (7)); nothing is selected or deselected, the
-    /// selection being the application's, and the view keeps the focus. Untold, the current item
+    /// selection moved with its rows where the table keeps it ([`Table::selection`]), else
+    /// being the application's, and the view keeps the focus. Untold, the current item
     /// keeps its row's number.
     pub fn rows_inserted(mut self, at: usize, count: usize) -> Self {
         self.changes.push(Change::Inserted { at, count });
@@ -112,9 +254,9 @@ impl<'a> Table<'a> {
     /// it; where its row is among them, the first row after them that is not disabled is
     /// current, in the same column, and where none follows the new last row, as a
     /// `QTableWidget`'s (kde-more.md K275 (7), K277), and [`Look::chosen_by_removal`] reports
-    /// that row in the same pass, laid or not, in a disabled view too (K288), which the
-    /// application selects; where every row after them is disabled, the nearest before them
-    /// that is not, and where no row is left that is not, the disabled row just before them,
+    /// that row in the same pass, laid or not, in a disabled view too (K288), which an
+    /// application keeping the selection selects; where every row after them is disabled, the
+    /// nearest before them that is not, and where no row is left that is not, the disabled row just before them,
     /// chosen by none (K287). The view keeps the focus. Where the current row is removed, the
     /// row made current in its place is chosen, and the view scrolls the least that shows wholly
     /// the place that row itself held before the removal (the first row after the removed rows,
@@ -128,7 +270,10 @@ impl<'a> Table<'a> {
     /// pass, not measured, are each read against the rows the changes before it left, the place
     /// by the last removal that took the current row. The view's edge stands at that place's
     /// own edge, as KDE's, where egui would keep the cells' `item_spacing` between them
-    /// (kde-more.md K298). Untold, the current item keeps its row's
+    /// (kde-more.md K298). In a table keeping several rows ([`Selection::Rows`]) one row removed,
+    /// the current one, makes the row above current in its place, where one lies above and is
+    /// not disabled (KQ-77.5), chosen by none and scrolled to by nothing (KQ-77.5 ran all rows
+    /// in view: a scrolling view not measured). Untold, the current item keeps its row's
     /// number, and none is current where the rows end before it ([`Table::row_count`]).
     pub fn rows_removed(mut self, at: usize, count: usize) -> Self {
         self.changes.push(Change::Removed { at, count });
@@ -139,8 +284,9 @@ impl<'a> Table<'a> {
     /// reordered them, once, in the order of its changes, its [`Table::rows_key`] kept: `to`
     /// holds each row's new number at its old one, a row past its end keeping its number. The
     /// current item moves with its row, its column kept, and a key's choice that waits for its
-    /// row to be laid moves with it; nothing is chosen anew or selected, the selection being the
-    /// application's, which it moves with its data, the view keeps the focus, and nothing
+    /// row to be laid moves with it; nothing is chosen anew or selected, the selection moved
+    /// with its rows (the application's, which it moves with its data, where the table keeps
+    /// none, [`Table::selection`]), the view keeps the focus, and nothing
     /// scrolls, as KDE's view after a sort or a `moveRow` (kde-more.md K289); where a press's
     /// wait runs ([`Rows::row`]), its scroll at the end goes to the item's new place (K303,
     /// K348). Untold, the current item keeps its row's number.
@@ -250,6 +396,18 @@ impl<'a> Table<'a> {
         self
     }
 
+    /// Whether the header shows the sort indicator, as Qt's `QHeaderView::setSortIndicatorShown`:
+    /// where the theme states Qt's header sections (`list.header_line_placement`
+    /// `AliasedClipped`), every title keeps the indicator's room while it is shown, on a title
+    /// that is not sorted, and on every title while none is, too ([`Look::title_width`];
+    /// kde-more.md K1117). A title of the table given a sort, in this pass or the last, shows it
+    /// for every title, as Qt's `setSortingEnabled(true)` shows it, its room per header (offscreen
+    /// Qt 6.12.1). Unset, `false`.
+    pub fn sort_indicator(mut self, shown: bool) -> Self {
+        self.sort_indicator = shown;
+        self
+    }
+
     /// The colour behind the table, which fills the frame's two lower corners outside its arcs
     /// after the body; the calling `Ui`'s background (`UiStack::bg_color`) where not given.
     pub fn backdrop(mut self, backdrop: egui::Color32) -> Self {
@@ -271,7 +429,12 @@ impl<'a> Table<'a> {
             across,
             row_count,
             rows_key,
+            sort_indicator,
             changes,
+            selection,
+            select,
+            list,
+            disabled,
         } = self;
         let given = Given {
             striped,
@@ -281,6 +444,9 @@ impl<'a> Table<'a> {
             across,
             row_count,
             rows_key,
+            sort_indicator,
+            selection,
+            list,
         };
         let atlas =
             ThemeAtlas::from_ctx(ui.ctx()).filter(|atlas| atlas.resolved(ui.ctx()).is_some());
@@ -297,7 +463,11 @@ impl<'a> Table<'a> {
         ui.ctx().check_for_id_clash(keep, at, "Table");
         let enabled = ui.is_enabled();
         scope::open_where_it_stands(ui, Role::List, enabled, |ui| {
-            let at = (id, keep, changes.as_slice());
+            let at = (
+                id,
+                keep,
+                (changes.as_slice(), select.as_deref(), disabled.as_deref()),
+            );
             show_themed(ui, &atlas, at, (focused, given, backdrop), add)
         })
     }
@@ -326,6 +496,12 @@ struct Given {
     row_count: Option<usize>,
     /// [`Table::rows_key`], hashed.
     rows_key: Option<u64>,
+    /// [`Table::sort_indicator`].
+    sort_indicator: bool,
+    /// [`Table::selection`].
+    selection: Option<Selection>,
+    /// [`Table::list_view`].
+    list: bool,
 }
 
 impl Given {
@@ -396,7 +572,245 @@ fn focus_view(
     press_focuses_view(ui, id, held.unwrap_or(view), pressed);
 }
 
-/// What a table keeps of its current item from one pass to the next (kde-more.md K271).
+/// A press on a row left to its release ([`Cursor::release`]): a left press without Ctrl or
+/// Shift on a row the application showed selected, or a middle one without them, which acts as
+/// the left (KQ-77.4), which its release chooses ([`Look::chosen_by_release`]), or a Ctrl press
+/// on the row a table keeping one row ([`Selection::Row`]) holds selected, which its release
+/// turns over (K447).
+#[derive(Clone, Copy, Debug)]
+struct Waiting {
+    /// The row pressed.
+    row: usize,
+    /// Whether the release turns the row over (the Ctrl press) rather than choosing it.
+    turns: bool,
+    /// egui's time of the press.
+    at: f64,
+    /// Whether the press was a touch's.
+    touch: bool,
+}
+
+/// One step of the table's model of its presses under Qt's model ([`Cursor`]): a pointer
+/// button's press or release, or the pointer gone, in the order the pass's events came
+/// (`InputState::events`), each read once against each row ([`Rows::row`]). egui's own flags
+/// sum a pass up (`Response::is_pointer_button_down_on`, `Response::clicked`) and track a press
+/// by the widget's id, a row's number, where one slow frame may hold a release and, after it,
+/// the next press, and rows changed during a hold give the number to another row.
+#[derive(Clone, Copy, Debug)]
+enum PointerStep {
+    /// A press of `button` at `pos` with `modifiers` held; `paired` where it pairs with the
+    /// press before it as Qt pairs them ([`views::Presses`]).
+    Press {
+        pos: egui::Pos2,
+        button: egui::PointerButton,
+        modifiers: egui::Modifiers,
+        paired: bool,
+    },
+    /// A release of `button` at `pos`; `click` where egui counts it a click, as egui reads one
+    /// (egui-0.38.0 `src/input_state/mod.rs`, `PointerState::begin_pass`): the pointer moved no
+    /// further than `InputOptions::max_click_dist` from the last press and the release no
+    /// longer than `max_click_duration` after it ([`Clicking`]).
+    Release {
+        pos: egui::Pos2,
+        button: egui::PointerButton,
+        click: bool,
+    },
+    /// The pointer left the window, or a touch was cancelled (`Event::PointerGone`), which egui
+    /// ends a press's click at (`interaction::interact`): no press is held after it.
+    Gone,
+}
+
+/// What egui reads a click from, kept from pass to pass as egui keeps it in its pointer state
+/// (egui-0.38.0 `src/input_state/mod.rs`, `PointerState`): where and when the last press went
+/// down, none after its release, and whether the pointer moved past the click distance since.
+#[derive(Clone, Copy, Debug, Default)]
+struct Clicking {
+    origin: Option<egui::Pos2>,
+    start: Option<f64>,
+    far: bool,
+}
+
+/// The steps of the pass `ctx` runs ([`PointerStep`]), each press's pairing taken from `paired` in
+/// their order, egui's reading of a click kept in `clicking`.
+fn steps_of(ctx: &egui::Context, clicking: &mut Clicking, paired: &[bool]) -> Vec<PointerStep> {
+    let options = ctx.options(|o| o.input_options);
+    ctx.input(|i| {
+        let mut presses = paired.iter().copied();
+        let mut steps = Vec::new();
+        for event in &i.events {
+            match *event {
+                egui::Event::PointerMoved(pos) => {
+                    if let Some(origin) = clicking.origin {
+                        clicking.far |= origin.distance(pos) > options.max_click_dist;
+                    }
+                }
+                egui::Event::PointerButton {
+                    pos,
+                    button,
+                    pressed: true,
+                    modifiers,
+                } => {
+                    *clicking = Clicking {
+                        origin: Some(pos),
+                        start: Some(i.time),
+                        far: false,
+                    };
+                    // one pairing for each press, both read from the same events
+                    let paired = presses.next().unwrap_or(false);
+                    steps.push(PointerStep::Press {
+                        pos,
+                        button,
+                        modifiers,
+                        paired,
+                    });
+                }
+                egui::Event::PointerButton {
+                    pos,
+                    button,
+                    pressed: false,
+                    ..
+                } => {
+                    let held = clicking.start.map(|start| i.time - start);
+                    let click =
+                        !clicking.far && held.is_none_or(|held| held <= options.max_click_duration);
+                    clicking.origin = None;
+                    clicking.start = None;
+                    steps.push(PointerStep::Release { pos, button, click });
+                }
+                egui::Event::PointerGone => steps.push(PointerStep::Gone),
+                _ => {}
+            }
+        }
+        steps
+    })
+}
+
+/// A choice of the selection a row made at a step: the step's place, the act and the lines it
+/// reads ([`Look::act`]).
+type Made = (usize, select::Act, usize);
+
+/// What the rows read of the table's model of its presses in a pass ([`PointerStep`]): the steps, the
+/// model as the pass began, and how the rows' answers to the steps stand in the steps' order,
+/// the rows being laid in theirs.
+#[derive(Debug, Default)]
+struct Pressing {
+    steps: Vec<PointerStep>,
+    /// The row the press before the pass's first went down on ([`views::Presses::on`]).
+    prior: Option<usize>,
+    /// [`Cursor::release`], [`Cursor::pressed_row`], [`Cursor::second`] and [`Cursor::kept`]
+    /// as the pass began.
+    release: Option<Waiting>,
+    pressed_row: Option<usize>,
+    second: bool,
+    kept: bool,
+    /// The place among the steps of the latest press a row answered for: of those that went
+    /// down on a row, of those that made a cell current, of those that set the wait for the
+    /// scroll ([`Cursor::wait`]).
+    press_by: Cell<Option<usize>>,
+    current_by: Cell<Option<usize>>,
+    wait_by: Cell<Option<usize>>,
+    /// The selection as the first press's or release's choice found it, and the choices made
+    /// since, each with its step's place and the lines it reads ([`Look::act`]).
+    acts: RefCell<(Option<select::Kept>, Vec<Made>)>,
+    /// The rows whose click this pass is the release of a left double click's second press
+    /// ([`Rows::clicked_by_double`]).
+    doubles: RefCell<Vec<egui::Id>>,
+}
+
+/// Whether the step at `place` is the latest of those `by` has seen: where it is, `by` holds it.
+fn latest(by: &Cell<Option<usize>>, place: usize) -> bool {
+    let latest = by.get().is_none_or(|seen| place >= seen);
+    if latest {
+        by.set(Some(place));
+    }
+    latest
+}
+
+/// What a press on a row did ([`Rows::press`]).
+#[derive(Clone, Copy, Debug)]
+struct Pressed {
+    /// Whether it chose the row at the press.
+    chose: bool,
+    /// Whether it is a left double click's second ([`Cursor::second`]), or a right or a
+    /// middle one's ([`Cursor::kept`]).
+    second: bool,
+    kept: bool,
+    /// The wait it left to its release.
+    waits: Option<Waiting>,
+}
+
+/// A press that went down on a row this pass: its step's place, where it came, its button and
+/// its modifiers, and what it did.
+#[derive(Clone, Copy, Debug)]
+struct RowPress {
+    place: usize,
+    pos: egui::Pos2,
+    button: egui::PointerButton,
+    modifiers: egui::Modifiers,
+    did: Pressed,
+}
+
+/// A click egui counts that ended a press on a row over the row this pass: its button, and
+/// whether the press was a left double click's second, or a right or a middle one's.
+#[derive(Clone, Copy, Debug)]
+struct RowClick {
+    button: egui::PointerButton,
+    second: bool,
+    kept: bool,
+}
+
+/// What the pass's steps did on a row ([`Rows::step_row`]).
+#[derive(Clone, Debug, Default)]
+struct OnRow {
+    presses: Vec<RowPress>,
+    /// Each release that chose the row: its step's place and whether it turned the row over.
+    releases: Vec<(usize, bool)>,
+    clicks: Vec<RowClick>,
+    /// Whether a press holds the row as the pass ends.
+    held: bool,
+    /// Whether a press on a disabled row of an enabled view came.
+    dead_pressed: bool,
+}
+
+/// Whether a press under egui's own model came before every release of the pass: a press and
+/// its release in one pass, a tap, where egui tells a click.
+fn press_first(ctx: &egui::Context) -> bool {
+    ctx.input(|i| {
+        i.events
+            .iter()
+            .find_map(|event| match event {
+                egui::Event::PointerButton { pressed, .. } => Some(*pressed),
+                _ => None,
+            })
+            .unwrap_or(false)
+    })
+}
+
+/// Whether `pos` lies in `rect` of the layer `layer` and on that layer, as
+/// `Context::rect_contains_pointer` tests the pointer.
+fn contains_at(
+    ctx: &egui::Context,
+    layer: egui::LayerId,
+    rect: egui::Rect,
+    pos: egui::Pos2,
+) -> bool {
+    let rect = global(ctx, layer, rect);
+    rect.is_positive() && rect.contains(pos) && ctx.layer_id_at(pos) == Some(layer)
+}
+
+/// `rect` of the layer `layer` in the window's points, as egui places the pointer.
+fn global(ctx: &egui::Context, layer: egui::LayerId, rect: egui::Rect) -> egui::Rect {
+    ctx.layer_transform_to_global(layer)
+        .map_or(rect, |to_global| to_global * rect)
+}
+
+/// What a table keeps of its current item from one pass to the next (kde-more.md K271), and of
+/// the presses on its rows: the state of its model of them ([`PointerStep`]), [`Cursor::pressed_row`],
+/// [`Cursor::release`], [`Cursor::second`], [`Cursor::kept`], [`Cursor::presses`] and
+/// [`Cursor::clicking`], each step read in its order: a press on an enabled row holds that row,
+/// is paired, chooses it, leaves it to its release or neither, and ends the wait of any other;
+/// a press on no such row holds none and ends the wait; a release chooses the row its wait
+/// holds where it comes over that row, counts as the held row's click where it comes over that
+/// row and egui counts it a click, and ends the hold and the wait; the pointer gone ends both.
 #[derive(Clone, Copy, Debug, Default)]
 struct Cursor {
     /// The current item: its row's `TableRow::index` and its column's index in the
@@ -460,9 +874,28 @@ struct Cursor {
     /// leaves the wait the first started running (K552) and the current item where it is,
     /// a key's place since the first press too (K560).
     kept: bool,
-    /// The row a left press without Ctrl or Shift on a row the application showed selected leaves to
-    /// its release ([`Look::chosen_by_release`]).
-    release: Option<usize>,
+    /// The press a row left to its release ([`Waiting`]), until a release of any button, a press
+    /// no row leaves to its release, the pointer gone, a scroll of the body the user made while
+    /// it waited, its row removed, the rows replaced or a pass the table was not shown in ends
+    /// it; rows inserted or reordered move it with its row.
+    release: Option<Waiting>,
+    /// Whether the table asked for a scroll to a row ([`Reveal`]) with no wheel, press or drag
+    /// of the user's in that pass or since, and egui smoothing no wheel: that scroll, shown at
+    /// the earliest in the pass after the ask, ends no press's wait for its release.
+    revealing: bool,
+    /// egui's number of the pass the table was last shown in (`Context::cumulative_pass_nr`).
+    pass: u64,
+    /// The enabled row the last press of any button went down on, until a release of any button
+    /// or the pointer gone: rows inserted or reordered move it with its row, its row removed,
+    /// the rows replaced or a pass the table was not shown in leave none. It alone is drawn
+    /// pressed, and a release over it is its click ([`Rows::row`]), where egui tracks the press
+    /// by the row's number, which such a change gives to another row.
+    pressed_row: Option<usize>,
+    /// What egui reads a click from ([`PointerStep::Release`]).
+    clicking: Clicking,
+    /// Where the Menu key asked for the view's menu with no current item: whether a popup has
+    /// been open since, the menu it opened, whose closing makes the first row current.
+    after_menu: Option<bool>,
 }
 
 /// How the body scrolls to a row, as little as shows it, the row's edge at the view's as KDE's
@@ -525,8 +958,25 @@ enum Change {
     Reordered(Vec<usize>),
 }
 
-/// `cursor`'s current item, its row a key chose, the rows it counts and the `disabled` rows
-/// moved by `changes`, in their order (kde-more.md K275 (7), K277): rows inserted at the current
+impl Change {
+    /// The number the row `row` holds after the change, none where it was removed.
+    fn moved(&self, row: usize) -> Option<usize> {
+        match *self {
+            Self::Inserted { at, count } if row >= at => Some(row.saturating_add(count)),
+            Self::Inserted { .. } => Some(row),
+            Self::Removed { at, count } => match row {
+                row if row < at => Some(row),
+                row if row >= at.saturating_add(count) => Some(row.saturating_sub(count)),
+                _ => None,
+            },
+            Self::Reordered(ref to) => Some(to.get(row).copied().unwrap_or(row)),
+        }
+    }
+}
+
+/// `cursor`'s current item, its row a key chose, the row a press left to its release and the
+/// row a press went down on (none where that row was removed), the rows it counts and the `disabled` rows moved by `changes`,
+/// in their order (kde-more.md K275 (7), K277): rows inserted at the current
 /// row's number or before it move it by their count, rows removed wholly before it move it back,
 /// rows inserted or removed after it change nothing; the current row removed, the first row after
 /// the removed ones that is not disabled is current, in the same column, else the nearest one
@@ -538,11 +988,16 @@ enum Change {
 /// another made current, which [`Look::chosen_by_removal`] reports so that the application
 /// selects it,
 /// how many rows further down that row lay before the removal: the removed rows where it
-/// follows them, none where it lay before them.
+/// follows them, none where it lay before them. Where `above` (a table selecting several rows,
+/// [`Selection::Rows`]) and one row is removed, the current one, the row above it is current,
+/// in the same column, chosen by none (KQ-77.5); where none lies above or it is disabled, not
+/// measured, as without `above`. Where `given` holds the disabled rows as they are after all of
+/// `changes` ([`Table::disabled_rows`]), they replace `disabled`, read in place of the moved
+/// ones by the last change.
 fn changed(
     cursor: &mut Cursor,
     disabled: &mut Vec<usize>,
-    changes: &[Change],
+    (changes, above, given): (&[Change], bool, Option<&[usize]>),
     rows: Option<usize>,
 ) -> Option<usize> {
     let mut chose = None;
@@ -559,8 +1014,9 @@ fn changed(
             }),
         None => cursor.rows,
     };
-    for change in changes {
+    for (index, change) in changes.iter().enumerate() {
         let (current, chosen) = (cursor.current, cursor.chosen);
+        let last = index + 1 == changes.len();
         match *change {
             Change::Inserted { at, count } => {
                 let moved = |row: usize| {
@@ -573,6 +1029,11 @@ fn changed(
                 cursor.current = current.map(|(row, column)| (moved(row), column));
                 cursor.chosen = chosen.map(|(row, ctrl)| (moved(row), ctrl));
                 cursor.reveal = cursor.reveal.map(moved);
+                cursor.release = cursor.release.map(|waiting| Waiting {
+                    row: moved(waiting.row),
+                    ..waiting
+                });
+                cursor.pressed_row = cursor.pressed_row.map(moved);
                 disabled.iter_mut().for_each(|row| *row = moved(*row));
                 cursor.rows = cursor.rows.saturating_add(count);
                 total = total.saturating_add(count);
@@ -582,6 +1043,11 @@ fn changed(
                 cursor.current = current.map(|(row, column)| (moved(row), column));
                 cursor.chosen = chosen.map(|(row, ctrl)| (moved(row), ctrl));
                 cursor.reveal = cursor.reveal.map(moved);
+                cursor.release = cursor.release.map(|waiting| Waiting {
+                    row: moved(waiting.row),
+                    ..waiting
+                });
+                cursor.pressed_row = cursor.pressed_row.map(moved);
                 disabled.iter_mut().for_each(|row| *row = moved(*row));
             }
             Change::Removed { at, count } => {
@@ -595,13 +1061,29 @@ fn changed(
                 disabled
                     .iter_mut()
                     .for_each(|row| *row = moved(*row).unwrap_or(*row));
+                if let Some(rows) = given.filter(|_| last) {
+                    *disabled = rows.to_vec();
+                }
                 cursor.rows = cursor.rows.saturating_sub(count);
                 total = total.saturating_sub(count);
                 cursor.chosen = chosen.and_then(|(row, ctrl)| Some((moved(row)?, ctrl)));
                 cursor.reveal = cursor.reveal.and_then(moved);
+                cursor.release = cursor.release.and_then(|waiting| {
+                    Some(Waiting {
+                        row: moved(waiting.row)?,
+                        ..waiting
+                    })
+                });
+                cursor.pressed_row = cursor.pressed_row.and_then(moved);
+                // one row removed in a table selecting several rows: the row above is current,
+                // not chosen (KQ-77.5); its row disabled, not measured, as a single selection
+                let up = at
+                    .checked_sub(1)
+                    .filter(|row| above && count == 1 && !disabled.contains(row));
                 cursor.current = match current {
                     Some((row, column)) => match moved(row) {
                         Some(row) => Some((row, column)),
+                        None if up.is_some() => up.map(|row| (row, column)),
                         None => {
                             let enabled = |row: &usize| !disabled.contains(row);
                             let after = (at..total).find(enabled);
@@ -618,6 +1100,9 @@ fn changed(
                 };
             }
         }
+    }
+    if let Some(rows) = given {
+        *disabled = rows.to_vec();
     }
     chose
 }
@@ -646,15 +1131,21 @@ fn short_of(target: usize, from: usize, disabled: &[usize]) -> Option<usize> {
 /// first and back, where the view leaves the key where that cell's row is disabled (K271 (5),
 /// K275 (2), K277). With no current item every moving key makes the first row that is not
 /// disabled current, its first cell, and Space and Ctrl+Space do nothing; with every row
-/// disabled no key makes one current, and Tab leaves.
+/// disabled no key makes one current, and Tab leaves. A `list` (a `QListWidget`, which takes
+/// no Tab) leaves Tab and Shift+Tab to the focus, and its Home, End, PageDown and PageUp go to
+/// the first row, the last, and a page down and up, nothing where that row is disabled, from a
+/// disabled current row too (K275 (2), K277).
 fn moved(
     step: Step,
     current: Option<(usize, usize)>,
-    (rows, columns, page, rtl): (usize, usize, usize, bool),
+    (rows, columns, page, (rtl, list)): (usize, usize, usize, (bool, bool)),
     disabled: &[usize],
 ) -> Moved {
     use egui::Key;
     let along = matches!(step, Step::Along { .. });
+    if along && list {
+        return Moved::Leaves;
+    }
     // a view of no rows passes Tab and Shift+Tab on (kde-more.md K295), with Ctrl too (not
     // measured)
     let Some(last_row) = rows.checked_sub(1) else {
@@ -674,7 +1165,13 @@ fn moved(
     let dead = !enabled(&row);
     let next = |column: usize| column.saturating_add(1).min(last_column);
     let page = page.max(1);
+    // a list's own target, nothing where it is disabled
+    let target = |row: usize| enabled(&row).then_some((row, column));
     let to = match (step, rtl) {
+        (Step::Key(Key::Home), _) if list => target(0),
+        (Step::Key(Key::End), _) if list => target(last_row),
+        (Step::Key(Key::PageDown), _) if list => target(row.saturating_add(page).min(last_row)),
+        (Step::Key(Key::PageUp), _) if list => target(row.saturating_sub(page)),
         (Step::Key(Key::ArrowDown), _) => (row.saturating_add(1)..=last_row)
             .find(enabled)
             .map(|row| (row, column)),
@@ -788,14 +1285,17 @@ fn key_went_down(input: &egui::InputState, before: egui::Modifiers) -> bool {
 /// the view leaves ([`Moved::Leaves`]) is left in the input with the keys after it, and egui
 /// moves the focus on: `cursor` with the item they leave current; whether one moved or chose it,
 /// the row the last one chose and whether Ctrl was held for it, and where a Tab leaves, whether
-/// it is a Shift+Tab.
+/// it is a Shift+Tab. Where the table keeps its selection (`acts`, [`Table::selection`]), what
+/// each key does to it, in their order, and Ctrl+A taken too where several lines may be
+/// selected (`all`).
 fn take_keys(
     ui: &egui::Ui,
     cursor: &mut Cursor,
-    (rows, rtl): (usize, bool),
+    (rows, rtl, list): (usize, bool, bool),
     disabled: &[usize],
+    (mut acts, all): (Option<&mut Vec<select::Act>>, bool),
 ) -> (bool, Option<(usize, bool)>, Option<bool>) {
-    let shape = (rows, cursor.columns, cursor.page, rtl);
+    let shape = (rows, cursor.columns, cursor.page, (rtl, list));
     let (mut moved_any, mut chosen, mut moving, mut left) = (false, None, false, None);
     ui.input_mut(|i| {
         i.events.retain(|event| {
@@ -811,15 +1311,44 @@ fn take_keys(
             if left.is_some() {
                 return true;
             }
+            let plain = !modifiers.alt && !modifiers.shift;
+            if all && *key == egui::Key::A && modifiers.ctrl && !modifiers.mac_cmd && plain {
+                if let Some(acts) = acts.as_deref_mut() {
+                    acts.push(select::Act::All);
+                }
+                return false;
+            }
             let Some((step, ctrl)) = step_of(*key, *modifiers) else {
                 return true;
             };
             moving |= step != Step::Key(egui::Key::Space);
-            match moved(step, cursor.current, shape, disabled) {
+            let from = cursor.current;
+            match moved(step, from, shape, disabled) {
                 Moved::To(to) => {
                     cursor.current = Some(to);
                     moved_any = true;
                     chosen = Some((to.0, ctrl));
+                    if let Some(acts) = acts.as_deref_mut() {
+                        acts.push(if step == Step::Key(egui::Key::Space) {
+                            select::Act::Space { at: to, ctrl }
+                        } else {
+                            // Shift+Tab goes back; it extends nothing
+                            let along = matches!(step, Step::Along { .. });
+                            let shift = modifiers.shift && !along;
+                            let by = match step {
+                                Step::Along { back } => select::By::Tab { back },
+                                Step::Corner { .. } => select::By::Corner,
+                                Step::Key(_) => select::By::Key,
+                            };
+                            select::Act::Moved {
+                                from,
+                                to,
+                                ctrl,
+                                shift,
+                                by,
+                            }
+                        });
+                    }
                 }
                 Moved::Stays => {}
                 Moved::Leaves => {
@@ -890,6 +1419,14 @@ fn below_header(ui: &egui::Ui, first: egui::layers::ShapeIdx, header: egui::Rect
     });
 }
 
+/// The keys of a table's pass and what it is given: `id`, `keep`, the row changes and the rows
+/// [`Table::select`] selects and the rows [`Table::disabled_rows`] gives ([`show_themed`]).
+type Keyed<'a> = (
+    egui::Id,
+    egui::Id,
+    (&'a [Change], Option<&'a [usize]>, Option<&'a [usize]>),
+);
+
 /// [`Table::show`] in the `Role::List` scope `ui` of the installed `atlas`; `id` keys what one
 /// pass leaves the next: the frame's rectangle and whether a row was selected; `keep` what the
 /// table keeps of its columns and its current item, which last where widgets come and go before
@@ -897,7 +1434,7 @@ fn below_header(ui: &egui::Ui, first: egui::layers::ShapeIdx, header: egui::Rect
 fn show_themed<R>(
     ui: &mut egui::Ui,
     atlas: &ThemeAtlas,
-    (id, keep, changes): (egui::Id, egui::Id, &[Change]),
+    (id, keep, (changes, select, given_disabled)): Keyed<'_>,
     (focused, given, backdrop): (Option<bool>, Given, egui::Color32),
     add: impl FnOnce(TableBuilder<'_>, &Look) -> R,
 ) -> R {
@@ -936,13 +1473,39 @@ fn show_themed<R>(
         .filter(|_| qt)
         .unwrap_or_default();
     let mut cursor = kept;
+    // a pass the table was not shown in may have held the release a press on a row waited for
+    let this_pass = ctx.cumulative_pass_nr();
+    if kept.pass.checked_add(1) != Some(this_pass) {
+        cursor.release = None;
+        cursor.pressed_row = None;
+    }
     // the disabled rows the body laid, which the keys pass over (kde-more.md K274 (6))
     let disabled_id = keep.with("disabled");
     let mut disabled_rows = ctx
         .data(|d| d.get_temp::<Vec<usize>>(disabled_id))
         .unwrap_or_default();
-    // rows inserted or removed move the current item with its row (kde-more.md K275 (7), K277)
-    let after_removal = changed(&mut cursor, &mut disabled_rows, changes, given.row_count);
+    // the selection the table keeps ([`Table::selection`]), under Qt's model alone
+    let mode = given.selection.filter(|_| qt);
+    let picked_id = keep.with("selection");
+    let mut picked = ctx
+        .data(|d| d.get_temp::<select::Kept>(picked_id))
+        .filter(|_| mode.is_some())
+        .unwrap_or_default();
+    let picked_before = picked.set.clone();
+    // rows inserted or removed move the current item with its row (kde-more.md K275 (7), K277;
+    // KQ-77.5 where several rows are selected)
+    let above = mode == Some(Selection::Rows);
+    let after_removal = changed(
+        &mut cursor,
+        &mut disabled_rows,
+        (changes, above, given_disabled),
+        given.row_count,
+    );
+    if mode.is_some_and(Selection::rows) {
+        for change in changes {
+            picked.moved(|row| change.moved(row));
+        }
+    }
     let rows = given.row_count.unwrap_or(cursor.rows);
     // rows replaced, or the current one's gone, leave none current (kde-more.md K273 (5))
     let gone = cursor
@@ -951,6 +1514,21 @@ fn show_themed<R>(
     let replaced = given.rows_key.is_some_and(|key| kept.rows_key != Some(key));
     if replaced || gone {
         cursor.current = None;
+    }
+    if replaced {
+        picked = select::Kept::default();
+        cursor.release = None;
+        cursor.pressed_row = None;
+    }
+    if let Some(count) = given
+        .row_count
+        .filter(|_| mode.is_some_and(Selection::rows))
+    {
+        picked.moved(|row| (row < count).then_some(row));
+    }
+    if let Some((mode, lines)) = mode.zip(select) {
+        let enabled = |line: &usize| mode.columns() || !disabled_rows.contains(line);
+        picked = select::Kept::of(mode, lines.iter().copied().filter(enabled));
     }
     let stop = id.with("view");
     let parent =
@@ -969,6 +1547,7 @@ fn show_themed<R>(
             ..Default::default()
         };
         ctx.memory_mut(|memory| memory.set_focus_lock_filter(holder, escape));
+        crate::dialog::keep_tab(&ctx, holder);
     }
     // a view of no rows has no cell to take the focus a Tab gave a cell of its header, a title:
     // its own stop takes it, so that the next Tab or Shift+Tab goes on past the view (kde-more.md
@@ -988,11 +1567,27 @@ fn show_themed<R>(
     // lone Shift, a letter no row starts with), Tab among them, ends the wait a press started,
     // with no scroll at its end (kde-more.md K362, K363), Escape too
     let keyed_on = keyed && ctx.input(|i| key_went_down(i, kept.modifiers));
+    let mut acts = Vec::new();
+    let several = matches!(mode, Some(Selection::Rows | Selection::Columns));
     let (mut stepped, chosen, left) = if keyed {
-        take_keys(ui, &mut cursor, (rows, rtl), &disabled_rows)
+        let acts = (mode.is_some().then_some(&mut acts), several);
+        take_keys(
+            ui,
+            &mut cursor,
+            (rows, rtl, given.list),
+            &disabled_rows,
+            acts,
+        )
     } else {
         (false, None, None)
     };
+    if let Some(mode) = mode {
+        let lines = if mode.columns() { cursor.columns } else { rows };
+        let enabled = |line: usize| mode.columns() || !disabled_rows.contains(&line);
+        for act in acts {
+            picked.apply(mode, act, lines, enabled);
+        }
+    }
     let key_step = stepped;
     if let Some(back) = left {
         leave(&ctx, ui.layer_id(), (before, kept.body), back);
@@ -1013,6 +1608,19 @@ fn show_themed<R>(
         stepped = true;
         by_removal = cursor.current.map(|(row, _)| row);
         ahead = removed;
+        // the row made current in the removed one's place selected alone, one row at a time
+        // (K275 (7)); where several may be selected, the selection only moves with its rows
+        // (KQ-77.5; the cases it did not run as well)
+        let one = mode.filter(|mode| *mode == Selection::Row);
+        if let Some((mode, at)) = one.zip(cursor.current) {
+            let chose = select::Act::Chose {
+                at,
+                ctrl: false,
+                shift: false,
+                from: None,
+            };
+            picked.apply(mode, chose, rows, |row| !disabled_rows.contains(&row));
+        }
     }
     // the view taking the focus otherwise than by a press, with no current item, makes the first
     // row that is not disabled current, its first cell, unselected (kde-more.md K271 (1), K275
@@ -1023,6 +1631,22 @@ fn show_themed<R>(
         let first = (0..rows).find(|row| !disabled_rows.contains(row));
         cursor.current = first.map(|row| (row, 0));
     }
+    // the menu the Menu key opened with no current item closed: the first row that is not
+    // disabled is current, its first cell, nothing selected, as KDE's view takes the focus back
+    // from it (kde-more.md KQ-72.3); a popup open in the pass after the key is that menu, and
+    // none open then means the application opened none
+    let popup_open = egui::Popup::is_any_open(&ctx);
+    cursor.after_menu = match kept.after_menu {
+        Some(_) if popup_open => Some(true),
+        Some(true) => {
+            if cursor.current.is_none() {
+                let first = (0..rows).find(|row| !disabled_rows.contains(row));
+                cursor.current = first.map(|row| (row, 0));
+            }
+            None
+        }
+        Some(false) | None => None,
+    };
     let by_key = held.is_some_and(|held| native_theme_egui::focus_by_key(&ctx, held));
     // a key's choice waits for its row, the current row the body scrolls to, to be laid (a body
     // may lay the rows in view alone); egui's focus goes to the current cell where a key moved
@@ -1171,13 +1795,19 @@ fn show_themed<R>(
                 .iter()
                 .any(|frame| frame.kind() == Some(egui::UiKind::ScrollArea));
         // from right to left the table resizes its columns itself, a drag of a handle before
-        // the table is laid
+        // the table is laid; from left to right too where the theme states Qt's header sections
+        // (`list.header_line_placement` `AliasedClipped`, kde-more.md K1085), whose widths
+        // egui_extras does not lay
         let room = ui.available_rect_before_wrap();
         let mut sizes = resize::Sizes::load(&ctx, keep);
         let turned = sizes.turn(rtl);
         sizes.resizable(given.resizable.unwrap_or_default());
         sizes.vscroll(given.vscroll);
-        let grown = rtl.then(|| sizes.follow(&ctx, id, room.width()));
+        sizes.qt_sections(aliased_clipped(r));
+        let owns = sizes.owns();
+        let grown = owns
+            .then(|| sizes.follow(&ctx, id, room.width()))
+            .filter(|_| rtl);
         // from right to left the columns end at the view's right edge: they are laid that much
         // further right as the last pass left room beyond them, or further left as it lacked
         // room (none known, none lacked), more what the view widened by and less what the
@@ -1256,9 +1886,26 @@ fn show_themed<R>(
         // interval and distance (`views::Presses::take`); none paired under egui's own model,
         // whose double click is egui's
         let mut presses = cursor.presses;
-        if qt {
-            presses.take(&ctx, &r.timings);
-        }
+        let mut clicking = cursor.clicking;
+        // the pass's presses, releases and the pointer gone in their order, the table's model
+        // of its presses ([`PointerStep`]), as the pass began; none under egui's own model
+        let pressing = if qt {
+            let (prior, paired) = presses.take_each(&ctx, &r.timings);
+            Pressing {
+                steps: steps_of(&ctx, &mut clicking, &paired),
+                prior,
+                release: cursor.release,
+                pressed_row: cursor.pressed_row,
+                second: cursor.second,
+                kept: cursor.kept,
+                ..Pressing::default()
+            }
+        } else {
+            Pressing::default()
+        };
+        // with steps, the model as they leave it: none held and none waiting unless the last
+        // is a press on a row, which that row sets
+        let stepped = !pressing.steps.is_empty();
         let look = Look {
             measure: ui.painter().clone(),
             own_font: egui::FontSelection::Default.resolve(ui.style()),
@@ -1273,7 +1920,7 @@ fn show_themed<R>(
             body_painter: RefCell::new(None),
             #[cfg(test)]
             title_strokes: RefCell::new(Vec::new()),
-            themed: Some(Themed::of(ui, id, atlas, r)),
+            themed: Some(Themed::of(ui, id, atlas, r, given.sort_indicator)),
             row_height: row_height(ui, r),
             header_height: header.0,
             header_overrun: header.1,
@@ -1289,10 +1936,19 @@ fn show_themed<R>(
             bar: Cell::new(0.0),
             shift: Cell::new(egui::Vec2::ZERO),
             rise: Cell::new(Rise::default()),
+            // as `Given::builder` hands it to egui_extras, which keys it by `IdSalt::new` of
+            // it, else egui_extras' own (egui_extras-0.38.0 `src/table.rs`, `TableBuilder::new`)
+            extras_salt: Some(
+                given
+                    .id_salt
+                    .map_or_else(|| egui::IdSalt::new("__table_state"), egui::IdSalt::new),
+            ),
+            extras_state: Cell::new(None),
             column,
             rtl,
             shifted,
             current: Cell::new(None),
+            fitted: RefCell::new(Vec::new()),
             sizes: RefCell::new(Some(sizes)),
             laid: RefCell::new(None),
             cursor: Cell::new(Cursor {
@@ -1306,7 +1962,10 @@ fn show_themed<R>(
                 presses,
                 second: cursor.second,
                 kept: cursor.kept,
-                release: cursor.release,
+                release: cursor.release.filter(|_| !stepped),
+                pressed_row: cursor.pressed_row.filter(|_| !stepped),
+                clicking,
+                after_menu: cursor.after_menu,
                 ..Cursor::default()
             }),
             double_clicked: Cell::new(None),
@@ -1316,6 +1975,13 @@ fn show_themed<R>(
             ring,
             row_pressed: Cell::new(false),
             current_cell: Cell::new(None),
+            menu_key: Cell::new(None),
+            menu_anchor: Cell::new(None),
+            body_view: Cell::new(None),
+            frame_before: before,
+            dead_current: cursor
+                .current
+                .is_some_and(|(row, _)| disabled_rows.contains(&row)),
             refocus: Cell::new(false),
             laid_rows: RefCell::new(Vec::new()),
             disabled_pressed: Cell::new(false),
@@ -1324,6 +1990,9 @@ fn show_themed<R>(
             by_removal,
             by_press: Cell::new(None),
             by_release: Cell::new(None),
+            pressing,
+            #[cfg(test)]
+            drawn_pressed: RefCell::new(Vec::new()),
             reveal: Cell::new(match reveal {
                 Some(Reveal::Laid(row)) => Some(row),
                 Some(Reveal::Beyond { .. }) => None,
@@ -1338,7 +2007,11 @@ fn show_themed<R>(
                 Some(Reveal::Beyond { edge, .. }) if given.vscroll != Some(false) => edge,
                 _ => None,
             }),
+            mode,
+            picked: RefCell::new(picked),
+            rows_held: (disabled_rows.clone(), rows),
         };
+        let sorted_before = look.themed.as_ref().and_then(Themed::sorted_at);
         let bars = ScrollBars::begin(ui);
         let first = ctx.graphics_mut(|graphics| graphics.entry(ui.layer_id()).next_idx());
         // a cell's contents from its right edge, as the cells' order from the table's
@@ -1352,6 +2025,10 @@ fn show_themed<R>(
             ..given
         };
         let laid_out = ui.scope_builder(shifted, |ui| {
+            // egui_extras' table `Ui` takes this one's scope id (`new_table_ui`), its state id
+            // that with the salt (`Table::ui`)
+            let state = look.extras_salt.map(|salt| ui.scope_id().with(salt));
+            look.extras_state.set(state);
             let mut builder = given.builder(ui, cells);
             if turned {
                 builder.reset();
@@ -1375,6 +2052,16 @@ fn show_themed<R>(
             add(builder, &look)
         });
         let out = laid_out.inner;
+        // a sort set or taken away in this pass laid the titles before the sorted one without
+        // the indicator's room, or kept it on every title one pass longer: one more pass, in
+        // which all titles agree
+        if let Some(themed) = look.themed.as_ref() {
+            let pass = ctx.cumulative_pass_nr();
+            let was = sorted_before.is_some_and(|at| at.saturating_add(1) == pass);
+            if was != (themed.sorted_at() == Some(pass)) {
+                ctx.request_repaint();
+            }
+        }
         // a double click's second press leaves the focus on the current item's cell, which egui
         // takes from it at a click elsewhere (`SurrenderFocusOn::Clicks`)
         if look.refocus.get()
@@ -1416,7 +2103,8 @@ fn show_themed<R>(
                 };
                 // from left to right egui_extras draws a last resizable column's resize line at
                 // the far edge in its place, as it draws one between two columns in place of the
-                // column line; from right to left the table's own handle stands on it
+                // column line; where the table keeps the widths itself its own handle stands on
+                // it
                 let far_line = r.list.grid_line_after_last_column == Some(true)
                     && !laid.widths.is_empty()
                     && bottom > laid.top
@@ -1425,18 +2113,22 @@ fn show_themed<R>(
                 if far_line {
                     let rows = egui::Rangef::new(laid.top, bottom);
                     let at = (ppp, qt_raster(r));
-                    let line = grid_line((far, 0.0), rows, look.column, true, at);
+                    let line = grid_line((far, Rise::default()), rows, look.column, true, at);
                     ui.painter().with_clip_rect(laid.clip).add(line);
                 }
-                // with `TableBuilder::edge_margin` off the edge cells' margins stick out of it
-                let first = if far_line {
+                // the table's far edge, where the outermost column's handle stands: with
+                // `TableBuilder::edge_margin` off the edge cells' margins stick out of it; from
+                // left to right egui_extras' own (`Table::body`, `table_rect`)
+                let edge = if far_line {
                     far
-                } else {
+                } else if rtl {
                     laid.left.max(inside.left())
+                } else {
+                    laid.left + laid.span(column.width) - laid.end_out
                 };
                 let mut waits = sizes.read(&laid, (inside.width(), column.width));
-                if rtl {
-                    let lines = (first, far_line, column);
+                if owns {
+                    let lines = (edge, far_line, column);
                     waits |= resize::handles(ui, id, &mut sizes, &laid, lines, rows);
                 }
                 if waits {
@@ -1518,17 +2210,32 @@ fn show_themed<R>(
         }
         left.scrolled = top.or(kept.scrolled);
         left.modifiers = ctx.input(|i| i.modifiers);
-        // a release, where or however it came, leaves none to the next
-        if ctx.input(|i| i.pointer.button_released(egui::PointerButton::Primary)) {
+        // the pass's steps left the press waiting for its release as the rows read them
+        // ([`PointerStep`]); a pass of no step leaves it to a scroll of the body the user made while
+        // it waits, a touch's drag that scrolls the body too, as K362 ends the reveal wait at a
+        // scroll (not measured); not the table's own scroll to a row, asked in an earlier pass
+        // with no wheel, press or drag of the user's in that pass or since and while egui
+        // smooths no wheel, which shows at the earliest in the pass after the ask, nor one still
+        // moving at the press; a drag of the user's in the pass that shows the table's scroll
+        // ends it
+        let asked = reveal.is_some() || again.is_some();
+        left.revealing = (asked || kept.revealing) && !user && !smoothing;
+        let by_user = moved && !left.coasting && (!kept.revealing || user);
+        if look.pressing.steps.is_empty() && by_user {
             left.release = None;
         }
+        left.pass = this_pass;
         if let Some(end) = left.wait {
             ctx.request_repaint_after_secs((end - now).max(0.0) as f32);
         }
         ctx.data_mut(|d| d.insert_temp(cursor_id, left));
         // the disabled rows: those this pass laid as it laid them, the others as earlier passes
-        // left them, none once the rows are replaced
-        let mut dead = if replaced { Vec::new() } else { disabled_rows };
+        // left them, none once the rows are replaced; those given ([`Table::disabled_rows`])
+        let mut dead = if replaced && given_disabled.is_none() {
+            Vec::new()
+        } else {
+            disabled_rows
+        };
         let laid_rows = look.laid_rows.take();
         dead.retain(|row| {
             row_count.is_none_or(|count| row < &count)
@@ -1540,6 +2247,18 @@ fn show_themed<R>(
                 .filter(|(_, dead)| *dead)
                 .map(|(row, _)| *row),
         );
+        // the selection the table keeps, a row laid disabled losing its own (K773), and the pass
+        // laid again where this one changed it after its rows were drawn
+        let mut chosen_now = look.picked.borrow().clone();
+        if mode.is_some_and(Selection::rows) {
+            chosen_now.moved(|row| (!dead.contains(&row)).then_some(row));
+        }
+        if mode.is_some() {
+            if chosen_now.set != picked_before {
+                ctx.request_repaint();
+            }
+            ctx.data_mut(|d| d.insert_temp(picked_id, chosen_now));
+        }
         ctx.data_mut(|d| d.insert_temp(disabled_id, dead));
         // the line under the header lies in a gap the header's cells do not fill
         // (`TableStyle::header_stroke`): the header's fill under it
@@ -1616,30 +2335,30 @@ fn show_themed<R>(
         // and only where that column lies in the device columns of the title it is drawn in
         // (CHILD, K409), as Qt clips it to its section: from right to left, at the left edge c of
         // the title before, where floor(s × c) is not short of r(s × c), so where the fraction of
-        // s × c is under a half (amendments 4, G10); all that where the theme states
+        // s × c is under a half (amendments 4, G10); at 1 and above on the device columns rule R
+        // gives ([`line_across`], K721), cut to the same title's columns; over a section showing
+        // a fill of its own, opaque by Qt's 8-bit composite where the theme states Qt's raster
+        // ([`laid_colour`], K152); all that where the theme states
         // `list.header_line_placement` `AliasedClipped` (K721), elsewhere the line as laid
         let ppp = ui.pixels_per_point();
         let aliased = aliased_clipped(r);
-        for (rect, colour, within) in look.lines.take() {
-            let pen = ThinPen::at(rect.left(), rect.width(), ppp).filter(|_| aliased);
-            let Some(pen) = pen else {
-                painter.rect_filled(rect, egui::CornerRadius::ZERO, colour);
+        let raster = qt_raster(r);
+        for line in look.lines.take() {
+            let rect = line.rect;
+            let laid = line_across(rect.left(), rect.width(), ppp, aliased).and_then(
+                |(across, coverage)| Some((across, DeviceBox::of_widget(rect, ppp)?.y, coverage)),
+            );
+            let Some((across, along, coverage)) = laid else {
+                painter.rect_filled(rect, egui::CornerRadius::ZERO, line.colour);
                 continue;
             };
-            let inside = in_title(pen.across(), within, ppp);
-            let line = DeviceBox::of_widget(rect, ppp).and_then(|along| {
-                DeviceBox::new(pen.across(), along.y, ppp)
-                    .to_rect()
-                    .map(|line| (line, pen.color(colour)))
-            });
-            match line {
-                Some((line, colour)) if inside => {
-                    painter.rect_filled(line, egui::CornerRadius::ZERO, colour);
-                }
-                Some(_) => {}
-                None => {
-                    painter.rect_filled(rect, egui::CornerRadius::ZERO, colour);
-                }
+            let Some(across) = cut_to_title(across, line.within, ppp) else {
+                continue;
+            };
+            let over = line.over.filter(|_| raster);
+            let colour = laid_colour(line.colour, over, coverage);
+            if let Some(laid) = DeviceBox::new(across, along, ppp).to_rect() {
+                painter.rect_filled(laid, egui::CornerRadius::ZERO, colour);
             }
         }
         // where the theme says a table's rows run across the view
@@ -1726,7 +2445,8 @@ fn show_themed<R>(
         ctx.data_mut(|d| d.insert_temp(across_id, first));
     }
     let end = under_line(&part);
-    let drawn = layers::Drawn::framed(rect, &painted).filled_to(end);
+    let drawn =
+        layers::Drawn::framed(rect, &painted).filled_to(end, crate::indicator::line_inset(&part));
     slot.fill(ui, &part, drawn);
     let edge = Outline::Box(rect, painted.corner_radius);
     let hidden = egui::Stroke::new(painted.stroke.width, egui::Color32::TRANSPARENT);
@@ -1757,10 +2477,20 @@ fn show_themed<R>(
 
 /// Whether `r` lays a header's lines as Qt's `QHeaderView` does (`list.header_line_placement`
 /// `AliasedClipped`, K721): a line thinner than a device pixel as Qt's thin pen, a separator
-/// clipped to its title ([`in_title`]), the empty rest's line unclipped.
+/// clipped to its title ([`cut_to_title`]), the empty rest's line unclipped, at 1 and above on
+/// rule R's device pixels ([`line_across`]).
 fn aliased_clipped(r: &ResolvedTheme) -> bool {
     r.list.header_line_placement == Some(HeaderLinePlacement::AliasedClipped)
 }
+
+/// What a section sized to its contents takes beside its label's width in the bold copy of the
+/// header's font, where the theme states Qt's sections: 12 (`AliasedClipped`; K1117, 34 of 34
+/// labels).
+const QT_SECTION_SIDES: f32 = 12.0;
+
+/// What every section sized to its contents takes more while the header shows the sort
+/// indicator, where the theme states Qt's sections: 14, sorted or not (`AliasedClipped`; K1117).
+const QT_SECTION_SORT_INDICATOR: f32 = 14.0;
 
 /// Whether `r` lays a line thinner than a device pixel as Qt's raster engine does
 /// (`layout.raster_rule` `QtRaster`, K252): the grid's lines below scale 1 ([`grid_line`]).
@@ -1781,12 +2511,119 @@ pub(crate) fn qt_item_view(r: &ResolvedTheme) -> bool {
 /// the last, lie in the device columns of the title it is drawn in, whose logical edges are
 /// `within`'s finite ends, at `pixels_per_point`: a title's columns run from r(s × a) to
 /// r(s × b), r(v) being floor(v + 0.5) (CHILD, kde-more.md K409), as Qt clips the separator to
-/// its section (amendments 4, K454).
+/// its section (amendments 4, K454): where [`cut_to_title`] leaves a line of one column whole.
+#[cfg(test)]
 pub(crate) fn in_title(columns: (f64, f64), within: egui::Rangef, pixels_per_point: f32) -> bool {
     let scale = native_theme_egui::pixels::device_scale(pixels_per_point);
     let device = |x: f32| (scale * f64::from(x) + 0.5).floor();
     (!within.min.is_finite() || columns.0 >= device(within.min))
         && (!within.max.is_finite() || columns.1 <= device(within.max))
+}
+
+/// The device columns `columns` of a line between titles, the first and the one past the last,
+/// cut to the device columns of the title it is drawn in, whose logical edges are `within`'s
+/// finite ends, at `pixels_per_point`: a title's columns run from r(s × a) to r(s × b), r(v)
+/// being floor(v + 0.5) (CHILD, kde-more.md K409), as Qt clips the separator to its section
+/// (amendments 4; K454: at 2 a line of two columns cut to one; K721: right to left the inner
+/// line clipped to begin at r(s × L)). `None` where none is left.
+fn cut_to_title(
+    columns: (f64, f64),
+    within: egui::Rangef,
+    pixels_per_point: f32,
+) -> Option<(f64, f64)> {
+    let scale = native_theme_egui::pixels::device_scale(pixels_per_point);
+    let device = |x: f32| (scale * f64::from(x) + 0.5).floor();
+    let first = if within.min.is_finite() {
+        columns.0.max(device(within.min))
+    } else {
+        columns.0
+    };
+    let end = if within.max.is_finite() {
+        columns.1.min(device(within.max))
+    } else {
+        columns.1
+    };
+    (first < end).then_some((first, end))
+}
+
+/// The device columns or rows, the first and the one past the last, that a line of a header
+/// `width` wide covers at `pixels_per_point`, `c` the logical column or row it is drawn at (a
+/// separator's column, the logical row of the line under the titles), and the coverage of 255
+/// Qt lays them at, where the theme lays the header's lines as `QHeaderView` does (`aliased`,
+/// `list.header_line_placement` `AliasedClipped`): below scale 1, where the pen is thinner than a
+/// device pixel, the one at floor(s × c) at the pen's whole pass ([`ThinPen`]); at 1 and above,
+/// wholly, those whose middle lies in (s (c − 1/2), s (c + 1/2)] (rule R, kde-more.md K721: at 2
+/// the line half a pixel up and left, at 4 [4c − 2, 4c + 2)). `None` where not `aliased` or a
+/// value is not finite: the line is then laid as egui lays it.
+fn line_across(
+    c: f32,
+    width: f32,
+    pixels_per_point: f32,
+    aliased: bool,
+) -> Option<((f64, f64), u8)> {
+    if !aliased {
+        return None;
+    }
+    if let Some(pen) = ThinPen::at(c, width, pixels_per_point) {
+        // the share is 0 to 1; clamped, the cast cannot wrap
+        let coverage = (pen.share.clamp(0.0, 1.0) * f32::from(u8::MAX)).round() as u8;
+        return Some((pen.across(), coverage));
+    }
+    let s = native_theme_egui::pixels::device_scale(pixels_per_point);
+    let c = f64::from(c);
+    if !(s >= 1.0 && s.is_finite() && c.is_finite()) {
+        return None;
+    }
+    let first = (s * (c - 0.5) - 0.5).floor() + 1.0;
+    let end = (s * (c + 0.5) - 0.5).floor() + 1.0;
+    Some(((first, end), u8::MAX))
+}
+
+/// The colour a line of a header in `colour` is laid in on the device pixels it covers at
+/// `coverage` of 255 ([`line_across`]): where `over` gives its colour as the theme states it and
+/// the opaque colour under it, the pixel Qt's 8-bit composite leaves there, opaque (Breeze lays
+/// the header's line over a hovered or selected section's own fill: #b2c5ce / #566a76 over
+/// #d6ecf8 / #2d4655, kde-more.md K152); else `colour` at that share, as egui blends it over
+/// what lies under it.
+fn laid_colour(
+    colour: egui::Color32,
+    over: Option<(native_theme_egui::native_theme::Color, egui::Color32)>,
+    coverage: u8,
+) -> egui::Color32 {
+    let composited =
+        over.filter(|(_, ground)| ground.a() == u8::MAX)
+            .and_then(|(stated, ground)| {
+                let source = native_theme_egui::native_theme::qt_raster_source8(stated, 1.0)?;
+                let ground = [ground.r(), ground.g(), ground.b()];
+                native_theme_egui::native_theme::qt_raster_composite(ground, source, &[coverage])
+            });
+    match composited {
+        Some([r, g, b]) => egui::Color32::from_rgb(r, g, b),
+        None => colour.gamma_multiply(f32::from(coverage) / f32::from(u8::MAX)),
+    }
+}
+
+/// The one colour `paint` states, where it is one.
+fn solid(
+    paint: &native_theme_egui::native_theme::Paint,
+) -> Option<native_theme_egui::native_theme::Color> {
+    match paint {
+        native_theme_egui::native_theme::Paint::Solid(colour) => Some(*colour),
+        _ => None,
+    }
+}
+
+/// The colour `part` states for the line on its bottom side, where it states one there
+/// ([`native_theme_egui::edge_strokes_of`]) and it is one colour.
+fn bottom_colour(part: &PartStyle) -> Option<native_theme_egui::native_theme::Color> {
+    use native_theme_egui::native_theme::Stroke;
+    let [_, _, bottom, _] = native_theme_egui::edge_strokes_of(part);
+    bottom?;
+    match &part.stroke {
+        Stroke::Uniform { color, .. } => Some(*color),
+        Stroke::Complex(sides) => solid(&sides.bottom.paint),
+        _ => None,
+    }
 }
 
 /// How far egui's scroll area laid the body's content off the table's frame this pass, and the
@@ -1803,10 +2640,13 @@ pub(crate) fn in_title(columns: (f64, f64), within: egui::Rangef, pixels_per_poi
 /// origin stands that much above the body's top at rest. No shift in egui's own look, or where
 /// no scroll area holds `ui`, the table `Ui` then `ui`'s own rectangle.
 ///
-/// Last, the shift down in its two parts ([`Rise`]).
+/// Last, the shift down in its two parts ([`Rise`]), with the area's scroll offset as egui holds
+/// it, unrounded, where it is read ([`scroll_offset`]); `salt` is the salt egui_extras keys the
+/// table by.
 fn body_shift(
     ui: &egui::Ui,
     header: Option<Option<(egui::Rect, f32)>>,
+    salt: Option<egui::IdSalt>,
 ) -> (egui::Vec2, egui::Rect, Rise) {
     let mut stack = ui.stack().iter();
     let area = stack.find(|frame| frame.kind() == Some(egui::UiKind::ScrollArea));
@@ -1825,9 +2665,15 @@ fn body_shift(
     let m = f64::from((content.top() * s).round());
     let origin = f64::from(rest) - (k - m) / f64::from(s);
     let down = f64::from(content.top()) - origin;
+    let scrolled = area
+        .and_then(|area| Some((area.parent.as_ref()?.scope_id, salt?)))
+        .map(|(scope, salt)| scroll_offset(ui.ctx(), scope, salt))
+        .filter(|v| f64::from(((rest - v) * s).round()) == m)
+        .map(f64::from);
     let rise = Rise {
         off: content.top() - rest,
         whole: k - m,
+        scrolled,
     };
     (
         egui::vec2(content.left() - table.left(), down as f32),
@@ -1836,16 +2682,35 @@ fn body_shift(
     )
 }
 
+/// The offset down that egui's scroll area of a table keyed by `salt` in a `Ui` of `scope` lays
+/// its content at this pass, unrounded: the one its state holds as the pass begins, which the
+/// area loads, its own default state before it has stored one, and lays the content at before
+/// it takes the pass's input (egui-0.38.0 `src/containers/scroll_area.rs`, `ScrollArea::begin`,
+/// `State::unclamped_offset`). The area's id is egui_extras' (egui_extras-0.38.0
+/// `src/table.rs`, `Table::body`: its salt `state_id.with("__scroll_area")`, `state_id` the
+/// table `Ui`'s scope id with the builder's salt). An offset the builder is handed
+/// (`TableBuilder::vertical_scroll_offset`) the area lays at before it stores it: the caller
+/// checks the offset against the place egui rounded the content to.
+fn scroll_offset(ctx: &egui::Context, scope: egui::Id, salt: egui::IdSalt) -> f32 {
+    let state_id = scope.with(salt);
+    let id = scope.with(egui::IdSalt::new(state_id.with("__scroll_area")));
+    let state = egui::scroll_area::State::load(ctx, id).unwrap_or_default();
+    state.unclamped_offset().y
+}
+
 /// The body's content against the table's frame, down ([`body_shift`]), in two parts: `off`, the
 /// content's top less the body's top at rest, in points, and `whole`, the device pixels egui
 /// scrolled the content up by. A place in the body less `off` is its place in the frame at rest,
 /// and its device row in the frame is that place's less `whole`: so the scale's product of a
 /// place that is whole at rest stays whole when scrolled, where one shift in points, a third or
 /// a fifth of a point at 0.75 and 0.6, would move it off by the `f32` error of its subtraction.
+/// `scrolled`, where read, is the area's scroll offset v as egui holds it, unrounded, which a
+/// line between two rows is laid by ([`grid_line`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Rise {
     off: f32,
     whole: f64,
+    scrolled: Option<f64>,
 }
 
 /// A line of the body's grid in the table's frame, its middle at `c`, `stroke` wide, along
@@ -1854,16 +2719,20 @@ struct Rise {
 /// logical pixel a line one wide stands on (rule PEN, kde-more.md K152; the measured amendments
 /// 2, item 1), along the device pixels the rows or columns cover (CHILD, K409), at its share of
 /// the colour, where `qt` (the theme states `layout.raster_rule` `QtRaster`, [`qt_raster`]);
-/// else, at scale 1 and above too (the 3a ruling, 4), egui's line, at `c` in the frame. `up`
-/// whole device pixels above that: a line between two rows of a scrolled body ([`Rise`]), `c`
-/// its place at rest.
+/// else, at scale 1 and above too (the 3a ruling, 4), egui's line, at `c` in the frame. A line
+/// between two rows of a scrolled body, `c` its place at rest, is moved by `rise` ([`Rise`]):
+/// the thin pen's at `floor(s × (c − v))`, v the scroll offset unrounded, where it is read, as
+/// Qt lays every line of a scrolled view on the window's device grid (kde-more.md K720: not
+/// the body moved as one); egui's line, and the thin pen's where v is not read, the whole
+/// device pixels egui moved the content by above that.
 fn grid_line(
-    (c, up): (f32, f64),
+    (c, rise): (f32, Rise),
     along: egui::Rangef,
     stroke: egui::Stroke,
     upright: bool,
     (pixels_per_point, qt): (f32, bool),
 ) -> egui::Shape {
+    let up = rise.whole;
     let plain = || {
         let c = (f64::from(c) - up / f64::from(pixels_per_point)) as f32;
         if upright {
@@ -1876,7 +2745,8 @@ fn grid_line(
     let Some(mut pen) = pen.filter(|_| qt && pixels_per_point < 1.0) else {
         return plain();
     };
-    pen.device -= up;
+    let scale = native_theme_egui::pixels::device_scale(pixels_per_point);
+    pen.device = pen_row(c, rise, scale);
     let span = native_theme_egui::pixels::device_span(along.min, along.span(), pixels_per_point);
     let device = span.and_then(|span| {
         let (x, y) = if upright {
@@ -1891,6 +2761,18 @@ fn grid_line(
             egui::Shape::rect_filled(line, egui::CornerRadius::ZERO, pen.color(stroke.color))
         }
         None => plain(),
+    }
+}
+
+/// The device row the thin pen lays a line of the body's grid on ([`grid_line`]) at `scale` (as
+/// stated, `native_theme_egui::pixels::device_scale`), `c` the line's middle at rest in the
+/// table's frame, moved by `rise`: `floor(s × (c − v))`, v the scroll offset unrounded, where it
+/// is read (kde-more.md K720), else `floor(s × c)` less the whole device pixels egui moved the
+/// content by.
+fn pen_row(c: f32, rise: Rise, scale: f64) -> f64 {
+    match rise.scrolled {
+        Some(v) => (scale * (f64::from(c) - v)).floor(),
+        None => (scale * f64::from(c)).floor() - rise.whole,
     }
 }
 
@@ -2060,12 +2942,31 @@ fn rest_of_header(
     };
     let under =
         egui::Rect::from_x_y_ranges(rest.x_range(), rest.bottom() - line.width..=rest.bottom());
-    painter.rect_filled(under, egui::CornerRadius::ZERO, line.color);
+    let ppp = ui.pixels_per_point();
+    let aliased = aliased_clipped(r);
+    let width = title_line(r);
+    // where the theme states `list.header_line_placement` `AliasedClipped` (K721), on the device
+    // rows of the line under the titles ([`line_across`]), at its share of the colour, from left
+    // to right from the first device column of the last title's line, where the empty area
+    // starts (K721), else across the columns the rest covers (CHILD, K409); else as laid
+    let laid = line_across(under.top(), line.width, ppp, aliased).and_then(|(rows, coverage)| {
+        let mut columns = DeviceBox::of_widget(under, ppp)?.x;
+        if edge <= rest.left()
+            && let Some(((first, _), _)) =
+                width.and_then(|width| line_across(edge, width, ppp, aliased))
+        {
+            columns.0 = first;
+        }
+        let laid = DeviceBox::new(columns, rows, ppp).to_rect()?;
+        Some((laid, laid_colour(line.color, None, coverage)))
+    });
+    let (under, colour) = laid.unwrap_or((under, line.color));
+    painter.rect_filled(under, egui::CornerRadius::ZERO, colour);
     let separator = reads::fill_of(
         &r.list.header_separator(q),
         "list.header_separator(NONE).fill",
     );
-    if let Some(width) = title_line(r)
+    if let Some(width) = width
         && let Some(fill) = separator.ok().flatten()
     {
         let x = if edge <= rest.left() {
@@ -2075,17 +2976,17 @@ fn rest_of_header(
         };
         let line = egui::Rect::from_x_y_ranges(x, header.y_range());
         // one thinner than a device pixel one device column at the floor of the scale times its
-        // column, at its share of the colour, not clipped (the empty area's own line, K458:
-        // floor(s (H + 199)); K454 from right to left: floor(s c2)), where the theme states
-        // `list.header_line_placement` `AliasedClipped` (K721)
-        let ppp = ui.pixels_per_point();
-        let pen = ThinPen::at(line.left(), line.width(), ppp).filter(|_| aliased_clipped(r));
-        let thin = pen.and_then(|pen| {
-            let along = DeviceBox::of_widget(line, ppp)?.y;
-            DeviceBox::new(pen.across(), along, ppp)
-                .to_rect()
-                .map(|thin| (thin, pen.color(fill)))
-        });
+        // column, at its share of the colour, at 1 and above the device columns rule R gives
+        // (K721), not clipped (the empty area's own line, K458: floor(s (H + 199)); K454 from
+        // right to left: floor(s c2)), where the theme states `list.header_line_placement`
+        // `AliasedClipped` (K721)
+        let thin =
+            line_across(line.left(), line.width(), ppp, aliased).and_then(|(across, coverage)| {
+                let along = DeviceBox::of_widget(line, ppp)?.y;
+                DeviceBox::new(across, along, ppp)
+                    .to_rect()
+                    .map(|thin| (thin, laid_colour(fill, None, coverage)))
+            });
         let (line, fill) = thin.unwrap_or((line, fill));
         painter.rect_filled(line, egui::CornerRadius::ZERO, fill);
     }
@@ -2274,6 +3175,39 @@ fn inner_height(
     }
 }
 
+/// The current column's cell in the first and the last row a pass laid, each the row's
+/// `TableRow::index`, the row's rectangle and the cell's, which place the current item's cell
+/// where its row is not laid ([`Look::menu_key_point`]).
+#[derive(Clone, Copy, Debug)]
+struct MenuAnchor {
+    first: (usize, egui::Rect, egui::Rect),
+    last: (usize, egui::Rect, egui::Rect),
+    /// Whether every row laid is as high as the first: rows of one height
+    /// (`TableBody::rows`), which a pitch places.
+    even: bool,
+}
+
+impl MenuAnchor {
+    /// The current column's cell in the row `row`: the first laid row's moved by the rows'
+    /// pitch, from the two rows laid, else the one row's height (egui_extras lays the rows with
+    /// no spacing between them); none where the rows laid differ in height
+    /// (`TableBody::heterogeneous_rows`), whose rows not laid no pitch places.
+    fn place(self, row: usize) -> Option<egui::Rect> {
+        if !self.even {
+            return None;
+        }
+        let (first, laid, cell) = self.first;
+        let (last, last_laid, _) = self.last;
+        let pitch = if last == first {
+            laid.height()
+        } else {
+            (last_laid.top() - laid.top()) / (last as f32 - first as f32)
+        };
+        let by = (row as f32 - first as f32) * pitch;
+        by.is_finite().then(|| cell.translate(egui::vec2(0.0, by)))
+    }
+}
+
 /// [`Look::row_height`] in the table's scope `ui`.
 fn row_height(ui: &egui::Ui, r: &ResolvedTheme) -> f32 {
     let q = query(WidgetState::NONE, false);
@@ -2321,10 +3255,20 @@ struct Themed {
     /// The width of the line under the header (`TableStyle::header_stroke`), which egui_extras
     /// lays below the titles' cells.
     header_line: f32,
+    /// The header's fill (`TableStyle::header_fill`), under a section's own.
+    header_fill: egui::Color32,
+    /// Whether the header shows the sort indicator ([`Table::sort_indicator`]).
+    sort_indicator: bool,
 }
 
 impl Themed {
-    fn of(ui: &egui::Ui, id: egui::Id, atlas: &ThemeAtlas, r: &ResolvedTheme) -> Self {
+    fn of(
+        ui: &egui::Ui,
+        id: egui::Id,
+        atlas: &ThemeAtlas,
+        r: &ResolvedTheme,
+        sort_indicator: bool,
+    ) -> Self {
         let sort = r.list.sort_arrow(query(WidgetState::NONE, false));
         let v = ui.visuals();
         let font = atlas
@@ -2351,11 +3295,41 @@ impl Themed {
             icon_width: ui.spacing().icon_width,
             pen: v.widgets.inactive.fg_stroke.width,
             header_line: v.table.header_stroke.width,
+            header_fill: v.table.header_fill,
+            sort_indicator,
         }
     }
 
     fn theme(&self) -> Option<&ResolvedTheme> {
         self.atlas.resolved(&self.ctx)
+    }
+
+    /// The key under which the table keeps the pass it last laid a sorted title in.
+    fn sorted_key(&self) -> egui::Id {
+        self.id.with("native_theme_sorted_title")
+    }
+
+    /// Records that this pass lays a sorted title: Qt shows the sort indicator then, with its
+    /// room in every section (kde-more.md K1117, `setSortingEnabled`).
+    fn sorted_now(&self) {
+        let pass = self.ctx.cumulative_pass_nr();
+        let key = self.sorted_key();
+        self.ctx.data_mut(|d| d.insert_temp(key, pass));
+    }
+
+    /// The pass the table last laid a sorted title in ([`Themed::sorted_now`]).
+    fn sorted_at(&self) -> Option<u64> {
+        let key = self.sorted_key();
+        self.ctx.data(|d| d.get_temp::<u64>(key))
+    }
+
+    /// Whether the table laid a sorted title in the last pass or this one ([`Themed::sorted_now`]).
+    fn sorted_lately(&self) -> bool {
+        let pass = self.ctx.cumulative_pass_nr();
+        let key = self.sorted_key();
+        self.ctx
+            .data(|d| d.get_temp::<u64>(key))
+            .is_some_and(|at| at.saturating_add(1) >= pass)
     }
 }
 
@@ -2376,9 +3350,8 @@ pub struct Look {
     selected_before: bool,
     selected: Cell<bool>,
     header: Cell<Option<egui::Rect>>,
-    /// The lines between titles, each with the side of the title it lies in that it stays on:
-    /// from left to right before the title's right edge, from right to left after its left one.
-    lines: RefCell<Vec<(egui::Rect, egui::Color32, egui::Rangef)>>,
+    /// The lines between titles ([`Separator`]).
+    lines: RefCell<Vec<Separator>>,
     /// The room the vertical bar takes beside the body.
     bar: Cell<f32>,
     /// How far egui's scroll area laid the body's content off the table's frame this pass
@@ -2386,6 +3359,13 @@ pub struct Look {
     shift: Cell<egui::Vec2>,
     /// The shift down in its two parts, for the lines between the rows ([`Rise`]).
     rise: Cell<Rise>,
+    /// The salt egui_extras keys the table by, which its scroll area's id is made from
+    /// ([`scroll_offset`]); none in egui's own look.
+    extras_salt: Option<egui::IdSalt>,
+    /// egui_extras' state id of the table, its `Ui`'s scope id with [`Look::extras_salt`], set
+    /// as the builder is made, which its resize handles' ids are made from
+    /// ([`Look::on_resize_handle`]); none in egui's own look.
+    extras_state: Cell<Option<egui::Id>>,
     /// The scope's line between two columns, which `body` gives the rows back where the
     /// header's share is the line between two titles.
     column: egui::Stroke,
@@ -2426,6 +3406,9 @@ pub struct Look {
     shifted: bool,
     /// The application's index of the cell [`Look::each_col`] lays now.
     current: Cell<Option<usize>>,
+    /// Whether each of the application's columns given to [`Look::columns`] this pass is sized
+    /// to its contents ([`Look::fits_contents`]).
+    fitted: RefCell<Vec<bool>>,
     /// In a themed table, the widths the table keeps of its columns, which [`Look::columns`]
     /// hands egui_extras.
     sizes: RefCell<Option<resize::Sizes>>,
@@ -2440,6 +3423,16 @@ pub struct Look {
     row_pressed: Cell<bool>,
     /// The cell of the current item, where this pass laid it in a row that is not disabled.
     current_cell: Cell<Option<egui::Id>>,
+    /// Where the Menu key asked for the view's context menu this pass ([`Look::menu_key_point`]).
+    menu_key: Cell<Option<egui::Pos2>>,
+    /// The current column's cell in the first and the last row this pass laid.
+    menu_anchor: Cell<Option<MenuAnchor>>,
+    /// The body's view, as its scroll area clips it, once the body is laid.
+    body_view: Cell<Option<egui::Rect>>,
+    /// The view's rectangle, its frame, header and scroll bar in it, as the last pass laid it.
+    frame_before: Option<egui::Rect>,
+    /// Whether the current item lies in a row an earlier pass laid disabled.
+    dead_current: bool,
     /// Whether a double click's second press or its release on a row this pass leaves egui's
     /// focus on [`Look::current_cell`] rather than on the row's cell.
     refocus: Cell<bool>,
@@ -2473,6 +3466,11 @@ pub struct Look {
     /// The row a left press left to its release, released on it this pass
     /// ([`Look::chosen_by_release`]).
     by_release: Cell<Option<usize>>,
+    /// The table's model of its presses in this pass ([`PointerStep`]).
+    pressing: Pressing,
+    /// The rows drawn `PRESSED` this pass ([`Look::drawn_pressed`]).
+    #[cfg(test)]
+    drawn_pressed: RefCell<Vec<usize>>,
     /// The row the body scrolls to this pass, as it lays it, until it is laid
     /// ([`Reveal::Laid`]).
     reveal: Cell<Option<usize>>,
@@ -2491,6 +3489,13 @@ pub struct Look {
     /// The edge of the view egui_extras scrolls a row to this pass, where the table takes back
     /// the spacing egui keeps there ([`Reveal::Beyond`]).
     reveal_edge: Cell<Option<egui::Align>>,
+    /// What the table selects where it keeps its selection ([`Table::selection`]) under Qt's
+    /// model, and that selection as this pass leaves it.
+    mode: Option<Selection>,
+    picked: RefCell<select::Kept>,
+    /// The rows the keys pass over, disabled as earlier passes laid them, and how many rows the
+    /// body holds: what a press's choice reads where the table keeps its selection.
+    rows_held: (Vec<usize>, usize),
 }
 
 /// The indices `0..count` in the order a row's cells are laid: from right to left (`rtl`) the
@@ -2578,6 +3583,21 @@ struct Titled {
     sorted: Option<Sort>,
 }
 
+/// A line between two titles ([`Look::paint_title`]), laid once the table is laid.
+struct Separator {
+    /// Its rectangle as laid.
+    rect: egui::Rect,
+    /// Its colour.
+    colour: egui::Color32,
+    /// The side of the title it lies in that it stays on: from left to right before the title's
+    /// right edge, from right to left after its left one.
+    within: egui::Rangef,
+    /// Its colour as the theme states it and the opaque colour under it, the shown fill of the
+    /// title it lies in over the header's, where that title shows a fill of its own and the
+    /// colour is one stated colour ([`laid_colour`]).
+    over: Option<(native_theme_egui::native_theme::Color, egui::Color32)>,
+}
+
 /// A body row whose fills wait for the table's rectangle: its reserved shapes, its cells'
 /// rectangle as this pass laid them ([`laid_cells`]), the query of its parts, and whether it is
 /// striped, selected and hovered; its rectangles in the table's frame ([`body_shift`]).
@@ -2602,12 +3622,98 @@ struct Pending {
     /// Where the hover is one cell's, the row not selected, the query of the cell's highlight
     /// and its rectangle.
     hovered_cell: Option<(ListQuery, egui::Rect)>,
+    /// The query of a selected cell's highlight and the cells of the selected columns, but the
+    /// hovered one, of a column-selecting table ([`Table::selection`]).
+    chosen_cells: (ListQuery, Vec<egui::Rect>),
     striped: bool,
     selected: bool,
     hovered: bool,
 }
 
+impl Pending {
+    /// Moves the row's fills `dy` down: its rectangle, and its current and its hovered cell's.
+    fn lift(&mut self, dy: f32) {
+        let down = egui::vec2(0.0, dy);
+        self.rect = self.rect.translate(down);
+        if let Some((_, cell)) = &mut self.current {
+            *cell = cell.translate(down);
+        }
+        if let Some((_, cell)) = &mut self.hovered_cell {
+            *cell = cell.translate(down);
+        }
+        for cell in &mut self.chosen_cells.1 {
+            *cell = cell.translate(down);
+        }
+    }
+
+    /// Fills the row's device rows `rows`: its rectangle's, and its current and its hovered
+    /// cell's, which span the row.
+    fn set_rows(&mut self, rows: egui::Rangef) {
+        let across = |rect: egui::Rect| egui::Rect::from_x_y_ranges(rect.x_range(), rows);
+        self.rect = across(self.rect);
+        if let Some((_, cell)) = &mut self.current {
+            *cell = across(*cell);
+        }
+        if let Some((_, cell)) = &mut self.hovered_cell {
+            *cell = across(*cell);
+        }
+        for cell in &mut self.chosen_cells.1 {
+            *cell = across(*cell);
+        }
+    }
+}
+
 impl Look {
+    /// A press's or a release's choice `act` on the selection kept in `mode`, reading `lines`
+    /// lines, made by the step at `place` among the pass's ([`PointerStep`]): the rows are laid in
+    /// their order, not the steps', so the selection is made again from the one the first such
+    /// choice of the pass found, each choice so far applied in the steps' order.
+    fn act(&self, mode: Selection, place: usize, act: select::Act, lines: usize) {
+        let (dead_rows, _) = &self.rows_held;
+        let enabled = |line: usize| mode.columns() || !dead_rows.contains(&line);
+        let mut acts = self.pressing.acts.borrow_mut();
+        let mut picked = self.picked.borrow_mut();
+        let (found, made) = &mut *acts;
+        let found = found.get_or_insert_with(|| picked.clone());
+        let after = made.partition_point(|&(seen, _, _)| seen <= place);
+        made.insert(after, (place, act, lines));
+        let mut kept = found.clone();
+        for &(_, act, lines) in made.iter() {
+            let _ = kept.apply(mode, act, lines, enabled);
+        }
+        *picked = kept;
+    }
+
+    ///A cell's index in the application's order from its place, from the left, among a row's
+    /// `count` cells.
+    fn column_of(&self, place: usize, count: usize) -> usize {
+        if self.rtl {
+            count.saturating_sub(1).saturating_sub(place)
+        } else {
+            place
+        }
+    }
+
+    /// Whether this pass's press landed on egui_extras' handle to resize a column, laid over the
+    /// titles' edges (egui_extras-0.38.0 `src/table.rs`, `column_resize_id`: the table's state
+    /// id with `"resize_column"` and the column's index), egui's own hit test choosing it: the
+    /// handle of the title laid `column`th or of one before it, or of the next.
+    fn on_resize_handle(&self, ctx: &egui::Context, column: usize) -> bool {
+        let Some(state) = self.extras_state.get() else {
+            return false;
+        };
+        let handle = |id: egui::Id| {
+            (0..=column.saturating_add(1))
+                .any(|column| state.with("resize_column").with(column) == id)
+        };
+        ctx.viewport(|v| {
+            [v.hits.click.as_ref(), v.hits.drag.as_ref()]
+                .into_iter()
+                .flatten()
+                .any(|hit| handle(hit.id))
+        })
+    }
+
     /// egui's own look in `ui`: egui_extras' own fills and rows `interact_size.y` tall.
     fn egui(ui: &egui::Ui, striped: Option<bool>) -> Self {
         let v = ui.visuals();
@@ -2641,16 +3747,24 @@ impl Look {
             bar: Cell::new(0.0),
             shift: Cell::new(egui::Vec2::ZERO),
             rise: Cell::new(Rise::default()),
+            extras_salt: None,
+            extras_state: Cell::new(None),
             column: v.table.column_stroke,
             rtl: false,
             shifted: false,
             current: Cell::new(None),
+            fitted: RefCell::new(Vec::new()),
             sizes: RefCell::new(None),
             laid: RefCell::new(None),
             cursor: Cell::new(Cursor::default()),
             ring: None,
             row_pressed: Cell::new(false),
             current_cell: Cell::new(None),
+            menu_key: Cell::new(None),
+            menu_anchor: Cell::new(None),
+            body_view: Cell::new(None),
+            frame_before: None,
+            dead_current: false,
             refocus: Cell::new(false),
             laid_rows: RefCell::new(Vec::new()),
             disabled_pressed: Cell::new(false),
@@ -2663,12 +3777,18 @@ impl Look {
             by_removal: None,
             by_press: Cell::new(None),
             by_release: Cell::new(None),
+            pressing: Pressing::default(),
+            #[cfg(test)]
+            drawn_pressed: RefCell::new(Vec::new()),
             reveal: Cell::new(None),
             reveal_again: false,
             reveal_at_once: false,
             reveal_offset: Cell::new(None),
             content_top: Cell::new(None),
             reveal_edge: Cell::new(None),
+            mode: None,
+            picked: RefCell::new(select::Kept::default()),
+            rows_held: (Vec::new(), 0),
         }
     }
 
@@ -2708,8 +3828,11 @@ impl Look {
     /// first, so that the first stands at the right (kde-more.md K246), a resizable column
     /// (`Column::resizable`, [`Table::resizable`]) resized by a handle at its left edge, its logical end, with
     /// its right edge fixed, within its range, double-clicked to size it by its contents, its
-    /// width kept by the table. Lay each row's cells by [`Look::each_col`], so that each gets
-    /// its column's width; `TableBody::widths` are in the laid order.
+    /// width kept by the table; so too from left to right where the theme states Qt's header
+    /// sections (`list.header_line_placement` `AliasedClipped`), the handle at the column's right
+    /// edge and the room the others leave shared out in whole logical pixels, the remainder to
+    /// the first columns (kde-more.md K1085). Lay each row's cells by [`Look::each_col`], so
+    /// that each gets its column's width; `TableBody::widths` are in the laid order.
     #[must_use]
     pub fn columns<'b>(
         &self,
@@ -2717,16 +3840,34 @@ impl Look {
         columns: impl IntoIterator<Item = Column>,
     ) -> TableBuilder<'b> {
         let given: Vec<Column> = columns.into_iter().collect();
-        let mut handed = match self.sizes.borrow_mut().as_mut() {
-            Some(sizes) => sizes.hand(given),
-            None => given.iter().map(Column::extras).collect(),
+        let auto: Vec<bool> = given.iter().map(Column::fits_contents).collect();
+        let (mut handed, fitted) = match self.sizes.borrow_mut().as_mut() {
+            Some(sizes) => {
+                let handed = sizes.hand(given);
+                let fitted = auto
+                    .iter()
+                    .enumerate()
+                    .map(|(index, &auto)| auto || sizes.fits(index))
+                    .collect();
+                (handed, fitted)
+            }
+            None => (given.iter().map(Column::extras).collect(), auto),
         };
+        *self.fitted.borrow_mut() = fitted;
         if self.rtl {
             handed.reverse();
         }
         handed
             .into_iter()
             .fold(builder, |builder, column| builder.column(column))
+    }
+
+    /// Whether the application's column `column`, given to [`Look::columns`] this pass, is sized
+    /// to its contents: given as [`Column::auto`] or [`Column::auto_with_initial_suggestion`], or
+    /// fitted to them by a double click or `auto_size_this_frame` where the table keeps the
+    /// widths itself. A column given to egui_extras' builder alone is not known so.
+    pub(crate) fn fits_contents(&self, column: usize) -> bool {
+        self.fitted.borrow().get(column).copied().unwrap_or(false)
     }
 
     /// The `count` cells of `row`, a header's or a body row's, each laid by `add` with the row
@@ -2739,19 +3880,31 @@ impl Look {
         count: usize,
         mut add: impl FnMut(&mut TableRow<'r, 'b>, usize),
     ) {
+        // a column-selecting table's selected columns' cells in the selected text's colour, as
+        // egui_extras gives a selected row's
+        let columns = self.mode.filter(|mode| mode.columns());
         for index in order(self.rtl, count) {
             self.current.set(Some(index));
+            if columns.is_some() {
+                row.set_selected(self.picked.borrow().set.contains(&index));
+            }
             self.measured(index, || add(row, index));
         }
         self.current.set(None);
     }
 
-    /// Runs `lay`, which lays the cell of the application's column `column`, and from right to
-    /// left keeps how wide its contents are, as egui_extras measures a cell (`TableRow::col`,
-    /// its used rectangle): the widgets laid in the cell's `Ui`, the first one `lay` adds on the
-    /// table's layer, together. A cell that holds none adds nothing to what its column used.
+    /// Runs `lay`, which lays the cell of the application's column `column`, and where the table
+    /// keeps the widths itself (from right to left, and where the theme states Qt's sections)
+    /// keeps how wide its contents are, as egui_extras measures a cell (`TableRow::col`, its used
+    /// rectangle): the widgets laid in the cell's `Ui`, the first one `lay` adds on the table's
+    /// layer, together. A cell that holds none adds nothing to what its column used.
     fn measured(&self, column: usize, lay: impl FnOnce()) {
-        if !self.rtl || self.sizes.borrow().is_none() {
+        let owns = self
+            .sizes
+            .borrow()
+            .as_ref()
+            .is_some_and(resize::Sizes::owns);
+        if !owns {
             lay();
             return;
         }
@@ -2784,18 +3937,55 @@ impl Look {
         self.width
     }
 
+    /// Whether the table keeps its selection itself: given [`Table::selection`] where the theme
+    /// states `list.interaction` `QtItemView`; where not, the application's `selected` stands.
+    #[must_use]
+    pub fn keeps_selection(&self) -> bool {
+        self.mode.is_some()
+    }
+
+    /// The rows the table keeps selected ([`Table::selection`] `Row` or `Rows`), by their
+    /// `TableRow::index`, as this pass leaves them, from the first: read once the body is laid,
+    /// a press's choice included. None where the table selects columns or nothing, keeps no
+    /// selection, or the theme states no Qt item view.
+    #[must_use]
+    pub fn selected_rows(&self) -> Vec<usize> {
+        match self.mode {
+            Some(mode) if mode.rows() => self.picked.borrow().set.iter().copied().collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The columns the table keeps selected ([`Table::selection`] `Column` or `Columns`), by
+    /// their index in the application's order, as this pass leaves them, from the first: read
+    /// once the body is laid, a press's choice included. None where the table selects rows or
+    /// nothing, keeps no selection, or the theme states no Qt item view.
+    #[must_use]
+    pub fn selected_columns(&self) -> Vec<usize> {
+        match self.mode {
+            Some(mode) if mode.columns() => self.picked.borrow().set.iter().copied().collect(),
+            _ => Vec::new(),
+        }
+    }
+
     /// The row made current in this pass where rows told removed ([`Table::rows_removed`]) took
-    /// the current one: the application selects it alone, as a `QTableWidget` selects it at once
-    /// (kde-more.md K285, K298), whether or not the body lays it, a body that lays the rows in
-    /// view alone not laying one left above the view, and in a disabled view too (K288). The
-    /// row reports no click for it. `None` in every other pass and without an atlas.
+    /// the current one, whether or not the body lays it, a body that lays the rows in view alone
+    /// not laying one left above the view, and in a disabled view too (K288): where the
+    /// application keeps the selection, it selects that row alone, as a `QTableWidget` that
+    /// selects one row selects it at once (kde-more.md K285, K298); where the table keeps it
+    /// ([`Table::selection`]), the table has selected it already one row at a time, and leaves
+    /// its state as it was in every other mode (KQ-78.6: row 0 removed among several, the next
+    /// row keeping its own; one column or several, or nothing, not measured). The row reports
+    /// no click for it. `None` in every other pass, where one row removed in a table keeping
+    /// several ([`Selection::Rows`]) made the row above current, chosen by none (KQ-77.5), and
+    /// without an atlas.
     #[must_use]
     pub fn chosen_by_removal(&self) -> Option<usize> {
         self.by_removal
     }
 
     /// The enabled row the pointer went down on in this pass, read once the body is laid, and
-    /// the button: KDE's view sends its context menu event at a right press (kde-more.md
+    /// the button, of several presses in one pass the last: KDE's view sends its context menu event at a right press (kde-more.md
     /// K380), where egui's `Response::context_menu` opens at the right click's release; an
     /// application opens its menu here to open it as KDE's. `None` in every other pass, on a
     /// disabled row and without an atlas.
@@ -2804,12 +3994,71 @@ impl Look {
         self.by_press.get().map(|(row, button, _)| (row, button))
     }
 
+    /// The point, in points in the window, at which the Menu key pressed in this pass on the
+    /// focused view asks for its context menu, read once the body is laid: the centre of the
+    /// current item's cell as Qt's `QRect::center` gives it, `(left + right − 1) / 2` across
+    /// and down in the body's viewport, rounded toward zero, so one further in above or left of
+    /// it (KQ-72.2), whatever the pointer's place, as KDE's view sends its context menu event
+    /// (kde-more.md K1185); an application opens its menu there
+    /// ([`ContextMenu::by_key`](crate::menu::ContextMenu::by_key)). Where the current item's row
+    /// is scrolled out of the rows laid, still its cell's centre, the cell placed from a laid
+    /// row's by the rows' pitch, outside the view too (K1185: above the window, the menu opening
+    /// there; KQ-72.2); with no current item, `(width / 2, (height − 1) / 2)` from the top left
+    /// corner of the view's rectangle, its frame, header and scroll bar in it, as the last pass
+    /// laid it (none in the table's first pass), rounded down (KQ-72.3, which K1185's table
+    /// fits; [`views::menu_key_point`]), and once the popup the application opened there is
+    /// closed (`egui::Popup::is_any_open`: one open in the next pass, none open later) the first
+    /// row that is not disabled is current, its first cell, nothing selected, as KDE's view after
+    /// its menu (KQ-72.3). Shift+F10 asks for none (K1185, KQ-72.4). Where the theme states
+    /// `list.interaction` `QtItemView`; `None` in every other pass, where the current row is a
+    /// disabled one (not measured, probe Q72 read none: egui's own, which asks for no menu by
+    /// the key), where no row laid places the current item's column, where the current row is
+    /// not laid and the rows laid differ in height (`TableBody::heterogeneous_rows`: no pitch
+    /// places it), and without an atlas.
+    #[must_use]
+    pub fn menu_key_point(&self) -> Option<egui::Pos2> {
+        if self.menu_key.get().is_none()
+            && self.qt
+            && self.focused
+            && !self.current_dead.get()
+            && !self.dead_current
+        {
+            let current = self.cursor.get().current;
+            let point = match current {
+                Some((row, _)) => self
+                    .menu_anchor
+                    .get()
+                    .and_then(|anchor| anchor.place(row))
+                    .zip(self.body_view.get())
+                    .map(|(cell, body)| views::qt_centre(cell, body.min)),
+                // the view with its frame round it, its scroll bar in it, as the last pass laid
+                // it: not the body's clip, which a scroll area round the table cuts
+                None => self
+                    .frame_before
+                    .map(|view| views::menu_key_point(view, None, view.min)),
+            };
+            if let Some(point) = point
+                && views::menu_key_taken(self.measure.ctx())
+            {
+                self.menu_key.set(Some(point));
+                if current.is_none() {
+                    let mut cursor = self.cursor.get();
+                    cursor.after_menu = Some(false);
+                    self.cursor.set(cursor);
+                }
+            }
+        }
+        self.menu_key.get()
+    }
+
     /// The row a press chose in this pass, read once the body is laid, for an application that
     /// selects at the press, as KDE's table does (kde-more.md K300), where the row's click
     /// ([`Response::clicked`](egui::Response::clicked)) comes at the release, as egui reads a
     /// click and a double click from one flag it sets there: a press of the left button, or of
-    /// the right or the middle one on a row the application does not show selected (K380;
-    /// the middle button as the right, K564). A left press without Ctrl or Shift on a
+    /// the right one without Ctrl or Shift on a row the application does not show selected
+    /// (K380; KQ-77.6), or of the middle one without them, which acts as the left (KQ-77.4; in a
+    /// table selecting columns neither the right nor the middle, not measured). A left or a
+    /// middle press without Ctrl or Shift on a
     /// row the application shows selected, one of several too, chooses nothing here and keeps
     /// the selection; its release on the row chooses it ([`Look::chosen_by_release`]); the
     /// second press of a double click, a press of the same button on the same row less than the
@@ -2828,8 +4077,10 @@ impl Look {
     /// key's click ([`Rows::clicked_by_key`]) and an assistive technology's (an AccessKit
     /// `Click`, which egui reports as a click by no button) still choose. All that where the theme
     /// states `list.interaction` `QtItemView`; where it states none, the row a left press went
-    /// down on, whatever its selection and the press before. `None` in every other pass, on a
-    /// disabled row and without an atlas.
+    /// down on, whatever its selection and the press before. Of several presses in one pass
+    /// (a slow frame), the last; where the pass holds [`Look::chosen_by_release`] too, the
+    /// release came before this press. `None` in every other pass, on a disabled row and
+    /// without an atlas.
     #[must_use]
     pub fn chosen_by_press(&self) -> Option<usize> {
         self.by_press
@@ -2838,15 +4089,52 @@ impl Look {
             .map(|(row, _, _)| row)
     }
 
-    /// The row a left press without Ctrl or Shift on a row the application showed selected left to its
-    /// release ([`Look::chosen_by_press`]), in the pass the release on it clicks it, read once
-    /// the body is laid: an application that selects at the press selects it alone here, as a
-    /// row-selecting `QTableWidget` in `ExtendedSelection` does (K446, K447). `None` in every other
-    /// pass, for a release elsewhere, where the theme states no `list.interaction` and without an
-    /// atlas.
+    /// The row a left or a middle press (KQ-77.4) without Ctrl or Shift on a row the
+    /// application showed selected left to its release ([`Look::chosen_by_press`]), in the pass
+    /// of a release over it, read once the body is laid: an application that selects at the
+    /// press selects it alone here, as a row-selecting `QTableWidget` in `ExtendedSelection` does
+    /// (K446, K447). Any release over the row, which egui's click (`Response::clicked`) does not
+    /// take past its click distance (the theme's `timings.drag_threshold_px`, which the install
+    /// plugin sets, K544) nor, where the theme states no `timings.long_press_clicks`, past its
+    /// 0.8 s: a press held long as a short one (K474, held 1 s); one moved on the row or dragged
+    /// off it and back (the row here) and a release off the row (`None` here) not measured. Not
+    /// measured either, and `None` here: a touch held past egui's click duration
+    /// (`InputOptions::max_click_duration`, which the install plugin keeps for a touch); a
+    /// press during which the user scrolled the body (a wheel, a touch's drag; not a scroll
+    /// still moving at the press, nor the table's own scroll to its current row, a key's, a
+    /// removal's or the one at the end of the wait a press starts; K362 is about that other
+    /// wait, the one for the scroll, which a scroll ends); a release after another
+    /// button's release, in an earlier pass or earlier in the same one, or after a later press
+    /// no row left to its release (on a title, under the rows, off the table, a right press on
+    /// the row), which end the wait; a release after the pointer left the window or a touch
+    /// was cancelled (`Event::PointerGone`, at which egui ends a click too); a release after
+    /// the row was removed, the rows replaced ([`Table::rows_key`]) or a pass the table was not
+    /// shown in, while rows inserted or reordered move the wait with its row. The table reads
+    /// a pass's presses and releases one by one in the order they came ([`Rows::row`]): one
+    /// slow frame holding the release and then the next press (on a title, on another row,
+    /// the second of a fast double click) chooses the row at the release, as K446, and the
+    /// press then acts as it would in a pass of its own, its row current, chosen, left to its
+    /// release or told as a double click (not measured in one frame); where a pass holds this
+    /// and [`Look::chosen_by_press`] both, the release came first. The pressed row is drawn
+    /// pressed at its new place where rows were inserted or reordered during the hold, and a
+    /// release over it there chooses it, its row's response reporting the click (not
+    /// measured). `None` in every other pass, where the theme states no `list.interaction` and
+    /// without an atlas.
     #[must_use]
     pub fn chosen_by_release(&self) -> Option<usize> {
         self.by_release.get()
+    }
+
+    /// The current item as the body left it this pass, its row and its column.
+    #[cfg(test)]
+    pub(crate) fn current_item(&self) -> Option<(usize, usize)> {
+        self.cursor.get().current
+    }
+
+    /// The rows the body drew `PRESSED` this pass, in the order it laid them.
+    #[cfg(test)]
+    pub(crate) fn drawn_pressed(&self) -> Vec<usize> {
+        self.drawn_pressed.borrow().clone()
     }
 
     /// The enabled row a double click's second press went down on this pass, and its button,
@@ -2903,16 +4191,34 @@ impl Look {
     /// (`list.header_label(SELECTED)`, kde-more.md K248), the arrow's room where `sorted` draws
     /// one, and what
     /// `list.header`'s left and right padding exceed the cell margin by (less where they fall
-    /// short of it), at least 0. Without an atlas, egui's own label's width.
+    /// short of it), at least 0. Where the theme states Qt's header sections
+    /// (`list.header_line_placement` `AliasedClipped`), the width of a column sized to its
+    /// contents: the title's section is its size hint and the inner width that less the cell
+    /// margins, at least 0: 12 plus the label's width in that face, Qt's
+    /// `QFontMetrics::size(0, text).width()` of its widest line, logical
+    /// (`native_theme_egui::fonts::natural_width` at scale 1, where the theme states
+    /// `typography.text_metrics` `QtFontMetrics` and the rule reaches the face; egui's own width
+    /// rounded up else), plus 14 while the header shows the sort indicator
+    /// ([`Table::sort_indicator`], or a title of the table sorted, `sorted` here or another in
+    /// the last pass), as `AliasedClipped` states them (kde-more.md K1117). A column sized to its
+    /// contents is never narrower than `list.header_min_section_size` with the cell margins
+    /// (kde-more.md K1117, K1146), where the theme states it; no floor where it does not.
+    /// Without an atlas, egui's own label's width.
     #[must_use]
     pub fn title_width(&self, text: &str, sorted: Option<Sort>) -> f32 {
+        self.title_room(text, sorted, true)
+    }
+
+    /// [`Look::title_width`], Qt's section hint only where `fitted`, the column sized to its
+    /// contents ([`Look::fits_contents`]); elsewhere the label's width with its padding.
+    pub(crate) fn title_room(&self, text: &str, sorted: Option<Sort>, fitted: bool) -> f32 {
         let font = self.themed.as_ref().map_or_else(
             || self.own_font.clone(),
             |themed| themed.selected_font.clone(),
         );
         let size = self
             .measure
-            .layout_no_wrap(text.to_string(), font, egui::Color32::PLACEHOLDER)
+            .layout_no_wrap(text.to_string(), font.clone(), egui::Color32::PLACEHOLDER)
             .size();
         let Some((themed, r)) = self
             .themed
@@ -2922,6 +4228,18 @@ impl Look {
             return size.x;
         };
         let m = themed.margin;
+        let margins = f32::from(m.left) + f32::from(m.right);
+        let least = r.list.header_min_section_size.filter(|_| fitted);
+        let floored = |width: f32| least.map_or(width, |least| width.max(least - margins));
+        if fitted && aliased_clipped(r) {
+            let label = text::qt_width(&themed.ctx, &font, text, text::QtWidth::Section)
+                .unwrap_or(size.x.ceil());
+            let mut hint = QT_SECTION_SIDES + label;
+            if themed.sort_indicator || sorted.is_some() || themed.sorted_lately() {
+                hint += QT_SECTION_SORT_INDICATOR;
+            }
+            return floored(hint - margins).max(0.0);
+        }
         let [_, right, _, left] =
             native_theme_egui::padding_of(&r.list.header(query(WidgetState::NONE, false)));
         let side = |v: Option<f32>, own: i8| {
@@ -2929,7 +4247,7 @@ impl Look {
         };
         let width =
             side(left, m.left) + size.x + arrow_room(r, themed, sorted) + side(right, m.right);
-        width.max(0.0)
+        floored(width).max(0.0)
     }
 
     /// A title in its own cell of the header `row`:`list.header_label`'s font and colour, in
@@ -2965,7 +4283,11 @@ impl Look {
         let first = self.current.get().map_or(leftmost, |index| index == 0);
         let caller = self.caller;
         let theme = themed.theme();
-        let width = self.title_width(text, sorted);
+        if sorted.is_some() {
+            themed.sorted_now();
+        }
+        let fitted = self.fits_contents(self.current.get().unwrap_or(column));
+        let width = self.title_room(text, sorted, fitted);
         let mut outer = egui::Rect::NOTHING;
         let mut margin = egui::Margin::ZERO;
         let (_, response) = row.col(|ui| {
@@ -3007,6 +4329,36 @@ impl Look {
             cursor.header = parent;
             self.cursor.set(cursor);
         }
+        // a left press on a title of a table that selects columns or nothing makes (0, column)
+        // current, row 0 disabled too, the column chosen with the press's Shift or Ctrl where
+        // the table selects columns (kde-more.md K1182 to K1184, KQ-77.7, KQ-77.8; the other
+        // buttons not measured); one on a column's resize handle, which egui_extras lays over
+        // the titles' edges, changes nothing (K276)
+        let (pressed, ctrl, shift) = response.ctx.input(|i| {
+            let pressed = i.pointer.button_pressed(egui::PointerButton::Primary);
+            (pressed, i.modifiers.ctrl, i.modifiers.shift)
+        });
+        if let Some(mode) = self.mode.filter(|mode| !mode.rows())
+            && pressed
+            && response.contains_pointer()
+            && !self.on_resize_handle(&response.ctx, column)
+            && self.rows_held.1 > 0
+        {
+            let index = self.current.get().unwrap_or(column);
+            let mut cursor = self.cursor.get();
+            let before = cursor.current;
+            cursor.current = Some((0, index));
+            cursor.chosen = None;
+            self.cursor.set(cursor);
+            let title = select::Act::Title {
+                column: index,
+                ctrl,
+                shift,
+                from: before.map(|(_, column)| column),
+            };
+            let lines = cursor.columns.max(index.saturating_add(1));
+            self.picked.borrow_mut().apply(mode, title, lines, |_| true);
+        }
         if let Some(r) = theme {
             self.paint_title(r, themed, (&response, outer), (column, first), text, sorted);
         }
@@ -3018,7 +4370,9 @@ impl Look {
     /// the cell's `outer` rectangle as this pass laid it (the response's is the last pass's, a
     /// pass behind while the table moves), over the header's fill egui_extras paints as it adds
     /// the cell, in shapes reserved now and set once the table is laid
-    /// ([`Look::finish_titles`]); and its line, but for the `first` column's. Its cell is the
+    /// ([`Look::finish_titles`]); and the line between it and the title before, but for the
+    /// `first` column, in the state of the title before, over whose section it lies
+    /// ([`Separator`]). Its cell is the
     /// `column`th laid; the leftmost's section, the 0th's, takes the table's top left corner. From
     /// right to left its label and arrow are the mirror image of their places from left to right,
     /// its line at its right.
@@ -3046,7 +4400,13 @@ impl Look {
         if response.is_pointer_button_down_on() {
             state = state.union(WidgetState::PRESSED);
         }
-        if self.selected_before {
+        // a column-selecting table's selected column's own title (kde-more.md K1182)
+        let index = self.current.get().unwrap_or(column);
+        let title_selected = match self.mode {
+            Some(mode) if mode.columns() => self.picked.borrow().set.contains(&index),
+            _ => self.selected_before,
+        };
+        if title_selected {
             state = state.union(WidgetState::SELECTED);
         }
         let q = query(state, false);
@@ -3067,6 +4427,9 @@ impl Look {
         let parts = (&r.list.header(query(WidgetState::NONE, false)), &part);
         let key = (response.id, Some(themed.id));
         let ((fill, _), _) = motion::shown(&themed.ctx, key, r, parts, state, section);
+        // the title before, laid just before this one, whose section the line between the two
+        // lies over: Breeze draws it in that section, in its state, over its fill (K152, K458)
+        let before = self.titles.borrow().last().map(|t| (t.query, t.fill));
         // the section's box holds the line under the header, which egui_extras draws after the
         // titles: the fill goes under it as far as the part's line says (kde-more.md K218:
         // kde-breeze's lies over the section's own fill); drawn once the table is laid
@@ -3092,15 +4455,19 @@ impl Look {
             text: text.to_owned(),
             sorted,
         });
+        let between = r.list.header_separator(before.map_or(q, |(q, _)| q));
         if !first
             && let Some(width) = themed.separator
-            && let Some(fill) = reads::fill_of(
-                &r.list.header_separator(q),
-                "list.header_separator(NONE).fill",
-            )
-            .ok()
-            .flatten()
+            && let Some(fill) = reads::fill_of(&between, "list.header_separator(NONE).fill")
+                .ok()
+                .flatten()
         {
+            let over = before
+                .map(|(_, shown)| shown)
+                .filter(|shown| *shown != egui::Color32::TRANSPARENT)
+                .map(|shown| themed.header_fill.blend(shown))
+                .zip(solid(&between.fill))
+                .map(|(ground, stated)| (stated, ground));
             // the title before stands at its left, from right to left at its right
             let (x, within) = if self.rtl {
                 (
@@ -3114,7 +4481,12 @@ impl Look {
                 )
             };
             let line = egui::Rect::from_x_y_ranges(x, outer.y_range());
-            self.lines.borrow_mut().push((line, fill, within));
+            self.lines.borrow_mut().push(Separator {
+                rect: line,
+                colour: fill,
+                within,
+                over,
+            });
         }
     }
 
@@ -3150,6 +4522,11 @@ impl Look {
             self.inside.left()..=right,
             self.inside.top()..=f32::INFINITY,
         );
+        let from = titles
+            .first()
+            .and_then(|title| title.slots.first().copied());
+        let mut sections = Vec::with_capacity(count);
+        let mut bottom = f32::NEG_INFINITY;
         for (index, title) in titles.into_iter().enumerate() {
             let last = match columns {
                 Some(columns) => columns.checked_sub(1) == Some(title.column),
@@ -3196,12 +4573,99 @@ impl Look {
             let clip = boxed
                 .intersect(themed.painter.clip_rect())
                 .intersect(inside);
+            bottom = bottom.max(outer.bottom());
+            sections.push((clip.x_range(), title.fill, title.query));
             let painter = themed.painter.with_clip_rect(clip);
             // each its own shape, as a cell's painter adds them
             for (slot, shape) in title.slots.into_iter().zip(shapes) {
                 painter.set(slot, shape);
             }
         }
+        if let Some(from) = from {
+            self.relay_header_line(r, themed, (from, bottom), &sections);
+        }
+    }
+
+    /// The line under the titles, which egui_extras draws across the header's row in
+    /// `header_stroke` as a line segment (`StripLayout::add_row_line`), found among the shapes
+    /// laid from `from` to the body's first row, laid again where the theme lays the header's
+    /// lines as `QHeaderView` does (`list.header_line_placement` `AliasedClipped`, kde-more.md
+    /// K721): on the device rows [`line_across`] gives the logical row under the titles,
+    /// `bottom`, as long as egui laid it, in its colour at the pen's share; and, where the theme
+    /// states Qt's raster (`layout.raster_rule` `QtRaster`), under each of `sections` (the
+    /// columns it shows, its shown fill and the query of its parts) that shows a fill of its own,
+    /// `list.header`'s bottom line of the section's state, opaque by Qt's 8-bit composite over
+    /// that fill over the header's ([`laid_colour`]): Breeze lays the header's line over the
+    /// section's own fill (K152). Along, at 1 and above, the device columns whose middle lies in
+    /// (s a, s (b + 1/2)], a and b the first and last logical columns (K721: each section's
+    /// bottom segment); below 1 the ones a widget there covers (CHILD, K409).
+    fn relay_header_line(
+        &self,
+        r: &ResolvedTheme,
+        themed: &Themed,
+        (from, bottom): (egui::layers::ShapeIdx, f32),
+        sections: &[(egui::Rangef, egui::Color32, ListQuery)],
+    ) {
+        if !aliased_clipped(r) {
+            return;
+        }
+        let ppp = themed.ctx.pixels_per_point();
+        let width = themed.header_line;
+        let Some((rows, coverage)) = line_across(bottom, width, ppp, true) else {
+            return;
+        };
+        let raster = qt_raster(r);
+        let middle = bottom + 0.5 * width;
+        let s = native_theme_egui::pixels::device_scale(ppp);
+        let lay = |x: egui::Rangef, colour: egui::Color32| {
+            let columns = if s >= 1.0 {
+                // a section's edges on whole logical columns, as Qt lays them, where egui lays
+                // the last column a part of a point short
+                let (min, max) = (f64::from(x.min.round()), f64::from(x.max.round()));
+                let first = (s * min - 0.5).floor() + 1.0;
+                let end = (s * (max - 0.5) - 0.5).floor() + 1.0;
+                (first, end)
+            } else {
+                native_theme_egui::pixels::device_span(x.min, x.span(), ppp)?
+            };
+            DeviceBox::new(columns, rows, ppp)
+                .to_rect()
+                .map(|rect| egui::Shape::rect_filled(rect, egui::CornerRadius::ZERO, colour))
+        };
+        let end = self.pending.borrow().iter().map(|row| row.slot.0).min();
+        let layer = themed.painter.layer_id();
+        themed.ctx.graphics_mut(|graphics| {
+            let list = graphics.entry(layer);
+            let end = end.unwrap_or(list.next_idx().0);
+            for at in from.0..end {
+                list.mutate_shape(egui::layers::ShapeIdx(at), |drawn| {
+                    let egui::Shape::LineSegment { points, stroke } = &drawn.shape else {
+                        return;
+                    };
+                    let ([a, b], stroke) = (*points, *stroke);
+                    if a.y != b.y || (a.y - middle).abs() > 0.5 || stroke.width != width {
+                        return;
+                    }
+                    let along = egui::Rangef::new(a.x.min(b.x), a.x.max(b.x));
+                    let colour = laid_colour(stroke.color, None, coverage);
+                    let mut shapes: Vec<egui::Shape> = lay(along, colour).into_iter().collect();
+                    for &(x, shown, q) in sections {
+                        if !raster || shown == egui::Color32::TRANSPARENT {
+                            continue;
+                        }
+                        let part = r.list.header(q);
+                        let [_, _, line, _] = native_theme_egui::edge_strokes_of(&part);
+                        let (Some(line), Some(stated)) = (line, bottom_colour(&part)) else {
+                            continue;
+                        };
+                        let ground = themed.header_fill.blend(shown);
+                        let colour = laid_colour(line.color, Some((stated, ground)), coverage);
+                        shapes.extend(lay(x.intersection(along), colour));
+                    }
+                    drawn.shape = egui::Shape::Vec(shapes);
+                });
+            }
+        });
     }
 
     /// `title`'s label and arrow, laid in `outer` by `list.header`'s padding from its edges on
@@ -3310,7 +4774,7 @@ impl Look {
             .themed
             .as_ref()
             .map(|themed| self.header.get().map(|h| (h, themed.header_line)));
-        let (shift, table, rise) = body_shift(ui, header);
+        let (shift, table, rise) = body_shift(ui, header, self.extras_salt);
         self.shift.set(shift);
         self.rise.set(rise);
         let mut stack = ui.stack().iter();
@@ -3324,7 +4788,8 @@ impl Look {
         let bar = (self.measure.clip_rect().right() - ui.clip_rect().right()).max(0.0);
         self.bar.set(bar);
         if let Some((widths, left)) = laid {
-            let margin = ui.visuals().table.cell_margin.sum().x;
+            let cell_margin = ui.visuals().table.cell_margin;
+            let margin = cell_margin.sum().x;
             self.laid.replace(Some(resize::Laid {
                 widths,
                 left: left - shift.x,
@@ -3332,6 +4797,11 @@ impl Look {
                 clip: ui.clip_rect(),
                 margin,
                 out: if sticks_out { margin } else { 0.0 },
+                end_out: if sticks_out {
+                    cell_margin.rightf()
+                } else {
+                    0.0
+                },
                 bar,
                 allocated: ui.spacing().scroll.allocated_width(),
                 sizing: ui.is_sizing_pass(),
@@ -3358,6 +4828,7 @@ impl Look {
             ui.visuals_mut().selection.stroke.color = colour;
         }
         self.body_painter.replace(Some(ui.painter().clone()));
+        self.body_view.set(Some(ui.clip_rect()));
         // egui_extras scrolls a row beyond those laid to the view's edge but the spacing egui
         // keeps there ([`Reveal::Beyond`]), which the body is scrolled back by: from the top
         // edge further down, from the bottom edge further up
@@ -3376,6 +4847,7 @@ impl Look {
             start,
             row_lines: !ui.visuals().table.row_stroke.is_empty(),
             scroll: (spacing, ui.style().scroll_animation),
+            above: Cell::new(None),
             look: self,
             painter: ui.painter().clone(),
             disabled: !ui.is_enabled(),
@@ -3404,8 +4876,87 @@ impl Look {
         let shift = self.shift.get();
         let rise = self.rise.get();
         let ppp = (painter.pixels_per_point(), qt_raster(r));
-        let mut done = Vec::new();
-        for row in self.pending.take() {
+        // below 1, where the theme states Qt's raster and the body's scroll offset v is read
+        // ([`Rise`]), a row is filled at its place at rest less v, not moved by the whole device
+        // pixels egui moved the content by: Qt fills a scrolled view's row whose top is B from
+        // r(s × B) by the centre rule (kde-more.md K1088; K386, K508), as it lays the lines
+        // (K720, [`grid_line`]); the rounding is egui's, the cut rows' tints from that place
+        // ([`Look::edge_rows`])
+        let lift = rise
+            .scrolled
+            .filter(|_| ppp.1 && ppp.0 < 1.0)
+            .map(|v| (rise.whole / f64::from(ppp.0) - v) as f32);
+        let scale = native_theme_egui::pixels::device_scale(ppp.0);
+        // the lines between two rows set, by their shapes, each with the device row the thin pen
+        // lays it on where it does ([`pen_row`])
+        let mut done: Vec<(usize, Option<f64>)> = Vec::new();
+        for mut row in self.pending.take() {
+            // the gap above the row ends at its top; the one below begins at its bottom, which a
+            // clipped cell taller than the row lays further down: as egui laid them
+            let top = row.rect.top() + shift.y;
+            let bottom = row.rect.bottom() + shift.y;
+            let laid_rows = row.rect.y_range();
+            let (above, below) = row.around;
+            let lines = [above.map(|at| (at, true)), below.map(|at| (at, false))];
+            // the device row of the thin pen's line above the row
+            let mut over = None;
+            painter.ctx().graphics_mut(|graphics| {
+                let list = graphics.entry(layer);
+                // a line between two rows is the one's below and the other's above: set once
+                for (at, is_above) in lines.into_iter().flatten() {
+                    if let Some(&(_, pen)) = done.iter().find(|(set, _)| *set == at.0) {
+                        if is_above {
+                            over = pen;
+                        }
+                        continue;
+                    }
+                    list.mutate_shape(at, |drawn| {
+                        let egui::Shape::LineSegment { points, stroke } = &drawn.shape else {
+                            return;
+                        };
+                        let ([from, to], stroke) = (*points, *stroke);
+                        let y = from.y;
+                        let in_gap = if is_above {
+                            y >= top - stroke.width - 0.5 && y <= top + 0.5
+                        } else {
+                            y > top + 0.5 && y <= bottom + stroke.width + 0.5
+                        };
+                        if from.y == to.y && from.x != to.x && in_gap {
+                            let across = view.unwrap_or_else(|| {
+                                egui::Rangef::new(from.x - shift.x, to.x - shift.x)
+                            });
+                            let c = y - rise.off;
+                            let pen = ThinPen::at(c, stroke.width, ppp.0)
+                                .filter(|_| ppp.1 && ppp.0 < 1.0)
+                                .map(|_| pen_row(c, rise, scale));
+                            drawn.shape = grid_line((c, rise), across, stroke, false, ppp);
+                            if let Some(view) = view {
+                                widen(&mut drawn.clip_rect, view);
+                            }
+                            done.push((at.0, pen));
+                            if is_above {
+                                over = pen;
+                            }
+                        }
+                    });
+                }
+            });
+            if let Some(lift) = lift {
+                row.lift(lift);
+            }
+            // with the grid, below 1, where the theme states Qt's raster, a row is filled from
+            // the device row after the thin pen's line above it, the selected row's highlight
+            // too, not from the centre rule's row (kde-more.md K1089, K720), at rest and
+            // scrolled; its bottom keeps the centre rule, under the line below where that
+            // reaches it, which the line's colour over the row above shows (K508); the first row
+            // has no line above it
+            if let Some(line) = over {
+                let ys = row.rect.y_range();
+                let min = ((line + 1.0) / scale) as f32;
+                if min < ys.max {
+                    row.set_rows(egui::Rangef::new(min, ys.max));
+                }
+            }
             let mut rect = row.rect;
             if let Some(view) = view {
                 rect.min.x = rect.min.x.min(view.min);
@@ -3418,12 +4969,6 @@ impl Look {
                 painter.set(at, egui::Shape::Vec(shapes));
                 clips.push((at, clip));
             }
-            // the gap above the row ends at its top; the one below begins at its bottom, which a
-            // clipped cell taller than the row lays further down: as egui laid them
-            let top = row.rect.top() + shift.y;
-            let bottom = row.rect.bottom() + shift.y;
-            let (above, below) = row.around;
-            let lines = [above.map(|at| (at, true)), below.map(|at| (at, false))];
             painter.ctx().graphics_mut(|graphics| {
                 let list = graphics.entry(layer);
                 for (at, clip) in clips {
@@ -3447,38 +4992,9 @@ impl Look {
                         let ([from, to], stroke) = (*points, *stroke);
                         let across_row = (from.y - top).abs() < 0.5 && (to.y - bottom).abs() < 0.5;
                         if from.x == to.x && stroke == self.column && across_row {
-                            let rows = row.rect.y_range();
-                            let x = (from.x - shift.x, 0.0);
+                            let rows = laid_rows;
+                            let x = (from.x - shift.x, Rise::default());
                             drawn.shape = grid_line(x, rows, stroke, true, ppp);
-                        }
-                    });
-                }
-                // a line between two rows is the one's below and the other's above: set once
-                for (at, is_above) in lines.into_iter().flatten() {
-                    if done.contains(&at.0) {
-                        continue;
-                    }
-                    list.mutate_shape(at, |drawn| {
-                        let egui::Shape::LineSegment { points, stroke } = &drawn.shape else {
-                            return;
-                        };
-                        let ([from, to], stroke) = (*points, *stroke);
-                        let y = from.y;
-                        let in_gap = if is_above {
-                            y >= top - stroke.width - 0.5 && y <= top + 0.5
-                        } else {
-                            y > top + 0.5 && y <= bottom + stroke.width + 0.5
-                        };
-                        if from.y == to.y && from.x != to.x && in_gap {
-                            let across = view.unwrap_or_else(|| {
-                                egui::Rangef::new(from.x - shift.x, to.x - shift.x)
-                            });
-                            let y = (y - rise.off, rise.whole);
-                            drawn.shape = grid_line(y, across, stroke, false, ppp);
-                            if let Some(view) = view {
-                                widen(&mut drawn.clip_rect, view);
-                            }
-                            done.push(at.0);
                         }
                     });
                 }
@@ -3525,6 +5041,13 @@ impl Look {
             lit.0.extend(edges);
             let across = lit.1.map_or(held.x_range(), |clip| clip.x_range());
             lit.1 = Some(egui::Rect::from_x_y_ranges(across, held.y_range()));
+        }
+        // a column-selecting table's selected cells, each filled whole as a selected row's
+        // cell (kde-more.md K1182)
+        let (chosen, cells) = &row.chosen_cells;
+        for cell in cells {
+            let (shapes, _) = self.highlight_shapes(r, *chosen, cell.intersect(rect), Some(select));
+            lit.0.extend(shapes);
         }
         let cell = row.hovered_cell.map_or_else(Piece::default, |(q, cell)| {
             let own = row.hovered.then_some(hover);
@@ -3613,7 +5136,16 @@ impl Look {
             (Some(width), Some(colour)) => egui::Stroke::new(width, colour),
             _ => egui::Stroke::NONE,
         };
-        let clip = clip_box(&highlight, lit, self.measure.pixels_per_point());
+        let ppp = self.measure.pixels_per_point();
+        let clip = clip_box(&highlight, lit, ppp);
+        // a row's fill on whole device rows, each to the row holding its centre, never a blend
+        // (kde-more.md K508), where a box is otherwise laid at its logical place
+        let lit = if Outline::at_logical_place(&self.measure) {
+            use egui::emath::GuiRounding as _;
+            lit.round_to_pixels(ppp)
+        } else {
+            lit
+        };
         let lit = Outline::Box(lit, corners);
         let bed = (under_line(&highlight), line_inset(&highlight));
         (lit.shapes_at(&self.measure, fill, line, bed), clip)
@@ -3735,6 +5267,9 @@ pub struct Rows<'l> {
     /// The body's `item_spacing.y`, which egui keeps between a row it scrolls to and the view's
     /// edge, and its `Style::scroll_animation`, as egui_extras scrolls.
     scroll: (f32, egui::style::ScrollAnimation),
+    /// The row laid last, its `TableRow::index` and its response's `interact_rect`
+    /// ([`Rows::step_row`]).
+    above: Cell<Option<(usize, egui::Rect)>>,
 }
 
 impl Rows<'_> {
@@ -3764,12 +5299,16 @@ impl Rows<'_> {
     /// selection; where it states none, the table has no current item, binds no key, and a
     /// left press chooses its row, egui's own double click reported as one. Under Qt's view: a
     /// press on a cell makes it current, the one the press began on, or the nearest across where
-    /// it began between two, with any button, and a right or a middle click on an enabled row
-    /// the application does not show selected reports a click as a left one, the application
-    /// selecting the row alone, on a selected row, one of several too, none, the selection kept
-    /// (K300, K380; the middle button's press as the right's, K564, on a selected row not
-    /// measured; with Ctrl, not measured,
-    /// as a Ctrl+click), its own right click kept for a context menu; the view taking
+    /// it began between two, with any button, and a right or a middle click without Shift or
+    /// Ctrl on an enabled row the application does not show selected reports a click as a left
+    /// one, the application selecting the row alone; a right one on a selected row, one of
+    /// several too, none, the selection kept (K300, K380), and with Shift or Ctrl none, the
+    /// selection kept, the current item moved alone (KQ-77.6, which ran views selecting several
+    /// rows; one row at a time not measured, alike); a middle press acts as a left
+    /// one (KQ-77.4), on a selected row among several leaving its release to choose it
+    /// ([`Look::chosen_by_release`]), with Shift or Ctrl (not measured) choosing nothing; in a
+    /// table that selects columns ([`Table::selection`]) the right and the middle presses choose
+    /// nothing (not measured); its own right click kept for a context menu; the view taking
     /// the focus otherwise (a Tab or Shift+Tab into it, a widget of it focused by the program,
     /// the window activated) with none current makes the
     /// first row that is not disabled current, its first cell, unselected (kde-more.md K274 (1),
@@ -3781,7 +5320,9 @@ impl Rows<'_> {
     /// (kde-more.md K271 (1), K273 (2), K274 (3), (6), K276); the keys then act from the current
     /// item, scrolling it into view. Rows replaced ([`Table::rows_key`]) leave none; rows
     /// inserted or removed move it with its row ([`Table::rows_inserted`],
-    /// [`Table::rows_removed`]). A press on a row scrolls nothing; the double-click interval
+    /// [`Table::rows_removed`]); a press makes its cell current as it goes down, and a key during
+    /// the hold moves the current item on, the hold not putting it back, its release still the
+    /// pressed row's (not measured). A press on a row scrolls nothing; the double-click interval
     /// (`timings.double_click_ms`) and 100 ms after the press (K503) the body scrolls the least
     /// that shows the
     /// item current then whole, as KDE's views do (kde-more.md K303, K348), so a
@@ -3803,7 +5344,8 @@ impl Rows<'_> {
     /// (an application's scroll in that time not told apart); a scroll put back
     /// within one pass is not seen. A press on a disabled row, under the rows or on no row
     /// starts no wait (K362, K363), nor does any press where the theme states no interval;
-    /// other intervals than 400 ms are not measured. A key's own scroll comes at once.
+    /// other intervals than 200, 250, 400, 900 and 1000 ms are not measured (K503, K780). A
+    /// key's own scroll comes at once.
     /// While a cell of the body or the view itself holds egui's focus, the table takes these keys
     /// from it, in the order they were pressed, none with Alt held: Down and Up move to the
     /// next row below and above that is not disabled; PageDown and PageUp a page further, as many
@@ -3846,6 +5388,17 @@ impl Rows<'_> {
     /// through its cells; in a table without columns it is no row, and answers with an empty
     /// place at the body's start. Reported to AccessKit as a row with its
     /// selection, on the first cell's node, the only one egui_extras lets it reach.
+    ///
+    /// Under Qt's model the table reads the pass's presses and releases one by one in the
+    /// order they came, against each row where it is laid, the gap above a row to the row
+    /// before its own: a press on an enabled row holds that row, which alone is drawn
+    /// `PRESSED` until a release of any button or the pointer gone, at its new place where
+    /// rows were inserted or reordered (not measured); a release counts as the held row's
+    /// click where egui counts a click (its click distance and duration) and it comes over the
+    /// row, or off it on no other row where the press left nothing to its release (not
+    /// measured). The response answered here reports that click (`Response::clicked`), egui's
+    /// long touch on the held row alone; read it, not a cell's (`TableRow::col`), whose click
+    /// egui tells by the row's number, which rows changed during a hold give to another row.
     pub fn row(
         &self,
         row: TableRow<'_, '_>,
@@ -3924,6 +5477,16 @@ impl Rows<'_> {
         let ctx = self.painter.ctx();
         let layer = self.painter.layer_id();
         let before = ctx.viewport(|v| widgets_on(&v.this_pass.widgets, layer).len());
+        // where the table keeps its selection, its own, a disabled row of an enabled view never
+        // selected (kde-more.md K275 (1))
+        let selected = match self.look.mode {
+            Some(mode) => {
+                let dead = disabled && !self.disabled;
+                let kept = self.look.picked.borrow().set.contains(&row.index());
+                mode.rows() && kept && !dead
+            }
+            None => selected,
+        };
         row.set_selected(selected);
         add(&mut row);
         if row.col_index() == 0 {
@@ -3943,45 +5506,87 @@ impl Rows<'_> {
         if self.look.themed.as_ref().and_then(Themed::theme).is_none() {
             return response;
         }
-        // a right or a middle click on an enabled row the application does not show selected
-        // chooses it as a left one, the press having made its cell current, as a table's in KDE
-        // (kde-more.md K300, K293's rule); on a selected row, one of several too, it chooses
-        // nothing, the selection kept and the row current (K380; the middle button's press as
-        // the right's, K564, on a selected row not measured); its own click stays, for the application's context menu; not
-        // the release of a double click's second press, which chooses nothing (K560): told
-        // after this pass's press, which a release in the same pass follows
-        let other = response.secondary_clicked() || response.middle_clicked();
-        // a press on a row gives its view the focus; egui takes it from a row's first cell again
-        // on a click of another, a right or a middle one too; a press and its release in one
-        // pass (a tap, a click on a slow frame), which egui sees as a click with no button held
-        // on the row, are a press as well
-        let held = !disabled && response.is_pointer_button_down_on();
-        let tapped = !disabled
-            && ctx.input(|i| i.pointer.any_pressed())
-            && (response.clicked_by(egui::PointerButton::Primary)
-                || response.clicked_by(egui::PointerButton::Secondary)
-                || response.middle_clicked());
-        let pressed = held || tapped;
-        if pressed {
-            use egui::PointerButton::{Extra1, Extra2, Middle, Primary, Secondary};
+        use egui::PointerButton::{Middle, Primary, Secondary};
+        let qt = self.look.qt;
+        // under Qt's model the pass's presses, releases and the pointer gone, each read in its
+        // order against the row ([`PointerStep`]), egui's flags read only for its long touch; under
+        // egui's own, egui's flags: a left press chooses its row, the others nothing, and a
+        // press and its release in one pass (a tap, a click on a slow frame), which egui sees
+        // as a click with no button held on the row, are a press as well, where the press came
+        // first
+        let on = if qt {
+            self.step_row(index, &response, selected, disabled)
+        } else {
+            let held = !disabled && response.is_pointer_button_down_on();
+            let tapped = !disabled
+                && press_first(ctx)
+                && (response.clicked_by(Primary)
+                    || response.clicked_by(Secondary)
+                    || response.middle_clicked());
             let button = ctx.input(|i| {
+                use egui::PointerButton::{Extra1, Extra2};
                 [Primary, Secondary, Middle, Extra1, Extra2]
                     .into_iter()
                     .find(|&button| i.pointer.button_pressed(button))
             });
-            // under egui's own model a left press chooses its row, the others nothing
-            if let Some(button) = button {
-                let chose = if self.look.qt {
-                    self.pressed(index, button, selected)
-                } else {
-                    button == egui::PointerButton::Primary
-                };
-                self.look.by_press.set(Some((index, button, chose)));
+            if let Some(button) = button.filter(|_| held || tapped) {
+                self.look
+                    .by_press
+                    .set(Some((index, button, button == Primary)));
+            }
+            OnRow {
+                held,
+                ..OnRow::default()
+            }
+        };
+        let held = on.held;
+        let pressed = !on.presses.is_empty();
+        // egui tracks a press by the row's number (egui_extras' cell ids), which rows inserted,
+        // removed, reordered or replaced during the hold give to another row, and reads a pass's
+        // steps as one: under Qt's model a row reports a click only where the table's model
+        // counts one on it ([`PointerStep::Release`]), the pressed row at its place after such a change
+        // too (not measured), egui's long touch only on the row held
+        if qt && !disabled {
+            // egui reads a click's button from the pass (`Response::clicked_by`): none where the
+            // pass holds a click of a button the row's clicks are not of, as of another press
+            let alone = ctx.input(|i| {
+                use egui::PointerButton::{Extra1, Extra2};
+                [Primary, Secondary, Middle, Extra1, Extra2]
+                    .into_iter()
+                    .filter(|&button| i.pointer.button_clicked(button))
+                    .all(|button| on.clicks.iter().any(|click| click.button == button))
+            });
+            response
+                .flags
+                .set(Flags::CLICKED, !on.clicks.is_empty() && alone);
+            if !held && self.look.pressing.pressed_row != Some(index) {
+                response.flags.set(Flags::LONG_TOUCHED, false);
+            }
+            if on
+                .clicks
+                .iter()
+                .any(|click| click.button == Primary && click.second)
+            {
+                self.look.pressing.doubles.borrow_mut().push(response.id);
             }
         }
+        // a right or a middle click on an enabled row the application does not show selected
+        // chooses it as a left one, the press having made its cell current, as a table's in KDE
+        // (kde-more.md K300, K293's rule; not with Shift or Ctrl, KQ-77.6); a right one on a
+        // selected row, one of several too, chooses nothing, the selection kept and the row
+        // current (K380), a middle one leaves it to its release (KQ-77.4); its own click
+        // stays, for the application's context menu; not the release of a double click's second
+        // press, which chooses nothing (K560)
+        let other = on
+            .clicks
+            .iter()
+            .any(|click| matches!(click.button, Secondary | Middle));
+        let other_plain = on
+            .clicks
+            .iter()
+            .any(|click| matches!(click.button, Secondary | Middle) && !click.kept);
         // egui's own double click, of any of the three buttons, where the view runs no Qt model
-        if !self.look.qt && !disabled {
-            use egui::PointerButton::{Middle, Primary, Secondary};
+        if !qt && !disabled {
             let doubled = [Primary, Secondary, Middle]
                 .into_iter()
                 .find(|&button| response.double_clicked_by(button));
@@ -3989,29 +5594,40 @@ impl Rows<'_> {
                 self.look.double_clicked.set(Some((index, button)));
             }
         }
-        let double = self.look.cursor.get().kept;
-        if self.look.qt && !disabled && !selected && other && !response.clicked() && !double {
+        // not with Shift or Ctrl held (KQ-77.6), nor in a column-selecting table, which chooses
+        // no row (its right press selects columns, KQ-78.4)
+        let (ctrl, shift) = ctx.input(|i| (i.modifiers.ctrl, i.modifiers.shift));
+        let columns = self.look.mode.is_some_and(Selection::columns);
+        let plain = !ctrl && !shift && !columns;
+        if qt && !disabled && !selected && other_plain && plain && !response.clicked() {
             response.flags.set(Flags::FAKE_PRIMARY_CLICKED, true);
         }
-        if response.clicked_by(egui::PointerButton::Primary)
-            && self.look.cursor.get().release == Some(index)
-        {
+        if on.releases.iter().any(|&(_, turns)| !turns) {
             self.look.by_release.set(Some(index));
         }
         // asked only where the cell has it not: egui's `request_focus` puts back the default
         // event filter, which would drop the one that keeps the focus at Escape (K381); a double
         // click's second press and its release leave it on the current item's cell, where a key
         // moved it since the first too (K560), once the body is laid ([`Look::refocus`])
-        if self.look.qt
-            && (pressed || !disabled && (response.clicked() || other))
+        if qt
+            && (pressed || held || !disabled && (response.clicked() || other))
             && !response.has_focus()
         {
-            let cursor = self.look.cursor.get();
-            if cursor.kept || cursor.second {
+            let pressing = &self.look.pressing;
+            let doubled = on
+                .presses
+                .last()
+                .map(|press| press.did.second || press.did.kept)
+                .or_else(|| on.clicks.last().map(|click| click.second || click.kept))
+                .unwrap_or(pressing.second || pressing.kept);
+            if doubled {
                 self.look.refocus.set(true);
             } else {
                 response.request_focus();
             }
+        }
+        if qt && (pressed || held) {
+            self.look.row_pressed.set(true);
         }
         // a disabled cell senses nothing, so egui finds none between two of them
         let within = disabled
@@ -4028,6 +5644,8 @@ impl Rows<'_> {
         }
         if held {
             state = state.union(WidgetState::PRESSED);
+            #[cfg(test)]
+            self.look.drawn_pressed.borrow_mut().push(index);
         }
         if selected {
             state = state.union(WidgetState::SELECTED);
@@ -4038,7 +5656,103 @@ impl Rows<'_> {
             state = state.union(WidgetState::UNFOCUSED_VIEW);
         }
         let dead = disabled && !self.disabled;
-        let (current, cells) = self.track(index, &response, (before, laid), (pressed, dead));
+        let current_before = self.look.cursor.get().current;
+        let top_before = self
+            .look
+            .cursor
+            .get()
+            .laid
+            .map_or(index, |(first, _)| first);
+        let (current, cells) = self.track(index, &response, (before, laid), (&on.presses, dead));
+        // each press's and release's choice, in their order, in the cell the press made
+        // current, where the table keeps its selection (a middle press as a left one, KQ-77.4;
+        // one with Shift or Ctrl not measured, egui's own model, where it chooses nothing); a
+        // right press without them on a selected row makes it the anchor (KQ-77.10)
+        let at = self.look.cursor.get().current;
+        let at = at.filter(|&(row, _)| row == index).unwrap_or((index, 0));
+        // the line a range starts at where none is kept: the current item's before the press,
+        // else the one at the view's top left corner (KQ-77.9)
+        let from = |mode: Selection| {
+            let corner = corner_place(&cells, self.painter.clip_rect(), self.look.rtl)
+                .map(|place| self.look.column_of(place, cells.len()));
+            current_before
+                .or_else(|| corner.map(|column| (top_before, column)))
+                .map(|cell| mode.line(cell))
+        };
+        if let Some(mode) = self.look.mode {
+            let lines = if mode.columns() {
+                cells.len()
+            } else {
+                self.look.rows_held.1
+            };
+            for press in &on.presses {
+                let held = press.modifiers;
+                let act = if press.did.chose && !disabled {
+                    Some(select::Act::Chose {
+                        at,
+                        ctrl: held.ctrl,
+                        shift: held.shift,
+                        from: from(mode),
+                    })
+                } else if press.button != Secondary {
+                    None
+                } else if !held.ctrl && !held.shift && !columns && selected {
+                    Some(select::Act::Anchor { at })
+                } else if columns {
+                    // a right press in a column-selecting table (KQ-78.4): one column at a time
+                    // the pressed column alone, whatever is held; several, without Shift or
+                    // Ctrl, an unselected column alone and a selected one keeping the
+                    // selection, with them nothing
+                    let alone = select::Act::Chose {
+                        at,
+                        ctrl: false,
+                        shift: false,
+                        from: None,
+                    };
+                    let unselected = !self.look.picked.borrow().set.contains(&at.1);
+                    match mode {
+                        Selection::Column => Some(alone),
+                        Selection::Columns if !held.ctrl && !held.shift && unselected => {
+                            Some(alone)
+                        }
+                        _ => None,
+                    }
+                } else {
+                    None
+                };
+                if let Some(act) = act {
+                    self.look.act(mode, press.place, act, lines);
+                }
+            }
+            for &(place, turns) in &on.releases {
+                let act = select::Act::Chose {
+                    at,
+                    ctrl: turns,
+                    shift: false,
+                    from: from(mode),
+                };
+                self.look.act(mode, place, act, lines);
+            }
+        }
+        // the cells of the columns a column-selecting table keeps selected
+        let chosen_cells: Vec<egui::Rect> = match self.look.mode {
+            Some(mode) if mode.columns() && !dead => {
+                let picked = self.look.picked.borrow();
+                let count = cells.len();
+                (0..count)
+                    .filter(|&place| {
+                        let column = if self.look.rtl {
+                            count.saturating_sub(1).saturating_sub(place)
+                        } else {
+                            place
+                        };
+                        picked.set.contains(&column)
+                    })
+                    .filter_map(|place| cells.get(place).copied())
+                    .collect()
+            }
+            _ => Vec::new(),
+        };
         if self.look.reveal.get() == Some(index) {
             self.look.reveal.set(None);
             let view = self.painter.clip_rect();
@@ -4064,7 +5778,12 @@ impl Rows<'_> {
         // current item and the selection as they were, none current where none was (kde-more.md
         // K274 (6), K276 (3))
         self.look.laid_rows.borrow_mut().push((index, dead));
-        if dead && within && ctx.input(|i| i.pointer.any_pressed()) {
+        let dead_pressed = if qt {
+            on.dead_pressed
+        } else {
+            dead && within && ctx.input(|i| i.pointer.any_pressed())
+        };
+        if dead_pressed {
             self.look.disabled_pressed.set(true);
         }
         // a row a key chose reports a click, as egui's own widgets report Space (kde-more.md
@@ -4103,9 +5822,19 @@ impl Rows<'_> {
                 flags = flags.union(WidgetState::FOCUS_VISIBLE);
             }
             let under = hovered_cell == Some(cell);
-            let cell_state = if under { state } else { row_state };
+            let mut cell_state = if under { state } else { row_state };
+            if chosen_cells.contains(&cell) {
+                cell_state = cell_state.union(WidgetState::SELECTED);
+            }
             (query(cell_state.union(flags), striped), cell)
         });
+        let cell_query = |cell: egui::Rect, state: WidgetState| {
+            if chosen_cells.contains(&cell) {
+                query(state.union(WidgetState::SELECTED), striped)
+            } else {
+                query(state, striped)
+            }
+        };
         let end = ctx.graphics_mut(|graphics| graphics.entry(layer).next_idx());
         let below = self.row_lines.then_some(end);
         // drawn in the table's frame ([`body_shift`]), where the pointer is tested against the
@@ -4119,7 +5848,15 @@ impl Rows<'_> {
             rect: laid.translate(back),
             query: query(row_state, striped),
             current: current.map(|(q, cell)| (q, cell.translate(back))),
-            hovered_cell: hovered_cell.map(|cell| (query(state, striped), cell.translate(back))),
+            hovered_cell: hovered_cell.map(|cell| (cell_query(cell, state), cell.translate(back))),
+            chosen_cells: (
+                query(row_state.union(WidgetState::SELECTED), striped),
+                chosen_cells
+                    .iter()
+                    .filter(|&&cell| hovered_cell != Some(cell))
+                    .map(|cell| cell.translate(back))
+                    .collect(),
+            ),
             striped,
             selected,
             // egui's own fill under the pointer is an enabled row's
@@ -4150,16 +5887,23 @@ impl Rows<'_> {
     /// press, which chooses nothing and turns nothing over (K446, K447, K504; K554): egui
     /// reports it as a click as any other, and an application that
     /// selects at the click passes over it, so that a Ctrl double click on the selected row of a
-    /// view that selects one row leaves it deselected, as the first click left it.
+    /// view that selects one row leaves it deselected, as the first click left it. The first
+    /// click's release in the pass of the second press (a slow frame) is not it.
     pub fn clicked_by_double(&self, response: &egui::Response) -> bool {
-        response.clicked_by(egui::PointerButton::Primary) && self.look.cursor.get().second
+        response.clicked_by(egui::PointerButton::Primary)
+            && self.look.pressing.doubles.borrow().contains(&response.id)
     }
 
     /// Whether a press of `button` on the enabled row `index`, which the application shows
     /// `selected` or not, chooses it at the press, as a row-selecting `QTableWidget` in
-    /// `ExtendedSelection` answers (kde-more.md K300, K380, K446, K447): a right or a middle press on a
-    /// row not selected; a left press, but one without Ctrl or Shift on a selected row, which
-    /// keeps the selection and leaves the row to its release ([`Look::chosen_by_release`]); not
+    /// `ExtendedSelection` answers (kde-more.md K300, K380, K446, K447): a right press without
+    /// Ctrl or Shift on a row not selected (KQ-77.6), none in a table selecting columns (not
+    /// measured); a left press, or a middle one without Ctrl or Shift, which acts as the left
+    /// (KQ-77.4), but one without Ctrl or Shift on a selected row, which
+    /// keeps the selection and leaves the row to its release ([`Look::chosen_by_release`]), and,
+    /// one row at a time kept by the table ([`Selection::Row`]), a left press with Ctrl alone on
+    /// the selected row, which leaves it selected and its release over the row deselects it
+    /// (K447); not
     /// a double click's second press of any button on the row, which changes nothing more, a
     /// key's move since the first press kept (K460, K502, K504, K560;
     /// [`views::Presses::double_on`]: the same button, on the same row, less than the
@@ -4167,29 +5911,192 @@ impl Rows<'_> {
     /// axis, the theme's `timings.double_click_ms` and `double_click_distance_px`, egui's own
     /// rule where it states them not). A double click's second of
     /// any button is told ([`Look::double_clicked`]); a right or a middle one leaves the wait the
-    /// first press started running (K552).
-    fn pressed(&self, index: usize, button: egui::PointerButton, selected: bool) -> bool {
+    /// first press started running (K552). `held`: the modifiers held for the press; `double`:
+    /// whether it is a double click's second, paired with the press before it, which went down
+    /// on this row too.
+    fn press(
+        &self,
+        index: usize,
+        (button, held): (egui::PointerButton, egui::Modifiers),
+        selected: bool,
+        double: bool,
+    ) -> Pressed {
         use egui::PointerButton::{Middle, Primary, Secondary};
-        let mut cursor = self.look.cursor.get();
-        cursor.presses.on(index);
-        let double = cursor.presses.double_on(index) == Some(button);
         if double {
             self.look.double_clicked.set(Some((index, button)));
         }
-        if button != Primary {
-            cursor.second = false;
-            cursor.kept = double;
-            self.look.cursor.set(cursor);
-            return !double && !selected && matches!(button, Secondary | Middle);
+        let plain = !held.ctrl && !held.shift;
+        // a column-selecting table's right press chooses no row, its columns chosen where its
+        // row is laid (KQ-78.4); its middle press is not measured
+        let columns = self.look.mode.is_some_and(Selection::columns);
+        // the middle button without Shift or Ctrl as the left (KQ-77.4); its double click's
+        // second as before (K564)
+        let as_left = button == Middle && plain && !columns && !double;
+        if button != Primary && !as_left {
+            // a right press with Shift or Ctrl moves the current item alone (KQ-77.6); a middle
+            // one with them is not measured, egui's own model choosing nothing
+            let chooses = button == Secondary && plain;
+            return Pressed {
+                chose: !double && !selected && chooses && !columns,
+                second: false,
+                kept: double,
+                waits: None,
+            };
         }
-        let modifiers = self.painter.ctx().input(|i| i.modifiers);
         let second = double;
-        cursor.second = second;
-        cursor.kept = false;
-        let to_release = selected && !modifiers.ctrl && !modifiers.shift && !second;
-        cursor.release = to_release.then_some(index);
-        self.look.cursor.set(cursor);
-        !second && !to_release
+        // one row at a time, kept by the table, a Ctrl press on the selected row deselects it
+        // at its release, not at the press (K447)
+        let turns =
+            button == Primary && held.ctrl && !held.shift && self.look.mode == Some(Selection::Row);
+        let to_release = selected && (plain || turns) && !second;
+        let (at, touch) = self.painter.ctx().input(|i| {
+            let touch = i.any_touches()
+                || i.events
+                    .iter()
+                    .any(|event| matches!(event, egui::Event::Touch { .. }));
+            (i.time, touch)
+        });
+        Pressed {
+            chose: !second && !to_release,
+            second,
+            kept: false,
+            waits: to_release.then_some(Waiting {
+                row: index,
+                turns,
+                at,
+                touch,
+            }),
+        }
+    }
+
+    /// The pass's steps ([`PointerStep`]) read in their order against the enabled row `index`, or the
+    /// `disabled` one, laid with `response`, which the application shows `selected` or not
+    /// ([`Cursor`]'s rule), what was held and left waiting as the pass began read for the row:
+    /// a step lands on the row where it comes in its rectangle, the gap above it to the row
+    /// before laid there too (the line between two rows and the spacing egui_extras keeps,
+    /// `StripLayout::add`, are the lower row's, so that the rows' rectangles meet; not
+    /// measured), on the row's layer and with no layer over it there, as
+    /// `Context::rect_contains_pointer` tests the pointer. Where the pass's last press lands
+    /// here, the row tells it to the pairing ([`views::Presses::on`]) and the model's state as
+    /// that press leaves it; where it is the pass's last step, the press held and the wait.
+    fn step_row(
+        &self,
+        index: usize,
+        response: &egui::Response,
+        selected: bool,
+        disabled: bool,
+    ) -> OnRow {
+        use egui::PointerButton::{Middle, Primary};
+        let ctx = &response.ctx;
+        let pressing = &self.look.pressing;
+        let mut room = response.interact_rect;
+        if let Some((before, rect)) = self.above.replace(Some((index, room)))
+            && before.checked_add(1) == Some(index)
+            && rect.is_positive()
+            && rect.bottom() < room.top()
+        {
+            room.min.y = rect.bottom();
+        }
+        let lands = |pos| contains_at(ctx, response.layer_id, room, pos);
+        let now = ctx.input(|i| i.time);
+        let longest = ctx.options(|o| o.input_options.max_click_duration);
+        let mut on = OnRow::default();
+        let mut held = pressing.pressed_row == Some(index);
+        let mut waiting = pressing.release.filter(|waiting| waiting.row == index);
+        let (mut second, mut kept) = (pressing.second, pressing.kept);
+        let mut selected = selected;
+        // whether the last press so far went down on this row: the one before the pass's first
+        // as the pass began
+        let mut last_here = pressing.prior == Some(index);
+        let steps = &pressing.steps;
+        let last_press = steps
+            .iter()
+            .rposition(|step| matches!(step, PointerStep::Press { .. }));
+        for (place, step) in steps.iter().enumerate() {
+            match *step {
+                PointerStep::Press {
+                    pos,
+                    button,
+                    modifiers,
+                    paired,
+                } => {
+                    let here = lands(pos);
+                    let double = paired && last_here;
+                    last_here = here && !disabled;
+                    if !last_here {
+                        on.dead_pressed |= here && !self.disabled;
+                        held = false;
+                        waiting = None;
+                        continue;
+                    }
+                    let did = self.press(index, (button, modifiers), selected, double);
+                    held = true;
+                    waiting = did.waits;
+                    second = did.second;
+                    kept = did.kept;
+                    if Some(place) == last_press {
+                        let mut cursor = self.look.cursor.get();
+                        cursor.presses.on(index);
+                        cursor.second = did.second;
+                        cursor.kept = did.kept;
+                        if place + 1 == steps.len() {
+                            cursor.release = did.waits;
+                            cursor.pressed_row = Some(index);
+                        }
+                        self.look.cursor.set(cursor);
+                    }
+                    if latest(&pressing.press_by, place) {
+                        self.look.by_press.set(Some((index, button, did.chose)));
+                    }
+                    on.presses.push(RowPress {
+                        place,
+                        pos,
+                        button,
+                        modifiers,
+                        did,
+                    });
+                }
+                PointerStep::Release { pos, button, click } => {
+                    // a left release, or a middle one, the middle press acting as the left
+                    // (KQ-77.4), over the row, as [`Look::chosen_by_release`] states it; a
+                    // touch held past egui's click duration is none
+                    let over = lands(pos);
+                    let chooses = waiting.filter(|waiting| {
+                        let late = waiting.touch && now - waiting.at > longest;
+                        !disabled && matches!(button, Primary | Middle) && over && !late
+                    });
+                    if let Some(waiting) = chooses {
+                        on.releases.push((place, waiting.turns));
+                        selected = !waiting.turns || !selected;
+                    }
+                    // the row's click where egui counts one: over the row, or, where the press
+                    // left nothing to its release, off it but on no other row, the row above or
+                    // below in the body's view across the row's cells (not measured)
+                    let room = global(ctx, response.layer_id, room);
+                    let view = global(ctx, response.layer_id, self.painter.clip_rect());
+                    let rows = self.look.rows_held.1;
+                    let up = pos.y < room.top() && index > 0;
+                    let down = pos.y > room.bottom() && index.saturating_add(1) < rows;
+                    let other =
+                        view.contains(pos) && room.x_range().contains(pos.x) && (up || down);
+                    if held && click && (over || waiting.is_none() && !other) {
+                        on.clicks.push(RowClick {
+                            button,
+                            second,
+                            kept,
+                        });
+                    }
+                    held = false;
+                    waiting = None;
+                }
+                PointerStep::Gone => {
+                    held = false;
+                    waiting = None;
+                }
+            }
+        }
+        on.held = held && !disabled;
+        on
     }
 
     /// Where `response`'s click this pass is a key's choice, whether Ctrl was held for the key.
@@ -4203,17 +6110,17 @@ impl Rows<'_> {
 
     /// The current item's part of the row `index`, laid with `response` from the `before`th
     /// widget of the body's layer on, its cells' rectangle `laid`: counts the row in what the
-    /// body laid ([`Cursor`]); where the pointer went down on it (`pressed`), the cell it went
-    /// down on becomes current; where the current item lies in the row, egui's focus goes to its
-    /// cell where [`Cursor::follow`] asks for it, but in a `dead` row, a disabled row of an
-    /// enabled view, and its cell's rectangle is answered; and the rectangles of the row's cells
-    /// in their order.
+    /// body laid ([`Cursor`]); where the pointer went down on it this pass (`presses`), the cell
+    /// it went down on becomes current; where the current item lies in the row, egui's focus
+    /// goes to its cell where [`Cursor::follow`] asks for it, but in a `dead` row, a disabled
+    /// row of an enabled view, and its cell's rectangle is answered; and the rectangles of the
+    /// row's cells in their order.
     fn track(
         &self,
         index: usize,
         response: &egui::Response,
         (before, laid): (usize, egui::Rect),
-        (pressed, dead): (bool, bool),
+        (presses, dead): (&[RowPress], bool),
     ) -> (Option<egui::Rect>, Vec<egui::Rect>) {
         let ctx = self.painter.ctx();
         let layer = self.painter.layer_id();
@@ -4246,57 +6153,67 @@ impl Rows<'_> {
                 place
             }
         };
-        // the cell the press began on, or nearest it across, where it began between two cells
-        // or the pointer has moved off since; of a press released in the pass it went down in
-        // (a tap), whose origin egui forgets at the release, where this pass's press went down
-        let origin = ctx.input(|i| {
-            i.pointer.press_origin().or_else(|| {
-                i.events.iter().rev().find_map(|event| match event {
-                    egui::Event::PointerButton {
-                        pos, pressed: true, ..
-                    } => Some(*pos),
-                    _ => None,
-                })
-            })
-        });
-        if self.look.qt
-            && pressed
-            && let Some(at) = origin
-        {
+        let pressing = &self.look.pressing;
+        let now = ctx.input(|i| i.time);
+        for press in presses {
+            let Pressed { second, kept, .. } = press.did;
+            // the cell the press began on, or nearest it across, where it began between two
+            // cells
+            let at = press.pos;
             let off = |rect: &egui::Rect| (rect.x_range().clamp(at.x) - at.x).abs();
             let place = cells
                 .iter()
                 .enumerate()
                 .min_by(|(_, (_, a)), (_, (_, b))| off(a).total_cmp(&off(b)))
                 .map(|(place, _)| place);
-            // a double click's second press of any button leaves the current item where it is,
-            // where a key moved it off the row since the first too (K504; K560)
-            if let Some(place) = place.filter(|_| !cursor.second && !cursor.kept) {
+            // the press makes its cell current in the pass it went down in, not again while it
+            // is held: a key during the hold moves the current item on, the hold not putting it
+            // back (not measured); a double click's second press of any button leaves the
+            // current item where it is, where a key moved it off the row since the first too
+            // (K504; K560); of several presses in one pass the last that makes one current
+            if let Some(place) = place.filter(|_| !second && !kept)
+                && latest(&pressing.current_by, press.place)
+            {
                 cursor.current = Some((index, column(place)));
                 cursor.chosen = None;
                 cursor.follow = false;
             }
-            // the press, in the pass it went down in, starts the wait anew ([`Cursor::wait`]),
-            // interval + 100 ms long (K503); a double click's second ends it with no scroll
-            // (K465, K501)
-            let (went_down, at) = ctx.input(|i| {
-                let pointer = &i.pointer;
-                (
-                    pointer.any_pressed(),
-                    pointer.press_start_time().unwrap_or(i.time),
-                )
-            });
-            // a right or a middle double click's second leaves the first's running (K552)
-            if went_down && !cursor.kept {
+            // the press starts the wait anew ([`Cursor::wait`]), interval + 100 ms long (K503);
+            // a double click's second ends it with no scroll (K465, K501); a right or a middle
+            // double click's second leaves the first's running (K552)
+            if !kept && latest(&pressing.wait_by, press.place) {
                 cursor.wait = self
                     .look
                     .reveal_wait
-                    .filter(|_| !cursor.second)
-                    .map(|wait| views::reveal_at(at, wait));
+                    .filter(|_| !second)
+                    .map(|wait| views::reveal_at(now, wait));
             }
-            self.look.row_pressed.set(true);
         }
         let follow = cursor.follow;
+        // the current column's cell in every row laid, which places the current item's cell
+        // where its row is not laid ([`Look::menu_key_point`])
+        if let Some((_, at)) = cursor.current
+            && let Some(&(_, cell)) = (0..count)
+                .find(|&place| column(place) == at)
+                .and_then(|place| cells.get(place))
+        {
+            let here = (index, laid, cell);
+            let anchor = match self.look.menu_anchor.get() {
+                Some(anchor) => MenuAnchor {
+                    last: here,
+                    even: anchor.even
+                        && (laid.height() - anchor.first.1.height()).abs()
+                            < egui::emath::GUI_ROUNDING,
+                    ..anchor
+                },
+                None => MenuAnchor {
+                    first: here,
+                    last: here,
+                    even: true,
+                },
+            };
+            self.look.menu_anchor.set(Some(anchor));
+        }
         let found = cursor.current.and_then(|(row, at)| {
             let place = (0..count).find(|&place| column(place) == at)?;
             cells.get(place).copied().filter(|_| row == index)
@@ -4310,6 +6227,13 @@ impl Rows<'_> {
         };
         if !dead {
             self.look.current_cell.set(Some(cell));
+            // the Menu key on the focused view: its context menu event at the current item's
+            // centre, `QRect::center` (K1185, KQ-72.1)
+            if self.look.qt && self.look.focused && views::menu_key_taken(ctx) {
+                self.look
+                    .menu_key
+                    .set(Some(views::qt_centre(rect, view.min)));
+            }
         }
         // a disabled row's cell takes no focus: the view's own stop holds it
         // ([`show_themed`]), the keys acting from the row
@@ -4320,6 +6244,26 @@ impl Rows<'_> {
         }
         (Some(rect), rects)
     }
+}
+
+/// The place among a row's `cells` of the cell at the left edge of the `view`, where a range
+/// with no anchor starts (kde-more.md KQ-77.9): the one whose room, widened at its left by the
+/// room the row's leading cell keeps from the view's leading edge (the leftmost cell's from
+/// the left edge, from right to left (`rtl`) the rightmost's from the right edge), holds that
+/// edge; none where no cell does, as where right to left the cells do not reach the view's
+/// left edge, which KDE's view leaves no anchor at (KQ-77.9).
+fn corner_place(cells: &[egui::Rect], view: egui::Rect, rtl: bool) -> Option<usize> {
+    let inset = if rtl {
+        let right = cells.iter().map(|cell| cell.right()).reduce(f32::max)?;
+        view.right() - right
+    } else {
+        let left = cells.iter().map(|cell| cell.left()).reduce(f32::min)?;
+        left - view.left()
+    };
+    let (inset, edge) = (inset.max(0.0), view.left());
+    cells
+        .iter()
+        .position(|cell| cell.left() - inset - 0.5 <= edge && edge <= cell.right() + 0.5)
 }
 
 /// The cell of `cells` across from `x`, or the nearest one across where `x` lies between two.

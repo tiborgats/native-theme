@@ -7,7 +7,7 @@ use jiff::civil::{Date, Weekday};
 
 use native_theme_egui::egui;
 use native_theme_egui::icons::IconKey;
-use native_theme_egui::native_theme::{ResolvedTheme, WidgetState};
+use native_theme_egui::native_theme::{CalendarInteraction, ResolvedTheme, WidgetState};
 use native_theme_egui::{
     NativeThemeResponseExt as _, Note, Role, RoleVariant, ThemeAtlas, register_popup, role_modifier,
 };
@@ -27,9 +27,6 @@ use year_box::YearBox;
 
 /// The months of a year.
 const MONTHS: usize = 12;
-/// The room between the buttons that go back, the month and the year, and the buttons that go on,
-/// in logical pixels (kde-more.md K187: 6 between the groups).
-const GROUP_GAP: f32 = 6.0;
 
 /// The names a [`DatePickerButton`]'s calendar gives its controls, which a screen reader hears
 /// and a tooltip shows; English by default. A later version may name more of them, so start from
@@ -90,18 +87,31 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<Date> + 'a>;
 ///   buttons and no year's. The month opens a menu of the months, the year a field in a menu's
 ///   panel, or, where the theme states `calendar.year_bevel`, the bare text in a box of that
 ///   bevel, `calendar.year_popup`'s fill, corners and padding, `calendar.year_field_chars` wide.
-/// - *The days:* the names in bold, the free days' in `calendar.holiday`, as the Sundays of the
-///   month; the chosen day and the one under the pointer on `list.highlight`,
+/// - *The days:* the free days' names in `calendar.holiday`, as the Sundays of the month; the
+///   chosen day and the one under the pointer on `list.highlight`,
 ///   `calendar.highlight_margin` inside its cell, its size the cell's less the margins made whole,
-///   a half up; today in bold in the visited link's colour; a
-///   day of another month in `list.item_label(DISABLED)`'s colour. One that cannot be chosen
+///   a half up; today in the visited link's colour; a
+///   day of another month in `list.item_label(DISABLED)`'s colour. Where the theme states
+///   `calendar.table_placement`, its table: six week rows, a month whose first day is the
+///   first column's starting in the second, the names and today at its weights, its line under
+///   the names and its gap between the groups above; under none, egui_extras' picker's: the
+///   weeks the month spans, the names and today at the label's weight and the line egui_extras
+///   draws under a table's header. One that cannot be chosen
 ///   ([`Self::choosable`]) lies on `calendar.refused_day_fill`, under the pointer on
 ///   `calendar.refused_day_hover_fill`, its text as it would be; where the theme states no such
 ///   fill it has none, and the text of another month's day.
 /// - *Under the days* a button to today (`go-jump-today`, where the icon set has it), a field
 ///   that takes a typed date, and the year's weeks.
-/// - *Keys* with the focus in the days: Up, Down a week; Left, Right, Minus, Plus a day, from
-///   right to left too; N today; Enter takes the day. Escape closes the calendar.
+/// - *Keys* with the focus in the days, where the theme states `calendar.interaction`
+///   `KDatePicker` (kde-more.md K235, K925): Up, Down a week; Left, Right, Minus, Plus a day,
+///   from right to left too; N today; Enter takes the day; each with any modifier. The days then
+///   take the focus at the open and after a step (K330), and the month's menu opens over its
+///   button with the current month focused (K927, K945). In the open menu Up, Down and Tab move
+///   one month, going round, Home and Page Up to January, End and Page Down to December, Left,
+///   Right, letters, digits and Space do nothing, Return chooses the month and Escape closes the
+///   menu, either giving the days the focus (K947). Under no such rule no key moves the
+///   day, no focus is moved and the menu opens at egui's place, as egui_extras' picker. Escape
+///   closes the calendar.
 ///
 /// The calendar moves about on a day of its own: the date changes at a click on a day, at Enter
 /// in the days or at Enter after a typed date that reads, and the calendar closes; the response
@@ -266,7 +276,7 @@ struct State {
     /// The calendar's day; `None` while it is closed.
     shown: Option<Date>,
     month_open: bool,
-    /// How far the month's row lay below the top of its menu.
+    /// How far the month's row's centre lay below the top of its menu.
     month_drop: f32,
     /// The year field's text while it is open.
     year: Option<String>,
@@ -275,11 +285,6 @@ struct State {
     /// The drop-down of the weeks.
     weeks: Option<egui::Id>,
     widths: Widths,
-    /// What the popup holds besides the days' grid: its height less the grid's, in the pass
-    /// before; `None` before the popup was laid.
-    around: Option<f32>,
-    /// The height the days' grid took in this pass.
-    table: f32,
     /// The pass that last showed the button.
     pass: u64,
 }
@@ -430,10 +435,15 @@ impl DatePickerButton<'_> {
         let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ctx));
         let today = self.today.or_else(today);
         let calendar = id.with("calendar");
-        let popup = menu_popup(ui, opener, calendar)
+        let mut popup = menu_popup(ui, opener, calendar)
             .kind(egui::PopupKind::Popup)
             .open(true)
             .close_behavior(egui::PopupCloseBehavior::IgnoreClicks);
+        // below scale 1 the frame laid at Qt's size (K408, K410), egui's own emptied
+        let sized = crate::combo_box::qt_popup_size(ctx, r, egui::Vec2::splat(1.0)).is_some();
+        if sized {
+            popup = popup.frame(egui::Frame::NONE);
+        }
         let laid = popup.get_popup_rect();
         let inner = popup.show(|ui| {
             register_popup(ui, Role::Menu);
@@ -444,20 +454,20 @@ impl DatePickerButton<'_> {
                 look: Look::of(ui, atlas.as_ref(), r, &mut Vec::new()),
                 today,
             };
-            parts.show(ui, shown, fresh, state)
+            if sized {
+                let frame = egui::Frame::popup(ui.style());
+                crate::combo_box::qt_sized_frame(ui, r, frame, |ui| {
+                    parts.show(ui, shown, fresh, state)
+                })
+            } else {
+                parts.show(ui, shown, fresh, state)
+            }
         });
         let inner = inner?;
         if let Some(laid) = laid {
             // on whole device pixels as KDE's Qt puts a popup on X11 (K558)
             let layer = inner.response.layer_id;
             native_theme_egui::place_popup(ctx, layer, opener.layer_id, laid.min);
-        }
-        // the popup's height with its grid at the grid's own height is the window's that holds
-        // KDE's table (K485)
-        let around = inner.response.rect.height() - state.table;
-        if state.around != Some(around) {
-            state.around = Some(around);
-            ctx.request_discard("the date picker's popup took another height");
         }
         let elsewhere = inner.response.clicked_elsewhere();
         let escaped = ctx.input(|i| i.key_pressed(egui::Key::Escape));
@@ -472,6 +482,36 @@ impl DatePickerButton<'_> {
         keep(ctx, calendar, state.shown.is_some());
         inner.inner
     }
+}
+
+/// The keys of the open month menu under `KDatePicker` that egui's menu takes otherwise (K947):
+/// Tab moves one row down, as Down, going round, where egui's leaves the menu; Left and Right do
+/// nothing, where egui's Left goes back to the menu's button. egui moves the focus by the last of
+/// a pass's arrows and Tabs (`Focus::begin_pass`), and so is this.
+fn month_menu_keys(ctx: &egui::Context) {
+    use egui::Key as K;
+    let last = ctx.input(|i| {
+        i.events.iter().rev().find_map(|event| match event {
+            egui::Event::Key {
+                key: key @ (K::Tab | K::ArrowUp | K::ArrowDown | K::ArrowLeft | K::ArrowRight),
+                pressed: true,
+                modifiers,
+                ..
+            } if !modifiers.any() => Some(*key),
+            _ => None,
+        })
+    });
+    let to = match last {
+        Some(K::Tab) => egui::FocusDirection::Down,
+        Some(K::ArrowLeft | K::ArrowRight) => egui::FocusDirection::None,
+        _ => return,
+    };
+    ctx.input_mut(|i| {
+        for key in [K::Tab, K::ArrowLeft, K::ArrowRight] {
+            i.consume_key(egui::Modifiers::NONE, key);
+        }
+    });
+    ctx.memory_mut(|m| m.move_focus(to));
 }
 
 /// A popup in a menu's panel under `opener`.
@@ -489,6 +529,14 @@ fn named(response: egui::Response, name: &str) -> egui::Response {
 }
 
 impl Parts<'_, '_> {
+    /// Whether the theme runs the picker as KDE's `KDatePicker` (`calendar.interaction`): the
+    /// day table's keys and focus (K235, K925, K330) and the month menu's current month focused
+    /// at its open; under no such rule none, as egui_extras' picker.
+    fn kdate_picker(&self) -> bool {
+        self.themed
+            .is_some_and(|(_, r)| r.calendar.interaction == Some(CalendarInteraction::KDatePicker))
+    }
+
     /// The calendar: the date taken.
     fn show(&self, ui: &mut egui::Ui, shown: Date, fresh: bool, state: &mut State) -> Option<Date> {
         ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
@@ -510,12 +558,10 @@ impl Parts<'_, '_> {
             free: &picker.free,
             choosable: &*picker.choosable,
             words: &*picker.format,
+            keys: self.kdate_picker(),
         };
         let mut taken = None;
-        let window = state.around.map(|around| around + self.look.height());
-        let top = ui.cursor().top();
-        let act = grid::show(ui, grid, &self.look, &month, (width, window));
-        state.table = ui.cursor().top() - top;
+        let act = grid::show(ui, grid, &self.look, &month, width);
         match act {
             Some(Act::Move(to)) => date = to,
             Some(Act::Accept(day)) => taken = Some(day),
@@ -530,12 +576,13 @@ impl Parts<'_, '_> {
         }
         state.shown = Some(date);
 
-        // the days have the keyboard as long as nothing on the calendar has taken it, and again
-        // after each step (kde-more.md K330: the release of an arrow or the month button gives
-        // the day table the focus)
+        // under `KDatePicker`, the days have the keyboard as long as nothing on the calendar has
+        // taken it, and again after each step (kde-more.md K330: the release of an arrow or the
+        // month button gives the day table the focus); under no such rule no focus moves, as in
+        // egui_extras' picker
         let covered = state.covered(ui.ctx());
         let alone = ui.memory(|m| m.focused()).is_none();
-        if fresh || !covered && (moved || jumped || alone) {
+        if self.kdate_picker() && (fresh || !covered && (moved || jumped || alone)) {
             ui.memory_mut(|m| m.request_focus(grid));
         }
         if state.widths != before {
@@ -643,7 +690,13 @@ impl Parts<'_, '_> {
         let labels = &self.picker.labels;
         let taken = state.widths.navigation;
         let mut to = None;
-        let mut sum = GROUP_GAP + GROUP_GAP;
+        // the room between the groups where the theme states the table's placement
+        // (`DateTablePlacement::group_gap`, kde-more.md K187), else none of the crate's
+        let gap = self.look.group_gap();
+        let mut sum = match gap {
+            Some(gap) => gap + gap,
+            None => 0.0,
+        };
         self.row(ui, width, |ui| {
             ui.add_space((0.5 * (width - taken)).max(0.0));
             // each button measured by the box it takes, its margin round its frame
@@ -658,11 +711,15 @@ impl Parts<'_, '_> {
             };
             step(ui, Step::YearBack, &labels.previous_year);
             step(ui, Step::MonthBack, &labels.previous_month);
-            ui.add_space(GROUP_GAP);
+            if let Some(gap) = gap {
+                ui.add_space(gap);
+            }
             let months = ui.scope(|ui| self.months(ui, date, state));
             let (chosen, drop) = months.inner;
             let years = ui.scope(|ui| self.years(ui, date, drop, state));
-            ui.add_space(GROUP_GAP);
+            if let Some(gap) = gap {
+                ui.add_space(gap);
+            }
             step(ui, Step::MonthOn, &labels.next_month);
             step(ui, Step::YearOn, &labels.next_year);
             sum += months.response.rect.width() + years.response.rect.width();
@@ -707,15 +764,13 @@ impl Parts<'_, '_> {
         if !state.month_open {
             return (None, height);
         }
-        // the current month over the button, as KDE's month menu is taken to open (not
-        // measured: a `[measure 0.8.3]` entry in `docs/todo.md`, the connectors' source
-        // citations)
-        let (x, align) = if self.look.rtl() {
-            (button.rect.right(), egui::RectAlign::BOTTOM_END)
-        } else {
-            (button.rect.left(), egui::RectAlign::BOTTOM_START)
-        };
-        let at = egui::pos2(x, button.rect.top() - state.month_drop);
+        // KDE's month menu (K927, K945): its left edge at the button's, from right to left too,
+        // the current month's row centred down the button (its top 4 below the button's top, a
+        // row 29 high on a button 37 high)
+        let at = egui::pos2(
+            button.rect.left(),
+            button.rect.center().y - state.month_drop,
+        );
         // on the screen, as egui takes a position to lay a popup at: the calendar's layer may be
         // moved (K558)
         let at = ui
@@ -727,11 +782,19 @@ impl Parts<'_, '_> {
         let menu = self.id.with("months");
         let popup = menu_popup(ui, &button, menu)
             .kind(egui::PopupKind::Menu)
-            .layout(egui::Layout::top_down_justified(egui::Align::Min))
-            .at_position(at)
-            .align(align)
+            .layout(egui::Layout::top_down_justified(egui::Align::Min));
+        // over the button under `KDatePicker` (K927, K945); else egui's own place under it
+        let popup = if self.kdate_picker() {
+            popup.at_position(at).align(egui::RectAlign::BOTTOM_START)
+        } else {
+            popup
+        };
+        let popup = popup
             .open_bool(&mut open)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClick);
+        if self.kdate_picker() && !fresh {
+            month_menu_keys(ui.ctx());
+        }
         let laid = popup.get_popup_rect();
         let inner = popup.show(|ui| {
             register_popup(ui, Role::Menu);
@@ -739,8 +802,8 @@ impl Parts<'_, '_> {
             for (at, name) in picker.months.iter().enumerate() {
                 let row = ui.add(menu::Item::new(name.as_str()));
                 if Some(at) == current {
-                    drop = Some(row.rect.top());
-                    if fresh {
+                    drop = Some(row.rect.center().y);
+                    if fresh && self.kdate_picker() {
                         row.request_focus();
                     }
                 }
@@ -917,12 +980,7 @@ impl Parts<'_, '_> {
             weeks.len(),
             |row| weeks.get(row).map(|day| label(*day)).unwrap_or_default(),
         );
-        let day = weeks.get(chosen).filter(|_| response.changed());
-        let to = day.and_then(|day| {
-            let days = i64::from(date.weekday().to_monday_zero_offset())
-                .checked_sub(i64::from(day.weekday().to_monday_zero_offset()))?;
-            days_on(*day, days)
-        });
+        let to = weeks.get(chosen).filter(|_| response.changed()).copied();
         let name = format!("{}: {}", picker.labels.week, label(date));
         (to, response.accessible_name(name))
     }
@@ -934,20 +992,26 @@ fn same_week(a: Date, b: Date) -> bool {
     a.year() == b.year() && a.week() == b.week()
 }
 
-/// A day of each week of `date`'s year: every seventh from 1 January, and the year's last where
-/// its week is not yet among them, as KDE's week box is taken to list them (not measured: a
-/// `[measure 0.8.3]` entry in `docs/todo.md`, the connectors' source citations).
-fn weeks_of(date: Date) -> Vec<Date> {
-    let last = date.last_of_year();
-    let first = date.first_of_year();
-    let mut out: Vec<Date> = std::iter::successors(Some(first), |day| {
+/// The weeks of `date`'s year as KDE's week box lists them (kde-more.md K1055): one a week of
+/// ISO 8601, from the week holding 1 January to the one holding 31 December, each the day of
+/// that week on `date`'s weekday, so the first and the last may fall in a year next to it.
+pub(crate) fn weeks_of(date: Date) -> Vec<Date> {
+    let monday = |day: Date| {
+        days_on(
+            day,
+            i64::from(day.weekday().to_monday_zero_offset()).saturating_neg(),
+        )
+    };
+    let (Some(first), Some(last)) = (monday(date.first_of_year()), monday(date.last_of_year()))
+    else {
+        return Vec::new();
+    };
+    let weekday = i64::from(date.weekday().to_monday_zero_offset());
+    std::iter::successors(Some(first), |day| {
         days_on(*day, WEEK).filter(|d| *d <= last)
     })
-    .collect();
-    if out.last().is_some_and(|day| !same_week(*day, last)) {
-        out.push(last);
-    }
-    out
+    .filter_map(|day| days_on(day, weekday))
+    .collect()
 }
 
 /// The fills the calendar reads of the theme `r` that egui cannot paint, each a

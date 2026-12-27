@@ -111,6 +111,7 @@ mod style_diff;
 mod tooltip;
 #[cfg(feature = "watch")]
 mod watch;
+pub mod widgets;
 
 pub use accessors::DefaultButton;
 pub use atlas::Note;
@@ -118,9 +119,10 @@ pub use atlas::{Builder, ThemeAtlas};
 pub use ext::{NativeThemeUiExt, menu_bar_modifier, role_modifier};
 pub use fades::{Blend, FlagFades, Motion, fade, fade_from};
 pub use mapping::*;
-pub use plugin::{focus_by_key, register_focus_shape};
+pub use plugin::{focus_by_key, register_focus_shape, ring_as_editable_combo_box};
 pub use popups::{
-    consume_outside_press, context_menu_place, draw_layer_at, place_popup, register_popup,
+    consume_outside_press, context_menu_place, context_menu_place_by_key, draw_layer_at,
+    place_popup, register_popup,
 };
 pub use roles::{PanelSide, Role, RoleVariant, Surface, TextRole};
 pub use scroll::{ScrollBars, press_focuses_view, scroll_bar_focuses_view};

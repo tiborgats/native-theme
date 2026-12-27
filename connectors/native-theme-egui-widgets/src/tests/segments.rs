@@ -590,11 +590,41 @@ fn a_segments_line_fades_over_its_transition() -> TestResult {
     Ok(())
 }
 
-/// Wrapped, the rows lie egui's `item_spacing.y` apart, and a segment is round by its place in
-/// the whole control: the last of the first row keeps its square end.
+/// kde-breeze states `segmented_control.wraps` `false` (K829): an application's
+/// [`SegmentedControl::wrap`] keeps its segments in one row there, past a `Ui` too narrow for
+/// them.
+#[test]
+fn a_theme_that_never_wraps_keeps_one_row() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    assert_eq!(
+        light(&theme).segmented_control.wraps,
+        Some(false),
+        "the premise"
+    );
+    let ctx = installed_still(&theme);
+    let (out, control) = response(&ctx, at(0.0), |ui| {
+        ui.add(SegmentedControl::new(&mut 0, THREE))
+    });
+    let one_row = segments(&out, &control, &THREE)?;
+    let room = one_row[1].rect.right() - one_row[0].rect.left() + 1.0;
+    let (out, control) = response(&ctx, at(0.0), |ui| {
+        ui.set_max_width(room);
+        ui.add(SegmentedControl::new(&mut 0, THREE).wrap())
+    });
+    let all = segments(&out, &control, &THREE)?;
+    assert_eq!(all[2].rect.top(), all[0].rect.top(), "one row");
+    Ok(())
+}
+
+/// Wrapped where the theme states wrapping (kde-breeze patched to `wraps = true`), the rows lie
+/// egui's `item_spacing.y` apart, and a segment is round by its place in the whole control: the
+/// last of the first row keeps its square end.
 #[test]
 fn wrapped_segments_lie_a_row_spacing_apart() -> TestResult {
-    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[widgets.segmented_control]\nwraps = true\n",
+    );
     let ctx = installed_still(&theme);
     let (out, control) = response(&ctx, at(0.0), |ui| {
         ui.add(SegmentedControl::new(&mut 0, THREE))

@@ -510,6 +510,7 @@ fn styled_at(
     let styled = match part {
         "frame" => Styled::Part(w.frame(normal)),
         "title_bar" => Styled::Part(w.title_bar(normal)),
+        "tools_area" => Styled::Part(w.tools_area(normal)),
         "title" => Styled::Text(w.title(normal)),
         other => return Err(format!("`window.{other}` is no getter of `WindowChrome`")),
     };
@@ -1334,7 +1335,7 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
     // a bar whose frame draws its stated stroke (`mapping::build::bar_frame_draws`): the bar's
     // part, by its scope or its frame
     let bar = match (scope, surface) {
-        (Some("toolbar"), None) | (None, Some("panel_top")) => {
+        (Some("toolbar"), None) | (None, Some("panel_top" | "toolbar_at_foot")) => {
             Some(("toolbar", r.toolbar.bar(S::NONE)))
         }
         (Some("status_bar"), None) | (None, Some("panel_bottom")) => {
@@ -1345,7 +1346,61 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
     let frame_draws = bar
         .as_ref()
         .is_some_and(|(panel, part)| crate::mapping::build::bar_frame_draws_stroke(part, panel));
+    let separator = r.toolbar.separator(S::NONE);
+    let separator_takes = scope == Some("toolbar")
+        && crate::mapping::build::separator_takes(&r.toolbar.bar(S::NONE), &separator);
     Ok(Some(match (scope, variant, surface, p) {
+        // ---- the toolbar scope's line where it is the toolbar separator's
+        // (`mapping::build::toolbar_edge`): its fill and its least width ----
+        (Some("toolbar"), _, None, "visuals.widgets.noninteractive.bg_stroke.color")
+            if separator_takes =>
+        {
+            crate::fill_color(&separator).map(c32)
+        }
+        (Some("toolbar"), _, None, "visuals.widgets.noninteractive.bg_stroke.width")
+            if separator_takes =>
+        {
+            separator.min_size[0].map(Val::F32)
+        }
+        // ---- the top panel's fill where its bar paints none: what lies under it
+        // (`mapping::build::ground_under_top_bar`, datums-decision §16.4), else the bar's ----
+        (None, _, Some("panel_top"), "fill") => {
+            match crate::mapping::build::ground_under_top_bar(
+                r,
+                &r.toolbar.bar(S::NONE),
+                &mut Vec::new(),
+            ) {
+                Some(ground) => Some(c32(convert::to_color32(ground))),
+                None => converted(at_home(c, "toolbar.bar(NONE).fill")?, sink, inherited)?,
+            }
+        }
+        // ---- a tool bar's at the foot: the window's where its bar paints none
+        // (`mapping::build::ground_under_foot_bar`, K971), else the bar's ----
+        (None, _, Some("toolbar_at_foot"), "fill") => {
+            match crate::mapping::build::ground_under_foot_bar(
+                r,
+                &r.toolbar.bar(S::NONE),
+                &mut Vec::new(),
+            ) {
+                Some(ground) => Some(c32(convert::to_color32(ground))),
+                None => converted(at_home(c, "toolbar.bar(NONE).fill")?, sink, inherited)?,
+            }
+        }
+        // else the bar's own line, as its row reads it
+        (
+            Some("toolbar"),
+            _,
+            None,
+            w @ ("visuals.widgets.noninteractive.bg_stroke.width"
+            | "visuals.widgets.noninteractive.bg_stroke.color"),
+        ) if !frame_draws => {
+            let home = if w.ends_with(".width") {
+                "toolbar.bar(NONE).stroke.width"
+            } else {
+                "toolbar.bar(NONE).stroke.color"
+            };
+            converted(at_home(c, home)?, sink, inherited)?
+        }
         // ---- a bar's line (`mapping::build::bar_edge`, `bar_surface`): where its frame draws
         // the stated stroke, the scope's line the base's (the panel shows no separator line,
         // datums-decision §15), the frame's outline as stated, or none where the plugin draws
@@ -1786,6 +1841,21 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
             let shadow = carried(c, carrier, shadow);
             Some(shadow_field(shadow, p.rsplit('.').next().unwrap_or("")).ok_or("a shadow field")?)
         }
+        // the window surface's frame: `Frame::window`'s, the base style's window shadow
+        // (`style::compile_from`), which the base's arm above gives
+        (None, _, Some("window"), p) if p.starts_with("shadow.") => {
+            use crate::shadow::carrier::Part;
+            let own = c.scheme.default_style().visuals; // egui/src/memory/theme.rs:24-29
+            let frame = r.window.frame(native_theme::WindowState::default());
+            let shadow = shadow_of(
+                own.window_shadow,
+                crate::to_color32(r.colors.shadow),
+                drop_layer(&frame),
+                shadowed(&frame),
+            );
+            let shadow = carried(c, Part::Window, shadow);
+            Some(shadow_field(shadow, p.rsplit('.').next().unwrap_or("")).ok_or("a shadow field")?)
+        }
         // a surface egui's preset frame casts no shadow for: a drop layer the theme states for
         // its part as stated, else the preset's (`style::frames::drop_shadow`)
         (
@@ -1793,7 +1863,7 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
             _,
             Some(
                 owner @ ("card" | "group_box" | "panel_left" | "panel_right" | "panel_top"
-                | "panel_bottom"),
+                | "toolbar_at_foot" | "panel_bottom"),
             ),
             p,
         ) if p.starts_with("shadow.") => {
@@ -1801,7 +1871,7 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 "card" => r.card.container(S::NONE),
                 "group_box" => r.group_box.container(S::NONE),
                 "panel_left" | "panel_right" => r.sidebar.container(S::NONE),
-                "panel_top" => r.toolbar.bar(S::NONE),
+                "panel_top" | "toolbar_at_foot" => r.toolbar.bar(S::NONE),
                 _ => r.status_bar.bar.clone(),
             };
             let surface = surface_by_key(owner);

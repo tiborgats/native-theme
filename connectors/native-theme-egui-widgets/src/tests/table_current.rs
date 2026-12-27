@@ -3,9 +3,9 @@
 use super::*;
 
 use super::pixels::Picture;
-use crate::reads;
 use crate::table::egui_extras::TableRow;
 use crate::table::{self as tables, Rows, Table};
+use crate::{reads, views};
 use native_theme_egui::native_theme::{ListKind, ListQuery, ListVariant, WidgetState as S};
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -62,6 +62,8 @@ struct Window {
     shown: Cell<Option<usize>>,
     /// `Look::chosen_by_press` and `Look::pressed_row` in the last pass.
     by_press: Cell<ByPress>,
+    /// Every point `Look::menu_key_point` gave, in the order of the passes.
+    menu_keys: RefCell<Vec<egui::Pos2>>,
     /// Whether the application selects at the press, as `Look::chosen_by_press` says: a row
     /// that press chose selected alone, and a row's click taken only where it is not the
     /// pointer's.
@@ -72,8 +74,27 @@ struct Window {
     by_removal: RefCell<Vec<usize>>,
     /// Every double click `Look::double_clicked` told, in the order of the passes.
     doubled: RefCell<Vec<(usize, egui::PointerButton)>>,
+    /// Whether a body that lays the rows in view alone lays them of two heights, every second
+    /// row twice as high (`TableBody::heterogeneous_rows`).
+    uneven: Cell<bool>,
+    /// Whether the application opens a popup ([`MENU`]) where the Menu key asks for the menu.
+    opens_menu: Cell<bool>,
+    /// What the table selects where it keeps its selection ([`Table::selection`]), and the rows
+    /// and the columns it read selected in the last pass.
+    mode: Cell<Option<tables::Selection>>,
+    picked: RefCell<(Vec<usize>, Vec<usize>)>,
+    /// The current item as the last pass left it (`Look::current_item`).
+    current_item: Cell<Option<(usize, usize)>>,
+    /// The rows the last pass drew pressed (`Look::drawn_pressed`).
+    pressed_look: RefCell<Vec<usize>>,
+    /// Every row whose response reported a click (`Response::clicked`), in the order of the
+    /// passes.
+    clicks: RefCell<Vec<usize>>,
     out: egui::FullOutput,
 }
+
+/// The popup the application opens at the Menu key ([`Window::opens_menu`]).
+const MENU: &str = "the view's menu";
 
 /// `Look::chosen_by_press` and `Look::pressed_row` of one pass.
 type ByPress = (Option<usize>, Option<(usize, egui::PointerButton)>);
@@ -147,10 +168,18 @@ impl Window {
             secondary: Cell::new(None),
             shown: Cell::new(None),
             by_press: Cell::new((None, None)),
+            menu_keys: RefCell::new(Vec::new()),
             at_press: Cell::new(false),
             row_ids: RefCell::new(BTreeMap::new()),
             by_removal: RefCell::new(Vec::new()),
             doubled: RefCell::new(Vec::new()),
+            uneven: Cell::new(false),
+            opens_menu: Cell::new(false),
+            mode: Cell::new(None),
+            picked: RefCell::new((Vec::new(), Vec::new())),
+            current_item: Cell::new(None),
+            pressed_look: RefCell::new(Vec::new()),
+            clicks: RefCell::new(Vec::new()),
             out: egui::FullOutput::default(),
         };
         window.settle(idle());
@@ -229,6 +258,9 @@ impl Window {
                 if let Some(to) = &reorder {
                     table = table.rows_reordered(to);
                 }
+                if let Some(mode) = self.mode.get() {
+                    table = table.selection(mode);
+                }
                 table.show(|builder, look| {
                     let builder = builder
                         .sense(egui::Sense::click())
@@ -250,7 +282,10 @@ impl Window {
                             let rows: Rows<'_> = look.body(&mut body);
                             let height = look.row_height();
                             let shown = self.shown.get().unwrap_or(count);
-                            if self.lazy {
+                            if self.lazy && self.uneven.get() {
+                                let heights = (0..shown).map(|i| height * (1 + i % 2) as f32);
+                                body.heterogeneous_rows(heights, |row| self.row(&rows, look, row));
+                            } else if self.lazy {
                                 body.rows(height, shown, |row| self.row(&rows, look, row));
                             } else {
                                 for _ in 0..shown {
@@ -260,15 +295,25 @@ impl Window {
                         });
                     self.by_press
                         .set((look.chosen_by_press(), look.pressed_row()));
+                    *self.picked.borrow_mut() = (look.selected_rows(), look.selected_columns());
+                    self.current_item.set(look.current_item());
+                    *self.pressed_look.borrow_mut() = look.drawn_pressed();
+                    if let Some(point) = look.menu_key_point() {
+                        self.menu_keys.borrow_mut().push(point);
+                        if self.opens_menu.get() {
+                            egui::Popup::open_id(&self.ctx, egui::Id::unique(MENU));
+                        }
+                    }
                     if let Some(doubled) = look.double_clicked() {
                         self.doubled.borrow_mut().push(doubled);
                     }
                     if self.at_press.get() {
                         let ctrl = self.ctx.input(|i| i.modifiers.ctrl);
-                        let alone = look.chosen_by_release();
-                        let pressed = look.chosen_by_press().filter(|_| alone.is_none());
-                        if let Some(row) = alone.or(pressed) {
-                            let turn = ctrl && pressed.is_some();
+                        // where a pass holds both, the release came first
+                        let alone = look.chosen_by_release().map(|row| (row, false));
+                        let pressed = look.chosen_by_press().map(|row| (row, true));
+                        for (row, pressed) in alone.into_iter().chain(pressed) {
+                            let turn = ctrl && pressed;
                             if self.multi.get() {
                                 let mut several = self.several.borrow_mut();
                                 if !turn {
@@ -299,6 +344,13 @@ impl Window {
             });
             *self.table.borrow_mut() = shown.response.rect;
             self.buttons.borrow_mut().push(ui.button("after"));
+            let menu = egui::Id::unique(MENU);
+            let at = egui::PopupAnchor::Position(egui::pos2(300.0, 10.0));
+            let layer = egui::LayerId::new(egui::Order::Foreground, menu);
+            let _ = egui::Popup::new(menu, ui.ctx().clone(), at, layer)
+                .open_memory(None)
+                .close_behavior(egui::PopupCloseBehavior::IgnoreClicks)
+                .show(|ui| ui.label("Copy"));
         });
     }
 
@@ -338,6 +390,9 @@ impl Window {
         self.row_ids.borrow_mut().insert(i, response.id);
         if response.secondary_clicked() {
             self.secondary.set(Some(i));
+        }
+        if response.clicked() {
+            self.clicks.borrow_mut().push(i);
         }
         // an application that selects one row at the press takes a Ctrl+press on the selected
         // row away at its click, as a view that selects one row (K447; K554)
@@ -423,11 +478,27 @@ impl Window {
         } else {
             egui::Modifiers::NONE
         };
+        self.click_with(at, modifiers);
+    }
+
+    /// A click at `at` with `modifiers` held.
+    fn click_with(&mut self, at: egui::Pos2, modifiers: egui::Modifiers) {
+        self.click_by(at, egui::PointerButton::Primary, modifiers);
+    }
+
+    /// A click of `button` at `at` with `modifiers` held, as [`Window::click_with`].
+    fn click_by(&mut self, at: egui::Pos2, by: egui::PointerButton, modifiers: egui::Modifiers) {
         for pressed in [true, false] {
             let mut input = pointer(at, pressed);
             for event in &mut input.events {
-                if let egui::Event::PointerButton { modifiers: m, .. } = event {
+                if let egui::Event::PointerButton {
+                    modifiers: m,
+                    button,
+                    ..
+                } = event
+                {
                     *m = modifiers;
+                    *button = by;
                 }
             }
             if pressed {
@@ -756,6 +827,239 @@ fn the_keys_move_from_the_current_item() -> TestResult {
         }
         assert_eq!(window.current()?, [current], "{key}");
     }
+    Ok(())
+}
+
+/// K1185: the Menu key on the focused view asks for its context menu once, at the centre of the
+/// current item's cell as `QRect::center` gives it, whatever the pointer's place, after a click
+/// and after the keys moved the current item; Shift+F10 asks for none, nor the Menu key with
+/// the focus on a button.
+#[test]
+fn the_menu_key_asks_for_the_menu_at_the_current_cells_centre() -> TestResult {
+    use egui::{Key, Modifiers};
+    // K1185's own numbers: the cell 100..198 × 150..178 (Qt's last pixels) at (149, 164)
+    let k1185 = egui::Rect::from_min_max(egui::pos2(100.0, 150.0), egui::pos2(199.0, 179.0));
+    assert_eq!(
+        views::qt_centre(k1185, egui::Pos2::ZERO),
+        egui::pos2(149.0, 164.0)
+    );
+    // KQ-72.1: a list's row 0..314 × 72..95 of its viewport at (157, 83)
+    let row = egui::Rect::from_min_max(egui::pos2(0.0, 72.0), egui::pos2(315.0, 96.0));
+    assert_eq!(
+        views::qt_centre(row, egui::Pos2::ZERO),
+        egui::pos2(157.0, 83.0)
+    );
+    // KQ-72.2: a list's row −72..−49 of its viewport, the viewport at (2, 2) in the window, at
+    // y −58, Qt's integer division rounding toward zero; a tree's −192..−169 under a viewport
+    // at y 32 at −148
+    let above = egui::Rect::from_min_max(egui::pos2(2.0, -70.0), egui::pos2(317.0, -46.0));
+    assert_eq!(views::qt_centre(above, egui::pos2(2.0, 2.0)).y, -58.0);
+    let tree = egui::Rect::from_min_max(egui::pos2(0.0, -160.0), egui::pos2(100.0, -136.0));
+    assert_eq!(views::qt_centre(tree, egui::pos2(0.0, 32.0)).y, -148.0);
+    let centre = |cell: egui::Rect| views::qt_centre(cell, egui::Pos2::ZERO);
+    let mut window = Window::new();
+    window.click_cell(2, 1, false)?;
+    window.key_with(Modifiers::SHIFT, Key::F10);
+    assert!(window.menu_keys.borrow().is_empty(), "Shift+F10: none");
+    window.key(Key::Menu);
+    let want = centre(window.cell(2, 1)?);
+    assert_eq!(
+        *window.menu_keys.borrow(),
+        [want],
+        "after a click on (2, 1)"
+    );
+    assert!(
+        want != window.cell(2, 1)?.center(),
+        "egui's centre is another point"
+    );
+    window.menu_keys.borrow_mut().clear();
+    window.key(Key::ArrowDown);
+    window.key(Key::ArrowRight);
+    window.settle(moved(egui::pos2(5.0, 5.0)));
+    window.key(Key::Menu);
+    let want = centre(window.cell(3, 2)?);
+    assert_eq!(
+        *window.menu_keys.borrow(),
+        [want],
+        "(3, 2), the pointer away"
+    );
+    window.menu_keys.borrow_mut().clear();
+    window.focus_button(0)?;
+    window.key(Key::Menu);
+    assert!(
+        window.menu_keys.borrow().is_empty(),
+        "the focus on a button"
+    );
+    Ok(())
+}
+
+/// K1185: the Menu key asks for the menu at the current cell's centre where its row is
+/// scrolled out of the rows the body lays, outside the view, the cell where the rows laid put
+/// it; with no current item at the view's middle, its frame and its header in it; and for no
+/// current row laid disabled.
+#[test]
+fn the_menu_key_asks_where_the_current_cell_is_not_laid_and_with_none() -> TestResult {
+    use egui::Key;
+    let mut window = Window::of(40, true);
+    window.click_cell(2, 1, false)?;
+    let before = window.cell(2, 1)?;
+    window.rest();
+    window.wheel(400.0);
+    let first = *window.cells.borrow().keys().next().ok_or("rows laid")?;
+    assert!(first > 3, "row 2 scrolled away: rows from {first}");
+    let pitch = window.cell(first + 1, 1)?.top() - window.cell(first, 1)?.top();
+    let scrolled = window.cell(first, 1)?.top() - (before.top() + pitch * (first - 2) as f32);
+    window.key(Key::Menu);
+    // `QRect::center` in the viewport's whole pixels, Qt's integer division rounding toward
+    // zero (KQ-72.2), worked here apart from the crate's own function
+    let cell = before.translate(egui::vec2(0.0, scrolled));
+    let origin = window.view.borrow().min;
+    let whole = |v: f32| -> Result<i32, String> {
+        let n = v.round();
+        if (n - v).abs() > 1e-3 {
+            return Err(format!("{v} is no whole pixel"));
+        }
+        Ok(n as i32)
+    };
+    let qt = |low: f32, high: f32, o: f32| -> Result<f32, String> {
+        let (l, h, o) = (whole(low)?, whole(high)?, whole(o)?);
+        Ok((o + ((l - o) + (h - o) - 1) / 2) as f32)
+    };
+    let want = egui::pos2(
+        qt(cell.left(), cell.right(), origin.x)?,
+        qt(cell.top(), cell.bottom(), origin.y)?,
+    );
+    // a row 29 high halves exactly (top + bottom − 1 even): the floor and Qt's division part
+    // only at an even height, which `qt_centre`'s own pins above hold (KQ-72.2's list row, 24)
+    assert_eq!(*window.menu_keys.borrow(), [want], "row 2 out of view");
+    assert!(
+        want.y < window.view.borrow().top(),
+        "above the view, as Qt's: {want:?}"
+    );
+    window.menu_keys.borrow_mut().clear();
+
+    let mut window = Window::new();
+    window.click_empty()?;
+    assert_eq!(window.current()?, [], "none current");
+    window.key(Key::Menu);
+    let table = *window.table.borrow();
+    // KQ-72.3: (width / 2, (height − 1) / 2), rounded down, at three sizes
+    let view = |w: f32, h: f32| egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, h));
+    for (w, h, x, y) in [
+        (340.0, 202.0, 170.0, 100.0),
+        (341.0, 203.0, 170.0, 101.0),
+        (342.0, 204.0, 171.0, 101.0),
+    ] {
+        let at = views::menu_key_point(view(w, h), None, egui::Pos2::ZERO);
+        assert_eq!(at, egui::pos2(x, y));
+    }
+    assert_eq!(
+        *window.menu_keys.borrow(),
+        [egui::pos2(
+            table.left() + (0.5 * table.width()).floor(),
+            table.top() + (0.5 * (table.height() - 1.0)).floor()
+        )],
+        "the view's middle"
+    );
+
+    // a current row disabled later, laid and scrolled away
+    let mut window = Window::of(40, true);
+    window.click_cell(2, 1, false)?;
+    window.disabled.replace(vec![2]);
+    window.settle(idle());
+    window.key(Key::Menu);
+    assert!(
+        window.menu_keys.borrow().is_empty(),
+        "a disabled current row"
+    );
+    window.rest();
+    window.wheel(400.0);
+    assert!(
+        !window.cells.borrow().contains_key(&2),
+        "row 2 scrolled away"
+    );
+    window.key(Key::Menu);
+    assert!(
+        window.menu_keys.borrow().is_empty(),
+        "a disabled current row out of view"
+    );
+    Ok(())
+}
+
+/// Review AT MINOR 4: rows of two heights (`TableBody::heterogeneous_rows`) give no pitch that
+/// places a current row scrolled out of the rows laid, so the Menu key asks for no menu there;
+/// a current row laid is placed by its own cell.
+#[test]
+fn the_menu_key_places_no_row_out_of_view_among_rows_of_two_heights() -> TestResult {
+    use egui::Key;
+    let mut window = Window::of(40, true);
+    window.uneven.set(true);
+    window.settle(idle());
+    window.click_cell(2, 1, false)?;
+    window.key(Key::Menu);
+    let cell = window.cell(2, 1)?;
+    let origin = window.view.borrow().min;
+    assert_eq!(
+        *window.menu_keys.borrow(),
+        [views::qt_centre(cell, origin)],
+        "row 2 laid: its own cell"
+    );
+    window.menu_keys.borrow_mut().clear();
+    window.rest();
+    window.wheel(400.0);
+    assert!(
+        !window.cells.borrow().contains_key(&2),
+        "row 2 scrolled away"
+    );
+    window.key(Key::Menu);
+    assert!(
+        window.menu_keys.borrow().is_empty(),
+        "no pitch places row 2"
+    );
+    Ok(())
+}
+
+/// KQ-72.3: when the menu the Menu key opened with no current item closes, the first row that
+/// is not disabled is current, its first cell, nothing selected; a Menu key the application
+/// opens no menu for leaves none current.
+#[test]
+fn the_menu_key_s_menu_closing_makes_the_first_row_current() -> TestResult {
+    use egui::Key;
+    let menu = egui::Id::unique(MENU);
+    let mut window = Window::new();
+    window.disabled.replace(vec![0]);
+    window.opens_menu.set(true);
+    window.click_empty()?;
+    assert_eq!(window.current()?, [], "none current");
+    window.key(Key::Menu);
+    assert_eq!(
+        window.menu_keys.borrow().len(),
+        1,
+        "the key asked for the menu"
+    );
+    assert!(egui::Popup::is_id_open(&window.ctx, menu), "the menu open");
+    window.settle(idle());
+    assert_eq!(window.current()?, [], "none current while the menu is open");
+    egui::Popup::close_id(&window.ctx, menu);
+    window.settle(idle());
+    assert_eq!(window.selected(), None, "nothing selected");
+    assert_eq!(
+        window.current()?,
+        [(1, 0)],
+        "the first enabled row's first cell"
+    );
+
+    let mut window = Window::new();
+    window.click_empty()?;
+    window.key(Key::Menu);
+    assert_eq!(
+        window.menu_keys.borrow().len(),
+        1,
+        "the key asked for the menu"
+    );
+    window.settle(idle());
+    window.settle(idle());
+    assert_eq!(window.current()?, [], "no menu opened: none current");
     Ok(())
 }
 
@@ -4478,5 +4782,2609 @@ fn tab_and_ctrl_tab_leave_both_ways_at_a_disabled_end() -> TestResult {
         window.key(Key::Tab);
         assert_eq!(window.current()?, [from], "{case}: the current cell kept");
     }
+    Ok(())
+}
+
+impl Window {
+    /// A table of 12 rows, its body laying those in view alone, its view tall enough to show
+    /// them all with room under them (480 points: the harness's choice).
+    fn tall() -> Self {
+        let window = Self::of(12, true);
+        window.height.set(480.0);
+        window
+    }
+
+    /// The rows and the columns the table keeps selected ([`Table::selection`]), as the last pass
+    /// read them.
+    fn rows_picked(&self) -> Vec<usize> {
+        self.picked.borrow().0.clone()
+    }
+
+    fn columns_picked(&self) -> Vec<usize> {
+        self.picked.borrow().1.clone()
+    }
+
+    /// The current cell, as the table's ring shows it where no line is selected, read without
+    /// changing the selection.
+    fn ring(&self) -> Result<Vec<(usize, usize)>, String> {
+        self.ringed()
+    }
+}
+
+/// kde-more.md K1172, K1173 (a row-selecting view, `ExtendedSelection`), the table keeping its
+/// selection: Shift with Down and Up extends and shrinks from the anchor; Shift with End and
+/// Right moves along the row and keeps it; a Ctrl+click keeps the earlier rows and the range then
+/// runs from it; Ctrl+Down moves without selecting, and Shift+Down then replaces the range,
+/// keeping the rows before the Ctrl+click (KQ-78.3); Ctrl+A selects every row, a plain move
+/// then its row alone; a Shift+click selects from the anchor; Ctrl+Space turns the current row
+/// over, Space on it then adds it again (KQ-77.3); Ctrl+Shift+Home leaves the selection
+/// (K1173, KQ-78.3); the application's own `selected` is not read.
+#[test]
+fn several_rows_extend_and_turn_over_by_the_keys() -> TestResult {
+    use egui::{Key, Modifiers as M};
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Rows));
+    window.settle(idle());
+    window.click_cell(2, 0, false)?;
+    assert_eq!(window.rows_picked(), [2], "a click");
+    window.key_with(M::SHIFT, Key::ArrowDown);
+    window.key_with(M::SHIFT, Key::ArrowDown);
+    assert_eq!(window.rows_picked(), [2, 3, 4], "Shift+Down twice");
+    window.key_with(M::SHIFT, Key::ArrowUp);
+    assert_eq!(window.rows_picked(), [2, 3], "Shift+Up");
+    window.key_with(M::SHIFT, Key::End);
+    window.key_with(M::SHIFT, Key::ArrowLeft);
+    assert_eq!(
+        window.rows_picked(),
+        [2, 3],
+        "Shift+End and Shift+Left along the row"
+    );
+    let at = window.cell(7, 1)?.center();
+    window.click_with(at, M::CTRL);
+    assert_eq!(window.rows_picked(), [2, 3, 7], "a Ctrl+click");
+    window.key_with(M::SHIFT, Key::ArrowDown);
+    assert_eq!(
+        window.rows_picked(),
+        [2, 3, 7, 8],
+        "the range from the Ctrl+click"
+    );
+    window.key_with(M::CTRL, Key::ArrowDown);
+    assert_eq!(window.rows_picked(), [2, 3, 7, 8], "Ctrl+Down moves alone");
+    window.key_with(M::SHIFT, Key::ArrowDown);
+    assert_eq!(
+        window.rows_picked(),
+        [2, 3, 9, 10],
+        "Shift+Down after Ctrl+Down: the range replaced, what the Ctrl+click left kept (KQ-78.3)"
+    );
+    window.key_with(M::CTRL, Key::A);
+    assert_eq!(window.rows_picked(), (0..12).collect::<Vec<_>>(), "Ctrl+A");
+    window.key(Key::ArrowDown);
+    assert_eq!(window.rows_picked(), [11], "Down after Ctrl+A");
+    let at = window.cell(8, 0)?.center();
+    window.click_with(at, M::SHIFT);
+    assert_eq!(window.rows_picked(), [8, 9, 10, 11], "a Shift+click");
+    window.key_with(M::CTRL, Key::Space);
+    assert_eq!(window.rows_picked(), [9, 10, 11], "Ctrl+Space");
+    window.key(Key::Space);
+    assert_eq!(window.rows_picked(), [8, 9, 10, 11], "Space adds (KQ-77.3)");
+    window.key_with(M::SHIFT, Key::PageDown);
+    let paged = window.rows_picked();
+    let last = *paged.last().ok_or("none selected")?;
+    assert!(last > 9, "Shift+PageDown a page: {paged:?}");
+    assert_eq!(paged, (8..=last).collect::<Vec<_>>(), "from the anchor");
+    window.key_with(M::CTRL | M::SHIFT, Key::Home);
+    assert_eq!(window.rows_picked(), paged, "Ctrl+Shift+Home");
+    // the harness's own choice, row 0 by the last key's click, is not what the table draws
+    assert_eq!(window.selected(), Some(0), "the application's own choice");
+    assert!(!paged.contains(&0), "the application's selection not read");
+    Ok(())
+}
+
+/// kde-more.md K274 (1), K277, K282: one row at a time, the table keeping it: a Ctrl move inside
+/// the selected row deselects it, one to another row selects that alone; Shift with Down acts as
+/// Down; Ctrl+A changes nothing. Rows inserted and removed move it with its row (K275 (7)).
+#[test]
+fn one_row_at_a_time_turns_over_at_ctrl() -> TestResult {
+    use egui::{Key, Modifiers as M};
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Row));
+    window.settle(idle());
+    window.click_cell(5, 0, false)?;
+    assert_eq!(window.rows_picked(), [5], "a click");
+    window.key_with(M::CTRL, Key::ArrowRight);
+    assert_eq!(
+        window.rows_picked(),
+        [] as [usize; 0],
+        "Ctrl+Right in the row"
+    );
+    window.key_with(M::CTRL, Key::ArrowDown);
+    assert_eq!(window.rows_picked(), [6], "Ctrl+Down");
+    window.key_with(M::SHIFT, Key::ArrowDown);
+    assert_eq!(window.rows_picked(), [7], "Shift+Down as Down");
+    window.key_with(M::CTRL, Key::A);
+    assert_eq!(window.rows_picked(), [7], "Ctrl+A");
+    window.change(true, 0, 2);
+    assert_eq!(window.rows_picked(), [9], "two rows inserted above");
+    window.change(false, 0, 1);
+    assert_eq!(window.rows_picked(), [8], "one removed above");
+    Ok(())
+}
+
+/// The cases no measurement states, the selection as it was: a middle press with Ctrl or
+/// Shift; in a column-selecting table a middle press; a click with Ctrl and Shift together.
+#[test]
+fn what_no_measurement_states_leaves_the_selection_as_it_was() -> TestResult {
+    use egui::{Modifiers as M, PointerButton as B};
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Rows));
+    window.settle(idle());
+    window.click_cell(2, 0, false)?;
+    let at = window.cell(4, 0)?.center();
+    window.click_with(at, M::CTRL);
+    assert_eq!(window.rows_picked(), [2, 4], "a Ctrl+click");
+    let at = window.cell(6, 0)?.center();
+    for held in [M::CTRL, M::SHIFT, M::CTRL | M::SHIFT] {
+        window.click_by(at, B::Middle, held);
+        assert_eq!(window.rows_picked(), [2, 4], "a middle press with {held:?}");
+    }
+    window.click_with(at, M::CTRL | M::SHIFT);
+    assert_eq!(window.rows_picked(), [2, 4], "a click with Ctrl and Shift");
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Columns));
+    window.settle(idle());
+    window.click_cell(5, 1, false)?;
+    assert_eq!(window.columns_picked(), [1], "a click on (5, 1)");
+    let at = window.cell(5, 2)?.center();
+    window.click_by(at, B::Middle, M::NONE);
+    assert_eq!(window.columns_picked(), [1], "a middle press on (5, 2)");
+    Ok(())
+}
+
+/// KQ-78.4: a right press in a column-selecting table makes the pressed cell current and
+/// tells the right click; several columns, plain: on a selected column the selection kept, on
+/// an unselected one that column alone; with Shift or Ctrl nothing; one column at a time the
+/// pressed column alone, Shift and Ctrl held too. Down then selects the current column alone.
+#[test]
+fn a_right_press_in_a_column_table() -> TestResult {
+    use egui::{Key, Modifiers as M, PointerButton as B};
+    let two = |mode| -> Result<Window, Box<dyn std::error::Error>> {
+        let mut window = Window::tall();
+        window.mode.set(Some(mode));
+        window.settle(idle());
+        window.click_cell(5, 0, false)?;
+        let at = window.cell(5, 1)?.center();
+        window.click_with(at, M::CTRL);
+        Ok(window)
+    };
+    let mut window = two(tables::Selection::Columns)?;
+    assert_eq!(window.columns_picked(), [0, 1]);
+    let at = window.cell(8, 0)?.center();
+    window.click_by(at, B::Secondary, M::NONE);
+    assert_eq!(window.columns_picked(), [0, 1], "plain on column 0: kept");
+    assert_eq!(window.secondary.get(), Some(8), "the right click told");
+    for held in [M::SHIFT, M::CTRL] {
+        let at = window.cell(8, 2)?.center();
+        window.click_by(at, B::Secondary, held);
+        assert_eq!(
+            window.columns_picked(),
+            [0, 1],
+            "{held:?} on column 2: kept"
+        );
+    }
+    window.key(Key::ArrowDown);
+    assert_eq!(window.columns_picked(), [2], "Down: (9, 2), column 2 alone");
+    let mut window = two(tables::Selection::Columns)?;
+    let at = window.cell(8, 2)?.center();
+    window.click_by(at, B::Secondary, M::NONE);
+    assert_eq!(window.columns_picked(), [2], "plain on column 2: alone");
+    for held in [M::NONE, M::SHIFT, M::CTRL] {
+        let mut window = Window::tall();
+        window.mode.set(Some(tables::Selection::Column));
+        window.settle(idle());
+        window.click_cell(5, 1, false)?;
+        assert_eq!(window.columns_picked(), [1]);
+        let at = window.cell(8, 2)?.center();
+        window.click_by(at, B::Secondary, held);
+        assert_eq!(window.columns_picked(), [2], "one at a time, {held:?}");
+        let at = window.cell(8, 0)?.center();
+        window.click_by(at, B::Secondary, held);
+        assert_eq!(window.columns_picked(), [0], "one at a time, {held:?} on 0");
+    }
+    Ok(())
+}
+
+/// KQ-78.4's set-up (K1276; review AV, S1): one column at a time, after a click on (5, 0), a
+/// Ctrl+click or a Shift+click on (5, 1) selects column 1 alone; then on (7, 1), the selected
+/// column, a Ctrl+click turns it off at the press and a Shift+click keeps it (review AW, S2;
+/// both not measured, a row's Ctrl press waiting for its release, K447).
+#[test]
+fn one_column_at_a_time_a_modified_click_selects_its_column_alone() -> TestResult {
+    use egui::Modifiers as M;
+    for held in [M::CTRL, M::SHIFT] {
+        let mut window = Window::tall();
+        window.mode.set(Some(tables::Selection::Column));
+        window.settle(idle());
+        window.click_cell(5, 0, false)?;
+        assert_eq!(window.columns_picked(), [0], "{held:?}: a click on (5, 0)");
+        let at = window.cell(5, 1)?.center();
+        window.click_with(at, held);
+        assert_eq!(window.columns_picked(), [1], "{held:?} on (5, 1)");
+        let at = window.cell(7, 1)?.center();
+        window.click_with(at, held);
+        let want: &[usize] = if held == M::CTRL { &[] } else { &[1] };
+        assert_eq!(window.columns_picked(), want, "{held:?} on (7, 1)");
+    }
+    Ok(())
+}
+
+/// K447 (review AV, S3): one row at a time, the table keeping it, a Ctrl press on the selected
+/// row leaves it selected and its release deselects it; the next Ctrl press on it, no double
+/// click's second, selects it at the press. Press and release each in a pass of their own.
+#[test]
+fn one_row_at_a_time_a_ctrl_press_on_the_selected_row_waits_for_its_release() -> TestResult {
+    let ctrl = egui::Modifiers::CTRL;
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Row));
+    window.settle(idle());
+    window.click_cell(3, 0, false)?;
+    window.rest();
+    assert_eq!(window.rows_picked(), [3], "row 3 selected");
+    let at = window.cell(3, 0)?.center();
+    let held = |pressed| egui::RawInput {
+        events: vec![
+            egui::Event::ModifiersChanged(ctrl),
+            egui::Event::PointerMoved(at),
+            egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: ctrl,
+            },
+        ],
+        focused: true,
+        ..Default::default()
+    };
+    window.pass(held(true));
+    assert_eq!(window.rows_picked(), [3], "kept at the press");
+    window.pass(held(false));
+    assert_eq!(
+        window.rows_picked(),
+        [] as [usize; 0],
+        "deselected at the release"
+    );
+    window.rest();
+    window.pass(held(true));
+    assert_eq!(window.rows_picked(), [3], "the next press selects it");
+    window.pass(held(false));
+    window.rest();
+    assert_eq!(window.rows_picked(), [3], "its release keeps it");
+    Ok(())
+}
+
+/// K446, K447, K474 (review AW, S1; review AX, S2): the release a press on a selected row
+/// waits for counts where egui counts no click: after a hold past egui's 0.8 s (K474 held 1 s),
+/// under an atlas built with `Builder::keep_click_limit`, which keeps that limit for the mouse,
+/// and after a move on the row past the click distance, the theme's drag distance the install
+/// plugin sets (K544; not measured). One row at a time a Ctrl press on the selected row
+/// deselects it at such a release; with several selected a plain press on one of them selects
+/// it alone there. A release over another row changes nothing (not measured).
+#[test]
+fn a_press_left_to_its_release_counts_after_a_hold_or_a_move_on_the_row() -> TestResult {
+    use egui::Modifiers as M;
+    let r = light(&NtTheme::preset(Preset::KdeBreeze));
+    let drag = r.timings.drag_threshold_px.ok_or("a drag distance")?;
+    let button = |at, pressed, modifiers| {
+        pointer_by(at, egui::PointerButton::Primary, pressed, modifiers, false)
+    };
+    for (mode, row, modifiers, kept) in [
+        (tables::Selection::Row, 3, M::CTRL, vec![3]),
+        (tables::Selection::Rows, 5, M::NONE, vec![3, 5]),
+    ] {
+        let mut window = Window::tall();
+        window.mode.set(Some(mode));
+        window.settle(idle());
+        window.click_cell(3, 0, false)?;
+        if mode == tables::Selection::Rows {
+            let at = window.cell(5, 0)?.center();
+            window.click_with(at, M::CTRL);
+        }
+        window.rest();
+        let at = window.cell(row, 0)?.center();
+        window.pass(button(at, true, modifiers));
+        let mut input = idle();
+        input.events.push(egui::Event::ModifiersChanged(modifiers));
+        let to = window.cell(row + 2, 0)?.center();
+        input.events.push(egui::Event::PointerMoved(to));
+        window.pass(input);
+        window.pass(button(to, false, modifiers));
+        assert_eq!(
+            window.rows_picked(),
+            kept,
+            "{mode:?}: released over row {}",
+            row + 2
+        );
+    }
+    for moved in [false, true] {
+        for (mode, row, modifiers, kept, want) in [
+            (tables::Selection::Row, 3, M::CTRL, vec![3], vec![]),
+            (tables::Selection::Rows, 5, M::NONE, vec![3, 5], vec![5]),
+        ] {
+            let mut window = Window::tall();
+            window.mode.set(Some(mode));
+            window.keep_click_limit()?;
+            window.click_cell(3, 0, false)?;
+            if mode == tables::Selection::Rows {
+                let at = window.cell(5, 0)?.center();
+                window.click_with(at, M::CTRL);
+            }
+            window.rest();
+            let what = format!("{mode:?}, moved {moved}");
+            let at = window.cell(row, 0)?.center();
+            window.pass(button(at, true, modifiers));
+            let pressed = window.ctx.input(|i| i.time);
+            let to = if moved {
+                // past the click distance, egui's own and the theme's, on the row's first cell
+                let own = window.ctx.options(|o| o.input_options.max_click_dist);
+                let to = at + egui::vec2(drag.max(own) + 1.0, 0.0);
+                assert!(window.cell(row, 0)?.contains(to), "{what}: on the cell");
+                let mut input = idle();
+                input.events.push(egui::Event::ModifiersChanged(modifiers));
+                input.events.push(egui::Event::PointerMoved(to));
+                window.pass(input);
+                to
+            } else {
+                // a second of egui's clock with the button held, past egui's click duration
+                window.rest();
+                let held = window.ctx.input(|i| i.time) - pressed;
+                let most = window.ctx.options(|o| o.input_options.max_click_duration);
+                assert!(held > most, "{what}: held {held} s, past {most} s");
+                at
+            };
+            assert_eq!(window.rows_picked(), kept, "{what}: kept until the release");
+            window.pass(button(to, false, modifiers));
+            let clicked = window
+                .ctx
+                .input(|i| i.pointer.button_clicked(egui::PointerButton::Primary));
+            assert!(!clicked, "{what}: no click of egui's");
+            assert_eq!(window.rows_picked(), want, "{what}: at the release");
+        }
+    }
+    Ok(())
+}
+
+/// One pass's input: `by` pressed or released at `at` with `modifiers` held, the pointer moved
+/// there first; where `touch`, a touch starting or ending there besides, as egui-winit sends
+/// a touch's press and lift with the pointer's.
+fn pointer_by(
+    at: egui::Pos2,
+    by: egui::PointerButton,
+    pressed: bool,
+    modifiers: egui::Modifiers,
+    touch: bool,
+) -> egui::RawInput {
+    let mut events = vec![egui::Event::ModifiersChanged(modifiers)];
+    if touch {
+        events.push(egui::Event::Touch {
+            device_id: egui::TouchDeviceId(0),
+            id: egui::TouchId(0),
+            phase: if pressed {
+                egui::TouchPhase::Start
+            } else {
+                egui::TouchPhase::End
+            },
+            pos: at,
+            force: None,
+        });
+    }
+    events.push(egui::Event::PointerMoved(at));
+    events.push(egui::Event::PointerButton {
+        pos: at,
+        button: by,
+        pressed,
+        modifiers,
+    });
+    egui::RawInput {
+        events,
+        focused: true,
+        ..Default::default()
+    }
+}
+
+impl Window {
+    /// The atlas installed again, built with `Builder::keep_click_limit`, which keeps egui's
+    /// click duration for the mouse too, as `Window::made` builds it otherwise.
+    fn keep_click_limit(&mut self) -> TestResult {
+        use native_theme_egui::native_theme::MotionPreference;
+        let theme = NtTheme::preset(Preset::KdeBreeze);
+        let [light, light_inactive, dark, dark_inactive] = [
+            ThemeContext::light(),
+            ThemeContext::light().with_window_active(false),
+            ThemeContext::dark(),
+            ThemeContext::dark().with_window_active(false),
+        ]
+        .map(|ctx| theme.resolve(&ctx.with_motion(MotionPreference::Reduced)));
+        ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive)
+            .keep_click_limit()
+            .build()?
+            .install(&self.ctx);
+        self.settle(idle());
+        Ok(())
+    }
+
+    /// Rows 3 and 5 selected, several at a time, the table keeping them.
+    fn three_and_five(&mut self) -> TestResult {
+        self.mode.set(Some(tables::Selection::Rows));
+        self.settle(idle());
+        self.click_cell(3, 0, false)?;
+        let at = self.cell(5, 0)?.center();
+        self.click_with(at, egui::Modifiers::CTRL);
+        self.rest();
+        assert_eq!(self.rows_picked(), [3, 5], "rows 3 and 5");
+        Ok(())
+    }
+
+    /// A left press on the first column's title, dragged to row `row`'s first cell and released
+    /// there.
+    fn title_dragged_to(&mut self, row: usize) -> TestResult {
+        use egui::PointerButton::Primary;
+        let title = self.titles.borrow().first().copied().ok_or("no title")?;
+        let none = egui::Modifiers::NONE;
+        self.pass(pointer_by(title.center(), Primary, true, none, false));
+        let to = self.cell(row, 0)?.center();
+        let mut input = idle();
+        input.events.push(egui::Event::PointerMoved(to));
+        self.pass(input);
+        self.pass(pointer_by(to, Primary, false, none, false));
+        Ok(())
+    }
+}
+
+/// Review AX, M1: a press no row left to its release ends the wait an earlier press on a row
+/// left: after a middle click on row 5 (KQ-77.4: row 5 alone, its wait ended by the release)
+/// and Ctrl+A, a left press on a title dragged to row 5 and released there keeps every row;
+/// after a touch on row 5 that egui saw no release of (`PointerGone`, as egui-winit ends a
+/// cancelled touch), the same drag keeps rows 3 and 5 (both not measured).
+#[test]
+fn a_press_off_the_rows_ends_a_row_s_wait_for_its_release() -> TestResult {
+    use egui::{Key, Modifiers as M, PointerButton as B};
+    let mut window = Window::tall();
+    window.three_and_five()?;
+    let at = window.cell(5, 0)?.center();
+    window.click_by(at, B::Middle, M::NONE);
+    assert_eq!(window.rows_picked(), [5], "the middle click: row 5 alone");
+    window.rest();
+    window.key_with(M::CTRL, Key::A);
+    let every: Vec<usize> = (0..12).collect();
+    assert_eq!(window.rows_picked(), every, "Ctrl+A");
+    window.title_dragged_to(5)?;
+    assert_eq!(window.rows_picked(), every, "the title dragged to row 5");
+    let mut window = Window::tall();
+    window.three_and_five()?;
+    window.pass(pointer_by(at, B::Primary, true, M::NONE, true));
+    let mut input = idle();
+    input.events.push(egui::Event::Touch {
+        device_id: egui::TouchDeviceId(0),
+        id: egui::TouchId(0),
+        phase: egui::TouchPhase::Cancel,
+        pos: at,
+        force: None,
+    });
+    input.events.push(egui::Event::PointerGone);
+    window.settle(input);
+    assert_eq!(window.rows_picked(), [3, 5], "the touch cancelled");
+    window.rest();
+    window.title_dragged_to(5)?;
+    assert_eq!(window.rows_picked(), [3, 5], "the title dragged to row 5");
+    Ok(())
+}
+
+/// Review AX, S1: a touch on a selected row among several held past egui's click duration
+/// (`InputOptions::max_click_duration`, kept for a touch), and a press on one whose body a
+/// scroll the user made while it waited moved (a wheel turned while the button is held; not one
+/// still moving at the press), choose nothing at the release over the row (both not measured;
+/// K362 measured a scroll ending the other wait, the one for the scroll to the current row).
+#[test]
+fn a_long_touch_or_a_scroll_ends_a_row_s_wait_for_its_release() -> TestResult {
+    use egui::{Modifiers as M, PointerButton as B};
+    let mut window = Window::tall();
+    window.three_and_five()?;
+    let at = window.cell(5, 0)?.center();
+    window.pass(pointer_by(at, B::Primary, true, M::NONE, true));
+    let pressed = window.ctx.input(|i| i.time);
+    window.rest();
+    let held = window.ctx.input(|i| i.time) - pressed;
+    let most = window.ctx.options(|o| o.input_options.max_click_duration);
+    assert!(held > most, "held {held} s, past {most} s");
+    window.pass(pointer_by(at, B::Primary, false, M::NONE, true));
+    let clicked = window.ctx.input(|i| i.pointer.button_clicked(B::Primary));
+    assert!(!clicked, "no click of egui's");
+    assert_eq!(window.rows_picked(), [3, 5], "the long touch: kept");
+    let mut window = Window::of(16, false);
+    window.height.set(166.0);
+    window.three_and_five()?;
+    let at = window.cell(5, 0)?.center();
+    window.pass(pointer_by(at, B::Primary, true, M::NONE, false));
+    let mut input = idle();
+    input.events.push(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -20.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers: M::NONE,
+    });
+    window.pass(input);
+    for _ in 0..10 {
+        window.pass(idle());
+    }
+    let to = window.cell(5, 0)?.center();
+    assert_ne!(to, at, "the body scrolled");
+    window.pass(pointer_by(to, B::Primary, false, M::NONE, false));
+    assert_eq!(window.rows_picked(), [3, 5], "the scroll: kept");
+    Ok(())
+}
+
+/// What [`Window::held_through`] left: the rows selected and the current item.
+type Held = (Vec<usize>, Option<(usize, usize)>);
+
+impl Window {
+    /// Where `kept`, rows 3 and 5 selected by the table ([`Window::three_and_five`]), else row 0
+    /// clicked, the application selecting the row clicked; a left press on row 5 held, `change`
+    /// made to the rows while it is held, and the release at the press's place, over the row
+    /// numbered 5 then; the rows the table keeps selected after it, or the application's row,
+    /// and the current item.
+    fn held_through(
+        &mut self,
+        kept: bool,
+        change: impl FnOnce(&mut Self),
+    ) -> Result<Held, Box<dyn std::error::Error>> {
+        use egui::{Modifiers as M, PointerButton as B};
+        if kept {
+            self.three_and_five()?;
+        } else {
+            self.click_cell(0, 0, false)?;
+            self.rest();
+        }
+        let at = self.cell(5, 0)?.center();
+        self.pass(pointer_by(at, B::Primary, true, M::NONE, false));
+        change(self);
+        assert!(self.cell(5, 0)?.contains(at), "the pointer over row 5");
+        self.pass(pointer_by(at, B::Primary, false, M::NONE, false));
+        self.settle(idle());
+        let chosen = if kept {
+            self.rows_picked()
+        } else {
+            self.selected().into_iter().collect()
+        };
+        Ok((chosen, self.current_item.get()))
+    }
+
+    /// The rows reordered by `to`, each row's new number at its old one, told the table in the
+    /// next pass.
+    fn reordered(&mut self, to: Vec<usize>) {
+        *self.reorder.borrow_mut() = Some(to);
+        self.settle(idle());
+    }
+}
+
+/// Rows 5 and 6 of twelve swapped.
+fn five_and_six_swapped() -> Vec<usize> {
+    (0..12)
+        .map(|row| match row {
+            5 => 6,
+            6 => 5,
+            row => row,
+        })
+        .collect()
+}
+
+/// Review AY, M1; review AZ, M1 and MINOR 2: one row inserted at 0 during a press on row 5
+/// moves the press with its row: the release over the place of row 5, which now holds the row
+/// that was 4, never pressed, chooses nothing, the current item the pressed row's, (6, 0): the
+/// table's selection of rows 3 and 5 moved to rows 4 and 6, the application's row 0 kept, as
+/// egui's click on the row numbered 5 is told none (not measured).
+#[test]
+fn a_row_inserted_moves_a_row_s_wait_for_its_release() -> TestResult {
+    for (kept, want) in [(true, vec![4, 6]), (false, vec![0])] {
+        let mut window = Window::tall();
+        let held = window.held_through(kept, |window| window.change(true, 0, 1))?;
+        assert_eq!(
+            held,
+            (want, Some((6, 0))),
+            "kept {kept}: one row inserted at 0"
+        );
+    }
+    Ok(())
+}
+
+/// Review AZ, M1 and MINOR 2: rows 5 and 6 reordered during a press on row 5 move the press
+/// with its row: the release over the place of row 5, which now holds the row that was 6,
+/// chooses nothing, the current item (6, 0): the table's rows 3 and 6 kept, the application's
+/// row 0 kept (not measured).
+#[test]
+fn rows_reordered_move_a_row_s_press_with_its_row() -> TestResult {
+    for (kept, want) in [(true, vec![3, 6]), (false, vec![0])] {
+        let mut window = Window::tall();
+        let held = window.held_through(kept, |window| window.reordered(five_and_six_swapped()))?;
+        assert_eq!(
+            held,
+            (want, Some((6, 0))),
+            "kept {kept}: rows 5 and 6 swapped"
+        );
+    }
+    Ok(())
+}
+
+/// Review AZ, M1 and MINOR 2: row 0 removed during a press on row 5 moves the press back with
+/// its row: the release over the place of row 5, which now holds the row that was 6, chooses
+/// nothing, the current item (4, 0): the table's rows 2 and 4 kept, the application's row 0,
+/// as it holds it, kept (not measured).
+#[test]
+fn a_row_removed_above_moves_a_row_s_press_with_its_row() -> TestResult {
+    for (kept, want) in [(true, vec![2, 4]), (false, vec![0])] {
+        let mut window = Window::tall();
+        let held = window.held_through(kept, |window| window.change(false, 0, 1))?;
+        assert_eq!(held, (want, Some((4, 0))), "kept {kept}: row 0 removed");
+    }
+    Ok(())
+}
+
+/// Review AY, M1; review AZ, MINOR 2: the pressed row removed while its press waits for its
+/// release ends the wait: the release over the row numbered 5 then, the one that was 6, keeps
+/// row 3, and the row above the removed one is current, (4, 0), as KQ-77.5 has it (the hold
+/// not measured).
+#[test]
+fn a_row_removed_ends_its_wait_for_its_release() -> TestResult {
+    let mut window = Window::tall();
+    let held = window.held_through(true, |window| window.change(false, 5, 1))?;
+    assert_eq!(held, (vec![3], Some((4, 0))), "row 5 removed");
+    Ok(())
+}
+
+/// Review AY, M1; review AZ, M1 and MINOR 2: the rows replaced ([`Table::rows_key`]) during a
+/// press on row 5 end the press: the release over row 5 of the new rows chooses nothing and
+/// leaves none current (K273 (5)): the table selects nothing, the application keeps row 0 (the
+/// hold not measured).
+#[test]
+fn rows_replaced_end_a_row_s_wait_for_its_release() -> TestResult {
+    for (kept, want) in [(true, vec![]), (false, vec![0])] {
+        let mut window = Window::tall();
+        let held = window.held_through(kept, |window| window.replace(12))?;
+        assert_eq!(held, (want, None), "kept {kept}: the rows replaced");
+    }
+    Ok(())
+}
+
+/// Review AZ, M1: egui tracks a press by the row's number. Row 0 clicked, the application
+/// selecting at the click, a press on row 5 held and one row inserted at 0: the row numbered 5
+/// under the still pointer, the one that was 4, is drawn hovered, not pressed, as before the
+/// press (not measured).
+#[test]
+fn a_row_inserted_during_a_hold_is_not_drawn_pressed() -> TestResult {
+    use egui::{Modifiers as M, PointerButton as B};
+    let mut window = Window::tall();
+    window.click_cell(0, 0, false)?;
+    window.rest();
+    let cell = window.cell(5, 0)?;
+    let (at, spot) = (
+        cell.center(),
+        egui::pos2(cell.right() - 6.0, cell.bottom() - 4.0),
+    );
+    let colour = |window: &Window| {
+        let picture = Picture::of(&window.ctx, window.out.shapes.clone());
+        picture.at(egui::Color32::BLACK, spot)
+    };
+    let mut input = idle();
+    input.events.push(egui::Event::PointerMoved(at));
+    window.settle(input);
+    let hovered = colour(&window);
+    window.pass(pointer_by(at, B::Primary, true, M::NONE, false));
+    for _ in 0..3 {
+        window.pass(idle());
+    }
+    assert_ne!(colour(&window), hovered, "row 5 drawn pressed");
+    window.change(true, 0, 1);
+    assert_eq!(
+        colour(&window),
+        hovered,
+        "the row now numbered 5 drawn hovered"
+    );
+    Ok(())
+}
+
+/// Review AZ, M1: a key during a press's hold moves the current item on and the hold does not
+/// put it back: row 5 pressed and held, Down: the current item is (6, 0) while the button is
+/// held and after its release (not measured).
+#[test]
+fn a_key_during_a_hold_moves_the_current_item_for_good() -> TestResult {
+    use egui::{Modifiers as M, PointerButton as B};
+    let mut window = Window::tall();
+    let at = window.cell(5, 0)?.center();
+    window.pass(pointer_by(at, B::Primary, true, M::NONE, false));
+    window.pass(idle());
+    assert_eq!(window.current_item.get(), Some((5, 0)), "the press");
+    window.pass(pressed(egui::Key::ArrowDown));
+    for _ in 0..3 {
+        window.pass(idle());
+    }
+    assert_eq!(window.current_item.get(), Some((6, 0)), "Down, held");
+    window.pass(pointer_by(at, B::Primary, false, M::NONE, false));
+    window.settle(idle());
+    assert_eq!(window.current_item.get(), Some((6, 0)), "Down, released");
+    Ok(())
+}
+
+/// Review AZ, MINOR 1: the release of a press on row 5, among rows 3 and 5 selected, and the
+/// next press in one slow frame are read in their order: the release chooses row 5 alone, as
+/// K446 measured the release, where the next press is on a title, or is the second of a fast
+/// double click on row 5 (one frame holding both not measured).
+#[test]
+fn a_release_before_a_press_in_one_pass_chooses_its_row() -> TestResult {
+    use egui::{Modifiers as M, PointerButton as B};
+    for title in [true, false] {
+        let mut window = Window::tall();
+        window.three_and_five()?;
+        let at = window.cell(5, 0)?.center();
+        let next = if title {
+            window
+                .titles
+                .borrow()
+                .first()
+                .copied()
+                .ok_or("no title")?
+                .center()
+        } else {
+            at
+        };
+        window.pass(pointer_by(at, B::Primary, true, M::NONE, false));
+        let mut input = pointer_by(at, B::Primary, false, M::NONE, false);
+        input
+            .events
+            .extend(pointer_by(next, B::Primary, true, M::NONE, false).events);
+        window.pass(input);
+        assert_eq!(window.rows_picked(), [5], "title {title}: the slow frame");
+        window.pass(pointer_by(next, B::Primary, false, M::NONE, false));
+        window.settle(idle());
+        assert_eq!(window.rows_picked(), [5], "title {title}: the next release");
+    }
+    Ok(())
+}
+
+/// Review AZ, S1: a wheel the user turns while a press on row 5, among rows 3 and 5 selected,
+/// waits for its release ends the wait though the table asks for its own scroll in the pass
+/// the wheel's scroll first shows in (the wait the press started ending there, K503) or in the
+/// pass before: the release over row 5 chooses nothing (not measured). The wheel turned in the
+/// pass just before the wait's end, which moves the body first at that end; and turned in a
+/// pass of no time after the one before, which egui's smoothing moves no part of, so that the
+/// body moves first in the pass after the end, while egui still smooths the wheel.
+#[test]
+fn a_wheel_just_before_the_wait_s_end_ends_a_row_s_wait_for_its_release() -> TestResult {
+    use egui::{Modifiers as M, PointerButton as B};
+    for no_time in [false, true] {
+        let mut window = Window::of(16, false);
+        window.height.set(166.0);
+        window.three_and_five()?;
+        let here = window.cell(5, 0)?.center();
+        let start = window.ctx.input(|i| i.time) + 0.02;
+        let mut press = pointer_by(here, B::Primary, true, M::NONE, false);
+        press.time = Some(start);
+        window.pass(press);
+        for k in 1..=4 {
+            window.pass(at(start + 0.1 * f64::from(k)));
+        }
+        let mut wheel = at(start + if no_time { 0.4 } else { 0.48 });
+        if no_time {
+            wheel.predicted_dt = 0.0;
+        }
+        wheel.events.push(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -20.0),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+            modifiers: M::NONE,
+        });
+        let before = window.cell(5, 0)?.top();
+        window.pass(wheel);
+        window.pass(at(start + 0.52));
+        for k in 1..=20 {
+            window.pass(at(start + 0.52 + 0.02 * f64::from(k)));
+        }
+        assert_ne!(
+            window.cell(5, 0)?.top(),
+            before,
+            "no time {no_time}: scrolled"
+        );
+        let to = window.cell(5, 0)?.center();
+        window.pass(pointer_by(to, B::Primary, false, M::NONE, false));
+        assert_eq!(window.rows_picked(), [3, 5], "no time {no_time}: kept");
+    }
+    Ok(())
+}
+
+/// Review AY, S1: the table's own scroll ends no press's wait for its release: rows 3 and the
+/// first row the view shows in part selected, a left press on that row's part in view held
+/// past the wait the press starts (K503), whose end scrolls the row whole under the still
+/// pointer, and released there: the row is selected alone (a part-shown row held past the
+/// wait not measured).
+#[test]
+fn the_table_s_own_scroll_ends_no_wait_for_a_release() -> TestResult {
+    use egui::{Modifiers as M, PointerButton as B};
+    let mut window = Window::of(16, false);
+    window.height.set(166.0);
+    window.mode.set(Some(tables::Selection::Rows));
+    window.settle(idle());
+    let (row, at) = part_shown(&window)?;
+    window.click_cell(3, 0, false)?;
+    window.click_with(at, M::CTRL);
+    window.rest();
+    window.wheel(-200.0);
+    assert_eq!(part_shown(&window)?, (row, at), "row {row} in part again");
+    assert_eq!(window.rows_picked(), [3, row], "rows 3 and {row}");
+    window.pass(pointer_by(at, B::Primary, true, M::NONE, false));
+    window.rest();
+    assert!(window.in_view(row)?, "row {row} whole after the wait");
+    assert!(
+        window.cell(row, 1)?.contains(at),
+        "the pointer still over row {row}"
+    );
+    window.pass(pointer_by(at, B::Primary, false, M::NONE, false));
+    assert_eq!(window.rows_picked(), [row], "row {row} alone");
+    Ok(())
+}
+
+/// Review AY, MINOR 4: a wheel's notch egui still smooths at a left press on row 3, among rows
+/// 3 and 5 selected, moves the body after the press and ends no wait for its release: held
+/// until the body stands still and released over the row, row 3 is selected alone (not
+/// measured).
+#[test]
+fn a_scroll_still_moving_at_the_press_ends_no_wait_for_its_release() -> TestResult {
+    use egui::{Modifiers as M, PointerButton as B};
+    let mut window = Window::of(16, false);
+    window.height.set(166.0);
+    window.three_and_five()?;
+    let at = window.cell(3, 0)?.center();
+    let mut input = idle();
+    input.events.push(egui::Event::PointerMoved(at));
+    input.events.push(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -10.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers: M::NONE,
+    });
+    window.pass(input);
+    window.pass(pointer_by(at, B::Primary, true, M::NONE, false));
+    let pressed = window.cell(3, 0)?;
+    window.rest();
+    let rested = window.cell(3, 0)?;
+    assert_ne!(
+        rested.top(),
+        pressed.top(),
+        "the body moved after the press"
+    );
+    assert!(rested.contains(at), "the pointer still over row 3");
+    window.pass(pointer_by(at, B::Primary, false, M::NONE, false));
+    assert_eq!(window.rows_picked(), [3], "row 3 alone");
+    Ok(())
+}
+
+/// Review AY, MINOR 2 (a): after a touch on row 5, among rows 3 and 5 selected, that egui saw
+/// no release of (`PointerGone`, as egui-winit ends a cancelled touch), one slow frame holding
+/// a left press on a title, a move to row 5 and the release there keeps rows 3 and 5: the
+/// press in that pass ends the touch's wait before its release is read (not measured).
+#[test]
+fn a_press_and_a_release_in_one_pass_end_an_older_wait() -> TestResult {
+    use egui::{Modifiers as M, PointerButton as B};
+    let mut window = Window::tall();
+    window.three_and_five()?;
+    let at = window.cell(5, 0)?.center();
+    window.pass(pointer_by(at, B::Primary, true, M::NONE, true));
+    let mut input = idle();
+    input.events.push(egui::Event::Touch {
+        device_id: egui::TouchDeviceId(0),
+        id: egui::TouchId(0),
+        phase: egui::TouchPhase::Cancel,
+        pos: at,
+        force: None,
+    });
+    input.events.push(egui::Event::PointerGone);
+    window.settle(input);
+    assert_eq!(window.rows_picked(), [3, 5], "the touch cancelled");
+    let title = window.titles.borrow().first().copied().ok_or("no title")?;
+    let mut input = pointer_by(title.center(), B::Primary, true, M::NONE, false);
+    let release = pointer_by(at, B::Primary, false, M::NONE, false);
+    input.events.extend(release.events);
+    window.pass(input);
+    assert_eq!(window.rows_picked(), [3, 5], "the slow frame");
+    Ok(())
+}
+
+/// Review AY, MINOR 2 (b): a left press on row 5, among rows 3 and 5 selected, released in a
+/// pass that did not show the table, a press there too, and that press's release over row 5
+/// once the table is shown again keep rows 3 and 5 (not measured).
+#[test]
+fn a_pass_without_the_table_ends_a_row_s_wait_for_its_release() -> TestResult {
+    use egui::{Modifiers as M, PointerButton as B};
+    let mut window = Window::tall();
+    window.three_and_five()?;
+    let at = window.cell(5, 0)?.center();
+    window.pass(pointer_by(at, B::Primary, true, M::NONE, false));
+    for pressed in [false, true] {
+        let input = pointer_by(at, B::Primary, pressed, M::NONE, false);
+        let _ = pass(&window.ctx, input, |_| {});
+    }
+    window.pass(idle());
+    window.pass(pointer_by(at, B::Primary, false, M::NONE, false));
+    assert_eq!(
+        window.rows_picked(),
+        [3, 5],
+        "the release after the hidden passes"
+    );
+    Ok(())
+}
+
+/// Review AY, MINOR 4: the right button pressed in the pass of a left press on row 5, among
+/// rows 3 and 5 selected, and released before it: the left release over row 5 keeps rows 3
+/// and 5, another button's release ending the wait (not measured).
+#[test]
+fn another_button_s_release_ends_a_row_s_wait_for_its_release() -> TestResult {
+    use egui::{Modifiers as M, PointerButton as B};
+    let mut window = Window::tall();
+    window.three_and_five()?;
+    let at = window.cell(5, 0)?.center();
+    let mut input = pointer_by(at, B::Primary, true, M::NONE, false);
+    input.events.push(egui::Event::PointerButton {
+        pos: at,
+        button: B::Secondary,
+        pressed: true,
+        modifiers: M::NONE,
+    });
+    window.pass(input);
+    window.pass(pointer_by(at, B::Secondary, false, M::NONE, false));
+    window.pass(pointer_by(at, B::Primary, false, M::NONE, false));
+    assert_eq!(window.rows_picked(), [3, 5], "the right release first");
+    Ok(())
+}
+
+/// KQ-78.2: Ctrl+Tab and Ctrl+Shift+Tab move as Tab and Shift+Tab, wrapping inside the table,
+/// the focus kept; several rows keep their selection; one row at a time a move inside the
+/// current row turns it over and one to another row selects that alone.
+#[test]
+fn ctrl_tab_moves_as_tab_and_selects_as_a_control_move() -> TestResult {
+    use egui::{Key, Modifiers as M};
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Rows));
+    window.settle(idle());
+    window.click_cell(5, 1, false)?;
+    let at = window.cell(8, 0)?.center();
+    window.click_with(at, M::CTRL);
+    assert_eq!(window.rows_picked(), [5, 8]);
+    window.key_with(M::CTRL, Key::Tab);
+    window.key_with(M::CTRL, Key::Tab);
+    window.key_with(M::CTRL, Key::Tab);
+    assert_eq!(window.rows_picked(), [5, 8], "Ctrl+Tab three times: kept");
+    assert!(window.table_focused(), "the focus kept");
+    window.click_cell(11, 2, false)?;
+    window.key_with(M::CTRL, Key::Tab);
+    assert_eq!(window.rows_picked(), [11], "the wrap to (0, 0): kept");
+    assert!(window.table_focused(), "the focus kept at the wrap");
+    window.key(Key::ArrowDown);
+    assert_eq!(window.rows_picked(), [1], "(0, 0) current: Down to row 1");
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Row));
+    window.settle(idle());
+    window.click_cell(5, 1, false)?;
+    window.key_with(M::CTRL, Key::Tab);
+    assert_eq!(window.rows_picked(), [] as [usize; 0], "inside row 5: off");
+    window.key_with(M::CTRL | M::SHIFT, Key::Tab);
+    assert_eq!(window.rows_picked(), [5], "Ctrl+Shift+Tab: on again");
+    window.key_with(M::CTRL | M::SHIFT, Key::Tab);
+    window.key_with(M::CTRL | M::SHIFT, Key::Tab);
+    assert_eq!(window.rows_picked(), [4], "to (4, 2): row 4 alone");
+    Ok(())
+}
+
+/// KQ-78.3: Ctrl+Shift+Home and Ctrl+Shift+End select no range and move the anchor: after a
+/// click on row 3 and a Ctrl+click on row 5, Ctrl+Shift+Home then a Shift+click on row 2
+/// selects rows 0 to 3; Ctrl+Shift+End then a Shift+click on row 8 rows 3 and 8 to 11.
+#[test]
+fn ctrl_shift_home_and_end_move_the_anchor() -> TestResult {
+    use egui::{Key, Modifiers as M};
+    for (key, row, want) in [
+        (Key::Home, 2, vec![0, 1, 2, 3]),
+        (Key::End, 8, vec![3, 8, 9, 10, 11]),
+    ] {
+        let mut window = Window::tall();
+        window.mode.set(Some(tables::Selection::Rows));
+        window.settle(idle());
+        window.click_cell(3, 1, false)?;
+        let at = window.cell(5, 1)?.center();
+        window.click_with(at, M::CTRL);
+        window.key_with(M::CTRL | M::SHIFT, key);
+        assert_eq!(window.rows_picked(), [3, 5], "{key:?}: no range");
+        let at = window.cell(row, 1)?.center();
+        window.click_with(at, M::SHIFT);
+        assert_eq!(window.rows_picked(), want, "{key:?}, Shift+click {row}");
+    }
+    Ok(())
+}
+
+/// A press of `by` at `at` with `modifiers` held, in its own pass, not released.
+fn press_by(at: egui::Pos2, by: egui::PointerButton, modifiers: egui::Modifiers) -> egui::RawInput {
+    let mut input = pointer(at, true);
+    for event in &mut input.events {
+        if let egui::Event::PointerButton {
+            modifiers: m,
+            button,
+            ..
+        } = event
+        {
+            *m = modifiers;
+            *button = by;
+        }
+    }
+    input
+        .events
+        .insert(0, egui::Event::ModifiersChanged(modifiers));
+    input
+}
+
+/// KQ-77.5 (review AU, M1): several rows selected, the current row removed, the row above is
+/// current and unselected, the other rows kept as they move; a following Down selects its row
+/// alone. One row at a time the row after it is current and selected (K275 (7)).
+#[test]
+fn removing_the_current_row_among_several_makes_the_row_above_current() -> TestResult {
+    use egui::{Key, Modifiers as M};
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Rows));
+    window.settle(idle());
+    window.click_cell(2, 0, false)?;
+    for row in [8, 5] {
+        let at = window.cell(row, 0)?.center();
+        window.click_with(at, M::CTRL);
+    }
+    assert_eq!(window.rows_picked(), [2, 5, 8], "rows 2, 5, 8, 5 current");
+    window.change(false, 5, 1);
+    assert_eq!(window.rows_picked(), [2, 7], "rows 2 and 7 (the old 8)");
+    assert_eq!(window.ring()?, [(4, 0)], "row 4 current, unselected");
+    window.key(Key::ArrowDown);
+    assert_eq!(window.rows_picked(), [5], "Down: its row alone");
+    // the review's case: one row selected, the current one not
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Rows));
+    window.settle(idle());
+    window.click_cell(5, 0, false)?;
+    window.key_with(M::CTRL, Key::ArrowDown);
+    window.key_with(M::CTRL, Key::ArrowDown);
+    window.change(false, 7, 1);
+    assert_eq!(window.rows_picked(), [5], "row 5 kept");
+    assert_eq!(window.ring()?, [(6, 0)], "row 6 current");
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Row));
+    window.settle(idle());
+    window.click_cell(5, 0, false)?;
+    window.change(false, 5, 1);
+    assert_eq!(
+        window.rows_picked(),
+        [5],
+        "one at a time: the next row selected"
+    );
+    Ok(())
+}
+
+/// K274 (1) (review AU, S1): one row at a time, Space after the Tab in selects the current row.
+#[test]
+fn one_row_at_a_time_space_selects_the_current_row() -> TestResult {
+    use egui::Key;
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Row));
+    window.settle(idle());
+    window.focus_button(0)?;
+    window.key(Key::Tab);
+    assert_eq!(window.ring()?, [(0, 0)], "the Tab in");
+    assert_eq!(window.rows_picked(), [] as [usize; 0]);
+    window.key(Key::Space);
+    assert_eq!(window.rows_picked(), [0], "Space");
+    Ok(())
+}
+
+/// KQ-77.4: the middle button as the left: on an unselected row its row alone; on a row of
+/// several selected the press keeps them and its release leaves its row alone.
+#[test]
+fn a_middle_press_acts_as_a_left_one() -> TestResult {
+    use egui::{Modifiers as M, PointerButton as B};
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Rows));
+    window.settle(idle());
+    window.click_cell(3, 0, false)?;
+    let at = window.cell(5, 0)?.center();
+    window.click_with(at, M::CTRL);
+    assert_eq!(window.rows_picked(), [3, 5]);
+    let at = window.cell(8, 1)?.center();
+    window.click_by(at, B::Middle, M::NONE);
+    assert_eq!(window.rows_picked(), [8], "on row 8");
+    window.click_cell(3, 0, false)?;
+    let at = window.cell(5, 0)?.center();
+    window.click_with(at, M::CTRL);
+    let at = window.cell(3, 1)?.center();
+    window.pass(press_by(at, B::Middle, M::NONE));
+    assert_eq!(window.rows_picked(), [3, 5], "the press keeps them");
+    let mut release = pointer(at, false);
+    for event in &mut release.events {
+        if let egui::Event::PointerButton { button, .. } = event {
+            *button = B::Middle;
+        }
+    }
+    window.settle(release);
+    assert_eq!(window.rows_picked(), [3], "the release: row 3 alone");
+    Ok(())
+}
+
+/// KQ-77.6, KQ-77.13, KQ-77.10: a right press with Ctrl or Shift moves the current row alone,
+/// the selection kept and the right click told; without them it selects an unselected row
+/// alone and keeps a selection it lands in, its row then the anchor a Shift+click's range runs
+/// from, which replaces the selection. Where the application selects, no click is reported for
+/// it with Ctrl.
+#[test]
+fn a_right_press_keeps_or_anchors_the_selection() -> TestResult {
+    use egui::{Modifiers as M, PointerButton as B};
+    let several = |window: &mut Window| -> TestResult {
+        window.click_cell(3, 0, false)?;
+        let at = window.cell(5, 0)?.center();
+        window.click_with(at, M::CTRL);
+        assert_eq!(window.rows_picked(), [3, 5]);
+        Ok(())
+    };
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Rows));
+    window.settle(idle());
+    several(&mut window)?;
+    let at = window.cell(8, 1)?.center();
+    window.click_by(at, B::Secondary, M::CTRL);
+    assert_eq!(window.rows_picked(), [3, 5], "Ctrl+right on 8");
+    assert_eq!(window.ring()?, [(8, 1)], "row 8 current, unselected");
+    assert_eq!(window.secondary.get(), Some(8), "the right click told");
+    let at = window.cell(3, 1)?.center();
+    window.click_by(at, B::Secondary, M::SHIFT);
+    assert_eq!(window.rows_picked(), [3, 5], "Shift+right on 3");
+    let at = window.cell(8, 1)?.center();
+    window.click_by(at, B::Secondary, M::NONE);
+    assert_eq!(
+        window.rows_picked(),
+        [8],
+        "a right press on 8: row 8 alone (K380)"
+    );
+    several(&mut window)?;
+    let at = window.cell(3, 1)?.center();
+    window.click_by(at, B::Secondary, M::NONE);
+    assert_eq!(
+        window.rows_picked(),
+        [3, 5],
+        "a right press on 3 keeps them"
+    );
+    let at = window.cell(1, 1)?.center();
+    window.click_with(at, M::SHIFT);
+    assert_eq!(window.rows_picked(), [1, 2, 3], "Shift+click 1: from row 3");
+    let mut window = Window::tall();
+    window.settle(idle());
+    window.click_cell(3, 0, false)?;
+    assert_eq!(window.selected(), Some(3));
+    let at = window.cell(8, 1)?.center();
+    window.click_by(at, B::Secondary, M::CTRL);
+    assert_eq!(
+        window.selected(),
+        Some(3),
+        "the application's: no click for Ctrl+right"
+    );
+    Ok(())
+}
+
+/// KQ-77.7, KQ-77.8, K1183 (review AU, S2 and MINOR 4): a title's press makes (0, column)
+/// current, row 0 disabled too; where several columns are selected Shift selects the range
+/// from the anchor column and Ctrl turns the column over; Down then moves down the column, the
+/// column kept.
+#[test]
+fn a_titles_press_makes_the_columns_first_cell_current() -> TestResult {
+    use egui::{Key, Modifiers as M};
+    let titled = |mode| -> Result<Window, Box<dyn std::error::Error>> {
+        let mut window = Window::tall();
+        window.mode.set(Some(mode));
+        window.settle(idle());
+        window.click_cell(5, 1, false)?;
+        Ok(window)
+    };
+    let mut window = titled(tables::Selection::Columns)?;
+    let title = |window: &Window, column: usize| -> Result<egui::Pos2, String> {
+        let titles = window.titles.borrow();
+        Ok(titles.get(column).ok_or("no title")?.center())
+    };
+    let at = title(&window, 2)?;
+    window.click_with(at, M::SHIFT);
+    assert_eq!(window.columns_picked(), [1, 2], "Shift on title 2");
+    let mut window = titled(tables::Selection::Columns)?;
+    let at = title(&window, 2)?;
+    window.click_with(at, M::CTRL);
+    assert_eq!(window.columns_picked(), [1, 2], "Ctrl on title 2");
+    let at = title(&window, 1)?;
+    window.click_with(at, M::CTRL);
+    assert_eq!(window.columns_picked(), [2], "Ctrl on title 1");
+    let mut window = titled(tables::Selection::Columns)?;
+    window.click_title(1)?;
+    window.key(Key::ArrowDown);
+    assert_eq!(window.columns_picked(), [1], "Down keeps column 1");
+    window.key_with(M::CTRL, Key::Space);
+    assert_eq!(window.ring()?, [(1, 1)], "(1, 1) current");
+    for mode in [tables::Selection::Columns, tables::Selection::Nothing] {
+        let mut window = Window::tall();
+        window.mode.set(Some(mode));
+        window.disabled.borrow_mut().push(0);
+        window.settle(idle());
+        window.click_title(2)?;
+        window.key(Key::ArrowDown);
+        if mode == tables::Selection::Columns {
+            window.key_with(M::CTRL, Key::Space);
+        }
+        assert_eq!(
+            window.ring()?,
+            [(1, 2)],
+            "{mode:?}: (0, 2) current, Down (1, 2)"
+        );
+    }
+    Ok(())
+}
+
+/// K276 (review AU, S4): a press on a column's resize handle, which egui_extras lays over the
+/// titles' edges, neither selects a column nor makes a cell current.
+#[test]
+fn a_press_on_a_resize_handle_chooses_no_column() -> TestResult {
+    let mut window = Window::tall();
+    window.resizable.set(true);
+    window.mode.set(Some(tables::Selection::Columns));
+    window.settle(idle());
+    let (first, second) = {
+        let titles = window.titles.borrow();
+        let first = *titles.first().ok_or("no title")?;
+        let second = *titles.get(1).ok_or("no second title")?;
+        (first, second)
+    };
+    let x = 0.5 * (first.right() + second.left());
+    window.click_at(egui::pos2(x, first.center().y), false);
+    assert_eq!(window.columns_picked(), [] as [usize; 0], "no column");
+    assert_eq!(window.ring()?, [] as [(usize, usize); 0], "no current cell");
+    // the title's middle still chooses
+    window.click_title(1)?;
+    assert_eq!(window.columns_picked(), [1], "title 1");
+    // KQ-78.5: with a current cell and a selected column, nothing changes
+    window.click_at(egui::pos2(x, first.center().y), false);
+    assert_eq!(window.columns_picked(), [1], "column 1 kept");
+    // KQ-78.7: from the button before, the press gives the table the focus, nothing current
+    for mode in [tables::Selection::Columns, tables::Selection::Nothing] {
+        let mut window = Window::tall();
+        window.resizable.set(true);
+        window.mode.set(Some(mode));
+        window.settle(idle());
+        window.focus_button(0)?;
+        window.click_at(egui::pos2(x, first.center().y), false);
+        assert!(window.table_focused(), "{mode:?}: the table focused");
+        assert_eq!(
+            window.ring()?,
+            [] as [(usize, usize); 0],
+            "{mode:?}: none current"
+        );
+        assert_eq!(
+            window.columns_picked(),
+            [] as [usize; 0],
+            "{mode:?}: none selected"
+        );
+    }
+    Ok(())
+}
+
+/// KQ-77.2: Tab acts as Right and Shift+Tab as Left, the target's line selected alone, from a
+/// row's end to the next row's first cell.
+#[test]
+fn tab_selects_as_right_does() -> TestResult {
+    use egui::{Key, Modifiers as M};
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Rows));
+    window.settle(idle());
+    window.click_cell(5, 0, false)?;
+    let at = window.cell(8, 0)?.center();
+    window.click_with(at, M::CTRL);
+    assert_eq!(window.rows_picked(), [5, 8]);
+    window.key(Key::Tab);
+    assert_eq!(window.rows_picked(), [8], "Tab: row 8 alone");
+    window.key(Key::Tab);
+    window.key(Key::Tab);
+    assert_eq!(window.rows_picked(), [9], "the wrap: row 9 alone");
+    window.shift_tab();
+    assert_eq!(window.rows_picked(), [8], "Shift+Tab back to row 8");
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Columns));
+    window.settle(idle());
+    window.click_cell(5, 1, false)?;
+    window.key(Key::Tab);
+    assert_eq!(window.columns_picked(), [2], "columns: Tab");
+    window.key(Key::Tab);
+    assert_eq!(window.columns_picked(), [0], "columns: the wrap");
+    Ok(())
+}
+
+/// KQ-77.12, KQ-77.9, KQ-77.11: Ctrl+A with no current item selects every row and makes none
+/// current, Down then (0, 0) alone; a Shift+click with no current item selects from the row at
+/// the view's top; Ctrl with the page keys moves alone.
+#[test]
+fn ctrl_a_and_shift_with_no_current_item() -> TestResult {
+    use egui::{Key, Modifiers as M};
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Rows));
+    window.settle(idle());
+    window.click_empty()?;
+    window.key_with(M::CTRL, Key::A);
+    assert_eq!(window.rows_picked(), (0..12).collect::<Vec<_>>(), "Ctrl+A");
+    window.key_with(M::CTRL, Key::Space);
+    assert_eq!(
+        window.rows_picked(),
+        (0..12).collect::<Vec<_>>(),
+        "none current: Ctrl+Space turns nothing over"
+    );
+    window.key(Key::ArrowDown);
+    assert_eq!(window.rows_picked(), [0], "Down: (0, 0) alone");
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Rows));
+    window.settle(idle());
+    let at = window.cell(6, 1)?.center();
+    window.click_with(at, M::SHIFT);
+    assert_eq!(
+        window.rows_picked(),
+        (0..=6).collect::<Vec<_>>(),
+        "Shift+click on 6"
+    );
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Rows));
+    window.settle(idle());
+    window.click_cell(3, 0, false)?;
+    window.key_with(M::CTRL, Key::PageDown);
+    assert_eq!(window.rows_picked(), [3], "Ctrl+PageDown");
+    window.key_with(M::CTRL, Key::ArrowUp);
+    assert_eq!(window.rows_picked(), [3], "Ctrl+Up");
+    // review AU, MINOR 1: a column-selecting table takes Ctrl+A too (KQ-77.1)
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Columns));
+    window.settle(idle());
+    window.click_cell(3, 1, false)?;
+    window.key_with(M::CTRL, Key::A);
+    assert_eq!(
+        window.columns_picked(),
+        (0..COLUMNS).collect::<Vec<_>>(),
+        "columns: Ctrl+A"
+    );
+    Ok(())
+}
+
+/// KQ-65.1, KQ-65.2 (kde-more.md K1182, K1183): a column-selecting table, one column at a time
+/// and several: the Tab in makes (0, 0) current with nothing selected; Down selects the current
+/// column, Right the next alone; from a click on (5, 1) Down keeps column 1; Ctrl+End selects
+/// column 2 alone one at a time, keeps column 1 where several are; Ctrl+Home inside the selected
+/// column deselects it one at a time; a click on title 1 makes (0, 1) current and selects column
+/// 1; the selected column's cells are filled #3daee9, its title #2d4655, the others #292c30.
+#[test]
+fn a_column_selecting_table_trades_rows_and_columns() -> TestResult {
+    use egui::{Key, Modifiers as M};
+    let hex = |s: &str| egui::Color32::from_hex(s).map_err(|e| format!("{s}: {e:?}"));
+    for several in [false, true] {
+        let mode = if several {
+            tables::Selection::Columns
+        } else {
+            tables::Selection::Column
+        };
+        let case = format!("{mode:?}");
+        let mut window = Window::tall();
+        window.mode.set(Some(mode));
+        window.settle(idle());
+        window.focus_button(0)?;
+        window.key(Key::Tab);
+        assert_eq!(window.ring()?, [(0, 0)], "{case}: the Tab in");
+        assert_eq!(window.columns_picked(), [] as [usize; 0], "{case}: none");
+        assert_eq!(window.rows_picked(), [] as [usize; 0], "{case}: no rows");
+        window.key(Key::ArrowDown);
+        assert_eq!(window.columns_picked(), [0], "{case}: Down");
+        window.key(Key::ArrowRight);
+        assert_eq!(window.columns_picked(), [1], "{case}: Right");
+        window.click_cell(5, 1, false)?;
+        window.key(Key::ArrowDown);
+        assert_eq!(window.columns_picked(), [1], "{case}: Down keeps column 1");
+        window.click_cell(5, 1, false)?;
+        window.key_with(M::CTRL, Key::End);
+        let want: &[usize] = if several { &[1] } else { &[2] };
+        assert_eq!(window.columns_picked(), want, "{case}: Ctrl+End");
+        window.click_cell(5, 0, false)?;
+        window.key_with(M::CTRL, Key::Home);
+        let want: &[usize] = if several { &[0] } else { &[] };
+        assert_eq!(
+            window.columns_picked(),
+            want,
+            "{case}: Ctrl+Home in the column"
+        );
+        let mut window = Window::tall();
+        window.mode.set(Some(mode));
+        window.settle(idle());
+        window.click_title(1)?;
+        assert_eq!(window.columns_picked(), [1], "{case}: title 1");
+        assert_eq!(window.ring()?, [] as [(usize, usize); 0], "{case}: no ring");
+        // Ctrl+Space turns the column over, one at a time too (KQ-77.1, KQ-78.1)
+        window.key_with(M::CTRL, Key::Space);
+        assert_eq!(
+            window.columns_picked(),
+            [] as [usize; 0],
+            "{case}: Ctrl+Space"
+        );
+        window.key_with(M::CTRL, Key::Space);
+        assert_eq!(window.columns_picked(), [1], "{case}: Ctrl+Space again");
+        assert_eq!(window.ring()?, [] as [(usize, usize); 0], "{case}: no ring");
+        let mut away = idle();
+        away.events.push(egui::Event::PointerGone);
+        window.settle(away);
+        let picture = Picture::of(&window.ctx, window.out.shapes.clone());
+        let spot = |cell: egui::Rect| egui::pos2(cell.right() - 6.0, cell.center().y);
+        let at = |row: usize, column: usize| -> Result<egui::Color32, String> {
+            Ok(picture.at(egui::Color32::BLACK, spot(window.cell(row, column)?)))
+        };
+        let selected = hex("#3daee9")?;
+        for row in [0, 3] {
+            assert_eq!(at(row, 1)?, selected, "{case}: ({row}, 1) filled");
+            assert_ne!(at(row, 0)?, selected, "{case}: ({row}, 0) not");
+            assert_ne!(at(row, 2)?, selected, "{case}: ({row}, 2) not");
+        }
+        let titles = window.titles.borrow().clone();
+        let section = |column: usize| -> Result<egui::Color32, String> {
+            let title = titles.get(column).ok_or("no title")?;
+            let at = egui::pos2(title.left() + 8.0, title.center().y);
+            Ok(picture.at(egui::Color32::BLACK, at))
+        };
+        assert_eq!(section(1)?, hex("#2d4655")?, "{case}: title 1 tinted");
+        assert_eq!(section(0)?, hex("#292c30")?, "{case}: title 0");
+    }
+    Ok(())
+}
+
+/// KQ-65.3 (kde-more.md K1184): a table that selects nothing selects no row and no column, and
+/// rings its current cell whenever it has the focus, a selected one too; a click on title 2 makes
+/// (0, 2) current.
+#[test]
+fn a_table_that_selects_nothing_rings_its_current_cell() -> TestResult {
+    use egui::{Key, Modifiers as M};
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Nothing));
+    window.settle(idle());
+    window.click_cell(2, 1, false)?;
+    assert_eq!(window.ring()?, [(2, 1)], "a click");
+    window.key(Key::Space);
+    window.key_with(M::CTRL, Key::A);
+    assert_eq!(window.ring()?, [(2, 1)], "Space and Ctrl+A");
+    assert_eq!(window.rows_picked(), [] as [usize; 0]);
+    assert_eq!(window.columns_picked(), [] as [usize; 0]);
+    window.click_title(2)?;
+    assert_eq!(window.ring()?, [(0, 2)], "title 2");
+    Ok(())
+}
+
+// ---- review BA: a row's press and release, case by case ------------------------------------
+
+/// Where an event of a [`Case`] comes, read from the table as the pass before laid it.
+#[derive(Clone, Copy, Debug)]
+enum Spot {
+    /// The centre of row `.0`'s first cell.
+    Row(usize),
+    /// One point above the bottom of row `.0`'s first cell, at its middle across.
+    Low(usize),
+    /// One point below that bottom: on the row under it.
+    Below(usize),
+    /// One point inside the right edge of row `.0`'s last cell, at its middle down.
+    Edge(usize),
+    /// One point right of that edge: off the table.
+    Off(usize),
+    /// The centre of row `.0`'s first cell moved right past the click distance, egui's and the
+    /// theme's drag distance, on the cell.
+    Far(usize),
+    /// The middle of the part of row `.0`'s first cell the view shows.
+    Part(usize),
+    /// The first column's title.
+    Title,
+    /// Where the case's last press came.
+    Same,
+    /// That place, one point higher.
+    Nudged,
+}
+
+/// An event of a pass of a [`Case`].
+#[derive(Clone, Copy, Debug)]
+enum Ev {
+    /// A button pressed (`down`) or released at a spot with `held` held, the pointer moved
+    /// there first; a touch's where `touch`, as egui-winit sends it ([`pointer_by`]).
+    Button {
+        by: egui::PointerButton,
+        at: Spot,
+        down: bool,
+        held: egui::Modifiers,
+        touch: bool,
+    },
+    /// The pointer moved.
+    Move(Spot),
+    /// A touch cancelled, as egui-winit ends one: the touch's cancel and the pointer gone.
+    Cancel,
+    /// The pointer left the window.
+    Gone,
+    /// A wheel turned by `.0` points down, the pointer where it is.
+    Wheel(f32),
+}
+
+/// A left press (`down`) or release at `at`.
+const fn left(at: Spot, down: bool) -> Ev {
+    Ev::Button {
+        by: egui::PointerButton::Primary,
+        at,
+        down,
+        held: egui::Modifiers::NONE,
+        touch: false,
+    }
+}
+
+/// A right press (`down`) or release at `at`.
+const fn right(at: Spot, down: bool) -> Ev {
+    Ev::Button {
+        by: egui::PointerButton::Secondary,
+        at,
+        down,
+        held: egui::Modifiers::NONE,
+        touch: false,
+    }
+}
+
+/// A left press (`down`) or release at `at` with Ctrl held.
+const fn ctrl(at: Spot, down: bool) -> Ev {
+    Ev::Button {
+        by: egui::PointerButton::Primary,
+        at,
+        down,
+        held: egui::Modifiers::CTRL,
+        touch: false,
+    }
+}
+
+/// A touch's start (`down`) or end at `at`.
+const fn touch(at: Spot, down: bool) -> Ev {
+    Ev::Button {
+        by: egui::PointerButton::Primary,
+        at,
+        down,
+        held: egui::Modifiers::NONE,
+        touch: true,
+    }
+}
+
+/// A pass, or passes, of a [`Case`].
+#[derive(Clone, Copy, Debug)]
+enum Step {
+    /// One pass with these events.
+    In(&'static [Ev]),
+    /// One pass with these events, `.0` seconds of egui's clock after the pass before the case's
+    /// first such step.
+    At(f64, &'static [Ev]),
+    /// One pass the table is not shown in, with these events.
+    Hidden(&'static [Ev]),
+    /// `.0` idle passes.
+    Idle(usize),
+    /// One second of idle passes ([`Window::rest`]).
+    Rest,
+    /// One row inserted at `.0`, or removed there, told the table ([`Window::change`]).
+    Insert(usize),
+    Remove(usize),
+    /// Rows 5 and 6 swapped ([`five_and_six_swapped`]).
+    Swap,
+    /// The rows replaced ([`Window::replace`]).
+    Replace,
+    /// Down pressed, in one pass.
+    KeyDown,
+    /// The body scrolled by `.0` points down by the wheel, to rest ([`Window::wheel`]).
+    Scrolled(f32),
+    /// One idle pass, whose rows drawn pressed the case states.
+    Look,
+}
+
+/// The table a [`Case`] begins with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Setup {
+    /// Twelve rows in a view that shows them all, rows 3 and 5 selected by the table, several
+    /// at a time ([`Window::three_and_five`]).
+    Kept,
+    /// The same, sixteen rows in a view 166 points high.
+    Short,
+    /// Twelve rows, the application selecting one row, the one clicked, row 0 clicked.
+    App,
+    /// Twelve rows, one row at a time kept by the table, row 3 selected.
+    One,
+}
+
+/// One row of the case matrix of review BA: a table, the passes scripted on it, and what they
+/// leave.
+struct Case {
+    what: &'static str,
+    setup: Setup,
+    steps: &'static [Step],
+    /// The rows selected at the end: the table's where it keeps them, else the application's.
+    chosen: &'static [usize],
+    /// The rows whose response reported a click (`Response::clicked`), in the order of the
+    /// passes.
+    clicks: &'static [usize],
+    /// The current item at the end.
+    current: Option<(usize, usize)>,
+    /// The rows drawn pressed in the case's [`Step::Look`] pass.
+    look: &'static [usize],
+    /// The row a left double click was told on (`Look::double_clicked`).
+    double: Option<usize>,
+}
+
+/// The case matrix of review BA, kde-breeze under Qt's model, each case's what as the review
+/// names it; "not measured" where the review says NM.
+const CASES: &[Case] = &[
+    // K446 (M): the press on a selected row among several leaves it to its release
+    Case {
+        what: "nothing between, the release on the row (K446)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[left(Spot::Row(5), true)]),
+            Step::Look,
+            Step::In(&[left(Spot::Row(5), false)]),
+        ],
+        chosen: &[5],
+        clicks: &[5],
+        current: Some((5, 0)),
+        look: &[5],
+        double: None,
+    },
+    Case {
+        what: "a tap in one pass (K446)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[left(Spot::Row(5), true), left(Spot::Row(5), false)]),
+            Step::Look,
+        ],
+        chosen: &[5],
+        clicks: &[5],
+        current: Some((5, 0)),
+        look: &[],
+        double: None,
+    },
+    // K474 (M): kde-breeze's long press clicks, so egui's click comes too
+    Case {
+        what: "held a second (K474)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[left(Spot::Row(5), true)]),
+            Step::Rest,
+            Step::Look,
+            Step::In(&[left(Spot::Row(5), false)]),
+        ],
+        chosen: &[5],
+        clicks: &[5],
+        current: Some((5, 0)),
+        look: &[5],
+        double: None,
+    },
+    Case {
+        what: "moved on the row past the click distance (not measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[left(Spot::Row(5), true)]),
+            Step::In(&[Ev::Move(Spot::Far(5))]),
+            Step::Look,
+            Step::In(&[left(Spot::Far(5), false)]),
+        ],
+        chosen: &[5],
+        clicks: &[],
+        current: Some((5, 0)),
+        look: &[5],
+        double: None,
+    },
+    Case {
+        what: "the release over another row (not measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[left(Spot::Row(5), true)]),
+            Step::In(&[Ev::Move(Spot::Row(7))]),
+            Step::Look,
+            Step::In(&[left(Spot::Row(7), false)]),
+        ],
+        chosen: &[3, 5],
+        clicks: &[],
+        current: Some((5, 0)),
+        look: &[5],
+        double: None,
+    },
+    Case {
+        what: "the release on the row below, within the click distance (not measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[left(Spot::Low(5), true)]),
+            Step::Look,
+            Step::In(&[left(Spot::Below(5), false)]),
+        ],
+        chosen: &[3, 5],
+        clicks: &[],
+        current: Some((5, 0)),
+        look: &[5],
+        double: None,
+    },
+    Case {
+        what: "the release off the table, within the click distance (not measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[left(Spot::Edge(5), true)]),
+            Step::Look,
+            Step::In(&[left(Spot::Off(5), false)]),
+        ],
+        chosen: &[3, 5],
+        clicks: &[],
+        current: Some((5, 2)),
+        look: &[5],
+        double: None,
+    },
+    // review N, should 2: a press on a row not selected chooses it, and its release off every
+    // row is its click
+    Case {
+        what: "a row not selected, the release off the table (K300; not measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[left(Spot::Edge(7), true)]),
+            Step::Look,
+            Step::In(&[left(Spot::Off(7), false)]),
+        ],
+        chosen: &[7],
+        clicks: &[7],
+        current: Some((7, 2)),
+        look: &[7],
+        double: None,
+    },
+    Case {
+        what: "a row not selected, the release on the row below (K300; not measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[left(Spot::Low(7), true)]),
+            Step::Look,
+            Step::In(&[left(Spot::Below(7), false)]),
+        ],
+        chosen: &[7],
+        clicks: &[],
+        current: Some((7, 0)),
+        look: &[7],
+        double: None,
+    },
+    Case {
+        what: "the release on the row, then a move off it, in one pass (not measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[left(Spot::Row(5), true)]),
+            Step::Look,
+            Step::In(&[left(Spot::Row(5), false), Ev::Move(Spot::Row(7))]),
+        ],
+        chosen: &[5],
+        clicks: &[5],
+        current: Some((5, 0)),
+        look: &[5],
+        double: None,
+    },
+    Case {
+        what: "a wheel while it waits (not measured)",
+        setup: Setup::Short,
+        steps: &[
+            Step::In(&[left(Spot::Row(5), true)]),
+            Step::In(&[Ev::Wheel(20.0)]),
+            Step::Idle(10),
+            Step::Look,
+            Step::In(&[left(Spot::Row(5), false)]),
+        ],
+        chosen: &[3, 5],
+        clicks: &[],
+        current: Some((5, 0)),
+        look: &[5],
+        double: None,
+    },
+    Case {
+        what: "a scroll still moving at the press (not measured)",
+        setup: Setup::Short,
+        steps: &[
+            Step::In(&[Ev::Move(Spot::Row(3)), Ev::Wheel(10.0)]),
+            Step::In(&[left(Spot::Row(3), true)]),
+            Step::Rest,
+            Step::Look,
+            Step::In(&[left(Spot::Same, false)]),
+        ],
+        chosen: &[3],
+        clicks: &[3],
+        current: Some((3, 0)),
+        look: &[3],
+        double: None,
+    },
+    // K503 (M) scrolls the row shown in part whole at the wait's end
+    Case {
+        what: "the table's reveal of a row shown in part past the wait (not measured)",
+        setup: Setup::Short,
+        steps: &[
+            Step::Scrolled(-200.0),
+            Step::In(&[left(Spot::Part(5), true)]),
+            Step::Rest,
+            Step::Look,
+            Step::In(&[left(Spot::Same, false)]),
+        ],
+        chosen: &[5],
+        clicks: &[5],
+        current: Some((5, 0)),
+        look: &[5],
+        double: None,
+    },
+    // review BA, minor 1: the table asks for its scroll in the first pass at or past the wait's
+    // end 0.5 s after the press (K503: kde-breeze's 400 ms and 100), and the body shows it two
+    // passes later, where the touch moves; a move of a point, short of egui's drag, that
+    // scrolls nothing itself
+    Case {
+        what: "a touch's move in the pass that shows the table's scroll (not measured)",
+        setup: Setup::Short,
+        steps: &[
+            Step::Scrolled(-200.0),
+            Step::At(0.02, &[touch(Spot::Part(5), true)]),
+            Step::At(0.12, &[]),
+            Step::At(0.22, &[]),
+            Step::At(0.32, &[]),
+            Step::At(0.42, &[]),
+            Step::At(0.53, &[]),
+            Step::At(0.55, &[]),
+            Step::At(0.57, &[Ev::Move(Spot::Nudged)]),
+            Step::At(0.59, &[]),
+            Step::At(0.61, &[]),
+            Step::Look,
+            Step::In(&[touch(Spot::Same, false)]),
+        ],
+        chosen: &[3, 5],
+        clicks: &[5],
+        current: Some((5, 0)),
+        look: &[5],
+        double: None,
+    },
+    // review BA, "the `kept.revealing` change": a Point wheel under 8 points turned 0.19 s
+    // before the pass the wait ends in, no pass between: in that pass egui smooths no wheel,
+    // the user does nothing, the body moves and the table asks for its scroll
+    Case {
+        what: "a wheel shown in the pass of the table's ask (not measured)",
+        setup: Setup::Short,
+        steps: &[
+            Step::Scrolled(-200.0),
+            Step::At(0.02, &[left(Spot::Part(5), true)]),
+            Step::At(0.12, &[]),
+            Step::At(0.22, &[]),
+            Step::At(0.34, &[Ev::Wheel(5.0)]),
+            Step::At(0.53, &[]),
+            Step::Idle(10),
+            Step::Look,
+            Step::In(&[left(Spot::Row(5), false)]),
+        ],
+        chosen: &[3, 5],
+        clicks: &[5],
+        current: Some((5, 0)),
+        look: &[5],
+        double: None,
+    },
+    Case {
+        what: "a key during the hold (not measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[left(Spot::Row(5), true)]),
+            Step::KeyDown,
+            Step::Idle(3),
+            Step::Look,
+            Step::In(&[left(Spot::Row(5), false)]),
+        ],
+        chosen: &[5],
+        clicks: &[6, 5],
+        current: Some((6, 0)),
+        look: &[5],
+        double: None,
+    },
+    Case {
+        what: "a touch held past egui's click duration (not measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[touch(Spot::Row(5), true)]),
+            Step::Rest,
+            Step::Look,
+            Step::In(&[touch(Spot::Row(5), false)]),
+        ],
+        chosen: &[3, 5],
+        clicks: &[],
+        current: Some((5, 0)),
+        look: &[5],
+        double: None,
+    },
+    Case {
+        what: "a touch cancelled, a press on a title dragged to the row (not measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[touch(Spot::Row(5), true)]),
+            Step::In(&[Ev::Cancel]),
+            Step::Look,
+            Step::Rest,
+            Step::In(&[left(Spot::Title, true)]),
+            Step::In(&[Ev::Move(Spot::Row(5))]),
+            Step::In(&[left(Spot::Row(5), false)]),
+        ],
+        chosen: &[3, 5],
+        clicks: &[],
+        current: Some((5, 0)),
+        look: &[],
+        double: None,
+    },
+    Case {
+        what: "a touch cancelled, a press on a title and the release on the row in one pass \
+               (not measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[touch(Spot::Row(5), true)]),
+            Step::In(&[Ev::Cancel]),
+            Step::Look,
+            Step::In(&[left(Spot::Title, true), left(Spot::Row(5), false)]),
+        ],
+        chosen: &[3, 5],
+        clicks: &[],
+        current: Some((5, 0)),
+        look: &[],
+        double: None,
+    },
+    Case {
+        what: "the release, then a press on a title, in one slow frame (K446; one frame not \
+               measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[left(Spot::Row(5), true)]),
+            Step::In(&[left(Spot::Row(5), false), left(Spot::Title, true)]),
+            Step::Look,
+            Step::In(&[left(Spot::Title, false)]),
+        ],
+        chosen: &[5],
+        clicks: &[5],
+        current: Some((5, 0)),
+        look: &[],
+        double: None,
+    },
+    // review BA, M1
+    Case {
+        what: "the release, then a press on a row not selected, in one slow frame (K446, K300; \
+               one frame not measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[left(Spot::Row(5), true)]),
+            Step::In(&[left(Spot::Row(5), false), left(Spot::Row(7), true)]),
+            Step::Look,
+            Step::In(&[left(Spot::Row(7), false)]),
+        ],
+        chosen: &[7],
+        clicks: &[5, 7],
+        current: Some((7, 0)),
+        look: &[7],
+        double: None,
+    },
+    // the rows are laid from the top, the steps read in their order
+    Case {
+        what: "the release, then a press on a row above it not selected, in one slow frame \
+               (K446, K300; one frame not measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[left(Spot::Row(5), true)]),
+            Step::In(&[left(Spot::Row(5), false), left(Spot::Row(2), true)]),
+            Step::Look,
+            Step::In(&[left(Spot::Row(2), false)]),
+        ],
+        chosen: &[2],
+        clicks: &[5, 2],
+        current: Some((2, 0)),
+        look: &[2],
+        double: None,
+    },
+    Case {
+        what: "a click on a row not selected, then a press on a row above it, in one slow \
+               frame (K300; one frame not measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[
+                left(Spot::Row(7), true),
+                left(Spot::Row(7), false),
+                left(Spot::Row(2), true),
+            ]),
+            Step::Look,
+            Step::In(&[left(Spot::Row(2), false)]),
+        ],
+        chosen: &[2],
+        clicks: &[7, 2],
+        current: Some((2, 0)),
+        look: &[2],
+        double: None,
+    },
+    Case {
+        what: "a click on a row, then a press close by on the row below, in one slow frame \
+               (K502, K550; one frame not measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[left(Spot::Low(5), true)]),
+            Step::In(&[left(Spot::Low(5), false), left(Spot::Below(5), true)]),
+            Step::Look,
+            Step::In(&[left(Spot::Below(5), false)]),
+        ],
+        chosen: &[6],
+        clicks: &[5, 6],
+        current: Some((6, 0)),
+        look: &[6],
+        double: None,
+    },
+    Case {
+        what: "a fast double click in one slow frame (K446, K552; one frame not measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[left(Spot::Row(5), true)]),
+            Step::In(&[left(Spot::Row(5), false), left(Spot::Row(5), true)]),
+            Step::Look,
+            Step::In(&[left(Spot::Row(5), false)]),
+        ],
+        chosen: &[5],
+        clicks: &[5, 5],
+        current: Some((5, 0)),
+        look: &[5],
+        double: Some(5),
+    },
+    Case {
+        what: "a right release, then a left press on a row not selected, in one slow frame \
+               (K380, K300; one frame not measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[right(Spot::Row(5), true)]),
+            Step::In(&[right(Spot::Row(5), false), left(Spot::Row(7), true)]),
+            Step::Look,
+            Step::In(&[left(Spot::Row(7), false)]),
+        ],
+        chosen: &[7],
+        clicks: &[7],
+        current: Some((7, 0)),
+        look: &[7],
+        double: None,
+    },
+    Case {
+        what: "another button released in an earlier pass (not measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[left(Spot::Row(5), true), right(Spot::Row(5), true)]),
+            Step::In(&[right(Spot::Row(5), false)]),
+            Step::Look,
+            Step::In(&[left(Spot::Row(5), false)]),
+        ],
+        chosen: &[3, 5],
+        clicks: &[],
+        current: Some((5, 0)),
+        look: &[],
+        double: None,
+    },
+    Case {
+        what: "a right press on a title during the hold (not measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[left(Spot::Row(5), true)]),
+            Step::In(&[right(Spot::Title, true)]),
+            Step::Look,
+            Step::In(&[left(Spot::Row(5), false)]),
+        ],
+        chosen: &[3, 5],
+        clicks: &[],
+        current: Some((5, 0)),
+        look: &[],
+        double: None,
+    },
+    Case {
+        what: "a right press on a title and the left release on the row in one slow frame (not \
+               measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[left(Spot::Row(5), true)]),
+            Step::Look,
+            Step::In(&[right(Spot::Title, true), left(Spot::Row(5), false)]),
+            Step::In(&[right(Spot::Title, false)]),
+        ],
+        chosen: &[3, 5],
+        clicks: &[],
+        current: Some((5, 0)),
+        look: &[5],
+        double: None,
+    },
+    Case {
+        what: "the pointer gone and back, released on the row in one slow frame (not measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[left(Spot::Row(5), true)]),
+            Step::Look,
+            Step::In(&[Ev::Gone, left(Spot::Row(5), false)]),
+        ],
+        chosen: &[3, 5],
+        clicks: &[],
+        current: Some((5, 0)),
+        look: &[5],
+        double: None,
+    },
+    Case {
+        what: "the pointer gone during the hold (not measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[left(Spot::Row(5), true)]),
+            Step::In(&[Ev::Gone]),
+            Step::Look,
+            Step::In(&[left(Spot::Row(5), false)]),
+        ],
+        chosen: &[3, 5],
+        clicks: &[],
+        current: Some((5, 0)),
+        look: &[],
+        double: None,
+    },
+    // review BA, minor 4
+    Case {
+        what: "another button released earlier in the same pass (not measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[right(Spot::Row(5), true), left(Spot::Row(5), true)]),
+            Step::Look,
+            Step::In(&[right(Spot::Row(5), false), left(Spot::Row(5), false)]),
+        ],
+        chosen: &[3, 5],
+        clicks: &[],
+        current: Some((5, 0)),
+        look: &[5],
+        double: None,
+    },
+    Case {
+        what: "a row inserted, the pointer still (not measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[left(Spot::Row(5), true)]),
+            Step::Insert(0),
+            Step::Look,
+            Step::In(&[left(Spot::Row(5), false)]),
+        ],
+        chosen: &[4, 6],
+        clicks: &[],
+        current: Some((6, 0)),
+        look: &[6],
+        double: None,
+    },
+    Case {
+        what: "a row inserted, the pointer still, the application selecting (not measured)",
+        setup: Setup::App,
+        steps: &[
+            Step::In(&[left(Spot::Row(5), true)]),
+            Step::Insert(0),
+            Step::Look,
+            Step::In(&[left(Spot::Row(5), false)]),
+        ],
+        chosen: &[0],
+        clicks: &[],
+        current: Some((6, 0)),
+        look: &[6],
+        double: None,
+    },
+    Case {
+        what: "rows reordered, the pointer still (not measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[left(Spot::Row(5), true)]),
+            Step::Swap,
+            Step::Look,
+            Step::In(&[left(Spot::Row(5), false)]),
+        ],
+        chosen: &[3, 6],
+        clicks: &[],
+        current: Some((6, 0)),
+        look: &[6],
+        double: None,
+    },
+    Case {
+        what: "rows reordered, the pointer still, the application selecting (not measured)",
+        setup: Setup::App,
+        steps: &[
+            Step::In(&[left(Spot::Row(5), true)]),
+            Step::Swap,
+            Step::Look,
+            Step::In(&[left(Spot::Row(5), false)]),
+        ],
+        chosen: &[0],
+        clicks: &[],
+        current: Some((6, 0)),
+        look: &[6],
+        double: None,
+    },
+    Case {
+        what: "a row removed above, the pointer still (not measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[left(Spot::Row(5), true)]),
+            Step::Remove(0),
+            Step::Look,
+            Step::In(&[left(Spot::Row(5), false)]),
+        ],
+        chosen: &[2, 4],
+        clicks: &[],
+        current: Some((4, 0)),
+        look: &[4],
+        double: None,
+    },
+    Case {
+        what: "a row removed above, the pointer still, the application selecting (not measured)",
+        setup: Setup::App,
+        steps: &[
+            Step::In(&[left(Spot::Row(5), true)]),
+            Step::Remove(0),
+            Step::Look,
+            Step::In(&[left(Spot::Row(5), false)]),
+        ],
+        chosen: &[0],
+        clicks: &[],
+        current: Some((4, 0)),
+        look: &[4],
+        double: None,
+    },
+    // review BA, S1
+    Case {
+        what: "a row inserted, the release on the pressed row's new place (not measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[left(Spot::Low(5), true)]),
+            Step::Insert(0),
+            Step::Look,
+            Step::In(&[left(Spot::Below(5), false)]),
+        ],
+        chosen: &[6],
+        clicks: &[6],
+        current: Some((6, 0)),
+        look: &[6],
+        double: None,
+    },
+    Case {
+        what: "a row inserted, the release on the pressed row's new place, the application \
+               selecting (not measured)",
+        setup: Setup::App,
+        steps: &[
+            Step::In(&[left(Spot::Low(5), true)]),
+            Step::Insert(0),
+            Step::Look,
+            Step::In(&[left(Spot::Below(5), false)]),
+        ],
+        chosen: &[6],
+        clicks: &[6],
+        current: Some((6, 0)),
+        look: &[6],
+        double: None,
+    },
+    // KQ-77.5 (M) makes the row above current
+    Case {
+        what: "the pressed row removed (KQ-77.5; the hold not measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[left(Spot::Row(5), true)]),
+            Step::Remove(5),
+            Step::Look,
+            Step::In(&[left(Spot::Row(5), false)]),
+        ],
+        chosen: &[3],
+        clicks: &[],
+        current: Some((4, 0)),
+        look: &[],
+        double: None,
+    },
+    // review BA, minor 2: one row at a time, K277 makes the next row current, which the
+    // application selects (`Look::chosen_by_removal`)
+    Case {
+        what: "the pressed row removed, the application selecting (K277; the hold not \
+               measured)",
+        setup: Setup::App,
+        steps: &[
+            Step::In(&[left(Spot::Row(5), true)]),
+            Step::Remove(5),
+            Step::Look,
+            Step::In(&[left(Spot::Row(5), false)]),
+        ],
+        chosen: &[5],
+        clicks: &[],
+        current: Some((5, 0)),
+        look: &[],
+        double: None,
+    },
+    // K273 (5) (M) leaves none current
+    Case {
+        what: "the rows replaced (K273; the hold not measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[left(Spot::Row(5), true)]),
+            Step::Replace,
+            Step::Look,
+            Step::In(&[left(Spot::Row(5), false)]),
+        ],
+        chosen: &[],
+        clicks: &[],
+        current: None,
+        look: &[],
+        double: None,
+    },
+    Case {
+        what: "the rows replaced, the application selecting (K273; the hold not measured)",
+        setup: Setup::App,
+        steps: &[
+            Step::In(&[left(Spot::Row(5), true)]),
+            Step::Replace,
+            Step::Look,
+            Step::In(&[left(Spot::Row(5), false)]),
+        ],
+        chosen: &[0],
+        clicks: &[],
+        current: None,
+        look: &[],
+        double: None,
+    },
+    Case {
+        what: "a pass without the table (not measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[left(Spot::Row(5), true)]),
+            Step::Hidden(&[left(Spot::Row(5), false), left(Spot::Row(5), true)]),
+            Step::Idle(1),
+            Step::Look,
+            Step::In(&[left(Spot::Row(5), false)]),
+        ],
+        chosen: &[3, 5],
+        clicks: &[],
+        current: Some((5, 0)),
+        look: &[],
+        double: None,
+    },
+    // K447 (M)
+    Case {
+        what: "one row at a time, a Ctrl press on the selected row (K447)",
+        setup: Setup::One,
+        steps: &[
+            Step::In(&[ctrl(Spot::Row(3), true)]),
+            Step::Look,
+            Step::In(&[ctrl(Spot::Row(3), false)]),
+        ],
+        chosen: &[],
+        clicks: &[3],
+        current: Some((3, 0)),
+        look: &[3],
+        double: None,
+    },
+];
+
+impl Window {
+    /// The table `setup` begins a [`Case`] with.
+    fn of_setup(setup: Setup) -> Result<Self, Box<dyn std::error::Error>> {
+        let mut window = if setup == Setup::Short {
+            let window = Self::of(16, false);
+            window.height.set(166.0);
+            window
+        } else {
+            Self::tall()
+        };
+        match setup {
+            Setup::Kept | Setup::Short => window.three_and_five()?,
+            Setup::App => {
+                window.click_cell(0, 0, false)?;
+                window.rest();
+            }
+            Setup::One => {
+                window.mode.set(Some(tables::Selection::Row));
+                window.settle(idle());
+                window.click_cell(3, 0, false)?;
+                window.rest();
+            }
+        }
+        window.clicks.borrow_mut().clear();
+        window.doubled.borrow_mut().clear();
+        Ok(window)
+    }
+
+    /// Where `at` lies now, `last` where the case's last press came, `far` past the click
+    /// distance.
+    fn spot(
+        &self,
+        at: Spot,
+        last: Option<egui::Pos2>,
+        far: f32,
+    ) -> Result<egui::Pos2, Box<dyn std::error::Error>> {
+        let first = |row| self.cell(row, 0);
+        Ok(match at {
+            Spot::Row(row) => first(row)?.center(),
+            Spot::Low(row) => {
+                let cell = first(row)?;
+                egui::pos2(cell.center().x, cell.bottom() - 1.0)
+            }
+            Spot::Below(row) => {
+                let cell = first(row)?;
+                egui::pos2(cell.center().x, cell.bottom() + 1.0)
+            }
+            Spot::Edge(row) => {
+                let cell = self.cell(row, COLUMNS - 1)?;
+                egui::pos2(cell.right() - 1.0, cell.center().y)
+            }
+            Spot::Off(row) => {
+                let cell = self.cell(row, COLUMNS - 1)?;
+                egui::pos2(cell.right() + 1.0, cell.center().y)
+            }
+            Spot::Far(row) => first(row)?.center() + egui::vec2(far, 0.0),
+            Spot::Part(row) => {
+                let cell = first(row)?;
+                let view = *self.view.borrow();
+                if cell.top() >= view.bottom() - 0.5 || cell.bottom() <= view.bottom() {
+                    return Err(format!("row {row} not shown in part").into());
+                }
+                egui::pos2(cell.center().x, 0.5 * (cell.top() + view.bottom()))
+            }
+            Spot::Title => {
+                let title = self.titles.borrow().first().copied();
+                title.ok_or("no title")?.center()
+            }
+            Spot::Same => last.ok_or("no press before")?,
+            Spot::Nudged => last.ok_or("no press before")? - egui::vec2(0.0, 1.0),
+        })
+    }
+
+    /// The input of one pass holding `events`, the last press's place kept in `last`.
+    fn input_of(
+        &self,
+        events: &[Ev],
+        last: &mut Option<egui::Pos2>,
+        far: f32,
+    ) -> Result<egui::RawInput, Box<dyn std::error::Error>> {
+        let mut input = idle();
+        for &event in events {
+            match event {
+                Ev::Button {
+                    by,
+                    at,
+                    down,
+                    held,
+                    touch,
+                } => {
+                    let pos = self.spot(at, *last, far)?;
+                    if down {
+                        *last = Some(pos);
+                    }
+                    input
+                        .events
+                        .extend(pointer_by(pos, by, down, held, touch).events);
+                }
+                Ev::Move(at) => {
+                    let pos = self.spot(at, *last, far)?;
+                    input.events.push(egui::Event::PointerMoved(pos));
+                }
+                Ev::Cancel => {
+                    input.events.push(egui::Event::Touch {
+                        device_id: egui::TouchDeviceId(0),
+                        id: egui::TouchId(0),
+                        phase: egui::TouchPhase::Cancel,
+                        pos: last.ok_or("no touch before")?,
+                        force: None,
+                    });
+                    input.events.push(egui::Event::PointerGone);
+                }
+                Ev::Gone => input.events.push(egui::Event::PointerGone),
+                Ev::Wheel(by) => input.events.push(egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: egui::vec2(0.0, -by),
+                    phase: egui::TouchPhase::Move,
+                    source: egui::MouseWheelSource::Wheel,
+                    modifiers: egui::Modifiers::NONE,
+                }),
+            }
+        }
+        Ok(input)
+    }
+
+    /// `case` run: its steps, then a pass and three idle ones; the rows selected, the rows
+    /// that reported a click, the current item, the rows its look pass drew pressed and the
+    /// rows a left double click was told on.
+    fn run(&mut self, case: &Case, far: f32) -> Result<Ran, Box<dyn std::error::Error>> {
+        let mut start = None;
+        let mut last = None;
+        let mut look = Vec::new();
+        for &step in case.steps {
+            match step {
+                Step::In(events) => {
+                    let input = self.input_of(events, &mut last, far)?;
+                    self.pass(input);
+                }
+                Step::At(after, events) => {
+                    let mut input = self.input_of(events, &mut last, far)?;
+                    let start = *start.get_or_insert_with(|| self.ctx.input(|i| i.time));
+                    input.time = Some(start + after);
+                    self.pass(input);
+                }
+                Step::Hidden(events) => {
+                    let input = self.input_of(events, &mut last, far)?;
+                    let _ = pass(&self.ctx, input, |_| {});
+                }
+                Step::Idle(count) => {
+                    for _ in 0..count {
+                        self.pass(idle());
+                    }
+                }
+                Step::Rest => self.rest(),
+                Step::Insert(at) => self.change(true, at, 1),
+                Step::Remove(at) => self.change(false, at, 1),
+                Step::Swap => self.reordered(five_and_six_swapped()),
+                Step::Replace => self.replace(12),
+                Step::KeyDown => self.pass(pressed(egui::Key::ArrowDown)),
+                Step::Scrolled(by) => self.wheel(by),
+                Step::Look => {
+                    self.pass(idle());
+                    look = self.pressed_look.borrow().clone();
+                }
+            }
+        }
+        self.settle(idle());
+        let chosen = if self.mode.get().is_some() {
+            self.rows_picked()
+        } else {
+            self.selected().into_iter().collect()
+        };
+        let doubled = self.doubled.borrow();
+        let left = doubled
+            .iter()
+            .filter(|(_, by)| *by == egui::PointerButton::Primary);
+        Ok(Ran {
+            chosen,
+            clicks: self.clicks.borrow().clone(),
+            current: self.current_item.get(),
+            look,
+            double: left.map(|&(row, _)| row).collect(),
+        })
+    }
+}
+
+/// What a [`Case`] left ([`Window::run`]).
+#[derive(Debug, PartialEq, Eq)]
+struct Ran {
+    chosen: Vec<usize>,
+    clicks: Vec<usize>,
+    current: Option<(usize, usize)>,
+    look: Vec<usize>,
+    double: Vec<usize>,
+}
+
+/// Review BA: the case matrix of a row's press and release under Qt's model, each case a
+/// script of passes and what it leaves ([`CASES`]): the rows selected, the rows that reported a
+/// click, the current item, the rows drawn pressed during the hold, and the left double click
+/// told. The press, the hold, the release, the tap and the double click are the table's one
+/// model of the pass's pointer events, read in their order (`table.rs`, `PointerStep`).
+#[test]
+fn a_row_s_press_and_release_case_by_case() -> TestResult {
+    let r = light(&NtTheme::preset(Preset::KdeBreeze));
+    let drag = r.timings.drag_threshold_px.ok_or("a drag distance")?;
+    let mut wrong = Vec::new();
+    for case in CASES {
+        let mut window = Window::of_setup(case.setup)?;
+        let own = window.ctx.options(|o| o.input_options.max_click_dist);
+        let ran = window.run(case, drag.max(own) + 1.0)?;
+        let want = Ran {
+            chosen: case.chosen.to_vec(),
+            clicks: case.clicks.to_vec(),
+            current: case.current,
+            look: case.look.to_vec(),
+            double: case.double.into_iter().collect(),
+        };
+        if ran != want {
+            wrong.push(format!("{}:\n  got  {ran:?}\n  want {want:?}", case.what));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     Ok(())
 }

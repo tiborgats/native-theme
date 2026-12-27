@@ -390,10 +390,11 @@ fn a_default_button_of_the_body_is_one_too() {
     assert_eq!(clicks.get(), 100, "the next one");
 }
 
-/// An Enter that opened the dialog, or was held from before, accepts nothing in it; the next
-/// press does.
+/// K966: the press of an Enter that opened the dialog presses nothing in it, nor does its
+/// release; each of its auto-repeats goes to the dialog's focus, the push button there clicked,
+/// else the default button pressed.
 #[test]
-fn an_enter_held_from_before_accepts_nothing() -> TestResult {
+fn an_enter_held_from_before_presses_at_its_repeats() -> TestResult {
     let theme = qdialog_breeze();
     for focused in [At::Nothing, At::BodyButton, At::Yes] {
         let ctx = installed(&theme);
@@ -415,29 +416,91 @@ fn an_enter_held_from_before_accepts_nothing() -> TestResult {
         let mut last = run(&ctx, 20.0, strike(ENTER, false), show);
         assert!(form.open.get(), "opened by Enter");
         for ms in [30.0, 40.0, 500.0] {
-            last = run(&ctx, ms, strike(ENTER, false), show);
+            last = run(&ctx, ms, vec![], show);
         }
+        assert_eq!(*form.choices.borrow(), [], "{focused:?}: its press");
+        assert_eq!(form.body.get(), 0, "{focused:?}: its press");
         focus(&ctx, &form, focused, &last)?;
-        for ms in [1020.0, 1030.0, 1040.0] {
-            let _ = run(&ctx, ms, strike(ENTER, false), show);
-        }
-        assert_eq!(*form.choices.borrow(), [], "{focused:?}: held on");
-        assert_eq!(form.body.get(), 0, "{focused:?}: held on");
+        // still held: egui tells the next press of it a repeat
+        let _ = run(&ctx, 1020.0, strike(ENTER, false), show);
+        let _ = run(&ctx, 1030.0, vec![], show);
+        let (body, choices): (u32, &[Choice]) = if focused == At::BodyButton {
+            (1, &[])
+        } else {
+            (0, &[Choice::Accept])
+        };
+        assert_eq!(form.body.get(), body, "{focused:?}: its repeat");
+        assert_eq!(*form.choices.borrow(), choices, "{focused:?}: its repeat");
         let up = strike(ENTER, true).split_off(1);
         let _ = run(&ctx, 1050.0, up, show);
-        let _ = run(&ctx, 1060.0, strike(ENTER, true), show);
-        let _ = run(&ctx, 1070.0, vec![], show);
-        let expected = if focused == At::BodyButton { 1 } else { 0 };
-        assert_eq!(form.body.get(), expected, "{focused:?}: pressed anew");
-        assert_eq!(form.choices.borrow().len() as u32, 1 - expected);
+        let _ = run(&ctx, 1060.0, vec![], show);
+        assert_eq!(form.body.get(), body, "{focused:?}: its release");
+        assert_eq!(*form.choices.borrow(), choices, "{focused:?}: its release");
     }
     Ok(())
 }
 
-/// Nor does it click a button of egui's own that has the focus in the dialog, or write lines in a
-/// field, until it has been let go.
+/// K1062: from a check box, Return with no modifier presses the dialog's default button, with
+/// Shift, Alt or Ctrl nothing; its auto-repeat with no modifier presses it as the first press
+/// does. egui has one key for Return and the keypad's Enter (`Key::Enter`), which goes by
+/// Return's rule.
 #[test]
-fn an_enter_held_from_before_is_no_key_of_the_dialogs() -> TestResult {
+fn from_a_check_box_enter_with_a_modifier_presses_nothing_its_repeat_does() -> TestResult {
+    let theme = qdialog_breeze();
+    // Ctrl as egui-winit reports it off a Mac
+    let ctrl = egui::Modifiers::CTRL | egui::Modifiers::COMMAND;
+    let press = |modifiers| {
+        vec![egui::Event::Key {
+            key: ENTER,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        }]
+    };
+    for modifiers in [
+        egui::Modifiers::NONE,
+        egui::Modifiers::SHIFT,
+        egui::Modifiers::ALT,
+        ctrl,
+    ] {
+        let ctx = installed(&theme);
+        let form = Form::default();
+        form.open.set(true);
+        form.default.set(Some(Choice::Accept));
+        let mut last = run(&ctx, 0.0, vec![], |ui| form.show(ui.ctx()));
+        for ms in [10.0, 500.0] {
+            last = run(&ctx, ms, vec![], |ui| form.show(ui.ctx()));
+        }
+        focus(&ctx, &form, At::CheckBox, &last)?;
+        let _ = run(&ctx, 1020.0, press(modifiers), |ui| form.show(ui.ctx()));
+        for ms in [1030.0, 1040.0] {
+            let _ = run(&ctx, ms, vec![], |ui| form.show(ui.ctx()));
+        }
+        let mut choices = Vec::new();
+        if !modifiers.any() {
+            choices.push(Choice::Accept);
+        }
+        assert_eq!(*form.choices.borrow(), choices, "{modifiers:?}: its press");
+        assert!(!form.checked.get(), "{modifiers:?}: the check box kept");
+        // still held, the modifier let go: egui tells the next press of it a repeat
+        let _ = run(&ctx, 1050.0, press(egui::Modifiers::NONE), |ui| {
+            form.show(ui.ctx());
+        });
+        for ms in [1060.0, 1070.0] {
+            let _ = run(&ctx, ms, vec![], |ui| form.show(ui.ctx()));
+        }
+        choices.push(Choice::Accept);
+        assert_eq!(*form.choices.borrow(), choices, "{modifiers:?}: its repeat");
+    }
+    Ok(())
+}
+
+/// K966: the auto-repeats of an Enter held since before the dialog opened go to egui's own
+/// widget that has the focus in it, a button clicked and a field of many lines given a line at
+/// each; the press that opened it and its release do nothing there.
+#[test]
+fn an_enter_held_from_before_repeats_into_the_dialogs_own_widgets() -> TestResult {
     let ctx = installed(&qdialog_breeze());
     let (open, clicks) = (Cell::new(false), Cell::new(0));
     let (opener, own) = (Cell::new(None), Cell::new(None));
@@ -462,25 +525,26 @@ fn an_enter_held_from_before_is_no_key_of_the_dialogs() -> TestResult {
     let id = opener.get().ok_or("no opener")?;
     ctx.memory_mut(|m| m.request_focus(id));
     let _ = run(&ctx, 10.0, vec![], show);
-    for ms in [20.0, 30.0, 40.0, 500.0] {
-        let _ = run(&ctx, ms, strike(ENTER, false), show);
+    let _ = run(&ctx, 20.0, strike(ENTER, false), show);
+    assert!(open.get(), "opened by Enter");
+    for ms in [30.0, 40.0, 500.0] {
+        let _ = run(&ctx, ms, vec![], show);
     }
     let (stock, field) = own.get().ok_or("no dialog")?;
     assert_eq!(ctx.memory(|m| m.focused()), Some(stock), "its first widget");
-    assert_eq!(clicks.get(), 0, "held on");
+    assert_eq!(clicks.get(), 0, "the press that opened it");
+    // still held: egui tells each next press of it a repeat
+    let _ = run(&ctx, 510.0, strike(ENTER, false), show);
+    assert_eq!(clicks.get(), 1, "a repeat clicks it");
     ctx.memory_mut(|m| m.request_focus(field));
-    for ms in [510.0, 520.0] {
+    for ms in [520.0, 530.0] {
         let _ = run(&ctx, ms, strike(ENTER, false), show);
     }
-    assert_eq!(*lines.borrow(), "", "held on");
-    let _ = run(&ctx, 530.0, strike(ENTER, true).split_off(1), show);
-    let _ = run(&ctx, 540.0, strike(ENTER, false), show);
-    let _ = run(&ctx, 550.0, strike(ENTER, true), show);
-    assert_eq!(*lines.borrow(), "\n\n", "pressed anew, its repeat too");
-    ctx.memory_mut(|m| m.request_focus(stock));
-    let _ = run(&ctx, 560.0, vec![], show);
-    let _ = run(&ctx, 570.0, strike(ENTER, true), show);
-    assert_eq!(clicks.get(), 1);
+    assert_eq!(*lines.borrow(), "\n\n", "a line at each repeat");
+    let _ = run(&ctx, 540.0, strike(ENTER, true).split_off(1), show);
+    let _ = run(&ctx, 550.0, vec![], show);
+    assert_eq!(*lines.borrow(), "\n\n", "its release types nothing");
+    assert_eq!(clicks.get(), 1, "its release clicks nothing");
     Ok(())
 }
 
@@ -1577,5 +1641,825 @@ fn under_none_the_dialog_is_egui_modals() -> TestResult {
         None,
         "Enter presses no default button"
     );
+    Ok(())
+}
+
+/// A press of `key` with `modifiers`, with its release.
+fn struck(key: egui::Key, modifiers: egui::Modifiers) -> Vec<egui::Event> {
+    [true, false]
+        .map(|pressed| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers,
+        })
+        .to_vec()
+}
+
+/// A press of `key` with Shift, with its release.
+fn shifted(key: egui::Key) -> Vec<egui::Event> {
+    struck(key, egui::Modifiers::SHIFT)
+}
+
+/// Under `KirigamiDialog` Return and Enter with Shift or Alt press no button that has the focus,
+/// a footer button or the close button; Space presses it (kde-more.md K1012).
+#[test]
+fn under_kirigami_enter_with_shift_or_alt_presses_no_button() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    for ms in [0.0, 10.0, 500.0, 510.0] {
+        let _ = kirigami_pass(&ctx, ms, vec![]);
+    }
+    // Tab twice from the dialog itself: No (K943)
+    for ms in [520.0, 540.0] {
+        let _ = kirigami_pass(&ctx, ms, strike(egui::Key::Tab, true));
+        let _ = kirigami_pass(&ctx, ms + 10.0, vec![]);
+    }
+    for (ms, modifiers) in [
+        (600.0, egui::Modifiers::SHIFT),
+        (620.0, egui::Modifiers::ALT),
+    ] {
+        assert_eq!(
+            kirigami_made(&ctx, ms, struck(ENTER, modifiers)),
+            None,
+            "{modifiers:?}+Enter on No"
+        );
+    }
+    assert_eq!(
+        kirigami_made(&ctx, 700.0, strike(egui::Key::Space, true)),
+        Some(Choice::Reject),
+        "Space on No"
+    );
+    Ok(())
+}
+
+/// A dialog titled "Body" whose body is a push button "Body" and whose footer is [`buttons`],
+/// with no default button and a close button where `closable`, shown in `ctx` at `ms` with
+/// `events`.
+fn body_pass(
+    ctx: &egui::Context,
+    ms: f64,
+    events: Vec<egui::Event>,
+    closable: bool,
+) -> egui::FullOutput {
+    body_pass_open(ctx, ms, events, closable, true)
+}
+
+/// [`body_pass`], the dialog `open` or not.
+fn body_pass_open(
+    ctx: &egui::Context,
+    ms: f64,
+    events: Vec<egui::Event>,
+    closable: bool,
+    open: bool,
+) -> egui::FullOutput {
+    run(ctx, ms, events, |ui| {
+        let mut dialog = Dialog::new(egui::Id::unique("body dialog"))
+            .title("Body")
+            .open(open);
+        if closable {
+            dialog = dialog.on_close(|| {});
+        }
+        let _ = dialog.show(
+            ui.ctx(),
+            |ui| {
+                let _ = ui.add(Button::new("Body"));
+            },
+            |ui| {
+                let _ = buttons(ui, "Yes", "No");
+            },
+        );
+    })
+}
+
+/// The accessible node of the widget with the focus.
+fn focused_node(ctx: &egui::Context) -> Option<egui::accesskit::NodeId> {
+    ctx.memory(|m| m.focused()).map(|id| id.accesskit_id())
+}
+
+/// The nodes `events` give the focus to, one pass with them and one after each, from `ms` on.
+fn walk(
+    ctx: &egui::Context,
+    ms: f64,
+    steps: &[Vec<egui::Event>],
+    closable: bool,
+) -> Vec<Option<egui::accesskit::NodeId>> {
+    let mut at = ms;
+    let mut seen = Vec::new();
+    for events in steps {
+        let _ = body_pass(ctx, at, events.clone(), closable);
+        let _ = body_pass(ctx, at + 10.0, vec![], closable);
+        seen.push(focused_node(ctx));
+        at += 20.0;
+    }
+    seen
+}
+
+/// The opened dialog of [`body_pass`] in `ctx`, and its nodes "Yes", "No", "Close" (where
+/// `closable`) and "Body".
+fn opened_body(
+    ctx: &egui::Context,
+    closable: bool,
+) -> Result<[Option<egui::accesskit::NodeId>; 4], String> {
+    let mut out = None;
+    for ms in [0.0, 10.0, 500.0, 510.0] {
+        out = Some(body_pass(ctx, ms, vec![], closable));
+    }
+    let out = out.ok_or("no pass")?;
+    let close = node(&out, "Close");
+    if closable && close.is_none() {
+        return Err("no Close".to_owned());
+    }
+    let found = |name: &str| node(&out, name).ok_or_else(|| format!("no {name}"));
+    Ok([
+        Some(found("Yes")?),
+        Some(found("No")?),
+        close,
+        Some(found("Body")?),
+    ])
+}
+
+/// Under kde-breeze's `dialog.interaction` `KirigamiDialog` Tab goes from the dialog itself to
+/// the footer's buttons from the leading side, then to the title's close button, then to the
+/// body, and round again; Shift+Tab the other way (kde-more.md K943), where egui's own order is
+/// the order of laying out, the close button first.
+#[test]
+fn under_kirigami_tab_goes_to_the_footer_the_close_button_and_the_body_round() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let [yes, no, close, body] = opened_body(&ctx, true)?;
+    assert_eq!(focused_node(&ctx), None, "the dialog itself");
+    let tab = strike(egui::Key::Tab, true);
+    let tabs = walk(&ctx, 520.0, &vec![tab; 5], true);
+    assert_eq!(tabs, [yes, no, close, body, yes], "Tab");
+    let back = walk(&ctx, 640.0, &vec![shifted(egui::Key::Tab); 4], true);
+    assert_eq!(back, [body, close, no, yes], "Shift+Tab");
+    Ok(())
+}
+
+/// A Kirigami dialog whose body is a table of three rows and two columns, shown in `ctx` at `ms`
+/// with `events`: its cells' places.
+#[cfg(feature = "tables")]
+fn table_dialog_pass(ctx: &egui::Context, ms: f64, events: Vec<egui::Event>) -> Vec<egui::Rect> {
+    use crate::table::{self as tables, Rows, Table};
+    let mut cells = Vec::new();
+    let _ = run(ctx, ms, events, |ui| {
+        let _ = Dialog::new(egui::Id::unique("table dialog"))
+            .title("Table")
+            .on_close(|| {})
+            .show(
+                ui.ctx(),
+                |ui| {
+                    Table::new(ui).row_count(3).show(|builder, look| {
+                        let builder = builder
+                            .sense(egui::Sense::click())
+                            .min_scrolled_height(120.0)
+                            .max_scroll_height(120.0);
+                        look.columns(builder, [tables::Column::exact(80.0); 2])
+                            .header(look.header_height(), |mut row| {
+                                let _ = look.title(&mut row, "0", None);
+                                let _ = look.title(&mut row, "1", None);
+                            })
+                            .body(|mut body| {
+                                let rows: Rows<'_> = look.body(&mut body);
+                                body.rows(look.row_height(), 3, |row| {
+                                    let i = row.index();
+                                    let _ = rows.row(row, false, |row| {
+                                        look.each_col(row, 2, |row, j| {
+                                            let (_, cell) = row.col(|ui| {
+                                                ui.label(format!("{i}, {j}"));
+                                            });
+                                            cells.push(cell.rect);
+                                        });
+                                    });
+                                });
+                            });
+                    });
+                },
+                |ui| {
+                    let _ = buttons(ui, "Yes", "No");
+                },
+            );
+    });
+    cells
+}
+
+/// Q51 (kde-more.md K1099): under `KirigamiDialog` a table under `list.interaction`
+/// `QtItemView` keeps Tab and Shift+Tab: the dialog's round never takes the focus out of it, as
+/// it does from every other widget of the body.
+#[cfg(feature = "tables")]
+#[test]
+fn under_kirigami_a_table_in_the_dialog_keeps_tab() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let mut ms = 0.0;
+    let mut step = |events: Vec<egui::Event>| {
+        ms += 20.0;
+        let mut shown = table_dialog_pass(&ctx, ms, events);
+        for _ in 0..3 {
+            ms += 20.0;
+            shown = table_dialog_pass(&ctx, ms, vec![]);
+        }
+        shown
+    };
+    let cells = step(vec![]);
+    let cell = cells
+        .iter()
+        .filter(|cell| cell.is_finite())
+        .nth(2)
+        .copied()
+        .ok_or(format!("the table's cells, laid: {cells:?}"))?;
+    let press = |pressed: bool| egui::Event::PointerButton {
+        pos: cell.center(),
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    let _ = step(vec![egui::Event::PointerMoved(cell.center()), press(true)]);
+    let _ = step(vec![press(false)]);
+    // the table's body: every cell laid, finite
+    let body = cells
+        .iter()
+        .filter(|cell| cell.is_finite())
+        .fold(egui::Rect::NOTHING, |all, cell| all.union(*cell));
+    let in_table = |ctx: &egui::Context| {
+        ctx.memory(|m| m.focused())
+            .and_then(|id| ctx.read_response(id))
+            .map(|r| r.rect)
+            .filter(|rect| body.contains(rect.center()))
+    };
+    in_table(&ctx).ok_or("the click focuses the table")?;
+    for (i, events) in [
+        strike(egui::Key::Tab, true),
+        strike(egui::Key::Tab, true),
+        shifted(egui::Key::Tab),
+        strike(egui::Key::Tab, true),
+        strike(egui::Key::Tab, true),
+        strike(egui::Key::Tab, true),
+        strike(egui::Key::Tab, true),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let _ = step(events);
+        let focused = ctx.memory(|m| m.focused());
+        assert!(
+            in_table(&ctx).is_some(),
+            "key {i}: the focus stays in the table {body:?}, not on {focused:?}"
+        );
+    }
+    Ok(())
+}
+
+/// Under `KirigamiDialog` Left and Right step the footer's current button, the first at the
+/// opening, which Tab does not move, toward that side, with no going round, and focus it; on the
+/// close button or in the body no arrow moves the focus (kde-more.md K964: Cancel focused by
+/// Tab, Left does nothing, Right makes Cancel current, Left then gives OK).
+#[test]
+fn under_kirigami_the_arrows_step_the_footers_current_button() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let [yes, no, close, body] = opened_body(&ctx, true)?;
+    let tab = strike(egui::Key::Tab, true);
+    let left = strike(egui::Key::ArrowLeft, true);
+    let right = strike(egui::Key::ArrowRight, true);
+    let steps = [
+        tab.clone(),
+        tab.clone(),
+        left.clone(),
+        right.clone(),
+        right.clone(),
+        left.clone(),
+        left.clone(),
+    ];
+    let seen = walk(&ctx, 520.0, &steps, true);
+    assert_eq!(seen, [yes, no, no, no, no, yes, yes], "the footer");
+    let steps = [
+        tab.clone(),
+        tab.clone(),
+        right.clone(),
+        strike(egui::Key::ArrowDown, true),
+        tab,
+        left,
+        strike(egui::Key::ArrowUp, true),
+    ];
+    let seen = walk(&ctx, 700.0, &steps, true);
+    assert_eq!(
+        seen,
+        [no, close, close, close, body, body, body],
+        "the close button and the body"
+    );
+    Ok(())
+}
+
+/// Under `dialog.interaction` `QDialog` the arrows on a push button move the focus along the Tab
+/// order, going round: Right and Down to the next, Left and Up to the one before; right to left
+/// Left and Right swap (kde-more.md K959). egui's own arrows move it by place.
+#[test]
+fn under_qdialog_the_arrows_on_a_push_button_follow_the_tab_order() -> TestResult {
+    use native_theme_egui::native_theme::Direction;
+    let ctx = installed(&qdialog_breeze());
+    let [yes, no, _, body] = opened_body(&ctx, false)?;
+    assert_eq!(focused_node(&ctx), body, "the first stop");
+    let steps = [
+        strike(egui::Key::ArrowRight, true),
+        strike(egui::Key::ArrowDown, true),
+        strike(egui::Key::ArrowRight, true),
+        strike(egui::Key::ArrowUp, true),
+        strike(egui::Key::ArrowLeft, true),
+    ];
+    let seen = walk(&ctx, 520.0, &steps, false);
+    assert_eq!(seen, [yes, no, body, no, yes], "left to right");
+    let rtl = installed_atlas(&atlas_of(&qdialog_breeze(), |c| {
+        c.with_direction(Direction::Rtl)
+    }));
+    let [yes, no, _, body] = opened_body(&rtl, false)?;
+    assert_eq!(focused_node(&rtl), body, "the first stop, right to left");
+    // right to left the footer is laid out No, Yes
+    let steps = [
+        strike(egui::Key::ArrowLeft, true),
+        strike(egui::Key::ArrowLeft, true),
+        strike(egui::Key::ArrowRight, true),
+        strike(egui::Key::ArrowDown, true),
+    ];
+    let seen = walk(&rtl, 520.0, &steps, false);
+    assert_eq!(seen, [no, yes, no, yes], "right to left");
+    Ok(())
+}
+
+/// Closes the dialog of [`body_pass`] in `ctx` from `ms` on, with `events` in the last pass it is
+/// open in, opens it again and gives the focus it then has.
+fn reopened(
+    ctx: &egui::Context,
+    ms: f64,
+    events: Vec<egui::Event>,
+) -> Option<egui::accesskit::NodeId> {
+    let _ = body_pass(ctx, ms, events, true);
+    for n in 1..4 {
+        let _ = body_pass_open(ctx, ms + 10.0 * f64::from(n), vec![], true, false);
+    }
+    for n in 4..8 {
+        let _ = body_pass(ctx, ms + 10.0 * f64::from(n), vec![], true);
+    }
+    focused_node(ctx)
+}
+
+/// Under `KirigamiDialog` a dialog opened again gives the focus to what had it at the close: the
+/// close button and a body widget again, OK (the accept button) for any footer button, by any way
+/// of closing, Escape too; at its first opening to none of its widgets (kde-more.md K939, K1011).
+#[test]
+fn under_kirigami_a_dialog_opened_again_focuses_where_it_closed() -> TestResult {
+    let ctx = installed_still(&NtTheme::preset(Preset::KdeBreeze));
+    let [yes, no, close, body] = opened_body(&ctx, true)?;
+    assert_eq!(focused_node(&ctx), None, "the first opening");
+    let tab = || strike(egui::Key::Tab, true);
+    // Tab twice: No, a footer button
+    let _ = walk(&ctx, 520.0, &[tab(), tab()], true);
+    assert_eq!(focused_node(&ctx), no, "the case");
+    assert_eq!(reopened(&ctx, 600.0, vec![]), yes, "a footer button: OK");
+    // from OK, Tab twice: the close button
+    let _ = walk(&ctx, 700.0, &[tab(), tab()], true);
+    assert_eq!(focused_node(&ctx), close, "the case");
+    assert_eq!(reopened(&ctx, 800.0, vec![]), close, "the close button");
+    // from the close button, Tab: the body's button, the dialog closed by Escape
+    let _ = walk(&ctx, 900.0, &[tab()], true);
+    assert_eq!(focused_node(&ctx), body, "the case");
+    let escape = strike(egui::Key::Escape, true);
+    assert_eq!(
+        reopened(&ctx, 1000.0, escape),
+        body,
+        "a body widget, by Escape"
+    );
+    Ok(())
+}
+
+/// One pass of a Kirigami dialog whose body holds a [`crate::links::hyperlink`]: the choice the
+/// footer made, the link's id, and the pass's output.
+fn link_pass(
+    ctx: &egui::Context,
+    ms: f64,
+    events: Vec<egui::Event>,
+) -> (Option<Choice>, Option<egui::Id>, egui::FullOutput) {
+    let choice = Cell::new(None);
+    let link = Cell::new(None);
+    let out = run(ctx, ms, events, |ui| {
+        let _ = Dialog::new(egui::Id::unique("link dialog"))
+            .title("Link")
+            .on_close(|| {})
+            .show(
+                ui.ctx(),
+                |ui| {
+                    let added = ui.add(crate::links::hyperlink(ui, "Link", LINK_URL));
+                    link.set(Some(added.id));
+                },
+                |ui| {
+                    if let Some(made) = buttons(ui, "Yes", "No") {
+                        choice.set(Some(made));
+                    }
+                },
+            );
+    });
+    (choice.get(), link.get(), out)
+}
+
+/// The URL of [`link_pass`]'s link.
+const LINK_URL: &str = "https://example.com/";
+
+/// Under `KirigamiDialog` a link in the body is a Tab stop after the footer's buttons and the
+/// close button; Return and Space on it open its URL, and the dialog neither accepts nor closes
+/// (kde-more.md K989).
+#[test]
+fn under_kirigami_a_body_link_is_a_tab_stop_that_return_opens() -> TestResult {
+    let ctx = installed_still(&NtTheme::preset(Preset::KdeBreeze));
+    let mut link = None;
+    for ms in [0.0, 10.0, 500.0, 510.0] {
+        link = link_pass(&ctx, ms, vec![]).1;
+    }
+    let link = link.ok_or("no link")?;
+    // Yes, No, Close, then the link
+    let mut at = 520.0;
+    for _ in 0..4 {
+        let _ = link_pass(&ctx, at, strike(egui::Key::Tab, true));
+        let _ = link_pass(&ctx, at + 10.0, vec![]);
+        at += 20.0;
+    }
+    assert_eq!(ctx.memory(|m| m.focused()), Some(link), "the fourth stop");
+    let opened = |out: &egui::FullOutput| {
+        out.platform_output.commands.iter().any(
+            |command| matches!(command, egui::OutputCommand::OpenUrl(open) if open.url == LINK_URL),
+        )
+    };
+    for (ms, key) in [(700.0, ENTER), (750.0, egui::Key::Space)] {
+        let (made, _, out) = link_pass(&ctx, ms, strike(key, true));
+        let (after, _, _) = link_pass(&ctx, ms + 10.0, vec![]);
+        assert!(opened(&out), "{key:?} opens the link");
+        assert_eq!(made.or(after), None, "{key:?}: no choice");
+        assert_eq!(
+            ctx.memory(|m| m.focused()),
+            Some(link),
+            "{key:?}: still open"
+        );
+    }
+    Ok(())
+}
+
+/// One pass of a closable Kirigami dialog whose body holds a field of one line and after it a
+/// field of many lines that keeps Tab (`egui::TextEdit::lock_focus`), with the texts of `texts`,
+/// and whose footer is [`buttons`]: the two fields' ids, and the pass's output.
+fn area_pass(
+    ctx: &egui::Context,
+    ms: f64,
+    events: Vec<egui::Event>,
+    texts: &RefCell<(String, String)>,
+) -> (Option<(egui::Id, egui::Id)>, egui::FullOutput) {
+    let ids = Cell::new(None);
+    let out = run(ctx, ms, events, |ui| {
+        let _ = Dialog::new(egui::Id::unique("area dialog"))
+            .title("Area")
+            .on_close(|| {})
+            .show(
+                ui.ctx(),
+                |ui| {
+                    let mut texts = texts.borrow_mut();
+                    let (line_text, area_text) = &mut *texts;
+                    let line = ui.text_edit_singleline(line_text);
+                    let area = ui.add(egui::TextEdit::multiline(area_text).lock_focus(true));
+                    ids.set(Some((line.id, area.id)));
+                },
+                |ui| {
+                    let _ = buttons(ui, "Yes", "No");
+                },
+            );
+    });
+    (ids.get(), out)
+}
+
+/// Under `KirigamiDialog` a field of many lines that keeps Tab (`egui::TextEdit::lock_focus`)
+/// types a tab at Tab and keeps the focus, and Shift+Tab leaves it, typing nothing; a field of
+/// one line gives Tab up to the dialog's order, Yes, No, the close button, the field of one line,
+/// the field of many lines (kde-more.md K943: a `TextArea` keeps Tab, eight Tabs typing eight
+/// tabs, and Shift+Tab leaves it to the title's Close; a `TextField` is a stop of the order).
+#[test]
+fn under_kirigami_a_field_of_many_lines_keeps_tab() -> TestResult {
+    let ctx = installed_still(&NtTheme::preset(Preset::KdeBreeze));
+    let texts = RefCell::new((String::new(), "abc".to_owned()));
+    let mut opened = None;
+    for ms in [0.0, 10.0, 500.0, 510.0] {
+        opened = Some(area_pass(&ctx, ms, vec![], &texts));
+    }
+    let (ids, out) = opened.ok_or("no pass")?;
+    let (line, area) = ids.ok_or("no fields")?;
+    let close = node(&out, "Close").ok_or("no Close")?;
+    let tabs = |texts: &RefCell<(String, String)>| texts.borrow().1.matches('\t').count();
+    let mut at = 520.0;
+    let mut step = |events: Vec<egui::Event>| {
+        let _ = area_pass(&ctx, at, events, &texts);
+        let _ = area_pass(&ctx, at + 10.0, vec![], &texts);
+        at += 20.0;
+        ctx.memory(|m| m.focused())
+    };
+    // Yes, No, Close, then the field of one line
+    let mut seen = None;
+    for _ in 0..4 {
+        seen = step(strike(egui::Key::Tab, true));
+    }
+    assert_eq!(seen, Some(line), "the fourth stop");
+    assert_eq!(
+        step(strike(egui::Key::Tab, true)),
+        Some(area),
+        "Tab leaves the field of one line"
+    );
+    for n in 1..=2 {
+        assert_eq!(
+            step(strike(egui::Key::Tab, true)),
+            Some(area),
+            "Tab {n} stays in the field of many lines"
+        );
+        assert_eq!(tabs(&texts), n, "Tab {n} typed");
+    }
+    assert_eq!(
+        step(shifted(egui::Key::Tab)),
+        Some(line),
+        "Shift+Tab leaves it"
+    );
+    assert_eq!(
+        tabs(&texts),
+        2,
+        "Shift+Tab typed nothing and took nothing away"
+    );
+    assert_eq!(
+        step(shifted(egui::Key::Tab)).map(|id| id.accesskit_id()),
+        Some(close),
+        "then the close button"
+    );
+    assert_eq!(texts.borrow().0, "", "the field of one line typed no tab");
+    Ok(())
+}
+
+/// Under `dialog.interaction` `QDialog` the arrows in a text field are the field's: the focus
+/// stays in a field of one line and in one of many, where on a push button they move it
+/// (kde-more.md K959: on the line edit the arrows move its cursor and the focus stays there).
+#[test]
+fn under_qdialog_the_arrows_stay_in_a_text_field() -> TestResult {
+    use egui::Key::{ArrowDown, ArrowLeft, ArrowRight, ArrowUp};
+    for at in [At::Line, At::Lines] {
+        let ctx = installed(&qdialog_breeze());
+        let form = Form::default();
+        form.open.set(true);
+        let mut last = run(&ctx, 0.0, vec![], |ui| form.show(ui.ctx()));
+        for ms in [10.0, 500.0] {
+            last = run(&ctx, ms, vec![], |ui| form.show(ui.ctx()));
+        }
+        focus(&ctx, &form, at, &last)?;
+        let field = form.id(at).ok_or("no field")?;
+        let mut ms = 1100.0;
+        for key in [ArrowUp, ArrowDown, ArrowLeft, ArrowRight] {
+            let _ = run(&ctx, ms, strike(key, true), |ui| form.show(ui.ctx()));
+            let _ = run(&ctx, ms + 10.0, vec![], |ui| form.show(ui.ctx()));
+            assert_eq!(ctx.memory(|m| m.focused()), Some(field), "{at:?}, {key:?}");
+            ms += 20.0;
+        }
+    }
+    Ok(())
+}
+
+/// Under `dialog.interaction` `QDialog` Space on a push button holds it at the press and clicks
+/// it at the release, Yes accepting the dialog then; in the field of one line Space is typed and
+/// presses no button (kde-more.md K957).
+#[test]
+fn under_qdialog_space_clicks_at_the_release_and_is_typed_in_a_field() -> TestResult {
+    let release = egui::Event::Key {
+        key: egui::Key::Space,
+        physical_key: None,
+        pressed: false,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    };
+    for at in [At::Yes, At::Line] {
+        let ctx = installed(&qdialog_breeze());
+        let form = Form::default();
+        form.open.set(true);
+        let mut last = run(&ctx, 0.0, vec![], |ui| form.show(ui.ctx()));
+        for ms in [10.0, 500.0] {
+            last = run(&ctx, ms, vec![], |ui| form.show(ui.ctx()));
+        }
+        focus(&ctx, &form, at, &last)?;
+        let mut pressed = strike(egui::Key::Space, false);
+        if at == At::Line {
+            pressed.push(egui::Event::Text(" ".to_owned()));
+        }
+        let _ = run(&ctx, 1020.0, pressed, |ui| form.show(ui.ctx()));
+        let _ = run(&ctx, 1030.0, vec![], |ui| form.show(ui.ctx()));
+        assert!(
+            form.choices.borrow().is_empty(),
+            "{at:?}: nothing at the press"
+        );
+        let _ = run(&ctx, 1040.0, vec![release.clone()], |ui| {
+            form.show(ui.ctx());
+        });
+        let _ = run(&ctx, 1050.0, vec![], |ui| form.show(ui.ctx()));
+        let (choices, typed) = match at {
+            At::Yes => (vec![Choice::Accept], ""),
+            _ => (Vec::new(), " "),
+        };
+        assert_eq!(*form.choices.borrow(), choices, "{at:?}: at the release");
+        assert_eq!(*form.line.borrow(), typed, "{at:?}: typed");
+    }
+    Ok(())
+}
+
+/// One pass of a closable Kirigami dialog whose body is a text with a
+/// [`crate::links::text_link`] in it and whose footer is [`buttons`]: the choice the footer
+/// made, the link's response, and the pass's output.
+fn text_link_pass(
+    ctx: &egui::Context,
+    ms: f64,
+    events: Vec<egui::Event>,
+) -> (Option<Choice>, Option<egui::Response>, egui::FullOutput) {
+    text_link_pass_shown(ctx, ms, events, true)
+}
+
+/// [`text_link_pass`], the link laid only where `shown`.
+fn text_link_pass_shown(
+    ctx: &egui::Context,
+    ms: f64,
+    events: Vec<egui::Event>,
+    shown: bool,
+) -> (Option<Choice>, Option<egui::Response>, egui::FullOutput) {
+    let choice = Cell::new(None);
+    let link = RefCell::new(None);
+    let out = run(ctx, ms, events, |ui| {
+        let _ = Dialog::new(egui::Id::unique("text link dialog"))
+            .title("Text link")
+            .on_close(|| {})
+            .show(
+                ui.ctx(),
+                |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label("See");
+                        if !shown {
+                            return;
+                        }
+                        let added = ui.add(crate::links::text_link(ui, "the notes"));
+                        // a pass after the first of a frame gets no events: the click is
+                        // the first pass's, where the application acts on it
+                        let mut kept = link.borrow_mut();
+                        if !kept.as_ref().is_some_and(egui::Response::clicked) {
+                            *kept = Some(added);
+                        }
+                    });
+                },
+                |ui| {
+                    if let Some(made) = buttons(ui, "Yes", "No") {
+                        choice.set(Some(made));
+                    }
+                },
+            );
+    });
+    (choice.get(), link.into_inner(), out)
+}
+
+/// Under `QDialog` a click on a link inside a text moves the focus nowhere: K990 is measured for
+/// Kirigami alone, so the connector leaves the focus on No, where Tab put it.
+#[test]
+fn under_qdialog_a_text_links_click_leaves_the_focus_where_it_was() -> TestResult {
+    let ctx = installed_still(&qdialog_breeze());
+    let mut opened = None;
+    for ms in [0.0, 10.0, 500.0, 510.0] {
+        opened = Some(text_link_pass(&ctx, ms, vec![]));
+    }
+    let (_, link, out) = opened.ok_or("no pass")?;
+    let link = link.ok_or("no link")?;
+    let no = node(&out, "No").ok_or("no No")?;
+    let mut at = 520.0;
+    while focused_node(&ctx) != Some(no) && at < 700.0 {
+        let _ = text_link_pass(&ctx, at, strike(egui::Key::Tab, true));
+        let _ = text_link_pass(&ctx, at + 10.0, vec![]);
+        at += 20.0;
+    }
+    assert_eq!(focused_node(&ctx), Some(no), "the premise: Tab on No");
+    let centre = link.rect.center();
+    let _ = text_link_pass(&ctx, 700.0, enter(centre));
+    let _ = text_link_pass(&ctx, 710.0, press(centre, true));
+    let (_, clicked, _) = text_link_pass(&ctx, 720.0, press(centre, false));
+    // read before the next pass: a response's click is its pass's input's
+    assert!(
+        clicked.is_some_and(|link| link.clicked()),
+        "the click is the link's"
+    );
+    let _ = text_link_pass(&ctx, 730.0, vec![]);
+    assert_eq!(focused_node(&ctx), Some(no), "the focus kept");
+    Ok(())
+}
+
+/// The text link of [`text_link_pass`] under `theme`, Tab on No, then clicked, the link laid in
+/// the passes after the click only where `shown_after`, and laid again at last: the focused node
+/// before the click and at the end.
+fn focus_after_a_text_links_click(
+    theme: &NtTheme,
+    shown_after: bool,
+) -> Result<
+    (
+        Option<egui::accesskit::NodeId>,
+        Option<egui::accesskit::NodeId>,
+    ),
+    String,
+> {
+    let ctx = installed_still(theme);
+    let mut opened = None;
+    for ms in [0.0, 10.0, 500.0, 510.0] {
+        opened = Some(text_link_pass(&ctx, ms, vec![]));
+    }
+    let (_, link, out) = opened.ok_or("no pass")?;
+    let link = link.ok_or("no link")?;
+    let no = node(&out, "No").ok_or("no No")?;
+    let mut at = 520.0;
+    while focused_node(&ctx) != Some(no) && at < 700.0 {
+        let _ = text_link_pass(&ctx, at, strike(egui::Key::Tab, true));
+        let _ = text_link_pass(&ctx, at + 10.0, vec![]);
+        at += 20.0;
+    }
+    let before = focused_node(&ctx);
+    let centre = link.rect.center();
+    let _ = text_link_pass(&ctx, 700.0, enter(centre));
+    let _ = text_link_pass(&ctx, 710.0, press(centre, true));
+    let (_, clicked, _) = text_link_pass(&ctx, 720.0, press(centre, false));
+    if !clicked.is_some_and(|link| link.clicked()) {
+        return Err("the click is not the link's".to_owned());
+    }
+    for ms in [730.0, 740.0, 750.0, 760.0] {
+        let _ = text_link_pass_shown(&ctx, ms, vec![], shown_after);
+    }
+    let _ = text_link_pass(&ctx, 770.0, vec![]);
+    let _ = text_link_pass(&ctx, 780.0, vec![]);
+    Ok((before, focused_node(&ctx)))
+}
+
+/// Where the theme states no dialog rules (adwaita), a click on a link inside a text leaves the
+/// focus as egui leaves it, let go: no row states the focus kept there.
+#[test]
+fn where_no_dialog_rules_are_stated_a_text_links_click_lets_the_focus_go() -> TestResult {
+    let theme = NtTheme::preset(Preset::Adwaita);
+    assert_eq!(light(&theme).dialog.interaction, None, "the premise");
+    let (before, after) = focus_after_a_text_links_click(&theme, true)?;
+    assert!(before.is_some(), "the premise: Tab on No");
+    assert_eq!(after, None, "egui's own: the focus let go");
+    Ok(())
+}
+
+/// Under `QDialog` the focus a text link's click keeps is given back in the passes right after
+/// the click alone: where the link is not laid then, its being laid again later moves no focus.
+#[test]
+fn under_qdialog_a_text_links_kept_focus_is_not_given_back_late() -> TestResult {
+    let (before, after) = focus_after_a_text_links_click(&qdialog_breeze(), false)?;
+    assert!(before.is_some(), "the premise: Tab on No");
+    assert_eq!(after, None, "nothing given back late");
+    Ok(())
+}
+
+/// Under `KirigamiDialog` a link inside a text is no Tab stop: Tab goes Yes, No, the close
+/// button and round to Yes past it; a click on it is the application's, and the focus is then on
+/// the accept button, where Return presses nothing (kde-more.md K990).
+#[test]
+fn under_kirigami_a_link_in_a_text_is_no_tab_stop() -> TestResult {
+    let ctx = installed_still(&NtTheme::preset(Preset::KdeBreeze));
+    let mut opened = None;
+    for ms in [0.0, 10.0, 500.0, 510.0] {
+        opened = Some(text_link_pass(&ctx, ms, vec![]));
+    }
+    let (_, link, out) = opened.ok_or("no pass")?;
+    let link = link.ok_or("no link")?;
+    let found = |name: &str| node(&out, name).ok_or_else(|| format!("no {name}"));
+    let (yes, no, close) = (found("Yes")?, found("No")?, found("Close")?);
+    let mut at = 520.0;
+    let mut seen = Vec::new();
+    for _ in 0..5 {
+        let _ = text_link_pass(&ctx, at, strike(egui::Key::Tab, true));
+        let _ = text_link_pass(&ctx, at + 10.0, vec![]);
+        seen.push(focused_node(&ctx));
+        at += 20.0;
+    }
+    assert_eq!(
+        seen,
+        [Some(yes), Some(no), Some(close), Some(yes), Some(no)],
+        "Tab"
+    );
+    let centre = link.rect.center();
+    let _ = text_link_pass(&ctx, 700.0, enter(centre));
+    let _ = text_link_pass(&ctx, 710.0, press(centre, true));
+    let (made, clicked, _) = text_link_pass(&ctx, 720.0, press(centre, false));
+    // read before the next pass: a response's click is its pass's input's
+    assert!(
+        clicked.is_some_and(|link| link.clicked()),
+        "the click is the link's"
+    );
+    let _ = text_link_pass(&ctx, 730.0, vec![]);
+    assert_eq!(made, None, "the click makes no choice");
+    assert_eq!(
+        focused_node(&ctx),
+        Some(yes),
+        "the focus on the accept button"
+    );
+    let (made, _, _) = text_link_pass(&ctx, 740.0, strike(ENTER, true));
+    let (after, _, _) = text_link_pass(&ctx, 750.0, vec![]);
+    assert_eq!(made.or(after), None, "Return presses nothing");
+    assert_eq!(focused_node(&ctx), Some(yes), "the dialog still open");
     Ok(())
 }

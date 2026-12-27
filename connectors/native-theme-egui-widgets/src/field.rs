@@ -2,7 +2,9 @@
 //! field.
 
 use native_theme_egui::egui;
-use native_theme_egui::native_theme::{Direction, InputInteraction, ResolvedTheme, WidgetState};
+use native_theme_egui::native_theme::{
+    CaretTyping, Direction, InputInteraction, RasterRule, ResolvedTheme, WidgetState,
+};
 use native_theme_egui::{
     Role, ThemeAtlas, edge_strokes_of, input_frame, paint_edges, stroke_width_of,
 };
@@ -52,6 +54,18 @@ impl Field {
         ui: &mut egui::Ui,
         text: &mut String,
         also: &[String],
+        over: impl FnOnce(&mut egui::Ui, &egui::Response, egui::Rect),
+    ) -> (egui::Response, f32) {
+        self.show_hinted(ui, text, also, None, over)
+    }
+
+    /// [`Self::show`], with `hint` shown in the empty field, as egui's `TextEdit::hint_text`.
+    pub(crate) fn show_hinted(
+        self,
+        ui: &mut egui::Ui,
+        text: &mut String,
+        also: &[String],
+        hint: Option<egui::WidgetText>,
         over: impl FnOnce(&mut egui::Ui, &egui::Response, egui::Rect),
     ) -> (egui::Response, f32) {
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
@@ -124,6 +138,9 @@ impl Field {
                 .min_size(egui::vec2(width, least))
                 .align(egui::Align2::LEFT_CENTER)
                 .frame(frame);
+            if let Some(hint) = hint {
+                edit = edit.hint_text(hint);
+            }
             if self.escape
                 && r.is_some_and(|r| r.input.interaction == Some(InputInteraction::QLineEdit))
             {
@@ -133,8 +150,22 @@ impl Field {
                     ..filter
                 });
             }
+            let typed = r
+                .is_some_and(|r| r.input.caret_typing == Some(CaretTyping::SolidUntilRelease))
+                && ui.visuals().text_cursor.blink;
             let first = next_shape(ui);
-            let out = edit.show(ui);
+            // egui's caret drawn in every pass, [`caret_typed`] hiding it where its clock says
+            let out = if typed {
+                ui.visuals_mut().text_cursor.blink = false;
+                let out = edit.show(ui);
+                ui.visuals_mut().text_cursor.blink = true;
+                out
+            } else {
+                edit.show(ui)
+            };
+            if typed {
+                caret_typed(ui, &out.response.response, out.cursor_range, first);
+            }
             let mut words = egui::Rect::from_min_size(out.galley_pos, out.galley.size());
             let response = out.response.response;
             let top = words.top();
@@ -155,9 +186,12 @@ impl Field {
 /// Where the top of `galley`, which egui has put at `top` in a field at `field`, is for its text
 /// to stand where Qt puts a field's (kde-more.md K240): in a box `input.text_box_height` high, in
 /// the field's middle, its top on the next whole point, the baseline `input.text`'s
-/// `centre_baseline` below that box's middle, on a whole pixel. Round the field's own middle where
+/// `centre_baseline` below that box's middle, on a whole pixel, the nearest, a half the lower one
+/// (below scale 1 under `RasterRule::QtRaster` the upper one, K1068). Round the field's own middle where
 /// the theme states no such height, and `None` where it states no baseline. An empty text is
-/// placed as a digit is, so that the caret stands still at the first letter.
+/// placed as a digit is, so that the caret stands still at the first letter. The spin box's, the
+/// year box's and the editable drop-down's fields take it too: Qt draws their text in a
+/// `QLineEdit` (`QAbstractSpinBox::lineEdit()`, `QComboBox::lineEdit()`, doc.qt.io).
 fn placed(
     ui: &egui::Ui,
     r: &ResolvedTheme,
@@ -171,13 +205,118 @@ fn placed(
         None => field.center().y,
     };
     let ppp = ui.ctx().pixels_per_point();
+    // below scale 1 under Qt's raster engine the line edit's exact halves go up the screen
+    // (`RasterRule::QtRaster`, its bullet on a text's row below scale 1; kde-more.md K1068)
+    let halves_up = ppp < 1.0 && r.layout.raster_rule == Some(RasterRule::QtRaster);
+    let round = |v: f32| {
+        if halves_up {
+            (v - 0.5).ceil()
+        } else {
+            (v + 0.5).floor()
+        }
+    };
     if !galley.text().is_empty() {
-        return text::on_row(ppp, galley, top, middle, &style);
+        return text::on_row_by(ppp, galley, top, middle, &style, round);
     }
     let format = galley.job.sections.first()?.format.clone();
     let digit = egui::text::LayoutJob::single_section("0".to_owned(), format);
     let digit = ui.fonts_mut(|fonts| fonts.layout_job(digit));
-    text::on_row(ppp, &digit, top, middle, &style)
+    text::on_row_by(ppp, &digit, top, middle, &style, round)
+}
+
+/// The clock of a focused field's caret blink, where the theme states `input.caret_typing`
+/// `SolidUntilRelease`.
+#[derive(Clone, Copy, Debug)]
+struct CaretClock {
+    /// When the blink last started, shown, in egui's seconds.
+    started: f64,
+    /// The selection after the last pass.
+    range: Option<egui::text::CCursorRange>,
+    /// The modifiers held in the last pass.
+    modifiers: egui::Modifiers,
+}
+
+/// The caret of the focused field of `response`, whose selection is `range`, by its own clock
+/// where the theme states `input.caret_typing` `SolidUntilRelease` (kde-more.md K806, K954, K955):
+/// its blink starts again, shown, at each key's press, a repeat a press too, and at each key's
+/// release, a modifier's release among them, while a modifier's press leaves it alone; and where
+/// egui starts its own again, at a change of the text or the selection and at a press on the
+/// field. Hidden at the blink's hidden half, egui's caret painted since `first` was the next shape
+/// is taken away; the blink's halves are egui's `text_cursor.on_duration` and `off_duration`.
+fn caret_typed(
+    ui: &egui::Ui,
+    response: &egui::Response,
+    range: Option<egui::text::CCursorRange>,
+    first: egui::layers::ShapeIdx,
+) {
+    let key = response.id.with("caret clock");
+    let ctx = ui.ctx();
+    // egui shows and blinks no caret in a window without the system's focus, and asks for no
+    // pass for it (`egui-0.38.0/src/widgets/text_edit/builder.rs`, `viewport_has_focus`):
+    // `Response::has_focus` is false there too
+    if !response.has_focus() {
+        ctx.data_mut(|d| d.remove::<CaretClock>(key));
+        return;
+    }
+    let (now, modifiers, keyed) = ui.input(|i| {
+        let keyed = i
+            .events
+            .iter()
+            .any(|event| matches!(event, egui::Event::Key { .. }));
+        (i.time, i.modifiers, keyed)
+    });
+    let last = ctx.data(|d| d.get_temp::<CaretClock>(key));
+    let released = last.is_some_and(|last| {
+        let was = last.modifiers;
+        (was.alt && !modifiers.alt)
+            || (was.ctrl && !modifiers.ctrl)
+            || (was.shift && !modifiers.shift)
+            || (was.mac_cmd && !modifiers.mac_cmd)
+    });
+    let egui_s = response.changed()
+        || response.is_pointer_button_down_on()
+        || last.is_some_and(|last| last.range != range);
+    let started = match last {
+        Some(last) if !(keyed || released || egui_s) => last.started,
+        _ => now,
+    };
+    ctx.data_mut(|d| {
+        d.insert_temp(
+            key,
+            CaretClock {
+                started,
+                range,
+                modifiers,
+            },
+        );
+    });
+    let cursor = ui.visuals().text_cursor;
+    let (on, off) = (
+        f64::from(cursor.on_duration),
+        f64::from(cursor.off_duration),
+    );
+    let cycle = on + off;
+    if !cycle.is_finite() || cycle <= 0.0 {
+        return;
+    }
+    let phase = (now - started).max(0.0).rem_euclid(cycle);
+    let shown = phase < on;
+    let wake = if shown { on - phase } else { cycle - phase };
+    ctx.request_repaint_after_secs(wake as f32);
+    if shown {
+        return;
+    }
+    each_shape(ui, first, |shape| {
+        if let egui::Shape::LineSegment {
+            points: [top, bottom],
+            stroke,
+        } = shape
+            && top.x == bottom.x
+            && *stroke == cursor.stroke
+        {
+            *shape = egui::Shape::Noop;
+        }
+    });
 }
 
 /// Moves what egui's text field painted in its frame since `first` was the next shape, its text
@@ -189,6 +328,35 @@ fn lower(ui: &egui::Ui, first: egui::layers::ShapeIdx, down: f32) {
             egui::Shape::Text(_) | egui::Shape::LineSegment { .. }
         ) {
             shape.translate(egui::vec2(0.0, down));
+        }
+    });
+}
+
+/// Cuts what `ui`'s layer holds since `first` was the next shape to the device pixels of the
+/// widget at `rect`, as Qt clips a child widget's painting (rule CHILD,
+/// `native_theme_egui::pixels::DeviceBox::of_widget`, kde-more.md K409), where the installed
+/// theme states `layout.raster_rule` `QtRaster`: an editable combo box's frame is the whole
+/// widget, its strokes clipped to the widget's device rows (K254, K413); else nothing.
+pub(crate) fn cut_to_widget(ui: &egui::Ui, first: egui::layers::ShapeIdx, rect: egui::Rect) {
+    use native_theme_egui::pixels::DeviceBox;
+    let ctx = ui.ctx();
+    let qt = ThemeAtlas::from_ctx(ctx)
+        .as_ref()
+        .and_then(|atlas| atlas.resolved(ctx))
+        .is_some_and(|r| r.layout.raster_rule == Some(RasterRule::QtRaster));
+    let device = qt
+        .then(|| DeviceBox::of_widget(rect, ui.pixels_per_point()))
+        .flatten()
+        .and_then(DeviceBox::to_rect);
+    let Some(device) = device else {
+        return;
+    };
+    ctx.graphics_mut(|graphics| {
+        let list = graphics.entry(ui.layer_id());
+        for at in first.0..list.next_idx().0 {
+            list.mutate_shape(egui::layers::ShapeIdx(at), |clipped| {
+                clipped.clip_rect = clipped.clip_rect.intersect(device);
+            });
         }
     });
 }

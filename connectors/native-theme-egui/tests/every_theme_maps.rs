@@ -105,6 +105,7 @@ fn expected(note: &Note, allowed: &[&[(&str, &str)]]) -> bool {
         Note::ValueSanitised { path, .. } => ("ValueSanitised", *path),
         Note::ValueSaturated { path, .. } => ("ValueSaturated", *path),
         Note::TransparentFill { path, .. } => ("TransparentFill", *path),
+        Note::Unread { path, .. } => ("Unread", *path),
         _ => return false,
     };
     allowed.iter().any(|list| list.contains(&(kind, path)))

@@ -8,7 +8,7 @@ use native_theme_egui::native_theme::{Direction, WidgetState};
 use native_theme_egui::to_color32;
 
 use crate::date_picker::{
-    DatePickerButton, Ink, Layer, names_below_one, names_last_from_one, row_height,
+    DatePickerButton, Ink, Layer, names_below_one, names_last_from_one, row_height, weeks_of,
 };
 use crate::reads;
 
@@ -229,6 +229,36 @@ fn a_month_starting_on_sunday_and_a_february() -> TestResult {
     Ok(())
 }
 
+/// The table's week rows are `DateTablePlacement::KDateTable`'s only where the theme states the
+/// placement (K926); with it taken away they are egui_extras' picker's: the weeks
+/// the month spans from the week of its first day, a month on the first column starting in the
+/// first row.
+#[test]
+fn the_tables_rows_are_kdes_only_under_its_placement() -> TestResult {
+    let theme = breeze().with_transform(|r| r.calendar.table_placement = None);
+    let r = light(&theme);
+    assert_eq!(r.calendar.table_placement, None, "the case");
+    // June 2026 starts on a Monday, the first column: no week of May above it, and its 30 days
+    // end in the fifth row, on 5 July
+    let june = Picker::open(&theme, egui::Theme::Light, date(2026, 6, 10));
+    assert!(june.day(date(2026, 5, 31)).is_err(), "no week of May");
+    let (first, _) = june.day(date(2026, 6, 1))?;
+    let (last, _) = june.day(date(2026, 7, 5))?;
+    assert!(june.day(date(2026, 7, 6)).is_err(), "five weeks");
+    assert!(
+        (last.top() - first.top() - 4.0 * first.height()).abs() < 0.1,
+        "{first:?} {last:?}"
+    );
+    // December 2026 starts on a Tuesday: 30 November to 3 January, five weeks
+    let december = Picker::open(&theme, egui::Theme::Light, date(2026, 12, 10));
+    december.day(date(2026, 11, 30))?;
+    december.day(date(2027, 1, 3))?;
+    assert!(december.day(date(2027, 1, 4)).is_err(), "five weeks");
+    // the names' and today's weights are not read here: the tests' atlas installs no face with a
+    // bold of its own, so a bold and a regular label take one family
+    Ok(())
+}
+
 #[test]
 fn the_keys_move_the_chosen_day() -> TestResult {
     use egui::Key;
@@ -256,6 +286,298 @@ fn the_keys_move_the_chosen_day() -> TestResult {
     assert!(!picker.is_open());
     assert_eq!(picker.date, date(2020, 2, 2), "left as it was");
     assert!(!picker.changed);
+    Ok(())
+}
+
+/// K925: under `KDatePicker` (kde-breeze) Plus, Minus, N and the arrows act with Ctrl, Shift or
+/// Alt as without;
+/// under no `calendar.interaction` (adwaita) the picker is egui_extras': no key moves the day and
+/// the days take no focus at the open, and Escape closes it.
+#[test]
+fn the_day_tables_keys_are_kdes_only_under_its_rule() -> TestResult {
+    use egui::Key;
+    let with = |key: Key, modifiers: egui::Modifiers| egui::RawInput {
+        events: vec![egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        }],
+        focused: true,
+        ..Default::default()
+    };
+    let mut picker = Picker::open(&breeze(), egui::Theme::Light, TODAY);
+    picker.frame(with(Key::Plus, egui::Modifiers::CTRL), |picker| picker);
+    picker.rest(|picker| picker);
+    assert_eq!(picker.chosen().as_deref(), Some("2026-12-16"), "Ctrl+Plus");
+    picker.frame(with(Key::Minus, egui::Modifiers::SHIFT), |picker| picker);
+    picker.rest(|picker| picker);
+    assert_eq!(
+        picker.chosen().as_deref(),
+        Some("2026-12-15"),
+        "Shift+Minus"
+    );
+    picker.frame(with(Key::ArrowRight, egui::Modifiers::CTRL), |picker| {
+        picker
+    });
+    picker.rest(|picker| picker);
+    assert_eq!(picker.chosen().as_deref(), Some("2026-12-16"), "Ctrl+Right");
+    picker.frame(with(Key::ArrowUp, egui::Modifiers::ALT), |picker| picker);
+    picker.rest(|picker| picker);
+    assert_eq!(picker.chosen().as_deref(), Some("2026-12-09"), "Alt+Up");
+    let adwaita = NtTheme::preset(Preset::Adwaita);
+    let mut picker = Picker::open(&adwaita, egui::Theme::Light, TODAY);
+    assert!(picker.is_open());
+    assert_eq!(
+        picker.ctx.memory(|m| m.focused()),
+        None,
+        "no focus at the open"
+    );
+    for key in [Key::ArrowRight, Key::Plus, Key::ArrowDown, Key::N] {
+        picker.press(key);
+        assert_eq!(picker.chosen().as_deref(), Some("2026-12-15"), "{key:?}");
+    }
+    picker.press(Key::Escape);
+    assert!(!picker.is_open());
+    assert_eq!(picker.date, TODAY);
+    Ok(())
+}
+
+/// The node of this pass labelled `name` whose role is not `not`, its id and place, and the
+/// node the focus is on.
+fn node_and_focus(
+    picker: &Picker,
+    name: &str,
+    not: egui::accesskit::Role,
+) -> Result<
+    (
+        (egui::accesskit::NodeId, egui::Rect),
+        egui::accesskit::NodeId,
+    ),
+    String,
+> {
+    let update = picker
+        .out
+        .platform_output
+        .accesskit_update
+        .as_ref()
+        .ok_or("no AccessKit tree")?;
+    let found = update
+        .nodes
+        .iter()
+        .filter(|(_, node)| node.label() == Some(name) && node.role() != not)
+        .find_map(|(id, node)| {
+            let b = node.bounds()?;
+            let rect = egui::Rect::from_min_max(
+                egui::pos2(b.x0 as f32, b.y0 as f32),
+                egui::pos2(b.x1 as f32, b.y1 as f32),
+            );
+            Some((*id, rect))
+        })
+        .ok_or_else(|| format!("no {name:?}"))?;
+    Ok((found, update.focus))
+}
+
+/// K927, K945: under `KDatePicker` (kde-breeze) the month's menu opens with its left edge at the
+/// button's, from right to left too, the current month's row centred down the button and
+/// focused; under no `calendar.interaction` (adwaita) it opens at egui's place below the button,
+/// no row focused, as egui_extras' picker.
+#[test]
+fn the_month_menu_stands_over_its_button_only_under_kdes_rule() -> TestResult {
+    use egui::accesskit::Role as AkRole;
+    for (theme, rtl, kde) in [
+        (breeze(), false, true),
+        (breeze(), true, true),
+        (NtTheme::preset(Preset::Adwaita), false, false),
+    ] {
+        let atlas = atlas_of(&theme, |c| {
+            if rtl {
+                c.with_direction(Direction::Rtl)
+            } else {
+                c
+            }
+        });
+        let ctx = installed_atlas(&atlas);
+        // January: its row first, so the menu over the button lies on the screen
+        let mut picker = Picker::of(ctx, date(2027, 1, 15), |picker| picker);
+        let button = picker.named("January")?;
+        picker.click_named("January")?;
+        let ((row_id, row), focus) = node_and_focus(&picker, "January", AkRole::Button)?;
+        let at = format!("kde {kde}, rtl {rtl}: the row {row:?}, the button {button:?}");
+        if kde {
+            // the menu's panel: the filled box round the row, taller than a few rows
+            let panel = flat(&picker.out.shapes)
+                .into_iter()
+                .filter_map(|shape| match shape {
+                    egui::Shape::Rect(shape)
+                        if shape.fill.a() > 0
+                            && shape.rect.contains_rect(row)
+                            && shape.rect.height() > 4.0 * row.height() =>
+                    {
+                        Some(shape.rect)
+                    }
+                    _ => None,
+                })
+                .min_by(|a, b| a.area().total_cmp(&b.area()))
+                .ok_or_else(|| format!("{at}: no menu panel"))?;
+            assert!(
+                (panel.left() - button.left()).abs() <= 1.0,
+                "{at}: the panel {panel:?}"
+            );
+            assert!((row.center().y - button.center().y).abs() <= 1.0, "{at}");
+            assert_eq!(focus, row_id, "{at}: the current month focused");
+        } else {
+            assert!(row.top() >= button.bottom(), "{at}: below the button");
+            assert_ne!(focus, row_id, "{at}: no row focused");
+        }
+    }
+    Ok(())
+}
+
+/// The label of the node with the focus, and whether it is the day table.
+fn focused(picker: &Picker) -> Result<(Option<String>, bool), String> {
+    let update = picker
+        .out
+        .platform_output
+        .accesskit_update
+        .as_ref()
+        .ok_or("no AccessKit tree")?;
+    let node = update
+        .nodes
+        .iter()
+        .find(|(id, _)| *id == update.focus)
+        .map(|(_, node)| node);
+    Ok((
+        node.and_then(|node| node.label().map(str::to_owned)),
+        node.is_some_and(|node| node.role() == egui::accesskit::Role::Grid),
+    ))
+}
+
+/// K947: under `KDatePicker` (kde-breeze) the open month menu's keys: Down and Up one row, going
+/// round; Home and PageUp January, End and PageDown December; Tab one row down; Left, Right, a
+/// letter, a digit and Space nothing, the menu open; Return and keypad Enter choose the active
+/// month, the day kept, and close it; Escape closes it, the date as it was; after a close the
+/// focus on the day table.
+#[test]
+fn the_open_month_menus_keys_are_kdes() -> TestResult {
+    use egui::Key as K;
+    let open = |date: Date| -> Result<Picker, Box<dyn std::error::Error>> {
+        let mut picker = Picker::open(&breeze(), egui::Theme::Light, date);
+        let name = picker.named(&month_name(date))?;
+        picker.click(name.center(), |picker| picker);
+        picker.rest(|picker| picker);
+        Ok(picker)
+    };
+    let mut picker = open(date(2026, 11, 12))?;
+    assert_eq!(focused(&picker)?.0.as_deref(), Some("November"));
+    for (key, then) in [
+        (K::ArrowDown, "December"),
+        (K::ArrowDown, "January"),
+        (K::ArrowUp, "December"),
+        (K::Home, "January"),
+        (K::End, "December"),
+        (K::PageUp, "January"),
+        (K::PageDown, "December"),
+        (K::Tab, "January"),
+        (K::ArrowLeft, "January"),
+        (K::ArrowRight, "January"),
+        (K::M, "January"),
+        (K::Num5, "January"),
+        (K::Space, "January"),
+    ] {
+        picker.press(key);
+        assert_eq!(focused(&picker)?.0.as_deref(), Some(then), "{key:?}");
+    }
+    picker.type_text("5");
+    picker.rest(|picker| picker);
+    assert_eq!(focused(&picker)?.0.as_deref(), Some("January"), "typed");
+    assert_eq!(
+        picker.chosen().as_deref(),
+        Some("2026-11-12"),
+        "nothing yet"
+    );
+    picker.press(K::Enter);
+    assert_eq!(
+        picker.chosen().as_deref(),
+        Some("2026-01-12"),
+        "Return chooses, the day kept"
+    );
+    assert!(focused(&picker)?.1, "the day table focused after Return");
+    assert!(picker.named("February").is_err(), "the menu closed");
+
+    let mut picker = open(date(2026, 11, 12))?;
+    picker.press(K::ArrowDown);
+    picker.press(K::Escape);
+    assert_eq!(
+        picker.chosen().as_deref(),
+        Some("2026-11-12"),
+        "Escape chooses nothing"
+    );
+    assert!(picker.is_open(), "the calendar stays");
+    assert!(picker.named("February").is_err(), "the menu closed");
+    assert!(focused(&picker)?.1, "the day table focused after Escape");
+    Ok(())
+}
+
+/// The month's name the picker shows for `date`, in English.
+fn month_name(date: Date) -> String {
+    const NAMES: [&str; 12] = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    let at = usize::try_from(date.month().saturating_sub(1)).unwrap_or_default();
+    NAMES
+        .get(at)
+        .map_or_else(String::new, |name| (*name).to_owned())
+}
+
+/// The arrows are the day table's under `KDatePicker` alone: with the focus on the days
+/// (reached by Tab) Down keeps it there under kde-breeze, where under adwaita egui moves the
+/// focus on, as it does from any widget.
+#[test]
+fn the_days_hold_the_arrows_only_under_kdes_rule() -> TestResult {
+    use egui::accesskit::Role as AkRole;
+    for (theme, kde) in [(breeze(), true), (NtTheme::preset(Preset::Adwaita), false)] {
+        let mut picker = Picker::open(&theme, egui::Theme::Light, TODAY);
+        let grid = |picker: &Picker| -> Result<_, String> {
+            let update = picker
+                .out
+                .platform_output
+                .accesskit_update
+                .as_ref()
+                .ok_or("no AccessKit tree")?;
+            let id = update
+                .nodes
+                .iter()
+                .find(|(_, node)| node.role() == AkRole::Grid)
+                .map(|(id, _)| *id)
+                .ok_or("no grid")?;
+            Ok((id, update.focus))
+        };
+        let mut tabs = 0;
+        while {
+            let (id, focus) = grid(&picker)?;
+            id != focus
+        } {
+            tabs += 1;
+            assert!(tabs < 40, "kde {kde}: Tab never reached the days");
+            picker.press(egui::Key::Tab);
+        }
+        picker.press(egui::Key::ArrowDown);
+        let (id, focus) = grid(&picker)?;
+        assert_eq!(id == focus, kde, "kde {kde}: the focus after Down");
+    }
     Ok(())
 }
 
@@ -542,6 +864,105 @@ fn the_calendar_lands_where_kdes_qt_puts_a_popup_on_x11() -> TestResult {
         apart += u32::from(want != egui::pos2((scale * o.x).round(), (scale * o.y).round()));
     }
     assert!(apart > 0, "KDE's place and egui's agree in every case");
+    Ok(())
+}
+
+/// kde-more.md K408, K410 (the ruling on popups below 1): below scale 1 under kde-breeze, which
+/// states `layout.popup_placement` `GlobalRounded`, Qt lays a popup `r(s × L)` device pixels on
+/// each axis (`PopupPlacement::device_size`), `L` its natural size. The calendar, opened in a
+/// window on X11 at a whole device pixel, is drawn that size at 0.5, 0.6, 0.7 and 0.75: its
+/// frame, the largest lined rectangle in its area. `L` is taken apart from the code it tests:
+/// the size egui lays the same calendar's area at under kde-breeze with
+/// `layout.popup_placement` unstated, where egui's own frame stands.
+#[test]
+fn below_one_the_calendars_frame_is_qts_rounding_of_its_size() -> TestResult {
+    use native_theme_egui::native_theme::{MotionPreference, PopupPlacement};
+    let window = egui::pos2(77.0, 51.0);
+    // kde-breeze, `layout.popup_placement` as stated or taken away, motion reduced
+    let installed = |placement: bool| -> Result<egui::Context, String> {
+        let [light, light_inactive, dark, dark_inactive] = [
+            ThemeContext::light(),
+            ThemeContext::light().with_window_active(false),
+            ThemeContext::dark(),
+            ThemeContext::dark().with_window_active(false),
+        ]
+        .map(|ctx| {
+            let mut r = breeze().resolve(&ctx.with_motion(MotionPreference::Reduced));
+            if !placement {
+                r.layout.popup_placement = None;
+            }
+            r
+        });
+        let atlas = ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive)
+            .build()
+            .map_err(|e| e.to_string())?;
+        Ok(installed_atlas(&atlas))
+    };
+    // the calendar opened at `scale` on `date`: its area where it is drawn, and its frame
+    let open = |scale: f32, date: Date, placement: bool| -> Result<_, String> {
+        let x11 = |input| on_x11(input, (scale, window));
+        let mut picker = Picker {
+            ctx: installed(placement)?,
+            date,
+            out: egui::FullOutput::default(),
+            opener: egui::Rect::NOTHING,
+            changed: false,
+        };
+        let keep: Change = |picker| picker;
+        picker.frame(x11(idle()), keep);
+        let at = picker.opener.center();
+        picker.frame(x11(moved(at)), keep);
+        picker.frame(x11(pointer(at, true)), keep);
+        picker.frame(x11(pointer(at, false)), keep);
+        for _ in 0..3 {
+            picker.frame(x11(idle()), keep);
+        }
+        let case = format!("{scale} {date} {placement}");
+        let calendar = picker
+            .ctx
+            .memory(|m| m.areas().visible_layer_ids())
+            .into_iter()
+            .find(|layer| layer.order == egui::Order::Foreground)
+            .ok_or(format!("{case}: no calendar's layer"))?;
+        let area = picker
+            .ctx
+            .memory(|m| m.area_rect(calendar.id))
+            .ok_or(format!("{case}: no calendar's area"))?;
+        // where it is drawn: the layer moved onto Qt's place (K558)
+        let moved = picker.ctx.layer_transform_to_global(calendar);
+        let area = moved.map_or(area, |moved| moved * area);
+        let frame = rects(&picker.out)
+            .into_iter()
+            .filter(|s| s.stroke.width > 0.0 && area.expand(1.0).contains_rect(s.rect))
+            .max_by(|a, b| a.rect.area().total_cmp(&b.rect.area()))
+            .ok_or(format!("{case}: no frame"))?;
+        Ok((area, frame.rect))
+    };
+    let mut wrong = Vec::new();
+    for scale in [0.5_f32, 0.6, 0.7, 0.75] {
+        for date in [TODAY, date(2027, 2, 1), date(2026, 8, 31)] {
+            let case = format!("{scale} {date}");
+            let (natural, _) = open(scale, date, false)?;
+            let (_, frame) = open(scale, date, true)?;
+            let device = |a: f32, b: f32| (b * scale).round() - (a * scale).round();
+            let drawn = egui::vec2(
+                device(frame.left(), frame.right()),
+                device(frame.top(), frame.bottom()),
+            );
+            let size = |v| PopupPlacement::GlobalRounded.device_size(scale, v);
+            let want = size(natural.width())
+                .zip(size(natural.height()))
+                .map(|(x, y)| egui::vec2(x, y))
+                .ok_or(format!("{case}: no device size"))?;
+            if drawn != want {
+                wrong.push(format!(
+                    "{case}: drawn {drawn:?}, want {want:?} (L {:?}, frame {frame:?})",
+                    natural.size(),
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
     Ok(())
 }
 
@@ -1121,7 +1542,7 @@ fn breeze_row() -> Result<f32, String> {
 }
 
 /// The sixteen columns of the review of round 2 (`reviews/egui-cal-2-review.md`, item 1) that
-/// Qt's fill decides by the rows' height: at the height the calendar lays below 1 under
+/// Qt's fill decides by the rows' height: at the height a `KDatePicker` alone lays below 1 under
 /// kde-breeze in the probes' window ([`row_height`], [`PROBES_WINDOW`]) each holds what KDE's holds in every reading of it, and at the
 /// calendar's own rows of 1 none does: 0.5 W 294 at x0 0, 2, 4, 6 and 8, columns 20 to 24,
 /// both ways; 0.3 W 296 at 0, column 88, the ground and the line, both ways; 0.5 right to left
@@ -1189,10 +1610,9 @@ fn the_rows_height_decides_kdes_tie_columns() -> TestResult {
 
 /// Below scale 1 the calendar paints its names' row as the layers of [`names_below_one`] say,
 /// in their order, each on its whole device pixels from the popup panel's corner, in the names'
-/// ground or the line at the layer's alpha, for the table it lays out, its rows as high as
-/// [`row_height`] says in the popup that holds them, its height with the rows at their own
-/// (K485), both ways, at scales from 0.9 to 0.3; and what the layers leave of the row is the
-/// view's ground.
+/// ground or the line at the layer's alpha, for the table it lays out, its rows at their own
+/// height, as a `KDateComboBox`'s popup lays them (K778), both ways, at scales from 0.9 to 0.3;
+/// and what the layers leave of the row is the view's ground.
 #[test]
 fn below_one_the_calendar_paints_the_names_layers() -> TestResult {
     use native_theme_egui::native_theme::MotionPreference;
@@ -1238,10 +1658,7 @@ fn below_one_the_calendar_paints_the_names_layers() -> TestResult {
                 })
                 .ok_or(format!("no panel at {ppp}, {rtl}"))?;
             let scale: f64 = ppp.to_string().parse()?;
-            // the popup's height with its rows at their own height, the window's that holds the
-            // table (K485)
-            let window = panel.height() + 7.0 * (at_one - monday.height());
-            let height = row_height(scale, at_one, f64::from(window));
+            let height = f64::from(at_one);
             if (f64::from(monday.height()) - height).abs() > 1e-4 {
                 wrong.push(format!(
                     "{rtl} at {ppp}: rows {monday:?}, not {height} high"
@@ -1434,13 +1851,49 @@ fn at_scale_one_the_names_end_by_kdes_rule() -> TestResult {
     Ok(())
 }
 
+/// Where the theme states no `calendar.table_placement` (adwaita), the table takes egui_extras'
+/// picker's colours, not `KDateTable`'s (K133, K187): no names' ground in the window's colour
+/// and no ground under the days in the view's, the names in the label's own colour, the line
+/// under them egui_extras' header line; stated by a patch, both grounds are the theme's.
+#[test]
+fn the_tables_colours_are_kdes_only_under_its_placement() -> TestResult {
+    let colours = "[colors.view]\nforeground = \"#202020\"\nbackground = \"#ffffff\"\n\
+                   [colors.window]\nbackground = \"#e0e0e0\"\n";
+    for stated in [false, true] {
+        let end = if stated {
+            "[widgets.calendar]\ntable_placement = \"k_date_table\"\n"
+        } else {
+            ""
+        };
+        let theme = patched_theme(Preset::Adwaita, &format!("{colours}{end}"));
+        let picker = Picker::of(installed_still(&theme), TODAY, |picker| picker);
+        let (monday, _) = picker.day(date(2026, 11, 30))?;
+        let (sunday, _) = picker.day(date(2026, 12, 6))?;
+        let table = monday.union(sunday);
+        let wide = |fill: egui::Color32| {
+            rects(&picker.out)
+                .iter()
+                .any(|shape| shape.fill == fill && shape.rect.width() > 5.0 * monday.width())
+        };
+        let names = egui::Color32::from_rgb(0xe0, 0xe0, 0xe0);
+        let days = egui::Color32::WHITE;
+        assert_eq!(wide(names), stated, "{stated}: the names' ground");
+        assert_eq!(
+            wide(days),
+            stated,
+            "{stated}: the days' ground under {table:?}"
+        );
+    }
+    Ok(())
+}
+
 /// KDE's end of the names' ground and line is the theme's `calendar.table_placement`, not a KDE
-/// theme's alone: adwaita, whose calendar states none, ends both at the table's right edge at
-/// every scale, egui's own; adwaita with `k_date_table` stated by a patch ends them on KDE's
-/// last column from 1 up ([`names_last_from_one`]), which at some widths falls one device column
-/// short of the table's edge; both ways, at tables 283 to 300 wide. Which column KDE's rule
-/// picks is the kde-breeze tests' (`the_names_ground_and_line_end_where_kdes_do`), as it counts
-/// from the panel's corner.
+/// theme's alone: adwaita with `k_date_table` stated by a patch ends them on KDE's last column
+/// from 1 up ([`names_last_from_one`]), which at some widths falls one device column short of
+/// the table's edge; both ways, at tables 283 to 300 wide. Which column KDE's rule picks is the
+/// kde-breeze tests' (`the_names_ground_and_line_end_where_kdes_do`), as it counts from the
+/// panel's corner. Under none egui_extras' layout and colours stand
+/// (`the_tables_colours_are_kdes_only_under_its_placement`).
 #[test]
 fn the_names_end_where_the_theme_states_it() -> TestResult {
     let theme = |extra: f32, stated: bool| {
@@ -1457,11 +1910,11 @@ fn the_names_end_where_the_theme_states_it() -> TestResult {
             &format!("{colours}[widgets.calendar]\ncell_extra_width = {extra}\n{end}"),
         )
     };
-    let (wide, _) = Names::of(&theme(30.0, false), false, 1.0).map(|n| (n.table, n.row))?;
+    let (wide, _) = Names::of(&theme(30.0, true), false, 1.0).map(|n| (n.table, n.row))?;
     let widest = wide.width() / COLUMNS - 30.0;
     let mut wrong = Vec::new();
     let mut short = 0;
-    for stated in [false, true] {
+    for stated in [true] {
         for rtl in [false, true] {
             for (width, ppp) in (283..=300).flat_map(|w| [(w, 1.0), (w, 1.25), (w, 2.0)]) {
                 let width = width as f32;
@@ -1491,13 +1944,12 @@ fn the_names_end_where_the_theme_states_it() -> TestResult {
     Ok(())
 }
 
-/// KDE's rows below 1 are the theme's `calendar.table_placement` too: adwaita with its rows'
-/// height stated (`cell_min_height` 24, by a patch) lays each week 24 below the one before at
-/// every scale below 1, egui's own; with `k_date_table` stated as well, the rows are a seventh of
-/// what the window holds ([`row_height`]), which at some scales is not 24.
+/// The popup is a date field's, a `KDateComboBox`'s, whose table is its own height at every
+/// scale (kde-more.md K778): adwaita with its rows' height stated (`cell_min_height` 24, by a
+/// patch) lays each week 24 below the one before at every scale below 1, with `k_date_table`
+/// stated as well or not.
 #[test]
-fn below_one_the_rows_are_kdes_where_the_theme_states_it() -> TestResult {
-    let mut unlike = 0;
+fn below_one_the_rows_are_the_themes_as_in_a_date_fields_popup() -> TestResult {
     for stated in [false, true] {
         let placement = if stated {
             "table_placement = \"k_date_table\"\n"
@@ -1515,14 +1967,12 @@ fn below_one_the_rows_are_kdes_where_the_theme_states_it() -> TestResult {
             let (first, _) = picker.day(date(2026, 11, 30))?;
             let (next, _) = picker.day(date(2026, 12, 7))?;
             let step = next.top() - first.top();
-            if stated {
-                unlike += usize::from((step - 24.0).abs() > 0.001);
-            } else {
-                assert!((step - 24.0).abs() < 0.001, "at {ppp}: a week {step} below");
-            }
+            assert!(
+                (step - 24.0).abs() < 0.001,
+                "{stated} at {ppp}: a week {step} below"
+            );
         }
     }
-    assert!(unlike > 0, "KDE's rows are not 24 at some scale");
     Ok(())
 }
 
@@ -2119,6 +2569,147 @@ fn navigation_buttons(icons: bool) -> TestResult {
     Ok(())
 }
 
+/// The lines and the fills of the rectangles painted in `rect` that draw no picture.
+fn frames_in(picker: &Picker, rect: egui::Rect) -> (Vec<egui::Color32>, Vec<egui::Color32>) {
+    let (mut lines, mut fills) = (Vec::new(), Vec::new());
+    for shape in flat(&picker.out.shapes) {
+        let egui::Shape::Rect(shape) = shape else {
+            continue;
+        };
+        if shape.brush.is_some() || !rect.expand(1.0).contains_rect(shape.rect) {
+            continue;
+        }
+        if !shape.stroke.is_empty() {
+            lines.push(shape.stroke.color);
+        }
+        if shape.fill.a() > 0 {
+            fills.push(shape.fill);
+        }
+    }
+    (lines, fills)
+}
+
+/// `fill`, premultiplied, laid over the opaque `ground`, each channel rounded.
+fn over(fill: egui::Color32, ground: egui::Color32) -> egui::Color32 {
+    let rest = 1.0 - f32::from(fill.a()) / 255.0;
+    let channel = |own: u8, under: u8| {
+        let laid = (f32::from(own) + f32::from(under) * rest).round();
+        u8::try_from(laid as u32).unwrap_or(u8::MAX)
+    };
+    egui::Color32::from_rgb(
+        channel(fill.r(), ground.r()),
+        channel(fill.g(), ground.g()),
+        channel(fill.b(), ground.b()),
+    )
+}
+
+/// kde-more.md K328 (M50): the year button clicked is checked while its field is open, drawn
+/// with a frame #d1d1d2 on the fill #d5d7d8 in light, #535659 on #3c3f41 in dark, the fills as
+/// they lie on the window's ground K328 measured them on (#eff0f1 / #202326); the pointer gone
+/// from it. Fails on a picker whose year button is not drawn checked while its field is open,
+/// or is drawn in another look than a checked tool button's.
+#[test]
+fn the_open_years_button_is_drawn_checked() -> TestResult {
+    let rgb = egui::Color32::from_rgb;
+    let cases = [
+        (
+            egui::Theme::Light,
+            rgb(0xef, 0xf0, 0xf1),
+            rgb(0xd1, 0xd1, 0xd2),
+            rgb(0xd5, 0xd7, 0xd8),
+        ),
+        (
+            egui::Theme::Dark,
+            rgb(0x20, 0x23, 0x26),
+            rgb(0x53, 0x56, 0x59),
+            rgb(0x3c, 0x3f, 0x41),
+        ),
+    ];
+    for (scheme, ground, line, fill) in cases {
+        let mut picker = Picker::open(&breeze(), scheme, TODAY);
+        let place = picker.named("2026")?;
+        let (lines, fills) = frames_in(&picker, place);
+        assert!(lines.is_empty() && fills.is_empty(), "{scheme:?} at rest");
+        picker.click_named("2026")?;
+        let away = place.right_bottom() + egui::vec2(200.0, 0.0);
+        picker.frame(moved(away), |p| p);
+        picker.rest(|p| p);
+        let place = picker.named("2026")?;
+        let (lines, fills) = frames_in(&picker, place);
+        assert_eq!(lines, [line], "{scheme:?}: the checked frame");
+        // within 1 a channel: the theme's premultiplied fill passes through straight floats on
+        // its way to egui's premultiplied bytes
+        let near = |a: u8, b: u8| a.abs_diff(b) <= 1;
+        let laid: Vec<_> = fills.iter().map(|f| over(*f, ground)).collect();
+        assert!(
+            matches!(laid.as_slice(), [one] if near(one.r(), fill.r())
+                && near(one.g(), fill.g())
+                && near(one.b(), fill.b())),
+            "{scheme:?}: the checked fill on the ground {laid:?}, want {fill:?}"
+        );
+    }
+    Ok(())
+}
+
+/// kde-more.md K328 (M50): the today button, not auto-raised: at rest a frame #d1d1d2 on
+/// #fcfcfc in light, #535659 on #292c30 in dark; hovered the frame #3daee9; pressed the fill
+/// #c3e5f6 / #2f5368 with the #3daee9 line. The icon themes are fixtures in a child process
+/// ([`breeze_icons`]). Fails on a today button drawn as the auto-raised arrows (no frame or fill
+/// at rest), K328's wrong case.
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+#[test]
+fn the_today_button_takes_its_three_looks() -> TestResult {
+    use native_theme_test_fixtures::{Child, in_child, run};
+    const NAME: &str = "tests::date_picker::the_today_button_takes_its_three_looks";
+    if !in_child() {
+        run(NAME, Child::kde("breeze"), breeze_icons)?;
+        return Ok(());
+    }
+    let rgb = egui::Color32::from_rgb;
+    let highlight = rgb(0x3d, 0xae, 0xe9);
+    let cases = [
+        (
+            egui::Theme::Light,
+            rgb(0xd1, 0xd1, 0xd2),
+            rgb(0xfc, 0xfc, 0xfc),
+            rgb(0xc3, 0xe5, 0xf6),
+        ),
+        (
+            egui::Theme::Dark,
+            rgb(0x53, 0x56, 0x59),
+            rgb(0x29, 0x2c, 0x30),
+            rgb(0x2f, 0x53, 0x68),
+        ),
+    ];
+    for (scheme, frame, rest, pressed) in cases {
+        let ctx = installed_still(&breeze());
+        ctx.set_theme(scheme);
+        ctx.add_image_loader(std::sync::Arc::new(Blank));
+        let mut picker = Picker::of(ctx, TODAY, |picker| picker);
+        let place = picker.named("Select the current day")?;
+        let (lines, fills) = frames_in(&picker, place);
+        assert!(
+            lines.contains(&frame) && fills.contains(&rest),
+            "{scheme:?} at rest: {lines:?} {fills:?}"
+        );
+        picker.frame(moved(place.center()), |p| p);
+        picker.rest(|p| p);
+        let (lines, fills) = frames_in(&picker, place);
+        assert!(
+            lines.contains(&highlight) && !lines.contains(&frame) && fills.contains(&rest),
+            "{scheme:?} hovered: {lines:?} {fills:?}"
+        );
+        picker.frame(pointer(place.center(), true), |p| p);
+        picker.frame(idle(), |p| p);
+        let (lines, fills) = frames_in(&picker, place);
+        assert!(
+            lines.contains(&highlight) && fills.contains(&pressed),
+            "{scheme:?} pressed: {lines:?} {fills:?}"
+        );
+    }
+    Ok(())
+}
+
 /// Review O, must 1, review P, should 3: no white picture is drawn untinted on the Today button,
 /// where it would not show on kde-breeze light's button. Breeze's `go-jump-today` is drawn in
 /// two colours (its `ColorScheme-Text` and its `ColorScheme-PositiveText` parts), so it keeps
@@ -2294,6 +2885,47 @@ fn a_second_press_and_a_press_outside_close_the_calendar() {
     picker.click(egui::pos2(900.0, 700.0), |picker| picker);
     picker.rest(|picker| picker);
     assert!(!picker.is_open(), "outside");
+}
+
+/// KDE's week box (kde-more.md K1055): one entry an ISO week, from the week holding 1 January to
+/// the one holding 31 December, each on the shown date's weekday; 53 in each year read, "Week 53*"
+/// at the head of 2027 and "Week 1*" at the end of 2025.
+#[test]
+fn the_week_box_lists_the_iso_weeks_from_1_january_to_31_december() {
+    let cases = [
+        (date(2027, 6, 16), date(2026, 12, 30), date(2027, 12, 29)),
+        (date(2025, 3, 3), date(2024, 12, 30), date(2025, 12, 29)),
+        (date(2021, 1, 6), date(2020, 12, 30), date(2021, 12, 29)),
+        (date(2020, 12, 31), date(2020, 1, 2), date(2020, 12, 31)),
+    ];
+    for (shown, first, last) in cases {
+        let weeks = weeks_of(shown);
+        assert_eq!(weeks.len(), 53, "{shown}");
+        assert_eq!(weeks.first(), Some(&first), "{shown}");
+        assert_eq!(weeks.last(), Some(&last), "{shown}");
+        assert!(
+            weeks.iter().all(|day| day.weekday() == shown.weekday()),
+            "{shown}"
+        );
+        assert!(
+            weeks.windows(2).all(|pair| match pair {
+                [a, b] => a.iso_week_date().week() != b.iso_week_date().week(),
+                _ => true,
+            }),
+            "{shown}: a week each"
+        );
+    }
+    let ends = |shown: Date| {
+        let weeks = weeks_of(shown);
+        let year = |day: Option<&Date>| day.map(|day| day.iso_week_date().year());
+        (year(weeks.first()), year(weeks.last()))
+    };
+    assert_eq!(
+        ends(date(2027, 6, 16)),
+        (Some(2026), Some(2027)),
+        "Week 53*"
+    );
+    assert_eq!(ends(date(2025, 3, 3)), (Some(2025), Some(2026)), "Week 1*");
 }
 
 #[test]
@@ -2624,12 +3256,16 @@ fn today_is_the_day_in_the_systems_zone() -> TestResult {
 }
 
 /// The focus the keys gave the days: no ring on KDE, whose `KDateTable` draws none; elsewhere the
-/// theme's, round the chosen day and not the month.
+/// theme's, round the chosen day and not the month (adwaita given `KDatePicker`'s keys, which it
+/// does not state).
 #[test]
 fn the_focus_ring_goes_round_the_chosen_day() -> TestResult {
     use native_theme_egui::native_theme::Stroke;
     for (preset, ringed) in [(Preset::KdeBreeze, false), (Preset::Adwaita, true)] {
-        let theme = NtTheme::preset(preset);
+        let theme = patched_theme(
+            preset,
+            "[widgets.calendar]\ninteraction = \"k_date_picker\"\n",
+        );
         let r = light(&theme);
         let Stroke::Uniform { width, .. } = r.focus_ring.stroke else {
             return Err(format!("{preset:?}: the ring is one line").into());

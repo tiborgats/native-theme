@@ -394,6 +394,31 @@ fn panels(reg: &mut Registry, room: egui::Vec2, ui: &mut egui::Ui) {
                         )
                     },
                 );
+                // a tool bar at the window's foot, in the window's colour where the bar states
+                // its fill as none (kde-more.md K971)
+                demo::surfaced(
+                    reg,
+                    ui,
+                    Surface::ToolbarAtFoot,
+                    false,
+                    None,
+                    "tool bar at the foot",
+                    |ui, chrome, reg| {
+                        Some(
+                            egui::Panel::bottom("containers/foot-tool-bar")
+                                .frame(chrome.frame)
+                                .show_separator_line(
+                                    ui.native_separator_line(Surface::ToolbarAtFoot),
+                                )
+                                .show(ui, |ui| {
+                                    demo::base(reg, ui, "foot tool bar label", |ui| {
+                                        ui.label("Panel::bottom (tool bar)")
+                                    });
+                                })
+                                .response,
+                        )
+                    },
+                );
                 demo::contained(reg, ui, "CentralPanel (nested)", |ui, reg| {
                     egui::CentralPanel::default()
                         .show(ui, |ui| {
@@ -467,13 +492,10 @@ fn side_bar(
             }
             bar = bar.item(item);
         }
-        // scrolled where the panel is shorter than its rows, which would grow the `Resize`; its
-        // bar drawn focused while the side bar has the focus, as of the last pass; a press on the
-        // bar gives the side bar the focus, as the Basic list's does
-        let area = egui::ScrollArea::vertical().id_salt("containers/side-bar/scroll");
-        let scrolled = ui.native_scroll(area, state.sidebar_focused, |ui| bar.show(ui));
-        let shown = scrolled.inner;
-        native_theme_egui::scroll_bar_focuses_view(ui, scrolled.id, shown.response.id);
+        // scrolled in its own view where the panel is shorter than its rows, which would grow
+        // the `Resize`; the side bar draws the view's bar focused while it has the focus, as of
+        // the last pass, and a press on the bar gives it the focus, as the Basic list's does
+        let shown = bar.view(egui::ScrollArea::vertical()).show(ui);
         if let Some(chosen) = shown.chosen {
             state.sidebar_page = chosen;
         }

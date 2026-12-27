@@ -231,12 +231,14 @@ impl Outline {
     }
 
     /// A box on the pixels egui's own would lie on
-    /// (`TessellationOptions::round_rects_to_pixels`).
+    /// (`TessellationOptions::round_rects_to_pixels`); left at its logical place where Qt's
+    /// raster lays it there ([`Self::at_logical_place`]).
     pub(crate) fn snapped(self, painter: &egui::Painter) -> Self {
         use egui::emath::GuiRounding as _;
-        if !painter
-            .ctx()
-            .tessellation_options(|o| o.round_rects_to_pixels)
+        if Self::at_logical_place(painter)
+            || !painter
+                .ctx()
+                .tessellation_options(|o| o.round_rects_to_pixels)
         {
             return self;
         }
@@ -260,7 +262,9 @@ impl Outline {
     }
 
     /// [`Self::paint`] with the line's centre `inset` inside the edge where that is stated
-    /// ([`Self::shapes_at`]).
+    /// ([`Self::shapes_at`]). Where a box is laid at its logical place
+    /// ([`Self::at_logical_place`]), cut to its device pixels as Qt's painter clips a widget
+    /// ([`Self::device_clip`]).
     pub(crate) fn paint_at(
         self,
         painter: &egui::Painter,
@@ -268,7 +272,42 @@ impl Outline {
         line: egui::Stroke,
         bed: (f32, Option<f32>),
     ) {
-        painter.extend(self.shapes_at(painter, fill, line, bed));
+        let shapes = self.shapes_at(painter, fill, line, bed);
+        let clip = Self::at_logical_place(painter)
+            .then(|| self.device_clip(painter.pixels_per_point()))
+            .flatten();
+        match clip {
+            Some(clip) => painter.with_clip_rect(clip).extend(shapes),
+            None => painter.extend(shapes),
+        }
+    }
+
+    /// Whether the theme installed in `painter`'s context lays a box at its logical place, not
+    /// on the device pixels egui would round it to: below scale 1 where it states
+    /// `layout.raster_rule` `QtRaster`, as Qt's antialiased pen and fill lay a frame on one
+    /// logical place at every scale (kde-more.md K390: D42's list frame, K162's focus frame,
+    /// K266's, K328's and K172's at 0.9 to 0.5), its clip on whole device pixels (K449, probe
+    /// G8: a table cell's pen and fill at the cell's exact edges, cut by its clip; K450, K451,
+    /// probe G9: the focus rectangle's and the hover box's paths at their logical places, the
+    /// clips snapped).
+    pub(crate) fn at_logical_place(painter: &egui::Painter) -> bool {
+        let ctx = painter.ctx();
+        painter.pixels_per_point() < 1.0
+            && ThemeAtlas::from_ctx(ctx)
+                .as_ref()
+                .and_then(|atlas| atlas.resolved(ctx))
+                .is_some_and(|r| r.layout.raster_rule == Some(RasterRule::QtRaster))
+    }
+
+    /// A box's device pixels at `pixels_per_point`, as Qt's painter clips a widget there (rule
+    /// CHILD, `native_theme_egui::pixels::DeviceBox::of_widget`), in logical pixels; `None` for
+    /// a circle, or where it holds no pixel.
+    fn device_clip(self, pixels_per_point: f32) -> Option<egui::Rect> {
+        let rect = match self {
+            Self::Box(rect, _) | Self::Rounded(rect, _) => rect,
+            Self::Circle(..) => return None,
+        };
+        native_theme_egui::pixels::DeviceBox::of_widget(rect, pixels_per_point)?.to_rect()
     }
 
     /// `fill` and over it `line`, as `painter` draws them: the line inside the edge, the fill a
@@ -307,7 +346,7 @@ impl Outline {
         }
         let end = fill_end(line.width, under_line, at);
         let fill = fill.map(|fill| outline.filled_at(end, fill, path));
-        let line = (!line.is_empty()).then(|| outline.lined_at(line, at, path));
+        let line = (!line.is_empty()).then(|| outline.lined_at(painter, line, at, path));
         fill.into_iter().chain(line).collect()
     }
 
@@ -375,8 +414,16 @@ impl Outline {
     }
 
     /// [`Self::lined`], the line's centre `at` inside the edge where `path` (epaint's tolerance)
-    /// is given: a box's on Qt's path, a circle's at that radius.
-    fn lined_at(self, line: egui::Stroke, at: f32, path: Option<OnPath>) -> egui::Shape {
+    /// is given: a box's on Qt's path, a circle's at that radius. A thin line on a box's path
+    /// laid on `painter` along the path's own cubics where the theme states Qt's raster
+    /// (`native_theme_egui::pixels::qt_box_line`).
+    fn lined_at(
+        self,
+        painter: &egui::Painter,
+        line: egui::Stroke,
+        at: f32,
+        path: Option<OnPath>,
+    ) -> egui::Shape {
         let Some(OnPath {
             tolerance,
             per_axis,
@@ -390,17 +437,27 @@ impl Outline {
                 egui::Shape::circle_stroke(centre, radius - at - 0.5 * line.width, line)
             }
             Self::Circle(centre, radius) => egui::Shape::circle_filled(centre, radius, line.color),
-            _ => match self.radii().and_then(|(rect, radii)| {
-                let radii = if per_axis {
-                    radii
-                } else {
-                    native_theme_egui::pixels::epaint_cut(rect, radii)
-                };
-                native_theme_egui::pixels::rounded_box(rect, radii, at, tolerance)
-            }) {
-                Some(points) => egui::Shape::closed_line(points, line),
-                None => self.lined(line),
-            },
+            _ => {
+                let laid = self.radii().map(|(rect, radii)| {
+                    let radii = if per_axis {
+                        radii
+                    } else {
+                        native_theme_egui::pixels::epaint_cut(rect, radii)
+                    };
+                    (rect, radii)
+                });
+                if let Some(mesh) = laid.and_then(|laid| {
+                    native_theme_egui::pixels::qt_box_line(painter, laid, at, line)
+                }) {
+                    return mesh;
+                }
+                match laid.and_then(|(rect, radii)| {
+                    native_theme_egui::pixels::rounded_box(rect, radii, at, tolerance)
+                }) {
+                    Some(points) => egui::Shape::closed_line(points, line),
+                    None => self.lined(line),
+                }
+            }
         }
     }
 

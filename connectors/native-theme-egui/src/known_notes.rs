@@ -7,10 +7,15 @@ use native_theme::Preset;
 
 use crate::Note;
 
-/// kde-breeze's, in the atlas's order, as `(kind, path)` the note names them: the scroll bar
-/// handle's curve of ten steps, which egui's `Easing` lacks, in a `ScrollArea` the application
-/// shows itself (`native_scroll` draws it).
-const KDE_BREEZE: &[(&str, &str)] = &[("Unmapped", "scrollbar.thumb(NONE).transition")];
+/// kde-breeze's, in the atlas's order, as `(kind, path)` the note names them: the hinting, which
+/// the bundled preset reads of no system, under its mnemonic lines laid as Qt does
+/// (`fonts::mnemonic_line` lays them by the light functions); the scroll bar handle's curve of
+/// ten steps, which egui's `Easing` lacks, in a `ScrollArea` the application shows itself
+/// (`native_scroll` draws it).
+const KDE_BREEZE: &[(&str, &str)] = &[
+    ("Unread", "typography.rendering.hinting"),
+    ("Unmapped", "scrollbar.thumb(NONE).transition"),
+];
 
 /// The notes of `preset`'s own values, as `(kind, path)`.
 pub(crate) fn of(preset: Preset) -> &'static [(&'static str, &'static str)] {
@@ -25,6 +30,7 @@ pub(crate) fn named(note: &Note) -> Option<(&'static str, &'static str)> {
     match note {
         Note::Unmapped { path, .. } => Some(("Unmapped", *path)),
         Note::ValueSaturated { path, .. } => Some(("ValueSaturated", *path)),
+        Note::Unread { path, .. } => Some(("Unread", *path)),
         _ => None,
     }
 }

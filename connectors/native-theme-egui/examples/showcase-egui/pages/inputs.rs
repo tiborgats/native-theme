@@ -4,6 +4,7 @@
 
 use native_theme_egui::{Role, RoleVariant};
 use native_theme_egui_widgets::date_picker::DatePickerButton;
+use native_theme_egui_widgets::line_field::LineField;
 use native_theme_egui_widgets::spin_box::SpinBox;
 
 use super::{
@@ -216,6 +217,17 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
         "ui.code_editor",
         "egui's own height, at least four rows and its margin; input.field(NONE).min_size[1] is not applied",
     );
+
+    caption(
+        reg,
+        ui,
+        "LineField of native-theme-egui-widgets (Role::Input): Tab into it selects all its text \
+         where the theme states input.interaction QLineEdit (K957)",
+    );
+    demo::widget(reg, ui, Role::Input, normal, "line field", |ui| {
+        ui.add(LineField::new(&mut state.line).id_salt("inputs/line-field"))
+            .accessible_name("line field")
+    });
 
     caption(reg, ui, "DragValue (Role::Input)");
     ui.horizontal_wrapped(|ui| {

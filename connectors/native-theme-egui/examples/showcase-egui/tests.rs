@@ -9,6 +9,22 @@
 
 use egui_kittest::Harness;
 use native_theme::AccessibilityPreferences;
+
+/// Runs a test's `body` on a thread given 16 MiB: since core round 71's parts (2026-12-25) the
+/// showcase's passes overflow the 2 MiB stack a test thread gets by default in a debug build
+/// (SIGABRT) in these tests too, as in those that run on such a thread of their own; a
+/// `ResolvedTheme` is 40 KB, the `App` 164 KB.
+fn on_big_stack(body: fn() -> Result<(), String>) -> Result<(), String> {
+    const STACK: usize = 16 * 1024 * 1024;
+    let body = std::thread::Builder::new()
+        .stack_size(STACK)
+        .spawn(body)
+        .map_err(|e| format!("the test thread did not start: {e}"))?;
+    match body.join() {
+        Ok(result) => result,
+        Err(panic) => std::panic::resume_unwind(panic),
+    }
+}
 use native_theme::icons::{IconSetChoice, default_icon_choice};
 use native_theme_showcase_support::{Kind, capture};
 
@@ -744,6 +760,39 @@ fn the_column_count_holds_the_segmented_control() {
             .count();
         if laid != want {
             faults.push(format!("{preset} at 1: {laid} columns, not {want}"));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// The layout dump writes each Basic column's edges on the pixels egui paints them on, both
+/// rounded the same way: the left edge and the right one on whole device pixels, under the
+/// three Linux platform presets, whose columns have fractional widths (adwaita's 176.6 and
+/// material-3's 222.5, the parity group's reason in `docs/showcase-exceptions.toml`), so a
+/// rounded left edge with the unrounded width ends between two pixels.
+#[test]
+fn the_basic_columns_are_dumped_on_whole_pixels() {
+    let mut faults = Vec::new();
+    for preset in ["kde-breeze", "adwaita", "material-3"] {
+        let harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
+        let pixels = harness.ctx.pixels_per_point();
+        let whole = |x: f32| ((x * pixels).round() - x * pixels).abs() < 0.001;
+        let places = harness.state().registry.places();
+        let columns: Vec<(&String, &egui::Rect)> = places
+            .iter()
+            .filter(|(id, _)| id.starts_with("basic.column_"))
+            .collect();
+        if columns.is_empty() {
+            faults.push(format!("{preset}: no columns"));
+        }
+        for (id, column) in columns {
+            if !whole(column.left()) || !whole(column.right()) {
+                faults.push(format!(
+                    "{preset}: {id} from {} to {}, not on whole pixels",
+                    column.left(),
+                    column.right()
+                ));
+            }
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");
@@ -1689,6 +1738,11 @@ fn on_place(drawn: egui::Rect, place: egui::Rect) -> bool {
 /// its Widget Info routes that home to the call that draws it.
 #[test]
 fn the_primary_button_is_outlined_in_its_own_pen() -> Result<(), String> {
+    on_big_stack(primary_button_own_pen)
+}
+
+/// [`the_primary_button_is_outlined_in_its_own_pen`]'s body.
+fn primary_button_own_pen() -> Result<(), String> {
     use native_theme::{
         ButtonRule, ButtonVariant, Color, PartPatch, Stroke, ThemePatch, WidgetState,
     };
@@ -2054,6 +2108,11 @@ fn a_windows_toggle_that_is_on_takes_the_stated_checked_outline() -> Result<(), 
 /// crate's `Look::of`).
 #[test]
 fn a_toggle_that_is_on_takes_no_other_states_pen() -> Result<(), String> {
+    on_big_stack(toggle_on_takes_no_other_pen)
+}
+
+/// [`a_toggle_that_is_on_takes_no_other_states_pen`]'s body.
+fn toggle_on_takes_no_other_pen() -> Result<(), String> {
     use native_theme::{
         ButtonRule, Color, Paint, PartPatch, Stroke, StrokeAlign, StrokeSide, ThemePatch,
         WidgetState,
@@ -3226,6 +3285,225 @@ fn the_lists_control_keys_turn_the_target_row_over() -> Result<(), String> {
     Ok(())
 }
 
+/// GN-78: under adwaita a hovered tab that is not the selected one carries the line
+/// `tab.indicator(HOVER)` states, on its `tab.indicator_side`, `min_size[1]` thick, across the
+/// tab; at rest it carries none.
+#[test]
+fn under_adwaita_a_hovered_unselected_tab_carries_its_own_line() -> Result<(), String> {
+    use native_theme::WidgetState;
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "adwaita");
+    let r = harness
+        .state()
+        .atlas
+        .resolved(egui::Theme::Light)
+        .cloned()
+        .ok_or("adwaita's 0.8.0 theme is installed")?;
+    let line = crate::demo::indicator_line_at(&r, WidgetState::HOVER)
+        .ok_or("the premise: adwaita states a hovered tab's line")?;
+    let rest = crate::demo::indicator_line_at(&r, WidgetState::NONE);
+    // the Basic page is open, so the Buttons tab is not the selected one
+    let tab = place_of(&harness, "chrome.page_tabs.buttons");
+    let lines = |harness: &Harness<'_, App>, colour: egui::Color32| -> Vec<egui::Rect> {
+        flat_shapes(harness)
+            .iter()
+            .filter_map(|s| match s {
+                egui::Shape::Rect(rect)
+                    if rect.fill == colour
+                        && tab.expand(1e-3).contains_rect(rect.rect)
+                        && (rect.rect.height() - line.width).abs() < 1e-3 =>
+                {
+                    Some(rect.rect)
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    assert!(
+        rest.is_none(),
+        "the premise: adwaita states no resting line"
+    );
+    assert!(
+        lines(&harness, line.colour).is_empty(),
+        "a resting tab carries no line"
+    );
+    hover_and_settle(&mut harness, tab.center());
+    let across = |line: &crate::demo::TabLine| {
+        let edge = if line.top {
+            tab.top()
+        } else {
+            tab.bottom() - line.width
+        };
+        egui::Rect::from_min_size(
+            egui::pos2(tab.left(), edge),
+            egui::vec2(tab.width(), line.width),
+        )
+    };
+    assert_eq!(
+        lines(&harness, line.colour),
+        vec![across(&line)],
+        "the hovered tab's line in {tab:?}"
+    );
+    // GN-78: pressed, the line `tab.indicator(PRESSED)` states
+    let pressed = crate::demo::indicator_line_at(&r, WidgetState::PRESSED)
+        .ok_or("the premise: adwaita states a pressed tab's line")?;
+    harness.drag_at(tab.center());
+    harness.run_steps(2);
+    assert_eq!(
+        lines(&harness, pressed.colour),
+        vec![across(&pressed)],
+        "the pressed tab's line in {tab:?}"
+    );
+    harness.drop_at(tab.center());
+    harness.run_steps(SETTLE);
+    Ok(())
+}
+
+/// E-5: adwaita states no fill for an alternate row (`list.row(NONE; alternate)` `Paint::None`,
+/// GN-49), so the Basic table's selected row, its second and so an alternate one, shows the
+/// highlight alone over the view: no stripe is laid under it.
+#[test]
+fn under_adwaita_the_selected_alternate_row_is_the_highlight_alone() -> Result<(), String> {
+    use crate::pages::basic::TABLE_SELECTED;
+    use native_theme::{ListKind, ListQuery, ListVariant, WidgetState};
+    assert_eq!(
+        TABLE_SELECTED % 2,
+        1,
+        "the premise: the selected row is an alternate one"
+    );
+    for theme in [egui::Theme::Light, egui::Theme::Dark] {
+        let harness = open_page_under(Page::Basic, theme, "adwaita");
+        let r = harness
+            .state()
+            .atlas
+            .resolved(theme)
+            .cloned()
+            .ok_or("adwaita's 0.8.0 theme is installed")?;
+        let kind = |alternate| ListKind {
+            variant: ListVariant::Table,
+            alternate,
+        };
+        let alternate = r
+            .list
+            .row(ListQuery::new(WidgetState::NONE).variant(kind(true)));
+        assert_eq!(
+            native_theme_egui::fill_of(&alternate, "list.row(NONE; alternate).fill").ok(),
+            Some(Some(egui::Color32::TRANSPARENT)),
+            "{theme:?}: the premise, no fill stated for an alternate row"
+        );
+        let lit: Vec<Option<egui::Color32>> = [
+            WidgetState::SELECTED,
+            WidgetState::SELECTED.union(WidgetState::UNFOCUSED_VIEW),
+        ]
+        .into_iter()
+        .map(|state| {
+            crate::demo::drawn_state_fill(
+                &r.list.highlight(ListQuery::new(state).variant(kind(true))),
+            )
+        })
+        .collect();
+        let id = format!("basic.table.row_{}", TABLE_SELECTED + 1);
+        let place = table_fill_box(&harness, &id)?;
+        let under: Vec<egui::Color32> = flat_shapes(&harness)
+            .into_iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::Rect(s)
+                    if s.fill.a() > 0
+                        && near_rect(s.rect, place)
+                        && !lit.contains(&Some(s.fill)) =>
+                {
+                    Some(s.fill)
+                }
+                _ => None,
+            })
+            .collect();
+        assert!(
+            under.is_empty(),
+            "{theme:?}: {id} has fills under or over it besides the highlight {lit:?}: {under:?}"
+        );
+    }
+    Ok(())
+}
+
+/// E-4: under adwaita the Basic list's disabled row draws its text in
+/// `list.item_label(DISABLED)`'s colour, the normal text, at `colors.disabled_opacity`, the
+/// opacity libadwaita dims a disabled widget by and its only disabled mechanism
+/// (platform-facts.md §2.1.6): egui's disabled `Ui` lays the text at the scope's
+/// `disabled_alpha`, which the connector writes from that datum.
+#[test]
+fn under_adwaita_the_disabled_rows_text_is_the_normal_text_at_the_disabled_opacity()
+-> Result<(), String> {
+    on_big_stack(disabled_rows_text_at_the_disabled_opacity)
+}
+
+/// [`under_adwaita_the_disabled_rows_text_is_the_normal_text_at_the_disabled_opacity`]'s body.
+fn disabled_rows_text_at_the_disabled_opacity() -> Result<(), String> {
+    use crate::pages::basic::{LIST_DISABLED, list_query};
+    use native_theme::{ColorPatch, ListVariant, ThemePatch, WidgetState};
+    // adwaita's own, then patched off egui's own 0.5, which adwaita's equals, so that the
+    // datum's wiring shows
+    let cases = [
+        (egui::Theme::Light, None),
+        (egui::Theme::Dark, None),
+        (egui::Theme::Light, Some(0.3)),
+    ];
+    for (theme, patched) in cases {
+        let (harness, r) = match patched {
+            None => {
+                let harness = open_page_under(Page::Basic, theme, "adwaita");
+                let r = harness
+                    .state()
+                    .atlas
+                    .resolved(theme)
+                    .cloned()
+                    .ok_or("adwaita's 0.8.0 theme is installed")?;
+                (harness, r)
+            }
+            Some(opacity) => open_patched(Page::Basic, theme, "adwaita", |_| {
+                Some(ThemePatch::new().color_overrides(ColorPatch::new().disabled_opacity(opacity)))
+            })?,
+        };
+        if let Some(opacity) = patched {
+            assert_eq!(r.colors.disabled_opacity, opacity, "the patch");
+        }
+        let label = r
+            .list
+            .item_label(list_query(ListVariant::Plain, WidgetState::DISABLED));
+        let colour = native_theme_egui::to_color32(label.color);
+        let normal = r
+            .list
+            .item_label(list_query(ListVariant::Plain, WidgetState::NONE));
+        assert_eq!(label.color, normal.color, "{theme:?}: the premise");
+        let opacity = r.colors.disabled_opacity;
+        let dead = place_of(&harness, &format!("basic.list.row_{}", LIST_DISABLED + 1));
+        // egui's painter fades a text's colours themselves, its glyphs' and its fallback
+        // (`Painter::multiply_opacity`, epaint's `adjust_colors`), not its `opacity_factor`
+        let texts: Vec<Vec<egui::Color32>> = flat_shapes(&harness)
+            .into_iter()
+            .filter_map(|s| match s {
+                egui::Shape::Text(t) if dead.contains(t.pos) && !t.galley.is_empty() => {
+                    let mut seen: Vec<egui::Color32> = t
+                        .galley
+                        .rows
+                        .iter()
+                        .flat_map(|placed| placed.row.visuals.mesh.vertices.iter())
+                        .map(|v| v.color)
+                        .chain([t.fallback_color])
+                        .collect();
+                    seen.dedup();
+                    Some(seen)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            texts,
+            vec![vec![colour.gamma_multiply(opacity)]],
+            "{theme:?}: the disabled row's text in {dead:?}"
+        );
+    }
+    Ok(())
+}
+
 /// The Basic list's disabled third row (the ruling on disabled rows, B1, B3, B9, F1, L4;
 /// kde-more.md K275, K276, K277): drawn in `list.highlight(DISABLED | HOVER)` under the pointer
 /// and never selected, though the application names it; Down and Up pass over it, Ctrl+Down and
@@ -4034,6 +4312,135 @@ fn no_id_is_recorded_twice() {
     }
 }
 
+/// K66's demo: the Overlays page's dialog of four roles, opened by its button, shows Help, OK,
+/// Apply and Cancel on one row in kde-breeze's order of roles (`dialog.button_places`, K375),
+/// each once more than the page without it; OK and Cancel close it, Help and Apply leave it
+/// open.
+#[test]
+fn the_role_dialog_shows_its_four_roles_and_closes_by_two() -> Result<(), String> {
+    let labels = crate::pages::overlays::ROLE_DIALOG_BUTTONS.map(|(_, label)| label);
+    let mut harness = open_page_under(Page::Overlays, egui::Theme::Light, "kde-breeze");
+    harness.run_steps(SETTLE);
+    let count = |harness: &Harness<'_, App>, label: &str| {
+        harness
+            .query_all_by_role_and_label(Role::Button, label)
+            .count()
+    };
+    let closed = labels.map(|label| count(&harness, label));
+    let opened = |harness: &mut Harness<'static, App>| {
+        harness.state_mut().demo_state.role_dialog_open = true;
+        harness.run_steps(SETTLE);
+    };
+    opened(&mut harness);
+    let mut rects = Vec::new();
+    for (label, before) in labels.into_iter().zip(closed) {
+        assert_eq!(count(&harness, label), before + 1, "{label}: one more");
+        let all: Vec<egui::Rect> = harness
+            .query_all_by_role_and_label(Role::Button, label)
+            .map(|node| node.rect())
+            .collect();
+        let dialog = all.into_iter().max_by(|a, b| a.top().total_cmp(&b.top()));
+        rects.push(dialog.ok_or("the dialog's button")?);
+    }
+    let r = harness
+        .state()
+        .atlas
+        .resolved(egui::Theme::Light)
+        .cloned()
+        .ok_or("kde-breeze installed")?;
+    let roles = crate::pages::overlays::ROLE_DIALOG_BUTTONS.map(|(role, _)| role);
+    let places = r
+        .dialog
+        .button_places(&roles)
+        .ok_or("kde-breeze places the four roles")?
+        .main;
+    let rect = |index: usize| rects.get(index).copied().ok_or("a place's button");
+    // each frame `button.body(NONE).margin` inside its box (K261), the boxes `dialog.button_gap`
+    // apart
+    let gap = r.dialog.button_gap;
+    let body = r.button.body(native_theme::WidgetState::NONE);
+    assert!(
+        body.stated.contains(native_theme::PartStated::MARGIN_LEFT)
+            && body.stated.contains(native_theme::PartStated::MARGIN_RIGHT),
+        "the premise: kde-breeze states the button's margin"
+    );
+    let margins = body.margin.left + body.margin.right;
+    for pair in places.windows(2) {
+        let [first, second] = pair else {
+            continue;
+        };
+        let (before, after) = (rect(*first)?, rect(*second)?);
+        assert!(
+            (after.left() - before.right() - gap - margins).abs() < 0.5,
+            "{before:?} before {after:?}, {gap} apart"
+        );
+        assert!(
+            (before.center().y - after.center().y).abs() < 0.5,
+            "one row"
+        );
+    }
+    // gpui's element names in the dump: the trigger, the content and each button by the
+    // application's index; the row at the footer's trailing end, inside its padding
+    let placed = harness.state().registry.places().clone();
+    assert!(
+        placed.contains_key("overlays-role-dialog-trigger"),
+        "the trigger"
+    );
+    let content = placed
+        .get("overlays-role-dialog-content")
+        .copied()
+        .ok_or("the content")?;
+    for (index, button) in rects.iter().enumerate() {
+        let name = format!("native-dialog-button-{index}");
+        let at = placed.get(&name).copied().ok_or(format!("{name} placed"))?;
+        assert!(
+            (at.min - button.min).length() < 0.5 && (at.max - button.max).length() < 0.5,
+            "{name}: {at:?}, the button {button:?}"
+        );
+    }
+    let padding = r.dialog.footer_padding.ok_or("a footer padding")?;
+    let last = rect(*places.last().ok_or("a place")?)?;
+    assert!(
+        (content.right() - padding.right - 1.0 - last.right()).abs() < 0.5,
+        "the row's end: {last:?} in {content:?}"
+    );
+    for (label, closes) in [
+        ("Help", false),
+        ("Apply", false),
+        ("OK", true),
+        ("Cancel", true),
+    ] {
+        opened(&mut harness);
+        let at = harness
+            .query_all_by_role_and_label(Role::Button, label)
+            .map(|node| node.rect())
+            .max_by(|a, b| a.top().total_cmp(&b.top()))
+            .ok_or("the dialog's button")?;
+        harness.hover_at(at.center());
+        harness.run_steps(2);
+        harness.event(egui::Event::PointerButton {
+            pos: at.center(),
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.run_steps(1);
+        harness.event(egui::Event::PointerButton {
+            pos: at.center(),
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.run_steps(SETTLE);
+        assert_eq!(
+            !harness.state().demo_state.role_dialog_open,
+            closes,
+            "{label}"
+        );
+    }
+    Ok(())
+}
+
 #[test]
 fn the_innermost_hovered_target_wins() {
     let mut harness = open_page(Page::Overlays, egui::Theme::Light);
@@ -4444,6 +4851,11 @@ fn toggle_takes_the_checked_colours_alone() -> Result<(), String> {
 /// in that colour, and its label keeps the unchecked box's colour.
 #[test]
 fn the_mixed_box_reads_the_mixed_state() -> Result<(), String> {
+    on_big_stack(mixed_box_reads_mixed)
+}
+
+/// [`the_mixed_box_reads_the_mixed_state`]'s body.
+fn mixed_box_reads_mixed() -> Result<(), String> {
     let rule = "[[widgets.checkbox.rules]]\nstates = [\"indeterminate\"]\n\
                 indicator.fill = \"#ff00ff\"\n\
                 indicator.stroke = { width = 3.0, color = \"#00ff00\" }\n\
@@ -5370,6 +5782,55 @@ fn the_status_bar_padding_rounds_a_half_as_gpuis_does() -> Result<(), String> {
     Ok(())
 }
 
+/// The status bar's items stand `status_bar.item_gap` apart where the theme states it
+/// (kde-more.md K811: 6 between a `QStatusBar`'s items, a tool button and a label too): kde-breeze
+/// patched to two gaps 8 apart moves the environment 8 further from the side-panel toggle, the
+/// toggle's own margin the same in both; windows-11, which states none, keeps egui's
+/// `item_spacing.x` and notes it. Fails on the old showcase, which laid them egui's
+/// `item_spacing.x` apart whatever the theme stated.
+#[test]
+fn the_status_bars_items_stand_the_stated_gap_apart() -> Result<(), String> {
+    on_big_stack(status_bar_items_gap)
+}
+
+/// [`the_status_bars_items_stand_the_stated_gap_apart`]'s body.
+fn status_bar_items_gap() -> Result<(), String> {
+    let gap_after_toggle = |gap: f32| -> Result<f32, String> {
+        let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, "kde-breeze", |_| {
+            let toml = format!("[widgets.status_bar]\nitem_gap = {gap:?}\n");
+            native_theme::ThemePatch::from_toml(&toml).ok()
+        })?;
+        assert_eq!(r.status_bar.item_gap, Some(gap), "the patch holds");
+        harness.run_steps(SETTLE);
+        let toggle = place_of(&harness, "chrome.status_bar.toggle");
+        let environment = place_of(&harness, "chrome.status_bar.environment");
+        Ok(environment.left() - toggle.right())
+    };
+    let (narrow, wide) = (gap_after_toggle(3.0)?, gap_after_toggle(11.0)?);
+    assert!(
+        (wide - narrow - 8.0).abs() < 0.01,
+        "the environment {narrow} and {wide} after the toggle at gaps of 3 and 11"
+    );
+    let harness = open_page_under(Page::Basic, egui::Theme::Light, "windows-11");
+    let r = harness
+        .state()
+        .atlas
+        .resolved(egui::Theme::Light)
+        .ok_or("no 0.8.0 theme installed")?;
+    assert_eq!(
+        r.status_bar.item_gap, None,
+        "the premise: windows-11 states none"
+    );
+    assert!(
+        element_notes(&harness, "chrome.status_bar")
+            .iter()
+            .flatten()
+            .any(|note| note.contains("status_bar.item_gap")),
+        "windows-11: the unstated gap is not noted"
+    );
+    Ok(())
+}
+
 /// The status bar keeps the shown Widget Info's title and cuts the environment short in the
 /// room the title leaves, as the gpui showcase's does (`demo::status_bar`, `truncate` on the
 /// environment), its whole text on hover (egui 0.36.2 `widgets/label.rs:284-293`): under
@@ -5545,6 +6006,78 @@ fn a_click_on_a_data_cells_text_chooses_its_row() -> Result<(), String> {
             "{preset}: the third row chosen"
         );
     }
+    Ok(())
+}
+
+/// The Data table's context menu holds the gpui showcase's entries (`pages::data::TABLE_MENU`,
+/// its `SAMPLE_MENU`): a secondary click on a row opens it at the pointer, and under kde-breeze
+/// the Menu key opens it at the current cell's centre (`table::Look::menu_key_point`, kde-more.md
+/// K1185); Escape closes it.
+#[test]
+fn the_data_tables_menu_opens_by_the_secondary_button_and_by_the_menu_key() -> Result<(), String> {
+    let (first, last, end) = crate::pages::data::TABLE_MENU;
+    let entries: Vec<&str> = first.into_iter().chain([last, end]).collect();
+    let items = |harness: &Harness<'static, App>| -> Vec<egui::Rect> {
+        harness
+            .state()
+            .registry
+            .records()
+            .iter()
+            .filter(|r| r.info.kind == "table context menu item")
+            .map(|r| {
+                harness
+                    .ctx
+                    .layer_transform_to_global(r.layer)
+                    .map_or(r.rect, |t| t.mul_rect(r.rect))
+            })
+            .collect()
+    };
+    let mut harness = open_page_under(Page::Data, egui::Theme::Light, "kde-breeze");
+    let cell = harness
+        .query_all_by_label("macos-monterey")
+        .next()
+        .ok_or("no macos-monterey cell")?
+        .rect();
+    let at = cell.center();
+    assert!(items(&harness).is_empty(), "closed at first");
+    harness.hover_at(at);
+    harness.run_steps(1);
+    for pressed in [true, false] {
+        harness.event(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.run_steps(1);
+    }
+    harness.run_steps(3);
+    let opened = items(&harness);
+    assert_eq!(opened.len(), entries.len(), "the menu's items: {opened:?}");
+    for words in &entries {
+        let found = harness
+            .query_all_by_role_and_label(Role::MenuItem, words)
+            .next()
+            .is_some();
+        assert!(found, "no item {words}");
+    }
+    let top = opened.iter().map(|r| r.top()).fold(f32::INFINITY, f32::min);
+    assert!(top >= at.y, "opened at the pointer {at:?}: {top}");
+    harness.key_press(egui::Key::Escape);
+    harness.run_steps(3);
+    assert!(items(&harness).is_empty(), "Escape closes it");
+    // a click makes the row current; the Menu key then opens the menu at its cell's centre
+    click_row(&mut harness, cell);
+    assert_eq!(harness.state().demo_state.table_selected, Some(2));
+    harness.key_press(egui::Key::Menu);
+    harness.run_steps(3);
+    let by_key = items(&harness);
+    assert_eq!(by_key.len(), entries.len(), "by the Menu key: {by_key:?}");
+    let top = by_key.iter().map(|r| r.top()).fold(f32::INFINITY, f32::min);
+    assert!(
+        top >= at.y - 1.0 && top < cell.bottom(),
+        "by the key at {at:?}: {top}"
+    );
     Ok(())
 }
 
@@ -5734,6 +6267,11 @@ fn the_chrome_bars_take_the_gpui_showcases_padding_where_the_theme_states_none()
 /// one at the bottom, square corners, its first button `TOOLBAR_PADDING` in from the top line.
 #[test]
 fn an_unstated_toolbar_padding_lies_inside_the_bars_sided_lines() -> Result<(), String> {
+    on_big_stack(unstated_toolbar_padding_inside_lines)
+}
+
+/// [`an_unstated_toolbar_padding_lies_inside_the_bars_sided_lines`]'s body.
+fn unstated_toolbar_padding_inside_lines() -> Result<(), String> {
     use crate::chrome::TOOLBAR_PADDING;
     use native_theme::{
         Color, Corners, Paint, PartPatch, Stroke, StrokeAlign, StrokeSide, ThemePatch,
@@ -5953,6 +6491,11 @@ fn a_side_panel_side_the_theme_leaves_unstated_takes_the_container_margin() -> R
 /// patched padding inside the line and the info names no padding.
 #[test]
 fn a_dialog_side_the_theme_leaves_unstated_is_gpui_components_padding() -> Result<(), String> {
+    on_big_stack(dialog_side_left_unstated)
+}
+
+/// [`a_dialog_side_the_theme_leaves_unstated_is_gpui_components_padding`]'s body.
+fn dialog_side_left_unstated() -> Result<(), String> {
     use native_theme::{DialogPatch, Edges, PartPatch, ThemePatch, WidgetPatchMap};
     use native_theme_egui::{padding_of, stroke_width_of};
     use native_theme_showcase_support::DIALOG_PADDING_PX;
@@ -6231,7 +6774,8 @@ fn the_area_stays_inside_the_page() {
 /// At the window size `main` opens, under every preset this platform offers, the page tabs and
 /// the Text page's link row lie inside the content: the link row wraps where it is too wide,
 /// and the tab row scrolls, its page menu at its right end inside the content, as the gpui
-/// showcase's page `TabBar` does (parity item 9).
+/// showcase's page `TabBar` does (parity item 9); where the theme lays its tabs as GTK's
+/// notebook (adwaita), with no menu and its scroll buttons inside the row (GN-77).
 #[test]
 fn the_rows_fit_the_content() -> Result<(), String> {
     for preset in native_theme::Preset::list_for_platform() {
@@ -6250,14 +6794,35 @@ fn the_rows_fit_the_content() -> Result<(), String> {
                 .ok_or_else(|| format!("{key}: no {kind} record"))
         };
         let right_of = |kind: &str| rect_of(kind).map(|rect| rect.right());
-        let (content, bar, menu) = (
-            rect_of("Central panel")?,
-            rect_of("TabBar · Pages")?,
-            rect_of("Menu button · Pages")?,
-        );
+        let (content, bar) = (rect_of("Central panel")?, rect_of("TabBar · Pages")?);
+        // GTK's notebook shows no menu, its scroll buttons where its tabs overflow (GN-77)
+        let notebook = native_theme::Theme::preset(preset)
+            .resolve(&native_theme::ThemeContext::light())
+            .tab
+            .layout
+            == Some(native_theme::TabLayout::GtkNotebook);
+        let ends: Vec<egui::Rect> = records
+            .iter()
+            .filter(|r| r.info.kind == crate::demo::NOTEBOOK_BUTTON_KIND)
+            .map(|r| r.rect)
+            .collect();
+        match (notebook, rect_of("Menu button · Pages")) {
+            (true, Ok(menu)) => {
+                return Err(format!("{key}: GTK's notebook shows a menu at {menu:?}"));
+            }
+            (true, Err(_)) => {}
+            (false, menu) => {
+                let menu = menu?;
+                assert!(
+                    bar.contains_rect(menu),
+                    "{key}: the tab row's menu {menu:?} is outside the row {bar:?}"
+                );
+            }
+        }
         assert!(
-            content.contains_rect(bar) && bar.contains_rect(menu),
-            "{key}: the tab row {bar:?} or its menu {menu:?} is outside the content {content:?}"
+            content.contains_rect(bar) && ends.iter().all(|end| bar.contains_rect(*end)),
+            "{key}: the tab row {bar:?} or its scroll buttons {ends:?} are outside the content \
+             {content:?}"
         );
         // A horizontal separator spans the page's width, less a scroll bar where the page
         // scrolls.
@@ -6558,6 +7123,12 @@ const ABSENT_ICON_THEME: &str = "native-theme-test-no-such-icon-theme";
 #[cfg(all(target_os = "linux", feature = "system-icons"))]
 #[test]
 fn the_icons_placeholder_takes_the_08_button_fill() -> Result<(), String> {
+    on_big_stack(icons_placeholder_button_fill)
+}
+
+/// [`the_icons_placeholder_takes_the_08_button_fill`]'s body.
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+fn icons_placeholder_button_fill() -> Result<(), String> {
     use native_theme::{ButtonRule, Paint, PartPatch, ThemePatch, WidgetState};
     let (mut harness, r) = open_patched(Page::Icons, egui::Theme::Light, TEST_PRESET, |r| {
         Some(ThemePatch::new().button(
@@ -6872,6 +7443,11 @@ fn basic_checkbox_and_radio_rows_fit_the_indicator() -> Result<(), String> {
 /// whose radii differ corner by corner.
 #[test]
 fn a_records_atlas_note_is_prose_naming_the_home() -> Result<(), String> {
+    on_big_stack(records_atlas_note_is_prose)
+}
+
+/// [`a_records_atlas_note_is_prose_naming_the_home`]'s body.
+fn records_atlas_note_is_prose() -> Result<(), String> {
     use native_theme::{CornerCurve, CornerRadius, Corners, InputRule, PartPatch, ThemePatch};
     let corners = Corners {
         radius: CornerRadius::PerCorner {
@@ -6909,6 +7485,11 @@ fn a_records_atlas_note_is_prose_naming_the_home() -> Result<(), String> {
 /// (`pages::paint_field_edges`, `native_theme_egui::paint_edges`), as wide as stated.
 #[test]
 fn a_fields_line_on_one_side_is_painted_on_that_side_alone() -> Result<(), String> {
+    on_big_stack(fields_line_on_one_side)
+}
+
+/// [`a_fields_line_on_one_side_is_painted_on_that_side_alone`]'s body.
+fn fields_line_on_one_side() -> Result<(), String> {
     use native_theme::{
         Color, InputRule, Paint, PartPatch, Stroke, StrokeAlign, StrokeSide, ThemePatch,
     };
@@ -7172,6 +7753,11 @@ fn the_basic_page_applies_the_per_call_leaves() -> Result<(), String> {
 /// button keeps gpui-component's, each saying so under *Not themeable*.
 #[test]
 fn the_palette_pages_apply_the_per_call_leaves() -> Result<(), String> {
+    on_big_stack(palette_pages_per_call_leaves)
+}
+
+/// [`the_palette_pages_apply_the_per_call_leaves`]'s body.
+fn palette_pages_per_call_leaves() -> Result<(), String> {
     fn rects(harness: &Harness<'_, App>, kind: &str) -> Vec<egui::Rect> {
         let rects: Vec<egui::Rect> = harness
             .state()
@@ -7361,6 +7947,11 @@ fn the_palette_pages_apply_the_per_call_leaves() -> Result<(), String> {
 /// "OK".
 #[test]
 fn the_modal_takes_the_08_button_order_or_says_it_is_unstated() -> Result<(), String> {
+    on_big_stack(modal_button_order)
+}
+
+/// [`the_modal_takes_the_08_button_order_or_says_it_is_unstated`]'s body.
+fn modal_button_order() -> Result<(), String> {
     use crate::pages::overlays::modal_message;
     use native_theme::{DialogButtonOrder, DialogPatch, ThemePatch, WidgetPatchMap};
     let message = modal_message(None);
@@ -7417,6 +8008,12 @@ fn the_modal_takes_the_08_button_order_or_says_it_is_unstated() -> Result<(), St
 #[cfg(feature = "material-icons")]
 #[test]
 fn the_menu_icons_take_the_08_menu_icon_size() -> Result<(), String> {
+    on_big_stack(menu_icons_menu_icon_size)
+}
+
+/// [`the_menu_icons_take_the_08_menu_icon_size`]'s body.
+#[cfg(feature = "material-icons")]
+fn menu_icons_menu_icon_size() -> Result<(), String> {
     use crate::pages::overlays::menu_icon_size;
     use native_theme::{IconPatch, MenuRule, ThemePatch, WidgetState};
     assert_eq!(menu_icon_size(None), None);
@@ -7897,6 +8494,11 @@ fn the_tables_headers_are_drawn_at_their_weight_and_the_scaled_size() -> Result<
 /// patched colour.
 #[test]
 fn the_tables_headers_take_the_patched_08_header_label() -> Result<(), String> {
+    on_big_stack(tables_headers_patched_label)
+}
+
+/// [`the_tables_headers_take_the_patched_08_header_label`]'s body.
+fn tables_headers_patched_label() -> Result<(), String> {
     use native_theme::{ListRule, TextPatch, ThemePatch, WidgetState};
     for (page, kind, title) in [
         (Page::Data, "table header", "Theme"),
@@ -8915,6 +9517,92 @@ fn the_basic_list_rows_are_the_stated_text_line_and_padding() {
     }
 }
 
+/// The Basic list's rows inside `list.container`'s padding as well as its line: under kde-breeze
+/// a framed view's first row starts 2 in from the frame's outer edge, its line and the blank
+/// pixel after it (kde.md D42; kde-more.md K267: the cell of row 0 at x 2, y 2 of the view), the
+/// frame 1 + 1 + 3 x 24 + 1 + 1 = 76 high, and the scroll bar ends 2 inside the frame's right
+/// edge; under adwaita, which states no padding, the rows start 1 in, after the line alone.
+#[test]
+fn the_basic_list_rows_lie_inside_the_frames_padding() {
+    for (preset, inset) in [("kde-breeze", 2.0), ("adwaita", 1.0)] {
+        let harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
+        let frame = place_of(&harness, "basic.list.frame");
+        let row = place_of(&harness, "basic.list.row_1");
+        assert_eq!(
+            row.min - frame.min,
+            egui::vec2(inset, inset),
+            "{preset}: {row:?} in {frame:?}"
+        );
+        if preset == "kde-breeze" {
+            assert_eq!(frame.height(), 76.0, "{preset}: the frame {frame:?}");
+            let bar = place_of(&harness, "basic.list.scrollbar");
+            assert_eq!(
+                frame.right() - bar.right(),
+                inset,
+                "{preset}: the bar {bar:?}"
+            );
+            assert_eq!(row.right(), bar.left(), "{preset}: the row ends at the bar");
+        }
+    }
+}
+
+/// The Basic table's header and rows under kde-breeze are placed with the line egui_extras
+/// draws under each, as Qt counts a cell's grid line in its height (kde-more.md K152: 30, the
+/// cell 29 and the line 1): the header and every row 30 high, the last row too, under which
+/// QTableView counts its line as under every row's cell (K152, the last row too) and the page
+/// draws it where
+/// egui_extras does not.
+#[test]
+fn the_basic_table_rows_are_placed_with_the_line_under_them() {
+    let harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
+    for (id, high) in [
+        ("basic.table.header", 30.0),
+        ("basic.table.header.name", 30.0),
+        ("basic.table.header.size", 30.0),
+        ("basic.table.row_1", 30.0),
+        ("basic.table.row_2", 30.0),
+    ] {
+        let place = place_of(&harness, id);
+        assert_eq!(place.height(), high, "{id}: {place:?}");
+    }
+    let header = place_of(&harness, "basic.table.header");
+    let row = place_of(&harness, "basic.table.row_1");
+    assert_eq!(
+        row.top(),
+        header.bottom(),
+        "the first row right under the header's line"
+    );
+    let last = place_of(&harness, "basic.table.row_2");
+    let shapes = flat_shapes(&harness);
+    let under: Vec<&egui::Shape> = shapes
+        .iter()
+        .filter(|s| {
+            matches!(s, egui::Shape::LineSegment { points: [a, b], stroke }
+                if a.y == b.y && stroke.width > 0.0
+                    && (a.y - (last.bottom() - 0.5 * stroke.width)).abs() < 1e-3
+                    && near(a.x.min(b.x), last.left()) && near(a.x.max(b.x), last.right()))
+        })
+        .collect();
+    assert_eq!(under.len(), 1, "the line under the last row: {under:?}");
+}
+
+/// The Basic check boxes' labels are placed as egui paints their text, one line box centred in
+/// the row, not the row's whole height: under adwaita, whose 20 px box makes the row taller than
+/// the 17.75 line box, the label is less high than its row and centred in it to half a point.
+#[test]
+fn the_basic_checkbox_labels_are_their_text() {
+    let harness = open_page_under(Page::Basic, egui::Theme::Dark, "adwaita");
+    for id in ["unchecked", "checked", "disabled"] {
+        let row = place_of(&harness, &format!("basic.checkboxes.{id}"));
+        let label = place_of(&harness, &format!("basic.checkboxes.{id}.label"));
+        assert!(label.height() < row.height(), "{id}: {label:?} in {row:?}");
+        assert!(
+            (label.center().y - row.center().y).abs() <= 0.5,
+            "{id}: {label:?} off the middle of {row:?}"
+        );
+    }
+}
+
 /// M9x CI item I2 (M9-170): each Basic list row's label is placed for the layout dump as the
 /// text it paints, centred down its row, as the iced and gpui showcases place theirs: under
 /// windows-11 (rows `list.row(NONE).min_size[1]` 40, no vertical padding), `basic.list.row_N.text` is where
@@ -9497,6 +10185,77 @@ fn below_one_the_basic_selected_tab_is_qts_current_tab() -> Result<(), String> {
     Ok(())
 }
 
+/// The Basic page's tab bar stands alone, and under kde-breeze (`tab.layout`
+/// `TabLayout::QTabBar`) it lies on `tab.bar(NONE).stroke`'s bottom side across the bar's
+/// device columns: at 1 and above on the bar's last device row in the line's colour (kde-more.md
+/// K249: rows 29 at 1, 37 at 1.25, 59 at 2); below 1 on Qt's thin pen's row floor(s × y), y the
+/// bar's bottom, at the pen's share, where that row lies in the bar's device rows (K440).
+#[test]
+fn the_basic_tab_bar_lies_on_its_stated_line() -> Result<(), String> {
+    use native_theme::WidgetState;
+    use native_theme_egui::pixels::{DeviceBox, ThinPen, device_scale};
+    let mut drawn_somewhere = false;
+    for ppp in [1.0_f32, 1.25, 2.0, 0.9, 0.75, 0.5] {
+        let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
+        harness.set_pixels_per_point(ppp);
+        harness.run_steps(SETTLE);
+        let r = harness
+            .state()
+            .atlas
+            .resolved(egui::Theme::Light)
+            .ok_or("no 0.8.0 theme installed")?
+            .clone();
+        assert_eq!(r.tab.layout, Some(native_theme::TabLayout::QTabBar));
+        let [_, _, line, _] = native_theme_egui::edge_strokes_of(&r.tab.bar(WidgetState::NONE));
+        let line = line.ok_or("kde-breeze states the line under its tabs")?;
+        let bar = element_rect(&harness, "basic.tabs.bar")?;
+        let device = DeviceBox::of_widget(bar, ppp).ok_or("the bar's device pixels")?;
+        let (row, colour) = match ThinPen::at(bar.bottom(), line.width, ppp) {
+            Some(pen) => (pen.across(), pen.color(line.color)),
+            None => ((device.y.1 - 1.0, device.y.1), line.color),
+        };
+        let shown = row.0 >= device.y.0 && row.1 <= device.y.1;
+        let s = device_scale(ppp);
+        let on = |v: f32, d: f64| (f64::from(v) * s - d).abs() < 1e-3;
+        let lines: Vec<egui::Rect> = flat_shapes(&harness)
+            .iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::Rect(drawn)
+                    if drawn.fill == colour && bar.expand(1.0).contains_rect(drawn.rect) =>
+                {
+                    Some(drawn.rect)
+                }
+                _ => None,
+            })
+            .collect();
+        let want: Vec<bool> = lines
+            .iter()
+            .map(|l| {
+                on(l.top(), row.0)
+                    && on(l.bottom(), row.1)
+                    && on(l.left(), device.x.0)
+                    && on(l.right(), device.x.1)
+            })
+            .collect();
+        if shown {
+            assert_eq!(
+                want,
+                [true],
+                "{ppp}: the line on device row {row:?}: {lines:?}"
+            );
+            drawn_somewhere = true;
+        } else {
+            assert!(
+                !want.contains(&true),
+                "{ppp}: row {row:?} lies outside the bar's {:?}",
+                device.y
+            );
+        }
+    }
+    assert!(drawn_somewhere);
+    Ok(())
+}
+
 /// M9-110: the Basic list's and table's fills keep inside their frame's rounded corners, on the
 /// 0.8.0 model; a highlight that states its corners (kde-breeze's list, issue #4's L4, and its
 /// table, square) is the row inset by its margin, rounded by them, whatever it meets. The
@@ -9661,7 +10420,7 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() -> Result<(),
                 ("basic.table.header.size", corners(0, table_inner, 0, 0)),
             ] {
                 assert_eq!(
-                    corners_over(&harness, places[id], header),
+                    corners_over(&harness, table_fill_box(&harness, id)?, header),
                     want,
                     "{preset}: the table's header at {id}"
                 );
@@ -9811,10 +10570,10 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() -> Result<(),
             ("basic.table.header.name", corners(table_inner, 0, 0, 0)),
             ("basic.table.header.size", corners(0, table_inner, 0, 0)),
         ] {
+            // the section reaches down through the header's line (kde-more.md K218): the title's
+            // place
             let place = places[id];
-            // the section reaches down through the header's line (kde-more.md K218)
-            let line = list_table(&harness)?.header_stroke.width;
-            let section = place.with_max_y(place.max.y + line);
+            let section = place;
             harness.hover_at(place.center());
             harness.run_steps(3);
             assert_eq!(
@@ -10887,7 +11646,16 @@ fn the_basic_lists_scroll_bar_keeps_inside_the_frames_corners() -> Result<(), St
         let clear = crate::demo::drawn_fill(&r.scrollbar.track(vertical(WidgetState::NONE)))
             == Some(egui::Color32::TRANSPARENT);
         let width = native_theme_egui::stroke_width_of(&part).unwrap_or_default();
-        let inner = native_theme_egui::radius_of(&part).unwrap_or_default() - width;
+        // inside the line and the padding the theme states (kde-breeze's blank pixel, kde.md D42)
+        let [pt, pr, pb, pl] = native_theme_egui::padding_of(&part).map(Option::unwrap_or_default);
+        let inner = native_theme_egui::radius_of(&part).unwrap_or_default() - width - pt.max(pl);
+        let within = |frame: egui::Rect| {
+            let line_in = frame.shrink(width);
+            egui::Rect::from_min_max(
+                line_in.min + egui::vec2(pl, pt),
+                line_in.max - egui::vec2(pr, pb),
+            )
+        };
         let style = scope_style(&harness, native_theme_egui::Role::List)?;
         let scroll = style.spacing.scroll;
         assert!(
@@ -10915,7 +11683,7 @@ fn the_basic_lists_scroll_bar_keeps_inside_the_frames_corners() -> Result<(), St
             }
             let at = format!("{preset}, at the end {at_end}");
             let places = harness.state().registry.places();
-            let inside = places["basic.list.frame"].shrink(width);
+            let inside = within(places["basic.list.frame"]);
             let found: Vec<[egui::Rect; 2]> = box_pairs(&harness)
                 .filter(|[(groove, _), (_, fill)]| {
                     inside.expand(SLACK).contains_rect(*groove)
@@ -11530,18 +12298,45 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
                 .collect();
             if !table.header_stroke.is_empty() {
                 let y = header.max + 0.5 * line;
-                let under = segments
-                    .iter()
-                    .filter(|(p, stroke)| {
-                        *stroke == pen(table.header_stroke, px)
-                            && p[0].y == p[1].y
-                            && close(p[0].y, y)
-                            && close(p[0].x, inside.left())
-                            && close(p[1].x, right)
-                    })
-                    .count();
+                // where the theme states `list.header_line_placement` `AliasedClipped`, the
+                // line laid on its device row as a rectangle in its colour (K721)
+                let aliased = r.list.header_line_placement
+                    == Some(native_theme::HeaderLinePlacement::AliasedClipped);
+                let under = if aliased {
+                    rects(&harness)
+                        .iter()
+                        .filter(|d| {
+                            d.fill == table.header_stroke.color
+                                && d.rect.top() <= y
+                                && d.rect.bottom() >= y
+                                && close(d.rect.left(), inside.left())
+                                && close(d.rect.right(), right)
+                        })
+                        .count()
+                } else {
+                    segments
+                        .iter()
+                        .filter(|(p, stroke)| {
+                            *stroke == pen(table.header_stroke, px)
+                                && p[0].y == p[1].y
+                                && close(p[0].y, y)
+                                && close(p[0].x, inside.left())
+                                && close(p[1].x, right)
+                        })
+                        .count()
+                };
                 if under != 1 {
-                    wrong.push(format!("{at}: {under} lines under the header at {y}"));
+                    let near: Vec<(egui::Rect, egui::Color32)> = rects(&harness)
+                        .iter()
+                        .filter(|d| (d.rect.center().y - y).abs() < 2.0 && d.rect.height() < 2.0)
+                        .map(|d| (d.rect, d.fill))
+                        .collect();
+                    wrong.push(format!(
+                        "{at}: {under} lines under the header at {y}, {:?} from {} to {right}: \
+                         {near:?}",
+                        table.header_stroke.color,
+                        inside.left()
+                    ));
                 }
             }
             // The lines between the columns, in the header and in the first row: in the header
@@ -12522,8 +13317,9 @@ fn a_hovered_row_cut_by_the_list_view_is_outlined_on_its_fill() {
 }
 
 /// E3 (issue #4's leftovers): the menu bar is filled with the installed 0.8.0 theme's
-/// `menu_bar.bar(NONE).fill` (`chrome::menu_panel`; kde-breeze light #dee0e2, Breeze's tools
-/// area, docs/platform-facts.md §2.13), not the window's, and the title of the open menu takes
+/// `menu_bar.bar(NONE).fill` (`chrome::menu_panel`); kde-breeze's bar paints none (K971), and
+/// the window's tools area shows through it, `window.tools_area`'s fill (light #dee0e2, Breeze's
+/// tools area, docs/platform-facts.md §2.13), not the window's; the title of the open menu takes
 /// the bar's open fill (`menu_bar.item(OPEN).fill`) with the pointer off it, where
 /// `chrome::menu_bar` swaps `widgets.open` in; a closed title is not so filled. Under
 /// kde-breeze with the bar's fill patched to magenta, which the unpatched
@@ -12574,7 +13370,7 @@ fn menu_bar_takes_the_toolbar_fill_and_its_open_title_the_open_fill() -> Result<
         assert!(
             rects
                 .iter()
-                .any(|r| near_rect(r.rect, bar) && r.fill == want),
+                .any(|r| r.rect.contains(bar.center()) && r.fill == want),
             "the menu bar's fill {want:?} at {bar:?}"
         );
         let filled = |id: &str| {
@@ -12596,8 +13392,13 @@ fn menu_bar_takes_the_toolbar_fill_and_its_open_title_the_open_fill() -> Result<
         .atlas
         .resolved(egui::Theme::Light)
         .ok_or("no 0.8.0 theme installed")?;
-    let fill =
-        drawn_fill(&r.menu_bar.bar(WidgetState::NONE)).ok_or("kde-breeze states no bar fill")?;
+    assert_eq!(
+        drawn_fill(&r.menu_bar.bar(WidgetState::NONE)),
+        Some(egui::Color32::TRANSPARENT),
+        "kde-breeze's menu bar paints no fill (K971)"
+    );
+    let fill = drawn_fill(&r.window.tools_area(native_theme::WindowState::default()))
+        .ok_or("kde-breeze states no tools area fill")?;
     assert_eq!(fill, egui::Color32::from_rgb(0xde, 0xe0, 0xe2));
     assert_ne!(
         fill,
@@ -12633,6 +13434,11 @@ fn menu_bar_takes_the_toolbar_fill_and_its_open_title_the_open_fill() -> Result<
 /// `egui-0.37.0/src/containers/frame.rs:468-476`), in `menu.panel(NONE)`'s fill and line.
 #[test]
 fn the_open_menu_insets_its_first_item_by_the_panel_padding() -> Result<(), String> {
+    on_big_stack(open_menu_insets_first_item)
+}
+
+/// [`the_open_menu_insets_its_first_item_by_the_panel_padding`]'s body.
+fn open_menu_insets_first_item() -> Result<(), String> {
     use crate::demo::drawn_fill;
     use native_theme::{
         Color, Edges, MenuRule, PartPatch, ResolvedTheme, Stroke, ThemePatch, WidgetState,
@@ -12786,7 +13592,7 @@ fn the_open_menu_insets_its_first_item_by_the_panel_padding() -> Result<(), Stri
 /// #23262933 (docs/platform-facts.md §2.15), laid once over the header's fill; adwaita states
 /// no line's width, and draws none, egui_extras' own.
 #[test]
-fn the_table_headers_lines_take_the_header_separator_colour() {
+fn the_table_headers_lines_take_the_header_separator_colour() -> Result<(), String> {
     use native_theme::ListVariant;
     for preset in ["kde-breeze", "adwaita"] {
         let harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
@@ -12821,7 +13627,13 @@ fn the_table_headers_lines_take_the_header_separator_colour() {
                 _ => None,
             })
             .collect();
-        let under_header: Vec<_> = segments
+        // a segment, or under `list.header_line_placement` `AliasedClipped` a rectangle on its
+        // device row (K721), not the header's own fill, which goes under it
+        let header_fill = crate::demo::drawn_fill(
+            &r.list
+                .header(native_theme::ListQuery::from(ListVariant::Table)),
+        );
+        let under_header: Vec<egui::Color32> = segments
             .iter()
             .filter(|(p, _)| {
                 p[0].y == p[1].y
@@ -12829,6 +13641,20 @@ fn the_table_headers_lines_take_the_header_separator_colour() {
                     && near(p[0].x.min(p[1].x), header.left())
                     && near(p[0].x.max(p[1].x), header.right())
             })
+            .map(|(_, stroke)| stroke.color)
+            .chain(flat_shapes(&harness).into_iter().filter_map(|s| match s {
+                egui::Shape::Rect(s)
+                    if s.fill.a() > 0
+                        && Some(s.fill) != header_fill
+                        && s.rect.height() <= 1.0
+                        && (s.rect.center().y - header.bottom()).abs() < 1.0
+                        && near(s.rect.left(), header.left())
+                        && near(s.rect.right(), header.right()) =>
+                {
+                    Some(s.fill)
+                }
+                _ => None,
+            }))
             .collect();
         // adwaita states no line widths (`list.grid_width`, the header separator's `min_size`):
         // egui_extras' own, `Stroke::NONE`, so no line at all
@@ -12836,7 +13662,7 @@ fn the_table_headers_lines_take_the_header_separator_colour() {
         assert_eq!(
             under_header.len(),
             usize::from(lined),
-            "{preset}: the line under the header"
+            "{preset}: the line under the header, {under_header:?} under {header:?}"
         );
         if !lined {
             assert!(
@@ -12854,7 +13680,8 @@ fn the_table_headers_lines_take_the_header_separator_colour() {
             continue;
         }
         assert_eq!(
-            under_header[0].1.color, head,
+            under_header.first(),
+            Some(&head),
             "{preset}: the line under the header"
         );
         // a column line egui_extras draws as a segment, a line between two titles
@@ -12896,10 +13723,35 @@ fn the_table_headers_lines_take_the_header_separator_colour() {
                 )
                 .collect()
         };
+        // one line: the Basic table holds a selected row, so the title before stands
+        // `SELECTED` and shows `list.header(SELECTED)`'s fill, and the line is that state's
+        // separator laid opaque by Qt's 8-bit composite over the section's fill over the
+        // header's (K152, K458), as `the_line_between_two_titles_takes_the_title_befores_state`
+        // reads it
+        let selected = native_theme::ListQuery::new(native_theme::WidgetState::SELECTED).variant(
+            native_theme::ListKind {
+                variant: ListVariant::Table,
+                alternate: false,
+            },
+        );
+        let native_theme::Paint::Solid(stated) = r.list.header_separator(selected).fill else {
+            return Err(format!("{preset}: the selected separator's one colour"));
+        };
+        let section = crate::demo::drawn_state_fill(&r.list.header(selected))
+            .ok_or(format!("{preset}: the selected section's fill"))?;
+        let ground = header_fill
+            .ok_or(format!("{preset}: the header's fill"))?
+            .blend(section);
+        let source = native_theme::qt_raster_source8(stated, 1.0)
+            .ok_or(format!("{preset}: the separator's source"))?;
+        let [red, green, blue] =
+            native_theme::qt_raster_composite([ground.r(), ground.g(), ground.b()], source, &[255])
+                .ok_or(format!("{preset}: the composited pixel"))?;
+        let composited = egui::Color32::from_rgb(red, green, blue);
         assert_eq!(
             column(header.center().y),
-            vec![head],
-            "{preset}: the column line over the header"
+            vec![composited],
+            "{preset}: the column line over the header, {head:?} over {ground:?}"
         );
         assert_eq!(
             column(row.center().y),
@@ -12907,6 +13759,7 @@ fn the_table_headers_lines_take_the_header_separator_colour() {
             "{preset}: the column line over the rows"
         );
     }
+    Ok(())
 }
 
 /// A table header section's fill (`table::Look::title`, decision 19 and 7.H.1 of
@@ -12965,10 +13818,9 @@ fn header_section_takes_the_pressed_fill_else_the_hovered_one() -> Result<(), St
         ));
     }
     let mut harness = harness;
-    let place = harness.state().registry.places()["basic.table.header.name"];
     // the section fills its title's box down through the header's line, which lies over it
-    // (kde-more.md K218)
-    let place = place.with_max_y(place.max.y + list_table(&harness)?.header_stroke.width);
+    // (kde-more.md K218), the title's place
+    let place = harness.state().registry.places()["basic.table.header.name"];
     let section = |harness: &Harness<'_, App>| -> Vec<egui::Color32> {
         flat_shapes(harness)
             .iter()
@@ -13004,6 +13856,11 @@ fn header_section_takes_the_pressed_fill_else_the_hovered_one() -> Result<(), St
 /// it, over it; the stripe stays the preset's.
 #[test]
 fn a_list_row_is_filled_in_its_stated_fill_under_its_highlight() -> Result<(), String> {
+    on_big_stack(list_row_filled_under_its_highlight)
+}
+
+/// [`a_list_row_is_filled_in_its_stated_fill_under_its_highlight`]'s body.
+fn list_row_filled_under_its_highlight() -> Result<(), String> {
     use crate::demo::{drawn_fill, drawn_state_fill};
     use crate::pages::basic::{LIST_VISIBLE, TABLE_ROWS, TABLE_SELECTED};
     use native_theme::{
@@ -13071,7 +13928,10 @@ fn a_list_row_is_filled_in_its_stated_fill_under_its_highlight() -> Result<(), S
         })
         .collect();
     for (id, selected, variant) in rows {
-        let place = harness.state().registry.places()[&id];
+        let place = match variant {
+            ListVariant::Table => table_fill_box(&harness, &id)?,
+            _ => harness.state().registry.places()[&id],
+        };
         let at = |colour: Option<egui::Color32>| {
             shapes.iter().position(|s| {
                 Some(s.fill) == colour && place.contains_rect(s.rect) && s.rect.is_positive()
@@ -13470,6 +14330,11 @@ fn the_expander_header_is_its_stated_height_by_the_row_rule() -> Result<(), Stri
 /// is not, a shape in the header is filled with it.
 #[test]
 fn the_containers_expander_takes_the_08_arrow_colour() -> Result<(), String> {
+    on_big_stack(containers_expander_arrow_colour)
+}
+
+/// [`the_containers_expander_takes_the_08_arrow_colour`]'s body.
+fn containers_expander_arrow_colour() -> Result<(), String> {
     use native_theme::{ExpanderRule, IconPatch, ThemePatch};
     const KIND: &str = "CollapsingHeader (expander_icon)";
     let (mut harness, r) =
@@ -13768,8 +14633,8 @@ fn a_tabs_focus_line_follows_its_text_box_at_every_size() -> Result<(), String> 
 /// `FocusKind::Underline`): a fill in `tab.tab`'s focus colour, `focus.stroke`'s width thick, its
 /// centre line `focus.offset` below the label's box (the label's advance by its line box, each
 /// edge moved outward to a whole logical pixel), reaching half its width beyond the box's sides,
-/// inside the tab; the same tab focused by the program shows none (keyboard only,
-/// `native_theme_egui::focus_by_key`).
+/// inside the tab; the same tab focused by the program shows it too (K1009: the tab bar's mark is
+/// drawn for every focus, `FocusTrigger::Always`).
 #[test]
 fn a_tab_reached_by_tab_shows_its_focus_line() -> Result<(), String> {
     use native_theme::WidgetState as S;
@@ -13807,7 +14672,7 @@ fn a_tab_reached_by_tab_shows_its_focus_line() -> Result<(), String> {
     }
     let line = native_theme_egui::focus_underline_of(&r.tab.tab(visible.union(S::SELECTED)))
         .ok_or("kde-breeze states a focus line on a tab")?;
-    assert!(line.keyboard_only, "K164: keyboard only");
+    assert!(!line.keyboard_only, "K1009: for every focus");
     let shapes = flat_shapes(&harness);
     let label = shapes
         .iter()
@@ -13841,7 +14706,7 @@ fn a_tab_reached_by_tab_shows_its_focus_line() -> Result<(), String> {
         .collect();
     assert_eq!(drawn, vec![want], "the line under {label:?} in {tab:?}");
     // the same tab focused by the program after the pointer moved, not by a key (an egui
-    // button takes no focus from a click): no line
+    // button takes no focus from a click, nor does a QTabBar, K1009): the line again
     harness.ctx.memory_mut(|m| m.surrender_focus(focused));
     harness.event(egui::Event::PointerMoved(tab.center()));
     harness.run_steps(SETTLE);
@@ -13872,9 +14737,41 @@ fn a_tab_reached_by_tab_shows_its_focus_line() -> Result<(), String> {
         .collect();
     assert_eq!(
         lines,
-        Vec::new(),
-        "a focus not by a key shows no line in {tab:?}"
+        vec![want],
+        "a focus not by a key shows the line in {tab:?}"
     );
+    // a click gives the tab no focus, as a QTabBar takes none from one (K1009): no line
+    harness.ctx.memory_mut(|m| m.surrender_focus(focused));
+    harness.run_steps(SETTLE);
+    harness.event(egui::Event::PointerButton {
+        pos: tab.center(),
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.run_steps(1);
+    harness.event(egui::Event::PointerButton {
+        pos: tab.center(),
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.run_steps(SETTLE);
+    assert_eq!(
+        harness.ctx.memory(|m| m.focused()),
+        None,
+        "a click gives no focus"
+    );
+    let clicked = flat_shapes(&harness)
+        .iter()
+        .filter(|s| {
+            matches!(s, egui::Shape::Rect(rect)
+                if rect.fill == line.color
+                    && tab.contains_rect(rect.rect)
+                    && rect.rect.height() <= line.width + 1.0)
+        })
+        .count();
+    assert_eq!(clicked, 0, "a click shows no line in {tab:?}");
     Ok(())
 }
 
@@ -13946,6 +14843,63 @@ fn a_tool_bars_groups_are_parted_by_the_stated_line() -> Result<(), String> {
     Ok(())
 }
 
+/// Below scale 1 the tool bar's separator under kde-breeze is one device column, floor(s × x)
+/// with x the line's column at scale 1, at the pen's share of its colour (kde-more.md K239, K397:
+/// alpha s, 0.9 to 0.2), not the logical column egui rounds halves up.
+#[test]
+fn below_one_a_tool_bars_separator_is_one_device_column_at_floor() -> Result<(), String> {
+    use native_theme::WidgetState as S;
+    for ppp in [0.9_f32, 0.75, 0.6, 0.5] {
+        let mut harness = open_page_under(Page::Buttons, egui::Theme::Light, "kde-breeze");
+        harness.set_pixels_per_point(ppp);
+        harness.run_steps(SETTLE);
+        let r = harness
+            .state()
+            .atlas
+            .resolved(egui::Theme::Light)
+            .ok_or("no 0.8.0 theme installed")?
+            .clone();
+        assert_eq!(
+            r.layout.raster_rule,
+            Some(native_theme::RasterRule::QtRaster)
+        );
+        let part = r.toolbar.separator(S::NONE);
+        let fill = crate::demo::drawn_fill(&part).ok_or("no fill")?;
+        let width = part.min_size[0].ok_or("no width")?;
+        let records = harness.state().registry.records();
+        let room = records
+            .iter()
+            .find(|r| r.info.kind == "tool bar separator")
+            .ok_or("no separator")?
+            .rect;
+        let pen =
+            native_theme_egui::pixels::ThinPen::at(room.left() + part.margin.left, width, ppp)
+                .ok_or("a thin pen")?;
+        let s = native_theme_egui::pixels::device_scale(ppp);
+        let lines: Vec<(egui::Rect, egui::Color32)> = flat_shapes(&harness)
+            .iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::Rect(shape) if room.contains_rect(shape.rect) => {
+                    Some((shape.rect, shape.fill))
+                }
+                _ => None,
+            })
+            .collect();
+        let [(line, colour)] = lines[..] else {
+            return Err(format!("{ppp}: {lines:?}"));
+        };
+        let device = |v: f32| f64::from(v) * s;
+        assert!(
+            (device(line.left()) - pen.device).abs() < 1e-3
+                && (device(line.right()) - pen.device - 1.0).abs() < 1e-3,
+            "{ppp}: the line {line:?}, want device column {}",
+            pen.device
+        );
+        assert_eq!(colour, fill.gamma_multiply(pen.share), "{ppp}");
+    }
+    Ok(())
+}
+
 /// The tabs of the Basic page's bar, in order: each one's id, its place, and whether it is selected
 /// and has the focus.
 fn basic_tabs(harness: &Harness<'static, App>) -> Vec<(egui::Id, egui::Rect, bool, bool)> {
@@ -13972,8 +14926,9 @@ fn basic_tabs(harness: &Harness<'static, App>) -> Vec<(egui::Id, egui::Rect, boo
 /// Under kde-breeze, whose focus line is the selected tab's alone (K231), a tab bar is one focus
 /// stop: Tab reaches the selected tab and leaves the bar; Right and Left select the next and the
 /// previous tab, the focus staying on the selected one, and stop at the ends; a click on another
-/// tab takes the bar's focus along. Under a theme that says nothing of the kind egui's own keys
-/// stay: Tab reaches each tab and selects none.
+/// tab takes the bar's focus along. Under adwaita, which states GTK's notebook's interaction
+/// (`tab.interaction` `TabInteraction::GtkNotebook`; gnome-black-box.md GN-81), the bar is one
+/// focus stop as well: Tab from the selected tab leaves the bar.
 #[test]
 fn the_focus_of_a_tab_bar_is_on_the_selected_tab() -> Result<(), String> {
     let marks = |harness: &Harness<'static, App>| -> Vec<(bool, bool)> {
@@ -14021,12 +14976,17 @@ fn the_focus_of_a_tab_bar_is_on_the_selected_tab() -> Result<(), String> {
     harness.run_steps(SETTLE);
     assert_eq!(marks(&harness), [on, off], "a click takes the focus along");
 
+    // adwaita states GTK's notebook's interaction (gnome-black-box.md GN-81): one stop too
     let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "adwaita");
     tab_to(&mut harness, "Tab · Basic")?;
     assert_eq!(marks(&harness), [on, off], "adwaita");
     harness.key_press(egui::Key::Tab);
     harness.run_steps(SETTLE);
-    assert_eq!(marks(&harness), [(true, false), (false, true)], "adwaita");
+    assert_eq!(
+        marks(&harness),
+        [(true, false), off],
+        "adwaita: one stop (GN-81)"
+    );
     Ok(())
 }
 
@@ -14366,6 +15326,11 @@ fn no_widget_changes_size_when_hovered_on(
 /// stored state is cleared for it to open again under the patched theme.
 #[test]
 fn the_side_panel_opens_at_the_themes_sidebar_width() -> Result<(), String> {
+    on_big_stack(side_panel_sidebar_width)
+}
+
+/// [`the_side_panel_opens_at_the_themes_sidebar_width`]'s body.
+fn side_panel_sidebar_width() -> Result<(), String> {
     use native_theme::{SidebarPatch, ThemePatch, WidgetPatchMap};
     for width in [300.0, 260.0] {
         let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, "kde-breeze", |_| {
@@ -14778,12 +15743,12 @@ fn the_basic_columns_and_groups_are_egui_s_own_gap_apart_where_the_theme_states_
         .map_while(|n| places.get(&format!("basic.column_{n}")).copied())
         .collect();
     assert!(columns.len() >= 3, "the columns: {columns:?}");
-    // Each column's left edge is on a whole pixel and its width is the page's share, fraction
-    // and all: two columns `own.x` apart are that within a pixel.
+    // Each column's edges are on whole pixels, each rounded on its own (exceptions 548): two
+    // columns `own.x` apart are that within a pixel.
     for pair in columns.windows(2) {
         let gap = pair[1].left() - pair[0].right();
         assert!(
-            (gap - own.x).abs() < 1.0,
+            (gap - own.x).abs() <= 1.0,
             "two adjacent columns are {gap} apart, not {}: {columns:?}",
             own.x
         );
@@ -14990,17 +15955,26 @@ fn the_basic_page_has_every_group_in_its_column() {
             continue;
         }
         // The list's frame line: `list.container(NONE)`'s stroke where the installed 0.8.0
-        // theme states its width and colour, else egui's own frame's, none (`list_frame`).
-        let line = harness
+        // theme states its width and colour, else egui's own frame's, none (`list_frame`); and
+        // inside it the padding the theme states (kde-breeze's blank pixel, kde.md D42).
+        let part = harness
             .state()
             .atlas
             .resolved(egui::Theme::Light)
-            .and_then(|r| {
-                let part = r.list.container(native_theme::WidgetState::NONE);
-                native_theme_egui::stroke_width_of(&part)
-                    .filter(|_| native_theme_egui::stroke_color_of(&part).is_some())
+            .map(|r| r.list.container(native_theme::WidgetState::NONE));
+        let line = part
+            .as_ref()
+            .and_then(|part| {
+                native_theme_egui::stroke_width_of(part)
+                    .filter(|_| native_theme_egui::stroke_color_of(part).is_some())
             })
             .unwrap_or(egui::Frame::NONE.stroke.width);
+        let [top, _, bottom, _] = part
+            .as_ref()
+            .map(native_theme_egui::padding_of)
+            .unwrap_or_default()
+            .map(Option::unwrap_or_default);
+        let line = line + (top + bottom) / 2.0;
         let list = records
             .iter()
             .find(|r| r.info.kind == "List")
@@ -15272,8 +16246,9 @@ fn near_rect(a: egui::Rect, b: egui::Rect) -> bool {
 /// The window's tools area (datums-decision §14.4, K950, K951) under kde-breeze: at scale 1 the
 /// line on row 30 with the menu bar alone (30 high), on 41 with a tool bar alone (42), on 71 with
 /// both, on 0 with neither, the block rows 0 to F; at 2 with the menu bar alone the line on
-/// device rows 59 and 60 and the block to device row 61; under adwaita, which states no
-/// placement, nothing.
+/// device rows 59 and 60 and the block to device row 61; with neither bar the line on device row
+/// 0 at 1.25 and 1.5 and on rows 0 and 1 at 2 (K1016); under adwaita, which states no placement,
+/// nothing.
 #[test]
 fn the_tools_areas_line_and_block_stand_on_k950s_rows() -> Result<(), String> {
     use native_theme::{Preset, Theme, WindowState};
@@ -15317,6 +16292,18 @@ fn the_tools_areas_line_and_block_stand_on_k950s_rows() -> Result<(), String> {
         Some((egui::Rangef::new(29.5, 30.5), line.color))
     );
     assert_eq!(rect_of(block), Some((egui::Rangef::new(0.0, 31.0), fill)));
+    // with neither bar the line on the window's first row: device row 0 at 1.25 and 1.5, rows
+    // 0 and 1 at 2 (K950 as amended, K1016), no block
+    for (scale, rows) in [(1.25, 1.0), (1.5, 1.0), (2.0, 2.0)] {
+        let (block, drawn) = crate::demo::tools_area_shapes(&r, window, (None, None), scale)
+            .ok_or("kde-breeze states no placement")?;
+        assert_eq!(
+            rect_of(drawn),
+            Some((egui::Rangef::new(0.0, rows / scale), line.color)),
+            "at {scale}: the first row's line"
+        );
+        assert_eq!(rect_of(block), None, "at {scale}: no block");
+    }
     let adwaita = Theme::preset(Preset::Adwaita).resolve(&native_theme::ThemeContext::light());
     assert!(crate::demo::tools_area_shapes(&adwaita, window, (Some(30.0), None), 1.0).is_none());
     // the showcase draws the line on the tool bar's last row, over the bars' fills
@@ -16172,6 +17159,11 @@ fn the_column_rule_counts_an_unstated_tab_gap_as_the_rows_own() -> Result<(), St
 /// 0.8.0 theme.
 #[test]
 fn the_basic_tabs_stand_the_tab_scopes_gap_apart() -> Result<(), String> {
+    on_big_stack(basic_tabs_gap_apart)
+}
+
+/// [`the_basic_tabs_stand_the_tab_scopes_gap_apart`]'s body.
+fn basic_tabs_gap_apart() -> Result<(), String> {
     use native_theme::{PartPatch, Preset, TabRule, ThemePatch};
     let mut unstated = Vec::new();
     for preset in Preset::ALL.iter().map(|p| p.as_str()) {
@@ -17750,9 +18742,13 @@ fn the_chrome_reports_itself() -> Result<(), String> {
 /// radius of a tab or the Pages button, which egui so counts under the pointer. Whether the
 /// tabs reach as far as that button depends on the widths of the host's font: in a narrower
 /// one the strip keeps points between the last tab and the button, and has to show itself.
+/// adwaita's row, GTK's notebook, where its tabs overflow: a scroll button at each end, the
+/// first and the last tab shown under them and the tabs between widened to fill the room
+/// (GN-77); where they fit, the bar's padding and the room after the last tab are its own.
 const CHROME_WITHOUT_A_POINT: &[(&str, &str)] = &[
     ("kde-breeze", "TabBar · Pages"),
     ("macos-tahoe", "TabBar · Pages"),
+    ("adwaita", "TabBar · Pages"),
 ];
 
 /// Each point's centre from `from` to `to`.
@@ -17780,11 +18776,15 @@ fn page_tabs_fill_their_strip(harness: &Harness<'_, App>, radius: f32) -> Result
         .first()
         .copied()
         .ok_or("no TabBar · Pages record")?;
-    let items: Vec<egui::Rect> = rects(&["Tab · Page", "Menu button · Pages"])
-        .into_iter()
-        .map(|r| r.expand(radius))
-        .filter(|r| r.top() <= strip.top() && r.bottom() >= strip.bottom())
-        .collect();
+    let items: Vec<egui::Rect> = rects(&[
+        "Tab · Page",
+        "Menu button · Pages",
+        crate::demo::NOTEBOOK_BUTTON_KIND,
+    ])
+    .into_iter()
+    .map(|r| r.expand(radius))
+    .filter(|r| r.top() <= strip.top() && r.bottom() >= strip.bottom())
+    .collect();
     Ok(point_centres(strip.left(), strip.right())
         .all(|x| items.iter().any(|r| r.x_range().contains(x))))
 }
@@ -19979,6 +20979,11 @@ fn other_font_label(
 /// at the body's face, and at the label's face or not, so the faces are the same on every host.
 #[test]
 fn a_widget_font_of_another_family_is_named_by_the_face_egui_draws() -> Result<(), String> {
+    on_big_stack(widget_font_of_another_family)
+}
+
+/// [`a_widget_font_of_another_family_is_named_by_the_face_egui_draws`]'s body.
+fn widget_font_of_another_family() -> Result<(), String> {
     use native_theme::{ButtonRule, TextPatch, ThemePatch, WidgetState};
     use native_theme_egui::fonts::{FontBytes, FontPlan};
     let serif = "Noto Serif";
@@ -20632,8 +21637,8 @@ fn the_basic_edit_button_is_lettered_in_the_toolbars_checked_label() -> Result<(
 /// K809); the page tab row its first tab 1 in from its left edge (`tab.bar(NONE).padding`,
 /// K814); and the rule under the tabs the bottom side of `tab.bar(NONE).stroke`, 1 px in its
 /// colour (K813), open under the selected tab inside its own side lines, which meet it (K249,
-/// K814), where adwaita, which states no bar
-/// stroke, keeps the separator's line from edge to edge.
+/// K814); under adwaita (`TabLayout::GtkNotebook`) the line lies on the bar's last row, drawn
+/// before the tabs (GN-46, GN-78).
 #[test]
 fn the_chrome_strips_take_kdes_bar_paddings_and_lines() -> Result<(), String> {
     use native_theme::WidgetState;
@@ -20669,6 +21674,12 @@ fn the_chrome_strips_take_kdes_bar_paddings_and_lines() -> Result<(), String> {
     let line = line.ok_or("kde-breeze states no line under its tabs")?;
     let rule = place_of(&harness, "chrome.page_tabs.rule");
     assert!((rule.height() - line.width).abs() < 0.01, "{rule:?}");
+    // the line in a row of the bar's own under its tabs: the bar one line taller than its tabs
+    // (K813, K814: 31 at scale 1)
+    assert!(
+        (rule.top() - basic.bottom()).abs() < 0.01 && (row.bottom() - rule.bottom()).abs() < 0.01,
+        "the line under the tabs, in the bar: {rule:?} under {basic:?} in {row:?}"
+    );
     let spans: Vec<egui::Rect> = flat_shapes(&harness)
         .iter()
         .filter_map(|shape| match shape {
@@ -20718,21 +21729,1418 @@ fn the_chrome_strips_take_kdes_bar_paddings_and_lines() -> Result<(), String> {
         .resolved(egui::Theme::Light)
         .ok_or("no 0.8.0 theme installed")?
         .clone();
-    assert!(
-        !r.tab
-            .bar(WidgetState::NONE)
-            .stated
-            .contains(native_theme::PartStated::STROKE)
-    );
-    let colour = native_theme_egui::to_color32(r.separator.color);
-    assert!(
-        filled_in(&harness, "chrome.page_tabs.rule", colour),
-        "adwaita: the separator's line"
-    );
+    // GTK's notebook: the line on the bar's last row, the bar as high as its tabs, drawn before
+    // the tabs (GN-46, GN-78)
+    assert_eq!(r.tab.layout, Some(native_theme::TabLayout::GtkNotebook));
+    let [_, _, line, _] = native_theme_egui::edge_strokes_of(&r.tab.bar(WidgetState::NONE));
+    let line = line.ok_or("adwaita states no line under its tabs")?;
+    let row = place_of(&harness, "chrome.page_tabs");
+    let basic = place_of(&harness, "chrome.page_tabs.basic");
     let rule = place_of(&harness, "chrome.page_tabs.rule");
     assert!(
-        (rule.height() - r.separator.thickness).abs() < 0.01,
-        "{rule:?}"
+        (row.bottom() - basic.bottom()).abs() < 0.01
+            && (rule.bottom() - row.bottom()).abs() < 0.01
+            && (rule.height() - line.width).abs() < 0.01,
+        "adwaita: the line on the bar's last row: {rule:?} in {row:?} beside {basic:?}"
+    );
+    let shapes = flat_shapes(&harness);
+    let drawn = shapes.iter().position(|shape| {
+        matches!(shape, egui::Shape::Rect(drawn)
+            if drawn.fill == line.color && (drawn.rect.width() - row.width()).abs() < 0.5
+                && rule.expand(1e-4).contains_rect(drawn.rect))
+    });
+    let drawn = drawn.ok_or("adwaita: no line across the bar")?;
+    let label = shapes.iter().position(|shape| {
+        matches!(shape, egui::Shape::Text(text) if basic.contains_rect(text.visual_bounding_rect()))
+    });
+    assert!(
+        label.is_some_and(|label| drawn < label),
+        "adwaita: the line drawn before the tabs ({drawn}, the label at {label:?})"
+    );
+    Ok(())
+}
+
+/// Every tab row stands from its tab widget's own place, padded by `tab.bar(NONE).padding`, not
+/// by `layout.container_margin`: under kde-breeze the first tab 1 in from the row's leading edge
+/// (kde-more.md K814: `tabRect(0)` at window x 1 framed, the tab widget at x 0), in the page tabs
+/// and the Basic page's; the inspector's row in the side panel's content margin, whatever the tab
+/// bar's padding (ruling T-1); and a row with a page under it one line taller than its tabs, the
+/// line in a row of its own (K813: 31 at scale 1).
+#[test]
+fn the_tab_rows_stand_from_their_widgets_place_and_the_bars_padding() -> Result<(), String> {
+    use native_theme::WidgetState;
+    let harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
+    let r = harness
+        .state()
+        .atlas
+        .resolved(egui::Theme::Light)
+        .ok_or("no 0.8.0 theme installed")?
+        .clone();
+    assert_eq!(
+        native_theme_egui::padding_of(&r.tab.bar(WidgetState::NONE)),
+        [Some(0.0), Some(0.0), Some(0.0), Some(1.0)],
+        "K814's padding"
+    );
+    assert_ne!(
+        r.layout.container_margin,
+        Some(1.0),
+        "the margin tells nothing apart"
+    );
+    // the side panel's content margin: none where the panel states its own padding, else
+    // `layout.container_margin` (`chrome::side_panel`)
+    let sidebar = native_theme_egui::padding_of(&r.sidebar.container(WidgetState::NONE));
+    let inspector = if sidebar.iter().any(Option::is_some) {
+        0.0
+    } else {
+        r.layout.container_margin.unwrap_or_default()
+    };
+    assert!(
+        (inspector - 1.0).abs() > 0.01,
+        "the inspector's margin tells nothing apart"
+    );
+    for (row, first, at) in [
+        ("chrome.page_tabs", "chrome.page_tabs.basic", 1.0),
+        (
+            "chrome.side_panel.inspector_tabs",
+            "chrome.side_panel.inspector_tabs.widget",
+            inspector,
+        ),
+        ("basic.tabs.bar", "basic.tabs.one", 1.0),
+    ] {
+        let bar = place_of(&harness, row);
+        let tab = place_of(&harness, first);
+        assert!(
+            (tab.left() - bar.left() - at).abs() < 0.01,
+            "{row}: the first tab {} in, not {at}",
+            tab.left() - bar.left()
+        );
+    }
+    let bar = place_of(&harness, "chrome.side_panel.inspector_tabs");
+    let tab = place_of(&harness, "chrome.side_panel.inspector_tabs.widget");
+    assert!(
+        (bar.top() - tab.top()).abs() < 0.01 && (bar.bottom() - tab.bottom() - 1.0).abs() < 0.01,
+        "the inspector's row one line taller than its tabs (K813): {tab:?} in {bar:?}"
+    );
+    Ok(())
+}
+
+/// The page tab row this pass: the bar (`chrome.page_tabs`), its scroll buttons
+/// (`demo::NOTEBOOK_BUTTON_KIND`), its tabs shown, whole, in order, and whether a pages menu
+/// is recorded.
+fn notebook_page_row(
+    harness: &Harness<'_, App>,
+) -> Result<(egui::Rect, Vec<egui::Rect>, Vec<egui::Rect>, bool), String> {
+    let records = harness.state().registry.records();
+    let of = |kind: &str| -> Vec<egui::Rect> {
+        records
+            .iter()
+            .filter(|r| r.info.kind == kind)
+            .map(|r| r.whole)
+            .collect()
+    };
+    let bar = harness
+        .state()
+        .registry
+        .places()
+        .get("chrome.page_tabs")
+        .copied()
+        .ok_or("chrome.page_tabs is not placed")?;
+    let menu = !of("Menu button · Pages").is_empty();
+    Ok((
+        bar,
+        of(crate::demo::NOTEBOOK_BUTTON_KIND),
+        of("Tab · Page"),
+        menu,
+    ))
+}
+
+/// A press and release of the primary button at `at`, the pointer there before.
+fn press_at(harness: &mut Harness<'_, App>, at: egui::Pos2) {
+    harness.hover_at(at);
+    harness.run_steps(1);
+    harness.drag_at(at);
+    harness.run_steps(1);
+    harness.drop_at(at);
+    harness.run_steps(SETTLE);
+}
+
+/// GN-77: under adwaita (`TabLayout::GtkNotebook`) the page tabs of a window too narrow for
+/// them are GTK's notebook's: no menu button; a scroll button at each end of the bar, its full
+/// height and `tab.scroll_button(NONE).min_size[0]` wide; no bar padding at those ends, the
+/// first and the last tab shown 1 under the buttons; between them only whole tabs, `item_gap`
+/// apart, widened to fill the room. What a press on a button does is GN-81's
+/// ([`under_adwaita_a_left_press_on_a_scroll_button_steps_the_page_at_the_press`]).
+#[test]
+fn under_adwaita_the_page_tabs_overflow_as_gtks_notebook() -> Result<(), String> {
+    use native_theme::WidgetState;
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "adwaita");
+    let r = harness
+        .state()
+        .atlas
+        .resolved(egui::Theme::Light)
+        .cloned()
+        .ok_or("adwaita's 0.8.0 theme is installed")?;
+    assert_eq!(r.tab.layout, Some(native_theme::TabLayout::GtkNotebook));
+    let button = r.tab.scroll_button(WidgetState::NONE).min_size[0]
+        .ok_or("the premise: adwaita states the scroll button's width (GN-77)")?;
+    let gap = r
+        .tab
+        .item_gap
+        .ok_or("the premise: adwaita states the gap between tabs")?;
+    // the first and the last tab shown under the buttons (GN-77)
+    let under = 1.0;
+    // egui lays a widget on its layout grid, so a widened tab's edges fall within a point
+    let slack = 0.25;
+    let near = |a: f32, b: f32| (a - b).abs() <= slack;
+    harness.set_size(egui::vec2(crate::WINDOW_SIZE.x / 2.0, crate::WINDOW_SIZE.y));
+    harness.run_steps(SETTLE);
+
+    let (bar, ends, tabs, menu) = notebook_page_row(&harness)?;
+    assert!(!menu, "GTK's notebook shows no menu button");
+    let [back, forward] = ends.as_slice() else {
+        return Err(format!("one scroll button at each end, not {ends:?}"));
+    };
+    let (back, forward) = (*back, *forward);
+    for (end, left) in [(back, bar.left()), (forward, bar.right() - button)] {
+        assert!(
+            (end.left() - left).abs() < ROW_SLACK
+                && (end.width() - button).abs() < ROW_SLACK
+                && (end.top() - bar.top()).abs() < ROW_SLACK
+                && (end.bottom() - bar.bottom()).abs() < ROW_SLACK,
+            "{end:?}: {button} wide at an end of the bar {bar:?}, its full height"
+        );
+    }
+    assert!(
+        !tabs.is_empty() && tabs.len() < Page::ALL.len(),
+        "the tabs overflow, some shown: {tabs:?}"
+    );
+    let first = tabs.first().copied().ok_or("no tab shown")?;
+    let last = tabs.last().copied().ok_or("no tab shown")?;
+    assert!(
+        near(first.left(), back.right() - under),
+        "the first tab {first:?} from 1 under the back button {back:?}, no bar padding"
+    );
+    assert!(
+        near(last.right(), forward.left() + under),
+        "the last tab {last:?} widened to 1 under the forward button {forward:?}"
+    );
+    for pair in tabs.windows(2) {
+        if let [one, next] = pair {
+            assert!(
+                near(next.left() - one.right(), gap),
+                "tabs {gap} apart: {one:?}, {next:?}"
+            );
+        }
+    }
+    let basic = harness
+        .state()
+        .registry
+        .places()
+        .get("chrome.page_tabs.basic")
+        .copied()
+        .ok_or("the Basic tab, the open page's, is shown")?;
+    assert!(near(basic.left(), first.left()), "{basic:?} first");
+    Ok(())
+}
+
+/// GN-77: under `TabLayout::GtkNotebook` the page tabs have no menu button whatever the scroll
+/// buttons state: adwaita patched to a scroll button 1 wide, too narrow to stand over a tab
+/// (`demo::notebook_row` lays no notebook row then), in a window too narrow for the tabs, shows
+/// none.
+#[test]
+fn under_gtks_notebook_no_menu_button_whatever_the_scroll_button_states() -> Result<(), String> {
+    on_big_stack(no_menu_button_whatever_the_scroll_buttons)
+}
+
+/// [`under_gtks_notebook_no_menu_button_whatever_the_scroll_button_states`]'s body.
+fn no_menu_button_whatever_the_scroll_buttons() -> Result<(), String> {
+    use native_theme::{PartPatch, TabRule, ThemePatch, WidgetState};
+    let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, "adwaita", |_| {
+        Some(
+            ThemePatch::new()
+                .tab(TabRule::new().scroll_button(PartPatch::new().min_size([Some(1.0), None]))),
+        )
+    })?;
+    assert_eq!(r.tab.layout, Some(native_theme::TabLayout::GtkNotebook));
+    assert_eq!(
+        r.tab.scroll_button(WidgetState::NONE).min_size[0],
+        Some(1.0),
+        "the patch"
+    );
+    harness.set_size(egui::vec2(crate::WINDOW_SIZE.x / 2.0, crate::WINDOW_SIZE.y));
+    harness.run_steps(SETTLE);
+    let (_, ends, tabs, menu) = notebook_page_row(&harness)?;
+    assert!(!tabs.is_empty(), "the page tabs are shown");
+    assert!(ends.is_empty(), "no notebook row: {ends:?}");
+    assert!(!menu, "GTK's notebook shows no menu button");
+    Ok(())
+}
+
+/// The Text page's link inside a text (`links::text_link`, kde-more.md K990): shown, in
+/// `link.color`, and no Tab stop: Tab round the window never focuses it, where the page's own
+/// links are Tab stops.
+#[test]
+fn the_text_pages_link_inside_a_text_is_no_tab_stop() -> Result<(), String> {
+    let mut harness = open_page_under(Page::Text, egui::Theme::Light, "kde-breeze");
+    harness.run_steps(SETTLE);
+    let find = |harness: &Harness<'_, App>, kind: &str| {
+        harness
+            .state()
+            .registry
+            .records()
+            .iter()
+            .find(|r| r.info.kind == kind)
+            .map(|r| (r.id, r.rect))
+            .ok_or(format!("no {kind} record"))
+    };
+    let (link, rect) = find(&harness, "text_link")?;
+    let (own, _) = find(&harness, "ui.link")?;
+    let r = harness
+        .state()
+        .atlas
+        .resolved(egui::Theme::Light)
+        .cloned()
+        .ok_or("kde-breeze installed")?;
+    let colour = native_theme_egui::to_color32(r.link.label(native_theme::WidgetState::NONE).color);
+    let drawn = flat_shapes(&harness).iter().any(|s| {
+        matches!(s, egui::Shape::Text(t) if rect.contains(t.pos)
+        && t.galley.rows.iter().any(|placed| {
+            placed.row.visuals.mesh.vertices.iter().any(|v| v.color == colour)
+        }))
+    });
+    assert!(drawn, "the text link drawn in {colour:?} in {rect:?}");
+    let mut reached_own = false;
+    for _ in 0..400 {
+        harness.key_press(egui::Key::Tab);
+        harness.run_steps(1);
+        let focused = harness.ctx.memory(|m| m.focused());
+        assert_ne!(focused, Some(link), "Tab on the text link");
+        reached_own |= focused == Some(own);
+    }
+    assert!(reached_own, "the premise: Tab reaches the page's ui.link");
+    Ok(())
+}
+
+/// A theme that states the tab bar's stroke but no `tab.layout`: the rule under the page tabs is
+/// the stroke's bottom side, in the rule's own row, as the theme states it.
+#[test]
+fn a_stated_bar_stroke_with_no_layout_is_the_rule() -> Result<(), String> {
+    on_big_stack(stated_bar_stroke_with_no_layout)
+}
+
+/// [`a_stated_bar_stroke_with_no_layout_is_the_rule`]'s body.
+fn stated_bar_stroke_with_no_layout() -> Result<(), String> {
+    use native_theme::{Color, PartPatch, Stroke, TabRule, ThemePatch, WidgetState};
+    let magenta = Color::new(1.0, 0.0, 1.0, 1.0);
+    let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, "windows-11", |_| {
+        Some(
+            ThemePatch::new().tab(
+                TabRule::new()
+                    .states(WidgetState::NONE)
+                    .bar(PartPatch::new().stroke(Stroke::uniform(1.0, magenta))),
+            ),
+        )
+    })?;
+    harness.run_steps(SETTLE);
+    assert_eq!(r.tab.layout, None, "the premise: no layout stated");
+    let [_, _, line, _] = native_theme_egui::edge_strokes_of(&r.tab.bar(WidgetState::NONE));
+    let line = line.ok_or("the patch states the bar's bottom side")?;
+    let rule = place_of(&harness, "chrome.page_tabs.rule");
+    assert!(
+        (rule.height() - line.width).abs() < 0.01,
+        "the rule as thick as the line: {rule:?}"
+    );
+    let drawn = flat_shapes(&harness).iter().any(|s| {
+        matches!(s, egui::Shape::Rect(drawn)
+            if drawn.fill == line.color && rule.expand(1e-3).contains_rect(drawn.rect)
+                && drawn.rect.width() > 0.0)
+    });
+    assert!(drawn, "the line drawn in {:?} in {rule:?}", line.color);
+    Ok(())
+}
+
+/// adwaita's page tabs at half the window's width, GTK's notebook in overflow: the harness, the
+/// theme, and the back and forward buttons.
+fn adwaita_notebook_in_overflow() -> Result<
+    (
+        Harness<'static, App>,
+        native_theme::ResolvedTheme,
+        [egui::Rect; 2],
+    ),
+    String,
+> {
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "adwaita");
+    let r = harness
+        .state()
+        .atlas
+        .resolved(egui::Theme::Light)
+        .cloned()
+        .ok_or("adwaita's 0.8.0 theme is installed")?;
+    harness.set_size(egui::vec2(crate::WINDOW_SIZE.x / 2.0, crate::WINDOW_SIZE.y));
+    harness.run_steps(SETTLE);
+    let (_, ends, _, _) = notebook_page_row(&harness)?;
+    let [back, forward] = ends.as_slice() else {
+        return Err(format!("one scroll button at each end, not {ends:?}"));
+    };
+    Ok((harness, r, [*back, *forward]))
+}
+
+/// The textured rectangles (an icon) painted inside `place`, each with its tint.
+fn icons_in(harness: &Harness<'_, App>, place: egui::Rect) -> Vec<(egui::Rect, egui::Color32)> {
+    flat_shapes(harness)
+        .iter()
+        .filter_map(|s| match s {
+            egui::Shape::Rect(r)
+                if r.brush.is_some() && place.expand(1e-3).contains_rect(r.rect) =>
+            {
+                Some((r.rect, r.fill))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// The untextured fills, not transparent, painted over the whole of `place`.
+fn fills_over(
+    harness: &Harness<'_, App>,
+    place: egui::Rect,
+) -> Vec<(egui::Color32, egui::CornerRadius)> {
+    flat_shapes(harness)
+        .iter()
+        .filter_map(|s| match s {
+            egui::Shape::Rect(r)
+                if r.brush.is_none()
+                    && r.fill.a() > 0
+                    && (r.rect.min - place.min).length() < 0.01
+                    && (r.rect.max - place.max).length() < 0.01 =>
+            {
+                Some((r.fill, r.corner_radius))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// GN-77: at the strip's start the back button is insensitive, its arrow `tab.scroll_arrow
+/// (DISABLED)`'s opacity 0.3, no fill; the forward one, which can move, at `NONE`'s: opacity 1,
+/// no fill at rest; hovered and pressed the fill of `tab.scroll_button(HOVER)` and `(PRESSED)`
+/// over its whole box with its corners; each arrow `tab.scroll_arrow`'s size, centred, the two
+/// arrows two icons (`NavBack`, `NavForward`). And the buttons are no focus stop: Tab never
+/// lands on them (no row states that GTK's arrows take the focus).
+#[test]
+fn under_adwaita_the_notebooks_scroll_buttons_take_each_states_look() -> Result<(), String> {
+    on_big_stack(notebooks_scroll_buttons_take_each_states_look)
+}
+
+/// [`under_adwaita_the_notebooks_scroll_buttons_take_each_states_look`]'s body.
+fn notebooks_scroll_buttons_take_each_states_look() -> Result<(), String> {
+    use native_theme::WidgetState as S;
+    let (mut harness, r, [back, forward]) = adwaita_notebook_in_overflow()?;
+    let fill = |state| crate::demo::drawn_fill(&r.tab.scroll_button(state));
+    let corners = |state| {
+        native_theme_egui::radius_of(&r.tab.scroll_button(state)).map(|radius| {
+            native_theme_egui::convert::to_corner_radius(egui::CornerRadius::ZERO, radius)
+        })
+    };
+    let arrow = |state| r.tab.scroll_arrow(state);
+    let opacity = |state| native_theme_egui::convert::unit_interval(arrow(state).opacity);
+    assert!(
+        (opacity(S::DISABLED) - opacity(S::NONE)).abs() > 0.1,
+        "the premise: the insensitive arrow fades"
+    );
+    let tint = |state| egui::Color32::WHITE.gamma_multiply(opacity(state));
+    let icon = |harness: &Harness<'_, App>, place: egui::Rect| {
+        let icons = icons_in(harness, place);
+        match icons.as_slice() {
+            [one] => Ok(*one),
+            _ => Err(format!("one arrow in {place:?}: {icons:?}")),
+        }
+    };
+    let (back_icon, back_tint) = icon(&harness, back)?;
+    let (forward_icon, forward_tint) = icon(&harness, forward)?;
+    assert_eq!(
+        back_tint,
+        tint(S::DISABLED),
+        "the back arrow at the start: insensitive"
+    );
+    assert_eq!(forward_tint, tint(S::NONE), "the forward arrow at rest");
+    for (place, icon, state) in [
+        (back, back_icon, S::DISABLED),
+        (forward, forward_icon, S::NONE),
+    ] {
+        let size = arrow(state).size;
+        assert!(
+            (icon.width() - size).abs() < 0.01
+                && (icon.height() - size).abs() < 0.01
+                && (icon.center().x - place.center().x).abs() <= 0.5
+                && (icon.center().y - place.center().y).abs() <= 0.5,
+            "{icon:?}: {size} square, centred in {place:?} to egui's pixel"
+        );
+    }
+    assert!(
+        fills_over(&harness, back).is_empty(),
+        "no fill on the insensitive button"
+    );
+    assert!(fills_over(&harness, forward).is_empty(), "no fill at rest");
+    let textures = |harness: &Harness<'_, App>| -> Vec<egui::TextureId> {
+        flat_shapes(harness)
+            .iter()
+            .filter_map(|s| match s {
+                egui::Shape::Rect(r)
+                    if r.brush.is_some()
+                        && (back.contains_rect(r.rect) || forward.contains_rect(r.rect)) =>
+                {
+                    r.brush.as_ref().map(|b| b.fill_texture_id)
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    let both = textures(&harness);
+    assert!(
+        matches!(both.as_slice(), [a, b] if a != b),
+        "two arrows of their own: {both:?}"
+    );
+
+    hover_and_settle(&mut harness, forward.center());
+    let hovered = fill(S::HOVER).ok_or("the premise: adwaita fills a hovered button")?;
+    let want = (
+        hovered,
+        corners(S::HOVER).unwrap_or(egui::CornerRadius::ZERO),
+    );
+    assert_eq!(fills_over(&harness, forward), vec![want], "hovered");
+    harness.drag_at(forward.center());
+    harness.run_steps(2);
+    let pressed = fill(S::PRESSED).ok_or("the premise: adwaita fills a pressed button")?;
+    assert_ne!(pressed, hovered, "the premise: the two fills differ");
+    let want = (
+        pressed,
+        corners(S::PRESSED).unwrap_or(egui::CornerRadius::ZERO),
+    );
+    assert_eq!(fills_over(&harness, forward), vec![want], "pressed");
+    harness.drop_at(forward.center());
+    harness.run_steps(SETTLE);
+
+    // Tab round the window never focuses a scroll button
+    for _ in 0..200 {
+        harness.key_press(egui::Key::Tab);
+        harness.run_steps(1);
+        let focused = harness.ctx.memory(|m| m.focused());
+        let rect = focused
+            .and_then(|id| harness.ctx.read_response(id))
+            .map(|r| r.rect);
+        assert!(
+            rect.is_none_or(|rect| rect != back && rect != forward),
+            "Tab on a scroll button: {rect:?}"
+        );
+    }
+    Ok(())
+}
+
+/// GN-77: a newly selected tab the notebook row does not show is brought into view, whole,
+/// between the scroll buttons; the forward button at the strip's end is then insensitive.
+#[test]
+fn under_adwaita_a_newly_selected_tab_is_brought_into_view() -> Result<(), String> {
+    on_big_stack(newly_selected_tab_brought_into_view)
+}
+
+/// [`under_adwaita_a_newly_selected_tab_is_brought_into_view`]'s body.
+fn newly_selected_tab_brought_into_view() -> Result<(), String> {
+    use native_theme::WidgetState as S;
+    let (mut harness, r, [back, forward]) = adwaita_notebook_in_overflow()?;
+    let last = Page::ALL.last().copied().ok_or("no page")?;
+    let (_, _, tabs, _) = notebook_page_row(&harness)?;
+    assert!(
+        tabs.len() < Page::ALL.len(),
+        "the premise: the last tab not shown"
+    );
+    harness.state_mut().settings.page = last;
+    harness.run_steps(SETTLE);
+    let shown = harness
+        .ctx
+        .data(|d| d.get_temp::<egui::Rect>(crate::demo::selected_tab_id("chrome.page_tabs")))
+        .ok_or("no selected tab laid")?;
+    let (_, _, tabs, _) = notebook_page_row(&harness)?;
+    let laid = tabs.last().copied().ok_or("no tab shown")?;
+    assert!(
+        (shown.min - laid.min).length() < 0.5 && (shown.max - laid.max).length() < 0.5,
+        "the selected tab is the last one shown, whole: {shown:?}, {laid:?}"
+    );
+    assert!(
+        laid.left() >= back.right() - 1.0 - 0.25 && laid.right() <= forward.left() + 1.0 + 0.25,
+        "between the buttons: {laid:?}"
+    );
+    let opacity =
+        native_theme_egui::convert::unit_interval(r.tab.scroll_arrow(S::DISABLED).opacity);
+    let (_, tint) = icons_in(&harness, forward)
+        .first()
+        .copied()
+        .ok_or("no forward arrow")?;
+    assert_eq!(
+        tint,
+        egui::Color32::WHITE.gamma_multiply(opacity),
+        "the forward button at the strip's end: insensitive"
+    );
+    Ok(())
+}
+
+/// The index in `Page::ALL` of the page the showcase shows.
+fn page_index(harness: &Harness<'_, App>) -> Result<usize, String> {
+    let page = harness.state().settings.page;
+    Page::ALL
+        .iter()
+        .position(|p| *p == page)
+        .ok_or(format!("{page:?} is not among the pages"))
+}
+
+/// The rectangle of the widget that holds the focus, if one does.
+fn focused_rect(harness: &Harness<'_, App>) -> Option<egui::Rect> {
+    harness
+        .ctx
+        .memory(|m| m.focused())
+        .and_then(|id| harness.ctx.read_response(id))
+        .map(|r| r.rect)
+}
+
+/// The selected page tab as the page tab row last laid it.
+fn selected_page_tab(harness: &Harness<'_, App>) -> Result<egui::Rect, String> {
+    harness
+        .ctx
+        .data(|d| d.get_temp::<egui::Rect>(crate::demo::selected_tab_id("chrome.page_tabs")))
+        .ok_or_else(|| "no selected tab laid".to_owned())
+}
+
+/// Whether the focus is the selected page tab's: the notebook's, its focused tab the current one.
+fn notebook_focused(harness: &Harness<'_, App>) -> Result<bool, String> {
+    let tab = selected_page_tab(harness)?;
+    Ok(focused_rect(harness).is_some_and(|rect| {
+        (rect.min - tab.min).length() < 0.5 && (rect.max - tab.max).length() < 0.5
+    }))
+}
+
+/// A press of `button` at `at`, the pointer there the pass before, and one pass after it, the
+/// button still down.
+fn press_down(harness: &mut Harness<'_, App>, at: egui::Pos2, button: egui::PointerButton) {
+    harness.hover_at(at);
+    harness.run_steps(1);
+    harness.event(egui::Event::PointerButton {
+        pos: at,
+        button,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.run_steps(1);
+}
+
+/// The release of `button` at `at`, and the passes that settle it.
+fn release(harness: &mut Harness<'_, App>, at: egui::Pos2, button: egui::PointerButton) {
+    harness.event(egui::Event::PointerButton {
+        pos: at,
+        button,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.run_steps(SETTLE);
+}
+
+/// Whether the notebook's scroll button at `place` draws its arrow disabled: the tint of
+/// `tab.scroll_arrow(DISABLED)`'s opacity, which differs from `NONE`'s (GN-77).
+fn scroll_arrow_disabled(
+    harness: &Harness<'_, App>,
+    r: &native_theme::ResolvedTheme,
+    place: egui::Rect,
+) -> Result<bool, String> {
+    use native_theme::WidgetState as S;
+    let tint = |state| {
+        egui::Color32::WHITE.gamma_multiply(native_theme_egui::convert::unit_interval(
+            r.tab.scroll_arrow(state).opacity,
+        ))
+    };
+    assert_ne!(
+        tint(S::DISABLED),
+        tint(S::NONE),
+        "the premise: the disabled arrow fades"
+    );
+    let (_, drawn) = icons_in(harness, place)
+        .first()
+        .copied()
+        .ok_or(format!("no arrow in {place:?}"))?;
+    Ok(drawn == tint(S::DISABLED))
+}
+
+/// GN-81's gate (the review of writer 13, S2): under an adwaita that states no `tab.interaction`,
+/// its notebook row still laid (`tab.layout` `TabLayout::GtkNotebook`), the scroll buttons are
+/// disabled by the end the strip has reached, not by the current tab's, and a left press on the
+/// forward one changes no page.
+#[test]
+fn without_gtks_notebook_interaction_a_scroll_button_changes_no_page() -> Result<(), String> {
+    on_big_stack(notebook_without_interaction)
+}
+
+/// [`without_gtks_notebook_interaction_a_scroll_button_changes_no_page`]'s body.
+fn notebook_without_interaction() -> Result<(), String> {
+    let (mut harness, _, _) = adwaita_notebook_in_overflow()?;
+    let atlas = harness.state().atlas.edited(|r| r.tab.interaction = None)?;
+    let ctx = harness.ctx.clone();
+    harness.state_mut().adopt_pair(&ctx, atlas);
+    harness.run_steps(SETTLE);
+    let r = harness
+        .state()
+        .atlas
+        .resolved(egui::Theme::Light)
+        .cloned()
+        .ok_or("the edited atlas holds no 0.8.0 theme")?;
+    assert_eq!(
+        r.tab.interaction, None,
+        "the premise: no interaction stated"
+    );
+    assert_eq!(
+        r.tab.layout,
+        Some(native_theme::TabLayout::GtkNotebook),
+        "the premise: the notebook's row"
+    );
+    let (_, ends, _, _) = notebook_page_row(&harness)?;
+    let [back, forward] = ends.as_slice() else {
+        return Err(format!("one scroll button at each end, not {ends:?}"));
+    };
+    let (back, forward) = (*back, *forward);
+    let before = page_index(&harness)?;
+    assert!(
+        before + 1 < Page::ALL.len(),
+        "the premise: a page past the current"
+    );
+    assert!(
+        scroll_arrow_disabled(&harness, &r, back)?,
+        "the back button at the strip's start"
+    );
+    assert!(
+        !scroll_arrow_disabled(&harness, &r, forward)?,
+        "the forward button, the strip short of its end"
+    );
+    press_down(&mut harness, forward.center(), egui::PointerButton::Primary);
+    release(&mut harness, forward.center(), egui::PointerButton::Primary);
+    assert_eq!(
+        page_index(&harness)?,
+        before,
+        "no page changed by the press"
+    );
+    Ok(())
+}
+
+/// GN-81 (`TabInteraction::GtkNotebook`, "The focus"; the review of writer 13, S3): under adwaita
+/// the notebook is one focus stop: Tab into the page tab row lands on the selected tab, and the
+/// next Tab leaves the row, no other tab and no scroll button taking it.
+#[test]
+fn under_adwaita_tab_into_the_notebook_lands_on_the_selected_tab_and_leaves() -> Result<(), String>
+{
+    on_big_stack(notebook_one_stop)
+}
+
+/// [`under_adwaita_tab_into_the_notebook_lands_on_the_selected_tab_and_leaves`]'s body.
+fn notebook_one_stop() -> Result<(), String> {
+    let (mut harness, _, [back, forward]) = adwaita_notebook_in_overflow()?;
+    let (_, _, tabs, _) = notebook_page_row(&harness)?;
+    let in_row = |rect: egui::Rect| {
+        rect == back || rect == forward || tabs.iter().any(|tab| tab.intersects(rect))
+    };
+    let mut landed = 0;
+    for _ in 0..400 {
+        let was_on_tab = notebook_focused(&harness)?;
+        harness.key_press(egui::Key::Tab);
+        harness.run_steps(1);
+        let now = focused_rect(&harness);
+        if was_on_tab {
+            assert!(
+                now.is_none_or(|rect| !in_row(rect)),
+                "the Tab after the selected tab stays in the row: {now:?}"
+            );
+        }
+        if notebook_focused(&harness)? {
+            landed += 1;
+        } else {
+            assert!(
+                now.is_none_or(|rect| !in_row(rect)),
+                "Tab on another tab or a scroll button: {now:?}"
+            );
+        }
+    }
+    assert!(landed > 0, "the premise: Tab reaches the notebook");
+    Ok(())
+}
+
+/// GN-81a, under adwaita (`tab.interaction` `TabInteraction::GtkNotebook`): a left press on a
+/// notebook scroll button makes the next tab current (forward) or the previous one (back) at the
+/// press, before the release, which moves nothing more; it never goes round: the button is
+/// disabled where the current tab is at its end, even with the strip at its start and the current
+/// tab past the first, and a press on a disabled button changes no tab. Every press, on a
+/// disabled button too, gives the focus to the notebook, its selected tab's, never to the button.
+#[test]
+fn under_adwaita_a_left_press_on_a_scroll_button_steps_the_page_at_the_press() -> Result<(), String>
+{
+    on_big_stack(left_press_on_a_scroll_button_steps_the_page)
+}
+
+/// [`under_adwaita_a_left_press_on_a_scroll_button_steps_the_page_at_the_press`]'s body.
+fn left_press_on_a_scroll_button_steps_the_page() -> Result<(), String> {
+    use egui::PointerButton::Primary;
+    let (mut harness, r, [back, forward]) = adwaita_notebook_in_overflow()?;
+    assert_eq!(
+        r.tab.interaction,
+        Some(native_theme::TabInteraction::GtkNotebook),
+        "the premise: adwaita states GTK's notebook's interaction"
+    );
+    let count = Page::ALL.len();
+    assert_eq!(page_index(&harness)?, 0, "the premise: the first page");
+    assert!(
+        scroll_arrow_disabled(&harness, &r, back)?,
+        "at the first tab the back button is disabled"
+    );
+    assert!(
+        !scroll_arrow_disabled(&harness, &r, forward)?,
+        "forward enabled"
+    );
+
+    let (_, _, start, _) = notebook_page_row(&harness)?;
+    assert!(start.len() >= 2, "the premise: the second tab shown");
+    press_down(&mut harness, forward.center(), Primary);
+    assert_eq!(
+        page_index(&harness)?,
+        1,
+        "the next tab current at the press"
+    );
+    release(&mut harness, forward.center(), Primary);
+    assert_eq!(page_index(&harness)?, 1, "the release moves nothing more");
+    assert!(
+        notebook_focused(&harness)?,
+        "the press gives the notebook the focus: {:?}",
+        focused_rect(&harness)
+    );
+    let (_, _, tabs, _) = notebook_page_row(&harness)?;
+    assert_eq!(tabs, start, "the strip at its start");
+    assert!(
+        !scroll_arrow_disabled(&harness, &r, back)?,
+        "the back button enabled at the second tab, the strip at its start"
+    );
+
+    press_at(&mut harness, back.center());
+    assert_eq!(page_index(&harness)?, 0, "back to the first tab");
+    // a press on the disabled button: no tab changed, the focus given to the notebook
+    harness.ctx.memory_mut(|m| {
+        if let Some(id) = m.focused() {
+            m.surrender_focus(id);
+        }
+    });
+    harness.run_steps(SETTLE);
+    assert!(!notebook_focused(&harness)?, "the premise: no focus");
+    press_at(&mut harness, back.center());
+    assert_eq!(page_index(&harness)?, 0, "never round from the first tab");
+    assert!(
+        notebook_focused(&harness)?,
+        "a disabled button's press focuses the notebook"
+    );
+    for rect in [back, forward] {
+        assert_ne!(
+            focused_rect(&harness),
+            Some(rect),
+            "a button never holds the focus"
+        );
+    }
+
+    let last = Page::ALL.last().copied().ok_or("no page")?;
+    harness.state_mut().settings.page = last;
+    harness.run_steps(SETTLE);
+    assert!(
+        scroll_arrow_disabled(&harness, &r, forward)?,
+        "at the last tab the forward button is disabled"
+    );
+    assert!(!scroll_arrow_disabled(&harness, &r, back)?, "back enabled");
+    press_at(&mut harness, forward.center());
+    assert_eq!(
+        page_index(&harness)?,
+        count - 1,
+        "never round from the last tab"
+    );
+    press_at(&mut harness, back.center());
+    assert_eq!(page_index(&harness)?, count - 2, "back from the last tab");
+    Ok(())
+}
+
+/// GN-81b: a left press held on a notebook scroll button makes the next tab current at the
+/// press, the next 500 ms later, then one every 250 ms (`TabInteraction::GtkNotebook`, "A held
+/// left button"), held past egui's longest click, until the strip's end, where it stops until
+/// the release; held on the disabled button it changes no tab.
+#[test]
+fn under_adwaita_a_held_scroll_button_repeats_after_500_then_every_250_ms() -> Result<(), String> {
+    on_big_stack(held_scroll_button_repeats)
+}
+
+/// [`under_adwaita_a_held_scroll_button_repeats_after_500_then_every_250_ms`]'s body.
+fn held_scroll_button_repeats() -> Result<(), String> {
+    use egui::PointerButton::Primary;
+    use native_theme::WidgetState;
+    let (mut harness, r, [back, forward]) = adwaita_notebook_in_overflow()?;
+    let count = Page::ALL.len();
+    let at = forward.center();
+    // the held button's look: pressed for as long as the hold lasts, past egui's longest click
+    // too, as GTK keeps a held button pressed (GN-81b)
+    let pressed_look = crate::demo::drawn_fill(&r.tab.scroll_button(WidgetState::PRESSED))
+        .ok_or("the premise: adwaita fills a pressed button")?;
+    let hovered_look = crate::demo::drawn_fill(&r.tab.scroll_button(WidgetState::HOVER));
+    assert_ne!(
+        Some(pressed_look),
+        hovered_look,
+        "the premise: the two fills differ"
+    );
+    harness.hover_at(at);
+    harness.step();
+    let pressed = harness.ctx.input(|i| i.time) + 0.05;
+    harness.event(egui::Event::PointerButton {
+        pos: at,
+        button: Primary,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.input_mut().time = Some(pressed);
+    harness.step();
+    assert_eq!(page_index(&harness)?, 1, "the first step at the press");
+    // seconds after the press, and the page index then: at 0.5 the first repeat, then one a
+    // 0.25; past 0.8, egui's longest click, the hold goes on
+    for (after, want) in [
+        (0.2, 1),
+        (0.45, 1),
+        (0.51, 2),
+        (0.7, 2),
+        (0.76, 3),
+        (0.95, 3),
+        (1.01, 4),
+        (1.26, 5),
+    ] {
+        harness.input_mut().time = Some(pressed + after);
+        harness.step();
+        assert_eq!(page_index(&harness)?, want, "{after} s after the press");
+        let looks: Vec<egui::Color32> = fills_over(&harness, forward)
+            .into_iter()
+            .map(|(fill, _)| fill)
+            .collect();
+        assert_eq!(
+            looks,
+            vec![pressed_look],
+            "pressed {after} s after the press"
+        );
+    }
+    let mut after = 1.26;
+    for _ in 0..count {
+        after += 0.25;
+        harness.input_mut().time = Some(pressed + after);
+        harness.step();
+    }
+    assert_eq!(
+        page_index(&harness)?,
+        count - 1,
+        "the hold reaches the last tab"
+    );
+    for _ in 0..4 {
+        after += 0.25;
+        harness.input_mut().time = Some(pressed + after);
+        harness.step();
+    }
+    assert_eq!(
+        page_index(&harness)?,
+        count - 1,
+        "and stops there, never round"
+    );
+    harness.event(egui::Event::PointerButton {
+        pos: at,
+        button: Primary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.input_mut().time = Some(pressed + after + 0.05);
+    harness.step();
+
+    // held on the disabled forward button: nothing, for longer than a repeat
+    let held = pressed + after + 0.5;
+    harness.event(egui::Event::PointerButton {
+        pos: at,
+        button: Primary,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.input_mut().time = Some(held);
+    harness.step();
+    for after in [0.3, 0.6, 0.9, 1.2] {
+        harness.input_mut().time = Some(held + after);
+        harness.step();
+        assert_eq!(
+            page_index(&harness)?,
+            count - 1,
+            "held on the disabled button, {after} s"
+        );
+    }
+    harness.event(egui::Event::PointerButton {
+        pos: at,
+        button: Primary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.input_mut().time = Some(held + 1.3);
+    harness.step();
+    // back from the last tab, released before the first repeat: one step
+    let start = held + 1.5;
+    harness.hover_at(back.center());
+    harness.input_mut().time = Some(start);
+    harness.step();
+    harness.event(egui::Event::PointerButton {
+        pos: back.center(),
+        button: Primary,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.input_mut().time = Some(start + 0.05);
+    harness.step();
+    harness.event(egui::Event::PointerButton {
+        pos: back.center(),
+        button: Primary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.input_mut().time = Some(start + 0.3);
+    harness.step();
+    harness.input_mut().time = Some(start + 1.0);
+    harness.step();
+    harness.input_mut().time = None;
+    harness.run_steps(SETTLE);
+    assert_eq!(
+        page_index(&harness)?,
+        count - 2,
+        "a press released before 500 ms: one step"
+    );
+    Ok(())
+}
+
+/// GN-82 (the scrollable notebook's arrow held while the pointer leaves it): under adwaita
+/// (`tab.interaction` `TabInteraction::GtkNotebook`) a left press held on the forward scroll
+/// button and the pointer moved off it, onto a shown tab, repeats on unchanged, the button
+/// keeping its pressed look; the release off the button steps no page.
+#[test]
+fn under_adwaita_a_held_scroll_button_repeats_on_with_the_pointer_off_it() -> Result<(), String> {
+    on_big_stack(held_scroll_button_off_it)
+}
+
+/// [`under_adwaita_a_held_scroll_button_repeats_on_with_the_pointer_off_it`]'s body.
+fn held_scroll_button_off_it() -> Result<(), String> {
+    use egui::PointerButton::Primary;
+    use native_theme::WidgetState;
+    let (mut harness, r, [_, forward]) = adwaita_notebook_in_overflow()?;
+    let pressed_look = crate::demo::drawn_fill(&r.tab.scroll_button(WidgetState::PRESSED))
+        .ok_or("the premise: adwaita fills a pressed button")?;
+    let (_, _, tabs, _) = notebook_page_row(&harness)?;
+    let off = tabs.last().ok_or("no tab shown")?.center();
+    assert!(
+        !forward.contains(off),
+        "the premise: the tab off the button"
+    );
+    let at = forward.center();
+    harness.hover_at(at);
+    harness.step();
+    let pressed = harness.ctx.input(|i| i.time) + 0.05;
+    harness.event(egui::Event::PointerButton {
+        pos: at,
+        button: Primary,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.input_mut().time = Some(pressed);
+    harness.step();
+    assert_eq!(page_index(&harness)?, 1, "the first step at the press");
+    harness.event(egui::Event::PointerMoved(off));
+    harness.input_mut().time = Some(pressed + 0.3);
+    harness.step();
+    for (after, want) in [(0.45, 1), (0.51, 2), (0.76, 3), (1.01, 4)] {
+        harness.input_mut().time = Some(pressed + after);
+        harness.step();
+        assert_eq!(
+            page_index(&harness)?,
+            want,
+            "{after} s after the press, the pointer off the button"
+        );
+        let looks: Vec<egui::Color32> = fills_over(&harness, forward)
+            .into_iter()
+            .map(|(fill, _)| fill)
+            .collect();
+        assert_eq!(
+            looks,
+            vec![pressed_look],
+            "pressed {after} s after the press, the pointer off the button"
+        );
+    }
+    harness.event(egui::Event::PointerButton {
+        pos: off,
+        button: Primary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.input_mut().time = Some(pressed + 1.1);
+    harness.step();
+    harness.input_mut().time = Some(pressed + 2.0);
+    harness.step();
+    harness.input_mut().time = None;
+    harness.run_steps(SETTLE);
+    assert_eq!(
+        page_index(&harness)?,
+        4,
+        "the release off the button steps no page"
+    );
+    Ok(())
+}
+
+/// A hold whose row leaves overflow before the release keeps its record unread
+/// (`demo::notebook_press` is not called without the buttons); a later press, held elsewhere
+/// while the row comes back into overflow, is not that hold: no repeat and no pressed look
+/// (the record matched to its press, `PointerState::press_start_time`, writer 13's MINOR 1).
+#[test]
+fn under_adwaita_a_hold_left_behind_by_the_buttons_never_holds_a_later_press() -> Result<(), String>
+{
+    on_big_stack(stale_hold_record)
+}
+
+/// [`under_adwaita_a_hold_left_behind_by_the_buttons_never_holds_a_later_press`]'s body.
+fn stale_hold_record() -> Result<(), String> {
+    use egui::PointerButton::Primary;
+    use native_theme::WidgetState;
+    let (mut harness, r, [_, forward]) = adwaita_notebook_in_overflow()?;
+    let pressed_look = crate::demo::drawn_fill(&r.tab.scroll_button(WidgetState::PRESSED))
+        .ok_or("the premise: adwaita fills a pressed button")?;
+    let at = forward.center();
+    harness.hover_at(at);
+    harness.step();
+    let pressed = harness.ctx.input(|i| i.time) + 0.05;
+    harness.event(egui::Event::PointerButton {
+        pos: at,
+        button: Primary,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.input_mut().time = Some(pressed);
+    harness.step();
+    assert_eq!(page_index(&harness)?, 1, "the first step at the press");
+    // held, the row leaves overflow: no buttons, the hold's record left unread
+    harness.set_size(egui::vec2(crate::WINDOW_SIZE.x * 3.0, crate::WINDOW_SIZE.y));
+    harness.input_mut().time = Some(pressed + 0.1);
+    harness.step();
+    harness.input_mut().time = Some(pressed + 0.15);
+    harness.step();
+    let (_, ends, tabs, _) = notebook_page_row(&harness)?;
+    assert!(
+        ends.is_empty(),
+        "the premise: no buttons out of overflow, {ends:?}"
+    );
+    harness.event(egui::Event::PointerButton {
+        pos: at,
+        button: Primary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.input_mut().time = Some(pressed + 0.2);
+    harness.step();
+    // a press held on the current tab, and the row back in overflow while it is held
+    let current = *tabs.get(1).ok_or("the premise: every tab shown")?;
+    let later = current.center();
+    harness.event(egui::Event::PointerMoved(later));
+    harness.input_mut().time = Some(pressed + 0.3);
+    harness.step();
+    harness.event(egui::Event::PointerButton {
+        pos: later,
+        button: Primary,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.input_mut().time = Some(pressed + 0.35);
+    harness.step();
+    harness.set_size(egui::vec2(crate::WINDOW_SIZE.x / 2.0, crate::WINDOW_SIZE.y));
+    for after in [0.4, 0.6, 0.8, 1.0, 1.3] {
+        harness.input_mut().time = Some(pressed + after);
+        harness.step();
+        assert_eq!(
+            page_index(&harness)?,
+            1,
+            "{after} s: the hold left behind repeats nothing"
+        );
+        let (_, ends, _, _) = notebook_page_row(&harness)?;
+        let [_, forward] = ends.as_slice() else {
+            return Err(format!("{after} s: the buttons back, not {ends:?}"));
+        };
+        let looks: Vec<egui::Color32> = fills_over(&harness, *forward)
+            .into_iter()
+            .map(|(fill, _)| fill)
+            .collect();
+        assert!(
+            !looks.contains(&pressed_look),
+            "{after} s: the forward button not pressed, {looks:?}"
+        );
+    }
+    harness.event(egui::Event::PointerButton {
+        pos: later,
+        button: Primary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.input_mut().time = Some(pressed + 1.4);
+    harness.step();
+    harness.input_mut().time = None;
+    harness.run_steps(SETTLE);
+    assert_eq!(page_index(&harness)?, 1, "the current tab pressed: no step");
+    Ok(())
+}
+
+/// GN-81c, GN-81d: a middle press on a notebook scroll button changes no tab and only gives the
+/// focus to the notebook; a right press makes the first tab current at the back button and the
+/// last at the forward one, at the press; the wheel over the tabs changes no tab and moves no tab.
+#[test]
+fn under_adwaita_a_middle_press_focuses_a_right_press_jumps_and_the_wheel_does_nothing()
+-> Result<(), String> {
+    on_big_stack(middle_right_and_wheel)
+}
+
+/// [`under_adwaita_a_middle_press_focuses_a_right_press_jumps_and_the_wheel_does_nothing`]'s
+/// body.
+fn middle_right_and_wheel() -> Result<(), String> {
+    use egui::PointerButton::{Middle, Secondary};
+    let (mut harness, _, [back, forward]) = adwaita_notebook_in_overflow()?;
+    let count = Page::ALL.len();
+    assert!(!notebook_focused(&harness)?, "the premise: no focus");
+    for (place, what) in [(forward, "forward"), (back, "back")] {
+        press_down(&mut harness, place.center(), Middle);
+        release(&mut harness, place.center(), Middle);
+        assert_eq!(page_index(&harness)?, 0, "a middle press on {what}: no tab");
+        assert!(
+            notebook_focused(&harness)?,
+            "a middle press on {what} focuses the notebook"
+        );
+    }
+
+    harness.ctx.memory_mut(|m| {
+        if let Some(id) = m.focused() {
+            m.surrender_focus(id);
+        }
+    });
+    press_down(&mut harness, forward.center(), Secondary);
+    assert_eq!(
+        page_index(&harness)?,
+        count - 1,
+        "a right press on forward: the last tab, at the press"
+    );
+    release(&mut harness, forward.center(), Secondary);
+    assert_eq!(
+        page_index(&harness)?,
+        count - 1,
+        "the release moves nothing more"
+    );
+    assert!(
+        notebook_focused(&harness)?,
+        "a right press focuses the notebook"
+    );
+    press_down(&mut harness, back.center(), Secondary);
+    assert_eq!(
+        page_index(&harness)?,
+        0,
+        "a right press on back: the first tab"
+    );
+    release(&mut harness, back.center(), Secondary);
+
+    let (_, _, tabs, _) = notebook_page_row(&harness)?;
+    let second = tabs.get(1).copied().ok_or("two tabs shown")?;
+    let gap = tabs
+        .get(2)
+        .map(|third| egui::pos2((second.right() + third.left()) / 2.0, second.center().y))
+        .ok_or("three tabs shown")?;
+    for at in [second.center(), gap] {
+        harness.hover_at(at);
+        harness.run_steps(1);
+        for delta in [
+            egui::vec2(0.0, -40.0),
+            egui::vec2(0.0, 40.0),
+            egui::vec2(-40.0, 0.0),
+            egui::vec2(40.0, 0.0),
+        ] {
+            harness.event(egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta,
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Unknown,
+                modifiers: egui::Modifiers::NONE,
+            });
+            harness.run_steps(SETTLE);
+            assert_eq!(
+                page_index(&harness)?,
+                0,
+                "the wheel {delta:?} at {at:?}: no tab"
+            );
+            let (_, _, now, _) = notebook_page_row(&harness)?;
+            assert_eq!(now, tabs, "the wheel {delta:?} at {at:?}: no tab moved");
+        }
+    }
+    Ok(())
+}
+
+/// GN-81e: with the focus on the notebook, Left and Right make the previous and the next tab
+/// current and Ctrl+Page Up and Ctrl+Page Down too, each going round at the ends; Home the first
+/// tab and End the last; the focus stays the notebook's, on the new current tab. The row is laid
+/// from the left in both directions of reading, so each arrow goes to the tab drawn on its side.
+#[test]
+fn under_adwaita_the_notebooks_keys_go_round_and_to_the_ends() -> Result<(), String> {
+    on_big_stack(notebooks_keys)
+}
+
+/// [`under_adwaita_the_notebooks_keys_go_round_and_to_the_ends`]'s body.
+fn notebooks_keys() -> Result<(), String> {
+    use egui::{Key, Modifiers};
+    let (mut harness, _, [back, _]) = adwaita_notebook_in_overflow()?;
+    let last = Page::ALL.len() - 1;
+    // the notebook given the focus by a middle press (GN-81c)
+    press_down(&mut harness, back.center(), egui::PointerButton::Middle);
+    release(&mut harness, back.center(), egui::PointerButton::Middle);
+    assert!(
+        notebook_focused(&harness)?,
+        "the premise: the notebook focused"
+    );
+    for (modifiers, key, want) in [
+        (Modifiers::NONE, Key::ArrowRight, 1),
+        (Modifiers::NONE, Key::ArrowLeft, 0),
+        (Modifiers::NONE, Key::ArrowLeft, last),
+        (Modifiers::NONE, Key::ArrowRight, 0),
+        (Modifiers::CTRL, Key::PageUp, last),
+        (Modifiers::CTRL, Key::PageUp, last - 1),
+        (Modifiers::CTRL, Key::PageDown, last),
+        (Modifiers::CTRL, Key::PageDown, 0),
+        (Modifiers::NONE, Key::End, last),
+        (Modifiers::NONE, Key::Home, 0),
+    ] {
+        harness.key_press_modifiers(modifiers, key);
+        harness.run_steps(SETTLE);
+        assert_eq!(page_index(&harness)?, want, "{modifiers:?} {key:?}");
+        assert!(
+            notebook_focused(&harness)?,
+            "{modifiers:?} {key:?}: the focus on the new current tab"
+        );
+    }
+    Ok(())
+}
+
+/// GN-81a: GTK mirrors the notebook's strip from right to left: the first tab at the right, the
+/// arrow on the side of the last tab, the left one, goes forward and the right one back; Left and
+/// Right go to the tab drawn on their side, Left the next. adwaita's theme read from right to
+/// left (its context's direction turned), the row in overflow.
+#[test]
+fn under_adwaita_from_right_to_left_the_notebook_row_is_mirrored() -> Result<(), String> {
+    on_big_stack(notebook_mirrored)
+}
+
+/// [`under_adwaita_from_right_to_left_the_notebook_row_is_mirrored`]'s body.
+fn notebook_mirrored() -> Result<(), String> {
+    use egui::{Key, Modifiers};
+    let (mut harness, _, _) = adwaita_notebook_in_overflow()?;
+    let rtl = harness
+        .state()
+        .atlas
+        .edited(|r| r.context.direction = native_theme::Direction::Rtl)?;
+    let ctx = harness.ctx.clone();
+    harness.state_mut().adopt_pair(&ctx, rtl);
+    harness.run_steps(SETTLE);
+    let (bar, ends, tabs, _) = notebook_page_row(&harness)?;
+    let [back, forward] = ends.as_slice() else {
+        return Err(format!("one scroll button at each end, not {ends:?}"));
+    };
+    assert!(
+        (forward.left() - bar.left()).abs() < 0.01 && (back.right() - bar.right()).abs() < 0.01,
+        "forward at the left end, back at the right: {back:?} {forward:?} in {bar:?}"
+    );
+    assert!(
+        tabs.windows(2)
+            .all(|pair| pair[1].right() <= pair[0].left() + 0.01),
+        "each tab left of the one before: {tabs:?}"
+    );
+    let (back, forward) = (*back, *forward);
+    press_at(&mut harness, forward.center());
+    assert_eq!(page_index(&harness)?, 1, "the left arrow goes forward");
+    press_at(&mut harness, back.center());
+    assert_eq!(page_index(&harness)?, 0, "the right arrow goes back");
+    press_down(&mut harness, back.center(), egui::PointerButton::Middle);
+    release(&mut harness, back.center(), egui::PointerButton::Middle);
+    assert!(
+        notebook_focused(&harness)?,
+        "the premise: the notebook focused"
+    );
+    for (key, want) in [(Key::ArrowLeft, 1), (Key::ArrowRight, 0)] {
+        harness.key_press_modifiers(Modifiers::NONE, key);
+        harness.run_steps(SETTLE);
+        assert_eq!(page_index(&harness)?, want, "{key:?}");
+    }
+    Ok(())
+}
+
+/// GN-81a, GN-81f (`TabLayout::GtkNotebook`, "The strip's motion"): a press that makes a shown
+/// tab current moves no tab; one that makes the first hidden tab current moves the strip by one
+/// whole tab, the new current tab in the last slot, drawn there in the next pass with no motion
+/// after it.
+#[test]
+fn under_adwaita_the_strip_moves_by_whole_tabs_only_for_a_hidden_tab() -> Result<(), String> {
+    on_big_stack(strip_moves_by_whole_tabs)
+}
+
+/// [`under_adwaita_the_strip_moves_by_whole_tabs_only_for_a_hidden_tab`]'s body.
+fn strip_moves_by_whole_tabs() -> Result<(), String> {
+    use egui::PointerButton::Primary;
+    let (mut harness, _, [_, forward]) = adwaita_notebook_in_overflow()?;
+    let (_, _, start, _) = notebook_page_row(&harness)?;
+    let shown = start.len();
+    assert!(
+        shown >= 2 && shown < Page::ALL.len(),
+        "the premise: some tabs shown, not all: {start:?}"
+    );
+    for index in 1..shown {
+        press_at(&mut harness, forward.center());
+        assert_eq!(page_index(&harness)?, index);
+        let (_, _, now, _) = notebook_page_row(&harness)?;
+        assert_eq!(now, start, "tab {index} was shown: no tab moved");
+    }
+    press_down(&mut harness, forward.center(), Primary);
+    assert_eq!(page_index(&harness)?, shown, "the first hidden tab current");
+    // released in the next pass: a harness step whose frame egui lays twice (`request_discard`)
+    // counts its predicted time once a pass, so a hold over it reaches the 500 ms repeat early
+    harness.event(egui::Event::PointerButton {
+        pos: forward.center(),
+        button: Primary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.run_steps(1);
+    assert_eq!(page_index(&harness)?, shown, "no repeat");
+    let selected = selected_page_tab(&harness)?;
+    let (_, _, moved, _) = notebook_page_row(&harness)?;
+    harness.run_steps(SETTLE);
+    let (_, _, settled, _) = notebook_page_row(&harness)?;
+    assert_eq!(
+        moved, settled,
+        "drawn whole in one pass, no motion after it"
+    );
+    let laid = moved.last().copied().ok_or("no tab shown")?;
+    assert!(
+        (selected.min - laid.min).length() < 0.5 && (selected.max - laid.max).length() < 0.5,
+        "the new current tab in the last slot: {selected:?}, {moved:?}"
+    );
+    let second = harness
+        .state()
+        .registry
+        .places()
+        .get("chrome.page_tabs.buttons")
+        .copied()
+        .ok_or("the second tab shown first")?;
+    assert!(
+        moved
+            .first()
+            .is_some_and(|tab| (tab.left() - second.left()).abs() < 0.5),
+        "one whole tab moved: the second tab first, {moved:?}"
     );
     Ok(())
 }
@@ -21016,6 +23424,11 @@ fn a_checked_tool_icon_takes_a_rule_for_its_state_with_checked() -> Result<(), S
 /// (`a_checked_tool_icon_takes_a_rule_for_its_state_with_checked`).
 #[test]
 fn a_checked_look_takes_a_rule_for_its_state_with_checked() -> Result<(), String> {
+    on_big_stack(checked_look_takes_a_rule)
+}
+
+/// [`a_checked_look_takes_a_rule_for_its_state_with_checked`]'s body.
+fn checked_look_takes_a_rule() -> Result<(), String> {
     use native_theme::ThemePatch;
     let magenta = egui::Color32::from_rgb(0xff, 0, 0xff);
     let buttons = [
@@ -22021,6 +24434,28 @@ fn scope_style(
     scope_style_in(harness, role, RoleVariant::Normal)
 }
 
+/// The box egui_extras fills of the Basic table's `id`, its place less the line placed with it
+/// (`pages::basic::table`): the header's line under the header and its titles, the rows' line
+/// under each row, the last one's too (K152: each row the cell 29 and its line 1).
+fn table_fill_box(harness: &Harness<'_, App>, id: &str) -> Result<egui::Rect, String> {
+    let place = place_of(harness, id);
+    let lines = scope_style(harness, native_theme_egui::Role::List)?
+        .visuals
+        .table;
+    let line = if id.starts_with("basic.table.header") {
+        lines.header_stroke
+    } else if id.starts_with("basic.table.row_") {
+        lines.row_stroke
+    } else {
+        egui::Stroke::NONE
+    };
+    let below = if line.is_empty() { 0.0 } else { line.width };
+    Ok(egui::Rect::from_min_max(
+        place.min,
+        place.max - egui::vec2(0.0, below),
+    ))
+}
+
 /// The style of `role`'s scope in `variant` as `demo::scoped` sets it, in light, under the atlas
 /// `harness` installed (as [`scope_style`]).
 fn scope_style_in(
@@ -22154,6 +24589,11 @@ fn a_disabled_strip_and_list_take_the_disabled_parts() -> Result<(), String> {
 /// button, hovered and then pressed, is painted in that pen.
 #[test]
 fn a_chrome_tool_buttons_outline_is_the_toolbar_scopes() -> Result<(), String> {
+    on_big_stack(chrome_tool_buttons_outline)
+}
+
+/// [`a_chrome_tool_buttons_outline_is_the_toolbar_scopes`]'s body.
+fn chrome_tool_buttons_outline() -> Result<(), String> {
     use native_theme::{PartPatch, PartStated, Stroke, ThemePatch, ToolbarRule, WidgetState};
     use native_theme_egui::{state_stroke_color_of, stroke_width_of};
     const ID: &str = "chrome.toolbar.command_palette";
@@ -22261,6 +24701,11 @@ fn a_chrome_tool_buttons_outline_is_the_toolbar_scopes() -> Result<(), String> {
 /// taking the `PRESSED` outline alone.
 #[test]
 fn a_flat_buttons_stated_hover_and_focus_outlines_are_drawn() -> Result<(), String> {
+    on_big_stack(flat_buttons_stated_outlines)
+}
+
+/// [`a_flat_buttons_stated_hover_and_focus_outlines_are_drawn`]'s body.
+fn flat_buttons_stated_outlines() -> Result<(), String> {
     use native_theme::{
         ButtonQuery, ButtonRule, ButtonVariant, PartPatch, Stroke, ThemePatch, WidgetState,
     };
@@ -23232,7 +25677,7 @@ fn a_containers_widget_scrolled_to_ends_above_the_status_bar() -> Result<(), Str
 }
 
 /// The same for the other pages with a scroll area nested in the page's (ES-G3b item 2): the
-/// Basic page's list, the Data page's two tables, whose egui_extras body is a scroll area of its
+/// Basic page's list, the Data page's tables and lists, whose egui_extras body is a scroll area of its
 /// own though it scrolls neither way (a row out of the page's view at the far end is not laid
 /// out, so it is no node to scroll to), and the Theme Map's table across its horizontal area
 /// (`demo::nested_scroll`, `demo::nested_scroll_in`). Under [`TEST_PRESET`] light, at a
@@ -23253,6 +25698,12 @@ fn a_nested_scroll_areas_widget_scrolled_to_ends_above_the_status_bar() -> Resul
                 "table header",
                 "table cell (disabled)",
                 "table header (disabled)",
+                "table cell (columns)",
+                "table header (columns)",
+                "table cell (no selection)",
+                "table header (no selection)",
+                "list row (one)",
+                "list row (several)",
             ][..],
             true,
         ),
@@ -25024,6 +27475,11 @@ fn the_pages_menu_caret_loads_in_the_stated_flat_icon_colour() -> Result<(), Str
 /// as well, the label as before.
 #[test]
 fn a_checked_fill_egui_cannot_paint_leaves_the_other_checked_values() -> Result<(), String> {
+    on_big_stack(checked_fill_egui_cannot_paint)
+}
+
+/// [`a_checked_fill_egui_cannot_paint_leaves_the_other_checked_values`]'s body.
+fn checked_fill_egui_cannot_paint() -> Result<(), String> {
     use crate::pages::basic::{edit_look, toggle_on_at};
     use native_theme::{
         ButtonQuery, ButtonRule, Color, GradientStop, Paint, PaintLayer, PartPatch, Preset, Theme,

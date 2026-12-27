@@ -626,9 +626,10 @@ fn below_one_the_line_between_two_titles_is_one_device_column() -> TestResult {
         let ctx = installed_still(&theme);
         drawn_at(&ctx, idle(), true, None).0
     };
+    // the upright lines: the line under the titles is laid in the same colour (K721)
     let separators: Vec<f32> = rects(&at_one)
         .iter()
-        .filter(|s| s.fill == between)
+        .filter(|s| s.fill == between && s.rect.height() > s.rect.width())
         .map(|s| s.rect.left())
         .collect();
     assert!(!separators.is_empty(), "a separator at 1");
@@ -639,7 +640,10 @@ fn below_one_the_line_between_two_titles_is_one_device_column() -> TestResult {
         let stated = s.to_string().parse::<f64>()?;
         let lines: Vec<(f64, f64)> = rects(&out)
             .iter()
-            .filter(|d| d.fill == between.gamma_multiply(whole_pass(1.0, s)))
+            .filter(|d| {
+                d.fill == between.gamma_multiply(whole_pass(1.0, s))
+                    && d.rect.height() > d.rect.width()
+            })
             .map(|d| {
                 let left = (f64::from(d.rect.left()) * stated).round();
                 let wide = (f64::from(d.rect.width()) * stated).round();
@@ -796,13 +800,14 @@ fn below_one_the_body_is_drawn_in_the_headers_frame() -> TestResult {
     let scale = native_theme_egui::pixels::device_scale(s);
     let ctx = installed_still(&theme);
     ctx.set_pixels_per_point(s);
-    let mut rule = None;
+    let mut rules = None;
     let _ = pass(&ctx, idle(), |ui| {
         ui.native_scope(Role::List, RoleVariant::Normal, |ui| {
-            rule = Some(ui.visuals().table.header_stroke.width);
+            let table = ui.visuals().table;
+            rules = Some((table.header_stroke.width, table.row_stroke.width));
         });
     });
-    let rule = rule.ok_or("the list scope")?;
+    let (rule, row_line) = rules.ok_or("the list scope")?;
     let drawn = |by: f32| {
         let mut out = None;
         for _ in 0..3 {
@@ -844,8 +849,30 @@ fn below_one_the_body_is_drawn_in_the_headers_frame() -> TestResult {
         let two = rows.get(2).ok_or("row 2")?.translate(-shift);
         let edges =
             |rect: egui::Rect| [rect.left(), rect.right(), rect.top(), rect.bottom()].map(device);
-        let want = [first.left(), last.right(), two.top(), two.bottom()].map(device);
-        assert_eq!(edges(fill), want, "{case}: the selected row's fill");
+        // across from the first title's left edge to the last one's right; down from the device
+        // row after the grid's line above it, on floor(s × c), c its middle (kde-more.md K1089,
+        // K720), either where s × c lies within the `f32` error of a whole one, to its bottom
+        // in the frame rounded
+        let line = |c: f32| {
+            let at = scale * f64::from(c);
+            [(at - 1e-4).floor(), (at + 1e-4).floor()]
+        };
+        let [fill_left, fill_right, fill_top, fill_bottom] = edges(fill);
+        let want = [
+            device(first.left()),
+            device(last.right()),
+            device(two.bottom()),
+        ];
+        assert_eq!(
+            [fill_left, fill_right, fill_bottom],
+            want,
+            "{case}: the selected row's fill"
+        );
+        let above = line(two.top() - 0.5 * row_line).map(|row| row + 1.0);
+        assert!(
+            above.contains(&fill_top),
+            "{case}: the selected row's fill from {fill_top}, not {above:?}"
+        );
         let want = vec![column(first.right()), column(last.right())];
         let mut lines: Vec<f64> = rects(&out)
             .into_iter()
@@ -874,17 +901,20 @@ fn below_one_the_body_is_drawn_in_the_headers_frame() -> TestResult {
     Ok(())
 }
 
-/// The ruling on the body against the header (3a), its scrolled case (review X, should 5): at
-/// scales 0.8 and 0.75 (where a row is 22.5 device pixels, so that the frame's row and egui's
-/// part where the body's top at rest is off a device pixel), the table
+/// The ruling on the body against the header (3a), its scrolled case (review X, should 5), and
+/// kde-more.md K720: at scales 0.8 and 0.75 (where a row is 22.5 device pixels, so that the
+/// frame's row and egui's part where the body's top at rest is off a device pixel), the table
 /// laid at ten places a tenth of a point apart (so that the body's top at rest, `rest`, stands off
-/// a whole device pixel at some), with the body scrolled by 7.3, 13 and 20.6 points (egui rounds
-/// the content's place to a device pixel), the grid's upright lines keep their device columns,
-/// and a selected row's fill and every line between the rows move up by n = round(s × rest) −
-/// round(s × (rest − o)) device pixels, the whole pixels egui's rounding moved the content by,
-/// from the frame's places at rest.
+/// a whole device pixel at some), with the body scrolled by v = 2, 3, 7.3, 13 and 20.6 points
+/// (egui rounds the content's place to a device pixel), the grid's upright lines keep their
+/// device columns, and every line between two rows lies at floor(s × (c − v)), c its middle at
+/// rest in the frame (Y + 0.5 for a line one wide at Y), as Qt lays the lines of a scrolled view
+/// on the window's device grid (K720): at 0.75 and v = 2 they do not all move by one whole
+/// number of device pixels. A selected row's fill begins on the device row after the line above
+/// it (K1089), at rest and scrolled, not moved by the whole pixels egui's rounding moved the
+/// content by.
 #[test]
-fn below_one_a_scrolled_body_moves_its_rows_by_whole_device_pixels() -> TestResult {
+fn below_one_a_scrolled_bodys_lines_lie_where_the_unrounded_offset_puts_them() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);
     let r = light(&theme);
     let unfocused = S::SELECTED.union(S::UNFOCUSED_VIEW);
@@ -894,13 +924,14 @@ fn below_one_a_scrolled_body_moves_its_rows_by_whole_device_pixels() -> TestResu
         let scale = native_theme_egui::pixels::device_scale(s);
         let ctx = installed_still(&theme);
         ctx.set_pixels_per_point(s);
-        let mut rule = None;
+        let mut rules = None;
         let _ = pass(&ctx, idle(), |ui| {
             ui.native_scope(Role::List, RoleVariant::Normal, |ui| {
-                rule = Some(ui.visuals().table.header_stroke.width);
+                let table = ui.visuals().table;
+                rules = Some((table.header_stroke.width, table.row_stroke.width));
             });
         });
-        let rule = rule.ok_or("the list scope")?;
+        let (rule, row_line) = rules.ok_or("the list scope")?;
         // the device columns of the upright lines, the fill's device top, the device rows of the
         // lines across, each one device pixel thick, and the body's top, the header's bottom and
         // its line
@@ -973,8 +1004,21 @@ fn below_one_a_scrolled_body_moves_its_rows_by_whole_device_pixels() -> TestResu
             let stride = tops[1] - tops[0];
             Some((upright, device(fill), across, (header + rule, stride)))
         };
-        // egui's `round_to_pixels`, in `f32`, halves away from zero
-        let row_of = |y: f32| f64::from((y * s).round());
+        // the device rows K720 puts the lines above rows 1 to 11 at, scrolled by v: c, the
+        // middle of the line above row i at rest in the frame, is the body's top at rest plus i
+        // rows less half the line (`stride` is three rows); both rows where s × (c − v) lies
+        // within the `f32` error of a whole one
+        let lines_at = |rest: f32, stride: f32, v: f32| -> Vec<f64> {
+            let row = f64::from(stride) / 3.0;
+            let mut rows = Vec::new();
+            for i in 1..12_u8 {
+                let c = f64::from(rest) + f64::from(i) * row - 0.5 * f64::from(row_line);
+                let x = scale * (c - f64::from(v));
+                rows.push((x - 1e-4).floor());
+                rows.push((x + 1e-4).floor());
+            }
+            rows
+        };
         let mut off_pixel = 0;
         for tenths in 0..10_u8 {
             let by = f32::from(tenths) / 10.0;
@@ -984,26 +1028,56 @@ fn below_one_a_scrolled_body_moves_its_rows_by_whole_device_pixels() -> TestResu
             if ((rest * s).fract()).abs() > 1e-3 {
                 off_pixel += 1;
             }
-            // the selected row 3's top in the header's frame, laid from the body's top at rest
-            let frame = row_of(rest + stride);
-            assert_eq!(
-                fill, frame,
-                "{s}: {tenths} tenths: the fill at rest in the frame"
+            // the selected row 3's top in the header's frame, laid from the body's top at rest:
+            // the device row after the grid's line above it, which lies on floor(s × (c − v)),
+            // c its middle at rest (K1089), either where that lies within the `f32` error of a
+            // whole one
+            let after_line = |v: f32| {
+                let c = f64::from(rest + stride) - 0.5 * f64::from(row_line) - f64::from(v);
+                let at = scale * c;
+                [(at - 1e-4).floor() + 1.0, (at + 1e-4).floor() + 1.0]
+            };
+            assert!(
+                after_line(0.0).contains(&fill),
+                "{s}: {tenths} tenths: the fill at rest in the frame at {fill}"
             );
-            for offset in [7.3_f32, 13.0, 20.6] {
+            let at_rest = lines_at(rest, stride, 0.0);
+            for row in &across {
+                assert!(
+                    at_rest.contains(row),
+                    "{s}: {tenths} tenths: the line at device row {row} at rest: {at_rest:?}"
+                );
+            }
+            for offset in [2.0_f32, 3.0, 7.3, 13.0, 20.6] {
                 let case = format!("{s}: {tenths} tenths, {offset}");
                 let (moved_upright, moved_fill, moved_across, _) =
                     drawn(by, offset).ok_or("the scrolled table")?;
                 assert_eq!(moved_upright, upright, "{case}: the columns kept");
-                let n = row_of(rest) - row_of(rest - offset);
-                assert_eq!(moved_fill, frame - n, "{case}: the fill moved up by {n}");
-                // every line between the body's rows that the scrolled pass draws is one of the
-                // rest's, moved by n
+                // K1089: from the device row after the line above it, scrolled by v unrounded
+                let want = after_line(offset);
+                assert!(
+                    want.contains(&moved_fill),
+                    "{case}: the fill at device row {moved_fill}, not {want:?}"
+                );
+                // every line between the body's rows that the scrolled pass draws lies where
+                // K720 puts it
                 assert!(!moved_across.is_empty(), "{case}: lines across drawn");
+                let want = lines_at(rest, stride, offset);
                 for row in &moved_across {
                     assert!(
-                        across.contains(&(row + n)),
-                        "{case}: the line at device row {row}, moved by {n}: {across:?}"
+                        want.contains(row),
+                        "{case}: the line at device row {row}: {want:?}"
+                    );
+                }
+                // K720 at 0.75: at v = 2 the lines move by 1 and 2 device rows, not as one
+                if s == 0.75 && offset == 2.0 {
+                    let as_one = (0..=3_u8).any(|n| {
+                        let n = f64::from(n);
+                        moved_across.iter().all(|row| across.contains(&(row + n)))
+                    });
+                    assert!(
+                        !as_one,
+                        "{case}: the lines moved as one: {moved_across:?} from {across:?}"
                     );
                 }
             }
@@ -1021,9 +1095,10 @@ fn below_one_a_scrolled_body_moves_its_rows_by_whole_device_pixels() -> TestResu
 /// first the scroll offset reaches; a row whose bottom reaches less than a device pixel into the
 /// view at its top, where the frame gives it a device row, is drawn there as by a body that lays
 /// every row (`TableBody::row`): at scales 0.8, 0.75 and 0.6, the table laid at four places
-/// a third of a point apart, the body scrolled to within 0.6 points either way of the bottoms of
-/// rows 0 to 2, the selected one of those, the device rows its fill shows in the view are the
-/// same in both bodies.
+/// a third of a point apart, the body scrolled to within a device pixel either way of the
+/// bottoms of rows 0 to 2, in tenths of a point, the selected one of those, the device rows its
+/// fill shows in the view are the same in both bodies. The ruling's 0.6 points either way
+/// reach less than half a device pixel at these scales, where no row shows a device row.
 #[test]
 fn below_one_a_lazy_body_draws_a_row_at_its_top_as_a_full_body() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);
@@ -1117,12 +1192,15 @@ fn below_one_a_lazy_body_draws_a_row_at_its_top_as_a_full_body() -> TestResult {
         let _ = drawn(0.0, 0.0, 0, false, &mut tops).ok_or("the table at rest")?;
         let stride = tops[1] - tops[0];
         assert!(stride > 10.0, "{s}: the stride {stride}");
+        // a device pixel either way, in tenths of a point: a sliver of the row under half a
+        // device pixel covers no pixel's centre and shows no device row
+        let reach = (10.0 / s).ceil() as i8;
         let mut one_row = 0;
         for thirds in 0..4_u8 {
             let by = f32::from(thirds) / 3.0;
             for chosen in 0..3_usize {
                 let bottom = stride * (chosen as f32 + 1.0);
-                for tenths in -6..=6_i8 {
+                for tenths in -reach..=reach {
                     let offset = bottom + f32::from(tenths) / 10.0;
                     let case = format!("{s}: by {by}, row {chosen}, offset {offset}");
                     let mut ignored = [f32::NAN; 2];
@@ -1400,10 +1478,11 @@ fn a_disabled_table_asks_every_part_disabled() -> TestResult {
                 _ => None,
             })
             .collect();
-        // the line under the header, the bottom side of the disabled header's stroke (kde.md B22)
+        // the line under the header, the bottom side of the disabled header's stroke (kde.md B22),
+        // laid on its device row as a rectangle under kde-breeze's raster rule (K721)
         let [_, _, under, _] = native_theme_egui::edge_strokes_of(&r.list.header(q(off, false)));
         let under = under.ok_or("the line under the header")?.color;
-        assert!(lines.contains(&under), "{scheme:?}: no line in {under:?}");
+        assert!(has(under), "{scheme:?}: no line in {under:?}");
         assert!(lines.contains(&grid), "{scheme:?}: no line in {grid:?}");
         let other: Vec<_> = lines
             .iter()
@@ -1720,17 +1799,14 @@ fn a_title_is_its_sections_state_and_its_line() -> TestResult {
             .any(|s| s.fill == want && is_section(s.rect, name)),
         "hovered section"
     );
-    let line = reads::fill_of(&r.list.header_separator(q(S::NONE, false)), "test")
-        .ok()
-        .flatten()
-        .ok_or("the separator's fill")?;
-    // K818: the line between two titles is 1 logical px
+    // K818: the line between two titles is 1 logical px; its colour, the hovered title before's
+    // over that title's fill, is read by `the_line_between_two_titles_takes_the_title_befores_state`
     let width =
         r.list.header_separator(q(S::NONE, false)).min_size[0].ok_or("the separator's width")?;
     assert_eq!(width, 1.0, "K818");
     let lines: Vec<egui::Rect> = rects(&out)
         .into_iter()
-        .filter(|s| s.fill == line && s.rect.height() == size.height())
+        .filter(|s| s.fill.a() > 0 && s.rect.width() <= width && s.rect.height() == size.height())
         .map(|s| s.rect)
         .collect();
     assert_eq!(
@@ -1857,12 +1933,13 @@ fn the_header_goes_on_beyond_its_last_section() -> TestResult {
                 .iter()
                 .find(|s| s.fill == line.color && s.rect.left() >= title.right())
                 .ok_or(format!("{case}: no line beyond the last title"))?;
-            assert_eq!(under.rect.height(), line.width, "{case}");
-            assert_eq!(under.rect.right(), right, "{case}");
-            assert_eq!(under.rect.bottom(), drawn.rect.bottom(), "{case}");
+            // on the one device row rule R gives the header's line row at 1 (K721), to the
+            // device column the rest's end rounds to (CHILD, K409)
+            assert_eq!(under.rect.height(), 1.0, "{case}");
+            assert!((under.rect.right() - right).abs() <= 0.5, "{case}");
             assert_eq!(
                 under.rect.top(),
-                title.bottom(),
+                title.bottom().floor(),
                 "{case}: on the header's line"
             );
         }
@@ -1949,7 +2026,8 @@ fn the_headers_lines_are_qts_where_the_theme_states_their_placement() -> TestRes
 #[test]
 fn the_grids_thin_pen_is_qts_where_the_theme_states_the_raster_rule() -> TestResult {
     use native_theme_egui::native_theme::RasterRule;
-    let lined = "[widgets.list]\ngrid_width = 1.0\n";
+    // adwaita shows no grid (GN-49): the patch shows it
+    let lined = "[widgets.list]\ngrid_width = 1.0\ngrid_shown = true\n";
     let own = patched_theme(Preset::Adwaita, lined);
     let qt = patched_theme(Preset::Adwaita, lined)
         .with_transform(|r| r.layout.raster_rule = Some(RasterRule::QtRaster));
@@ -2390,14 +2468,25 @@ fn a_titles_section_lies_over_the_header_fill() -> TestResult {
 }
 
 /// The line under the header lies over a highlighted title's own fill, as kde-breeze states its
-/// line inside the section's box (kde-more.md K218): under a hovered title the line's pixels
-/// are on `list.header(HOVER)`'s fill, at rest on the header's, and the fill ends with the line.
+/// line inside the section's box (kde-more.md K218), and is laid as Breeze's Qt lays it: under
+/// a hovered title opaque by Qt's 8-bit composite over `list.header(HOVER)`'s fill, #b2c5ce
+/// light and #566a76 dark (K152), at rest in its stated colour, on one device row at 1 (rule R,
+/// K721); and the fill ends with the line.
 #[test]
 fn the_line_under_a_highlighted_title_lies_over_its_fill() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);
-    for (scheme, context) in [
-        (egui::Theme::Light, ThemeContext::light()),
-        (egui::Theme::Dark, ThemeContext::dark()),
+    // K152: the header's line over a hovered section's fill, as Breeze's Qt composites it
+    for (scheme, context, over) in [
+        (
+            egui::Theme::Light,
+            ThemeContext::light(),
+            egui::Color32::from_rgb(0xb2, 0xc5, 0xce),
+        ),
+        (
+            egui::Theme::Dark,
+            ThemeContext::dark(),
+            egui::Color32::from_rgb(0x56, 0x6a, 0x76),
+        ),
     ] {
         let r = theme.resolve(&context);
         let hovered = reads::fill_of(&r.list.header(q(S::HOVER, false)), "test")
@@ -2409,30 +2498,142 @@ fn the_line_under_a_highlighted_title_lies_over_its_fill() -> TestResult {
         let mut look = None;
         let _ = pass(&ctx, idle(), |ui| {
             ui.native_scope(Role::List, RoleVariant::Normal, |ui| {
-                let table = ui.visuals().table;
-                look = Some((table.header_fill, table.header_stroke.width));
+                look = Some(ui.visuals().table.header_stroke);
             });
         });
-        let (header, line) = look.ok_or("the list scope")?;
-        assert!(line > 0.0, "{scheme:?}: a line under the header");
+        let line = look.ok_or("the list scope")?;
+        assert!(line.width > 0.0, "{scheme:?}: a line under the header");
         let (_, d) = drawn_at(&ctx, idle(), true, None);
         let name = d.titles.first().ok_or("a title")?.rect;
-        let on_line = egui::pos2(name.center().x, name.bottom() + 0.5 * line);
-        let below = egui::pos2(name.center().x, name.bottom() + line + 0.5);
+        // the line's one device row at 1 (rule R, K721)
+        let on_line = egui::pos2(name.center().x, name.bottom().floor() + 0.5);
+        let below = egui::pos2(name.center().x, name.bottom() + line.width + 0.5);
         let (out, _) = drawn_at(&ctx, idle(), true, None);
-        assert_eq!(top_at(&out, on_line), Some(header), "{scheme:?}: at rest");
+        assert_eq!(
+            top_at(&out, on_line),
+            Some(line.color),
+            "{scheme:?}: at rest"
+        );
         let hover = egui::RawInput {
             events: vec![egui::Event::PointerMoved(name.center())],
             focused: true,
             ..Default::default()
         };
         let (out, _) = drawn_at(&ctx, hover, true, None);
-        assert_eq!(top_at(&out, on_line), Some(hovered), "{scheme:?}: hovered");
+        assert_eq!(top_at(&out, on_line), Some(over), "{scheme:?}: hovered");
         assert_ne!(
             top_at(&out, below),
             Some(hovered),
             "{scheme:?}: below the line"
         );
+    }
+    Ok(())
+}
+
+/// The line between two titles lies in the title before it, so it takes that title's state and
+/// lies over its fill (K152, K458; report-egui-AB's separator finding): with the first title
+/// hovered, the line at its right edge is `list.header_separator(HOVER)` laid opaque by Qt's
+/// 8-bit composite over the hovered section's fill over the header's; with the second hovered,
+/// the separator at rest, in its stated colour.
+#[test]
+fn the_line_between_two_titles_takes_the_title_befores_state() -> TestResult {
+    use native_theme_egui::native_theme::{Paint, qt_raster_composite, qt_raster_source8};
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let part = |state| r.list.header_separator(q(state, false));
+    let between = reads::fill_of(&part(S::NONE), "test")?.ok_or("the separator's fill")?;
+    let Paint::Solid(stated) = part(S::HOVER).fill else {
+        return Err("the hovered separator's one colour".into());
+    };
+    let hovered = reads::fill_of(&r.list.header(q(S::HOVER, false)), "test")?
+        .ok_or("a hovered section's fill")?;
+    let ctx = installed_still(&theme);
+    let mut header = None;
+    let _ = pass(&ctx, idle(), |ui| {
+        ui.native_scope(Role::List, RoleVariant::Normal, |ui| {
+            header = Some(ui.visuals().table.header_fill);
+        });
+    });
+    let ground = header.ok_or("the list scope")?.blend(hovered);
+    let source = qt_raster_source8(stated, 1.0).ok_or("the separator's source")?;
+    let [red, green, blue] =
+        qt_raster_composite([ground.r(), ground.g(), ground.b()], source, &[255])
+            .ok_or("the composited pixel")?;
+    let over = egui::Color32::from_rgb(red, green, blue);
+    let (_, d) = drawn_at(&ctx, idle(), true, None);
+    let name = d.titles.first().ok_or("the first title")?.rect;
+    let size = d.titles.get(1).ok_or("the second title")?.rect;
+    let lines = |out: &egui::FullOutput| -> Vec<egui::Color32> {
+        rects(out)
+            .iter()
+            .filter(|s| {
+                (s.rect.right() - size.left()).abs() < 1.0
+                    && s.rect.width() <= 1.0
+                    && s.rect.height() > 2.0
+            })
+            .map(|s| s.fill)
+            .collect()
+    };
+    let hover = |at: egui::Pos2| egui::RawInput {
+        events: vec![egui::Event::PointerMoved(at)],
+        focused: true,
+        ..Default::default()
+    };
+    let (out, _) = drawn_at(&ctx, hover(name.center()), true, None);
+    assert_eq!(lines(&out), vec![over], "the first title hovered");
+    let (out, _) = drawn_at(&ctx, hover(size.center()), true, None);
+    assert_eq!(lines(&out), vec![between], "the second title hovered");
+    Ok(())
+}
+
+/// Rule R (kde-more.md K721): above scale 1 a header's line at the logical column or row c covers
+/// the device pixels whose middle lies in (s (c − 1/2), s (c + 1/2)]: the line between the two
+/// titles at the first's last column, and the line under the titles at the header's last row,
+/// at 1.25, 1.5, 2 and 3 (at 2 half a pixel left of and above egui's place).
+#[test]
+fn above_one_the_headers_lines_are_on_rule_rs_device_pixels() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let between = reads::fill_of(&r.list.header_separator(q(S::NONE, false)), "test")?
+        .ok_or("the separator's fill")?;
+    let rule = |s: f64, c: f64| {
+        (
+            (s * (c - 0.5) - 0.5).floor() + 1.0,
+            (s * (c + 0.5) - 0.5).floor() + 1.0,
+        )
+    };
+    assert_eq!(rule(2.0, 10.0), (19.0, 21.0), "K721 at 2");
+    assert_eq!(rule(4.0, 10.0), (38.0, 42.0), "K721 at 4: [4x - 2, 4x + 2)");
+    for s in [1.25_f32, 1.5, 2.0, 3.0] {
+        let ctx = installed_still(&theme);
+        ctx.set_pixels_per_point(s);
+        let mut line = None;
+        let _ = pass(&ctx, idle(), |ui| {
+            ui.native_scope(Role::List, RoleVariant::Normal, |ui| {
+                line = Some(ui.visuals().table.header_stroke.color);
+            });
+        });
+        let line = line.ok_or("the list scope")?;
+        let stated = s.to_string().parse::<f64>()?;
+        let device = |v: f32| (f64::from(v) * stated).round();
+        let (out, d) = drawn_at(&ctx, idle(), true, None);
+        let name = d.titles.first().ok_or("the first title")?.rect;
+        let size = d.titles.get(1).ok_or("the second title")?.rect;
+        let all = rects(&out);
+        let columns: Vec<(f64, f64)> = all
+            .iter()
+            .filter(|d| d.fill == between && d.rect.height() > 2.0)
+            .map(|d| (device(d.rect.left()), device(d.rect.right())))
+            .collect();
+        let c = f64::from(size.left()) - 1.0;
+        assert!(columns.contains(&rule(stated, c)), "{s}: {columns:?}");
+        let rows: Vec<(f64, f64)> = all
+            .iter()
+            .filter(|d| d.fill == line && d.rect.width() > 10.0)
+            .map(|d| (device(d.rect.top()), device(d.rect.bottom())))
+            .collect();
+        let b = f64::from(name.bottom());
+        assert!(rows.contains(&rule(stated, b)), "{s}: {rows:?}");
     }
     Ok(())
 }
@@ -4280,10 +4481,11 @@ fn from_right_to_left_columns_sized_after_the_first_pass_keep_the_right_edge() {
     // the suggested width and the view's, whether the columns overflow it at the suggested widths
     // and at their own: wider than the view at the suggested widths, the columns' own wider and
     // still overflowing, then narrower and fitting; fitting at the suggested widths and
-    // overflowing at their own (review H should-fix 6)
+    // overflowing at their own (review H should-fix 6); the columns' own widths are kde-breeze's
+    // least section size (`list.header_min_section_size`, K1146), "Name" and "Size" short of it
     for (suggested, width, measured_over, overflows) in [
         (30.0, 70.0, true, true),
-        (50.0, 100.0, true, false),
+        (50.0, 120.0, true, false),
         (10.0, 70.0, false, true),
     ] {
         let sized = [tables::Column::auto_with_initial_suggestion(suggested); 2];
@@ -5092,6 +5294,167 @@ fn from_right_to_left_the_rest_follows_the_scrolling_turned_off() {
     );
 }
 
+/// The columns' inner widths, in the application's order, of a table of `theme` read in
+/// `direction` with `columns` in a view `view` wide at the window's right edge, after four
+/// passes.
+fn stretched_in(
+    theme: &NtTheme,
+    direction: native_theme_egui::native_theme::Direction,
+    columns: &[tables::Column],
+    view: f32,
+) -> Vec<f32> {
+    let ctx = installed_atlas(&atlas_of(theme, |c| c.with_direction(direction)));
+    let count = columns.len();
+    let mut widths = Vec::new();
+    for _ in 0..4 {
+        let _ = pass(&ctx, idle(), |ui| {
+            let room = ui.available_rect_before_wrap();
+            let at =
+                egui::Rect::from_x_y_ranges(room.right() - view..=room.right(), room.y_range());
+            ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
+                Table::new(ui).show(|builder, look| {
+                    look.columns(builder.auto_shrink(false), columns.iter().copied())
+                        .header(look.header_height(), |mut row| {
+                            look.each_col(&mut row, count, |row, _| {
+                                let _ = look.title(row, "Name", None);
+                            });
+                        })
+                        .body(|mut body| {
+                            widths = body.widths().to_vec();
+                            if look.right_to_left() {
+                                widths.reverse();
+                            }
+                            let rows = look.body(&mut body);
+                            body.row(look.row_height(), |row| {
+                                let _ = rows.row(row, false, |row| {
+                                    look.each_col(row, count, |row, _| {
+                                        row.col(|ui| {
+                                            ui.label("cell");
+                                        });
+                                    });
+                                });
+                            });
+                        });
+                });
+            });
+        });
+    }
+    widths
+}
+
+/// kde-more.md K1085: where the theme states Qt's header sections (`list.header_line_placement`
+/// `AliasedClipped`), the columns that take the room the others leave share it as Qt's
+/// stretching sections: each a whole number of logical pixels, the remainder one more pixel each
+/// to the first in the application's order, from right to left alike, beside columns sized to
+/// their contents too (R S R S); the views 300 to 307 wide, as the row's, give every remainder.
+/// Where the theme does not (adwaita), egui_extras' own equal share, not whole.
+#[test]
+fn where_the_theme_states_qts_sections_the_rest_is_shared_in_whole_pixels() {
+    use native_theme_egui::native_theme::Direction;
+    let kde = NtTheme::preset(Preset::KdeBreeze);
+    let stretch = tables::Column::remainder();
+    let fitted = tables::Column::auto();
+    let shapes: [&[tables::Column]; 2] = [&[stretch; 3], &[fitted, stretch, fitted, stretch]];
+    for columns in shapes {
+        let sharing: Vec<usize> = (0..columns.len())
+            .filter(|&j| columns.get(j) == Some(&stretch))
+            .collect();
+        let mut remainders = Vec::new();
+        let mut total = None;
+        for view in 300..=307_u16 {
+            let view = f32::from(view);
+            let ltr = stretched_in(&kde, Direction::Ltr, columns, view);
+            let shares: Vec<f32> = sharing
+                .iter()
+                .filter_map(|&j| ltr.get(j).copied())
+                .collect();
+            let case = format!("{} columns, view {view}: {ltr:?}", columns.len());
+            assert_eq!(shares.len(), sharing.len(), "{case}");
+            assert!(shares.iter().all(|w| w.fract() == 0.0), "{case}: whole");
+            assert!(
+                shares
+                    .windows(2)
+                    .all(|p| p[0] - p[1] == 0.0 || p[0] - p[1] == 1.0),
+                "{case}: the remainder to the first"
+            );
+            let sum: f32 = shares.iter().sum();
+            if let Some(before) = total {
+                assert_eq!(sum, before + 1.0, "{case}: every whole pixel shared");
+            }
+            total = Some(sum);
+            let least = shares.last().copied().unwrap_or_default();
+            remainders.push(shares.iter().filter(|&&w| w > least).count());
+            let rtl = stretched_in(&kde, Direction::Rtl, columns, view);
+            assert_eq!(rtl, ltr, "{case}: right to left alike");
+        }
+        for r in 0..sharing.len() {
+            assert!(remainders.contains(&r), "remainder {r}: {remainders:?}");
+        }
+    }
+    let adwaita = NtTheme::preset(Preset::Adwaita);
+    let own: Vec<f32> = (300..=307_u16)
+        .flat_map(|view| stretched_in(&adwaita, Direction::Ltr, &[stretch; 3], f32::from(view)))
+        .collect();
+    assert!(
+        own.iter().any(|w| w.fract() != 0.0),
+        "egui_extras' own share: {own:?}"
+    );
+}
+
+/// kde-more.md K1087: where the theme states Qt's header sections, a column 100 wide whose
+/// handle is pressed at x₀, the line's middle − 0.5, the middle and + 0.5, and dragged from left
+/// to right by k device pixels (1 to 12) at 0.75 is 100 + r(x) − r(x₀) wide, `r(v)` being
+/// `floor(v + 0.5)` and x the pointer's logical x: never between whole pixels, and a device
+/// pixel moves it by 1 or 2. The drag is first taken past egui's click distance and brought back,
+/// which egui needs to tell it from a click.
+#[test]
+fn where_the_theme_states_qts_sections_a_dragged_edge_follows_whole_pixels() -> TestResult {
+    use native_theme_egui::native_theme::Direction;
+    let s = 0.75_f32;
+    let column = tables::Column::initial(100.0).resizable(true);
+    let other = tables::Column::initial(60.0);
+    let r = |v: f32| (v + 0.5).floor();
+    for start in [-0.5_f32, 0.0, 0.5] {
+        let mut steps = Vec::new();
+        for k in 1..=12_u8 {
+            let table = Mirrored::read(Direction::Ltr, [column, other]);
+            table.ctx.set_pixels_per_point(s);
+            for _ in 0..3 {
+                let _ = table.titles(idle());
+            }
+            let ([first, second], rest) = table.laid(idle());
+            assert_eq!(rest.first().copied(), Some(100.0), "at rest");
+            let from = egui::pos2(
+                0.5 * (first.right() + second.left()) + start,
+                first.center().y,
+            );
+            let to = from + egui::vec2(f32::from(k) / s, 0.0);
+            let _ = table.titles(moved(from));
+            let _ = table.titles(pointer(from, true));
+            let _ = table.titles(moved(from + egui::vec2(20.0, 0.0)));
+            let _ = table.titles(moved(to));
+            let (_, held) = table.laid(idle());
+            let _ = table.titles(pointer(to, false));
+            let width = held.first().copied().ok_or("a width")?;
+            let case = format!("from {from:?}, {k} device pixels");
+            assert_eq!(width, 100.0 + r(to.x) - r(from.x), "{case}");
+            steps.push(width);
+        }
+        let moves: Vec<f32> = std::iter::once(100.0)
+            .chain(steps.iter().copied())
+            .collect::<Vec<_>>()
+            .windows(2)
+            .map(|pair| pair[1] - pair[0])
+            .collect();
+        assert!(
+            moves.iter().all(|m| *m == 1.0 || *m == 2.0),
+            "{start}: {steps:?}"
+        );
+        assert!(moves.contains(&2.0), "{start}: {steps:?}");
+    }
+    Ok(())
+}
+
 /// A table of `columns` in `ctx`, in a view `view` wide at the window's right edge, after four
 /// passes: its titles and the columns' inner widths, in the application's order.
 fn settled(
@@ -5138,9 +5501,8 @@ fn window_right(ctx: &egui::Context) -> f32 {
 /// in every pass as egui_extras shares it from left to right, its right edge at the view's: after
 /// the view widens from one its least width overflowed, and after another theme, with another
 /// scroll bar, is installed (review E must-fix 1 (b), (c)). kde-breeze states the grid's width;
-/// adwaita does not, so its resize line at rest is egui's own from left to right and the column
-/// line from right to left (decision §12), and the rest differs by the two lines' widths, the
-/// 1 px the README's Limits name.
+/// adwaita shows no grid (GN-49), its column line none, so the rest differs by the resize
+/// line's width at rest from left to right (decision §12), the README's Limits.
 #[test]
 fn from_right_to_left_the_rest_follows_the_view_and_the_theme() {
     use native_theme_egui::native_theme::Direction;
@@ -5169,7 +5531,7 @@ fn from_right_to_left_the_rest_follows_the_view_and_the_theme() {
     let (ltr_narrow, ltr_wide, ltr_other, ltr_right, [column, resize]) = run(Direction::Ltr);
     assert_eq!(narrow.1, ltr_narrow.1, "overflowing");
     assert_eq!(wide.1, ltr_wide.1, "widened");
-    assert_eq!((column, resize), (0.0, 1.0), "adwaita's two lines");
+    assert_eq!(column, 0.0, "adwaita's column line: no grid shown (GN-49)");
     let rest = |shared: &[f32]| shared.get(1).copied();
     assert_eq!(
         rest(&other.1).zip(rest(&ltr_other.1)).map(|(r, l)| r - l),
@@ -5222,10 +5584,15 @@ fn from_right_to_left_the_rest_follows_the_view_after_a_restart() -> TestResult 
 }
 
 /// Left to right a column given as `table::Column` is egui_extras' own: the same shapes as the
-/// same columns given to the builder itself, at rest and while a resize line is dragged.
+/// same columns given to the builder itself, at rest and while a resize line is dragged. Where
+/// the theme states Qt's header sections (`list.header_line_placement` `AliasedClipped`) the
+/// table keeps the widths itself (kde-more.md K1085, K1087;
+/// `where_the_theme_states_qts_sections_the_rest_is_shared_in_whole_pixels`), so kde-breeze here
+/// states none.
 #[test]
 fn from_left_to_right_the_columns_are_egui_extras_own() {
-    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let theme =
+        NtTheme::preset(Preset::KdeBreeze).with_transform(|r| r.list.header_line_placement = None);
     let draw = |ours: bool| {
         let ctx = installed(&theme);
         let frame = |input: egui::RawInput| {
@@ -5334,6 +5701,57 @@ fn from_right_to_left_a_double_clicked_handle_fits_its_column() {
     for right in rights {
         assert_eq!(right, before_rtl.right(), "the right edge, each pass");
     }
+}
+
+/// kde-more.md K1145, K1146: under kde-breeze a double-clicked handle fits its column to the
+/// greater of its title's hint and its cells, and not below `list.header_min_section_size`
+/// less the cell margins, which "Name" over "cell" are short of; with the size taken away the
+/// column fits to them alone.
+#[test]
+fn a_double_clicked_handle_fits_its_column_not_below_the_least_section_size() -> TestResult {
+    use native_theme_egui::native_theme::Direction;
+    let column = tables::Column::initial(150.0).resizable(true);
+    let other = tables::Column::initial(60.0);
+    let fitted = |theme: &NtTheme| {
+        let table = Mirrored::set_up(
+            theme,
+            Direction::Ltr,
+            [column, other],
+            None,
+            Setup::default(),
+        );
+        let [first, second] = table.titles(idle());
+        let line = egui::pos2(0.5 * (first.right() + second.left()), first.center().y);
+        for (time, pressed) in [(1.0, true), (1.05, false), (1.1, true), (1.15, false)] {
+            let _ = table.titles(clicked_at(line, time, pressed));
+        }
+        for _ in 0..4 {
+            let _ = table.titles(idle());
+        }
+        let (_, widths) = table.laid(idle());
+        let margins = table_margins(&table.ctx);
+        (widths.first().copied(), margins)
+    };
+    let kde = NtTheme::preset(Preset::KdeBreeze);
+    let least = light(&kde)
+        .list
+        .header_min_section_size
+        .ok_or("kde-breeze states the least section size at its default font")?;
+    let unfloored = NtTheme::preset(Preset::KdeBreeze)
+        .with_transform(|r| r.list.header_min_section_size = None);
+    let (Some(floored), margins) = fitted(&kde) else {
+        return Err("the floored table laid no columns".into());
+    };
+    let (Some(own), _) = fitted(&unfloored) else {
+        return Err("the unfloored table laid no columns".into());
+    };
+    assert!(own < 150.0, "fitted to its contents: {own}");
+    assert!(own + margins < least, "{own} + {margins} short of {least}");
+    assert!(
+        (floored - (least - margins)).abs() < 0.001,
+        "the floor: {floored} against {least} less {margins} (the contents {own})"
+    );
+    Ok(())
 }
 
 /// From right to left a table made resizable as a whole ([`Table::resizable`], egui_extras'
@@ -5574,12 +5992,17 @@ fn the_applications_own_cell_layout_is_mirrored() -> TestResult {
 
 /// kde-more.md K248: the title of a section that holds a selected cell is in the face of
 /// `list.header_label(SELECTED)` (kde-breeze: 700 over the header's 400), the others in the
-/// header's own; a title's width is its text's in the selected face whether a row is selected
-/// or not. With a font plan of a face for each weight the two are `Name` families of their own.
+/// header's own; a title's width ([`tables::Look::title_width`], kde-breeze stating Qt's sections)
+/// is its section's size hint, 12 plus its text's width in the selected face as the section
+/// measures it (K1117, [`label_width`]),
+/// whether a row is selected or not (the least section size taken away, so that the empty
+/// title's hint shows). With a font plan of a face for each weight the two are
+/// `Name` families of their own.
 #[test]
 fn a_title_over_a_selected_cell_is_in_its_selected_face() -> TestResult {
     use native_theme_egui::fonts::{FontBytes, FontPlan};
-    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let theme = NtTheme::preset(Preset::KdeBreeze)
+        .with_transform(|r| r.list.header_min_section_size = None);
     let [light, light_inactive, dark, dark_inactive] = [
         ThemeContext::light(),
         ThemeContext::light().with_window_active(false),
@@ -5613,7 +6036,10 @@ fn a_title_over_a_selected_cell_is_in_its_selected_face() -> TestResult {
         let mut shown = |input| {
             pass(&ctx, input, |ui| {
                 Table::new(ui).show(|builder, look| {
-                    widths = (look.title_width("Name", None), look.title_width("", None));
+                    widths = (
+                        look.title_width("Modified date", None),
+                        look.title_width("", None),
+                    );
                     builder
                         .column(Column::exact(80.0))
                         .header(look.header_height(), |mut row| {
@@ -5646,20 +6072,440 @@ fn a_title_over_a_selected_cell_is_in_its_selected_face() -> TestResult {
         };
         assert_eq!(&family, want, "{selected:?}");
         let size = title.galley.job.sections[0].format.font_id.size;
-        let in_bold = ctx.fonts_mut(|f| {
-            f.layout_no_wrap(
-                "Name".into(),
-                egui::FontId::new(size, bold_family.clone()),
-                egui::Color32::PLACEHOLDER,
-            )
-            .size()
-            .x
-        });
+        // kde-breeze states Qt's sections: a title is its section's hint, 12 more than its
+        // label's width in the bold face, the empty one 12 (K1117)
+        let in_bold = label_width(&ctx, &egui::FontId::new(size, bold_family.clone()))?;
+        assert!(in_bold > 0.0, "{in_bold}");
         assert!(
             (widths.0 - widths.1 - in_bold).abs() < 0.01,
             "{selected:?}: {widths:?} {in_bold}"
         );
     }
+    Ok(())
+}
+
+/// The width of "Modified date" in `font` as a title's section measures its label
+/// ([`tables::Look::title_width`]): Qt's `QFontMetrics::size` at scale 1
+/// (`native_theme_egui::fonts::natural_width`, K1117) in the faces of `font`'s family, one an
+/// atlas named included (`native_theme_egui::fonts::family_definitions`), which reaches the
+/// test's faces (egui's own Ubuntu-Light and Hack); an error where it does not.
+fn label_width(ctx: &egui::Context, font: &egui::FontId) -> Result<f32, String> {
+    native_theme_egui::fonts::family_definitions(ctx, &font.family)
+        .and_then(|defs| native_theme_egui::fonts::natural_width(&defs, font, LONG_TITLE, 1.0))
+        .ok_or_else(|| format!("Qt's size does not reach {font:?}"))
+}
+
+/// The title [`label_width`] measures.
+const LONG_TITLE: &str = "Modified date";
+
+/// Probe Q56's labels and each one's width in the bold copy of the header's font, Noto Sans
+/// 10 pt, as Qt gave it (`QFontMetrics(bold).size(0, text).width()`, offscreen Qt 6.12.1, the
+/// same at 1 and 0.75; `kde-measure/q56/out_q56_hint_h_light_x1_run1.txt`, K1117): 33 of its 34,
+/// the Hebrew "שם הקובץ" (62) aside, which the crate measures 57 in Noto Sans Bold; why is not
+/// settled (the face Qt took for its letters was not read).
+const Q56_BOLD_SIZES: [(&str, f32); 33] = [
+    ("", 0.0),
+    ("A", 9.0),
+    ("i", 4.0),
+    ("W", 13.0),
+    ("1", 8.0),
+    ("12", 15.0),
+    ("123", 23.0),
+    ("Bb", 17.0),
+    ("Ccc", 22.0),
+    ("Kind", 30.0),
+    ("Name", 39.0),
+    ("Size", 26.0),
+    ("Type", 31.0),
+    ("Owner", 44.0),
+    ("Abcde", 40.0),
+    ("Abcdefg", 54.0),
+    ("Abcdefgh", 62.0),
+    ("Abcdefghi", 66.0),
+    ("Abcdefghij", 70.0),
+    ("Permissions", 79.0),
+    ("Owner group", 86.0),
+    ("Date created", 84.0),
+    ("Size in bytes", 80.0),
+    ("Modified date", 91.0),
+    ("1234567890", 75.0),
+    ("2026-12-25 22:56", 105.0),
+    ("iiiiiiiiiiiiiiii", 62.0),
+    ("WWWWWWWW", 101.0),
+    ("Last accessed time", 122.0),
+    ("Path to the file on disk", 148.0),
+    ("A very long column header label here", 242.0),
+    ("Módosítás dátuma", 121.0),
+    ("Two\nlines", 31.0),
+];
+
+/// kde-more.md K1117 (probe Q56): a section sized to its contents measures its label by
+/// `QFontMetrics(bold).size(0, text).width()`, its widest line's, which is not the ceiling of the
+/// bold advance for "Path to the file on disk" (146.09, `size` 148) or a two-line label. Under
+/// kde-breeze at 10 pt, with the system's Noto Sans faces as the header's, every title of Q56's
+/// labels ([`Q56_BOLD_SIZES`]) is Qt's width over the empty one's, at 1 and 0.75; skipped where
+/// the system has no Noto Sans Regular or Bold.
+#[cfg(feature = "system-fonts")]
+#[test]
+fn a_sections_label_is_qts_size_of_its_widest_line_in_the_bold_face() -> TestResult {
+    use native_theme_egui::fonts::{FontBytes, FontPlan};
+    use native_theme_egui::native_theme::{FontStyle, fonts::system_face};
+    let (Some(regular), Some(bold)) = (
+        system_face("Noto Sans", 400, FontStyle::Normal),
+        system_face("Noto Sans", 700, FontStyle::Normal),
+    ) else {
+        println!("K1117 replay skipped: no Noto Sans Regular or Bold");
+        return Ok(());
+    };
+    if regular.index != 0 || bold.index != 0 || bold.weight != 700 {
+        println!("K1117 replay skipped: Noto Sans is not one face a file at weight 700");
+        return Ok(());
+    }
+    let theme = rows::breeze(10.0).with_transform(|r| r.list.header_min_section_size = None);
+    let [light, light_inactive, dark, dark_inactive] = [
+        ThemeContext::light(),
+        ThemeContext::light().with_window_active(false),
+        ThemeContext::dark(),
+        ThemeContext::dark().with_window_active(false),
+    ]
+    .map(|ctx| theme.resolve(&ctx));
+    let (rest, selected) = (
+        light.list.header_label(q(S::NONE, false)),
+        light.list.header_label(q(S::SELECTED, false)),
+    );
+    assert_eq!(
+        selected.weight, 700,
+        "the selected title's face is the bold one"
+    );
+    let plan = FontPlan::new()
+        .face(
+            &rest.family,
+            rest.weight,
+            rest.style,
+            FontBytes::Shared(regular.data),
+        )
+        .face(
+            &selected.family,
+            selected.weight,
+            selected.style,
+            FontBytes::Shared(bold.data),
+        );
+    let atlas = ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive)
+        .fonts(plan)
+        .build()
+        .map_err(|e| format!("{e:?}"))?;
+    let ctx = installed_atlas(&atlas);
+    for ppp in [1.0, 0.75] {
+        ctx.set_pixels_per_point(ppp);
+        let mut widths = Vec::new();
+        for time in [0.0, 0.1] {
+            widths.clear();
+            let _ = pass(&ctx, at(time), |ui| {
+                Table::new(ui).show(|builder, look| {
+                    for (label, _) in Q56_BOLD_SIZES {
+                        widths.push(look.title_width(label, None));
+                    }
+                    builder
+                        .column(Column::exact(80.0))
+                        .header(look.header_height(), |_| {})
+                        .body(|_| {});
+                });
+            });
+        }
+        let empty = widths.first().copied().ok_or("no width")?;
+        for ((label, qt), width) in Q56_BOLD_SIZES.iter().zip(&widths) {
+            assert!(
+                (width - empty - qt).abs() < 0.001,
+                "{label:?} at {ppp}: {} over the empty title, Qt's {qt}",
+                width - empty
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The widths [`tables::Look::title_width`] gives under `theme`, with a face for the header's
+/// weight and another for the selected title's (K248's bold), in a table whose header shows the
+/// sort indicator where `shown` and whose title is sorted where `sorted_title`: of
+/// "Modified date", of "", of "ID", of "Modified date" sorted; the width of
+/// "Modified date" in the bold title's face as a section measures it ([`label_width`]); and the
+/// cell margins left and right together.
+fn title_widths(
+    theme: &NtTheme,
+    (shown, sorted_title): (bool, bool),
+) -> Result<([f32; 4], f32, f32), String> {
+    use native_theme_egui::fonts::{FontBytes, FontPlan};
+    let [light, light_inactive, dark, dark_inactive] = [
+        ThemeContext::light(),
+        ThemeContext::light().with_window_active(false),
+        ThemeContext::dark(),
+        ThemeContext::dark().with_window_active(false),
+    ]
+    .map(|ctx| theme.resolve(&ctx));
+    let own = egui::FontDefinitions::default();
+    let bytes = |name: &str| FontBytes::Shared(std::sync::Arc::from(own.font_data[name].bytes()));
+    let (rest, bold) = (
+        light.list.header_label(q(S::NONE, false)),
+        light.list.header_label(q(S::SELECTED, false)),
+    );
+    let plan = FontPlan::new()
+        .face(&rest.family, rest.weight, rest.style, bytes("Ubuntu-Light"))
+        .face(&bold.family, bold.weight, bold.style, bytes("Hack"));
+    let atlas = ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive)
+        .fonts(plan)
+        .build()
+        .map_err(|e| format!("{e:?}"))?;
+    let header = atlas
+        .list_header_font(egui::Theme::Light)
+        .map_err(|e| format!("{e:?}"))?;
+    let font = egui::FontId::new(header.size, atlas.font_family(&bold));
+    let ctx = installed_atlas(&atlas);
+    let mut widths = [0.0; 4];
+    let sort = sorted_title.then_some(Sort::Ascending);
+    for time in [0.0, 0.1] {
+        let _ = pass(&ctx, at(time), |ui| {
+            Table::new(ui).sort_indicator(shown).show(|builder, look| {
+                widths = [
+                    look.title_width("Modified date", None),
+                    look.title_width("", None),
+                    look.title_width("ID", None),
+                    look.title_width("Modified date", Some(Sort::Ascending)),
+                ];
+                builder
+                    .column(Column::exact(80.0))
+                    .header(look.header_height(), |mut row| {
+                        let _ = look.title(&mut row, "Name", sort);
+                    })
+                    .body(|_| {});
+            });
+        });
+    }
+    let qt = label_width(&ctx, &font)?;
+    Ok((widths, qt, table_margins(&ctx)))
+}
+
+/// The cell margins left and right together of a table in `ctx`: its `Role::List` scope's,
+/// which [`Table::show`] lays it in.
+fn table_margins(ctx: &egui::Context) -> f32 {
+    let mut margins = 0.0;
+    let _ = pass(ctx, idle(), |ui| {
+        margins = ui
+            .native_scope(Role::List, RoleVariant::Normal, |ui| {
+                ui.visuals().table.cell_margin.sum().x
+            })
+            .inner;
+    });
+    margins
+}
+
+/// kde-more.md K1117 (probe Q56): where the theme states Qt's header sections (kde-breeze,
+/// `list.header_line_placement` `AliasedClipped`), a title's section is its size hint: 12 + Wb,
+/// Wb the label's width in the bold face as the section measures it ([`label_width`]: Qt's
+/// `QFontMetrics::size` in the test's face, egui's own Hack, in the family the atlas named
+/// for it), 14 more on every title while the
+/// header shows the sort indicator, as it does where the application says so and where a title
+/// of the table is sorted (offscreen Qt 6.12.1: `setSortingEnabled(true)` shows it, its room per
+/// header, not per section; the q56-rows addendum), here with the least section size taken away
+/// (its floor: [`a_title_sized_to_its_contents_is_never_below_the_least_section_size`]). Where
+/// the theme does not (adwaita), the indicator shown changes no title that is not sorted.
+#[test]
+fn where_the_theme_states_qts_sections_a_title_is_its_sections_hint() -> TestResult {
+    let kde = NtTheme::preset(Preset::KdeBreeze)
+        .with_transform(|r| r.list.header_min_section_size = None);
+    assert_eq!(
+        light(&kde).list.header_line_placement,
+        Some(native_theme_egui::native_theme::HeaderLinePlacement::AliasedClipped)
+    );
+    let ([long, empty, short, sorted], wb, _) = title_widths(&kde, (false, false))?;
+    let ([long_shown, empty_shown, short_shown, sorted_shown], _, _) =
+        title_widths(&kde, (true, false))?;
+    let ([long_by_sort, empty_by_sort, _, sorted_by_sort], _, _) =
+        title_widths(&kde, (false, true))?;
+    assert!(empty < short && short < long, "{empty} {short} {long}");
+    assert!(
+        (long - empty - wb).abs() < 0.001,
+        "12 + Wb against 12: {long} {empty} {wb}"
+    );
+    assert!(
+        (sorted - long - 14.0).abs() < 0.001,
+        "a sorted title: {sorted} {long}"
+    );
+    for (name, width, plain) in [
+        ("shown", long_shown, long),
+        ("shown", empty_shown, empty),
+        ("shown", short_shown, short),
+        ("a title sorted", long_by_sort, long),
+        ("a title sorted", empty_by_sort, empty),
+    ] {
+        assert!(
+            (width - plain - 14.0).abs() < 0.001,
+            "every title while the indicator is {name}: {width} {plain}"
+        );
+    }
+    assert!(
+        (sorted_shown - sorted).abs() < 0.001 && (sorted_by_sort - sorted).abs() < 0.001,
+        "sorted, shown or not"
+    );
+    let ctx = installed(&NtTheme::preset(Preset::Adwaita));
+    let mut own = [0.0; 2];
+    for (time, shown) in [(0.0, false), (0.1, false), (0.2, true), (0.3, true)] {
+        let _ = pass(&ctx, at(time), |ui| {
+            Table::new(ui).sort_indicator(shown).show(|builder, look| {
+                let at = usize::from(shown);
+                if let Some(width) = own.get_mut(at) {
+                    *width = look.title_width("Modified date", None);
+                }
+                builder
+                    .column(Column::exact(80.0))
+                    .header(look.header_height(), |mut row| {
+                        let _ = look.title(&mut row, "Name", None);
+                    })
+                    .body(|_| {});
+            });
+        });
+    }
+    let [hidden, shown] = own;
+    assert!(hidden > 0.0, "{own:?}");
+    assert_eq!(hidden, shown, "adwaita: the indicator shown adds nothing");
+    Ok(())
+}
+
+/// K1117's indicator room on every title while one is sorted: a sort set on the last title, or
+/// taken away, reaches the titles laid before it in the next pass only, so the table asks for
+/// that pass at once, and for none while the sort stays as it is; in it, every title has the
+/// room (kde-breeze, its least section size taken away, which would floor the room away).
+#[test]
+fn a_sort_set_or_taken_away_asks_for_the_pass_in_which_the_titles_agree() -> TestResult {
+    let ctx = installed(
+        &NtTheme::preset(Preset::KdeBreeze)
+            .with_transform(|r| r.list.header_min_section_size = None),
+    );
+    let lay = |time: f64, sorted: bool| -> Result<(std::time::Duration, f32), String> {
+        let mut first = 0.0;
+        let out = pass(&ctx, at(time), |ui| {
+            Table::new(ui).show(|builder, look| {
+                first = look.title_width("Name", None);
+                builder
+                    .column(Column::exact(80.0))
+                    .column(Column::exact(80.0))
+                    .header(look.header_height(), |mut row| {
+                        let _ = look.title(&mut row, "Name", None);
+                        let sort = sorted.then_some(Sort::Ascending);
+                        let _ = look.title(&mut row, "Size", sort);
+                    })
+                    .body(|_| {});
+            });
+        });
+        Ok((super::busy::repaint_delay(&out)?, first))
+    };
+    let mut time = 0.0;
+    let mut step = |sorted: bool| {
+        time += 1.0;
+        lay(time, sorted)
+    };
+    for _ in 0..3 {
+        let _ = step(false)?;
+    }
+    let (still, plain) = step(false)?;
+    assert!(
+        !still.is_zero(),
+        "the premise: an unsorted table at rest asks for no pass"
+    );
+    let (set, _) = step(true)?;
+    assert!(set.is_zero(), "a sort set asks for the next pass");
+    let (_, roomy) = step(true)?;
+    assert!(
+        (roomy - plain - 14.0).abs() < 0.001,
+        "the first title has the room in the next pass: {roomy} {plain}"
+    );
+    let mut kept = Vec::new();
+    for _ in 0..3 {
+        kept.push(step(true)?.0);
+    }
+    assert!(
+        kept.last().is_some_and(|delay| !delay.is_zero()),
+        "a sort kept asks for no pass once the table is still: {kept:?}"
+    );
+    let (gone, _) = step(false)?;
+    assert!(gone.is_zero(), "a sort taken away asks for the next pass");
+    let (_, back) = step(false)?;
+    assert!(
+        (back - plain).abs() < 0.001,
+        "the room gone: {back} {plain}"
+    );
+    let mut rest = Vec::new();
+    for _ in 0..3 {
+        rest.push(step(false)?.0);
+    }
+    assert!(
+        rest.last().is_some_and(|delay| !delay.is_zero()),
+        "then no pass more once the table is still: {rest:?}"
+    );
+    Ok(())
+}
+
+/// kde-more.md K1117, K1146: `list.header_min_section_size` (kde-breeze: stated at its default
+/// font) is the floor of a section sized to its contents, so a title's width is the greater of
+/// its hint and that size less the cell margins, the sort indicator shown or not, and with the
+/// size taken away the hint alone.
+#[test]
+fn a_title_sized_to_its_contents_is_never_below_the_least_section_size() -> TestResult {
+    let kde = NtTheme::preset(Preset::KdeBreeze);
+    let least = light(&kde)
+        .list
+        .header_min_section_size
+        .ok_or("kde-breeze states the least section size at its default font")?;
+    let unfloored = NtTheme::preset(Preset::KdeBreeze)
+        .with_transform(|r| r.list.header_min_section_size = None);
+    for setup in [(false, false), (true, false), (false, true)] {
+        let (floored, _, margins) = title_widths(&kde, setup)?;
+        let (hints, _, _) = title_widths(&unfloored, setup)?;
+        let [long, empty, ..] = hints;
+        assert!(
+            empty + margins < least && long + margins > least,
+            "{setup:?}: the empty title below the floor, the long one above: {hints:?} {least}"
+        );
+        for (width, hint) in floored.iter().zip(hints) {
+            assert!(
+                (width - hint.max(least - margins)).abs() < 0.001,
+                "{setup:?}: {floored:?} against the hints {hints:?}, {least} less {margins}"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// K1117's hint is a section's sized to its contents ("A section sized to its contents"): under
+/// kde-breeze a column given as `Column::auto` takes it, one given an exact width keeps its
+/// label's width with its padding, so a narrow title "#" lays no wider than its label needs.
+#[test]
+fn the_sections_hint_is_a_column_sized_to_its_contents_alone() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let mut seen = None;
+    for time in [0.0, 0.1] {
+        let _ = pass(&ctx, at(time), |ui| {
+            Table::new(ui).show(|builder, look| {
+                let columns = [tables::Column::exact(30.0), tables::Column::auto()];
+                let builder = look.columns(builder, columns);
+                seen = Some((
+                    look.fits_contents(0),
+                    look.fits_contents(1),
+                    look.title_room("#", None, false),
+                    look.title_width("#", None),
+                ));
+                builder
+                    .header(look.header_height(), |mut row| {
+                        look.each_col(&mut row, 2, |row, index| {
+                            let _ = look.title(row, if index == 0 { "#" } else { "Name" }, None);
+                        });
+                    })
+                    .body(|_| {});
+            });
+        });
+    }
+    let (exact, auto, label, hint) = seen.ok_or("the table laid")?;
+    assert!(!exact && auto, "exact {exact}, auto {auto}");
+    assert!(label < hint, "the label's width {label}, the hint {hint}");
     Ok(())
 }
 
@@ -5874,7 +6720,8 @@ fn a_line_at_the_last_columns_far_edge_is_the_themes() {
     use native_theme_egui::native_theme::Direction;
     // every theme with a grid width stated, as kde-breeze's (K818), so that egui_extras draws
     // the lines between two columns where the others state none
-    let width = "[widgets.list]\ngrid_width = 1.0\n";
+    // shown, as adwaita does not show its grid (GN-49)
+    let width = "[widgets.list]\ngrid_width = 1.0\ngrid_shown = true\n";
     let stated = |preset, line: bool| {
         let patch = format!("{width}grid_line_after_last_column = {line}\n");
         (
@@ -5950,9 +6797,11 @@ fn a_line_at_the_last_columns_far_edge_is_the_themes() {
 fn a_patched_far_line_is_drawn_or_left_against_the_preset() {
     use native_theme_egui::native_theme::Direction;
     for (preset, drawn) in [(Preset::Adwaita, true), (Preset::KdeBreeze, false)] {
-        // a grid width stated, as kde-breeze's (K818), so that egui_extras draws the lines
-        let patch =
-            format!("[widgets.list]\ngrid_width = 1.0\ngrid_line_after_last_column = {drawn}\n");
+        // a grid width stated, as kde-breeze's (K818), and the grid shown, which adwaita's is
+        // not (GN-49), so that egui_extras draws the lines
+        let patch = format!(
+            "[widgets.list]\ngrid_width = 1.0\ngrid_shown = true\ngrid_line_after_last_column = {drawn}\n"
+        );
         let theme = patched_theme(preset, &patch);
         assert_eq!(light(&theme).list.grid_line_after_last_column, Some(drawn));
         for direction in [Direction::Ltr, Direction::Rtl] {
@@ -6728,6 +7577,280 @@ fn below_one_the_rows_meet_on_whole_device_rows() -> TestResult {
     Ok(())
 }
 
+/// A striped table in `ctx`, `focused` or not, of twelve rows, row 3 selected, its body scrolled
+/// by `offset`, after three passes: the rectangles drawn, the header's bottom, and the tops of
+/// rows 0 and 1 as egui laid them.
+fn scrolled_rows(
+    ctx: &egui::Context,
+    focused: bool,
+    offset: f32,
+) -> Option<(Vec<egui::epaint::RectShape>, f32, [f32; 2])> {
+    let mut out = None;
+    let mut header = f32::NAN;
+    let mut tops = [f32::NAN; 2];
+    for _ in 0..3 {
+        out = Some(pass(ctx, idle(), |ui| {
+            Table::new(ui)
+                .focused(focused)
+                .striped(true)
+                .show(|builder, look| {
+                    builder
+                        .column(Column::exact(80.0))
+                        .column(Column::exact(80.0))
+                        .max_scroll_height(200.0)
+                        .vertical_scroll_offset(offset)
+                        .header(look.header_height(), |mut row| {
+                            header = look.title(&mut row, "Name", None).rect.bottom();
+                            let _ = look.title(&mut row, "Size", None);
+                        })
+                        .body(|mut body| {
+                            let rows: Rows<'_> = look.body(&mut body);
+                            for i in 0..12_usize {
+                                body.row(look.row_height(), |row| {
+                                    let _ = rows.row(row, i == 3, |row| {
+                                        row.col(|ui| {
+                                            if let Some(top) = tops.get_mut(i) {
+                                                *top = ui.max_rect().top();
+                                            }
+                                            ui.label(format!("row {i}"));
+                                        });
+                                        row.col(|ui| {
+                                            ui.label("cell");
+                                        });
+                                    });
+                                });
+                            }
+                        });
+                });
+        }));
+    }
+    out.map(|out| (rects(&out), header, tops))
+}
+
+/// The device rows r(s × y) gives at `scale`, `r(v)` being `floor(v + 0.5)`: both where s × y
+/// lies within the `f32` error of a tie.
+fn centre_rule(y: f64, scale: f64) -> [f64; 2] {
+    let at = scale * y;
+    [(at + 0.5 - 1e-4).floor(), (at + 0.5 + 1e-4).floor()]
+}
+
+/// The rectangles of `drawn` filled in one of `fills` that show a whole row: not cut by the
+/// table's bottom, where every row below the view ends, cut to nothing past it (the rows' fills
+/// are cut to the table's rectangle, `Look::finish_rows`).
+fn whole_row_fills(
+    drawn: &[egui::epaint::RectShape],
+    fills: [egui::Color32; 2],
+) -> Vec<&egui::epaint::RectShape> {
+    let filled: Vec<&egui::epaint::RectShape> =
+        drawn.iter().filter(|d| fills.contains(&d.fill)).collect();
+    let end = filled
+        .iter()
+        .map(|d| d.rect.bottom())
+        .fold(f32::NEG_INFINITY, f32::max);
+    filled
+        .into_iter()
+        .filter(|d| d.rect.top() < d.rect.bottom() && d.rect.bottom() < end)
+        .collect()
+}
+
+/// kde-more.md K1088: below 1, in a kde-breeze table without its grid, striped, row 3 selected,
+/// its body scrolled by v = 0 to 12 points, a row whose top at rest in the table's frame is Y,
+/// scrolled to B = Y − v, fills from r(s × B) to the device row before the next row's start,
+/// r(s × (B + h)), h the row's height, `r(v)` being `floor(v + 0.5)`: the alternate rows' fills
+/// and the selected row's highlight, of the rows wholly in the view ([`whole_row_fills`]), at 0.9, 0.8, 0.75, 0.7, 0.6 and 0.5, focused and not (the
+/// centre rule of K386 and K508 under scrolling). Where the theme states no Qt raster
+/// (`layout.raster_rule`), egui's own: the fills moved by the whole device pixels egui moved
+/// the content by, off Qt's rows somewhere.
+#[test]
+fn below_one_a_scrolled_rows_fill_lies_on_the_centre_rule_of_its_place() -> TestResult {
+    let theme =
+        NtTheme::preset(Preset::KdeBreeze).with_transform(|r| r.list.grid_shown = Some(false));
+    let unruled = NtTheme::preset(Preset::KdeBreeze).with_transform(|r| {
+        r.list.grid_shown = Some(false);
+        r.layout.raster_rule = None;
+    });
+    let r = light(&theme);
+    let mut egui_off = 0;
+    for s in [0.9_f32, 0.8, 0.75, 0.7, 0.6, 0.5] {
+        let scale = native_theme_egui::pixels::device_scale(s);
+        for focused in [true, false] {
+            let view = if focused { S::NONE } else { S::UNFOCUSED_VIEW };
+            let stripe = reads::fill_of(&r.list.row(q(view, true)), "test")
+                .ok()
+                .flatten()
+                .ok_or("an alternate row's fill")?;
+            let selected =
+                reads::fill_of(&r.list.highlight(q(S::SELECTED.union(view), true)), "test")
+                    .ok()
+                    .flatten()
+                    .ok_or("a selected row's fill")?;
+            for (themed, qt) in [(&theme, true), (&unruled, false)] {
+                let ctx = installed_still(themed);
+                ctx.set_pixels_per_point(s);
+                let mut rule = None;
+                let _ = pass(&ctx, idle(), |ui| {
+                    ui.native_scope(Role::List, RoleVariant::Normal, |ui| {
+                        rule = Some(ui.visuals().table.header_stroke.width);
+                    });
+                });
+                let rule = rule.ok_or("the list scope")?;
+                let (_, header, tops) = scrolled_rows(&ctx, focused, 0.0).ok_or("at rest")?;
+                let rest = header + rule;
+                let h = tops[1] - tops[0];
+                assert!(h > 10.0, "{s}: the row's height {h}");
+                for v in 0..=12_u8 {
+                    let v = f32::from(v);
+                    let (drawn, _, _) = scrolled_rows(&ctx, focused, v).ok_or("scrolled")?;
+                    let mut met = (0, 0);
+                    let fills = whole_row_fills(&drawn, [stripe, selected]);
+                    for d in fills {
+                        // egui's rounding of the rectangle to device pixels
+                        let device = |y: f32| f64::from((y * s).round());
+                        let (top, bottom) = (device(d.rect.top()), device(d.rect.bottom()));
+                        // the row filled, by its top at rest; none of the body's, the header's
+                        let i = ((d.rect.top() + v - rest) / h).round();
+                        if !(0.0..12.0).contains(&i) {
+                            continue;
+                        }
+                        let b = f64::from(rest) + f64::from(i) * f64::from(h) - f64::from(v);
+                        let fits = centre_rule(b, scale).contains(&top)
+                            && centre_rule(b + f64::from(h), scale).contains(&bottom);
+                        let case = format!(
+                            "{s}, focused {focused}, v {v}, row {i}: device rows {top} to \
+                             {bottom}, B {b}"
+                        );
+                        if qt {
+                            assert!(fits, "{case}");
+                        } else if !fits {
+                            egui_off += 1;
+                        }
+                        if d.fill == selected {
+                            met.1 += 1;
+                        } else {
+                            met.0 += 1;
+                        }
+                    }
+                    // the alternate rows wholly in the view, two at least, and the selected one
+                    assert!(met.0 >= 2 && met.1 >= 1, "{s}, v {v}: fills met {met:?}");
+                }
+            }
+        }
+    }
+    assert!(egui_off > 0, "egui's own fills nowhere off Qt's rows");
+    Ok(())
+}
+
+/// kde-more.md K1089 (K720): below 1, in a kde-breeze table with its grid, striped, row 3
+/// selected, its body scrolled by v = 0 to 12 points, the line between two rows lies on the
+/// device row floor(s × (c − v)), c its middle at rest in the table's frame, and a row fills
+/// from the device row after the line above it, not from the centre rule's row, at least to the
+/// one before its line below, the alternate rows' fills and the selected row's highlight alike
+/// (of the rows wholly in the view, [`whole_row_fills`]),
+/// at 0.9, 0.8, 0.75, 0.7 and 0.6, focused and not; its bottom keeps the centre rule, under the
+/// line below where that reaches it (K508). Where the theme states no Qt raster
+/// (`layout.raster_rule`), egui's own: its fills off those rows somewhere.
+#[test]
+fn below_one_a_rows_fill_follows_the_grids_lines() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let unruled = NtTheme::preset(Preset::KdeBreeze).with_transform(|r| {
+        r.layout.raster_rule = None;
+    });
+    let r = light(&theme);
+    let mut egui_off = 0;
+    for s in [0.9_f32, 0.8, 0.75, 0.7, 0.6] {
+        let scale = native_theme_egui::pixels::device_scale(s);
+        // the device row the thin pen lays a line whose middle is c on, either where s × c lies
+        // within the `f32` error of a whole one
+        let line = |c: f64| {
+            let at = scale * c;
+            [(at - 1e-4).floor(), (at + 1e-4).floor()]
+        };
+        for focused in [true, false] {
+            let view = if focused { S::NONE } else { S::UNFOCUSED_VIEW };
+            let stripe = reads::fill_of(&r.list.row(q(view, true)), "test")
+                .ok()
+                .flatten()
+                .ok_or("an alternate row's fill")?;
+            let selected =
+                reads::fill_of(&r.list.highlight(q(S::SELECTED.union(view), true)), "test")
+                    .ok()
+                    .flatten()
+                    .ok_or("a selected row's fill")?;
+            for (themed, qt) in [(&theme, true), (&unruled, false)] {
+                let ctx = installed_still(themed);
+                ctx.set_pixels_per_point(s);
+                let mut rules = None;
+                let _ = pass(&ctx, idle(), |ui| {
+                    ui.native_scope(Role::List, RoleVariant::Normal, |ui| {
+                        let table = ui.visuals().table;
+                        rules = Some((table.header_stroke.width, table.row_stroke.width));
+                    });
+                });
+                let (rule, row_line) = rules.ok_or("the list scope")?;
+                assert!(row_line > 0.0, "{s}: the grid's lines across");
+                let (_, header, tops) = scrolled_rows(&ctx, focused, 0.0).ok_or("at rest")?;
+                let rest = header + rule;
+                let h = tops[1] - tops[0];
+                assert!(h > 10.0, "{s}: the row's height {h}");
+                for v in 0..=12_u8 {
+                    let v = f32::from(v);
+                    let (drawn, _, _) = scrolled_rows(&ctx, focused, v).ok_or("scrolled")?;
+                    let mut met = (0, 0);
+                    let fills = whole_row_fills(&drawn, [stripe, selected]);
+                    for d in fills {
+                        // egui's rounding of the rectangle to device pixels
+                        let device = |y: f32| f64::from((y * s).round());
+                        let (top, bottom) = (device(d.rect.top()), device(d.rect.bottom()));
+                        // the row filled, by its top at rest; none of the body's, the header's
+                        let i = ((d.rect.top() + v - rest) / h).round();
+                        if !(0.0..12.0).contains(&i) {
+                            continue;
+                        }
+                        // from the device row after the line above the row, the middle of which
+                        // lies half a line above the row's top B, scrolled (the first row has
+                        // none above it: the centre rule, K1088), to the row's bottom by the
+                        // centre rule, which reaches at least the device row before the line
+                        // below (K1089) and lies under that line where it reaches it (K508)
+                        let b = f64::from(rest) + f64::from(i) * f64::from(h) - f64::from(v);
+                        let half = 0.5 * f64::from(row_line);
+                        let above = if i > 0.0 {
+                            line(b - half).map(|row| row + 1.0)
+                        } else {
+                            centre_rule(b, scale)
+                        };
+                        let below = centre_rule(b + f64::from(h - row_line), scale);
+                        let next = line(b + f64::from(h) - half);
+                        let fits = above.contains(&top)
+                            && below.contains(&bottom)
+                            && next.iter().all(|row| bottom >= *row);
+                        let case = format!(
+                            "{s}, focused {focused}, v {v}, row {i}: device rows {top} to \
+                             {bottom}, not {above:?} to {below:?}, the next line on {next:?}"
+                        );
+                        if qt {
+                            assert!(fits, "{case}");
+                        } else if !fits {
+                            egui_off += 1;
+                        }
+                        if d.fill == selected {
+                            met.1 += 1;
+                        } else {
+                            met.0 += 1;
+                        }
+                    }
+                    // the alternate rows wholly in the view, two at least, and the selected one
+                    assert!(met.0 >= 2 && met.1 >= 1, "{s}, v {v}: fills met {met:?}");
+                }
+            }
+        }
+    }
+    assert!(
+        egui_off > 0,
+        "egui's own fills nowhere off the grid's lines"
+    );
+    Ok(())
+}
+
 /// Probe Q32's tints of kde-breeze light (kde-more.md K747, K751; `SELECTED_EDGE_FILLS`): at a
 /// scale, the top edge or not, and the selected row's share of the device row in hundredths, the
 /// colour with the view's focus and without it.
@@ -6887,4 +8010,74 @@ fn a_selected_alternate_rows_edge_rows_are_q32s() -> TestResult {
         "every tint of Q32's table met"
     );
     Ok(())
+}
+
+/// Where the table keeps the widths itself (kde-breeze, `list.header_line_placement`
+/// `AliasedClipped`, kde-more.md K1085) its first passes are egui_extras' own: egui_extras' first
+/// pass measures a column sized to its contents at its suggested width, its cells laid from the
+/// last pass's widths, so in the first pass the cells after the first stand where the columns
+/// laid before them measured; the table's own columns lay the same widths and the same cells as
+/// the same columns given to egui_extras' builder, in every pass from the first.
+#[test]
+fn where_the_table_keeps_the_widths_its_first_passes_are_egui_extras_own() {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    assert_eq!(
+        light(&theme).list.header_line_placement,
+        Some(native_theme_egui::native_theme::HeaderLinePlacement::AliasedClipped)
+    );
+    let passes = |ours: bool| {
+        let ctx = installed(&theme);
+        let mut all = Vec::new();
+        for _ in 0..4 {
+            let mut seen = (Vec::new(), Vec::new());
+            let _ = pass(&ctx, idle(), |ui| {
+                Table::new(ui).show(|builder, look| {
+                    let builder = builder.resizable(true);
+                    let builder = if ours {
+                        let columns = [
+                            tables::Column::initial(60.0).at_least(40.0),
+                            tables::Column::auto().clip(true).resizable(true),
+                            tables::Column::remainder().at_most(400.0),
+                        ];
+                        look.columns(builder, columns)
+                    } else {
+                        builder
+                            .column(Column::initial(60.0).at_least(40.0))
+                            .column(Column::auto().clip(true).resizable(true))
+                            .column(Column::remainder().at_most(400.0))
+                    };
+                    builder.body(|mut body| {
+                        seen.0 = body.widths().to_vec();
+                        let rows = look.body(&mut body);
+                        body.row(look.row_height(), |row| {
+                            let _ = rows.row(row, false, |row| {
+                                for text in ["a", "a longer text", "c"] {
+                                    let (r, _) = row.col(|ui| {
+                                        ui.label(text);
+                                    });
+                                    seen.1.push(r);
+                                }
+                            });
+                        });
+                    });
+                });
+            });
+            all.push(seen);
+        }
+        all
+    };
+    let (ours, own) = (passes(true), passes(false));
+    let first = ours
+        .first()
+        .map(|(_, cells)| cells.clone())
+        .unwrap_or_default();
+    let last = ours
+        .last()
+        .map(|(_, cells)| cells.clone())
+        .unwrap_or_default();
+    assert!(
+        matches!((first.get(1), last.get(1)), (Some(a), Some(b)) if a.left() < b.left()),
+        "the first pass lays the second cell left of where it stands after: {first:?} {last:?}"
+    );
+    assert_eq!(ours, own);
 }

@@ -673,6 +673,37 @@ fn a_checked_switch_reads_its_checked_disabled_and_outlined_thumb() -> TestResul
     Ok(())
 }
 
+/// The thumb's edge stands `switch.thumb_inset` from the track's end where the theme states it
+/// (kde-breeze, K830: 0, flush), on at the trailing end; a patch's 3 moves it 3 in.
+#[test]
+fn a_switch_thumb_stands_at_its_stated_inset() -> TestResult {
+    use crate::switch::Geometry;
+    for inset in [None, Some(3.0_f32)] {
+        let patch = inset.map_or(String::new(), |inset| {
+            format!("[widgets.switch]\nthumb_inset = {inset}\n")
+        });
+        let r = patched(Preset::KdeBreeze, &patch)?;
+        let stated = r.switch.thumb_inset.ok_or("kde-breeze states the inset")?;
+        let g = Geometry::of(&r).ok_or("no geometry")?;
+        let ctx = patched_installed(Preset::KdeBreeze, &patch)?;
+        let add = |ui: &mut egui::Ui| ui.add(Switch::new(&mut true));
+        let _ = response(&ctx, at(1.0), add);
+        let (out, shown) = response(&ctx, at(1.0), add);
+        let track = Parts::of(&shown)
+            .unwrap_or_default()
+            .get("track")
+            .ok_or("no track")?;
+        let thumb = circles(&out).into_iter().next().ok_or("no thumb drawn")?;
+        let want = track.right() - stated - 0.5 * g.thumb;
+        assert!(
+            (thumb.center.x - want).abs() <= 0.5,
+            "{inset:?}: the thumb's centre at {}, not {want}",
+            thumb.center.x
+        );
+    }
+    Ok(())
+}
+
 /// A hovered track's stated fill is the whole fill it shows, taken as it is (spec §6, step 2),
 /// not laid over its rest fill: windows-11's hovered on track is WinUI's
 /// AccentFillColorSecondary, the accent at 0.9 opacity, `#0067c0e6` in light

@@ -7,14 +7,14 @@ use super::*;
 use std::cell::{Cell, RefCell};
 
 use native_theme_egui::egui::containers::menu::MenuConfig;
-use native_theme_egui::native_theme::WidgetState;
 use native_theme_egui::native_theme::fonts::{MnemonicLineHost, QtMnemonicLine};
+use native_theme_egui::native_theme::{FontHinting, WidgetState};
 
 use crate::menu::{BarTitle, Item, SubMenu};
 
 /// A key press typing `ch`, with Alt and Shift as told: its key where egui names one and its
 /// text, the modifiers held, as egui-winit hands them on.
-fn typed(ch: char, alt: bool, shift: bool) -> (egui::Modifiers, Vec<egui::Event>) {
+pub(super) fn typed(ch: char, alt: bool, shift: bool) -> (egui::Modifiers, Vec<egui::Event>) {
     let modifiers = egui::Modifiers {
         alt,
         shift,
@@ -214,14 +214,14 @@ fn button_events(pos: egui::Pos2, pressed: bool) -> Vec<egui::Event> {
 
 /// The window of [`Window::new`] under Breeze, two quiet passes in.
 fn breeze() -> Window {
-    let window = Window::new(&NtTheme::preset(Preset::KdeBreeze));
+    let window = Window::new(&kde_hinted());
     let _ = window.pass(Vec::new());
     let _ = window.pass(Vec::new());
     window
 }
 
 /// The text of every text shape in a pass.
-fn texts(out: &egui::FullOutput) -> Vec<String> {
+pub(super) fn texts(out: &egui::FullOutput) -> Vec<String> {
     flat(&out.shapes)
         .into_iter()
         .filter_map(|s| match s {
@@ -232,7 +232,7 @@ fn texts(out: &egui::FullOutput) -> Vec<String> {
 }
 
 /// The text shape showing `text` in a pass.
-fn text_shape(out: &egui::FullOutput, text: &str) -> Option<egui::epaint::TextShape> {
+pub(super) fn text_shape(out: &egui::FullOutput, text: &str) -> Option<egui::epaint::TextShape> {
     flat(&out.shapes).into_iter().find_map(|s| match s {
         egui::Shape::Text(t) if t.galley.text() == text => Some(t),
         _ => None,
@@ -241,7 +241,7 @@ fn text_shape(out: &egui::FullOutput, text: &str) -> Option<egui::epaint::TextSh
 
 /// The rectangles filled in a pass that lie inside `rect` and are at most two pixels tall: the
 /// mnemonics' lines.
-fn lines_in(out: &egui::FullOutput, rect: egui::Rect) -> Vec<egui::epaint::RectShape> {
+pub(super) fn lines_in(out: &egui::FullOutput, rect: egui::Rect) -> Vec<egui::epaint::RectShape> {
     rects(out)
         .into_iter()
         .filter(|s| s.fill != egui::Color32::TRANSPARENT)
@@ -288,7 +288,7 @@ fn alt_and_a_disabled_titles_letter_opens_nothing() {
 /// opens nothing (`&Go`'s turn), Alt+G again `&Gear`'s menu, and after Escape the same again.
 #[test]
 fn alt_and_a_disabled_titles_letter_is_used_up_and_takes_its_turn() -> TestResult {
-    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let ctx = installed(&kde_hinted());
     let field = RefCell::new(String::new());
     let shown: RefCell<Vec<&str>> = RefCell::new(Vec::new());
     let focus_field = Cell::new(false);
@@ -460,7 +460,7 @@ fn shift_and_a_capital_triggers_its_entry() -> TestResult {
     window.click_title(0)?;
     let _ = window.pass(typed('N', false, true).1);
     assert_eq!(window.clicked(), ["&New"]);
-    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let ctx = installed(&kde_hinted());
     let clicked = RefCell::new(Vec::new());
     let titles = RefCell::new(None);
     let clock = Cell::new(0.0);
@@ -519,11 +519,11 @@ fn the_line_shows_by_the_mode_and_the_keys_work_under_every_mode() -> TestResult
         (Some("always"), true, true),
     ] {
         let theme = match mode {
-            Some(mode) => patched_theme(
+            Some(mode) => hinted(patched_theme(
                 Preset::KdeBreeze,
                 &format!("[typography]\nmnemonic_underline = \"{mode}\"\n"),
-            ),
-            None => NtTheme::preset(Preset::KdeBreeze),
+            )),
+            None => kde_hinted(),
         };
         let window = Window::new(&theme);
         let _ = window.pass(Vec::new());
@@ -647,10 +647,10 @@ fn the_mnemonic_line_is_qts_where_the_theme_states_it() -> TestResult {
         } else {
             ""
         };
-        let theme = patched_theme(
+        let theme = hinted(patched_theme(
             Preset::Adwaita,
             &format!("[typography]\nmnemonic_underline = \"always\"\n{band}"),
-        );
+        ));
         for ppp in [1.0, 2.0] {
             let window = Window::new(&theme);
             window.ctx.set_pixels_per_point(ppp);
@@ -710,7 +710,7 @@ fn the_mnemonic_line_is_qts_where_the_theme_states_it() -> TestResult {
 /// end, the F's advance wide, as in a bar laid from left to right: the core's band.
 #[test]
 fn a_titles_line_from_right_to_left_lies_under_its_letter() -> TestResult {
-    let theme = NtTheme::preset(Preset::KdeBreeze)
+    let theme = kde_hinted()
         .with_transform(|r| r.context.direction = native_theme_egui::native_theme::Direction::Rtl);
     let window = Window::new(&theme);
     let _ = window.pass(Vec::new());
@@ -739,10 +739,21 @@ fn a_titles_line_from_right_to_left_lies_under_its_letter() -> TestResult {
 /// and size it is drawn in, Qt's baseline the face's ascent below the top of the row the galley
 /// is laid at (K672, K673), the pen from the row's start and leading space (K638) to its first
 /// advance.
-fn qt_line(
+pub(super) fn qt_line(
     ctx: &egui::Context,
     text: &egui::epaint::TextShape,
     host: MnemonicLineHost,
+) -> Result<QtMnemonicLine, String> {
+    // the tests' kde-breeze as a session that read slight hinting gives it ([`kde_hinted`])
+    qt_line_hinted(ctx, text, host, Some(FontHinting::Slight))
+}
+
+/// [`qt_line`] under the system's font hinting `hinting` (K783).
+fn qt_line_hinted(
+    ctx: &egui::Context,
+    text: &egui::epaint::TextShape,
+    host: MnemonicLineHost,
+    hinting: Option<FontHinting>,
 ) -> Result<QtMnemonicLine, String> {
     let ppp = ctx.pixels_per_point();
     let row = text.galley.rows.first().ok_or("no row")?;
@@ -750,7 +761,7 @@ fn qt_line(
     let section = text.galley.job.sections.first().ok_or("no section")?;
     let font = &section.format.font_id;
     let ascent = ctx
-        .fonts(|f| native_theme_egui::fonts::line_ascent(f.definitions(), font))
+        .fonts(|f| native_theme_egui::fonts::line_ascent(f.definitions(), font, ppp, hinting))
         .ok_or("the core's ascent reaches egui's face")?;
     let base = text.pos.y + row.pos.y + ascent;
     let start = (text.pos.x * ppp).round() / ppp + row.pos.x + section.leading_space;
@@ -760,12 +771,95 @@ fn qt_line(
             font,
             glyph.chr,
             ppp,
+            hinting,
             host,
             base,
             start..start + glyph.advance_width,
         )
     })
     .ok_or_else(|| "the core's rule reaches egui's face".to_owned())
+}
+
+/// K783: under hinting medium or full at scale 1 a title's line lies under Qt's hinted
+/// baseline, the face's ascent and descent each whole; the theme's
+/// `typography.rendering.hinting` reaches the band. Slight keeps light's band, as does a hinting
+/// not read, which the atlas reports.
+#[test]
+fn a_titles_line_follows_the_systems_hinting() -> TestResult {
+    let band_under = |hinting: Option<FontHinting>| -> Result<_, Box<dyn std::error::Error>> {
+        let [light, light_inactive, dark, dark_inactive] = [
+            ThemeContext::light(),
+            ThemeContext::light().with_window_active(false),
+            ThemeContext::dark(),
+            ThemeContext::dark().with_window_active(false),
+        ]
+        .map(|ctx| {
+            let mut r = NtTheme::preset(Preset::KdeBreeze).resolve(&ctx);
+            r.typography.rendering.hinting = hinting;
+            r
+        });
+        let atlas = ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive).build()?;
+        let unread = atlas.notes().iter().any(|note| {
+            matches!(note, native_theme_egui::Note::Unread { path, .. }
+                if *path == "typography.rendering.hinting")
+        });
+        assert_eq!(
+            unread,
+            hinting.is_none(),
+            "{hinting:?}: the hinting not read is reported"
+        );
+        assert_eq!(
+            native_theme_egui::widgets::mnemonic_line_unmapped(&light)
+                .iter()
+                .map(native_theme_egui::Unmapped::home)
+                .collect::<Vec<_>>(),
+            if hinting.is_none() {
+                vec!["typography.rendering.hinting"]
+            } else {
+                Vec::new()
+            },
+            "{hinting:?}: the line's homes"
+        );
+        if hinting.is_none() {
+            let mut no_band = light.clone();
+            no_band.typography.mnemonic_line = None;
+            assert!(
+                native_theme_egui::widgets::mnemonic_line_unmapped(&no_band).is_empty(),
+                "no band"
+            );
+        }
+        let window = Window::with_ctx(installed_atlas(&atlas));
+        let _ = window.pass(Vec::new());
+        let _ = window.pass(Vec::new());
+        window.modifiers.set(egui::Modifiers::ALT);
+        let _ = window.pass(Vec::new());
+        let out = window.pass(Vec::new());
+        let title = *window.seen.borrow().titles.first().ok_or("no title")?;
+        let lines = lines_in(&out, title.expand2(egui::vec2(0.0, 8.0)));
+        let [line] = <[_; 1]>::try_from(lines).map_err(|l| format!("{hinting:?}: {l:?}"))?;
+        let text = text_shape(&out, "File").ok_or("no text")?;
+        let qt = qt_line_hinted(&window.ctx, &text, MnemonicLineHost::MenuBarTitle, hinting)?;
+        let band = egui::Rect::from_min_max(
+            egui::pos2(qt.left, qt.top),
+            egui::pos2(qt.right, qt.top + qt.height),
+        );
+        assert_eq!(line.rect, band, "{hinting:?}: the core's hinted band");
+        Ok(line.rect)
+    };
+    // a hinting not read is laid by the light functions (the ruling of 2026-12-27), slight's
+    let light = band_under(Some(FontHinting::Slight))?;
+    assert_eq!(
+        band_under(None)?,
+        light,
+        "an unread hinting lays light's line"
+    );
+    let full = band_under(Some(FontHinting::Full))?;
+    assert_ne!(
+        full, light,
+        "the case this covers: the hinted baseline moves the band"
+    );
+    assert_eq!(band_under(Some(FontHinting::Medium))?, full);
+    Ok(())
 }
 
 /// K613, K668, K669: an entry's line with Alt held: the core's band for the face egui draws the
@@ -851,7 +945,7 @@ fn a_split_title_is_centred_on_its_drawn_width_and_an_entry_keeps_its_start() ->
     for ppp in [1.0, 2.0] {
         for label in ["T&o", "&AV", "A&V"] {
             let shown: String = label.chars().filter(|c| *c != '&').collect();
-            let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+            let ctx = installed(&kde_hinted());
             ctx.set_pixels_per_point(ppp);
             let window = TitleBar::new(ctx, vec![(label, vec![label])]);
             let _ = window.pass(Vec::new());
@@ -927,7 +1021,7 @@ fn an_entry_whose_mark_ends_it_is_cut_at_its_whole_pixel_rect() -> TestResult {
         .into_iter()
         .flat_map(|label| [1.0, 1.25, 2.0].map(|ppp| (label, ppp)))
     {
-        let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+        let ctx = installed(&kde_hinted());
         ctx.set_pixels_per_point(ppp);
         let window = TitleBar::new(ctx, vec![("&Go", vec![label])]);
         let _ = window.pass(Vec::new());
@@ -969,9 +1063,10 @@ fn an_entry_whose_mark_ends_it_is_cut_at_its_whole_pixel_rect() -> TestResult {
         let left = (text.pos.x * ppp).round() / ppp;
         let start = left + text.galley.rect.left();
         let pen = left + row.pos.x + section.leading_space + before;
+        let slight = Some(FontHinting::Slight);
         let ascent = window
             .ctx
-            .fonts(|f| native_theme_egui::fonts::line_ascent(f.definitions(), font))
+            .fonts(|f| native_theme_egui::fonts::line_ascent(f.definitions(), font, ppp, slight))
             .ok_or("the core's ascent reaches egui's face")?;
         let base = text.pos.y + row.pos.y + ascent;
         let band = window
@@ -982,6 +1077,7 @@ fn an_entry_whose_mark_ends_it_is_cut_at_its_whole_pixel_rect() -> TestResult {
                     font,
                     o.chr,
                     ppp,
+                    slight,
                     MnemonicLineHost::MenuEntry,
                     base,
                     pen..pen + o.advance_width,
@@ -1166,7 +1262,7 @@ impl TitleBar {
 
     /// Whether the title `at` is drawn in the open look in `out`, its menu shown or not.
     fn lit(&self, out: &egui::FullOutput, at: usize) -> Result<bool, String> {
-        let r = light(&NtTheme::preset(Preset::KdeBreeze));
+        let r = light(&kde_hinted());
         let open = native_theme_egui::fill_of(&r.menu_bar.item(WidgetState::OPEN), "open")
             .map_err(|e| format!("{e:?}"))?
             .ok_or("no open fill")?;
@@ -1182,7 +1278,7 @@ impl TitleBar {
 #[test]
 fn titles_sharing_a_letter_take_it_in_turn_across_closes_and_windows() -> TestResult {
     let window = TitleBar::new(
-        installed(&NtTheme::preset(Preset::KdeBreeze)),
+        installed(&kde_hinted()),
         vec![
             ("&File", vec!["&New"]),
             ("F&ormat", vec!["&Bold"]),
@@ -1221,7 +1317,7 @@ fn titles_sharing_a_letter_take_it_in_turn_across_closes_and_windows() -> TestRe
         assert!(window.menus().is_empty(), "{what}: Escape");
     }
     let window = TitleBar::new(
-        installed(&NtTheme::preset(Preset::KdeBreeze)),
+        installed(&kde_hinted()),
         vec![
             ("&Edit", vec!["&Undo"]),
             ("&Empty", vec![]),
@@ -1266,7 +1362,7 @@ fn titles_sharing_a_letter_take_it_in_turn_across_closes_and_windows() -> TestRe
 #[test]
 fn a_hidden_or_disabled_bar_leaves_its_letters_to_the_window() -> TestResult {
     let window = TitleBar::new(
-        installed(&NtTheme::preset(Preset::KdeBreeze)),
+        installed(&kde_hinted()),
         vec![("&File", vec!["&New"]), ("&Format", vec!["&Plain"])],
     );
     let quiet = || {
@@ -1306,7 +1402,7 @@ fn a_hidden_or_disabled_bar_leaves_its_letters_to_the_window() -> TestResult {
 /// `&Format`.
 #[test]
 fn a_stale_place_of_a_letter_starts_its_turn_again() -> TestResult {
-    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let ctx = installed(&kde_hinted());
     let three = TitleBar::new(
         ctx.clone(),
         vec![
@@ -1345,7 +1441,7 @@ fn a_stale_place_of_a_letter_starts_its_turn_again() -> TestResult {
 fn an_empty_titles_letter_lights_it_and_a_lit_bar_takes_letters_as_a_closed_one() -> TestResult {
     for by_click in [false, true] {
         let window = TitleBar::new(
-            installed(&NtTheme::preset(Preset::KdeBreeze)),
+            installed(&kde_hinted()),
             vec![
                 ("&File", vec!["&New", "&Open"]),
                 ("E&mpty", vec![]),
@@ -1460,7 +1556,7 @@ fn a_key_a_submenu_leaves_unanswered_does_not_reach_its_parent() -> TestResult {
 /// nothing and is used up, the menu staying.
 #[test]
 fn a_context_menu_takes_letters() -> TestResult {
-    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let ctx = installed(&kde_hinted());
     let clicked = RefCell::new(Vec::new());
     let shown = RefCell::new(Vec::new());
     let place = Cell::new(egui::Rect::NOTHING);
@@ -1587,7 +1683,7 @@ fn a_context_menu_takes_letters() -> TestResult {
 /// empty, and the application's input shows neither the press nor the text.
 #[test]
 fn a_key_a_bars_menu_passes_on_reaches_no_shortcut_and_no_field() -> TestResult {
-    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let ctx = installed(&kde_hinted());
     let field = RefCell::new(String::new());
     let shown: RefCell<Vec<&str>> = RefCell::new(Vec::new());
     let title = Cell::new(egui::Rect::NOTHING);
@@ -1684,7 +1780,7 @@ fn a_key_a_bars_menu_passes_on_reaches_no_shortcut_and_no_field() -> TestResult 
 /// dialog is closed, Alt+F opens `&File`.
 #[test]
 fn a_bar_under_an_open_dialog_takes_no_letter() -> TestResult {
-    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let ctx = installed(&kde_hinted());
     let open = Cell::new(true);
     let shown = Cell::new(false);
     let left: RefCell<Vec<String>> = RefCell::new(Vec::new());
@@ -1746,6 +1842,159 @@ fn a_bar_under_an_open_dialog_takes_no_letter() -> TestResult {
     Ok(())
 }
 
+thread_local! {
+    /// The events the next pass of [`in_a_window_shown_inside_another_its_own_modal_rules_its_letters`]'s
+    /// inner window gets.
+    static INNER_EVENTS: RefCell<Vec<egui::Event>> = const { RefCell::new(Vec::new()) };
+}
+
+/// A window shown inside another's pass (`Context::show_viewport_immediate`, a native window of
+/// its own) reads its own modal layer and popups for its mnemonics, not the outer window's,
+/// whose memory egui takes back as the inner pass ends: with a dialog open in the outer window,
+/// Alt+G in the inner one clicks its `&Go`.
+#[test]
+fn in_a_window_shown_inside_another_its_own_modal_rules_its_letters() -> TestResult {
+    let ctx = installed(&kde_hinted());
+    ctx.set_embed_viewports(false);
+    let clock = std::rc::Rc::new(Cell::new(0.0));
+    let inner_clock = std::rc::Rc::clone(&clock);
+    egui::Context::set_immediate_viewport_renderer(move |ctx, mut viewport| {
+        let events = INNER_EVENTS.with(|e| e.take());
+        let input = egui::RawInput {
+            viewport_id: viewport.ids.this,
+            viewports: std::iter::once((viewport.ids.this, egui::ViewportInfo::default()))
+                .collect(),
+            time: Some(inner_clock.get()),
+            events,
+            focused: true,
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| (viewport.viewport_ui_cb)(ui));
+        out.textures_delta.clear();
+    });
+    let inner = egui::ViewportId::from_hash_of("inner window");
+    let went = Cell::new(0_u32);
+    let step = |modifiers: egui::Modifiers, events: Vec<egui::Event>| {
+        clock.set(clock.get() + 0.25);
+        let mut events = events;
+        events.insert(0, egui::Event::ModifiersChanged(modifiers));
+        INNER_EVENTS.with(|e| e.replace(events));
+        let input = egui::RawInput {
+            time: Some(clock.get()),
+            focused: true,
+            ..Default::default()
+        };
+        let _ = pass(&ctx, input, |ui| {
+            let _ = crate::dialog::Dialog::new(egui::Id::unique("over the outer window"))
+                .open(true)
+                .show(
+                    ui.ctx(),
+                    |ui| {
+                        ui.label("Modal");
+                    },
+                    |_| {},
+                );
+            ui.ctx()
+                .show_viewport_immediate(inner, egui::ViewportBuilder::default(), |ui, _| {
+                    if ui.add(crate::button::Button::mnemonic("&Go")).clicked() {
+                        went.set(went.get() + 1);
+                    }
+                });
+        });
+    };
+    for _ in 0..4 {
+        step(egui::Modifiers::NONE, Vec::new());
+    }
+    let (modifiers, events) = typed('g', true, false);
+    step(modifiers, events);
+    for _ in 0..4 {
+        step(egui::Modifiers::NONE, Vec::new());
+    }
+    assert_eq!(went.get(), 1, "Alt+G in the inner window clicks Go");
+    Ok(())
+}
+
+/// K622, K625: under an open dialog only the dialog's own controls take a letter. With `&Find`
+/// and `&Go` under the dialog, the window's own shortcut on Alt+F handed in, and `&Fetch` in
+/// the dialog, Alt+F clicks Fetch at each press, the focus never on Find (neither the control
+/// under the dialog nor the window's shortcut shares the letter); Alt+G, a letter only Go under
+/// the dialog marks, goes on as typed and clicks nothing.
+#[test]
+fn under_an_open_dialog_only_its_own_controls_take_a_letter() -> TestResult {
+    let ctx = installed(&kde_hinted());
+    let (fetched, found, went) = (Cell::new(0_u32), Cell::new(0_u32), Cell::new(0_u32));
+    let find_id = Cell::new(egui::Id::NULL);
+    let left: RefCell<Vec<String>> = RefCell::new(Vec::new());
+    let clock = Cell::new(0.0);
+    let step = |modifiers: egui::Modifiers, events: Vec<egui::Event>| {
+        clock.set(clock.get() + 0.25);
+        let mut events = events;
+        events.insert(0, egui::Event::ModifiersChanged(modifiers));
+        let input = egui::RawInput {
+            time: Some(clock.get()),
+            events,
+            focused: true,
+            ..Default::default()
+        };
+        let _ = pass(&ctx, input, |ui| {
+            let find = ui.add(crate::button::Button::mnemonic("&Find"));
+            find_id.set(find.id);
+            if find.clicked() {
+                found.set(found.get() + 1);
+            }
+            if ui.add(crate::button::Button::mnemonic("&Go")).clicked() {
+                went.set(went.get() + 1);
+            }
+            crate::menu::alt_shortcuts(ui.ctx(), &[crate::menu::AltShortcut::new('f', true)]);
+            let _ = crate::dialog::Dialog::new(egui::Id::unique("over the controls"))
+                .open(true)
+                .show(
+                    ui.ctx(),
+                    |ui| {
+                        if ui.add(crate::button::Button::mnemonic("&Fetch")).clicked() {
+                            fetched.set(fetched.get() + 1);
+                        }
+                    },
+                    |_| {},
+                );
+            let typed = ui.input(|i| {
+                i.events
+                    .iter()
+                    .filter_map(|e| match e {
+                        egui::Event::Text(t) => Some(t.clone()),
+                        _ => None,
+                    })
+                    .collect()
+            });
+            left.replace(typed);
+        });
+    };
+    let quiet = || {
+        for _ in 0..4 {
+            step(egui::Modifiers::NONE, Vec::new());
+        }
+    };
+    quiet();
+    for press in 1..=3 {
+        let (modifiers, events) = typed('f', true, false);
+        step(modifiers, events);
+        quiet();
+        assert_eq!(fetched.get(), press, "Alt+F clicks Fetch at press {press}");
+        assert_eq!(found.get(), 0, "press {press}: Find");
+        assert_ne!(
+            ctx.memory(|m| m.focused()),
+            Some(find_id.get()),
+            "press {press}: the focus on Find"
+        );
+    }
+    let (modifiers, events) = typed('g', true, false);
+    step(modifiers, events);
+    assert_eq!(*left.borrow(), ["g"], "Alt+G goes on as typed");
+    quiet();
+    assert_eq!(went.get(), 0, "Go under the dialog");
+    Ok(())
+}
+
 /// One press of Alt and `ch` in a window of a bar `&File` [`&New`], `&Edit` [`&Undo`], `&Help`
 /// [`&About`] whose own Alt shortcuts `shortcuts` are handed to the bar (`menu::alt_shortcuts`),
 /// tested after it as an application tests a key, then passes until the bar settles: per press,
@@ -1768,7 +2017,7 @@ struct ShortcutStep {
 impl ShortcutWindow {
     fn new(shortcuts: Vec<crate::menu::AltShortcut>) -> Self {
         let window = Self {
-            ctx: installed(&NtTheme::preset(Preset::KdeBreeze)),
+            ctx: installed(&kde_hinted()),
             shortcuts,
             clock: Cell::new(0.0),
         };

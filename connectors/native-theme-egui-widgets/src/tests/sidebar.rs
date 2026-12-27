@@ -338,6 +338,82 @@ fn the_sidebar_is_walked_by_arrows_and_is_one_tab_stop() -> TestResult {
     Ok(())
 }
 
+/// kde-more.md KQ-72.1, KQ-72.3, KQ-72.4: the Menu key on the focused side bar asks for its
+/// context menu at the current item's centre as `QRect::center` gives it; Shift+F10 asks for
+/// none, nor the Menu key with the focus elsewhere; with no current item, at the view's middle,
+/// `(width / 2, (height − 1) / 2)`; adwaita, which states no `sidebar.interaction`, none.
+#[test]
+fn the_menu_key_asks_for_the_sidebars_menu_at_its_current_item() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let _ = bar(&ctx, idle(), Some(2), false);
+    let _ = bar(&ctx, tab(), Some(2), false);
+    let _ = bar(&ctx, idle(), Some(2), false);
+    let mut shift_f10 = pressed(egui::Key::F10);
+    for event in &mut shift_f10.events {
+        if let egui::Event::Key { modifiers, .. } = event {
+            *modifiers = egui::Modifiers::SHIFT;
+        }
+    }
+    let (_, shown, _, _) = bar(&ctx, shift_f10, Some(2), false);
+    assert_eq!(shown.menu_key, None, "Shift+F10");
+    let (_, shown, rows, _) = bar(&ctx, pressed(egui::Key::Menu), Some(2), false);
+    let row = *rows.get(2).ok_or("no third row")?;
+    assert!(shown.response.has_focus(), "the side bar focused");
+    // the row inside the view, on whole points: Qt's `QRect::center` of its pixels is then
+    // the floor of the middle of its first and last pixel, wherever the viewport's corner lies
+    // inside the view (KQ-72.1: a row 0..314 × 72..95 at (157, 83))
+    let view = shown.response.rect;
+    assert!(
+        view.contains_rect(row),
+        "row 2 in the view: {row:?} in {view:?}"
+    );
+    let whole = [row.left(), row.right(), row.top(), row.bottom()];
+    assert!(
+        whole.iter().all(|v| v.fract() == 0.0),
+        "{row:?} on whole points"
+    );
+    let middle = |low: f32, high: f32| (0.5 * (low + high - 1.0)).floor();
+    assert_eq!(
+        shown.menu_key,
+        Some(egui::pos2(
+            middle(row.left(), row.right()),
+            middle(row.top(), row.bottom())
+        )),
+        "the current item's centre"
+    );
+    assert_eq!(shown.chosen, None, "the key chooses nothing");
+    // none current: the view's middle
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let _ = bar(&ctx, idle(), None, false);
+    let _ = bar(&ctx, tab(), None, false);
+    let _ = bar(&ctx, idle(), None, false);
+    let (_, shown, rows, _) = bar(&ctx, pressed(egui::Key::Menu), None, false);
+    let point = shown.menu_key.ok_or("no point with none current")?;
+    let within = rows
+        .iter()
+        .fold(egui::Rect::NOTHING, |all, row| all.union(*row));
+    let view = shown.response.rect;
+    assert!(view.contains_rect(within), "the rows in the view");
+    // KQ-72.3: (width / 2, (height − 1) / 2) of the view, each rounded down
+    let middle = egui::pos2(
+        view.left() + (0.5 * view.width()).floor(),
+        view.top() + (0.5 * (view.height() - 1.0)).floor(),
+    );
+    assert_eq!(point, middle, "the view's middle: {view:?}");
+    // the focus elsewhere, and adwaita: none
+    let _ = bar(&ctx, tab(), None, false);
+    let (_, after, _, button) = bar(&ctx, pressed(egui::Key::Menu), None, false);
+    assert!(button.has_focus(), "the focus on the button");
+    assert_eq!(after.menu_key, None, "the focus on the button");
+    let ctx = installed(&NtTheme::preset(Preset::Adwaita));
+    let _ = bar(&ctx, idle(), Some(1), false);
+    let _ = bar(&ctx, tab(), Some(1), false);
+    let _ = bar(&ctx, idle(), Some(1), false);
+    let (_, shown, _, _) = bar(&ctx, pressed(egui::Key::Menu), Some(1), false);
+    assert_eq!(shown.menu_key, None, "adwaita");
+    Ok(())
+}
+
 /// N2 (`sidebar.interaction`): adwaita states none, and without an atlas none is stated, so the
 /// side bar is press-only: Down on the focused side bar chooses nothing; a right press chooses
 /// nothing and a left press chooses its item, neither taking the focus; a double click is
@@ -769,9 +845,10 @@ fn the_sidebars_line_ignores_hover_and_focus() -> TestResult {
     Ok(())
 }
 
-/// With no atlas each row is egui's own selectable button: the side bar paints what
-/// `Button::selectable` paints, its text where that puts it. Every bundled preset states the side
-/// bar's item, so none shows the unstated case.
+/// With no atlas each row is egui's own selectable button, in the side bar's view, egui's own
+/// `ScrollArea`: the side bar paints what `Button::selectable` paints in that area, its text
+/// where that puts it. Every bundled preset states the side bar's item, so none shows the
+/// unstated case.
 #[test]
 fn with_no_atlas_the_sidebar_is_eguis_selectable_rows() -> TestResult {
     let rows = |ui: &mut egui::Ui| {
@@ -782,9 +859,14 @@ fn with_no_atlas_the_sidebar_is_eguis_selectable_rows() -> TestResult {
             .response
     };
     let own = |ui: &mut egui::Ui| {
-        let a = ui.add(egui::Button::selectable(true, "General").sense(egui::Sense::CLICK));
-        let b = ui.add(egui::Button::selectable(false, "Network").sense(egui::Sense::CLICK));
-        a.union(b)
+        egui::ScrollArea::vertical()
+            .show(ui, |ui| {
+                let a = ui.add(egui::Button::selectable(true, "General").sense(egui::Sense::CLICK));
+                let b =
+                    ui.add(egui::Button::selectable(false, "Network").sense(egui::Sense::CLICK));
+                a.union(b)
+            })
+            .inner
     };
     let ctx = bare();
     let _ = response(&ctx, idle(), rows);
@@ -1686,8 +1768,8 @@ fn a_ctrl_double_click_leaves_the_item_deselected() -> TestResult {
 }
 
 /// One pass of a side bar of `count` items named by their number, `selected` the selected one,
-/// in a scroll area `view` high: the side bar's answer, the items' rectangles and the scroll
-/// area's view.
+/// in its view (`Sidebar::view`) `view` high: the side bar's answer, the items' rectangles and
+/// the view's rectangle.
 fn long_bar(
     ctx: &egui::Context,
     input: egui::RawInput,
@@ -1697,8 +1779,7 @@ fn long_bar(
     long_bar_under(ctx, input, (count, selected), view, 0.0)
 }
 
-/// [`long_bar`], a space `above` high laid over the side bar in the scroll area and one as high
-/// over the scroll area.
+/// [`long_bar`], a space `above` high laid over the side bar's view.
 fn long_bar_under(
     ctx: &egui::Context,
     input: egui::RawInput,
@@ -1730,28 +1811,26 @@ fn long_bar_out(
         let before = got.as_ref().and_then(|(shown, _, _)| shown.chosen);
         ui.set_max_width(200.0);
         ui.add_space(above);
-        let area = egui::ScrollArea::vertical()
+        let view_area = egui::ScrollArea::vertical()
             .max_height(view)
             .min_scrolled_height(view)
-            .auto_shrink(false)
-            .show(ui, |ui| {
-                ui.add_space(above);
-                let mut side = Sidebar::new("pages");
-                for i in 0..count {
-                    side =
-                        side.item(SidebarItem::new(format!("{i}")).selected(selected == Some(i)));
-                }
-                let shown = side.show(ui);
-                let id = ui.make_persistent_id(egui::IdSalt::new("pages"));
-                let rows: Vec<egui::Rect> = (0..count)
-                    .filter_map(|i| ui.ctx().read_response(id.with(i)).map(|r| r.rect))
-                    .collect();
-                (shown, rows)
-            });
-        let (mut shown, rows) = area.inner;
+            .auto_shrink(false);
+        let area = egui::Rect::from_min_size(
+            ui.available_rect_before_wrap().min,
+            egui::vec2(ui.available_width(), view),
+        );
+        let mut side = Sidebar::new("pages").view(view_area);
+        for i in 0..count {
+            side = side.item(SidebarItem::new(format!("{i}")).selected(selected == Some(i)));
+        }
+        let mut shown = side.show(ui);
+        let id = ui.make_persistent_id(egui::IdSalt::new("pages"));
+        let rows: Vec<egui::Rect> = (0..count)
+            .filter_map(|i| ui.ctx().read_response(id.with(i)).map(|r| r.rect))
+            .collect();
         shown.chosen = shown.chosen.or(before);
         selected = shown.chosen.or(selected);
-        got = Some((shown, rows, area.inner_rect));
+        got = Some((shown, rows, area));
     });
     let (shown, rows, area) = got.unwrap();
     (shown, rows, area, out)
@@ -1924,17 +2003,19 @@ fn a_key_shows_a_side_bar_item_in_its_own_frame() -> TestResult {
 /// scrolls nothing; the double-click interval and 100 ms after the press (kde-breeze's
 /// `timings.double_click_ms`, 400: 500 ms) the view scrolls the least that shows it whole, as
 /// KDE's page list does; a double click, its second press 5 points from the first, ends the
-/// wait with no scroll (K465, K505), and so does a key; a second press 6 points off is no
-/// double click and starts the wait anew from itself; a move of the rows by the layout above
-/// them and above their scroll area, no scroll, ends no wait (review V, minor 2), also one by
-/// part of a device pixel, 6.3 points at scale 1 and 6 at 1.25, which egui's rounding of the
-/// scroll area's contents to device pixels shifts by up to half a pixel (review W, should 2).
+/// wait with no scroll (K465, K505), and so does a key, a lone Shift too, Tab out of the side
+/// bar not (K779); a second press 6 points off is no
+/// double click and starts the wait anew from itself; a move of the view by the layout above
+/// it, no scroll, ends no wait (review V, minor 2), also one by part of a device pixel, 6.3
+/// points at scale 1 and 6 at 1.25 (review W, should 2).
 #[test]
 fn a_press_on_a_sidebar_item_shows_it_whole_after_the_wait() -> TestResult {
     for (end, whole_after, (shift, scale)) in [
         ("none", true, (0.0, 1.0)),
         ("double", false, (0.0, 1.0)),
         ("key", false, (0.0, 1.0)),
+        ("shift", false, (0.0, 1.0)),
+        ("tab", true, (0.0, 1.0)),
         ("far", true, (0.0, 1.0)),
         ("slant", false, (0.0, 1.0)),
         ("up", true, (0.0, 1.0)),
@@ -2000,6 +2081,13 @@ fn a_press_on_a_sidebar_item_shows_it_whole_after_the_wait() -> TestResult {
             "key" => {
                 let _ = run(pressed(egui::Key::Space));
             }
+            // K779: a lone Shift ends the wait, Tab out of the side bar not
+            "shift" => {
+                let _ = run(pressed(egui::Key::ShiftLeft));
+            }
+            "tab" => {
+                let _ = run(pressed(egui::Key::Tab));
+            }
             "moved" => above.set(shift),
             _ => {}
         }
@@ -2008,7 +2096,7 @@ fn a_press_on_a_sidebar_item_shows_it_whole_after_the_wait() -> TestResult {
         while time.get() + 1.0 / 30.0 < pressed_at + 0.5 {
             let (rows, _) = run(idle());
             assert!(
-                (rows[3].top() - part.top() - 2.0 * above.get()).abs() < 1.0 / scale,
+                (rows[3].top() - part.top() - above.get()).abs() < 1.0 / scale,
                 "{end}: no scroll before the wait's end"
             );
         }
@@ -2019,6 +2107,301 @@ fn a_press_on_a_sidebar_item_shows_it_whole_after_the_wait() -> TestResult {
         let (rows, area) = last;
         let whole = rows[3].bottom() <= area.bottom() + 0.5;
         assert_eq!(whole, whole_after, "{end}: the fourth item whole: {whole}");
+    }
+    Ok(())
+}
+
+/// One pass of a side bar of 12 items named by their number, `selected` the selected one, in
+/// its view (`Sidebar::view`) `view` high, which stands at the top of a scroll area as high
+/// round it, with room under it for that one to scroll: the side bar's answer, the items'
+/// rectangles and the view. `own` and `round`, where given, are the vertical offsets the view
+/// and the area round it are set to in this pass.
+fn nested_bar(
+    ctx: &egui::Context,
+    input: egui::RawInput,
+    selected: Option<usize>,
+    view: f32,
+    (own, round): (Option<f32>, Option<f32>),
+) -> (SidebarResponse, Vec<egui::Rect>, egui::Rect) {
+    let mut got: Option<(SidebarResponse, Vec<egui::Rect>, egui::Rect)> = None;
+    let _ = pass(ctx, input, |ui| {
+        ui.set_max_width(200.0);
+        let mut outer = egui::ScrollArea::vertical()
+            .id_salt("round")
+            .max_height(view)
+            .min_scrolled_height(view)
+            .auto_shrink(false);
+        if let Some(offset) = round {
+            outer = outer.vertical_scroll_offset(offset);
+        }
+        let _ = outer.show(ui, |ui| {
+            let mut inner = egui::ScrollArea::vertical()
+                .max_height(view)
+                .min_scrolled_height(view)
+                .auto_shrink(false);
+            if let Some(offset) = own {
+                inner = inner.vertical_scroll_offset(offset);
+            }
+            let area = egui::Rect::from_min_size(
+                ui.available_rect_before_wrap().min,
+                egui::vec2(ui.available_width(), view),
+            );
+            let mut side = Sidebar::new("pages").view(inner);
+            for i in 0..12 {
+                side = side.item(SidebarItem::new(format!("{i}")).selected(selected == Some(i)));
+            }
+            let shown = side.show(ui);
+            let id = ui.make_persistent_id(egui::IdSalt::new("pages"));
+            let rows: Vec<egui::Rect> = (0..12)
+                .filter_map(|i| ui.ctx().read_response(id.with(i)).map(|r| r.rect))
+                .collect();
+            // room under the view, for the area round it to scroll
+            ui.add_space(view);
+            got = Some((shown, rows, area));
+        });
+    });
+    got.expect("the pass laid the side bar")
+}
+
+/// K1065: of the scrolls in the wait a press on an item shown in part starts, the view's own
+/// ends it, so the item is not shown whole after it, and a scroll of the area round the view
+/// does not, the item shown whole at the wait's end, as KDE's page list in a `QScrollArea`.
+#[test]
+fn only_the_views_own_scroll_ends_the_sidebars_wait() -> TestResult {
+    for (scroll, whole_after) in [("none", true), ("own", false), ("round", true)] {
+        let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+        let (_, rows, _) = long_bar(&ctx, at(0.0), (12, Some(0)), 1000.0);
+        let view = 3.5 * (rows[1].top() - rows[0].top());
+        let time = std::cell::Cell::new(0.0);
+        let selected = std::cell::Cell::new(Some(0));
+        let run = |input: egui::RawInput, offsets: (Option<f32>, Option<f32>)| {
+            time.set(time.get() + 1.0 / 30.0);
+            let mut input = input;
+            input.time = Some(time.get());
+            let (shown, rows, area) = nested_bar(&ctx, input, selected.get(), view, offsets);
+            if shown.chosen.is_some() {
+                selected.set(shown.chosen);
+            }
+            (rows, area)
+        };
+        let _ = run(idle(), (None, None));
+        let (rows, area) = run(idle(), (None, None));
+        // the fourth item, shown in its top half
+        let part = rows[3];
+        assert!(part.bottom() > area.bottom() && part.top() < area.bottom());
+        let point = egui::pos2(part.center().x, 0.5 * (part.top() + area.bottom()));
+        let _ = run(pointer(point, true), (None, None));
+        let pressed_at = time.get();
+        let _ = run(pointer(point, false), (None, None));
+        assert_eq!(selected.get(), Some(3), "{scroll}: the fourth item chosen");
+        // a whole device pixel, less than the part the view hides
+        let round = (scroll == "round").then_some(1.0);
+        let own = (scroll == "own").then_some(1.0);
+        let _ = run(idle(), (own, round));
+        while time.get() + 1.0 / 30.0 < pressed_at + 0.5 {
+            let _ = run(idle(), (None, round));
+        }
+        let mut last = (Vec::new(), area);
+        for _ in 0..30 {
+            last = run(idle(), (None, round));
+        }
+        let (rows, area) = last;
+        let whole = rows[3].bottom() <= area.bottom() + 0.5;
+        assert_eq!(
+            whole, whole_after,
+            "{scroll}: the fourth item whole: {whole}"
+        );
+    }
+    Ok(())
+}
+
+/// Where a side bar's view stands in [`framed_bar`], and what is set in a pass.
+#[derive(Clone, Copy, Debug, Default)]
+struct Framing {
+    /// The offset the view is set to in this pass.
+    own: Option<egui::Vec2>,
+    /// The offset the area round the view is set to in this pass.
+    round: Option<egui::Vec2>,
+    /// A label laid over the view in the area round it.
+    label: bool,
+}
+
+/// One pass of a side bar of 12 items named by their number, `selected` the selected one, in
+/// its view `view` high and 200 wide, laid in a scroll area round it 20 higher and as wide that
+/// scrolls both ways, its contents 400 wide and with room under the view, as `framing` sets
+/// them: the side bar's answer, the items' rectangles and the top of the view.
+fn framed_bar(
+    ctx: &egui::Context,
+    input: egui::RawInput,
+    selected: Option<usize>,
+    view: f32,
+    framing: Framing,
+) -> (SidebarResponse, Vec<egui::Rect>, f32) {
+    let mut got: Option<(SidebarResponse, Vec<egui::Rect>, f32)> = None;
+    let _ = pass(ctx, input, |ui| {
+        ui.set_max_width(200.0);
+        let mut round = egui::ScrollArea::both()
+            .id_salt("round")
+            .max_height(view + 20.0)
+            .min_scrolled_height(view + 20.0)
+            .auto_shrink(false);
+        if let Some(offset) = framing.round {
+            round = round.scroll_offset(offset);
+        }
+        let _ = round.show(ui, |ui| {
+            ui.set_min_width(400.0);
+            if framing.label {
+                ui.label("A status line");
+            }
+            let mut own = egui::ScrollArea::vertical()
+                .max_width(200.0)
+                .max_height(view)
+                .min_scrolled_height(view)
+                .auto_shrink(false);
+            if let Some(offset) = framing.own {
+                own = own.scroll_offset(offset);
+            }
+            let top = ui.cursor().min.y;
+            let mut side = Sidebar::new("pages").view(own);
+            for i in 0..12 {
+                side = side.item(SidebarItem::new(format!("{i}")).selected(selected == Some(i)));
+            }
+            let shown = side.show(ui);
+            let id = ui.make_persistent_id(egui::IdSalt::new("pages"));
+            let rows: Vec<egui::Rect> = (0..12)
+                .filter_map(|i| ui.ctx().read_response(id.with(i)).map(|r| r.rect))
+                .collect();
+            ui.add_space(view);
+            got = Some((shown, rows, top));
+        });
+    });
+    got.expect("the pass laid the side bar")
+}
+
+/// Design-egui-AP-open item 4 (K1065): the side bar reads its own view's scroll offset, so in
+/// the wait a press on an item shown in part starts, a scroll of the view by a device pixel
+/// ends it, the item not shown whole after it (across: `Wait::scrolled`'s own test, as rows laid
+/// to their view's width with their text cut to it give the view nothing to scroll across); a
+/// scroll of the area round the view by a device pixel,
+/// across or down, does not, nor a label laid over the view while an area round it clips the
+/// view's top (which moved both of the readings the side bar took before alike), nor a wheel
+/// step up at the view's top, which scrolls nothing: in each the item is shown whole at the
+/// wait's end.
+#[test]
+fn only_the_views_own_offset_ends_the_sidebars_wait() -> TestResult {
+    let one_x = Some(egui::vec2(1.0, 0.0));
+    let one_y = Some(egui::vec2(0.0, 1.0));
+    let clipped = Some(egui::vec2(0.0, 10.0));
+    for (case, before, during, revealed) in [
+        ("none", Framing::default(), Framing::default(), true),
+        (
+            "the view down",
+            Framing::default(),
+            Framing {
+                own: one_y,
+                ..Framing::default()
+            },
+            false,
+        ),
+        (
+            "the area round across",
+            Framing::default(),
+            Framing {
+                round: one_x,
+                ..Framing::default()
+            },
+            true,
+        ),
+        (
+            "the area round down",
+            Framing::default(),
+            Framing {
+                round: one_y,
+                ..Framing::default()
+            },
+            true,
+        ),
+        (
+            "a label over the clipped view",
+            Framing {
+                round: clipped,
+                ..Framing::default()
+            },
+            Framing {
+                round: clipped,
+                label: true,
+                ..Framing::default()
+            },
+            true,
+        ),
+        (
+            "a wheel step up at the top",
+            Framing::default(),
+            Framing::default(),
+            true,
+        ),
+    ] {
+        let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+        let (_, rows, _) = long_bar(&ctx, at(0.0), (12, Some(0)), 1000.0);
+        let view = 3.5 * (rows[1].top() - rows[0].top());
+        let time = std::cell::Cell::new(0.0);
+        let selected = std::cell::Cell::new(Some(0));
+        let run = |input: egui::RawInput, framing: Framing| {
+            time.set(time.get() + 1.0 / 30.0);
+            let mut input = input;
+            input.time = Some(time.get());
+            let (shown, rows, top) = framed_bar(&ctx, input, selected.get(), view, framing);
+            if shown.chosen.is_some() {
+                selected.set(shown.chosen);
+            }
+            (rows, top)
+        };
+        let _ = run(idle(), before);
+        let (rows, top) = run(idle(), before);
+        // the fourth item, shown in its top half
+        let part = rows[3];
+        assert!(
+            part.bottom() > top + view && part.top() < top + view,
+            "{case}: the premise, {part:?} in a view from {top}"
+        );
+        let point = egui::pos2(rows[0].left() + 20.0, part.top() + 2.0);
+        let _ = run(pointer(point, true), before);
+        let pressed_at = time.get();
+        let (rows, top) = run(pointer(point, false), before);
+        assert_eq!(selected.get(), Some(3), "{case}: the fourth item chosen");
+        let at_press = rows[3].bottom() - top;
+        let mut wheel = idle();
+        if case.starts_with("a wheel") {
+            wheel.events.push(egui::Event::PointerMoved(point));
+            wheel.events.push(egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, 40.0),
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Wheel,
+                modifiers: egui::Modifiers::NONE,
+            });
+        }
+        let _ = run(wheel, during);
+        // the offsets set once, the label kept
+        let kept = Framing {
+            own: None,
+            ..during
+        };
+        while time.get() + 1.0 / 30.0 < pressed_at + 0.5 {
+            let _ = run(idle(), kept);
+        }
+        let mut last = (Vec::new(), 0.0);
+        for _ in 0..30 {
+            last = run(idle(), kept);
+        }
+        let (rows, top) = last;
+        let now = rows[3].bottom() - top;
+        assert_eq!(
+            now <= view + 0.5,
+            revealed,
+            "{case}: the fourth item's bottom from the view's top {at_press} at the press, {now} \
+             after, the view {view} high"
+        );
     }
     Ok(())
 }

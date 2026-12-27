@@ -338,6 +338,13 @@ pub(crate) fn note_text(note: &native_theme_egui::Note) -> String {
         Note::Unmapped { path, .. } => {
             format!("{path}: stated in a form egui cannot draw")
         }
+        Note::FramePathShared { parts: [a, b], .. } => format!(
+            "{a} and {b}: frames written alike, line and fill, on different paths, so below \
+             scale 1 such a frame keeps egui's place"
+        ),
+        Note::Unread { path, .. } => {
+            format!("{path}: not read, so the mnemonic lines are laid as under KDE's light hinting")
+        }
         _ => format!("{note:?}"),
     }
 }
@@ -440,8 +447,10 @@ pub(crate) fn unstated_sides(padding: [Option<f32>; 4]) -> Option<String> {
 /// The window's tools area (datums-decision §14.4) of the top of `window`, under the menu bar
 /// and the top tool bars `menu_bar` and `tool_bars` high (`None` where the window shows none),
 /// at `pixels_per_point`: the block, `window.tools_area`'s fill on the logical rows 0 to F, and
-/// the line, its stroke's bottom side on row F as K721's rule R lays it on device rows, F
-/// `ToolsAreaPlacement::foot_row`'s (with neither bar no block and the line on row 0, K951).
+/// the line, its stroke's bottom side on row F on the device rows
+/// `ToolsAreaPlacement::line_device_rows` states, K721's rule R at a scale it leaves unstated, F
+/// `ToolsAreaPlacement::foot_row`'s (with neither bar no block and the line on row 0, K951, two
+/// device rows at 2, K950).
 /// `None` where the theme states no `tools_area_placement` `QtMainWindow`: nothing is drawn, the
 /// toolkit's own window background (kde-breeze states it alone, K950).
 pub(crate) fn tools_area_shapes(
@@ -472,13 +481,25 @@ pub(crate) fn tools_area_shapes(
     };
     let [_, _, bottom, _] = native_theme_egui::edge_strokes_of(&part);
     let line = bottom.map(|line| {
-        // K721's rule R: the device rows whose centre lies in (s (y0 − 1/2), s (y1 − 1/2)], the
-        // line from logical y0 to y1, y0 and its width
-        let y0 = f64::from(row);
-        let y1 = y0 + f64::from(line.width);
         let s = native_theme_egui::pixels::device_scale(pixels_per_point);
-        let first = (s * (y0 - 0.5) - 0.5).floor() + 1.0;
-        let past = (s * (y1 - 0.5) - 0.5).floor() + 1.0;
+        // the device rows the model states at the scales measured (K950, K951, K1016: on row 0
+        // rows 0 and 1 at 2), counted from the window's top; elsewhere K721's rule R: the
+        // device rows whose centre lies in (s (y0 − 1/2), s (y1 − 1/2)], the line from logical
+        // y0 to y1, y0 and its width
+        let (first, past) = match placement.line_device_rows(foot, pixels_per_point) {
+            Some([first, last]) => {
+                let top = s * f64::from(window.top());
+                (top + f64::from(first), top + f64::from(last) + 1.0)
+            }
+            None => {
+                let y0 = f64::from(row);
+                let y1 = y0 + f64::from(line.width);
+                (
+                    (s * (y0 - 0.5) - 0.5).floor() + 1.0,
+                    (s * (y1 - 0.5) - 0.5).floor() + 1.0,
+                )
+            }
+        };
         let logical = |device: f64| (device / s) as f32;
         let rows = egui::Rangef::new(logical(first), logical(past));
         egui::Shape::rect_filled(egui::Rect::from_x_y_ranges(across, rows), 0.0, line.color)
@@ -967,8 +988,21 @@ pub(crate) fn context_menu(
     kind: &'static str,
     add: impl FnOnce(&mut egui::Ui, &mut Registry),
 ) {
+    context_menu_by_key(reg, ui, (target, None), menu, kind, add);
+}
+
+/// [`context_menu`], opened in this pass at `by_key` too where it is `Some`, a key's point in the
+/// window (`menu::ContextMenu::by_key`: a table's Menu key, `table::Look::menu_key_point`).
+pub(crate) fn context_menu_by_key(
+    reg: &mut Registry,
+    ui: &egui::Ui,
+    (target, by_key): (&egui::Response, Option<egui::Pos2>),
+    menu: (Role, RoleVariant),
+    kind: &'static str,
+    add: impl FnOnce(&mut egui::Ui, &mut Registry),
+) {
     let (role, variant) = menu;
-    let mut popup = native_theme_egui_widgets::menu::ContextMenu::new(target);
+    let mut popup = native_theme_egui_widgets::menu::ContextMenu::new(target).by_key(by_key);
     if let Some(modifier) = role_modifier(ui, role, variant) {
         popup = popup.style(modifier);
     }
@@ -2038,7 +2072,8 @@ type DrawnPart = (
 );
 
 /// Every fill the showcase's own drawing sites read ([`DrawnPart`]): the menu bar
-/// (`chrome::menu_panel`), the selected tab's line (`indicator_line`), the Icons page's
+/// (`chrome::menu_panel`), the selected tab's line (`indicator_line`) and an unselected tab's in
+/// each state the row draws it in (`indicator_line_at`), the Icons page's
 /// skeleton, the toggle's and the edit switch's checked fills (`pages::basic::toggle_on_at`,
 /// `edit_look`), and their hovered and pressed ones and the side-panel toggle's, a flat button's,
 /// which the widgets crate's button draws (`native_theme_egui_widgets::button::Button`), a
@@ -2048,8 +2083,9 @@ type DrawnPart = (
 /// highlights in each state the page draws them in (`RowLook::of`: the window focused or not,
 /// selected or not, and the list's hovered or not; the table's rows are never hovered), the
 /// Basic list's current item (`pages::basic::list_row`, hovered or not), and the
-/// table's header, its hovered and pressed sections (`header_section_fill`) and its line; and
-/// a disabled tab bar's ([`lay_disabled_tabs`]) and a disabled list's.
+/// table's header, its hovered and pressed sections (`header_section_fill`) and its line;
+/// a disabled tab bar's ([`lay_disabled_tabs`]) and a disabled list's; and a notebook row's
+/// scroll buttons' in each state ([`notebook_button`]).
 const DRAWN_FILLS: &[DrawnPart] = {
     use native_theme::ListVariant::{Plain, Table};
     use native_theme::WidgetState as S;
@@ -2074,6 +2110,32 @@ const DRAWN_FILLS: &[DrawnPart] = {
         }),
         ("tab.indicator(DISABLED|SELECTED).fill", false, |r| {
             r.tab.indicator(OFF | SEL)
+        }),
+        ("tab.indicator(NONE).fill", false, |r| {
+            r.tab.indicator(S::NONE)
+        }),
+        ("tab.indicator(HOVER).fill", false, |r| r.tab.indicator(H)),
+        ("tab.indicator(PRESSED).fill", false, |r| r.tab.indicator(P)),
+        ("tab.indicator(HOVER|PRESSED).fill", false, |r| {
+            r.tab.indicator(H | P)
+        }),
+        ("tab.indicator(DISABLED).fill", false, |r| {
+            r.tab.indicator(OFF)
+        }),
+        ("tab.indicator(DISABLED|HOVER).fill", false, |r| {
+            r.tab.indicator(OFF | H)
+        }),
+        ("tab.scroll_button(NONE).fill", false, |r| {
+            r.tab.scroll_button(S::NONE)
+        }),
+        ("tab.scroll_button(HOVER).fill", false, |r| {
+            r.tab.scroll_button(H)
+        }),
+        ("tab.scroll_button(PRESSED).fill", false, |r| {
+            r.tab.scroll_button(P)
+        }),
+        ("tab.scroll_button(DISABLED).fill", false, |r| {
+            r.tab.scroll_button(OFF)
         }),
         ("list.container(DISABLED).fill", false, |r| {
             r.list.container(q(Plain, OFF))
@@ -2292,7 +2354,10 @@ pub(crate) fn tool_button(ui: &mut egui::Ui) {
 /// A line between two groups of a tool bar, in a «toolbar» scope's row, as high as `items`, the
 /// items beside it: `toolbar.separator`'s fill, width and the room its margin gives it at both
 /// sides, asked with `DISABLED` in a disabled `Ui` (kde-breeze K239); egui's own separator where
-/// the theme states no fill or no width.
+/// the theme states no fill or no width. Where the theme lays lines as Qt's raster does
+/// (`layout.raster_rule` `QtRaster`) and the line is thinner than a device pixel, it is one
+/// device column, floor(s × x) with x its column at scale 1, at the pen's share of its colour
+/// (kde-more.md K239, K397; `native_theme_egui::pixels::ThinPen`).
 pub(crate) fn tool_separator(ui: &mut egui::Ui, items: egui::Rangef) -> egui::Response {
     use native_theme::WidgetState as S;
     let state = if ui.is_enabled() {
@@ -2312,7 +2377,20 @@ pub(crate) fn tool_separator(ui: &mut egui::Ui, items: egui::Rangef) -> egui::Re
     let (rect, response) = ui.allocate_exact_size(room, egui::Sense::hover());
     let left = rect.left() + margin.left;
     let down = items.min + margin.top..=items.max - margin.bottom;
-    let line = egui::Rect::from_x_y_ranges(left..=left + width, down);
+    let qt = value(ui, |r| r.layout.raster_rule) == Some(Some(native_theme::RasterRule::QtRaster));
+    let ppp = ui.pixels_per_point();
+    let thin = qt
+        .then(|| native_theme_egui::pixels::ThinPen::at(left, width, ppp))
+        .flatten();
+    let (line, fill) = match thin {
+        Some(pen) => {
+            let (first, past) = pen.across();
+            let s = native_theme_egui::pixels::device_scale(ppp);
+            let column = (first / s) as f32..=(past / s) as f32;
+            (egui::Rect::from_x_y_ranges(column, down), pen.color(fill))
+        }
+        None => (egui::Rect::from_x_y_ranges(left..=left + width, down), fill),
+    };
     ui.painter()
         .rect_filled(line, egui::CornerRadius::ZERO, fill);
     response
@@ -2638,6 +2716,139 @@ pub(crate) struct TabBar<'a, T> {
     /// the end of `tab_elements` is not one of the list's.
     pub element: &'static str,
     pub tab_elements: &'a [&'static str],
+    /// Whether the bar stands alone, no page under it (the Basic page's), so it draws the line
+    /// it stands on itself ([`bar_alone_line`]); the page tabs' line is the page's rule.
+    pub alone: bool,
+    /// The chosen icon set and freedesktop icon theme the arrows of a row's scroll buttons are
+    /// loaded from where it scrolls as GTK's notebook ([`notebook_button`]); `None` draws the
+    /// buttons with no arrow.
+    pub icons: Option<(IconSet, Option<&'a str>)>,
+}
+
+/// A tab row's padding, laid from the tab widget's own place: `tab.bar(NONE).padding` where the
+/// theme states it (kde-breeze: the first tab 1 in from the widget's leading edge framed,
+/// kde-more.md K814), a side it leaves unstated across `across`, and none above and below.
+pub(crate) fn tab_bar_padding(ui: &egui::Ui, across: Option<f32>) -> [Option<f32>; 4] {
+    let [top, right, bottom, left] = value(ui, |r| {
+        native_theme_egui::padding_of(&r.tab.bar(native_theme::WidgetState::NONE))
+    })
+    .unwrap_or([None; 4]);
+    [top, right.or(across), bottom, left.or(across)]
+}
+
+/// Where the line under a tab bar with a page under it was laid in this pass, the bar's
+/// `element`'s ([`tab_bar`]), for the page to place it.
+pub(crate) fn page_line_id(element: &str) -> egui::Id {
+    egui::Id::unique(("tab bar page line", element))
+}
+
+/// The line under a tab bar with a page under it, `tab.bar(NONE).stroke`'s bottom side
+/// (`DISABLED`'s in a disabled bar) where the theme states the bar's stroke and the side, with
+/// the selected tab's left and right side lines, `tab.tab(SELECTED).stroke`'s; `None` where it
+/// states none or no width.
+fn bar_page_line(
+    ui: &egui::Ui,
+    enabled: bool,
+) -> Option<(egui::Stroke, Option<[Option<egui::Stroke>; 2]>)> {
+    use native_theme::WidgetState as S;
+    let state = if enabled { S::NONE } else { S::DISABLED };
+    let line = value(ui, |r| {
+        let bar = r.tab.bar(state);
+        let [_, _, bottom, _] = native_theme_egui::edge_strokes_of(&bar);
+        bottom.filter(|_| bar.stated.contains(native_theme::PartStated::STROKE))
+    })
+    .flatten()
+    .filter(|line| line.width > 0.0)?;
+    let sides = value(ui, |r| {
+        let [_, right, _, left] = native_theme_egui::edge_strokes_of(&r.tab.tab(S::SELECTED));
+        [left, right]
+    });
+    Some((line, sides))
+}
+
+/// `tab`'s columns inside its left and right `sides`' lines, where it has them.
+pub(crate) fn inside_side_lines(
+    tab: egui::Rect,
+    sides: Option<[Option<egui::Stroke>; 2]>,
+) -> egui::Rect {
+    let Some([left, right]) = sides else {
+        return tab;
+    };
+    let mut inside = tab;
+    if let Some(left) = left {
+        inside.min.x += left.width;
+    }
+    if let Some(right) = right {
+        inside.max.x -= right.width;
+    }
+    inside
+}
+
+/// `row` filled in `colour` but where `open` crosses it.
+pub(crate) fn paint_open_line(
+    painter: &egui::Painter,
+    row: egui::Rect,
+    colour: egui::Color32,
+    open: Option<egui::Rect>,
+) {
+    match open.map(|tab| tab.x_range().intersection(row.x_range())) {
+        Some(gap) if gap.span() > 0.0 => {
+            for span in [
+                egui::Rangef::new(row.left(), gap.min),
+                egui::Rangef::new(gap.max, row.right()),
+            ] {
+                if span.span() > 0.0 {
+                    let part = egui::Rect::from_x_y_ranges(span, row.y_range());
+                    painter.rect_filled(part, egui::CornerRadius::ZERO, colour);
+                }
+            }
+        }
+        _ => {
+            painter.rect_filled(row, egui::CornerRadius::ZERO, colour);
+        }
+    }
+}
+
+/// The line a tab bar standing alone lies on, `tab.bar(NONE).stroke`'s bottom side
+/// (`DISABLED`'s in a disabled bar), where the theme states the side and lays the bar as Qt's
+/// `QTabBar` (`tab.layout` `TabLayout::QTabBar`): across the bar's device columns
+/// (`native_theme_egui::pixels::DeviceBox::of_widget`), laid before the tabs, so their fills
+/// cover it. At 1 and above on the bar's last device row in the line's colour (kde-more.md
+/// K249); below 1, where the theme lays lines as Qt's raster does (`layout.raster_rule`
+/// `QtRaster`), Qt's aliased thin pen at the bar's bottom, the row floor(s × y) at the pen's
+/// share of its colour, cut to the bar's device rows (K440: the line drawn at the bar's height,
+/// clipped by the bar; K239, K397: such a pen's row and share). `None` where the theme states
+/// no such line or a value cannot be laid.
+fn bar_alone_line(ui: &egui::Ui, bar: egui::Rect, enabled: bool) -> Option<egui::Shape> {
+    use native_theme::WidgetState as S;
+    use native_theme_egui::pixels::{DeviceBox, ThinPen};
+    let state = if enabled { S::NONE } else { S::DISABLED };
+    let (line, qt) = value(ui, |r| {
+        let alone = r.tab.layout == Some(native_theme::TabLayout::QTabBar);
+        let [_, _, bottom, _] = native_theme_egui::edge_strokes_of(&r.tab.bar(state));
+        let qt = r.layout.raster_rule == Some(native_theme::RasterRule::QtRaster);
+        bottom.filter(|_| alone).map(|line| (line, qt))
+    })??;
+    if !(line.width > 0.0 && line.color.a() > 0) {
+        return None;
+    }
+    let ppp = ui.pixels_per_point();
+    let device = DeviceBox::of_widget(bar, ppp)?;
+    let thin = qt
+        .then(|| ThinPen::at(bar.bottom(), line.width, ppp))
+        .flatten();
+    let (row, colour) = match thin {
+        Some(pen) => (pen.across(), pen.color(line.color)),
+        None => ((device.y.1 - 1.0, device.y.1), line.color),
+    };
+    let rect = DeviceBox::new(device.x, row, ppp)
+        .intersect(device)
+        .to_rect()?;
+    Some(egui::Shape::rect_filled(
+        rect,
+        egui::CornerRadius::ZERO,
+        colour,
+    ))
 }
 
 /// The selected tab's line: its colour, its thickness, and the edge it lies along, the tab's
@@ -3067,6 +3278,16 @@ pub(crate) fn indicator_line(r: &native_theme::ResolvedTheme, enabled: bool) -> 
     if !enabled {
         state |= native_theme::WidgetState::DISABLED;
     }
+    indicator_line_at(r, state)
+}
+
+/// [`indicator_line`] of a tab in `state`: every tab whose `tab.indicator` states a fill for
+/// its own state carries the line, an unselected one too (adwaita's hovered and pressed tab,
+/// gnome-black-box.md GN-78, a translucent line over the hover fill).
+pub(crate) fn indicator_line_at(
+    r: &native_theme::ResolvedTheme,
+    state: native_theme::WidgetState,
+) -> Option<TabLine> {
     let indicator = r.tab.indicator(state);
     let colour = drawn_fill(&indicator)?;
     let width = indicator.min_size[1].filter(|w| w.is_finite() && *w > 0.0)?;
@@ -3229,6 +3450,423 @@ fn reveal_selected_tab(
     }
 }
 
+/// How far the first and the last tab a notebook row shows in overflow run under its scroll
+/// buttons (`TabLayout::GtkNotebook`'s overflow; gnome-black-box.md GN-77: the first and the
+/// last visible tab's boxes 1 px under the arrows).
+const NOTEBOOK_TAB_UNDER_BUTTON: f32 = 1.0;
+
+/// The kind a notebook row's scroll button is recorded as ([`notebook_button`]).
+pub(crate) const NOTEBOOK_BUTTON_KIND: &str = "Scroll button · Tabs";
+
+/// A row of tabs laid as GTK's notebook where it scrolls ([`notebook_row`]).
+struct NotebookRow {
+    /// Each tab's width at rest: its label's natural width in its padding, at least the tab's
+    /// least width (`native_theme_egui_widgets::tab::least_width`), as [`tab_bar`] lays it.
+    widths: Vec<f32>,
+    /// The space between two tabs, the scope's `item_spacing.x` (`tab.item_gap`).
+    gap: f32,
+    /// Each scroll button's width, `tab.scroll_button(NONE).min_size[0]`.
+    button: f32,
+    /// Whether the tabs, with the bar's padding at both ends, are wider than the row.
+    overflow: bool,
+}
+
+/// The tabs a notebook row in overflow shows ([`notebook_shown`]).
+struct NotebookShown {
+    /// The shown tabs' indices: as many whole tabs as fit between the buttons.
+    range: std::ops::Range<usize>,
+    /// The room each shown tab is widened by, an equal share of what they leave between the
+    /// buttons (GN-77: the tabs shown widened to share it).
+    extra: f32,
+}
+
+/// What a notebook row keeps from one pass to the next: the first tab it shows, and the
+/// selected tab and the room, on egui's layout grid, it showed them for.
+type NotebookKept = (usize, Option<usize>, i64);
+
+/// The end of a notebook row a scroll button stands at ([`notebook_button`]), its arrow pointing
+/// to its own end. The row is laid from the reading's start, mirrored from right to left as
+/// GTK's strip is (GN-81a, [`notebook_layout`]): the button that scrolls back to the first tab
+/// stands at the left end from left to right and at the right end from right to left.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum NotebookEnd {
+    /// The reading's start: scrolls back to the first tab.
+    Back,
+    /// The reading's end: scrolls on to the last tab.
+    Forward,
+}
+
+/// The layout a notebook row lays its tabs in: from the left, or from the right where the strip
+/// is `mirrored`, as GTK mirrors it from right to left (gnome-black-box.md GN-81a: the arrow on
+/// the side of the last tab goes forward, the left one from right to left).
+fn notebook_layout(mirrored: bool) -> egui::Layout {
+    if mirrored {
+        egui::Layout::right_to_left(egui::Align::Center)
+    } else {
+        egui::Layout::left_to_right(egui::Align::Center)
+    }
+}
+
+/// `bar`'s tabs as GTK's notebook lays them (`tab.layout` `TabLayout::GtkNotebook`) in a row
+/// that scrolls, in its tab scope `ui`, padded by `padding`, where the theme states the scroll
+/// buttons' width (`tab.scroll_button(NONE).min_size[0]`, GN-77); `None` where it states none,
+/// the row then scrolling in egui's scroll area beside its trailing widgets.
+fn notebook_row<T>(
+    ui: &egui::Ui,
+    look: &TabLook,
+    bar: &TabBar<'_, T>,
+    padding: egui::Margin,
+) -> Option<NotebookRow> {
+    use native_theme::WidgetState as S;
+    let button = value(ui, |r| r.tab.scroll_button(S::NONE).min_size[0])
+        .flatten()
+        .filter(|width| width.is_finite() && *width > NOTEBOOK_TAB_UNDER_BUTTON)?;
+    let widths: Vec<f32> = bar
+        .tabs
+        .iter()
+        .map(|(_, label)| {
+            let words = (look.label)(ui, label);
+            native_theme_egui_widgets::tab::least_width(ui, words).unwrap_or(look.min_width)
+        })
+        .collect();
+    let gap = ui.spacing().item_spacing.x;
+    let gaps: f32 = widths.iter().skip(1).map(|_| gap).sum();
+    let need = padding.sum().x + widths.iter().sum::<f32>() + gaps;
+    Some(NotebookRow {
+        widths,
+        gap,
+        button,
+        overflow: need > ui.available_width(),
+    })
+}
+
+/// How many of `widths`, from the first, fit whole in `room`, `gap` apart: the first always,
+/// wider than the room or not.
+fn whole_tabs(widths: &[f32], gap: f32, room: f32) -> usize {
+    let mut used: Option<f32> = None;
+    let mut count = 0;
+    for &width in widths {
+        let next = match used {
+            Some(used) => used + gap + width,
+            None => width,
+        };
+        if used.is_some() && next > room {
+            break;
+        }
+        used = Some(next);
+        count += 1;
+    }
+    count
+}
+
+/// The tabs `row` shows in overflow in `room`, between its buttons: from the first tab kept
+/// under `key` from the pass before; where the `selected` tab or the room changed since, moved
+/// the least that shows the selected tab whole, once each time, by whole tabs and in one pass,
+/// so a selected tab already shown moves nothing and one that was not comes in at the end it
+/// came in from (`TabLayout::GtkNotebook`, "The strip's motion"; gnome-black-box.md GN-81a,
+/// GN-81e, GN-81f: from tabs 3 to 6 shown, the 7th selected shows tabs 4 to 7, drawn whole in
+/// one frame); never past the first from which the last tab shows, so the strip's end shows as
+/// many tabs as fit.
+fn notebook_shown(
+    ui: &egui::Ui,
+    key: egui::Id,
+    row: &NotebookRow,
+    room: f32,
+    selected: Option<usize>,
+) -> NotebookShown {
+    let count = row.widths.len();
+    let fits = |from: usize| whole_tabs(row.widths.get(from..).unwrap_or_default(), row.gap, room);
+    let last_first = (0..count)
+        .find(|&from| from + fits(from) >= count)
+        .unwrap_or_default();
+    let grid = (room / egui::emath::GUI_ROUNDING).round() as i64;
+    let kept = ui.data(|d| d.get_temp::<NotebookKept>(key));
+    let reveal = kept.map(|(_, chosen, at)| (chosen, at)) != Some((selected, grid));
+    let mut first = kept.map(|(first, _, _)| first).unwrap_or_default();
+    if reveal && let Some(chosen) = selected {
+        if chosen < first {
+            first = chosen;
+        } else if chosen >= first + fits(first) {
+            first = (first..=chosen)
+                .find(|&from| from + fits(from) > chosen)
+                .unwrap_or(chosen);
+        }
+    }
+    let first = first.min(last_first);
+    ui.data_mut(|d| d.insert_temp::<NotebookKept>(key, (first, selected, grid)));
+    let shown = fits(first);
+    let widths = row.widths.get(first..first + shown).unwrap_or_default();
+    let used = widths.iter().sum::<f32>() + widths.iter().skip(1).map(|_| row.gap).sum::<f32>();
+    let left = room - used;
+    let extra = if shown > 0 && left > 0.0 {
+        left / shown as f32
+    } else {
+        0.0
+    };
+    NotebookShown {
+        range: first..first + shown,
+        extra,
+    }
+}
+
+/// The seconds from a left press held on a notebook row's scroll button to its first repeat:
+/// about 500 ms (`TabInteraction::GtkNotebook`, "A held left button"; gnome-black-box.md GN-81b,
+/// the shortest 500.4 ms, read under load).
+const NOTEBOOK_REPEAT_DELAY: f64 = 0.5;
+
+/// The seconds from one repeat of a held scroll button to the next: about 250 ms (GN-81b, the
+/// shortest 249.8 ms), as [`NOTEBOOK_REPEAT_DELAY`].
+const NOTEBOOK_REPEAT_INTERVAL: f64 = 0.25;
+
+/// The key under which [`notebook_press`] keeps a held scroll button's [`NotebookHold`],
+/// `response` the button's, until the release.
+fn notebook_held_id(response: &egui::Response) -> egui::Id {
+    response.id.with("notebook held")
+}
+
+/// A left press held on a notebook row's scroll button: the time of its next repeat, and the
+/// time the press began (`PointerState::press_start_time`), so that a record a release left
+/// behind (the row gone from overflow while held) never holds a later press elsewhere.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct NotebookHold {
+    next: f64,
+    start: Option<f64>,
+}
+
+impl NotebookHold {
+    /// Whether the hold goes on: the primary button `down` in the press that began at `start`.
+    fn holds(self, down: bool, start: Option<f64>) -> bool {
+        down && self.start.is_some() && self.start == start
+    }
+}
+
+/// What a press on a notebook row's scroll button at `end` does this pass where the theme states
+/// `tab.interaction` `TabInteraction::GtkNotebook` (gnome-black-box.md GN-81), `response` the
+/// button's, `enabled` whether the current tab, `index` of `count`, is not at the button's end
+/// of the strip: the tab it makes current, if any, and whether it gives the focus to the
+/// notebook. A left press makes the tab next to the current one current at the press, the
+/// previous one at the back button and the next at the forward one, never going round (GN-81a);
+/// held, the next step [`NOTEBOOK_REPEAT_DELAY`] after the press, then one every
+/// [`NOTEBOOK_REPEAT_INTERVAL`], one a pass however late it comes, until the strip's end, where
+/// the button is disabled (GN-81b); a middle press makes none current, a right press the first
+/// tab at the back button and the last at the forward one (GN-81c). Every press, on a disabled
+/// button too, gives the focus to the notebook. A hold dragged off its button repeats on until
+/// the release, the button pressed throughout, and the release off it steps nothing (GN-82).
+fn notebook_press(
+    ui: &egui::Ui,
+    response: &egui::Response,
+    end: NotebookEnd,
+    enabled: bool,
+    (index, count): (usize, usize),
+) -> (Option<usize>, bool) {
+    use egui::PointerButton as B;
+    let id = notebook_held_id(response);
+    let step = match end {
+        NotebookEnd::Back => index.checked_sub(1),
+        NotebookEnd::Forward => index.checked_add(1).filter(|&next| next < count),
+    };
+    let step = step.filter(|_| enabled);
+    let (pressed, now, down, start) = ui.input(|i| {
+        let pressed = [B::Primary, B::Middle, B::Secondary]
+            .into_iter()
+            .find(|b| i.pointer.button_pressed(*b));
+        (
+            pressed,
+            i.time,
+            i.pointer.button_down(B::Primary),
+            i.pointer.press_start_time(),
+        )
+    });
+    if let Some(button) = pressed.filter(|_| response.hovered()) {
+        let to = match button {
+            B::Primary => {
+                if step.is_some() {
+                    let hold = NotebookHold {
+                        next: now + NOTEBOOK_REPEAT_DELAY,
+                        start,
+                    };
+                    ui.data_mut(|d| d.insert_temp(id, hold));
+                    ui.ctx()
+                        .request_repaint_after_secs(NOTEBOOK_REPEAT_DELAY as f32);
+                }
+                step
+            }
+            B::Secondary if enabled => match end {
+                NotebookEnd::Back => Some(0),
+                NotebookEnd::Forward => count.checked_sub(1),
+            },
+            _ => None,
+        };
+        return (to, true);
+    }
+    // held until the release, wherever the pointer is (GN-82): egui's own press on the button ends at
+    // its longest click (`InputOptions::max_click_duration`), before GTK's hold does
+    let held = ui.data(|d| d.get_temp::<NotebookHold>(id));
+    let Some(NotebookHold { next, .. }) = held.filter(|hold| hold.holds(down, start)) else {
+        ui.data_mut(|d| d.remove::<NotebookHold>(id));
+        return (None, false);
+    };
+    if step.is_none() {
+        // at the strip's end the repeat stops until the release
+        return (None, false);
+    }
+    if now < next {
+        ui.ctx().request_repaint_after_secs((next - now) as f32);
+        return (None, false);
+    }
+    let on_time = next + NOTEBOOK_REPEAT_INTERVAL;
+    let next = if on_time > now {
+        on_time
+    } else {
+        now + NOTEBOOK_REPEAT_INTERVAL
+    };
+    ui.data_mut(|d| d.insert_temp(id, NotebookHold { next, start }));
+    ui.ctx()
+        .request_repaint_after_secs(NOTEBOOK_REPEAT_INTERVAL as f32);
+    (step, false)
+}
+
+/// The tab the keys of a bar under `tab.interaction` `TabInteraction::GtkNotebook` make current
+/// while it has the focus, the selected `tab` at `index` of `count` holding it
+/// (gnome-black-box.md GN-81e): Left the previous tab and Right the next, Ctrl+Page Up the
+/// previous and Ctrl+Page Down the next, each going round at the ends; Home the first tab and End
+/// the last. Left and Right go to the tab drawn on their side: from right to left, where the
+/// strip is `mirrored` (GN-81a), Left the next tab and Right the previous.
+fn notebook_key(
+    ui: &egui::Ui,
+    tab: &egui::Response,
+    (index, count): (usize, usize),
+    mirrored: bool,
+) -> Option<usize> {
+    if !tab.has_focus() {
+        tab.request_focus();
+    }
+    ui.memory_mut(|m| {
+        let arrows = egui::EventFilter {
+            horizontal_arrows: true,
+            ..Default::default()
+        };
+        m.set_focus_lock_filter(tab.id, arrows);
+    });
+    let last = count.checked_sub(1)?;
+    let previous = index.checked_sub(1).unwrap_or(last);
+    let next = if index >= last { 0 } else { index + 1 };
+    let pressed = |modifiers, key| ui.input_mut(|i| i.consume_key(modifiers, key));
+    use egui::{Key, Modifiers};
+    let (back, on) = if mirrored {
+        (Key::ArrowRight, Key::ArrowLeft)
+    } else {
+        (Key::ArrowLeft, Key::ArrowRight)
+    };
+    if pressed(Modifiers::NONE, back) || pressed(Modifiers::CTRL, Key::PageUp) {
+        Some(previous)
+    } else if pressed(Modifiers::NONE, on) || pressed(Modifiers::CTRL, Key::PageDown) {
+        Some(next)
+    } else if pressed(Modifiers::NONE, Key::Home) {
+        Some(0)
+    } else if pressed(Modifiers::NONE, Key::End) {
+        Some(last)
+    } else {
+        None
+    }
+}
+
+/// A scroll button of a notebook row at `rect`, the bar's full height and
+/// `tab.scroll_button`'s width, at `end`, sensing a click, queried in its state: `DISABLED`
+/// where it is not `enabled`, at the end the strip has reached, else pressed, hovered or at
+/// rest. Its fill is `tab.scroll_button(<state>).fill` (adwaita: none at rest and disabled, a
+/// layer of the window text hovered and pressed, GN-77) at its stated corners, egui's own
+/// button fill and corners for that interaction where the theme states none; its arrow, where
+/// the theme states `tab.scroll_arrow(<state>).size` and `icons` is given, the chosen set's
+/// `NavBack` or `NavForward` icon, pointing to its own end (in a `mirrored` strip, from right to
+/// left, the back button at the right shows `NavForward`'s glyph and the forward one
+/// `NavBack`'s), as the page menu's caret is the set's `NavDown` (`chrome::page_tabs`), at that
+/// size in the arrow's colour (the text colour where it states none) and at its opacity (adwaita
+/// 0.3 disabled, GN-77). A set that has no such icon leaves the button without an arrow.
+fn notebook_button(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    (end, mirrored): (NotebookEnd, bool),
+    enabled: bool,
+    icons: Option<(IconSet, Option<&str>)>,
+) -> egui::Response {
+    use native_theme::{IconStated, WidgetState as S};
+    let response = ui.interact(
+        rect,
+        ui.scope_id().with(("notebook scroll button", end)),
+        // press only, no focus stop: GTK's arrows never take the focus (GN-81a)
+        egui::Sense::CLICK,
+    );
+    // pressed while egui's own press lasts and, past its longest click, while the hold
+    // [`notebook_press`] keeps goes on, as GTK keeps a held button pressed (GN-81b), the pointer
+    // off it too (GN-82)
+    let (down, start) = ui.input(|i| {
+        (
+            i.pointer.button_down(egui::PointerButton::Primary),
+            i.pointer.press_start_time(),
+        )
+    });
+    let held = ui
+        .data(|d| d.get_temp::<NotebookHold>(notebook_held_id(&response)))
+        .is_some_and(|hold| hold.holds(down, start));
+    let state = if !enabled {
+        S::DISABLED
+    } else if response.is_pointer_button_down_on() || held {
+        S::PRESSED
+    } else if response.hovered() {
+        S::HOVER
+    } else {
+        S::NONE
+    };
+    let own = *ui.style().interact(&response);
+    let stated = value(ui, |r| {
+        let part = r.tab.scroll_button(state);
+        (
+            drawn_fill(&part),
+            native_theme_egui::radius_of(&part),
+            r.tab.scroll_arrow(state),
+        )
+    });
+    let (fill, radius, arrow) = match stated {
+        Some((fill, radius, arrow)) => (fill, radius, Some(arrow)),
+        None => (None, None, None),
+    };
+    let corners = match radius {
+        Some(radius) => native_theme_egui::convert::to_corner_radius(own.corner_radius, radius),
+        None => own.corner_radius,
+    };
+    let fill = fill.unwrap_or(own.weak_bg_fill);
+    if fill.a() > 0 {
+        ui.painter().rect_filled(rect, corners, fill);
+    }
+    if let Some(arrow) = arrow.filter(|arrow| arrow.stated.contains(IconStated::SIZE))
+        && let Some((set, icon_theme)) = icons
+    {
+        let role = match (end, mirrored) {
+            (NotebookEnd::Back, false) | (NotebookEnd::Forward, true) => IconRole::NavBack,
+            (NotebookEnd::Forward, false) | (NotebookEnd::Back, true) => IconRole::NavForward,
+        };
+        let colour = if arrow.stated.contains(IconStated::COLOR) {
+            native_theme_egui::to_color32(arrow.color)
+        } else {
+            ui.visuals().text_color()
+        };
+        if let Some(image) = role_image_in(ui, (role, set), icon_theme, arrow.size, colour) {
+            let opacity = native_theme_egui::convert::unit_interval(arrow.opacity);
+            let place = egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(arrow.size));
+            image
+                .tint(egui::Color32::WHITE.gamma_multiply(opacity))
+                .paint_at(ui, place);
+        }
+    }
+    let label = match end {
+        NotebookEnd::Back => "Scroll back",
+        NotebookEnd::Forward => "Scroll forward",
+    };
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
+    response
+}
+
 /// Turns off, in `ui`, egui's fade of a scroll area's content toward an edge with more beyond it
 /// (`ScrollFadeStyle`, strength 0.5 over 20 points) where the theme `r` states no such effect
 /// (`layout.scroll_edge_fade`): it repaints the rows' text of a list or a table.
@@ -3383,7 +4021,14 @@ fn step_tab(ui: &egui::Ui, tab: &egui::Response, index: usize) -> Option<usize> 
 /// after its last, inside that clip, so the end tabs' flares show.
 /// Where the theme's focus is always the selected tab's ([`TabLook::one_stop`]), the bar is one
 /// focus stop and Left and Right select ([`step_tab`]); else egui's own keys stay.
-/// `trailing` adds what follows the tabs. Returns the tab clicked or stepped to.
+/// `trailing` adds what follows the tabs, none where the theme lays its bar as GTK's notebook
+/// (`tab.layout` `TabLayout::GtkNotebook`; GN-77: no menu button). Where it does and states its
+/// scroll buttons' width, a row that scrolls is the notebook's ([`notebook_row`]): with room for its tabs, they stand from the bar's padding; without, a scroll button at each
+/// end ([`notebook_button`]), no bar padding at those ends, and between them only whole tabs,
+/// widened to share the room ([`notebook_shown`]). Where the theme states GTK's notebook's
+/// interaction (`tab.interaction` `TabInteraction::GtkNotebook`), the bar is one focus stop, its
+/// keys GTK's ([`notebook_key`]), and the scroll buttons move the current tab and are disabled
+/// at the end it has reached ([`notebook_press`]). Returns the tab clicked or stepped to.
 pub(crate) fn tab_bar<T: Copy + PartialEq>(
     reg: &mut Registry,
     ui: &mut egui::Ui,
@@ -3418,13 +4063,63 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                 }
                 lay_disabled_tabs(ui, S::NONE);
             }
+            let layout = value(ui, |r| r.tab.layout).flatten();
+            let qt_bar = layout == Some(native_theme::TabLayout::QTabBar);
+            let notebook = layout == Some(native_theme::TabLayout::GtkNotebook);
+            // GTK's notebook's keys and presses where the theme states them (GN-81): the bar one
+            // focus stop, its selected tab's, as the notebook holds the focus and no tab does
+            let gtk_keys = value(ui, |r| r.tab.interaction).flatten()
+                == Some(native_theme::TabInteraction::GtkNotebook);
+            // GTK mirrors the notebook's strip from right to left: its tabs from the right,
+            // the arrow that goes forward at the left (GN-81a)
+            let mirrored = notebook
+                && value(ui, |r| r.context.direction) == Some(native_theme::Direction::Rtl);
+            let one_stop = look.one_stop || gtk_keys;
+            // the selected tab's response, which takes the focus a scroll button's press gives
+            // the notebook
+            let mut notebook_tab: Option<egui::Id> = None;
+            // GTK's notebook where the row scrolls: its own row in place of the scroll area and
+            // the trailing widgets, with no bar padding at an end with a button (GN-77)
+            let gtk_row = if notebook && bar.scroll {
+                notebook_row(ui, look, &bar, padding)
+            } else {
+                None
+            };
+            let overflow = gtk_row.as_ref().is_some_and(|row| row.overflow);
+            let padding = if overflow {
+                // none at the two ends, where the buttons stand
+                let none = egui::Margin::ZERO;
+                egui::Margin {
+                    left: none.left,
+                    right: none.right,
+                    ..padding
+                }
+            } else {
+                padding
+            };
+            let scrolls = bar.scroll && gtk_row.is_none();
+            let mut shown_tabs = None;
             let strip = egui::Frame::NONE.fill(strip_fill).inner_margin(padding);
             let mut open_tab = None;
+            let mut base_slot = None;
+            let mut notebook_slot = None;
             let out = strip.show(ui, |ui| {
+                // the line a bar alone stands on, laid under the tabs once its place is known
+                if bar.alone {
+                    base_slot = Some(ui.painter().add(egui::Shape::Noop));
+                }
+                // GTK's notebook line, drawn before the tabs
+                if notebook {
+                    notebook_slot = Some(ui.painter().add(egui::Shape::Noop));
+                }
                 if bar.full_width {
                     ui.set_min_width(ui.available_width());
                 }
-                let mut tabs = |ui: &mut egui::Ui, reg: &mut Registry| {
+                // `shown`: the tabs a notebook row in overflow shows, and the room each is
+                // widened by; every tab where it is `None`
+                let mut tabs = |ui: &mut egui::Ui,
+                                reg: &mut Registry,
+                                shown: Option<&NotebookShown>| {
                     // The scope's `tab.tab(SELECTED).stroke` width and corners.
                     let idle = ui.visuals().widgets.inactive;
                     let top = egui::CornerRadius {
@@ -3449,8 +4144,11 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                     let mut held = false;
                     let mut stop = None;
                     for (index, (value, label)) in bar.tabs.iter().enumerate() {
+                        if shown.is_some_and(|shown| !shown.range.contains(&index)) {
+                            continue;
+                        }
                         let selected = *value == bar.current;
-                        let other = look.one_stop && !selected;
+                        let other = one_stop && !selected;
                         // egui takes the focus from a tab that takes none
                         held |= ui.memory(|m| m.has_focus(ui.next_auto_id()));
                         let sense = if other {
@@ -3470,11 +4168,16 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                         // least width (kde-more.md K257)
                         let least = native_theme_egui_widgets::tab::least_width(ui, words.clone());
                         let words = native_theme_egui_widgets::tab::label(ui, words);
+                        let mut wide = least.unwrap_or(min_width);
+                        // a notebook row's shown tab widened by its share of the room left
+                        if let Some(shown) = shown {
+                            wide += shown.extra;
+                        }
                         let button = egui::Button::new(words)
                             .sense(sense)
                             .selected(selected)
                             .min_size(egui::Vec2 {
-                                x: least.unwrap_or(min_width),
+                                x: wide,
                                 ..egui::Vec2::ZERO
                             })
                             .corner_radius(corners);
@@ -3560,6 +4263,22 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                         if let Some(fades) = &fades {
                             tab_focus_line(ui, look, label, selected, (&r, fades));
                         }
+                        if !selected {
+                            use native_theme::WidgetState as S;
+                            let mut state = S::NONE;
+                            if r.hovered() {
+                                state |= S::HOVER;
+                            }
+                            if r.is_pointer_button_down_on() {
+                                state |= S::PRESSED;
+                            }
+                            if off {
+                                state |= S::DISABLED;
+                            }
+                            let own =
+                                self::value(ui, |theme| indicator_line_at(theme, state)).flatten();
+                            tab_indicator(ui, r.rect, top, own);
+                        }
                         if selected {
                             tab_indicator(ui, r.rect, top, line);
                             selected_tab = Some(r.rect);
@@ -3568,7 +4287,8 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                                 d.insert_temp(selected_tab_id(bar.element), shown);
                             });
                             stop = Some((index, r.clone()));
-                            if bar.scroll {
+                            notebook_tab = Some(r.id);
+                            if scrolls {
                                 reveal_selected_tab(ui, bar.kind, index, r.rect, flare);
                             }
                         }
@@ -3579,10 +4299,15 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                             picked = Some(*value);
                         }
                     }
-                    if let Some((index, tab)) = stop.filter(|_| look.one_stop && held)
-                        && let Some(to) = step_tab(ui, &tab, index)
-                    {
-                        picked = bar.tabs.get(to).map(|(value, _)| *value).or(picked);
+                    if let Some((index, tab)) = stop.filter(|_| one_stop && held) {
+                        let to = if gtk_keys {
+                            notebook_key(ui, &tab, (index, bar.tabs.len()), mirrored)
+                        } else {
+                            step_tab(ui, &tab, index)
+                        };
+                        if let Some(to) = to {
+                            picked = bar.tabs.get(to).map(|(value, _)| *value).or(picked);
+                        }
                     }
                     if let Some(r) = flare {
                         // `r` after the last tab, whose spacing has moved the cursor `gap` on.
@@ -3594,51 +4319,178 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                     }
                 };
                 // The trailing widgets are the showcase's own tool buttons, which no tab leaf
-                // states: Ghost, transparent at rest.
+                // states: Ghost, transparent at rest. None under GTK's notebook, whatever its
+                // scroll buttons state (GN-77: no menu button).
                 let trailing = |ui: &mut egui::Ui, reg: &mut Registry| {
+                    if notebook {
+                        return;
+                    }
                     ui.scope(|ui| {
                         ghost(ui);
                         trailing(ui, tab, reg);
                     });
                 };
-                if bar.scroll {
-                    // In a row, so the right-to-left layout takes the row's height, not the rest
-                    // of the panel's.
-                    ui.horizontal(|ui| {
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            trailing(ui, reg);
-                            // No bar: the trailing page menu reaches every tab, and a tab row
-                            // scrolls without a scroll bar under it, as a native tab bar does.
-                            egui::ScrollArea::horizontal()
-                                .id_salt(bar.kind)
-                                .auto_shrink([false, true])
-                                .scroll_bar_visibility(
-                                    egui::scroll_area::ScrollBarVisibility::AlwaysHidden,
-                                )
-                                .show(ui, |ui| {
-                                    ui.with_layout(
-                                        egui::Layout::left_to_right(egui::Align::Center),
-                                        |ui| tabs(ui, reg),
-                                    );
-                                });
+                match &gtk_row {
+                    // GTK's notebook in overflow: the first and the last tab shown running
+                    // `NOTEBOOK_TAB_UNDER_BUTTON` under a scroll button at each end, which is
+                    // drawn once the bar's place is known, and only whole tabs between them,
+                    // widened to share the room left; no menu (`TabLayout::GtkNotebook`, GN-77)
+                    Some(row) if row.overflow => {
+                        let lead = row.button - NOTEBOOK_TAB_UNDER_BUTTON;
+                        let room = ui.available_width() - 2.0 * lead;
+                        let selected = bar.tabs.iter().position(|(value, _)| *value == bar.current);
+                        let key = egui::Id::unique(bar.kind).with("notebook first tab");
+                        let shown = notebook_shown(ui, key, row, room, selected);
+                        // from the reading's start, mirrored from right to left as GTK's strip
+                        // (GN-81a), in a row, so the layout takes the row's height
+                        ui.horizontal(|ui| {
+                            ui.with_layout(notebook_layout(mirrored), |ui| {
+                                ui.add_space(lead);
+                                tabs(ui, reg, Some(&shown));
+                            });
                         });
-                    });
-                } else if bar.full_width {
-                    ui.horizontal(|ui| {
-                        tabs(ui, reg);
-                        trailing(ui, reg);
-                    });
-                } else {
-                    ui.horizontal_wrapped(|ui| {
-                        tabs(ui, reg);
-                        trailing(ui, reg);
-                    });
+                        shown_tabs = Some(shown);
+                    }
+                    // GTK's notebook with room for its tabs: from the bar's padding at the
+                    // reading's start, the rest of the bar left free, no menu (GN-80, GN-77)
+                    Some(_) => {
+                        ui.horizontal(|ui| {
+                            ui.with_layout(notebook_layout(mirrored), |ui| {
+                                tabs(ui, reg, None);
+                            });
+                        });
+                    }
+                    None if bar.scroll => {
+                        // In a row, so the right-to-left layout takes the row's height, not the
+                        // rest of the panel's.
+                        ui.horizontal(|ui| {
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    trailing(ui, reg);
+                                    // No bar: the trailing page menu reaches every tab, and a
+                                    // tab row scrolls without a scroll bar under it, as a
+                                    // native tab bar does.
+                                    egui::ScrollArea::horizontal()
+                                        .id_salt(bar.kind)
+                                        .auto_shrink([false, true])
+                                        .scroll_bar_visibility(
+                                            egui::scroll_area::ScrollBarVisibility::AlwaysHidden,
+                                        )
+                                        .show(ui, |ui| {
+                                            ui.with_layout(
+                                                egui::Layout::left_to_right(egui::Align::Center),
+                                                |ui| tabs(ui, reg, None),
+                                            );
+                                        });
+                                },
+                            );
+                        });
+                    }
+                    None if bar.full_width => {
+                        ui.horizontal(|ui| {
+                            tabs(ui, reg, None);
+                            trailing(ui, reg);
+                        });
+                    }
+                    None => {
+                        ui.horizontal_wrapped(|ui| {
+                            tabs(ui, reg, None);
+                            trailing(ui, reg);
+                        });
+                    }
                 }
             });
+            if let Some(slot) = base_slot
+                && let Some(line) = bar_alone_line(ui, out.response.rect, !off)
+            {
+                ui.painter().set(slot, line);
+            }
             if let Some(open) = open_tab {
                 lay_open_tab(ui, open, out.response.rect, strip_fill);
             }
-            out.response
+            let line_id = page_line_id(bar.element);
+            ui.ctx().data_mut(|d| d.remove::<egui::Rect>(line_id));
+            // GTK's notebook: the line on the bar's last row, under the tabs, taking no room
+            // (GN-46, GN-78)
+            if let Some(slot) = notebook_slot
+                && let Some((line, _)) = bar_page_line(ui, !off)
+            {
+                let tabs = out.response.rect;
+                let row = egui::Rect::from_min_max(
+                    egui::pos2(tabs.left(), tabs.bottom() - line.width),
+                    tabs.right_bottom(),
+                );
+                let shape = egui::Shape::rect_filled(row, egui::CornerRadius::ZERO, line.color);
+                ui.painter().set(slot, shape);
+                ui.ctx().data_mut(|d| d.insert_temp(line_id, row));
+            }
+            // GTK's notebook in overflow: a scroll button at each end of the bar, its full
+            // height, over the tabs; the one at the end the strip has reached disabled (GN-77),
+            // where the theme states GTK's presses the end the current tab has reached (GN-81a)
+            if let (Some(row), Some(shown)) = (&gtk_row, &shown_tabs) {
+                let place = out.response.rect;
+                let count = bar.tabs.len();
+                let current = bar.tabs.iter().position(|(value, _)| *value == bar.current);
+                let reached = |end| match (current, end) {
+                    (Some(index), NotebookEnd::Back) => index > 0,
+                    (Some(index), NotebookEnd::Forward) => index + 1 < count,
+                    (None, _) => false,
+                };
+                // the button that goes back at the reading's start, at the right from right to
+                // left (GN-81a)
+                let (start, finish) = (place.left(), place.right() - row.button);
+                let (back_at, forward_at) = if mirrored {
+                    (finish, start)
+                } else {
+                    (start, finish)
+                };
+                let ends = [
+                    (NotebookEnd::Back, back_at, shown.range.start > 0),
+                    (NotebookEnd::Forward, forward_at, shown.range.end < count),
+                ];
+                for (end, left, moves) in ends {
+                    let enabled = if gtk_keys { reached(end) } else { moves };
+                    let rect = egui::Rect::from_x_y_ranges(
+                        egui::Rangef::new(left, left + row.button),
+                        place.y_range(),
+                    );
+                    let response = notebook_button(ui, rect, (end, mirrored), enabled, bar.icons);
+                    tab.record(reg, &response, NOTEBOOK_BUTTON_KIND);
+                    let Some(index) = current.filter(|_| gtk_keys) else {
+                        continue;
+                    };
+                    let (to, focus) = notebook_press(ui, &response, end, enabled, (index, count));
+                    if focus && let Some(id) = notebook_tab {
+                        ui.memory_mut(|m| m.request_focus(id));
+                    }
+                    if let Some(to) = to {
+                        picked = bar.tabs.get(to).map(|(value, _)| *value).or(picked);
+                    }
+                }
+            }
+            // the line the tabs stand on where a page lies under `QTabBar`'s tabs: in a row of
+            // its own under them, the bar one line taller (K249, K813, K814: a document-mode
+            // `QTabWidget`'s line in the row under the 30 of its tabs), open under the selected
+            // tab inside its own side lines, which meet it
+            match bar_page_line(ui, !off).filter(|_| !bar.alone && qt_bar) {
+                Some((line, sides)) => {
+                    let tabs = out.response.rect;
+                    let row = egui::Rect::from_min_size(
+                        tabs.left_bottom(),
+                        egui::vec2(tabs.width(), line.width),
+                    );
+                    let open = ui
+                        .ctx()
+                        .data(|d| d.get_temp::<egui::Rect>(selected_tab_id(bar.element)))
+                        .map(|tab| inside_side_lines(tab, sides));
+                    paint_open_line(ui.painter(), row, line.color, open);
+                    let below = ui.allocate_rect(row, egui::Sense::hover());
+                    ui.ctx().data_mut(|d| d.insert_temp(line_id, row));
+                    out.response.union(below)
+                }
+                None => out.response,
+            }
         },
     );
     if let Some(note) = look.gap_unstated {

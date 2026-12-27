@@ -9,7 +9,7 @@ use native_theme::{
     ButtonQuery, CheckboxWidget, Color, CornerRadius, FocusIndicator, FocusKind, FocusTrigger,
     IconStated, IconStyle, ListKind, ListQuery, ListVariant, Orientation, Paint, PartStated,
     PartStyle, Preset, ResolvedTheme, Stroke, StyleQuery, TextStated, TextStyle, Timing,
-    WidgetState, WindowState,
+    ToolsAreaPlacement, WidgetState, WindowState,
 };
 
 use super::{Mapped, Unmapped, padding_of, radius_of, reads, stroke_width_of};
@@ -1115,6 +1115,43 @@ fn bar_edge(
     panel_edge(part, width_path, facing, notes)
 }
 
+/// The toolbar scope's `noninteractive.bg_stroke`, the line an application's `Separator` in the
+/// bar draws (kde-more.md K239, K951): `toolbar.separator(NONE)`'s where it takes the line
+/// ([`separator_takes`]), its fill the colour and its least width `min_size[0]` the width, the
+/// base style's width where that is unstated; else the bar's line ([`bar_edge`]).
+fn toolbar_edge(bar: &PartStyle, separator: &PartStyle, notes: &mut Vec<Note>) -> PanelEdge {
+    let edge = bar_edge(bar, "toolbar.bar(NONE).stroke.width", Facing::Bottom, notes);
+    if !separator_takes(bar, separator) {
+        return edge;
+    }
+    PanelEdge {
+        color: fill(separator, "toolbar.separator(NONE).fill", notes),
+        width: separator.min_size[0].map(|w| (w, "toolbar.separator(NONE).min_size[0]")),
+    }
+}
+
+/// Whether the toolbar scope's line is `toolbar.separator(NONE)`'s: the theme states the
+/// separator's fill and the panel draws no line of the bar's, the bar's frame drawing its
+/// stated stroke ([`bar_frame_draws`]) or the bar stating a stroke that draws no line: none, one
+/// 0 wide, or a line on no side ([`no_side_drawn`]; kde-breeze's, K951). Where the panel's
+/// separator draws the bar's line, that line stays the scope's, the one field holding both.
+pub(crate) fn separator_takes(bar: &PartStyle, separator: &PartStyle) -> bool {
+    let no_line = bar.stated.contains(PartStated::STROKE)
+        && match bar.stroke.prevailing() {
+            Stroke::None => true,
+            Stroke::Uniform { width, .. } => width == 0.0,
+            Stroke::Complex(_) => no_side_drawn(bar),
+        };
+    reads::fill(separator).is_some() && (bar_frame_draws(bar, Facing::Bottom) || no_line)
+}
+
+/// Whether a panel framed as the toolbar shows no separator line: its frame draws the bar's
+/// stated stroke ([`bar_frame_draws`]), or the scope's line is the toolbar separator's
+/// ([`separator_takes`]), which is no line of the bar's.
+pub(crate) fn toolbar_panel_unlined(bar: &PartStyle, separator: &PartStyle) -> bool {
+    bar_frame_draws(bar, Facing::Bottom) || separator_takes(bar, separator)
+}
+
 /// A panel part's separator line, with the home of its width: a stroke on every side as one
 /// line, or a line the theme states on the one side `facing` holds ([`facing_line`]), or none
 /// where it states a line on no side (width 0); noted where stated per side otherwise and not
@@ -1550,15 +1587,11 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                     &tool.button_label(S::NONE),
                     "toolbar.button_label(NONE).size_px",
                 ),
-                edge: bar_edge(
-                    &bar,
-                    "toolbar.bar(NONE).stroke.width",
-                    Facing::Bottom,
-                    notes,
-                ),
+                edge: toolbar_edge(&bar, &tool.separator(S::NONE), notes),
             },
             bar_height: bar.min_size[1].map(|v| (v, "toolbar.bar(NONE).min_size[1]")),
             frame_line: bar_frame_line(&bar, Facing::Bottom),
+            panel_line: !toolbar_panel_unlined(&bar, &tool.separator(S::NONE)),
             item_gap: tool.item_gap.map(|v| (v, "toolbar.item_gap")),
             rest: Capsule {
                 fill: fill_at(&tool.button(S::NONE), "toolbar.button(NONE).fill", notes),
@@ -2419,6 +2452,52 @@ fn surface_noting(
     }
 }
 
+/// The fill of the top panel's frame (`Surface::Panel(Top)`) where its bar paints none, a fill
+/// stated `Paint::None` (kde-breeze's tool bar, K971): egui would show eframe's clear colour
+/// through a transparent panel, so the panel takes the colour of what lies under it
+/// (datums-decision §16.4), `window.tools_area(normal)`'s fill where the theme states
+/// `window.tools_area_placement` `QtMainWindow` (K950), else `window.frame(normal)`'s; `None`
+/// where the bar states a fill of its own or none at all, or where what lies under it states no
+/// fill, the frame then as the bar's reads give it.
+pub(crate) fn ground_under_top_bar(
+    r: &ResolvedTheme,
+    bar: &PartStyle,
+    notes: &mut Vec<Note>,
+) -> Option<Rgba> {
+    if !(bar.stated.contains(PartStated::FILL) && matches!(bar.fill, Paint::None)) {
+        return None;
+    }
+    let normal = WindowState::default();
+    match r.window.tools_area_placement {
+        Some(ToolsAreaPlacement::QtMainWindow) => fill(
+            &r.window.tools_area(normal),
+            "window.tools_area(normal).fill",
+            notes,
+        ),
+        _ => fill(&r.window.frame(normal), "window.frame(normal).fill", notes),
+    }
+}
+
+/// The fill of a tool bar's frame at the window's foot (`Surface::ToolbarAtFoot`) where its bar
+/// paints none, a fill stated `Paint::None`: the window's, `window.frame(normal)`'s fill (K971: a
+/// `QMainWindow`'s bottom tool bar shows the Window colour, active and inactive; the tools area of
+/// K950 lies at the top only); `None` where the bar states a fill of its own or none at all, or
+/// the window states no fill, the frame then as the bar's reads give it.
+pub(crate) fn ground_under_foot_bar(
+    r: &ResolvedTheme,
+    bar: &PartStyle,
+    notes: &mut Vec<Note>,
+) -> Option<Rgba> {
+    if !(bar.stated.contains(PartStated::FILL) && matches!(bar.fill, Paint::None)) {
+        return None;
+    }
+    fill(
+        &r.window.frame(WindowState::default()),
+        "window.frame(normal).fill",
+        notes,
+    )
+}
+
 /// The eight homes [`surface`] names, of the part whose path is `$p`.
 macro_rules! homes {
     ($p:literal) => {
@@ -2452,6 +2531,7 @@ pub(crate) fn frame_source(
             homes!("window.frame(normal)"),
             notes,
         ),
+        window_lined: r.window.frame(window).stated.contains(PartStated::STROKE),
         title_bar: fill(
             &inactive.window.title_bar(window),
             "window.title_bar(normal).fill",
@@ -2483,18 +2563,32 @@ pub(crate) fn frame_source(
             Facing::Beside,
             notes,
         ),
-        toolbar: bar_surface(
-            &r.toolbar.bar(S::NONE),
-            homes!("toolbar.bar(NONE)"),
-            Facing::Bottom,
-            notes,
-        ),
+        toolbar: {
+            let bar = r.toolbar.bar(S::NONE);
+            let mut toolbar = bar_surface(&bar, homes!("toolbar.bar(NONE)"), Facing::Bottom, notes);
+            if let Some(ground) = ground_under_top_bar(r, &bar, notes) {
+                toolbar.fill = Some(ground);
+            }
+            toolbar
+        },
+        toolbar_at_foot: {
+            let bar = r.toolbar.bar(S::NONE);
+            let mut toolbar = bar_surface(&bar, homes!("toolbar.bar(NONE)"), Facing::Bottom, notes);
+            if let Some(ground) = ground_under_foot_bar(r, &bar, notes) {
+                toolbar.fill = Some(ground);
+            }
+            toolbar
+        },
         status_bar: bar_surface(
             &r.status_bar.bar,
             homes!("status_bar.bar"),
             Facing::Top,
             notes,
         ),
+        bar_lines: [
+            toolbar_panel_unlined(&r.toolbar.bar(S::NONE), &r.toolbar.separator(S::NONE)),
+            bar_frame_draws(&r.status_bar.bar, Facing::Top),
+        ],
         shadow_color: rgba(r.colors.shadow),
         window_margin: r.layout.window_margin,
     }
@@ -2556,6 +2650,16 @@ fn note_inner_layers(r: &ResolvedTheme, notes: &mut Vec<Note>) {
     }
 }
 
+/// A [`Note::Unread`] at `typography.rendering.hinting` where the theme lays a mnemonic's line as
+/// KDE's Qt does (`typography.mnemonic_line` `QtBand`) and its hinting was not read: the line is
+/// then laid by the light functions ([`crate::fonts::mnemonic_line`]); the homes
+/// [`crate::widgets::mnemonic_line_unmapped`] names.
+fn note_unread_hinting(r: &ResolvedTheme, notes: &mut Vec<Note>) {
+    for unread in crate::widgets::mnemonic_line_unmapped(r) {
+        push_note(notes, Note::Unread { path: unread.0 });
+    }
+}
+
 /// A [`Note::Unmapped`] at the fades of each field that states one whose timing draws no curve,
 /// or one of a property other than its line, the one [`crate::input_frame`] and
 /// [`crate::text_area_frame`] fade: they change it at once. Where a field says nothing of fades,
@@ -2609,6 +2713,7 @@ pub(crate) fn sources(
     note_inner_layers(r, notes);
     crate::popups::note_transitions(r, notes);
     note_field_fades(r, notes);
+    note_unread_hinting(r, notes);
     Ok(Sources {
         base: base_source(r, notes),
         cells: cell_source(r, notes),
@@ -2616,7 +2721,9 @@ pub(crate) fn sources(
         frames: frame_source(r, inactive, notes),
         focus_ring: focus_ring_source(r)?,
         part_rings: part_ring_sources(r, notes),
+        edit_ring: edit_ring_source(r, notes),
         carriers: crate::shadow::carrier::CarrierSource::of(r),
+        frame_paths: crate::style::frame_paths::FramePathSource::of(r),
     })
 }
 
@@ -2768,6 +2875,39 @@ fn part_ring_sources(r: &ResolvedTheme, notes: &mut Vec<Note>) -> crate::style::
         }
     }
     rings
+}
+
+/// The ring of an editable combo box's field where the theme states one,
+/// `combo_box.edit_focus` (kde-more.md K948), shown as its own trigger says for a focus that
+/// followed a key press and for one that did not: the ring where egui can draw it, none and a
+/// [`Note::Unmapped`] at its home where it cannot, as a part's own ring ([`part_ring_sources`]).
+/// `None` where the theme states none: the field then takes the plain combo box's part's ring,
+/// as the model's `ComboBoxWidget::edit_focus` says.
+fn edit_ring_source(
+    r: &ResolvedTheme,
+    notes: &mut Vec<Note>,
+) -> Option<crate::plugin::PartRingSource> {
+    use crate::plugin::PartRingSource;
+    const HOMES: RingHomes = ring_homes!("combo_box.edit_focus", "");
+    let ring = r.combo_box.edit_focus.as_ref()?;
+    Some(match &ring.stroke {
+        Stroke::Complex(_) => {
+            push_note(
+                notes,
+                Note::Unmapped {
+                    path: HOMES.stroke_width,
+                },
+            );
+            PartRingSource::None
+        }
+        _ => match indicator_source(ring, &HOMES) {
+            Ok(src) => PartRingSource::Ring(src),
+            Err(Unmapped(path)) => {
+                push_note(notes, Note::Unmapped { path });
+                PartRingSource::None
+            }
+        },
+    })
 }
 
 /// [`FocusRingSource`] of the 0.8.0 model: the ring's stroke where it is one stroke of one

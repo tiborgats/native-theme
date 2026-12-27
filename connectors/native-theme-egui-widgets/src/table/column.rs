@@ -19,7 +19,8 @@ pub(crate) enum Initial {
 /// (egui_extras-0.38.0 `src/table.rs`, `Column`), which the table reads its width, range and
 /// resizing from. Left to right the table hands egui_extras the same column; right to left it
 /// keeps a resizable column's width itself and resizes it by handles at the column's left edge
-/// (kde-more.md K246).
+/// (kde-more.md K246), and so from left to right at the column's right edge where the theme
+/// states Qt's header sections (K1085).
 ///
 /// All widths are inner widths: without the cell margins and the lines between the columns.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -139,6 +140,13 @@ impl Column {
     pub(crate) fn within(&self, width: f32) -> f32 {
         let width = self.least.map_or(width, |least| width.max(least)).max(0.0);
         self.most.map_or(width, |most| width.min(most))
+    }
+
+    /// Whether the column is sized to its contents ([`Column::auto`],
+    /// [`Column::auto_with_initial_suggestion`]) or fitted to them this pass
+    /// (`auto_size_this_frame`).
+    pub(crate) fn fits_contents(&self) -> bool {
+        matches!(self.initial, Initial::Auto(_)) || self.auto_size_this_frame
     }
 
     /// The column egui_extras takes for this one.
