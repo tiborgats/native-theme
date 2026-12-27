@@ -5517,6 +5517,27 @@ recorded, not shown (0.8.2's rule H9, docs/archive/todo_v0.8.2_gpui-kit-0.13.0-r
       rationale's §5). Whether the capture scripts could use it is not weighed. Crate: gpui; size -; checked: the
       rationale's M6 and §5; release in the sorting: -.
 
+### gpui and egui: the group box's letter and the Menu key's context menu (0.8.4)
+
+- [ ] [error 0.8.4] gpui and egui: Alt and the letter of a group box's title do not give the focus to the first
+      child that takes it, where Qt's `QGroupBox` that cannot be checked does (kde-more.md K619, K657;
+      `MnemonicEffect::FocusFirstChild`). iced's connector has it since 0.8.3 (`widgets::group_box_mnemonic`,
+      connectors/native-theme-iced/src/widgets/group_box.rs); no connector had it at v0.8.2. egui-widgets'
+      `group_box` draws a plain title, and no file of egui, egui-widgets or gpui handles `FocusFirstChild`; gpui has
+      no group box of its own (gpui-component's). `scripts/connector_parity_exceptions.toml` excepts
+      `widgets::group_box_mnemonic` for both until it is built. Found 2026-12-27 (the 0.8.3 merge's connector
+      parity; the 0.8.3 scope ruling puts older defects in 0.8.4).
+- [ ] [error 0.8.4] gpui: the Menu key opens no context menu at the current item's centre with the right-to-left
+      rule, where KDE's item views do (kde-more.md K1185, K1186; `ListInteraction::QtItemView`,
+      `PopupPlacement::GlobalRounded`). egui's connector has it since 0.8.3 (`context_menu_place_by_key`,
+      connectors/native-theme-egui/src/popups.rs), iced's places its own context menu so (`widgets::menu::context`);
+      no connector had it at v0.8.2, and no gpui file names K1185 or K1186. gpui-component 1.1.0 binds only
+      Shift+F10 (`ShowContextMenu`) and opens at the trigger's bottom-start corner (`src/menu/context_menu.rs`,
+      `open_from_keyboard`), its `open_at_position` being `pub(crate)`: code of the connector's own, or a
+      `[toolkit]` row with its trial. `scripts/connector_parity_exceptions.toml` excepts
+      `context_menu_place_by_key` for gpui until then. Found 2026-12-27 (the 0.8.3 merge's connector parity; the
+      0.8.3 scope ruling puts older defects in 0.8.4).
+
 ---
 
 ## Limits and showcase exceptions (sorted 2026-12-13)
@@ -5840,6 +5861,45 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       gpui; size -; checked: gpui-base 1.0.0 `src/input/base/element.rs`, the marked run, read; the ruling on the
       class (d) items, reviews/design-d-items.md, item 15; release in the sorting: -. `[toolkit]`: class U with no
       release, what was tried and what stopped it being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-27: On GPUI Fast 0.1.24 gpui-component's 1 px line at a resizable column's edge lies over the header section's separator in every table)
+      gpui README, Lists and tables (the paragraph on `HeadCell`): On GPUI Fast 0.1.24 gpui-component's 1 px line
+      at a resizable column's edge lies over the header section's separator in every table. Inside a `TableLayer`
+      the section's fill and separator are painted in a nested layer, which official GPUI 0.3.0 draws after the
+      table's layer, so the separator hides component's line (`table_row_border`, `border` under the pointer), as
+      Breeze draws only its own; on GPUI Fast 0.1.24 component's line comes after the separator in the scene that
+      holds both, hovered, pressed and selected too (round 37g read both quads in one scene in all four tables,
+      `scene_read::scene_place`). With gpui-component 1.0.0 and GPUI Fast 0.1.23 a table without component's
+      border held it. Tried, each failed: the separators painted after the table's child in a nested layer, and in
+      a sibling layer after the table's layer (round 37c: each doubled every separator and left them under the
+      line); drawn deferred (`Window::defer_draw`, round 37e: the separator lies over the line, but deferred draws
+      are painted after the window's whole tree, gpui-fast 0.1.24 `window.rs`, `draw_roots`, so a box the window
+      paints after the table over its header, as gpui-component's `Sheet` or a bar floating over the table, lies
+      under the separator). Not tried: finding which GPUI Fast 0.1.24 change puts component's line after the
+      nested layer's separator (`fast/layer_primitives.rs`, `ScenePurpose::RowRecording`, read, not settled).
+      Crate: gpui; size -; checked: the tests `in_a_table_layer_the_separator_lies_over_components_line` (both
+      engines, round 37g), `a_sections_line_lies_over_its_own_fill` and
+      `each_sections_line_takes_its_own_states_separator` (official GPUI alone),
+      `a_box_painted_after_the_table_lies_over_its_separators` (all four tables, both engines); the deferred
+      trial's run (round 37e report); release in the sorting: closed when GPUI Fast draws a nested layer above
+      its parent's later shapes again. `[toolkit]`: class U with no release, what was tried and what stopped it
+      being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-27: Under client-side decorations an inactive window's frame line is the installed theme's, not the one the theme resolved for an inactive window states)
+      gpui README, the title bar's paragraph (Chrome & containers): Under client-side decorations an inactive
+      window's frame line is the installed theme's, not the one the theme resolved for an inactive window states.
+      kde-breeze states the inactive window's frame line apart from the active one's (`presets/kde.rs`,
+      `title_bar_inactive_frame`). The title bar's foot takes it (`geometry::title_bar_inactive`, and
+      `geometry::title_bar_inactive_unmapped` names it where unstated); the client frame round the window does
+      not: gpui-component's `Root` wraps every window in its `WindowBorder` (`WindowStateHost::decorate`), which
+      paints its line in the one installed `cx.theme().window_border` and reads the window's activation only for
+      its shadow's opacity, with no hook for the line. Not tried: a swap of the global `Theme`'s `window_border`
+      at each change of activation, as the global is one for every window (a second window would draw the first
+      one's state) and each swap wakes every observer of the `Theme`. The request, not sent without the
+      maintainer's approval: a frame line for an inactive window (a token, or a `WindowBorder` that takes its
+      colour). Crate: gpui; size -; checked: gpui-component 1.1.0 `src/window_border.rs` (`WindowBorder`,
+      `border_color`, `is_window_active`) and `src/root.rs` (`WindowStateHost::decorate`) read, no test pins it
+      (gpui round 37h); release in the sorting: closed when gpui-component's client frame takes an inactive
+      window's line. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's own
+      (the rationale's C13).
 ### Limits: connectors/native-theme-egui/README.md and the crate's mapping document
 
 - [ ] [error 0.8.4] (limits L60) egui README, Limits: One stroke per box: the fourth side's colour is dropped.
@@ -5955,6 +6015,18 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `PointerState::begin_pass`), read; the test `a_drag_starts_past_the_themes_distance`; release in the
       sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's own
       (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-27: No colour of the window's title bar, only light or dark)
+      egui README, Limits, *The window's title bar*: No colour of the window's title bar, only light or dark. The
+      window system draws the bar: eframe's `ViewportBuilder::with_decorations(true)` leaves it to the system, and
+      egui hands it light or dark alone (`ViewportCommand::SetTheme`, the plugin's `Options::sync_window_theme`),
+      as iced's L119. KWin 6.8.4 takes a window's scheme as a colour scheme file, by the X11 property
+      `_KDE_NET_WM_COLOR_SCHEME` or the Wayland object `org_kde_kwin_server_decoration_palette` (design run 6, as
+      L119 cites it). The Wayland route needs new `unsafe` (C13); the X11 route cannot be tried here: Plasma 6.8
+      ships no X11 session and no `kwin_x11` is in the distribution's repositories (`pacman -Ss '^kwin'`: kwin
+      6.8.4, Wayland only, 2026-12-26). Not built (egui round AU). Crate: egui; size -; checked: the egui README;
+      native-theme-egui src/plugin.rs, the window theme's doc; release in the sorting: 0.8.3 (iced's L119, the
+      same limit, is open as `[error 0.8.3]`). `[toolkit]`: class U, what was tried and what stopped it being the
+      row's own (the rationale's C13).
 ### Limits: connectors/native-theme-egui-widgets/README.md
 
 - [ ] [measure 0.8.3] (limits, 2026-12-26: A Hebrew header title is measured narrower than Qt sizes its section)
@@ -6491,6 +6563,17 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       0.14 `user_interface.rs`, the overlay's `layout`, read; release in the sorting: -. `[toolkit]`: class U with no
       release, what was tried and what stopped it being the row's own (the rationale's C13): no popup window of
       its own for a widget in iced 0.14 (`window::open` opens top-level windows).
+- [ ] [toolkit] (limits, 2026-12-26: `[toolkit]`: a context menu the Menu key opens for an item scrolled out of view opens inside the window, at its top or bottom edge)
+      native-theme-iced README.md, Menus; src/widgets/menu.rs, `Context`: `[toolkit]`: a context menu the Menu key
+      opens for an item scrolled out of view opens inside the window, at its top or bottom edge. KDE's view opens
+      it at the item's centre wherever that lies, above or below the window on the screen (KQ-72.2, K1185); an
+      iced overlay is laid in the window's bounds and drawn inside the window alone (iced_core 0.14.0
+      `overlay::Overlay::layout`, handed the window's size), so the connector keeps the menu inside it on both
+      axes (review 63 M1, iced round 64). Crate: iced; size -; checked: the tests
+      `the_menu_key_opens_the_context_menu_for_a_cell_scrolled_out_of_view`,
+      `the_menu_key_opens_a_lists_context_menu_at_the_current_rows_centre`; release in the sorting: -.
+      `[toolkit]`: class U with no release, what was tried and what stopped it being the row's own (the
+      rationale's C13).
 ### Limits: README.md, native-theme/README.md, native-theme-build and the crates' first pages
 
 - [ ] [error 0.8.4] (limits L150) native-theme README, Platform readers: `macos-monterey` "verified on 12 to
@@ -7702,18 +7785,6 @@ entries below need a datum, a measurement or a ruling.
       `RichTextLayout::QTextDocument`'s doc holds as data, no rule fitted (core round 63). Run: a later probe: K841's items with each text's advance in 1/64 px
       beside the disc's first device column, at the fonts K793 read, to fit the column's rule; release in the sorting:
       0.8.3.
-      widgets/rich_text.rs, `RichTextLayout::QTextDocument`: probe Q35 read a right-to-left bullet's ink at 354 to
-      360 beside a text ending at 352 (kde-more.md K794) but fitted no rule for its place, and did not read four
-      levels and more, a quote holding a list, Arabic, or a bullet's height off its line (K793, K796). Crate:
-      native-theme; size S; checked: K792 to K796, the test `rich_text_s_markers_follow_q35_s_rules`. Run: probe Q37
-      (the work folder's `prep/next-round-pending.md`); release in the sorting: 0.8.3.
-      *gpui round 26 (2026-12-24), checked, not built:* the connector does offer one of the three: the
-      refinement `geometry::inline_code` (`mapping/builders.rs` `inline_code`), which the showcase passes to
-      `TextView::inline_code_style`, fills inline code with `Theme::muted` under every theme, where kde-breeze
-      states `rich_text.code` with no fill, no line and no side padding (K746): it is to be rebuilt from `code`
-      and `code_label`, not added. `list_style` and `blockquote_style` have no refinement. The showcase's Widget
-      Info for the Markdown view (`info/typography.rs` `markdown`) still calls inline code not themeable, citing
-      this model gap, and changes with the build.
 - [ ] [error 0.8.4] (backlog 5481) The other desktops' rich text: `adwaita`, `windows-11`, `macos-monterey` and
       `macos-tahoe` leave `rich_text` unstated. Left: how GTK 4's text view (or libadwaita's Markdown use), WinUI's
       `RichTextBlock` and AppKit's `NSTextView` draw inline code, list markers and block quotes, measured or from

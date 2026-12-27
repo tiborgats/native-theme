@@ -233,6 +233,12 @@ name = "ring_as_editable_combo_box"
 kind = "absent"
 reason = "egui's install plugin rings a focused widget by the role of its `Ui`'s scope, so an editable combo box's field asks for `combo_box.edit_focus`'s ring by this call (connectors/native-theme-egui/src/plugin.rs, its doc; kde-more.md K948). gpui's editable combo box is the connector's own `widgets::EditableDropDown`, whose field draws `combo_box.edit_focus`'s ring itself where the theme states it (connectors/native-theme-gpui/src/widgets/drop_down.rs, `EditableDropDown`'s doc; src/widgets/text_field.rs, `edit_focus`), so no call of the application's chooses it"
 
+[[exception]]
+connector = ["gpui", "egui"]
+name = "widgets::group_box_mnemonic"
+kind = "absent"
+reason = "iced's `widgets::group_box_mnemonic` reads a group box's title with mnemonics, and Alt and the letter give the focus to the box's first child that takes it (`MnemonicEffect::FocusFirstChild`, kde-more.md K619, K657; connectors/native-theme-iced/src/widgets/group_box.rs, its doc). No connector had it at v0.8.2: iced added it in 0.8.3, and by the 0.8.3 scope ruling (older defects go to 0.8.4) gpui and egui gain it in 0.8.4, tracked in docs/todo.md (gpui and egui: the group box's letter and the Menu key's context menu). egui-widgets' `group_box` draws a plain title and gpui has no group box of its own (gpui-component's), and no file of either handles `FocusFirstChild` yet"
+
 # ── fonts ───────────────────────────────────────────────────────────────────
 
 [[exception]]
@@ -296,6 +302,12 @@ connector = "iced"
 name = "context_menu_place_by_key"
 kind = "absent"
 reason = "egui's context menu opens where the application asks, so `context_menu_place_by_key` gives the place KDE's Qt opens a menu the Menu key opened at (kde-more.md K1185, K1186; connectors/native-theme-egui/src/popups.rs). iced's context menu is an element of the connector's own `widgets::menu` module, which opens and places itself: a list or a table that takes the Menu key states its current item's centre (connectors/native-theme-iced/src/scale.rs, `menu_key_item_point`, `menu_key_at`), and `widgets::menu::context` opens there and keeps the menu inside the window (src/widgets/menu.rs, `Context`'s `update` and `ContextLed`'s `layout`), so the application has no place to ask for"
+
+[[exception]]
+connector = "gpui"
+name = "context_menu_place_by_key"
+kind = "absent"
+reason = "egui's `context_menu_place_by_key` gives the place KDE's Qt opens a menu the Menu key opened at, the current item's centre with the right-to-left rule (kde-more.md K1185, K1186; connectors/native-theme-egui/src/popups.rs, its doc). No connector had it at v0.8.2: egui added it in 0.8.3, and by the 0.8.3 scope ruling (older defects go to 0.8.4) gpui gains it in 0.8.4, tracked in docs/todo.md (gpui and egui: the group box's letter and the Menu key's context menu). gpui-component 1.1.0 binds only Shift+F10 (`ShowContextMenu`) and opens at the trigger's bottom-start corner (src/menu/context_menu.rs, `open_from_keyboard`), its `open_at_position` being `pub(crate)`, and no gpui file names K1185 or K1186 yet"
 
 [[exception]]
 connector = "iced"
