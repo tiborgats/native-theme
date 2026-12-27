@@ -440,18 +440,26 @@ where
     /// keys; Control and Shift together with those not measured); Control
     /// with Space turns the current row's selection alone over, the anchor
     /// there; Space selects the current row besides, and on a selected row
-    /// changes nothing (K281, KQ-77.3, KQ-78.1); Ctrl+A selects
+    /// changes nothing (K281, KQ-77.3, KQ-78.1), the anchor and the rows a
+    /// Control press left kept (not measured); Ctrl+A selects
     /// every row, the anchor kept, with none current making none current
-    /// (KQ-77.12). A plain right press on a selected row keeps the
-    /// selection, the row made current and the anchor (K1224, KQ-72.7,
-    /// KQ-77.10), on another selects it alone; with Shift or Control held
-    /// it moves the current row alone, the selection as it was (KQ-77.6);
-    /// the middle button presses as the left (KQ-77.4). A
+    /// (KQ-77.12). A plain left or middle press on a selected row keeps the
+    /// selection, the row made current and the anchor, and its release on
+    /// that row selects it alone (K446, K474, K1261). A plain right press on
+    /// a selected row keeps the selection, the row made current and the
+    /// anchor (K1224, KQ-72.7, KQ-77.10), on another selects it alone; with
+    /// Shift or Control held it moves the current row alone, the selection
+    /// as it was (KQ-77.6); the middle button presses as the left (KQ-77.4),
+    /// with Shift or Control too (not measured). A
     /// disabled row is never selected, by a range or Ctrl+A either (K281),
     /// and a row index past the last row is left out. Several selected rows
     /// are each drawn as one selected row alone (K1172). Where the current
-    /// row is removed, the row above it is made current, unselected, and no
-    /// message is sent (KQ-77.5). Under `list.interaction` other than `QtItemView`
+    /// row is removed, the row above it is made current, unselected, and
+    /// `on_change` hands over the rows then selected, the removed row
+    /// dropped and the others found again by their keys, where they differ
+    /// from `rows` (KQ-77.5). Not measured: Shift+Space and Ctrl+Shift+Space,
+    /// which do nothing; the anchor after the application changes the
+    /// selection, kept. Under `list.interaction` other than `QtItemView`
     /// the keys are not the list's and every press selects its row alone.
     #[must_use]
     pub fn selection(

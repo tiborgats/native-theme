@@ -28,7 +28,8 @@ use super::scroll::{
     unfocus_disabled,
 };
 use super::selection::{
-    Anchor, Change, Selection, is_select_all, key_change, key_modifiers, press_change,
+    Anchor, Change, Selection, is_select_all, key_change, key_modifiers, leaves_to_release,
+    press_change,
 };
 use super::text_field::{state_mut, state_of};
 use crate::fade::{Fades, FlagRuns, faded_look};
@@ -208,8 +209,12 @@ enum Found {
 /// it the new last row (K275 (7), K277; where every row after it is
 /// disabled, the nearest enabled row before it, K777; several rows removed or
 /// inserted at once as one, K285); in a view selecting several rows the
-/// row above it, unselected, no message sent (KQ-77.5: Extended and Multi
-/// selection, the last row's removal too, the other rows' selection kept;
+/// row above it, unselected, the view sending the rows selected after the
+/// removal, the removed row dropped and the others found again by their
+/// keys, where they differ from the rows the application names
+/// ([`super::selection::Anchor::held`]; KQ-77.5: Extended and Multi
+/// selection, the last row's removal too, the other rows' selection kept,
+/// `currentChanged` and `selectionChanged` firing;
 /// KQ-78.6: Contiguous selection alike, and the first row's removal there
 /// taking the row after it, as here; a disabled row above not measured);
 /// and where none of the rows is kept
@@ -230,6 +235,9 @@ pub(crate) struct Current {
     /// view is still to choose, and its number before the removal where
     /// [`Self::spans`] were laid for the rows before the removal.
     chosen: Option<(usize, Option<usize>)>,
+    /// Whether the current row was removed, which the view is still to be
+    /// told ([`Self::take_removed`]).
+    removed: bool,
     /// Each row's span from the rows' top, as the view last laid out rows
     /// with keys ([`Self::lay`]).
     spans: Vec<(f32, f32)>,
@@ -600,6 +608,11 @@ impl Current {
         Some((row, was.and_then(|was| self.spans.get(was).copied())))
     }
 
+    /// Whether the current row was removed since the last call: once.
+    pub(crate) fn take_removed(&mut self) -> bool {
+        std::mem::take(&mut self.removed)
+    }
+
     /// The rows' spans from their top as the view lays them out now, kept
     /// where the rows have keys, with those keys, for [`Self::take_chosen`]
     /// after a change of the rows.
@@ -632,6 +645,7 @@ impl Current {
             Found::Removed(found) => {
                 self.row = found.map(|(at, _)| at);
                 self.bare = found.is_none();
+                self.removed = true;
                 let laid = self.laid == self.keys;
                 self.chosen = found
                     .filter(|(at, _)| rows.enabled(*at))
@@ -1423,7 +1437,8 @@ where
 /// scroll translation, and the current row while the view holds the focus,
 /// with whether a key gave it, and whether a side bar's chosen row is drawn
 /// unselected ([`State::deselected`]); the row the last press fell on; the
-/// row whose selection the last release turned off; the keyboard's
+/// row whose selection the last release turned off; the row the last
+/// release fell on where the press it ends fell on it too; the keyboard's
 /// modifiers, as the panel's [`State`] keeps them; which rows
 /// are disabled, a flag a row; the rows' keys, where every row has one and
 /// no two are equal; the press a second one makes a double click with now
@@ -1434,6 +1449,7 @@ struct View {
     hit: Rc<Cell<bool>>,
     pressed_row: Cell<Option<usize>>,
     toggled: Cell<Option<usize>>,
+    released: Cell<Option<usize>>,
     double: Cell<Option<Candidate>>,
     doubled: Cell<bool>,
     frame: Rc<Cell<Rectangle>>,
@@ -1482,6 +1498,9 @@ struct State {
     deselected: Option<usize>,
     modifiers: keyboard::Modifiers,
     anchor: Anchor,
+    /// The selected row a plain press fell on, among several selected,
+    /// which its release on it selects alone ([`leaves_to_release`]).
+    deferred: Option<usize>,
 }
 
 /// The rows' layout inside the panel's `layout`: the scroll area's
@@ -1718,6 +1737,7 @@ where
             deselected: None,
             modifiers: keyboard::Modifiers::default(),
             anchor: Anchor::default(),
+            deferred: None,
         })
     }
 
@@ -1855,6 +1875,7 @@ where
         self.view.hit.set(false);
         self.view.pressed_row.set(None);
         self.view.toggled.set(None);
+        self.view.released.set(None);
         self.view.doubled.set(false);
         self.view
             .deselected
@@ -1912,6 +1933,7 @@ where
             // whose number is the new rows'.
             let rows = self.rows();
             (state.current).follow(self.chosen(), rows, &state.focus, (empty_press, activated));
+            let removed = state.current.take_removed();
             if let Some((row, was)) = state.current.take_chosen() {
                 // The row made current in place of a removed one is chosen
                 // and shown at the place it held before the removal (K275
@@ -1929,6 +1951,26 @@ where
                     reveal = Some((row, was));
                 }
             }
+            if let Some(many) = &self.many {
+                // Several selected: the rows selected after the current
+                // row's removal, followed by their keys (KQ-77.5:
+                // `selectionChanged` fires).
+                if removed && let Some(message) = many.changed(state.anchor.held()) {
+                    shell.publish(message);
+                }
+                state.anchor.hold(&many.items);
+            }
+        }
+        if is_press(event) || matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { .. })) {
+            state.deferred = None;
+        } else if is_release(event)
+            && let Some(row) = state.deferred.take()
+            && self.view.released.get() == Some(row)
+            && let Some(message) = self.select(&mut state.anchor, Change::Alone, (Some(row), row))
+        {
+            // The release on the selected row a plain press fell on selects
+            // it alone (K446, K474, K1261).
+            shell.publish(message);
         }
         if doubled {
             if double_ends_the_wait(event) {
@@ -1944,7 +1986,15 @@ where
                     keyboard::Modifiers::default()
                 };
                 let selected = many.items.contains(&row);
-                let change = press_change(event, modifiers, selected, false);
+                // A plain press on a selected row keeps the selection until
+                // its release (K446, K474, K1261).
+                let defer = self.look.qt && leaves_to_release(event, modifiers, selected, false);
+                state.deferred = defer.then_some(row);
+                let change = if defer {
+                    Change::Move
+                } else {
+                    press_change(event, modifiers, selected, false)
+                };
                 // With no row current a range runs from the row at the
                 // view's top (KQ-77.9: from row 0 unscrolled).
                 let from = if none_current {
@@ -2692,7 +2742,9 @@ where
                     }
                 }
             } else if is_release(event) && state.pressed.is_some() {
-                state.pressed = None;
+                self.view
+                    .released
+                    .set(state.pressed.take().filter(|i| hit == Some(*i)));
                 if let Some(i) = state.toggles.take().filter(|i| hit == Some(*i)) {
                     self.view.toggled.set(Some(i));
                     if let Some(deselect) = &self.on_deselect {

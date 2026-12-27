@@ -39,7 +39,8 @@ use super::scroll::{
     scroll_look, scroll_looks, scroll_with, take_operated, unfocus_disabled,
 };
 use super::selection::{
-    Anchor, Change, Mode, Selection, is_select_all, key_change, key_modifiers, press_change,
+    Anchor, Change, Mode, Selection, is_select_all, key_change, key_modifiers, leaves_to_release,
+    press_change,
 };
 use super::text_field::{state_mut, state_of};
 use super::text_line::TextLine;
@@ -1389,13 +1390,26 @@ where
     /// at a row's end on to the next row's first cell and at its start back
     /// to the last cell of the row above (KQ-77.2), with Control as Control
     /// with a moving key, the selection kept, wrapping round inside the
-    /// table at its ends (KQ-78.2). A press of the right button on a selected
+    /// table at its ends (KQ-78.2). A plain press of the left or the middle
+    /// button on a selected row keeps the selection, the row made current
+    /// and the anchor, and its release on that row selects it alone (K446,
+    /// K474, K1261). A press of the right button on a selected
     /// row keeps the selection, the row made current and the anchor
     /// (KQ-77.13, KQ-77.10), on another selects it alone, and with Shift or
     /// Control held moves the current row alone (KQ-77.6); the middle
-    /// button acts as the left (KQ-77.4). Each
+    /// button acts as the left (KQ-77.4), with Shift or Control too (not
+    /// measured). Where the current row is removed, the row above it is made
+    /// current, unselected, and `on_change` hands over the rows then
+    /// selected, the removed row dropped and the others found again by
+    /// their keys, where they differ from `rows` (KQ-77.5). Each
     /// selected row's cells are drawn whole, the grid line between two
     /// selected rows kept, and every header over a selected cell (K1172).
+    /// Not measured: Shift+Space and Ctrl+Shift+Space, which do nothing;
+    /// Space, which keeps the anchor and the rows a Control press left; the
+    /// anchor after the application changes the selection, kept; after a
+    /// Shift press that selects nothing for want of a cell at the view's
+    /// top left corner (KQ-77.9), no anchor set, a later range running from
+    /// the pressed cell's row.
     /// Under `list.interaction` other than `QtItemView` every press
     /// selects its row alone.
     #[must_use]
@@ -1421,7 +1435,11 @@ where
     /// from another current cell too and where row 0 is disabled, whose
     /// cell is then not drawn selected. Selecting several columns, as
     /// `ExtendedSelection`: Shift with a key, a press or a header press
-    /// selects the columns from the anchor's to the current one; Control
+    /// selects the columns from the anchor's to the current one (KQ-77.1
+    /// measured Shift with the arrows; with Home, End and the page keys not
+    /// measured); a plain press on a selected column keeps the selection
+    /// until its release on that column selects it alone, as on rows (not
+    /// measured for columns); Control
     /// with a key moves the current cell alone; Control with a press or a
     /// header press, and Control with Space, turn the column over; Space
     /// adds the current column; Ctrl+A selects every column, the current
@@ -1438,7 +1456,10 @@ where
     /// headers have no resize handle, so KDE's press on one, which changes
     /// nothing (KQ-78.5, KQ-78.7), does not arise. A selected
     /// column's cells are drawn selected, but a disabled row's, and its
-    /// header over a selected cell, the others not (KQ-65.1).
+    /// header over a selected cell, the others not (KQ-65.1). Where the
+    /// current row is removed, the next row is made current, as with one
+    /// chosen row, the columns' selection kept and no message sent (not
+    /// measured).
     #[must_use]
     pub fn column_selection(
         mut self,
@@ -1458,7 +1479,8 @@ where
     /// 0's cell in that column current, with Shift or Control held too
     /// (KQ-77.7); while the table holds
     /// the focus, the current cell is ringed by `list.item_focus`, as an
-    /// unselected one always is (K267).
+    /// unselected one always is (K267). Where the current row is removed,
+    /// the next row is made current, as with one chosen row (not measured).
     #[must_use]
     pub fn no_selection(mut self) -> Self {
         self.mode = Mode::Nothing;
@@ -1491,6 +1513,8 @@ struct Shared {
     /// The row and the column of the cell the last press fell on, which the
     /// panel takes as the current cell.
     pressed_cell: Cell<Option<(usize, usize)>>,
+    /// The enabled cell the last release of a press on a cell fell on.
+    released_cell: Cell<Option<(usize, usize)>>,
     /// The press a second one makes a double click with now
     /// ([`Current::double_candidate`]).
     double: Cell<Option<Candidate>>,
@@ -1766,6 +1790,10 @@ struct State {
     column: usize,
     modifiers: keyboard::Modifiers,
     anchor: Anchor,
+    /// The cell of a selected row or column a plain press fell on, among
+    /// several selected, whose release on its row or column selects that
+    /// alone ([`leaves_to_release`]).
+    deferred: Option<(usize, usize)>,
 }
 
 impl State {
@@ -1998,6 +2026,26 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
         selection.changed(&now)
     }
 
+    /// Whether the item the cell `(row, column)` stands in, its row or its
+    /// column as the table selects, is selected; never where the table
+    /// selects its one chosen row or nothing.
+    fn item_selected(&self, (row, column): (usize, usize)) -> bool {
+        match &self.mode {
+            Mode::Rows(selection) => selection.items.contains(&row),
+            Mode::Columns(selection, _) => selection.items.contains(&column),
+            Mode::One | Mode::Nothing => false,
+        }
+    }
+
+    /// Whether the cells `a` and `b` stand in one item, a row or a column as
+    /// the table selects.
+    fn same_item(&self, a: (usize, usize), b: (usize, usize)) -> bool {
+        match &self.mode {
+            Mode::Columns(..) => a.1 == b.1,
+            Mode::One | Mode::Rows(_) | Mode::Nothing => a.0 == b.0,
+        }
+    }
+
     /// The message handing over no row selected, where the table selects
     /// several rows and holds some selected.
     fn unselected(&self) -> Option<Message> {
@@ -2180,6 +2228,7 @@ where
             column: 0,
             modifiers: keyboard::Modifiers::default(),
             anchor: Anchor::default(),
+            deferred: None,
         })
     }
 
@@ -2464,6 +2513,7 @@ where
             .focused
             .set(state.focus.field && state.focus.window);
         self.shared.hit.set(false);
+        self.shared.released_cell.set(None);
         self.shared.doubled.set(false);
         let candidate = state.current.double_candidate(
             self.look.double_click,
@@ -2602,6 +2652,7 @@ where
             // The first column where a cell is next made current (T1).
             state.column = 0;
         }
+        let removed = state.current.take_removed();
         if let Some((row, was)) = state.current.take_chosen() {
             // The row made current in place of a removed one is chosen and
             // shown at the place it held before the removal (K275 (7), K277
@@ -2620,6 +2671,31 @@ where
                 shell.publish((self.on_select)(row));
                 reveal = Some((row, was));
             }
+        }
+        if let Mode::Rows(selection) = &self.mode {
+            // Several rows selected: the rows selected after the current
+            // row's removal, followed by their keys (KQ-77.5:
+            // `selectionChanged` fires).
+            if removed
+                && self.look.qt
+                && let Some(message) = selection.changed(state.anchor.held())
+            {
+                shell.publish(message);
+            }
+            state.anchor.hold(&selection.items);
+        }
+        if is_press(event) || matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { .. })) {
+            state.deferred = None;
+        } else if is_release(event)
+            && let Some(cell) = state.deferred.take()
+            && let Some(released) = self.shared.released_cell.take()
+            && self.same_item(cell, released)
+            && let Some(message) =
+                self.select(&mut state.anchor, |_| Change::Alone, (Some(cell), cell))
+        {
+            // The release on the selected row or column a plain press fell
+            // on selects it alone (K446, K474, K1261).
+            shell.publish(message);
         }
         if let Some(column) = header_cell
             && self.count > 0
@@ -2663,15 +2739,26 @@ where
             // With no row current a range of rows runs from the row of the
             // cell at the view's top left corner, and where no cell lies
             // there, right to left with the columns narrower than the view,
-            // nothing is selected (KQ-77.9, K1266); of columns, from the
-            // current one (not measured).
+            // nothing is selected (KQ-77.9, K1266), no anchor set (not
+            // measured); of columns, from the current one (not measured).
             let rows_from_corner = matches!(self.mode, Mode::Rows(_)) && none_current;
             let from = if rows_from_corner {
                 top_row(layout, offset.unwrap_or(Vector::ZERO)).map(|top| (top, column))
             } else {
                 self.current(state)
             };
-            let change = |selected| press_change(event, modifiers, selected, single);
+            // A plain press on a selected row or column keeps the selection
+            // until its release (K446, K474, K1261).
+            let qt = self.look.qt;
+            let defers = |selected| qt && leaves_to_release(event, modifiers, selected, single);
+            let change = |selected| {
+                if defers(selected) {
+                    Change::Move
+                } else {
+                    press_change(event, modifiers, selected, single)
+                }
+            };
+            state.deferred = defers(self.item_selected((row, column))).then_some((row, column));
             let message = if rows_from_corner && from.is_none() && change(false) == Change::Extend {
                 self.unselected()
             } else {
@@ -3582,6 +3669,7 @@ where
                 }
             } else if is_release(event) && state.pressed.is_some() {
                 state.pressed = None;
+                self.shared.released_cell.set(hit);
                 let released = hit.map(|(r, _)| r);
                 if state.toggles.take().is_some_and(|r| released == Some(r))
                     && let Some(deselect) = &self.on_deselect

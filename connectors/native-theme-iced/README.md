@@ -466,7 +466,8 @@ let controls: Column<'_, Message> = column![
   pieces, K637, K638, K640, where the theme states
   `typography.mnemonic_line` `QtBand`). Qt's band lies under the system's
   font hinting the theme read (`typography.rendering.hinting`; medium or
-  full at a scale of 1 round the face's descent, K783, K1024); where it
+  full at a scale of 1 round the face's descent, and its ascent, which
+  lays the baseline the line is placed from, K783, K1024); where it
   read none, as under the bundled presets, which read no system, the line
   is laid as under slight hinting, the one K783's session read, and
   `widgets::mnemonic_line_unmapped` names the hinting. Under a `window_scale` Alt and a
@@ -751,13 +752,17 @@ let controls: Column<'_, Message> = column![
   they do, wrapping round inside the table, the selection kept (KQ-78.2);
   Ctrl+Shift+Home and Ctrl+Shift+End act as Ctrl+Home and Ctrl+End
   (KQ-78.3); Space on a selected row changes nothing and Ctrl+Space turns
-  the current row alone over (KQ-78.1); a right press on a selected
+  the current row alone over (KQ-78.1); a plain left or middle press on a
+  selected row keeps the selection, and its release on that row selects
+  it alone (K446, K474, K1261); a right press on a selected
   row keeps the selection and is the anchor, on another selects it alone,
   and with Shift or Control moves the current row alone, the context menu
   opening each time (K1224, KQ-72.7, KQ-77.6, KQ-77.10, KQ-77.13); the
   middle button presses as the left (KQ-77.4); the current row removed
-  makes the row above current, unselected (KQ-77.5); each selected row is
-  drawn as a lone one. `Table::column_selection` selects columns, one at
+  makes the row above current, unselected, and hands over the rows then
+  selected, the removed one dropped and the others followed by their keys
+  (KQ-77.5); each selected row is drawn as a lone one (see Limits for
+  what was not measured). `Table::column_selection` selects columns, one at
   most or several, as a KDE table under `SelectColumns` (K1182, K1183,
   KQ-77.1: a row-selecting table with rows and columns traded, a header's
   press making row 0's cell in its column current, a disabled one too,
@@ -1759,7 +1764,10 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   by `iced_aw`'s wheel alone, with none of QMenu's scrollers, steps or
   keys (K1005, K1090, K1091): `iced_aw` keeps an open menu's offset
   private (`MenuState::scroll_offset`), and its rows are its own `Item`s.
-  A context menu scrolls as QMenu does.
+  A context menu scrolls as QMenu does; its scrollers' arrows are
+  `marks.arrow`, on K1005's chevrons, where `menu.scroller_arrow` states
+  a pen, and else the renderer's own chevron, as under kde-breeze, which
+  states none.
 - **A dialog's entrance:** a `ScaleFade` is drawn as a fade, as no theme
   states the size it starts from.
 - **The caret after a dialog:** iced's focus puts a text input's caret at the
@@ -2114,6 +2122,21 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   one row (the connector takes them for a double click). A theme that
   states no interval: no wait, and a press scrolls nothing; a change to
   such a theme ends a wait.
+- **Several selected rows, not measured:** `List::selection`,
+  `Table::selection` and `Table::column_selection` do the following where
+  no probe read KDE's view: the middle button with Shift or Control
+  extends or turns over as the left one; Space keeps the anchor and the
+  rows a Control press left, so a later Shift range runs from the earlier
+  anchor; a selection the application changes or clears keeps the anchor;
+  a table's Shift press that selects nothing for want of a cell at the
+  view's top left corner sets no anchor; Shift+Space and Ctrl+Shift+Space
+  do nothing; a Shift range after a plain right press keeps the rows an
+  earlier Control press left outside it; a plain press on a selected row
+  released elsewhere, or after a key, changes nothing at the release; a
+  column-selecting table's Shift with Home, End and the page keys, and
+  its plain press on a selected column, act as on rows; a
+  column-selecting or selecting-nothing table makes the next row current
+  where the current row is removed.
 - **Keys onto a disabled row:** a list's Home, End, Page Up and Page Down
   where the row they would reach is disabled: KDE's list does nothing,
   even with enabled rows on the way (kde-more.md K275 (2), (3)), while

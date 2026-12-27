@@ -266,9 +266,7 @@ impl Written {
         opacity: Option<f32>,
         clip: Rectangle,
     ) {
-        let scale = crate::scale::current();
-        let side = (self.size * scale).round().max(1.0);
-        let bounds = on_pixels(centre, side, scale);
+        let bounds = self.square(centre);
         let own = Svg::new(self.handle.clone());
         let opacity = opacity.unwrap_or(own.opacity);
         if self.whole
@@ -280,19 +278,8 @@ impl Written {
             } = &self.shape
             && let Some(width) = self.stroke.filter(|width| length(*width))
         {
-            let lines: Vec<Vec<[f32; 2]>> = lines
-                .iter()
-                .map(|line| {
-                    line.iter()
-                        .filter(|p| p.iter().all(|v| v.is_finite()))
-                        .map(|p| self.turn.point(*p).map(|v| v * self.size))
-                        .collect()
-                })
-                .collect();
-            let origin = Point::new(
-                bounds.x + (bounds.width - self.size) / 2.0,
-                bounds.y + (bounds.height - self.size) / 2.0,
-            );
+            let lines = self.turned(lines);
+            let origin = self.origin(bounds);
             let ink = Color {
                 a: (opacity * color.a).clamp(0.0, 1.0),
                 ..color
@@ -307,6 +294,55 @@ impl Written {
         if let Some(clip) = clip.intersection(&bounds) {
             renderer.draw_svg(svg, bounds, clip);
         }
+    }
+
+    /// The square [`Self::draw`] draws the mark in, centred on `centre`.
+    fn square(&self, centre: Point) -> Rectangle {
+        let scale = crate::scale::current();
+        let side = (self.size * scale).round().max(1.0);
+        on_pixels(centre, side, scale)
+    }
+
+    /// Where the mark's own square of its size stands in `bounds`, centred.
+    fn origin(&self, bounds: Rectangle) -> Point {
+        Point::new(
+            bounds.x + (bounds.width - self.size) / 2.0,
+            bounds.y + (bounds.height - self.size) / 2.0,
+        )
+    }
+
+    /// `lines` turned and at the mark's size, from its square's corner,
+    /// their points not finite left out.
+    fn turned(&self, lines: &[std::sync::Arc<[[f32; 2]]>]) -> Vec<Vec<[f32; 2]>> {
+        lines
+            .iter()
+            .map(|line| {
+                line.iter()
+                    .filter(|p| p.iter().all(|v| v.is_finite()))
+                    .map(|p| self.turn.point(*p).map(|v| v * self.size))
+                    .collect()
+            })
+            .collect()
+    }
+
+    /// The points of a mark of lines as [`Self::draw`] lays it centred on
+    /// `centre`, in logical pixels; none for a mark of boxes.
+    #[cfg(all(test, feature = "iced_aw"))]
+    pub(crate) fn lines_at(&self, centre: Point) -> Option<Vec<Vec<Point>>> {
+        let MarkShape::Lines { lines, .. } = &self.shape else {
+            return None;
+        };
+        let origin = self.origin(self.square(centre));
+        Some(
+            self.turned(lines)
+                .into_iter()
+                .map(|line| {
+                    line.into_iter()
+                        .map(|[x, y]| Point::new(origin.x + x, origin.y + y))
+                        .collect()
+                })
+                .collect(),
+        )
     }
 }
 

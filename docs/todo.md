@@ -5980,7 +5980,12 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       reading: a bar menu of one `Item` holding the connector's scrolled rows loses its rows' submenus and iced_aw's
       own hover and choice of a row, each row being an `Item` of its own. Issue to draft for iced_aw: "Menu: expose
       the scroll offset of an open menu, or scroll it by a row a step and by the keys", with the three QMenu
-      behaviours above and the `pub(super)` fields named. Crate: iced; size -; checked: iced_aw 0.14.1
+      behaviours above and the `pub(super)` fields named. The draft's facts, iced_aw 0.14.1: `MenuState` is
+      `pub(super)` and so is its `scroll_offset` (`src/widget/menu/menu_tree.rs`); a bar menu scrolls by the wheel
+      alone, by `GlobalParameters::scroll_speed`, which `MenuBar::new` sets to 60 a line and 1 a pixel
+      (`src/widget/menu/menu_bar.rs`) and `MenuBar::scroll_speed` changes; no key and no scroller moves it. The
+      one-`Item` trial above was done by reading only, not built. The bar menus scrolled by the wheel alone at
+      v0.8.2 already; the row is new in 0.8.3. Crate: iced; size -; checked: iced_aw 0.14.1
       `menu_tree.rs` read; release in the sorting: closed when iced_aw lets the offset be driven.
       `[toolkit]`: class U with no release, what was tried and what stopped it being the row's own (the
       rationale's C13).

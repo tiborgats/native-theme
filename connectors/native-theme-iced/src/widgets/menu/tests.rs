@@ -4665,12 +4665,14 @@ fn a_fallback_faces_line_lies_by_its_own_figures() -> TestResult {
 /// The ruling of 2026-12-27 on core round 83's unread hinting: the line is
 /// laid under the hinting the theme read, by the core's hinted rule (K783,
 /// K1024: medium or full at a scale of 1 round the face's descent; slight
-/// is the light rule's, Noto Sans 8 to 30 px), and with none read by the
+/// is the light rule's, Noto Sans 8 to 30 px), full hinting on the
+/// baseline the hinted ascent lays, which moves it at some of those sizes,
+/// and with none read by the
 /// light functions, as before, the hinting reported unread under `QtBand`
 /// alone.
 #[test]
 fn the_line_follows_the_hinting_read_and_an_unread_one_is_reported() -> TestResult {
-    use crate::widgets::drop_down::bounding::mnemonic_line;
+    use crate::widgets::drop_down::bounding::{self, mnemonic_line};
     use crate::widgets::drop_down::tests::{not_static_noto_sans, shaped_at};
     use native_theme::FontHinting;
     let mut r = kde();
@@ -4698,22 +4700,36 @@ fn the_line_follows_the_hinting_read_and_an_unread_one_is_reported() -> TestResu
         println!("skipped: {reason}");
         return Ok(());
     }
+    let (host, baseline, piece) = (MnemonicLineHost::MenuEntry, 20675.0 / 64.0, 720.0..729.0);
+    let mut moved = 0;
     for size in 8..=30_u8 {
         let (paragraph, _) = shaped_at("N", "Noto Sans", f32::from(size))?;
-        let line = |hinting| {
-            mnemonic_line(
-                &paragraph,
-                (1.0, hinting),
-                MnemonicLineHost::MenuEntry,
-                20675.0 / 64.0,
-                720.0..729.0,
-            )
-        };
+        let line =
+            |hinting| mnemonic_line(&paragraph, (1.0, hinting), host, baseline, piece.clone());
         let light = line(None);
         assert!(light.is_some(), "{size} px: a light line");
         assert_eq!(line(Some(FontHinting::Slight)), light, "{size} px: slight");
-        assert!(line(Some(FontHinting::Full)).is_some(), "{size} px: full");
+        // Under full hinting the line hangs from the baseline the hinted
+        // ascent lays below the line box's top, the box where the light
+        // ascent put it (`qt_line_ascent_hinted`).
+        let full = Some(FontHinting::Full);
+        let (shift, want) = bounding::with_first_face(&paragraph, |face, index, px| {
+            use native_theme::fonts;
+            let light = fonts::qt_line_ascent(face, index, px)?;
+            let shift = fonts::qt_line_ascent_hinted(face, index, px, 1.0, full)? - light;
+            let at = baseline + shift;
+            let want =
+                fonts::qt_mnemonic_line_hinted(face, index, px, 1.0, full, host, at, piece.clone());
+            Some((shift, want))
+        })
+        .ok_or("no face")?;
+        assert!(want.is_some(), "{size} px: a full line");
+        assert_eq!(line(full), want, "{size} px: full");
+        if shift != 0.0 {
+            moved += 1;
+        }
     }
+    assert!(moved > 0, "no size whose hinted ascent moves the baseline");
     Ok(())
 }
 

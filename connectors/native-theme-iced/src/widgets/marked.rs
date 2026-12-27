@@ -423,7 +423,8 @@ impl TextLook {
     /// that was not measured leaves the line whole). Under the system's font
     /// hinting where the theme read it (`typography.rendering.hinting`:
     /// medium or full at a scale of 1 rounds the face's descent, K783,
-    /// K1024); where it read none, by the light functions, as KDE always
+    /// K1024, and its ascent, the baseline then the hinted ascent below the
+    /// line box's top); where it read none, by the light functions, as KDE always
     /// draws the line: the bundled preset reads no system, and slight, which
     /// they follow, is the hinting K783's session read (core round 83's
     /// ruling, 2026-12-27); [`crate::widgets::mnemonic_line_unmapped`]

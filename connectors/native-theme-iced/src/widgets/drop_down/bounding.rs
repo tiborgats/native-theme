@@ -279,7 +279,8 @@ pub(crate) fn text_width<P: text::Paragraph + 'static>(paragraph: &P, scale: f32
 /// a label of `host`, the label's unrounded `baseline` and the piece's pen
 /// span `piece`, in logical pixels from the window's top left corner; under
 /// the system's font hinting `hinting` where the theme read it
-/// ([`native_theme::fonts::qt_mnemonic_line_hinted`]), else by the light
+/// ([`native_theme::fonts::qt_mnemonic_line_hinted`], on the baseline it
+/// asks for, [`hinted_baseline`]), else by the light
 /// functions ([`mnemonic_line_unmapped`](crate::widgets::mnemonic_line_unmapped)
 /// reports it). `None` where the paragraph is not iced's own
 /// (`iced_graphics`') or one shaped line with a glyph, the face's bytes
@@ -291,6 +292,31 @@ pub(crate) fn mnemonic_line<P: text::Paragraph + 'static>(
     baseline: f32,
     piece: std::ops::Range<f32>,
 ) -> Option<QtMnemonicLine> {
+    with_first_face(paragraph, |face, index, size| match hinting {
+        Some(hinting) => native_theme::fonts::qt_mnemonic_line_hinted(
+            face,
+            index,
+            size,
+            scale,
+            Some(hinting),
+            host,
+            hinted_baseline(face, index, size, (scale, hinting), baseline)?,
+            piece,
+        ),
+        None => {
+            native_theme::fonts::qt_mnemonic_line(face, index, size, scale, host, baseline, piece)
+        }
+    })
+}
+
+/// `read` of the face cosmic-text drew the first glyph of `paragraph` in,
+/// its index in its file and the paragraph's size in pixels. `None` where
+/// the paragraph is not iced's own (`iced_graphics`') or one shaped line
+/// with a glyph, the face's bytes cannot be read, or `read` gives none.
+pub(crate) fn with_first_face<P: text::Paragraph + 'static, R>(
+    paragraph: &P,
+    read: impl FnOnce(&[u8], u32, f32) -> Option<R>,
+) -> Option<R> {
     let any: &dyn Any = paragraph;
     let paragraph = any.downcast_ref::<graphics::Paragraph>()?;
     let buffer = paragraph.buffer();
@@ -312,28 +338,29 @@ pub(crate) fn mnemonic_line<P: text::Paragraph + 'static>(
     let index = system.db().face(id)?.index;
     let font = system.get_font(id, weight)?;
     drop(held);
-    let size = buffer.metrics().font_size;
-    match hinting {
-        Some(hinting) => native_theme::fonts::qt_mnemonic_line_hinted(
-            font.data(),
-            index,
-            size,
-            scale,
-            Some(hinting),
-            host,
-            baseline,
-            piece,
-        ),
-        None => native_theme::fonts::qt_mnemonic_line(
-            font.data(),
-            index,
-            size,
-            scale,
-            host,
-            baseline,
-            piece,
-        ),
-    }
+    read(font.data(), index, buffer.metrics().font_size)
+}
+
+/// The baseline the hinted line asks for
+/// ([`native_theme::fonts::qt_mnemonic_line_hinted`]): the label's line box
+/// kept where its light `baseline` puts it, the face's ascent below its top
+/// under `hinting` at `scale` ([`native_theme::fonts::qt_line_ascent_hinted`];
+/// K783, K1024: medium and full at a scale of 1 round it to a whole pixel)
+/// in place of the light ascent the style's `centre_baseline` lays it by
+/// ([`native_theme::fonts::qt_line_ascent`], K173, K188), in the face
+/// `face` at `index` the marked piece is drawn in, at `size` pixels. `None`
+/// where the core reads neither ascent.
+fn hinted_baseline(
+    face: &[u8],
+    index: u32,
+    size: f32,
+    (scale, hinting): (f32, native_theme::FontHinting),
+    baseline: f32,
+) -> Option<f32> {
+    let light = native_theme::fonts::qt_line_ascent(face, index, size)?;
+    let hinted =
+        native_theme::fonts::qt_line_ascent_hinted(face, index, size, scale, Some(hinting))?;
+    Some(baseline - light + hinted)
 }
 
 /// Which fonts iced's font system holds: a face found for a text before a

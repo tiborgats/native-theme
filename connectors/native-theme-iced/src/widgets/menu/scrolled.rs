@@ -97,6 +97,16 @@ impl Scrollers {
             size,
         }))
     }
+
+    /// The arrow of the scroller laid at `rect`, the top one's where `up`,
+    /// where the theme states its shape, and the point it is drawn centred
+    /// on: the box's centre, the arrow's square centred in the box, as
+    /// K1005's chevrons lie (the top one from 6 to 10.5 in its box from 4
+    /// to 14, K42's arrow in its square of 10).
+    fn arrow(&self, rect: Rectangle, up: bool) -> (Option<&Written>, Point) {
+        let written = (self.arrows.as_ref()).map(|[down, upward]| if up { upward } else { down });
+        (written, rect.center())
+    }
 }
 
 /// A scrolled menu as its last layout laid it, in the menu's coordinates:
@@ -790,9 +800,7 @@ where
                     },
                     ground,
                 );
-                let centre = rect.center();
-                let written = (scrollers.arrows.as_ref())
-                    .map(|[down, upward]| if up { upward } else { down });
+                let (written, centre) = scrollers.arrow(rect, up);
                 match written {
                     Some(arrow) => {
                         arrow.draw(renderer, centre, color, scrollers.paint.opacity, rect);

@@ -6521,6 +6521,29 @@ impl Picked {
         self.send(moved, mouse::Cursor::Unavailable)
     }
 
+    /// Row `row` removed by an application that keeps the row numbers it
+    /// held selected, and the pointer moved off the table: the messages the
+    /// table published then, and the rows selected after them.
+    fn remove_unfollowed(
+        &mut self,
+        row: usize,
+    ) -> Result<(usize, Vec<usize>), Box<dyn std::error::Error>> {
+        self.order = (self.order.iter().enumerate())
+            .filter(|(i, _)| *i != row)
+            .map(|(_, item)| *item)
+            .collect();
+        self.rebuild()?;
+        let moved = Event::Mouse(mouse::Event::CursorMoved {
+            position: Point::new(-10.0, -10.0),
+        });
+        let (_, published) = send_told(&mut self.window, moved, mouse::Cursor::Unavailable);
+        if let Some(items) = self.staged.borrow_mut().take().filter(|_| published > 0) {
+            *self.selected.borrow_mut() = items;
+        }
+        self.rebuild()?;
+        Ok((published, self.selected.borrow().clone()))
+    }
+
     /// The current cell.
     fn current(&self) -> Option<(usize, usize)> {
         let state = state_of::<State>(&self.window.tree)?;
@@ -6609,26 +6632,73 @@ fn a_tables_right_press_keeps_a_selection_and_with_a_modifier_moves_alone() -> T
 
 /// KQ-77.5: in a table selecting several rows, the current row removed
 /// makes the row above it current, unselected, the other rows' selection
-/// kept and no message sent: rows 2, 8 and 5 selected in that order, 5
-/// current, row 5 removed leaves row 4 current and rows 2 and 7 selected,
-/// and Down then selects row 5 alone; the last row removed with rows 9-11
-/// selected makes row 10 current, rows 9 and 10 selected.
+/// kept, and hands over the rows then selected, as `selectionChanged`
+/// fires: rows 2, 8 and 5 selected in that order, 5 current, row 5 removed
+/// by an application that keeps the row numbers it held (2, 5 and 8): one
+/// message, rows 2 and 7, row 4 current, and Down then selects row 5
+/// alone; the last row removed with rows 9-11 selected: rows 9 and 10, row
+/// 10 current. An application that follows its rows by their keys holds
+/// rows 2 and 7 already, which no message repeats.
 #[test]
 fn a_removed_current_row_makes_the_row_above_current_where_several_are_selected() -> TestResult {
     let mut table = Picked::new(kde(), Selecting::Rows)?;
     table.click((2, 1), NO)?;
     table.click((8, 1), CTRL)?;
     assert_eq!(table.click((5, 1), CTRL)?, vec![2, 5, 8]);
-    assert_eq!(table.remove(5)?, vec![2, 7], "row 5 removed");
+    let removed = table.remove_unfollowed(5)?;
+    assert_eq!(removed, (1, vec![2, 7]), "row 5 removed");
     assert_eq!(table.current(), Some((4, 1)));
     assert_eq!(table.named(key::Named::ArrowDown, NO)?, vec![5], "Down");
     let mut table = Picked::new(kde(), Selecting::Rows)?;
     table.click((9, 1), NO)?;
     table.click((10, 1), CTRL)?;
     assert_eq!(table.click((11, 1), CTRL)?, vec![9, 10, 11]);
-    assert_eq!(table.remove(11)?, vec![9, 10], "the last row removed");
+    let removed = table.remove_unfollowed(11)?;
+    assert_eq!(removed, (1, vec![9, 10]), "the last row removed");
     assert_eq!(table.current(), Some((10, 1)));
     assert!(table.chosen.borrow().is_empty(), "no row chosen");
+    let mut table = Picked::new(kde(), Selecting::Rows)?;
+    table.click((2, 1), NO)?;
+    table.click((8, 1), CTRL)?;
+    assert_eq!(table.click((5, 1), CTRL)?, vec![2, 5, 8]);
+    assert_eq!(table.remove(5)?, vec![2, 7], "followed by the application");
+    assert_eq!(table.current(), Some((4, 1)));
+    Ok(())
+}
+
+/// K446, K474, K1261 (KQ-77.4): in a table selecting several rows, rows 3
+/// and 5 selected, a plain press of the left or the middle button on
+/// selected row 3 sends nothing, row 3 made current; its release there
+/// selects row 3 alone. Released on row 7 instead it changes nothing (not
+/// measured).
+#[test]
+fn a_plain_press_on_a_selected_row_selects_it_alone_at_its_release() -> TestResult {
+    for button in [mouse::Button::Left, mouse::Button::Middle] {
+        let mut table = Picked::new(kde(), Selecting::Rows)?;
+        table.click((3, 1), NO)?;
+        assert_eq!(table.click((5, 1), CTRL)?, vec![3, 5]);
+        let (_, _, rows) = nodes(&table.window);
+        let centre = |row: usize| {
+            rows.get(row)
+                .and_then(|cells| cells.get(1))
+                .map(|cell| at(cell.center()))
+                .ok_or("no cell")
+        };
+        let on_3 = centre(3)?;
+        let pressed = Event::Mouse(mouse::Event::ButtonPressed(button));
+        let released = Event::Mouse(mouse::Event::ButtonReleased(button));
+        let (_, told) = send_told(&mut table.window, pressed.clone(), on_3);
+        assert_eq!(told, 0, "{button:?}: the press sends nothing");
+        table.rebuild()?;
+        assert_eq!(table.current(), Some((3, 1)), "{button:?}");
+        assert_eq!(table.send(released.clone(), on_3)?, vec![3], "{button:?}");
+        let mut table = Picked::new(kde(), Selecting::Rows)?;
+        table.click((3, 1), NO)?;
+        assert_eq!(table.click((5, 1), CTRL)?, vec![3, 5]);
+        let _ = table.send(pressed, on_3)?;
+        let elsewhere = table.send(released, centre(7)?)?;
+        assert_eq!(elsewhere, vec![3, 5], "{button:?}: released on row 7");
+    }
     Ok(())
 }
 

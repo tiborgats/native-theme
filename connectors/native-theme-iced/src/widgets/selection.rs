@@ -129,8 +129,13 @@ pub(crate) enum Change {
     /// Ctrl+Down, Ctrl+Page Up and Ctrl+Page Down; KQ-78.2: Ctrl+Tab and
     /// Ctrl+Shift+Tab; KQ-72.7, KQ-77.13, KQ-78.4: a right press keeps a
     /// selection it lands in, list and table, rows and columns; KQ-77.10:
-    /// the row it pressed is the anchor, and a Shift range then replaces
-    /// the selection).
+    /// the row it pressed is the anchor, a Shift range then running from
+    /// it; K446, K474, K1261: a plain left or middle press on a selected
+    /// item keeps the selection until its release, [`leaves_to_release`]).
+    /// The items an earlier Control press left beside a later range stay
+    /// so, not replaced by the range: KQ-77.10's ranges read the same
+    /// either way, so whether a range after a right press keeps an item a
+    /// Control press left outside it is not measured.
     Move,
     /// The selection and the anchor kept, the current item moved: a right
     /// press with Shift or Control (KQ-77.6: the selection exactly as it
@@ -140,7 +145,9 @@ pub(crate) enum Change {
     /// The item reached added to the selection, kept where it is selected:
     /// Space (K281; KQ-77.3: Space on an unselected current row adds it, a
     /// second keeps it; KQ-77.1: a column-selecting table's Space adds the
-    /// current column).
+    /// current column). The anchor and the items kept beside a later range
+    /// stay as they were, so a Shift range after it runs from the earlier
+    /// anchor and leaves the added item out: not measured.
     Add,
     /// Every item not disabled selected, the anchor kept, no item kept
     /// beside a later range: Ctrl+A (KQ-63.3: Shift+Down after Ctrl+A
@@ -158,23 +165,26 @@ pub(crate) enum Change {
 }
 
 /// What a view keeps of its selection between events: the anchor a Shift
-/// range runs from, and the items a range keeps beside it, each an item,
-/// found again by its key where the items change ([`Self::follow`]).
+/// range runs from, the items a range keeps beside it, and the items the
+/// application held selected when last seen, each an item, found again by
+/// its key where the items change ([`Self::follow`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Anchor {
     at: Option<usize>,
     kept: BTreeSet<usize>,
+    /// The items the application held selected at the last [`Self::hold`].
+    held: BTreeSet<usize>,
     /// The items' keys the last [`Self::follow`] saw, where it saw keys.
     keys: Option<Vec<u64>>,
 }
 
 impl Anchor {
-    /// The anchor and the kept items after the items changed to those
-    /// with `keys`: each found again by its key, as the current row is
-    /// ([`super::rows::Current::follow`]), through a sort, an insert or a
-    /// removal, since the anchor is the item pressed or reached (KQ-63.3:
-    /// "the clicked row"); one whose item is gone is dropped, the anchor
-    /// then none, a later range running from the current item (not
+    /// The anchor, the kept items and the items held after the items
+    /// changed to those with `keys`: each found again by its key, as the
+    /// current row is ([`super::rows::Current::follow`]), through a sort, an
+    /// insert or a removal, since the anchor is the item pressed or reached
+    /// (KQ-63.3: "the clicked row"); one whose item is gone is dropped, the
+    /// anchor then none, a later range running from the current item (not
     /// measured). Without keys each keeps its number.
     pub(crate) fn follow(&mut self, keys: Option<&[u64]>) {
         if let (Some(old), Some(new)) = (self.keys.as_deref(), keys)
@@ -185,10 +195,25 @@ impl Anchor {
             let place = |item: usize| old.get(item).and_then(|key| places.get(key)).copied();
             self.at = self.at.and_then(place);
             self.kept = self.kept.iter().copied().filter_map(place).collect();
+            self.held = self.held.iter().copied().filter_map(place).collect();
         }
         if self.keys.as_deref() != keys {
             self.keys = keys.map(<[u64]>::to_vec);
         }
+    }
+
+    /// The items the application holds selected now, `items`, kept for a
+    /// later [`Self::held`].
+    pub(crate) fn hold(&mut self, items: &BTreeSet<usize>) {
+        self.held.clone_from(items);
+    }
+
+    /// The items the application held selected at the last [`Self::hold`],
+    /// found again by their keys where the items changed since, one whose
+    /// item is gone dropped ([`Self::follow`]): the selection after the
+    /// current item's removal (KQ-77.5: `selectionChanged` fires).
+    pub(crate) fn held(&self) -> &BTreeSet<usize> {
+        &self.held
     }
 
     /// The items selected after `change` from the items `now` selected, the
@@ -201,7 +226,8 @@ impl Anchor {
     /// current, a Shift+click on row 6 0-6), else from `to`. The items
     /// kept beside a range are only those `now` still holds: the
     /// application's own change of the selection, a clear in code, drops
-    /// the others.
+    /// the others; the anchor it keeps, a later Shift range running from
+    /// it (not measured).
     pub(crate) fn apply(
         &mut self,
         change: Change,
@@ -295,11 +321,15 @@ pub(crate) fn key_change(modifiers: keyboard::Modifiers, single: bool) -> Change
 /// lands in, the anchor there (K1224, KQ-72.7, KQ-77.13, KQ-77.10), and
 /// else selects its item alone; the left and the middle button (KQ-77.4:
 /// the middle as a plain left press) extend with Shift, turn the item over
-/// with Control and else select it alone (KQ-63.3, K281); a table's
-/// columns alike (KQ-78.4). Where `single`, the view selecting one item at
-/// most, [`Change::One`], with Control for the left and the middle button,
-/// and every right press, with Shift or Control too, selecting its item
-/// alone (KQ-78.4; a left press with Shift not measured).
+/// with Control and else select it alone (KQ-63.3, K281; K473, K474: at
+/// the press), the middle button with Shift or Control as the left one
+/// (not measured: KQ-77.4 did not run it); a table's columns alike
+/// (KQ-78.4). A plain press on a selected item that [`leaves_to_release`]
+/// is the view's to take as [`Change::Move`] instead. Where `single`, the
+/// view selecting one item at most, [`Change::One`], with Control for the
+/// left and the middle button, and every right press, with Shift or
+/// Control too, selecting its item alone (KQ-78.4; a left press with Shift
+/// not measured).
 pub(crate) fn press_change(
     event: &Event,
     modifiers: keyboard::Modifiers,
@@ -327,6 +357,32 @@ pub(crate) fn press_change(
     } else {
         Change::Alone
     }
+}
+
+/// Whether a press of `event`'s button on an item, `selected` or not, with
+/// `modifiers` held leaves the change of a selection of several items to
+/// its release: a plain press of the left or the middle button, or a
+/// finger as the left button (not measured), on a selected item keeps the
+/// selection, the item made current and the anchor there
+/// ([`Change::Move`]), and its release on that item selects it alone
+/// ([`Change::Alone`]) (K446, K474: a left press on row 3 or 4 of rows 2 to
+/// 5 keeps them, held 1 s too, and the release selects the row alone;
+/// K1261 (KQ-77.4): a middle press on row 3 of rows 3 and 5, or 3 to 5,
+/// alike). Not measured: a release elsewhere, or after a key during the
+/// hold, which changes nothing here; the items changing during the hold,
+/// the release then taken on the item's number. Never where `single`, the
+/// view selecting one item at most.
+pub(crate) fn leaves_to_release(
+    event: &Event,
+    modifiers: keyboard::Modifiers,
+    selected: bool,
+    single: bool,
+) -> bool {
+    let right = matches!(
+        event,
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right))
+    );
+    selected && !single && !right && !modifiers.shift() && !modifiers.control()
 }
 
 /// Whether `event` is Ctrl+A, which selects every item (KQ-63.3): the key

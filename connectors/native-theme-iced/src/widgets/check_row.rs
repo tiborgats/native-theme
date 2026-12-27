@@ -30,8 +30,11 @@ use crate::opacity::ink;
 /// (none where unstated), and at least as high as the box and the margins
 /// above and below it where both are stated (kde-more.md K822: rows 26 high
 /// with a box of 16). The box stands the leading margin from the row's
-/// leading edge, centred across the row, the odd pixel below it as an
-/// integer division leaves it in the view's coordinates, and the text
+/// leading edge, centred across the row, the room it leaves above it cut
+/// to a whole pixel in the row's own coordinates, so a row laid at a
+/// fractional y has its box at one too; where the room is odd the odd
+/// pixel goes below, which is not measured (K1007 read an even room, 26
+/// less 16). The text
 /// starts the margin before the text after the box (K822, K1007: the box at
 /// x 7 on rows 5 to 20 of 26, the text at 32). The box is the check box's
 /// indicator, `checkbox.indicator` at the row's check state: disabled where
@@ -53,7 +56,10 @@ use crate::opacity::ink;
 /// Where the theme states no such place (right to left under kde-breeze,
 /// which no probe read), the crate's [`Checkbox`] labelled by the row's
 /// text, the nearest of its widgets: a click anywhere on it toggles it, and
-/// the selection is not shown. Not drawn: a partly checked box.
+/// the selection is not shown. Not drawn: a partly checked box; a whole
+/// view disabled, whose ground and selection K1007 read apart from a
+/// disabled row's, as a `CheckRow` is one row and has no view to disable
+/// (a row is disabled by itself, [`Self::enabled`]).
 pub struct CheckRow<'a, Message, Renderer> {
     row: Parts<'a, Message>,
     shape: Shape<'a, Message, Renderer>,
@@ -254,9 +260,9 @@ impl CheckLook {
     }
 
     /// The box of the row laid at `bounds`: the leading margin from its
-    /// leading edge, its top half the room the box leaves, cut to whole
-    /// pixels as Qt's integer division cuts it in the view (K1007: rows 5
-    /// to 20 of 26).
+    /// leading edge, its top half the room the box leaves, cut to a whole
+    /// pixel in the row's own coordinates (K1007: rows 5 to 20 of 26; an
+    /// odd room not measured).
     fn box_at(&self, bounds: Rectangle) -> Rectangle {
         let size = self.place.size;
         let x = if self.rtl {

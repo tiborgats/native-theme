@@ -4204,6 +4204,8 @@ struct Many {
     disabled: Vec<usize>,
     selected: Chosen,
     staged: Staged,
+    /// The rows' keys, where given ([`Self::keyed`]).
+    keys: Option<Vec<u64>>,
 }
 
 impl Many {
@@ -4217,7 +4219,7 @@ impl Many {
     ) -> Result<Self, Box<dyn std::error::Error>> {
         let selected: Chosen = Rc::new(RefCell::new(selected.to_vec()));
         let staged = Staged::default();
-        let element = Self::list(&r, count, disabled, &selected, &staged)?;
+        let element = Self::list(&r, (count, None), disabled, &selected, &staged)?;
         Ok(Self {
             window: Window::new(element, MANY)?,
             r,
@@ -4225,21 +4227,75 @@ impl Many {
             disabled: disabled.to_vec(),
             selected,
             staged,
+            keys: None,
         })
     }
 
-    /// The list, the rows `selected` holds selected, a change's rows
-    /// handed to `staged`.
+    /// [`Self::new`] with every row keyed by its number: the list rebuilt.
+    fn keyed(mut self) -> Result<Self, Box<dyn std::error::Error>> {
+        self.keys = Some((0_u64..).take(self.count).collect());
+        self.rebuild()?;
+        Ok(self)
+    }
+
+    /// The list rebuilt with the rows held.
+    fn rebuild(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        let element = Self::list(
+            &self.r,
+            (self.count, self.keys.as_deref()),
+            &self.disabled,
+            &self.selected,
+            &self.staged,
+        )?;
+        self.window.rebuild(element);
+        Ok(())
+    }
+
+    /// Row `row` of a [`Self::keyed`] list removed by an application that
+    /// keeps the row numbers it held selected, and the pointer moved off
+    /// the list: the messages the list published then, and the rows
+    /// selected after them.
+    fn remove_unfollowed(
+        &mut self,
+        row: usize,
+    ) -> Result<(usize, Vec<usize>), Box<dyn std::error::Error>> {
+        let keys = self.keys.as_ref().ok_or("no keys")?;
+        let keys: Vec<u64> = (keys.iter().enumerate())
+            .filter(|(i, _)| *i != row)
+            .map(|(_, key)| *key)
+            .collect();
+        self.count = keys.len();
+        self.keys = Some(keys);
+        self.rebuild()?;
+        let moved = Event::Mouse(mouse::Event::CursorMoved {
+            position: Point::new(-10.0, -10.0),
+        });
+        let (_, published) = send_told(&mut self.window, moved, mouse::Cursor::Unavailable);
+        if let Some(rows) = self.staged.borrow_mut().take().filter(|_| published > 0) {
+            *self.selected.borrow_mut() = rows;
+        }
+        self.rebuild()?;
+        Ok((published, self.selected.borrow().clone()))
+    }
+
+    /// The list, its rows keyed by `keys` where given, the rows `selected`
+    /// holds selected, a change's rows handed to `staged`.
     fn list(
         r: &ResolvedTheme,
-        count: usize,
+        (count, keys): (usize, Option<&[u64]>),
         disabled: &[usize],
         selected: &Chosen,
         staged: &Staged,
     ) -> Result<El<'static>, Box<dyn std::error::Error>> {
         let push = Rc::clone(staged);
         let rows: Vec<ListRow<'static, (), iced::Renderer>> = (0..count)
-            .map(|i| ListRow::new(label("Row")).enabled(!disabled.contains(&i)))
+            .map(|i| {
+                let row = ListRow::new(label("Row")).enabled(!disabled.contains(&i));
+                match keys.and_then(|keys| keys.get(i)) {
+                    Some(key) => row.key(*key),
+                    None => row,
+                }
+            })
             .collect();
         let held = selected.borrow().clone();
         Ok(List::new(r, rows, None, |_| ())?
@@ -4261,14 +4317,7 @@ impl Many {
         if let Some(rows) = staged.filter(|_| published > 0) {
             *self.selected.borrow_mut() = rows;
         }
-        let element = Self::list(
-            &self.r,
-            self.count,
-            &self.disabled,
-            &self.selected,
-            &self.staged,
-        )?;
-        self.window.rebuild(element);
+        self.rebuild()?;
         Ok(self.selected.borrow().clone())
     }
 
@@ -4497,6 +4546,57 @@ fn a_right_press_keeps_a_selection_it_lands_in() -> TestResult {
         vec![8],
         "middle"
     );
+    Ok(())
+}
+
+/// K446, K474, K1261 (KQ-77.4): rows 3 and 5 selected, a plain press of
+/// the left or the middle button on selected row 3 sends nothing; its
+/// release there selects row 3 alone. Released on row 7 instead it
+/// changes nothing (not measured).
+#[test]
+fn a_plain_press_on_a_selected_row_selects_it_alone_at_its_release() -> TestResult {
+    for button in [mouse::Button::Left, mouse::Button::Middle] {
+        let rows_3_and_5 = || -> Result<Many, Box<dyn std::error::Error>> {
+            let mut many = Many::new(kde(), 12, &[], &[])?;
+            many.click(3, mouse::Button::Left, NONE)?;
+            assert_eq!(many.click(5, mouse::Button::Left, CTRL)?, vec![3, 5]);
+            Ok(many)
+        };
+        let mut many = rows_3_and_5()?;
+        let centre = |many: &Many, row: usize| {
+            (nodes(&many.window).1.get(row))
+                .map(|node| at(node.bounds().center()))
+                .ok_or("no row")
+        };
+        let on_3 = centre(&many, 3)?;
+        let pressed = Event::Mouse(mouse::Event::ButtonPressed(button));
+        let released = Event::Mouse(mouse::Event::ButtonReleased(button));
+        let (_, told) = send_told(&mut many.window, pressed.clone(), on_3);
+        assert_eq!(told, 0, "{button:?}: the press sends nothing");
+        many.rebuild()?;
+        assert_eq!(many.send(released.clone(), on_3)?, vec![3], "{button:?}");
+        let mut many = rows_3_and_5()?;
+        let on_7 = centre(&many, 7)?;
+        let _ = many.send(pressed, on_3)?;
+        let elsewhere = many.send(released, on_7)?;
+        assert_eq!(elsewhere, vec![3, 5], "{button:?}: released on row 7");
+    }
+    Ok(())
+}
+
+/// KQ-77.5 in a list of keyed rows: rows 2, 8 and 5 selected in that
+/// order, 5 current, row 5 removed by an application that keeps the row
+/// numbers it held: the list sends one message, rows 2 and 7, and Down
+/// then selects row 5 alone, row 4 having been made current.
+#[test]
+fn a_removed_current_row_hands_over_the_rows_then_selected() -> TestResult {
+    let left = mouse::Button::Left;
+    let mut many = Many::new(kde(), 12, &[], &[])?.keyed()?;
+    many.click(2, left, NONE)?;
+    many.click(8, left, CTRL)?;
+    assert_eq!(many.click(5, left, CTRL)?, vec![2, 5, 8]);
+    assert_eq!(many.remove_unfollowed(5)?, (1, vec![2, 7]), "row 5 removed");
+    assert_eq!(many.key(key::Named::ArrowDown, NONE)?, vec![5], "Down");
     Ok(())
 }
 
