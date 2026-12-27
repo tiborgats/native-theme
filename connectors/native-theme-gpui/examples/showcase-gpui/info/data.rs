@@ -1720,7 +1720,7 @@ pub fn check_list(rows: usize, native: Option<&NtTheme>) -> WidgetInfo {
     let info = WidgetInfo::new("Checkable list")
         .variant("native_theme_gpui::widgets::ViewFrame and ListRow::checked");
     let info = match framed_view(native) {
-        Some(r) => view_frame(info, r),
+        Some(r) => view_frame(info, r, true),
         None => info.not_themeable(
             "frame",
             "none: no native theme is installed, or its list.container is no frame gpui can draw, so ViewFrame draws nothing round the rows (native-theme-gpui/widgets/view_frame.rs, ViewFrame)",

@@ -7635,7 +7635,11 @@ pub(crate) fn check_list(
                 })
                 .debug_selector(move || row_id)
         });
-    let view = widgets::ViewFrame::new(SharedString::from(format!("{id}-view"))).children(rows);
+    let ground = crate::support::page_ground(cx);
+    let view = widgets::ViewFrame::new(SharedString::from(format!("{id}-view")))
+        .when(ground.is_none(), widgets::ViewFrame::rows_cut)
+        .when_some(ground, widgets::ViewFrame::ground)
+        .children(rows);
     div()
         .w(CHECK_LIST_WIDTH)
         .child(view)
