@@ -675,7 +675,7 @@ struct SchemeColors {
     view_foreground_unread: bool,
     /// Whether the client's Header set is the Window set's, the system's
     /// scheme stated without a `[Colors:Header]` group
-    /// ([`OsColors::kde_header_from_window`]): an inactive window's Header
+    /// ([`OsColors::kde_no_header_group`]): an inactive window's Header
     /// pair then the active one through the inactive effects
     /// ([`header_pair`]); false in the constants.
     header_from_window: bool,
@@ -5917,7 +5917,7 @@ fn lay_system_over(c: &mut SchemeColors, os: &OsColors) {
     c.header_background_unread = [header_bg_unread, os.kde_header_inactive_background_unread];
     c.header_foreground_unread = [header_fg_unread, os.kde_header_inactive_foreground_unread];
     c.view_foreground_unread = os.kde_view_foreground_unread;
-    c.header_from_window = os.kde_header_from_window;
+    c.header_from_window = os.kde_no_header_group;
 
     derive(
         c,
@@ -13216,7 +13216,8 @@ fn bar_background(c: &SchemeColors, window_active: bool) -> Option<Color> {
 /// (the inactive title bar's, kde.md B17, kde-more.md K916, K968: the
 /// `[Colors:Header][Inactive]` subgroup's where the file has it, else the
 /// group's, through the inactive effects), the preset's where the system
-/// states no scheme.
+/// states no scheme, unknown there where `[WM]` states the inactive title
+/// bar's ([`OsColors::kde_header_inactive_background_unread`]).
 fn header_pair(c: &SchemeColors, window_active: bool) -> SurfaceColors {
     let [active_bg_unread, inactive_bg_unread] = c.header_background_unread;
     let [active_fg_unread, inactive_fg_unread] = c.header_foreground_unread;
@@ -13326,8 +13327,8 @@ fn menu_bar(c: &SchemeColors, roles: &ColorRoles, window_active: bool) -> MenuBa
         )
         .build();
     // The Header set's background and text, active and in the window's state, all known: the
-    // disabled title's colour is derived from them, and where it is not stated the rest colour,
-    // which a disabled title would take then, is not stated either ([`header_pair`])
+    // disabled title's colour is derived from them ([`header_pair`]). A disabled title takes no
+    // other state's colour, so where that one is not stated it states none
     let [active_header, state_header] = [true, window_active].map(|state| header_pair(c, state));
     let header_known = [active_header, state_header]
         .iter()
@@ -13335,18 +13336,20 @@ fn menu_bar(c: &SchemeColors, roles: &ColorRoles, window_active: bool) -> MenuBa
     let item_label = RuleBuilder::new(TextStyle::default())
         // `menu_bar.item_label` at rest: kde-more.md K809 (measured, probe Q37, an active window):
         // #232629 / #fcfcfc, the colours `header_foreground` holds (the row does not tell which
-        // colour set Qt drew them from); where the system's colours leave the Header set unknown,
-        // not stated, nor in an inactive window whose Inactive Header text is another than the
-        // active one (not measured)
-        .base(
-            (header_known && state_header.foreground == active_header.foreground)
-                .then_some(TextProp::Color(c.header_foreground)),
+        // colour set Qt drew them from); where the system's colours leave the Header text unknown,
+        // active or in the window's state, not stated, nor in an inactive window whose Inactive
+        // Header text is another than the active one (not measured)
+        .rules(
+            (active_header.foreground.is_some()
+                && state_header.foreground == active_header.foreground)
+                .then(|| RuleSelector::on(WidgetState::NONE).except(WidgetState::DISABLED)),
+            [TextProp::Color(c.header_foreground)],
         )
         .rules(
             [
-                RuleSelector::on(WidgetState::HOVER),
-                RuleSelector::on(WidgetState::PRESSED),
-                RuleSelector::on(WidgetState::OPEN),
+                RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
+                RuleSelector::on(WidgetState::OPEN).except(WidgetState::DISABLED),
             ],
             // `menu.bar_hover_text_color`: platform-facts.md (§2.6), HighlightedText on the
             // hovered and the open title; kde-more.md K171 (measured: #ffffff / #fcfcfc under the
@@ -13355,9 +13358,9 @@ fn menu_bar(c: &SchemeColors, roles: &ColorRoles, window_active: bool) -> MenuBa
             [TextProp::Color(roles.accent.foreground)],
         )
         // `menu_bar.item_label` DISABLED: kde-more.md K222 (measured): the Header set's Disabled
-        // WindowText, a disabled tool bar button's, derived from the Header set's background and
-        // text: where the system's colours leave either unknown, active or in the window's state,
-        // not stated
+        // WindowText, a disabled tool bar button's, under the pointer too, derived from the
+        // Header set's background and text: where the system's colours leave either unknown,
+        // active or in the window's state, not stated
         .rules(
             header_known.then(|| RuleSelector::on(WidgetState::DISABLED)),
             [TextProp::Color(c.toolbar_button_disabled_foreground)],
