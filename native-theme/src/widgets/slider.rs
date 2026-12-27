@@ -32,27 +32,51 @@ pub enum SliderInteraction {
     ///   +120 up raises the value, +120 sideways lowers it); with Ctrl or
     ///   Shift one notch is one page step. Parts of a notch add up, the value
     ///   moving by the whole steps of the sum. From right to left the same,
-    ///   not mirrored.
+    ///   not mirrored. A real mouse's wheel, up and down and sideways, alone
+    ///   and with Shift, acts the same, on a horizontal and a vertical slider
+    ///   alike; an event with only a pixel delta (a touchpad's) moves nothing
+    ///   and is not taken (K1013).
     /// * **A press** (K920) of any button, on the handle or the groove,
     ///   gives the slider the focus. A left press on the handle holds it for
-    ///   dragging. A left press on the groove moves one page step towards the
+    ///   dragging: on every point of the handle's square box, its corners
+    ///   outside the round knob drawn included, and 1 outside the box a press
+    ///   is the groove's (K1015). A left press on the groove moves one page step towards the
     ///   pointer at the press and then, while it is held, one page step after
     ///   another up to the end of the range, not stopping at the pointer;
     ///   moving the pointer does not drag, and Shift or Ctrl change nothing.
+    ///   The first repeat comes 500 ms after the press and the next ones
+    ///   every 50 ms, on a coarse timer, which fires within 5 % of its
+    ///   interval: Qt's `QAbstractSlider` documentation gives
+    ///   `setRepeatAction(action, thresholdTime = 500, repeatTime = 50)`, and
+    ///   Qt's documentation of `Qt::TimerType` that coarse timers try to keep
+    ///   within 5 % of the interval (K1033). Read: on an idle machine (K977)
+    ///   the first repeat 475 to 479 ms after the press (median 476), the
+    ///   next ones every 50 ms (the 10th percentile 49, the 90th 51 to 52);
+    ///   in 100 trials (K1033, probe Q46) the first repeat 476.4 to 530.7 ms
+    ///   (median 527), in 500 ± 5 % and a few ms of latency, the interval's
+    ///   median 50.6 of 800; under load (K1014) the same order and the same
+    ///   end.
     ///   A middle press moves the handle under the pointer and holds it for
     ///   dragging; a right press changes nothing. A vertical slider's groove
     ///   has the greatest value at its top; from right to left a press on the
     ///   groove towards the left end raises the value (K246).
+    /// * **The hover** (K1113, K1114, probe Q53, light and dark, both
+    ///   orientations): the handle takes its hovered look, the thumb's
+    ///   `HOVER` query, wherever a press would hold it, on every point of
+    ///   its square box, the corners outside the round knob drawn included,
+    ///   and nowhere outside it: 1 outside the box, on the groove, the
+    ///   handle is at rest though the slider is under the pointer, and the
+    ///   groove has no hover look. The look fades in and out as the thumb's
+    ///   fades state, from a corner as from the centre (K1116), and a
+    ///   focused handle at rest already has it (K1115, K921).
     /// * **A held handle** keeps its pressed look until the release, wherever
     ///   the pointer is (K206, K921). After the release it has the focused
     ///   look, as the press gave the focus, which is the hovered one; with
     ///   the focus gone, the look at rest (K921).
     ///
     /// Not measured, and so left to the toolkit's own under this rule: the
-    /// groove's repeat times on an idle machine (K920 read the first repeat
-    /// 474 to 547 ms after the press, then one about every 50 ms, under
-    /// load), a held key's repeat, and a wheel's turn routed by the window
-    /// system.
+    /// groove's repeat times in a Plasma session (K977 ran without one), a
+    /// held key's repeat, and a wheel's turn routed by the window system.
     QSlider,
 }
 
@@ -172,7 +196,11 @@ impl SliderWidget {
         self.thumb.eval(&query.into())
     }
 
-    /// A tick mark's style for `query`: its colour is the `fill`.
+    /// A tick mark's style for `query`: its colour is the `fill`, and its
+    /// width, the line's thickness along the slider's axis, its `min_size`
+    /// on that axis, width and height on screen as every size: the first
+    /// for a horizontal slider, the second for a vertical one (`None` where
+    /// no source states it).
     #[must_use]
     pub fn tick(&self, query: impl Into<StyleQuery>) -> PartStyle {
         self.tick.eval(&query.into())

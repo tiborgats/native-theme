@@ -121,9 +121,15 @@ pub enum FocusKind {
     serde(rename_all = "snake_case")
 )]
 pub enum FocusTrigger {
-    /// Only when the focus came from the keyboard.
+    /// Only when the focus came from the keyboard. Under KDE the focus a
+    /// control gets back when its window is made active again is not from
+    /// the keyboard: a line edit's, a check box's and a segmented tool
+    /// button's ring, and a Kirigami switch's, are gone then (kde-more.md
+    /// K949, K1009, K1010).
     KeyboardOnly,
-    /// Whenever the part has the focus.
+    /// Whenever the part has the focus. Under KDE a tab bar's focus line is
+    /// drawn for every focus, the window made active again included
+    /// (kde-more.md K1009).
     Always,
 }
 

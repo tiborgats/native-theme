@@ -54,17 +54,18 @@ pub enum RichTextLayout {
     ///   as laid from its start rounded to a whole logical pixel, halves up
     ///   ([`right_to_left_number_start`](Self::right_to_left_number_start);
     ///   K795: 24 of 24 exact fits at scale 1, 18 of 18 at 2, light and
-    ///   dark), its text drawn right to left (".1"). Where a right-to-left
-    ///   bullet stands was read but not fitted: its ink 2 to 3 px right of
-    ///   the text's start, its first column moving by one device pixel with
-    ///   the item text's width (K794; K841, probe Q37: 17 widths at scales 1,
-    ///   1.25 and 2). Its first ink column lies this many device pixels
-    ///   after the text's start (the start cursor's x times the scale,
-    ///   rounded), by Noto Sans size and scale, with no rule fitted (K885,
-    ///   probe Q39: 17 texts each): at 10 pt 2 to 3 (1), 3 to 4 (1.25), 3 to
-    ///   5 (1.5); at 11 pt 3 to 4, 4 to 5, 5 to 6; at 13.5 pt 4 to 5, 5 to 6,
-    ///   6 to 8. A quote keeps its margins on both sides. Arabic is laid
-    ///   as Hebrew (K842).
+    ///   dark), its text drawn right to left (".1"). A right-to-left bullet's
+    ///   ink starts one space after the line's glyphs, from their left end
+    ///   rounded to a whole logical pixel, halves up, as a number does, at
+    ///   the first device column
+    ///   [`right_to_left_bullet_column`](Self::right_to_left_bullet_column)
+    ///   gives (K1017, probe Q46: 1600 of 1600 blocks, mixed-direction texts
+    ///   among them, which K794, K841 and K885 read without a rule). The
+    ///   glyphs' left end is their right end less the line's advance, which
+    ///   is the start of the text only where its first character is a
+    ///   right-to-left one. A block whose first strong character is Latin
+    ///   lays left to right, its bullet on the left (K1019). A quote keeps
+    ///   its margins on both sides. Arabic is laid as Hebrew (K842).
     /// * **Levels.** Each level of a nested list indents its items' text by
     ///   [`list_indent`](RichTextWidget::list_indent) more, the markers
     ///   following their text; every bulleted level draws the same bullet,
@@ -96,10 +97,40 @@ pub enum RichTextLayout {
     ///   dark and at scale 2). A heading and a fenced code block have no
     ///   margins of their own: the paragraphs' margin stands between them
     ///   and a paragraph (K834, K835, probe Q37).
+    /// * **Inline formats** (K837, probe Q37, scales 1 and 2, light and
+    ///   dark): bold is weight 700; inline code has no fill (K837, K192). A
+    ///   strike-out is drawn in the text's colour at the face's strike-out
+    ///   position above the baseline (K837, the rich-text document at Noto
+    ///   Sans 10 pt: one device row at 1, row 13 at the baseline 17.89, the
+    ///   position 4.63). That position is Qt's, a third of the face's ascent
+    ///   at its whole pixel size, not the face's own OS/2 strike-out position
+    ///   (K1006, probe Q45: 16 families at 7 to 36 pt, 187 of 187 face sizes,
+    ///   light and dark at 1 and 2). The strike is a band centred on the
+    ///   device y `S × (baseline − position)`, `S × w` device pixels high, `S` the scale and `w` Qt's line width of the face
+    ///   (`QFontMetricsF::lineWidth`), the position and the width those of
+    ///   the face that draws the letters, a fallback face's where one does
+    ///   (K1034, probe Q46: 16 faces at 7 to 36 pt, at 1, 1.25, 1.5 and 2).
+    ///   At 1.25, 1.5 and 2 the band is antialiased, each device row covered
+    ///   by its overlap with the band, whatever the text's antialiasing hint
+    ///   (every image read). At 1 it is drawn solid on the rows whose centre
+    ///   lies below its top and not below its bottom where the text is not
+    ///   antialiased (712 of 712 images), and by coverage where it is (695
+    ///   of 701; the 6 others a sliver of 1/96 px under the band's edge not
+    ///   drawn, a threshold not settled).
+    /// * **A task's mark** (K838, probe Q37, a redraw exact at 1 and 2, light
+    ///   and dark): the [`task_box`](RichTextWidget::task_box) is four lines
+    ///   one device pixel thick at every scale, not joined at the corners,
+    ///   centred on the item's first line; an unchecked box is empty, a
+    ///   checked one holds an X, two diagonals through the box's centre to 3
+    ///   from it each way, a pen of 2 logical pixels with square caps, in the
+    ///   text's colour. The item's text is at the list's indent, 40.
     ///
-    /// Not measured: the rule of a right-to-left bullet's column (K841), a
-    /// bullet's height at other fonts than K843's, why the digit 4 makes a
-    /// right-to-left line one pixel wider (K795), and the margins of quotes
+    /// A line ending in a "4" is one pixel wider than its advance at Noto Sans
+    /// 8 and 10 pt (K795) as the 4's right bearing is −1 there (K1018).
+    ///
+    /// Not measured: a bullet's height at other fonts than K843's, the
+    /// exact threshold of the right-to-left bullet's rounding (K1017), and
+    /// the margins of quotes
     /// and items of more than one line, fonts other than Noto Sans, a
     /// logical dpi other than 96 and
     /// fractional point sizes, where the size at 96 dpi and Qt's whole
@@ -107,6 +138,12 @@ pub enum RichTextLayout {
     /// gives 6) (K797, K798).
     QTextDocument,
 }
+
+/// What a right-to-left bullet's device edge gains before it is rounded
+/// down: kde-more.md K1017 (fitted, probe Q46): 1/128 device px, which mends
+/// the 4 of 1600 edges whose fraction is 127/128 while the hits reach 63/64;
+/// the threshold lies between the two, not pinned.
+const RIGHT_TO_LEFT_BULLET_NUDGE: f64 = 1.0 / 128.0;
 
 impl RichTextLayout {
     /// Where a list item's marker ends, left to right: `text_start`, the
@@ -148,6 +185,33 @@ impl RichTextLayout {
         }
     }
 
+    /// The first device column of a right-to-left bullet's ink:
+    /// [`right_to_left_number_start`](Self::right_to_left_number_start) of
+    /// `glyphs_left`, the logical x of the left end of the line's glyphs
+    /// (their right end less the line's `horizontalAdvance`), of
+    /// `natural_width` and of `space_advance`, times `scale`, plus
+    /// 1/128 device px, rounded down (K1017, probe Q46: 1600
+    /// of 1600 right-to-left blocks in view, Hebrew alone and mixed with
+    /// digits and Latin, nine fonts, scales 1, 1.25, 1.5 and 2). The natural
+    /// width is the line's advance plus the room the last character in the
+    /// text's order reaches past it, `max(0, −right bearing)` (K1018).
+    #[must_use]
+    pub fn right_to_left_bullet_column(
+        self,
+        glyphs_left: f32,
+        natural_width: f32,
+        space_advance: f32,
+        scale: f32,
+    ) -> f32 {
+        match self {
+            Self::QTextDocument => {
+                let edge =
+                    self.right_to_left_number_start(glyphs_left, natural_width, space_advance);
+                (f64::from(scale) * f64::from(edge) + RIGHT_TO_LEFT_BULLET_NUDGE).floor() as f32
+            }
+        }
+    }
+
     /// A bullet's width and height at an item font whose font height is
     /// `font_height` logical pixels (Qt's integer `QFontMetrics::height`,
     /// K173: `fonts::qt_font_height`, feature `text-width`), not its text
@@ -171,7 +235,8 @@ impl RichTextLayout {
 }
 
 /// The look of a rich-text document's own elements, as a text view draws
-/// them: inline code, a list's markers and a block quote. The document's
+/// them: inline code, a list's markers, a block quote, the headings, a rule,
+/// a table, a link and a task's box. The document's
 /// plain text is the view's text, as elsewhere; this widget holds what
 /// differs from it.
 #[derive(Clone, Debug, PartialEq)]
@@ -220,6 +285,26 @@ pub struct RichTextWidget {
     /// `None` it draws its toolkit's own list unchanged. No preset states a
     /// list's look without it.
     pub block_spacing: Option<f32>,
+    /// The headings of levels 1 to 6, in order: each its size, its weight
+    /// and its line height, read at the theme's body font, the one they were
+    /// stated with; a level that states nothing is the toolkit's own.
+    pub headings: [TextStyle; 6],
+    /// A horizontal rule: a block one body line high, with no margins, its
+    /// line (`fill`, its thickness `min_size[1]` equal to `max_size[1]`)
+    /// across the text's width, centred on the block's middle.
+    pub rule: PartStyle,
+    /// A table's outer lines (`stroke`, each side its own).
+    pub table: PartStyle,
+    /// A table cell: its padding and its trailing and bottom lines
+    /// (`stroke`); the table's own lines are drawn over the last ones.
+    pub table_cell: PartStyle,
+    /// A header cell's text.
+    pub table_header: TextStyle,
+    /// A link's text in a document.
+    pub link: TextStyle,
+    /// A task list item's box, before the item's text: its size
+    /// (`min_size`), its line and its `margin` before the text.
+    pub task_box: PartStyle,
 }
 
 impl RichTextWidget {
@@ -246,6 +331,13 @@ impl RichTextWidget {
             quote_label,
             layout: None,
             block_spacing: None,
+            headings: Default::default(),
+            rule: PartStyle::default(),
+            table: PartStyle::default(),
+            table_cell: PartStyle::default(),
+            table_header: TextStyle::default(),
+            link: TextStyle::default(),
+            task_box: PartStyle::default(),
         }
     }
 

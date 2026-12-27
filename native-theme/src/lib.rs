@@ -297,9 +297,9 @@ pub use geometry::{
 pub use icons::{IconSizes, IconThemeSpec};
 pub use layout::{
     ArrowSide, ContextMenuDismissal, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
-    DialogDefaultButton, DialogPlacement, DialogTitlePlacement, HeaderLinePlacement, LabelSide,
-    LayoutMetrics, MenuCheckStyle, OverlayDialogPlacement, PopupPlacement, RasterRule,
-    TabIndicatorSide, TitleAlign, WholePixelCentring,
+    DialogButtonShares, DialogDefaultButton, DialogPlacement, DialogTitlePlacement,
+    HeaderLinePlacement, LabelSide, LayoutMetrics, MenuCheckStyle, OverlayDialogPlacement,
+    PopupPlacement, RasterRule, TabIndicatorSide, TitleAlign, WholePixelCentring,
 };
 pub use marks::{MarkShape, Marks};
 pub use motion::{
@@ -402,7 +402,7 @@ pub use widgets::{
 };
 pub use widgets::{
     MenuBarParts, MenuBarWidget, MenuParts, MenuSection, MenuWidget, SidebarParts, SidebarWidget,
-    StatusBarWidget, TabParts, TabWidget, ToolbarParts, ToolbarWidget,
+    StatusBarWidget, TabLayout, TabParts, TabWidget, ToolbarLayout, ToolbarParts, ToolbarWidget,
 };
 pub use window::{
     CaptionButtonKind, CaptionLayout, EdgeFlags, TiledFrame, ToolsAreaPlacement, WindowChrome,

@@ -1125,7 +1125,11 @@ fn the_spacing_scale_scales_the_new_lengths_but_not_a_negative_padding() {
                         .header_padding(padding)
                         .footer_padding(padding),
                 )
-                .combo_box(ComboBoxPatch::new().row_padding(padding))
+                .combo_box(
+                    ComboBoxPatch::new()
+                        .row_padding(padding)
+                        .first_row_padding(padding),
+                )
                 .menu(MenuPatch::new().check_column([20.0, 4.0]))
                 .toolbar(ToolbarPatch::new().button_label_spaces(2.0)),
         )
@@ -1144,6 +1148,10 @@ fn the_spacing_scale_scales_the_new_lengths_but_not_a_negative_padding() {
     assert_eq!(theme.dialog.header_padding, Some(scaled_edges(padding)));
     assert_eq!(theme.dialog.footer_padding, Some(scaled_edges(padding)));
     assert_eq!(theme.combo_box.row_padding, Some(scaled_edges(padding)));
+    assert_eq!(
+        theme.combo_box.first_row_padding,
+        Some(scaled_edges(padding))
+    );
     assert_eq!(theme.menu.check_column, Some([20.0 * SCALE, 4.0 * SCALE]));
     assert_eq!(
         theme
@@ -1152,6 +1160,37 @@ fn the_spacing_scale_scales_the_new_lengths_but_not_a_negative_padding() {
             .padding,
         Edges::new(-1.0, 2.0 * SCALE, -1.0, 4.0 * SCALE)
     );
+}
+
+/// Review 78, MINOR 4: the spacing scale scales the window's frame borders as it scales the
+/// outermost caption item's margin, which holds the side border (K1134: b + 2s).
+#[test]
+fn the_spacing_scale_scales_the_frame_borders_with_the_caption_margin() {
+    use crate::window::CaptionButtonKind;
+    let normal = crate::SystemOverrides {
+        kde_decoration_border_size_auto: Some(false),
+        kde_decoration_border_size: Some(std::sync::Arc::from("Normal")),
+        ..crate::SystemOverrides::default()
+    };
+    let of = |scaled: bool| {
+        let theme = Theme::preset(Preset::KdeBreeze).with_system_overrides(normal.clone());
+        let theme = if scaled {
+            theme.with_patch(ThemePatch::new().spacing_scale(SCALE))
+        } else {
+            theme
+        };
+        let window = theme.resolve_current().window;
+        let close = window
+            .caption_button(CaptionButtonKind::Close, WidgetState::NONE)
+            .margin;
+        (window.frame_borders, close)
+    };
+    let (borders, close) = of(false);
+    assert_eq!(borders, Some(Edges::new(0.0, 4.0, 4.0, 4.0)));
+    assert_eq!(close.right, 8.0);
+    let (borders, close) = of(true);
+    assert_eq!(borders, Some(scaled_edges(Edges::new(0.0, 4.0, 4.0, 4.0))));
+    assert_eq!(close.right, 8.0 * SCALE);
 }
 
 /// The spacing scale scales kde-breeze's gaps of probe Q37 (the status bar's items K811, the
@@ -1663,12 +1702,41 @@ a_patch_states! {
     ))
 }
 
-a_patch_states! {
-    /// `tab.interaction` (K231, K164): a gap between the tabs alone states no model.
-    a_patch_states_the_tab_interaction:
-    tab.interaction = crate::TabInteraction::QTabBar;
-    widgets(WidgetPatchMap::new().tab(TabPatch::new().item_gap(2.0)));
-    widgets(WidgetPatchMap::new().tab(TabPatch::new().interaction(crate::TabInteraction::QTabBar)))
+/// `tab.interaction` (K231, K164; GN-81): kde-breeze states `QTabBar` and adwaita `GtkNotebook`,
+/// no other preset one; on Windows 11 a gap between the tabs alone states no model.
+#[test]
+fn a_patch_states_the_tab_interaction() {
+    use crate::TabInteraction::{GtkNotebook, QTabBar};
+    assert_eq!(patched([]).tab.interaction, Some(QTabBar));
+    for &preset in Preset::ALL {
+        let want = match preset {
+            Preset::KdeBreeze => Some(QTabBar),
+            Preset::Adwaita => Some(GtkNotebook),
+            _ => None,
+        };
+        let theme = Theme::preset(preset).resolve_current();
+        assert_eq!(theme.tab.interaction, want, "{preset:?}");
+    }
+    let windows = |patch: ThemePatch| {
+        Theme::preset(Preset::Windows11)
+            .with_patch(patch)
+            .resolve_current()
+            .tab
+            .interaction
+    };
+    assert_eq!(windows(ThemePatch::new()), None);
+    assert_eq!(
+        windows(widgets(
+            WidgetPatchMap::new().tab(TabPatch::new().item_gap(2.0))
+        )),
+        None
+    );
+    assert_eq!(
+        windows(widgets(
+            WidgetPatchMap::new().tab(TabPatch::new().interaction(QTabBar))
+        )),
+        Some(QTabBar)
+    );
 }
 
 a_patch_states! {
@@ -1836,12 +1904,28 @@ a_patch_states! {
     widgets(WidgetPatchMap::new().calendar(CalendarPatch::new().popup_date_actions(true)))
 }
 
-a_patch_states! {
-    /// `status_bar.item_gap` (K811): a menu bar's gap alone states no status bar's.
-    a_patch_states_the_status_bar_item_gap:
-    status_bar.item_gap = 6.0;
-    widgets(WidgetPatchMap::new().menu_bar(MenuBarPatch::new().item_gap(6.0)));
-    widgets(WidgetPatchMap::new().status_bar(StatusBarPatch::new().item_gap(6.0)))
+/// `status_bar.item_gap`: kde-breeze (K811) and adwaita (GN-76) state it, no other preset; a
+/// patch over a preset that states none states it, and a menu bar's gap alone states none.
+#[test]
+fn a_patch_states_the_status_bar_item_gap() {
+    assert_eq!(patched([]).status_bar.item_gap, Some(6.0));
+    for &preset in Preset::ALL {
+        let gap = Theme::preset(preset).resolve_current().status_bar.item_gap;
+        let stated = matches!(preset, Preset::KdeBreeze | Preset::Adwaita);
+        assert_eq!(gap.is_some(), stated, "{preset:?}");
+    }
+    let windows = |patch: ThemePatch| {
+        Theme::preset(Preset::Windows11)
+            .with_patch(patch)
+            .resolve_current()
+            .status_bar
+            .item_gap
+    };
+    assert_eq!(windows(ThemePatch::new()), None);
+    let menu_bar = widgets(WidgetPatchMap::new().menu_bar(MenuBarPatch::new().item_gap(6.0)));
+    assert_eq!(windows(menu_bar), None);
+    let status_bar = widgets(WidgetPatchMap::new().status_bar(StatusBarPatch::new().item_gap(6.0)));
+    assert_eq!(windows(status_bar), Some(6.0));
 }
 
 a_patch_states! {
@@ -1860,12 +1944,100 @@ a_patch_states! {
     widgets(WidgetPatchMap::new().list(ListPatch::new().grid_width(1.0)))
 }
 
+/// `tab.layout`: kde-breeze (K249, K813, K815) and adwaita (GN-46, GN-77 to GN-80) state it, no
+/// other preset; a patch over a preset that states none states it, and the tabs' gap alone states
+/// none.
+#[test]
+fn a_patch_states_the_tab_layout() {
+    use crate::widgets::TabLayout;
+    assert_eq!(patched([]).tab.layout, Some(TabLayout::QTabBar));
+    for &preset in Preset::ALL {
+        let layout = Theme::preset(preset).resolve_current().tab.layout;
+        let stated = matches!(preset, Preset::KdeBreeze | Preset::Adwaita);
+        assert_eq!(layout.is_some(), stated, "{preset:?}");
+    }
+    let windows = |patch: ThemePatch| {
+        Theme::preset(Preset::Windows11)
+            .with_patch(patch)
+            .resolve_current()
+            .tab
+            .layout
+    };
+    assert_eq!(windows(ThemePatch::new()), None);
+    assert_eq!(
+        windows(widgets(
+            WidgetPatchMap::new().tab(TabPatch::new().item_gap(2.0))
+        )),
+        None
+    );
+    for layout in [TabLayout::QTabBar, TabLayout::GtkNotebook] {
+        let stating = widgets(WidgetPatchMap::new().tab(TabPatch::new().layout(layout)));
+        assert_eq!(windows(stating), Some(layout));
+    }
+}
+
 a_patch_states! {
-    /// `tab.document_line_one_device_pixel` (K813): the tabs' gap alone states no line.
-    a_patch_states_the_tab_document_line:
-    tab.document_line_one_device_pixel = true;
-    widgets(WidgetPatchMap::new().tab(TabPatch::new().item_gap(2.0)));
-    widgets(WidgetPatchMap::new().tab(TabPatch::new().document_line_one_device_pixel(true)))
+    /// `toolbar.layout` (K821): the items' gap alone states no layout.
+    a_patch_states_the_toolbar_layout:
+    toolbar.layout = crate::widgets::ToolbarLayout::QToolBar;
+    widgets(WidgetPatchMap::new().toolbar(ToolbarPatch::new().item_gap(2.0)));
+    widgets(WidgetPatchMap::new().toolbar(
+        ToolbarPatch::new().layout(crate::widgets::ToolbarLayout::QToolBar)
+    ))
+}
+
+a_patch_states! {
+    /// `toolbar.menu_arrow_room` (K821): the layout alone states no room.
+    a_patch_states_the_toolbar_menu_arrow_room:
+    toolbar.menu_arrow_room = 20.0;
+    widgets(WidgetPatchMap::new().toolbar(
+        ToolbarPatch::new().layout(crate::widgets::ToolbarLayout::QToolBar)
+    ));
+    widgets(WidgetPatchMap::new().toolbar(ToolbarPatch::new().menu_arrow_room(20.0)))
+}
+
+/// `toolbar.text_button_as_push_button` (gnome-black-box.md GN-51): adwaita alone states it; a
+/// patch states it on kde-breeze, where the arrow's room alone states none.
+#[test]
+fn a_patch_states_the_toolbar_text_button_as_push_button() {
+    for &preset in Preset::ALL {
+        let theme = Theme::preset(preset).resolve_current();
+        assert_eq!(
+            theme.toolbar.text_button_as_push_button,
+            (preset == Preset::Adwaita).then_some(true),
+            "{preset:?}"
+        );
+    }
+    let kde = |patch: ThemePatch| {
+        Theme::preset(Preset::KdeBreeze)
+            .with_patch(patch)
+            .resolve_current()
+            .toolbar
+            .text_button_as_push_button
+    };
+    let room = ToolbarPatch::new().menu_arrow_room(20.0);
+    assert_eq!(kde(widgets(WidgetPatchMap::new().toolbar(room))), None);
+    let stated = ToolbarPatch::new().text_button_as_push_button(false);
+    assert_eq!(
+        kde(widgets(WidgetPatchMap::new().toolbar(stated))),
+        Some(false)
+    );
+}
+
+a_patch_states! {
+    /// `input.password_mask` (K823): the reveal time alone states no mask.
+    a_patch_states_the_input_password_mask:
+    input.password_mask = '\u{25cf}';
+    widgets(WidgetPatchMap::new().input(InputPatch::new().password_reveal_ms(0)));
+    widgets(WidgetPatchMap::new().input(InputPatch::new().password_mask('\u{25cf}')))
+}
+
+a_patch_states! {
+    /// `input.password_reveal_ms` (K823): the mask alone states no reveal time.
+    a_patch_states_the_input_password_reveal_ms:
+    input.password_reveal_ms = 0;
+    widgets(WidgetPatchMap::new().input(InputPatch::new().password_mask('\u{25cf}')));
+    widgets(WidgetPatchMap::new().input(InputPatch::new().password_reveal_ms(0)))
 }
 
 a_patch_states! {
@@ -1884,6 +2056,16 @@ a_patch_states! {
     dialog.button_row_stacks = false;
     widgets(WidgetPatchMap::new().dialog(DialogPatch::new().title_close_gap(4.0)));
     widgets(WidgetPatchMap::new().dialog(DialogPatch::new().button_row_stacks(false)))
+}
+
+a_patch_states! {
+    /// `dialog.button_row_shares` (K1070): a button row kept in one row alone states no sharing.
+    a_patch_states_the_dialog_button_row_shares:
+    dialog.button_row_shares = crate::DialogButtonShares::EqualUpToNatural;
+    widgets(WidgetPatchMap::new().dialog(DialogPatch::new().button_row_stacks(false)));
+    widgets(WidgetPatchMap::new().dialog(
+        DialogPatch::new().button_row_shares(crate::DialogButtonShares::EqualUpToNatural),
+    ))
 }
 
 a_patch_states! {
@@ -1994,6 +2176,22 @@ a_patch_states! {
     timings.long_press_clicks = true;
     ThemePatch::new().timings(TimingsPatch::new().row_reveal_extra_ms(100));
     ThemePatch::new().timings(TimingsPatch::new().long_press_clicks(true))
+}
+
+a_patch_states! {
+    /// `timings.tab_slide` (K1178, K1179): the long press alone states none.
+    a_patch_states_the_tab_slide:
+    timings.tab_slide = Transition {
+        duration_ms: 250,
+        delay_ms: 0,
+        timing: Timing::QuadInOut,
+    };
+    ThemePatch::new().timings(TimingsPatch::new().long_press_clicks(true));
+    ThemePatch::new().timings(TimingsPatch::new().tab_slide(Transition {
+        duration_ms: 250,
+        delay_ms: 0,
+        timing: Timing::QuadInOut,
+    }))
 }
 
 /// `list.header_line_placement`: kde-breeze states it (K721, K454, K429, K458), every other
@@ -2398,6 +2596,69 @@ fn a_patch_states_rich_text() -> Result<(), String> {
     assert_eq!(base.rich_text.bullet_gap, Some(3.0));
     assert_eq!(scaled.rich_text.list_indent, Some(40.0 * SCALE));
     assert_eq!(scaled.rich_text.bullet_gap, Some(3.0 * SCALE));
+    Ok(())
+}
+
+/// A patch states rich text's headings, the six levels in order, and its rule, table, table cell,
+/// table header, link and task box over a preset that states none of them (`adwaita`); a heading's
+/// invalid value is refused at its level's index; a new UI family clears the headings' baseline
+/// offset and line gap, which belong to the old face, and keeps their sizes: the walk's rescale of
+/// each level, without which the six keep them.
+#[test]
+fn a_patch_states_rich_text_s_headings_and_blocks() -> Result<(), String> {
+    let sizes = [30.0, 24.0, 20.0, 16.0, 14.0, 12.0];
+    let theme = Theme::preset(Preset::Adwaita)
+        .with_patch(
+            ThemePatch::new().widget_rules(
+                WidgetPatchMap::new().rich_text(
+                    RichTextPatch::new()
+                        .headings(sizes.map(|size| TextPatch::new().size_px(size)))
+                        .rule(PartPatch::new().fill(Paint::Solid(RED)))
+                        .table(PartPatch::new().margin(Edges::new(4.0, 0.0, 4.0, 0.0)))
+                        .table_cell(PartPatch::new().padding(Edges::new(1.0, 2.0, 1.0, 2.0)))
+                        .table_header(TextPatch::new().weight(700))
+                        .link(TextPatch::new().color(BLUE))
+                        .task_box(PartPatch::new().fill(Paint::Solid(GREEN))),
+                ),
+            ),
+        )
+        .resolve_current();
+    let r = &theme.rich_text;
+    let got: Vec<f32> = r.headings.iter().map(|heading| heading.size_px).collect();
+    assert_eq!(got, sizes);
+    assert_eq!(r.rule.fill, Paint::Solid(RED));
+    assert_eq!(r.table.margin, Edges::new(4.0, 0.0, 4.0, 0.0));
+    assert_eq!(r.table_cell.padding, Edges::new(1.0, 2.0, 1.0, 2.0));
+    assert_eq!(r.table_header.weight, 700);
+    assert_eq!(r.link.color, BLUE);
+    assert_eq!(r.task_box.fill, Paint::Solid(GREEN));
+
+    let bad = std::array::from_fn(|level| {
+        if level == 2 {
+            TextPatch::new().size_px(-1.0)
+        } else {
+            TextPatch::new()
+        }
+    });
+    assert_rejected(
+        &ThemePatch::new()
+            .widget_rules(WidgetPatchMap::new().rich_text(RichTextPatch::new().headings(bad))),
+        "widgets.rich_text.headings[2].size_px",
+        "negative",
+    )?;
+
+    let base = breeze();
+    let renamed = patched([ThemePatch::new().font_family("Patch Sans")]);
+    for (before, after) in base
+        .rich_text
+        .headings
+        .iter()
+        .zip(&renamed.rich_text.headings)
+    {
+        assert!(before.centre_baseline.is_some() && before.line_gap.is_some());
+        assert_eq!((after.centre_baseline, after.line_gap), (None, None));
+        assert_eq!(after.size_px, before.size_px);
+    }
     Ok(())
 }
 

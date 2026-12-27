@@ -1,5 +1,6 @@
 //! Where KDE's Qt draws a mnemonic's line and how thick, from the face's own tables
-//! (kde-more.md K667 to K674, probe QU; K707 to K710, probe Q26): the line's band in device
+//! (kde-more.md K667 to K674, probe QU; K707 to K710, probe Q26; K1020 to K1030, probe Q46,
+//! K674's open items): the line's band in device
 //! pixels, where a label's rect cuts it, and whether it is antialiased, for the piece
 //! [`crate::fonts::qt_mnemonic_pieces`] splits off for the marked character.
 
@@ -8,6 +9,7 @@ use std::ops::Range;
 use ttf_parser::{Face, Tag};
 
 use super::{PIXEL, Scale, ceil_pixel, mul_fix, pixel_size, round_pixel, tags_rise};
+use crate::FontHinting;
 use crate::fonts::qt_line_pair::{LinePair, outline_pair};
 
 /// Where a mnemonic's line is drawn, which decides whether KDE's Qt antialiases it (K639, K671).
@@ -21,8 +23,15 @@ pub enum MnemonicLineHost {
     /// A control's label: not antialiased. QU measured push buttons and check boxes (K667 to
     /// K669), Q26 radio buttons and left-aligned labels with a buddy too (K709, K710); K627 saw
     /// one solid row, as a band that is not antialiased gives, under group boxes and a tab bar,
-    /// whose rows were not checked against the rule (K674).
+    /// whose rows were not checked against the rule (K674); K1029 (probe Q46) checked them, and
+    /// a menu's entries, light and dark at 1, 1.25, 1.5 and 2: the rule's rows in 97 or 98 of 98
+    /// lines on 11 controls in 7 faces.
     Control,
+    /// A text-only tool button's label: not antialiased, its rows and columns the rule's (K1029,
+    /// probe Q46). Where its button's rect would cut its line was not measured (K1028: no line
+    /// built passed the button's edge), so [`QtMnemonicLine::cut_to_label`] refuses a cut that
+    /// takes anything off it.
+    ToolButton,
 }
 
 /// A mnemonic's line as KDE's Qt draws it ([`qt_mnemonic_line`]): a band across the device
@@ -50,6 +59,8 @@ pub struct QtMnemonicLine {
     /// first column at (K856, K857): [`HALF_READ_PIXEL_SIZES`], [`HALF_READ_SCALES`] and a pen
     /// of at most [`HALF_READ_LAST_RUN_PEN`] or one of [`HALF_READ_HIGH_PENS`].
     half_read: bool,
+    /// Where the line is drawn.
+    host: MnemonicLineHost,
 }
 
 /// The pixel sizes probe Q38 read a wide line starting on a device half at: kde-breeze's caption,
@@ -97,7 +108,10 @@ impl QtMnemonicLine {
     /// a device x of 16 the first column was never painted (K857: 132155 lines), as the rule
     /// gives, so the rule answers there; below it some lines painted it and others did not, with
     /// no rule found (K858), and at 24 pt and above it was painted at 17.5 (K785), so it stays
-    /// `None` there and at sizes, scales and pens not read.
+    /// `None` there and at sizes, scales and pens not read; probe Q46 read 21 faces more and found
+    /// no rule either (K1030: a wide line's left end on a half at 1.25 painted in 965 images and
+    /// not in 1185). A right end on a half is painted, as the rule gives, in 3546 of 3562 images
+    /// (K1030).
     #[must_use]
     pub fn aliased_columns(&self) -> Option<Range<i64>> {
         let on_half = (f64::from(self.left) - 0.5).fract() == 0.0;
@@ -114,7 +128,8 @@ impl QtMnemonicLine {
     /// ([`crate::fonts::qt_mnemonic_pieces`]) have advances that sum to more than the unsplit
     /// text's (K637, K638), whether or not they still fit the rect (K670: Liberation Sans
     /// `&View`'s title at a scale of 1.25, pieces 28.125 wide in a content rect of 29, its band
-    /// from 242.5 cut to 243). Where the pieces sum to the unsplit advance, or to less, the line is
+    /// from 242.5 cut to 243, a tie this cut refuses, below). Where the pieces sum to the unsplit
+    /// advance, or to less, the line is
     /// not cut, and this is not to be called ([`qt_mark_kerns`] says which, within half a font
     /// unit): Noto Sans `&File` at a scale of 1.25 keeps its line's first
     /// column, 137, where a title edge at 137.5 lies; a mark whose pieces sum narrower keeps its
@@ -126,24 +141,39 @@ impl QtMnemonicLine {
     /// inside it (K787, which reads those titles' cuts as the overflow's; the two readings hold
     /// together, a kerning mark's band cut where it passes the rect).
     ///
-    /// A title's band (antialiased) starts no further left than `start` rounded to a whole
-    /// pixel, painted whole from there: halves up (DejaVu Sans `&File`'s title edge at 137.5:
-    /// from 138; 222.5 and 247.5 likewise), the only fractions measured but for one edge at a
-    /// quarter, 476.25, kept at 476, so rounding to the nearest is pinned only at halves. A
-    /// left-aligned label's band (not antialiased) ends no further right than `end` (a check
-    /// box's, a radio button's or a menu entry's label rect ends at its start plus the label's
-    /// laid-out width rounded up to a whole logical pixel: DejaVu Sans `T&o`, 13.6875 wide from
-    /// 24, ends at 38, K670, K709; a radio button's line as a check box's, light, at scales 1 and
-    /// 2). An infinite edge is no edge: `start` of minus infinity, `end` of plus infinity.
+    /// The cut applies only at an edge the band passes, its start left of `start` or its end
+    /// right of `end`; a band that ends exactly at an edge keeps its own column there (K1027,
+    /// probe Q46: 510 of 512 titles, light and dark at 1, 1.25, 1.5 and 2). A title's band
+    /// (antialiased) is cut at the edge rounded to a whole pixel, halves up, and painted whole up
+    /// to it (DejaVu Sans `&File`'s title edge at 137.5: from 138; 222.5 and 247.5 likewise;
+    /// K1027 at both edges). A band that is not antialiased is cut at the edge rounded so too,
+    /// where K1028's lines tell the rounding from the edge's floor and ceiling: a check box's, a
+    /// radio button's or a menu entry's label rect ends at its start plus the label's laid-out
+    /// width rounded up to a whole logical pixel (DejaVu Sans `T&o`, 13.6875 wide from 24, ends
+    /// at 38, K670, K709); a `QLabel`'s line is cut at the widget's rect, a centred label's on
+    /// both sides and a left-aligned one's on the right, the device edge the scale times the
+    /// logical one rounded, halves up (K1028, probe Q46: every line that passes an edge, at 1,
+    /// 1.25, 1.5 and 2, the edge's fraction 0, a quarter, a half or three quarters; floored or
+    /// ceiled edges fit fewer lines; K710's 20 lines in wider labels passed none); a checkable
+    /// group box's line at its title's left (K1028: Fira Sans `&Checkable`, the "C" at 823.98,
+    /// its line from 824, where rounding and ceiling agree). An infinite edge is no edge: `start`
+    /// of minus infinity, `end` of plus infinity.
     ///
-    /// A push button's line is cut by [`QtMnemonicLine::cut_to_push_button`], not here (K708). A
-    /// left-aligned `QLabel`'s line is never cut, its rect the widget's, wider than its text
-    /// (K710: 20 of 20 lines whole, light, at scales 1 and 2): no cut is called for it.
+    /// A push button's line is cut by [`QtMnemonicLine::cut_to_push_button`], not here (K708).
     ///
     /// Where nothing of the band is left the band comes back of no width, no line drawn. `None`
-    /// where the cut is of a kind that was not measured, the right end of an antialiased band and
-    /// the left end of a band that is not, and where an edge is not a number, or `start` is plus
-    /// infinity or `end` minus infinity.
+    /// where the cut is of a kind that was not measured: an antialiased band that starts exactly
+    /// at `start` on a device half (K1027: of 46 such bands, the 38 whose mark does not kern by
+    /// [`qt_mark_kerns`] keep the column, uncut; of the 8 whose mark kerns 4 drop it, Noto Sans
+    /// `&AV` at 20 pt and Liberation Sans `&View` at 10 pt, light and dark at 1.25, as K670's
+    /// `&View` title, from 242.5 cut to 243, and 4 keep it, Fira Sans `&File` at 1.25 and
+    /// `&Edit` at 1.5, light and dark; no known input tells the 4 that drop from the 4 that
+    /// keep, so K670's measured 243 is a case this cut does not predict), a tool button's band the
+    /// cut would shorten
+    /// ([`MnemonicLineHost::ToolButton`]), and a band that is not antialiased passing an edge
+    /// whose rounding against its ceiling K1028 left open (a fraction below a half, not 0 or a
+    /// quarter); and where an edge is not a number, or `start` is plus infinity or `end` minus
+    /// infinity.
     #[must_use]
     pub fn cut_to_label(self, start: f32, end: f32) -> Option<Self> {
         let no_edge = start.is_nan()
@@ -153,18 +183,25 @@ impl QtMnemonicLine {
         if no_edge {
             return None;
         }
+        let passes_start = self.left < start;
+        let passes_end = self.right > end;
+        if self.host == MnemonicLineHost::ToolButton && (passes_start || passes_end) {
+            return None;
+        }
+        #[allow(
+            clippy::float_cmp,
+            reason = "the tie K1027 read is a band starting exactly at the edge"
+        )]
+        let tie = self.left == start && (f64::from(start) - 0.5).fract() == 0.0;
+        if self.antialiased && tie {
+            return None;
+        }
         let mut cut = self;
-        if self.antialiased {
-            if end < self.right {
-                return None;
-            }
-            let edge = (f64::from(start) + 0.5).floor() as f32;
-            cut.left = cut.left.max(edge);
-        } else {
-            if start > self.left {
-                return None;
-            }
-            cut.right = cut.right.min(end);
+        if passes_start {
+            cut.left = cut.left.max(cut_edge(start, self.antialiased)?);
+        }
+        if passes_end {
+            cut.right = cut.right.min(cut_edge(end, self.antialiased)?);
         }
         cut.right = cut.right.max(cut.left);
         Some(cut)
@@ -206,6 +243,28 @@ impl QtMnemonicLine {
     }
 }
 
+/// The device column a label's edge at `value` cuts a band at ([`QtMnemonicLine::cut_to_label`]):
+/// the edge rounded to a whole pixel, halves up (K1027, K1028). For a band that is not
+/// antialiased, `None` where the edge's fraction is below a half and not 0 or a quarter: K1028
+/// told rounding from flooring and ceiling on edges of a scale times a whole logical pixel at 1,
+/// 1.25, 1.5 and 2 (fractions 0, a quarter, a half and three quarters), and its one other edge,
+/// the checkable group box's title at 823.98, lies where rounding and ceiling agree; `None` where
+/// `value` is not finite.
+fn cut_edge(value: f32, antialiased: bool) -> Option<f32> {
+    let value = f64::from(value);
+    if !value.is_finite() {
+        return None;
+    }
+    let rounded = (value + 0.5).floor() as f32;
+    let fraction = value - value.floor();
+    #[allow(
+        clippy::float_cmp,
+        reason = "the fractions K1028 measured are exact in binary"
+    )]
+    let measured = fraction == 0.0 || fraction == 0.25 || fraction >= 0.5;
+    (antialiased || measured).then_some(rounded)
+}
+
 /// The whole pixels whose centre lies in `(low, high]`; `None` where an edge is not finite or
 /// beyond `i64`.
 fn centres_within(low: f32, high: f32) -> Option<Range<i64>> {
@@ -240,7 +299,7 @@ impl Underline {
     fn of(face: &Face<'_>) -> Option<Self> {
         let metrics = face.underline_metrics()?;
         let thickness = i64::from(metrics.thickness);
-        if thickness <= 0 {
+        if thickness < 0 {
             return None;
         }
         Some(Self {
@@ -256,7 +315,9 @@ impl Underline {
 /// reader's pick (kde-more.md K175) for a face without embedded bitmaps: OS/2's pair where the
 /// table has 78 bytes, its typo ascender and descender where `fsSelection` has
 /// `USE_TYPO_METRICS` (bit 7), else its win ascent and descent, else `hhea`'s ascender and
-/// descender where the table has 10 bytes, each pair taken only where it is not 0 and 0. `None`
+/// descender where the table has 10 bytes, each pair taken only where it is not 0 and 0
+/// (K1023, probe Q46: Roboto's tables without OS/2 and with a 68-byte OS/2 take hhea's pair at
+/// 44 of 44 sizes, the line's rule exact at 1, 1.25, 1.5 and 2). `None`
 /// for a face with embedded bitmaps (an `EBLC`, `CBLC` or `bdat` table that is not empty: Qt
 /// keeps FreeType's metrics there, with which no line was measured) and where the pair taken
 /// sums to 0 or less or none is.
@@ -284,6 +345,43 @@ fn cut_units(units: i64, px: i64, units_per_em: i64) -> Option<i64> {
     (!fixed.is_nan() && fixed.abs() < 2.0_f64.powi(63)).then_some(fixed as i64)
 }
 
+/// `units` font units at the whole pixel size `px` of a face of `units_per_em`, rounded to a
+/// whole pixel, halves up, in 1/64 px: `round(units × px / unitsPerEm)`, as Qt takes a face's
+/// ascent and descent under hinting medium or full at a scale of 1 (kde-more.md K783); `None`
+/// where there are no units per em or a figure leaves `i64`.
+fn round_units(units: i64, px: i64, units_per_em: i64) -> Option<i64> {
+    if units_per_em <= 0 {
+        return None;
+    }
+    let twice = units.checked_mul(px)?.checked_mul(2)?;
+    let whole = twice
+        .checked_add(units_per_em)?
+        .checked_div_euclid(units_per_em.checked_mul(2)?)?;
+    whole.checked_mul(PIXEL)
+}
+
+/// Whether Qt takes a face's ascent and descent in whole pixels: under the hint style medium or
+/// full at a scale of exactly 1 (kde-more.md K783: medium and full alike, slight as with no
+/// hinting set; K1024: the style `Xft.hintstyle` sets, which KDE's default preference follows,
+/// none unhinted; K175, K176: at 1.25 and 2 nothing is rounded). `None` where `hinting` is
+/// `None`: a hinting not read is not taken for one.
+fn whole_metrics(hinting: Option<FontHinting>, scale: f32) -> Option<bool> {
+    #[allow(clippy::float_cmp, reason = "Qt hints at a ratio of exactly 1 only")]
+    let one = scale == 1.0;
+    let hinted = matches!(hinting?, FontHinting::Medium | FontHinting::Full);
+    Some(one && hinted)
+}
+
+/// A face's ascent or descent of `units` at the whole pixel size `px`, in 1/64 px: rounded to a
+/// whole pixel where `whole` ([`round_units`]), else cut to 1/64 px ([`cut_units`]).
+fn line_metric(units: i64, px: i64, units_per_em: i64, whole: bool) -> Option<i64> {
+    if whole {
+        round_units(units, px, units_per_em)
+    } else {
+        cut_units(units, px, units_per_em)
+    }
+}
+
 /// Qt's ascent of a face at a size (`QFontMetricsF::ascent`), in logical pixels: how far below
 /// the top of the line box Qt lays a text in the face draws its baseline, unrounded (kde-more.md
 /// K672, probe QU: every one of 9856 images of seven faces at 44 sizes, drawn from tops of 0,
@@ -295,11 +393,12 @@ fn cut_units(units: i64, px: i64, units_per_em: i64) -> Option<i64> {
 /// The ascent is the face's, from its tables as the KDE reader takes a face's line metrics
 /// (K175: OS/2's typo or win pair, by its `USE_TYPO_METRICS` bit, else `hhea`'s), scaled to the
 /// size and cut to 1/64 px toward zero (K173; QU's seven faces each one whole number of units so
-/// cut at all their sizes). It is the one Qt takes at KDE's default hinting, light, and with no
-/// hinting set (K783: the same at 70 of 70 sizes): with hinting medium or full at a scale of 1
+/// cut at all their sizes). It is the one Qt takes at KDE's default hinting, light, and where
+/// the probe's session had no fonts.conf of its own (K783: the same at 70 of 70 sizes): with
+/// hinting medium or full at a scale of 1
 /// Qt rounds a face's line metrics to whole pixels (K175; K783: the ascent and the descent each
 /// `round(units × px / unitsPerEm)`, Noto Sans and DejaVu Sans at 70 of 70 sizes), which this
-/// does not give, and the baseline was not measured so.
+/// does not give: [`qt_line_ascent_hinted`] takes the hinting and gives it.
 /// A face with variation axes is read at its default instance; the caller answers for drawing
 /// it there ([`crate::fonts::TextWidthFace::at_default_instance`]).
 ///
@@ -319,6 +418,43 @@ pub fn qt_line_ascent(face: &[u8], index: u32, size_px: f32) -> Option<f32> {
         i64::from(qt_pair(&face)?.ascent),
         px,
         i64::from(face.units_per_em()),
+    )?;
+    Some((ascent as f64 / PIXEL as f64) as f32)
+}
+
+/// [`qt_line_ascent`] under the system's font hinting `hinting`
+/// ([`crate::TextRendering::hinting`]) at the device-pixel ratio `scale`: where the hint style is
+/// medium or full and the scale exactly 1, Qt takes the face's ascent rounded to a whole pixel,
+/// halves up, `round(units × px / unitsPerEm)` (kde-more.md K783, probe Q35: Noto Sans and DejaVu
+/// Sans at 70 of 70 sizes, medium and full alike; K1024, probe Q46: QU's seven faces, the hint
+/// style set by `Xft.hintstyle`, 308 of 308 face sizes); elsewhere (slight, none or another
+/// scale: K783, K175, K176) [`qt_line_ascent`]'s. The baseline lies this far below the line
+/// box's top under hinting too (K1024: the rule's rows hold in 9856 of 9856 images with the
+/// hinted metrics).
+///
+/// `None` as [`qt_line_ascent`] says, where `scale` is not a positive number, and where
+/// `hinting` is `None`: a hinting the reader did not read is not taken for light.
+#[must_use]
+pub fn qt_line_ascent_hinted(
+    face: &[u8],
+    index: u32,
+    size_px: f32,
+    scale: f32,
+    hinting: Option<FontHinting>,
+) -> Option<f32> {
+    if !(scale.is_finite() && scale > 0.0) {
+        return None;
+    }
+    let face = Face::parse(face, index).ok()?;
+    if !tags_rise(&face) {
+        return None;
+    }
+    let px = pixel_size(size_px)?;
+    let ascent = line_metric(
+        i64::from(qt_pair(&face)?.ascent),
+        px,
+        i64::from(face.units_per_em()),
+        whole_metrics(hinting, scale)?,
     )?;
     Some((ascent as f64 / PIXEL as f64) as f32)
 }
@@ -435,27 +571,34 @@ pub fn qt_mark_kerns(
 ///
 /// The descent is taken from the face's tables as the KDE reader takes a face's line metrics
 /// (K175): OS/2's typo or win pair, by its `USE_TYPO_METRICS` bit, else `hhea`'s. It is the one
-/// Qt takes at KDE's default hinting, light, and with no hinting set: with hinting medium or
+/// Qt takes at KDE's default hinting, light, and where K783's session had no fonts.conf of its
+/// own: with hinting medium or
 /// full at a scale of 1 Qt rounds the descent to a whole pixel, `round(units × px /
 /// unitsPerEm)`, and leaves the position and `lineWidth` as they are; the rule's rows and
-/// columns hold with that descent (K783: 704 of 704 lines, Noto Sans and DejaVu Sans), which
-/// this does not take. Under a fallback face
-/// (K640) the bound by the descent was not measured: the rows K640 recorded lie where the
-/// position puts them.
+/// columns hold with that descent (K783: 704 of 704 lines, Noto Sans and DejaVu Sans; K1024,
+/// probe Q46: 9856 of 9856 images of QU's seven faces, the hinting set by `Xft.hintstyle`,
+/// which KDE's default preference follows, medium and full giving the full preference's
+/// metrics), which this does not take: [`qt_mnemonic_line_hinted`] takes the hinting.
+///
+/// `face` is the face that draws the marked character: where a fallback face draws it, the
+/// line takes that face's position, thickness and descent, the baseline staying the label's
+/// (K1025, probe Q46: 108 of 108 marks drawn by another face than the label's, at 1 and 2 and
+/// hinted; the label's own face fits 39). A face whose `post` underline thickness is 0 draws a
+/// line 1 pixel thick at its position, as the rule gives (K1020, K1021, probe Q46: FontAwesome
+/// and icomoon, their own glyphs marked, 704 of 704 images a scale). A line whose pen lies
+/// left of the window's edge is cut there, at device 0 (K1026, probe Q46).
 ///
 /// `None` where the face does not parse or its table directory's tags do not rise strictly
-/// (as [`crate::fonts::TextWidthFace::new`]), has no `post` table, an underline thickness of 0
-/// or less (K784: FontAwesome's 0 gives a `lineWidth` of 1 and an `underlinePos` of 0, but its
-/// glyphs' ink hid the line's rows from the read; no face of a negative one was found),
-/// embedded bitmaps (an `EBLC`, `CBLC` or `bdat` table that is not empty: Qt keeps FreeType's
-/// metrics there; K784's AR PL New Sung, which has them, follows the rule, but how Qt takes
-/// its ascent and descent there was not read), no ascent and descent pair, or
+/// (as [`crate::fonts::TextWidthFace::new`]), has no `post` table, a negative underline
+/// thickness (no installed face has one, K1020), embedded bitmaps (an `EBLC`, `CBLC` or `bdat`
+/// table that is not empty: Qt keeps FreeType's metrics there; K784's and K1022's AR PL New
+/// Sung, which has them beside outlines, follows the rule with Qt's own metrics, but how Qt
+/// takes its ascent and descent there was not read, and Noto Color Emoji's line cannot be
+/// read, its colour glyph drawn otherwise under the line), no ascent and descent pair, or
 /// one that sums to 0 or less, or 0 units per em; where the size is refused as
 /// [`crate::fonts::qt_bounding_width`] refuses it,
-/// `scale` is not a positive number, `baseline` is not finite, the piece's start is not a
-/// number of 0 or more (a pen left of the window's edge was not measured: the integer part is
-/// taken of positions of 0 or more) or its end is not a finite number of at least its start;
-/// a figure beyond `i64`.
+/// `scale` is not a positive number, `baseline` is not finite, the piece's start is not
+/// finite or its end is not a finite number of at least its start; a figure beyond `i64`.
 #[must_use]
 pub fn qt_mnemonic_line(
     face: &[u8],
@@ -474,6 +617,50 @@ pub fn qt_mnemonic_line(
     line(Underline::of(&face)?, px, scale, host, baseline, piece)
 }
 
+/// [`qt_mnemonic_line`] under the system's font hinting `hinting`
+/// ([`crate::TextRendering::hinting`]): where the hint style is medium or full and `scale` is
+/// exactly 1, the face's descent, which bounds the line's place, is rounded to a whole pixel,
+/// `round(units × px / unitsPerEm)`, the position and `lineWidth` unchanged, and the rule's rows
+/// and columns hold with it (kde-more.md K783, probe Q35: 704 of 704 lines, Noto Sans and DejaVu
+/// Sans, medium and full; K1024, probe Q46: 9856 of 9856 images of QU's seven faces, the hint
+/// style set by `Xft.hintstyle`; K1025: a fallback face's lines under both); elsewhere (slight,
+/// none or another scale) [`qt_mnemonic_line`]'s. `baseline` is the label's, under the same
+/// hinting ([`qt_line_ascent_hinted`] gives it from the line box's top).
+///
+/// `None` as [`qt_mnemonic_line`] says, and where `hinting` is `None`: a hinting the reader did
+/// not read is not taken for light.
+#[must_use]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "qt_mnemonic_line's inputs and the hinting, which is the system's, not the face's"
+)]
+pub fn qt_mnemonic_line_hinted(
+    face: &[u8],
+    index: u32,
+    size_px: f32,
+    scale: f32,
+    hinting: Option<FontHinting>,
+    host: MnemonicLineHost,
+    baseline: f32,
+    piece: Range<f32>,
+) -> Option<QtMnemonicLine> {
+    let face = Face::parse(face, index).ok()?;
+    if !tags_rise(&face) {
+        return None;
+    }
+    let px = pixel_size(size_px)?;
+    let whole = whole_metrics(hinting, scale)?;
+    line_hinted(
+        Underline::of(&face)?,
+        px,
+        whole,
+        scale,
+        host,
+        baseline,
+        piece,
+    )
+}
+
 /// [`qt_mnemonic_line`]'s rule for a face of the figures `underline` at the whole pixel size
 /// `px`.
 fn line(
@@ -484,14 +671,28 @@ fn line(
     baseline: f32,
     piece: Range<f32>,
 ) -> Option<QtMnemonicLine> {
+    line_hinted(underline, px, false, scale, host, baseline, piece)
+}
+
+/// [`line()`] with the face's descent rounded to a whole pixel where `whole`
+/// ([`Underline::at_hinted`]).
+fn line_hinted(
+    underline: Underline,
+    px: i64,
+    whole: bool,
+    scale: f32,
+    host: MnemonicLineHost,
+    baseline: f32,
+    piece: Range<f32>,
+) -> Option<QtMnemonicLine> {
     if !(scale.is_finite() && scale > 0.0 && baseline.is_finite()) {
         return None;
     }
-    if !(piece.start >= 0.0 && piece.end.is_finite() && piece.end >= piece.start) {
+    if !(piece.start.is_finite() && piece.end.is_finite() && piece.end >= piece.start) {
         return None;
     }
     let antialiased = host == MnemonicLineHost::MenuBarTitle;
-    let at = underline.at(px)?;
+    let at = underline.at_hinted(px, whole)?;
     #[allow(
         clippy::float_cmp,
         reason = "Qt rounds the line at a ratio of exactly 1 only"
@@ -513,11 +714,13 @@ fn line(
     Some(QtMnemonicLine {
         top: device(f64::from(baseline) + logical(below)),
         height: device(logical(thickness)),
-        left: device(f64::from(piece.start).trunc()),
-        right: device(f64::from(piece.end).trunc()),
+        // K1026: a line that starts left of the window is cut at its edge, device 0
+        left: device(f64::from(piece.start).trunc()).max(0.0),
+        right: device(f64::from(piece.end).trunc()).max(0.0),
         antialiased,
         wide: at.line_width > PIXEL,
         half_read,
+        host,
     })
 }
 
@@ -537,9 +740,10 @@ impl Underline {
     /// the thickness each scaled as FreeType scales a length (`FT_MulFix` by
     /// `FT_DivFix(px × 64, unitsPerEm)`), the position negated less half the scaled thickness,
     /// taken down; the line's width the scaled thickness, at least 1 px; the descent cut toward
-    /// zero (K173). Half an odd thickness is taken down (K784). `None` where a figure leaves
-    /// `i64` or there are no units per em.
-    fn at(self, px: i64) -> Option<LineFigures> {
+    /// zero (K173), or where `whole` rounded to a whole pixel, the position and the line's width
+    /// unchanged (K783: 70 of 70 face sizes under hinting medium and full). Half an odd thickness
+    /// is taken down (K784). `None` where a figure leaves `i64` or there are no units per em.
+    fn at_hinted(self, px: i64, whole: bool) -> Option<LineFigures> {
         let half = self.thickness.checked_div_euclid(2)?;
         let y_scale = Scale::new(px, self.units_per_em)?.x_scale;
         let thickness = mul_fix(self.thickness, y_scale)?;
@@ -549,7 +753,7 @@ impl Underline {
         Some(LineFigures {
             position,
             line_width: thickness.max(PIXEL),
-            descent: cut_units(self.descent, px, self.units_per_em)?,
+            descent: line_metric(self.descent, px, self.units_per_em, whole)?,
         })
     }
 }
@@ -638,7 +842,10 @@ mod tests {
                     .filter(|descent| {
                         figures.iter().filter(|((name, _), _)| *name == face).all(
                             |((_, px), (qt, _))| {
-                                underline(*descent).at(*px).unwrap().descent == qt.descent
+                                underline(*descent)
+                                    .at_hinted(*px, false)
+                                    .map(|at| at.descent)
+                                    == Some(qt.descent)
                             },
                         )
                     })
@@ -680,7 +887,11 @@ mod tests {
         assert_eq!(ascents().len(), 7);
         assert_eq!(figures.len(), 245);
         for ((face, px), (qt, _)) in figures {
-            assert_eq!(underlines[face].at(px), Some(qt), "{face} at {px} px");
+            assert_eq!(
+                underlines[face].at_hinted(px, false),
+                Some(qt),
+                "{face} at {px} px"
+            );
         }
     }
 
@@ -716,7 +927,7 @@ mod tests {
     fn qu_s_lines_are_the_rule_s() -> Result<(), String> {
         let (_, _, lines) = fixture();
         let underlines = underlines();
-        let (mut kinds, mut either) = (BTreeMap::new(), 0);
+        let (mut kinds, mut either, mut refused) = (BTreeMap::new(), 0, Vec::new());
         for fields in &lines {
             let at = replay::Drawing::of(fields);
             let what = format!("{} at {}", fields[1], at.scale);
@@ -729,9 +940,13 @@ mod tests {
                 at.piece,
             )
             .ok_or_else(|| format!("{what}: no line"))?;
-            if replay::check(fields, drawn) {
-                assert!(drawn.wide, "{what}: a tie of a 1-pixel line");
-                either += 1;
+            match replay::check(fields, drawn) {
+                Some(true) => {
+                    assert!(drawn.wide, "{what}: a tie of a 1-pixel line");
+                    either += 1;
+                }
+                Some(false) => {}
+                None => refused.push(what),
             }
             *kinds.entry(replay::kind(fields)).or_insert(0) += 1;
         }
@@ -740,6 +955,8 @@ mod tests {
             BTreeMap::from([("kern", 144), ("sweep", 9856), ("widget", 160)])
         );
         assert_eq!(either, 752);
+        // K670's Liberation Sans `&View` title, its band starting at its edge on a half (K1027)
+        assert_eq!(refused, ["widget title V at 1.25"]);
         Ok(())
     }
 
@@ -990,11 +1207,17 @@ mod tests {
         typo[os2 + 76..os2 + 78].copy_from_slice(&280_u16.to_be_bytes());
         assert_eq!(read(&typo).map(|u| u.descent), Some(280));
         let (post, _) = table(&face, b"post");
-        for thickness in [0_i16, -50] {
-            let mut none = face.clone();
-            none[post + 10..post + 12].copy_from_slice(&thickness.to_be_bytes());
-            assert_eq!(read(&none), None, "thickness {thickness}");
-        }
+        // K1020, K1021: a thickness of 0 is read, its line 1 pixel thick; a negative one refused
+        let mut zero = face.clone();
+        zero[post + 10..post + 12].copy_from_slice(&0_i16.to_be_bytes());
+        assert_eq!(read(&zero).map(|u| u.thickness), Some(0));
+        let line_width = read(&zero)
+            .and_then(|u| u.at_hinted(13, false))
+            .map(|at| at.line_width);
+        assert_eq!(line_width, Some(PIXEL));
+        let mut negative = face.clone();
+        negative[post + 10..post + 12].copy_from_slice(&(-50_i16).to_be_bytes());
+        assert_eq!(read(&negative), None);
         // an odd thickness, its half taken down (K784): at 40 px 25 units of 51 put the line at
         // the baseline plus 3 (ceil(191 / 64)), where 26 would put it at plus 4
         let mut odd = face.clone();
@@ -1063,6 +1286,140 @@ mod tests {
             .is_none()
         );
         assert_eq!(qt_font_height(&bitmaps, 0, 13.0), None);
+    }
+
+    /// K783 (probe Q35, `QFontMetricsF` under fontconfig's hint style medium, the same under
+    /// full): Noto Sans' and DejaVu Sans' ascent and descent at the sweep's 35 pixel sizes are
+    /// `round(units × px / unitsPerEm)` whole pixels of QU's units (each face's one ascent and
+    /// descent, [`ascents`], [`underlines`]); at 13 px light gives 13.890625 and 12.0625 where
+    /// medium gives 14 and 12 (one rounded up, one down), the descents 3.796875 and 3.0625 where
+    /// medium gives 4 and 3. Medium and full alike at a scale of 1 alone; slight, none and an
+    /// unstated hinting light's (K783, K1024, K175).
+    #[test]
+    fn k783_hinting_medium_or_full_rounds_the_ascent_and_the_descent() {
+        const PX: [i64; 35] = [
+            8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29,
+            31, 32, 33, 35, 36, 37, 39, 40, 41, 43, 48, 53, 64,
+        ];
+        const NOTO: ([i64; 35], [i64; 35]) = (
+            [
+                9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 28, 29, 30,
+                31, 33, 34, 35, 37, 38, 40, 42, 43, 44, 46, 51, 57, 68,
+            ],
+            [
+                2, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 6, 6, 6, 6, 7, 7, 7, 8, 8, 8, 8, 9, 9, 10, 10, 11,
+                11, 11, 12, 12, 13, 14, 16, 19,
+            ],
+        );
+        const DEJAVU: ([i64; 35], [i64; 35]) = (
+            [
+                7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 19, 20, 21, 22, 23, 24, 25, 26,
+                27, 29, 30, 31, 32, 33, 34, 36, 37, 38, 40, 45, 49, 59,
+            ],
+            [
+                2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 4, 5, 5, 5, 5, 6, 6, 6, 6, 7, 7, 7, 8, 8, 8, 8, 9,
+                9, 9, 10, 10, 11, 12, 15,
+            ],
+        );
+        let (ascents, underlines) = (ascents(), underlines());
+        for (face, (hinted_ascents, hinted_descents)) in
+            [("noto-sans", NOTO), ("dejavu-sans", DEJAVU)]
+        {
+            let underline = underlines[face];
+            let upem = underline.units_per_em;
+            for (i, px) in PX.into_iter().enumerate() {
+                let at = format!("{face} {px}");
+                let ascent = line_metric(ascents[face], px, upem, true);
+                assert_eq!(ascent, Some(hinted_ascents[i] * PIXEL), "{at}");
+                let descent = underline.at_hinted(px, true).map(|at| at.descent);
+                assert_eq!(descent, Some(hinted_descents[i] * PIXEL), "{at}");
+                // K783: the position and the line's width unchanged
+                let (light, hinted) = (
+                    underline.at_hinted(px, false),
+                    underline.at_hinted(px, true),
+                );
+                assert_eq!(
+                    light.map(|at| (at.position, at.line_width)),
+                    hinted.map(|at| (at.position, at.line_width)),
+                    "{at}"
+                );
+            }
+        }
+        // 13 px light against medium
+        for (face, light, hinted) in [("noto-sans", 889, 896), ("dejavu-sans", 772, 768)] {
+            let units = (ascents[face], underlines[face].units_per_em);
+            assert_eq!(cut_units(units.0, 13, units.1), Some(light), "{face}");
+            assert_eq!(
+                line_metric(units.0, 13, units.1, true),
+                Some(hinted),
+                "{face}"
+            );
+        }
+        assert_eq!(whole_metrics(Some(FontHinting::Medium), 1.0), Some(true));
+        assert_eq!(whole_metrics(Some(FontHinting::Full), 1.0), Some(true));
+        for hinting in [FontHinting::Slight, FontHinting::None] {
+            assert_eq!(
+                whole_metrics(Some(hinting), 1.0),
+                Some(false),
+                "{hinting:?}"
+            );
+        }
+        for scale in [1.25, 2.0, 0.75] {
+            assert_eq!(
+                whole_metrics(Some(FontHinting::Full), scale),
+                Some(false),
+                "{scale}"
+            );
+            assert_eq!(whole_metrics(None, scale), None, "{scale}");
+        }
+        assert_eq!(whole_metrics(None, 1.0), None);
+    }
+
+    /// The hinted functions on the fixture face Fira Mono (935 ascent and 265 descent units of
+    /// 1000, `post` -75 and 50): at 13 px the ascent 12.15 rounds to 12 under medium or full at
+    /// scale 1 (777 / 64 light); at 6 px the descent 1.59 rounds to 2, so the line's descent
+    /// bound no longer decides and its top lies 1 below the baseline, where light's cut
+    /// descent 101 / 64 bounds it at 37 / 64. Slight and scale 1.25 give the light functions'
+    /// results; a hinting not read (review 82, minor 4) and a scale that is not a positive
+    /// number are refused.
+    #[test]
+    fn the_hinted_functions_take_whole_metrics_under_medium_and_full_at_1() {
+        let face = fira_mono();
+        let ascent = |scale, hinting| qt_line_ascent_hinted(&face, 0, 13.0, scale, hinting);
+        assert_eq!(ascent(1.0, Some(FontHinting::Medium)), Some(12.0));
+        assert_eq!(ascent(1.0, Some(FontHinting::Full)), Some(12.0));
+        assert_eq!(ascent(1.0, None), None);
+        assert_eq!(ascent(1.25, None), None);
+        for (scale, hinting) in [
+            (1.0, Some(FontHinting::Slight)),
+            (1.25, Some(FontHinting::Full)),
+        ] {
+            assert_eq!(
+                ascent(scale, hinting),
+                qt_line_ascent(&face, 0, 13.0),
+                "{scale} {hinting:?}"
+            );
+        }
+        assert_eq!(ascent(0.0, Some(FontHinting::Full)), None);
+        assert_eq!(ascent(f32::NAN, None), None);
+        let host = MnemonicLineHost::Control;
+        let hinted = |scale, hinting| {
+            qt_mnemonic_line_hinted(&face, 0, 6.0, scale, hinting, host, 20.0, 2.0..9.0)
+                .map(|l| l.top)
+        };
+        let light = |scale| qt_mnemonic_line(&face, 0, 6.0, scale, host, 20.0, 2.0..9.0);
+        assert_eq!(hinted(1.0, Some(FontHinting::Medium)), Some(21.0));
+        assert_eq!(light(1.0).map(|l| l.top), Some(20.0 + 37.0 / 64.0));
+        assert_eq!(
+            hinted(1.0, Some(FontHinting::Slight)),
+            Some(20.0 + 37.0 / 64.0)
+        );
+        assert_eq!(
+            hinted(1.25, Some(FontHinting::Full)),
+            light(1.25).map(|l| l.top)
+        );
+        assert_eq!(hinted(1.0, None), None);
+        assert_eq!(hinted(1.25, None), None);
     }
 
     /// A mark kerns where its pieces' widths sum to more than the unsplit text's by more than
@@ -1170,6 +1527,11 @@ mod tests {
             antialiased,
             wide,
             half_read: false,
+            host: if antialiased {
+                MnemonicLineHost::MenuBarTitle
+            } else {
+                MnemonicLineHost::Control
+            },
         };
         assert_eq!(band(10.5, 2.0, false, false).aliased_rows(), Some(11..12));
         assert_eq!(band(10.25, 2.0, false, false).aliased_rows(), Some(10..11));
@@ -1181,13 +1543,44 @@ mod tests {
             title.cut_to_label(137.5, f32::INFINITY).map(|l| l.left),
             Some(138.0)
         );
-        assert_eq!(title.cut_to_label(137.5, 140.0), None);
-        // K670: Liberation Sans &View at 1.25, its pieces kerned within the rect: 242.5 to 243
-        let view = band(10.0, 242.5, false, true);
+        // K1027: the right edge too, rounded, where the band passes it
         assert_eq!(
-            view.cut_to_label(242.5, f32::INFINITY)
+            title.cut_to_label(137.5, 140.0).map(|l| (l.left, l.right)),
+            Some((138.0, 140.0))
+        );
+        assert_eq!(
+            title.cut_to_label(130.0, 150.0).map(|l| (l.left, l.right)),
+            Some((136.25, 144.25))
+        );
+        // K1027: a title band starting exactly at the edge on a half whose mark kerns: kept 4
+        // times, dropped 4, nothing known to tell them apart: refused, K670's Liberation Sans
+        // `&View` at 1.25 (measured from 243) included; a band that passes that edge is cut at
+        // the rounded edge, 243
+        let view = band(10.0, 242.5, false, true);
+        assert_eq!(view.cut_to_label(242.5, f32::INFINITY), None);
+        let passing = band(10.0, 242.25, false, true);
+        assert_eq!(
+            passing.cut_to_label(242.5, f32::INFINITY).map(|l| l.left),
+            Some(243.0)
+        );
+        // K1027: an edge the band does not pass leaves its column, at either end, where a cut
+        // there would take it
+        let at_start = band(10.0, 136.75, false, true);
+        assert_eq!(
+            at_start
+                .cut_to_label(136.75, 150.0)
                 .map(|l| (l.left, l.right)),
-            Some((243.0, 250.5))
+            Some((136.75, 144.75))
+        );
+        assert_eq!(
+            title.cut_to_label(130.0, 144.25).map(|l| (l.left, l.right)),
+            Some((136.25, 144.25))
+        );
+        // on a whole edge the band keeps its own column
+        let whole = band(10.0, 242.0, false, true);
+        assert_eq!(
+            whole.cut_to_label(242.0, f32::INFINITY).map(|l| l.left),
+            Some(242.0)
         );
         assert_eq!(
             title
@@ -1214,7 +1607,40 @@ mod tests {
                 .map(|l| l.right),
             Some(319.25)
         );
-        assert_eq!(entry.cut_to_label(312.0, 330.0), None);
+        // K1028: a label's line cut at its rect's left too
+        assert_eq!(
+            entry.cut_to_label(312.0, 330.0).map(|l| (l.left, l.right)),
+            Some((312.0, 319.25))
+        );
+        // K1028: the edge rounded, halves up, at the fractions measured; a line ending exactly
+        // at an edge keeps its last column
+        assert_eq!(
+            entry
+                .cut_to_label(312.75, 318.25)
+                .map(|l| (l.left, l.right)),
+            Some((313.0, 318.0))
+        );
+        assert_eq!(
+            entry.cut_to_label(300.0, 319.25).map(|l| l.right),
+            Some(319.25)
+        );
+        // a wide line cut at an edge on a half starts on a whole pixel, its first column the
+        // rule's
+        let wide = band(10.5, 136.25, true, false);
+        let cut = wide.cut_to_label(137.5, f32::INFINITY);
+        assert_eq!(cut.map(|l| l.left), Some(138.0));
+        assert_eq!(cut.and_then(|l| l.aliased_columns()), Some(138..144));
+        // an edge whose rounding K1028 did not tell from its ceiling: refused
+        assert_eq!(entry.cut_to_label(312.3, 330.0), None);
+        assert_eq!(entry.cut_to_label(300.0, 318.125), None);
+        // a tool button's cut was not measured: refused where it would take anything off
+        let tool = QtMnemonicLine {
+            host: MnemonicLineHost::ToolButton,
+            ..entry
+        };
+        assert_eq!(tool.cut_to_label(312.0, 330.0), None);
+        assert_eq!(tool.cut_to_label(300.0, 319.0), None);
+        assert_eq!(tool.cut_to_label(300.0, 330.0), Some(tool));
         let empty = entry.cut_to_label(300.0, 311.0);
         assert_eq!(empty.map(|l| (l.left, l.right)), Some((311.25, 311.25)));
         assert_eq!(empty.and_then(|l| l.aliased_columns()), Some(311..311));
@@ -1236,7 +1662,15 @@ mod tests {
         let narrow = button.cut_to_push_button(0.0, 3.0, 1.0);
         assert_eq!(narrow.map(|l| (l.left, l.right)), Some((2.0, 2.0)));
         let at = |scale, piece| line(NOTO_SANS, 13, scale, MnemonicLineHost::Control, 0.0, piece);
-        assert!(at(1.0, -1.0..5.0).is_none());
+        // K1026: a pen left of the window's edge is cut at device 0
+        let left_of = at(1.25, -2.25..5.0);
+        assert_eq!(left_of.map(|l| (l.left, l.right)), Some((0.0, 6.25)));
+        assert_eq!(left_of.and_then(|l| l.aliased_columns()), Some(0..6));
+        assert_eq!(
+            at(1.0, -9.0..-4.5).map(|l| (l.left, l.right)),
+            Some((0.0, 0.0))
+        );
+        assert!(at(1.0, f32::NEG_INFINITY..5.0).is_none());
         assert!(at(1.0, 5.0..4.0).is_none());
         assert!(at(f32::NAN, 0.0..5.0).is_none());
         assert!(at(0.0, 0.0..5.0).is_none());

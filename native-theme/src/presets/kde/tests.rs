@@ -3619,11 +3619,8 @@ fn a_focused_tab_draws_a_line_under_its_label() -> TestResult {
         assert_eq!(focus.inner_stroke, Stroke::None, "{scheme:?}");
         assert_eq!(focus.offset, 2.0, "{scheme:?}");
         assert_eq!(focus.corners, None, "{scheme:?}");
-        assert_eq!(
-            focus.trigger,
-            Some(FocusTrigger::KeyboardOnly),
-            "{scheme:?}"
-        );
+        // K1009 (probe Q45): for every focus, the window made active again included
+        assert_eq!(focus.trigger, Some(FocusTrigger::Always), "{scheme:?}");
     }
     let theme = light_with(hover_roles_system());
     let focus = theme
@@ -5215,10 +5212,9 @@ fn mirrored_stroke(stroke: Stroke) -> Stroke {
 /// left-to-right layout), the vertical scroll bar's line
 /// (`S1`), the sidebar's line (kde-more.md K167), the colour combo box's
 /// swatch (K133), the segments' outer
-/// corners (K26) and the tab bar's padding (K814), in every state; the title
-/// bar icon's margin states its top side only (K972: KWin's title bar
-/// mirrors with KWin's locale, not the application's direction); nothing else
-/// differs.
+/// corners (K26), the tab bar's padding (K814) and the title bar icon's
+/// margin (K972: the title bar's direction is the application's where
+/// `decoration_direction` is none), in every state; nothing else differs.
 #[test]
 fn right_to_left_is_left_to_right_mirrored() {
     for scheme in [Scheme::Light, Scheme::Dark] {
@@ -5349,35 +5345,37 @@ fn right_to_left_is_left_to_right_mirrored() {
             assert_eq!(rtl.tab.bar(query), padded(ltr.tab.bar(query)), "{scheme:?}");
         }
         assert_ne!(rtl.tab, ltr.tab, "{scheme:?}");
-        // kde-more.md K972: the title bar mirrors with KWin's own locale, not with the
-        // application's direction, which the context's direction does not tell apart, so right to
-        // left the icon's margin states the top side and leaves the horizontal ones unstated.
+        // kde-more.md K972: the title bar lies in its own direction, which is the application's
+        // where `decoration_direction` is none, so the icon's margin swaps as every per-side
+        // value does.
         let icon = crate::window::CaptionButtonKind::WindowIcon;
-        let margins = PartStated::MARGIN_TOP
-            | PartStated::MARGIN_RIGHT
-            | PartStated::MARGIN_BOTTOM
-            | PartStated::MARGIN_LEFT;
         for state in [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED] {
             let rtl_box = rtl.window.caption_button(icon, state);
             let ltr_box = ltr.window.caption_button(icon, state);
+            let mut stated = ltr_box
+                .stated
+                .difference(PartStated::MARGIN_LEFT | PartStated::MARGIN_RIGHT);
+            if ltr_box.stated.contains(PartStated::MARGIN_LEFT) {
+                stated |= PartStated::MARGIN_RIGHT;
+            }
+            if ltr_box.stated.contains(PartStated::MARGIN_RIGHT) {
+                stated |= PartStated::MARGIN_LEFT;
+            }
             assert_eq!(
-                rtl_box.stated & margins,
-                PartStated::MARGIN_TOP,
-                "{scheme:?} {state:?}"
-            );
-            assert_eq!(rtl_box.margin.top, ltr_box.margin.top, "{scheme:?}");
-            assert_eq!(
+                rtl_box,
                 PartStyle {
-                    margin: ltr_box.margin,
-                    stated: ltr_box.stated,
-                    ..rtl_box
+                    margin: physical_edges(ltr_box.margin, Direction::Rtl),
+                    stated,
+                    ..ltr_box.clone()
                 },
-                ltr_box,
                 "{scheme:?} {state:?}"
             );
         }
         assert_ne!(rtl.window, ltr.window, "{scheme:?}");
+        // kde-more.md K822: a checkable row's box states its sides left to right alone.
+        assert_ne!(rtl.list.item_check, ltr.list.item_check, "{scheme:?}");
         let mut rest = ltr.clone();
+        rest.list.item_check = rtl.list.item_check.clone();
         rest.window.caption_button = rtl.window.caption_button.clone();
         rest.tab.bar = rtl.tab.bar.clone();
         rest.expander = rtl.expander.clone();
@@ -7203,6 +7201,30 @@ fn a_slider_tick_s_margin_faces_the_groove() {
     }
 }
 
+/// A slider's mark is a line 1 px wide in either orientation and every state (kde-more.md
+/// K130), its width `slider.tick`'s least size along the slider's axis.
+#[test]
+fn a_slider_tick_is_1_px_wide() {
+    for theme in both_schemes() {
+        for (orientation, size) in [
+            (Orientation::Horizontal, [Some(1.0), None]),
+            (Orientation::Vertical, [None, Some(1.0)]),
+        ] {
+            for state in [
+                WidgetState::NONE,
+                WidgetState::CHECKED,
+                WidgetState::DISABLED,
+                WidgetState::DISABLED | WidgetState::CHECKED,
+            ] {
+                let tick = theme
+                    .slider
+                    .tick(StyleQuery::new(state).orientation(orientation));
+                assert_eq!(tick.min_size, size, "{orientation:?} {state:?}");
+            }
+        }
+    }
+}
+
 /// kde-more.md K130's measured row: the handle's space is 20 (an 18 px handle 1 inside it, U50),
 /// so the slider is 20 across, 23 with marks on one side and 26 with both, its end marks 10 inside
 /// it; with marks below, the groove's rows 7 to 12 and the marks' 14 to 22; with marks above
@@ -7737,6 +7759,57 @@ fn kirigami_s_parts_take_kirigami_s_durations() {
     }
 }
 
+/// A movable tab bar's slide, 250 ms InOutQuad (kde-more.md K1178), runs under the motion
+/// setting as the other transitions do: 0 ms without motion or at a scale of 0, 125 ms at 0.5.
+#[test]
+fn the_tab_slide_runs_under_the_motion_setting() {
+    let quad = |duration_ms| {
+        Some(Transition {
+            duration_ms,
+            delay_ms: 0,
+            timing: Timing::QuadInOut,
+        })
+    };
+    for (motion, scale, ms) in [
+        (MotionPreference::Full, None, 250),
+        (MotionPreference::Full, Some(0.5), 125),
+        (MotionPreference::Full, Some(0.0), 0),
+        (MotionPreference::None, None, 0),
+    ] {
+        assert_eq!(
+            under_motion(motion, scale).timings.tab_slide,
+            quad(ms),
+            "{motion:?} {scale:?}"
+        );
+    }
+}
+
+/// K1228 (probe Q70): the focus line that comes back after a release slide fades in linearly
+/// over 100 ms, the selected tab's focus fade (`tab.tab`'s fade on FOCUSED, K203): 100 ms,
+/// linear, half that at an animation scale of 0.5, none without motion.
+#[test]
+fn the_focus_line_fades_in_after_a_release_slide_as_measured() {
+    for (motion, scale, ms) in [
+        (MotionPreference::Full, None, 100),
+        (MotionPreference::Full, Some(0.5), 50),
+        (MotionPreference::None, None, 0),
+    ] {
+        let theme = under_motion(motion, scale);
+        let tab = theme.tab.tab(WidgetState::SELECTED);
+        let focus = tab
+            .fades
+            .as_deref()
+            .and_then(|fades| fades.iter().find(|f| f.flags == WidgetState::FOCUSED))
+            .map(|fade| fade.transition);
+        let want = Some(Transition {
+            duration_ms: ms,
+            delay_ms: 0,
+            timing: Timing::Linear,
+        });
+        assert_eq!(focus, want, "{motion:?} {scale:?}");
+    }
+}
+
 /// The dialog drawn in the window: header 8 with one more below for its line, footer 8, the
 /// lines in the Window set's interpolation, centred, icons on its buttons and a close button
 /// (kde-more.md K65, K67, K136, K142).
@@ -8048,6 +8121,11 @@ fn a_combo_box_s_list_is_the_menu_s_panel_without_padding() {
         assert_eq!(
             theme.combo_box.row_padding,
             Some(Edges::symmetric(6.0, 3.0))
+        );
+        // kde-more.md K982 (probe Q44): the first row 31 high, its extra pixel under its text
+        assert_eq!(
+            theme.combo_box.first_row_padding,
+            Some(Edges::new(6.0, 3.0, 7.0, 3.0))
         );
         assert_eq!(theme.combo_box.max_rows, Some(10));
     }
@@ -9065,7 +9143,16 @@ fn a_disabled_part_is_drawn_in_the_measured_colours() -> TestResult {
             );
         }
         let window = rgb8(theme.colors.window.background.ok_or("no window")?);
-        let tools = rgb8(solid(&theme.toolbar.bar(WidgetState::NONE).fill).ok_or("no bar")?);
+        // the tool bar paints no fill: its ground is the window's tools area (kde-more.md K950)
+        let tools = rgb8(
+            solid(
+                &theme
+                    .window
+                    .tools_area(crate::window::WindowState::default())
+                    .fill,
+            )
+            .ok_or("no tools area")?,
+        );
         // A line on a bar's edge lies over the edge's pixel, the bar's opaque fill over half of
         // the pixel below it: the groove over the window, the progress over the groove's line.
         let groove = lay8(window, hex([0xd9dcdd, 0x2a2b2e][at]), HALF).ok_or("no groove")?;
@@ -10092,8 +10179,9 @@ fn a_busy_bar_s_first_stripes_are_highlight_without_a_line() {
 /// The main window's tools area is the window's own paint (kde-more.md K950, K951): a block in
 /// the Header colour, #dee0e2 / #292c30 active and #eff0f1 / #202326 inactive (K950; kde.md B17),
 /// with a 1 px line on its bottom edge alone, #b9bbbd / #535659 in both (K914, K951; B21), placed
-/// as a `QMainWindow` places it. The tool bar and the menu bar state no line of their own (K950),
-/// and the tool bar keeps `ToolBar_ItemMargin` 6 on every side (B21).
+/// as a `QMainWindow` places it. The tool bar and the menu bar state no line and no fill of
+/// their own, so the block shows through them (K950, K968, K971; B21: `CE_ToolBar` is
+/// `emptyControl`), and the tool bar keeps `ToolBar_ItemMargin` 6 on every side (B21).
 #[test]
 fn kde_breeze_states_the_tools_area_and_no_bar_line() {
     use crate::window::{ToolsAreaPlacement, WindowState};
@@ -10121,8 +10209,11 @@ fn kde_breeze_states_the_tools_area_and_no_bar_line() {
             let menu = theme.menu_bar.bar(WidgetState::NONE);
             for (name, bar) in [("tool bar", &tool), ("menu bar", &menu)] {
                 assert_eq!(bar.stroke, Stroke::None, "{name} {at}");
-                assert!(bar.stated.contains(PartStated::STROKE), "{name} {at}");
-                assert_eq!(solid(&bar.fill), Some(hex(block)), "{name} {at}");
+                assert_eq!(bar.fill, Paint::None, "{name} {at}");
+                assert!(
+                    bar.stated.contains(PartStated::STROKE | PartStated::FILL),
+                    "{name} {at}"
+                );
             }
             assert_eq!(tool.padding, Edges::all(6.0), "{at}");
         }
@@ -11118,13 +11209,14 @@ fn an_empty_icon_theme_draws_breeze_s_icons_in_their_own_colours() {
         let empty = icons(true, None, ctx.clone());
         assert_eq!(empty.theme.as_deref(), Some("breeze"));
         assert_eq!(empty.follows_scheme, Some(false));
+        // K985 (probe Q44): under a named theme the KDE platform theme's engine colours them
         let named = icons(false, Some("breeze-dark"), ctx.clone());
         assert_eq!(named.theme.as_deref(), Some("breeze-dark"));
-        assert_eq!(named.follows_scheme, None);
+        assert_eq!(named.follows_scheme, Some(true));
     }
     let unwritten = icons(false, None, ThemeContext::dark());
     assert_eq!(unwritten.theme.as_deref(), Some("breeze-dark"));
-    assert_eq!(unwritten.follows_scheme, None);
+    assert_eq!(unwritten.follows_scheme, Some(true));
 }
 
 /// [`unlike_breeze`] with the Window set's background `window` and text `text`.
@@ -11953,9 +12045,10 @@ fn the_menu_icon_is_the_icon_theme_s_small_size() {
 }
 
 /// kde.md R9: where `kwinrc` turns the automatic border size off and names a size with sides,
-/// the tool bar, the menu bar and the window's tools area take the window's fill, active or not,
-/// and the tools area keeps its line; `None` and `NoSides`, the automatic size, and no key at all
-/// keep the tools area.
+/// the window's tools area takes the window's fill, active or not, and keeps its line; `None`
+/// and `NoSides`, the automatic size, and no key at all keep the tools area. The tool bar and
+/// the menu bar paint no fill in every case, so they show the tools area (kde-more.md K950,
+/// K971).
 #[test]
 fn a_window_border_size_hides_the_tools_area() {
     use crate::window::WindowState;
@@ -11969,17 +12062,20 @@ fn a_window_border_size_hides_the_tools_area() {
             .resolve(&ThemeContext::light().with_window_active(window_active))
     };
     let fill = |theme: &ResolvedTheme| {
-        (
-            solid(&theme.toolbar.bar(WidgetState::NONE).fill),
-            solid(&theme.menu_bar.bar(WidgetState::NONE).fill),
-            solid(&theme.window.tools_area(WindowState::default()).fill),
-        )
+        for bar in [
+            theme.toolbar.bar(WidgetState::NONE),
+            theme.menu_bar.bar(WidgetState::NONE),
+        ] {
+            assert_eq!(bar.fill, Paint::None);
+            assert!(bar.stated.contains(PartStated::FILL));
+        }
+        solid(&theme.window.tools_area(WindowState::default()).fill)
     };
     let window = Some(LIGHT.window_background);
     for active in [true, false] {
         for size in [None, Some("Normal"), Some("Large"), Some("Tiny")] {
             let theme = with(Some(false), size, active);
-            assert_eq!(fill(&theme), (window, window, window), "{size:?} {active}");
+            assert_eq!(fill(&theme), window, "{size:?} {active}");
             let plain = with(None, None, active);
             assert_eq!(
                 theme.window.tools_area(WindowState::default()).stroke,
@@ -12006,21 +12102,21 @@ fn a_window_border_size_hides_the_tools_area() {
         ] {
             assert_eq!(
                 fill(&with(auto, size, active)),
-                (Some(header), Some(header), Some(header)),
+                Some(header),
                 "{auto:?} {size:?} {active}"
             );
         }
     }
 }
 
-/// kde-more.md K968 (probe Q43): in an inactive window the tools area's block and the bars take
-/// the Header set's Inactive background: with it marked (#fac8c8) the block, the tool bar and the
-/// menu bar read the mark, the window's fill stays the Window set's (#eff0f1) and the line stays.
+/// kde-breeze resolved from the light Breeze fixture with its `[Colors:Header][Inactive]`
+/// BackgroundNormal marked #fac8c8, as probe Q43 marked it (kde-more.md K968, K971), in an active
+/// or an inactive window.
 #[cfg(all(target_os = "linux", feature = "kde"))]
-#[test]
-fn an_inactive_window_s_tools_area_takes_the_header_set_s_inactive_background() -> TestResult {
+fn marked_header_inactive(
+    window_active: bool,
+) -> Result<ResolvedTheme, Box<dyn std::error::Error>> {
     use crate::reader::kde::snapshot_from_kdeglobals;
-    use crate::window::WindowState;
 
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/kde/BreezeLight.colors");
@@ -12033,20 +12129,180 @@ fn an_inactive_window_s_tools_area_takes_the_header_set_s_inactive_background() 
     let mut ini = crate::kde::create_kde_parser();
     crate::kde::read_kconfig(&mut ini, &file.replace(breeze, marked));
     let snapshot = snapshot_from_kdeglobals(&ini, None, None);
-    let theme = Theme::preset(Preset::KdeBreeze)
+    Ok(Theme::preset(Preset::KdeBreeze)
         .with_system_overrides(snapshot.overrides)
-        .resolve(&snapshot.context.with_window_active(false));
+        .resolve(&snapshot.context.with_window_active(window_active)))
+}
+
+/// kde-more.md K971 (probe Q43): a tool bar at a `QMainWindow`'s bottom or left shows the Window
+/// colour, #eff0f1 / #202326, active and inactive, with no line and no Header block: the tool bar
+/// paints no fill (kde.md B21) and the window's frame fill is that colour in both states; with the
+/// Header Inactive colour marked (#fac8c8) the frame's fill does not take the mark (K968, K971).
+#[test]
+fn a_bottom_or_side_tool_bar_shows_the_window_s_fill_as_k971_read() -> TestResult {
+    use crate::window::WindowState;
+    for (ctx, window) in [
+        (ThemeContext::light(), 0xeff0f1),
+        (ThemeContext::dark(), 0x202326),
+    ] {
+        for active in [true, false] {
+            let theme =
+                Theme::preset(Preset::KdeBreeze).resolve(&ctx.clone().with_window_active(active));
+            let at = format!("{:?} {active}", ctx.scheme);
+            let tool = theme.toolbar.bar(WidgetState::NONE);
+            assert_eq!(tool.fill, Paint::None, "{at}");
+            assert!(tool.stated.contains(PartStated::FILL), "{at}");
+            assert_eq!(tool.stroke, Stroke::None, "{at}");
+            assert_eq!(
+                solid(&theme.window.frame(WindowState::default()).fill),
+                Some(hex(window)),
+                "{at}"
+            );
+        }
+    }
+    #[cfg(all(target_os = "linux", feature = "kde"))]
+    for active in [true, false] {
+        let theme = marked_header_inactive(active)?;
+        let frame = solid(&theme.window.frame(WindowState::default()).fill);
+        assert_ne!(frame, Some(hex(0xfac8c8)), "{active}");
+        assert_eq!(frame, Some(hex(0xeff0f1)), "{active}");
+        assert_eq!(theme.toolbar.bar(WidgetState::NONE).fill, Paint::None);
+    }
+    Ok(())
+}
+
+/// kde-more.md K968 (probe Q43): in an inactive window the tools area's block takes the Header
+/// set's Inactive background: with it marked (#fac8c8) the block reads the mark, and the tool bar
+/// and the menu bar, which paint no fill, show it; the window's fill stays the Window set's
+/// (#eff0f1) and the line stays.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn an_inactive_window_s_tools_area_takes_the_header_set_s_inactive_background() -> TestResult {
+    use crate::window::WindowState;
+
+    let theme = marked_header_inactive(false)?;
     let mark = Some(hex(0xfac8c8));
     let area = theme.window.tools_area(WindowState::default());
     assert_eq!(solid(&area.fill), mark, "the block");
-    assert_eq!(solid(&theme.toolbar.bar(WidgetState::NONE).fill), mark);
-    assert_eq!(solid(&theme.menu_bar.bar(WidgetState::NONE).fill), mark);
+    assert_eq!(theme.toolbar.bar(WidgetState::NONE).fill, Paint::None);
+    assert_eq!(theme.menu_bar.bar(WidgetState::NONE).fill, Paint::None);
     assert_eq!(
         solid(&theme.window.frame(WindowState::default()).fill),
         Some(hex(0xeff0f1)),
         "the window's fill"
     );
     assert_eq!(area.stroke, bottom_line_of(hex(0xb9bbbd)), "the line");
+    Ok(())
+}
+
+/// kde-more.md K970 (as corrected 2026-12-25, `cfg-lightmark`): a monochrome window icon's ink is
+/// the Header set's ForegroundNormal, #2828fa marked, in an active window, and its Inactive
+/// group's, #fafa28 marked, in an inactive one.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn a_monochrome_window_icon_takes_the_header_set_s_text_colour_as_k970_read() -> TestResult {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::CaptionButtonKind;
+
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/kde/BreezeLight.colors");
+    let file = std::fs::read_to_string(path)?;
+    let mut marked = file.clone();
+    for (group, mark) in [
+        ("[Colors:Header]\n", "40,40,250"),
+        ("[Colors:Header][Inactive]\n", "250,250,40"),
+    ] {
+        let start = marked.find(group).ok_or("no Header group")?;
+        let key = "ForegroundNormal=35,38,41";
+        let at = marked
+            .get(start..)
+            .and_then(|rest| rest.find(key))
+            .map(|offset| start + offset)
+            .ok_or("no Header ForegroundNormal")?;
+        marked.replace_range(at..at + key.len(), &format!("ForegroundNormal={mark}"));
+    }
+    let mut ini = crate::kde::create_kde_parser();
+    crate::kde::read_kconfig(&mut ini, &marked);
+    let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+    for (active, ink) in [(true, 0x2828fa), (false, 0xfafa28)] {
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(snapshot.overrides.clone())
+            .resolve(&snapshot.context.clone().with_window_active(active));
+        let icon = theme
+            .window
+            .caption_icon(CaptionButtonKind::WindowIcon, WidgetState::NONE);
+        assert_eq!(icon.color, hex(ink), "{active}");
+    }
+    Ok(())
+}
+
+/// kde-more.md K1143, K1144 (probe Q58, a virtual KWin on K970's marked schemes): under a scheme with no
+/// Header group a monochrome window icon's ink is `[WM] activeForeground`, #288cfa marked, in an
+/// active window and `inactiveForeground`, #8cfa28 marked, in an inactive one; with no `[WM]`
+/// either, the Window set's ForegroundNormal, #8c28fa marked, in both; its size K952's.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn a_monochrome_window_icon_without_a_header_group_takes_q58_s_colours() -> TestResult {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::CaptionButtonKind;
+
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/kde/BreezeLight.colors");
+    let mut file = std::fs::read_to_string(path)?;
+    for (group, old, new) in [
+        (
+            "[Colors:Window]\n",
+            "\nForegroundNormal=35,38,41\n",
+            "\nForegroundNormal=140,40,250\n",
+        ),
+        (
+            "[WM]\n",
+            "\nactiveForeground=35,38,41\n",
+            "\nactiveForeground=40,140,250\n",
+        ),
+        (
+            "[WM]\n",
+            "\ninactiveForeground=112,125,138\n",
+            "\ninactiveForeground=140,250,40\n",
+        ),
+    ] {
+        let start = file.find(group).ok_or("no group to mark")?;
+        let at = file
+            .get(start..)
+            .and_then(|rest| rest.find(old))
+            .map(|offset| start + offset)
+            .ok_or("no line to mark")?;
+        file.replace_range(at..at + old.len(), new);
+    }
+    for (without_wm, inks) in [(false, [0x288cfa, 0x8cfa28]), (true, [0x8c28fa, 0x8c28fa])] {
+        let mut ini = crate::kde::create_kde_parser();
+        crate::kde::read_kconfig(&mut ini, &file);
+        for group in ["Colors:Header", "Colors:Header][Inactive"] {
+            ini.remove_section(group).ok_or("no Header group")?;
+        }
+        if without_wm {
+            ini.remove_section("WM").ok_or("no [WM] group")?;
+        }
+        let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+        for (active, ink) in [(true, inks[0]), (false, inks[1])] {
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(snapshot.overrides.clone())
+                .resolve(&snapshot.context.clone().with_window_active(active));
+            let icon = theme
+                .window
+                .caption_icon(CaptionButtonKind::WindowIcon, WidgetState::NONE);
+            assert!(
+                icon.stated.contains(IconStated::COLOR),
+                "{without_wm} {active}"
+            );
+            assert_eq!(icon.color, hex(ink), "{without_wm} {active}");
+            assert!(
+                icon.stated.contains(IconStated::SIZE),
+                "{without_wm} {active}"
+            );
+            assert_eq!(icon.size, WINDOW_ICON_BOX, "{without_wm} {active}");
+        }
+    }
     Ok(())
 }
 
@@ -12664,7 +12920,7 @@ fn the_parts_breeze_fades_state_their_per_flag_fades() {
                 )
                 .restarting(),
                 FlagFade::new(
-                    WidgetState::FOCUS_VISIBLE,
+                    WidgetState::FOCUSED,
                     NONE,
                     PartStated::FOCUS,
                     Both,
@@ -12751,6 +13007,39 @@ fn a_tab_focus_fades_from_the_unfocused_look() -> TestResult {
                 assert_ne!(part(a).stroke, part(b).stroke, "{name}");
             }
         }
+    }
+    Ok(())
+}
+
+/// K1115, K1116 (probe Q53): the slider's handle hovered changes its outline alone, to the look a
+/// focused handle has at rest, its fill kept; the hover fades both ways over Breeze's 100 ms; the
+/// interaction is `QSlider`'s, whose doc states the hover area (K1113, K1114).
+#[test]
+fn the_slider_s_hover_is_k1115_s_and_fades_as_k1116_reads() -> TestResult {
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        let thumb = &theme.slider;
+        let rest = thumb.thumb(WidgetState::NONE);
+        let hovered = thumb.thumb(WidgetState::HOVER);
+        let focused = thumb.thumb(WidgetState::FOCUSED);
+        assert_eq!(hovered.fill, rest.fill, "{scheme:?}");
+        assert_ne!(hovered.stroke, rest.stroke, "{scheme:?}");
+        assert_eq!(hovered.stroke, focused.stroke, "{scheme:?}");
+        let fades = rest
+            .stated_fades()
+            .map(<[FlagFade]>::to_vec)
+            .ok_or("slider.thumb")?;
+        let hover = fades
+            .iter()
+            .find(|fade| fade.flags == WidgetState::HOVER)
+            .ok_or("slider.thumb hover")?;
+        assert_eq!(hover.drawn, FadeDrawn::Both, "{scheme:?}");
+        assert_eq!(hover.transition.duration_ms, 100, "{scheme:?}");
+        assert_eq!(
+            theme.slider.interaction,
+            Some(SliderInteraction::QSlider),
+            "{scheme:?}"
+        );
     }
     Ok(())
 }
@@ -13152,7 +13441,7 @@ fn a_tab_s_hover_and_focus_fades_are_separate_restarting_entries() -> TestResult
         };
         assert_eq!(
             drawn_states(&fades, tab1, PartStated::FOCUS, &drawn(tab1, &progress[0])),
-            vec![(tab1, 0.5), (tab1 | tabbed, 0.5)]
+            vec![(tab1, 0.5), (tab1 | WidgetState::FOCUSED, 0.5)]
         );
         assert_ne!(
             shown_focus(&theme.tab.tab(tab1 | tabbed), tab1 | tabbed),
@@ -13247,7 +13536,7 @@ fn only_an_enabled_selected_tab_shows_the_focus_line() -> TestResult {
         ] {
             assert_eq!(shown_focus(&theme.tab.tab(state), state), None, "{state:?}");
         }
-        let selected = WidgetState::SELECTED | WidgetState::FOCUS_VISIBLE;
+        let selected = WidgetState::SELECTED | WidgetState::FOCUSED;
         let line = shown_focus(&theme.tab.tab(selected), selected).ok_or("no line")?;
         assert_eq!(line.kind, FocusKind::Underline);
         let fade = theme
@@ -13388,6 +13677,14 @@ fn rich_text_is_qt_s_markdown_view() {
                 .contains(PartStated::MARGIN_LEFT | PartStated::MARGIN_RIGHT)
         );
         assert!(!r.quote.stated.contains(PartStated::MARGIN_TOP));
+        // K745: the text at 44, the margin 40 and the document's 4: no padding
+        assert_eq!(r.quote.padding, Edges::ZERO);
+        assert!(r.quote.stated.contains(
+            PartStated::PADDING_TOP
+                | PartStated::PADDING_RIGHT
+                | PartStated::PADDING_BOTTOM
+                | PartStated::PADDING_LEFT
+        ));
         assert_eq!(r.quote_label.family, theme.typography.body.family);
         assert_eq!(r.quote_label.weight, 400);
         assert_eq!(r.quote_label.style, FontStyle::Normal);
@@ -13455,6 +13752,13 @@ fn rich_text_s_markers_follow_q35_s_rules() {
     ] {
         assert_eq!(layout.right_to_left_number_start(start, width, 3.0), x0);
     }
+    // K1017 (probe Q46): Noto Sans 16 pt at 1.5, the glyphs' left end 250.671875, the natural
+    // width 101.328125, a space 5: the edge 535.992188, its first ink column 536, which the 1/128
+    // reaches
+    assert_eq!(
+        layout.right_to_left_bullet_column(250.0 + 43.0 / 64.0, 101.0 + 21.0 / 64.0, 5.0, 1.5),
+        536.0
+    );
     let theme = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
     assert_eq!(
         theme.rich_text.bullet.min_size,
@@ -13560,7 +13864,7 @@ fn the_caret_beyond_its_blink_is_qt_s() {
 /// connector computes from a row's place matches the entry it means. Probe Q35 (K766) read the
 /// same at 0.95, 0.85, 0.65, 0.55, 1.1, 1.2, 1.75 and 2.25 (KQ-35.1's tables), probe Q38 (K849
 /// to K851) at 0.45, 0.4, 0.35, 0.3, 0.25, 1.3, 1.4, 1.6, 1.8 and 2.5 (KQ-38.1's and KQ-38.2's
-/// tables).
+/// tables), probe Q44 (K998) at 0.5, 1.05 to 1.95 and 2.05 to 2.95 (`rows44/analysis/an_B.txt`).
 #[test]
 fn a_selected_alternate_row_s_edge_reads_q32_s_tints() -> TestResult {
     use crate::RowEdge::{self, Bottom, Top};
@@ -13572,7 +13876,7 @@ fn a_selected_alternate_row_s_edge_reads_q32_s_tints() -> TestResult {
     let selected = WidgetState::SELECTED;
     let unfocused = WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW;
     // KQ-32.1's tables: light focused, light not focused, dark focused, dark not focused
-    let measured: [(f32, RowEdge, f32, [u32; 4]); 172] = [
+    let measured: [(f32, RowEdge, f32, [u32; 4]); 245] = [
         (0.9, Top, 0.6, [0x46b1e9, 0xc4e1f5, 0x3ca7df, 0x1b3f53]),
         (0.9, Top, 0.7, [0x48b2ea, 0xc5e1f5, 0x3ba6dd, 0x1b3f52]),
         (0.9, Top, 0.8, [0x49b3e9, 0xc5e2f5, 0x3ba5dc, 0x1c3f52]),
@@ -13747,14 +14051,89 @@ fn a_selected_alternate_row_s_edge_reads_q32_s_tints() -> TestResult {
         (1.3, Bottom, 0.9, [0x41afe9, 0xc3e1f5, 0x3cabe4, 0x1b4054]),
         (1.4, Top, 0.8, [0x3fafe9, 0xc2e1f5, 0x3cace6, 0x1c4054]),
         (1.4, Bottom, 0.8, [0x3fafe9, 0xc2e1f5, 0x3cace6, 0x1b4054]),
+        // K998 (probe Q44): the scales no probe had read
+        (0.5, Bottom, 0.5, [0x54b7ea, 0xc9e3f5, 0x399cd0, 0x1b3c4e]),
+        (1.05, Top, 0.55, [0x3eaeea, 0xc3e0f5, 0x3cade8, 0x1b4155]),
+        (1.05, Top, 0.6, [0x40afea, 0xc3e0f5, 0x3cabe6, 0x1b4054]),
+        (1.05, Top, 0.65, [0x43b0ea, 0xc3e1f5, 0x3caae4, 0x1b4054]),
+        (1.05, Top, 0.7, [0x44b1ea, 0xc4e0f5, 0x3ca9e2, 0x1b4053]),
+        (1.05, Top, 0.75, [0x45b0ea, 0xc4e1f5, 0x3ca8e1, 0x1b4053]),
+        (1.05, Top, 0.8, [0x45b2e9, 0xc4e1f5, 0x3ca8e0, 0x1b4052]),
+        (1.05, Top, 0.85, [0x45b1e9, 0xc4e1f5, 0x3ca7e0, 0x1b4052]),
+        (1.05, Top, 0.9, [0x43b0e9, 0xc4e1f5, 0x3ca9e2, 0x1b4053]),
+        (1.05, Top, 0.95, [0x40afe9, 0xc3e0f5, 0x3cabe5, 0x1b4154]),
+        (1.05, Bottom, 0.55, [0x3eaeea, 0xc3e0f5, 0x3cade8, 0x1b4155]),
+        (1.05, Bottom, 0.6, [0x40afea, 0xc3e0f5, 0x3cabe6, 0x1b4054]),
+        (1.05, Bottom, 0.65, [0x43b0ea, 0xc3e1f5, 0x3caae4, 0x1b4054]),
+        (1.05, Bottom, 0.7, [0x44b1ea, 0xc4e0f5, 0x3ca9e2, 0x1b4053]),
+        (1.05, Bottom, 0.75, [0x45b0ea, 0xc4e1f5, 0x3ca8e1, 0x1b4053]),
+        (1.05, Bottom, 0.8, [0x46b2e9, 0xc4e1f5, 0x3ca8e0, 0x1b4052]),
+        (1.05, Bottom, 0.85, [0x45b1e9, 0xc4e1f5, 0x3ca7e0, 0x1b4052]),
+        (1.05, Bottom, 0.9, [0x43b0e9, 0xc4e1f5, 0x3ca9e2, 0x1b4053]),
+        (1.05, Bottom, 0.95, [0x40afe9, 0xc3e0f5, 0x3cabe5, 0x1b4154]),
+        (1.15, Top, 0.6, [0x3eaee9, 0xc3e0f5, 0x3cade8, 0x1b4155]),
+        (1.15, Top, 0.65, [0x40afea, 0xc3e0f5, 0x3cace6, 0x1b4054]),
+        (1.15, Top, 0.7, [0x42b0ea, 0xc3e1f5, 0x3dabe4, 0x1b4054]),
+        (1.15, Top, 0.75, [0x43b1ea, 0xc3e0f5, 0x3caae3, 0x1b4054]),
+        (1.15, Top, 0.8, [0x44b0ea, 0xc4e1f5, 0x3ca9e2, 0x1b4054]),
+        (1.15, Top, 0.85, [0x44b1e9, 0xc4e1f5, 0x3ca9e2, 0x1b4053]),
+        (1.15, Top, 0.9, [0x42b0e9, 0xc4e1f5, 0x3ca9e3, 0x1b4053]),
+        (1.15, Top, 0.95, [0x40afe9, 0xc3e1f6, 0x3cabe5, 0x1b4154]),
+        (1.15, Bottom, 0.6, [0x3eaee9, 0xc3e0f5, 0x3cade8, 0x1b4155]),
+        (1.15, Bottom, 0.65, [0x40afea, 0xc3e0f5, 0x3cace6, 0x1b4054]),
+        (1.15, Bottom, 0.7, [0x42b0ea, 0xc3e1f5, 0x3dabe4, 0x1b4054]),
+        (1.15, Bottom, 0.75, [0x43b1ea, 0xc3e0f5, 0x3caae3, 0x1b4054]),
+        (1.15, Bottom, 0.8, [0x44b0ea, 0xc4e1f5, 0x3ca9e2, 0x1b4054]),
+        (1.15, Bottom, 0.85, [0x44b1e9, 0xc4e1f5, 0x3ca9e2, 0x1b4053]),
+        (1.15, Bottom, 0.9, [0x42b0e9, 0xc4e1f5, 0x3ca9e3, 0x1b4053]),
+        (1.15, Bottom, 0.95, [0x40afe9, 0xc3e1f6, 0x3cabe5, 0x1b4154]),
+        (1.35, Top, 0.7, [0x3eaee9, 0xc3e0f5, 0x3cade8, 0x1b4155]),
+        (1.35, Top, 0.75, [0x3fafea, 0xc3e0f5, 0x3cace7, 0x1b4055]),
+        (1.35, Top, 0.8, [0x41b0ea, 0xc3e1f5, 0x3dabe5, 0x1b4054]),
+        (1.35, Top, 0.85, [0x41b0e9, 0xc3e0f5, 0x3dabe5, 0x1b4054]),
+        (1.35, Top, 0.9, [0x41afe9, 0xc3e1f5, 0x3dabe5, 0x1b4054]),
+        (1.35, Top, 0.95, [0x3fafe9, 0xc3e1f5, 0x3dace6, 0x1b4154]),
+        (1.35, Bottom, 0.7, [0x3eaee9, 0xc3e0f5, 0x3cade8, 0x1b4155]),
+        (1.35, Bottom, 0.75, [0x3fafea, 0xc3e0f5, 0x3cace7, 0x1b4055]),
+        (1.35, Bottom, 0.8, [0x41b0ea, 0xc3e1f5, 0x3dabe5, 0x1b4054]),
+        (1.35, Bottom, 0.85, [0x41b0e9, 0xc3e0f5, 0x3dabe5, 0x1b4054]),
+        (1.35, Bottom, 0.9, [0x41afe9, 0xc3e1f5, 0x3dabe5, 0x1b4054]),
+        (1.35, Bottom, 0.95, [0x3fafe9, 0xc3e1f5, 0x3dace6, 0x1b4154]),
+        (1.45, Top, 0.75, [0x3eaee9, 0xc3e0f5, 0x3dade8, 0x1b4155]),
+        (1.45, Top, 0.8, [0x3fafea, 0xc3e0f5, 0x3cace7, 0x1b4055]),
+        (1.45, Top, 0.85, [0x40afe9, 0xc2e1f5, 0x3dace6, 0x1b4054]),
+        (1.45, Top, 0.9, [0x40afe9, 0xc3e0f5, 0x3dace6, 0x1b4054]),
+        (1.45, Top, 0.95, [0x3faee9, 0xc2e1f5, 0x3dace7, 0x1b4155]),
+        (1.45, Bottom, 0.75, [0x3eaee9, 0xc3e0f5, 0x3dade8, 0x1b4155]),
+        (1.45, Bottom, 0.8, [0x3fafea, 0xc3e0f5, 0x3cace7, 0x1b4055]),
+        (1.45, Bottom, 0.85, [0x40afe9, 0xc2e1f5, 0x3dace6, 0x1b4054]),
+        (1.45, Bottom, 0.9, [0x40afe9, 0xc3e0f5, 0x3dace6, 0x1b4054]),
+        (1.45, Bottom, 0.95, [0x3faee9, 0xc2e1f5, 0x3dace7, 0x1b4155]),
+        (1.55, Top, 0.8, [0x3daee9, 0xc3e0f5, 0x3dade9, 0x1b4155]),
+        (1.55, Top, 0.85, [0x3eafe9, 0xc3e0f5, 0x3cade7, 0x1b4155]),
+        (1.55, Top, 0.9, [0x3fafe9, 0xc2e0f5, 0x3dade7, 0x1b4155]),
+        (1.55, Top, 0.95, [0x3fafe9, 0xc2e0f5, 0x3dade8, 0x1b4155]),
+        (1.55, Bottom, 0.8, [0x3eaee9, 0xc3e0f5, 0x3dade8, 0x1b4155]),
+        (1.55, Bottom, 0.85, [0x3eafe9, 0xc3e0f5, 0x3cade7, 0x1b4155]),
+        (1.55, Bottom, 0.9, [0x3fafe9, 0xc2e0f5, 0x3dade7, 0x1b4155]),
+        (1.55, Bottom, 0.95, [0x3fafe9, 0xc2e0f5, 0x3dade8, 0x1b4155]),
+        (1.65, Top, 0.85, [0x3daee9, 0xc3e0f5, 0x3dade9, 0x1b4155]),
+        (1.65, Top, 0.9, [0x3eaee9, 0xc3e0f5, 0x3cade8, 0x1b4155]),
+        (1.65, Top, 0.95, [0x3fafe9, 0xc2e0f5, 0x3dade8, 0x1b4155]),
+        (1.65, Bottom, 0.85, [0x3daee9, 0xc3e0f5, 0x3dade9, 0x1b4155]),
+        (1.65, Bottom, 0.9, [0x3eaee9, 0xc3e0f5, 0x3cade8, 0x1b4155]),
+        (1.65, Bottom, 0.95, [0x3fafe9, 0xc2e0f5, 0x3dade8, 0x1b4155]),
+        (1.7, Top, 0.9, [0x3daee9, 0xc3e0f5, 0x3dade8, 0x1b4154]),
+        (1.7, Bottom, 0.9, [0x3daee9, 0xc3e0f5, 0x3dade8, 0x1b4154]),
     ];
     // neighbour's below 1/2 and at a top edge's 1/2, either row at 0.7's and 0.95's 1/2, the
     // plain fill at 1.25's and 1.5's 1/2; covers no scale's rows give at 0.9; 0.95's cover 0.75
     // (two colours, K766); the plain fill at 1.2's cover 0.6 and at every cover of 1.75 and 2.25
     // (K766); 0.35's cover 0.75 (two colours) and 1/2 (either row), 0.3's top 1/2 (a blend in 2 of
     // 11), the plain fill at 1.3's cover 0.6 and 1/2, 1.4's cover 0.6, every cover of 1.6 and 1.8
-    // and 2.5's 1/2 (K849 to K851); scales no probe read
-    let unstated: [(f32, RowEdge, f32); 31] = [
+    // and 2.5's 1/2 (K849 to K851); either row at 1.15's and 1.9's 1/2, the plain fill at every
+    // cover from 1.85 on (K998); scales no probe read
+    let unstated: [(f32, RowEdge, f32); 34] = [
         (0.9, Bottom, 0.4),
         (0.9, Top, 0.4),
         (0.9, Top, 0.5),
@@ -13773,7 +14152,10 @@ fn a_selected_alternate_row_s_edge_reads_q32_s_tints() -> TestResult {
         (1.75, Top, 0.75),
         (2.25, Bottom, 0.5),
         (0.85, Top, 0.5),
-        (0.5, Bottom, 0.5),
+        (1.15, Top, 0.5),
+        (1.9, Bottom, 0.5),
+        (1.85, Top, 0.75),
+        (2.4, Bottom, 0.6),
         (2.0, Top, 0.75),
         (0.35, Top, 0.75),
         (0.35, Bottom, 0.75),
@@ -13854,11 +14236,143 @@ fn a_selected_alternate_row_s_edge_reads_q32_s_tints() -> TestResult {
         assert!(at(selected, table(true), 0.9, Bottom, computed).is_some());
     }
     let accented = with_system(None);
-    assert_eq!(accented.list.selected_edge_fills, None);
+    let shared = accented.list.selected_edge_fills.ok_or("no edge fills")?;
+    assert_eq!(shared.len(), 80);
     for theme in both_schemes() {
         let fills = theme.list.selected_edge_fills.ok_or("no edge fills")?;
         assert_eq!(fills.len(), measured.len());
     }
+    Ok(())
+}
+
+/// kde-more.md K408, K410 (`out_p21f_popups.txt`): a popup asked `L` is laid `r(s L)` device
+/// pixels and `r(r(s L) / s)` logical: a combo box's list asked 150 x 151 and a `KColorCombo`'s
+/// asked 150 x 312 at 1, 0.9, 0.8, 0.75, 0.7, 0.6 and 0.5, as measured; the tie at 0.8 (312.5)
+/// up; K1096, K1097: a half-pixel product rounded half up as `f64` holds it, so 0.7 × 165 gives
+/// 115 and 0.75 × 42 gives 32; no size at a scale that is not a positive finite number, nor above
+/// 1, where none was measured.
+#[test]
+fn a_popup_s_size_takes_the_device_grid_s_rounding() -> TestResult {
+    let theme = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let placement = theme.layout.popup_placement.ok_or("no popup placement")?;
+    for (scale, laid) in [
+        (1.0, [150.0, 151.0, 312.0]),
+        (0.9, [150.0, 151.0, 312.0]),
+        (0.8, [150.0, 151.0, 313.0]),
+        (0.75, [151.0, 151.0, 312.0]),
+        (0.7, [150.0, 151.0, 311.0]),
+        (0.6, [150.0, 152.0, 312.0]),
+        (0.5, [150.0, 152.0, 312.0]),
+    ] {
+        let got = [150.0, 151.0, 312.0].map(|asked| placement.laid_size(scale, asked));
+        assert_eq!(got, laid.map(Some), "{scale}");
+    }
+    assert_eq!(placement.device_size(0.75, 150.0), Some(113.0));
+    assert_eq!(placement.device_size(0.8, 312.0), Some(250.0));
+    // K1096: at 0.7 the half-pixel products whose f64 product falls below the half round down,
+    // the others up; K1097: at 0.75 a half in f64 too, up
+    for (asked, device) in [
+        (45.0, 31.0),
+        (85.0, 59.0),
+        (165.0, 115.0),
+        (175.0, 122.0),
+        (325.0, 227.0),
+        (335.0, 234.0),
+        (345.0, 241.0),
+        (355.0, 248.0),
+        (365.0, 255.0),
+        (55.0, 39.0),
+        (115.0, 81.0),
+        (515.0, 361.0),
+    ] {
+        assert_eq!(placement.device_size(0.7, asked), Some(device), "{asked}");
+    }
+    assert_eq!(placement.device_size(0.75, 42.0), Some(32.0));
+    for scale in [0.0, -1.0, f32::NAN, f32::INFINITY, 1.000_001, 1.25, 2.0] {
+        assert_eq!(placement.laid_size(scale, 150.0), None, "{scale}");
+        assert_eq!(placement.device_size(scale, 150.0), None, "{scale}");
+    }
+    assert_eq!(placement.laid_size(0.75, f32::NAN), None);
+    Ok(())
+}
+
+/// Probe Q47 (kde-more.md K1069): under colours no probe read, the device row a selected
+/// alternate row's edge cuts is the selection's fill plus a share of the alternate row's colour
+/// less the fill, the share set by the scale and the cover: the pure palette's readings (Highlight
+/// #ff0000, AlternateBase #0000ff, `an_tint.txt`) at a cover of 1/2, a bottom edge only; both
+/// edges above 1/2; a cell read with two shares, a cell not read and a translucent colour state
+/// none; and under Breeze's own palettes the shares give the read colours within 1 per channel.
+#[test]
+fn a_selected_alternate_row_s_edge_takes_q47_s_shares() -> TestResult {
+    use crate::RowEdge::{Bottom, Top};
+    let red = Color::from_srgb8(0xff, 0, 0, 0xff);
+    let blue = Color::from_srgb8(0, 0, 0xff, 0xff);
+    let pure = selected_edge_fills_by_share(red, red, blue).ok_or("no shares")?;
+    assert_eq!(pure.len(), 80);
+    let at = |fills: &[SelectedEdgeFill], scale: f32, edge, cover: f32| {
+        fills
+            .iter()
+            .find(|fill| fill.scale == scale && fill.edge == edge && fill.cover == cover)
+            .map(|fill| (fill.focused.to_srgb8(), fill.unfocused.to_srgb8()))
+    };
+    for (scale, colour) in [
+        (0.5, 0xdf_0020),
+        (0.55, 0xe2_001d),
+        (0.65, 0xe8_0017),
+        (0.75, 0xef_0010),
+        (0.85, 0xf5_000a),
+        (0.9, 0xf8_0007),
+    ] {
+        let read = Some((hex(colour).to_srgb8(), hex(colour).to_srgb8()));
+        assert_eq!(at(&pure, scale, Bottom, 0.5), read, "{scale}");
+        assert_eq!(at(&pure, scale, Top, 0.5), None, "{scale}");
+    }
+    let both = Some(([0xe8, 0, 0x17, 0xff], [0xe8, 0, 0x17, 0xff]));
+    assert_eq!(at(&pure, 0.7, Top, 0.6), both);
+    assert_eq!(at(&pure, 0.7, Bottom, 0.6), both);
+    for (scale, cover) in [
+        (0.7, 0.5),
+        (0.8, 0.6),
+        (0.85, 0.55),
+        (0.45, 0.6),
+        (1.25, 0.75),
+    ] {
+        assert_eq!(at(&pure, scale, Bottom, cover), None, "{scale} {cover}");
+        assert_eq!(at(&pure, scale, Top, cover), None, "{scale} {cover}");
+    }
+    let translucent = Color::from_srgb8(0xff, 0, 0, 0x80);
+    assert_eq!(selected_edge_fills_by_share(translucent, red, blue), None);
+    assert_eq!(selected_edge_fills_by_share(red, red, translucent), None);
+    let mut compared = 0;
+    for ([_, alternate, focused_fill, unfocused_fill], readings) in &SELECTED_EDGE_FILLS {
+        let read: Vec<SelectedEdgeFill> = readings
+            .iter()
+            .map(|&(scale, edge, cover, focused, unfocused)| {
+                SelectedEdgeFill::new(scale, edge, cover, srgb8(focused), srgb8(unfocused))
+            })
+            .collect();
+        let shared = selected_edge_fills_by_share(
+            srgb8(*focused_fill),
+            srgb8(*unfocused_fill),
+            srgb8(*alternate),
+        )
+        .ok_or("no shares")?;
+        for fill in shared.iter() {
+            let Some((focused, unfocused)) = at(&read, fill.scale, fill.edge, fill.cover) else {
+                continue;
+            };
+            for (got, want) in [
+                (fill.focused.to_srgb8(), focused),
+                (fill.unfocused.to_srgb8(), unfocused),
+            ] {
+                for (a, b) in got.iter().zip(want) {
+                    assert!(a.abs_diff(b) <= 1, "{fill:?} {got:?} {want:?}");
+                }
+            }
+            compared += 1;
+        }
+    }
+    assert_eq!(compared, 156);
     Ok(())
 }
 
@@ -15965,13 +16479,21 @@ fn the_virtual_kwin_s_chrome_and_header_stand_as_read() {
     }
 }
 
-/// The title bar's icon (kde-more.md K952, K953): a 24 x 24 box at (6, 6) of the title bar, the
-/// icon drawn at 24, fitted by KWin's decoration, active and inactive alike, a monochrome one in
-/// #232629 in both schemes (K970); no rule for any other caption button, none being measured.
+/// The title bar's icon (kde-more.md K952, K953 as corrected 2026-12-25): a 20 x 20 box at
+/// (4, 4) of the title bar, the icon drawn at 20, fitted by KWin's decoration, active and
+/// inactive alike; a monochrome one in the Header set's text colour, its Inactive one in an
+/// inactive window (K970 as corrected: #232629 light, #fcfcfc dark); the other caption buttons
+/// at rest state no look but their box, margins, no fade and no transition, their glyphs a colour
+/// and no fade (their box and margins K1109's, tested by
+/// `the_caption_buttons_are_k1109_s_in_the_title_bar_s_direction`; their looks K1124 to K1127's,
+/// by `the_caption_buttons_hover_and_press_as_q55_read`).
 #[test]
 fn the_title_bar_s_icon_stands_as_k952_read() {
     use crate::window::{CaptionButtonKind, WindowIconRule};
-    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+    for (ctx, ink) in [
+        (ThemeContext::light(), 0x232629),
+        (ThemeContext::dark(), 0xfcfcfc),
+    ] {
         for on in [true, false] {
             let theme =
                 Theme::preset(Preset::KdeBreeze).resolve(&ctx.clone().with_window_active(on));
@@ -15985,17 +16507,17 @@ fn the_title_bar_s_icon_stands_as_k952_read() {
                 let icon_box = window.caption_button(CaptionButtonKind::WindowIcon, state);
                 assert_eq!(
                     icon_box.min_size,
-                    [Some(24.0), Some(24.0)],
+                    [Some(20.0), Some(20.0)],
                     "{on} {state:?}"
                 );
                 assert_eq!(
                     icon_box.max_size,
-                    [Some(24.0), Some(24.0)],
+                    [Some(20.0), Some(20.0)],
                     "{on} {state:?}"
                 );
                 assert_eq!(
                     (icon_box.margin.top, icon_box.margin.left),
-                    (6.0, 6.0),
+                    (4.0, 4.0),
                     "{on} {state:?}"
                 );
                 let margin = PartStated::MARGIN_TOP
@@ -16008,9 +16530,9 @@ fn the_title_bar_s_icon_stands_as_k952_read() {
                     "{on} {state:?}"
                 );
                 let icon = window.caption_icon(CaptionButtonKind::WindowIcon, state);
-                assert_eq!(icon.size, 24.0, "{on} {state:?}");
+                assert_eq!(icon.size, 20.0, "{on} {state:?}");
                 assert!(icon.stated.contains(IconStated::COLOR), "{on} {state:?}");
-                assert_eq!(icon.color, hex(0x232629), "{on} {state:?}");
+                assert_eq!(icon.color, hex(ink), "{on} {state:?}");
             }
             for kind in [
                 CaptionButtonKind::Close,
@@ -16018,21 +16540,69 @@ fn the_title_bar_s_icon_stands_as_k952_read() {
                 CaptionButtonKind::Maximize,
                 CaptionButtonKind::Restore,
             ] {
-                assert!(
-                    window
-                        .caption_button(kind, WidgetState::NONE)
-                        .stated
-                        .is_empty(),
-                    "{kind:?}"
-                );
-                assert!(
-                    window
-                        .caption_icon(kind, WidgetState::NONE)
-                        .stated
-                        .is_empty(),
+                let button = window.caption_button(kind, WidgetState::NONE);
+                let shape = PartStated::from_bits_truncate(u32::MAX)
+                    .difference(PartStated::MIN_SIZE | PartStated::MAX_SIZE)
+                    .difference(PartStated::MARGIN_TOP | PartStated::MARGIN_RIGHT)
+                    .difference(PartStated::TRANSITION | PartStated::FADES);
+                assert!((button.stated & shape).is_empty(), "{kind:?}");
+                assert_eq!(
+                    window.caption_icon(kind, WidgetState::NONE).stated,
+                    IconStated::COLOR | IconStated::FADES,
                     "{kind:?}"
                 );
             }
+        }
+    }
+}
+
+/// The title bar lies in its own direction (kde-more.md K952, K972 as corrected 2026-12-25):
+/// where the title bar's direction is left to right, the icon's box 4 from the top and the left,
+/// those two sides stated; where it is right to left, 4 from the top and the right (K972: x
+/// 616..635 of 640), those two stated; the caption layout the same in every case, read in that direction. The
+/// title bar's direction is `decoration_direction` where told, else the application's.
+#[test]
+fn the_title_bar_lies_in_its_own_direction_as_k972_read() {
+    use crate::window::CaptionButtonKind;
+    let margins = PartStated::MARGIN_TOP
+        | PartStated::MARGIN_RIGHT
+        | PartStated::MARGIN_BOTTOM
+        | PartStated::MARGIN_LEFT;
+    let ltr = (
+        Edges::new(4.0, 0.0, 0.0, 4.0),
+        PartStated::MARGIN_TOP | PartStated::MARGIN_LEFT,
+    );
+    let rtl = (
+        Edges::new(4.0, 4.0, 0.0, 0.0),
+        PartStated::MARGIN_TOP | PartStated::MARGIN_RIGHT,
+    );
+    let plain = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    for scheme in [Scheme::Light, Scheme::Dark] {
+        for (direction, decoration, (margin, stated)) in [
+            (Direction::Ltr, None, ltr),
+            (Direction::Rtl, None, rtl),
+            (Direction::Rtl, Some(Direction::Ltr), ltr),
+            (Direction::Ltr, Some(Direction::Rtl), rtl),
+        ] {
+            let mut ctx = ThemeContext::default()
+                .with_scheme(scheme)
+                .with_direction(direction);
+            if let Some(decoration) = decoration {
+                ctx = ctx.with_decoration_direction(decoration);
+            }
+            let theme = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+            let at = format!("{scheme:?} {direction:?} {decoration:?}");
+            for state in [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED] {
+                let icon_box = theme
+                    .window
+                    .caption_button(CaptionButtonKind::WindowIcon, state);
+                assert_eq!(icon_box.margin, margin, "{at} {state:?}");
+                assert_eq!(icon_box.stated & margins, stated, "{at} {state:?}");
+            }
+            assert_eq!(
+                theme.window.caption_layout, plain.window.caption_layout,
+                "{at}"
+            );
         }
     }
 }
@@ -16083,6 +16653,23 @@ fn an_editable_combo_box_s_and_a_line_edit_s_focus_ring_stand_as_k948_read() -> 
         assert_eq!(&*line_edit, edit);
     }
     Ok(())
+}
+
+/// kde-more.md K1099 to K1105 (probe Q51): a table or list view in a Kirigami dialog's content
+/// takes its place in the Tab order, its Tab and its Return from the dialog's interaction and
+/// its own keys from the list's, so a connector's view there reads both, stated in both schemes.
+#[test]
+fn a_view_in_a_kirigami_dialog_reads_the_dialog_s_and_the_list_s_interaction() {
+    for theme in both_schemes() {
+        assert_eq!(
+            theme.dialog.interaction,
+            Some(crate::DialogInteraction::KirigamiDialog)
+        );
+        assert_eq!(
+            theme.list.interaction,
+            Some(crate::ListInteraction::QtItemView)
+        );
+    }
 }
 
 /// The text area states Qt's text-edit interaction as the text field does: kde-more.md K264
@@ -16157,6 +16744,34 @@ fn a_menu_item_s_label_stands_as_k181_read() -> TestResult {
         assert_eq!(at, placed, "L {line} in {height}");
         assert_eq!(height - at - line, below, "L {line} in {height}");
     }
+    Ok(())
+}
+
+/// `DateTablePlacement::KDateTable`'s numbers are the rows': seven rows (kde-more.md K133, K926),
+/// 6 between the navigation groups (K187, K242), the names and today bold (K133, K187), the line
+/// under the names a pen of 1 from 22.5 to 23.5 in a row 24 high (K187, K242 (2)), and the text
+/// centred in the cell less one across and down, 39.571 of 40.571 and 23 of 24 (K187, K242 (3)).
+#[test]
+fn the_date_table_s_numbers_are_k187_s_and_k242_s() -> TestResult {
+    let theme = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let table = theme
+        .calendar
+        .table_placement
+        .ok_or("kde-breeze states no date table")?;
+    assert_eq!(table, crate::DateTablePlacement::KDateTable);
+    assert_eq!(table.rows(), 7);
+    assert_eq!(table.group_gap(), 6.0);
+    assert_eq!((table.names_weight(), table.today_weight()), (700, 700));
+    let (row, width) = (24.0_f32, table.names_line_width());
+    let centre = row - table.names_line_centre();
+    assert_eq!(
+        (width, centre - width / 2.0, centre + width / 2.0),
+        (1.0, 22.5, 23.5)
+    );
+    let cell = 284.0_f32 / 7.0;
+    let less = table.cell_text_less();
+    assert!((cell - less - 39.571).abs() < 0.001, "{}", cell - less);
+    assert_eq!(row - less, 23.0);
     Ok(())
 }
 
@@ -16327,7 +16942,7 @@ fn probe_q37_s_chrome_is_stated() {
             Edges::new(0.0, 0.0, 0.0, 1.0)
         );
         assert_eq!(theme.tab.bar(TabVariant::Document).padding, Edges::ZERO);
-        assert_eq!(theme.tab.document_line_one_device_pixel, Some(true));
+        assert_eq!(theme.tab.layout, Some(TabLayout::QTabBar));
         assert_eq!(theme.list.grid_width, Some(1.0));
         assert_eq!(
             theme.list.header_separator(WidgetState::NONE).min_size[0],
@@ -16357,6 +16972,10 @@ fn probe_q37_s_chrome_is_stated() {
         }
         assert_eq!(theme.dialog.title_close_gap, Some(4.0));
         assert_eq!(theme.dialog.button_row_stacks, Some(false));
+        assert_eq!(
+            theme.dialog.button_row_shares,
+            Some(crate::DialogButtonShares::EqualUpToNatural)
+        );
         assert_eq!(theme.segmented_control.wraps, Some(false));
         assert_eq!(theme.switch.thumb_inset, Some(0.0));
         // K823: the offscreen rate is Qt's own, not the session's (the review of round 62, S2)
@@ -16556,24 +17175,5988 @@ fn probe_q39_s_chrome_is_stated() {
                 "{scheme:?} {state:?}"
             );
         }
-        assert_eq!(
-            theme.tab.bar(WidgetState::DISABLED).stroke,
-            Stroke::sides(
-                StrokeSide::default(),
-                StrokeSide::default(),
-                StrokeSide {
-                    width: 1.0,
-                    paint: Paint::Solid(hex(line)),
-                },
-                StrokeSide::default(),
-                StrokeAlign::Inside,
-            ),
-            "{scheme:?}"
-        );
+        // K980 (probe Q44): the same line under a disabled document-mode bar
+        for query in [
+            TabQuery::new(WidgetState::DISABLED),
+            TabQuery::new(WidgetState::DISABLED).variant(TabVariant::Document),
+        ] {
+            assert_eq!(
+                theme.tab.bar(query).stroke,
+                Stroke::sides(
+                    StrokeSide::default(),
+                    StrokeSide::default(),
+                    StrokeSide {
+                        width: 1.0,
+                        paint: Paint::Solid(hex(line)),
+                    },
+                    StrokeSide::default(),
+                    StrokeAlign::Inside,
+                ),
+                "{scheme:?} {query:?}"
+            );
+        }
         assert_eq!(
             theme.combo_box.placeholder(WidgetState::DISABLED).color,
             hex(placeholder),
             "{scheme:?}"
+        );
+    }
+}
+
+/// K249, K440, K813 to K815 (probe Q37): the tab bar lays its line and its overflow as Qt's
+/// `QTabBar`, over its pages or alone.
+#[test]
+fn a_tab_bar_is_k815_s_q_tab_bar() {
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        assert_eq!(theme.tab.layout, Some(TabLayout::QTabBar), "{scheme:?}");
+    }
+}
+
+/// K815 (probe Q37, amended): a tab bar's scroll buttons are 16 wide on the Window colour
+/// #eff0f1 / #202326, the bar's height left to the bar.
+#[test]
+fn a_tab_bar_s_scroll_buttons_are_k815_s() {
+    for (theme, ground) in both_schemes().into_iter().zip([0xeff0f1, 0x202326]) {
+        let scheme = theme.context.scheme;
+        for state in [WidgetState::NONE, WidgetState::DISABLED] {
+            let button = theme.tab.scroll_button(state);
+            assert_eq!(button.min_size, [Some(16.0), None], "{scheme:?} {state:?}");
+            assert_eq!(button.max_size, [Some(16.0), None], "{scheme:?} {state:?}");
+            assert_eq!(
+                button.fill,
+                Paint::Solid(hex(ground)),
+                "{scheme:?} {state:?}"
+            );
+        }
+    }
+}
+
+/// K815 (probe Q37): a scroll button's arrow #424447 / #dbdbdc, at an end of the strip #aaacad /
+/// #5d5f61, the Window group's arrowColor() (K44).
+#[test]
+fn a_tab_bar_s_scroll_arrows_are_k815_s() {
+    for (theme, [enabled, disabled]) in both_schemes()
+        .into_iter()
+        .zip([[0x424447, 0xaaacad], [0xdbdbdc, 0x5d5f61]])
+    {
+        let scheme = theme.context.scheme;
+        assert_eq!(
+            theme.tab.scroll_arrow(WidgetState::NONE).color,
+            hex(enabled),
+            "{scheme:?}"
+        );
+        assert_eq!(
+            theme.tab.scroll_arrow(WidgetState::DISABLED).color,
+            hex(disabled),
+            "{scheme:?}"
+        );
+        // K815 amended: K817's chevron turned, in K42's square of 10 with its pen
+        let arrow = theme.tab.scroll_arrow(WidgetState::NONE);
+        assert_eq!((arrow.size, arrow.stroke_width), (10.0, Some(1.001)));
+    }
+}
+
+/// K821 (probe Q37): the tool bar lays its handle, its overflow and a button's menu arrow as Qt's
+/// `QToolBar`; a menu-button popup adds 20.
+#[test]
+fn a_tool_bar_is_k821_s_q_tool_bar() {
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        assert_eq!(
+            theme.toolbar.layout,
+            Some(ToolbarLayout::QToolBar),
+            "{scheme:?}"
+        );
+        assert_eq!(theme.toolbar.menu_arrow_room, Some(20.0), "{scheme:?}");
+    }
+}
+
+/// K821 (probe Q37): a movable tool bar's handle, its lines at x 9 and 13 after the padding 6 and
+/// before the first button at 16, in separatorColor() #b9bbbd / #535659.
+#[test]
+fn a_tool_bar_s_handle_is_k821_s() {
+    for (theme, line) in both_schemes().into_iter().zip([0xb9bbbd, 0x535659]) {
+        let scheme = theme.context.scheme;
+        let handle = theme.toolbar.handle(WidgetState::NONE);
+        assert_eq!(handle.min_size, [Some(5.0), None], "{scheme:?}");
+        assert_eq!(handle.max_size, [Some(5.0), None], "{scheme:?}");
+        let side = StrokeSide {
+            width: 1.0,
+            paint: Paint::Solid(hex(line)),
+        };
+        assert_eq!(
+            handle.stroke,
+            Stroke::sides(
+                StrokeSide::default(),
+                side.clone(),
+                StrokeSide::default(),
+                side,
+                StrokeAlign::Inside,
+            ),
+            "{scheme:?}"
+        );
+        assert_eq!((handle.margin.left, handle.margin.right), (3.0, 2.0));
+        let padding = theme.toolbar.bar(WidgetState::NONE).padding.left;
+        assert_eq!(padding + handle.margin.left, 9.0, "{scheme:?}");
+        assert_eq!(
+            padding + handle.margin.left + 5.0 + handle.margin.right,
+            16.0,
+            "{scheme:?}"
+        );
+    }
+    // K821 amended: right to left the lines at 247 and 251 of 260, the first button ending at
+    // 244, the padding's edge at 254: the same sides
+    let rtl = Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    let handle = rtl.toolbar.handle(WidgetState::NONE);
+    let padding = rtl.toolbar.bar(WidgetState::NONE).padding.right;
+    assert_eq!(260.0 - padding - handle.margin.right - 5.0, 247.0);
+    assert_eq!(247.0 - handle.margin.left, 244.0);
+}
+
+/// K821 (probe Q37, amended): the extension button 28 wide, at rest no box and no fill, the bar's
+/// ground showing.
+#[test]
+fn a_tool_bar_s_extension_button_is_k821_s() {
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        let button = theme.toolbar.extension_button(WidgetState::NONE);
+        assert_eq!(button.min_size, [Some(28.0), None], "{scheme:?}");
+        assert_eq!(button.max_size, [Some(28.0), None], "{scheme:?}");
+        assert_eq!(
+            (&button.fill, &button.stroke),
+            (&Paint::None, &Stroke::None),
+            "{scheme:?}"
+        );
+        assert!(
+            button
+                .stated
+                .contains(PartStated::FILL | PartStated::STROKE),
+            "{scheme:?}"
+        );
+        let hovered = theme.toolbar.extension_button(WidgetState::HOVER);
+        assert!(
+            hovered
+                .stated
+                .contains(PartStated::FILL | PartStated::STROKE),
+            "{scheme:?}"
+        );
+    }
+}
+
+/// K822 (probe Q37): a checkable row's box 16 x 16 at x 7, 5 above and below in a row of 26.
+#[test]
+fn a_list_s_check_box_is_k822_s() {
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        let check = theme.list.item_check(WidgetState::NONE);
+        assert_eq!(check.min_size, [Some(16.0), Some(16.0)], "{scheme:?}");
+        assert_eq!(check.max_size, [Some(16.0), Some(16.0)], "{scheme:?}");
+        assert_eq!(
+            (check.margin.left, check.margin.top, check.margin.bottom),
+            (7.0, 5.0, 5.0),
+            "{scheme:?}"
+        );
+        // K822 amended from K1016: the text rect at 29, the text 3 inside it (D42's 6 against the
+        // plain row's rect at 3), so the text at 32 and the box's ink ending at 23
+        assert_eq!(check.margin.right, 9.0, "{scheme:?}");
+        assert_eq!(
+            7.0 + 16.0 + check.margin.right,
+            29.0 + (6.0 - 3.0),
+            "{scheme:?}"
+        );
+    }
+    let rtl = Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    let check = rtl.list.item_check(WidgetState::NONE);
+    assert!(
+        !check
+            .stated
+            .intersects(PartStated::MARGIN_LEFT | PartStated::MARGIN_RIGHT)
+    );
+}
+
+/// K822 (probe Q37, amended) and K999 (probe Q44): the drop indicator a 1 px line centred on the
+/// item's edges, in the text colour a real drag draws, #232629 light and #fcfcfc dark, not the
+/// #000000 of the style asked directly.
+#[test]
+fn a_list_s_drop_indicator_is_k999_s_text_colour_line() {
+    for (theme, text) in both_schemes().into_iter().zip([0x232629, 0xfcfcfc]) {
+        let scheme = theme.context.scheme;
+        assert_eq!(
+            theme.list.drop_indicator(WidgetState::NONE).stroke,
+            Stroke::uniform_aligned(1.0, hex(text), StrokeAlign::Center),
+            "{scheme:?}"
+        );
+    }
+}
+
+/// K823 (probe Q37): a password field masks with U+25CF at once.
+#[test]
+fn a_password_field_masks_as_k823_says() {
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        assert_eq!(theme.input.password_mask, Some('\u{25cf}'), "{scheme:?}");
+        assert_eq!(theme.input.password_reveal_ms, Some(0), "{scheme:?}");
+        assert_eq!(theme.text_area.password_mask, None, "{scheme:?}");
+    }
+}
+
+/// K823 (probe Q37): a menu's scrollers 10 high.
+#[test]
+fn a_menu_s_scrollers_are_k823_s() {
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        let scroller = theme.menu.scroller(WidgetState::NONE);
+        assert_eq!(scroller.min_size, [None, Some(10.0)], "{scheme:?}");
+        assert_eq!(scroller.max_size, [None, Some(10.0)], "{scheme:?}");
+    }
+}
+
+/// K834 (probe Q37): the headings at 20, 15, 12, 10, 8 and 7 pt, bold, on lines 37, 28, 22, 18,
+/// 15 and 13, at the body font of 10 pt.
+#[test]
+fn a_rich_text_s_headings_are_k834_s() {
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        let headings = &theme.rich_text.headings;
+        for ((heading, points), line) in headings
+            .iter()
+            .zip([20.0, 15.0, 12.0, 10.0, 8.0, 7.0])
+            .zip([37.0, 28.0, 22.0, 18.0, 15.0, 13.0])
+        {
+            assert_eq!(
+                heading.defined_size,
+                Some(FontSize::Pt(points)),
+                "{scheme:?}"
+            );
+            // Qt's whole pixel size of the points at 96 dpi, as the body's (`font_px`)
+            assert_eq!(
+                heading.size_px,
+                qt_whole_px(points * 96.0 / 72.0),
+                "{scheme:?}"
+            );
+            assert_eq!(heading.weight, 700, "{scheme:?} {points}");
+            assert_eq!(heading.line_height, line, "{scheme:?} {points}");
+            assert!(
+                heading
+                    .stated
+                    .contains(TextStated::SIZE_PX | TextStated::WEIGHT | TextStated::LINE_HEIGHT),
+                "{scheme:?} {points}"
+            );
+        }
+    }
+}
+
+/// K835 (probe Q37): a rule's 1 px line in Text, #232629 / #fcfcfc, no margins.
+#[test]
+fn a_rich_text_rule_is_k835_s() {
+    for (theme, text) in both_schemes().into_iter().zip([0x232629, 0xfcfcfc]) {
+        let scheme = theme.context.scheme;
+        let rule = &theme.rich_text.rule;
+        assert_eq!(rule.fill, Paint::Solid(hex(text)), "{scheme:?}");
+        assert_eq!(rule.min_size, [None, Some(1.0)], "{scheme:?}");
+        assert_eq!(rule.max_size, [None, Some(1.0)], "{scheme:?}");
+        assert_eq!(rule.margin, Edges::ZERO, "{scheme:?}");
+    }
+}
+
+/// K836 (probe Q37): a table's fixed greys, #808080 right and bottom, #c0c0c0 between the cells,
+/// padding 4, the header bold.
+#[test]
+fn a_rich_text_table_has_k836_s_fixed_greys() {
+    let lines = |color: u32| {
+        let side = StrokeSide {
+            width: 1.0,
+            paint: Paint::Solid(hex(color)),
+        };
+        Stroke::sides(
+            StrokeSide::default(),
+            side.clone(),
+            side,
+            StrokeSide::default(),
+            StrokeAlign::Inside,
+        )
+    };
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        let rich = &theme.rich_text;
+        assert_eq!(rich.table.stroke, lines(0x808080), "{scheme:?}");
+        assert_eq!(rich.table_cell.stroke, lines(0xc0c0c0), "{scheme:?}");
+        assert_eq!(rich.table_cell.padding, Edges::all(4.0), "{scheme:?}");
+        assert_eq!(rich.table_header.weight, 700, "{scheme:?}");
+        assert!(rich.table_header.stated.contains(TextStated::WEIGHT));
+    }
+}
+
+/// K837 (probe Q37): a link in a document in the palette's Link, not underlined.
+#[test]
+fn a_rich_text_link_is_k837_s() {
+    for (theme, link) in both_schemes().into_iter().zip([0x2980b9, 0x1d99f3]) {
+        let scheme = theme.context.scheme;
+        let label = &theme.rich_text.link;
+        assert_eq!(label.color, hex(link), "{scheme:?}");
+        assert_eq!(label.decoration.kind, DecorationKind::None, "{scheme:?}");
+        assert!(
+            label
+                .stated
+                .contains(TextStated::COLOR | TextStated::DECORATION),
+            "{scheme:?}"
+        );
+    }
+}
+
+/// K838 (probe Q37, amended): a task's box, lines in Text centred on x 29 and 41 before the text
+/// at 44: 12 between the centres, the right one 3 before the text.
+#[test]
+fn a_rich_text_task_box_is_k838_s() {
+    for (theme, text) in both_schemes().into_iter().zip([0x232629, 0xfcfcfc]) {
+        let scheme = theme.context.scheme;
+        let task = &theme.rich_text.task_box;
+        assert_eq!(task.min_size, [Some(12.0), Some(12.0)], "{scheme:?}");
+        assert_eq!(task.max_size, [Some(12.0), Some(12.0)], "{scheme:?}");
+        assert_eq!(
+            task.stroke,
+            Stroke::uniform_aligned(1.0, hex(text), StrokeAlign::Center),
+            "{scheme:?}"
+        );
+        assert_eq!(44.0 - task.margin.right - 12.0, 29.0, "{scheme:?}");
+        assert!(task.stated.contains(PartStated::MARGIN_RIGHT), "{scheme:?}");
+    }
+}
+
+/// The colour of a uniform line, `None` for any other stroke.
+fn uniform_line(stroke: &Stroke) -> Option<Color> {
+    match stroke {
+        Stroke::Uniform { color, .. } => Some(*color),
+        _ => None,
+    }
+}
+
+/// K1007 (probe Q45): a checkable row's box in the check box's colours, state by state, as read.
+#[test]
+fn a_list_row_s_check_box_is_k1007_s() {
+    use WidgetState as S;
+    let light = [
+        (S::NONE, 0xfcfcfc, 0xc6c8c9),
+        (S::CHECKED, 0xc2e4f6, 0x3daee9),
+        (S::INDETERMINATE, 0xc2e4f6, 0x3daee9),
+        (S::HOVER, 0xfcfcfc, 0x3daee9),
+        (S::SELECTED, 0xfcfcfc, 0xc6c8c9),
+        (S::SELECTED | S::HOVER, 0xfcfcfc, 0x3daee9),
+        (S::DISABLED, 0xf0f0f0, 0xd6d7d9),
+        (S::DISABLED | S::HOVER, 0xf0f0f0, 0xd6d7d9),
+        (S::DISABLED | S::CHECKED, 0xeceded, 0xe3e5e7),
+    ];
+    let dark = [
+        (S::NONE, 0x292c30, 0x4c4e51),
+        (S::CHECKED, 0x2f5368, 0x3daee9),
+        (S::HOVER, 0x292c30, 0x3daee9),
+        (S::DISABLED, 0x272a2e, 0x2d3033),
+        (S::DISABLED | S::CHECKED, 0x24272b, 0x1f2124),
+    ];
+    for (theme, rows) in both_schemes().iter().zip([&light[..], &dark[..]]) {
+        for &(state, fill, line) in rows {
+            let check = theme.list.item_check(state);
+            let scheme = theme.context.scheme;
+            assert_eq!(check.fill, Paint::Solid(hex(fill)), "{scheme:?} {state:?}");
+            assert_eq!(
+                uniform_line(&check.stroke),
+                Some(hex(line)),
+                "{scheme:?} {state:?}"
+            );
+        }
+        // not read: a disabled partly checked box as a disabled checked one, as the check box's
+        // own model draws it
+        assert_eq!(
+            theme.list.item_check(S::DISABLED | S::INDETERMINATE),
+            theme.list.item_check(S::DISABLED | S::CHECKED)
+        );
+    }
+}
+
+/// K1005 (probe Q45): a menu scroller draws no ground, only its arrow in K43's colour.
+#[test]
+fn a_menu_scroller_is_k1005_s() {
+    for (theme, arrow) in both_schemes().iter().zip([0x424447, 0xdbdbdc]) {
+        let scroller = theme.menu.scroller(WidgetState::NONE);
+        assert_eq!(scroller.fill, Paint::None);
+        assert_eq!(scroller.stroke, Stroke::None);
+        assert_eq!(scroller.min_size[1], Some(10.0));
+        let icon = theme.menu.scroller_arrow(WidgetState::NONE);
+        assert_eq!(icon.color, hex(arrow));
+        assert_eq!(icon.size, 10.0);
+        // K42's arrow: its pen, as every Breeze arrow's (iced round 66)
+        assert_eq!(icon.stroke_width, Some(1.001));
+    }
+}
+
+/// K1000 (probe Q45): a tab bar's scroll arrow #3daee9 hovered and pressed, a disabled one as at
+/// rest under the pointer.
+#[test]
+fn a_tab_bar_s_scroll_arrow_is_k1000_s() {
+    for (theme, disabled) in both_schemes().iter().zip([0xaaacad, 0x5d5f61]) {
+        for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+            assert_eq!(theme.tab.scroll_arrow(state).color, hex(0x3daee9));
+        }
+        assert_eq!(
+            theme
+                .tab
+                .scroll_arrow(WidgetState::DISABLED | WidgetState::HOVER)
+                .color,
+            hex(disabled)
+        );
+    }
+}
+
+/// K1002, K1016 (probe Q45): the extension button hovered and pressed as a tool button, its arrow
+/// at the bar's icon size in the Window set's text colours.
+#[test]
+fn a_toolbar_s_extension_button_is_k1002_s() {
+    for (theme, arrow, disabled) in both_schemes()
+        .iter()
+        .zip([(0x232629, 0xa0a1a3), (0xfcfcfc, 0x686a6c)])
+        .map(|(theme, (arrow, disabled))| (theme, arrow, disabled))
+    {
+        for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+            let extension = theme.toolbar.extension_button(state);
+            let button = theme.toolbar.button(state);
+            assert_eq!(extension.fill, button.fill, "{state:?}");
+            assert_eq!(extension.stroke, button.stroke, "{state:?}");
+            assert_eq!(extension.corners, button.corners, "{state:?}");
+            assert_eq!(uniform_line(&extension.stroke), Some(hex(0x3daee9)));
+        }
+        let rest = theme.toolbar.extension_button(WidgetState::NONE);
+        assert_eq!(rest.fill, Paint::None);
+        assert_eq!(rest.stroke, Stroke::None);
+        let icon = theme.toolbar.extension_arrow(WidgetState::NONE);
+        assert_eq!(icon.size, 22.0);
+        assert_eq!(icon.color, hex(arrow));
+        assert_eq!(
+            theme.toolbar.extension_arrow(WidgetState::DISABLED).color,
+            hex(disabled)
+        );
+    }
+}
+
+/// K1009 (probe Q45): a tab bar's focus line for every focus, the window made active included.
+#[test]
+fn a_tab_s_focus_line_is_drawn_for_every_focus() {
+    use crate::style::FocusTrigger;
+    for theme in both_schemes() {
+        let tab = theme.tab.tab(WidgetState::SELECTED);
+        assert_eq!(
+            tab.focus.as_ref().and_then(|focus| focus.trigger),
+            Some(FocusTrigger::Always)
+        );
+    }
+}
+
+/// K986 (probe Q44): the user's kwinrc layout, as the reader read it, is the title bar's; none
+/// read leaves K915's.
+#[test]
+fn a_caption_layout_read_from_kwinrc_is_the_title_bar_s() {
+    use crate::window::{CaptionButtonKind, CaptionLayout};
+    let read = CaptionLayout::new(
+        Arc::from([
+            CaptionButtonKind::Close,
+            CaptionButtonKind::Maximize,
+            CaptionButtonKind::Minimize,
+        ]),
+        Arc::from([CaptionButtonKind::WindowIcon]),
+    );
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(SystemOverrides {
+                scheme: Some(ctx.scheme),
+                caption_layout: Some(read.clone()),
+                ..SystemOverrides::default()
+            })
+            .resolve(&ctx);
+        assert_eq!(theme.window.caption_layout.as_ref(), Some(&read));
+        let plain = Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(SystemOverrides {
+                scheme: Some(ctx.scheme),
+                ..SystemOverrides::default()
+            })
+            .resolve(&ctx);
+        assert_eq!(
+            plain.window.caption_layout.map(|layout| layout.leading),
+            Some(Arc::from([CaptionButtonKind::WindowIcon]))
+        );
+    }
+}
+
+/// K986 (probe Q44): a kwinrc layout the reader refuses (`ButtonsOnLeft=M_X`, a spacer the model
+/// does not lay) leaves the title bar's layout unstated, not K915's default, which KWin does not
+/// draw then.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn a_refused_kwinrc_layout_states_no_caption_layout() {
+    use crate::kde::{create_kde_parser, read_kconfig};
+    let mut kwinrc = create_kde_parser();
+    read_kconfig(
+        &mut kwinrc,
+        "[org.kde.kdecoration2]\nButtonsOnLeft=M_X\nButtonsOnRight=IA\n",
+    );
+    let read = crate::reader::kde::caption_layout(&kwinrc);
+    assert!(read.unread && read.layout.is_none() && !read.reports.is_empty());
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(SystemOverrides {
+                scheme: Some(ctx.scheme),
+                caption_layout: read.layout.clone(),
+                caption_layout_unread: read.unread,
+                ..SystemOverrides::default()
+            })
+            .resolve(&ctx);
+        assert_eq!(theme.window.caption_layout, None);
+    }
+}
+
+/// K988 (probe Q44, as corrected 2026-12-25): a maximized window's title bar square in the normal
+/// one's fill, 28 high as the normal one's (K914 as corrected, K1036, K1050), its frame without
+/// line, corners or shadow.
+#[test]
+fn a_maximized_window_is_k988_s() {
+    use crate::window::WindowState;
+    let maximized = WindowState {
+        maximized: true,
+        ..WindowState::default()
+    };
+    for (ctx, active, inactive) in [
+        (ThemeContext::light(), 0xdee0e2, 0xeff0f1),
+        (ThemeContext::dark(), 0x292c30, 0x202326),
+    ] {
+        for (on, fill) in [(true, active), (false, inactive)] {
+            let theme =
+                Theme::preset(Preset::KdeBreeze).resolve(&ctx.clone().with_window_active(on));
+            let bar = theme.window.title_bar(maximized);
+            assert_eq!(bar.fill, Paint::Solid(hex(fill)), "{on}");
+            assert_eq!(bar.corners, Corners::NONE, "{on}");
+            for state in [WindowState::default(), maximized] {
+                assert_eq!(
+                    theme.window.title_bar_height(state),
+                    Some(28.0),
+                    "{on} {state:?}"
+                );
+                assert_eq!(theme.window.title_bar(state).max_size, [None, None]);
+            }
+            let frame = theme.window.frame(maximized);
+            assert_eq!(frame.stroke, Stroke::None, "{on}");
+            assert_eq!(frame.corners, Corners::NONE, "{on}");
+            assert_eq!(frame.shadows, None, "{on}");
+        }
+    }
+}
+
+/// K1106, K1107, K1111: KWin lays its bar by `[WM] activeFont`, 28 high under its default, Noto
+/// Sans 10 at weight 400 or 700, 40 under Noto Sans 14; so the bar's height, the icon's box and
+/// its margin are stated where the title font is unset or Noto Sans 10 pt upright, and none of
+/// them under another font, the icon's colour kept (K970).
+#[test]
+fn the_title_bar_s_sizes_hold_under_kwin_s_default_title_font_alone_as_k1106_reads() {
+    use crate::window::{CaptionButtonKind, WindowState};
+    let maximized = WindowState {
+        maximized: true,
+        ..WindowState::default()
+    };
+    let font = |family: &str, size: f32, weight: Option<u16>| OsFont {
+        family: Some(Arc::from(family)),
+        size: Some(FontSize::Pt(size)),
+        weight,
+        ..OsFont::default()
+    };
+    for (title_font, stated) in [
+        (None, true),
+        (Some(font(FONT_FAMILY, FONT_SIZE_PT, None)), true),
+        (
+            Some(font(FONT_FAMILY, FONT_SIZE_PT, Some(FONT_WEIGHT))),
+            true,
+        ),
+        (Some(font(FONT_FAMILY, 14.0, None)), false),
+        (
+            Some(font(
+                FONT_FAMILY,
+                FONT_SIZE_PT,
+                Some(TITLE_FONT_BOLD_WEIGHT),
+            )),
+            true,
+        ),
+        (Some(font(FONT_FAMILY, FONT_SIZE_PT, Some(300))), false),
+        (Some(font("DejaVu LGC Sans", 12.0, None)), false),
+        (Some(font("DejaVu LGC Sans", FONT_SIZE_PT, None)), false),
+        (
+            Some(OsFont {
+                style: Some(FontStyle::Italic),
+                ..font(FONT_FAMILY, FONT_SIZE_PT, None)
+            }),
+            false,
+        ),
+        (
+            Some(OsFont {
+                style: Some(FontStyle::Normal),
+                ..font(FONT_FAMILY, FONT_SIZE_PT, None)
+            }),
+            true,
+        ),
+    ] {
+        let theme = light_with(SystemOverrides {
+            title_bar_font: title_font.clone(),
+            ..system(None)
+        });
+        let window = &theme.window;
+        for state in [WindowState::default(), maximized] {
+            assert_eq!(
+                window.title_bar_height(state),
+                stated.then_some(TITLE_BAR_HEIGHT),
+                "{title_font:?} {state:?}"
+            );
+        }
+        let button = window.caption_button(CaptionButtonKind::WindowIcon, WidgetState::NONE);
+        let side = stated.then_some(WINDOW_ICON_BOX);
+        assert_eq!(button.min_size, [side, side], "{title_font:?}");
+        assert_eq!(button.max_size, [side, side], "{title_font:?}");
+        let margin = if stated { WINDOW_ICON_MARGIN } else { 0.0 };
+        assert_eq!(
+            [button.margin.top, button.margin.left],
+            [margin, margin],
+            "{title_font:?}"
+        );
+        let icon = window.caption_icon(CaptionButtonKind::WindowIcon, WidgetState::NONE);
+        assert_eq!(
+            icon.stated.contains(IconStated::SIZE),
+            stated,
+            "{title_font:?}"
+        );
+        assert!(icon.stated.contains(IconStated::COLOR), "{title_font:?}");
+    }
+}
+
+/// K1109 (probe Q52), K1131 (probe Q55): under KWin's default title font the minimize, maximize
+/// and close buttons and the icon's box are 20 square, 4 below the bar's top and 4 from their
+/// neighbour or the frame's edge toward the end of the layout that holds them, the pitch 24, laid
+/// in the title bar's direction (K972): KWin's layout's buttons at the trailing end, a kwinrc
+/// layout's where it puts them (the icon at the trailing end too); under a refused layout their
+/// size and top margin alone; none of it under another title font the reader gave no T for. The
+/// restore button (K1129) at the maximize button's place.
+#[test]
+fn the_caption_buttons_are_k1109_s_in_the_title_bar_s_direction() {
+    use crate::window::{CaptionButtonKind, CaptionLayout};
+    let margins = PartStated::MARGIN_TOP
+        | PartStated::MARGIN_RIGHT
+        | PartStated::MARGIN_BOTTOM
+        | PartStated::MARGIN_LEFT;
+    let kinds = [
+        CaptionButtonKind::Minimize,
+        CaptionButtonKind::Maximize,
+        CaptionButtonKind::Close,
+    ];
+    let kwin = CaptionLayout::new(Arc::from([CaptionButtonKind::WindowIcon]), Arc::from(kinds));
+    let swapped = CaptionLayout::new(Arc::from(kinds), Arc::from([CaptionButtonKind::WindowIcon]));
+    let large = OsFont {
+        family: Some(Arc::from(FONT_FAMILY)),
+        size: Some(FontSize::Pt(14.0)),
+        ..OsFont::default()
+    };
+    // (title font, layout, unread, sizes stated, the buttons at the leading end, the icon there)
+    let cases = [
+        (None, None, false, true, Some(false), Some(true)),
+        (None, Some(kwin), false, true, Some(false), Some(true)),
+        (Some(large), None, false, false, None, None),
+        (None, Some(swapped), false, true, Some(true), Some(false)),
+        (None, None, true, true, None, None),
+    ];
+    for (title_font, layout, unread, stated, buttons_leading, icon_leading) in cases {
+        for scheme in [Scheme::Light, Scheme::Dark] {
+            for decoration in [Direction::Ltr, Direction::Rtl] {
+                let want = |leading: Option<bool>| match leading {
+                    None => (Edges::new(4.0, 0.0, 0.0, 0.0), PartStated::MARGIN_TOP),
+                    Some(leading) if leading == (decoration == Direction::Ltr) => (
+                        Edges::new(4.0, 0.0, 0.0, 4.0),
+                        PartStated::MARGIN_TOP | PartStated::MARGIN_LEFT,
+                    ),
+                    Some(_) => (
+                        Edges::new(4.0, 4.0, 0.0, 0.0),
+                        PartStated::MARGIN_TOP | PartStated::MARGIN_RIGHT,
+                    ),
+                };
+                let ctx = ThemeContext::default()
+                    .with_scheme(scheme)
+                    .with_decoration_direction(decoration);
+                let theme = Theme::preset(Preset::KdeBreeze)
+                    .with_system_overrides(SystemOverrides {
+                        scheme: Some(scheme),
+                        title_bar_font: title_font.clone(),
+                        caption_layout: layout.clone(),
+                        caption_layout_unread: unread,
+                        ..SystemOverrides::default()
+                    })
+                    .resolve(&ctx);
+                let at = format!("{title_font:?} {layout:?} {unread} {scheme:?} {decoration:?}");
+                let placed = kinds
+                    .into_iter()
+                    .chain([CaptionButtonKind::Restore])
+                    .map(|kind| (kind, buttons_leading))
+                    .chain([(CaptionButtonKind::WindowIcon, icon_leading)]);
+                for (kind, leading) in placed {
+                    for state in [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED] {
+                        let button = theme.window.caption_button(kind, state);
+                        let side = stated.then_some(CAPTION_BUTTON_SIDE);
+                        assert_eq!(button.min_size, [side, side], "{at} {kind:?}");
+                        assert_eq!(button.max_size, [side, side], "{at} {kind:?}");
+                        if stated {
+                            let (margin, sides) = want(leading);
+                            assert_eq!(button.margin, margin, "{at} {kind:?}");
+                            assert_eq!(button.stated & margins, sides, "{at} {kind:?}");
+                        } else {
+                            assert!((button.stated & margins).is_empty(), "{at} {kind:?}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(
+        CAPTION_BUTTON_SIDE + CAPTION_BUTTON_MARGIN,
+        24.0,
+        "K1109's pitch"
+    );
+}
+
+/// K1107, K1133, K1134 (probes Q52, Q55): under the default title font the title bar's height, the
+/// icon's box and the caption buttons are stated where the border size is one Q55 read (with or
+/// without side borders; `BorderSizeAuto` true or unset ignores `BorderSize`, false with none is
+/// `Normal`) and the button size is unset or one that takes no effect, and not where the system
+/// writes a `[WM] activeFont` the reader could not read (review 76, S1 and S3), a button size or
+/// a border size Q55 did not read, or a font DPI forced to another than 96 in an X11 session
+/// (review 78, M1: Plasma applies kcmfonts' `forceFontDPI` on X11 alone, and one of 0 or below or
+/// no number forces none, docs/platform-facts.md §1.3.7).
+#[test]
+fn the_title_bar_s_sizes_hold_under_q52_s_decoration_settings_alone() {
+    use crate::window::{CaptionButtonKind, WindowState};
+    let cases = [
+        (SystemOverrides::default(), true),
+        (
+            SystemOverrides {
+                kde_title_bar_font_unread: true,
+                ..SystemOverrides::default()
+            },
+            false,
+        ),
+        (
+            SystemOverrides {
+                kde_decoration_border_size_auto: Some(true),
+                kde_decoration_border_size: Some(Arc::from("Normal")),
+                ..SystemOverrides::default()
+            },
+            true,
+        ),
+        (
+            SystemOverrides {
+                kde_decoration_border_size_auto: Some(false),
+                ..SystemOverrides::default()
+            },
+            true,
+        ),
+        (
+            SystemOverrides {
+                kde_decoration_border_size_auto: Some(false),
+                kde_decoration_border_size: Some(Arc::from("Large")),
+                ..SystemOverrides::default()
+            },
+            true,
+        ),
+        (
+            SystemOverrides {
+                kde_decoration_border_size_auto: Some(false),
+                kde_decoration_border_size: Some(Arc::from("Gigantic")),
+                ..SystemOverrides::default()
+            },
+            false,
+        ),
+        (
+            SystemOverrides {
+                kde_forced_font_dpi: Some(Arc::from("96")),
+                kde_x11_session: Some(true),
+                ..SystemOverrides::default()
+            },
+            true,
+        ),
+        (
+            SystemOverrides {
+                kde_forced_font_dpi: Some(Arc::from("120")),
+                kde_x11_session: Some(true),
+                ..SystemOverrides::default()
+            },
+            false,
+        ),
+        (
+            SystemOverrides {
+                kde_forced_font_dpi: Some(Arc::from("120")),
+                kde_x11_session: Some(false),
+                ..SystemOverrides::default()
+            },
+            true,
+        ),
+        (
+            SystemOverrides {
+                kde_forced_font_dpi: Some(Arc::from("120")),
+                ..SystemOverrides::default()
+            },
+            true,
+        ),
+        (
+            SystemOverrides {
+                kde_forced_font_dpi: Some(Arc::from("0")),
+                kde_x11_session: Some(true),
+                ..SystemOverrides::default()
+            },
+            true,
+        ),
+        (
+            SystemOverrides {
+                kde_forced_font_dpi: Some(Arc::from("-1")),
+                kde_x11_session: Some(true),
+                ..SystemOverrides::default()
+            },
+            true,
+        ),
+        (
+            SystemOverrides {
+                kde_forced_font_dpi: Some(Arc::from("off")),
+                kde_x11_session: Some(true),
+                ..SystemOverrides::default()
+            },
+            true,
+        ),
+        (
+            SystemOverrides {
+                kde_decoration_border_size: Some(Arc::from("Large")),
+                ..SystemOverrides::default()
+            },
+            true,
+        ),
+        (
+            SystemOverrides {
+                kde_decoration_border_size_auto: Some(false),
+                kde_decoration_border_size: Some(Arc::from("None")),
+                ..SystemOverrides::default()
+            },
+            true,
+        ),
+        (
+            SystemOverrides {
+                kde_decoration_button_size: Some(Arc::from("ButtonOversized")),
+                ..SystemOverrides::default()
+            },
+            true,
+        ),
+        (
+            SystemOverrides {
+                kde_decoration_button_size: Some(Arc::from("Large")),
+                ..SystemOverrides::default()
+            },
+            false,
+        ),
+    ];
+    for (overrides, stated) in cases {
+        let theme = light_with(SystemOverrides {
+            title_bar_font: overrides.title_bar_font.clone(),
+            kde_title_bar_font_unread: overrides.kde_title_bar_font_unread,
+            kde_decoration_border_size_auto: overrides.kde_decoration_border_size_auto,
+            kde_decoration_border_size: overrides.kde_decoration_border_size.clone(),
+            kde_decoration_button_size: overrides.kde_decoration_button_size.clone(),
+            kde_forced_font_dpi: overrides.kde_forced_font_dpi.clone(),
+            kde_x11_session: overrides.kde_x11_session,
+            ..system(None)
+        });
+        let window = &theme.window;
+        let at = format!("{overrides:?}");
+        assert_eq!(
+            window.title_bar_height(WindowState::default()),
+            stated.then_some(TITLE_BAR_HEIGHT),
+            "{at}"
+        );
+        let icon_box = window.caption_button(CaptionButtonKind::WindowIcon, WidgetState::NONE);
+        let side = stated.then_some(WINDOW_ICON_BOX);
+        assert_eq!(icon_box.min_size, [side, side], "{at}");
+        let close = window.caption_button(CaptionButtonKind::Close, WidgetState::NONE);
+        let side = stated.then_some(CAPTION_BUTTON_SIDE);
+        assert_eq!(close.min_size, [side, side], "{at}");
+    }
+}
+
+/// K1107 to K1109, K1119 to K1123, K1133 to K1135 (probes Q52, Q54, Q55): under a title font
+/// other than KWin's default or a button size other than the default, the button B = k g, the bar
+/// max(B, H) + 4s, the icon's box and each button B with the margin 2s, from the "M" height T
+/// (g = 2 · ceil(T / 2), s = floor(g / 4)) and the font's height H from its line metrics; the
+/// readings of K1107 (Noto Sans 6, 14 and 24 pt: 24, 40, 72) and K1133 (each button size at g 10
+/// and 14); only at the scale 1, the hint style unread or slight, antialiasing unread or on, and
+/// no side borders; H the font's `height()`, with a line gap too (K1154); nothing where the reader
+/// gave no T (a face outside group A, or none found), under a button size Q55 did not read, and no
+/// maximized bar.
+#[test]
+fn another_title_font_lays_the_bar_by_its_m_height() {
+    use crate::typography::{Antialiasing, TextRendering};
+    use crate::window::{CaptionButtonKind, WindowState};
+    let noto = |points: f32| {
+        let mut font = OsFont::new(
+            Some(Arc::from("Noto Sans")),
+            Some(FontSize::Pt(points)),
+            None,
+            None,
+            None,
+        );
+        font.line_metrics = Some(FONT_FACE);
+        font
+    };
+    let at_one = ThemeContext::light().with_display_scale(1.0);
+    let rendering =
+        |antialiasing, hinting| Some(TextRendering::new(antialiasing, hinting, None, None));
+    let font_at = |points: f32, m_height: Option<u32>, text_rendering| SystemOverrides {
+        title_bar_font: Some(noto(points)),
+        kde_title_font_m_height: m_height,
+        text_rendering,
+        ..system(None)
+    };
+    let with = |m_height: Option<u32>, text_rendering| font_at(14.0, m_height, text_rendering);
+    let px_font = |pixels: f32, m_height: Option<u32>| SystemOverrides {
+        title_bar_font: Some(OsFont {
+            size: Some(FontSize::Px(pixels)),
+            ..noto(14.0)
+        }),
+        kde_title_font_m_height: m_height,
+        ..system(None)
+    };
+    let sized = |overrides: SystemOverrides, size: &str| SystemOverrides {
+        kde_decoration_button_size: Some(Arc::from(size)),
+        ..overrides
+    };
+    let mut gapped = noto(14.0);
+    gapped.line_metrics = Some(FaceLineMetrics {
+        line_gap: 200,
+        ..FONT_FACE
+    });
+    let cases = [
+        (
+            with(Some(14), None),
+            at_one.clone(),
+            Some((40.0, 28.0, 6.0)),
+        ),
+        (
+            with(
+                Some(14),
+                rendering(Some(Antialiasing::Grayscale), Some(FontHinting::Slight)),
+            ),
+            at_one.clone(),
+            Some((40.0, 28.0, 6.0)),
+        ),
+        (
+            font_at(6.0, Some(7), None),
+            at_one.clone(),
+            Some((24.0, 16.0, 4.0)),
+        ),
+        (
+            font_at(24.0, Some(24), None),
+            at_one.clone(),
+            Some((72.0, 48.0, 12.0)),
+        ),
+        (
+            sized(with(Some(14), None), "ButtonTiny"),
+            at_one.clone(),
+            Some((38.0, 14.0, 6.0)),
+        ),
+        (
+            sized(with(Some(14), None), "ButtonSmall"),
+            at_one.clone(),
+            Some((38.0, 21.0, 6.0)),
+        ),
+        (
+            sized(with(Some(14), None), "ButtonLarge"),
+            at_one.clone(),
+            Some((47.0, 35.0, 6.0)),
+        ),
+        (
+            sized(with(Some(14), None), "4"),
+            at_one.clone(),
+            Some((61.0, 49.0, 6.0)),
+        ),
+        (
+            sized(system(None), "ButtonTiny"),
+            at_one.clone(),
+            Some((26.0, 10.0, 4.0)),
+        ),
+        (
+            sized(system(None), "ButtonSmall"),
+            at_one.clone(),
+            Some((26.0, 15.0, 4.0)),
+        ),
+        (
+            sized(system(None), "3"),
+            at_one.clone(),
+            Some((33.0, 25.0, 4.0)),
+        ),
+        (
+            sized(system(None), "ButtonVeryLarge"),
+            at_one.clone(),
+            Some((43.0, 35.0, 4.0)),
+        ),
+        (
+            sized(system(None), "ButtonHuge"),
+            ThemeContext::light(),
+            Some((28.0, 20.0, 4.0)),
+        ),
+        (
+            sized(system(None), "ButtonLarge"),
+            ThemeContext::light(),
+            None,
+        ),
+        (sized(system(None), "Large"), at_one.clone(), None),
+        // K1154 (probe Q60): the bar follows height(), a line gap or not: H + 4s past B
+        (
+            sized(
+                SystemOverrides {
+                    title_bar_font: Some(gapped),
+                    kde_title_font_m_height: Some(14),
+                    ..system(None)
+                },
+                "ButtonTiny",
+            ),
+            at_one.clone(),
+            Some((38.0, 14.0, 6.0)),
+        ),
+        (with(None, None), at_one.clone(), None),
+        (with(Some(14), None), ThemeContext::light(), None),
+        (
+            with(Some(14), None),
+            ThemeContext::light().with_display_scale(2.0),
+            None,
+        ),
+        // review 78, MINOR 1: the UI font's hint style does not gate the title bar; the title
+        // font's own (`kde_title_font_hinting`) alone does
+        (
+            with(Some(14), rendering(None, Some(FontHinting::Full))),
+            at_one.clone(),
+            Some((40.0, 28.0, 6.0)),
+        ),
+        (
+            SystemOverrides {
+                kde_title_font_hinting: Some(FontHinting::Full),
+                ..with(Some(14), None)
+            },
+            at_one.clone(),
+            None,
+        ),
+        (
+            with(Some(14), rendering(Some(Antialiasing::None), None)),
+            at_one.clone(),
+            None,
+        ),
+        (
+            SystemOverrides {
+                kde_decoration_border_size_auto: Some(false),
+                ..sized(with(Some(14), None), "ButtonLarge")
+            },
+            at_one.clone(),
+            None,
+        ),
+        (
+            SystemOverrides {
+                kde_decoration_border_size_auto: Some(false),
+                kde_decoration_border_size: Some(Arc::from("Gigantic")),
+                ..with(Some(14), None)
+            },
+            at_one.clone(),
+            None,
+        ),
+        // review 77, S1: K1107's Noto Sans 9 and 11 (12 and 15 px, T 9 and 10) draw the default's
+        // 28, 20 and 4, but no maximized bar was read under them; Q52 read Noto Sans 11's height()
+        // and lineSpacing() 20 and 20 (no line gap), so H is not ambiguous at B 20
+        (
+            font_at(9.0, Some(9), None),
+            at_one.clone(),
+            Some((28.0, 20.0, 4.0)),
+        ),
+        (
+            font_at(11.0, Some(10), None),
+            at_one.clone(),
+            Some((28.0, 20.0, 4.0)),
+        ),
+        // review 77, S2: only at the 6 to 48 px Q54 read
+        (px_font(5.0, Some(4)), at_one.clone(), None),
+        (px_font(49.0, Some(35)), at_one.clone(), None),
+        (
+            px_font(48.0, Some(34)),
+            at_one.clone(),
+            Some((100.0, 68.0, 16.0)),
+        ),
+        // review 77, S4: a pixel size that is not whole, none, and no usable line metrics
+        (px_font(13.5, Some(9)), at_one.clone(), None),
+        (
+            SystemOverrides {
+                title_bar_font: Some(OsFont {
+                    size: None,
+                    ..noto(14.0)
+                }),
+                ..with(Some(14), None)
+            },
+            at_one.clone(),
+            None,
+        ),
+        (
+            SystemOverrides {
+                title_bar_font: Some(OsFont {
+                    line_metrics: None,
+                    ..noto(14.0)
+                }),
+                ..with(Some(14), None)
+            },
+            at_one.clone(),
+            None,
+        ),
+        (
+            SystemOverrides {
+                title_bar_font: Some(OsFont {
+                    line_metrics: Some(FaceLineMetrics {
+                        units_per_em: 0,
+                        ..FONT_FACE
+                    }),
+                    ..noto(14.0)
+                }),
+                ..with(Some(14), None)
+            },
+            at_one.clone(),
+            None,
+        ),
+        // review 77, S3: Q54 ran greyscale antialiasing; subpixel was not read
+        (
+            with(Some(14), rendering(Some(Antialiasing::Subpixel), None)),
+            at_one.clone(),
+            None,
+        ),
+        // core round 78: the title font's own hint style wins over the UI font's
+        (
+            SystemOverrides {
+                kde_title_font_hinting: Some(FontHinting::Full),
+                ..with(Some(14), rendering(None, Some(FontHinting::Slight)))
+            },
+            at_one.clone(),
+            None,
+        ),
+        (
+            SystemOverrides {
+                kde_title_font_hinting: Some(FontHinting::Slight),
+                ..with(Some(14), rendering(None, Some(FontHinting::Full)))
+            },
+            at_one.clone(),
+            Some((40.0, 28.0, 6.0)),
+        ),
+        // core round 78, review 78 M1: a font DPI forced to another than 96 states nothing in an
+        // X11 session, and is not applied on Wayland or where the session is unknown
+        (
+            SystemOverrides {
+                kde_forced_font_dpi: Some(Arc::from("120")),
+                kde_x11_session: Some(true),
+                ..with(Some(14), None)
+            },
+            at_one.clone(),
+            None,
+        ),
+        (
+            SystemOverrides {
+                kde_forced_font_dpi: Some(Arc::from("120")),
+                kde_x11_session: Some(false),
+                ..with(Some(14), None)
+            },
+            at_one.clone(),
+            Some((40.0, 28.0, 6.0)),
+        ),
+        (
+            SystemOverrides {
+                kde_decoration_border_size_auto: Some(false),
+                kde_decoration_border_size: Some(Arc::from("NoSides")),
+                ..with(Some(14), None)
+            },
+            at_one.clone(),
+            Some((40.0, 28.0, 6.0)),
+        ),
+    ];
+    for (overrides, ctx, sizes) in cases {
+        let at = format!(
+            "{:?} {:?} {:?}",
+            overrides.title_bar_font, overrides.text_rendering, ctx.display_scale
+        );
+        let default_font = overrides.title_bar_font.is_none();
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(overrides)
+            .resolve(&ctx);
+        let window = &theme.window;
+        assert_eq!(
+            window.title_bar_height(WindowState::default()),
+            sizes.map(|(bar, _, _)| bar),
+            "{at}"
+        );
+        let maximized = WindowState {
+            maximized: true,
+            ..WindowState::default()
+        };
+        assert_eq!(
+            window.title_bar_height(maximized),
+            (sizes == Some((28.0, 20.0, 4.0)) && default_font).then_some(TITLE_BAR_HEIGHT),
+            "{at}"
+        );
+        let side = sizes.map(|(_, side, _)| side);
+        for kind in [
+            CaptionButtonKind::WindowIcon,
+            CaptionButtonKind::Minimize,
+            CaptionButtonKind::Maximize,
+            CaptionButtonKind::Close,
+        ] {
+            let button = window.caption_button(kind, WidgetState::NONE);
+            assert_eq!(button.min_size, [side, side], "{at} {kind:?}");
+            assert_eq!(button.max_size, [side, side], "{at} {kind:?}");
+            if let Some((_, _, margin)) = sizes {
+                let want = if kind == CaptionButtonKind::WindowIcon {
+                    Edges::new(margin, 0.0, 0.0, margin)
+                } else {
+                    Edges::new(margin, margin, 0.0, 0.0)
+                };
+                assert_eq!(button.margin, want, "{at} {kind:?}");
+            }
+        }
+        let icon = window.caption_icon(CaptionButtonKind::WindowIcon, WidgetState::NONE);
+        assert_eq!(
+            icon.stated.contains(IconStated::SIZE).then_some(icon.size),
+            side,
+            "{at}"
+        );
+    }
+}
+
+/// K1107 to K1111 (probe Q52), its 22 cases as kdeglobals: the fit, bar 2g + 4s, box 2g at
+/// (2s, 2s), with g = 2 · ceil(T / 2) and s = floor(g / 4), gives the stated 28, 20 and 4 at the
+/// default font's T of 9; the sizes are stated in the six cases whose `[WM] activeFont` is unset
+/// or Noto Sans 10 (bold included), and in none of the other 16 from kdeglobals alone, whose T
+/// (the hinted "M") the reader computes from the system's faces (K1120, not here, and with no
+/// display scale given), also where KWin draws 28 there (Noto Sans 9 and 11, DejaVu at 10).
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn the_title_bar_s_sizes_are_stated_in_q52_s_default_cases_alone() {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::{CaptionButtonKind, WindowState};
+
+    let (g, s) = {
+        let t: u32 = 9;
+        let g = 2 * t.div_ceil(2);
+        (g, g / 4)
+    };
+    assert_eq!(
+        [2 * g + 4 * s, 2 * g, 2 * s],
+        [28_u32, 20, 4],
+        "K1107's fit at the default font"
+    );
+    assert_eq!(
+        [TITLE_BAR_HEIGHT, WINDOW_ICON_BOX, WINDOW_ICON_MARGIN],
+        [28.0, 20.0, 4.0]
+    );
+    let active = |font: &str| format!("[WM]\nactiveFont={font},-1,5,400,0,0,0,0,0,0,0,0,0,0,1\n");
+    let mut cases: Vec<(String, bool)> = [6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24]
+        .into_iter()
+        .map(|pt| (active(&format!("Noto Sans,{pt}")), pt == 10))
+        .collect();
+    cases.extend([
+        (String::new(), true),
+        (
+            "[WM]\nactiveFont=Noto Sans,10,-1,5,700,0,0,0,0,0,0,0,0,0,0,1\n".to_owned(),
+            true,
+        ),
+        (active("DejaVu Sans Mono,10"), false),
+        (active("DejaVu Sans Mono,14"), false),
+        (active("DejaVu Serif,10"), false),
+        (active("DejaVu Serif,14"), false),
+        (
+            "[General]\nfont=Noto Sans,16,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\n".to_owned(),
+            true,
+        ),
+        (
+            "[WM]\nfont=Noto Sans,16,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\n".to_owned(),
+            true,
+        ),
+        (
+            "[WM]\ninactiveFont=Noto Sans,16,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\n".to_owned(),
+            true,
+        ),
+    ]);
+    assert_eq!(cases.len(), 22);
+    for (kdeglobals, stated) in &cases {
+        let mut ini = crate::kde::create_kde_parser();
+        crate::kde::read_kconfig(&mut ini, kdeglobals);
+        let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+        for active in [true, false] {
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(snapshot.overrides.clone())
+                .resolve(&snapshot.context.clone().with_window_active(active));
+            let window = &theme.window;
+            assert_eq!(
+                window.title_bar_height(WindowState::default()),
+                stated.then_some(TITLE_BAR_HEIGHT),
+                "{kdeglobals:?} {active}"
+            );
+            let side = stated.then_some(WINDOW_ICON_BOX);
+            let button = window.caption_button(CaptionButtonKind::WindowIcon, WidgetState::NONE);
+            assert_eq!(button.min_size, [side, side], "{kdeglobals:?} {active}");
+        }
+    }
+    // A font string the reader refuses (three fields) is not known to be the default
+    // (review 76, S1): read as present but unread, and nothing stated.
+    let mut ini = crate::kde::create_kde_parser();
+    crate::kde::read_kconfig(&mut ini, "[WM]\nactiveFont=Noto Sans,10,-1\n");
+    let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+    assert_eq!(snapshot.overrides.title_bar_font, None);
+    assert!(snapshot.overrides.kde_title_bar_font_unread);
+    let theme = Theme::preset(Preset::KdeBreeze)
+        .with_system_overrides(snapshot.overrides.clone())
+        .resolve(&snapshot.context);
+    assert_eq!(theme.window.title_bar_height(WindowState::default()), None);
+    let mut ini = crate::kde::create_kde_parser();
+    crate::kde::read_kconfig(&mut ini, "");
+    assert!(
+        !snapshot_from_kdeglobals(&ini, None, None)
+            .overrides
+            .kde_title_bar_font_unread
+    );
+}
+
+/// K993 (probe Q44): a combo box's row theme icon is the list's item icon: unchanged at rest,
+/// current and hovered, greyed at half its alpha in a disabled row (the rule fits the theme
+/// icons; K993's pattern pixmap greys otherwise). It held before K993: the test confirms it.
+#[test]
+fn a_combo_box_row_theme_icon_is_k993_s() {
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        for state in [WidgetState::NONE, WidgetState::SELECTED, WidgetState::HOVER] {
+            let icon = theme.list.item_icon(state);
+            assert!(
+                !icon.stated.intersects(
+                    IconStated::OPACITY | IconStated::RENDERING_MODE | IconStated::COLOR
+                ),
+                "{scheme:?} {state:?}"
+            );
+        }
+        let disabled = theme.list.item_icon(WidgetState::DISABLED);
+        assert_eq!(disabled.opacity, 0.5, "{scheme:?}");
+        assert_eq!(
+            disabled.rendering_mode,
+            IconRenderingMode::Grayscale,
+            "{scheme:?}"
+        );
+    }
+}
+
+/// K991, K992 (probe Q44): Qt's lines 18 apart for Noto Sans 10, each on its own device row: a
+/// `QPlainTextEdit`'s blocks at 4, 22 and 40 with ink tops 23 and 22 rows apart at 1.25, 18 at 1
+/// and 27 at 1.5.
+#[test]
+fn qt_s_line_boxes_are_k991_s() {
+    use crate::typography::TextMetrics;
+    let theme = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let metrics = theme.typography.text_metrics;
+    assert_eq!(metrics, Some(TextMetrics::QtFontMetrics));
+    let metrics = TextMetrics::QtFontMetrics;
+    let advance = metrics.line_advance(&theme.typography.body);
+    assert_eq!(advance, 18.0);
+    let gaps = |scale: f32| {
+        let rows = [0, 1, 2].map(|line| metrics.line_device_row(4.0, advance, line, scale));
+        [rows[1] - rows[0], rows[2] - rows[1]]
+    };
+    assert_eq!(gaps(1.0), [18.0, 18.0]);
+    assert_eq!(gaps(1.25), [23.0, 22.0]);
+    assert_eq!(gaps(1.5), [27.0, 27.0]);
+}
+
+/// Review 77, MINOR 3: every breezerc `ButtonSize` value K1133 read, as the button's side in half
+/// grid units, and none for a value it did not read.
+#[test]
+fn every_button_size_q55_read_is_k1133_s() {
+    for (value, halves) in [
+        (None, Some(4)),
+        (Some("ButtonTiny"), Some(2)),
+        (Some("0"), Some(2)),
+        (Some("ButtonSmall"), Some(3)),
+        (Some("1"), Some(3)),
+        (Some("ButtonDefault"), Some(4)),
+        (Some("2"), Some(4)),
+        (Some("ButtonLarge"), Some(5)),
+        (Some("3"), Some(5)),
+        (Some("ButtonVeryLarge"), Some(7)),
+        (Some("4"), Some(7)),
+        (Some("ButtonHuge"), Some(4)),
+        (Some("ButtonVeryHuge"), Some(4)),
+        (Some("ButtonOversized"), Some(4)),
+        (Some("Tiny"), Some(4)),
+        (Some("Huge"), Some(4)),
+        (Some("5"), Some(4)),
+        (Some("6"), Some(4)),
+        (Some("7"), Some(4)),
+        (Some("Large"), None),
+        (Some("8"), None),
+        (Some(""), None),
+    ] {
+        assert_eq!(button_side_halves(value), halves, "{value:?}");
+    }
+}
+
+/// K1131, K1134: an item's margin lies toward the end that holds it, the outermost's b + 2s; a
+/// kind at both ends, at none, or at places of different margins has no side margin.
+#[test]
+fn a_caption_item_s_side_margin_follows_its_place() {
+    use crate::window::{CaptionButtonKind as K, CaptionLayout};
+    let layout = |leading: &[K], trailing: &[K]| {
+        CaptionLayout::new(Arc::from(leading.to_vec()), Arc::from(trailing.to_vec()))
+    };
+    let kwin = layout(&[K::WindowIcon], &[K::Minimize, K::Maximize, K::Close]);
+    assert_eq!(
+        caption_side_margin(&kwin, K::WindowIcon, 4.0, Some(4.0)),
+        Some((true, 8.0))
+    );
+    assert_eq!(
+        caption_side_margin(&kwin, K::Minimize, 4.0, Some(4.0)),
+        Some((false, 4.0))
+    );
+    assert_eq!(
+        caption_side_margin(&kwin, K::Close, 4.0, Some(4.0)),
+        Some((false, 8.0))
+    );
+    assert_eq!(caption_side_margin(&kwin, K::Restore, 4.0, Some(4.0)), None);
+    let both = layout(&[K::Close], &[K::Close]);
+    assert_eq!(caption_side_margin(&both, K::Close, 4.0, Some(0.0)), None);
+    let twice = layout(&[K::Close, K::Minimize, K::Close], &[]);
+    assert_eq!(
+        caption_side_margin(&twice, K::Close, 4.0, Some(0.0)),
+        Some((true, 4.0))
+    );
+    assert_eq!(caption_side_margin(&twice, K::Close, 4.0, Some(2.0)), None);
+    // review 78, M3: a side border not read at the bar's s places no outermost item
+    assert_eq!(caption_side_margin(&kwin, K::Close, 4.0, None), None);
+    assert_eq!(
+        caption_side_margin(&kwin, K::Minimize, 4.0, None),
+        Some((false, 4.0))
+    );
+}
+
+/// K1134, K1136 to K1138 (probes Q55, Q57): with side borders the bar keeps its height, the
+/// outermost item of each end stands b + 2s in, b = k s, and the frame's borders are the sides and
+/// the bottom's rule: from `Normal` up the sides, `Tiny` max(s, 4), `NoSides` s + 3, each border
+/// size at the s it was read at alone (review 78, M3: `Tiny` and `NoSides` 2 to 6, `Normal`,
+/// `Large` and `Oversized` 2 and 3, the others 2), elsewhere neither the frame's borders nor the
+/// outermost items' margins; none at another button size, under a border size Q55 did not read,
+/// and no maximized bar or restore button with borders.
+#[test]
+fn side_borders_move_the_outermost_items_in_and_lay_the_frame_s_borders() {
+    use crate::window::{CaptionButtonKind, WindowState};
+    let noto = |points: f32, m_height: u32| {
+        let mut font = OsFont::new(
+            Some(Arc::from("Noto Sans")),
+            Some(FontSize::Pt(points)),
+            None,
+            None,
+            None,
+        );
+        font.line_metrics = Some(FONT_FACE);
+        (Some(font), Some(m_height))
+    };
+    let at_one = ThemeContext::light().with_display_scale(1.0);
+    let default_font = (None, None);
+    // (font and T, BorderSize, button size, the bar and the margin 2s, b and the bottom border)
+    let cases = [
+        (
+            default_font.clone(),
+            "Normal",
+            None,
+            Some((28.0, 4.0)),
+            Some((4.0, 4.0)),
+        ),
+        (
+            default_font.clone(),
+            "Tiny",
+            None,
+            Some((28.0, 4.0)),
+            Some((2.0, 4.0)),
+        ),
+        (
+            default_font.clone(),
+            "NoSides",
+            None,
+            Some((28.0, 4.0)),
+            Some((0.0, 5.0)),
+        ),
+        (
+            default_font.clone(),
+            "None",
+            None,
+            Some((28.0, 4.0)),
+            Some((0.0, 0.0)),
+        ),
+        (
+            default_font.clone(),
+            "Oversized",
+            None,
+            Some((28.0, 4.0)),
+            Some((20.0, 20.0)),
+        ),
+        (
+            default_font.clone(),
+            "VeryHuge",
+            None,
+            Some((28.0, 4.0)),
+            Some((12.0, 12.0)),
+        ),
+        (
+            noto(14.0, 14),
+            "Tiny",
+            None,
+            Some((40.0, 6.0)),
+            Some((3.0, 4.0)),
+        ),
+        (
+            noto(14.0, 14),
+            "NoSides",
+            None,
+            Some((40.0, 6.0)),
+            Some((0.0, 6.0)),
+        ),
+        (
+            noto(14.0, 14),
+            "Normal",
+            None,
+            Some((40.0, 6.0)),
+            Some((6.0, 6.0)),
+        ),
+        (
+            noto(14.0, 14),
+            "Oversized",
+            None,
+            Some((40.0, 6.0)),
+            Some((30.0, 30.0)),
+        ),
+        // review 78, M3: VeryHuge and None read at s 2 alone
+        (noto(14.0, 14), "VeryHuge", None, Some((40.0, 6.0)), None),
+        (noto(14.0, 14), "None", None, Some((40.0, 6.0)), None),
+        (
+            noto(24.0, 24),
+            "Tiny",
+            None,
+            Some((72.0, 12.0)),
+            Some((6.0, 6.0)),
+        ),
+        (
+            noto(24.0, 24),
+            "NoSides",
+            None,
+            Some((72.0, 12.0)),
+            Some((0.0, 9.0)),
+        ),
+        (noto(24.0, 24), "Normal", None, Some((72.0, 12.0)), None),
+        (noto(24.0, 27), "NoSides", None, Some((84.0, 14.0)), None),
+        (noto(24.0, 27), "Tiny", None, Some((84.0, 14.0)), None),
+        (noto(24.0, 27), "Large", None, Some((84.0, 14.0)), None),
+        // review 78, MINOR 2: s 1, below the s 2 to 6 Tiny and NoSides were read at
+        (noto(6.0, 5), "Tiny", None, Some((16.0, 2.0)), None),
+        (noto(6.0, 5), "NoSides", None, Some((16.0, 2.0)), None),
+        // review 79, S1: Normal read at s 2 and 3 alone, VeryHuge at s 2 alone (T 16: s 4)
+        (noto(14.0, 16), "Normal", None, Some((48.0, 8.0)), None),
+        (noto(6.0, 5), "Normal", None, Some((16.0, 2.0)), None),
+        (noto(6.0, 5), "VeryHuge", None, Some((16.0, 2.0)), None),
+        (
+            default_font.clone(),
+            "Tiny",
+            Some("ButtonLarge"),
+            None,
+            None,
+        ),
+        (default_font.clone(), "Gigantic", None, None, None),
+    ];
+    for ((title_font, m_height), size, button_size, sizes, borders) in cases {
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(SystemOverrides {
+                title_bar_font: title_font.clone(),
+                kde_title_font_m_height: m_height,
+                kde_decoration_border_size_auto: Some(false),
+                kde_decoration_border_size: Some(Arc::from(size)),
+                kde_decoration_button_size: button_size.map(Arc::from),
+                ..system(None)
+            })
+            .resolve(&at_one);
+        let window = &theme.window;
+        let at = format!("{m_height:?} {size} {button_size:?}");
+        assert_eq!(
+            window.title_bar_height(WindowState::default()),
+            sizes.map(|(bar, _)| bar),
+            "{at}"
+        );
+        let maximized = WindowState {
+            maximized: true,
+            ..WindowState::default()
+        };
+        let default_bar = sizes.is_some() && size == "None" && title_font.is_none();
+        assert_eq!(
+            window.title_bar_height(maximized),
+            default_bar.then_some(TITLE_BAR_HEIGHT),
+            "{at}"
+        );
+        let restore = window.caption_button(CaptionButtonKind::Restore, WidgetState::NONE);
+        assert_eq!(restore.min_size[0].is_some(), default_bar, "{at}");
+        assert_eq!(
+            window.frame_borders,
+            borders.map(|(b, bottom)| Edges::new(0.0, b, bottom, b)),
+            "{at}"
+        );
+        let Some((_, margin)) = sizes else {
+            continue;
+        };
+        let side = |kind| window.caption_button(kind, WidgetState::NONE).margin;
+        let (icon, close) = match borders {
+            Some((b, _)) => (
+                Edges::new(margin, 0.0, 0.0, b + margin),
+                Edges::new(margin, b + margin, 0.0, 0.0),
+            ),
+            None => (
+                Edges::new(margin, 0.0, 0.0, 0.0),
+                Edges::new(margin, 0.0, 0.0, 0.0),
+            ),
+        };
+        assert_eq!(side(CaptionButtonKind::WindowIcon), icon, "{at}");
+        assert_eq!(side(CaptionButtonKind::Close), close, "{at}");
+        for kind in [CaptionButtonKind::Minimize, CaptionButtonKind::Maximize] {
+            assert_eq!(
+                side(kind),
+                Edges::new(margin, margin, 0.0, 0.0),
+                "{at} {kind:?}"
+            );
+        }
+    }
+    let plain = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    assert_eq!(plain.window.frame_borders, Some(Edges::ZERO));
+}
+
+/// K1124 to K1128 (probe Q55): a hovered minimize, maximize or restore button is a pill in the
+/// foreground, pressed the foreground at 30 % over the bar (light #a6a8ab active, #b2b3b5
+/// inactive; dark #686a6d, #626466, each within 1); close #ff98a2 hovered in the active window,
+/// #da4453 in the inactive one, #6d2229 pressed; the glyphs in the foreground at rest and in the
+/// bar's own fill hovered and pressed; no fade. None of the foreground's looks where the Window
+/// set's text is another colour than the Header's, the Button set's changing nothing (K1170),
+/// and no close colour under another negative text; under `[WM]` its title text as written
+/// (K1191).
+#[test]
+fn the_caption_buttons_hover_and_press_as_q55_read() {
+    use crate::window::CaptionButtonKind;
+    let pill = Corners {
+        radius: CornerRadius::Pill,
+        curve: CornerCurve::Circular,
+    };
+    let cases = [
+        (ThemeContext::light(), true, 0x232629, 0xdee0e2, 0xa6a8ab),
+        (ThemeContext::light(), false, 0x232629, 0xeff0f1, 0xb2b3b5),
+        (ThemeContext::dark(), true, 0xfcfcfc, 0x292c30, 0x686a6d),
+        (ThemeContext::dark(), false, 0xfcfcfc, 0x202326, 0x626466),
+    ];
+    for (ctx, active, foreground, bar, pressed) in cases {
+        let theme =
+            Theme::preset(Preset::KdeBreeze).resolve(&ctx.clone().with_window_active(active));
+        let window = &theme.window;
+        let at = format!("{:?} {active}", ctx.scheme);
+        assert_eq!(
+            window.title_bar(crate::window::WindowState::default()).fill,
+            Paint::Solid(hex(bar)),
+            "{at}"
+        );
+        for kind in [
+            CaptionButtonKind::Minimize,
+            CaptionButtonKind::Maximize,
+            CaptionButtonKind::Restore,
+            CaptionButtonKind::Close,
+        ] {
+            let rest = window.caption_button(kind, WidgetState::NONE);
+            assert_eq!(rest.fill, Paint::None, "{at} {kind:?}");
+            assert_eq!(rest.stated_fades(), Some(&[][..]), "{at} {kind:?}");
+            assert_eq!(
+                rest.transition.map(|t| t.duration_ms),
+                Some(0),
+                "{at} {kind:?}"
+            );
+            let icon = window.caption_icon(kind, WidgetState::NONE);
+            assert_eq!(icon.color, hex(foreground), "{at} {kind:?}");
+            assert!(icon.stated.contains(IconStated::COLOR), "{at} {kind:?}");
+            assert_eq!(icon.stated_fades(), Some(&[][..]), "{at} {kind:?}");
+            for state in [
+                WidgetState::HOVER,
+                WidgetState::PRESSED,
+                WidgetState::HOVER | WidgetState::PRESSED,
+            ] {
+                assert_eq!(
+                    window.caption_icon(kind, state).color,
+                    hex(bar),
+                    "{at} {kind:?} {state:?}"
+                );
+                assert_eq!(
+                    window.caption_button(kind, state).corners,
+                    pill,
+                    "{at} {kind:?} {state:?}"
+                );
+            }
+            let hovered = window.caption_button(kind, WidgetState::HOVER).fill;
+            let held = [
+                window.caption_button(kind, WidgetState::PRESSED).fill,
+                window
+                    .caption_button(kind, WidgetState::HOVER | WidgetState::PRESSED)
+                    .fill,
+            ];
+            if kind == CaptionButtonKind::Close {
+                let hover = if active { 0xff98a2 } else { 0xda4453 };
+                assert_eq!(hovered, Paint::Solid(hex(hover)), "{at}");
+                let close_pressed = Paint::Solid(hex(0x6d2229));
+                assert_eq!(held, [close_pressed.clone(), close_pressed], "{at}");
+            } else {
+                assert_eq!(hovered, Paint::Solid(hex(foreground)), "{at} {kind:?}");
+                for fill in held {
+                    let Paint::Solid(fill) = fill else {
+                        panic!("{at} {kind:?}: {fill:?}");
+                    };
+                    let got = fill.composite_over(hex(bar)).to_srgb8();
+                    let want = hex(pressed).to_srgb8();
+                    for channel in 0..3 {
+                        assert!(
+                            got[channel].abs_diff(want[channel]) <= 1,
+                            "{at} {kind:?}: {got:?} {want:?}"
+                        );
+                    }
+                }
+            }
+        }
+        assert!(
+            !window
+                .caption_icon(CaptionButtonKind::WindowIcon, WidgetState::HOVER)
+                .stated
+                .contains(IconStated::FADES),
+            "{at}"
+        );
+    }
+    // review 78, M2: a lit glyph is stated where its kind's fill is alone
+    let other = |edit: &dyn Fn(&mut OsColors)| {
+        let theme = light_with(system_with(|os| {
+            os.kde_title_bar_inactive_negative = Some(hex(0xda4453));
+            edit(os);
+        }));
+        let fill = |kind| theme.window.caption_button(kind, WidgetState::HOVER).fill;
+        let lit = |kind| {
+            [WidgetState::HOVER, WidgetState::PRESSED].map(|state| {
+                let icon = theme.window.caption_icon(kind, state);
+                icon.stated
+                    .contains(IconStated::COLOR)
+                    .then_some(icon.color)
+            })
+        };
+        (
+            fill(CaptionButtonKind::Minimize),
+            fill(CaptionButtonKind::Close),
+            lit(CaptionButtonKind::Minimize),
+            lit(CaptionButtonKind::Close),
+        )
+    };
+    let bar = Some(hex(0xdee0e2));
+    // K1170 (probe Q62): with the Header groups the Button set's text changes nothing
+    let (minimize, close, minimize_glyph, close_glyph) = other(&|os| {
+        os.surfaces.get_or_insert_default().button = Some(SurfaceColors {
+            foreground: Some(hex(0x102030)),
+            ..SurfaceColors::default()
+        });
+    });
+    assert_eq!(minimize, Paint::Solid(hex(0x232629)));
+    assert_eq!(close, Paint::Solid(hex(0xff98a2)));
+    assert_eq!(minimize_glyph, [bar, bar]);
+    assert_eq!(close_glyph, [bar, bar]);
+    // the Window set's text another colour than the Header's: the Header's (K1207, K1210, probe
+    // Q69 separated them)
+    let (minimize, _, minimize_glyph, _) = other(&|os| {
+        let surfaces = os.surfaces.get_or_insert_default();
+        let text = |ink: u32| SurfaceColors {
+            foreground: Some(hex(ink)),
+            ..SurfaceColors::default()
+        };
+        surfaces.window = Some(text(0x102030));
+        surfaces.header = Some(text(0x232629));
+    });
+    assert_eq!(minimize, Paint::Solid(hex(0x232629)));
+    assert_eq!(minimize_glyph, [bar, bar]);
+    // K1150 (probe Q60): the Window set's negative text changes nothing
+    let (minimize, close, minimize_glyph, close_glyph) =
+        other(&|os| os.status = Some([Some(hex(0xe00000)), None, None, None]));
+    assert_eq!(minimize, Paint::Solid(hex(0x232629)));
+    assert_eq!(close, Paint::Solid(hex(0xff98a2)));
+    assert_eq!(minimize_glyph, [bar, bar]);
+    assert_eq!(close_glyph, [bar, bar]);
+    // a scheme that does not write `[Colors:Header][Inactive] ForegroundNegative`: no fill, and
+    // the glyph keeps its rest colour, not the bar's
+    let (_, close, _, close_glyph) = other(&|os| os.kde_title_bar_inactive_negative = None);
+    assert_eq!(close, Paint::None);
+    let rest = Some(hex(0x232629));
+    assert_eq!(close_glyph, [rest, rest]);
+    // review 78, MINOR 2: no Header group and no `[WM]`, and no title bar stated: no foreground
+    // fill and no lit minimize glyph; the close colours the system states (K1167, Window's
+    // negative there), the lit close glyph in the bar's fill (K1164)
+    let (minimize, close, minimize_glyph, close_glyph) = other(&|os| os.kde_no_header_group = true);
+    assert_eq!(
+        [minimize, close],
+        [Paint::None, Paint::Solid(hex(0xff98a2))]
+    );
+    assert_eq!([minimize_glyph, close_glyph], [[None, None], [bar, bar]]);
+    // K1152: no Header group, the title bars `[WM]`'s, its active text the Window and the Button
+    // set's: the minimize fill, no lit minimize glyph, the lit close glyph in `[WM]`'s bar (K1164);
+    // K1191: another `[WM] activeForeground` lights it as written
+    let wm = |ink: u32| {
+        move |os: &mut OsColors| {
+            os.kde_title_bars_from_wm = true;
+            let surfaces = os.surfaces.get_or_insert_default();
+            surfaces.title_bar = Some(SurfaceColors {
+                background: Some(hex(0xe3e5e7)),
+                foreground: Some(hex(ink)),
+                ..SurfaceColors::default()
+            });
+            for set in [&mut surfaces.window, &mut surfaces.button] {
+                *set = Some(SurfaceColors {
+                    foreground: Some(hex(0x232629)),
+                    ..SurfaceColors::default()
+                });
+            }
+        }
+    };
+    let (minimize, close, minimize_glyph, close_glyph) = other(&wm(0x232629));
+    assert_eq!(
+        [minimize, close],
+        [Paint::Solid(hex(0x232629)), Paint::Solid(hex(0xff98a2))]
+    );
+    let wm_bar = Some(hex(0xe3e5e7));
+    assert_eq!(
+        [minimize_glyph, close_glyph],
+        [[None, None], [wm_bar, wm_bar]]
+    );
+    let (minimize, ..) = other(&wm(0x102030));
+    assert_eq!(minimize, Paint::Solid(hex(0x102030)));
+    // review 80, S1, settled by K1191: `[WM] activeForeground` the Window set's text alone, then
+    // the Button set's alone: `[WM]`'s text either way
+    let ink = |set: fn(&mut OsSurfaceOverrides) -> &mut Option<SurfaceColors>| {
+        move |os: &mut OsColors| {
+            wm(0x232629)(os);
+            *set(os.surfaces.get_or_insert_default()) = Some(SurfaceColors {
+                foreground: Some(hex(0x102030)),
+                ..SurfaceColors::default()
+            });
+        }
+    };
+    let wm_ink = Paint::Solid(hex(0x232629));
+    let (window_text_alone, ..) = other(&ink(|surfaces| &mut surfaces.button));
+    assert_eq!(window_text_alone, wm_ink);
+    let (button_text_alone, ..) = other(&ink(|surfaces| &mut surfaces.window));
+    assert_eq!(button_text_alone, wm_ink);
+    // review 80, MINOR 4, settled by K1191: the Button set's text not stated, `[WM]`'s text
+    let (unstated, ..) = other(&|os| {
+        wm(0x232629)(os);
+        if let Some(surfaces) = os.surfaces.as_mut() {
+            surfaces.button = None;
+        }
+    });
+    assert_eq!(unstated, wm_ink);
+}
+
+/// K1150, K1151 (probe Q60), K1165, K1166 (probe Q62): the close button is lit from
+/// `[Colors:Header][Inactive] ForegroundNegative` n: hovered in the active window
+/// n.lighter(150), in an inactive one n, pressed n.darker(200), not floor(n / 2); every n Q60
+/// and Q62 read, with its readings; the glyph in the bar's fill under each (K1164).
+#[test]
+fn the_close_button_is_lit_from_the_inactive_header_s_negative_text() {
+    use crate::window::CaptionButtonKind;
+    // (n, hovered active, pressed)
+    let readings = [
+        (0xda4453, 0xff98a2, 0x6d2229),
+        (0x787828, 0xb4b43c, 0x3c3c14),
+        (0x6428dc, 0xa679ff, 0x32146e),
+        (0xf0f0e6, 0xffffff, 0x787873),
+        (0x0000ff, 0x7f7fff, 0x00007f),
+        (0x323232, 0x4b4b4b, 0x191919),
+        (0xc87814, 0xffad46, 0x643c0a),
+        (0x1e8cc8, 0x53c2ff, 0x0f4664),
+        // K1165, K1166: where darker(200) and floor(n / 2) differ, and where lighter(150)'s
+        // 8-bit rounding decides
+        (0x000133, 0x00024c, 0x000119),
+        (0xda3355, 0xff849d, 0x6d1a2b),
+        (0x801111, 0xc01a1a, 0x400909),
+        (0x33da33, 0x84ff84, 0x1a6d1a),
+        (0x5533da, 0x9d84ff, 0x2b1a6d),
+        (0xfe3333, 0xffb1b1, 0x7f1a1a),
+        (0x335564, 0x4d7f96, 0x1a2a32),
+        (0x1155aa, 0x1980ff, 0x082b55),
+        (0xaa5511, 0xff8019, 0x552b08),
+        (0x645533, 0x967f4d, 0x322a1a),
+    ];
+    for (n, hovered, pressed) in readings {
+        assert_eq!(close_hover_active(hex(n)), Some(hex(hovered)), "{n:06x}");
+        assert_eq!(close_pressed(hex(n)), Some(hex(pressed)), "{n:06x}");
+        for active in [true, false] {
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(system_with(|os| {
+                    os.kde_title_bar_inactive_negative = Some(hex(n));
+                }))
+                .resolve(&ThemeContext::light().with_window_active(active));
+            let close = |state| {
+                theme
+                    .window
+                    .caption_button(CaptionButtonKind::Close, state)
+                    .fill
+            };
+            let hover = if active { hovered } else { n };
+            assert_eq!(
+                close(WidgetState::HOVER),
+                Paint::Solid(hex(hover)),
+                "{n:06x}"
+            );
+            assert_eq!(
+                close(WidgetState::PRESSED),
+                Paint::Solid(hex(pressed)),
+                "{n:06x}"
+            );
+            // K1164 (review 80, M1): the lit glyph in the bar's fill under every n
+            let bar = if active { 0xdee0e2 } else { 0xeff0f1 };
+            for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+                let icon = theme.window.caption_icon(CaptionButtonKind::Close, state);
+                assert!(icon.stated.contains(IconStated::COLOR), "{n:06x}");
+                assert_eq!(icon.color, hex(bar), "{n:06x} {state:?}");
+            }
+        }
+    }
+    // K1243 (probe Q74): a translucent negative lit at its own alpha
+    assert_eq!(
+        close_hover_active(Color::from_srgb8(0, 128, 0, 128)),
+        Some(Color::from_srgb8(0, 192, 0, 128))
+    );
+    assert_eq!(
+        close_pressed(Color::from_srgb8(0, 128, 0, 128)),
+        Some(Color::from_srgb8(0, 64, 0, 128))
+    );
+}
+
+/// K1151 (review 79, S2): the close colours' rules give Qt's own `QColor::lighter(150)` and
+/// `darker(200)` for each of the 2197 colours of `tests/fixtures/qt-qcolor-lighter-darker.txt`.
+#[test]
+fn the_close_colours_are_qcolor_s_lighter_and_darker_over_qt_s_vector() -> TestResult {
+    const VECTOR: &str = include_str!("../../../tests/fixtures/qt-qcolor-lighter-darker.txt");
+    let colour = |text: &str| u32::from_str_radix(text, 16).map(hex);
+    let mut lines = 0_usize;
+    for line in VECTOR.lines().filter(|line| !line.starts_with('#')) {
+        let columns: Vec<&str> = line.split('\t').collect();
+        let [n, lighter, darker] = columns.as_slice() else {
+            return Err(format!("not three columns: {line:?}").into());
+        };
+        let n = colour(n)?;
+        assert_eq!(close_hover_active(n), Some(colour(lighter)?), "{line}");
+        assert_eq!(close_pressed(n), Some(colour(darker)?), "{line}");
+        lines = lines.saturating_add(1);
+    }
+    assert_eq!(lines, 2197);
+    Ok(())
+}
+
+/// K1152 (probe Q60, BreezeLight changed as Q60 changed it, light): without
+/// `[Colors:Header][Inactive]` the close colours follow `[Colors:Header] ForegroundNegative`
+/// (200,120,20), the inactive bar is Header's #dee0e2 and its minimize press #a6a8ab, the active
+/// window's; without both Header groups (with Q60's `[WM]`) they follow `[Colors:Window]
+/// ForegroundNegative` (30,140,200), the bar #e3e5e7 / #eff0f1, minimize hovered #232629 /
+/// #707d8a and pressed #a9acae / #c9ced2, active / inactive; the lit close glyph in the bar's
+/// fill under both (K1164), the lit minimize glyph with the Header group alone; `[WM]`'s title
+/// text lights minimize as written, whatever the Window and Button sets hold (K1191).
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn without_the_inactive_header_group_the_close_colours_follow_k1152_s_keys() -> TestResult {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::{CaptionButtonKind, WindowState};
+
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/kde/BreezeLight.colors");
+    let file = std::fs::read_to_string(path)?;
+    // (no Header group, [close hover, close pressed, bar, minimize hover, minimize pressed] in
+    // the active and the inactive window)
+    let cases = [
+        (
+            false,
+            [
+                [0xffad46, 0x643c0a, 0xdee0e2, 0x232629, 0xa6a8ab],
+                [0xc87814, 0x643c0a, 0xdee0e2, 0x232629, 0xa6a8ab],
+            ],
+        ),
+        (
+            true,
+            [
+                [0x53c2ff, 0x0f4664, 0xe3e5e7, 0x232629, 0xa9acae],
+                [0x1e8cc8, 0x0f4664, 0xeff0f1, 0x707d8a, 0xc9ced2],
+            ],
+        ),
+    ];
+    for (no_header, readings) in cases {
+        let mut ini = crate::kde::create_kde_parser();
+        crate::kde::read_kconfig(&mut ini, &file);
+        ini.remove_section("Colors:Header][Inactive")
+            .ok_or("no inactive Header group")?;
+        if no_header {
+            ini.remove_section("Colors:Header")
+                .ok_or("no Header group")?;
+            ini.set(
+                "Colors:Window",
+                "ForegroundNegative",
+                Some("30,140,200".to_owned()),
+            );
+        } else {
+            ini.set(
+                "Colors:Header",
+                "ForegroundNegative",
+                Some("200,120,20".to_owned()),
+            );
+        }
+        let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+        for (active, [hover, pressed, bar, minimize, minimize_pressed]) in
+            [true, false].into_iter().zip(readings)
+        {
+            let at = format!("{no_header} {active}");
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(snapshot.overrides.clone())
+                .resolve(&snapshot.context.clone().with_window_active(active));
+            let window = &theme.window;
+            let fill = |kind, state| window.caption_button(kind, state).fill;
+            assert_eq!(
+                fill(CaptionButtonKind::Close, WidgetState::HOVER),
+                Paint::Solid(hex(hover)),
+                "{at}"
+            );
+            assert_eq!(
+                fill(CaptionButtonKind::Close, WidgetState::PRESSED),
+                Paint::Solid(hex(pressed)),
+                "{at}"
+            );
+            assert_eq!(
+                window.title_bar(WindowState::default()).fill,
+                Paint::Solid(hex(bar)),
+                "{at}"
+            );
+            assert_eq!(
+                fill(CaptionButtonKind::Minimize, WidgetState::HOVER),
+                Paint::Solid(hex(minimize)),
+                "{at}"
+            );
+            let Paint::Solid(held) = fill(CaptionButtonKind::Minimize, WidgetState::PRESSED) else {
+                panic!("{at}: no pressed minimize fill");
+            };
+            let got = held.composite_over(hex(bar)).to_srgb8();
+            let want = hex(minimize_pressed).to_srgb8();
+            for channel in 0..3 {
+                assert!(
+                    got[channel].abs_diff(want[channel]) <= 1,
+                    "{at}: {got:?} {want:?}"
+                );
+            }
+            // the close glyph lit in the bar's fill under either (K1164, review 80, M1); the
+            // minimize glyph with the Header group alone
+            for (kind, lit) in [
+                (CaptionButtonKind::Minimize, (!no_header).then(|| hex(bar))),
+                (CaptionButtonKind::Close, Some(hex(bar))),
+            ] {
+                let icon = window.caption_icon(kind, WidgetState::HOVER);
+                let colour = icon
+                    .stated
+                    .contains(IconStated::COLOR)
+                    .then_some(icon.color);
+                assert_eq!(colour, lit, "{at} {kind:?}");
+            }
+        }
+    }
+    // without both Header groups, `[WM] inactiveForeground` another colour than the Window set's
+    // ForegroundInactive: `[WM]`'s, as written (K1191)
+    let mut ini = crate::kde::create_kde_parser();
+    crate::kde::read_kconfig(&mut ini, &file);
+    for group in ["Colors:Header][Inactive", "Colors:Header"] {
+        ini.remove_section(group).ok_or("no Header group")?;
+    }
+    ini.set("WM", "inactiveForeground", Some("100,100,100".to_owned()));
+    let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+    for (active, want) in [
+        (true, Paint::Solid(hex(0x232629))),
+        (false, Paint::Solid(hex(0x646464))),
+    ] {
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(snapshot.overrides.clone())
+            .resolve(&snapshot.context.clone().with_window_active(active));
+        let hovered = theme
+            .window
+            .caption_button(CaptionButtonKind::Minimize, WidgetState::HOVER)
+            .fill;
+        assert_eq!(hovered, want, "{active}");
+    }
+    // review 80, MINOR 4, settled by K1191: the Window set without ForegroundInactive, the Button
+    // set without ForegroundNormal: `[WM]`'s text as written
+    for (group, key, active, ink) in [
+        ("Colors:Window", "ForegroundInactive", false, 0x707d8a),
+        ("Colors:Button", "ForegroundNormal", true, 0x232629),
+    ] {
+        let mut ini = crate::kde::create_kde_parser();
+        crate::kde::read_kconfig(&mut ini, &file);
+        for header in ["Colors:Header][Inactive", "Colors:Header"] {
+            ini.remove_section(header).ok_or("no Header group")?;
+        }
+        ini.remove_key(group, key).ok_or("no such key")?;
+        let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(snapshot.overrides.clone())
+            .resolve(&snapshot.context.clone().with_window_active(active));
+        let hovered = theme
+            .window
+            .caption_button(CaptionButtonKind::Minimize, WidgetState::HOVER)
+            .fill;
+        assert_eq!(hovered, Paint::Solid(hex(ink)), "{group} {key}");
+    }
+    // review 82, MINOR 5: `[WM]`'s text each where stated (K1191); a key removed lights nothing
+    // in its window, the other window keeping its own
+    for (key, [active_ink, inactive_ink]) in [
+        ("activeForeground", [None, Some(0x707d8a)]),
+        ("inactiveForeground", [Some(0x232629), None]),
+    ] {
+        let mut ini = crate::kde::create_kde_parser();
+        crate::kde::read_kconfig(&mut ini, &file);
+        for header in ["Colors:Header][Inactive", "Colors:Header"] {
+            ini.remove_section(header).ok_or("no Header group")?;
+        }
+        ini.remove_key("WM", key).ok_or("no such key")?;
+        let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+        for (active, ink) in [(true, active_ink), (false, inactive_ink)] {
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(snapshot.overrides.clone())
+                .resolve(&snapshot.context.clone().with_window_active(active));
+            let fill = |state| {
+                theme
+                    .window
+                    .caption_button(CaptionButtonKind::Minimize, state)
+                    .fill
+            };
+            let want = ink.map_or(Paint::None, |ink| Paint::Solid(hex(ink)));
+            assert_eq!(fill(WidgetState::HOVER), want, "{key} {active}");
+            if ink.is_none() {
+                assert_eq!(fill(WidgetState::PRESSED), Paint::None, "{key} {active}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Probe Q69's schemes with both Header groups (`tests/fixtures/kde-q69/`, its `inputs` files),
+/// laid as Q66's are (K1207 to K1212): the active bar and title Header's as read, the inactive
+/// ones `[Colors:Header][Inactive]`'s through the inactive effects where they are on; minimize
+/// lit in the title's text, Header's ForegroundNormal unlike Window's; the close negative the
+/// subgroup's, without its key Window's, through the effects over the subgroup's background in
+/// both windows; `[WM]` changing nothing.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn q69_s_header_title_bars_take_the_inactive_effects() -> TestResult {
+    let r = ProbeBar::new;
+    // (file, effects on, active, inactive)
+    let cases = [
+        (
+            "hfx_light",
+            true,
+            r(0xdee0e2, 0x3c145a, 0xada3b9, Some((0xffa8b6, 0x672e38))),
+            r(0xe59794, 0xb95f49, 0xd8867e, Some((0xcd5c6f, 0x672e38))),
+        ),
+        (
+            "hfx_nowm_light",
+            true,
+            r(0xdee0e2, 0x3c145a, 0xada3b9, Some((0xffa8b6, 0x672e38))),
+            r(0xe59794, 0xb95f49, 0xd8867e, Some((0xcd5c6f, 0x672e38))),
+        ),
+        (
+            "hfx_noneg_light",
+            true,
+            r(0xdee0e2, 0x3c145a, 0xada3b9, Some((0xeeabb7, 0x4f393d))),
+            r(0xe59794, 0xb95f49, 0xd8867e, Some((0x9f727a, 0x4f393d))),
+        ),
+        (
+            "hfx_dark",
+            true,
+            r(0x292c30, 0xe6d296, 0x625e4f, Some((0xffb0bb, 0x692f37))),
+            r(0xb24735, 0xdd7157, 0xbf5440, Some((0xd35f6f, 0x692f37))),
+        ),
+        (
+            "hfx_noneg_dark",
+            true,
+            r(0x292c30, 0xe6d296, 0x625e4f, Some((0xd5a0c2, 0x473541))),
+            r(0xb24735, 0xdd7157, 0xbf5440, Some((0x8e6a81, 0x473541))),
+        ),
+        (
+            "hraw_light",
+            false,
+            r(0xdee0e2, 0x3c145a, 0xada3b9, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "hraw_noneg_light",
+            false,
+            r(0xdee0e2, 0x3c145a, 0xada3b9, Some((0x53c2ff, 0x0f4664))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0x1e8cc8, 0x0f4664))),
+        ),
+        (
+            "hraw_dark",
+            false,
+            r(0x292c30, 0xe6d296, 0x625e4f, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xdcaa6e, 0x694f36, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "hraw_noneg_dark",
+            false,
+            r(0x292c30, 0xe6d296, 0x625e4f, Some((0x53c2ff, 0x0f4664))),
+            r(0x37281e, 0xdcaa6e, 0x694f36, Some((0x1e8cc8, 0x0f4664))),
+        ),
+    ];
+    title_bars_laid_as_read("kde-q69", &cases)
+}
+
+/// Probe Q71's schemes with `[Colors:Header]` and without `[Colors:Header][Inactive]`
+/// (`tests/fixtures/kde-q71/`, its `inputs` files), laid as Q69's are (K1213 to K1217): Header's
+/// raw values in the active window; in an inactive one Header's own through the inactive effects
+/// over Header's background where they are on, else as read; the close negative Header's, through
+/// the effects in both windows; minimize, maximize and restore lit in the title's text, their
+/// glyphs at rest in it; `[WM]` changing nothing.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn q71_s_header_without_its_inactive_subgroup_takes_header_s_own() -> TestResult {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::{CaptionButtonKind, WindowState};
+
+    let r = ProbeBar::new;
+    let fx_light = (
+        r(0xdee0e2, 0x3c145a, 0xada3b9, Some((0xffb19d, 0x683628))),
+        r(0xe59596, 0xa74c61, 0xd38086, Some((0xd16b51, 0x683628))),
+    );
+    let raw_light = (
+        r(0xdee0e2, 0x3c145a, 0xada3b9, Some((0xffad46, 0x643c0a))),
+        r(0xdee0e2, 0x3c145a, 0xada3b9, Some((0xc87814, 0x643c0a))),
+    );
+    let fx_dark = (
+        r(0x292c30, 0xe6d296, 0x625e4f, Some((0xffa27d, 0x6b3019))),
+        r(0x984e55, 0xd7826d, 0xab5d5c, Some((0xd56032, 0x6b3019))),
+    );
+    let raw_dark = (
+        r(0x292c30, 0xe6d296, 0x625e4f, Some((0xffad46, 0x643c0a))),
+        r(0x292c30, 0xe6d296, 0x625e4f, Some((0xc87814, 0x643c0a))),
+    );
+    // (file, effects on, active, inactive)
+    let cases = [
+        ("hfx_nosub_light", true, fx_light.0, fx_light.1),
+        ("hfx_nosub_nowm_light", true, fx_light.0, fx_light.1),
+        ("hraw_nosub_light", false, raw_light.0, raw_light.1),
+        ("hraw_nosub_nowm_light", false, raw_light.0, raw_light.1),
+        ("hfx_nosub_dark", true, fx_dark.0, fx_dark.1),
+        ("hfx_nosub_nowm_dark", true, fx_dark.0, fx_dark.1),
+        ("hraw_nosub_dark", false, raw_dark.0, raw_dark.1),
+        ("hraw_nosub_nowm_dark", false, raw_dark.0, raw_dark.1),
+    ];
+    title_bars_laid_as_read("kde-q71", &cases)?;
+    // K1216: the resting minimize, maximize and restore glyphs in the state's title colour
+    for &(name, _, _, _) in &cases {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/kde-q71")
+            .join(format!("{name}.kdeglobals"));
+        let mut ini = crate::kde::create_kde_parser();
+        crate::kde::read_kconfig(&mut ini, &std::fs::read_to_string(path)?);
+        let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+        for active in [true, false] {
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(snapshot.overrides.clone())
+                .resolve(&snapshot.context.clone().with_window_active(active));
+            let title = theme.window.title(WindowState::default()).color;
+            for kind in [
+                CaptionButtonKind::Minimize,
+                CaptionButtonKind::Maximize,
+                CaptionButtonKind::Restore,
+            ] {
+                let icon = theme.window.caption_icon(kind, WidgetState::NONE);
+                assert!(icon.stated.contains(IconStated::COLOR), "{name} {active}");
+                assert_eq!(icon.color, title, "{name} {active} {kind:?}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Probe Q70's schemes without both Header groups and `[WM]` (`tests/fixtures/kde-q70/`, its
+/// `inputs` files), laid as Q66's are (K1225 to K1227): where `[Colors:Window][Inactive]` or
+/// `[Colors:Window]` lacks ForegroundNegative the close button is lit from the built-in
+/// 218,68,83, light and dark, whatever the file holds near it or the scheme it names; a Window
+/// set without BackgroundNormal and ForegroundNormal takes Breeze Light's #eff0f1 and #232629
+/// in a dark file.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn q70_s_missing_window_keys_take_the_built_in_defaults() -> TestResult {
+    let r = ProbeBar::new;
+    let red = |hover| Some((hover, 0x6d2229));
+    let light = r(0xeff0f1, 0x232629, 0xb2b3b5, red(0xff98a2));
+    let dark = r(0x202326, 0xfcfcfc, 0x626466, red(0xff98a2));
+    let sub_light = r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, red(0xda4453));
+    let sub_dark = r(0x37281e, 0xdcaa6e, 0x694f36, red(0xda4453));
+    let plain_light = r(0xeff0f1, 0x232629, 0xb2b3b5, red(0xda4453));
+    // (file, effects on, active, inactive)
+    let cases = [
+        ("part_dark", false, dark, sub_dark),
+        ("part_fbneg_dark", false, dark, sub_dark),
+        ("nored_light", false, light, sub_light),
+        ("nored_dark", false, dark, sub_dark),
+        ("named_light", false, light, sub_light),
+        ("nowinneg_light", false, light, plain_light),
+        ("nowinkeys_dark", false, light, plain_light),
+    ];
+    title_bars_laid_as_read("kde-q70", &cases)
+}
+
+/// Probe Q73's schemes (`tests/fixtures/kde-q73/`, its `inputs` files), laid as Q66's are: the
+/// bar reads none of the Window set's other ten keys, written or missing (K1230); 218,68,83
+/// through the inactive effects where they are on, in the active window too (K1232); a Header
+/// group without the key and the subgroup takes Window's through the effects over the Header's
+/// background, 218,68,83 without Window's (K1233); a Window key with a comma that is no colour
+/// as a missing one, a dark file's bar #eff0f1 (K1234); an empty ForegroundNegative no close
+/// fill (K1235); under `[WM]` without Window's key 237,21,2 as written (K1236); both Header
+/// groups and Window without the key 218,68,83, through the effects where on (K1237).
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn q73_s_window_keys_take_what_kwin_draws() -> TestResult {
+    let r = ProbeBar::new;
+    let close = |hover, pressed| Some((hover, pressed));
+    let red = |hover| Some((hover, 0x6d2229));
+    let light = |c| r(0xeff0f1, 0x232629, 0xb2b3b5, c);
+    let dark = |c| r(0x202326, 0xfcfcfc, 0x626466, c);
+    let wm_light = |c| r(0xd2e6d7, 0x143c78, 0x99b3bb, c);
+    let wm_light_inactive = |c| r(0xebd7e1, 0xc82878, 0xe1a3c2, c);
+    let wm_dark = |c| r(0x1e3c2d, 0xb4dcff, 0x4b6c6c, c);
+    let wm_dark_inactive = |c| r(0x3c1e2d, 0xff8cc8, 0x773f5c, c);
+    let wm_hot = close(0xff7367, 0x760a01);
+    let wm_cool = close(0xed1502, 0x760a01);
+    let bg_dark = |c| r(0xeff0f1, 0xfcfcfc, 0xf3f4f4, c);
+    let h_light = |c| r(0xdee0e2, 0x3c145a, 0xada3b9, c);
+    let h_dark = |c| r(0x292c30, 0xe6d296, 0x625e4f, c);
+    // (file, effects on, active, inactive)
+    let cases = [
+        (
+            "base_light",
+            false,
+            light(red(0xff98a2)),
+            light(red(0xda4453)),
+        ),
+        (
+            "dist_light",
+            false,
+            light(close(0x3cffff, 0x145555)),
+            light(close(0x28aaaa, 0x145555)),
+        ),
+        (
+            "miss10_light",
+            false,
+            light(red(0xff98a2)),
+            light(red(0xda4453)),
+        ),
+        ("base_dark", false, dark(red(0xff98a2)), dark(red(0xda4453))),
+        (
+            "dist_dark",
+            false,
+            dark(close(0x3cffff, 0x145555)),
+            dark(close(0x28aaaa, 0x145555)),
+        ),
+        (
+            "miss10_dark",
+            false,
+            dark(red(0xff98a2)),
+            dark(red(0xda4453)),
+        ),
+        (
+            "fxpart_light",
+            true,
+            light(close(0xffaeab, 0x69302e)),
+            r(0xe59794, 0xb95f49, 0xd8867e, close(0xd25f5b, 0x69302e)),
+        ),
+        (
+            "fxnoneg_light",
+            true,
+            light(close(0xffb3b6, 0x6c2e31)),
+            r(0xe99999, 0x9f5051, 0xd38384, close(0xd95c61, 0x6c2e31)),
+        ),
+        (
+            "fxpart_dark",
+            true,
+            dark(close(0xffa5a4, 0x692b2b)),
+            r(0xb24735, 0xdd7157, 0xbf5440, close(0xd35555, 0x692b2b)),
+        ),
+        (
+            "fxnoneg_dark",
+            true,
+            dark(close(0xffa2a6, 0x682b2d)),
+            r(0x964c53, 0xdd8e8e, 0xab6065, close(0xd0565a, 0x682b2d)),
+        ),
+        (
+            "hfxnn_light",
+            true,
+            h_light(close(0xf2a8c2, 0x513841)),
+            r(0xe59596, 0xa74c61, 0xd38086, close(0xa17081, 0x513841)),
+        ),
+        (
+            "hfxnn_nowin_light",
+            true,
+            h_light(close(0xffb0b3, 0x6a2f31)),
+            r(0xe59596, 0xa74c61, 0xd38086, close(0xd55d62, 0x6a2f31)),
+        ),
+        (
+            "hfxnn_dark",
+            true,
+            h_dark(close(0xc2a0d2, 0x413546)),
+            r(0x984e55, 0xd7826d, 0xab5d5c, close(0x816b8c, 0x413546)),
+        ),
+        (
+            "hfxnn_nowin_dark",
+            true,
+            h_dark(close(0xffa2a6, 0x672b2e)),
+            r(0x984e55, 0xd7826d, 0xab5d5c, close(0xcf575c, 0x672b2e)),
+        ),
+        (
+            "bad_a_light",
+            false,
+            light(red(0xff98a2)),
+            light(red(0xda4453)),
+        ),
+        (
+            "bad_b_light",
+            false,
+            light(red(0xff98a2)),
+            light(red(0xda4453)),
+        ),
+        (
+            "badc_bg_light",
+            false,
+            light(red(0xff98a2)),
+            light(red(0xda4453)),
+        ),
+        (
+            "bad_a_dark",
+            false,
+            light(red(0xff98a2)),
+            light(red(0xda4453)),
+        ),
+        (
+            "bad_b_dark",
+            false,
+            light(red(0xff98a2)),
+            light(red(0xda4453)),
+        ),
+        (
+            "badc_bg_dark",
+            false,
+            bg_dark(red(0xff98a2)),
+            bg_dark(red(0xda4453)),
+        ),
+        ("badc_neg_light", false, light(None), light(None)),
+        ("badc_neg_dark", false, dark(None), dark(None)),
+        (
+            "wmnn_fx_light",
+            true,
+            wm_light(wm_hot),
+            wm_light_inactive(wm_cool),
+        ),
+        (
+            "wmnn_fx_nosub_light",
+            true,
+            wm_light(wm_hot),
+            wm_light_inactive(wm_cool),
+        ),
+        (
+            "wmnn_raw_nosub_light",
+            false,
+            wm_light(wm_hot),
+            wm_light_inactive(wm_cool),
+        ),
+        (
+            "wmnn_fx_dark",
+            true,
+            wm_dark(wm_hot),
+            wm_dark_inactive(wm_cool),
+        ),
+        (
+            "wmnn_fx_nosub_dark",
+            true,
+            wm_dark(wm_hot),
+            wm_dark_inactive(wm_cool),
+        ),
+        (
+            "wmnn_raw_nosub_dark",
+            false,
+            wm_dark(wm_hot),
+            wm_dark_inactive(wm_cool),
+        ),
+        (
+            "hhnn_fx_light",
+            true,
+            h_light(close(0xffaeab, 0x69302e)),
+            r(0xe59794, 0xb95f49, 0xd8867e, close(0xd25f5b, 0x69302e)),
+        ),
+        (
+            "hhnn_raw_light",
+            false,
+            h_light(red(0xff98a2)),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, red(0xda4453)),
+        ),
+        (
+            "hhnn_fx_dark",
+            true,
+            h_dark(close(0xffa5a4, 0x692b2b)),
+            r(0xb24735, 0xdd7157, 0xbf5440, close(0xd35555, 0x692b2b)),
+        ),
+        (
+            "hhnn_raw_dark",
+            false,
+            h_dark(red(0xff98a2)),
+            r(0x37281e, 0xdcaa6e, 0x694f36, red(0xda4453)),
+        ),
+    ];
+    title_bars_laid_as_read("kde-q73", &cases)
+}
+
+/// Probe Q74's schemes (`tests/fixtures/kde-q74/`, its `inputs` files), laid as Q66's are, each
+/// reading `analysis/all.txt`'s: a lone Header group without the close key in it and in Window,
+/// the effects off, 218,68,83 raw, `[WM]` there or not (K1238); no Window group under both
+/// Header groups as with one (K1239); neither group Breeze Light's, 218,68,83, or under `[WM]`
+/// `[WM]`'s and 237,21,2 (K1240); a Header value with a comma in a form measured Window's, the
+/// subgroup's too (K1241); an empty or word Header background the state's bar black, an invalid
+/// subgroup negative no close fill (K1242); `#rrggbb`, a name, spaced numbers the colour, four
+/// numbers the colour at that alpha blended over the bar (K1243, K1244); a scheme applied by
+/// `plasma-apply-colorscheme` without Window's negative: `[WM]` from Window and 237,21,2 (K1245).
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn q74_s_title_bars_take_what_kwin_draws() -> TestResult {
+    let r = ProbeBar::new;
+    // (file, effects on, active, inactive)
+    let cases = [
+        (
+            "base_light",
+            false,
+            r(0xeff0f1, 0x232629, 0xb2b3b5, Some((0xff98a2, 0x6d2229))),
+            r(0xeff0f1, 0x232629, 0xb2b3b5, Some((0xda4453, 0x6d2229))),
+        ),
+        (
+            "h1nn_raw_light",
+            false,
+            r(0xdee0e2, 0x3c145a, 0xada3b9, Some((0xff98a2, 0x6d2229))),
+            r(0xdee0e2, 0x3c145a, 0xada3b9, Some((0xda4453, 0x6d2229))),
+        ),
+        (
+            "h1nn_raw_nowm_light",
+            false,
+            r(0xdee0e2, 0x3c145a, 0xada3b9, Some((0xff98a2, 0x6d2229))),
+            r(0xdee0e2, 0x3c145a, 0xada3b9, Some((0xda4453, 0x6d2229))),
+        ),
+        (
+            "nowin_hh_light",
+            false,
+            r(0xdee0e2, 0x3c145a, 0xada3b9, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "nowin_hh_nowm_light",
+            false,
+            r(0xdee0e2, 0x3c145a, 0xada3b9, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "nowin_wm_light",
+            false,
+            r(0xe3e5e7, 0x232629, 0xa9acae, Some((0xff7367, 0x760a01))),
+            r(0xeff0f1, 0x707d8a, 0xc9ced2, Some((0xed1502, 0x760a01))),
+        ),
+        (
+            "nowin_light",
+            false,
+            r(0xeff0f1, 0x232629, 0xb2b3b5, Some((0xff98a2, 0x6d2229))),
+            r(0xeff0f1, 0x232629, 0xb2b3b5, Some((0xda4453, 0x6d2229))),
+        ),
+        (
+            "hm_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "hm_h_a_light",
+            false,
+            r(0xf0dce6, 0x145028, 0xaeb2ad, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "hm_h_b_light",
+            false,
+            r(0xf0dce6, 0x145028, 0xaeb2ad, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "hm_hi_a_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0x53c2ff, 0x0f4664))),
+            r(0xf0dce6, 0x145028, 0xaeb2ad, Some((0x1e8cc8, 0x0f4664))),
+        ),
+        (
+            "hm_hi_b_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0x53c2ff, 0x0f4664))),
+            r(0xf0dce6, 0x145028, 0xaeb2ad, Some((0x1e8cc8, 0x0f4664))),
+        ),
+        (
+            "base_dark",
+            false,
+            r(0x202326, 0xfcfcfc, 0x626466, Some((0xff98a2, 0x6d2229))),
+            r(0x202326, 0xfcfcfc, 0x626466, Some((0xda4453, 0x6d2229))),
+        ),
+        (
+            "h1nn_raw_dark",
+            false,
+            r(0x292c30, 0xe6d296, 0x625e4f, Some((0xff98a2, 0x6d2229))),
+            r(0x292c30, 0xe6d296, 0x625e4f, Some((0xda4453, 0x6d2229))),
+        ),
+        (
+            "h1nn_raw_nowm_dark",
+            false,
+            r(0x292c30, 0xe6d296, 0x625e4f, Some((0xff98a2, 0x6d2229))),
+            r(0x292c30, 0xe6d296, 0x625e4f, Some((0xda4453, 0x6d2229))),
+        ),
+        (
+            "nowin_hh_dark",
+            false,
+            r(0x292c30, 0xe6d296, 0x625e4f, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xdcaa6e, 0x694f36, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "nowin_hh_nowm_dark",
+            false,
+            r(0x292c30, 0xe6d296, 0x625e4f, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xdcaa6e, 0x694f36, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "nowin_wm_dark",
+            false,
+            r(0x272c31, 0xfcfcfc, 0x676a6e, Some((0xff7367, 0x760a01))),
+            r(0x202428, 0xa1a9b1, 0x474c51, Some((0xed1502, 0x760a01))),
+        ),
+        (
+            "nowin_dark",
+            false,
+            r(0xeff0f1, 0x232629, 0xb2b3b5, Some((0xff98a2, 0x6d2229))),
+            r(0xeff0f1, 0x232629, 0xb2b3b5, Some((0xda4453, 0x6d2229))),
+        ),
+        (
+            "hm_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xdcaa6e, 0x694f36, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "hm_h_a_dark",
+            false,
+            r(0x3c1e3c, 0xc8f0c8, 0x665d66, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xdcaa6e, 0x694f36, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "hm_h_b_dark",
+            false,
+            r(0x3c1e3c, 0xc8f0c8, 0x665d66, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xdcaa6e, 0x694f36, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "hm_hi_a_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0x53c2ff, 0x0f4664))),
+            r(0x3c1e3c, 0xc8f0c8, 0x665d66, Some((0x1e8cc8, 0x0f4664))),
+        ),
+        (
+            "hm_hi_b_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0x53c2ff, 0x0f4664))),
+            r(0x3c1e3c, 0xc8f0c8, 0x665d66, Some((0x1e8cc8, 0x0f4664))),
+        ),
+        (
+            "apply_off_light",
+            false,
+            r(0xeff0f1, 0x232629, 0xb2b3b5, Some((0xff7367, 0x760a01))),
+            r(0xeff0f1, 0x232629, 0xb2b3b5, Some((0xed1502, 0x760a01))),
+        ),
+        (
+            "apply_on_light",
+            true,
+            r(0xeff0f1, 0x232629, 0xb2b3b5, Some((0xff7367, 0x760a01))),
+            r(0xe99999, 0x9f5051, 0xd38383, Some((0xed1502, 0x760a01))),
+        ),
+        (
+            "apply_off_dark",
+            false,
+            r(0x202326, 0xfcfcfc, 0x626466, Some((0xff7367, 0x760a01))),
+            r(0x202326, 0xfcfcfc, 0x626466, Some((0xed1502, 0x760a01))),
+        ),
+        (
+            "apply_on_dark",
+            true,
+            r(0x202326, 0xfcfcfc, 0x626466, Some((0xff7367, 0x760a01))),
+            r(0x964c53, 0xdd8e8e, 0xab6065, Some((0xed1502, 0x760a01))),
+        ),
+        (
+            "hm_h_abc_bg_light",
+            false,
+            r(0x000000, 0x3c145a, 0x12061b, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "hm_h_abc_neg_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "hm_h_emp_bg_light",
+            false,
+            r(0x000000, 0x3c145a, 0x12061b, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "hm_h_emp_neg_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "hm_hi_abc_bg_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xff79d9, 0x641e50))),
+            r(0x000000, 0x8c5a28, 0x2a1b0c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "hm_hi_abc_neg_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, None),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, None),
+        ),
+        (
+            "hm_hi_emp_bg_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xff79d9, 0x641e50))),
+            r(0x000000, 0x8c5a28, 0x2a1b0c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "hm_hi_emp_neg_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, None),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, None),
+        ),
+        (
+            "hm_h_abc_bg_dark",
+            false,
+            r(0x000000, 0xe6d296, 0x453f2d, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xdcaa6e, 0x694f36, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "hm_h_abc_neg_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xdcaa6e, 0x694f36, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "hm_h_emp_bg_dark",
+            false,
+            r(0x000000, 0xe6d296, 0x453f2d, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xdcaa6e, 0x694f36, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "hm_h_emp_neg_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xdcaa6e, 0x694f36, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "hm_hi_abc_bg_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffbeec, 0x732d5f))),
+            r(0x000000, 0xdcaa6e, 0x423321, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "hm_hi_abc_neg_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, None),
+            r(0x37281e, 0xdcaa6e, 0x694f36, None),
+        ),
+        (
+            "hm_hi_emp_bg_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffbeec, 0x732d5f))),
+            r(0x000000, 0xdcaa6e, 0x423321, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "hm_hi_emp_neg_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, None),
+            r(0x37281e, 0xdcaa6e, 0x694f36, None),
+        ),
+        (
+            "fm_w_hex_light",
+            false,
+            r(0xeff0f1, 0xff0000, 0xf4a8a9, Some((0x00c000, 0x004000))),
+            r(0xeff0f1, 0xff0000, 0xf4a8a9, Some((0x008000, 0x004000))),
+        ),
+        (
+            "fm_h_hex_light",
+            false,
+            r(0xcddceb, 0xff0000, 0xdc9aa5, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "fm_w_name_light",
+            false,
+            r(0xeff0f1, 0xff0000, 0xf4a8a9, Some((0x00c000, 0x004000))),
+            r(0xeff0f1, 0xff0000, 0xf4a8a9, Some((0x008000, 0x004000))),
+        ),
+        (
+            "fm_h_name_light",
+            false,
+            r(0xcddceb, 0xff0000, 0xdc9aa5, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "fm_w_four_light",
+            false,
+            r(0xeff0f1, 0xf77878, 0xf2cccd, Some((0x77d878, 0x779878))),
+            r(0xeff0f1, 0xf77878, 0xf2cccd, Some((0x77b878, 0x779878))),
+        ),
+        (
+            "fm_h_four_light",
+            false,
+            r(0xcddceb, 0xe66e75, 0xd5bbc8, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "fm_w_sp_light",
+            false,
+            r(0xeff0f1, 0xff0000, 0xf4a8a9, Some((0x00c000, 0x004000))),
+            r(0xeff0f1, 0xff0000, 0xf4a8a9, Some((0x008000, 0x004000))),
+        ),
+        (
+            "fm_h_sp_light",
+            false,
+            r(0xcddceb, 0xff0000, 0xdc9aa5, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "fm_w_hex_dark",
+            false,
+            r(0x202326, 0xff0000, 0x63191b, Some((0x00c000, 0x004000))),
+            r(0x202326, 0xff0000, 0x63191b, Some((0x008000, 0x004000))),
+        ),
+        (
+            "fm_h_hex_dark",
+            false,
+            r(0x1e3246, 0xff0000, 0x622331, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xdcaa6e, 0x694f36, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "fm_w_name_dark",
+            false,
+            r(0x202326, 0xff0000, 0x63191b, Some((0x00c000, 0x004000))),
+            r(0x202326, 0xff0000, 0x63191b, Some((0x008000, 0x004000))),
+        ),
+        (
+            "fm_h_name_dark",
+            false,
+            r(0x1e3246, 0xff0000, 0x622331, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xdcaa6e, 0x694f36, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "fm_w_four_dark",
+            false,
+            r(0x202326, 0x901113, 0x421e21, Some((0x107113, 0x103113))),
+            r(0x202326, 0x901113, 0x421e21, Some((0x105113, 0x103113))),
+        ),
+        (
+            "fm_h_four_dark",
+            false,
+            r(0x1e3246, 0x8f1923, 0x3f2a3b, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xdcaa6e, 0x694f36, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "fm_w_sp_dark",
+            false,
+            r(0x202326, 0xff0000, 0x63191b, Some((0x00c000, 0x004000))),
+            r(0x202326, 0xff0000, 0x63191b, Some((0x008000, 0x004000))),
+        ),
+        (
+            "fm_h_sp_dark",
+            false,
+            r(0x1e3246, 0xff0000, 0x622331, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xdcaa6e, 0x694f36, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "fm_h1_hex_light",
+            false,
+            r(0xdee0e2, 0xff0000, 0xe89d9e, Some((0x00c000, 0x004000))),
+            r(0xdee0e2, 0xff0000, 0xe89d9e, Some((0x008000, 0x004000))),
+        ),
+        (
+            "fm_h1_name_light",
+            false,
+            r(0xdee0e2, 0xff0000, 0xe89d9e, Some((0x00c000, 0x004000))),
+            r(0xdee0e2, 0xff0000, 0xe89d9e, Some((0x008000, 0x004000))),
+        ),
+        (
+            "fm_h1_four_light",
+            false,
+            r(0xdee0e2, 0xef7071, 0xe3bec0, Some((0x6fd071, 0x6f9071))),
+            r(0xdee0e2, 0xef7071, 0xe3bec0, Some((0x6fb071, 0x6f9071))),
+        ),
+        (
+            "fm_h1_sp_light",
+            false,
+            r(0xdee0e2, 0xff0000, 0xe89d9e, Some((0x00c000, 0x004000))),
+            r(0xdee0e2, 0xff0000, 0xe89d9e, Some((0x008000, 0x004000))),
+        ),
+        (
+            "fm_h1_hex_dark",
+            false,
+            r(0x292c30, 0xff0000, 0x691f22, Some((0x00c000, 0x004000))),
+            r(0x292c30, 0xff0000, 0x691f22, Some((0x008000, 0x004000))),
+        ),
+        (
+            "fm_h1_name_dark",
+            false,
+            r(0x292c30, 0xff0000, 0x691f22, Some((0x00c000, 0x004000))),
+            r(0x292c30, 0xff0000, 0x691f22, Some((0x008000, 0x004000))),
+        ),
+        (
+            "fm_h1_four_dark",
+            false,
+            r(0x292c30, 0x941618, 0x492629, Some((0x147618, 0x143618))),
+            r(0x292c30, 0x941618, 0x492629, Some((0x145618, 0x143618))),
+        ),
+        (
+            "fm_h1_sp_dark",
+            false,
+            r(0x292c30, 0xff0000, 0x691f22, Some((0x00c000, 0x004000))),
+            r(0x292c30, 0xff0000, 0x691f22, Some((0x008000, 0x004000))),
+        ),
+    ];
+    title_bars_laid_as_read("kde-q74", &cases)
+}
+
+/// Probe Q75's schemes (`tests/fixtures/kde-q75/`, its `inputs` files), laid as Q66's are, each
+/// reading `analysis/all.txt`'s: a key missing from a present `[Colors:Header][Inactive]` is
+/// Window's, raw with the effects off, through them with them on, `[Colors:Window][Inactive]` not
+/// used: BackgroundNormal the inactive bar (K1246), ForegroundNormal the inactive title (K1247),
+/// ForegroundNegative the close in both states (K1248); what KWin draws after
+/// `plasma-apply-colorscheme` with Header groups: the Header set, `[Colors:Header][Inactive]`
+/// Window's, the close Window's or 218,68,83 (K1250).
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn q75_s_title_bars_take_what_kwin_draws() -> TestResult {
+    let r = ProbeBar::new;
+    // (file, effects on, active, inactive)
+    let cases = [
+        (
+            "base_light",
+            false,
+            r(0xeff0f1, 0x232629, 0xb2b3b5, Some((0xff98a2, 0x6d2229))),
+            r(0xeff0f1, 0x232629, 0xb2b3b5, Some((0xda4453, 0x6d2229))),
+        ),
+        (
+            "hi_raw_ctl_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "hi_raw_bg_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xff79d9, 0x641e50))),
+            r(0xf0dce6, 0x8c5a28, 0xd2b5ad, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "hi_raw_fg_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0x145028, 0x9db99c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "hi_raw_neg_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0x53c2ff, 0x0f4664))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0x1e8cc8, 0x0f4664))),
+        ),
+        (
+            "hi_fx_ctl_light",
+            true,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xffa8b6, 0x672e38))),
+            r(0xe59794, 0xb95f49, 0xd8867e, Some((0xcd5c6f, 0x672e38))),
+        ),
+        (
+            "hi_fx_bg_light",
+            true,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xffaabf, 0x6a2c3b))),
+            r(0xe89697, 0xc05c51, 0xdc8482, Some((0xd55877, 0x6a2c3b))),
+        ),
+        (
+            "hi_fx_fg_light",
+            true,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xffa8b6, 0x672e38))),
+            r(0xe59794, 0x965c49, 0xcd857d, Some((0xcd5c6f, 0x672e38))),
+        ),
+        (
+            "hi_fx_neg_light",
+            true,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xeeabb7, 0x4f393d))),
+            r(0xe59794, 0xb95f49, 0xd8867e, Some((0x9f727a, 0x4f393d))),
+        ),
+        (
+            "hi_rawwi_ctl_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "hi_rawwi_bg_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xff79d9, 0x641e50))),
+            r(0xf0dce6, 0x8c5a28, 0xd2b5ad, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "hi_rawwi_fg_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0x145028, 0x9db99c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "hi_rawwi_neg_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0x53c2ff, 0x0f4664))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0x1e8cc8, 0x0f4664))),
+        ),
+        (
+            "hi_fxwi_ctl_light",
+            true,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xffa8b6, 0x672e38))),
+            r(0xe59794, 0xb95f49, 0xd8867e, Some((0xcd5c6f, 0x672e38))),
+        ),
+        (
+            "hi_fxwi_bg_light",
+            true,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xffaabf, 0x6a2c3b))),
+            r(0xe89697, 0xc05c51, 0xdc8482, Some((0xd55877, 0x6a2c3b))),
+        ),
+        (
+            "hi_fxwi_fg_light",
+            true,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xffa8b6, 0x672e38))),
+            r(0xe59794, 0x965c49, 0xcd857d, Some((0xcd5c6f, 0x672e38))),
+        ),
+        (
+            "hi_fxwi_neg_light",
+            true,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xeeabb7, 0x4f393d))),
+            r(0xe59794, 0xb95f49, 0xd8867e, Some((0x9f727a, 0x4f393d))),
+        ),
+        (
+            "base_dark",
+            false,
+            r(0x202326, 0xfcfcfc, 0x626466, Some((0xff98a2, 0x6d2229))),
+            r(0x202326, 0xfcfcfc, 0x626466, Some((0xda4453, 0x6d2229))),
+        ),
+        (
+            "hi_raw_ctl_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xdcaa6e, 0x694f36, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "hi_raw_bg_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffbeec, 0x732d5f))),
+            r(0x3c1e3c, 0xdcaa6e, 0x6c484b, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "hi_raw_fg_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xc8f0c8, 0x636451, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "hi_raw_neg_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0x53c2ff, 0x0f4664))),
+            r(0x37281e, 0xdcaa6e, 0x694f36, Some((0x1e8cc8, 0x0f4664))),
+        ),
+        (
+            "hi_fx_ctl_dark",
+            true,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffb0bb, 0x692f37))),
+            r(0xb24735, 0xdd7157, 0xbf5440, Some((0xd35f6f, 0x692f37))),
+        ),
+        (
+            "hi_fx_bg_dark",
+            true,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffb0c5, 0x6c2d3e))),
+            r(0xbf386f, 0xcf7373, 0xc44a70, Some((0xd85a7d, 0x6c2d3e))),
+        ),
+        (
+            "hi_fx_fg_dark",
+            true,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffb0bb, 0x692f37))),
+            r(0xb24735, 0xd98a70, 0xbe5b47, Some((0xd35f6f, 0x692f37))),
+        ),
+        (
+            "hi_fx_neg_dark",
+            true,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xd5a0c2, 0x473541))),
+            r(0xb24735, 0xdd7157, 0xbf5440, Some((0x8e6a81, 0x473541))),
+        ),
+        (
+            "hi_rawwi_ctl_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xdcaa6e, 0x694f36, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "hi_rawwi_bg_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffbeec, 0x732d5f))),
+            r(0x3c1e3c, 0xdcaa6e, 0x6c484b, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "hi_rawwi_fg_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xc8f0c8, 0x636451, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "hi_rawwi_neg_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0x53c2ff, 0x0f4664))),
+            r(0x37281e, 0xdcaa6e, 0x694f36, Some((0x1e8cc8, 0x0f4664))),
+        ),
+        (
+            "hi_fxwi_ctl_dark",
+            true,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffb0bb, 0x692f37))),
+            r(0xb24735, 0xdd7157, 0xbf5440, Some((0xd35f6f, 0x692f37))),
+        ),
+        (
+            "hi_fxwi_bg_dark",
+            true,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffb0c5, 0x6c2d3e))),
+            r(0xbf386f, 0xcf7373, 0xc44a70, Some((0xd85a7d, 0x6c2d3e))),
+        ),
+        (
+            "hi_fxwi_fg_dark",
+            true,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffb0bb, 0x692f37))),
+            r(0xb24735, 0xd98a70, 0xbe5b47, Some((0xd35f6f, 0x692f37))),
+        ),
+        (
+            "hi_fxwi_neg_dark",
+            true,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xd5a0c2, 0x473541))),
+            r(0xb24735, 0xdd7157, 0xbf5440, Some((0x8e6a81, 0x473541))),
+        ),
+        (
+            "apply_hneg_off_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0x53c2ff, 0x0f4664))),
+            r(0xf0dce6, 0x145028, 0xaeb2ad, Some((0x1e8cc8, 0x0f4664))),
+        ),
+        (
+            "apply_hneg_on_light",
+            true,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xfca6c3, 0x543741))),
+            r(0xe89697, 0x9e5950, 0xd18482, Some((0xa86f82, 0x543741))),
+        ),
+        (
+            "apply_hnn_off_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0x53c2ff, 0x0f4664))),
+            r(0xf0dce6, 0x145028, 0xaeb2ad, Some((0x1e8cc8, 0x0f4664))),
+        ),
+        (
+            "apply_hnn_on_light",
+            true,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xfca6c3, 0x543741))),
+            r(0xe89697, 0x9e5950, 0xd18482, Some((0xa86f82, 0x543741))),
+        ),
+        (
+            "apply_hnnw_off_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xff98a2, 0x6d2229))),
+            r(0xf0dce6, 0x145028, 0xaeb2ad, Some((0xda4453, 0x6d2229))),
+        ),
+        (
+            "apply_hnnw_on_light",
+            true,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xffb2b7, 0x6d2d31))),
+            r(0xe89697, 0x9e5950, 0xd18482, Some((0xda5b62, 0x6d2d31))),
+        ),
+        (
+            "apply_hneg_off_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0x53c2ff, 0x0f4664))),
+            r(0x3c1e3c, 0xc8f0c8, 0x665d66, Some((0x1e8cc8, 0x0f4664))),
+        ),
+        (
+            "apply_hneg_on_dark",
+            true,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xf997c9, 0x533243))),
+            r(0xbf386f, 0xd98789, 0xc75077, Some((0xa66586, 0x533243))),
+        ),
+        (
+            "apply_hnn_off_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0x53c2ff, 0x0f4664))),
+            r(0x3c1e3c, 0xc8f0c8, 0x665d66, Some((0x1e8cc8, 0x0f4664))),
+        ),
+        (
+            "apply_hnn_on_dark",
+            true,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xf997c9, 0x533243))),
+            r(0xbf386f, 0xd98789, 0xc75077, Some((0xa66586, 0x533243))),
+        ),
+        (
+            "apply_hnnw_off_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xff98a2, 0x6d2229))),
+            r(0x3c1e3c, 0xc8f0c8, 0x665d66, Some((0xda4453, 0x6d2229))),
+        ),
+        (
+            "apply_hnnw_on_dark",
+            true,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffa5af, 0x6c2930))),
+            r(0xbf386f, 0xd98789, 0xc75077, Some((0xd85160, 0x6c2930))),
+        ),
+    ];
+    title_bars_laid_as_read("kde-q75", &cases)
+}
+
+/// Probe Q76's schemes (`tests/fixtures/kde-q76/`, its `inputs` files), laid as Q75's are, each
+/// reading `analysis/q76.txt`'s (title by its region; `name` and `spaced` read as `hex`, left
+/// out): a Header ForegroundNormal as `#rrggbb`, four numbers (alpha 128, blended) or the
+/// comma shapes `a,b,c` and `300,X,12` (Window's), in a lone `[Colors:Header]` (K1251), in
+/// `[Colors:Header][Inactive]` (K1252) and in `[Colors:Header]` beside it (K1253), the effects
+/// off and on, an invalid subgroup text with them on the black through the effects (K1252); a
+/// BackgroundNormal `#0000ff` in Window, the lone Header, Header and the subgroup (K1254); the
+/// Window comma shapes `a,b,c`, `300,X,12` and `1,2,3,4,5`, missing: #232629 and 218,68,83
+/// (K1255); what KWin draws after `plasma-apply-colorscheme` on a lone Header group, the close
+/// Header's own or Window's (K1257).
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn q76_s_title_bars_take_what_kwin_draws() -> TestResult {
+    let r = ProbeBar::new;
+    // (file, effects on, active, inactive)
+    let cases = [
+        (
+            "ctl_hm_raw_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "ctl_h1m_raw_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xffad46, 0x643c0a))),
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xc87814, 0x643c0a))),
+        ),
+        (
+            "ctl_wu_raw_light",
+            false,
+            r(0xf0dce6, 0x145028, 0xaeb2ad, Some((0x53c2ff, 0x0f4664))),
+            r(0xf0dce6, 0x145028, 0xaeb2ad, Some((0x1e8cc8, 0x0f4664))),
+        ),
+        (
+            "ctl_hm_fx_light",
+            true,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xffa8b6, 0x672e38))),
+            r(0xe59794, 0xb95f49, 0xd8867e, Some((0xcd5c6f, 0x672e38))),
+        ),
+        (
+            "ctl_h1m_fx_light",
+            true,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xffb19f, 0x66362b))),
+            r(0xe09395, 0xa34d64, 0xce7e87, Some((0xcd6c56, 0x66362b))),
+        ),
+        (
+            "ctl_wu_fx_light",
+            true,
+            r(0xf0dce6, 0x145028, 0xaeb2ad, Some((0xfca6c3, 0x543741))),
+            r(0xe89697, 0x9e5950, 0xd18482, Some((0xa86f82, 0x543741))),
+        ),
+        (
+            "ctl_hm_raw_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xdcaa6e, 0x694f36, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "ctl_h1m_raw_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffad46, 0x643c0a))),
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xc87814, 0x643c0a))),
+        ),
+        (
+            "ctl_wu_raw_dark",
+            false,
+            r(0x3c1e3c, 0xc8f0c8, 0x665d66, Some((0x53c2ff, 0x0f4664))),
+            r(0x3c1e3c, 0xc8f0c8, 0x665d66, Some((0x1e8cc8, 0x0f4664))),
+        ),
+        (
+            "ctl_hm_fx_dark",
+            true,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffb0bb, 0x692f37))),
+            r(0xb24735, 0xdd7157, 0xbf5440, Some((0xd35f6f, 0x692f37))),
+        ),
+        (
+            "ctl_h1m_fx_dark",
+            true,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffa385, 0x663221))),
+            r(0x805070, 0xcb857e, 0x976075, Some((0xcb6443, 0x663221))),
+        ),
+        (
+            "ctl_wu_fx_dark",
+            true,
+            r(0x3c1e3c, 0xc8f0c8, 0x665d66, Some((0xf997c9, 0x533243))),
+            r(0xbf386f, 0xd98789, 0xc75077, Some((0xa66586, 0x533243))),
+        ),
+        (
+            "f_l_hex_raw_light",
+            false,
+            r(0xcddceb, 0xff0000, 0xdc9aa5, Some((0xffad46, 0x643c0a))),
+            r(0xcddceb, 0xff0000, 0xdc9aa5, Some((0xc87814, 0x643c0a))),
+        ),
+        (
+            "f_l_four_raw_light",
+            false,
+            r(0xcddceb, 0xe66e75, 0xd5bbc8, Some((0xffad46, 0x643c0a))),
+            r(0xcddceb, 0xe66e75, 0xd5bbc8, Some((0xc87814, 0x643c0a))),
+        ),
+        (
+            "f_l_abc3_raw_light",
+            false,
+            r(0xcddceb, 0x145028, 0x96b2b1, Some((0xffad46, 0x643c0a))),
+            r(0xcddceb, 0x145028, 0x96b2b1, Some((0xc87814, 0x643c0a))),
+        ),
+        (
+            "f_l_x300_raw_light",
+            false,
+            r(0xcddceb, 0x145028, 0x96b2b1, Some((0xffad46, 0x643c0a))),
+            r(0xcddceb, 0x145028, 0x96b2b1, Some((0xc87814, 0x643c0a))),
+        ),
+        (
+            "f_i_hex_raw_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0xff0000, 0xe3a190, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "f_i_four_raw_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0xeb7366, 0xddc3af, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "f_i_abc3_raw_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0x145028, 0x9db99c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "f_i_x300_raw_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0x145028, 0x9db99c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "f_h_hex_raw_light",
+            false,
+            r(0xcddceb, 0xff0000, 0xdc9aa5, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "f_h_four_raw_light",
+            false,
+            r(0xcddceb, 0xe66e75, 0xd5bbc8, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "f_h_abc3_raw_light",
+            false,
+            r(0xcddceb, 0x145028, 0x96b2b1, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "f_h_x300_raw_light",
+            false,
+            r(0xcddceb, 0x145028, 0x96b2b1, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "f_l_hex_fx_light",
+            true,
+            r(0xcddceb, 0xff0000, 0xdc9aa5, Some((0xffb19f, 0x66362b))),
+            r(0xe09395, 0xd95e62, 0xde8386, Some((0xcd6c56, 0x66362b))),
+        ),
+        (
+            "f_l_four_fx_light",
+            true,
+            r(0xcddceb, 0xe66e75, 0xd5bbc8, Some((0xffb19f, 0x66362b))),
+            r(0xe09395, 0xd65e63, 0xdd8386, Some((0xcd6c56, 0x66362b))),
+        ),
+        (
+            "f_l_abc3_fx_light",
+            true,
+            r(0xcddceb, 0x145028, 0x96b2b1, Some((0xffb19f, 0x66362b))),
+            r(0xe09395, 0x945b53, 0xca8282, Some((0xcd6c56, 0x66362b))),
+        ),
+        (
+            "f_l_x300_fx_light",
+            true,
+            r(0xcddceb, 0x145028, 0x96b2b1, Some((0xffb19f, 0x66362b))),
+            r(0xe09395, 0x945b53, 0xca8282, Some((0xcd6c56, 0x66362b))),
+        ),
+        (
+            "f_i_hex_fx_light",
+            true,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xffa8b6, 0x672e38))),
+            r(0xe59794, 0xdc5e57, 0xe38682, Some((0xcd5c6f, 0x672e38))),
+        ),
+        (
+            "f_i_four_fx_light",
+            true,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xffa8b6, 0x672e38))),
+            r(0xe59794, 0xd85f56, 0xe28781, Some((0xcd5c6f, 0x672e38))),
+        ),
+        (
+            "f_i_abc3_fx_light",
+            true,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xffa8b6, 0x672e38))),
+            r(0xe59794, 0x965c49, 0xcd857d, Some((0xcd5c6f, 0x672e38))),
+        ),
+        (
+            "f_i_x300_fx_light",
+            true,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xffa8b6, 0x672e38))),
+            r(0xe59794, 0x965c49, 0xcd857d, Some((0xcd5c6f, 0x672e38))),
+        ),
+        (
+            "f_i_abc_fx_light",
+            true,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xffa8b6, 0x672e38))),
+            r(0xe59794, 0x9a4f46, 0xcf817d, Some((0xcd5c6f, 0x672e38))),
+        ),
+        (
+            "f_i_emp_fx_light",
+            true,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xffa8b6, 0x672e38))),
+            r(0xe59794, 0x9a4f46, 0xcf817d, Some((0xcd5c6f, 0x672e38))),
+        ),
+        (
+            "f_h_hex_fx_light",
+            true,
+            r(0xcddceb, 0xff0000, 0xdc9aa5, Some((0xffa8b6, 0x672e38))),
+            r(0xe59794, 0xb95f49, 0xd8867e, Some((0xcd5c6f, 0x672e38))),
+        ),
+        (
+            "f_h_four_fx_light",
+            true,
+            r(0xcddceb, 0xe66e75, 0xd5bbc8, Some((0xffa8b6, 0x672e38))),
+            r(0xe59794, 0xb95f49, 0xd8867e, Some((0xcd5c6f, 0x672e38))),
+        ),
+        (
+            "f_h_abc3_fx_light",
+            true,
+            r(0xcddceb, 0x145028, 0x96b2b1, Some((0xffa8b6, 0x672e38))),
+            r(0xe59794, 0xb95f49, 0xd8867e, Some((0xcd5c6f, 0x672e38))),
+        ),
+        (
+            "f_h_x300_fx_light",
+            true,
+            r(0xcddceb, 0x145028, 0x96b2b1, Some((0xffa8b6, 0x672e38))),
+            r(0xe59794, 0xb95f49, 0xd8867e, Some((0xcd5c6f, 0x672e38))),
+        ),
+        (
+            "f_l_hex_raw_dark",
+            false,
+            r(0x1e3246, 0xff0000, 0x622331, Some((0xffad46, 0x643c0a))),
+            r(0x1e3246, 0xff0000, 0x622331, Some((0xc87814, 0x643c0a))),
+        ),
+        (
+            "f_l_four_raw_dark",
+            false,
+            r(0x1e3246, 0x8f1923, 0x3f2a3b, Some((0xffad46, 0x643c0a))),
+            r(0x1e3246, 0x8f1923, 0x3f2a3b, Some((0xc87814, 0x643c0a))),
+        ),
+        (
+            "f_l_abc3_raw_dark",
+            false,
+            r(0x1e3246, 0xc8f0c8, 0x516b6d, Some((0xffad46, 0x643c0a))),
+            r(0x1e3246, 0xc8f0c8, 0x516b6d, Some((0xc87814, 0x643c0a))),
+        ),
+        (
+            "f_l_x300_raw_dark",
+            false,
+            r(0x1e3246, 0xc8f0c8, 0x516b6d, Some((0xffad46, 0x643c0a))),
+            r(0x1e3246, 0xc8f0c8, 0x516b6d, Some((0xc87814, 0x643c0a))),
+        ),
+        (
+            "f_i_hex_raw_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xff0000, 0x731c15, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "f_i_four_raw_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0x9b140f, 0x552219, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "f_i_abc3_raw_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xc8f0c8, 0x636451, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "f_i_x300_raw_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xc8f0c8, 0x636451, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "f_h_hex_raw_dark",
+            false,
+            r(0x1e3246, 0xff0000, 0x622331, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xdcaa6e, 0x694f36, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "f_h_four_raw_dark",
+            false,
+            r(0x1e3246, 0x8f1923, 0x3f2a3b, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xdcaa6e, 0x694f36, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "f_h_abc3_raw_dark",
+            false,
+            r(0x1e3246, 0xc8f0c8, 0x516b6d, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xdcaa6e, 0x694f36, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "f_h_x300_raw_dark",
+            false,
+            r(0x1e3246, 0xc8f0c8, 0x516b6d, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xdcaa6e, 0x694f36, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "f_l_hex_fx_dark",
+            true,
+            r(0x1e3246, 0xff0000, 0x622331, Some((0xffa385, 0x663221))),
+            r(0x805070, 0xe15155, 0x9d5068, Some((0xcb6443, 0x663221))),
+        ),
+        (
+            "f_l_four_fx_dark",
+            true,
+            r(0x1e3246, 0x8f1923, 0x3f2a3b, Some((0xffa385, 0x663221))),
+            r(0x805070, 0xca4d5a, 0x964f69, Some((0xcb6443, 0x663221))),
+        ),
+        (
+            "f_l_abc3_fx_dark",
+            true,
+            r(0x1e3246, 0xc8f0c8, 0x516b6d, Some((0xffa385, 0x663221))),
+            r(0x805070, 0xc68e90, 0x95637a, Some((0xcb6443, 0x663221))),
+        ),
+        (
+            "f_l_x300_fx_dark",
+            true,
+            r(0x1e3246, 0xc8f0c8, 0x516b6d, Some((0xffa385, 0x663221))),
+            r(0x805070, 0xc68e90, 0x95637a, Some((0xcb6443, 0x663221))),
+        ),
+        (
+            "f_i_hex_fx_dark",
+            true,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffb0bb, 0x692f37))),
+            r(0xb24735, 0xe74e4c, 0xc2493c, Some((0xd35f6f, 0x692f37))),
+        ),
+        (
+            "f_i_four_fx_dark",
+            true,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffb0bb, 0x692f37))),
+            r(0xb24735, 0xdb4843, 0xbe483a, Some((0xd35f6f, 0x692f37))),
+        ),
+        (
+            "f_i_abc3_fx_dark",
+            true,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffb0bb, 0x692f37))),
+            r(0xb24735, 0xd98a70, 0xbe5b47, Some((0xd35f6f, 0x692f37))),
+        ),
+        (
+            "f_i_x300_fx_dark",
+            true,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffb0bb, 0x692f37))),
+            r(0xb24735, 0xd98a70, 0xbe5b47, Some((0xd35f6f, 0x692f37))),
+        ),
+        (
+            "f_i_abc_fx_dark",
+            true,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffb0bb, 0x692f37))),
+            r(0xb24735, 0xaf4534, 0xb14735, Some((0xd35f6f, 0x692f37))),
+        ),
+        (
+            "f_i_emp_fx_dark",
+            true,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffb0bb, 0x692f37))),
+            r(0xb24735, 0xaf4534, 0xb14735, Some((0xd35f6f, 0x692f37))),
+        ),
+        (
+            "f_h_hex_fx_dark",
+            true,
+            r(0x1e3246, 0xff0000, 0x622331, Some((0xffb0bb, 0x692f37))),
+            r(0xb24735, 0xdd7157, 0xbf5440, Some((0xd35f6f, 0x692f37))),
+        ),
+        (
+            "f_h_four_fx_dark",
+            true,
+            r(0x1e3246, 0x8f1923, 0x3f2a3b, Some((0xffb0bb, 0x692f37))),
+            r(0xb24735, 0xdd7157, 0xbf5440, Some((0xd35f6f, 0x692f37))),
+        ),
+        (
+            "f_h_abc3_fx_dark",
+            true,
+            r(0x1e3246, 0xc8f0c8, 0x516b6d, Some((0xffb0bb, 0x692f37))),
+            r(0xb24735, 0xdd7157, 0xbf5440, Some((0xd35f6f, 0x692f37))),
+        ),
+        (
+            "f_h_x300_fx_dark",
+            true,
+            r(0x1e3246, 0xc8f0c8, 0x516b6d, Some((0xffb0bb, 0x692f37))),
+            r(0xb24735, 0xdd7157, 0xbf5440, Some((0xd35f6f, 0x692f37))),
+        ),
+        (
+            "b_w_hex_raw_light",
+            false,
+            r(0x0000ff, 0x145028, 0x0618bf, Some((0x53c2ff, 0x0f4664))),
+            r(0x0000ff, 0x145028, 0x0618bf, Some((0x1e8cc8, 0x0f4664))),
+        ),
+        (
+            "b_l_hex_raw_light",
+            false,
+            r(0x0000ff, 0x3c145a, 0x1206ce, Some((0xffad46, 0x643c0a))),
+            r(0x0000ff, 0x3c145a, 0x1206ce, Some((0xc87814, 0x643c0a))),
+        ),
+        (
+            "b_h_hex_raw_light",
+            false,
+            r(0x0000ff, 0x3c145a, 0x1206ce, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "b_i_hex_raw_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xff79d9, 0x641e50))),
+            r(0x0000ff, 0x8c5a28, 0x2a1bbf, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "b_w_hex_fx_light",
+            true,
+            r(0x0000ff, 0x145028, 0x0618bf, Some((0xff95e1, 0x57314c))),
+            r(0x9c4c99, 0x9b4b99, 0x9c4c99, Some((0xae6298, 0x57314c))),
+        ),
+        (
+            "b_l_hex_fx_light",
+            true,
+            r(0x0000ff, 0x3c145a, 0x1206ce, Some((0xffa3c5, 0x5e3242))),
+            r(0x9c4c99, 0x944398, 0x9a4999, Some((0xbd6484, 0x5e3242))),
+        ),
+        (
+            "b_h_hex_fx_light",
+            true,
+            r(0x0000ff, 0x3c145a, 0x1206ce, Some((0xffa8b6, 0x672e38))),
+            r(0xe59794, 0xb95f49, 0xd8867e, Some((0xcd5c6f, 0x672e38))),
+        ),
+        (
+            "b_i_hex_fx_light",
+            true,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xff8bd9, 0x592c4b))),
+            r(0x9c4c99, 0xab5586, 0xa14f93, Some((0xb35995, 0x592c4b))),
+        ),
+        (
+            "b_w_hex_raw_dark",
+            false,
+            r(0x0000ff, 0xc8f0c8, 0x3c48ef, Some((0x53c2ff, 0x0f4664))),
+            r(0x0000ff, 0xc8f0c8, 0x3c48ef, Some((0x1e8cc8, 0x0f4664))),
+        ),
+        (
+            "b_l_hex_raw_dark",
+            false,
+            r(0x0000ff, 0xe6d296, 0x453fe0, Some((0xffad46, 0x643c0a))),
+            r(0x0000ff, 0xe6d296, 0x453fe0, Some((0xc87814, 0x643c0a))),
+        ),
+        (
+            "b_h_hex_raw_dark",
+            false,
+            r(0x0000ff, 0xe6d296, 0x453fe0, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xdcaa6e, 0x694f36, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "b_i_hex_raw_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffbeec, 0x732d5f))),
+            r(0x0000ff, 0xdcaa6e, 0x4233d4, Some((0xe65abe, 0x732d5f))),
+        ),
+        (
+            "b_w_hex_fx_dark",
+            true,
+            r(0x0000ff, 0xc8f0c8, 0x3c48ef, Some((0xff95e1, 0x57314c))),
+            r(0x9c4c99, 0xdd8d97, 0xb06098, Some((0xae6298, 0x57314c))),
+        ),
+        (
+            "b_l_hex_fx_dark",
+            true,
+            r(0x0000ff, 0xe6d296, 0x453fe0, Some((0xffa3c5, 0x5e3242))),
+            r(0x9c4c99, 0xd58593, 0xad5d97, Some((0xbd6484, 0x5e3242))),
+        ),
+        (
+            "b_h_hex_fx_dark",
+            true,
+            r(0x0000ff, 0xe6d296, 0x453fe0, Some((0xffb0bb, 0x692f37))),
+            r(0xb24735, 0xdd7157, 0xbf5440, Some((0xd35f6f, 0x692f37))),
+        ),
+        (
+            "b_i_hex_fx_dark",
+            true,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffa4d4, 0x5e3249))),
+            r(0x9c4c99, 0xc9778a, 0xaa5995, Some((0xbc6593, 0x5e3249))),
+        ),
+        (
+            "c_abc3_raw_light",
+            false,
+            r(0xf0dce6, 0x232629, 0xb3a5ad, Some((0xff98a2, 0x6d2229))),
+            r(0xf0dce6, 0x232629, 0xb3a5ad, Some((0xda4453, 0x6d2229))),
+        ),
+        (
+            "c_x300_raw_light",
+            false,
+            r(0xf0dce6, 0x232629, 0xb3a5ad, Some((0xff98a2, 0x6d2229))),
+            r(0xf0dce6, 0x232629, 0xb3a5ad, Some((0xda4453, 0x6d2229))),
+        ),
+        (
+            "c_five_raw_light",
+            false,
+            r(0xf0dce6, 0x232629, 0xb3a5ad, Some((0xff98a2, 0x6d2229))),
+            r(0xf0dce6, 0x232629, 0xb3a5ad, Some((0xda4453, 0x6d2229))),
+        ),
+        (
+            "c_abc3_fx_light",
+            true,
+            r(0xf0dce6, 0x232629, 0xb3a5ad, Some((0xffb2b7, 0x6d2d31))),
+            r(0xe89697, 0xa44e52, 0xd38082, Some((0xda5b62, 0x6d2d31))),
+        ),
+        (
+            "c_x300_fx_light",
+            true,
+            r(0xf0dce6, 0x232629, 0xb3a5ad, Some((0xffb2b7, 0x6d2d31))),
+            r(0xe89697, 0xa44e52, 0xd38082, Some((0xda5b62, 0x6d2d31))),
+        ),
+        (
+            "c_five_fx_light",
+            true,
+            r(0xf0dce6, 0x232629, 0xb3a5ad, Some((0xffb2b7, 0x6d2d31))),
+            r(0xe89697, 0xa44e52, 0xd38082, Some((0xda5b62, 0x6d2d31))),
+        ),
+        (
+            "c_abc3_raw_dark",
+            false,
+            r(0x3c1e3c, 0x232629, 0x352036, Some((0xff98a2, 0x6d2229))),
+            r(0x3c1e3c, 0x232629, 0x352036, Some((0xda4453, 0x6d2229))),
+        ),
+        (
+            "c_x300_raw_dark",
+            false,
+            r(0x3c1e3c, 0x232629, 0x352036, Some((0xff98a2, 0x6d2229))),
+            r(0x3c1e3c, 0x232629, 0x352036, Some((0xda4453, 0x6d2229))),
+        ),
+        (
+            "c_five_raw_dark",
+            false,
+            r(0x3c1e3c, 0x232629, 0x352036, Some((0xff98a2, 0x6d2229))),
+            r(0x3c1e3c, 0x232629, 0x352036, Some((0xda4453, 0x6d2229))),
+        ),
+        (
+            "apply_h1neg_off_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xffad46, 0x643c0a))),
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xc87814, 0x643c0a))),
+        ),
+        (
+            "apply_h1neg_on_light",
+            true,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xffb19f, 0x66362b))),
+            r(0xe09395, 0xa34d64, 0xce7e87, Some((0xcd6c56, 0x66362b))),
+        ),
+        (
+            "apply_h1nn_off_light",
+            false,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0x53c2ff, 0x0f4664))),
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0x1e8cc8, 0x0f4664))),
+        ),
+        (
+            "apply_h1nn_on_light",
+            true,
+            r(0xcddceb, 0x3c145a, 0xa2a0c0, Some((0xeca9c9, 0x4f3843))),
+            r(0xe09395, 0xa34d64, 0xce7e87, Some((0x9d7086, 0x4f3843))),
+        ),
+        (
+            "apply_h1neg_off_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffad46, 0x643c0a))),
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xc87814, 0x643c0a))),
+        ),
+        (
+            "apply_h1neg_on_dark",
+            true,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xffa385, 0x663221))),
+            r(0x805070, 0xcb857e, 0x976075, Some((0xcb6443, 0x663221))),
+        ),
+        (
+            "apply_h1nn_off_dark",
+            false,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0x53c2ff, 0x0f4664))),
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0x1e8cc8, 0x0f4664))),
+        ),
+        (
+            "apply_h1nn_on_dark",
+            true,
+            r(0x1e3246, 0xe6d296, 0x5a625e, Some((0xbe9fde, 0x3f354a))),
+            r(0x805070, 0xcb857e, 0x976075, Some((0x7f6a94, 0x3f354a))),
+        ),
+    ];
+    title_bars_laid_as_read("kde-q76", &cases)
+}
+
+/// K1251 to K1253 (probe Q76, light and dark): an invalid Header ForegroundNormal ("abc",
+/// empty) draws the state's title black and its minimize, maximize and restore glyphs and fills
+/// not at all, the effects off and, in the active state, on; with the effects on the inactive
+/// title under the lone Header group is a valid colour (#994e53 light, #7e4c6b dark: the black
+/// taken through them), its glyphs and fills drawn in it, pressed #cb7e82 / #7f4f6f; the other
+/// state and the close as read. K1255: with the effects on in dark, a Window comma shape's
+/// inactive title #be386f on the bar #bf386f (KWin's glyphs not seen there: the title alone).
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn q76_s_invalid_header_text_draws_as_kwin_draws_it() -> TestResult {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::{CaptionButtonKind, WindowState};
+
+    // (file, effects on, active and inactive: the title, minimize pressed, where KWin drew
+    // them, `None` black with no glyphs or fills; the close hover and press)
+    type State = (Option<(u32, u32)>, (u32, u32));
+    let cases: [(&str, bool, State, State); 20] = [
+        (
+            "f_l_abc_raw_light",
+            false,
+            (None, (0xffad46, 0x643c0a)),
+            (None, (0xc87814, 0x643c0a)),
+        ),
+        (
+            "f_l_emp_raw_light",
+            false,
+            (None, (0xffad46, 0x643c0a)),
+            (None, (0xc87814, 0x643c0a)),
+        ),
+        (
+            "f_l_abc_raw_dark",
+            false,
+            (None, (0xffad46, 0x643c0a)),
+            (None, (0xc87814, 0x643c0a)),
+        ),
+        (
+            "f_l_emp_raw_dark",
+            false,
+            (None, (0xffad46, 0x643c0a)),
+            (None, (0xc87814, 0x643c0a)),
+        ),
+        (
+            "f_i_abc_raw_light",
+            false,
+            (Some((0x3c145a, 0xa2a0c0)), (0xff79d9, 0x641e50)),
+            (None, (0xc83ca0, 0x641e50)),
+        ),
+        (
+            "f_i_emp_raw_dark",
+            false,
+            (Some((0xe6d296, 0x5a625e)), (0xffbeec, 0x732d5f)),
+            (None, (0xe65abe, 0x732d5f)),
+        ),
+        (
+            "f_h_abc_raw_light",
+            false,
+            (None, (0xff79d9, 0x641e50)),
+            (Some((0x8c5a28, 0xc1bc9c)), (0xc83ca0, 0x641e50)),
+        ),
+        (
+            "f_h_emp_raw_light",
+            false,
+            (None, (0xff79d9, 0x641e50)),
+            (Some((0x8c5a28, 0xc1bc9c)), (0xc83ca0, 0x641e50)),
+        ),
+        (
+            "f_h_abc_raw_dark",
+            false,
+            (None, (0xffbeec, 0x732d5f)),
+            (Some((0xdcaa6e, 0x694f36)), (0xe65abe, 0x732d5f)),
+        ),
+        (
+            "f_h_emp_raw_dark",
+            false,
+            (None, (0xffbeec, 0x732d5f)),
+            (Some((0xdcaa6e, 0x694f36)), (0xe65abe, 0x732d5f)),
+        ),
+        (
+            "f_l_abc_fx_light",
+            true,
+            (None, (0xffb19f, 0x66362b)),
+            (Some((0x994e53, 0xcb7e82)), (0xcd6c56, 0x66362b)),
+        ),
+        (
+            "f_l_emp_fx_light",
+            true,
+            (None, (0xffb19f, 0x66362b)),
+            (Some((0x994e53, 0xcb7e82)), (0xcd6c56, 0x66362b)),
+        ),
+        (
+            "f_l_abc_fx_dark",
+            true,
+            (None, (0xffa385, 0x663221)),
+            (Some((0x7e4c6b, 0x7f4f6f)), (0xcb6443, 0x663221)),
+        ),
+        (
+            "f_l_emp_fx_dark",
+            true,
+            (None, (0xffa385, 0x663221)),
+            (Some((0x7e4c6b, 0x7f4f6f)), (0xcb6443, 0x663221)),
+        ),
+        (
+            "f_h_abc_fx_light",
+            true,
+            (None, (0xffa8b6, 0x672e38)),
+            (Some((0xb95f49, 0xd8867e)), (0xcd5c6f, 0x672e38)),
+        ),
+        (
+            "f_h_emp_fx_light",
+            true,
+            (None, (0xffa8b6, 0x672e38)),
+            (Some((0xb95f49, 0xd8867e)), (0xcd5c6f, 0x672e38)),
+        ),
+        (
+            "f_h_abc_fx_dark",
+            true,
+            (None, (0xffb0bb, 0x692f37)),
+            (Some((0xdd7157, 0xbf5440)), (0xd35f6f, 0x692f37)),
+        ),
+        (
+            "f_h_emp_fx_dark",
+            true,
+            (None, (0xffb0bb, 0x692f37)),
+            (Some((0xdd7157, 0xbf5440)), (0xd35f6f, 0x692f37)),
+        ),
+        (
+            "f_i_emp_raw_light",
+            false,
+            (Some((0x3c145a, 0xa2a0c0)), (0xff79d9, 0x641e50)),
+            (None, (0xc83ca0, 0x641e50)),
+        ),
+        (
+            "f_i_abc_raw_dark",
+            false,
+            (Some((0xe6d296, 0x5a625e)), (0xffbeec, 0x732d5f)),
+            (None, (0xe65abe, 0x732d5f)),
+        ),
+    ];
+    let near = |got: Color, want: u32, at: &str| {
+        let (got, want) = (got.to_srgb8(), hex(want).to_srgb8());
+        for (got, want) in got.iter().zip(want) {
+            assert!(got.abs_diff(want) <= 1, "{at}: {got} {want}");
+        }
+    };
+    let solid = |paint: Paint, at: &str| match paint {
+        Paint::Solid(color) => Ok(color),
+        other => Err(format!("{at}: {other:?}")),
+    };
+    let read = |name: &str| -> Result<_, Box<dyn std::error::Error>> {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/kde-q76")
+            .join(format!("{name}.kdeglobals"));
+        let mut ini = crate::kde::create_kde_parser();
+        crate::kde::read_kconfig(&mut ini, &std::fs::read_to_string(path)?);
+        Ok(snapshot_from_kdeglobals(&ini, None, None))
+    };
+    for (name, _effects, active_state, inactive_state) in cases {
+        let snapshot = read(name)?;
+        for (active, (drawn, (close_hover, close_pressed))) in
+            [(true, active_state), (false, inactive_state)]
+        {
+            let at = format!("{name} {active}");
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(snapshot.overrides.clone())
+                .resolve(&snapshot.context.clone().with_window_active(active));
+            let window = &theme.window;
+            let bar = solid(window.title_bar(WindowState::default()).fill, &at)?;
+            let title = window.title(WindowState::default());
+            let fill = |kind, state| window.caption_button(kind, state).fill;
+            match drawn {
+                None => {
+                    assert_eq!(title.color, hex(0x000000), "{at}");
+                    assert!(title.stated.contains(TextStated::COLOR), "{at}");
+                    for kind in [
+                        CaptionButtonKind::Minimize,
+                        CaptionButtonKind::Maximize,
+                        CaptionButtonKind::Restore,
+                    ] {
+                        for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+                            assert_eq!(fill(kind, state), Paint::None, "{at} {kind:?}");
+                        }
+                        let glyph = window.caption_icon(kind, WidgetState::NONE);
+                        assert!(!glyph.stated.contains(IconStated::COLOR), "{at} {kind:?}");
+                    }
+                }
+                Some((want, pressed)) => {
+                    near(title.color, want, &format!("{at} title"));
+                    let hover = solid(fill(CaptionButtonKind::Minimize, WidgetState::HOVER), &at)?;
+                    near(hover, want, &format!("{at} minimize"));
+                    let glyph = window.caption_icon(CaptionButtonKind::Minimize, WidgetState::NONE);
+                    near(glyph.color, want, &format!("{at} glyph"));
+                    let held = solid(fill(CaptionButtonKind::Minimize, WidgetState::PRESSED), &at)?;
+                    near(held.composite_over(bar), pressed, &format!("{at} press"));
+                }
+            }
+            let close = |state| solid(fill(CaptionButtonKind::Close, state), &at);
+            near(
+                close(WidgetState::HOVER)?,
+                close_hover,
+                &format!("{at} close"),
+            );
+            near(
+                close(WidgetState::PRESSED)?,
+                close_pressed,
+                &format!("{at} close pressed"),
+            );
+        }
+    }
+    for name in ["c_abc3_fx_dark", "c_x300_fx_dark", "c_five_fx_dark"] {
+        let snapshot = read(name)?;
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(snapshot.overrides.clone())
+            .resolve(&snapshot.context.clone().with_window_active(false));
+        let title = theme.window.title(WindowState::default());
+        near(title.color, 0xbe386f, name);
+    }
+    Ok(())
+}
+
+/// K1254 (probe Q76, light and dark): a BackgroundNormal of four numbers (alpha 128) in Window,
+/// a lone Header, Header beside the subgroup or the subgroup: KWin's window capture held the bar
+/// at alpha 192, the screen not measured, so the bar the key reaches states no fill and its lit
+/// glyphs no colour; the title and the close as read with the effects off (title and close
+/// unchanged by the form); with them on, the inactive title and the close, which they take
+/// against that inactive bar, none where the key reaches it. The client's Window or Header
+/// background the colour with its alpha, #800000ff.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn q76_s_translucent_bar_states_no_fill() -> TestResult {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::{CaptionButtonKind, WindowState};
+
+    // (file, the bar unstated active and inactive, the title active and inactive (`None`
+    // unstated), the close hover active and inactive (`None` unstated))
+    type Case = (&'static str, [bool; 2], [Option<u32>; 2], [Option<u32>; 2]);
+    let cases: [Case; 16] = [
+        (
+            "b_w_four_raw_light",
+            [true; 2],
+            [Some(0x145028); 2],
+            [Some(0x53c2ff), Some(0x1e8cc8)],
+        ),
+        (
+            "b_l_four_raw_light",
+            [true; 2],
+            [Some(0x3c145a); 2],
+            [Some(0xffad46), Some(0xc87814)],
+        ),
+        (
+            "b_h_four_raw_light",
+            [true, false],
+            [Some(0x3c145a), Some(0x8c5a28)],
+            [Some(0xff79d9), Some(0xc83ca0)],
+        ),
+        (
+            "b_i_four_raw_light",
+            [false, true],
+            [Some(0x3c145a), Some(0x8c5a28)],
+            [Some(0xff79d9), Some(0xc83ca0)],
+        ),
+        (
+            "b_w_four_raw_dark",
+            [true; 2],
+            [Some(0xc8f0c8); 2],
+            [Some(0x53c2ff), Some(0x1e8cc8)],
+        ),
+        (
+            "b_l_four_raw_dark",
+            [true; 2],
+            [Some(0xe6d296); 2],
+            [Some(0xffad46), Some(0xc87814)],
+        ),
+        (
+            "b_h_four_raw_dark",
+            [true, false],
+            [Some(0xe6d296), Some(0xdcaa6e)],
+            [Some(0xffbeec), Some(0xe65abe)],
+        ),
+        (
+            "b_i_four_raw_dark",
+            [false, true],
+            [Some(0xe6d296), Some(0xdcaa6e)],
+            [Some(0xffbeec), Some(0xe65abe)],
+        ),
+        (
+            "b_w_four_fx_light",
+            [true; 2],
+            [Some(0x145028), None],
+            [None; 2],
+        ),
+        (
+            "b_l_four_fx_light",
+            [true; 2],
+            [Some(0x3c145a), None],
+            [None; 2],
+        ),
+        (
+            "b_h_four_fx_light",
+            [true, false],
+            [Some(0x3c145a), Some(0xb95f49)],
+            [Some(0xffa8b6), Some(0xcd5c6f)],
+        ),
+        (
+            "b_i_four_fx_light",
+            [false, true],
+            [Some(0x3c145a), None],
+            [None; 2],
+        ),
+        (
+            "b_w_four_fx_dark",
+            [true; 2],
+            [Some(0xc8f0c8), None],
+            [None; 2],
+        ),
+        (
+            "b_l_four_fx_dark",
+            [true; 2],
+            [Some(0xe6d296), None],
+            [None; 2],
+        ),
+        (
+            "b_h_four_fx_dark",
+            [true, false],
+            [Some(0xe6d296), Some(0xdd7157)],
+            [Some(0xffb0bb), Some(0xd35f6f)],
+        ),
+        (
+            "b_i_four_fx_dark",
+            [false, true],
+            [Some(0xe6d296), None],
+            [None; 2],
+        ),
+    ];
+    let near = |got: Color, want: u32, at: &str| {
+        let (got, want) = (got.to_srgb8(), hex(want).to_srgb8());
+        for (got, want) in got.iter().zip(want) {
+            assert!(got.abs_diff(want) <= 1, "{at}: {got} {want}");
+        }
+    };
+    for (name, unstated, titles, closes) in cases {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/kde-q76")
+            .join(format!("{name}.kdeglobals"));
+        let mut ini = crate::kde::create_kde_parser();
+        crate::kde::read_kconfig(&mut ini, &std::fs::read_to_string(path)?);
+        let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+        let states = [true, false]
+            .into_iter()
+            .zip(unstated)
+            .zip(titles)
+            .zip(closes);
+        for (((active, unstated), title), close) in states {
+            let at = format!("{name} {active}");
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(snapshot.overrides.clone())
+                .resolve(&snapshot.context.clone().with_window_active(active));
+            let window = &theme.window;
+            let bar = window.title_bar(WindowState::default());
+            assert_eq!(!bar.stated.contains(PartStated::FILL), unstated, "{at}");
+            if unstated {
+                for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+                    let glyph = window.caption_icon(CaptionButtonKind::Minimize, state);
+                    assert!(!glyph.stated.contains(IconStated::COLOR), "{at} {state:?}");
+                }
+            }
+            let text = window.title(WindowState::default());
+            match title {
+                Some(want) => near(text.color, want, &format!("{at} title")),
+                None => assert!(!text.stated.contains(TextStated::COLOR), "{at}"),
+            }
+            let hover = window
+                .caption_button(CaptionButtonKind::Close, WidgetState::HOVER)
+                .fill;
+            match close {
+                Some(want) => match hover {
+                    Paint::Solid(got) => near(got, want, &format!("{at} close")),
+                    other => panic!("{at}: {other:?}"),
+                },
+                None => assert_eq!(hover, Paint::None, "{at}"),
+            }
+        }
+    }
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/kde-q76/b_w_four_raw_light.kdeglobals");
+    let mut ini = crate::kde::create_kde_parser();
+    crate::kde::read_kconfig(&mut ini, &std::fs::read_to_string(path)?);
+    let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+    let theme = Theme::preset(Preset::KdeBreeze)
+        .with_system_overrides(snapshot.overrides)
+        .resolve(&snapshot.context);
+    assert_eq!(
+        theme.colors.window.background,
+        Some(Color::from_srgb8(0, 0, 255, 128))
+    );
+    Ok(())
+}
+
+/// Review 87, M1 (K1254, probe Q76, the effects off, light and dark): a four-number
+/// BackgroundNormal is the client's Header background with its alpha, #0000ff at 128, in each
+/// state the key reaches (Kirigami's Header `backgroundColor` #800000ff, the other state the
+/// subgroup's or the Header group's as written: b_h inactive #d7e6cd / #37281e, b_i active
+/// #cddceb / #1e3246), and the tools area's fill with it; KWin's bar there states no fill and
+/// the window's outline, which mixes that bar (review 87, S1), no line.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn q76_s_translucent_header_is_the_client_s_in_both_states() -> TestResult {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::WindowState;
+
+    const FOUR: u32 = 0;
+    // (file, the Header background active and inactive, FOUR the translucent one)
+    let cases = [
+        ("b_w_four_raw_light", [FOUR, FOUR]),
+        ("b_l_four_raw_light", [FOUR, FOUR]),
+        ("b_h_four_raw_light", [FOUR, 0xd7e6cd]),
+        ("b_i_four_raw_light", [0xcddceb, FOUR]),
+        ("b_w_four_raw_dark", [FOUR, FOUR]),
+        ("b_l_four_raw_dark", [FOUR, FOUR]),
+        ("b_h_four_raw_dark", [FOUR, 0x37281e]),
+        ("b_i_four_raw_dark", [0x1e3246, FOUR]),
+    ];
+    let translucent = Color::from_srgb8(0, 0, 255, 128);
+    for (name, headers) in cases {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/kde-q76")
+            .join(format!("{name}.kdeglobals"));
+        let mut ini = crate::kde::create_kde_parser();
+        crate::kde::read_kconfig(&mut ini, &std::fs::read_to_string(path)?);
+        let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+        for (active, header) in [true, false].into_iter().zip(headers) {
+            let at = format!("{name} {active}");
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(snapshot.overrides.clone())
+                .resolve(&snapshot.context.clone().with_window_active(active));
+            let want = if header == FOUR {
+                translucent
+            } else {
+                hex(header)
+            };
+            assert_eq!(theme.colors.header.background, Some(want), "{at}");
+            let window = &theme.window;
+            let area = window.tools_area(WindowState::default());
+            assert_eq!(area.fill, Paint::Solid(want), "{at}");
+            let bar = window.title_bar(WindowState::default());
+            let frame = window.frame(WindowState::default());
+            let unknown = header == FOUR;
+            assert_eq!(!bar.stated.contains(PartStated::FILL), unknown, "{at}");
+            assert_eq!(!frame.stated.contains(PartStated::STROKE), unknown, "{at}");
+            // Review 88, M3: the foot line and the tool bar's separators mix the active Header
+            // background: over a translucent one, not measured, not stated
+            let [active_header, _] = headers;
+            let line = active_header != FOUR;
+            assert_eq!(area.stated.contains(PartStated::STROKE), line, "{at}");
+            for state in [WidgetState::NONE, WidgetState::DISABLED] {
+                let separator = theme.toolbar.separator(state);
+                assert_eq!(separator.stated.contains(PartStated::FILL), line, "{at}");
+            }
+            let handle = theme.toolbar.handle(WidgetState::NONE);
+            assert_eq!(handle.stated.contains(PartStated::STROKE), line, "{at}");
+        }
+    }
+    Ok(())
+}
+
+/// Review 88, M1: under the Window set and `[WM]`, no Header group, a Window value the reader
+/// does not read leaves the client's Header colour unknown: `colors.header`, the tools area's
+/// fill and line, the tool bar's separators and, for the text, the menu bar's titles are not
+/// stated, the preset's not standing in, active and inactive; a read one states them.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn a_window_value_the_reader_does_not_read_leaves_the_header_set_unstated() {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::WindowState;
+
+    let wm = "[WM]\nactiveBackground=210,230,215\ninactiveBackground=235,215,225\n";
+    for source in ["", wm] {
+        for (window, [bg_known, fg_known]) in [
+            (
+                "BackgroundNormal=32,35,38\nForegroundNormal=10,20,30\n",
+                [true; 2],
+            ),
+            (
+                "BackgroundNormal=#f00\nForegroundNormal=10,20,30\n",
+                [false, true],
+            ),
+            (
+                "BackgroundNormal=32,35,38\nForegroundNormal=abc,def,ghi\n",
+                [true, false],
+            ),
+        ] {
+            let mut ini = crate::kde::create_kde_parser();
+            crate::kde::read_kconfig(
+                &mut ini,
+                &format!(
+                    "{source}[Colors:View]\nBackgroundNormal=1,1,1\nForegroundNormal=2,2,2\n\
+                     [Colors:Window]\n{window}"
+                ),
+            );
+            let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+            for active in [true, false] {
+                let at = format!("{source}{window} {active}");
+                let theme = Theme::preset(Preset::KdeBreeze)
+                    .with_system_overrides(snapshot.overrides.clone())
+                    .resolve(&snapshot.context.clone().with_window_active(active));
+                let header = &theme.colors.header;
+                assert_eq!(header.background.is_some(), bg_known, "{at}");
+                assert_eq!(header.foreground.is_some(), fg_known, "{at}");
+                if bg_known {
+                    assert_eq!(header.background, Some(hex(0x202326)), "{at}");
+                }
+                if fg_known {
+                    assert_eq!(header.foreground, Some(hex(0x0a141e)), "{at}");
+                }
+                let area = theme.window.tools_area(WindowState::default());
+                assert_eq!(area.stated.contains(PartStated::FILL), bg_known, "{at}");
+                let line = bg_known && fg_known;
+                assert_eq!(area.stated.contains(PartStated::STROKE), line, "{at}");
+                for state in [WidgetState::NONE, WidgetState::DISABLED] {
+                    let separator = theme.toolbar.separator(state);
+                    assert_eq!(separator.stated.contains(PartStated::FILL), line, "{at}");
+                }
+                // Review 89, M2: the disabled title's colour is derived from the Header set's
+                // background and text, stated where both are known; review 90, S1: the rest
+                // colour, the Header text, where that is known, a disabled title not taking it
+                for (state, stated) in
+                    [(WidgetState::NONE, fg_known), (WidgetState::DISABLED, line)]
+                {
+                    let label = theme.menu_bar.item_label(state);
+                    assert_eq!(
+                        label.stated.contains(TextStated::COLOR),
+                        stated,
+                        "{at} {state:?}"
+                    );
+                    if stated && state == WidgetState::NONE {
+                        assert_eq!(label.color, hex(0x0a141e), "{at}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Review 88, M2: in an inactive window `colors.header` and the tools area are the client's
+/// Inactive Header set (Kirigami's Header `backgroundColor` and `textColor`, Inactive): probe
+/// Q76's `b_h_hex_<fx>_<s>`, the subgroup's, through the effects where they are on; probe Q73's
+/// `wmnn_*` under `[WM]` and `fxpart_<s>` under the Window set, the Window set's through the
+/// effects, `[WM]`'s and `[Colors:Window][Inactive]`'s not read (each `analysis/client.txt`),
+/// within 1.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn an_inactive_window_s_header_set_is_the_client_s() -> TestResult {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::WindowState;
+
+    // (probe, file, the inactive Header background and text)
+    let cases = [
+        ("kde-q76", "b_h_hex_raw_light", [0xd7e6cd, 0x8c5a28]),
+        ("kde-q76", "b_h_hex_raw_dark", [0x37281e, 0xdcaa6e]),
+        ("kde-q76", "b_h_hex_fx_light", [0xe59794, 0xb95f49]),
+        ("kde-q76", "b_h_hex_fx_dark", [0xb24735, 0xdd7157]),
+        ("kde-q73", "wmnn_raw_nosub_light", [0xeff0f1, 0x232629]),
+        ("kde-q73", "wmnn_raw_nosub_dark", [0x202326, 0xfcfcfc]),
+        ("kde-q73", "wmnn_fx_nosub_light", [0xe99999, 0x9f5051]),
+        ("kde-q73", "wmnn_fx_nosub_dark", [0x964c53, 0xdd8e8e]),
+        ("kde-q73", "wmnn_fx_light", [0xe99999, 0x9f5051]),
+        ("kde-q73", "wmnn_fx_dark", [0x964c53, 0xdd8e8e]),
+        ("kde-q73", "fxpart_light", [0xe99999, 0x9f5051]),
+        ("kde-q73", "fxpart_dark", [0x964c53, 0xdd8e8e]),
+    ];
+    let near = |got: Option<Color>, want: u32, at: &str| {
+        let got = got.map(Color::to_srgb8).unwrap_or_default();
+        let want = hex(want).to_srgb8();
+        for (got, want) in got.iter().zip(want) {
+            assert!(got.abs_diff(want) <= 1, "{at}: {got} {want}");
+        }
+    };
+    for (probe, name, [background, foreground]) in cases {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures")
+            .join(probe)
+            .join(format!("{name}.kdeglobals"));
+        let mut ini = crate::kde::create_kde_parser();
+        crate::kde::read_kconfig(&mut ini, &std::fs::read_to_string(path)?);
+        let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(snapshot.overrides.clone())
+            .resolve(&snapshot.context.clone().with_window_active(false));
+        near(theme.colors.header.background, background, name);
+        near(theme.colors.header.foreground, foreground, name);
+        let area = theme.window.tools_area(WindowState::default());
+        near(solid(&area.fill), background, name);
+    }
+    Ok(())
+}
+
+/// Review 88, S3; review 89, S1: the window's outline mixes the View set's text: where the reader
+/// does not read it, or the file states a scheme without it (KColorScheme's default View text not
+/// measured), not stated, the preset's not standing in.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn a_view_text_the_reader_does_not_read_states_no_outline() {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::WindowState;
+
+    for (view, stated) in [
+        ("ForegroundNormal=252,252,252\n", true),
+        ("ForegroundNormal=252,252\n", false),
+        ("BackgroundNormal=35,38,41\n", false),
+    ] {
+        let mut ini = crate::kde::create_kde_parser();
+        crate::kde::read_kconfig(
+            &mut ini,
+            &format!(
+                "[Colors:Window]\nBackgroundNormal=32,35,38\nForegroundNormal=10,20,30\n\
+                 [Colors:Header]\nBackgroundNormal=41,44,48\nForegroundNormal=4,5,6\n\
+                 [Colors:View]\n{view}"
+            ),
+        );
+        let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+        for active in [true, false] {
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(snapshot.overrides.clone())
+                .resolve(&ThemeContext::dark().with_window_active(active));
+            let frame = theme.window.frame(WindowState::default());
+            assert_eq!(
+                frame.stated.contains(PartStated::STROKE),
+                stated,
+                "{view} {active}"
+            );
+        }
+    }
+}
+
+/// Review 89, M1: a kdeglobals that states no colour scheme, `[KDE] contrast` alone, keeps the
+/// preset's Inactive Header set in an inactive window, Breeze's #eff0f1 / #232629 and #202326 /
+/// #fcfcfc (K916, K968), in `colors.header` and the tools area's fill, not the active Header set.
+/// Review 90, S2: and the preset's caption glyphs, the minimize, maximize and restore glyphs
+/// lit in the title bar's fill (K1128), active and inactive.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn a_file_that_states_no_scheme_keeps_the_preset_s_inactive_header_set() {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::{CaptionButtonKind, WindowState};
+
+    let mut ini = crate::kde::create_kde_parser();
+    crate::kde::read_kconfig(&mut ini, "[KDE]\ncontrast=4\n");
+    let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+    assert!(!snapshot.overrides.color_schemes.is_empty());
+    for (scheme, [background, foreground]) in [
+        (Scheme::Light, [0xeff0f1, 0x232629]),
+        (Scheme::Dark, [0x202326, 0xfcfcfc]),
+    ] {
+        let mut overrides = snapshot.overrides.clone();
+        for ((of, _), _) in &mut overrides.color_schemes {
+            *of = scheme;
+        }
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(overrides.clone())
+            .resolve(
+                &snapshot
+                    .context
+                    .clone()
+                    .with_scheme(scheme)
+                    .with_window_active(false),
+            );
+        let header = &theme.colors.header;
+        assert_eq!(header.background, Some(hex(background)), "{scheme:?}");
+        assert_eq!(header.foreground, Some(hex(foreground)), "{scheme:?}");
+        let area = theme.window.tools_area(WindowState::default());
+        assert_eq!(area.fill, Paint::Solid(hex(background)), "{scheme:?}");
+        for active in [true, false] {
+            let context = snapshot
+                .context
+                .clone()
+                .with_scheme(scheme)
+                .with_window_active(active);
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(overrides.clone())
+                .resolve(&context);
+            let preset = Theme::preset(Preset::KdeBreeze).resolve(&context);
+            let bar = theme.window.title_bar(WindowState::default());
+            assert!(bar.stated.contains(PartStated::FILL), "{scheme:?} {active}");
+            for kind in [
+                CaptionButtonKind::Minimize,
+                CaptionButtonKind::Maximize,
+                CaptionButtonKind::Restore,
+            ] {
+                for state in [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED] {
+                    let at = format!("{scheme:?} {active} {kind:?} {state:?}");
+                    let glyph = theme.window.caption_icon(kind, state);
+                    assert!(glyph.stated.contains(IconStated::COLOR), "{at}");
+                    assert_eq!(glyph, preset.window.caption_icon(kind, state), "{at}");
+                    if state != WidgetState::NONE {
+                        assert_eq!(Paint::Solid(glyph.color), bar.fill, "{at}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Review 89, S2: the menu bar's titles at rest are lettered in the active Header text (K809, an
+/// active window); in an inactive window whose Inactive Header text is another (probe Q76's
+/// `b_h_hex_raw_<s>`: #8c5a28 / #dcaa6e against #3c145a / #e6d296) not measured, not stated; with
+/// no `[Colors:Header][Inactive]` subgroup, the same text, stated in both states.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn an_inactive_title_s_text_unlike_the_active_one_is_not_stated() -> TestResult {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+
+    let fixture = |name: &str| {
+        std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures/kde-q76")
+                .join(format!("{name}.kdeglobals")),
+        )
+    };
+    let lone = "[Colors:View]\nBackgroundNormal=1,1,1\nForegroundNormal=2,2,2\n\
+                [Colors:Window]\nBackgroundNormal=32,35,38\nForegroundNormal=10,20,30\n\
+                [Colors:Header]\nBackgroundNormal=41,44,48\nForegroundNormal=4,5,6\n";
+    for (text, inactive_stated) in [
+        (fixture("b_h_hex_raw_light")?, false),
+        (fixture("b_h_hex_raw_dark")?, false),
+        (lone.to_owned(), true),
+    ] {
+        let mut ini = crate::kde::create_kde_parser();
+        crate::kde::read_kconfig(&mut ini, &text);
+        let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+        for (active, stated) in [(true, true), (false, inactive_stated)] {
+            let at = format!("{text} {active}");
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(snapshot.overrides.clone())
+                .resolve(&snapshot.context.clone().with_window_active(active));
+            let label = theme.menu_bar.item_label(WidgetState::NONE);
+            assert_eq!(label.stated.contains(TextStated::COLOR), stated, "{at}");
+            let disabled = theme.menu_bar.item_label(WidgetState::DISABLED);
+            assert!(disabled.stated.contains(TextStated::COLOR), "{at}");
+        }
+    }
+    Ok(())
+}
+
+/// Review 89, MINOR 4: with the Header group, no `[Colors:Header][Inactive]` subgroup, the
+/// Window group's `[Inactive]` subgroup and the inactive effects off, a key the Header group
+/// lacks, which the client takes from the Window set, is unknown in an inactive window (which
+/// Window group it reads then not measured, as without the Header group): the inactive Header
+/// background and the tools area's fill not stated, the Header group's own text stated; the
+/// active ones the Window group's background and the Header group's text.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn an_inactive_header_key_from_the_window_subgroup_is_not_stated() {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::WindowState;
+
+    let mut ini = crate::kde::create_kde_parser();
+    crate::kde::read_kconfig(
+        &mut ini,
+        "[Colors:View]\nBackgroundNormal=1,1,1\nForegroundNormal=2,2,2\n\
+         [Colors:Window]\nBackgroundNormal=32,35,38\nForegroundNormal=10,20,30\n\
+         [Colors:Window][Inactive]\nBackgroundNormal=215,230,205\n\
+         [Colors:Header]\nForegroundNormal=4,5,6\n",
+    );
+    let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+    for active in [true, false] {
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(snapshot.overrides.clone())
+            .resolve(&snapshot.context.clone().with_window_active(active));
+        let header = &theme.colors.header;
+        let background = active.then(|| hex(0x202326));
+        assert_eq!(header.background, background, "{active}");
+        assert_eq!(header.foreground, Some(hex(0x040506)), "{active}");
+        let area = theme.window.tools_area(WindowState::default());
+        assert_eq!(area.stated.contains(PartStated::FILL), active, "{active}");
+        // Review 90, MINOR 1: KWin's inactive title bar takes the key from the same fallback,
+        // not measured there either: not stated; the Header group's own text stated
+        let bar = theme.window.title_bar(WindowState::default());
+        assert_eq!(bar.stated.contains(PartStated::FILL), active, "{active}");
+        if active {
+            assert_eq!(bar.fill, Paint::Solid(hex(0x202326)));
+        }
+        let title = theme.window.title(WindowState::default());
+        assert!(title.stated.contains(TextStated::COLOR), "{active}");
+        assert_eq!(title.color, hex(0x040506), "{active}");
+    }
+}
+
+/// Review 90, M1: a disabled menu bar title under the pointer, pressed or open (egui-widgets
+/// adds HOVER to DISABLED in a disabled bar) is a disabled one (K222), never lettered in the
+/// accent's text: where the Header set is unknown no colour, where it is known the disabled one.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn a_disabled_menu_bar_title_under_the_pointer_is_a_disabled_one() {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+
+    for (window, known) in [
+        (
+            "BackgroundNormal=32,35,38\nForegroundNormal=10,20,30\n",
+            true,
+        ),
+        ("BackgroundNormal=#f00\nForegroundNormal=10,20,30\n", false),
+        (
+            "BackgroundNormal=32,35,38\nForegroundNormal=abc,def,ghi\n",
+            false,
+        ),
+    ] {
+        let mut ini = crate::kde::create_kde_parser();
+        crate::kde::read_kconfig(
+            &mut ini,
+            &format!(
+                "[Colors:View]\nBackgroundNormal=1,1,1\nForegroundNormal=2,2,2\n\
+                 [Colors:Window]\n{window}"
+            ),
+        );
+        let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+        for active in [true, false] {
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(snapshot.overrides.clone())
+                .resolve(&snapshot.context.clone().with_window_active(active));
+            let disabled = theme.menu_bar.item_label(WidgetState::DISABLED);
+            assert_eq!(
+                disabled.stated.contains(TextStated::COLOR),
+                known,
+                "{window} {active}"
+            );
+            for lit in [WidgetState::HOVER, WidgetState::PRESSED, WidgetState::OPEN] {
+                let at = format!("{window} {active} {lit:?}");
+                let label = theme.menu_bar.item_label(WidgetState::DISABLED.union(lit));
+                assert_eq!(label.stated.contains(TextStated::COLOR), known, "{at}");
+                assert_eq!(label, disabled, "{at}");
+            }
+        }
+    }
+}
+
+/// The known open case of review 89: a kdeglobals with `[WM]` and no `[Colors:*]` group states no
+/// scheme; the inactive Header set takes the inactive title bar's colours, `[WM]`'s, which the
+/// client does not read for its Header set (probe Q73): where `[WM]` states them, not measured,
+/// the inactive `colors.header`, the tools area's fill and line and the tool bar's separators
+/// not stated; active, and where `[WM]` states no inactive colour, the preset's.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn wm_colours_without_a_scheme_leave_the_inactive_header_set_unstated() {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::WindowState;
+
+    for (wm, [bg_known, fg_known]) in [
+        (
+            "inactiveBackground=235,215,225\ninactiveForeground=10,20,30\n",
+            [false; 2],
+        ),
+        ("inactiveBackground=235,215,225\n", [false, true]),
+        ("inactiveForeground=10,20,30\n", [true, false]),
+        ("activeBackground=210,230,215\n", [true; 2]),
+        // Review 91, M1: the inactive effects on, which `[WM]`'s title bars do not take
+        (
+            "activeBackground=210,230,215\n[ColorEffects:Inactive]\nEnable=true\nColorEffect=2\n\
+             ColorAmount=0.4\nColor=200,0,0\n",
+            [false; 2],
+        ),
+    ] {
+        let mut ini = crate::kde::create_kde_parser();
+        crate::kde::read_kconfig(&mut ini, &format!("[WM]\n{wm}"));
+        let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+        for active in [true, false] {
+            let at = format!("{wm} {active}");
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(snapshot.overrides.clone())
+                .resolve(
+                    &snapshot
+                        .context
+                        .clone()
+                        .with_scheme(Scheme::Light)
+                        .with_window_active(active),
+                );
+            let [bg_known, fg_known] = [bg_known || active, fg_known || active];
+            let header = &theme.colors.header;
+            let background = bg_known.then(|| hex(if active { 0xdee0e2 } else { 0xeff0f1 }));
+            assert_eq!(header.background, background, "{at}");
+            assert_eq!(header.foreground, fg_known.then(|| hex(0x232629)), "{at}");
+            let area = theme.window.tools_area(WindowState::default());
+            assert_eq!(area.stated.contains(PartStated::FILL), bg_known, "{at}");
+            let line = bg_known && fg_known;
+            assert_eq!(area.stated.contains(PartStated::STROKE), line, "{at}");
+            for state in [WidgetState::NONE, WidgetState::DISABLED] {
+                let separator = theme.toolbar.separator(state);
+                assert_eq!(separator.stated.contains(PartStated::FILL), line, "{at}");
+            }
+            // Review 91, MINOR 1: the menu bar's title at rest in the Header text where it is
+            // known (the inactive one the active one's #232629), disabled where the whole set is
+            for (state, stated) in [(WidgetState::NONE, fg_known), (WidgetState::DISABLED, line)] {
+                let label = theme.menu_bar.item_label(state);
+                let at = format!("{at} {state:?}");
+                assert_eq!(label.stated.contains(TextStated::COLOR), stated, "{at}");
+                if stated && state == WidgetState::NONE {
+                    assert_eq!(label.color, hex(0x232629), "{at}");
+                }
+            }
+        }
+    }
+}
+
+/// Review 90, MINOR 3: the disabled menu bar title over a Header background of four numbers,
+/// q76's `b_l_four_raw_light` (#0000ff at 128, the text #3c145a, the effects off): the client's
+/// Header Disabled `textColor` #ac1e0aa2 (Kirigami's ARGB, its `client/out`), within 1.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn the_disabled_menu_bar_title_over_a_translucent_header_is_the_client_s() -> TestResult {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/kde-q76/b_l_four_raw_light.kdeglobals");
+    let mut ini = crate::kde::create_kde_parser();
+    crate::kde::read_kconfig(&mut ini, &std::fs::read_to_string(path)?);
+    let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+    let theme = Theme::preset(Preset::KdeBreeze)
+        .with_system_overrides(snapshot.overrides)
+        .resolve(&snapshot.context);
+    let label = theme.menu_bar.item_label(WidgetState::DISABLED);
+    assert!(label.stated.contains(TextStated::COLOR));
+    let got = label.color.to_srgb8();
+    let want = Color::from_srgb8(0x1e, 0x0a, 0xa2, 0xac).to_srgb8();
+    for (got, want) in got.iter().zip(want) {
+        assert!(
+            got.abs_diff(want) <= 1,
+            "{:?} {want:?}",
+            label.color.to_srgb8()
+        );
+    }
+    Ok(())
+}
+
+/// Review 88, MINOR 1: under an accent, a Header colour the file leaves unknown stays so where
+/// the accent writes no colour over it, and is the accent's where it writes one (an
+/// accent-coloured title bar).
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn an_accent_written_over_an_unknown_header_colour_clears_its_flag() {
+    use crate::reader::kde::scheme_file;
+
+    for (general, written) in [
+        ("", false),
+        ("[General]\nTitlebarIsAccentColored=true\n", true),
+    ] {
+        let file = scheme_file(&format!(
+            "[Colors:Window]\nBackgroundNormal=32,35,38\nForegroundNormal=10,20,30\n\
+             [Colors:Header]\nBackgroundNormal=#f00\nForegroundNormal=4,5,6\n{general}"
+        ));
+        assert_eq!(file.colors.kde_header_unread, [true, false], "{general}");
+        let colors = kde_scheme_under_accent(&file, hex(0x3daee9));
+        let [background, _] = colors.kde_header_unread;
+        assert_eq!(background, !written, "{general}");
+        let header = colors.surfaces.and_then(|s| s.header).unwrap_or_default();
+        assert_eq!(header.background.is_some(), written, "{general}");
+    }
+}
+
+/// Review 87, S6 (K1256, K1257, probe Q76, light and dark, the effects off and on): Q76's eight
+/// schemes with the Header group alone, read as the other global theme's scheme file
+/// ([`lay_scheme_files`]), draw what KWin drew after `plasma-apply-colorscheme`, each within 1:
+/// the bar #cddceb / #1e3246 and the title #3c145a / #e6d296 in both states with the effects
+/// off, the inactive bar #e09395 / #805070 and title #a34d64 / #cb857e with them on; the close
+/// hover Header's own 200,120,20 where the Header group has it, else Window's 30,140,200 (active
+/// and inactive hover).
+///
+/// [`lay_scheme_files`]: crate::reader::kde::lay_scheme_files
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn q76_s_scheme_files_with_the_header_group_alone_draw_what_kwin_draws() -> TestResult {
+    use crate::reader::kde::{LookAndFeelFiles, lay_scheme_files, overrides_from_kdeglobals};
+    use crate::window::{CaptionButtonKind, WindowState};
+
+    // (scheme, its scheme, [bar, title] active and inactive, close hover active and inactive)
+    type Case = (&'static str, Scheme, [[u32; 2]; 2], [u32; 2]);
+    let (light, dark) = ([0xcddceb, 0x3c145a], [0x1e3246, 0xe6d296]);
+    let cases: [Case; 8] = [
+        (
+            "Q76H1NegOffLight",
+            Scheme::Light,
+            [light, light],
+            [0xffad46, 0xc87814],
+        ),
+        (
+            "Q76H1NegOffDark",
+            Scheme::Dark,
+            [dark, dark],
+            [0xffad46, 0xc87814],
+        ),
+        (
+            "Q76H1NegOnLight",
+            Scheme::Light,
+            [light, [0xe09395, 0xa34d64]],
+            [0xffb19f, 0xcd6c56],
+        ),
+        (
+            "Q76H1NegOnDark",
+            Scheme::Dark,
+            [dark, [0x805070, 0xcb857e]],
+            [0xffa385, 0xcb6443],
+        ),
+        (
+            "Q76H1NnOffLight",
+            Scheme::Light,
+            [light, light],
+            [0x53c2ff, 0x1e8cc8],
+        ),
+        (
+            "Q76H1NnOffDark",
+            Scheme::Dark,
+            [dark, dark],
+            [0x53c2ff, 0x1e8cc8],
+        ),
+        (
+            "Q76H1NnOnLight",
+            Scheme::Light,
+            [light, [0xe09395, 0xa34d64]],
+            [0xeca9c9, 0x9d7086],
+        ),
+        (
+            "Q76H1NnOnDark",
+            Scheme::Dark,
+            [dark, [0x805070, 0xcb857e]],
+            [0xbe9fde, 0x7f6a94],
+        ),
+    ];
+    let near = |got: Color, want: u32, at: &str| {
+        let (got, want) = (got.to_srgb8(), hex(want).to_srgb8());
+        for (got, want) in got.iter().zip(want) {
+            assert!(got.abs_diff(want) <= 1, "{at}: {got} {want}");
+        }
+    };
+    for (name, scheme, bars, closes) in cases {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/kde-q76")
+            .join(format!("{name}.colors"));
+        // The scheme in use the other one, so the file is the other global theme's
+        let in_use = match scheme {
+            Scheme::Light => "[Colors:Window]\nBackgroundNormal=49,54,59\n",
+            _ => "[Colors:Window]\nBackgroundNormal=239,240,241\n",
+        };
+        let mut ini = crate::kde::create_kde_parser();
+        crate::kde::read_kconfig(&mut ini, in_use);
+        let mut overrides = overrides_from_kdeglobals(&ini, None, None);
+        let files = LookAndFeelFiles {
+            colors: Some(std::fs::read_to_string(path)?),
+            icon_theme: None,
+            icon_sizes: None,
+        };
+        lay_scheme_files(&mut overrides, &ini, None, Some((scheme, files)));
+        let context = match scheme {
+            Scheme::Light => ThemeContext::light(),
+            _ => ThemeContext::dark(),
+        };
+        for ((active, [bar, title]), close) in [true, false].into_iter().zip(bars).zip(closes) {
+            let at = format!("{name} {active}");
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(overrides.clone())
+                .resolve(&context.clone().with_window_active(active));
+            let window = &theme.window;
+            match window.title_bar(WindowState::default()).fill {
+                Paint::Solid(got) => near(got, bar, &format!("{at} bar")),
+                other => panic!("{at}: {other:?}"),
+            }
+            near(
+                window.title(WindowState::default()).color,
+                title,
+                &format!("{at} title"),
+            );
+            match window
+                .caption_button(CaptionButtonKind::Close, WidgetState::HOVER)
+                .fill
+            {
+                Paint::Solid(got) => near(got, close, &format!("{at} close")),
+                other => panic!("{at}: {other:?}"),
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Review 87, S3 (K1254, probe Q76, `analysis/client.txt`, the inactive effects on): over a
+/// translucent ground the preset's inactive and disabled colours are the client's, each within
+/// 1 in every channel, alpha included: the Window set four numbers (`b_w`, light and dark) and
+/// the lone Header group four numbers (`b_l`, light). Inactive (rgba): the palette's Window and
+/// WindowText, Kirigami's Window `disabledTextColor` (the muted text), Header `backgroundColor`
+/// and `textColor`, the palette's Base, Text, Highlight (the unfocused selection) and Link,
+/// Kirigami's Window `negativeTextColor`; Disabled, from the Disabled group: the palette's Window
+/// (the Disabled Highlight) and WindowText, Kirigami's Window `hoverColor` and
+/// `disabledTextColor` and Header `textColor`.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn q76_s_inactive_and_disabled_colours_over_a_translucent_ground_are_the_client_s() -> TestResult {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+
+    // [window, text, muted, header, header text, view, view text, unfocused selection, link,
+    // negative]
+    type Inactive = [u32; 10];
+    // [Disabled Window, WindowText, Window hover, Window muted text, Header text]
+    type Disabled = [u32; 5];
+    let cases: [(&str, Inactive, Disabled); 3] = [
+        (
+            "b_w_four_fx_light",
+            [
+                0xa937_6eb3,
+                0x9b3f_7fcd,
+                0xb353_6dd2,
+                0xa937_6eb3,
+                0x9b3f_7fcd,
+                0xe999_99ff,
+                0xa051_52ff,
+                0x8952_88e2,
+                0xa06c_7eff,
+                0xaf54_82d1,
+            ],
+            [
+                0x0000_f380,
+                0x0a27_89ac,
+                0x1e56_e8ac,
+                0x373e_b9ac,
+                0x0a27_89ac,
+            ],
+        ),
+        (
+            "b_l_four_fx_light",
+            [
+                0xe896_97ff,
+                0x9e59_50ff,
+                0xba67_6eff,
+                0xa937_6eb3,
+                0x9e37_7dc9,
+                0xe999_99ff,
+                0xa051_52ff,
+                0xd68e_95ff,
+                0xa06c_7eff,
+                0xa86f_82ff,
+            ],
+            [
+                0xebcf_ddff,
+                0x9ba3_9cff,
+                0xa2c3_e3ff,
+                0xbbb1_beff,
+                0x1e0a_a2ac,
+            ],
+        ),
+        (
+            "b_w_four_fx_dark",
+            [
+                0xa937_6eb3,
+                0xd976_7dcc,
+                0xc361_77d0,
+                0xa937_6eb3,
+                0xd976_7dcc,
+                0x944b_52ff,
+                0xdb8c_8cff,
+                0x8952_88e2,
+                0x936d_95ff,
+                0xaf54_82d1,
+            ],
+            [
+                0x0000_f380,
+                0x5e75_e2ac,
+                0x1e56_e8ac,
+                0x4d51_d6ac,
+                0x5e75_e2ac,
+            ],
+        ),
+    ];
+    let near = |got: Option<Color>, want: u32, at: &str| {
+        let got = got.map(Color::to_srgb8);
+        let want = want.to_be_bytes();
+        assert!(
+            got.is_some_and(|got| got.iter().zip(want).all(|(g, w)| g.abs_diff(w) <= 1)),
+            "{at}: {got:02x?} {want:02x?}"
+        );
+    };
+    for (name, inactive, disabled) in cases {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/kde-q76")
+            .join(format!("{name}.kdeglobals"));
+        let mut ini = crate::kde::create_kde_parser();
+        crate::kde::read_kconfig(&mut ini, &std::fs::read_to_string(path)?);
+        let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(snapshot.overrides.clone())
+            .resolve(&snapshot.context.clone().with_window_active(false));
+        let c = &theme.colors;
+        let got = [
+            c.window.background,
+            c.window.foreground,
+            c.window.foreground_muted,
+            c.header.background,
+            c.header.foreground,
+            c.view.background,
+            c.view.foreground,
+            c.selection.unfocused_background,
+            Some(c.link),
+            c.error.standalone,
+        ];
+        for (i, (got, want)) in got.into_iter().zip(inactive).enumerate() {
+            near(got, want, &format!("{name} inactive {i}"));
+        }
+        let mut s = match snapshot.context.scheme {
+            Scheme::Light => LIGHT,
+            Scheme::Dark => DARK,
+        };
+        let os = snapshot
+            .overrides
+            .colors_for(snapshot.context.scheme, crate::Contrast::Normal)
+            .ok_or("no colours read")?;
+        lay_system_over(&mut s, os);
+        let got = [
+            s.disabled_highlight,
+            s.disabled_text,
+            s.window_decoration_hover_disabled,
+            s.segment_disabled_foreground,
+            s.toolbar_button_disabled_foreground,
+        ];
+        for (i, (got, want)) in got.into_iter().zip(disabled).enumerate() {
+            near(Some(got), want, &format!("{name} disabled {i}"));
+        }
+    }
+    Ok(())
+}
+
+/// K1242 (probe Q74, light and dark, both Header groups, the effects off): an empty or word
+/// `ForegroundNormal` in `[Colors:Header]` (the active state) or `[Colors:Header][Inactive]` (the
+/// inactive one): that state's title #000000, the minimize, maximize and restore fills none and
+/// no glyph or window-icon colour; the other state's title as written; the close fills the
+/// subgroup's negative's in both.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn an_invalid_header_text_draws_a_black_title_and_no_glyphs() -> TestResult {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::{CaptionButtonKind, WindowState};
+
+    // (file, the invalid state active, the other state's title, close hover active and
+    // inactive, pressed)
+    let light = (0xff79d9, 0xc83ca0, 0x641e50);
+    let dark = (0xffbeec, 0xe65abe, 0x732d5f);
+    let cases = [
+        ("hm_h_abc_fg_light", true, 0x8c5a28, light),
+        ("hm_h_emp_fg_light", true, 0x8c5a28, light),
+        ("hm_hi_abc_fg_light", false, 0x3c145a, light),
+        ("hm_hi_emp_fg_light", false, 0x3c145a, light),
+        ("hm_h_abc_fg_dark", true, 0xdcaa6e, dark),
+        ("hm_h_emp_fg_dark", true, 0xdcaa6e, dark),
+        ("hm_hi_abc_fg_dark", false, 0xe6d296, dark),
+        ("hm_hi_emp_fg_dark", false, 0xe6d296, dark),
+    ];
+    for (name, invalid_active, other, (hover_active, hover_inactive, pressed)) in cases {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/kde-q74")
+            .join(format!("{name}.kdeglobals"));
+        let mut ini = crate::kde::create_kde_parser();
+        crate::kde::read_kconfig(&mut ini, &std::fs::read_to_string(path)?);
+        let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+        for active in [true, false] {
+            let at = format!("{name} {active}");
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(snapshot.overrides.clone())
+                .resolve(&snapshot.context.clone().with_window_active(active));
+            let window = &theme.window;
+            let title = window.title(WindowState::default()).color;
+            let fill = |kind, state| window.caption_button(kind, state).fill;
+            let hover = if active { hover_active } else { hover_inactive };
+            assert_eq!(
+                fill(CaptionButtonKind::Close, WidgetState::HOVER),
+                Paint::Solid(hex(hover)),
+                "{at}"
+            );
+            assert_eq!(
+                fill(CaptionButtonKind::Close, WidgetState::PRESSED),
+                Paint::Solid(hex(pressed)),
+                "{at}"
+            );
+            if active != invalid_active {
+                assert_eq!(title, hex(other), "{at}");
+                continue;
+            }
+            assert_eq!(title, hex(0x000000), "{at}");
+            for kind in [
+                CaptionButtonKind::Minimize,
+                CaptionButtonKind::Maximize,
+                CaptionButtonKind::Restore,
+            ] {
+                for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+                    assert_eq!(fill(kind, state), Paint::None, "{at} {kind:?} {state:?}");
+                }
+            }
+            for kind in [
+                CaptionButtonKind::Minimize,
+                CaptionButtonKind::Maximize,
+                CaptionButtonKind::Restore,
+                CaptionButtonKind::Close,
+                CaptionButtonKind::WindowIcon,
+            ] {
+                let icon = window.caption_icon(kind, WidgetState::NONE);
+                assert!(!icon.stated.contains(IconStated::COLOR), "{at} {kind:?}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// K1235 (probe Q73, light and dark): an invalid `[Colors:Window] ForegroundNormal` ("abc"), the
+/// title bars the Window set's and the inactive effects off: KWin draws the title #000000,
+/// active and inactive, the minimize, maximize and restore glyphs and the resting close glyph
+/// not at all, hovering those three lighting nothing; the close fills as the negative gives them
+/// (`badc_fg`), none with an empty ForegroundNegative too (`bad_c`, its bar #eff0f1 from
+/// "300,40,12", K1234). Not drawn is no fill and no glyph colour; the window icon's colour,
+/// not read there, none.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn an_invalid_window_text_draws_a_black_title_and_no_glyphs() -> TestResult {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::{CaptionButtonKind, WindowState};
+
+    // (file, bar, close hover active and inactive, pressed)
+    let cases = [
+        (
+            "badc_fg_light",
+            0xeff0f1,
+            Some((0xff98a2, 0xda4453, 0x6d2229)),
+        ),
+        (
+            "badc_fg_dark",
+            0x202326,
+            Some((0xff98a2, 0xda4453, 0x6d2229)),
+        ),
+        ("bad_c_light", 0xeff0f1, None),
+        ("bad_c_dark", 0xeff0f1, None),
+    ];
+    for (name, bar, close) in cases {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/kde-q73")
+            .join(format!("{name}.kdeglobals"));
+        let mut ini = crate::kde::create_kde_parser();
+        crate::kde::read_kconfig(&mut ini, &std::fs::read_to_string(path)?);
+        let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+        for active in [true, false] {
+            let at = format!("{name} {active}");
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(snapshot.overrides.clone())
+                .resolve(&snapshot.context.clone().with_window_active(active));
+            let window = &theme.window;
+            assert_eq!(
+                window.title_bar(WindowState::default()).fill,
+                Paint::Solid(hex(bar)),
+                "{at}"
+            );
+            assert_eq!(
+                window.title(WindowState::default()).color,
+                hex(0x000000),
+                "{at}"
+            );
+            for kind in [
+                CaptionButtonKind::Minimize,
+                CaptionButtonKind::Maximize,
+                CaptionButtonKind::Restore,
+            ] {
+                for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+                    assert_eq!(
+                        window.caption_button(kind, state).fill,
+                        Paint::None,
+                        "{at} {kind:?} {state:?}"
+                    );
+                }
+            }
+            for kind in [
+                CaptionButtonKind::Minimize,
+                CaptionButtonKind::Maximize,
+                CaptionButtonKind::Restore,
+                CaptionButtonKind::Close,
+                CaptionButtonKind::WindowIcon,
+            ] {
+                let icon = window.caption_icon(kind, WidgetState::NONE);
+                assert!(!icon.stated.contains(IconStated::COLOR), "{at} {kind:?}");
+            }
+            let fill = |state| window.caption_button(CaptionButtonKind::Close, state).fill;
+            match close {
+                Some((hover_active, hover_inactive, pressed)) => {
+                    let hover = if active { hover_active } else { hover_inactive };
+                    assert_eq!(fill(WidgetState::HOVER), Paint::Solid(hex(hover)), "{at}");
+                    assert_eq!(
+                        fill(WidgetState::PRESSED),
+                        Paint::Solid(hex(pressed)),
+                        "{at}"
+                    );
+                }
+                None => {
+                    assert_eq!(fill(WidgetState::HOVER), Paint::None, "{at}");
+                    assert_eq!(fill(WidgetState::PRESSED), Paint::None, "{at}");
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Review 85, S1: an invalid `[Colors:Window] ForegroundNormal` with the inactive effects on, not
+/// measured (K1235 read them off): the title's colour and the window icon's not stated, the
+/// minimize, maximize and restore fills and glyphs none, active and inactive, read from
+/// kdeglobals and from a scheme file without `[WM]` alike.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn an_invalid_window_text_under_the_effects_states_no_title_colour() {
+    use crate::reader::kde::{
+        LookAndFeelFiles, lay_scheme_files, overrides_from_kdeglobals, snapshot_from_kdeglobals,
+    };
+    use crate::window::{CaptionButtonKind, WindowState};
+
+    let scheme = "[Colors:Window]\nBackgroundNormal=32,35,38\nForegroundNormal=abc\n\
+                  [Colors:View]\nBackgroundNormal=20,22,24\n\
+                  [ColorEffects:Inactive]\nEnable=true\n";
+    let mut ini = crate::kde::create_kde_parser();
+    crate::kde::read_kconfig(&mut ini, scheme);
+    let read = snapshot_from_kdeglobals(&ini, None, None).overrides;
+    let mut base = crate::kde::create_kde_parser();
+    crate::kde::read_kconfig(&mut base, "[Colors:Window]\nBackgroundNormal=239,240,241\n");
+    let mut from_file = overrides_from_kdeglobals(&base, None, None);
+    let files = LookAndFeelFiles {
+        colors: Some(scheme.to_owned()),
+        icon_theme: None,
+        icon_sizes: None,
+    };
+    lay_scheme_files(&mut from_file, &base, None, Some((Scheme::Dark, files)));
+    for (path, overrides) in [("kdeglobals", read), ("scheme file", from_file)] {
+        for active in [true, false] {
+            let at = format!("{path} {active}");
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(overrides.clone())
+                .resolve(&ThemeContext::dark().with_window_active(active));
+            let window = &theme.window;
+            let title = window.title(WindowState::default());
+            assert!(!title.stated.contains(TextStated::COLOR), "{at}");
+            for kind in [
+                CaptionButtonKind::Minimize,
+                CaptionButtonKind::Maximize,
+                CaptionButtonKind::Restore,
+                CaptionButtonKind::WindowIcon,
+            ] {
+                let icon = window.caption_icon(kind, WidgetState::NONE);
+                assert!(!icon.stated.contains(IconStated::COLOR), "{at} {kind:?}");
+                for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+                    let fill = window.caption_button(kind, state).fill;
+                    assert_eq!(fill, Paint::None, "{at} {kind:?} {state:?}");
+                }
+            }
+        }
+    }
+}
+
+/// Review 85, M2, and review 86, M1: a `[Colors:Header] ForegroundNormal` the reader does not
+/// read ("ABC" under the lone Header group, not measured) is not the Window set's text, and the
+/// title states no colour, the preset's not standing in: no title colour, no minimize, maximize
+/// or restore fill, no glyph colour and no window-icon ink, active and inactive. "abc" there,
+/// an invalid colour, as K1251 (probe Q76, the effects off) measured it: the title #000000 in
+/// both states, the same fills, glyphs and ink not drawn. Where the Header group lacks the key,
+/// the Window set's, as KColorScheme takes it.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn a_header_text_the_reader_does_not_read_is_not_the_window_s() {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::{CaptionButtonKind, WindowState};
+
+    let resolve = |text: &str, active: bool| {
+        let mut ini = crate::kde::create_kde_parser();
+        crate::kde::read_kconfig(
+            &mut ini,
+            &format!(
+                "[Colors:Window]\nBackgroundNormal=32,35,38\nForegroundNormal=10,20,30\n\
+                 [Colors:Header]\nBackgroundNormal=41,44,48\n{text}"
+            ),
+        );
+        let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+        Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(snapshot.overrides)
+            .resolve(&ThemeContext::dark().with_window_active(active))
+    };
+    let window_text = hex(0x0a141e);
+    for (value, black, active) in [
+        ("ABC", false, true),
+        ("ABC", false, false),
+        ("abc", true, true),
+        ("abc", true, false),
+    ] {
+        let theme = resolve(&format!("ForegroundNormal={value}\n"), active);
+        let active = format!("{value} {active}");
+        // Review 87, S1: the Header set's text unknown to the client, the preset's not standing
+        // in, nor the tools area's line, which mixes it
+        assert_eq!(theme.colors.header.foreground, None, "{active}");
+        let window = &theme.window;
+        let area = window.tools_area(WindowState::default());
+        assert!(!area.stated.contains(PartStated::STROKE), "{active}");
+        assert!(area.stated.contains(PartStated::FILL), "{active}");
+        let title = window.title(WindowState::default());
+        assert_eq!(title.stated.contains(TextStated::COLOR), black, "{active}");
+        if black {
+            assert_eq!(title.color, hex(0x000000), "{active}");
+        }
+        for kind in [
+            CaptionButtonKind::Minimize,
+            CaptionButtonKind::Maximize,
+            CaptionButtonKind::Restore,
+        ] {
+            for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+                assert_eq!(
+                    window.caption_button(kind, state).fill,
+                    Paint::None,
+                    "{active} {kind:?} {state:?}"
+                );
+            }
+        }
+        for kind in [
+            CaptionButtonKind::Minimize,
+            CaptionButtonKind::Maximize,
+            CaptionButtonKind::Restore,
+            CaptionButtonKind::Close,
+            CaptionButtonKind::WindowIcon,
+        ] {
+            let icon = window.caption_icon(kind, WidgetState::NONE);
+            assert!(
+                !icon.stated.contains(IconStated::COLOR),
+                "{active} {kind:?}"
+            );
+        }
+    }
+    for active in [true, false] {
+        let title = resolve("", active).window.title(WindowState::default());
+        assert_eq!(title.color, window_text, "{active}");
+        assert!(title.stated.contains(TextStated::COLOR), "{active}");
+    }
+}
+
+/// Review 86, M1: a title bar's background or text the reader does not know, by state, is not
+/// stated, the preset's not standing in, the other state's as read: an inactive title text of
+/// a form not measured (`[Colors:Header][Inactive] ForegroundNormal=#f00`) leaves the active
+/// title #070809 and the inactive one no colour; a Header background of a form not measured
+/// (`#f00`) or of four numbers (K1254: KWin's capture at another alpha than the key's, the
+/// screen not measured) leaves the active bar no fill and its lit glyphs no colour, the
+/// inactive bar the subgroup's #050607.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn a_title_bar_colour_the_reader_does_not_read_is_not_stated() {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::{CaptionButtonKind, WindowState};
+
+    let resolve = |header: &str, sub: &str, active: bool| {
+        let mut ini = crate::kde::create_kde_parser();
+        crate::kde::read_kconfig(
+            &mut ini,
+            &format!(
+                "[Colors:Window]\nBackgroundNormal=32,35,38\nForegroundNormal=10,20,30\n\
+                 [Colors:View]\nForegroundNormal=252,252,252\n\
+                 [Colors:Header]\n{header}[Colors:Header][Inactive]\n{sub}"
+            ),
+        );
+        let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+        Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(snapshot.overrides)
+            .resolve(&ThemeContext::dark().with_window_active(active))
+    };
+    let header = "BackgroundNormal=41,44,48\nForegroundNormal=7,8,9\n";
+    let text_unread = "BackgroundNormal=5,6,7\nForegroundNormal=#f00\n";
+    let title = |theme: &ResolvedTheme| theme.window.title(WindowState::default());
+    let active = resolve(header, text_unread, true);
+    assert_eq!(title(&active).color, hex(0x070809));
+    assert!(title(&active).stated.contains(TextStated::COLOR));
+    let inactive = resolve(header, text_unread, false);
+    assert!(!title(&inactive).stated.contains(TextStated::COLOR));
+    let minimize = |theme: &ResolvedTheme, state| {
+        theme
+            .window
+            .caption_button(CaptionButtonKind::Minimize, state)
+            .fill
+    };
+    assert_eq!(minimize(&inactive, WidgetState::HOVER), Paint::None);
+    assert_eq!(
+        minimize(&active, WidgetState::HOVER),
+        Paint::Solid(hex(0x070809))
+    );
+    let sub = "BackgroundNormal=5,6,7\nForegroundNormal=4,4,4\n";
+    for background in ["#f00", "41,44,48,128"] {
+        let header = format!("BackgroundNormal={background}\nForegroundNormal=7,8,9\n");
+        let active = resolve(&header, sub, true);
+        let bar = active.window.title_bar(WindowState::default());
+        assert!(!bar.stated.contains(PartStated::FILL), "{background}");
+        for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+            let glyph = active
+                .window
+                .caption_icon(CaptionButtonKind::Minimize, state);
+            assert!(!glyph.stated.contains(IconStated::COLOR), "{background}");
+        }
+        assert_eq!(title(&active).color, hex(0x070809), "{background}");
+        // Review 87, S1: the window's outline mixes the unknown bar: no line; the client's Header
+        // background and the tools area the colour with its alpha (K1254), none where unread
+        let frame = active.window.frame(WindowState::default());
+        assert!(!frame.stated.contains(PartStated::STROKE), "{background}");
+        let client = (background != "#f00").then(|| Color::from_srgb8(41, 44, 48, 128));
+        assert_eq!(active.colors.header.background, client, "{background}");
+        let area = active.window.tools_area(WindowState::default());
+        assert_eq!(
+            area.stated.contains(PartStated::FILL),
+            client.is_some(),
+            "{background}"
+        );
+        if client.is_none() {
+            assert!(!area.stated.contains(PartStated::STROKE), "{background}");
+        }
+        let inactive = resolve(&header, sub, false);
+        assert_eq!(
+            inactive.window.title_bar(WindowState::default()).fill,
+            Paint::Solid(hex(0x050607)),
+            "{background}"
+        );
+        assert!(
+            inactive
+                .window
+                .frame(WindowState::default())
+                .stated
+                .contains(PartStated::STROKE),
+            "{background}"
+        );
+        assert_eq!(
+            inactive.colors.header.background,
+            Some(hex(0x050607)),
+            "{background}"
+        );
+    }
+}
+
+/// Review 83, MINOR 2: under a Header group minimize is lit in the title's own colour, the
+/// reader's, also where the Header set's text is not the title's (review 84, M2): Q71's dark
+/// scheme as the other global theme's scheme file ([`lay_scheme_files`]) without
+/// `[Colors:Window]` and without `[Colors:Header] ForegroundNormal`, whose title is
+/// KColorScheme's Header default #232629 while the Header set's text, stated by neither group,
+/// stays the dark preset's #fcfcfc (K1213 to K1216: minimize, its press and its resting glyph
+/// the state's title colour in every case read).
+///
+/// [`lay_scheme_files`]: crate::reader::kde::lay_scheme_files
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn minimize_is_lit_in_the_title_s_colour_under_a_header_group() -> TestResult {
+    use crate::reader::kde::{LookAndFeelFiles, lay_scheme_files, overrides_from_kdeglobals};
+    use crate::window::{CaptionButtonKind, WindowState};
+
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/kde-q71/hraw_nosub_dark.kdeglobals");
+    let mut section = "";
+    let mut other = String::new();
+    let file = std::fs::read_to_string(path)?;
+    for line in file.lines() {
+        if line.starts_with('[') {
+            section = line;
+        }
+        let dropped = section == "[Colors:Window]"
+            || (section == "[Colors:Header]" && line.starts_with("ForegroundNormal="));
+        if !dropped {
+            other.push_str(line);
+            other.push('\n');
+        }
+    }
+    let mut ini = crate::kde::create_kde_parser();
+    crate::kde::read_kconfig(&mut ini, "[Colors:Window]\nBackgroundNormal=239,240,241\n");
+    let mut overrides = overrides_from_kdeglobals(&ini, None, None);
+    let files = LookAndFeelFiles {
+        colors: Some(other),
+        icon_theme: None,
+        icon_sizes: None,
+    };
+    lay_scheme_files(&mut overrides, &ini, None, Some((Scheme::Dark, files)));
+    for active in [true, false] {
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(overrides.clone())
+            .resolve(&ThemeContext::dark().with_window_active(active));
+        let title = theme.window.title(WindowState::default()).color;
+        assert_eq!(title, hex(0x232629), "{active}");
+        let fill = |state| {
+            theme
+                .window
+                .caption_button(CaptionButtonKind::Minimize, state)
+                .fill
+        };
+        assert_eq!(fill(WidgetState::HOVER), Paint::Solid(title), "{active}");
+        let icon = theme
+            .window
+            .caption_icon(CaptionButtonKind::Minimize, WidgetState::NONE);
+        assert_eq!(icon.color, title, "{active}");
+    }
+    Ok(())
+}
+
+/// K1167 (probe Q62, light): BreezeLight without both Header groups and without `[WM]`: the
+/// close colours from `[Colors:Window] ForegroundNegative` (30,140,200: #53c2ff, #0f4664,
+/// #1e8cc8), the bar the Window set's BackgroundNormal and the title and the minimize hover its
+/// ForegroundNormal, active and inactive alike, the press within 1 of #b2b3b5; with every
+/// Window colour its own (`nowm_distinct`) the bar #e6dcc8, the text #3c145a, the press
+/// #b3a0a7; the lit close glyph in the bar's fill (K1164).
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn without_header_groups_and_wm_the_title_bar_is_the_window_set_s() -> TestResult {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::{CaptionButtonKind, WindowState};
+
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/kde/BreezeLight.colors");
+    let file = std::fs::read_to_string(path)?;
+    let distinct = [
+        ("BackgroundAlternate", "200,230,210"),
+        ("BackgroundNormal", "230,220,200"),
+        ("DecorationFocus", "0,160,0"),
+        ("DecorationHover", "160,0,160"),
+        ("ForegroundActive", "0,120,120"),
+        ("ForegroundInactive", "140,90,40"),
+        ("ForegroundLink", "90,90,0"),
+        ("ForegroundNeutral", "180,100,100"),
+        ("ForegroundNormal", "60,20,90"),
+        ("ForegroundPositive", "20,100,60"),
+        ("ForegroundVisited", "100,60,140"),
+    ];
+    // (Window keys changed, bar, text, minimize pressed)
+    let breeze: &[(&str, &str)] = &[];
+    let cases = [
+        (breeze, 0xeff0f1, 0x232629, 0xb2b3b5),
+        (&distinct[..], 0xe6dcc8, 0x3c145a, 0xb3a0a7),
+    ];
+    for (keys, bar, text, pressed) in cases {
+        let mut ini = crate::kde::create_kde_parser();
+        crate::kde::read_kconfig(&mut ini, &file);
+        for group in ["Colors:Header][Inactive", "Colors:Header", "WM"] {
+            ini.remove_section(group).ok_or("no such group")?;
+        }
+        ini.set(
+            "Colors:Window",
+            "ForegroundNegative",
+            Some("30,140,200".to_owned()),
+        );
+        for (key, value) in keys {
+            ini.set("Colors:Window", key, Some((*value).to_owned()));
+        }
+        let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+        for (active, hover) in [(true, 0x53c2ff), (false, 0x1e8cc8)] {
+            let at = format!("{bar:06x} {active}");
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(snapshot.overrides.clone())
+                .resolve(&snapshot.context.clone().with_window_active(active));
+            let window = &theme.window;
+            let fill = |kind, state| window.caption_button(kind, state).fill;
+            assert_eq!(
+                fill(CaptionButtonKind::Close, WidgetState::HOVER),
+                Paint::Solid(hex(hover)),
+                "{at}"
+            );
+            assert_eq!(
+                fill(CaptionButtonKind::Close, WidgetState::PRESSED),
+                Paint::Solid(hex(0x0f4664)),
+                "{at}"
+            );
+            assert_eq!(
+                window.title_bar(WindowState::default()).fill,
+                Paint::Solid(hex(bar)),
+                "{at}"
+            );
+            assert_eq!(
+                window.title(WindowState::default()).color,
+                hex(text),
+                "{at}"
+            );
+            assert_eq!(
+                fill(CaptionButtonKind::Minimize, WidgetState::HOVER),
+                Paint::Solid(hex(text)),
+                "{at}"
+            );
+            let Paint::Solid(held) = fill(CaptionButtonKind::Minimize, WidgetState::PRESSED) else {
+                panic!("{at}: no pressed minimize fill");
+            };
+            let got = held.composite_over(hex(bar)).to_srgb8();
+            let want = hex(pressed).to_srgb8();
+            for channel in 0..3 {
+                assert!(
+                    got[channel].abs_diff(want[channel]) <= 1,
+                    "{at}: {got:?} {want:?}"
+                );
+            }
+            for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+                let icon = window.caption_icon(CaptionButtonKind::Close, state);
+                assert!(icon.stated.contains(IconStated::COLOR), "{at} {state:?}");
+                assert_eq!(icon.color, hex(bar), "{at} {state:?}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Probe Q66's schemes (`tests/fixtures/kde-q66/`, its `inputs` files), each without both
+/// Header groups, read by the reader and laid by the preset, active and inactive (K1187 to
+/// K1193): the bar, the title and the minimize hover, its press (the 30 % over the bar), the
+/// close fills and the lit close glyph in the bar's fill. Within 1 a channel where the inactive
+/// effects are on and for every press (K1190, K1192); exact elsewhere.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn q66_s_title_bars_without_header_groups_are_laid_as_read() -> TestResult {
+    let r = ProbeBar::new;
+    let blue = |hover| Some((hover, 0x0f4664));
+    // (file, effects on, active, inactive)
+    let cases = [
+        (
+            "nowm_window_dark",
+            false,
+            r(0x2d233c, 0xe6d296, 0x655857, blue(0x53c2ff)),
+            r(0x2d233c, 0xe6d296, 0x655857, blue(0x1e8cc8)),
+        ),
+        (
+            "inact_full_light",
+            false,
+            r(0xeff0f1, 0x232629, 0xb2b3b5, Some((0xff79d9, 0x641e50))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0xc83ca0, 0x641e50))),
+        ),
+        (
+            "inact_full_dark",
+            false,
+            r(0x202326, 0xfcfcfc, 0x626466, Some((0xffbeec, 0x732d5f))),
+            r(0x37281e, 0xdcaa6e, 0x694f36, Some((0xe65abe, 0x732d5f))),
+        ),
+        // the subgroup without the key: the built-in 218,68,83 (K1189; K1225, K1226)
+        (
+            "inact_part_light",
+            false,
+            r(0xeff0f1, 0x232629, 0xb2b3b5, Some((0xff98a2, 0x6d2229))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0xda4453, 0x6d2229))),
+        ),
+        // every other group's ForegroundNegative its own: the close button the same 218,68,83
+        (
+            "inact_part_fbneg_light",
+            false,
+            r(0xeff0f1, 0x232629, 0xb2b3b5, Some((0xff98a2, 0x6d2229))),
+            r(0xd7e6cd, 0x8c5a28, 0xc1bc9c, Some((0xda4453, 0x6d2229))),
+        ),
+        (
+            "fx_light",
+            true,
+            r(0xeff0f1, 0x232629, 0xb2b3b5, Some((0xffa8b6, 0x672e38))),
+            r(0xe59794, 0xb95f49, 0xd8867e, Some((0xcd5c6f, 0x672e38))),
+        ),
+        (
+            "fx_dark",
+            true,
+            r(0x202326, 0xfcfcfc, 0x626466, Some((0xffb0bb, 0x692f37))),
+            r(0xb24735, 0xdd7157, 0xbf5440, Some((0xd35f6f, 0x692f37))),
+        ),
+        (
+            "fx_nosub_light",
+            true,
+            r(0xeff0f1, 0x232629, 0xb2b3b5, Some((0xf2a9c3, 0x513841))),
+            r(0xe99999, 0x9f5051, 0xd38384, Some((0xa17182, 0x513841))),
+        ),
+        (
+            "fx_nosub_dark",
+            true,
+            r(0x202326, 0xfcfcfc, 0x626466, Some((0xbba0d4, 0x3e3547))),
+            r(0x964c53, 0xdd8e8e, 0xab6065, Some((0x7d6b8d, 0x3e3547))),
+        ),
+        (
+            "fxwm_light",
+            false,
+            r(0xd2e6d7, 0x143c78, 0x99b3bb, blue(0x53c2ff)),
+            r(0xebd7e1, 0xc82878, 0xe1a3c2, blue(0x1e8cc8)),
+        ),
+        (
+            "fxwm_dark",
+            false,
+            r(0x1e3c2d, 0xb4dcff, 0x4b6c6c, blue(0x53c2ff)),
+            r(0x3c1e2d, 0xff8cc8, 0x773f5c, blue(0x1e8cc8)),
+        ),
+    ];
+    title_bars_laid_as_read("kde-q66", &cases)
+}
+
+/// One reading of a probe's title bar: the bar, the title (the minimize hover's too), the
+/// minimize press over the bar, and the close button's hover and press (`None` where none is
+/// stated).
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[derive(Clone, Copy)]
+struct ProbeBar {
+    bar: u32,
+    title: u32,
+    pressed: u32,
+    close: Option<(u32, u32)>,
+}
+
+#[cfg(all(target_os = "linux", feature = "kde"))]
+impl ProbeBar {
+    fn new(bar: u32, title: u32, pressed: u32, close: Option<(u32, u32)>) -> Self {
+        Self {
+            bar,
+            title,
+            pressed,
+            close,
+        }
+    }
+}
+
+/// The probe's schemes `cases` (`tests/fixtures/<dir>/<file>.kdeglobals`; each the file, whether
+/// the inactive effects are on, and the active and the inactive readings), read by the reader
+/// and laid by the preset, active and inactive: the bar, the title and the minimize hover, its
+/// press (the 30 % over the bar), maximize and restore as minimize, the close fills and the lit
+/// close glyph in the bar's fill. Within 1 a channel where the inactive effects are on and for
+/// every press (K1190, K1192); exact elsewhere.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+fn title_bars_laid_as_read(dir: &str, cases: &[(&str, bool, ProbeBar, ProbeBar)]) -> TestResult {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::{CaptionButtonKind, WindowState};
+
+    let near = |got: Color, want: u32, within: u8, at: &str| {
+        let (got, want) = (got.to_srgb8(), hex(want).to_srgb8());
+        for channel in 0..4 {
+            assert!(
+                got[channel].abs_diff(want[channel]) <= within,
+                "{at}: {got:?} {want:?}"
+            );
+        }
+    };
+    let solid = |paint: Paint, at: &str| match paint {
+        Paint::Solid(color) => color,
+        other => panic!("{at}: {other:?}"),
+    };
+    for &(name, effects, active_bar, inactive_bar) in cases {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures")
+            .join(dir)
+            .join(format!("{name}.kdeglobals"));
+        let mut ini = crate::kde::create_kde_parser();
+        crate::kde::read_kconfig(&mut ini, &std::fs::read_to_string(path)?);
+        let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+        let within = u8::from(effects);
+        for (active, want) in [(true, active_bar), (false, inactive_bar)] {
+            let at = format!("{name} {active}");
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(snapshot.overrides.clone())
+                .resolve(&snapshot.context.clone().with_window_active(active));
+            let window = &theme.window;
+            let fill = |kind, state| window.caption_button(kind, state).fill;
+            let bar = solid(window.title_bar(WindowState::default()).fill, &at);
+            near(bar, want.bar, within, &format!("{at} bar"));
+            // A translucent colour as KWin blends it over the bar, within 1 (K1243, K1244)
+            let over = |colour: Color, want: u32, what: &str| {
+                let within = if colour.a < 1.0 { 1 } else { within };
+                near(
+                    colour.composite_over(bar),
+                    want,
+                    within,
+                    &format!("{at} {what}"),
+                );
+            };
+            over(
+                window.title(WindowState::default()).color,
+                want.title,
+                "title",
+            );
+            let hover = solid(fill(CaptionButtonKind::Minimize, WidgetState::HOVER), &at);
+            over(hover, want.title, "minimize");
+            let held = solid(fill(CaptionButtonKind::Minimize, WidgetState::PRESSED), &at);
+            for kind in [CaptionButtonKind::Maximize, CaptionButtonKind::Restore] {
+                assert_eq!(fill(kind, WidgetState::HOVER), Paint::Solid(hover), "{at}");
+                assert_eq!(fill(kind, WidgetState::PRESSED), Paint::Solid(held), "{at}");
+            }
+            near(
+                held.composite_over(bar),
+                want.pressed,
+                1,
+                &format!("{at} press"),
+            );
+            match want.close {
+                Some((hover, pressed)) => {
+                    let close = |state| solid(fill(CaptionButtonKind::Close, state), &at);
+                    over(close(WidgetState::HOVER), hover, "close");
+                    over(close(WidgetState::PRESSED), pressed, "close pressed");
+                    for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+                        let icon = window.caption_icon(CaptionButtonKind::Close, state);
+                        assert!(icon.stated.contains(IconStated::COLOR), "{at} {state:?}");
+                        assert_eq!(icon.color, bar, "{at} {state:?}");
+                    }
+                }
+                None => {
+                    for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+                        assert_eq!(
+                            fill(CaptionButtonKind::Close, state),
+                            Paint::None,
+                            "{at} {state:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Review 81, M1: under a palette KWin's `[WM]` title text was not read, so BreezeLight without
+/// both Header groups and with its `[WM]` group, whose minimize is lit #232629 (K1152), states
+/// no minimize fill under a palette, in either window, and no window icon colour.
+#[cfg(all(target_os = "linux", feature = "kde"))]
+#[test]
+fn under_a_palette_a_wm_title_bar_states_no_title_text() -> TestResult {
+    use crate::reader::kde::snapshot_from_kdeglobals;
+    use crate::window::CaptionButtonKind;
+
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/kde/BreezeLight.colors");
+    let file = std::fs::read_to_string(path)?;
+    let mut ini = crate::kde::create_kde_parser();
+    crate::kde::read_kconfig(&mut ini, &file);
+    for group in ["Colors:Header][Inactive", "Colors:Header"] {
+        ini.remove_section(group).ok_or("no such group")?;
+    }
+    let snapshot = snapshot_from_kdeglobals(&ini, None, None);
+    for active in [true, false] {
+        let theme = |palette: bool| {
+            let theme =
+                Theme::preset(Preset::KdeBreeze).with_system_overrides(snapshot.overrides.clone());
+            if palette {
+                theme.with_palette(distinct_palette())
+            } else {
+                theme
+            }
+            .resolve(&snapshot.context.clone().with_window_active(active))
+        };
+        let (system, palette) = (theme(false), theme(true));
+        let minimize = |theme: &ResolvedTheme, state| {
+            theme
+                .window
+                .caption_button(CaptionButtonKind::Minimize, state)
+                .fill
+        };
+        assert_ne!(
+            minimize(&system, WidgetState::HOVER),
+            Paint::None,
+            "{active}"
+        );
+        for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+            assert_eq!(minimize(&palette, state), Paint::None, "{active} {state:?}");
+        }
+        let icon = |theme: &ResolvedTheme| {
+            theme
+                .window
+                .caption_icon(CaptionButtonKind::WindowIcon, WidgetState::NONE)
+                .stated
+                .contains(IconStated::COLOR)
+        };
+        assert!(icon(&system), "{active}");
+        assert!(!icon(&palette), "{active}");
+    }
+    Ok(())
+}
+
+/// K1117 (probe Q56): a table header section's least width 49 at Noto Sans 10 pt, 13 px, the
+/// font it was read at, light and dark; none at another family, size or text scale.
+#[test]
+fn the_header_s_least_section_is_k1117_s_at_the_font_it_was_read_at() {
+    let ui = |family: &str, points: f32| SystemOverrides {
+        ui_font: Some(OsFont::new(
+            Some(Arc::from(family)),
+            Some(FontSize::Pt(points)),
+            None,
+            None,
+            None,
+        )),
+        ..SystemOverrides::default()
+    };
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let of = |system: Option<SystemOverrides>, ctx: &ThemeContext| {
+            let theme = Theme::preset(Preset::KdeBreeze);
+            match system {
+                Some(system) => theme.with_system_overrides(system),
+                None => theme,
+            }
+            .resolve(ctx)
+            .list
+            .header_min_section_size
+        };
+        assert_eq!(of(None, &ctx), Some(49.0));
+        assert_eq!(of(Some(ui("Noto Sans", 10.0)), &ctx), Some(49.0));
+        assert_eq!(of(Some(ui("Noto Sans", 11.0)), &ctx), None);
+        assert_eq!(of(Some(ui("Inter", 10.0)), &ctx), None);
+        // review 78, MINOR 2: Q56 read the regular upright face alone
+        let face = |weight, style| SystemOverrides {
+            ui_font: Some(OsFont::new(
+                Some(Arc::from("Noto Sans")),
+                Some(FontSize::Pt(10.0)),
+                weight,
+                style,
+                None,
+            )),
+            ..SystemOverrides::default()
+        };
+        assert_eq!(of(Some(face(Some(400), None)), &ctx), Some(49.0));
+        assert_eq!(of(Some(face(Some(700), None)), &ctx), None, "bold");
+        assert_eq!(
+            of(Some(face(None, Some(FontStyle::Italic))), &ctx),
+            None,
+            "italic"
+        );
+        assert_eq!(
+            of(None, &ctx.clone().with_text_scale(1.5)),
+            None,
+            "text scale"
         );
     }
 }

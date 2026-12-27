@@ -16,7 +16,7 @@ use super::preset::Preset;
 use super::query::{Contrast, Scheme, ThemeContext};
 use super::roles::SurfaceColors;
 use super::style::{FontSize, FontStyle, FontWidth};
-use super::typography::{MnemonicUnderline, TextRendering};
+use super::typography::{FontHinting, MnemonicUnderline, TextRendering};
 use super::window::CaptionLayout;
 
 /// Returned by a reader: the detected preset, the initial live
@@ -177,12 +177,47 @@ pub struct SystemOverrides {
     pub double_click_distance_px: Option<f32>,
     /// The title bar's buttons (GNOME's `button-layout`, KDE's `kwinrc`).
     pub caption_layout: Option<CaptionLayout>, // GNOME button-layout / KDE kwinrc
+    /// Whether the system states a title bar layout the reader could not
+    /// read, which it reports (KDE: a `kwinrc` layout the model cannot lay):
+    /// the preset then states no [`caption_layout`](crate::WindowChrome::caption_layout)
+    /// of its own, since the system's differs from it.
+    pub caption_layout_unread: bool,
     /// KDE `kwinrc` `[org.kde.kdecoration2] BorderSizeAuto`, as written;
     /// `None` where absent.
     pub kde_decoration_border_size_auto: Option<bool>,
     /// KDE `kwinrc` `[org.kde.kdecoration2] BorderSize`, as written (KWin's
     /// size names, such as `Normal`, `None`, `NoSides`); `None` where absent.
     pub kde_decoration_border_size: Option<Arc<str>>,
+    /// KDE `breezerc` `[Windeco] ButtonSize`, as written (trimmed), the
+    /// Breeze decoration's button size (such as `ButtonLarge`); `None` where
+    /// absent.
+    pub kde_decoration_button_size: Option<Arc<str>>,
+    /// KDE: whether kdeglobals writes a `[WM] activeFont` the reader could not
+    /// read (a font string it refuses, which it reports), so that
+    /// [`title_bar_font`](Self::title_bar_font) is `None` though the system
+    /// states a title font: the preset then states nothing that holds under
+    /// KWin's default title font alone.
+    pub kde_title_bar_font_unread: bool,
+    /// KDE: the height in whole pixels of the title bar font's (`[WM]
+    /// activeFont`'s) tight box round "M" as KDE's Qt hints it at a scale of
+    /// 1, `QFontMetrics(font).tightBoundingRect("M").height()`, the input KWin
+    /// lays its title bar by (kde-more.md K1107, K1119 to K1123): the KDE
+    /// reader computes it with `system-fonts` from the face the system font
+    /// database finds, only for a face of the class the measured rule holds
+    /// for (TrueType outlines, its "M" on the baseline and as high as its "H",
+    /// no variation axes, not emboldened); `None` from every other reader,
+    /// for every other face and where no face is found.
+    pub kde_title_font_m_height: Option<u32>,
+    /// KDE: the hint style of the title bar font's family (`[WM]
+    /// activeFont`'s, KWin's default Noto Sans where unset), fontconfig's for
+    /// that family over kdeglobals' `XftHintStyle`, merged as the UI font's
+    /// is into [`text_rendering`](Self::text_rendering); `None` where neither
+    /// states one, and from every other reader.
+    pub kde_title_font_hinting: Option<FontHinting>,
+    /// KDE `kcmfonts` `[General] forceFontDPI`, as written (trimmed): the
+    /// DPI Plasma 6.7's font settings force on X11 (0 meaning unset,
+    /// docs/platform-facts.md §1.3.7); `None` where absent.
+    pub kde_forced_font_dpi: Option<Arc<str>>,
     /// KDE: whether the session is an X11 one (`$XDG_SESSION_TYPE` `x11`),
     /// `Some(false)` on a Wayland one (`wayland`); `None` where unset or
     /// another. X11 and KWin Wayland place a submenu differently
@@ -290,11 +325,148 @@ pub struct OsColors {
     /// with no `[Colors:Header]` group but a `[WM]` one; KWin takes those
     /// through no inactive effect.
     pub kde_title_bars_from_wm: bool,
+    /// KDE: whether the file states a colour scheme, a `[Colors:*]` group
+    /// with a key, without the `[Colors:Header]` group, KConfig counting a
+    /// group with no key in it or its subgroups as none. KWin then takes the
+    /// title bars from `[WM]` or the Window set, and a monochrome window
+    /// icon's colour is not measured there (kde-more.md K970); the client's
+    /// Header set is the Window set's, an inactive window's the active one
+    /// through the inactive effects (measured, probe Q73, its
+    /// `analysis/client.txt`; [`Self::kde_header_inactive_background_unread`]).
+    /// A file that states no scheme reads `false`: its Header set is the
+    /// preset's.
+    pub kde_no_header_group: bool,
     /// KDE `[WM] frame`: the window frame's colour KWin's legacy palette
     /// gives the decoration where the title bars are `[WM]`'s.
     pub kde_wm_frame: Option<Color>,
     /// KDE `[WM] inactiveFrame`: that colour for an inactive window.
     pub kde_wm_inactive_frame: Option<Color>,
+    /// KDE `[Colors:Header][Inactive] ForegroundNegative` as KColorScheme
+    /// reads it: the colour KWin's Breeze close button is lit from, in an
+    /// active window too (kde-more.md K1150). Without the `[Inactive]`
+    /// subgroup the Header group's (K1213 to K1215); the Window set's where
+    /// the group read lacks the key (K1168, K1169; K1233, the inactive
+    /// effects on). Without both Header groups KWin reads
+    /// the Window set instead: with `[WM]` the `[Colors:Window]` key, an
+    /// `[Inactive]` subgroup changing nothing (K1152, K1191); without `[WM]`
+    /// the `[Colors:Window][Inactive]` key where the file has that subgroup,
+    /// else the `[Colors:Window]` one (K1167, K1187, K1189), light and dark.
+    /// A Window key missing, the subgroup's included, is the built-in
+    /// 218,68,83 KWin lights the button from (K1189, K1225 to K1227, probes
+    /// Q66 and Q70, light and dark: no colour of the file near it moving
+    /// it), the inactive effects on or off (K1232, probe Q73), under both
+    /// Header groups too (K1237, measured with Breeze's `[WM]` in the file,
+    /// without it extrapolated), under the Header group alone, the effects
+    /// on or off, `[WM]` there or not (K1233; K1238, probe Q74), without a
+    /// Window group too (K1239, K1240); under `[WM]` 237,21,2 (K1236,
+    /// K1240). For a scheme file without a Header group and without `[WM]`,
+    /// for which Plasma writes a `[WM]` group from the Window set and no
+    /// negative, the `[Colors:Window]` key as written, 237,21,2 where it is
+    /// missing (K1245); for one with the Header group alone as kdeglobals
+    /// (K1257, probe Q76). A value with a comma in one of the forms measured
+    /// counts as missing, in the Header groups too where the file has both
+    /// (K1234, K1241); an empty value or a word that names no colour is an
+    /// invalid colour, which lights no close fill (K1235, K1242): `None`; a
+    /// value of a form not measured `None`, the Window set's not standing
+    /// in for a Header one. `None` with the inactive effects on where the
+    /// inactive title bar's background is unknown
+    /// ([`Self::kde_title_bar_unread`]), as the close is taken through them
+    /// against it (K1254, probe Q76: over a bar of four numbers the close
+    /// translucent, not measured on the screen). `None` where the file
+    /// states no colour set (not read).
+    pub kde_title_bar_inactive_negative: Option<Color>,
+    /// KDE: whether the active and the inactive title text is an invalid
+    /// `ForegroundNormal` (an empty value or a word that names no colour) of
+    /// the set the title bars are read from: `[Colors:Window]`, or the Header
+    /// group for the active title and `[Colors:Header][Inactive]` for the
+    /// inactive one where the file has both; the inactive effects on or off.
+    /// KWin draws the minimize, maximize and restore glyphs and the resting
+    /// close glyph not at all, hovering minimize, maximize or restore
+    /// lighting nothing, and, with the effects off, the title black, which
+    /// the title bar's foreground then states as #000000 (kde-more.md K1235,
+    /// measured, probe Q73, the Window set without its `[Inactive]`
+    /// subgroup; K1242, probe Q74, the Header groups; light and dark; their
+    /// press not measured; under the Window set with the effects on not
+    /// measured, the title's colour not stated). Under the Header set the
+    /// active title is black with the effects on too, and the inactive one,
+    /// with them on, is no invalid colour: KWin draws the black taken
+    /// through the effects, glyphs and fills included, so `false` there
+    /// (K1251 to K1253, probe Q76, the lone Header group and both, light and
+    /// dark). Under the Window set the inactive title is
+    /// `[Colors:Window][Inactive]`'s where the file has it, whose values are
+    /// never read as invalid (not measured), so `false` there.
+    pub kde_title_text_invalid: [bool; 2],
+    /// KDE: whether the Header set's `BackgroundNormal` and `ForegroundNormal`
+    /// in the Active group, as the client reads them, are a colour the
+    /// reader does not know where the file states a scheme: the Header
+    /// group's, a missing one the Window group's, written as an invalid
+    /// colour (kde-more.md K1242) or in a form the reader does not read (not
+    /// measured); a background the Header group and the Window group both
+    /// lack, which no row measured with the Header group there and which
+    /// without it is Breeze Light's Header colour, not the Window set's the
+    /// preset lays (K1240). The Header colours, the tools area, the tool
+    /// bar's separators and the menu bar's titles then state none of it, the
+    /// preset's not standing in.
+    pub kde_header_unread: [bool; 2],
+    /// KDE: whether the active and the inactive title bar's background is a
+    /// colour the reader does not know where KWin reads it from a colour
+    /// set, the Header set or the Window set: a value the reader does not
+    /// read, an invalid colour with the inactive effects on (not measured),
+    /// or four numbers, which KWin's window capture held at another alpha
+    /// than the key's, what the screen shows not measured (kde-more.md
+    /// K1254, probe Q76); the inactive one also where the Header group,
+    /// without its `[Inactive]` subgroup, lacks the key, the file has
+    /// `[Colors:Window][Inactive]` and the inactive effects are off (not
+    /// measured), as [`Self::kde_header_inactive_background_unread`]. The
+    /// title bar's fill and the lit glyphs drawn in it are then not stated,
+    /// the preset's not standing in.
+    pub kde_title_bar_unread: [bool; 2],
+    /// KDE: whether the active and the inactive title text is a colour the
+    /// reader does not know where KWin reads it from a colour set, as
+    /// [`Self::kde_title_bar_unread`] (the inactive one in the same case of a
+    /// key the Header group lacks), the inactive one also where the
+    /// inactive effects are on and the inactive bar, which they take it
+    /// against, is unknown: the title's colour, the minimize,
+    /// maximize and restore fills and glyphs and a monochrome window icon's
+    /// ink are then not stated, as under an invalid title text whose colour
+    /// is not stated ([`Self::kde_title_text_invalid`]).
+    pub kde_title_text_unread: [bool; 2],
+    /// KDE: whether the Header set's background in the Inactive group, which
+    /// the tools area and the Header colours of an inactive window take, is
+    /// a colour the client does not have as read: with the Header group the
+    /// `[Colors:Header][Inactive]` subgroup's where the file has it, else
+    /// the Header group's, a missing one the Window group's, as
+    /// [`Self::kde_header_unread`], but, without that subgroup, unknown where
+    /// the Header group lacks it, the file has `[Colors:Window][Inactive]` and
+    /// the inactive effects are off (which Window group the client reads then
+    /// not measured); without the Header group the active
+    /// one's, through the inactive effects where they are on (measured, probe
+    /// Q73, its `analysis/client.txt`: under `[WM]` the client's inactive
+    /// Header background the Window set's, #eff0f1 in K1236's
+    /// `wmnn_raw_nosub_light`, not `[WM]`'s; `[Colors:Window][Inactive]` not
+    /// read with the effects on), and unknown where the file has that
+    /// subgroup and the effects are off, not measured. Where the file states
+    /// no scheme and `[WM]` states `inactiveBackground`, which the inactive
+    /// Header set takes there, the client not reading `[WM]` for it (probe
+    /// Q73), unknown too, the client's not measured; there with the inactive
+    /// effects on in any case, which those colours under `[WM]` do not
+    /// take. Those colours are
+    /// then not stated, the preset's not standing in.
+    pub kde_header_inactive_background_unread: bool,
+    /// KDE: whether the Header set's text in the Inactive group is a colour
+    /// the client does not have as read, from the same group as
+    /// [`Self::kde_header_inactive_background_unread`] (without a scheme,
+    /// where `[WM]` states `inactiveForeground` or the inactive effects are
+    /// on); with the inactive
+    /// effects on also where that background is unknown, as the effects take
+    /// the text against it.
+    pub kde_header_inactive_foreground_unread: bool,
+    /// KDE: whether `[Colors:View] ForegroundNormal` is a colour the reader
+    /// does not know where the file states a scheme: written in a form the
+    /// reader does not read, or missing, KColorScheme's default View text not
+    /// measured. The window's outline, which KWin's Breeze mixes from the
+    /// View set's text (kde.md B16), is then not stated.
+    pub kde_view_foreground_unread: bool,
 }
 
 impl OsColors {
@@ -351,8 +523,17 @@ impl OsColors {
             kde_window_decoration_focus: None,
             kde_window_decoration_hover: None,
             kde_title_bars_from_wm: false,
+            kde_no_header_group: false,
             kde_wm_frame: None,
             kde_wm_inactive_frame: None,
+            kde_title_bar_inactive_negative: None,
+            kde_title_text_invalid: [false; 2],
+            kde_header_unread: [false; 2],
+            kde_title_bar_unread: [false; 2],
+            kde_title_text_unread: [false; 2],
+            kde_header_inactive_background_unread: false,
+            kde_header_inactive_foreground_unread: false,
+            kde_view_foreground_unread: false,
         }
     }
 
@@ -385,8 +566,17 @@ impl OsColors {
             kde_window_decoration_focus,
             kde_window_decoration_hover,
             kde_title_bars_from_wm: _,
+            kde_no_header_group: _,
             kde_wm_frame,
             kde_wm_inactive_frame,
+            kde_title_bar_inactive_negative,
+            kde_title_text_invalid: _,
+            kde_header_unread: _,
+            kde_title_bar_unread: _,
+            kde_title_text_unread: _,
+            kde_header_inactive_background_unread: _,
+            kde_header_inactive_foreground_unread: _,
+            kde_view_foreground_unread: _,
         } = self;
         surfaces
             .as_ref()
@@ -414,6 +604,7 @@ impl OsColors {
                 kde_window_decoration_hover,
                 kde_wm_frame,
                 kde_wm_inactive_frame,
+                kde_title_bar_inactive_negative,
             ]
             .into_iter()
             .any(Option::is_some)
@@ -996,9 +1187,11 @@ pub(crate) mod cases;
 #[cfg(all(target_os = "linux", feature = "kde"))]
 pub(super) mod kde;
 /// Plasma's dark-or-light rule: the clean-room function of `v0.8.0-rc1`
-/// (`src/cleanroom_readers/kde_color_scheme.rs`), carried unchanged with its
-/// vector test, `tests/vectors/reader.kde_color_scheme.tsv`; `detect`'s dark
-/// mode on KDE decides by it too.
+/// (`src/cleanroom_readers/kde_color_scheme.rs`), carried with its vector
+/// test, `tests/vectors/reader.kde_color_scheme.tsv`, a window colour written
+/// `#rrggbb` or as a colour name read as the KDE reader reads its colours
+/// since 0.8.3 (the table's rows for them recorded from Plasma); `detect`'s
+/// dark mode on KDE decides by it too.
 #[cfg(all(target_os = "linux", feature = "kde"))]
 #[allow(
     clippy::integer_division,

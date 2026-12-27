@@ -69,6 +69,44 @@ pub enum MenuInteraction {
     /// and
     /// [`LayoutMetrics::context_menu_dismissal`](crate::LayoutMetrics::context_menu_dismissal)'s.
     ///
+    /// A menu taller than the screen is cut to 1 less than the screen's
+    /// height and scrolls by its
+    /// [`scroller`](MenuWidget::scroller)s (K823, probe Q37: Qt's
+    /// `SH_Menu_Scrollable`). Measured (kde-more.md K1005, probe Q45, a
+    /// menu of 60 items on a screen 600 high, light and dark at 1, light at
+    /// 2): the menu stands from the screen's top and is one logical pixel
+    /// less high than it (599 on a screen 600 high at 1, 299 of 300 at 2); the
+    /// scrollers lie inside the panel's margin at its two ends, the bottom
+    /// one at once, the top one only once the menu has scrolled; they draw
+    /// no ground of their own, only their
+    /// [`scroller_arrow`](MenuWidget::scroller_arrow), and clip the items'
+    /// text under them. The pointer resting on a scroller scrolls one item
+    /// at a time, about every 50 ms (read under load). A step brings the
+    /// next hidden item's edge to the scroller's height from the menu's
+    /// outer edge, the vertical margin not counted: an item then ends at
+    /// the menu's height less the scroller's, or starts at the scroller's
+    /// height, so its last or first margin's worth of pixels
+    /// (`PM_MenuVMargin`, 4) stays under the scroller, which lies from the
+    /// margin to the margin plus its height. In K1005's menu (60 items at
+    /// (100, 40) on a screen 600 high) the first step is 24 at 1 and 5 at 2
+    /// down, 1 at 1 and 11 at 2 up (K1005, amended); a wheel notch
+    /// and Down past the last item shown scroll the same way, a key's
+    /// reveal stopping at the same line. Home makes the first item current
+    /// and scrolls to the top, End the last and scrolls to the end, from
+    /// any current item or none (K1092). Page Down makes current the item
+    /// under row H − 10 (H the menu's height), whatever item was current,
+    /// and scrolls that item's top to the scroller's height from the top,
+    /// or to 0 where the menu had not scrolled yet; Page Up the mirror, the
+    /// item under row 9 current and its bottom
+    /// scrolled to the menu's height less the scroller's, or to the
+    /// menu's height where the menu was at its end; each scroll stops at the
+    /// menu's end, and where that item is already current only the menu
+    /// scrolls (K1090, K1091: 34 of 34 key presses at 1 and at 2, a menu of
+    /// 37 items; at 2 Page Down goes 0, 9, 18, 27, 36). Page Up on the first
+    /// item does nothing. With no item current (the pointer moved off the
+    /// menu clears it) the page keys do nothing (K1092). Up on the first
+    /// item goes to the last.
+    ///
     /// Not measured: a native menu bar.
     QMenu,
 }
@@ -178,7 +216,11 @@ pub struct MenuWidget {
     /// [`trailing_padding_without_shortcuts`](Self::trailing_padding_without_shortcuts),
     /// plus these rooms. The widest shortcut is the greatest whole-pixel
     /// advance of the menu's shortcuts (Qt's `horizontalAdvance`; a text
-    /// after a tab in a label is a shortcut), added to every item, one
+    /// after a tab in a label is a shortcut): the exact advance in 1/64 px
+    /// (`fonts::qt_advance`) rounded to the nearest pixel, a tie up,
+    /// `floor(F + 1/2)` (kde-more.md K1053: 5519 of 5519 strings in Noto Sans 10 at
+    /// 1, 1.25, 1.5 and 2, 89 ties all up; other fonts not read), added to
+    /// every item, one
     /// without a shortcut too. `L` is the width of the box Qt lays the label
     /// in, its mnemonic marker left out, `QFontMetrics::boundingRect(QRect(),
     /// TextSingleLine | TextShowMnemonic, label).width()` (kde-more.md K897,
@@ -206,6 +248,8 @@ pub struct MenuWidget {
     pub(crate) icon: IconRules,
     pub(crate) submenu_arrow: IconRules,
     pub(crate) separator: PartRules,
+    pub(crate) scroller: PartRules,
+    pub(crate) scroller_arrow: IconRules,
 }
 
 /// The parts of a menu for one query.
@@ -226,6 +270,10 @@ pub struct MenuParts {
     pub submenu_arrow: IconStyle,
     /// The line between groups of items.
     pub separator: PartStyle,
+    /// A scroller of a menu taller than the screen.
+    pub scroller: PartStyle,
+    /// The arrow in a scroller.
+    pub scroller_arrow: IconStyle,
 }
 
 impl MenuWidget {
@@ -268,6 +316,8 @@ impl MenuWidget {
             icon,
             submenu_arrow,
             separator,
+            scroller: unstated_part(),
+            scroller_arrow: unstated_icon(),
         }
     }
 
@@ -335,6 +385,23 @@ impl MenuWidget {
         self.separator.eval(&query.into())
     }
 
+    /// The style for `query` of a scroller: a menu taller than the screen is
+    /// cut to it and scrolled by its scrollers, which lie where the menu's
+    /// [`interaction`](MenuWidget::interaction) says. Its box
+    /// (`min_size[1]` and `max_size[1]` its height) and, where stated, its
+    /// look.
+    #[must_use]
+    pub fn scroller(&self, query: impl Into<StyleQuery>) -> PartStyle {
+        self.scroller.eval(&query.into())
+    }
+
+    /// The style for `query` of a scroller's arrow, which points the way
+    /// the scroller scrolls.
+    #[must_use]
+    pub fn scroller_arrow(&self, query: impl Into<StyleQuery>) -> IconStyle {
+        self.scroller_arrow.eval(&query.into())
+    }
+
     /// Every part's style for `query`.
     #[must_use]
     pub fn parts(&self, query: impl Into<StyleQuery>) -> MenuParts {
@@ -347,6 +414,8 @@ impl MenuWidget {
             icon: self.icon.eval(&query),
             submenu_arrow: self.submenu_arrow.eval(&query),
             separator: self.separator.eval(&query),
+            scroller: self.scroller.eval(&query),
+            scroller_arrow: self.scroller_arrow.eval(&query),
         }
     }
 
@@ -361,6 +430,8 @@ impl MenuWidget {
             ("menu.icon", self.icon.dead_rules()),
             ("menu.submenu_arrow", self.submenu_arrow.dead_rules()),
             ("menu.separator", self.separator.dead_rules()),
+            ("menu.scroller", self.scroller.dead_rules()),
+            ("menu.scroller_arrow", self.scroller_arrow.dead_rules()),
         ]
     }
 }

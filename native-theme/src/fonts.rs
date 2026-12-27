@@ -23,7 +23,8 @@
 //! of a centred text, and `qt_push_button_with_icon_x` and
 //! `qt_tool_button_with_icon_x` lay a button's icon and text;
 //! `qt_mnemonic_line` places a mnemonic's line under the piece `qt_mnemonic_pieces` splits off,
-//! below the baseline `qt_line_ascent` gives from the line box's top;
+//! below the baseline `qt_line_ascent` gives from the line box's top
+//! (`qt_mnemonic_line_hinted` and `qt_line_ascent_hinted` under the system's hinting);
 //! `TextWidthFace` keeps a face read for them, and `qt_shaping_language` is the
 //! language Qt shapes in. Compiled unconditionally: [`qt_strip_mnemonics`] the
 //! text Qt shows of a label with mnemonics, [`qt_mnemonic`] its key,
@@ -37,6 +38,27 @@
 //! [`mnemonic_line_shown`] whether a mnemonic's line shows, as KDE's Qt does.
 
 use crate::FontStyle;
+
+/// The logical DPI KDE's Qt draws a point size at (kde-more.md K1119:
+/// offscreen and on Xvfb).
+const QT_DPI: f64 = 96.0;
+/// Points per inch.
+const POINTS_PER_INCH: f64 = 72.0;
+
+/// The whole pixel size KDE's Qt draws `points` at at 96 DPI:
+/// `round(points × 96 / 72)`, halves up (kde-more.md K1119: 6 to 24 pt at 8,
+/// 9, 11, 12, 13, 15, 16, 17, 19, 20, 21, 23, 24, 25, 27, 28, 29, 31 and 32
+/// px, each reading the same as at that pixel size). `None` where `points`
+/// is not finite or not above 0, or the size is below 1 px or beyond `u32`.
+pub(crate) fn qt_pixel_size_of_points(points: f32) -> Option<u32> {
+    if !(points.is_finite() && points > 0.0) {
+        return None;
+    }
+    let px = (f64::from(points) * QT_DPI / POINTS_PER_INCH).round();
+    (1.0..=f64::from(u32::MAX))
+        .contains(&px)
+        .then_some(px as u32)
+}
 
 #[cfg(any(
     test,
@@ -54,6 +76,14 @@ mod mnemonics;
     )
 ))]
 pub(crate) mod qt_line_pair;
+#[cfg(all(
+    any(feature = "system-fonts", feature = "text-width"),
+    any(
+        test,
+        all(feature = "system-fonts", target_os = "linux", feature = "kde")
+    )
+))]
+pub(crate) mod qt_tight_m;
 #[cfg(feature = "text-width")]
 mod shaping_language;
 #[cfg(feature = "text-width")]
@@ -74,8 +104,9 @@ pub use shaping_language::qt_shaping_language;
 pub use text_width::{
     MnemonicLineHost, QtMnemonicLine, ShapedGlyph, TextWidthFace, qt_advance, qt_bounding_width,
     qt_bounding_width_items, qt_centred_pen_x, qt_font_height, qt_is_space, qt_line_ascent,
-    qt_mark_kerns, qt_mnemonic_line, qt_natural_width, qt_push_button_with_icon_x,
-    qt_space_advance, qt_text_end, qt_text_items, qt_tool_button_with_icon_x, units_per_em,
+    qt_line_ascent_hinted, qt_mark_kerns, qt_mnemonic_line, qt_mnemonic_line_hinted,
+    qt_natural_width, qt_push_button_with_icon_x, qt_space_advance, qt_text_end, qt_text_items,
+    qt_tool_button_with_icon_x, units_per_em,
 };
 
 /// What [`select_face`] knows about one candidate face.

@@ -5,8 +5,8 @@ use std::sync::Arc;
 use super::WidgetOrigin;
 use crate::geometry::{Edges, Stroke};
 use crate::layout::{
-    DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogDefaultButton, DialogPlacement,
-    DialogTitlePlacement,
+    DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogButtonShares,
+    DialogDefaultButton, DialogPlacement, DialogTitlePlacement,
 };
 use crate::motion::{DialogEntranceStyle, Transition};
 use crate::style::{IconStyle, PartStyle, TextStyle};
@@ -37,6 +37,11 @@ pub enum DialogInteraction {
     /// * **Ctrl+Return and Ctrl+keypad Enter** press the default button from
     ///   any field, a multi-line one included, and the field's text stays
     ///   unchanged (K585).
+    /// * **Enter and Return with a modifier, from a control that is no field**
+    ///   (K1062, the focus on a check box): Shift+, Alt+ and Ctrl+Return
+    ///   press nothing; Shift+ and Alt+keypad Enter press the default button;
+    ///   an auto-repeated Return or Enter presses it as the first press does.
+    ///   Not read: Ctrl+keypad Enter there.
     /// * **The focus as the dialog opens** (K234, K932): the first control of
     ///   the Tab order, but the default button where that first control is a
     ///   push button; in a dialog whose only control is a button row of one
@@ -70,11 +75,15 @@ pub enum DialogInteraction {
     /// * **At close** (K934), by Escape or a button: the window the dialog
     ///   was opened from keeps the control that had the focus then as its own
     ///   focus control, so the focus is back on it as soon as that window is
-    ///   active again; making it active is the window manager's.
+    ///   active again; making it active is the window manager's. Under KWin
+    ///   that window is active 2.7 to 41.0 ms after the close (K984, a
+    ///   virtual KWin on a loaded machine).
+    /// * **A press outside the dialog** (K983, K984), of any mouse button,
+    ///   on the window it was opened from: nothing; no control there gets
+    ///   it, the dialog stays open and active, the focus in it, modal to its
+    ///   window or to the application alike.
     ///
-    /// Not measured, and so left to the toolkit's own under this rule: a
-    /// press outside the dialog, and how soon KWin makes the window it was
-    /// opened from active again.
+    /// Not measured: the close's timing in a Plasma session.
     QDialog,
     /// Kirigami's `Dialog` and `PromptDialog`, as KDE runs them (kirigami
     /// 6.33.0, Qt 6.12.1):
@@ -87,17 +96,27 @@ pub enum DialogInteraction {
     ///   closed, the title's close button and every control of the content
     ///   included, but where that was a footer button the focus goes to the
     ///   accepting one (OK), and in a dialog whose footer is one Close button,
-    ///   to the footer itself (K939). A dialog made anew for each opening has
-    ///   the focus on itself at every opening (K967).
+    ///   to the footer itself (K939). By the footer (K1011, one dialog object
+    ///   reopened): Cancel alone, or Cancel with Apply, gives the footer
+    ///   itself, no button; OK with Save and Cancel gives OK; a footer the
+    ///   application replaced by a button box whose first button is an
+    ///   accepting one of its own gives that button, at the first opening
+    ///   too. An action the application adds to the footer stands after
+    ///   Cancel, and its press neither accepts nor closes the dialog; Apply's
+    ///   leaves it open. A dialog made anew for each opening has the focus on
+    ///   itself at every opening (K967).
     /// * **An Enter held down since before the dialog opened** presses
     ///   nothing: its release and its key repeats go to the dialog itself
     ///   (K965).
-    /// * **Enter and Return**, the keypad's Enter and **Ctrl** with either
-    ///   press no button, with the focus on the dialog or on any button the
+    /// * **Enter and Return**, the keypad's Enter and **Ctrl**, **Shift** or
+    ///   **Alt** with either (K1012, Shift and Alt read on the buttons) press
+    ///   no button, with the focus on the dialog or on any button the
     ///   Tab key reached; in a line field they only submit the field, and in
     ///   a multi-line field Enter and Return make a new line and Ctrl with
     ///   either does nothing; the dialog stays open in every case (K234,
-    ///   K377, K940).
+    ///   K377, K940). With the focus in a table or list view of the content
+    ///   they are the view's, and the dialog is neither accepted nor closed
+    ///   (K1102 to K1105).
     /// * **Space** holds a focused button down at the key's press and acts
     ///   at its release: the accepting button (OK) accepts the dialog, the
     ///   rejecting one (Cancel) and both close buttons, the footer's and the
@@ -119,6 +138,19 @@ pub enum DialogInteraction {
     ///   button. Of the footer's buttons a custom action's comes before the
     ///   standard ones (K377). A multi-line field keeps Tab, which types a
     ///   tab there; Shift+Tab leaves it.
+    /// * **A table or list view in the content** (K1099, K1100, K1104) is a
+    ///   Tab stop in the content's place of the Tab order, after
+    ///   the content's controls before it, so Shift+Tab from the dialog
+    ///   itself goes first to a view standing last. A view that keeps Tab
+    ///   (a table under [`ListInteraction::QtItemView`](crate::ListInteraction::QtItemView))
+    ///   keeps it in the dialog too: once the focus is in it, Tab and
+    ///   Shift+Tab stay there. From a view that lets Tab out, Tab goes to the
+    ///   content's next stop, else round to the footer's first button, and
+    ///   Shift+Tab to the stop before it; the view keeps its current item
+    ///   and gives it back when the focus returns. How the view answers its
+    ///   own keys is [`ListWidget::interaction`](crate::ListWidget::interaction)'s.
+    ///   Not measured: Escape, Space, Home, End and the page keys with the
+    ///   focus in a view.
     /// * **Right to left** (K958) the dialog is mirrored: the footer's
     ///   accepting button at the right and the rejecting one at the left, the
     ///   title's close button at the left and the title at the right; the
@@ -141,6 +173,17 @@ pub enum DialogInteraction {
     ///   control that had it before the dialog opened: the control that
     ///   opened it, or the field the focus stood in where the application
     ///   opened it (K234, K944).
+    /// * **A link in the content** (K989, K990): a link button
+    ///   ([`LinkWidget`](crate::LinkWidget), Kirigami's `UrlButton`) is a Tab
+    ///   stop in the content's place of the Tab order (after the footer's
+    ///   buttons and the title's close button), and Return, the keypad's
+    ///   Enter and Space on it open the link, as a click does; the dialog is
+    ///   neither accepted nor closed, and the focus is back on the link when
+    ///   the dialog opens again. A link inside a text is no Tab stop and no
+    ///   key reaches it; a click activates it, and what that does is the
+    ///   application's (Kirigami calls the text's own handler with the URL,
+    ///   not the system's URL handler); the focus is then on the accepting
+    ///   button, where Return and Enter do nothing.
     KirigamiDialog,
 }
 
@@ -236,6 +279,11 @@ pub struct DialogWidget {
     /// (`false`); `None` where no source states it (the toolkit's own
     /// layout).
     pub button_row_stacks: Option<bool>,
+    /// How a button row kept in one row
+    /// ([`button_row_stacks`](Self::button_row_stacks) `false`) shares a
+    /// footer too narrow for its buttons; `None` where no source states it
+    /// (the toolkit's own sharing).
+    pub button_row_shares: Option<DialogButtonShares>,
     /// How the dialog answers the keyboard and the pointer: the keys that
     /// press its buttons, its first focus and Tab order, its scrim and the
     /// focus it gives back; `None` where no source states it (the toolkit's
@@ -297,6 +345,7 @@ impl DialogWidget {
             title_placement: None,
             title_close_gap: None,
             button_row_stacks: None,
+            button_row_shares: None,
             interaction: None,
             panel,
             title,

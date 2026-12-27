@@ -2478,24 +2478,6 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       K969, K970, D33, `CaptionLayout`, `SystemOverrides`, `WindowIconRule`. Run: none, the reader's kwinrc keys
       (their values' form read from a KWin with the keys set, as K915 read the default); release in the sorting:
       0.8.3.
-- [ ] [error 0.8.3] (KDE K971) presets/kde.rs, a tool bar outside the window's top area: kde-breeze's
-      `toolbar.bar` fill is the Header set's background (`bar_background`) for every tool bar, but a tool bar at a
-      `QMainWindow`'s bottom or left shows the Window colour, #eff0f1 / #202326, active and inactive, a marked
-      Header Inactive colour absent, with no line and no Header block (K971, probe Q43); under the top bars the
-      Header colour is the window's tools area's block (K950, K968), the bars painting nothing of their own
-      (B21: `CE_ToolBar` is `emptyControl`). The model has no query axis for a tool bar's place, so the fix is
-      the coordinator's ruling: the bar's fill left to the window (unstated, the tools area's block giving the
-      top bars' colour), or an axis for the bar's place. Crate: native-theme; size S; checked: K950, K951, K968,
-      K971, B17, B21, `toolbar`'s builder; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K972) window.rs and presets/kde.rs, KWin's title bar from right to left: the title bar
-      mirrors with KWin's own locale (a KWin started in he_IL or ar_EG: the icon box 6 from the right edge, close
-      at the left end, then maximise and minimise, the caption centred, the icon not flipped) and not with the
-      application's direction (K972, probe Q43); `ThemeContext::direction` does not tell the two apart, so
-      kde-breeze states the icon margin's top side alone from right to left and its caption layout as left to
-      right, and a client-side title bar (gpui's) under a right-to-left KWin is drawn unmirrored. The model's
-      change (a datum for the window manager's direction, or a ruling that the context's direction stands for the
-      session's) is the coordinator's ruling. Crate: native-theme; size S; checked: K915, K952, K972,
-      `WindowIconRule`'s doc; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K950) The gpui connector draws the window's tools area (core round 68): where
       `window.tools_area_placement` is `Some(ToolsAreaPlacement::QtMainWindow)`, the showcase's `chrome::window_top`
       and `menu_bar` and the toolbar rows (`geometry`'s toolbar refinement) draw `window.tools_area(_)`: row F from
@@ -2503,14 +2485,30 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       after the top bars' fills and the bottom side's line on row F, on rule R's device rows (K721), before the
       content below; the content draws no second fill over row F; a tool bar outside the window's top area (a page
       sample, at the bottom, at a side) shows no line under kde-breeze (K951); under `None` nothing changes.
-      Crate: gpui; size M; checked: the work folder's `prep/datums-decision.md` §14.4, K950, K951; test: the four
-      cases at scale 1 drawn with one line, on rows 30, 41, 71 and 0, and the menu bar alone at 2 (rows 59 and 60
-      the line, 61 the block); release in the sorting: 0.8.3.
+      Since core round 69 (§16.4, K971) a bar whose fill is stated `Paint::None` (kde-breeze's `toolbar.bar` and
+      `menu_bar.bar`) draws no fill: under `QtMainWindow` the window shell draws `tools_area`, so the window
+      frame's fill shows under bottom and side bars and the page's ground under in-page samples; where a
+      toolkit panel cannot be left transparent over the window's ground, the connector gives it the colour
+      under it (`tools_area`'s fill for a top panel under `QtMainWindow`, `window.frame`'s fill elsewhere);
+      translucent tool-button fills are composited over that ground (K278's pressed fill over the tools area
+      at the top). Sites: `src/mapping/builders.rs` `toolbar`, `src/toolkit/geometry.rs`, the showcase's Widget
+      Info claims (`info/leaves.rs`, `info/buttons.rs`).
+      Crate: gpui; size M; checked: the work folder's `prep/datums-decision.md` §14.4 and §16.4, K950, K951,
+      K971; test: the four cases at scale 1 drawn with one line, on rows 30, 41, 71 and 0, and the menu bar alone
+      at 2 (rows 59 and 60 the line, 61 the block, whatever the drawing order), with the bars drawn transparent;
+      a bottom tool bar under kde-breeze, light and dark, active and inactive, shows #eff0f1 / #202326 on its
+      rows and no line at its top edge, the line staying on row 0; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K950) The egui connector draws the window's tools area (core round 68): as the gpui entry
       `[error 0.8.3] (KDE K950)` says, at the menu-bar and tool-bar `TopBottomPanel`s and the central panel's
       fill; and one line in `mapping.md`: `egui::Window` is an in-app window, not the window manager's title bar,
-      so `window.window_icon_rule` is not drawn there. Crate: egui; size M; checked: the work folder's
-      `prep/datums-decision.md` §14.4 and §14.7, K950, K951; test: as gpui's; release in the sorting: 0.8.3.
+      so `window.window_icon_rule` is not drawn there. A bar whose fill is stated `Paint::None` draws no fill
+      (core round 69, §16.4, K971; the gpui entry's rule): `Surface::Panel(Top)` takes `tools_area`'s fill
+      under `QtMainWindow` where the panel cannot be left transparent, not `toolbar.bar`'s, and a bottom or side
+      panel `window.frame`'s fill; `the_menu_bar_takes_the_toolbar_fill_and_its_open_title_the_open_fill`, which
+      still expects #dee0e2, follows. Sites: `style/frames.rs` (the panel frames), `mapping/build.rs`,
+      `contract.rs` (`panel_top`, `toolbar`), `examples/showcase-egui/chrome.rs`. Crate: egui; size M; checked:
+      the work folder's `prep/datums-decision.md` §14.4, §14.7 and §16.4, K950, K951, K971; test: as gpui's, the
+      bottom tool bar's included; release in the sorting: 0.8.3.
       *2026-12-25 (egui round AK):* the showcase draws it (`demo::tools_area_shapes`, called by
       `chrome::chrome_bar`: the block in a shape reserved before the menu bar, the line after the tool bar,
       rule R's device rows; test `the_tools_areas_line_and_block_stand_on_k950s_rows`, the four cases at 1 and
@@ -2523,10 +2521,16 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       `caption_button(WindowIcon, _)` at its margin, `geometry::title_bar` stating the leading padding 0 under the
       rule, the icon fitted by the rule, a monochrome one in `caption_icon(WindowIcon, _)`'s colour (K970); the
       crate offers the icon element and the showcase passes its icon in
-      `demo::title_bar` and `title_bar_sample`; under `None` gpui-component's own bar, with no icon. Crate: gpui;
-      size M; checked: the work folder's `prep/datums-decision.md` §14.7, K915, K952, K953; test: the Layout
-      sample under kde-breeze at 1 shows a 24 box at (6, 6), and a 16 px icon at (10, 10) to (25, 25); release in
-      the sorting: 0.8.3.
+      `demo::title_bar` and `title_bar_sample`; under `None` gpui-component's own bar, with no icon. With K972
+      (core round 69): `TitleBar` lays `caption_layout` out in `r.context.title_bar_direction()`; from right to
+      left the icon goes at the right end, in its box at the margin's top and right sides, the buttons at the left
+      end in the list's order read right to left, the icon's pixmap unmirrored; the showcases leave
+      `decoration_direction` `None` (their right-to-left mode stands for a right-to-left session) and the Widget
+      Info names the field. Crate: gpui; size M; checked: the work folder's `prep/datums-decision.md` §14.7 and
+      §16.7, K915, K952, K953, K972; test: the Layout sample under kde-breeze at 1 shows a 24 box at (6, 6), and
+      a 16 px icon at (10, 10) to (25, 25); with a two-colour 64 px pixmap as K972's, `direction` Rtl puts the box
+      at x w - 30 to w - 7, rows 6 to 29, red still on its left half, close the leftmost button, and `direction`
+      Rtl with `decoration_direction` Ltr lays it out as left to right; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (kde-breeze, platform-facts §2.7) presets/kde.rs, `timings.tooltip_show_ms` 700: Qt's own
       `m_toolTipWakeUpDelay` for `SH_ToolTip_WakeUpDelay` (platform-facts.md §2.7, from qtbase's source), not
       verified in a Plasma session: whether the KDE platform theme there sets another wake-up delay is not read

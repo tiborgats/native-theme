@@ -1238,6 +1238,7 @@ fn qu_s_lines_are_drawn_from_the_system_s_faces() {
         .map(|line| line.split('\t').collect())
         .collect();
     let mut replayed = 0;
+    let mut refused = Vec::new();
     let mut faces = 0;
     for (name, family, bytes, revision, checksum) in QU_FACES {
         let Some(face) = qu_face(family, bytes, revision, checksum) else {
@@ -1275,7 +1276,9 @@ fn qu_s_lines_are_drawn_from_the_system_s_faces() {
                 at.piece,
             )
             .unwrap_or_else(|| panic!("{} at {}: no line", fields[1], at.scale));
-            check(fields, drawn);
+            if check(fields, drawn).is_none() {
+                refused.push(format!("{} {} at {}", name, fields[1], at.scale));
+            }
             sweep += usize::from(kind(fields) == "sweep");
             replayed += 1;
         }
@@ -1283,10 +1286,14 @@ fn qu_s_lines_are_drawn_from_the_system_s_faces() {
     }
     if faces == QU_FACES.len() {
         assert_eq!(replayed, 10_160);
+        // K670's title, its band starting at its edge on a half (K1027): refused
+        assert_eq!(refused, ["liberation-sans widget title V at 1.25"]);
     }
     println!(
-        "QU replay: {replayed} lines of {faces} of {} faces drawn as Qt",
-        QU_FACES.len()
+        "QU replay: {replayed} lines of {faces} of {} faces drawn as Qt, {} cut refused ({})",
+        QU_FACES.len(),
+        refused.len(),
+        refused.join(", ")
     );
 }
 

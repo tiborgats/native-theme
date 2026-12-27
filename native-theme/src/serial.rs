@@ -69,6 +69,12 @@ impl<T> Skip for Option<T> {
     }
 }
 
+impl<T: Skip, const N: usize> Skip for [T; N] {
+    fn skip(&self) -> bool {
+        self.iter().all(Skip::skip)
+    }
+}
+
 impl<T> Skip for Vec<T> {
     fn skip(&self) -> bool {
         self.is_empty()
@@ -194,6 +200,32 @@ pub(crate) mod dims {
     ) -> Result<Option<[Option<f32>; 2]>, D::Error> {
         let [width, height] = <[OrNone<f32>; 2]>::deserialize(d)?;
         Ok(Some([width.0, height.0]))
+    }
+}
+
+/// A patch's fixed list of levels, read from a list of exactly its length: a
+/// longer or a shorter list is an error, where serde's own array would leave
+/// a longer list's rest unread.
+pub(crate) mod exact {
+    use super::{Deserialize, Deserializer, Serialize, Serializer, de};
+
+    pub(crate) fn serialize<S: Serializer, T: Serialize, const N: usize>(
+        value: &[T; N],
+        s: S,
+    ) -> Result<S::Ok, S::Error> {
+        value.as_slice().serialize(s)
+    }
+
+    pub(crate) fn deserialize<'de, D, T, const N: usize>(d: D) -> Result<[T; N], D::Error>
+    where
+        D: Deserializer<'de>,
+        T: Deserialize<'de>,
+    {
+        let entries = Vec::<T>::deserialize(d)?;
+        let found = entries.len();
+        <[T; N]>::try_from(entries).map_err(|_| {
+            de::Error::invalid_length(found, &format!("a list of exactly {N}").as_str())
+        })
     }
 }
 
@@ -1367,7 +1399,7 @@ ruled_widget! {
     }
     InputWidget {
         origin, disabled_opacity, step_column, text_box_height, wheel_steps, interaction,
-        caret_typing;
+        caret_typing, password_mask, password_reveal_ms;
         field, text, placeholder, helper_text, step_arrow
     }
     CheckboxWidget {
@@ -1397,37 +1429,39 @@ ruled_widget! {
         track, thumb
     }
     TabWidget {
-        origin, item_gap, indicator_side, active_outward_corner_radius,
-        document_line_one_device_pixel, interaction;
-        bar, tab, label, indicator, close_button, close_icon
+        origin, item_gap, indicator_side, active_outward_corner_radius, layout, interaction;
+        bar, tab, label, indicator, close_button, close_icon, scroll_button, scroll_arrow
     }
     MenuWidget {
         origin, icon_text_gap, check_style, check_column, submenu_offset, section_label, section,
         arrow_column, label_inset, exit_transition, interaction, label_centring, shortcut_gap,
         trailing_padding_without_shortcuts, width_columns;
-        panel, item, item_label, shortcut, icon, submenu_arrow, separator
+        panel, item, item_label, shortcut, icon, submenu_arrow, separator, scroller, scroller_arrow
     }
     MenuBarWidget { origin, item_gap, menu_offset; bar, item, item_label }
     ListWidget {
         origin, grid_color, grid_shown, grid_width, alternate_rows, ascending_arrow_up, icon_inset,
         icon_text_gap, icon_size, icon_room, sort_arrow_gap, header_align, grid_color_disabled,
         grid_line_after_last_column, rows_end_at_last_column, selected_edge_fills,
-        header_line_placement, interaction;
+        header_line_placement, header_min_section_size, interaction;
         container, row, highlight, item_label, header, header_label, header_separator, sort_arrow,
-        item_icon, header_rest, item_focus
+        item_icon, header_rest, item_focus, item_check, drop_indicator
     }
     SidebarWidget {
         origin, item_gap, width, icon_inset, icon_text_gap, icon_room, interaction;
         container, item, item_label, item_icon, section_header, item_focus
     }
     ToolbarWidget {
-        origin, item_gap, button_takes_focus, button_label_spaces, item_centring;
-        bar, button, button_label, button_icon, separator
+        origin, item_gap, button_takes_focus, button_label_spaces, item_centring, layout,
+        menu_arrow_room, text_button_as_push_button;
+        bar, button, button_label, button_icon, separator, handle, extension_button,
+        extension_arrow
     }
     ComboBoxWidget {
         origin, arrow_area_width, text_end_room, edit_arrow_inset, arrow_inset, edit_height,
         disabled_opacity,
-        row_padding, max_rows, swatch, list_exit_transition, list_enter_reaches_parent,
+        row_padding, first_row_padding, max_rows, swatch, list_exit_transition,
+        list_enter_reaches_parent,
         edit_list_as_plain, edit_focus, interaction;
         field, label, list, item, item_label, chevron, edit_chevron, placeholder
     }

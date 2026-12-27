@@ -36,6 +36,8 @@ fn menu_getters_evaluate_their_rule_sets() {
         assert_eq!(menu.icon(query), icon.eval(&query));
         assert_eq!(menu.submenu_arrow(query), submenu_arrow.eval(&query));
         assert_eq!(menu.separator(query), separator.eval(&query));
+        assert_eq!(menu.scroller(query), PartStyle::default());
+        assert_eq!(menu.scroller_arrow(query), IconStyle::default());
         assert_eq!(
             menu.parts(query),
             MenuParts {
@@ -46,6 +48,8 @@ fn menu_getters_evaluate_their_rule_sets() {
                 icon: menu.icon(query),
                 submenu_arrow: menu.submenu_arrow(query),
                 separator: menu.separator(query),
+                scroller: menu.scroller(query),
+                scroller_arrow: menu.scroller_arrow(query),
             }
         );
     }
@@ -115,6 +119,8 @@ fn tab_getters_evaluate_their_rule_sets() {
             assert_eq!(tabs.indicator(query), indicator.eval(&query));
             assert_eq!(tabs.close_button(query), close_button.eval(&query));
             assert_eq!(tabs.close_icon(query), close_icon.eval(&query));
+            assert_eq!(tabs.scroll_button(query), PartStyle::default());
+            assert_eq!(tabs.scroll_arrow(query), IconStyle::default());
             assert_eq!(
                 tabs.parts(query),
                 TabParts {
@@ -124,6 +130,8 @@ fn tab_getters_evaluate_their_rule_sets() {
                     indicator: tabs.indicator(query),
                     close_button: tabs.close_button(query),
                     close_icon: tabs.close_icon(query),
+                    scroll_button: tabs.scroll_button(query),
+                    scroll_arrow: tabs.scroll_arrow(query),
                 }
             );
         }
@@ -206,6 +214,9 @@ fn toolbar_getters_evaluate_their_rule_sets() {
         assert_eq!(toolbar.button_label(query), button_label.eval(&query));
         assert_eq!(toolbar.button_icon(query), button_icon.eval(&query));
         assert_eq!(toolbar.separator(query), separator.eval(&query));
+        assert_eq!(toolbar.handle(query), PartStyle::default());
+        assert_eq!(toolbar.extension_button(query), PartStyle::default());
+        assert_eq!(toolbar.extension_arrow(query), IconStyle::default());
         assert_eq!(
             toolbar.parts(query),
             ToolbarParts {
@@ -214,6 +225,9 @@ fn toolbar_getters_evaluate_their_rule_sets() {
                 button_label: toolbar.button_label(query),
                 button_icon: toolbar.button_icon(query),
                 separator: toolbar.separator(query),
+                handle: toolbar.handle(query),
+                extension_button: toolbar.extension_button(query),
+                extension_arrow: toolbar.extension_arrow(query),
             }
         );
     }

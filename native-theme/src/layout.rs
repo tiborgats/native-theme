@@ -52,15 +52,16 @@ pub struct LayoutMetrics {
     /// is centred on whole pixels; `None` where no source states it.
     pub overlay_dialog_placement: Option<OverlayDialogPlacement>,
     /// How the toolkit's painter lays a part's fill and its lines on device
-    /// pixels, its rasteriser and its pen at every scale; `None` where no
+    /// pixels, its rasteriser and its pen at every scale, and below scale 1
+    /// a text's row; `None` where no
     /// source states it (the toolkit's own). A connector paints by its rule
     /// where it is stated, whatever the scale or a stroke's width, and not
     /// where it is `None`.
     pub raster_rule: Option<RasterRule>,
 }
 
-/// How the toolkit's painter lays a part's fill and its lines on device
-/// pixels ([`LayoutMetrics::raster_rule`]).
+/// How the toolkit's painter lays a part's fill and its lines, and below
+/// scale 1 its text's row, on device pixels ([`LayoutMetrics::raster_rule`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 #[cfg_attr(
@@ -90,7 +91,15 @@ pub enum RasterRule {
     ///   and a centre on an edge to the upper one (K386: every untied column
     ///   of P18 and P21a, and 1 227 of 1 273 and 711 of 714 columns decided
     ///   by a tie, the misses within one ulp of a tie; K508: a table's rows,
-    ///   10 of 10 edges at 0.75 and 0.6).
+    ///   10 of 10 edges at 0.75 and 0.6). A view scrolled by `v` pixels
+    ///   keeps the rule: a row whose top lies at `B` (its top less `v`) fills
+    ///   from device row `r(s × B)`, `r(v)` = `floor(v + 0.5)` (kde-more.md
+    ///   K1088: a table and a list, grid off, v 0 to 12, 65 of 65 at 0.9 to
+    ///   0.5; a list's selected row, its highlight inset 1, from
+    ///   `r(s × (B + 1))` to `r(s × (B' − 1)) − 1`, `B'` the next row's top).
+    ///   With a table's grid the line before each row is on `floor(s × (B −
+    ///   1/2))` and the row's fill starts on the device row after it (K1089,
+    ///   K720's rule, 65 of 65 at each scale).
     /// * **Marks stroked by Qt's pen** ([`MarkShape`](crate::MarkShape)'s
     ///   lines): square ends and a mitre join cut at twice the pen's width,
     ///   the mitre limit 2, `QPen`'s default
@@ -120,9 +129,28 @@ pub enum RasterRule {
     /// * **Below scale 1, inside the widget.** Every part's fill and pen are
     ///   drawn only inside its widget's device span, `r(s × x)` to
     ///   `r(s × (x + w)) − 1` for a widget at `x`, `w` wide, `r(v)` being
-    ///   `floor(v + 0.5)` (K409: 894 of 896, exact halves up in 252 of 254, the misses a
-    ///   tie at 0.7 not settled; K413: every drawn row of a combo box inside
-    ///   it), so a line on a device row outside it is not drawn (K416, K417).
+    ///   `floor(v + 0.5)` (K409: 894 of 896, exact halves up in 252 of 254;
+    ///   K413: every drawn row of a combo box inside it), so a line on a
+    ///   device row outside it is not drawn (K416, K417, K718). At 0.7, where
+    ///   `0.7 × (x + w)` is a decimal half, the far edge is not stated: of
+    ///   seven such readings K409's x 12, w 13 ends a row short, while its
+    ///   five others (x 13, w 12, the same sum, among them) and K718's
+    ///   y 53, h 22 do not, so no rule of `x + w` fits, and the fused
+    ///   `fma(0.7, w, 0.7 × x)` in `f64`, which fits K409's six, misses
+    ///   K718's.
+    /// * **Below scale 1, a text's row.** A control keeps its font's logical
+    ///   metrics and its own logical height at every scale (K1068: the font's
+    ///   height 18, ascent 14; the controls' 22, 22, 32 and 18). Its text's
+    ///   baseline lies on the device row `r(s × Lb)`, `Lb` the logical
+    ///   baseline: the control's top plus its contents' top, plus (the
+    ///   contents' height − the font's height) / 2, plus the ascent (K1068:
+    ///   a check box and a radio button, contents 0 and 22, and a label,
+    ///   contents 0 and 18, at window y 50 to 53, 112 of 112 each, light and
+    ///   dark, at 1, 0.9, 0.8, 0.75, 0.7, 0.6 and 0.5). A line edit's exact
+    ///   halves go down: `ceil(s × Lb − 1/2)` (K1068: contents 6 and 20, 112
+    ///   of 112). Not measured: other faces and sizes, other controls, an odd
+    ///   spare height (every one read left an even one); not settled: why
+    ///   the line edit's halves go down.
     /// * **At scale 1 and above**, an aliased pen of one logical pixel on the
     ///   logical row `Y`, from column `x0` to column `x1`, covers the device
     ///   pixels whose centre lies inside the half-open box `(s (x0 − 1/2),
@@ -266,9 +294,47 @@ pub enum HeaderLinePlacement {
     ///   left the outer line always and the inner one only where the
     ///   fraction of `s × c` is below 1/2, the column left of the clip
     ///   otherwise (K454, 14 of 14 at 1 to 0.5, with the header at window
-    ///   x 10 and 13). The bottom line covers the device row `floor(s × y)`,
-    ///   `y` the header's last logical row, at alpha about `s` (K152-cont:
-    ///   rows 21 and 14 of a header 30 high at 0.75 and 0.5).
+    ///   x 10 and 13); K1086 confirms this separator rule at 0.9, 0.8 and
+    ///   0.75 (72 of 72 left to right at each), right to left `x` being the
+    ///   section's left column + 1. The bottom line covers the device row
+    ///   `floor(s × y)`, `y` the header's last logical row, at alpha about
+    ///   `s` (K152-cont: rows 21 and 14 of a header 30 high at 0.75 and
+    ///   0.5).
+    /// * **The sections' places** (K1085, probe Q48, at 1, 0.9, 0.8 and
+    ///   0.75, both directions): every section on whole logical pixels, the
+    ///   same at every scale; a section sized to its contents takes its
+    ///   size hint, and the room left is split equally among the stretching
+    ///   sections, the remainder `r` giving one more pixel to the first `r`
+    ///   of them in logical order (three at 301: 101, 100, 100), right to
+    ///   left alike.
+    /// * **A section sized to its contents** (K1117, probe Q56, 3,774 of
+    ///   3,774 readings at 1 and 0.75, both directions): its size is its
+    ///   hint, the greater of the header's least section size
+    ///   ([`ListWidget::header_min_section_size`](crate::ListWidget::header_min_section_size):
+    ///   49 at Noto Sans 10 pt, 13 px, as probe Q56 read it; 46 under Qt's
+    ///   own default font, K1146, so it follows the font)
+    ///   and `12 + w + i + a`, `i` 14 on every section while the sort
+    ///   indicator is shown, else 0, and `a` 26 with an icon (22 where the
+    ///   label is empty), else 0, both inside the greater-of (an empty label
+    ///   with the indicator and an icon: max(49, 12 + 0 + 14 + 22) = 49). A
+    ///   sortable table shows the indicator before any sort (Qt's
+    ///   `setSortingEnabled(true)` turns it on, at section 0: K1145),
+    ///   so its 14 is there on every section of a sortable table, sorted or
+    ///   not. A double click on a section's trailing handle sets the section
+    ///   to the greater of this hint and its column's contents' width
+    ///   (`sizeHintForColumn`; K1146, three cases, two runs). `w` is the
+    ///   label's width in the **bold** copy of the header's font (its widest
+    ///   line), though the header draws the label at its own weight. `w` is
+    ///   the ceiling of the bold text's advance for 32 of 34 labels read
+    ///   (`fonts::qt_advance` on the bold face, rounded up from its 1/64
+    ///   px), not for 2 (a wider `QFontMetrics::size`, not explained).
+    /// * **A dragged section's edge** (K1087, left to right; K1118, right to
+    ///   left): the section is its size at the press plus `r(x) − r(x₀)`
+    ///   from left to right and `r(x₀) − r(x)` from right to left, `x` and
+    ///   `x₀` the pointer's logical x in the view, not mirrored, now and at
+    ///   the press, `r(v)` = `floor(v + 0.5)` (36 of 36 moves left to right,
+    ///   108 of 108 right to left, at each scale and start): below 1 a device
+    ///   pixel moves the edge by 1 or 2 logical pixels.
     ///
     /// In the light scheme; in the dark one only left to right at scales 1
     /// and 2 (K163: the separator on device columns 197 to 198 at 2, as in
@@ -332,6 +398,23 @@ pub enum PopupPlacement {
     /// height, not slid. How a press outside the open menu closes it is
     /// [`ContextMenuDismissal`]'s, a datum of its own.
     ///
+    /// A context menu opened by the Menu key (kde-more.md K1186, probe Q65,
+    /// X11, a table's menu at its current cell's centre; K1223, probe Q72, a
+    /// list's and a tree's at their current index's,
+    /// [`ListInteraction::QtItemView`](crate::ListInteraction::QtItemView)):
+    /// its top left corner stands at the event's point `g` left to right,
+    /// and right to left too, unlike a menu at the pointer, unless the
+    /// pointer was last seen in the window within 3 pixels left of or above
+    /// `g` to 2 right of or below it: then it stands as a menu at the pointer
+    /// does, its logical x that pointer's less its width. A pointer that left
+    /// the window from there still counts; one moved elsewhere in the window
+    /// first does not. A menu for a cell scrolled out of view stands at its
+    /// point, outside the window. `g` is the point the menu is opened at
+    /// (the event's, or another a handler maps it to): the 3 and 2 pixels
+    /// are counted from that point (K1223, lists and trees, both ways of
+    /// asking for the menu). Measured at scale 1, light, one menu 79 x 153
+    /// opened by `QMenu::popup`; not measured near the screen's edges.
+    ///
     /// Measured on one screen with no window manager (Xvfb), in the light
     /// scheme, one menu 76 x 153 logical, opened by `QMenu::exec` at the
     /// pointer on a right press. Not measured: the dark scheme, the top
@@ -340,7 +423,81 @@ pub enum PopupPlacement {
     /// KWin session and Wayland, a menu opened by `QMenu::popup` or from a
     /// context-menu event, and how a logical position exactly half a pixel
     /// off rounds.
+    ///
+    /// The popup's size takes the same rounding (kde-more.md K408, K410,
+    /// K132-cont; measured below 1 under Xvfb): a popup asked `L` logical
+    /// pixels on an axis is laid `r(s × L)` device pixels, `r(v)` =
+    /// `floor(v + 0.5)`, and its logical size becomes `r(r(s × L) / s)`
+    /// ([`laid_size`](Self::laid_size)): a combo box's list asked 150 x 151
+    /// is 151 wide at 0.75 and 152 high at 0.6 and 0.5, a `KColorCombo`'s
+    /// asked 312 high is 313 at 0.8 and 311 at 0.7, all unchanged at 1 and
+    /// 0.9 (21 of 21 popups). A top-level window takes the same rule, its
+    /// logical place `r(r(s × v) / s)` too (K408: 105 of 105 sizes, 42 of 42
+    /// places). Not measured: scales above 1.
+    ///
+    /// Under KWin's X11 display (Xwayland; K1084, 18 window places at 0.75,
+    /// 1 and 1.25, both runs): Qt's `w` is `r(W / s)` and a menu opened at
+    /// the window's logical point `o` lands at device `r(s × (r(W / s) +
+    /// o))`, 72 of 72 at each scale; so a menu at the window's origin stands
+    /// at `W` at 0.75 and 1, and one device pixel right of or below it in 6
+    /// of 18 places at 1.25, each place the same in both runs: the pixel is
+    /// set by `W`, not by chance. KWin moved no menu. Not measured: a real
+    /// Plasma X11 session, a scale set in KWin.
     GlobalRounded,
+}
+
+impl PopupPlacement {
+    /// The logical size, on one axis, of a popup asked `size` logical
+    /// pixels at the scale `scale`: `r(r(scale × size) / scale)` under
+    /// [`GlobalRounded`](Self::GlobalRounded) (K408, K410). The scale is
+    /// taken as the decimal number it is written as (0.8, not the 0.800000012
+    /// an `f32` holds), which K410's one tie needs: 312 at 0.8, 250 device
+    /// pixels, 312.5, laid 313. The device size is
+    /// [`device_size`](Self::device_size)'s, the product in `f64` rounded
+    /// half up, as Qt rounds it (kde-more.md K1096: 0.7 × 165 gives 115);
+    /// Qt's logical read-back is this size (K1098). `None` where `scale`
+    /// is not a positive finite number of at most 1 (above 1 nothing was
+    /// measured), or `size` is not finite.
+    #[must_use]
+    pub fn laid_size(self, scale: f32, size: f32) -> Option<f32> {
+        let device = self.device_size(scale, size)?;
+        let scale = decimal_scale(scale)?;
+        match self {
+            Self::GlobalRounded => Some((f64::from(device) / scale + 0.5).floor() as f32),
+        }
+    }
+
+    /// The device size, on one axis, of a popup asked `size` logical pixels
+    /// at the scale `scale`: `r(scale × size)` under
+    /// [`GlobalRounded`](Self::GlobalRounded) (K408, K410), the scale taken
+    /// as [`laid_size`](Self::laid_size) takes it, the product taken in
+    /// `f64` (the scale the `f64` nearest its decimal) and rounded half up,
+    /// as Qt does (kde-more.md K1096, K1097: 3588 of 3588 readings per run,
+    /// about 184 distinct half-pixel products, at 0.7 to 0.95). So a decimal product of a half pixel whose
+    /// `f64` product falls just below it rounds down (0.7 × 165 = 115.5,
+    /// 115.4999… in `f64`: 115), one that is a half in `f64` too rounds up
+    /// (0.75 × 42 = 31.5: 32). `None` where `scale` is not a positive finite
+    /// number of at most 1 (above 1 nothing was measured), or `size` is not
+    /// finite.
+    #[must_use]
+    pub fn device_size(self, scale: f32, size: f32) -> Option<f32> {
+        if !size.is_finite() || scale > 1.0 {
+            return None;
+        }
+        let scale = decimal_scale(scale)?;
+        match self {
+            Self::GlobalRounded => Some((scale * f64::from(size) + 0.5).floor() as f32),
+        }
+    }
+}
+
+/// `scale` as the decimal number its shortest written form is, in `f64`;
+/// `None` where it is not a positive finite number.
+fn decimal_scale(scale: f32) -> Option<f64> {
+    if !(scale.is_finite() && scale > 0.0) {
+        return None;
+    }
+    scale.to_string().parse().ok()
 }
 
 /// How a press outside an open context menu closes it: a behaviour of its
@@ -456,6 +613,37 @@ pub enum DialogButtonAlign {
     Center,
     /// At the footer's trailing end.
     End,
+}
+
+/// How a dialog's button row shares a footer too narrow for its buttons'
+/// natural widths, where it keeps them in one row
+/// ([`DialogWidget::button_row_stacks`](crate::DialogWidget::button_row_stacks)
+/// `false`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum DialogButtonShares {
+    /// Kirigami's `Dialog` (kde-more.md K1070, probe Q47, light, scale 1,
+    /// 33 widths from 1200 down to 100): each of the `n` standard buttons is
+    /// `min(natural, floor((F − left − right − gap × (n − 1)) / n))`
+    /// wide, `F` the footer's width, `left` and `right` its padding
+    /// ([`DialogWidget::footer_padding`](crate::DialogWidget::footer_padding),
+    /// 8 and 8 there), `gap` its
+    /// [`button_gap`](crate::DialogWidget::button_gap) (6); the row ends at
+    /// the footer's right padding. There is no least width: a wider label is
+    /// cut first, and the room a narrower button leaves goes to no other (OK
+    /// 84 beside Restore Defaults 87 of its 88). The application's own
+    /// actions in the footer never narrow: each keeps its natural width, at
+    /// the right end while there is room, then from the left padding on and
+    /// past the dialog's right edge.
+    ///
+    /// Not measured: whether a cut label is elided; right to left; another
+    /// scale.
+    EqualUpToNatural,
 }
 
 /// Where a dialog is placed on the screen.

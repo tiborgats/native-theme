@@ -1392,6 +1392,7 @@ edit_arrow_inset = 1.0
 arrow_inset = 0.5
 edit_height = 30.0
 row_padding = { top = 2.0, right = 6.0, bottom = 2.0, left = 6.0 }
+first_row_padding = { top = 2.0, right = 6.0, bottom = 3.0, left = 6.0 }
 max_rows = 7
 swatch = { field_inset = { top = 1.0, right = -2.0, bottom = 1.0, left = 0.0 }, row_inset = 4.0, radius = 1.0, highlight_margin = { top = 2.0, right = 3.0, bottom = 2.0, left = 3.0 }, text_inset = 2.0, dark_text_above = 0.25, max_rows = 5 }
 list_exit_transition = { duration_ms = 300, delay_ms = 0, timing = "quart_out" }
@@ -1546,6 +1547,40 @@ fn a_theme_file_states_rich_text() -> TestResult {
     Ok(())
 }
 
+/// Rich text's headings read from a theme file, all six in order, with its rule, table, table
+/// cell, table header, link and task box; a list of headings shorter or longer than six is
+/// refused.
+#[test]
+fn a_theme_file_states_rich_text_s_headings_and_blocks() -> TestResult {
+    let file = |headings: &str| {
+        format!(
+            "name = \"documents\"\nbase = \"adwaita\"\n\n[widgets.rich_text]\n\
+             headings = [{headings}]\n\
+             rule = {{ fill = \"#ff0000\" }}\n\
+             table = {{ margin = {{ top = 4.0, right = 0.0, bottom = 4.0, left = 0.0 }} }}\n\
+             table_cell = {{ padding = {{ top = 1.0, right = 2.0, bottom = 1.0, left = 2.0 }} }}\n\
+             table_header = {{ weight = 700 }}\n\
+             link = {{ color = \"#0000ff\" }}\n\
+             task_box = {{ fill = \"#00ff00\" }}\n"
+        )
+    };
+    let six = "{ size_px = 30.0 }, {}, {}, {}, {}, { size_px = 12.0 }";
+    let resolved = Theme::from_toml(&file(six))?.resolve_current();
+    let r = &resolved.rich_text;
+    let first = r.headings.first().map(|heading| heading.size_px);
+    let last = r.headings.last().map(|heading| heading.size_px);
+    assert_eq!((first, last), (Some(30.0), Some(12.0)));
+    assert_eq!(r.rule.fill, Paint::Solid(RED));
+    assert_eq!(r.table.margin, Edges::new(4.0, 0.0, 4.0, 0.0));
+    assert_eq!(r.table_cell.padding, Edges::new(1.0, 2.0, 1.0, 2.0));
+    assert_eq!(r.table_header.weight, 700);
+    assert_eq!(r.link.color, BLUE);
+    assert_eq!(r.task_box.fill, Paint::Solid(GREEN));
+    assert!(Theme::from_toml(&file("{}, {}, {}, {}, {}")).is_err());
+    assert!(Theme::from_toml(&file("{}, {}, {}, {}, {}, {}, {}")).is_err());
+    Ok(())
+}
+
 /// `layout.overlay_dialog_placement` read from a theme file over a base that states none.
 #[test]
 fn a_theme_file_states_the_overlay_dialog_placement() -> TestResult {
@@ -1658,6 +1693,13 @@ a_theme_file_states! {
 }
 
 a_theme_file_states! {
+    /// `dialog.button_row_shares`; a button row kept in one row alone states none.
+    a_theme_file_states_the_dialog_button_row_shares:
+    dialog.button_row_shares = crate::DialogButtonShares::EqualUpToNatural;
+    "widgets.dialog", "button_row_shares = \"equal_up_to_natural\""; "button_row_stacks = false"
+}
+
+a_theme_file_states! {
     /// `calendar.interaction`; the popup's date actions alone state none.
     a_theme_file_states_the_calendar_interaction:
     calendar.interaction = crate::CalendarInteraction::KDatePicker;
@@ -1671,11 +1713,27 @@ a_theme_file_states! {
     "widgets.tooltip", "dismissal = \"q_tool_tip\""; "glides = false"
 }
 
-a_theme_file_states! {
-    /// `tab.interaction`; a gap between the tabs alone states none.
-    a_theme_file_states_the_tab_interaction:
-    tab.interaction = crate::TabInteraction::QTabBar;
-    "widgets.tab", "interaction = \"q_tab_bar\""; "item_gap = 2.0"
+/// `tab.interaction`; a gap between the tabs alone states none (on Windows 11, which states no
+/// tab interaction, as adwaita now does, GN-81).
+#[test]
+fn a_theme_file_states_the_tab_interaction() -> TestResult {
+    let file =
+        |key: &str| format!("name = \"stated\"\nbase = \"windows-11\"\n\n[widgets.tab]\n{key}\n");
+    let resolved = Theme::from_toml(&file("interaction = \"q_tab_bar\""))?.resolve_current();
+    assert_eq!(
+        resolved.tab.interaction,
+        Some(crate::TabInteraction::QTabBar)
+    );
+    let base = Theme::preset(Preset::Windows11).resolve_current();
+    assert_eq!(base.tab.interaction, None);
+    let resolved = Theme::from_toml(&file("item_gap = 2.0"))?.resolve_current();
+    assert_eq!(resolved.tab.interaction, None);
+    let resolved = Theme::from_toml(&file("interaction = \"gtk_notebook\""))?.resolve_current();
+    assert_eq!(
+        resolved.tab.interaction,
+        Some(crate::TabInteraction::GtkNotebook)
+    );
+    Ok(())
 }
 
 a_theme_file_states! {
@@ -1816,6 +1874,26 @@ a_theme_file_states! {
     a_theme_file_states_the_long_press_clicks:
     timings.long_press_clicks = true;
     "timings", "long_press_clicks = true"; "row_reveal_extra_ms = 100"
+}
+
+a_theme_file_states! {
+    /// `timings.tab_slide`; the long press alone states none.
+    a_theme_file_states_the_tab_slide:
+    timings.tab_slide = Transition {
+        duration_ms: 250,
+        delay_ms: 0,
+        timing: Timing::QuadInOut,
+    };
+    "timings", "tab_slide = { duration_ms = 250, delay_ms = 0, timing = \"quad_in_out\" }";
+    "long_press_clicks = true"
+}
+
+/// A theme file's `timings.tab_slide` of 0 steps is refused, as a part's transition is.
+#[test]
+fn a_theme_file_s_tab_slide_of_no_steps_is_refused() {
+    let file = "name = \"stated\"\nbase = \"adwaita\"\n\n[timings]\n\
+                tab_slide = { duration_ms = 250, delay_ms = 0, timing = { steps = 0 } }\n";
+    assert!(Theme::from_toml(file).is_err());
 }
 
 a_theme_file_states! {
@@ -2089,6 +2167,10 @@ fn every_new_key_reads_and_applies() -> TestResult {
         resolved.combo_box.row_padding,
         Some(Edges::new(2.0, 6.0, 2.0, 6.0))
     );
+    assert_eq!(
+        resolved.combo_box.first_row_padding,
+        Some(Edges::new(2.0, 6.0, 3.0, 6.0))
+    );
     assert_eq!(resolved.combo_box.max_rows, Some(7));
     assert_eq!(
         resolved
@@ -2288,6 +2370,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(toolbar.button_takes_focus);
     differs_from_base!(toolbar.button_label_spaces);
     differs_from_base!(combo_box.row_padding);
+    differs_from_base!(combo_box.first_row_padding);
     differs_from_base!(combo_box.max_rows);
     differs_from_base!(segmented_control.segment_gap);
     differs_from_base!(segmented_control.segment_at_least_square);
@@ -2633,11 +2716,24 @@ fn the_new_sections_refuse_what_they_do_not_hold() -> TestResult {
     Ok(())
 }
 
-a_theme_file_states! {
-    /// `status_bar.item_gap`; the bar's fill alone states none.
-    a_theme_file_states_the_status_bar_item_gap:
-    status_bar.item_gap = 6.0;
-    "widgets.status_bar", "item_gap = 6.0"; "bar = { fill = \"#ff0000\" }"
+/// `status_bar.item_gap` is read from a theme file over a base that states none (windows-11; adwaita
+/// states 4, GN-76), and a file stating the bar's fill alone states none.
+#[test]
+fn a_theme_file_states_the_status_bar_item_gap() -> TestResult {
+    let file = |key: &str| {
+        format!("name = \"stated\"\nbase = \"windows-11\"\n\n[widgets.status_bar]\n{key}\n")
+    };
+    let gap = |key: &str| -> Result<Option<f32>, Box<dyn std::error::Error>> {
+        Ok(Theme::from_toml(&file(key))?
+            .resolve_current()
+            .status_bar
+            .item_gap)
+    };
+    assert_eq!(gap("item_gap = 6.0")?, Some(6.0));
+    let base = Theme::preset(Preset::Windows11).resolve_current();
+    assert_eq!(base.status_bar.item_gap, None);
+    assert_eq!(gap("bar = { fill = \"#ff0000\" }")?, None);
+    Ok(())
 }
 
 a_theme_file_states! {
@@ -2661,11 +2757,69 @@ a_theme_file_states! {
     "widgets.list", "grid_width = 1.0"; "grid_shown = true"
 }
 
+/// `tab.layout` is read from a theme file over a base that states none (windows-11; adwaita
+/// states GTK's notebook, GN-77), both variants by name, and a file stating the tabs' gap alone
+/// states none.
+#[test]
+fn a_theme_file_states_the_tab_layout() -> TestResult {
+    use crate::widgets::TabLayout;
+    let layout = |key: &str| -> Result<Option<TabLayout>, Box<dyn std::error::Error>> {
+        let file = format!("name = \"stated\"\nbase = \"windows-11\"\n\n[widgets.tab]\n{key}\n");
+        Ok(Theme::from_toml(&file)?.resolve_current().tab.layout)
+    };
+    assert_eq!(layout("layout = \"q_tab_bar\"")?, Some(TabLayout::QTabBar));
+    assert_eq!(
+        layout("layout = \"gtk_notebook\"")?,
+        Some(TabLayout::GtkNotebook)
+    );
+    let base = Theme::preset(Preset::Windows11).resolve_current();
+    assert_eq!(base.tab.layout, None);
+    assert_eq!(layout("item_gap = 2.0")?, None);
+    Ok(())
+}
+
 a_theme_file_states! {
-    /// `tab.document_line_one_device_pixel`; the tabs' gap alone states none.
-    a_theme_file_states_the_tab_document_line:
-    tab.document_line_one_device_pixel = true;
-    "widgets.tab", "document_line_one_device_pixel = true"; "item_gap = 2.0"
+    /// `toolbar.layout`; the items' gap alone states none.
+    a_theme_file_states_the_toolbar_layout:
+    toolbar.layout = crate::widgets::ToolbarLayout::QToolBar;
+    "widgets.toolbar", "layout = \"q_tool_bar\""; "item_gap = 2.0"
+}
+
+a_theme_file_states! {
+    /// `toolbar.menu_arrow_room`; the layout alone states none.
+    a_theme_file_states_the_toolbar_menu_arrow_room:
+    toolbar.menu_arrow_room = 20.0;
+    "widgets.toolbar", "menu_arrow_room = 20.0"; "layout = \"q_tool_bar\""
+}
+
+/// `toolbar.text_button_as_push_button` in a theme file on kde-breeze, which states none; the
+/// arrow's room alone states none.
+#[test]
+fn a_theme_file_states_the_toolbar_text_button_as_push_button() -> TestResult {
+    let file = |key: &str| {
+        format!("name = \"stated\"\nbase = \"kde-breeze\"\n\n[widgets.toolbar]\n{key}\n")
+    };
+    let stated = Theme::from_toml(&file("text_button_as_push_button = true"))?.resolve_current();
+    assert_eq!(stated.toolbar.text_button_as_push_button, Some(true));
+    let base = Theme::preset(Preset::KdeBreeze).resolve_current();
+    assert_eq!(base.toolbar.text_button_as_push_button, None);
+    let other = Theme::from_toml(&file("menu_arrow_room = 20.0"))?.resolve_current();
+    assert_eq!(other.toolbar.text_button_as_push_button, None);
+    Ok(())
+}
+
+a_theme_file_states! {
+    /// `input.password_mask`; the reveal time alone states none.
+    a_theme_file_states_the_input_password_mask:
+    input.password_mask = '\u{25cf}';
+    "widgets.input", "password_mask = \"\u{25cf}\""; "password_reveal_ms = 0"
+}
+
+a_theme_file_states! {
+    /// `input.password_reveal_ms`; the mask alone states none.
+    a_theme_file_states_the_input_password_reveal_ms:
+    input.password_reveal_ms = 0;
+    "widgets.input", "password_reveal_ms = 0"; "password_mask = \"\u{25cf}\""
 }
 
 a_theme_file_states! {

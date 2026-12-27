@@ -105,9 +105,9 @@ pub use spinner::{SpinnerKind, SpinnerWidget};
 pub use splitter::{SplitterParts, SplitterWidget};
 pub use status_bar::StatusBarWidget;
 pub use switch::{SlideFill, SwitchParts, SwitchWidget};
-pub use tab::{TabInteraction, TabParts, TabWidget};
+pub use tab::{TabInteraction, TabLayout, TabParts, TabWidget};
 pub use tag::{TagParts, TagWidget};
-pub use toolbar::{ToolbarParts, ToolbarWidget};
+pub use toolbar::{ToolbarLayout, ToolbarParts, ToolbarWidget};
 
 /// A part rule set that states nothing: an empty base style, no rule.
 fn unstated_part<M>() -> PartRules<M> {
@@ -169,11 +169,20 @@ pub enum ButtonInteraction {
     ///   the key's press, nothing at its release; the arrows, Plus, Minus,
     ///   Asterisk and Escape do nothing. It takes the focus by Tab alone,
     ///   after the widget before it, its children after it while it is open.
-    ///   From right to left the same, the title at the right.
+    ///   From right to left the same, the title at the right. Closed, its
+    ///   children leave the Tab order, Tab going from the header to the
+    ///   widget after the expander and Shift+Tab back, and they come back
+    ///   to it when it opens again (K1177, probe Q63, light: the children
+    ///   kept visible and enabled at no height, their focus taken away).
+    /// * **Space held, then interrupted** (K973): Escape, a Tab away, the
+    ///   window made inactive, or a press on another control while Space
+    ///   holds a push button or a check box down lets it go without acting:
+    ///   it comes up at once, with no click and no toggle, and the later
+    ///   release of Space does nothing. Tab moves the focus on, the press
+    ///   gives the other control the focus.
     ///
-    /// Not measured, and so left to the toolkit's own under this rule:
-    /// whether Escape, or the focus or the window lost, lets a button that
-    /// Space holds go without acting.
+    /// Not measured: the interruption under Plasma's own window manager (the
+    /// window made inactive by Qt alone, K973).
     QAbstractButton,
 }
 
@@ -627,6 +636,12 @@ pub enum ScrollbarInteraction {
     ///   sideways (K206, K922). At a release off the bar it fades at once to
     ///   the look without the pointer (K238): the focused view's, as the
     ///   press gave the view the focus (K212, K922).
+    /// * **The wheel** (K77, K823): a notch scrolls three lines, 20 logical
+    ///   pixels each in a scroll area (60), three rows in a list or a table,
+    ///   at most one page, one page with Ctrl or Shift, at once, with no
+    ///   gliding. As in [`SliderInteraction`]'s doc, three is measured where
+    ///   the system's wheel lines (`wheelScrollLines`) are 3, the only
+    ///   setting run.
     ///
     /// Not measured, and so left to the toolkit's own under this rule: the
     /// context menu's entries.
@@ -837,14 +852,248 @@ pub enum ListInteraction {
     ///   the wait before a part-shown row is scrolled whole runs one
     ///   double-click interval from the press at 200, 400 and 1000 ms, a key
     ///   pressed in it, held past its end or not, ending it at its press,
-    ///   and a Shift held from before the press not (K780, K781); in a list
-    ///   Left and Right, with Control or not, change nothing and go on to
+    ///   and a Shift held from before the press not (K780, K781); of the
+    ///   scrolls in that wait only the view's own ends it, by its scroll
+    ///   bar's smallest step or a wheel step that moves it, either axis,
+    ///   while a scroll of an area round the view does not, nor a wheel
+    ///   step that moves nothing (kde-more.md K1065, probe Q47, at scale 1;
+    ///   above 1 not read); in a list Left and Right, with Control or not, change nothing and go on to
     ///   the window, in a table they move the current cell's column first
     ///   (K790); a row whose items are made disabled loses its selection,
     ///   and a disabled view keeps its selection (K773) and is not scrolled
     ///   by the wheel, which goes on to what scrolls round it (K776).
+    /// * **In a Kirigami dialog's content** the view's place in the Tab
+    ///   order and Return accepting nothing are the dialog's
+    ///   ([`DialogInteraction::KirigamiDialog`], K1099, K1100, K1104); a
+    ///   table keeps Tab by this variant (K271 (5)) and the dialog does not
+    ///   take it back; the view's other keys stay this variant's. Qt Quick's own
+    ///   views, measured there, act otherwise, and this variant does not
+    ///   state them: a `TableView` selects no cell and opens the current
+    ///   cell's editor on Return, and the style's list delegates take no
+    ///   focus (K1099 to K1103).
+    /// * **Several selected rows** (kde-more.md K1172, K1173, probe Q63, a
+    ///   list, a table and a tree selecting rows, `ExtendedSelection`):
+    ///   * *The look*: each selected row is drawn as a lone selected row,
+    ///     adjacent ones never joined: a list's highlight per row with its
+    ///     margin, so two rows of the view's ground lie between two adjacent
+    ///     selected rows, all four corners of each round; a table's fill
+    ///     over each cell whole, the grid line kept between the rows, the
+    ///     selected rows' vertical header sections tinted. K267's rectangle
+    ///     on the current item is drawn on an unselected current row as with
+    ///     nothing selected, and on a selected one not at all.
+    ///   * *The keys*: Shift+Down and Shift+Up extend and shrink the
+    ///     selection from the anchor (the row last clicked or moved to
+    ///     without Shift), the selection always the range from the anchor to
+    ///     the current row; Shift+Page Down and Shift+Page Up the same by a
+    ///     page; Shift+Home and Shift+End to the first and the last row in a
+    ///     list, to the first and the last column of the current row in a
+    ///     table (the selection kept); Ctrl+Shift+Home and Ctrl+Shift+End
+    ///     move the current item to the first and the last cell without
+    ///     extending; Shift+Left and Shift+Right move a table's current
+    ///     column and keep the selection, and do nothing in a list. Ctrl+A
+    ///     selects every row and keeps the current item and the anchor; a
+    ///     plain move then selects its row alone. After a Ctrl+click the
+    ///     earlier rows stay selected and the range runs from the clicked
+    ///     row; after Ctrl+arrows Shift+Down drops the earlier selection and
+    ///     selects from the current row; Shift+click selects the range from
+    ///     the anchor.
+    /// * **An editable view** (K1174, probe Q63, light): Ctrl+Space turns
+    ///   the current row's selection over (K281) in every view; a table
+    ///   whose cells also start their editor on any key (`AnyKeyPressed`,
+    ///   among the edit triggers Qt gives a `QTableView` by default, read
+    ///   as double click, the edit key and any key) opens the current
+    ///   cell's editor on it too, the editor taking the focus, and a second
+    ///   Ctrl+Space selects the row again with the editor kept. A list or a
+    ///   tree (Qt's default triggers double click and the edit key alone),
+    ///   and a table with no edit trigger (`NoEditTriggers`), only turn the
+    ///   selection over. A connector whose table edits its cells on any key
+    ///   follows this; one whose table edits nothing has only the turn. Not
+    ///   measured: a table editing on double click and the edit key alone,
+    ///   and Space with other modifiers.
+    /// * **A table that selects columns** (K1182, K1183, probe Q65) acts as
+    ///   one that selects rows with rows and columns traded: its keys from
+    ///   the Tab in and from a click as K274 reads them, a Control move
+    ///   inside the current column deselecting it and one to another column
+    ///   selecting that alone where one column is selected at a time (K277),
+    ///   Ctrl+Home and Ctrl+End keeping the selection where several may be
+    ///   selected (K256), a click on a horizontal header
+    ///   section making row 0's cell current and selecting the column, one
+    ///   on a vertical section giving the focus alone (with a current cell,
+    ///   nothing); the selected column's horizontal section and every
+    ///   vertical section in view tinted while a column is selected.
+    /// * **A table that selects nothing** (K1184): no cell is ever selected
+    ///   or filled and no header section tinted; K267's rectangle stands on
+    ///   the current cell whenever the view has the focus; the current cell
+    ///   moves by the keys as in the other tables, and a click on either
+    ///   header's section makes that row's or column's first cell current.
+    /// * **The context-menu keys** (K1185, probe Q65, a table selecting rows
+    ///   on X11; K1218 to K1221, probe Q72, a list and a tree, both
+    ///   directions): Shift+F10 opens no context menu (the key goes on to the
+    ///   window); the Menu key opens one at its press, reason Keyboard,
+    ///   whatever the pointer's place, at the centre of the current index's
+    ///   rectangle, x + (w − 1) / 2 and y + (h − 1) / 2 rounded down: a
+    ///   table's current cell, a list's current row, a tree's current cell
+    ///   (its column's, after the indentation), not its row; the same point
+    ///   a right click there gives; where the current item is scrolled out
+    ///   of view, still its centre, outside the view, which does not scroll.
+    ///   With no current index, at (w / 2, (h − 1) / 2) of the view, rounded
+    ///   down, in both directions (K1220); after that menu closes the first
+    ///   row is current, nothing selected. The menu's place from that point
+    ///   is [`PopupPlacement::GlobalRounded`](crate::PopupPlacement::GlobalRounded)'s,
+    ///   right to left as K1186 reads it (K1223). A view asking for its menu
+    ///   by a signal in Qt's way gets the Menu key's point in the view's own
+    ///   coordinates and a right click's in its content area's (K1222).
+    /// * **A right click** (K300, a table; K1224, probe Q72, a list and a
+    ///   tree): the right press makes the row under it current and selects
+    ///   it alone before the context menu opens (in a tree the cell
+    ///   clicked current, its row selected); with `ExtendedSelection` (a
+    ///   list, a tree), a right click on a selected row makes it current and
+    ///   keeps the selection, one on an unselected row selects it alone; on
+    ///   the current row nothing changes; a row-selecting table the same
+    ///   (K1270).
+    /// * **The selection by mode** (kde-more.md K1258 to K1279, probes Q77
+    ///   and Q78, a `QTableWidget` and a `QListWidget`, dark, scale 1, both
+    ///   directions; right to left Left and Right, with Control too, trade
+    ///   places, Tab, Ctrl+Tab, Home and End do not, and nothing else
+    ///   differs but the Shift anchor with no current item and the vertical
+    ///   header below):
+    ///   * *Space* on the current row (K1260, K1273): `ExtendedSelection`
+    ///     adds it and keeps it on a second Space, a selected one with other
+    ///     rows unchanged; Ctrl+Space turns the current row alone over;
+    ///     `MultiSelection` turns it alone over on both; `ContiguousSelection`
+    ///     selects it alone on both, dropping the others; `SingleSelection`
+    ///     with several rows selected (by code alone) selects it alone on
+    ///     Space, dropping the others, while Ctrl+Space deselects it and
+    ///     keeps the others, and a second Ctrl+Space, or Space after it,
+    ///     selects it alone, dropping them. The current row never moves; a
+    ///     table selecting columns the same with columns.
+    ///   * *A table selecting columns* (K1258) follows the same rules with
+    ///     columns: `ExtendedSelection` extends by Shift+Left and Shift+Right
+    ///     from the anchor column, Ctrl+arrows move the current cell alone,
+    ///     Space adds the current column and keeps it, Ctrl+Space turns it
+    ///     over (after Ctrl+A too: every other column kept);
+    ///     `MultiSelection` moves the current cell alone by Shift or Control
+    ///     arrows and turns the current column over by Space and Ctrl+Space;
+    ///     `ContiguousSelection` extends as `ExtendedSelection`, selects the
+    ///     new column alone by Ctrl+Left and Ctrl+Right, and selects the
+    ///     current column alone by Space and Ctrl+Space, never turning it
+    ///     over. Ctrl+A selects every cell and never moves the current one.
+    ///   * *Tab inside a table* (K1259) moves the current cell as Right does
+    ///     and Shift+Tab as Left does, with that arrow's selection change
+    ///     (none under `MultiSelection`), the focus kept; at a row's end Tab
+    ///     wraps to the next row's first column and Shift+Tab at the first
+    ///     column to the previous row's last, where the arrows stop; right to
+    ///     left Tab still goes to the next column.
+    ///   * *Ctrl+Tab and Ctrl+Shift+Tab inside a table* (K1274) move the
+    ///     current cell as Tab and Shift+Tab do, wrapping at a row's end and
+    ///     also round the table's ends ((11, 2) to (0, 0) and back), the
+    ///     focus never leaving the table, with a Control move's selection
+    ///     change: none under `ExtendedSelection` and `MultiSelection`; the
+    ///     target's row, cell or column alone under `ContiguousSelection`,
+    ///     and under `SingleSelection` in a table selecting cells or
+    ///     columns; a row-selecting `SingleSelection` table turns the
+    ///     current row over on a move inside it (K277) and selects another
+    ///     row alone on a move to it.
+    ///   * *The middle button* (K1261) acts as a plain left press under
+    ///     `ExtendedSelection` and `ContiguousSelection` (a press inside a
+    ///     selection keeps it, its release drops the other rows), and under
+    ///     `MultiSelection` moves the current row alone. No context menu.
+    ///   * *A right press with Shift or Control* (K1263) moves the current
+    ///     row to the pressed one and keeps the selection exactly, in every
+    ///     mode, the context menu following with the modifier; a plain right
+    ///     press under `MultiSelection` the same. The row a plain right press
+    ///     made current is the anchor of a following Shift+click or
+    ///     Shift+Down, whose range replaces the selection under
+    ///     `ExtendedSelection` and `ContiguousSelection`; under
+    ///     `MultiSelection`, which has no Shift range, a Shift+click adds the
+    ///     clicked row and Shift+Down moves the current row alone (K1267). In a table
+    ///     selecting columns (K1276) every right press makes the pressed cell
+    ///     current; a plain one keeps a selection it lands in and selects an
+    ///     unselected column alone under `ExtendedSelection` and
+    ///     `ContiguousSelection`, one with Shift or Control changes nothing,
+    ///     `MultiSelection` changes nothing, and `SingleSelection` selects the
+    ///     pressed column alone on every press, modifiers included.
+    ///   * *Removing the current row* (K1262, K1278) under
+    ///     `ExtendedSelection`, `MultiSelection` and `ContiguousSelection`
+    ///     makes the row above current, its own selection kept (an
+    ///     unselected row stays so), the other selected rows kept (the last
+    ///     row's removal the same; under `ContiguousSelection` row 0's makes
+    ///     the next row current); under `SingleSelection` the next row
+    ///     becomes current and selected, the previous one for the last row
+    ///     (K275, K277). Under `ExtendedSelection`, `MultiSelection` and
+    ///     `ContiguousSelection` the current item's change is signalled first,
+    ///     then the selection's, then the removal; under `SingleSelection`
+    ///     the selection's change (the new row selected) first, then the
+    ///     current item's, then an empty selection change, then the removal
+    ///     (the last row's: the selection's, the current item's, the
+    ///     removal) (K1262).
+    ///   * *Ctrl+Shift+Home and Ctrl+Shift+End* (K1275) act as Ctrl+Home and
+    ///     Ctrl+End in every mode: no range; under `ExtendedSelection` the
+    ///     selection is kept and the anchor moves to the new current item,
+    ///     while Shift+Home and Shift+End keep the anchor where it was.
+    ///   * *A press on a column's resize handle* (K1277, K1279), with or
+    ///     without a drag, changes neither the current item nor the
+    ///     selection in any mode; in a table selecting columns or nothing,
+    ///     without the focus and with no item current, it gives the focus and
+    ///     leaves nothing current, the state Ctrl+A below starts from.
+    ///   * *The Shift anchor* with nothing clicked (K1266) is the current
+    ///     item, from the Tab in or set by code; with no current item a
+    ///     Shift+click selects from the item at the viewport's top-left
+    ///     corner as seen on screen, in both directions: right to left the
+    ///     last column where the columns reach that corner, and nothing
+    ///     where no column reaches it (columns narrower than the view), the
+    ///     pressed cell then current alone.
+    ///   * *Control and Shift with Up, Down and the page keys* under
+    ///     `ExtendedSelection` (K1268): Control moves the current row and
+    ///     keeps the selection, Ctrl+Page Up and Ctrl+Page Down by a page;
+    ///     Shift selects from the anchor to there, rows selected by an
+    ///     earlier Ctrl+click outside that range kept.
+    ///   * *Ctrl+A with no current item* (K1269) selects every cell and
+    ///     leaves nothing current; the next Down makes the first cell
+    ///     current, selecting its row, cell or column alone except under
+    ///     `MultiSelection`, which keeps everything.
+    ///   * *A header press* (K1264, K1265), where the table takes that
+    ///     header's presses (one selecting rows ignores the horizontal
+    ///     header, one selecting columns the vertical one), makes the
+    ///     section's first cell current, (0, column) or (row, 0), even a
+    ///     disabled one, and selects the enabled cells of that column or
+    ///     row; in a
+    ///     column-selecting table Shift extends from the anchor column,
+    ///     Control adds or removes a column under `ExtendedSelection`, gives
+    ///     the range under `ContiguousSelection`, and every press turns the
+    ///     column over under `MultiSelection`; the vertical header changes
+    ///     nothing there, and a table selecting nothing takes a header press
+    ///     with a modifier as a plain one. Right to left Qt 6.12.1 leaves
+    ///     nothing current and nothing selected on a press on a
+    ///     vertical-header section, and on `selectRow` by code (K1272); that
+    ///     breaks `QTableView::selectRow`'s documented contract ("Selects the
+    ///     given row in the table view if the current SelectionMode and
+    ///     SelectionBehavior allows rows to be selected", doc.qt.io,
+    ///     `QTableView`) in a table that selects rows, and holds right to
+    ///     left alone, so it is a Qt defect: **a known deviation, not
+    ///     copied**; the press acts as left to right, making (row, 0)
+    ///     current and selecting the row where the table selects rows.
     ///
-    /// Not measured: a view that selects more than one item, and a tree.
+    /// Not measured: a tree's keys; the look of several selected rows above
+    /// scale 1 and their text colours; Control and Shift with Up, Down and
+    /// the page keys under `ContiguousSelection` or `MultiSelection`, or in
+    /// a table selecting columns; the
+    /// context-menu keys on Wayland or above scale 1, with several rows
+    /// selected, for an item partly in view, in a `QListView` in icon mode,
+    /// a list of several columns or a tree without root decoration; a right
+    /// click on the empty area or a header; the middle button with Shift or
+    /// Control, or on the empty area under the rows (K1261); removing row 0
+    /// while it is current under `ExtendedSelection` or `MultiSelection`;
+    /// removing the current row in a scrolling view (K1262, K1278); the
+    /// anchor after a right press with Shift or Control (K1263), and after
+    /// any right press in a table selecting columns (K1276); Ctrl+Tab in a
+    /// list (K1274) and in a table without Tab navigation; Ctrl+Shift+Home
+    /// and Ctrl+Shift+End in a scrolling view or a table selecting columns
+    /// (K1275); a double click on a resize handle; a header press with a modifier in a table
+    /// selecting rows; Ctrl+A on a non-Latin key map (K1271: offscreen and
+    /// on a spare X key code Ctrl with Cyrillic ef selects nothing, but the
+    /// A key of a Russian layout was not set up); a column-selecting or
+    /// empty-selecting table in light, unfocused or above scale 1.
     QtItemView,
 }
 
@@ -929,12 +1178,18 @@ pub struct ListWidget {
     /// upper row where that centre lies exactly on the edge (a tie: a
     /// [`cover`](SelectedEdgeFill::cover) of 1/2 to the hundredth). So at a
     /// tie a top edge's device row is the neighbour's, and only a bottom
-    /// edge's is looked up; at scales 0.7 and 0.95 a tie goes to either row,
-    /// and no entry states it (kde-more.md K748, K751, K752, K766). One
+    /// edge's is looked up; at scales 0.7 and 0.95, and 1.15, 1.65, 1.7,
+    /// 1.9, 2.05, 2.15, 2.3, 2.55 and 2.9, a tie goes to either row, and no
+    /// entry states it (kde-more.md K748, K751, K752, K766, K998). During a
+    /// drag the top edge's device row is the drop indicator's line, as
+    /// [`drop_indicator`](Self::drop_indicator) draws it, blended with the
+    /// row below 1.25, which no entry states (K999). One
     /// entry for each
     /// display scale, edge of the row ([`RowEdge`]) and share of the device
     /// row the selected row covers that a source states, each entry the
-    /// colour read there, with no blend between two shares. The same entry
+    /// colour read there or, under a palette other than the read ones, the
+    /// colour computed from the share read there (kde-more.md K1069), with
+    /// no blend between two shares. The same entry
     /// holds whether the neighbour is selected or not and whether it is
     /// hovered. At a scale, edge or share no entry names, and for a selected
     /// row that is not an alternate one, a connector draws that device row
@@ -954,6 +1209,12 @@ pub struct ListWidget {
     /// A connector draws the lines by its rule where it is stated, whatever
     /// the header's line colours, and not where it is `None`.
     pub header_line_placement: Option<HeaderLinePlacement>,
+    /// The least width of a table's column header section, in logical
+    /// pixels: a section sized to its contents is never narrower (the
+    /// greater of it and the label's own width, as
+    /// [`HeaderLinePlacement::AliasedClipped`] states the hint); `None`
+    /// where no source states it (the toolkit's own).
+    pub header_min_section_size: Option<f32>,
     /// How the view answers the keyboard and the pointer: its current item,
     /// its keys and its pairing of presses; `None` where no source states it
     /// (the toolkit's own). A connector runs the stated model whatever the
@@ -972,6 +1233,8 @@ pub struct ListWidget {
     pub(crate) item_icon: IconRules<ListMatcher>,
     pub(crate) header_rest: PartRules<ListMatcher>,
     pub(crate) item_focus: PartRules<ListMatcher>,
+    pub(crate) item_check: PartRules<ListMatcher>,
+    pub(crate) drop_indicator: PartRules<ListMatcher>,
 }
 
 /// The parts of a list for one query.
@@ -1000,6 +1263,10 @@ pub struct ListParts {
     pub header_rest: PartStyle,
     /// The frame round the current item of a focused view.
     pub item_focus: PartStyle,
+    /// A checkable row's box.
+    pub item_check: PartStyle,
+    /// The mark of where a dragged item would drop.
+    pub drop_indicator: PartStyle,
 }
 
 impl ListWidget {
@@ -1037,6 +1304,7 @@ impl ListWidget {
             rows_end_at_last_column: None,
             selected_edge_fills: None,
             header_line_placement: None,
+            header_min_section_size: None,
             interaction: None,
             container,
             row,
@@ -1049,6 +1317,8 @@ impl ListWidget {
             item_icon: unstated_icon(),
             header_rest: unstated_part(),
             item_focus: unstated_part(),
+            item_check: unstated_part(),
+            drop_indicator: unstated_part(),
         }
     }
 
@@ -1231,6 +1501,25 @@ impl ListWidget {
         self.item_focus.eval(&query.into())
     }
 
+    /// The style for `query` of a checkable row's box: its size (`min_size`
+    /// and `max_size`) and its place, its `margin` from the row's leading
+    /// edge, above and below it, and before the row's text. Its look is
+    /// [`CheckboxWidget::indicator`]'s at the row's check state; a row that
+    /// holds one is at least its outer height. It is asked with the row's
+    /// flags.
+    #[must_use]
+    pub fn item_check(&self, query: impl Into<ListQuery>) -> PartStyle {
+        self.item_check.eval(&query.into())
+    }
+
+    /// The style for `query` of the mark where a dragged item would drop: on
+    /// an item, its `stroke` round the item's box; between two items, one
+    /// line of the stroke's width along their boundary, the items' width.
+    #[must_use]
+    pub fn drop_indicator(&self, query: impl Into<ListQuery>) -> PartStyle {
+        self.drop_indicator.eval(&query.into())
+    }
+
     /// Every part's style for `query`.
     #[must_use]
     pub fn parts(&self, query: impl Into<ListQuery>) -> ListParts {
@@ -1247,6 +1536,8 @@ impl ListWidget {
             item_icon: self.item_icon.eval(&query),
             header_rest: self.header_rest.eval(&query),
             item_focus: self.item_focus.eval(&query),
+            item_check: self.item_check.eval(&query),
+            drop_indicator: self.drop_indicator.eval(&query),
         }
     }
 }
@@ -1279,9 +1570,19 @@ pub enum TooltipDismissal {
     /// click, a key (a modifier alone too), the wheel or a change of the
     /// focus ends it.
     ///
-    /// Not measured, and so left to the toolkit's own under this rule:
-    /// whether a tooltip hidden by the window going inactive waits for a
-    /// pointer move before it shows again.
+    /// A tooltip hidden by the window going inactive does not come back by
+    /// itself when the window is active again with the pointer still on the
+    /// control: it waits for a move of the pointer inside the control, and
+    /// shows [`UiTimings::tooltip_show_ms`](crate::UiTimings::tooltip_show_ms)
+    /// after that move; a move while the window is inactive shows nothing
+    /// and does not stand in for it (K974). The window going inactive also
+    /// ends the time in which the next tooltip comes quickly: after a move
+    /// the whole `tooltip_show_ms` runs, even under
+    /// [`UiTimings::tooltip_reshow_ms`](crate::UiTimings::tooltip_reshow_ms)
+    /// from the last tooltip (K1063: a move 300 ms after the window came
+    /// back, its tooltip 684 to 982 ms after the move, 0 of 12 shown at rest).
+    ///
+    /// Not measured: a window switch under Plasma's own window manager.
     QToolTip,
 }
 
@@ -1501,6 +1802,8 @@ impl ResolvedTheme {
             ("list.item_icon", self.list.item_icon.dead_rules()),
             ("list.header_rest", self.list.header_rest.dead_rules()),
             ("list.item_focus", self.list.item_focus.dead_rules()),
+            ("list.item_check", self.list.item_check.dead_rules()),
+            ("list.drop_indicator", self.list.drop_indicator.dead_rules()),
             (
                 "window.caption_button",
                 self.window.caption_button.dead_rules(),

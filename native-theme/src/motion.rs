@@ -125,9 +125,43 @@ pub enum CaretDirectionMark {
     ///
     /// (kde-more.md K808, probe Q36: a `QLineEdit` and a `QTextEdit`
     /// holding Latin and Hebrew, every position, light and dark; the plain
-    /// Latin line's caret with no flag, KQ-36.8.) Not measured: fractional
-    /// scales, a wholly right-to-left line, Arabic, Qt's visual cursor
-    /// movement.
+    /// Latin line's caret with no flag, K804.)
+    ///
+    /// Where the flag points (K1031, probe Q46: a left-to-right and a
+    /// right-to-left paragraph of Latin and Hebrew in a `QTextEdit` and a
+    /// `QPlainTextEdit`, every one of their 40 positions, reached by code
+    /// and by the arrow keys alike, 319 of 320 positions): against the
+    /// paragraph's direction only where the characters on both sides of the
+    /// caret are resolved against it, a letter in its own direction and a
+    /// space between two letters of one direction in theirs, any other space
+    /// in the paragraph's; elsewhere the paragraph's way. At the text's end
+    /// it points the way of the text before it (K808: left after "abc אבג"
+    /// in a left-to-right line; K1031's paragraphs end in their own
+    /// direction). A wrapped paragraph's flags are those of the same
+    /// paragraph on one line (159 of 160 positions); the one other, a
+    /// `QPlainTextEdit`'s caret at the end of a wrapped line, drew its
+    /// rightward flag without its tip pixel, which is not explained.
+    ///
+    /// Where a line wraps after a space (K1093 to K1095, probe Q49: 12
+    /// breaks in six paragraphs, both editors): the position after the
+    /// space is drawn only at the next line's start, never at the wrapped
+    /// line's end, and End on the wrapped line stops before the space. Its
+    /// x is the start of the next word's run (a Latin run's left end, a
+    /// Hebrew run's right end) where the space takes that word's direction;
+    /// where the space takes the paragraph's and the next word is against
+    /// it, the line's full width in a left-to-right paragraph and the far
+    /// end of the leading Latin word in a right-to-left one. K1031's flag
+    /// rule holds at every break; the missing tip pixel came again at a
+    /// second break, both a `QPlainTextEdit`'s rightward flag at the line's
+    /// full width (x 112 in a viewport 116 wide), still not explained.
+    ///
+    /// A wholly right-to-left paragraph (K1093, K1094: probe Q49's P4, all
+    /// Hebrew, in both editors, wrapped and on one line) follows the same
+    /// rule at the positions read there, each side of its two breaks (14 and
+    /// 15, 29 and 30): its flags point left, the paragraph's way.
+    ///
+    /// Not measured: fractional scales; a wholly right-to-left paragraph's
+    /// other positions; Arabic; Qt's visual cursor movement.
     QtFlag,
 }
 
@@ -255,6 +289,29 @@ pub struct UiTimings {
     /// 3 and 10 s released inside (kde-more.md K759: 96 of 96 holds, real X
     /// input, light and dark, scales 1 and 2).
     pub long_press_clicks: Option<bool>,
+    /// How a tab slides into its place while the tabs of a bar are dragged
+    /// to a new order; `None` where no source states it (the toolkit's
+    /// own). Its duration is that of a tab passed by the dragged one, which
+    /// slides by the dragged tab's width into the dragged tab's old slot;
+    /// at the release the dragged tab slides from where it was dropped into
+    /// its slot over the duration times the distance over its width, on the
+    /// same curve. Of the bundled presets only `kde-breeze` states it: 250
+    /// ms, Qt's `QEasingCurve::InOutQuad` ([`Timing::QuadInOut`]), no delay
+    /// (kde-more.md K1178, probe Q64, a movable `QTabBar`, light and dark,
+    /// scale 1: InOutQuad alone fits every one of 36 slides within 1 px, the
+    /// duration fitted per case to 241.7 to 258.3, 246.5 to 247.8 and 251.7
+    /// to 256.8 ms in one run and 243.8 to 257.1, 247.4 to 251.0 and 244.9
+    /// to 256.2 ms in the other, 250 their round figure; K1179: the release
+    /// slides of 9 distances and widths each hold 250 × distance / width,
+    /// InOutQuad fitting 104 of 108). The preset states it under the motion
+    /// setting as its other transitions: 0 ms under
+    /// [`MotionPreference::None`](crate::MotionPreference::None) or an
+    /// animation scale of 0, the duration times the scale otherwise; K1178
+    /// read it at the default speed alone, with no changed
+    /// `AnimationDurationFactor`. How the look of the drag is drawn is
+    /// the tab bar's interaction's
+    /// ([`TabInteraction::QTabBar`](crate::TabInteraction::QTabBar)).
+    pub tab_slide: Option<Transition>,
 }
 
 impl UiTimings {
@@ -263,9 +320,16 @@ impl UiTimings {
     /// milliseconds: the double-click interval plus
     /// [`row_reveal_extra_ms`](Self::row_reveal_extra_ms) (under KDE 100 ms,
     /// probe Q6, K503: about 350, 500 and 1000 ms at the intervals 250, 400
-    /// and 900, on Qt's coarse timer, ± 5 %). A further press that is no
-    /// double click starts the wait anew; a double click on the row ends it
-    /// with nothing scrolled.
+    /// and 900, on Qt's coarse timer, ± 5 %). A coarse timer fires at its
+    /// deadline moved toward the nearest whole multiple of a step of the
+    /// monotonic clock, by at most 5 % of the interval either way, so never
+    /// earlier than the deadline less 5 % (kde-more.md K1064: the step 100 ms for 300 and 1100 ms, 500
+    /// ms for 500 ms; other intervals' step not read). The wait has no
+    /// second delay: the scroll lies within 1 ms of such a timer of the
+    /// interval + 100 started at the press, later only where the event loop
+    /// is busy (K1067: 144 of 180 presses, the rest up to 123 ms late under
+    /// load). A further press that is no double click starts the wait anew
+    /// (K1066); a double click on the row ends it with nothing scrolled.
     ///
     /// `None` where [`double_click_ms`](Self::double_click_ms) or
     /// [`row_reveal_extra_ms`](Self::row_reveal_extra_ms) is not stated: the
@@ -424,8 +488,10 @@ mod tests {
             spin_repeat_interval_ms,
             row_reveal_extra_ms,
             long_press_clicks,
+            tab_slide,
         } = UiTimings::default();
         assert_eq!(long_press_clicks, None);
+        assert_eq!(tab_slide, None);
         assert_eq!(tooltip_hide_per_char, None);
         for ms in [
             tooltip_show_ms,

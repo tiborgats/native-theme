@@ -19,9 +19,9 @@ use super::geometry::{CornerRadius, Corners, Cursor, Edges, ShadowLayer, Stroke,
 use super::layout::LayoutMetrics;
 use super::layout::{
     ArrowSide, ContextMenuDismissal, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
-    DialogDefaultButton, DialogPlacement, DialogTitlePlacement, HeaderLinePlacement, LabelSide,
-    MenuCheckStyle, OverlayDialogPlacement, PopupPlacement, RasterRule, TabIndicatorSide,
-    TitleAlign, WholePixelCentring,
+    DialogButtonShares, DialogDefaultButton, DialogPlacement, DialogTitlePlacement,
+    HeaderLinePlacement, LabelSide, MenuCheckStyle, OverlayDialogPlacement, PopupPlacement,
+    RasterRule, TabIndicatorSide, TitleAlign, WholePixelCentring,
 };
 use super::marks::{MarkShape, Marks};
 use super::motion::{DialogEntranceStyle, Timing, TooltipCharTime, Transition, UiTimings};
@@ -51,7 +51,7 @@ use super::widgets::{
 };
 use super::widgets::{
     ButtonInteraction, CalendarInteraction, DialogInteraction, DotReveal, ScrollbarInteraction,
-    SlideFill, SliderInteraction, TabInteraction, TooltipDismissal,
+    SlideFill, SliderInteraction, TabInteraction, TabLayout, ToolbarLayout, TooltipDismissal,
 };
 use super::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ColorSwatch, ComboBoxWidget, DialogWidget,
@@ -412,6 +412,7 @@ macro_rules! widget_patch {
     (
         static $widget:ident : $Widget:ident, $Patch:ident {
             parts { $( $part:ident : $PartPatch:ident ),* $(,)? }
+            $( levels { $( $level:ident : [$LevelPatch:ident; $count:literal] ),* $(,)? } )?
             set { $( $set:ident : $set_ty:ty => $set_check:ident ),* $(,)? }
             opt { $( $opt:ident : $opt_ty:ty => $opt_check:ident ),* $(,)? }
         }
@@ -434,6 +435,15 @@ macro_rules! widget_patch {
                     #[doc = concat!("The properties of `", stringify!($part), "`.")]
                     $part: all $PartPatch,
                 )*
+                $($(
+                    #[doc = concat!(
+                        "The properties of each of `", stringify!($level), "`: all ",
+                        stringify!($count), ", in order (a theme file lists exactly ",
+                        stringify!($count), ")."
+                    )]
+                    #[cfg_attr(feature = "serde", serde(with = "crate::serial::exact"))]
+                    $level: all [$LevelPatch; $count],
+                )*)?
             }
         }
 
@@ -451,6 +461,11 @@ macro_rules! widget_patch {
                     }
                 )*
                 $( self.$part.check(&format!("{path}.{}", stringify!($part)))?; )*
+                $($(
+                    for (index, level) in self.$level.iter().enumerate() {
+                        level.check(&format!("{path}.{}[{index}]", stringify!($level)))?;
+                    }
+                )*)?
                 Ok(())
             }
 
@@ -469,12 +484,20 @@ macro_rules! widget_patch {
                         widget.$part.apply(&prop);
                     }
                 )*
+                $($(
+                    for (style, level) in widget.$level.iter_mut().zip(&self.$level) {
+                        for prop in level.to_props().filter(Finite::all_finite) {
+                            style.apply(&prop);
+                        }
+                    }
+                )*)?
             }
         }
 
         impl RescaledWidget for $Widget {
             fn rescale(&mut self, _rescale: &Rescale) {
                 $( _rescale.style(&mut self.$part); )*
+                $($( for style in &mut self.$level { _rescale.style(style); } )*)?
             }
         }
     };
@@ -1094,8 +1117,8 @@ impl LayoutPatch {
 
 sparse! {
     /// A sparse [`UiTimings`]: the timings it states of the tooltip, of a
-    /// submenu, of a number field's arrows, of a view's row reveal and of a
-    /// long press.
+    /// submenu, of a number field's arrows, of a view's row reveal, of a
+    /// long press and of a tab bar's slide.
     pub struct TimingsPatch {
         /// `tooltip_reshow_delay_ms`.
         tooltip_reshow_delay_ms: opt u32,
@@ -1113,6 +1136,8 @@ sparse! {
         row_reveal_extra_ms: opt u32,
         /// `long_press_clicks`.
         long_press_clicks: opt bool,
+        /// `tab_slide`.
+        tab_slide: opt Transition,
     }
 }
 
@@ -1136,6 +1161,7 @@ impl TimingsPatch {
         );
         set_some(&mut timings.row_reveal_extra_ms, self.row_reveal_extra_ms);
         set_some(&mut timings.long_press_clicks, self.long_press_clicks);
+        set_some(&mut timings.tab_slide, self.tab_slide);
     }
 }
 
@@ -1214,6 +1240,8 @@ widget_patch! {
             wheel_steps: bool => none,
             interaction: InputInteraction => none,
             caret_typing: CaretTyping => none,
+            password_mask: char => none,
+            password_reveal_ms: u32 => none,
         }
     }
 }
@@ -1306,13 +1334,15 @@ widget_patch! {
             indicator: PartPatch,
             close_button: PartPatch,
             close_icon: IconPatch,
+            scroll_button: PartPatch,
+            scroll_arrow: IconPatch,
         }
         set {}
         opt {
             item_gap: f32 => size,
             indicator_side: TabIndicatorSide => none,
             active_outward_corner_radius: f32 => size,
-            document_line_one_device_pixel: bool => none,
+            layout: TabLayout => none,
             interaction: TabInteraction => none,
         }
     }
@@ -1328,6 +1358,8 @@ widget_patch! {
             icon: IconPatch,
             submenu_arrow: IconPatch,
             separator: PartPatch,
+            scroller: PartPatch,
+            scroller_arrow: IconPatch,
         }
         fixed { section_label: TextPatch }
         set { icon_text_gap: f32 => size }
@@ -1370,6 +1402,8 @@ widget_patch! {
             item_icon: IconPatch,
             header_rest: PartPatch,
             item_focus: PartPatch,
+            item_check: PartPatch,
+            drop_indicator: PartPatch,
         }
         set { grid_color: Color => color }
         opt {
@@ -1388,6 +1422,7 @@ widget_patch! {
             rows_end_at_last_column: bool => none,
             selected_edge_fills: Arc<[SelectedEdgeFill]> => edge_fills,
             header_line_placement: HeaderLinePlacement => none,
+            header_min_section_size: f32 => size,
             interaction: ListInteraction => none,
         }
     }
@@ -1423,6 +1458,9 @@ widget_patch! {
             button_label: TextPatch,
             button_icon: IconPatch,
             separator: PartPatch,
+            handle: PartPatch,
+            extension_button: PartPatch,
+            extension_arrow: IconPatch,
         }
         set {}
         opt {
@@ -1430,6 +1468,9 @@ widget_patch! {
             button_takes_focus: bool => none,
             button_label_spaces: f32 => size,
             item_centring: WholePixelCentring => none,
+            layout: ToolbarLayout => none,
+            menu_arrow_room: f32 => size,
+            text_button_as_push_button: bool => none,
         }
     }
 }
@@ -1455,6 +1496,7 @@ widget_patch! {
             edit_height: f32 => size,
             disabled_opacity: f32 => unit,
             row_padding: Edges => padding,
+            first_row_padding: Edges => padding,
             max_rows: u32 => positive,
             swatch: ColorSwatch => swatch,
             list_exit_transition: Transition => transition,
@@ -1589,7 +1631,14 @@ widget_patch! {
             number: TextPatch,
             quote: PartPatch,
             quote_label: TextPatch,
+            rule: PartPatch,
+            table: PartPatch,
+            table_cell: PartPatch,
+            table_header: TextPatch,
+            link: TextPatch,
+            task_box: PartPatch,
         }
+        levels { headings: [TextPatch; 6] }
         set {}
         opt {
             number_align: TitleAlign => none,
@@ -1642,6 +1691,7 @@ widget_patch! {
             title_placement: DialogTitlePlacement => none,
             title_close_gap: f32 => size,
             button_row_stacks: bool => none,
+            button_row_shares: DialogButtonShares => none,
             interaction: DialogInteraction => none,
         }
     }
@@ -1893,6 +1943,9 @@ macro_rules! finite_without_numbers {
 finite_without_numbers!(
     bool,
     u32,
+    char,
+    TabLayout,
+    ToolbarLayout,
     TooltipCharTime,
     TabIndicatorSide,
     ArrowSide,
@@ -1901,6 +1954,7 @@ finite_without_numbers!(
     DialogButtonRole,
     DialogDefaultButton,
     DialogButtonAlign,
+    DialogButtonShares,
     DialogEntranceStyle,
     DialogPlacement,
     DialogTitlePlacement,
@@ -2562,6 +2616,7 @@ impl Rescale {
         self.optional_padding(&mut theme.dialog.footer_padding);
         self.optional_padding(&mut theme.group_box.title_padding);
         self.optional_padding(&mut theme.combo_box.row_padding);
+        self.optional_padding(&mut theme.combo_box.first_row_padding);
         self.optional_gap(&mut theme.dialog.window_margin);
         self.optional_padding(&mut theme.calendar.highlight_margin);
         self.optional_gap(&mut theme.rich_text.list_indent);
@@ -2586,6 +2641,7 @@ impl Rescale {
         window.edit_parts(|part| self.style(part), |text| self.style(text));
         self.rules(&mut window.caption_button);
         self.rules(&mut window.caption_icon);
+        self.optional_padding(&mut window.frame_borders);
     }
 }
 
@@ -3297,6 +3353,9 @@ impl ThemePatch {
             check::decoration("typography.composition_underline", decoration)?;
         }
         self.color_overrides.check("colors")?;
+        if let Some(slide) = &self.timings.tab_slide {
+            check::transition("timings.tab_slide", slide)?;
+        }
         self.marks.check_shapes("marks")?;
         self.widget_rules.check("widgets")?;
         for (key, color) in &self.custom_colors {
