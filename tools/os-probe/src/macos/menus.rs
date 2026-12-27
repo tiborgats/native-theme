@@ -73,6 +73,11 @@ const CLOSE_LIMIT: Duration = Duration::from_millis(1500);
 /// How long the highlight is sampled after a click's mouse-up.
 const FLASH_LIMIT: Duration = Duration::from_millis(1000);
 
+/// Run C's watching thread: how long it reads and how long it sleeps
+/// between two readings.
+const WATCH_LIMIT: Duration = Duration::from_millis(1500);
+const WATCH_STEP: Duration = Duration::from_millis(2);
+
 /// The most Down presses `Step::KeyTo` posts.
 const KEY_TRIES: u32 = 8;
 
@@ -146,6 +151,8 @@ struct Script {
     flash: Option<(Instant, NSPoint, Vec<Value>, String)>,
     ended_at: Option<Instant>,
     finished: bool,
+    /// Run C's watching thread ([`watch`]), started where the tracking ends.
+    watcher: Option<std::thread::JoinHandle<Value>>,
 }
 
 /// What a script needs that outlives the pass's borrows.
@@ -254,9 +261,15 @@ pub(super) fn menus_table(session: &Session<'_>) -> Table {
                         "the case needs an API this macOS lacks (respondsToSelector: is NO)",
                     ),
                 );
+                if case == Case::SectionHeader {
+                    section_header_checks(&mut c);
+                }
                 out::put_table(&mut per, case.name(), c);
                 continue;
             };
+            if case == Case::SectionHeader {
+                section_header_checks(&mut c);
+            }
             out::put(&mut c, "setup", out::text(case.setup()));
             out::put_table(&mut c, "menu", menu_reads(&menu));
             for state in case.states() {
@@ -352,9 +365,10 @@ enum Case {
     Disabled,
     SectionHeader,
     SubtitleBadge,
+    Narrow,
 }
 
-const CASES: [Case; 10] = [
+const CASES: [Case; 11] = [
     Case::Three,
     Case::Four,
     Case::Separator,
@@ -365,6 +379,7 @@ const CASES: [Case; 10] = [
     Case::Disabled,
     Case::SectionHeader,
     Case::SubtitleBadge,
+    Case::Narrow,
 ];
 
 impl Case {
@@ -380,6 +395,7 @@ impl Case {
             Case::Disabled => "disabled",
             Case::SectionHeader => "section_header",
             Case::SubtitleBadge => "subtitle_badge",
+            Case::Narrow => "narrow",
         }
     }
 
@@ -407,6 +423,7 @@ impl Case {
             Case::SubtitleBadge => {
                 "\"Item 1\", \"Item 2\" with setSubtitle: \"Subtitle\", \"Item 3\" with setBadge: of initWithCount: 3 (macOS 14)"
             }
+            Case::Narrow => "one item \"I\" (the menu's least width; run C)",
         }
     }
 
@@ -414,6 +431,7 @@ impl Case {
         match self {
             Case::Four => &[State::Rest, State::Hover, State::Key, State::Click],
             Case::Submenu => &[State::Rest, State::Hover, State::Key, State::Submenu],
+            Case::Narrow => &[State::Rest],
             _ => &[State::Rest, State::Hover, State::Key],
         }
     }
@@ -578,8 +596,11 @@ fn build_menu(mtm: MainThreadMarker, case: Case) -> Option<Retained<NSMenu>> {
             add("Item 3");
         }
         Case::SectionHeader => {
+            // A class method: asked of the metaclass (an instance-method
+            // check, `responds_to` on the class, answered NO on 15 and 26 in
+            // run 51695951352).
             let class: &AnyClass = NSMenuItem::class();
-            if !class.responds_to(sel!(sectionHeaderWithTitle:)) {
+            if !class.metaclass().responds_to(sel!(sectionHeaderWithTitle:)) {
                 return None;
             }
             menu.addItem(&NSMenuItem::sectionHeaderWithTitle(&ns("Section"), mtm));
@@ -599,8 +620,36 @@ fn build_menu(mtm: MainThreadMarker, case: Case) -> Option<Retained<NSMenu>> {
             let badge = NSMenuItemBadge::initWithCount(NSMenuItemBadge::alloc(), 3);
             badged.setBadge(Some(&badge));
         }
+        Case::Narrow => {
+            add("I");
+        }
     }
     Some(menu)
+}
+
+/// Run C: how `+[NSMenuItem sectionHeaderWithTitle:]` answers, asked of the
+/// metaclass (a class method) and, as run 51695951352's probe asked it, of
+/// the class (instances); and `class_getClassMethod`.
+fn section_header_checks(c: &mut Table) {
+    let class: &AnyClass = NSMenuItem::class();
+    let selector = sel!(sectionHeaderWithTitle:);
+    let mut t = Table::new();
+    out::put(
+        &mut t,
+        "metaclass_respondsToSelector",
+        out::boolean(class.metaclass().responds_to(selector)),
+    );
+    out::put(
+        &mut t,
+        "class_instancesRespondToSelector",
+        out::boolean(class.responds_to(selector)),
+    );
+    out::put(
+        &mut t,
+        "class_getClassMethod_found",
+        out::boolean(class.class_method(selector).is_some()),
+    );
+    out::put_table(c, "sectionHeaderWithTitle_checks", t);
 }
 
 /// The menu's reads: its size, minimumWidth, font and every item.
@@ -726,6 +775,7 @@ impl Script {
             flash: None,
             ended_at: None,
             finished: false,
+            watcher: None,
         }
     }
 
@@ -795,8 +845,10 @@ impl Script {
         if let Some((at, when)) = self.pending_up
             && Instant::now() >= when
         {
-            let made = shots::post_mouse(CGEventType::LeftMouseUp, at, CGMouseButton::Left, 1);
-            self.note("click_mouseUp_made", out::boolean(made));
+            // Run C: the mouse-up is the watching thread's (`watch`), posted
+            // `EVENT_WAIT` after the mouse-down as before; the main thread's
+            // samples below go on as before.
+            self.note("click_mouseUp_posted_by", out::text("the watching thread"));
             self.pending_up = None;
             self.flash = Some((Instant::now(), at, Vec::new(), String::new()));
             self.ended_at = Some(Instant::now());
@@ -894,6 +946,7 @@ impl Script {
                         shots::post_mouse(CGEventType::LeftMouseDown, p, CGMouseButton::Left, 1);
                     self.note("click_quartz_xy", out::floats(&[p.x, p.y]));
                     self.note("click_mouseDown_made", out::boolean(made));
+                    self.watcher = Some(watch(self.ctx.exclude.clone(), Some(p), Some(EVENT_WAIT)));
                     self.pending_up = later(EVENT_WAIT).map(|when| (p, when));
                     self.next();
                 }
@@ -919,6 +972,9 @@ impl Script {
     fn end(&mut self) {
         if let Some(menu) = &self.menu {
             menu.cancelTracking();
+            if self.watcher.is_none() {
+                self.watcher = Some(watch(self.ctx.exclude.clone(), None, None));
+            }
         }
         self.note("cancelTracking_called", out::boolean(self.menu.is_some()));
         self.ended_at = Some(Instant::now());
@@ -1099,13 +1155,23 @@ impl Script {
                 continue;
             };
             let stem = format!("{}-{name}-w{k}", self.ctx.stem);
+            // Run C: the combo box's list is captured with the backdrop
+            // ordered just below the list's window, at the layer the window
+            // server lists for it (in front at the floating level the
+            // backdrop covered the list in run 51695951352); a menu's, and
+            // a list whose layer is not listed, as before.
+            let layer = row.layer.and_then(|l| isize::try_from(l).ok());
+            let (below, level) = match (self.ctx.stem.starts_with("combo_box"), layer) {
+                (true, Some(layer)) => (Some(number), layer),
+                _ => (None, FLOATING_LEVEL),
+            };
             let mut w = shots::pair(
                 self.ctx.primary_height,
                 &self.ctx.backdrop,
                 &PairAt {
                     frame: shots::from_quartz(self.ctx.primary_height, bounds),
-                    below: None,
-                    level: FLOATING_LEVEL,
+                    below,
+                    level,
                     dir: &self.ctx.dir,
                     rel: &self.ctx.rel,
                     stem: &stem,
@@ -1124,6 +1190,73 @@ impl Script {
         out::put_table(&mut t, "menu_windows", per);
         t
     }
+}
+
+/// Run C: a thread started where the tracking ends (`cancelTracking`, or a
+/// click's mouse-down), which posts the click's mouse-up itself `up` after
+/// it starts (where `at` and `up` are given) and then, for `WATCH_LIMIT`
+/// with `WATCH_STEP` sleeps between, lists the probe's on-screen windows
+/// but `exclude` (number and alpha) and reads the screen's pixel at `at`
+/// (where given), keeping each reading that differs from the one before
+/// with the ms since the thread started: the menu's fade and the clicked
+/// row's flash without the main thread's run loop, which AppKit holds while
+/// the tracking ends (run 51695951352: the close polls began 238 to 315 ms
+/// after `cancelTracking`).
+fn watch(
+    exclude: Vec<i64>,
+    at: Option<NSPoint>,
+    up: Option<Duration>,
+) -> std::thread::JoinHandle<Value> {
+    std::thread::spawn(move || {
+        let start = Instant::now();
+        let ms = |s: Instant| out::float(s.elapsed().as_secs_f64() * 1000.0);
+        let mut t = Table::new();
+        if let (Some(p), Some(wait)) = (at, up) {
+            std::thread::sleep(wait);
+            let made = shots::post_mouse(CGEventType::LeftMouseUp, p, CGMouseButton::Left, 1);
+            out::put(&mut t, "mouseUp_made", out::boolean(made));
+            out::put(&mut t, "mouseUp_ms", ms(start));
+        }
+        let pid = i64::from(std::process::id());
+        let mut samples = Vec::new();
+        let mut last = String::new();
+        while start.elapsed() < WATCH_LIMIT {
+            let now = objc2::rc::autoreleasepool(|_| {
+                let windows = match ffi::on_screen_windows() {
+                    Ok(rows) => rows
+                        .iter()
+                        .filter(|r| r.owner_pid == Some(pid))
+                        .filter(|r| r.number.is_none_or(|n| !exclude.contains(&n)))
+                        .map(|r| {
+                            format!(
+                                "{}@{}",
+                                r.number.map_or_else(|| "?".to_owned(), |n| n.to_string()),
+                                r.alpha
+                                    .map_or_else(|| "?".to_owned(), |a| format!("{a:.3}"))
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                        .join(" "),
+                    Err(reason) => format!("unavailable: {reason}"),
+                };
+                match at {
+                    Some(p) => format!(
+                        "windows [{windows}] pixel {}",
+                        shots::screen_pixel(p)
+                            .map_or_else(|e| format!("unavailable: {e}"), super::layer::hex)
+                    ),
+                    None => format!("windows [{windows}]"),
+                }
+            });
+            if now != last {
+                samples.push(out::array(vec![ms(start), out::text(now.clone())]));
+                last = now;
+            }
+            std::thread::sleep(WATCH_STEP);
+        }
+        out::put(&mut t, "samples", out::array(samples));
+        Value::Table(t)
+    })
 }
 
 /// The window numbers as the window server's list gives them.
@@ -1340,6 +1473,12 @@ fn finish(
         for (k, v) in std::mem::take(&mut s.log) {
             t.insert(k, v);
         }
+        if let Some(watcher) = s.watcher.take() {
+            let watched = watcher
+                .join()
+                .unwrap_or_else(|_| out::unavailable("the watching thread panicked"));
+            out::put(t, "watch_thread", watched);
+        }
     }
 }
 
@@ -1425,7 +1564,7 @@ pub(super) fn menu_keys_table(session: &Session<'_>) -> Table {
 
 fn method_text() -> String {
     format!(
-        "a titled window (empty title, content {} from {}) made key, the application active; per appearance (the window's appearance set) and case an NSMenu (autoenablesItems NO, its items enabled, no action) popped up with popUpMenuPositioningItem:nil atLocation:{} inView: the content view, once per state; before each the cursor parked at {} in the content view (clear of every menu); a repeating NSTimer every {} ms in the run loop's common modes runs the state's script while the menu tracks: wait for the probe's menu windows (CGWindowListCopyWindowInfo, on screen, the probe's own but its window and the backdrop; menus_shown_after_ms), {} ms, then rest: capture; hover: scan (the cursor warped and a mouse-moved posted every {SCAN_STEP} pt down the first menu window's middle, highlightedItem read {} ms after each: scan_rows [item index or -1, from, to] in pt below the window's top), move onto item 2's row, {} ms, capture; key: Down posted until highlightedItem is item 2 (at most {KEY_TRIES}, highlighted_after_each_down), {} ms, capture; submenu_open (the submenu case): scan, move onto item 1, then onto the More row and the menu windows polled each tick until a second is listed (menu_hover_open_ms), capture; click (plain_4): scan, move onto item 2, a mouse-down and {} ms later a mouse-up there, then the pixel at the row's middle sampled every tick for {} ms with a one-point CGWindowListCreateImage (flash_after_mouseUp: [ms after the mouse-up, #rrggbbaa] at each change); every other state ends with cancelTracking; capture: highlightedItem, NSMenu size, the windows (number, layer, name, alpha, Quartz bounds) and per menu window a pair ({}) as <appearance>/<case>-<state>-<capture>-w<n>-over-black.png and -over-white.png and its own screencapture -l with its shadow (-window.png); after the tracking ends the menu windows polled every 5 ms for {} ms (close_samples: [ms after cancelTracking or the mouse-up, count, number@alpha]; closed_after_ms); the pop-up button ({} in the content view, items Item 1 to Item 3, Item 2 selected) pressed with a posted mouse-down at its centre, its menu captured while it tracks, cancelTracking, the mouse-up; the combo box ({}, items Item 1 to Item 8) clicked 8 pt in from its right edge, its list's window captured, Escape posted; a watchdog thread posts Escape to the probe's process where a session has not ended {} s after it began",
+        "a titled window (empty title, content {} from {}) made key, the application active; per appearance (the window's appearance set) and case an NSMenu (autoenablesItems NO, its items enabled, no action) popped up with popUpMenuPositioningItem:nil atLocation:{} inView: the content view, once per state; before each the cursor parked at {} in the content view (clear of every menu); a repeating NSTimer every {} ms in the run loop's common modes runs the state's script while the menu tracks: wait for the probe's menu windows (CGWindowListCopyWindowInfo, on screen, the probe's own but its window and the backdrop; menus_shown_after_ms), {} ms, then rest: capture; hover: scan (the cursor warped and a mouse-moved posted every {SCAN_STEP} pt down the first menu window's middle, highlightedItem read {} ms after each: scan_rows [item index or -1, from, to] in pt below the window's top), move onto item 2's row, {} ms, capture; key: Down posted until highlightedItem is item 2 (at most {KEY_TRIES}, highlighted_after_each_down), {} ms, capture; submenu_open (the submenu case): scan, move onto item 1, then onto the More row and the menu windows polled each tick until a second is listed (menu_hover_open_ms), capture; click (plain_4): scan, move onto item 2, a mouse-down and {} ms later a mouse-up there, then the pixel at the row's middle sampled every tick for {} ms with a one-point CGWindowListCreateImage (flash_after_mouseUp: [ms after the mouse-up, #rrggbbaa] at each change); every other state ends with cancelTracking; capture: highlightedItem, NSMenu size, the windows (number, layer, name, alpha, Quartz bounds) and per menu window a pair ({}) as <appearance>/<case>-<state>-<capture>-w<n>-over-black.png and -over-white.png and its own screencapture -l with its shadow (-window.png); after the tracking ends the menu windows polled every 5 ms for {} ms (close_samples: [ms after cancelTracking or the mouse-up, count, number@alpha]; closed_after_ms); the pop-up button ({} in the content view, items Item 1 to Item 3, Item 2 selected) pressed with a posted mouse-down at its centre, its menu captured while it tracks, cancelTracking, the mouse-up; the combo box ({}, items Item 1 to Item 8) clicked 8 pt in from its right edge, its list's window captured, Escape posted; a watchdog thread posts Escape to the probe's process where a session has not ended {} s after it began. Run C changes and adds: the case narrow (one item \"I\", rest only); section_header's API check asks the metaclass (respondsToSelector: of the class method sectionHeaderWithTitle:), and sectionHeaderWithTitle_checks records the metaclass's answer, the class's instance answer (the earlier check) and class_getClassMethod; a click's mouse-up is posted by a watching thread {} ms after the mouse-down (the main thread no longer posts it), and that thread, or one started right after cancelTracking, lists the probe's windows but the window and the backdrop (number@alpha) and, after a click, reads the screen's pixel at the click point, every {} ms (a sleep between readings) for {} ms, keeping each change with the ms since the thread started (watch_thread: mouseUp_made, mouseUp_ms, samples); the combo box's list is captured with the backdrop ordered just below the list's window at the layer the window server lists for it",
         rect_text(NSRect::new(NSPoint::new(0.0, 0.0), WINDOW_FRAME.size)),
         point_text(WINDOW_FRAME.origin),
         point_text(POP_AT),
@@ -1442,5 +1581,8 @@ fn method_text() -> String {
         rect_text(POPUP_FRAME),
         rect_text(COMBO_FRAME),
         SCRIPT_LIMIT.saturating_add(WATCHDOG_MARGIN).as_secs(),
+        EVENT_WAIT.as_millis(),
+        WATCH_STEP.as_millis(),
+        WATCH_LIMIT.as_millis(),
     )
 }

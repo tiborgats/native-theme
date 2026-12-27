@@ -9,7 +9,8 @@ use std::time::{Duration, Instant};
 
 use objc2::rc::Retained;
 use objc2_app_kit::{
-    NSAppearanceCustomization, NSFont, NSScrollView, NSTextInputClient, NSTextView, NSWindow,
+    NSAppearanceCustomization, NSFont, NSScrollView, NSSpellChecker, NSSpellingState,
+    NSTextInputClient, NSTextView, NSWindow,
 };
 use objc2_foundation::{NSNotFound, NSPoint, NSRange, NSRect, NSSize, NSURL};
 use toml::{Table, Value};
@@ -313,6 +314,41 @@ fn spelling(
     }
     session.settle(&view.window, SETTLE_STEPS);
     out::put(&mut t, "capture", grab("spelling"));
+    // Run C: the spell checker asked directly, and the word then given the
+    // spelling state by hand, so the mark AppKit draws for it is captured
+    // even where the continuous check marks nothing (run 51618929382).
+    let checker = NSSpellChecker::sharedSpellChecker();
+    out::put(
+        &mut t,
+        "spellChecker_language",
+        out::text(checker.language().to_string()),
+    );
+    let found = checker.checkSpellingOfString_startingAt(&ns(TEXT), 0);
+    out::put(
+        &mut t,
+        "checkSpellingOfString_location_length",
+        out::array(vec![
+            out::int(i64::try_from(found.location).unwrap_or(i64::MAX)),
+            out::int(i64::try_from(found.length).unwrap_or(i64::MAX)),
+        ]),
+    );
+    out::put(
+        &mut t,
+        "word_location_length",
+        out::array(vec![
+            out::int(i64::try_from(word.location).unwrap_or(i64::MAX)),
+            out::int(i64::try_from(word.length).unwrap_or(i64::MAX)),
+        ]),
+    );
+    view.text
+        .setSpellingState_range(NSSpellingState::SpellingFlag.0, word);
+    session.settle(&view.window, SETTLE_STEPS);
+    out::put(
+        &mut t,
+        "spellingState_after_set",
+        ffi::spelling_state(kit, word.location).map_or_else(|| out::text("none"), out::int_isize),
+    );
+    out::put(&mut t, "capture_set", grab("spelling-set"));
     view.text.setContinuousSpellCheckingEnabled(false);
     view.text
         .setSpellingState_range(0, NSRange::new(0, TEXT.encode_utf16().count()));
@@ -438,7 +474,7 @@ fn dictionary_value(
 
 fn method_text() -> String {
     format!(
-        "per appearance a titled window (\"Text\", content {} from {}, the appearance set) made key, holding +[NSTextView scrollableTextView] framed {} with the string \"{TEXT}\" in systemFontOfSize: {FONT_SIZE}; reads: textContainerInset, textContainerOrigin, the scroll view's borderType, drawsBackground, linkTextAttributes and markedTextAttributes (each key with its value's description), then the text view's layoutManager asked for (which moves a TextKit 2 view to TextKit 1: textLayoutManager_before_reads and _after_layoutManager say which it was) and lineFragmentPadding; every capture is CGWindowListCreateImage of the on-screen windows over the scroll view's screen frame grown by {CAPTURE_MARGIN} pt at nominal resolution, scale 1 (<appearance>/text-<name>.png): rest-plain; then NSLinkAttributeName with NSURL \"{LINK}\" added over the link's characters, rest-link; the cursor warped and a mouse-moved posted at the link's glyph rectangle's centre, {} ms, link-hover; continuousSpellCheckingEnabled YES and checkTextInDocument:, the layout manager's NSSpellingStateAttributeName temporary attribute at \"{MISSPELT}\"'s first character polled every {} ms for at most {} ms (marked_after_ms, spellingState), spelling; the checking turned off and the state cleared; the selection at the text's end, setMarkedText:\"{MARKED}\" selectedRange:{{6, 0}} replacementRange:{{NSNotFound, 0}} as an input method sends it, marked; unmarkText; the string reset, showFindIndicatorForRange: over \"{FOUND}\" and the region captured every {} ms for {} ms (find_indicator frames: ms after the call and file text-find-NNN.png; the probe's windows at the first frame)",
+        "per appearance a titled window (\"Text\", content {} from {}, the appearance set) made key, holding +[NSTextView scrollableTextView] framed {} with the string \"{TEXT}\" in systemFontOfSize: {FONT_SIZE}; reads: textContainerInset, textContainerOrigin, the scroll view's borderType, drawsBackground, linkTextAttributes and markedTextAttributes (each key with its value's description), then the text view's layoutManager asked for (which moves a TextKit 2 view to TextKit 1: textLayoutManager_before_reads and _after_layoutManager say which it was) and lineFragmentPadding; every capture is CGWindowListCreateImage of the on-screen windows over the scroll view's screen frame grown by {CAPTURE_MARGIN} pt at nominal resolution, scale 1 (<appearance>/text-<name>.png): rest-plain; then NSLinkAttributeName with NSURL \"{LINK}\" added over the link's characters, rest-link; the cursor warped and a mouse-moved posted at the link's glyph rectangle's centre, {} ms, link-hover; continuousSpellCheckingEnabled YES and checkTextInDocument:, the layout manager's NSSpellingStateAttributeName temporary attribute at \"{MISSPELT}\"'s first character polled every {} ms for at most {} ms (marked_after_ms, spellingState), spelling; then (run C) +[NSSpellChecker sharedSpellChecker] asked directly (language; checkSpellingOfString:startingAt: 0 over the string, its range beside the word's), the word given NSSpellingStateSpellingFlag by hand (setSpellingState:range:), the run loop pumped {SETTLE_STEPS} steps, the state read back (spellingState_after_set), spelling-set; the checking turned off and the state cleared; the selection at the text's end, setMarkedText:\"{MARKED}\" selectedRange:{{6, 0}} replacementRange:{{NSNotFound, 0}} as an input method sends it, marked; unmarkText; the string reset, showFindIndicatorForRange: over \"{FOUND}\" and the region captured every {} ms for {} ms (find_indicator frames: ms after the call and file text-find-NNN.png; the probe's windows at the first frame)",
         rect_text(NSRect::new(NSPoint::new(0.0, 0.0), WINDOW_FRAME.size)),
         point_text(WINDOW_FRAME.origin),
         rect_text(SCROLL_FRAME),

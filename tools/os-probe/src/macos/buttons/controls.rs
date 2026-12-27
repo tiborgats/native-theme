@@ -160,7 +160,9 @@ const TOOLBAR_SPECIMENS: [Specimen; 9] = [
         enabled: true,
         image: Some(NSCellImagePosition::ImageOnly),
         hover: true,
-        press: false,
+        // Pressed in run C (macOS 34: the pressed unchecked image-only
+        // toolbar button).
+        press: true,
     },
     Specimen {
         name: "toolbar_image_on",
@@ -446,7 +448,188 @@ pub(super) fn controls_table(pass: &Pass<'_>) -> Table {
         toolbar_states_sheet_table(pass),
     );
     out::put_table(&mut t, "controls_more", more_sheet_table(pass));
+    out::put_table(&mut t, "new_table_defaults", new_table_defaults(pass));
+    out::put_table(&mut t, "scroll_edge", scroll_edge_table(pass));
     t
+}
+
+/// The scroll edge window's toolbar identifier, its document's stripes
+/// (count and height in points) and how far the second capture scrolls.
+const SCROLL_EDGE_TOOLBAR_ID: &str = "NativeThemeOsProbeScrollEdge";
+const SCROLL_EDGE_STRIPES: u32 = 60;
+const SCROLL_EDGE_STRIPE: f64 = 8.0;
+const SCROLL_EDGE_SCROLL: f64 = 37.0;
+
+/// Run C: a new NSTableView's and NSOutlineView's grid and stripe
+/// defaults, as `init` leaves them (`list.grid_shown`, `alternate_rows`).
+fn new_table_defaults(pass: &Pass<'_>) -> Table {
+    let mut t = Table::new();
+    out::put(
+        &mut t,
+        "method",
+        out::text(
+            "NSTableView new and NSOutlineView new (no column, no data source, not in a window): gridStyleMask (raw bits), usesAlternatingRowBackgroundColors, style (raw), rowSizeStyle (raw), intercellSpacing, rowHeight",
+        ),
+    );
+    let table = NSTableView::new(pass.mtm);
+    let outline = objc2_app_kit::NSOutlineView::new(pass.mtm);
+    let outline_table: &NSTableView = &outline;
+    for (name, view) in [("NSTableView", &*table), ("NSOutlineView", outline_table)] {
+        let mut r = Table::new();
+        out::put(
+            &mut r,
+            "gridStyleMask_raw",
+            super::raw(view.gridStyleMask().0),
+        );
+        out::put(
+            &mut r,
+            "usesAlternatingRowBackgroundColors",
+            out::boolean(view.usesAlternatingRowBackgroundColors()),
+        );
+        out::put(&mut r, "style_raw", super::raw(view.style().0));
+        out::put(
+            &mut r,
+            "rowSizeStyle_raw",
+            super::raw(view.rowSizeStyle().0),
+        );
+        out::put(
+            &mut r,
+            "intercellSpacing_wh",
+            crate::macos::size(view.intercellSpacing()),
+        );
+        out::put(&mut r, "rowHeight", out::float(view.rowHeight()));
+        out::put_table(&mut t, name, r);
+    }
+    t
+}
+
+/// Run C's scroll edge (`layout.scroll_edge_fade`): a titled window whose
+/// content view lies under its title bar (`FullSizeContentView`, the title
+/// bar left opaque as AppKit draws it) with the toolbar sheet's toolbar
+/// button in its toolbar, and an NSScrollView over the whole content view
+/// whose document is `SCROLL_EDGE_STRIPES` stripes `SCROLL_EDGE_STRIPE` pt
+/// high, black and white in turn; per appearance the window captured as
+/// AppKit lays the scroll view out, and again with the clip view scrolled
+/// `SCROLL_EDGE_SCROLL` pt further up the document.
+fn scroll_edge_table(pass: &Pass<'_>) -> Table {
+    let mut t = Table::new();
+    out::put(&mut t, "method", out::text(scroll_edge_method_text()));
+    let mtm = pass.mtm;
+    let (window, content, _backdrop) =
+        match sheet_window(mtm, CONTROLS_ORIGIN, TOOLBAR_CONTENT, false) {
+            Ok(parts) => parts,
+            Err(reason) => {
+                out::put(&mut t, "error", out::unavailable(reason));
+                return t;
+            }
+        };
+    window.setStyleMask(window.styleMask() | NSWindowStyleMask::FullSizeContentView);
+    let (_button, delegate) = toolbar_with_button(mtm, &window, SCROLL_EDGE_TOOLBAR_ID);
+    let bounds = content.bounds();
+    let scroll = NSScrollView::initWithFrame(NSScrollView::alloc(mtm), bounds);
+    scroll.setHasVerticalScroller(true);
+    let height = SCROLL_EDGE_STRIPE * f64::from(SCROLL_EDGE_STRIPES);
+    let document = NSView::initWithFrame(
+        NSView::alloc(mtm),
+        NSRect::new(
+            NSPoint::new(0.0, 0.0),
+            NSSize::new(bounds.size.width, height),
+        ),
+    );
+    for i in 0..SCROLL_EDGE_STRIPES {
+        let stripe = NSBox::initWithFrame(
+            NSBox::alloc(mtm),
+            NSRect::new(
+                NSPoint::new(0.0, f64::from(i) * SCROLL_EDGE_STRIPE),
+                NSSize::new(bounds.size.width, SCROLL_EDGE_STRIPE),
+            ),
+        );
+        stripe.setBoxType(NSBoxType::Custom);
+        stripe.setTitlePosition(NSTitlePosition::NoTitle);
+        stripe.setBorderWidth(0.0);
+        let fill = if i % 2 == 0 {
+            objc2_app_kit::NSColor::blackColor()
+        } else {
+            objc2_app_kit::NSColor::whiteColor()
+        };
+        stripe.setFillColor(&fill);
+        document.addSubview(&stripe);
+    }
+    scroll.setDocumentView(Some(&document));
+    content.addSubview(&scroll);
+    let other = pass.present(&window, &mut t);
+    pass.settle(&window, SETTLE_STEPS);
+    out::put(&mut t, "window_frame_xywh", rect(window.frame()));
+    out::put(
+        &mut t,
+        "contentLayoutRect_xywh",
+        rect(window.contentLayoutRect()),
+    );
+    out::put(&mut t, "content_bounds_xywh", rect(content.bounds()));
+    out::put(
+        &mut t,
+        "automaticallyAdjustsContentInsets",
+        out::boolean(scroll.automaticallyAdjustsContentInsets()),
+    );
+    let insets = scroll.contentInsets();
+    out::put(
+        &mut t,
+        "contentInsets_tlbr",
+        out::floats(&[insets.top, insets.left, insets.bottom, insets.right]),
+    );
+    let clip = scroll.contentView();
+    for (key, name) in APPEARANCES {
+        let Some(appearance) = NSAppearance::appearanceNamed(&ns(name)) else {
+            out::put(
+                &mut t,
+                key,
+                out::unavailable(format!("appearanceNamed({name}) is nil")),
+            );
+            continue;
+        };
+        window.setAppearance(Some(&appearance));
+        pass.settle(&window, SETTLE_STEPS);
+        let dir = pass.out_dir.join(key).join("scroll_edge");
+        let rel = format!("{key}/scroll_edge");
+        let mut per = Table::new();
+        if let Err(e) = std::fs::create_dir_all(&dir) {
+            out::put(
+                &mut per,
+                "error",
+                out::unavailable(format!("cannot create {}: {e}", dir.display())),
+            );
+            out::put_table(&mut t, key, per);
+            continue;
+        }
+        let _ = pass.park(&window, Parking::Controls);
+        let start = clip.bounds().origin;
+        for (state, dy) in [("laid_out", 0.0), ("scrolled", SCROLL_EDGE_SCROLL)] {
+            clip.scrollToPoint(NSPoint::new(start.x, start.y + dy));
+            scroll.reflectScrolledClipView(&clip);
+            pass.settle(&window, SETTLE_STEPS);
+            let mut s = Table::new();
+            out::put(&mut s, "clip_bounds_xywh", rect(clip.bounds()));
+            let _ = pass.shot(&window, &mut s, &dir, &rel, &format!("{state}.png"));
+            out::put_table(&mut per, state, s);
+        }
+        clip.scrollToPoint(start);
+        scroll.reflectScrolledClipView(&clip);
+        out::put_table(&mut t, key, per);
+    }
+    window.setAppearance(None);
+    close(&window, other);
+    window.setToolbar(None);
+    drop(delegate);
+    t
+}
+
+fn scroll_edge_method_text() -> String {
+    format!(
+        "after the other sheets, a titled NSWindow ({} x {} pt content from {}, empty title) made as the controls sheet's, then given NSWindowStyleMaskFullSizeContentView (its content view under the title bar, titlebarAppearsTransparent left NO) and an NSToolbar (identifier {SCROLL_EDGE_TOOLBAR_ID}) holding the toolbar sheet's toolbar button; an NSScrollView over the content view's bounds (hasVerticalScroller, AppKit's content insets: automaticallyAdjustsContentInsets and contentInsets read) whose document view, as wide and {SCROLL_EDGE_STRIPES} x {SCROLL_EDGE_STRIPE} pt high, holds {SCROLL_EDGE_STRIPES} NSBoxes (custom, no border, no title) {SCROLL_EDGE_STRIPE} pt high, black (blackColor) from the document's origin and white (whiteColor) in turn; the window presented as the controls sheet's and read (frame, contentLayoutRect, content bounds); per appearance the cursor parked, then the window captured (screencapture -o -l, <appearance>/scroll_edge/laid_out.png) with the clip view as AppKit laid it out, and again (scrolled.png) after scrollToPoint: {SCROLL_EDGE_SCROLL} pt further in y and reflectScrolledClipView:, the clip view's bounds read with each; the clip view put back after",
+        TOOLBAR_CONTENT.width,
+        TOOLBAR_CONTENT.height,
+        point_text(CONTROLS_ORIGIN),
+    )
 }
 
 /// The toolbar states sheet: the controls sheet's toolbar button beside

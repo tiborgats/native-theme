@@ -6,12 +6,20 @@
 //! compared with the rest capture round each control, so the ring's box
 //! against the control's frame follows. Keyboard navigation is as the
 //! workflow sets `AppleKeyboardUIMode` for the run (2 and 0, one run each).
+//! Run C adds: the ring read again 5 and 10 s after a Tab (does it time
+//! out), the table's ring with a row selected, and a second window whose
+//! toolbar holds two buttons, Tabbed through (does a toolbar button take
+//! the focus).
+
+use std::time::{Duration, Instant};
 
 use objc2::Message;
 use objc2::rc::Retained;
+use objc2::runtime::ProtocolObject;
 use objc2_app_kit::{
-    NSAppearanceCustomization, NSButton, NSButtonType, NSControlSize, NSPopUpButton,
-    NSSegmentedControl, NSSlider, NSSwitch, NSTableView, NSTextField, NSView, NSWindow,
+    NSAppearanceCustomization, NSBezelStyle, NSButton, NSButtonType, NSControlSize, NSPopUpButton,
+    NSSegmentedControl, NSSlider, NSSwitch, NSTableView, NSTextField, NSToolbar, NSToolbarItem,
+    NSView, NSWindow,
 };
 use objc2_foundation::{NSIndexSet, NSPoint, NSRect, NSSize, NSURL, NSUserDefaults};
 use toml::{Table, Value};
@@ -48,6 +56,15 @@ const KEY_TAB: u16 = 0x30;
 
 /// The pump steps after a posted key or click.
 const EVENT_STEPS: u32 = 12;
+
+/// The times after a Tab at which the ring is captured again.
+const TIMEOUT_READS: [Duration; 2] = [Duration::from_secs(5), Duration::from_secs(10)];
+
+/// The toolbar window's content size, its toolbar's buttons and how many
+/// Tabs are posted in it.
+const TOOLBAR_CONTENT: NSSize = NSSize::new(400.0, 120.0);
+const TOOLBAR_BUTTONS: [&str; 2] = ["First", "Second"];
+const TOOLBAR_TABS: u32 = 6;
 
 /// `[macos.button_pass.focus_rings]`.
 pub(super) fn focus_rings_table(pass: &Pass<'_>) -> Table {
@@ -125,6 +142,191 @@ pub(super) fn focus_rings_table(pass: &Pass<'_>) -> Table {
         other.close();
     }
     drop(sheet);
+    out::put_table(&mut t, "toolbar_window", toolbar_table(pass));
+    t
+}
+
+/// The toolbar window: a titled window whose NSToolbar holds
+/// `TOOLBAR_BUTTONS`, each an NSButton (bezel style toolbar) as an item's
+/// view, over a content view holding one bezeled editable text field; per
+/// appearance, from a cleared first responder, `TOOLBAR_TABS` Tabs, each
+/// read (the first responder, which of the buttons or the field it is) and
+/// captured, the pixels changed from the rest capture round each button
+/// and the field counted.
+fn toolbar_table(pass: &Pass<'_>) -> Table {
+    let mut t = Table::new();
+    let mtm = pass.mtm;
+    let (window, content, _backdrop) = match sheet_window(mtm, ORIGIN, TOOLBAR_CONTENT, false) {
+        Ok(parts) => parts,
+        Err(reason) => {
+            out::put(&mut t, "error", out::unavailable(reason));
+            return t;
+        }
+    };
+    let mut items = Vec::new();
+    let mut named: Vec<(&'static str, Retained<NSView>)> = Vec::new();
+    for title in TOOLBAR_BUTTONS {
+        let button = NSButton::new(mtm);
+        button.setButtonType(NSButtonType::MomentaryPushIn);
+        button.setBezelStyle(NSBezelStyle::Toolbar);
+        button.setTitle(&ns(title));
+        button.sizeToFit();
+        let item = NSToolbarItem::initWithItemIdentifier(NSToolbarItem::alloc(mtm), &ns(title));
+        item.setAutovalidates(false);
+        item.setEnabled(true);
+        let view: &NSView = &button;
+        item.setView(Some(view));
+        items.push(item);
+        named.push((title, view.retain()));
+    }
+    let delegate = crate::macos::ffi::ToolbarDelegate::new(mtm, items);
+    let toolbar = NSToolbar::initWithIdentifier(NSToolbar::alloc(mtm), &ns("focus_rings_toolbar"));
+    toolbar.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
+    window.setToolbar(Some(&toolbar));
+    let field = NSTextField::new(mtm);
+    field.setBezeled(true);
+    field.setEditable(true);
+    field.setStringValue(&ns("Text"));
+    control_common(&field, NSControlSize::Regular);
+    super::place(&field, &content, COLUMN_X[1], 0.0, TOOLBAR_CONTENT.height);
+    named.push((
+        "text_field",
+        Retained::into_super(Retained::into_super(field.clone())),
+    ));
+    let other = pass.present(&window, &mut t);
+    pass.settle(&window, SETTLE_STEPS);
+    out::put(
+        &mut t,
+        "isFullKeyboardAccessEnabled",
+        out::boolean(pass.app.isFullKeyboardAccessEnabled()),
+    );
+    let frame = window.frame().size;
+    let mut views = Table::new();
+    for (name, view) in &named {
+        let mut v = Table::new();
+        out::put(
+            &mut v,
+            "frame_from_top_left_xywh",
+            rect(from_top_left(view, frame)),
+        );
+        out::put(
+            &mut v,
+            "acceptsFirstResponder",
+            out::boolean(view.acceptsFirstResponder()),
+        );
+        out::put(
+            &mut v,
+            "canBecomeKeyView",
+            out::boolean(view.canBecomeKeyView()),
+        );
+        out::put_table(&mut views, name, v);
+    }
+    out::put_table(&mut t, "views", views);
+    for (key, appearance_name) in APPEARANCES {
+        let Some(appearance) = objc2_app_kit::NSAppearance::appearanceNamed(&ns(appearance_name))
+        else {
+            out::put(
+                &mut t,
+                key,
+                out::unavailable(format!("appearanceNamed({appearance_name}) is nil")),
+            );
+            continue;
+        };
+        window.setAppearance(Some(&appearance));
+        pass.settle(&window, SETTLE_STEPS);
+        let mut per = Table::new();
+        let dir = pass.out_dir.join(key).join("focus_rings_toolbar");
+        let rel = format!("{key}/focus_rings_toolbar");
+        if let Err(e) = std::fs::create_dir_all(&dir) {
+            out::put(
+                &mut per,
+                "error",
+                out::unavailable(format!("cannot create {}: {e}", dir.display())),
+            );
+            out::put_table(&mut t, key, per);
+            continue;
+        }
+        let _ = window.makeFirstResponder(None);
+        out::put_table(&mut per, "park", pass.park(&window, Parking::Controls));
+        pass.settle(&window, SETTLE_STEPS);
+        let mut r = Table::new();
+        let rest = pass.shot(&window, &mut r, &dir, &rel, "rest.png");
+        out::put_table(&mut per, "rest", r);
+        if let Some(error) = pass.posts_error(&window, &[], true) {
+            out::put(&mut per, "error", out::unavailable(error));
+            out::put_table(&mut t, key, per);
+            continue;
+        }
+        let mut tabs = Vec::new();
+        for n in 1..=TOOLBAR_TABS {
+            let mut s = Table::new();
+            out::put(
+                &mut s,
+                "Tab_made",
+                out::boolean(post_key(KEY_TAB, objc2_core_graphics::CGEventFlags(0))),
+            );
+            pass.settle(&window, EVENT_STEPS);
+            let focused = match window.firstResponder() {
+                None => ("none".to_owned(), "nil".to_owned()),
+                Some(responder) => {
+                    let class = responder.class().name().to_string_lossy().into_owned();
+                    let which = named
+                        .iter()
+                        .find(|(name, view)| {
+                            if *name == "text_field" {
+                                field.currentEditor().is_some()
+                            } else {
+                                responder
+                                    .downcast_ref::<NSView>()
+                                    .is_some_and(|v| v.isDescendantOf(view))
+                            }
+                        })
+                        .map_or_else(|| "none".to_owned(), |(name, _)| (*name).to_owned());
+                    (which, class)
+                }
+            };
+            out::put(&mut s, "focused", out::text(focused.0));
+            out::put(&mut s, "firstResponder_class", out::text(focused.1));
+            let mut c = Table::new();
+            let now = pass.shot(&window, &mut c, &dir, &rel, &format!("tab-{n:02}.png"));
+            out::put_table(&mut s, "capture", c);
+            let mut rings = Table::new();
+            for (name, view) in &named {
+                let mut ring = Table::new();
+                out::put(
+                    &mut ring,
+                    "focusRingMaskBounds_xywh",
+                    rect(view.focusRingMaskBounds()),
+                );
+                let f = from_top_left(view, frame);
+                match (rest.as_ref(), now.as_ref()) {
+                    (Some(a), Some(b)) => {
+                        out::put(&mut ring, "changed_from_rest", changed_box(a, b, f, frame))
+                    }
+                    _ => out::put(
+                        &mut ring,
+                        "changed_from_rest",
+                        out::unavailable("a capture is missing"),
+                    ),
+                }
+                out::put_table(&mut rings, name, ring);
+            }
+            out::put_table(&mut s, "views", rings);
+            tabs.push(Value::Table(s));
+        }
+        out::put(&mut per, "tabs", out::array(tabs));
+        let _ = window.makeFirstResponder(None);
+        out::put_table(&mut t, key, per);
+    }
+    window.setAppearance(None);
+    window.orderOut(None);
+    window.setToolbar(None);
+    window.close();
+    if let Some(other) = other {
+        other.orderOut(None);
+        other.close();
+    }
+    drop(delegate);
     t
 }
 
@@ -300,6 +502,93 @@ fn appearance_table(pass: &Pass<'_>, built: &Built, key: &str) -> Table {
         tabs.push(Value::Table(s));
     }
     out::put(&mut t, "tabs", out::array(tabs));
+
+    let _ = window.makeFirstResponder(None);
+    pass.settle(window, SETTLE_STEPS);
+    let mut timeout = Table::new();
+    out::put(
+        &mut timeout,
+        "Tab_made",
+        out::boolean(post_key(KEY_TAB, objc2_core_graphics::CGEventFlags(0))),
+    );
+    let tabbed = Instant::now();
+    pass.settle(window, EVENT_STEPS);
+    let mut s = Table::new();
+    out::put(
+        &mut s,
+        "after_tab_ms",
+        out::float(tabbed.elapsed().as_secs_f64() * 1000.0),
+    );
+    state_reads(
+        pass,
+        built,
+        &mut s,
+        rest.as_ref(),
+        &dir,
+        &rel,
+        "timeout-00s.png",
+    );
+    out::put_table(&mut timeout, "at_00s", s);
+    for wait in TIMEOUT_READS {
+        let _ = crate::macos::pump(pass.app, u32::MAX, || tabbed.elapsed() >= wait);
+        let mut s = Table::new();
+        out::put(
+            &mut s,
+            "after_tab_ms",
+            out::float(tabbed.elapsed().as_secs_f64() * 1000.0),
+        );
+        state_reads(
+            pass,
+            built,
+            &mut s,
+            rest.as_ref(),
+            &dir,
+            &rel,
+            &format!("timeout-{:02}s.png", wait.as_secs()),
+        );
+        out::put_table(&mut timeout, &format!("at_{:02}s", wait.as_secs()), s);
+    }
+    out::put_table(&mut t, "ring_timeout", timeout);
+
+    let mut selected = Table::new();
+    let _ = window.makeFirstResponder(None);
+    built
+        .table
+        .selectRowIndexes_byExtendingSelection(&NSIndexSet::indexSetWithIndex(1), false);
+    pass.settle(window, SETTLE_STEPS);
+    let mut s = Table::new();
+    state_reads(
+        pass,
+        built,
+        &mut s,
+        rest.as_ref(),
+        &dir,
+        &rel,
+        "table-row-selected.png",
+    );
+    out::put_table(&mut selected, "unfocused", s);
+    let table_responder: &objc2_app_kit::NSResponder = &built.table;
+    let mut s = Table::new();
+    out::put(
+        &mut s,
+        "makeFirstResponder_table",
+        out::boolean(window.makeFirstResponder(Some(table_responder))),
+    );
+    pass.settle(window, SETTLE_STEPS);
+    state_reads(
+        pass,
+        built,
+        &mut s,
+        rest.as_ref(),
+        &dir,
+        &rel,
+        "table-row-selected-focused.png",
+    );
+    out::put_table(&mut selected, "focused", s);
+    out::put_table(&mut t, "table_row_selected", selected);
+    reset(built);
+    let _ = window.makeFirstResponder(None);
+    pass.settle(window, SETTLE_STEPS);
 
     let mut clicks = Table::new();
     let link_last = built
@@ -511,9 +800,12 @@ fn changed_box(a: &Rgba, b: &Rgba, frame: NSRect, window: NSSize) -> Value {
 
 fn method_text() -> String {
     format!(
-        "a titled window (content {} from {}) of ten controls at the regular size, each sized to fit: row 0 a push button \"Button\", a check box \"Check\" off, a radio \"Radio\" off, an NSSwitch off, an NSSlider 0 to 100 at 50 widened to {SLIDER_WIDTH} pt; row 1 an NSSegmentedControl of three segments (One, Two, Six; segment 0 selected), an NSPopUpButton (Item 1, Item 2), a bezeled editable NSTextField \"Text\", a selectable label \"{LINK_TEXT}\" with NSLinkAttributeName {LINK_URL} over it (allowsEditingTextAttributes; Apple's QA1487), made by labelWithString: of an NSTextField subclass whose textView:clickedOnLink:atIndex: (asked by the field editor, whose delegate the label is, before it follows a link) records the click and answers YES, so a click opens no application (the link's click reads clickedOnLink_indexes, the indexes recorded, and app_isActive), columns at x {COLUMN_X:?}; a view-based NSTableView of three rows without a header in a scroll view framed {}; the window made key and main, AppleKeyboardUIMode (NSUserDefaults) and isFullKeyboardAccessEnabled read; per appearance: makeFirstResponder: nil, the cursor parked, rest captured (screencapture -o -l, <appearance>/focus_rings/rest.png), then {TABS} Tab key downs and ups posted one at a time, each followed by {EVENT_STEPS} pump steps and the window captured (tab-NN.png); then per control, the link last, the first responder cleared, the cursor parked, a real press at its centre (the table's: its second row's) captured during the press (pressed-<control>.png; the pop-up's menu closed by Escape), the cursor parked again and the window captured (clicked-<control>.png), the control set back; each capture's reads: the control the first responder is (a text field answers while it has a field editor) and its class, the table's selectedRow, and per control focusRingMaskBounds and the box of the pixels that differ from rest inside its frame grown by {RING_MARGIN} pt (points from the frame's top left)",
+        "a titled window (content {} from {}) of ten controls at the regular size, each sized to fit: row 0 a push button \"Button\", a check box \"Check\" off, a radio \"Radio\" off, an NSSwitch off, an NSSlider 0 to 100 at 50 widened to {SLIDER_WIDTH} pt; row 1 an NSSegmentedControl of three segments (One, Two, Six; segment 0 selected), an NSPopUpButton (Item 1, Item 2), a bezeled editable NSTextField \"Text\", a selectable label \"{LINK_TEXT}\" with NSLinkAttributeName {LINK_URL} over it (allowsEditingTextAttributes; Apple's QA1487), made by labelWithString: of an NSTextField subclass whose textView:clickedOnLink:atIndex: (asked by the field editor, whose delegate the label is, before it follows a link) records the click and answers YES, so a click opens no application (the link's click reads clickedOnLink_indexes, the indexes recorded, and app_isActive), columns at x {COLUMN_X:?}; a view-based NSTableView of three rows without a header in a scroll view framed {}; the window made key and main, AppleKeyboardUIMode (NSUserDefaults) and isFullKeyboardAccessEnabled read; per appearance: makeFirstResponder: nil, the cursor parked, rest captured (screencapture -o -l, <appearance>/focus_rings/rest.png), then {TABS} Tab key downs and ups posted one at a time, each followed by {EVENT_STEPS} pump steps and the window captured (tab-NN.png); then per control, the link last, the first responder cleared, the cursor parked, a real press at its centre (the table's: its second row's) captured during the press (pressed-<control>.png; the pop-up's menu closed by Escape), the cursor parked again and the window captured (clicked-<control>.png), the control set back; each capture's reads: the control the first responder is (a text field answers while it has a field editor) and its class, the table's selectedRow, and per control focusRingMaskBounds and the box of the pixels that differ from rest inside its frame grown by {RING_MARGIN} pt (points from the frame's top left); after the Tabs (run C), ring_timeout: the first responder cleared, one Tab posted, the window read and captured {EVENT_STEPS} pump steps later (timeout-00s.png) and again once {:?} have passed since the Tab (timeout-05s.png, timeout-10s.png; after_tab_ms the time each was taken), the run loop pumped between; table_row_selected: the first responder cleared, the table's row 1 selected (selectRowIndexes:byExtendingSelection: NO), read and captured (table-row-selected.png), then the table made first responder and read and captured again (table-row-selected-focused.png), the selection cleared; before the clicks. After every appearance, toolbar_window: a titled window (content {} from the same origin) whose NSToolbar (delegate-given items, in order) holds the items {TOOLBAR_BUTTONS:?}, each an NSButton (momentaryPushIn, bezel style toolbar, titled as its item, sized to fit) as the item's view (autovalidates NO, enabled), and whose content view holds a bezeled editable NSTextField \"Text\" placed as the main window's row 0 at x {}; presented and read (each view's frame, acceptsFirstResponder, canBecomeKeyView); per appearance: the first responder cleared, the cursor parked, rest captured (<appearance>/focus_rings_toolbar/rest.png), then {TOOLBAR_TABS} Tabs, each followed by {EVENT_STEPS} pump steps, read (which view the first responder is, the text field while it has a field editor, and its class) and captured (tab-NN.png), with per view its focusRingMaskBounds and the pixels changed from rest round it as above",
         rect_text(NSRect::new(NSPoint::new(0.0, 0.0), CONTENT)),
         point_text(ORIGIN),
         rect_text(TABLE_FRAME),
+        TIMEOUT_READS,
+        rect_text(NSRect::new(NSPoint::new(0.0, 0.0), TOOLBAR_CONTENT)),
+        COLUMN_X[1],
     )
 }

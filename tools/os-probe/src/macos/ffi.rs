@@ -363,6 +363,13 @@ pub(super) fn start_animation(indicator: &objc2_app_kit::NSProgressIndicator) {
     unsafe { indicator.startAnimation(None) };
 }
 
+/// `-[NSProgressIndicator stopAnimation:]` with no sender.
+pub(super) fn stop_animation(indicator: &objc2_app_kit::NSProgressIndicator) {
+    // SAFETY: an action-style method; a nil sender is what a programmatic
+    // call passes.
+    unsafe { indicator.stopAnimation(None) };
+}
+
 /// A token field's tokens: its object value an array of strings, as
 /// NSTokenField.h documents it.
 pub(super) fn set_tokens(field: &objc2_app_kit::NSTokenField, tokens: &NSArray<NSString>) {

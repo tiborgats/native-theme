@@ -8,13 +8,16 @@
 //! interrupted early, under an appearance change and under a window
 //! deactivation (U181, U182), and a text view's caret over a long time with
 //! typing, at a mixed-direction boundary and in a read-only text view (U328,
-//! U606). The workflow cuts each recording to its crop, frame by frame.
+//! U606), and (run C) a check box, a switch and a segmented control
+//! clicked on and off, and a spinner started and stopped. The workflow cuts
+//! each recording to its crop, frame by frame.
 
 use objc2::rc::Retained;
 use objc2::{MainThreadOnly, Message};
 use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSBezelStyle, NSButton, NSButtonType, NSControl,
-    NSControlSize, NSResponder, NSScreen, NSSearchField, NSTextView, NSView, NSWindow,
+    NSControlSize, NSProgressIndicator, NSProgressIndicatorStyle, NSResponder, NSScreen,
+    NSSearchField, NSSegmentedControl, NSSwitch, NSTextView, NSView, NSWindow,
 };
 use objc2_foundation::{NSOperatingSystemVersion, NSPoint, NSRange, NSRect, NSSize};
 use toml::Table;
@@ -43,6 +46,15 @@ const CARET_FRAME: NSRect = NSRect::new(NSPoint::new(20.0, 90.0), NSSize::new(80
 const MIXED_FRAME: NSRect = NSRect::new(NSPoint::new(140.0, 90.0), NSSize::new(120.0, 30.0));
 const READ_ONLY_FRAME: NSRect = NSRect::new(NSPoint::new(300.0, 90.0), NSSize::new(80.0, 30.0));
 const TICKER_FRAME: NSRect = NSRect::new(NSPoint::new(504.0, 284.0), NSSize::new(8.0, 8.0));
+/// Run C's controls, right of the others: a check box, a switch and a
+/// segmented control sized to fit from their origins, and a regular
+/// spinner at its frame.
+const CHECK_ORIGIN: NSPoint = NSPoint::new(300.0, 250.0);
+const SWITCH_ORIGIN: NSPoint = NSPoint::new(420.0, 250.0);
+const SEGMENT_ORIGIN: NSPoint = NSPoint::new(300.0, 200.0);
+const SPINNER_FRAME: NSRect = NSRect::new(NSPoint::new(420.0, 140.0), NSSize::new(32.0, 32.0));
+/// The segmented control's segments.
+const SEGMENTS: [&str; 3] = ["One", "Two", "Six"];
 
 /// How far each recording's crop reaches round its subject, in points.
 const CROP_MARGIN: f64 = 12.0;
@@ -73,6 +85,10 @@ struct Controls {
     caret: Retained<NSTextView>,
     mixed: Retained<NSTextView>,
     read_only: Retained<NSTextView>,
+    check: Retained<NSButton>,
+    switch: Retained<NSSwitch>,
+    segmented: Retained<NSSegmentedControl>,
+    spinner: Retained<NSProgressIndicator>,
 }
 
 /// `[macos.button_pass.motion]`.
@@ -120,7 +136,7 @@ pub(super) fn motion_table(pass: &Pass<'_>, version: &NSOperatingSystemVersion) 
         Some(g) => Some::<&NSView>(g),
         None => None,
     };
-    let named: [(&str, Option<&NSView>); 8] = [
+    let named: [(&str, Option<&NSView>); 12] = [
         ("push", Some::<&NSView>(&c.push)),
         ("glass", glass_view),
         ("radio_a", Some::<&NSView>(&c.radio_a)),
@@ -129,6 +145,10 @@ pub(super) fn motion_table(pass: &Pass<'_>, version: &NSOperatingSystemVersion) 
         ("caret", Some::<&NSView>(&c.caret)),
         ("mixed", Some::<&NSView>(&c.mixed)),
         ("read_only", Some::<&NSView>(&c.read_only)),
+        ("checkbox", Some::<&NSView>(&c.check)),
+        ("switch", Some::<&NSView>(&c.switch)),
+        ("segmented", Some::<&NSView>(&c.segmented)),
+        ("spinner", Some::<&NSView>(&c.spinner)),
     ];
     for (name, view) in named {
         if let Some(view) = view {
@@ -203,6 +223,10 @@ fn reset(c: &Controls) {
     c.caret.setSelectedRange(NSRange::new(CARET_TEXT.len(), 0));
     c.radio_a.setState(0);
     c.radio_b.setState(0);
+    c.check.setState(0);
+    c.switch.setState(0);
+    c.segmented.setSelectedSegment(0);
+    ffi::stop_animation(&c.spinner);
     let _ = c.window.makeFirstResponder(None);
     c.window.makeKeyAndOrderFront(None);
 }
@@ -264,6 +288,37 @@ fn build(pass: &Pass<'_>, version: &NSOperatingSystemVersion) -> Result<Controls
     let mixed_len = MIXED_TEXT.encode_utf16().count();
     let mixed = text(MIXED_FRAME, MIXED_TEXT, MIXED_CARET.min(mixed_len), true);
     let read_only = text(READ_ONLY_FRAME, CARET_TEXT, 1, false);
+    let check = NSButton::new(mtm);
+    check.setButtonType(NSButtonType::Switch);
+    check.setTitle(&ns("Check"));
+    control_common(&check, NSControlSize::Regular);
+    check.setState(0);
+    check.sizeToFit();
+    check.setFrameOrigin(CHECK_ORIGIN);
+    content.addSubview(&check);
+    let switch = NSSwitch::new(mtm);
+    control_common(&switch, NSControlSize::Regular);
+    switch.setState(0);
+    switch.sizeToFit();
+    switch.setFrameOrigin(SWITCH_ORIGIN);
+    content.addSubview(&switch);
+    let segmented = NSSegmentedControl::new(mtm);
+    segmented.setSegmentCount(3);
+    for (i, label) in (0_isize..).zip(SEGMENTS) {
+        segmented.setLabel_forSegment(&ns(label), i);
+    }
+    segmented.setSelectedSegment(0);
+    control_common(&segmented, NSControlSize::Regular);
+    segmented.sizeToFit();
+    segmented.setFrameOrigin(SEGMENT_ORIGIN);
+    content.addSubview(&segmented);
+    let spinner =
+        NSProgressIndicator::initWithFrame(NSProgressIndicator::alloc(mtm), SPINNER_FRAME);
+    spinner.setStyle(NSProgressIndicatorStyle::Spinning);
+    spinner.setIndeterminate(true);
+    spinner.setControlSize(NSControlSize::Regular);
+    spinner.setDisplayedWhenStopped(true);
+    content.addSubview(&spinner);
     Ok(Controls {
         window,
         content,
@@ -275,6 +330,10 @@ fn build(pass: &Pass<'_>, version: &NSOperatingSystemVersion) -> Result<Controls
         caret,
         mixed,
         read_only,
+        check,
+        switch,
+        segmented,
+        spinner,
     })
 }
 
@@ -505,6 +564,79 @@ fn recordings<'a>(
             sample_cursor: false,
         },
     ));
+
+    let toggles: [(&'static str, &NSView); 2] = [("checkbox", &c.check), ("switch", &c.switch)];
+    for (name, view) in toggles {
+        let at = quartz_centre(pass, view);
+        let mut posts = Vec::new();
+        click(&mut posts, 3000, 100, at, "click on");
+        click(&mut posts, 5000, 100, at, "click off");
+        posts.push(post(6500, "move to the park point", Posted::Move(park)));
+        list.push((
+            name,
+            Recording {
+                stem: format!("{key}/{name}"),
+                crop: grown(screen_frame(view), CROP_MARGIN),
+                seconds: 8,
+                cursor: false,
+                actions: Vec::new(),
+                posts,
+                sample: Some(view.retain()),
+                sample_cursor: false,
+            },
+        ));
+    }
+
+    let segment_view: &NSView = &c.segmented;
+    let segment_frame = screen_frame(segment_view);
+    let segment_at = |i: f64| {
+        #[allow(clippy::cast_precision_loss)]
+        let n = SEGMENTS.len() as f64;
+        let x = segment_frame.size.width * (2.0 * i + 1.0) / (2.0 * n);
+        timeline::quartz_at(pass, segment_view, x, segment_frame.size.height / 2.0)
+    };
+    let mut posts = Vec::new();
+    click(&mut posts, 3000, 100, segment_at(1.0), "click Two");
+    click(&mut posts, 5000, 100, segment_at(0.0), "click One");
+    posts.push(post(6500, "move to the park point", Posted::Move(park)));
+    list.push((
+        "segmented",
+        Recording {
+            stem: format!("{key}/segmented"),
+            crop: grown(segment_frame, CROP_MARGIN),
+            seconds: 8,
+            cursor: false,
+            actions: Vec::new(),
+            posts,
+            sample: Some(segment_view.retain()),
+            sample_cursor: false,
+        },
+    ));
+
+    let spinner: &NSProgressIndicator = &c.spinner;
+    let spinner_view: &NSView = spinner;
+    list.push((
+        "spinner",
+        Recording {
+            stem: format!("{key}/spinner"),
+            crop: grown(screen_frame(spinner_view), CROP_MARGIN),
+            seconds: 8,
+            cursor: false,
+            actions: vec![
+                action(2000, "startAnimation", move || {
+                    ffi::start_animation(spinner);
+                    out::text("done")
+                }),
+                action(6000, "stopAnimation", move || {
+                    ffi::stop_animation(spinner);
+                    out::text("done")
+                }),
+            ],
+            posts: Vec::new(),
+            sample: Some(spinner_view.retain()),
+            sample_cursor: false,
+        },
+    ));
     list
 }
 
@@ -524,9 +656,13 @@ fn union(a: NSRect, b: NSRect) -> NSRect {
 
 fn method_text() -> String {
     format!(
-        "a titled window (empty title, content {} from {}) holding, in its content view (bottom-left origin): a regular push button (NSButton, momentaryPushIn, bezelStyle push, title \"Button\", system font of the regular size, sized to fit) from {}; on macOS 26 the same with bezelStyle glass from {}; two radio buttons (buttonType radio, titles \"One\" and \"Two\", state off, both with the action updateWindows at NSApp, so they form one group) from {} and {}; an NSSearchField {}; three NSTextViews: editable \"{CARET_TEXT}\" with the insertion point at its end {}, editable \"{}\" (a left-to-right run, a space and three Hebrew letters) with the insertion point at UTF-16 index {MIXED_CARET} (between the space and the first Hebrew letter) {}, and a selectable, non-editable \"{CARET_TEXT}\" with the insertion point at index 1 {}; and a ticker (an NSBox, custom, no border) {}; a second titled window {} for focus-deactivate. The window presented as the key mode presents (made key, the application active), the cursor parked {}. Per appearance (the window's appearance set, the run loop pumped {SETTLE_STEPS} steps), each recording: makeFirstResponder: nil, then `screencapture -x -v -V<seconds> <appearance>/<name>.mov` (the whole main display) while a worker thread posts CGEvents (mouse moved, left mouse down, up, dragged; key down and up) at the HID event tap at its planned times and the main thread runs its actions at theirs, pumping the run loop in steps of 5 ms between; a repeating NSTimer in the run loop's common modes (so it fires inside AppKit's mouse tracking too) flips the ticker black and white every 5 ms and, where the recording names a view, reads its alphaValue and the presentation layers of its layer tree (3 levels, at most 16 layers: path, class, opacity, bounds size, affine transform, the 3D transform's m33, m34 and m43; the model layer where none is presented), keeping each reading that differs from the one before as a sample, its time counted from starting screencapture; <name>.crop holds ffmpeg's crop=w:h:x:y in pixels for the subject's screen frame grown by {CROP_MARGIN} pt. After each recording the search field is emptied, the caret text view's text and insertion point restored, both radios set off and the window made key again. Per appearance, before its recordings, the park point is read on the main thread as the park reads it, and where windowNumberAtPoint: there gives the probe's window it is where the recordings move the cursor off a control (park_quartz_xy), else no recording is made and the appearance is the error; before each recording, on the main thread, windowNumberAtPoint: is read at every mouse event's point and, where it types, NSApp isActive (post_points_checked): where one is another window, or the application is not active, nothing is recorded or posted and the recording is the error. The recordings: press-push and press-glass (move in at 2 s; a press held 1 s from 3 s; clicks released 80, 150 and 250 ms after their mouse-down at 5, 6 and 7 s; moved to the park point at 8 s, in again at 8.5 s, a press 100 ms later held 600 ms; to the park point at 10 s; 12 s; the button sampled); radio (clicks of 100 ms on One at 3 s, Two at 5 s, One at 7 s; moved to the park point at 8 s; 9 s; One sampled); search-cancel (the field made first responder at 2.5 s, a and s typed at 3 and 3.2 s, Escape at 5 s, d at 6.5 s, the program empties it at 8 s; 10 s); focus-interrupt (the push button made first responder at 3, 4.5 and 6 s and resigned 70, 120 and 170 ms later; made first responder at 7.5 s, the window's appearance set to the other one at 7.6 s and back at 9 s, resigned at 10 s; 12 s; the button sampled); focus-deactivate (the push button first responder at 3 s, the second window made key at 3.1 s, this window key again at 5 s, the second ordered out at 5.1 s, resigned at 7 s; 9 s); caret-long (the editable text view first responder at 2 s, a, s, d typed from 30 s 150 ms apart, resigned at 38 s; 40 s); caret-mixed and caret-read-only (first responder at 2 s, resigned at 7 s; 8 s). Each key is typed as a key-down and a key-up 40 ms later (virtual key codes 0, 1, 2 and 53 of HIToolbox's Events.h); each click as a mouse-down and a mouse-up at the view's centre",
+        "a titled window (empty title, content {} from {}) holding, in its content view (bottom-left origin): a check box (NSButton, buttonType switch, title \"Check\", off, regular, sized to fit) from {}, an NSSwitch (off, regular, sized to fit) from {}, an NSSegmentedControl of the segments {SEGMENTS:?} (segment 0 selected, regular, sized to fit) from {}, an NSProgressIndicator (style spinning, indeterminate, regular, displayedWhenStopped) {}; a regular push button (NSButton, momentaryPushIn, bezelStyle push, title \"Button\", system font of the regular size, sized to fit) from {}; on macOS 26 the same with bezelStyle glass from {}; two radio buttons (buttonType radio, titles \"One\" and \"Two\", state off, both with the action updateWindows at NSApp, so they form one group) from {} and {}; an NSSearchField {}; three NSTextViews: editable \"{CARET_TEXT}\" with the insertion point at its end {}, editable \"{}\" (a left-to-right run, a space and three Hebrew letters) with the insertion point at UTF-16 index {MIXED_CARET} (between the space and the first Hebrew letter) {}, and a selectable, non-editable \"{CARET_TEXT}\" with the insertion point at index 1 {}; and a ticker (an NSBox, custom, no border) {}; a second titled window {} for focus-deactivate. The window presented as the key mode presents (made key, the application active), the cursor parked {}. Per appearance (the window's appearance set, the run loop pumped {SETTLE_STEPS} steps), each recording: makeFirstResponder: nil, then `screencapture -x -v -V<seconds> <appearance>/<name>.mov` (the whole main display) while a worker thread posts CGEvents (mouse moved, left mouse down, up, dragged; key down and up) at the HID event tap at its planned times and the main thread runs its actions at theirs, pumping the run loop in steps of 5 ms between; a repeating NSTimer in the run loop's common modes (so it fires inside AppKit's mouse tracking too) flips the ticker black and white every 5 ms and, where the recording names a view, reads its alphaValue and the presentation layers of its layer tree (3 levels, at most 16 layers: path, class, opacity, bounds size, affine transform, the 3D transform's m33, m34 and m43; the model layer where none is presented), keeping each reading that differs from the one before as a sample, its time counted from starting screencapture; <name>.crop holds ffmpeg's crop=w:h:x:y in pixels for the subject's screen frame grown by {CROP_MARGIN} pt. After each recording the search field is emptied, the caret text view's text and insertion point restored, both radios, the check box and the switch set off, segment 0 selected, the spinner stopped and the window made key again. Per appearance, before its recordings, the park point is read on the main thread as the park reads it, and where windowNumberAtPoint: there gives the probe's window it is where the recordings move the cursor off a control (park_quartz_xy), else no recording is made and the appearance is the error; before each recording, on the main thread, windowNumberAtPoint: is read at every mouse event's point and, where it types, NSApp isActive (post_points_checked): where one is another window, or the application is not active, nothing is recorded or posted and the recording is the error. The recordings: press-push and press-glass (move in at 2 s; a press held 1 s from 3 s; clicks released 80, 150 and 250 ms after their mouse-down at 5, 6 and 7 s; moved to the park point at 8 s, in again at 8.5 s, a press 100 ms later held 600 ms; to the park point at 10 s; 12 s; the button sampled); radio (clicks of 100 ms on One at 3 s, Two at 5 s, One at 7 s; moved to the park point at 8 s; 9 s; One sampled); checkbox and switch (clicks of 100 ms at 3 s, on, and 5 s, off; moved to the park point at 6.5 s; 8 s; the control sampled); segmented (clicks of 100 ms on the middle of segment Two at 3 s and of segment One at 5 s, each segment taken as a third of the control's width; moved to the park point at 6.5 s; 8 s; sampled); spinner (startAnimation: at 2 s, stopAnimation: at 6 s; 8 s; sampled); search-cancel (the field made first responder at 2.5 s, a and s typed at 3 and 3.2 s, Escape at 5 s, d at 6.5 s, the program empties it at 8 s; 10 s); focus-interrupt (the push button made first responder at 3, 4.5 and 6 s and resigned 70, 120 and 170 ms later; made first responder at 7.5 s, the window's appearance set to the other one at 7.6 s and back at 9 s, resigned at 10 s; 12 s; the button sampled); focus-deactivate (the push button first responder at 3 s, the second window made key at 3.1 s, this window key again at 5 s, the second ordered out at 5.1 s, resigned at 7 s; 9 s); caret-long (the editable text view first responder at 2 s, a, s, d typed from 30 s 150 ms apart, resigned at 38 s; 40 s); caret-mixed and caret-read-only (first responder at 2 s, resigned at 7 s; 8 s). Each key is typed as a key-down and a key-up 40 ms later (virtual key codes 0, 1, 2 and 53 of HIToolbox's Events.h); each click as a mouse-down and a mouse-up at the view's centre",
         rect_text(NSRect::new(NSPoint::new(0.0, 0.0), WINDOW_FRAME.size)),
         point_text(WINDOW_FRAME.origin),
+        point_text(CHECK_ORIGIN),
+        point_text(SWITCH_ORIGIN),
+        point_text(SEGMENT_ORIGIN),
+        rect_text(SPINNER_FRAME),
         point_text(PUSH_ORIGIN),
         point_text(GLASS_ORIGIN),
         point_text(RADIO_A_ORIGIN),
@@ -562,6 +698,10 @@ pub(super) fn park_cases() -> Vec<super::ParkCase> {
             ("caret-long", grown(CARET_FRAME, CROP_MARGIN)),
             ("caret-mixed", grown(MIXED_FRAME, CROP_MARGIN)),
             ("caret-read-only", grown(READ_ONLY_FRAME, CROP_MARGIN)),
+            ("checkbox", fitted(CHECK_ORIGIN)),
+            ("switch", fitted(SWITCH_ORIGIN)),
+            ("segmented", fitted(SEGMENT_ORIGIN)),
+            ("spinner", grown(SPINNER_FRAME, CROP_MARGIN)),
         ],
     }]
 }

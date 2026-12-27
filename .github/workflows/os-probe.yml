@@ -25,7 +25,7 @@ on:
         required: false
         default: ""
       passes:
-        description: "The probe job's passes, comma-separated without spaces (probe, button, symbols, sdk-headers, button-focus, focus-transition, button-contrast, button-accent, button-not-key, button-inactive, button-key-not-main, button-main-not-key, button-inactive-contrast, probe-rt-off, probe-contrast, probe-tinting-off, probe-rt-tinting-off, probe-accent, probe-contrast-accent, button-focus-accent, reads, reads-accent, reads-rtl, events, motion, motion-reduce-motion-off, colors, colors-highlight-red, probe-not-key, app-bundle, controls, controls-accent, menus, dialogs, text, focus-rings, window, interaction, menus-contrast, dialogs-contrast, text-contrast, controls-contrast, menus-reduce-motion-off, dialogs-reduce-motion-off); empty runs every pass, each pass of each image a job of its own. The image's settings and wallpaper are recorded always"
+        description: "The probe job's passes, comma-separated without spaces (probe, button, symbols, sdk-headers, button-focus, focus-transition, button-contrast, button-accent, button-not-key, button-inactive, button-key-not-main, button-main-not-key, button-inactive-contrast, probe-rt-off, probe-contrast, probe-tinting-off, probe-rt-tinting-off, probe-accent, probe-contrast-accent, button-focus-accent, reads, reads-accent, reads-rtl, events, motion, motion-reduce-motion-off, colors, colors-highlight-red, probe-not-key, app-bundle, controls, controls-accent, menus, dialogs, text, focus-rings, window, interaction, menus-contrast, dialogs-contrast, text-contrast, controls-contrast, menus-reduce-motion-off, dialogs-reduce-motion-off, menus-rt-on, dialogs-rt-on, window-rt-on); empty runs every pass, each pass of each image a job of its own. The image's settings and wallpaper are recorded always"
         required: false
         default: ""
       images:
@@ -88,7 +88,8 @@ jobs:
                    "colors", "colors-highlight-red", "probe-not-key", "app-bundle", "controls",
                    "controls-accent", "menus", "dialogs", "text", "focus-rings", "window",
                    "interaction", "menus-contrast", "dialogs-contrast", "text-contrast",
-                   "controls-contrast", "menus-reduce-motion-off", "dialogs-reduce-motion-off"]
+                   "controls-contrast", "menus-reduce-motion-off", "dialogs-reduce-motion-off",
+                   "menus-rt-on", "dialogs-rt-on", "window-rt-on"]
           asked = [p for p in os.environ["PASSES"].split(",") if p] or every
           unknown = [p for p in asked if p not in every]
           if unknown:
@@ -649,8 +650,12 @@ jobs:
       # stepped distances and gaps, drags of selected text after stepped
       # holds and distances, the tool tip's appearance, and per appearance
       # two recordings, typing with the cursor drawn and a drag over a
-      # table, a text view and a spring-loaded button, with the image's
-      # settings; then the recordings cut as the motion pass's are.
+      # table, a text view and a spring-loaded button; then the recordings
+      # cut as the motion pass's are. Reduce Transparency is turned off
+      # first, as for the controls pass, so the tool tip's panel shows its
+      # material (run B): settings.txt records the image's value, the
+      # write's exit status and the value read back, and the step fails
+      # where the read-back is not 0; the other settings are the image's.
       - name: Run the events pass (macOS)
         if: runner.os == 'macOS' && matrix.pass == 'events'
         continue-on-error: true
@@ -658,7 +663,19 @@ jobs:
           set +e
           out=os-probe-out/button-pass-events
           mkdir -p "$out"
-          echo "no setting changed" > "$out/settings.txt"
+          defaults write com.apple.universalaccess reduceTransparency -bool false
+          status=$?
+          read_back="$(defaults read com.apple.universalaccess reduceTransparency 2>&1)"
+          {
+            echo "image's reduceTransparency: $(cat "$RUNNER_TEMP/universalaccess/reduceTransparency" 2>/dev/null || echo 'not recorded')"
+            echo "write reduceTransparency false: exit $status"
+            echo "read back: $read_back"
+          } > "$out/settings.txt" 2>&1
+          cat "$out/settings.txt"
+          if [ "$read_back" != "0" ]; then
+            echo "::error::reduceTransparency reads back '$read_back', not 0"
+            exit 1
+          fi
           cargo run -p native-theme-os-probe --release -- --out "$out" --button-pass --events
       # The passes of the other platforms' measurement (probe-passes.md, runs
       # 2 and 3): menus (--menus, P2), dialogs (--dialogs, P3), text (--text,
@@ -669,7 +686,8 @@ jobs:
       # menus-reduce-motion-off and dialogs-reduce-motion-off (reduceMotion
       # false). menus, dialogs and window, which capture materials, and their
       # variants turn Reduce Transparency off first, as the controls pass
-      # does; focus-rings runs twice, with AppleKeyboardUIMode 2 (keyboard
+      # does, but for menus-rt-on, dialogs-rt-on and window-rt-on (run C),
+      # which write it on (true, read back 1), as the images set it; focus-rings runs twice, with AppleKeyboardUIMode 2 (keyboard
       # navigation on) into button-pass-focus-rings-kbd-2/ and 0 (off) into
       # button-pass-focus-rings-kbd-0/, interaction into
       # button-pass-interaction/, every other pass into <pass>/. Each
@@ -685,7 +703,7 @@ jobs:
         if: >-
           runner.os == 'macOS' && contains(fromJSON('["menus", "dialogs", "text", "window", "focus-rings",
           "interaction", "menus-contrast", "dialogs-contrast", "text-contrast", "menus-reduce-motion-off",
-          "dialogs-reduce-motion-off"]'), matrix.pass)
+          "dialogs-reduce-motion-off", "menus-rt-on", "dialogs-rt-on", "window-rt-on"]'), matrix.pass)
         run: |
           set +e
           pass="${{ matrix.pass }}"
@@ -720,7 +738,7 @@ jobs:
             menus*) flags="--menus" ;;
             dialogs*) flags="--dialogs" ;;
             text*) flags="--text" ;;
-            window) flags="--window" ;;
+            window*) flags="--window" ;;
             focus-rings) flags="--button-pass --focus-rings" ;;
             interaction) flags="--button-pass --interaction" ;;
           esac
@@ -745,6 +763,7 @@ jobs:
                 echo "image's $key: $(cat "$RUNNER_TEMP/universalaccess/$key" 2>/dev/null || echo 'not recorded')"
               done
               case "$pass" in
+                *-rt-on) set_setting com.apple.universalaccess reduceTransparency -bool true 1 ;;
                 menus*|dialogs*|window) set_setting com.apple.universalaccess reduceTransparency -bool false 0 ;;
               esac
               case "$pass" in
@@ -802,12 +821,19 @@ jobs:
             tail -n 6 "$out/settings.txt"
           done
           exit $worst
+      # The dialogs passes' sheet recordings (run C) are cut the same way,
+      # from os-probe-out/<pass>/, whatever the pass's step did.
       - name: Cut the motion and events recordings into frames (macOS)
-        if: runner.os == 'macOS' && (matrix.pass == 'motion' || matrix.pass == 'motion-reduce-motion-off' || matrix.pass == 'events')
+        if: >-
+          always() && runner.os == 'macOS' && (matrix.pass == 'motion' || matrix.pass == 'motion-reduce-motion-off'
+          || matrix.pass == 'events' || startsWith(matrix.pass, 'dialogs'))
         continue-on-error: true
         run: |
           set +e
-          out="os-probe-out/button-pass-${{ matrix.pass }}"
+          case "${{ matrix.pass }}" in
+            dialogs*) out="os-probe-out/${{ matrix.pass }}" ;;
+            *) out="os-probe-out/button-pass-${{ matrix.pass }}" ;;
+          esac
           log="$out/ffmpeg.txt"
           {
             if ! command -v ffmpeg >/dev/null; then
