@@ -656,6 +656,16 @@ struct SchemeColors {
     /// title's colour, the minimize, maximize and restore fills and glyphs
     /// and the window icon's ink then not stated.
     title_text_unread: [bool; 2],
+    /// Whether the Header set's background, in an active and an inactive
+    /// window, is one the system's colours leave unknown to the client
+    /// ([`OsColors::kde_header_unread`],
+    /// [`OsColors::kde_header_inactive_background_unread`]): the tools
+    /// area's fill and `colors.header`'s background then not stated.
+    header_background_unread: [bool; 2],
+    /// Whether the Header set's text is one the system's colours leave
+    /// unknown ([`OsColors::kde_header_unread`]): `colors.header`'s text
+    /// then not stated.
+    header_foreground_unread: bool,
 }
 
 /// The light scheme's constants.
@@ -1411,6 +1421,8 @@ const LIGHT: SchemeColors = SchemeColors {
     invalid_title_ink: [None; 2],
     title_bar_unread: [false; 2],
     title_text_unread: [false; 2],
+    header_background_unread: [false; 2],
+    header_foreground_unread: false,
 };
 
 /// The dark scheme's constants.
@@ -2103,6 +2115,8 @@ const DARK: SchemeColors = SchemeColors {
     invalid_title_ink: [None; 2],
     title_bar_unread: [false; 2],
     title_text_unread: [false; 2],
+    header_background_unread: [false; 2],
+    header_foreground_unread: false,
 };
 
 /// The UI font's family.
@@ -4226,8 +4240,9 @@ const MENU_SCROLLER_HEIGHT: f32 = 10.0;
 const MENU_SCROLLER_ARROW_SIZE: f32 = 10.0;
 
 /// The pen of every Breeze arrow.
-// `menu.submenu_arrow`, `combo_box.chevron`, `expander.arrow` stroke width: kde-more.md K42: pen 1
-// (1.001), square ends, mitred corner (breezehelper.cpp `renderArrow` at breeze v6.8.4)
+// `menu.submenu_arrow`, `menu.scroller_arrow`, `combo_box.chevron`, `expander.arrow` stroke width:
+// kde-more.md K42: pen 1 (1.001), square ends, mitred corner (breezehelper.cpp `renderArrow` at
+// breeze v6.8.4)
 const ARROW_STROKE_WIDTH: f32 = 1.001;
 
 /// The check mark: one open line in the box of 16, normalised.
@@ -5882,6 +5897,8 @@ fn lay_system_over(c: &mut SchemeColors, os: &OsColors) {
     ];
     c.title_bar_unread = os.kde_title_bar_unread;
     c.title_text_unread = os.kde_title_text_unread;
+    c.header_background_unread = [header_bg_unread, os.kde_header_inactive_background_unread];
+    c.header_foreground_unread = header_fg_unread;
 
     derive(
         c,
@@ -6019,6 +6036,8 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette) {
     c.invalid_title_ink = [None; 2];
     c.title_bar_unread = [false; 2];
     c.title_text_unread = [false; 2];
+    c.header_background_unread = [false; 2];
+    c.header_foreground_unread = false;
     c.window_foreground_muted = p.foreground_muted;
     c.view_foreground_muted = Some(p.foreground_muted);
     c.placeholder = p.foreground_muted;
@@ -6231,12 +6250,14 @@ pub(crate) fn kde_scheme_under_accent(file: &KdeSchemeFile, accent: Color) -> Os
             pair(inactive_bg, inactive_fg, surfaces.title_bar_inactive),
         )
     };
-    // A title bar colour the file leaves unread stays so where the accent writes none over it
+    // A title bar colour the file leaves unknown (none, or four numbers kept with their alpha) stays
+    // so where the accent writes no other colour over it
+    let file_bars = (surfaces.title_bar, surfaces.title_bar_inactive);
     let written_over = |unread: [bool; 2], of: fn(SurfaceColors) -> Option<Color>| {
         let [active_unread, inactive_unread] = unread;
         [
-            active_unread && title_bars.0.and_then(of).is_none(),
-            inactive_unread && title_bars.1.and_then(of).is_none(),
+            active_unread && title_bars.0.and_then(of) == file_bars.0.and_then(of),
+            inactive_unread && title_bars.1.and_then(of) == file_bars.1.and_then(of),
         ]
     };
     let view = |key, file| active(S::View, key, file);
@@ -8206,15 +8227,19 @@ fn roles(
         // in an inactive window kde-more.md K916 (measured, kwin_wayland 6.8.4 --virtual, default
         // kwinrc, scale 1, another top-level window active): the background #eff0f1 / #202326,
         // the Inactive Header one the tools area takes (kde.md B17), the text as in an active
-        // window
+        // window; where the system's colours leave the Header set's background or text unknown
+        // (`header_background_unread`, `header_foreground_unread`), not stated, the preset's not
+        // standing in
         header: palette.map_or(
             SurfaceColors::new(
-                Some(if window_active {
-                    c.toolbar_background
+                if window_active {
+                    let [active_unread, _] = c.header_background_unread;
+                    (!active_unread).then_some(c.toolbar_background)
                 } else {
-                    c.title_bar_inactive_background
-                }),
-                Some(c.header_foreground),
+                    let [_, inactive_unread] = c.header_background_unread;
+                    (!inactive_unread).then_some(c.title_bar_inactive_background)
+                },
+                (!c.header_foreground_unread).then_some(c.header_foreground),
                 None,
                 None,
                 None,
@@ -11653,11 +11678,22 @@ fn window(
         frame.apply(&background);
         frame_maximized.apply(&background);
     }
-    // `window.border.line_width`, `window.border.corner_radius`: platform-facts.md (§2.2), kde.md
-    // U27, U26: `PenWidth::Frame` 1 (breezemetrics.h:25 at breeze v6.8.2) and the window's radius,
-    // 5 (breeze.h:29, breezedecoration.cpp:875 at breeze v6.8.2); the line kde.md B16
+    // The outline mixes the title bar's colour (kde.md B16, [`derive_s_3_2`]): where the system's
+    // colours leave that bar unknown, not stated, the preset's not standing in
+    let [active_bar_unread, inactive_bar_unread] = c.title_bar_unread;
+    let bar_unread = if active {
+        active_bar_unread
+    } else {
+        inactive_bar_unread
+    };
+    if !bar_unread {
+        // `window.border.line_width`: platform-facts.md (§2.2), kde.md U27: `PenWidth::Frame` 1
+        // (breezemetrics.h:25 at breeze v6.8.2); the line kde.md B16
+        frame.apply(&quick_line(layout.border_width, line));
+    }
+    // `window.border.corner_radius`: platform-facts.md (§2.2), kde.md U26: the window's radius, 5
+    // (breeze.h:29, breezedecoration.cpp:875 at breeze v6.8.2)
     for prop in [
-        quick_line(layout.border_width, line),
         PartProp::Corners(Corners::uniform(layout.corner_radius_lg)),
         shadows(layers),
     ] {
@@ -11694,12 +11730,11 @@ fn window(
     // A title bar's background or text the system's colours leave unknown (an unread value, or an
     // invalid one with the inactive effects on; not measured): not stated, the preset's not
     // standing in; the text's as under an invalid title text whose colour is not stated
-    let [active_bar_unread, inactive_bar_unread] = c.title_bar_unread;
     let [active_text_unread, inactive_text_unread] = c.title_text_unread;
-    let (bar_unread, text_unread) = if active {
-        (active_bar_unread, active_text_unread)
+    let text_unread = if active {
+        active_text_unread
     } else {
-        (inactive_bar_unread, inactive_text_unread)
+        inactive_text_unread
     };
     let title_bar_fill = (!bar_unread).then_some(title_bar_fill);
     let title_color = title_color.filter(|_| !text_unread);
@@ -11743,11 +11778,14 @@ fn window(
     // colour (measured M2, the inactive tool bar, which paints nothing of its own, K950), R9: the
     // window's fill where Breeze draws no tools area, the line drawn either way ([`bar_background`])
     let mut tools_area = PartStyle::default();
-    for prop in [
-        fill(bar_background(c, active)),
-        bottom_line(TOOLBAR_BORDER_WIDTH, c.toolbar_border),
-    ] {
-        tools_area.apply(&prop);
+    if let Some(background) = bar_background(c, active) {
+        tools_area.apply(&fill(background));
+    }
+    // The line mixes the Header set's background and text (platform-facts.md (§2.13), the Header
+    // set's separatorColor()): where the system's colours leave either unknown, not stated
+    let [header_bg_unread, _] = c.header_background_unread;
+    if !(header_bg_unread || c.header_foreground_unread) {
+        tools_area.apply(&bottom_line(TOOLBAR_BORDER_WIDTH, c.toolbar_border));
     }
     // `window.caption_button(WindowIcon)`: kde-more.md K952 (measured, as corrected 2026-12-25):
     // the icon's 20 x 20 box at (4, 4) of a left-to-right title bar; K972 (measured, probe Q43, as
@@ -13077,6 +13115,9 @@ fn menu(
         .base([
             IconProp::Color(c.arrow),
             IconProp::Size(MENU_SCROLLER_ARROW_SIZE),
+            // `menu.scroller_arrow` stroke width: kde-more.md K42: every Breeze arrow's pen, 1.001
+            // (breezehelper.cpp `renderArrow` at breeze v6.8.4)
+            IconProp::StrokeWidth(Some(ARROW_STROKE_WIDTH)),
         ])
         .build();
     // `menu.label_centring`: kde-more.md K181 (measured, twelve fonts of twelve): the line's top
@@ -13112,14 +13153,18 @@ fn menu(
 /// the bars', the window's fill staying its own); the
 /// window's background where Breeze does not draw the tools area (kde.md R9:
 /// breezestyle.cpp `drawWidgetPrimitive` at breeze v6.8.4 guards the fill
-/// alone, the line below it is drawn either way).
-fn bar_background(c: &SchemeColors, window_active: bool) -> Color {
+/// alone, the line below it is drawn either way). `None` where the
+/// system's colours leave that Header background unknown
+/// ([`SchemeColors::header_background_unread`]), the preset's not standing
+/// in.
+fn bar_background(c: &SchemeColors, window_active: bool) -> Option<Color> {
+    let [active_unread, inactive_unread] = c.header_background_unread;
     if !c.tools_area_drawn {
-        c.window_background
+        Some(c.window_background)
     } else if window_active {
-        c.toolbar_background
+        (!active_unread).then_some(c.toolbar_background)
     } else {
-        c.title_bar_inactive_background
+        (!inactive_unread).then_some(c.title_bar_inactive_background)
     }
 }
 

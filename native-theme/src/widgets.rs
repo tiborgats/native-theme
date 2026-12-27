@@ -955,15 +955,18 @@ pub enum ListInteraction {
     ///   and Q78, a `QTableWidget` and a `QListWidget`, dark, scale 1, both
     ///   directions; right to left Left and Right, with Control too, trade
     ///   places, Tab, Ctrl+Tab, Home and End do not, and nothing else
-    ///   differs but the vertical header below):
+    ///   differs but the Shift anchor with no current item and the vertical
+    ///   header below):
     ///   * *Space* on the current row (K1260, K1273): `ExtendedSelection`
     ///     adds it and keeps it on a second Space, a selected one with other
     ///     rows unchanged; Ctrl+Space turns the current row alone over;
     ///     `MultiSelection` turns it alone over on both; `ContiguousSelection`
     ///     selects it alone on both, dropping the others; `SingleSelection`
     ///     with several rows selected (by code alone) selects it alone on
-    ///     Space and turns it alone over on Ctrl+Space. The current row never
-    ///     moves; a table selecting columns the same with columns.
+    ///     Space, dropping the others, while Ctrl+Space deselects it and
+    ///     keeps the others, and a second Ctrl+Space, or Space after it,
+    ///     selects it alone, dropping them. The current row never moves; a
+    ///     table selecting columns the same with columns.
     ///   * *A table selecting columns* (K1258) follows the same rules with
     ///     columns: `ExtendedSelection` extends by Shift+Left and Shift+Right
     ///     from the anchor column, Ctrl+arrows move the current cell alone,
@@ -1000,7 +1003,10 @@ pub enum ListInteraction {
     ///     mode, the context menu following with the modifier; a plain right
     ///     press under `MultiSelection` the same. The row a plain right press
     ///     made current is the anchor of a following Shift+click or
-    ///     Shift+Down, whose range replaces the selection (K1267). In a table
+    ///     Shift+Down, whose range replaces the selection under
+    ///     `ExtendedSelection` and `ContiguousSelection`; under
+    ///     `MultiSelection`, which has no Shift range, a Shift+click adds the
+    ///     clicked row and Shift+Down moves the current row alone (K1267). In a table
     ///     selecting columns (K1276) every right press makes the pressed cell
     ///     current; a plain one keeps a selection it lands in and selects an
     ///     unselected column alone under `ExtendedSelection` and
@@ -1014,21 +1020,29 @@ pub enum ListInteraction {
     ///     row's removal the same; under `ContiguousSelection` row 0's makes
     ///     the next row current); under `SingleSelection` the next row
     ///     becomes current and selected, the previous one for the last row
-    ///     (K275, K277). The current item's change is signalled first, then
-    ///     the selection's, then the removal.
+    ///     (K275, K277). Under `ExtendedSelection`, `MultiSelection` and
+    ///     `ContiguousSelection` the current item's change is signalled first,
+    ///     then the selection's, then the removal; under `SingleSelection`
+    ///     the selection's change (the new row selected) first, then the
+    ///     current item's, then an empty selection change, then the removal
+    ///     (the last row's: the selection's, the current item's, the
+    ///     removal) (K1262).
     ///   * *Ctrl+Shift+Home and Ctrl+Shift+End* (K1275) act as Ctrl+Home and
     ///     Ctrl+End in every mode: no range; under `ExtendedSelection` the
     ///     selection is kept and the anchor moves to the new current item,
     ///     while Shift+Home and Shift+End keep the anchor where it was.
     ///   * *A press on a column's resize handle* (K1277, K1279), with or
     ///     without a drag, changes neither the current item nor the
-    ///     selection in any mode; in a view without the focus it gives the
-    ///     focus with no item current, the state Ctrl+A below starts from.
+    ///     selection in any mode; in a table selecting columns or nothing,
+    ///     without the focus and with no item current, it gives the focus and
+    ///     leaves nothing current, the state Ctrl+A below starts from.
     ///   * *The Shift anchor* with nothing clicked (K1266) is the current
     ///     item, from the Tab in or set by code; with no current item a
-    ///     Shift+click selects from the item at the viewport's top leading
-    ///     corner, and nothing where no column reaches that corner (right to
-    ///     left with columns narrower than the view).
+    ///     Shift+click selects from the item at the viewport's top-left
+    ///     corner as seen on screen, in both directions: right to left the
+    ///     last column where the columns reach that corner, and nothing
+    ///     where no column reaches it (columns narrower than the view), the
+    ///     pressed cell then current alone.
     ///   * *Control and Shift with Up, Down and the page keys* under
     ///     `ExtendedSelection` (K1268): Control moves the current row and
     ///     keeps the selection, Ctrl+Page Up and Ctrl+Page Down by a page;
@@ -1049,10 +1063,16 @@ pub enum ListInteraction {
     ///     the range under `ContiguousSelection`, and every press turns the
     ///     column over under `MultiSelection`; the vertical header changes
     ///     nothing there, and a table selecting nothing takes a header press
-    ///     with a modifier as a plain one. **Right to left a press on a
-    ///     vertical-header section leaves nothing current and nothing
-    ///     selected** (K1272, Qt 6.12.1, as `selectRow` by code there): a
-    ///     defect a connector need not copy.
+    ///     with a modifier as a plain one. Right to left Qt 6.12.1 leaves
+    ///     nothing current and nothing selected on a press on a
+    ///     vertical-header section, and on `selectRow` by code (K1272); that
+    ///     breaks `QTableView::selectRow`'s documented contract ("Selects the
+    ///     given row in the table view if the current SelectionMode and
+    ///     SelectionBehavior allows rows to be selected", doc.qt.io,
+    ///     `QTableView`) in a table that selects rows, and holds right to
+    ///     left alone, so it is a Qt defect: **a known deviation, not
+    ///     copied**; the press acts as left to right, making (row, 0)
+    ///     current and selecting the row where the table selects rows.
     ///
     /// Not measured: a tree's keys; the look of several selected rows above
     /// scale 1 and their text colours; Control and Shift with Up, Down and
@@ -1062,9 +1082,14 @@ pub enum ListInteraction {
     /// selected, for an item partly in view, in a `QListView` in icon mode,
     /// a list of several columns or a tree without root decoration; a right
     /// click on the empty area or a header; the middle button with Shift or
-    /// Control; removing row 0 while it is current under `ExtendedSelection`
-    /// or `MultiSelection`; Ctrl+Tab in a table without Tab navigation; a
-    /// double click on a resize handle; a header press with a modifier in a table
+    /// Control, or on the empty area under the rows (K1261); removing row 0
+    /// while it is current under `ExtendedSelection` or `MultiSelection`;
+    /// removing the current row in a scrolling view (K1262, K1278); the
+    /// anchor after a right press with Shift or Control (K1263), and after
+    /// any right press in a table selecting columns (K1276); Ctrl+Tab in a
+    /// list (K1274) and in a table without Tab navigation; Ctrl+Shift+Home
+    /// and Ctrl+Shift+End in a scrolling view or a table selecting columns
+    /// (K1275); a double click on a resize handle; a header press with a modifier in a table
     /// selecting rows; Ctrl+A on a non-Latin key map (K1271: offscreen and
     /// on a spare X key code Ctrl with Cyrillic ef selects nothing, but the
     /// A key of a Russian layout was not set up); a column-selecting or
