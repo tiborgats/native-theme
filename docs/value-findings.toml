@@ -28784,3 +28784,129 @@ scheme = "dark"
 at = "menu.scroller(NONE).stroke"
 value = "none"
 source = "kde-more.md K1005 (probe Q45, Breeze 6.8.4 on Qt 6.12.1, a QMenu of 60 actions on a screen 600 high, light and dark at 1, light at 2: a scroller draws no fill and no frame of its own, only its chevron) (core round 72)"
+
+# kde-more.md K1099 to K1105, K1110: probe Q51's views in a Kirigami dialog and K1110's hover shape (0.8.3 core round 87)
+
+[[entry]]
+row = "KDE K1099"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "dialog.interaction"
+value = "kirigami_dialog"
+source = "kde-more.md K1099 (probe Q51): the view's place in the dialog's Tab order, after the body field, Shift+Tab from the opening reaching it first, and a view that keeps Tab keeping it in the dialog, stated in DialogInteraction::KirigamiDialog's doc (commit 8ebaebdc0, core round 76)"
+test = "src/presets/kde/tests.rs::a_view_in_a_kirigami_dialog_reads_the_dialog_s_and_the_list_s_interaction"
+
+[[entry]]
+row = "KDE K1099"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "dialog.interaction"
+value = "kirigami_dialog"
+source = "kde-more.md K1099 (probe Q51): the view's place in the dialog's Tab order, after the body field, Shift+Tab from the opening reaching it first, and a view that keeps Tab keeping it in the dialog, stated in DialogInteraction::KirigamiDialog's doc (commit 8ebaebdc0, core round 76)"
+test = "src/presets/kde/tests.rs::a_view_in_a_kirigami_dialog_reads_the_dialog_s_and_the_list_s_interaction"
+
+[[not_taken]]
+row = "KDE K1099"
+reason = "partly: Qt Quick's TableView selecting no cell is not the view the preset states; list is Qt Widgets' (ListInteraction::QtItemView, K271), and no ListInteraction variant is a Qt Quick view (S §3.1); the dialog's part is the entry KDE K1099"
+
+[[entry]]
+row = "KDE K1100"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "dialog.interaction"
+value = "kirigami_dialog"
+source = "kde-more.md K1100 (probe Q51): from a view that lets Tab out, Tab to the content's next stop or round to the footer's first button, Shift+Tab to the stop before it, the current item kept, stated in DialogInteraction::KirigamiDialog's doc (commit 8ebaebdc0, core round 76)"
+test = "src/presets/kde/tests.rs::a_view_in_a_kirigami_dialog_reads_the_dialog_s_and_the_list_s_interaction"
+
+[[entry]]
+row = "KDE K1100"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "dialog.interaction"
+value = "kirigami_dialog"
+source = "kde-more.md K1100 (probe Q51): from a view that lets Tab out, Tab to the content's next stop or round to the footer's first button, Shift+Tab to the stop before it, the current item kept, stated in DialogInteraction::KirigamiDialog's doc (commit 8ebaebdc0, core round 76)"
+test = "src/presets/kde/tests.rs::a_view_in_a_kirigami_dialog_reads_the_dialog_s_and_the_list_s_interaction"
+
+[[not_taken]]
+row = "KDE K1100"
+reason = "partly: no field: a Qt Quick TableView with activeFocusOnTab false, outside the Tab chain and focused by a click, is behaviour of a Qt Quick view, which the preset's list is not (Qt Widgets', S §3.1); the dialog's part is the entry KDE K1100"
+
+[[not_taken]]
+row = "KDE K1101"
+reason = "no field: a Qt Quick TableView's arrows moving the current cell and selecting none are behaviour of a Qt Quick view; the preset's list is Qt Widgets' (ListInteraction::QtItemView, whose arrows select the cell they reach, K271; S §3.1)"
+
+[[entry]]
+row = "KDE K1102"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "dialog.interaction"
+value = "kirigami_dialog"
+source = "kde-more.md K1102 (probe Q51): with the focus in a view of the content Return and Enter are the view's, the dialog neither accepted nor closed, stated in DialogInteraction::KirigamiDialog's doc (commit 8ebaebdc0, core round 76)"
+test = "src/presets/kde/tests.rs::a_view_in_a_kirigami_dialog_reads_the_dialog_s_and_the_list_s_interaction"
+
+[[entry]]
+row = "KDE K1102"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "dialog.interaction"
+value = "kirigami_dialog"
+source = "kde-more.md K1102 (probe Q51): with the focus in a view of the content Return and Enter are the view's, the dialog neither accepted nor closed, stated in DialogInteraction::KirigamiDialog's doc (commit 8ebaebdc0, core round 76)"
+test = "src/presets/kde/tests.rs::a_view_in_a_kirigami_dialog_reads_the_dialog_s_and_the_list_s_interaction"
+
+[[not_taken]]
+row = "KDE K1102"
+reason = "partly: no field: a Qt Quick TableView's cell editor opening on Return is behaviour of a Qt Quick view, which the preset's list is not (Qt Widgets', S §3.1); the dialog's part is the entry KDE K1102"
+
+[[not_taken]]
+row = "KDE K1103"
+reason = "no field: Qt Quick's ItemDelegate, SubtitleDelegate and RoundedItemDelegate under org.kde.desktop taking no focus, so the ListView is no Tab stop, is behaviour of a Qt Quick view; the preset's list is Qt Widgets' (ListInteraction::QtItemView, a Tab stop, K271 (5); S §3.1)"
+
+[[entry]]
+row = "KDE K1105"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "dialog.interaction"
+value = "kirigami_dialog"
+source = "kde-more.md K1105 (probe Q51): Return in a view of the content accepts nothing, stated in DialogInteraction::KirigamiDialog's doc (commit 8ebaebdc0, core round 76)"
+test = "src/presets/kde/tests.rs::a_view_in_a_kirigami_dialog_reads_the_dialog_s_and_the_list_s_interaction"
+
+[[entry]]
+row = "KDE K1105"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "dialog.interaction"
+value = "kirigami_dialog"
+source = "kde-more.md K1105 (probe Q51): Return in a view of the content accepts nothing, stated in DialogInteraction::KirigamiDialog's doc (commit 8ebaebdc0, core round 76)"
+test = "src/presets/kde/tests.rs::a_view_in_a_kirigami_dialog_reads_the_dialog_s_and_the_list_s_interaction"
+
+[[not_taken]]
+row = "KDE K1105"
+reason = "partly: no field: a Qt Quick ListView whose delegates take StrongFocus, every row a Tab stop, is behaviour of a Qt Quick view; the preset's list is one Tab stop (Qt Widgets', ListInteraction::QtItemView, S §3.1); the dialog's part is the entry KDE K1105"
+
+[[entry]]
+row = "KDE K1110"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.window_icon_rule"
+value = "k_win_decoration"
+source = "kde-more.md K1110 (probe Q52): the hover shape's sizes, which K1124 (probe Q55, light and dark, active and inactive) fits as a filled circle 0.9 B across centred in the button's box, K1110's eight readings among those it matches; kde-breeze states the hovered and pressed minimize, maximize, restore and close fills with pill corners under WindowIconRule::KWinDecoration, whose doc draws them at 0.9 of the button's box (commit 34ce33c54, core round 77)"
+test = "src/presets/kde/tests.rs::the_caption_buttons_hover_and_press_as_q55_read"
+
+[[entry]]
+row = "KDE K1110"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.window_icon_rule"
+value = "k_win_decoration"
+source = "kde-more.md K1110 (probe Q52): the hover shape's sizes, which K1124 (probe Q55, light and dark, active and inactive) fits as a filled circle 0.9 B across centred in the button's box, K1110's eight readings among those it matches; kde-breeze states the hovered and pressed minimize, maximize, restore and close fills with pill corners under WindowIconRule::KWinDecoration, whose doc draws them at 0.9 of the button's box (commit 34ce33c54, core round 77)"
+test = "src/presets/kde/tests.rs::the_caption_buttons_hover_and_press_as_q55_read"

@@ -949,18 +949,126 @@ pub enum ListInteraction {
     ///   clicked current, its row selected); with `ExtendedSelection` (a
     ///   list, a tree), a right click on a selected row makes it current and
     ///   keeps the selection, one on an unselected row selects it alone; on
-    ///   the current row nothing changes.
+    ///   the current row nothing changes; a row-selecting table the same
+    ///   (K1270).
+    /// * **The selection by mode** (kde-more.md K1258 to K1279, probes Q77
+    ///   and Q78, a `QTableWidget` and a `QListWidget`, dark, scale 1, both
+    ///   directions; right to left Left and Right, with Control too, trade
+    ///   places, Tab, Ctrl+Tab, Home and End do not, and nothing else
+    ///   differs but the vertical header below):
+    ///   * *Space* on the current row (K1260, K1273): `ExtendedSelection`
+    ///     adds it and keeps it on a second Space, a selected one with other
+    ///     rows unchanged; Ctrl+Space turns the current row alone over;
+    ///     `MultiSelection` turns it alone over on both; `ContiguousSelection`
+    ///     selects it alone on both, dropping the others; `SingleSelection`
+    ///     with several rows selected (by code alone) selects it alone on
+    ///     Space and turns it alone over on Ctrl+Space. The current row never
+    ///     moves; a table selecting columns the same with columns.
+    ///   * *A table selecting columns* (K1258) follows the same rules with
+    ///     columns: `ExtendedSelection` extends by Shift+Left and Shift+Right
+    ///     from the anchor column, Ctrl+arrows move the current cell alone,
+    ///     Space adds the current column and keeps it, Ctrl+Space turns it
+    ///     over (after Ctrl+A too: every other column kept);
+    ///     `MultiSelection` moves the current cell alone by Shift or Control
+    ///     arrows and turns the current column over by Space and Ctrl+Space;
+    ///     `ContiguousSelection` extends as `ExtendedSelection`, selects the
+    ///     new column alone by Ctrl+Left and Ctrl+Right, and selects the
+    ///     current column alone by Space and Ctrl+Space, never turning it
+    ///     over. Ctrl+A selects every cell and never moves the current one.
+    ///   * *Tab inside a table* (K1259) moves the current cell as Right does
+    ///     and Shift+Tab as Left does, with that arrow's selection change
+    ///     (none under `MultiSelection`), the focus kept; at a row's end Tab
+    ///     wraps to the next row's first column and Shift+Tab at the first
+    ///     column to the previous row's last, where the arrows stop; right to
+    ///     left Tab still goes to the next column.
+    ///   * *Ctrl+Tab and Ctrl+Shift+Tab inside a table* (K1274) move the
+    ///     current cell as Tab and Shift+Tab do, wrapping at a row's end and
+    ///     also round the table's ends ((11, 2) to (0, 0) and back), the
+    ///     focus never leaving the table, with a Control move's selection
+    ///     change: none under `ExtendedSelection` and `MultiSelection`; the
+    ///     target's row, cell or column alone under `ContiguousSelection`,
+    ///     and under `SingleSelection` in a table selecting cells or
+    ///     columns; a row-selecting `SingleSelection` table turns the
+    ///     current row over on a move inside it (K277) and selects another
+    ///     row alone on a move to it.
+    ///   * *The middle button* (K1261) acts as a plain left press under
+    ///     `ExtendedSelection` and `ContiguousSelection` (a press inside a
+    ///     selection keeps it, its release drops the other rows), and under
+    ///     `MultiSelection` moves the current row alone. No context menu.
+    ///   * *A right press with Shift or Control* (K1263) moves the current
+    ///     row to the pressed one and keeps the selection exactly, in every
+    ///     mode, the context menu following with the modifier; a plain right
+    ///     press under `MultiSelection` the same. The row a plain right press
+    ///     made current is the anchor of a following Shift+click or
+    ///     Shift+Down, whose range replaces the selection (K1267). In a table
+    ///     selecting columns (K1276) every right press makes the pressed cell
+    ///     current; a plain one keeps a selection it lands in and selects an
+    ///     unselected column alone under `ExtendedSelection` and
+    ///     `ContiguousSelection`, one with Shift or Control changes nothing,
+    ///     `MultiSelection` changes nothing, and `SingleSelection` selects the
+    ///     pressed column alone on every press, modifiers included.
+    ///   * *Removing the current row* (K1262, K1278) under
+    ///     `ExtendedSelection`, `MultiSelection` and `ContiguousSelection`
+    ///     makes the row above current, its own selection kept (an
+    ///     unselected row stays so), the other selected rows kept (the last
+    ///     row's removal the same; under `ContiguousSelection` row 0's makes
+    ///     the next row current); under `SingleSelection` the next row
+    ///     becomes current and selected, the previous one for the last row
+    ///     (K275, K277). The current item's change is signalled first, then
+    ///     the selection's, then the removal.
+    ///   * *Ctrl+Shift+Home and Ctrl+Shift+End* (K1275) act as Ctrl+Home and
+    ///     Ctrl+End in every mode: no range; under `ExtendedSelection` the
+    ///     selection is kept and the anchor moves to the new current item,
+    ///     while Shift+Home and Shift+End keep the anchor where it was.
+    ///   * *A press on a column's resize handle* (K1277, K1279), with or
+    ///     without a drag, changes neither the current item nor the
+    ///     selection in any mode; in a view without the focus it gives the
+    ///     focus with no item current, the state Ctrl+A below starts from.
+    ///   * *The Shift anchor* with nothing clicked (K1266) is the current
+    ///     item, from the Tab in or set by code; with no current item a
+    ///     Shift+click selects from the item at the viewport's top leading
+    ///     corner, and nothing where no column reaches that corner (right to
+    ///     left with columns narrower than the view).
+    ///   * *Control and Shift with Up, Down and the page keys* under
+    ///     `ExtendedSelection` (K1268): Control moves the current row and
+    ///     keeps the selection, Ctrl+Page Up and Ctrl+Page Down by a page;
+    ///     Shift selects from the anchor to there, rows selected by an
+    ///     earlier Ctrl+click outside that range kept.
+    ///   * *Ctrl+A with no current item* (K1269) selects every cell and
+    ///     leaves nothing current; the next Down makes the first cell
+    ///     current, selecting its row, cell or column alone except under
+    ///     `MultiSelection`, which keeps everything.
+    ///   * *A header press* (K1264, K1265), where the table takes that
+    ///     header's presses (one selecting rows ignores the horizontal
+    ///     header, one selecting columns the vertical one), makes the
+    ///     section's first cell current, (0, column) or (row, 0), even a
+    ///     disabled one, and selects the enabled cells of that column or
+    ///     row; in a
+    ///     column-selecting table Shift extends from the anchor column,
+    ///     Control adds or removes a column under `ExtendedSelection`, gives
+    ///     the range under `ContiguousSelection`, and every press turns the
+    ///     column over under `MultiSelection`; the vertical header changes
+    ///     nothing there, and a table selecting nothing takes a header press
+    ///     with a modifier as a plain one. **Right to left a press on a
+    ///     vertical-header section leaves nothing current and nothing
+    ///     selected** (K1272, Qt 6.12.1, as `selectRow` by code there): a
+    ///     defect a connector need not copy.
     ///
     /// Not measured: a tree's keys; the look of several selected rows above
-    /// scale 1 and their text colours; the Shift keys in dark; the
+    /// scale 1 and their text colours; Control and Shift with Up, Down and
+    /// the page keys under `ContiguousSelection` or `MultiSelection`, or in
+    /// a table selecting columns; the
     /// context-menu keys on Wayland or above scale 1, with several rows
     /// selected, for an item partly in view, in a `QListView` in icon mode,
     /// a list of several columns or a tree without root decoration; a right
-    /// click with Shift or Ctrl, on the empty area or a header, under
-    /// `MultiSelection` or `ContiguousSelection`, or on a selected row of a
-    /// table with `ExtendedSelection`; a column-selecting or
-    /// empty-selecting table in light, unfocused, right to left or above
-    /// scale 1.
+    /// click on the empty area or a header; the middle button with Shift or
+    /// Control; removing row 0 while it is current under `ExtendedSelection`
+    /// or `MultiSelection`; Ctrl+Tab in a table without Tab navigation; a
+    /// double click on a resize handle; a header press with a modifier in a table
+    /// selecting rows; Ctrl+A on a non-Latin key map (K1271: offscreen and
+    /// on a spare X key code Ctrl with Cyrillic ef selects nothing, but the
+    /// A key of a Russian layout was not set up); a column-selecting or
+    /// empty-selecting table in light, unfocused or above scale 1.
     QtItemView,
 }
 
