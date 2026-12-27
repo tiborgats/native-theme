@@ -673,6 +673,9 @@ pub(crate) struct Showcase {
     pub(crate) chat_scroller: Entity<MessageScrollerState>,
     /// The status the third `Attachment` card is in; clicking it advances.
     pub(crate) attachment_status: AttachmentStatus,
+    /// The checkable list's checks, a row's box toggling its own, and the
+    /// row selected (`demo::check_list`).
+    pub(crate) check_rows: ([bool; demo::CHECK_ROWS.len()], Option<usize>),
 
     // Buttons page
     pub(crate) toggle_bold: bool,
@@ -2340,6 +2343,7 @@ impl Showcase {
             chat_messages: initial_chat,
             chat_scroller,
             attachment_status: AttachmentStatus::Uploading,
+            check_rows: ([true, false, false], Some(1)),
             toggle_bold: false,
             toggle_italic: false,
             alert_choice: None,

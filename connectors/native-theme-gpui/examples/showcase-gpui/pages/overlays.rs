@@ -275,6 +275,17 @@ impl Showcase {
                 demo::dropdown_menu(ui, cx, "overlays-dropdown-menu", "Click for Menu")
                     .self_start(),
             )
+            // A menu of more rows than the window holds.
+            .child(demo::heading(
+                ui,
+                cx,
+                "overlays-heading-long-menu",
+                format!(
+                    "Long menu ({} rows, scrolled by its scrollers where the theme says so)",
+                    demo::LONG_MENU_ROWS
+                ),
+            ))
+            .child(demo::long_menu(ui, cx, "overlays-long-menu", "Long menu").self_start())
             // The menu rows an application draws itself.
             .child(demo::heading(
                 ui,
