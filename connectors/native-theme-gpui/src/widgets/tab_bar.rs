@@ -886,6 +886,9 @@ impl Tab {
 /// What a click on the tab at an index runs.
 type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 
+/// What a dragged tab's swap runs, with its index and the one it moves to.
+type TabMove = Rc<dyn Fn(&usize, &usize, &mut Window, &mut App)>;
+
 /// A row of tabs drawn as `tab.*` states them, on gpui-base's headless
 /// `Tabs` (role `TabList`) and `Tab` (role `Tab`, selected state, position
 /// in the set, activation by click).
@@ -1008,6 +1011,12 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// steps them (the next tab lies to the left), and where the tabs overflow
 /// the strip scrolls from its origin, as gpui-component's tab bar does.
 ///
+/// Where the application lets the tabs be moved
+/// ([`on_move`](Self::on_move)), under `tab.interaction` `QTabBar` a drag
+/// reorders them as KDE's movable `QTabBar` does, no preview and no drop
+/// marker drawn, the tabs sliding into their slots over
+/// `timings.tab_slide` (kde-more.md K1175, K1178 to K1180, K1228, K1229).
+///
 /// A disabled bar ([`disabled`](Self::disabled)) draws every part at its
 /// state with `DISABLED`, a tab under the pointer with `HOVER` too.
 ///
@@ -1045,6 +1054,8 @@ pub struct TabBar {
     /// Where it stands over its pages ([`TabBar::over_pages`]); alone
     /// where `None`.
     pages: Option<TabPages>,
+    /// What a dragged tab's swap runs ([`TabBar::on_move`]).
+    on_move: Option<TabMove>,
 }
 
 impl TabBar {
@@ -1064,7 +1075,50 @@ impl TabBar {
             disabled: false,
             mnemonics: false,
             pages: None,
+            on_move: None,
         }
+    }
+
+    /// Lets the tabs be moved by a drag, as `QTabBar::setMovable` does,
+    /// under `tab.interaction` `QTabBar` (kde-breeze; native-theme
+    /// `TabInteraction::QTabBar`, "A drag"); under every other rule, and on
+    /// a disabled bar or one that wraps, a drag moves nothing. `handler` is
+    /// called with the dragged tab's index and the index it moves to, a
+    /// neighbour's, each time the two swap places, as `QTabBar::tabMoved`
+    /// is: the application moves its tab there, and the selected index with
+    /// it, before the bar is drawn again; a bar whose labels do not follow
+    /// ends the drag, every tab in its slot.
+    ///
+    /// A left press on a tab makes it current at the press, through
+    /// [`on_click`](Self::on_click) (kde-more.md K976, K1175). Once the
+    /// pointer has moved more than `timings.drag_threshold_px` from the
+    /// press, as the Manhattan length (gpui's own 2 px where the theme
+    /// states none), the tab follows the pointer across, drawn over the
+    /// others in its selected look, its slot left in the bar's ground; no
+    /// preview and no drop marker are drawn (K1175). Where its leading edge
+    /// passes a neighbour's middle the two swap, the neighbour sliding from
+    /// where it is drawn into the dragged tab's old slot over
+    /// `timings.tab_slide` on its curve, the other tabs still (K1178). At
+    /// the release the tab slides from where it was dropped into its slot,
+    /// over that duration times the distance over its width (K1179); a
+    /// `tab_slide` of 0 ms, or none stated, puts it there at once. The
+    /// dragged tab shows the focus line only where the bar has the focus
+    /// and, at the drag's start, it stood at the bar's column 1, in the
+    /// colour its line had then, or no tab stood there, the full line;
+    /// after the release the sliding tab shows it where the left end of its
+    /// drawn box lies over its own slot, fading in by the tab's `FOCUSED`
+    /// fade where that starts to hold (K1180, K1228, K1229). Not measured,
+    /// and so as this bar does it: a drag past the bar's ends (not held),
+    /// in a scrolled strip, over its pages or in document mode, and a
+    /// neighbour passed again while it still slides (its slide starts
+    /// again from where it is drawn).
+    #[must_use]
+    pub fn on_move(
+        mut self,
+        handler: impl Fn(&usize, &usize, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_move = Some(Rc::new(handler));
+        self
     }
 
     /// Stands over its pages, framed or in document mode, as a
@@ -1367,15 +1421,18 @@ impl RenderOnce for TabBar {
         // the strip scrolls to it. The focused tab is the one whose probe
         // alone is within the focus: where an element round the bar has it,
         // every probe is, and the strip stays where it is.
-        let probes: Vec<gpui::FocusHandle> = (0..self.tabs.len())
+        // Kept by index; a dragged tab's swap swaps them, so the focus
+        // stays with its tab (`swap_kept`).
+        let probe_states: Vec<gpui::Entity<gpui::FocusHandle>> = (0..self.tabs.len())
             .map(|ix| {
-                window
-                    .use_keyed_state(format!("{}-probe-{ix}", self.id), cx, |_, cx| {
-                        cx.focus_handle().tab_stop(false)
-                    })
-                    .read(cx)
-                    .clone()
+                window.use_keyed_state(format!("{}-probe-{ix}", self.id), cx, |_, cx| {
+                    cx.focus_handle().tab_stop(false)
+                })
             })
+            .collect();
+        let probes: Vec<gpui::FocusHandle> = probe_states
+            .iter()
+            .map(|probe| probe.read(cx).clone())
             .collect();
         let mut within = probes
             .iter()
@@ -1432,16 +1489,56 @@ impl RenderOnce for TabBar {
         let by_key = super::focus_followed_key((self.id.clone(), "focus-visible"), window, cx);
         // How far the line under each tab's label has come or gone, and which
         // of the tabs' hover fills went off last.
-        let line_clocks: Vec<super::frame::Clocks> = (0..self.tabs.len())
+        // Kept by index, swapped with their tabs as the probes are.
+        let clock_states: Vec<gpui::Entity<super::frame::Clocks>> = (0..self.tabs.len())
             .map(|ix| {
-                window
-                    .use_keyed_state(format!("{}-line-{ix}", self.id), cx, |_, _| {
-                        super::frame::Clocks::default()
-                    })
-                    .read(cx)
-                    .clone()
+                window.use_keyed_state(format!("{}-line-{ix}", self.id), cx, |_, _| {
+                    super::frame::Clocks::default()
+                })
             })
             .collect();
+        // A movable bar's drag and its tabs' slides (`drag::Moving`): the
+        // slides ended forgotten, a drag the application's tabs do not
+        // follow ended, and the labels the swaps will reorder taken.
+        let total = self.tabs.len();
+        let now = cx.background_executor().now();
+        let moving = window.use_keyed_state(format!("{}-moving", self.id), cx, |_, _| {
+            drag::Moving::default()
+        });
+        let labels: Vec<SharedString> = self.tabs.iter().map(|tab| tab.label.clone()).collect();
+        moving.update(cx, |m, _| {
+            m.settle(now);
+            if m.follows(&labels) {
+                m.track_labels(&labels);
+            }
+        });
+        // The released tab's line, gone at once where the left end of its
+        // drawn box leaves its own slot, its clock begun again from nothing,
+        // so it fades in from nothing where it comes back (K1229).
+        let hidden: Vec<bool> = (0..total)
+            .map(|ix| moving.read(cx).released_line(ix, now) == Some(false))
+            .collect();
+        for (ix, state) in clock_states.iter().enumerate() {
+            let hides = hidden.get(ix) == Some(&true);
+            if hides && !moving.read(cx).line_hidden {
+                state.update(cx, |clocks, _| *clocks = super::frame::Clocks::default());
+                moving.update(cx, |m, _| m.line_hidden = true);
+            }
+        }
+        let line_clocks: Vec<super::frame::Clocks> = clock_states
+            .iter()
+            .map(|state| state.read(cx).clone())
+            .collect();
+        let (offsets, on_top, dragged, tracking, sliding) = {
+            let m = moving.read(cx);
+            let offsets: Vec<Option<f32>> = (0..total).map(|ix| m.offset(ix, now)).collect();
+            let on_top: Vec<bool> = (0..total).map(|ix| m.on_top(ix)).collect();
+            let dragged = m.drag.map(|d| (d.tab, d.picture, m.picture(d.tab)));
+            (offsets, on_top, dragged, m.tracking(), m.sliding(now))
+        };
+        if sliding {
+            window.request_animation_frame();
+        }
         let fills = window
             .use_keyed_state(format!("{}-fills", self.id), cx, |_, _| {
                 super::frame::Group::default()
@@ -1528,14 +1625,17 @@ impl RenderOnce for TabBar {
         // alone, K164), coming and going by the tab's fades: under the tab
         // selected now alone, as a tab no longer selected states none (K203).
         let ThemeSource::Next(r) = theme;
-        let lines: Vec<_> = line_clocks
+        // A released tab whose line is gone draws none and takes it as
+        // unfocused, so it fades in where it comes back (K1229).
+        let mut lines: Vec<_> = line_clocks
             .iter()
             .enumerate()
             .map(|(ix, clocks)| {
                 let at = if ix == self.selected { chosen } else { state };
+                let lined = focused == Some(ix) && hidden.get(ix) != Some(&true);
                 super::underline::Underline::fading(
                     r,
-                    ((focused == Some(ix)).then_some(by_key), at),
+                    (lined.then_some(by_key), at),
                     super::RingHomes::TAB,
                     |r, s| r.tab.tab(s),
                     clocks,
@@ -1544,6 +1644,35 @@ impl RenderOnce for TabBar {
                 )
             })
             .collect();
+        // The dragged tab is the picture taken in the drag's first frame
+        // and kept until the release (K1229): its line as it stood then
+        // where the tab stood at the bar's column 1, the full line where no
+        // tab did, none where another did, none without the bar's focus.
+        let taken = dragged.and_then(|(tab, picture, kind)| match picture {
+            Some(_) => None,
+            None => Some(match kind {
+                drag::Picture::Own => lines.get(tab).copied().flatten(),
+                drag::Picture::Full => focused.and_then(|_| {
+                    super::underline::Underline::shown(
+                        r,
+                        by_key,
+                        chosen,
+                        super::RingHomes::TAB,
+                        |r, s| r.tab.tab(s),
+                    )
+                }),
+                drag::Picture::None => None,
+            }),
+        });
+        if let Some((tab, picture, _)) = dragged
+            && let Some(line) = lines.get_mut(tab)
+        {
+            *line = match (picture, taken) {
+                (Some(kept), _) => kept,
+                (None, Some(now)) => now,
+                (None, None) => None,
+            };
+        }
         // An unselected tab's fill, at rest and under the pointer, and its
         // fade between them (K57, K198), as an unselected tab draws no line;
         // the hovered fill lies over the bar, as Breeze paints it. A selected
@@ -1567,6 +1696,17 @@ impl RenderOnce for TabBar {
         let selects = !disabled && focus_stays_on_selected(r);
         let pages =
             !disabled && r.tab.interaction == Some(native_theme::TabInteraction::GtkNotebook);
+        // A drag moves the tabs where the application lets it and the theme
+        // states `QTabBar`'s drag (`on_move`): where the drag starts, and
+        // the slide, at once where the application asks for less motion.
+        let movable = self.on_move.is_some()
+            && !disabled
+            && !self.wrap
+            && !notebook
+            && r.tab.interaction == Some(native_theme::TabInteraction::QTabBar);
+        let drag_start = drag::DragStart::of(r.timings.drag_threshold_px);
+        let tab_slide =
+            super::frame::Motion::drawn(r.timings.tab_slide).filter(|_| !cx.reduce_motion());
         // The line the bar stands on and, under `tab.layout` `QTabBar`, its
         // opening under a selected tab whose stroke has no bottom side
         // (`line::BarLine`, `line::Opening`), over the pages and in a bar
@@ -1714,6 +1854,14 @@ impl RenderOnce for TabBar {
                 let curves_out = is_selected && outward.is_some();
                 let recorded = selected_bounds.clone();
                 let line = lines.get(ix).copied().flatten();
+                // A movable bar's tab: drawn off its slot while dragged or
+                // sliding, over the others while dragged or released, its
+                // slot recorded as laid, less that offset (`drag::Moving`).
+                let shift = offsets.get(ix).copied().flatten().filter(|_| movable);
+                let over_others = movable && on_top.get(ix) == Some(&true);
+                let laid_by = movable.then(|| moving.clone());
+                let pressed_by = movable.then(|| (moving.clone(), self.on_click.clone()));
+                let dropped_by = movable.then(|| moving.clone());
                 let label_box = super::underline::TextBox::default();
                 let natural_width = natural.as_ref().and_then(|natural| natural(&tab.label));
                 let qt_advance = advance.as_ref().and_then(|advance| advance(&tab.label));
@@ -1811,6 +1959,7 @@ impl RenderOnce for TabBar {
                 let edge_of = TabEdge::default();
                 BaseTab::new(ix)
                     .relative()
+                    .when_some(shift, |tab, dx| tab.left(px(dx)))
                     .selected(is_selected)
                     .disabled(disabled)
                     .set_position(ix.saturating_add(1), total)
@@ -1995,10 +2144,38 @@ impl RenderOnce for TabBar {
                     })
                     .when_some(on_click, |tab, on_click| {
                         tab.on_click(move |_, window, cx| {
+                            // A press that ended a drag chose its tab at the
+                            // press.
+                            if dropped_by.as_ref().is_some_and(|m| m.read(cx).dropped) {
+                                return;
+                            }
                             scroll.scroll_to_item(ix);
                             cx.notify(view);
                             on_click(&ix, window, cx)
                         })
+                    })
+                    // A movable bar's left press: the tab current at the
+                    // press (K976, K1175), and the press a drag may start
+                    // from (`drag_listener`).
+                    .when_some(pressed_by, |tab, (moving, select)| {
+                        tab.on_mouse_down(gpui::MouseButton::Left, move |event, window, cx| {
+                            let at = (f32::from(event.position.x), f32::from(event.position.y));
+                            moving.update(cx, |m, _| m.press(ix, at));
+                            cx.notify(view);
+                            if let Some(select) = select.as_ref().filter(|_| !is_selected) {
+                                select(&ix, window, cx);
+                            }
+                        })
+                    })
+                    .when_some(laid_by, |tab, moving| {
+                        let drawn = match shift {
+                            Some(dx) => dx,
+                            None => 0.0,
+                        };
+                        tab.child(outer_edge(look.border_width, bottom, move |b, _, cx| {
+                            let (left, width) = (f32::from(b.left()), f32::from(b.size.width));
+                            moving.update(cx, |m, _| m.lay(ix, total, left - drawn, width));
+                        }))
                     })
                     .when_some(tab.selector, |tab, selector| {
                         tab.debug_selector(|| selector)
@@ -2106,6 +2283,16 @@ impl RenderOnce for TabBar {
                             .size(px(0.))
                             .track_focus(probe)
                     }))
+                    // The dragged tab, and the released one while it
+                    // slides, laid in its place and painted after the
+                    // others, over them (K1175).
+                    .map(|tab| {
+                        if over_others {
+                            gpui::deferred(tab).into_any_element()
+                        } else {
+                            tab.into_any_element()
+                        }
+                    })
             })
             .collect();
         if from_end {
@@ -2266,6 +2453,38 @@ impl RenderOnce for TabBar {
             }
         });
         let width_check = width_probe(current, scroll.clone(), selected, total, self.wrap);
+        // The dragged tab's picture, taken in the drag's first frame.
+        if let Some(line) = taken {
+            moving.update(cx, |m, _| {
+                if let Some(drag) = m.drag.as_mut() {
+                    drag.picture.get_or_insert(line);
+                }
+            });
+        }
+        // A movable bar: its left edge recorded as laid, and the pointer
+        // followed in the window while a press or a drag waits for it.
+        let bar_left = movable.then(|| {
+            let moving = moving.clone();
+            outer_edge(px(0.), px(0.), move |b, _, cx| {
+                let left = f32::from(b.left());
+                moving.update(cx, |m, _| m.lay_bar(left));
+            })
+        });
+        let follow = self
+            .on_move
+            .clone()
+            .filter(|_| movable && tracking)
+            .map(|on_move| {
+                drag_listener(Follow {
+                    moving: moving.clone(),
+                    start: drag_start,
+                    slide: tab_slide,
+                    rtl,
+                    on_move,
+                    kept: (probe_states.clone(), clock_states.clone()),
+                    view,
+                })
+            });
         let page_keys = pages.then(|| keys_page(probes.clone(), rtl, self.on_click.clone(), view));
         let keys = selects.then(|| keys_select(probes, rtl, self.on_click, scroll, view));
         let line_painter =
@@ -2290,8 +2509,94 @@ impl RenderOnce for TabBar {
             )
             .children(overflow_probe)
             .child(width_check)
+            .children(bar_left)
+            .children(follow)
             .into_any_element()
     }
+}
+
+/// What a movable bar's pointer listener works on ([`drag_listener`]).
+struct Follow {
+    moving: gpui::Entity<drag::Moving>,
+    start: drag::DragStart,
+    slide: Option<super::frame::Motion>,
+    rtl: bool,
+    on_move: TabMove,
+    /// The tabs' focus probes and line clocks, kept by index.
+    kept: (
+        Vec<gpui::Entity<gpui::FocusHandle>>,
+        Vec<gpui::Entity<super::frame::Clocks>>,
+    ),
+    view: gpui::EntityId,
+}
+
+/// The values kept by index at `a` and `b` swapped, as the tabs there swap
+/// places: a dragged tab keeps its focus and its line's clock.
+fn swap_kept<T: Clone + 'static>(kept: &[gpui::Entity<T>], a: usize, b: usize, cx: &mut App) {
+    let (Some(at_a), Some(at_b)) = (kept.get(a), kept.get(b)) else {
+        return;
+    };
+    let (was_a, was_b) = (at_a.read(cx).clone(), at_b.read(cx).clone());
+    at_a.update(cx, |kept, _| *kept = was_b);
+    at_b.update(cx, |kept, _| *kept = was_a);
+}
+
+/// A box of no size that follows the pointer in the whole window, in the
+/// capture phase, while a press on a movable bar's tab or its drag waits
+/// for it (`drag::Moving`): a move with the left button held may start the
+/// drag and swaps the dragged tab past its neighbours, each swap handed to
+/// the application's `on_move`, the tabs' probes and line clocks swapped
+/// with it; the left button coming up, or a move without it, releases the
+/// tab into its slot.
+fn drag_listener(follow: Follow) -> gpui::Canvas<()> {
+    canvas(
+        |_, _, _| {},
+        move |_, (), window, _| {
+            let Follow {
+                moving,
+                start,
+                slide,
+                rtl,
+                on_move,
+                kept: (probes, clocks),
+                view,
+            } = follow;
+            let up = moving.clone();
+            window.on_mouse_event(move |event: &gpui::MouseMoveEvent, phase, window, cx| {
+                if phase != gpui::DispatchPhase::Capture {
+                    return;
+                }
+                let now = cx.background_executor().now();
+                if event.pressed_button != Some(gpui::MouseButton::Left) {
+                    moving.update(cx, |m, _| m.released(slide, now));
+                    cx.notify(view);
+                    return;
+                }
+                let at = (f32::from(event.position.x), f32::from(event.position.y));
+                let (swaps, dragging) = moving.update(cx, |m, _| {
+                    let swaps = m.moved(at, start, slide, rtl, now);
+                    (swaps, m.drag.is_some())
+                });
+                for &(from, to) in &swaps {
+                    swap_kept(&probes, from, to, cx);
+                    swap_kept(&clocks, from, to, cx);
+                    on_move(&from, &to, window, cx);
+                }
+                if dragging {
+                    cx.notify(view);
+                }
+            });
+            window.on_mouse_event(move |event: &gpui::MouseUpEvent, phase, _, cx| {
+                if phase != gpui::DispatchPhase::Capture || event.button != gpui::MouseButton::Left
+                {
+                    return;
+                }
+                let now = cx.background_executor().now();
+                up.update(cx, |m, _| m.released(slide, now));
+                cx.notify(view);
+            });
+        },
+    )
 }
 
 /// The debug selector of the box laid over a focused tab's label, the
@@ -2309,6 +2614,9 @@ pub(super) mod scroll;
 
 // The line the bar stands on.
 pub(super) mod line;
+
+// A movable bar's drag (`TabBar::on_move`).
+mod drag;
 
 pub use line::TabPages;
 

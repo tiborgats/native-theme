@@ -55,6 +55,7 @@ mod segmented;
 mod sliders;
 mod splitter;
 mod status;
+mod tab_drag;
 mod tab_indicator;
 mod tab_line;
 mod tab_scroll;
