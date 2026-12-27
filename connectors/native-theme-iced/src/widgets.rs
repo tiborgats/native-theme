@@ -68,7 +68,7 @@ pub use crate::paint::part_box;
 pub use crate::scale::{
     window_scale, window_scale_at, window_scale_changes, window_scale_ruled, window_scale_ruled_at,
 };
-pub use appear::transitions_unmapped;
+pub use appear::{fades_unmapped, transitions_unmapped};
 pub use boxes::{
     card, close_button, dialog, dialog_header, dialog_middle, status_bar, tool_bar, tool_item,
 };
@@ -94,9 +94,9 @@ pub use combo_box::ComboBox;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use dialog::dialog_look;
 pub use dialog::{Dialog, DialogButton, dialog_button_icon};
-pub use drop_down::DropDown;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use drop_down::drop_down_look;
+pub use drop_down::{DropDown, drop_down_rows_unmapped};
 #[cfg(feature = "iced_aw")]
 pub use frames::{labeled_frame, slide_bar};
 pub use group_box::{group_box, group_box_mnemonic};

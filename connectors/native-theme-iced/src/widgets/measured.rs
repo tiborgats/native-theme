@@ -75,10 +75,12 @@ impl Engine {
             Some(_) => Err(crate::Unmapped("a part drawn at once states fades")),
         };
         let runs = |style: native_theme::PartStyle| {
-            FlagRuns::of(r, style.stated_fades(), "fades").ok_or(crate::Unmapped("fades"))
+            FlagRuns::of(r, style.stated_fades(), "fades", PartStated::ALL)
+                .ok_or(crate::Unmapped("fades"))
         };
         let icon = |style: native_theme::IconStyle| {
-            FlagRuns::of(r, style.stated_fades(), "fades").ok_or(crate::Unmapped("fades"))
+            FlagRuns::of(r, style.stated_fades(), "fades", IconStated::ALL)
+                .ok_or(crate::Unmapped("fades"))
         };
         let radio = line.is_radio();
         Ok(match (line.family.as_str(), part) {

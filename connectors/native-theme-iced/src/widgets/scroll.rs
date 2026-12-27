@@ -24,7 +24,7 @@ use native_theme::{
 
 use super::row::{fill_inside, paint_inside};
 use super::text_field::{state_mut, state_of};
-use crate::fade::{FadedPart, Fades, looks};
+use crate::fade::{FadedPart, Fades, MIXED, looks};
 use crate::mapping::{ICED_SCROLLBAR_WIDTH, ICED_SCROLLER_WIDTH};
 use crate::paint::{Look, paint_part};
 use crate::scale::with_scrolled;
@@ -381,7 +381,7 @@ fn scroll_look_with(
             None => FadedPart::of(
                 r,
                 &s.thumb(q(WidgetState::NONE)),
-                "scrollbar.thumb(NONE).fades",
+                ("scrollbar.thumb(NONE).fades", MIXED),
                 &THUMB_FLAGS,
                 |flags| Look::of(&s.thumb(q(flags)), "scrollbar.thumb", None),
             )?,

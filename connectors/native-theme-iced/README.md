@@ -2115,10 +2115,11 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   connector's views have no such message. The 100 ms past the interval
   are Qt's: every theme that states the interval gets them
   (`UiTimings::row_reveal_wait_ms`), of the presets kde-breeze alone. A key's press ends the
-  wait, its release does not (K444). Not measured: a second press on another
-  cell of a table's row (the connector takes it for a press) and one with
-  Control or Shift held; two taps of a finger on
-  one row (the connector takes them for a double click). A theme that
+  wait, its release does not (K444). A second press on another cell of a
+  table's row, farther off than the double-click distance, is a press
+  there and runs the wait from it, with Control or Shift held too (K728).
+  Not measured: two taps of a finger on one row (the connector takes them
+  for a double click). A theme that
   states no interval: no wait, and a press scrolls nothing; a change to
   such a theme ends a wait.
 - **Several selected rows, not measured:** `List::selection`,

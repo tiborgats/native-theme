@@ -1,7 +1,8 @@
 //! How a panel over the window comes and goes: [`Appear`], its opacity,
 //! running from nothing to whole by its entrance and back by its exit
-//! (kde-more.md K59, K60, K62), and [`transitions_unmapped`], the
-//! transitions of a theme no curve draws.
+//! (kde-more.md K59, K60, K62), [`transitions_unmapped`], the
+//! transitions of a theme no curve draws, and [`fades_unmapped`], the fades
+//! the widgets do not draw as stated.
 
 use iced_core::time::Instant;
 use iced_core::window;
@@ -25,7 +26,11 @@ impl Comings {
     pub(crate) fn popover(r: &ResolvedTheme) -> Self {
         let p = &r.popover;
         Self {
-            enter: Motion::of_part(r, &p.panel, "popover.panel.transition"),
+            enter: Motion::of_part(
+                r,
+                &p.panel,
+                ("popover.panel.transition", "popover.panel.fades"),
+            ),
             exit: Motion::of(r, p.exit_transition, "popover.exit_transition"),
         }
     }
@@ -35,7 +40,11 @@ impl Comings {
     pub(crate) fn tooltip(r: &ResolvedTheme) -> Self {
         let t = &r.tooltip;
         Self {
-            enter: Motion::of_part(r, &t.panel, "tooltip.panel.transition"),
+            enter: Motion::of_part(
+                r,
+                &t.panel,
+                ("tooltip.panel.transition", "tooltip.panel.fades"),
+            ),
             exit: Motion::of(r, t.exit_transition, "tooltip.exit_transition"),
         }
     }
@@ -48,9 +57,14 @@ impl Comings {
         let list = r.combo_box.list(WidgetState::NONE);
         let enter = if list.stated.is_empty() {
             let panel = r.menu.panel(WidgetState::NONE);
-            Motion::of_part(r, &panel, "menu.panel(NONE).transition")
+            let homes = ("menu.panel(NONE).transition", "menu.panel(NONE).fades");
+            Motion::of_part(r, &panel, homes)
         } else {
-            Motion::of_part(r, &list, "combo_box.list(NONE).transition")
+            let homes = (
+                "combo_box.list(NONE).transition",
+                "combo_box.list(NONE).fades",
+            );
+            Motion::of_part(r, &list, homes)
         };
         let exit = r.combo_box.list_exit_transition;
         Self {
@@ -182,41 +196,68 @@ impl Appear {
 /// Requires the `widgets` feature (on by default).
 #[must_use]
 pub fn transitions_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
-    let homes = crate::fade::undrawn(|| {
-        for kind in super::button::KINDS {
-            let _ = super::button::button_look(r, kind);
-        }
-        for control in [Control::Checkbox, Control::Radio] {
-            let _ = super::checkbox::toggle_look(r, control);
-        }
-        for orientation in [Orientation::Horizontal, Orientation::Vertical] {
-            let _ = super::slider::slider_look(r, orientation);
-        }
-        for view in [
-            WidgetState::NONE,
-            WidgetState::UNFOCUSED_VIEW,
-            WidgetState::DISABLED,
-        ] {
-            let _ = super::scroll::scroll_look(r, view);
-        }
-        for enabled in [true, false] {
-            let _ = super::list::list_look(r, enabled);
-            let _ = super::table::table_look(r, enabled);
-            let _ = super::side_bar::side_bar_look(r, enabled);
-            let _ = super::tab_bar::tab_bar_look(r, enabled);
-            let _ = super::progress_bar::progress_bar_look(r, enabled);
-        }
-        let _ = super::drop_down::drop_down_look(r);
-        let _ = super::text_field::FieldFades::input(r);
-        let _ = super::text_field::FieldFades::text_area(r);
-        let _ = super::steps::step_arrow_fades(r);
-        let _ = crate::mapping::switch_slide(r);
-        let _ = Motion::of(r, r.spinner.fade, "spinner.fade");
-        let _ = Comings::popover(r);
-        let _ = Comings::tooltip(r);
-        let _ = Comings::dialog(r);
-    });
+    let homes = crate::fade::undrawn(|| read_motions(r));
     homes.into_iter().map(Unmapped).collect()
+}
+
+/// The fades of `r` a widget does not draw as stated (`PartStyle::fades`,
+/// `IconStyle::fades`; native-theme's shared specification §2.5, R13), by
+/// their homes, each once, of the parts the widgets draw (a button in every
+/// kind): a list with a fade whose transition's parameters draw no curve,
+/// as [`transitions_unmapped`] names it too, or one that names a property
+/// its part does not mix, such as its corners or its padding, and the list
+/// of a part drawn by its `transition` alone, which draws none of it: the
+/// popover's, the tooltip's and the drop-down list's panel, a switch's
+/// thumb, a progress bar's fill. A part mixes its fill and its line; a
+/// check box's and a radio button's indicator and box, and a tab, their
+/// focus indicator too; an icon (a number field's arrows, an editable combo
+/// box's arrow) its colour and its opacity. What is named changes at once,
+/// and so does all of a part that states an empty list, which is drawn as
+/// stated and not named. Of the presets only `kde-breeze` states fades, and
+/// every one is drawn: empty under each of them.
+///
+/// Requires the `widgets` feature (on by default).
+#[must_use]
+pub fn fades_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
+    let homes = crate::fade::unshown(|| read_motions(r));
+    homes.into_iter().map(Unmapped).collect()
+}
+
+/// Reads every look of `r` whose motion the widgets draw: their
+/// transitions and their fades.
+fn read_motions(r: &ResolvedTheme) {
+    for kind in super::button::KINDS {
+        let _ = super::button::button_look(r, kind);
+    }
+    for control in [Control::Checkbox, Control::Radio] {
+        let _ = super::checkbox::toggle_look(r, control);
+    }
+    for orientation in [Orientation::Horizontal, Orientation::Vertical] {
+        let _ = super::slider::slider_look(r, orientation);
+    }
+    for view in [
+        WidgetState::NONE,
+        WidgetState::UNFOCUSED_VIEW,
+        WidgetState::DISABLED,
+    ] {
+        let _ = super::scroll::scroll_look(r, view);
+    }
+    for enabled in [true, false] {
+        let _ = super::list::list_look(r, enabled);
+        let _ = super::table::table_look(r, enabled);
+        let _ = super::side_bar::side_bar_look(r, enabled);
+        let _ = super::tab_bar::tab_bar_look(r, enabled);
+        let _ = super::progress_bar::progress_bar_look(r, enabled);
+    }
+    let _ = super::drop_down::drop_down_look(r);
+    let _ = super::text_field::FieldFades::input(r);
+    let _ = super::text_field::FieldFades::text_area(r);
+    let _ = super::steps::step_arrow_fades(r);
+    let _ = crate::mapping::switch_slide(r);
+    let _ = Motion::of(r, r.spinner.fade, "spinner.fade");
+    let _ = Comings::popover(r);
+    let _ = Comings::tooltip(r);
+    let _ = Comings::dialog(r);
 }
 
 #[cfg(test)]
@@ -451,5 +492,80 @@ mod tests {
             assert!(named.contains(&Unmapped(home)), "{home} in {named:?}");
         }
         assert_eq!(named.len(), 8);
+    }
+
+    /// Every fade the presets state is drawn; one that no curve draws, one
+    /// that names what its part does not mix and one of a part drawn by its
+    /// transition alone are named, and one of a property its part mixes is
+    /// not.
+    #[test]
+    fn a_fade_that_is_not_drawn_is_named() {
+        use native_theme::{
+            FadeDrawn, FlagFade, IconStated, InputRule, PartStated, SliderRule, ThemePatch,
+        };
+        for preset in Preset::ALL {
+            for context in [ThemeContext::light(), ThemeContext::dark()] {
+                let r = Theme::preset(*preset).resolve(&context);
+                assert_eq!(fades_unmapped(&r), [], "{preset:?}");
+            }
+        }
+        fn on_hover<P>(properties: P, timing: Timing) -> FlagFade<P> {
+            let transition = Transition {
+                duration_ms: 100,
+                delay_ms: 0,
+                timing,
+            };
+            FlagFade::new(
+                WidgetState::HOVER,
+                WidgetState::NONE,
+                properties,
+                FadeDrawn::Both,
+                transition,
+            )
+        }
+        let fade = on_hover::<PartStated>;
+        let patch = |fade: FlagFade| PartPatch::new().fades(Some([fade].into()));
+        let r = patched(
+            ThemePatch::new()
+                .widget_rules(WidgetPatchMap::new().popover(
+                    PopoverPatch::new().panel(patch(fade(PartStated::OPACITY, Timing::Linear))),
+                ))
+                .input(
+                    InputRule::new()
+                        .field(patch(fade(PartStated::CORNERS, Timing::Linear)))
+                        .step_arrow(
+                            native_theme::IconPatch::new()
+                                .fades(Some([on_hover(IconStated::SIZE, Timing::Linear)].into())),
+                        ),
+                )
+                .text_area(
+                    InputRule::new().field(patch(fade(PartStated::PADDING_LEFT, Timing::Linear))),
+                )
+                .slider(SliderRule::new().thumb(patch(fade(PartStated::FILL, Timing::Steps(0)))))
+                .checkbox(
+                    CheckboxRule::new()
+                        .indicator(patch(fade(PartStated::FOCUS, Timing::Linear)))
+                        .container(patch(fade(PartStated::FOCUS, Timing::Linear))),
+                )
+                .switch(SwitchRule::new().thumb(patch(fade(PartStated::FILL, Timing::Linear)))),
+        );
+        let mut named = fades_unmapped(&r);
+        named.sort_by_key(|unmapped| unmapped.0);
+        assert_eq!(
+            named,
+            [
+                "input.field(NONE).fades",
+                "input.step_arrow(NONE).fades",
+                "popover.panel.fades",
+                "slider.thumb(NONE).fades",
+                "switch.thumb.fades",
+                "text_area.field(NONE).fades",
+            ]
+            .map(Unmapped)
+        );
+        assert_eq!(
+            transitions_unmapped(&r),
+            [Unmapped("slider.thumb(NONE).fades")]
+        );
     }
 }

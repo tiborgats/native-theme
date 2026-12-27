@@ -32,7 +32,7 @@ use super::selection::{
     press_change,
 };
 use super::text_field::{state_mut, state_of};
-use crate::fade::{Fades, FlagRuns, faded_look};
+use crate::fade::{Fades, FlagRuns, MIXED, faded_look};
 use crate::focus_ring::{Focus, RingLook, key_or_pointer};
 use crate::opacity::ink;
 use crate::paint::{Look, paint_part};
@@ -954,7 +954,7 @@ impl FrameLook {
                 Look::of(&part(s2), focused, None)?,
                 Look::of(&part(s3), both, None)?,
             ],
-            runs: FlagRuns::of(r, at_rest.stated_fades(), fades),
+            runs: FlagRuns::of(r, at_rest.stated_fades(), fades, MIXED),
         })
     }
 

@@ -3547,6 +3547,70 @@ fn below_one_a_fading_part_with_an_inner_shadow_lies_on_its_span() -> Mapped<()>
     Ok(())
 }
 
+/// A fading part with an inner shadow is its picture at rest faded once:
+/// at scales 1, 1.25 and 0.75 and at half its opacity over white, each
+/// pixel is half the one at rest and half white, within 2 steps, so the
+/// fill does not show under the line, nor the fill through the shadow.
+#[test]
+fn a_fading_part_with_an_inner_shadow_fades_as_one_picture() -> Mapped<()> {
+    let mut part = PartStyle::default();
+    part.fill = Paint::Solid(rgb(0x1b4155));
+    part.stroke = Stroke::uniform_aligned(1.0, rgb(0xda4453), StrokeAlign::Inside);
+    part.corners = Corners::uniform(3.0);
+    part.shadows = Some(Arc::from([ShadowLayer {
+        offset_x: 0.0,
+        offset_y: 1.0,
+        blur: 2.0,
+        spread: 0.0,
+        color: ModelColor::new(0.0, 0.0, 0.0, 0.3),
+        inset: true,
+    }]));
+    part.stated = PartStated::FILL | PartStated::STROKE | PartStated::CORNERS | PartStated::SHADOWS;
+    let look = Look::of(&part, "test", None)?;
+    let bounds = Rectangle::new(Point::new(10.0, 10.0), Size::new(50.0, 30.0));
+    let canvas = Rectangle::with_size(Size::new(200.0, 120.0));
+    for scale in [1.0_f32, 1.25, 0.75] {
+        let shot = |opacity: f32| {
+            let mut renderer = renderer();
+            renderer.reset(canvas);
+            crate::scale::with_qt_scale(Some(scale), || {
+                crate::scale::with_widget(bounds, || {
+                    crate::opacity::with_opacity(opacity, || {
+                        paint_part(&mut renderer, bounds, &look);
+                    });
+                });
+            });
+            let size = Size::new(
+                (canvas.width * scale).round() as u32,
+                (canvas.height * scale).round() as u32,
+            );
+            renderer.screenshot(size, scale, Color::WHITE)
+        };
+        let (rest, half) = (shot(1.0), shot(0.5));
+        assert_eq!(rest.len(), half.len());
+        let wrong: Vec<_> = rest
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(half.as_chunks::<4>().0)
+            .enumerate()
+            // Below scale 1 the white ground ends short of the shot's edge:
+            // only the pixels it covers are compared.
+            .filter(|(_, (rest, _))| rest.get(3) == Some(&255))
+            .filter(|(_, (rest, half))| {
+                rest.iter().zip(half.iter()).take(3).any(|(rest, half)| {
+                    let expected = (f32::from(*rest) + 255.0) / 2.0;
+                    (f32::from(*half) - expected).abs() > 2.0
+                })
+            })
+            .take(8)
+            .collect();
+        assert!(wrong.is_empty(), "{scale}: {wrong:?}");
+        assert_ne!(rest, half);
+    }
+    Ok(())
+}
+
 /// Below scale 1 a part with an inner shadow ends its fill where the plain
 /// path does, at its pen's centre (K448): at 0.75 and 0.6, with an inner
 /// shadow that darkens only its top (2 down, no blur), its lower half and

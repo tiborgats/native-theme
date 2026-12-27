@@ -270,9 +270,10 @@ where
     }
 
     /// How many digits stand after the separator, as KDE's double spin
-    /// box's decimals do (not measured: the `[measure 0.8.3] (KDE K243)`
-    /// entry, item 1): a number is rounded to them, and a digit typed past
-    /// them is refused. Unset, a number is written as `T`
+    /// box's decimals do: a digit typed past them is refused, the number
+    /// not rounded (K1078), and a number the field writes is rounded to
+    /// them (not measured: the `[measure 0.8.3] (KDE K243)` entry, item 1).
+    /// Unset, a number is written as `T`
     /// writes itself; a whole number has none either way.
     #[must_use]
     pub fn decimals(mut self, decimals: u8) -> Self {

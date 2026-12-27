@@ -102,7 +102,14 @@ pub(crate) fn progress_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<Prog
         None => None,
     };
     Ok(ProgressBarLook {
-        motion: Motion::of_part(r, &fill, "progress_bar.fill(NONE).transition"),
+        motion: Motion::of_part(
+            r,
+            &fill,
+            (
+                "progress_bar.fill(NONE).transition",
+                "progress_bar.fill(NONE).fades",
+            ),
+        ),
         fill: Look::of(&fill, "progress_bar.fill", None)?,
         busy,
         stripes,

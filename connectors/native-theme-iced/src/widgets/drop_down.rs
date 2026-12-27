@@ -22,7 +22,7 @@ use native_theme::{
 use super::appear::{Appear, Comings, overlay_index};
 use super::baseline::{Baseline, line_top};
 use super::mark::{MarkPaint, Turn, Written};
-use super::row::{Label, RowLook, merged, paint_row};
+use super::row::{Label, RowLook, paint_row};
 use super::scroll::{Scroll, ScrollLook, scroll_look, scroll_with};
 use super::text_field::{field_rings, state_mut, state_of};
 use crate::fade::FlagRuns;
@@ -516,6 +516,7 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
             r,
             c.edit_chevron(WidgetState::NONE).stated_fades(),
             "combo_box.edit_chevron(NONE).fades",
+            IconStated::COLOR.union(IconStated::OPACITY),
         ),
     })
 }
@@ -527,6 +528,49 @@ const ROW: [WidgetState; 3] = [
     WidgetState::HOVER,
     WidgetState::HOVER.union(WidgetState::PRESSED),
 ];
+
+/// The homes of the open list's row looks `r` leaves to iced where it
+/// states `combo_box.list(NONE)`, whose rows [`DropDown`] and
+/// [`super::ComboBox`] draw from `combo_box.item` and
+/// `combo_box.item_label` alone (K132, K862: the popup's rows are no list
+/// view's): a row's text colour at rest, current and pressed
+/// (`combo_box.item_label(NONE).color`, `(HOVER)`, `(HOVER|PRESSED)`),
+/// which is then the colour iced hands the list, and the current and the
+/// pressed row's highlight where `combo_box.item(HOVER)` or
+/// `(HOVER|PRESSED)` states neither a fill nor a line, which is then not
+/// drawn. Empty where `r` states no `combo_box.list`, whose rows are the
+/// menu's, and under every preset.
+///
+/// Requires the `widgets` feature (on by default).
+#[must_use]
+pub fn drop_down_rows_unmapped(r: &ResolvedTheme) -> Vec<crate::Unmapped> {
+    let c = &r.combo_box;
+    if c.list(WidgetState::NONE).stated.is_empty() {
+        return Vec::new();
+    }
+    let [rest, current, pressed] = ROW;
+    let labels = [
+        (rest, "combo_box.item_label(NONE).color"),
+        (current, "combo_box.item_label(HOVER).color"),
+        (pressed, "combo_box.item_label(HOVER|PRESSED).color"),
+    ]
+    .into_iter()
+    .filter(|&(flags, _)| text_color_of(&c.item_label(flags)).is_none());
+    let rows = [
+        (current, "combo_box.item(HOVER)"),
+        (pressed, "combo_box.item(HOVER|PRESSED)"),
+    ]
+    .into_iter()
+    .filter(|&(flags, _)| {
+        !c.item(flags)
+            .stated
+            .intersects(PartStated::FILL | PartStated::STROKE)
+    });
+    labels
+        .chain(rows)
+        .map(|(_, home)| crate::Unmapped(home))
+        .collect()
+}
 
 /// The homes of a row's look by [`ROW`]'s index where the theme states
 /// `combo_box.list`.
@@ -544,13 +588,12 @@ const MENU_ROW_HOMES: [&str; 3] = [
 ];
 
 /// The open list of `r`. Where the theme states `combo_box.list(NONE)`:
-/// that panel, as wide as the field; rows `combo_box.item(q)` over
-/// `list.highlight(q)` over `list.row(q)`, the margin the item's alone (a
-/// list's highlight margins are no combo box row's: rows edge to edge,
-/// K132), their text
-/// `combo_box.item_label(q)`, `list.item_label(NONE)` where that states
-/// nothing; its margin its room round the field ([`ListLook::room`]); the
-/// row padding
+/// that panel, as wide as the field; rows `combo_box.item(q)` alone, their
+/// text `combo_box.item_label(q)` alone, as the popup's rows are no list
+/// view's (K132, K862): a text colour they leave unstated the colour iced
+/// hands the list, a highlight they leave unstated not drawn, each named by
+/// [`drop_down_rows_unmapped`]; its margin its room round the field
+/// ([`ListLook::room`]); the row padding
 /// `combo_box.row_padding`, else `list.row(NONE)`'s. Where it does not:
 /// `menu.panel(NONE)`, its line `popover.panel`'s where the menu states
 /// none, as wide as its widest row; rows `menu.item(q)`, their text
@@ -581,14 +624,6 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
     };
     let look = Look::of(&panel, home, None)?;
     let line = look.line_width();
-    let row_label = |flags: WidgetState| {
-        let own = c.item_label(flags);
-        if own.stated.is_empty() {
-            r.list.item_label(WidgetState::NONE)
-        } else {
-            own
-        }
-    };
     let room = |bit: PartStated, side: f32| {
         if stated && panel.stated.contains(bit) && side.is_finite() {
             side
@@ -605,15 +640,7 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
     ];
     let row = |flags: WidgetState, home: &'static str| -> Mapped<RowLook> {
         if stated {
-            let item = c.item(flags);
-            let mut part = merged(&item, &merged(&r.list.highlight(flags), &r.list.row(flags)));
-            let margins = PartStated::MARGIN_TOP
-                | PartStated::MARGIN_RIGHT
-                | PartStated::MARGIN_BOTTOM
-                | PartStated::MARGIN_LEFT;
-            part.stated = part.stated.difference(margins) | (item.stated & margins);
-            part.margin = item.margin;
-            RowLook::of(&part, home, Some(&row_label(flags)))
+            RowLook::of(&c.item(flags), home, Some(&c.item_label(flags)))
         } else {
             RowLook::of(&r.menu.item(flags), home, Some(&r.menu.item_label(flags)))
         }
@@ -628,7 +655,7 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
     };
     let first_row_padding = c.first_row_padding.map_or(row_padding, padding_of);
     let label = if stated {
-        row_label(WidgetState::NONE)
+        c.item_label(WidgetState::NONE)
     } else {
         r.menu.item_label(WidgetState::NONE)
     };

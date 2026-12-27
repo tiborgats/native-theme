@@ -59,6 +59,13 @@ const FINE: f64 = 0.025;
 /// take ([`TooLarge`]).
 const CACHE_BOUND: usize = 8 * 1024 * 1024;
 
+/// Whether cells taking `bytes` fit [`CACHE_BOUND`], the most one shadow's
+/// cells may take: the bound a part's cells composited as one picture are
+/// held to too.
+pub(crate) fn fits_cells(bytes: usize) -> bool {
+    bytes <= CACHE_BOUND
+}
+
 /// The steps per pixel of the grid a box's edges are put on before they
 /// are floored and keyed ([`draw`]): an `f32` place times an `f32` scale
 /// carries noise of up to some 1e-4 of a pixel at 2000 logical px (0.1 of

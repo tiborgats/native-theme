@@ -1553,6 +1553,50 @@ fn row_text_is_the_items_label() -> TestResult {
     Ok(())
 }
 
+/// Where the theme states the combo box's list, its rows are
+/// `combo_box.item(q)` and their text `combo_box.item_label(q)` alone, no
+/// list view's highlight, row or label under them (K862), so kde-breeze's
+/// rows take no stroke inset and no clip of the list's highlight; and what
+/// a theme leaves of them is named, nothing under a preset.
+#[test]
+fn the_lists_rows_are_the_combo_boxs_items_alone() -> TestResult {
+    let r = kde();
+    let look = drop_down_look(&r)?.list;
+    for (flags, (home, row)) in ROW.into_iter().zip(ROW_HOMES.into_iter().zip(&look.rows)) {
+        let own = RowLook::of(
+            &r.combo_box.item(flags),
+            home,
+            Some(&r.combo_box.item_label(flags)),
+        )?;
+        assert_eq!(row, &own, "{home}");
+    }
+    for preset in Preset::ALL {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(*preset).resolve(&context);
+            assert_eq!(drop_down_rows_unmapped(&r), [], "{preset:?}");
+        }
+    }
+    // adwaita states neither the list nor its items: its list stated alone.
+    let list = ComboBoxRule::new().list(PartPatch::new().padding(Edges::all(2.0)));
+    let bare = native_theme::Theme::preset(Preset::Adwaita)
+        .with_patch(ThemePatch::new().combo_box(list))
+        .resolve(&ThemeContext::light());
+    assert_eq!(
+        drop_down_rows_unmapped(&bare),
+        [
+            "combo_box.item_label(NONE).color",
+            "combo_box.item_label(HOVER).color",
+            "combo_box.item_label(HOVER|PRESSED).color",
+            "combo_box.item(HOVER)",
+            "combo_box.item(HOVER|PRESSED)",
+        ]
+        .map(crate::Unmapped)
+    );
+    let look = drop_down_look(&bare)?.list;
+    assert!(look.rows.iter().all(|row| row.text().is_none()));
+    Ok(())
+}
+
 /// kde-breeze states the combo box's list: the panel is
 /// `combo_box.list(NONE)`, as wide as the field, ten rows at most. adwaita
 /// states none: the menu's panel and items, all rows, as wide as the widest

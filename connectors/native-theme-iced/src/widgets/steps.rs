@@ -63,6 +63,7 @@ pub(crate) fn step_arrow_fades(r: &ResolvedTheme) -> Option<FlagRuns<IconStated>
         r,
         r.input.step_arrow(WidgetState::NONE).stated_fades(),
         "input.step_arrow(NONE).fades",
+        IconStated::COLOR.union(IconStated::OPACITY),
     )
 }
 

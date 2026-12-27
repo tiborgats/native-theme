@@ -1443,7 +1443,8 @@ where
 pub(crate) fn switch_slide(r: &ResolvedTheme) -> crate::SwitchSlide {
     let motion = |state: WidgetState| {
         let thumb = r.switch.thumb(state);
-        crate::fade::Motion::of_part(r, &thumb, "switch.thumb.transition")
+        let homes = ("switch.thumb.transition", "switch.thumb.fades");
+        crate::fade::Motion::of_part(r, &thumb, homes)
     };
     let each = |state: WidgetState| [motion(state), motion(state | WidgetState::CHECKED)];
     crate::SwitchSlide {

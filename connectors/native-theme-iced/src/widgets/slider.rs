@@ -20,7 +20,7 @@ use native_theme::{
 use num_traits::FromPrimitive;
 
 use super::text_field::{state_mut, state_of};
-use crate::fade::{FadedPart, Fades};
+use crate::fade::{FadedPart, Fades, MIXED};
 use crate::focus_ring::{Focus, RingLook, key_or_pointer};
 use crate::opacity::ink;
 use crate::paint::{Look, paint_part, thin_pen};
@@ -267,7 +267,7 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
         thumb: FadedPart::of(
             r,
             &rest,
-            "slider.thumb(NONE).fades",
+            ("slider.thumb(NONE).fades", MIXED),
             &THUMB_FLAGS,
             |flags| Look::of(&thumb(flags), "slider.thumb", None),
         )?,
