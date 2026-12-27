@@ -32,7 +32,7 @@
     },
     "header": {
       "background": "#31363b",
-      "foreground": "#fcfcfc",
+      "foreground": null,
       "foreground_muted": null,
       "border": null,
       "divider": null
@@ -404,11 +404,6 @@
     },
     "frame": {
       "fill": "#31363b",
-      "stroke": {
-        "width": 1.0,
-        "color": "#535659",
-        "align": "outside"
-      },
       "corners": 5.0,
       "shadows": [
         {
@@ -453,25 +448,7 @@
       ]
     },
     "tools_area": {
-      "fill": "#31363b",
-      "stroke": {
-        "top": {
-          "width": 0.0,
-          "paint": "none"
-        },
-        "right": {
-          "width": 0.0,
-          "paint": "none"
-        },
-        "bottom": {
-          "width": 1.0,
-          "paint": "#535659"
-        },
-        "left": {
-          "width": 0.0,
-          "paint": "none"
-        }
-      }
+      "fill": "#31363b"
     },
     "title": {
       "family": "Noto Sans",
@@ -4171,13 +4148,14 @@
       ]
     },
     "item_label": {
-      "base": {
-        "color": "#fcfcfc"
-      },
+      "base": {},
       "rules": [
         {
           "states": [
             "hover"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "item_label": {
             "color": "#fcfcfc"
@@ -4187,6 +4165,9 @@
           "states": [
             "pressed"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "item_label": {
             "color": "#fcfcfc"
           }
@@ -4195,16 +4176,11 @@
           "states": [
             "open"
           ],
-          "item_label": {
-            "color": "#fcfcfc"
-          }
-        },
-        {
-          "states": [
+          "not_states": [
             "disabled"
           ],
           "item_label": {
-            "color": "#6d6f72"
+            "color": "#fcfcfc"
           }
         }
       ]
@@ -6668,7 +6644,6 @@
     },
     "separator": {
       "base": {
-        "fill": "#535659",
         "margin": {
           "top": 0.0,
           "right": 3.0,
@@ -6679,38 +6654,10 @@
           1.0,
           "none"
         ]
-      },
-      "rules": [
-        {
-          "states": [
-            "disabled"
-          ],
-          "separator": {
-            "fill": "#35383b"
-          }
-        }
-      ]
+      }
     },
     "handle": {
       "base": {
-        "stroke": {
-          "top": {
-            "width": 0.0,
-            "paint": "none"
-          },
-          "right": {
-            "width": 1.0,
-            "paint": "#535659"
-          },
-          "bottom": {
-            "width": 0.0,
-            "paint": "none"
-          },
-          "left": {
-            "width": 1.0,
-            "paint": "#535659"
-          }
-        },
         "margin": {
           "right": 2.0,
           "left": 3.0
