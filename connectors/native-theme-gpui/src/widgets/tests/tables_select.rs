@@ -1,0 +1,571 @@
+//! A table whose [`TableMirror`] keeps the selection itself
+//! ([`TableSource::selection_mode`]), under kde-breeze light: several rows,
+//! columns, or none, by presses, the headers' sections and the keys, as a
+//! Qt item view under its selection mode (kde-more.md K1172, K1173, K1182
+//! to K1184, K1258 to K1279); and the Menu key and Shift+F10 (K1185, K1218
+//! to K1223).
+
+use gpui::{Entity, Modifiers, MouseButton};
+use gpui_component::table::{Column, TableSelection, TableState};
+
+use super::*;
+
+/// The columns' widths, by the application's index.
+const WIDTHS: [f32; 3] = [120., 90., 60.];
+
+/// How many rows a [`Picks`] starts with.
+const ROWS: usize = 12;
+
+/// The debug selectors of the columns' header contents.
+const HEADS: [&str; 3] = ["pick-head-0", "pick-head-1", "pick-head-2"];
+
+/// The debug selectors of the rows.
+const ROW_NAMES: [&str; ROWS] = [
+    "pick-row-0",
+    "pick-row-1",
+    "pick-row-2",
+    "pick-row-3",
+    "pick-row-4",
+    "pick-row-5",
+    "pick-row-6",
+    "pick-row-7",
+    "pick-row-8",
+    "pick-row-9",
+    "pick-row-10",
+    "pick-row-11",
+];
+
+/// The debug selectors of the cells' contents, by row and the application's
+/// column.
+const CELL_NAMES: [[&str; 3]; ROWS] = [
+    ["pick-0-0", "pick-0-1", "pick-0-2"],
+    ["pick-1-0", "pick-1-1", "pick-1-2"],
+    ["pick-2-0", "pick-2-1", "pick-2-2"],
+    ["pick-3-0", "pick-3-1", "pick-3-2"],
+    ["pick-4-0", "pick-4-1", "pick-4-2"],
+    ["pick-5-0", "pick-5-1", "pick-5-2"],
+    ["pick-6-0", "pick-6-1", "pick-6-2"],
+    ["pick-7-0", "pick-7-1", "pick-7-2"],
+    ["pick-8-0", "pick-8-1", "pick-8-2"],
+    ["pick-9-0", "pick-9-1", "pick-9-2"],
+    ["pick-10-0", "pick-10-1", "pick-10-2"],
+    ["pick-11-0", "pick-11-1", "pick-11-2"],
+];
+
+/// A table of [`ROWS`] rows of three columns drawn through [`TableParts`],
+/// in the selection mode `mode`, telling each change of the mirror's
+/// selection in `told` and each Menu key in `menus`.
+struct Picks {
+    parts: TableParts,
+    mode: Option<(SelectionMode, SelectionUnit)>,
+    rows: usize,
+    told: Rc<RefCell<Vec<Vec<(usize, usize)>>>>,
+    menus: Rc<RefCell<Vec<KeyMenu>>>,
+}
+
+impl TableSource for Picks {
+    fn columns_count(&self, _: &App) -> usize {
+        WIDTHS.len()
+    }
+
+    fn rows_count(&self, _: &App) -> usize {
+        self.rows
+    }
+
+    fn column(&self, col_ix: usize, _: &App) -> Column {
+        let width = WIDTHS.get(col_ix).copied().unwrap_or_default();
+        Column::new(format!("c{col_ix}"), format!("Column {col_ix}")).width(px(width))
+    }
+
+    fn selection_mode(&self, _: &App) -> Option<(SelectionMode, SelectionUnit)> {
+        self.mode
+    }
+
+    fn selection_changed(&mut self, selection: &ItemSelection, _: &mut TableCx<'_, Self>) {
+        self.told.borrow_mut().push(selection.units().collect());
+    }
+
+    fn menu_key(&mut self, menu: KeyMenu, _: &mut Window, _: &mut TableCx<'_, Self>) {
+        self.menus.borrow_mut().push(menu);
+    }
+
+    fn render_header(
+        &mut self,
+        _: &mut Window,
+        _: &mut TableCx<'_, Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        self.parts.header(div().id("header"))
+    }
+
+    fn render_th(
+        &mut self,
+        col_ix: usize,
+        _: &mut Window,
+        _: &mut TableCx<'_, Self>,
+    ) -> impl IntoElement {
+        let title = div()
+            .when_some(HEADS.get(col_ix).copied(), |title, name| {
+                title.debug_selector(move || name.into())
+            })
+            .child(format!("Column {col_ix}"));
+        self.parts
+            .head_cell(col_ix, title)
+            .last(col_ix + 1 == WIDTHS.len())
+    }
+
+    fn render_tr(
+        &mut self,
+        row_ix: usize,
+        _: &mut Window,
+        _: &mut TableCx<'_, Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        let row = div()
+            .id(("row", row_ix))
+            .when_some(ROW_NAMES.get(row_ix).copied(), |row, name| {
+                row.debug_selector(move || name.into())
+            });
+        self.parts.row(row_ix, row, false)
+    }
+
+    fn render_td(
+        &mut self,
+        row_ix: usize,
+        col_ix: usize,
+        _: &mut Window,
+        _: &mut TableCx<'_, Self>,
+    ) -> impl IntoElement {
+        let name = CELL_NAMES
+            .get(row_ix)
+            .and_then(|row| row.get(col_ix))
+            .copied();
+        self.parts.cell(
+            div()
+                .when_some(name, |cell, name| cell.debug_selector(move || name.into()))
+                .size_full()
+                .child(format!("Cell {row_ix} {col_ix}")),
+            false,
+        )
+    }
+}
+
+/// The table of a [`picks_window`].
+type PicksState = Entity<TableState<TableMirror<Picks>>>;
+
+/// What a [`picks_window`]'s table told: the mirror's selections, the
+/// Menu key's menus, and how many `ShowContextMenu`s reached what holds the
+/// place.
+#[derive(Default)]
+struct Seen {
+    told: Rc<RefCell<Vec<Vec<(usize, usize)>>>>,
+    menus: Rc<RefCell<Vec<KeyMenu>>>,
+    passed: Rc<Cell<usize>>,
+}
+
+/// A window under kde-breeze light, right to left where `rtl`, drawing
+/// [`Picks`] in `mode` in a [`TablePlace`] 400 wide and 380 high, inside
+/// an element counting the `ShowContextMenu`s that reach it, after its
+/// first frames, its window active and the table focused.
+fn picks_window(
+    cx: &mut TestAppContext,
+    mode: Option<(SelectionMode, SelectionUnit)>,
+    rtl: bool,
+) -> (&mut VisualTestContext, PicksState, Seen) {
+    let direction = if rtl {
+        gpui_base::LayoutDirection::Rtl
+    } else {
+        gpui_base::LayoutDirection::Ltr
+    };
+    cx.update(|cx| direction.set_global(cx));
+    let held: Rc<RefCell<Option<PicksState>>> = Rc::default();
+    let seen = Seen::default();
+    let kept = held.clone();
+    let (told, menus, passed) = (seen.told.clone(), seen.menus.clone(), seen.passed.clone());
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |window, cx| {
+            let parts = TableParts::of(cx, gpui_component::Size::default());
+            let source_parts = parts.clone();
+            let (told, menus) = (told.clone(), menus.clone());
+            let state = window.use_keyed_state("picks", cx, |window, cx| {
+                let source = Picks {
+                    parts: source_parts,
+                    mode,
+                    rows: ROWS,
+                    told,
+                    menus,
+                };
+                TableMirror::state(source, window, cx)
+            });
+            *kept.borrow_mut() = Some(state.clone());
+            let table = TableMirror::data_table(&state, cx);
+            let passed = passed.clone();
+            div()
+                .w(px(400.))
+                .h(px(380.))
+                .on_action(move |_: &gpui_component::menu::ShowContextMenu, _, _| {
+                    passed.set(passed.get() + 1);
+                })
+                .child(TablePlace::new(&state, &parts, table, cx))
+                .into_any_element()
+        }),
+    );
+    let state = held.borrow().clone().expect("the table was drawn");
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    cx.update(|window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).focus(window, cx));
+    redraw(cx);
+    (cx, state, seen)
+}
+
+/// The mirror's selected units: `(row, 0)` for rows, `(0, col)` for
+/// columns, `(row, col)` for cells.
+fn picked(cx: &mut VisualTestContext, state: &PicksState) -> Vec<(usize, usize)> {
+    redraw(cx);
+    cx.update(|_, cx| state.read(cx).delegate().selection().units().collect())
+}
+
+/// The mirror's selected rows.
+fn picked_rows(cx: &mut VisualTestContext, state: &PicksState) -> Vec<usize> {
+    picked(cx, state).into_iter().map(|(row, _)| row).collect()
+}
+
+/// The mirror's selected columns.
+fn picked_columns(cx: &mut VisualTestContext, state: &PicksState) -> Vec<usize> {
+    picked(cx, state).into_iter().map(|(_, col)| col).collect()
+}
+
+/// The mirror's current cell.
+fn current_of(cx: &mut VisualTestContext, state: &PicksState) -> Option<(usize, usize)> {
+    cx.update(|_, cx| state.read(cx).delegate().current().get())
+}
+
+/// Component's own selection, which a mirror keeping the selection leaves
+/// empty.
+fn own_selection(cx: &mut VisualTestContext, state: &PicksState) -> TableSelection {
+    cx.update(|_, cx| state.read(cx).selection())
+}
+
+/// A press and a release of `button` with `modifiers` on the cell at
+/// `row` and `col` (the application's).
+fn press_cell(
+    cx: &mut VisualTestContext,
+    (row, col): (usize, usize),
+    button: MouseButton,
+    modifiers: Modifiers,
+) {
+    let name = CELL_NAMES[row][col];
+    let at = centre(bounds(cx, name));
+    cx.simulate_mouse_down(at, button, modifiers);
+    cx.simulate_mouse_up(at, button, modifiers);
+    redraw(cx);
+}
+
+/// A left click with `modifiers` on the cell at `row` and `col`.
+fn click(cx: &mut VisualTestContext, at: (usize, usize), modifiers: Modifiers) {
+    press_cell(cx, at, MouseButton::Left, modifiers);
+}
+
+/// A left click with `modifiers` on column `col`'s header section.
+fn click_head(cx: &mut VisualTestContext, col: usize, modifiers: Modifiers) {
+    let at = centre(bounds(cx, HEADS[col]));
+    cx.simulate_mouse_down(at, MouseButton::Left, modifiers);
+    cx.simulate_mouse_up(at, MouseButton::Left, modifiers);
+    redraw(cx);
+}
+
+/// `key` pressed, the table drawn again.
+fn key(cx: &mut VisualTestContext, key: &str) {
+    cx.simulate_keystrokes(key);
+    redraw(cx);
+}
+
+/// KQ-63.3 (K1173), `ExtendedSelection` by rows: from a click on row 5,
+/// Shift+Down and Shift+Up extend and shrink the range from it; a
+/// Ctrl+click on row 8 adds it and anchors there, the rows before kept
+/// beside a Shift range; Ctrl+A selects every row; a plain Down then
+/// selects the next row alone. Component's own selection stays empty and
+/// the source hears each change.
+#[gpui::test]
+fn extended_rows_follow_shift_control_and_control_a(base: &mut TestAppContext) {
+    let mode = Some((SelectionMode::Extended, SelectionUnit::Rows));
+    let (cx, state, seen) = picks_window(base, mode, false);
+    click(cx, (5, 0), Modifiers::none());
+    assert_eq!(picked_rows(cx, &state), [5]);
+    for (stroke, want) in [
+        ("shift-down", vec![5, 6]),
+        ("shift-down", vec![5, 6, 7]),
+        ("shift-up", vec![5, 6]),
+    ] {
+        key(cx, stroke);
+        assert_eq!(picked_rows(cx, &state), want, "{stroke}");
+    }
+    click(cx, (8, 0), Modifiers::control());
+    assert_eq!(picked_rows(cx, &state), [5, 6, 8], "Ctrl+click 8");
+    key(cx, "shift-down");
+    assert_eq!(picked_rows(cx, &state), [5, 6, 8, 9], "Shift+Down from 8");
+    key(cx, "ctrl-a");
+    assert_eq!(
+        picked_rows(cx, &state),
+        (0..ROWS).collect::<Vec<_>>(),
+        "Ctrl+A"
+    );
+    assert_eq!(current_of(cx, &state), Some((9, 0)), "Ctrl+A moves nothing");
+    key(cx, "down");
+    assert_eq!(picked_rows(cx, &state), [10], "Down");
+    assert_eq!(own_selection(cx, &state), TableSelection::None);
+    assert_eq!(
+        seen.told.borrow().last().cloned(),
+        Some(vec![(10, 0)]),
+        "the source told"
+    );
+}
+
+/// KQ-63.3 (K1173) and KQ-77.3 (K1260): Control with the arrows moves the
+/// current row and keeps the selection; Space adds the current row;
+/// Control with Space turns it over and anchors there, a Shift range then
+/// keeping the rows selected before.
+#[gpui::test]
+fn extended_control_keys_keep_and_space_adds(base: &mut TestAppContext) {
+    let mode = Some((SelectionMode::Extended, SelectionUnit::Rows));
+    let (cx, state, _) = picks_window(base, mode, false);
+    click(cx, (3, 0), Modifiers::none());
+    key(cx, "ctrl-down");
+    key(cx, "ctrl-down");
+    assert_eq!(current_of(cx, &state), Some((5, 0)));
+    assert_eq!(picked_rows(cx, &state), [3], "Control moves keep it");
+    for (stroke, want) in [
+        ("space", vec![3, 5]),
+        ("space", vec![3, 5]),
+        ("ctrl-space", vec![3]),
+        ("ctrl-space", vec![3, 5]),
+        ("shift-down", vec![3, 5, 6]),
+    ] {
+        key(cx, stroke);
+        assert_eq!(picked_rows(cx, &state), want, "{stroke}");
+    }
+}
+
+/// KQ-77.6, KQ-77.10 (K1263, K1270), KQ-72.7 (K1224): with rows 3 and 5
+/// selected, a right press on selected row 3 makes it current and keeps
+/// both, one on unselected row 8 selects it alone, and one with Control on
+/// row 2 makes it current and changes nothing.
+#[gpui::test]
+fn a_right_press_keeps_a_selection_it_lands_in(base: &mut TestAppContext) {
+    let mode = Some((SelectionMode::Extended, SelectionUnit::Rows));
+    let (cx, state, _) = picks_window(base, mode, false);
+    click(cx, (3, 0), Modifiers::none());
+    click(cx, (5, 0), Modifiers::control());
+    assert_eq!(picked_rows(cx, &state), [3, 5]);
+    press_cell(cx, (3, 1), MouseButton::Right, Modifiers::none());
+    assert_eq!(current_of(cx, &state), Some((3, 1)));
+    assert_eq!(picked_rows(cx, &state), [3, 5], "on a selected row");
+    press_cell(cx, (8, 1), MouseButton::Right, Modifiers::none());
+    assert_eq!(picked_rows(cx, &state), [8], "on an unselected row");
+    press_cell(cx, (2, 1), MouseButton::Right, Modifiers::control());
+    assert_eq!(current_of(cx, &state), Some((2, 1)));
+    assert_eq!(picked_rows(cx, &state), [8], "with Control");
+}
+
+/// KQ-77.4 (K1261): with rows 3 and 5 selected, a middle press on row 3
+/// keeps both, and its release over it drops row 5.
+#[gpui::test]
+fn a_press_inside_the_selection_drops_the_rest_at_its_release(base: &mut TestAppContext) {
+    let mode = Some((SelectionMode::Extended, SelectionUnit::Rows));
+    let (cx, state, _) = picks_window(base, mode, false);
+    click(cx, (3, 0), Modifiers::none());
+    click(cx, (5, 0), Modifiers::control());
+    let at = centre(bounds(cx, CELL_NAMES[3][1]));
+    cx.simulate_mouse_down(at, MouseButton::Middle, Modifiers::none());
+    assert_eq!(picked_rows(cx, &state), [3, 5], "at the press");
+    cx.simulate_mouse_up(at, MouseButton::Middle, Modifiers::none());
+    assert_eq!(picked_rows(cx, &state), [3], "at the release");
+}
+
+/// KQ-78.1 (K1273), `MultiSelection`: each click turns its row over, the
+/// keys move the current row alone, Shift with them too, and Space and
+/// Ctrl+Space turn the current row over.
+#[gpui::test]
+fn multi_rows_turn_over_by_click_and_space(base: &mut TestAppContext) {
+    let mode = Some((SelectionMode::Multi, SelectionUnit::Rows));
+    let (cx, state, _) = picks_window(base, mode, false);
+    click(cx, (2, 0), Modifiers::none());
+    click(cx, (4, 0), Modifiers::none());
+    assert_eq!(picked_rows(cx, &state), [2, 4]);
+    click(cx, (2, 1), Modifiers::none());
+    assert_eq!(picked_rows(cx, &state), [4], "a second click on row 2");
+    key(cx, "down");
+    assert_eq!(current_of(cx, &state), Some((3, 1)));
+    assert_eq!(picked_rows(cx, &state), [4], "Down");
+    for (stroke, want) in [("space", vec![3, 4]), ("ctrl-space", vec![4])] {
+        key(cx, stroke);
+        assert_eq!(picked_rows(cx, &state), want, "{stroke}");
+    }
+    key(cx, "shift-down");
+    assert_eq!(current_of(cx, &state), Some((4, 1)));
+    assert_eq!(picked_rows(cx, &state), [4], "Shift+Down");
+}
+
+/// KQ-78.6 (K1278), `ContiguousSelection`: rows 3 to 6 selected by a click
+/// on 6 and a Shift+click on 3; row 3, current, removed: row 2 becomes
+/// current, unselected, rows 3 to 5 (the old 4 to 6) stay selected, and
+/// Shift+Down then selects 2 to 5.
+#[gpui::test]
+fn removing_the_current_row_makes_the_row_above_current(base: &mut TestAppContext) {
+    let mode = Some((SelectionMode::Contiguous, SelectionUnit::Rows));
+    let (cx, state, _) = picks_window(base, mode, false);
+    click(cx, (6, 0), Modifiers::none());
+    click(cx, (3, 0), Modifiers::shift());
+    assert_eq!(picked_rows(cx, &state), [3, 4, 5, 6]);
+    cx.update(|_, cx| {
+        state.update(cx, |table, cx| {
+            table.delegate_mut().source_mut().rows = ROWS - 1;
+            TableMirror::rows_removed(table, 3, 1, cx);
+        });
+    });
+    redraw(cx);
+    assert_eq!(current_of(cx, &state), Some((2, 0)));
+    assert_eq!(picked_rows(cx, &state), [3, 4, 5]);
+    key(cx, "shift-down");
+    assert_eq!(picked_rows(cx, &state), [2, 3, 4, 5]);
+}
+
+/// KQ-77.1 (K1258) and KQ-77.7 (K1264), `ExtendedSelection` by columns: the
+/// focus makes (0, 0) current with nothing selected; Shift+Right selects
+/// columns 0 and 1; a click on column 2's section selects it alone and
+/// makes (0, 2) current; Shift and a click on column 0's selects 0 to 2;
+/// Control and a click on column 1's drops it; Down selects the current
+/// column alone.
+#[gpui::test]
+fn a_column_table_selects_columns(base: &mut TestAppContext) {
+    let mode = Some((SelectionMode::Extended, SelectionUnit::Columns));
+    let (cx, state, _) = picks_window(base, mode, false);
+    assert_eq!(current_of(cx, &state), Some((0, 0)));
+    assert!(picked(cx, &state).is_empty(), "the focus selects nothing");
+    key(cx, "shift-right");
+    assert_eq!(picked_columns(cx, &state), [0, 1], "Shift+Right");
+    click_head(cx, 2, Modifiers::none());
+    assert_eq!(picked_columns(cx, &state), [2], "column 2's section");
+    assert_eq!(current_of(cx, &state), Some((0, 2)));
+    click_head(cx, 0, Modifiers::shift());
+    assert_eq!(picked_columns(cx, &state), [0, 1, 2], "Shift, column 0");
+    click_head(cx, 1, Modifiers::control());
+    assert_eq!(picked_columns(cx, &state), [0, 2], "Control, column 1");
+    key(cx, "down");
+    assert_eq!(current_of(cx, &state), Some((1, 1)));
+    assert_eq!(picked_columns(cx, &state), [1], "Down");
+    assert_eq!(own_selection(cx, &state), TableSelection::None);
+}
+
+/// KQ-65.3 (K1184), `NoSelection`: the keys, a click, Space, Ctrl+A and a
+/// header's section move the current cell alone, which stays ringed, and
+/// select nothing.
+#[gpui::test]
+fn a_table_selecting_nothing_moves_its_current_cell_alone(base: &mut TestAppContext) {
+    let mode = Some((SelectionMode::NoSelection, SelectionUnit::Rows));
+    let (cx, state, _) = picks_window(base, mode, false);
+    assert_eq!(current_of(cx, &state), Some((0, 0)));
+    key(cx, "down");
+    assert_eq!(current_of(cx, &state), Some((1, 0)), "Down");
+    click(cx, (4, 1), Modifiers::none());
+    assert_eq!(current_of(cx, &state), Some((4, 1)), "a click");
+    for stroke in ["space", "ctrl-space", "ctrl-a", "shift-down"] {
+        key(cx, stroke);
+        assert!(picked(cx, &state).is_empty(), "{stroke}");
+    }
+    click_head(cx, 2, Modifiers::none());
+    assert_eq!(current_of(cx, &state), Some((0, 2)), "column 2's section");
+    assert!(picked(cx, &state).is_empty(), "the section");
+    assert!(
+        cx.debug_bounds("native-table-current").is_some(),
+        "the current cell ringed"
+    );
+    assert_eq!(own_selection(cx, &state), TableSelection::None);
+}
+
+/// KQ-65.4 and KQ-72.1 (K1185, K1218): the Menu key tells the source the
+/// current cell and the centre of its box, `QRect::center` in the body's
+/// viewport (x + (w − 1) / 2 truncated), the selection and the current
+/// cell kept; Shift+F10 opens no menu and goes on to what holds the place
+/// (K1221).
+#[gpui::test]
+fn the_menu_key_opens_at_the_current_cells_centre(base: &mut TestAppContext) {
+    let mode = Some((SelectionMode::Extended, SelectionUnit::Rows));
+    let (cx, state, seen) = picks_window(base, mode, false);
+    click(cx, (2, 1), Modifiers::none());
+    key(cx, "menu");
+    let menus = seen.menus.borrow().clone();
+    assert_eq!(menus.len(), 1, "one menu");
+    let menu = menus[0];
+    assert_eq!(menu.item, Some((2, 1)));
+    assert!(!menu.ends_at, "left to right");
+    // The body's top left corner is row 0's, nothing scrolled; column 1
+    // starts 120 in, 90 wide.
+    let first = bounds(cx, ROW_NAMES[0]);
+    let high = f32::from(first.size.height);
+    let x = qt_centre(f32::from(first.left()), f32::from(first.left()) + 120., 90.);
+    let y = qt_centre(
+        f32::from(first.top()),
+        f32::from(first.top()) + 2. * high,
+        high,
+    );
+    assert_eq!(menu.at, gpui::point(px(x), px(y)));
+    assert_eq!(current_of(cx, &state), Some((2, 1)), "kept current");
+    assert_eq!(picked_rows(cx, &state), [2], "kept selected");
+    key(cx, "shift-f10");
+    assert_eq!(seen.menus.borrow().len(), 1, "Shift+F10 tells no menu");
+    assert_eq!(seen.passed.get(), 1, "Shift+F10 goes on");
+}
+
+/// KQ-72.3 (K1220): with no current cell the Menu key opens at the middle
+/// of the table's box, (w / 2, (h − 1) / 2) rounded down.
+#[gpui::test]
+fn the_menu_key_with_no_current_cell_opens_at_the_middle(base: &mut TestAppContext) {
+    let mode = Some((SelectionMode::Extended, SelectionUnit::Rows));
+    let (cx, state, seen) = picks_window(base, mode, false);
+    cx.update(|_, cx| state.update(cx, TableMirror::rows_replaced));
+    redraw(cx);
+    assert_eq!(current_of(cx, &state), None);
+    key(cx, "menu");
+    let menus = seen.menus.borrow().clone();
+    assert_eq!(menus.len(), 1, "one menu");
+    let view = bounds(cx, "native-table-place-box");
+    let w = f32::from(view.size.width).trunc();
+    let h = f32::from(view.size.height).trunc();
+    let at = gpui::point(
+        px(f32::from(view.left()) + (w / 2.).floor()),
+        px(f32::from(view.top()) + ((h - 1.) / 2.).floor()),
+    );
+    assert_eq!(menus[0].item, None);
+    assert_eq!(menus[0].at, at);
+}
+
+/// KQ-65.5 and KQ-72.6 (K1186, K1223): right to left the menu ends at the
+/// Menu key's point where the pointer was last seen from 3 px before it to
+/// 2 px after it on each axis, and starts there elsewhere.
+#[gpui::test]
+fn right_to_left_the_menu_ends_at_the_point_near_the_pointer(base: &mut TestAppContext) {
+    let mode = Some((SelectionMode::Extended, SelectionUnit::Rows));
+    let (cx, _, seen) = picks_window(base, mode, true);
+    click(cx, (2, 1), Modifiers::none());
+    let far = gpui::point(px(1.), px(1.));
+    cx.simulate_mouse_move(far, None, Modifiers::none());
+    key(cx, "menu");
+    let first = seen.menus.borrow().last().copied().expect("a menu");
+    assert!(!first.ends_at, "the pointer far");
+    let at = first.at;
+    for (dx, dy, near) in [
+        (0., 0., true),
+        (-3., 0., true),
+        (2., 2., true),
+        (3., 0., false),
+        (0., -4., false),
+    ] {
+        let to = gpui::point(at.x + px(dx), at.y + px(dy));
+        cx.simulate_mouse_move(to, None, Modifiers::none());
+        key(cx, "menu");
+        let menu = seen.menus.borrow().last().copied().expect("a menu");
+        assert_eq!(menu.at, at, "({dx}, {dy}): the same point");
+        assert_eq!(menu.ends_at, near, "({dx}, {dy})");
+    }
+}
