@@ -6289,6 +6289,10 @@ enum Selecting {
     Nothing,
 }
 
+/// The items a selection's message would hand over, kept from the making of
+/// the message till the event's end.
+type Staged = Rc<RefCell<Option<Vec<usize>>>>;
+
 /// The window of a [`Picked`] table: its 12 rows in view.
 const TALL: Size = Size::new(300.0, 420.0);
 
@@ -6301,8 +6305,7 @@ struct Picked {
     r: ResolvedTheme,
     selecting: Selecting,
     selected: Rc<RefCell<Vec<usize>>>,
-    /// The items of the last change made, till the event's end.
-    staged: Rc<RefCell<Option<Vec<usize>>>>,
+    staged: Staged,
     chosen: Rc<RefCell<Vec<usize>>>,
 }
 
@@ -6325,7 +6328,7 @@ impl Picked {
     fn table(
         r: &ResolvedTheme,
         selecting: Selecting,
-        (selected, staged): (&Rc<RefCell<Vec<usize>>>, &Rc<RefCell<Option<Vec<usize>>>>),
+        (selected, staged): (&Rc<RefCell<Vec<usize>>>, &Staged),
         chosen: &Rc<RefCell<Vec<usize>>>,
     ) -> Result<El<'static>, Box<dyn std::error::Error>> {
         let columns = ["Name", "Size", "Date"].map(|title| Column::new(label(title)));

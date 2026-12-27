@@ -1596,7 +1596,7 @@ fn a_layout_that_changes_nothing_lays_no_selected_middle_line_again() -> TestRes
         kept(&window).flatten().is_some(),
         "the middle line laid and kept"
     );
-    let planted = vec![0..1];
+    let planted = std::iter::once(0..1).collect::<Vec<_>>();
     if let Some(state) = state_mut::<State>(&mut window.tree) {
         state.filled.lines.insert(key.clone(), planted.clone());
     }
