@@ -214,7 +214,8 @@ mod tests {
 
     /// Core round 88: kde-breeze's `menu.scroller_arrow` states its pen
     /// (kde-more.md K42), so a scroller draws `marks.arrow` at the arrow's
-    /// size and pen, not gpui-component's chevron.
+    /// size and pen, not gpui-component's chevron. Review gpui 37e, MINOR 4:
+    /// the shape drawn is `marks.arrow`, the theme's.
     #[test]
     fn a_kde_scroller_draws_breezes_arrow_with_its_pen() {
         let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
@@ -225,19 +226,26 @@ mod tests {
                 .contains(IconStated::SIZE | IconStated::STROKE_WIDTH),
             "precondition: the arrow's size and pen stated"
         );
+        assert!(
+            r.marks.arrow.is_some(),
+            "precondition: kde-breeze states marks.arrow"
+        );
         let panel = super::super::part_over(&r.menu.panel(WidgetState::NONE), &r.popover.panel);
         let look = ScrollersLook::of(&r, &panel);
-        let drawn = look
-            .and_then(|look| look.arrow)
-            .map(|(_, size, pen)| (size, pen));
+        let drawn = look.and_then(|look| look.arrow);
         assert_eq!(
-            drawn,
+            drawn.as_ref().map(|(_, size, pen)| (*size, *pen)),
             arrow
                 .stroke_width
                 .and_then(crate::widgets::length)
                 .zip(crate::widgets::length(arrow.size))
                 .map(|(pen, size)| (size, pen)),
             "the scroller's arrow"
+        );
+        assert_eq!(
+            drawn.map(|(shape, _, _)| shape),
+            r.marks.arrow.clone(),
+            "the scroller's arrow is marks.arrow"
         );
     }
 }

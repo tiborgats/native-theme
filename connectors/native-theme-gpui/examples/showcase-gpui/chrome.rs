@@ -311,17 +311,21 @@ const FIRST_ROW: f32 = 0.0;
 /// What [`tools_area`] draws of `r`'s tools area: its placement, the
 /// block's fill and the line's width and colour, each `Err` naming its home
 /// where `r` states it as a paint gpui cannot draw as one colour (it is then
-/// not drawn, and the toolbar's Widget Info says so); `None` where `r`
-/// states no placement.
+/// not drawn, and the toolbar's Widget Info says so); a paint `r` leaves
+/// unstated (its stated bit off, a scheme colour the reader could not read)
+/// is not drawn either; `None` where `r` states no placement.
 pub(crate) fn tools_area_paints(r: &native_theme::ResolvedTheme) -> Option<ToolsAreaPaints> {
     let placement = r.window.tools_area_placement?;
     let part = r.window.tools_area(native_theme::WindowState::default());
+    let stated = |bit: native_theme::PartStated| part.stated.contains(bit);
     let fill = match part.fill {
+        _ if !stated(native_theme::PartStated::FILL) => Ok(None),
         native_theme::Paint::Solid(c) => Ok(Some(native_theme_gpui::to_hsla(c))),
         native_theme::Paint::None => Ok(None),
         _ => Err("window.tools_area.fill"),
     };
     let line = match &part.stroke {
+        _ if !stated(native_theme::PartStated::STROKE) => Ok(None),
         native_theme::Stroke::Uniform { width, color, .. } => {
             Ok(Some((*width, native_theme_gpui::to_hsla(*color))))
         }

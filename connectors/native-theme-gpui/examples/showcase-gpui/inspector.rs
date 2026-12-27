@@ -242,7 +242,12 @@ impl Inspector {
             .showcase
             .upgrade()
             .map_or_else(|| window.window_decorations(), |s| s.read(cx).frame(window));
-        let window_rows = window_rows(frame, window.client_inset(), window_paddings(window));
+        let window_rows = window_rows(
+            frame,
+            window.client_inset(),
+            window_paddings(window),
+            crate::support::resolved(cx),
+        );
 
         with_gap(v_flex(), gap)
             .child(section("Theme config"))
@@ -506,16 +511,44 @@ pub(crate) fn resize_band(os: &str) -> String {
     )
 }
 
+/// The colour of the client frame's line, the theme's `window_border`: the
+/// line `native`, the installed 0.8.0 theme, states at
+/// `window.frame(normal).stroke.color`; gpui-component's own where it states
+/// none gpui draws in one colour, which
+/// `native_theme_gpui::geometry::title_bar_unmapped` names, and where no
+/// 0.8.0 theme is installed.
+pub(crate) fn frame_colour(native: Option<&native_theme::ResolvedTheme>) -> &'static str {
+    let unread = |r: &native_theme::ResolvedTheme| {
+        native_theme_gpui::geometry::title_bar_unmapped(r)
+            .iter()
+            .any(|unmapped| unmapped.home() == "window.frame(normal).stroke.color")
+    };
+    match native {
+        Some(r) if unread(r) => {
+            "the theme's window_border, gpui-component's own: the theme states no window.frame(normal).stroke.color gpui draws in one colour, a scheme colour the reader could not read among them, and no colour stands in (native_theme_gpui::geometry::title_bar_unmapped names it; window_border.rs, WindowBorder)"
+        }
+        Some(_) => {
+            "the theme's window_border, from window.frame(normal).stroke.color (window_border.rs, WindowBorder)"
+        }
+        None => {
+            "the theme's window_border, gpui-component's own: no 0.8.0 theme is installed (window_border.rs, WindowBorder)"
+        }
+    }
+}
+
 /// The Theme tab's Window section (showcase-layout S8): what draws the window's frame
 /// under `decorations`, the decorations the window was granted, with
 /// the client inset and the frame's insets the window reports. Under
 /// server-side decorations the platform draws the frame (the system on macOS
 /// and Windows, the window manager on Linux); under client-side ones,
-/// gpui-component's client frame and the window's TitleBar do.
+/// gpui-component's client frame and the window's TitleBar do; the frame's
+/// colour is the installed 0.8.0 theme `native`'s line where it states one
+/// ([`frame_colour`]).
 pub(crate) fn window_rows(
     decorations: gpui::Decorations,
     inset: Option<gpui::Pixels>,
     paddings: gpui::Edges<gpui::Pixels>,
+    native: Option<&native_theme::ResolvedTheme>,
 ) -> Vec<(&'static str, String)> {
     // gpui-component's `WindowState` root plugin wraps everything the window
     // holds in `window_border()` (gpui-component 0.9.1 root.rs:734-742,
@@ -573,11 +606,7 @@ pub(crate) fn window_rows(
                 "none: the WindowBorder's backdrop and frame are transparent (window_border.rs, WindowBorder)"
                     .to_string(),
             ),
-            (
-                "frame colour",
-                "the theme's window_border, from window.frame(normal).stroke.color (window_border.rs, WindowBorder)"
-                    .to_string(),
-            ),
+            ("frame colour", frame_colour(native).to_string()),
             (
                 "frame corners",
                 "the theme's window_radius, from window.frame(normal).corners, on each corner not next to a tiled edge, and on the root surface and the TitleBar under them (window_border.rs, window_corner_radii)"

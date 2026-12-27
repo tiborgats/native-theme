@@ -892,6 +892,119 @@ fn a_controls_mnemonic_line_shows_while_alt_is_held(base: &mut TestAppContext) {
     }
 }
 
+/// Review gpui 37e S1: the rule the paint lays the line by, chosen by the
+/// hinting (`mnemonic::qt_line`), in Noto Sans at 13 px and a scale of 1
+/// from a line box whose top lies at 0.5: Qt's light line
+/// (`fonts::qt_line_ascent`, `fonts::qt_mnemonic_line`) where no hinting is
+/// read and under slight hinting, the hinted one
+/// (`fonts::qt_line_ascent_hinted`, `fonts::qt_mnemonic_line_hinted`, K783)
+/// under medium and full hinting, the two a row apart, so a swap of the
+/// rules fails here.
+///
+/// By hand, from Noto Sans' ascent of 1069 and descent of 293 of its 1000
+/// units (kde-more.md K175): the light ascent is 1069 × 13 / 1000 =
+/// 13.897 px cut to 1/64 px, 889/64 = 13.890625; the hinted one is 13.897
+/// rounded to a whole pixel, 14. The line's top lies b below the baseline,
+/// the same b under both rules: `ceil(underlinePos)`, a whole pixel, which
+/// the hinting leaves, as the descent bounds it for Noto Sans at no size
+/// from 6 to 48 pt (`fonts::qt_mnemonic_line`), and the hinted descent,
+/// 293 × 13 / 1000 = 3.809 rounded to 4, lies below the light one,
+/// 3.796875 (243/64). At a scale of 1 the line is h whole pixels thick
+/// under both. So the light band's top is 0.5 + 13.890625 + b =
+/// 14.390625 + b and the hinted band's 0.5 + 14 + b = 14.5 + b; Qt paints
+/// the rows k with top < k + 0.5 <= top + h (K668): the light band's first
+/// row is 14 + b, as 14.5 + b lies below its top, and the hinted band's
+/// 15 + b, as 14.5 + b does not lie below its own; each h rows deep.
+/// Skipped where the system's face is not static Noto Sans Regular, as
+/// [`an_unread_hinting_draws_the_light_line_and_is_reported`] is.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+#[test]
+fn the_hinting_chooses_the_lines_rule() {
+    use crate::widgets::bounding::tests::noto_sans;
+    use crate::widgets::mnemonic::{LineFaces, qt_line};
+    use native_theme::FontHinting;
+    use native_theme::fonts::{
+        MnemonicLineHost, qt_line_ascent, qt_line_ascent_hinted, qt_mnemonic_line,
+        qt_mnemonic_line_hinted,
+    };
+    let family = match noto_sans() {
+        Ok(family) => family,
+        Err(reason) => {
+            println!("Noto Sans figures skipped: {reason}");
+            return;
+        }
+    };
+    let Some((data, index)) =
+        crate::widgets::bounding::face_data((&family, 400, native_theme::FontStyle::Normal))
+    else {
+        panic!("no face of Noto Sans Regular");
+    };
+    let (size, scale, top) = (13.0, 1.0, 0.5);
+    let host = MnemonicLineHost::Control;
+    let piece = 10.0..20.0;
+    let full = Some(FontHinting::Full);
+    assert_eq!(
+        qt_line_ascent(&data, index, size),
+        Some(889.0 / 64.0),
+        "the light ascent, by hand"
+    );
+    assert_eq!(
+        qt_line_ascent_hinted(&data, index, size, scale, full),
+        Some(14.0),
+        "the hinted ascent, by hand"
+    );
+    let light = qt_line_ascent(&data, index, size)
+        .and_then(|ascent| {
+            qt_mnemonic_line(&data, index, size, scale, host, top + ascent, piece.clone())
+        })
+        .and_then(|line| line.aliased_rows());
+    let hinted = qt_line_ascent_hinted(&data, index, size, scale, full)
+        .and_then(|ascent| {
+            qt_mnemonic_line_hinted(
+                &data,
+                index,
+                size,
+                scale,
+                full,
+                host,
+                top + ascent,
+                piece.clone(),
+            )
+        })
+        .and_then(|line| line.aliased_rows());
+    let (Some(light), Some(hinted)) = (light, hinted) else {
+        panic!("Qt's light and hinted lines in Noto Sans at 13 px: {light:?}, {hinted:?}");
+    };
+    assert_eq!(
+        (hinted.start, hinted.end),
+        (light.start + 1, light.end + 1),
+        "K783: the hinted line a row below the light one, as deep"
+    );
+    let chosen = |hinting: Option<FontHinting>| {
+        let faces = LineFaces {
+            label: (data.as_ref(), index),
+            mark: (data.as_ref(), index),
+        };
+        qt_line(faces, size, scale, hinting, host, top, piece.clone())
+            .and_then(|line| line.aliased_rows())
+    };
+    assert_eq!(chosen(None), Some(light.clone()), "no hinting read: light");
+    assert_eq!(
+        chosen(Some(FontHinting::Slight)),
+        Some(light),
+        "slight: light"
+    );
+    assert_eq!(
+        chosen(Some(FontHinting::Medium)),
+        Some(hinted.clone()),
+        "medium: hinted"
+    );
+    assert_eq!(chosen(full), Some(hinted), "full: hinted");
+}
+
 /// The coordinator's ruling of 07:0x (all lanes): where the theme states no
 /// hinting (`typography.rendering.hinting` `None`, the bundled preset's) the
 /// line under a check box's mark is still drawn, by Qt's light rules, and
@@ -903,15 +1016,16 @@ fn a_controls_mnemonic_line_shows_while_alt_is_held(base: &mut TestAppContext) {
 /// (`fonts::qt_line_ascent_hinted`, `fonts::qt_mnemonic_line_hinted`), at a
 /// scale of 1, in Noto Sans at 7 to 14 pt with 0 to 150 of the face's 1000
 /// units between two lines, in steps of 50: both labels of a size and gap
-/// lie at one place, whose line box's top the test does not read, so some
-/// distance of that top from the label's, at 1/64 px within 20 px either
-/// way, gives by the light rule the rows drawn under no hinting and by the
-/// hinted rule those drawn under full hinting. Where gpui lays the label
-/// the two rules gave one line at every size and gap tried (round 37e: 7 to
-/// 14 pt in steps of 1/4, gaps 0 to 175 in steps of 25, the check box
-/// lowered by 1/16 px steps, which gpui lays at whole pixels), so the test
-/// does not tell the two lines apart. Skipped as
-/// [`the_mnemonic_line_shows_while_alt_is_held`] is.
+/// lie at one place, so some top within 1 px of the line box's top as the
+/// paint computes it from the label's box, at 1/64 px steps, gives by the
+/// light rule the rows drawn under no hinting and by the hinted rule those
+/// drawn under full hinting (review gpui 37e S1: a line some pixels off
+/// fails). Where gpui lays the label the two rules gave one line at every
+/// size and gap tried (round 37e: 7 to 14 pt in steps of 1/4, gaps 0 to
+/// 175 in steps of 25, the check box lowered by 1/16 px steps, which gpui
+/// lays at whole pixels), so this test does not tell the two lines apart:
+/// [`the_hinting_chooses_the_lines_rule`] does, at a top where they part.
+/// Skipped as [`the_mnemonic_line_shows_while_alt_is_held`] is.
 #[cfg(all(
     feature = "system-fonts",
     any(target_os = "linux", target_os = "freebsd")
@@ -936,8 +1050,9 @@ fn an_unread_hinting_draws_the_light_line_and_is_reported(base: &mut TestAppCont
 }
 
 /// [`an_unread_hinting_draws_the_light_line_and_is_reported`] under `base`,
-/// kde-breeze at one size: how many line boxes' tops give both the light
-/// line drawn under no hinting and the hinted line drawn under full hinting.
+/// kde-breeze at one size: how many line boxes' tops within 1 px of the
+/// paint's give both the light line drawn under no hinting and the hinted
+/// line drawn under full hinting.
 #[cfg(all(
     feature = "system-fonts",
     any(target_os = "linux", target_os = "freebsd")
@@ -982,10 +1097,10 @@ fn hinted_and_light_lines(base: &TestAppContext, sized: &native_theme::ResolvedT
             panic!("{hinting:?}: the line is not one quad: {rows:?}");
         };
         assert_eq!(a, 1.0, "{hinting:?}: the line not solid");
-        drawn.push((edges, f32::from(label.top())));
+        drawn.push((edges, [label.top(), label.size.height].map(f32::from)));
     }
     let [
-        ([left, light_top, right, light_bottom], label),
+        ([left, light_top, right, light_bottom], [label, high]),
         ([_, full_top, _, full_bottom], _),
     ] = drawn[..]
     else {
@@ -1011,10 +1126,20 @@ fn hinted_and_light_lines(base: &TestAppContext, sized: &native_theme::ResolvedT
         Some(edges)
     };
     let host = MnemonicLineHost::Control;
-    (0..40 * 64)
-        .filter(|step| {
-            #[allow(clippy::cast_precision_loss, reason = "below 2560")]
-            let top = label - 20.0 + *step as f32 / 64.0;
+    // The line box's top as the paint computes it (`Underlined::paint_line`):
+    // the label's top, lowered by half of what the label's line leaves of
+    // the laid line's ascent and descent, which `FontsTold` takes from
+    // gpui's no-op text system at every text.
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "gpui's no-op test text system, which FontsTold lays every line in"
+    )]
+    let laid = gpui::PlatformTextSystem::layout_line(&gpui::NoopTextSystem, "Wrap", px(size), &[]);
+    let line_box = label + (high - f32::from(laid.ascent) - f32::from(laid.descent)) / 2.0;
+    (-64..=64)
+        .filter(|step: &i32| {
+            #[allow(clippy::cast_precision_loss, reason = "within 64")]
+            let top = line_box + *step as f32 / 64.0;
             let light = rows(qt_mnemonic_line(
                 &data,
                 index,

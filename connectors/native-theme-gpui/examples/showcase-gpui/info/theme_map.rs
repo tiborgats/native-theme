@@ -1451,7 +1451,12 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 t.title_bar,
                 "native-theme-gpui/colors.rs:575",
             ),
-            |i| i.config("model", "window.title_bar(normal).fill"),
+            |i| {
+                i.config(
+                    "model",
+                    "window.title_bar(normal).fill, else gpui-component's own",
+                )
+            },
         ),
         ThemeToken::TitleBarBorder => (
             claim(
@@ -1460,7 +1465,12 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 t.title_bar_border,
                 "native-theme-gpui/colors.rs:576",
             ),
-            |i| i.config("model", "window.frame(normal).stroke.color"),
+            |i| {
+                i.config(
+                    "model",
+                    "window.frame(normal).stroke.color, else gpui-component's own",
+                )
+            },
         ),
         ThemeToken::WindowBorder => (
             claim(
@@ -1469,7 +1479,12 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 t.window_border,
                 "native-theme-gpui/colors.rs:577",
             ),
-            |i| i.config("model", "window.frame(normal).stroke.color"),
+            |i| {
+                i.config(
+                    "model",
+                    "window.frame(normal).stroke.color, else gpui-component's own",
+                )
+            },
         ),
         ThemeToken::Magenta => (
             claim(
@@ -1577,6 +1592,31 @@ pub fn branch_note(token: ThemeToken, pressed: bool, hover: bool) -> Option<&'st
     None
 }
 
+/// The "branch" note of `token`'s swatch where it is one of the title bar's
+/// and the window frame's colours, which the connector takes from the theme
+/// where `r` states them and leaves gpui-component's own where it does not
+/// (`native_theme_gpui::geometry::title_bar_unmapped` names those homes:
+/// core's `OsColors::kde_title_bar_unread`); `None` for another token.
+pub fn title_bar_note(token: ThemeToken, r: &NtTheme) -> Option<&'static str> {
+    let (home, stated, unstated) = match token {
+        ThemeToken::TitleBar => (
+            "window.title_bar(normal).fill",
+            "the theme states window.title_bar(normal).fill, so title_bar is that colour as it is",
+            "the theme states no window.title_bar(normal).fill, a scheme colour the reader could not read, so title_bar is gpui-component's own, which no colour stands in for (native-theme-gpui/mapping.rs, widget_colors; gpui-component/theme/theme_color.rs, ThemeColor::light and ThemeColor::dark)",
+        ),
+        ThemeToken::TitleBarBorder | ThemeToken::WindowBorder => (
+            "window.frame(normal).stroke.color",
+            "the theme states window.frame(normal).stroke as one line, so the field is its colour as it is",
+            "the theme states no line of window.frame(normal).stroke gpui draws in one colour, a scheme colour the reader could not read among them, so the field is gpui-component's own, which no colour stands in for (native-theme-gpui/mapping.rs, widget_colors; gpui-component/theme/theme_color.rs, ThemeColor::light and ThemeColor::dark)",
+        ),
+        _ => return None,
+    };
+    let unread = native_theme_gpui::geometry::title_bar_unmapped(r)
+        .iter()
+        .any(|unmapped| unmapped.home() == home);
+    Some(if unread { unstated } else { stated })
+}
+
 /// A swatch's "translucent" note, where `value` is not opaque as its colour
 /// text prints it (`as_rgba`: an alpha byte below 255): its alpha, and that
 /// the page's background shows through.
@@ -1614,7 +1654,7 @@ pub fn swatch(t: &Theme, token: ThemeToken, native: Option<&NtTheme>) -> WidgetI
                 .stated
                 .contains(PartStated::FILL),
         );
-        let info = match branch {
+        let info = match branch.or_else(|| title_bar_note(token, r)) {
             Some(note) => info.config("branch", note),
             None => info,
         };
