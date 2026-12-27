@@ -740,7 +740,9 @@ let controls: Column<'_, Message> = column![
   view under `ExtendedSelection` (K281, K1172, K1173; probe Q77): Shift
   with a press or a moving key selects the range from the anchor, beside
   the rows a Control press or Ctrl+Space left, with no anchor from the
-  current row, with none current from the row at the view's top; a
+  current row, with none current from the row at the view's top (in a
+  table, nothing where no cell lies at the view's top left corner, right
+  to left with the columns narrower than the view, KQ-77.9); a
   Control press and Ctrl+Space turn one row over; Control with a key
   moves the current row alone; Space adds the current row and keeps it;
   Ctrl+A selects every row not disabled, making none current where none

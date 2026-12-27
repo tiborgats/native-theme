@@ -6645,6 +6645,19 @@ fn a_range_with_no_anchor_runs_from_the_current_row_or_the_top_one() -> TestResu
     tab_in(&mut table.window);
     let range = table.named(key::Named::ArrowDown, SHIFT)?;
     assert_eq!(range, vec![0, 1], "after a Tab in");
+    // Right to left the columns, narrower than the view, leave its top
+    // left corner bare: a Shift+click selects nothing, its cell current.
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    let mut table = Picked::new(r, Selecting::Rows)?;
+    let (bounds, _, rows) = nodes(&table.window);
+    let left = (rows.iter().flatten())
+        .map(|cell| cell.x)
+        .reduce(f32::min)
+        .ok_or("no cell")?;
+    assert!(left > bounds.x, "the columns reach the left edge: {left}");
+    assert!(table.click((6, 1), SHIFT)?.is_empty(), "right to left");
+    assert_eq!(table.current(), Some((6, 1)));
     Ok(())
 }
 

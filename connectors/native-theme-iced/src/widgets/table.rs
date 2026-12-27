@@ -1794,13 +1794,21 @@ pub(crate) fn body(layout: Layout<'_>) -> Option<Layout<'_>> {
         .next()
 }
 
-/// The row at the top of the view in the panel's `layout`, scrolled by
-/// `scrolled`: the first whose bottom lies below the view's top.
+/// The row of the cell at the view's top left corner in the panel's
+/// `layout`, scrolled by `scrolled`: the first row whose bottom lies below
+/// the view's top, where a cell of it reaches the view's left edge; none
+/// where none does, as right to left with columns narrower than the view
+/// (KQ-77.9).
 fn top_row(layout: Layout<'_>, scrolled: Vector) -> Option<usize> {
     let view = view_of(layout)?;
-    body(layout)?
+    let (at, row) = body(layout)?
         .children()
-        .position(|row| row.bounds().y + row.bounds().height - scrolled.y > view.y)
+        .enumerate()
+        .find(|(_, row)| row.bounds().y + row.bounds().height - scrolled.y > view.y)?;
+    let reaches = row
+        .children()
+        .any(|cell| cell.bounds().x - scrolled.x <= view.x);
+    reaches.then_some(at)
 }
 
 /// The view of the scroll area inside the panel's `layout`.
@@ -1988,6 +1996,15 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
         let change = change(selection.items.contains(&to));
         let now = anchor.apply(change, (from, to), &selection.items, items, disabled);
         selection.changed(&now)
+    }
+
+    /// The message handing over no row selected, where the table selects
+    /// several rows and holds some selected.
+    fn unselected(&self) -> Option<Message> {
+        match &self.mode {
+            Mode::Rows(selection) => selection.changed(&std::collections::BTreeSet::new()),
+            Mode::One | Mode::Columns(..) | Mode::Nothing => None,
+        }
     }
 
     /// The keys the anchor of several selected rows follows its rows by
@@ -2643,19 +2660,23 @@ where
                 keyboard::Modifiers::default()
             };
             let single = self.single();
-            // With no row current a range of rows runs from the row at the
-            // view's top (KQ-77.9: from row 0 unscrolled; right to left,
-            // where the columns do not reach the view's left edge, Qt
-            // selects nothing, not copied); of columns, from the current
-            // one (not measured).
-            let from = match (&self.mode, none_current) {
-                (Mode::Rows(_), true) => {
-                    top_row(layout, offset.unwrap_or(Vector::ZERO)).map(|top| (top, column))
-                }
-                _ => self.current(state),
+            // With no row current a range of rows runs from the row of the
+            // cell at the view's top left corner, and where no cell lies
+            // there, right to left with the columns narrower than the view,
+            // nothing is selected (KQ-77.9, K1266); of columns, from the
+            // current one (not measured).
+            let rows_from_corner = matches!(self.mode, Mode::Rows(_)) && none_current;
+            let from = if rows_from_corner {
+                top_row(layout, offset.unwrap_or(Vector::ZERO)).map(|top| (top, column))
+            } else {
+                self.current(state)
             };
             let change = |selected| press_change(event, modifiers, selected, single);
-            let message = self.select(&mut state.anchor, change, (from, (row, column)));
+            let message = if rows_from_corner && from.is_none() && change(false) == Change::Extend {
+                self.unselected()
+            } else {
+                self.select(&mut state.anchor, change, (from, (row, column)))
+            };
             if let Some(message) = message {
                 shell.publish(message);
             }
