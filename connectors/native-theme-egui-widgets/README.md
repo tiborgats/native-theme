@@ -391,14 +391,15 @@ selection it lands in, its row then the anchor, and with Shift or Ctrl moves
 the current item alone (KQ-77.6, KQ-77.10); removing the current row makes
 the row above current, its own state kept (KQ-77.5, KQ-78.6). One row at a
 time, Ctrl turns the row over, a Ctrl move to another row selecting that
-alone, a Ctrl press on the selected row deselecting it at its release, not at
-the press, Space selects the current row, and Shift is not read (K274, K277,
+alone, a Ctrl press on the selected row deselecting it at its release over the
+row, not at the press, Space selects the current row, and Shift is not read (K274, K277,
 K282, K447, KQ-78.1, KQ-78.2). A column-selecting table is a row-selecting one with
 rows and columns traded, its selected columns' cells filled and their titles
 selected, a press on a title makes the column's row 0 cell current and
 chooses the column with its Shift or Ctrl (K1182, K1183, KQ-77.7, KQ-77.8),
 a right press selects as KQ-78.4 measured, and one column at a time a click
-with Shift or Ctrl selects its column alone (KQ-78.4's set-up, K1276); a table that selects nothing
+with Shift or Ctrl selects its column alone (KQ-78.4's set-up, K1276), a
+Ctrl+click on the selected column turning it off as a row's (K1182, K447); a table that selects nothing
 rings its current cell whenever it has the focus, and a press on a title makes
 that column's first cell current (K1184). A press on a column's resize handle
 changes nothing and gives the focus (K276, KQ-78.5, KQ-78.7). What no
@@ -407,8 +408,15 @@ with Shift and Ctrl together, a middle press with either; in a
 column-selecting table a cell's click with Shift, a middle press and
 Ctrl+Shift+Home or End; one column at a time Shift with a key or a title, Ctrl
 with a title, or Up, Down and the page keys. Not measured either, and done as
-stated: one column at a time a click with Shift or Ctrl on the selected column
-keeps it selected alone; one row at a time a right press with Shift or Ctrl
+stated: one column at a time a Shift+click on the selected column keeps it
+selected alone, and a Ctrl+click on it deselects it at the press (a row's
+waits for its release, K447); a press left to its release (a press on a
+selected row among several, a Ctrl press on the one selected row) is done at
+any release over the row, which egui's click does not take past its click
+distance (the theme's drag distance) nor, where the theme does not make a long
+press a click, past 0.8 s: held long as a short one (K474 measured the plain
+press held 1 s), moved on the row, or dragged off it and back; a release off
+the row changes nothing; one row at a time a right press with Shift or Ctrl
 keeps the selection and moves the current item alone, as with several rows
 (KQ-77.6 ran views selecting several); Ctrl+Shift with an arrow or a page key
 acts as Ctrl with it (with several lines the selection kept, the anchor moved);

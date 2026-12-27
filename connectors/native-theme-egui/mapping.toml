@@ -209,6 +209,7 @@ sinks   = [
   { path = "visuals.widgets.noninteractive.bg_stroke.color" },
   { path = "visuals.window_stroke.color" },
 ]
+note    = "the base window_stroke an egui::Window the application lays itself draws; the atlas's window and window_title_bar surface frames draw window.frame(normal)'s line instead, none where that states none (style::frames)"
 
 ["colors.window.foreground"]
 leaf    = "defaults.text_color"
@@ -1929,6 +1930,7 @@ probe   = []
 leaf    = "window.border.color"
 verdict = "scoped"
 sinks   = [{ path = "stroke.color", surface = "window" }]
+note    = "unstated (no stroke in the part's stated set, as kde-breeze under a title bar the system's colours leave unknown): no line, the window frame and the title frame stroked with none, egui's window_stroke (colors.window.border) not standing in (style::frames, mapping::build::frame_source's window_lined)"
 
 ["window.frame(normal).stroke.width"]
 leaf    = "window.border.line_width"
@@ -1937,6 +1939,7 @@ sinks   = [
   { path = "stroke.width", surface = "window" },
   { path = "shadow.blur", surface = "window", when = "the carrier's blur, which marks the frame and is never drawn: one more where under layout.raster_rule QtRaster an earlier part of the theme has the same carrier and its line lies on another path (shadow::carrier, Entry::path)" },
 ]
+note    = "unstated: no line, as window.frame(normal).stroke.color, egui's window_stroke width (layout.border_width) not standing in"
 
 ["window.title(normal).color"]
 leaf    = ["window.inactive_title_bar_text_color", "window.title_bar_font.color"]
@@ -1988,7 +1991,7 @@ note    = "one home read in two contexts: the active window's title bar (0.7.2 w
 ["window.title_bar(normal).stroke.width"]
 verdict = "scoped"
 sinks   = [{ path = "stroke.width", surface = "window_title_bar" }]
-note    = "a home of the 0.8.0 model alone: 0.7.2 had no title bar line; egui strokes the title frame round the title bar (egui-0.38.0/src/containers/window.rs, title_ui's header_frame); unstated, the window frame's, as egui's title frame is (Window::title_frame unwrap_or the window frame)"
+note    = "a home of the 0.8.0 model alone: 0.7.2 had no title bar line; egui strokes the title frame round the title bar (egui-0.38.0/src/containers/window.rs, title_ui's header_frame); unstated, the window frame's, as egui's title frame is (Window::title_frame unwrap_or the window frame), none where window.frame(normal) states no stroke"
 
 ["window.title_bar(normal).stroke.color"]
 verdict = "scoped"

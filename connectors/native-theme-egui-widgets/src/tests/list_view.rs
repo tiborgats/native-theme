@@ -232,8 +232,10 @@ fn a_disabled_target_stops_the_lists_jumps() -> TestResult {
 }
 
 /// Review AV, M1 (K275 (2), KQ-77.12): a scrolling list knows the disabled rows it is given
-/// before it lays them: Down from the last row laid passes over the disabled row after it, End
-/// onto the disabled last row does nothing, and Ctrl+A leaves both out.
+/// before it lays them: Down from the last row laid passes over the two disabled rows after it,
+/// the second not laid when the Down comes (the scroll that shows the last row whole lays part
+/// of the first: review AW, MINOR 3), End onto the disabled last row does nothing, and Ctrl+A
+/// leaves the three out.
 #[test]
 fn a_scrolling_list_knows_its_disabled_rows_out_of_view() -> TestResult {
     use egui::{Key, Modifiers as M};
@@ -248,9 +250,12 @@ fn a_scrolling_list_knows_its_disabled_rows_out_of_view() -> TestResult {
         .map(|(row, _)| *row)
         .max()
         .ok_or("no row laid")?;
-    let dead = last + 1;
-    assert!(dead + 1 < ROWS - 1, "the list scrolls: {last} laid last");
-    window.disabled.borrow_mut().extend([dead, ROWS - 1]);
+    let (dead, unlaid) = (last + 1, last + 2);
+    assert!(unlaid + 1 < ROWS - 1, "the list scrolls: {last} laid last");
+    window
+        .disabled
+        .borrow_mut()
+        .extend([dead, unlaid, ROWS - 1]);
     window.settle(idle());
     assert!(window.row(dead).is_err(), "row {dead} out of view");
     window.click(0, M::NONE)?;
@@ -258,13 +263,24 @@ fn a_scrolling_list_knows_its_disabled_rows_out_of_view() -> TestResult {
         window.key(Key::ArrowDown);
     }
     assert_eq!(window.selected(), [last], "Down to the last row laid");
+    // the Down's pass lays what the pass before it laid: the second disabled row is not among
+    // them
+    assert!(
+        window.row(unlaid).is_err(),
+        "row {unlaid} not laid before the Down"
+    );
     window.key(Key::ArrowDown);
-    assert_eq!(window.selected(), [dead + 1], "Down passes over row {dead}");
+    let next = unlaid + 1;
+    assert_eq!(
+        window.selected(),
+        [next],
+        "Down passes over {dead} and {unlaid}"
+    );
     window.key(Key::End);
-    assert_eq!(window.selected(), [dead + 1], "End onto the disabled row");
+    assert_eq!(window.selected(), [next], "End onto the disabled row");
     window.key_with(M::CTRL, Key::A);
     let enabled: Vec<usize> = (0..ROWS)
-        .filter(|row| *row != dead && *row != ROWS - 1)
+        .filter(|row| ![dead, unlaid, ROWS - 1].contains(row))
         .collect();
     assert_eq!(window.selected(), enabled, "Ctrl+A");
     Ok(())

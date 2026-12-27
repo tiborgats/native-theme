@@ -129,16 +129,20 @@ impl<'a> Table<'a> {
     /// Q78, KQ-77.1 to KQ-77.13, KQ-78.1 to KQ-78.7): a plain move, Tab (as Right, from a row's
     /// end to the next row's start), Shift+Tab (as Left) or a click selects its row (its
     /// column) alone, the anchor set there (KQ-77.2); a middle press acts as a left one, a
-    /// press on a selected line among several keeping them until its release (KQ-77.4).
+    /// press on a selected line among several keeping them until its release (KQ-77.4), any
+    /// release over the line, a press held long as a short one (K474, held 1 s), one moved on
+    /// the line or dragged off it and back chosen at its release over it, a release off the
+    /// line changing nothing (those three not measured; the same for the Ctrl press below).
     /// Ctrl+Tab and Ctrl+Shift+Tab move as Tab and Shift+Tab and change the selection as a
     /// Ctrl move (KQ-78.2; the anchor after them not measured, moved as by the Ctrl arrows);
     /// Ctrl+Shift+Home and Ctrl+Shift+End act as Ctrl+Home and Ctrl+End, no range selected
     /// (K1173, KQ-78.3). One line at a time, Ctrl turns the line over, a Ctrl move inside the
     /// selected line deselecting it and one to another selecting that alone, Ctrl+Space and a
     /// Ctrl+click turning it off and on, a Ctrl press on the selected row deselecting it at its
-    /// release, not at the press (K447), and Space selects the current line alone (K274 (1),
-    /// KQ-78.1, KQ-78.2); one column at a time a click with Shift or Ctrl selects its column
-    /// alone (KQ-78.4's set-up, K1276). Several, a Ctrl move, Ctrl with a page key too, goes
+    /// release over the row, not at the press (K447), and Space selects the current line alone
+    /// (K274 (1), KQ-78.1, KQ-78.2); one column at a time a click with Shift or Ctrl selects its column
+    /// alone (KQ-78.4's set-up, K1276), a Ctrl+click on the selected column turning it off as a
+    /// row's (K1182, K447). Several, a Ctrl move, Ctrl with a page key too, goes
     /// without selecting, the anchor moved (K1173, KQ-77.11, KQ-78.3); Ctrl+click and Ctrl+Space turn
     /// their line over and keep the others; Space adds the current line, the others kept, and
     /// on a selected one changes nothing (KQ-77.1, KQ-77.3, KQ-78.1); Shift with a move or a
@@ -188,8 +192,9 @@ impl<'a> Table<'a> {
     /// (`SingleSelection`, which Q77 did not run) Shift with a key or a title, and
     /// Ctrl with a title or a key to another row (Ctrl+Up, Ctrl+Down, the page keys);
     /// a title pressed with another button. Not measured either, and done as stated: one column
-    /// at a time a click with Shift or Ctrl on the selected column, which keeps it selected
-    /// alone; Ctrl+Shift with an arrow or a page key, which acts as Ctrl with it (several lines
+    /// at a time a Shift+click on the selected column, which keeps it selected alone, and a
+    /// Ctrl+click on it, which deselects it at the press (a row's waits for its release, K447);
+    /// Ctrl+Shift with an arrow or a page key, which acts as Ctrl with it (several lines
     /// at a time the selection kept, the anchor moved; one at a time as the Ctrl move); Shift+Space
     /// and Ctrl+Shift+Space, which act as Space and Ctrl+Space (K282 ran the arrows); the
     /// anchor after [`Table::select`], at the lowest line it selects and none where it selects
@@ -3740,10 +3745,15 @@ impl Look {
     }
 
     /// The row a left or a middle press (KQ-77.4) without Ctrl or Shift on a row the
-    /// application showed selected left to its release ([`Look::chosen_by_press`]), in the pass the release on it clicks it, read once
-    /// the body is laid: an application that selects at the press selects it alone here, as a
-    /// row-selecting `QTableWidget` in `ExtendedSelection` does (K446, K447). `None` in every other
-    /// pass, for a release elsewhere, where the theme states no `list.interaction` and without an
+    /// application showed selected left to its release ([`Look::chosen_by_press`]), in the pass
+    /// of a release over it, read once the body is laid: an application that selects at the
+    /// press selects it alone here, as a row-selecting `QTableWidget` in `ExtendedSelection` does
+    /// (K446, K447). Any release over the row, which egui's click (`Response::clicked`) does not
+    /// take past its click distance (the theme's `timings.drag_threshold_px`, which the install
+    /// plugin sets, K544) nor, where the theme states no `timings.long_press_clicks`, past its
+    /// 0.8 s: a press held long as a short one (K474, held 1 s); one moved on the row or dragged
+    /// off it and back (the row here) and a release off the row (`None` here) not measured.
+    /// `None` in every other pass, where the theme states no `list.interaction` and without an
     /// atlas.
     #[must_use]
     pub fn chosen_by_release(&self) -> Option<usize> {
@@ -5171,9 +5181,14 @@ impl Rows<'_> {
         }
         let mut released = false;
         let mut turned = false;
-        // a left release, or a middle one, the middle press acting as the left (KQ-77.4)
-        let let_go = response.clicked_by(egui::PointerButton::Primary)
-            || response.clicked_by(egui::PointerButton::Middle);
+        // a left release, or a middle one, the middle press acting as the left (KQ-77.4), over
+        // the row, a press held long as a short one (K474), which egui's click does not take
+        // past its 0.8 s where the theme states no `timings.long_press_clicks`, nor past its
+        // click distance one moved on the row or dragged off it and back (not measured)
+        let let_go = ctx.input(|i| {
+            i.pointer.button_released(egui::PointerButton::Primary)
+                || i.pointer.button_released(egui::PointerButton::Middle)
+        }) && ctx.rect_contains_pointer(response.layer_id, response.interact_rect);
         if let Some((row, turns)) = self.look.cursor.get().release
             && let_go
             && row == index
@@ -5447,7 +5462,10 @@ impl Rows<'_> {
     /// Ctrl or Shift on a row not selected (KQ-77.6), none in a table selecting columns (not
     /// measured); a left press, or a middle one without Ctrl or Shift, which acts as the left
     /// (KQ-77.4), but one without Ctrl or Shift on a selected row, which
-    /// keeps the selection and leaves the row to its release ([`Look::chosen_by_release`]); not
+    /// keeps the selection and leaves the row to its release ([`Look::chosen_by_release`]), and,
+    /// one row at a time kept by the table ([`Selection::Row`]), a left press with Ctrl alone on
+    /// the selected row, which leaves it selected and its release over the row deselects it
+    /// (K447); not
     /// a double click's second press of any button on the row, which changes nothing more, a
     /// key's move since the first press kept (K460, K502, K504, K560;
     /// [`views::Presses::double_on`]: the same button, on the same row, less than the

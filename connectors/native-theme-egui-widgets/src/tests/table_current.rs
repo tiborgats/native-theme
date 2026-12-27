@@ -4978,7 +4978,9 @@ fn a_right_press_in_a_column_table() -> TestResult {
 }
 
 /// KQ-78.4's set-up (K1276; review AV, S1): one column at a time, after a click on (5, 0), a
-/// Ctrl+click or a Shift+click on (5, 1) selects column 1 alone.
+/// Ctrl+click or a Shift+click on (5, 1) selects column 1 alone; then on (7, 1), the selected
+/// column, a Ctrl+click turns it off as a row's (K1182, K447, review AW, S2), a Shift+click
+/// (not measured) keeps it.
 #[test]
 fn one_column_at_a_time_a_modified_click_selects_its_column_alone() -> TestResult {
     use egui::Modifiers as M;
@@ -4991,6 +4993,10 @@ fn one_column_at_a_time_a_modified_click_selects_its_column_alone() -> TestResul
         let at = window.cell(5, 1)?.center();
         window.click_with(at, held);
         assert_eq!(window.columns_picked(), [1], "{held:?} on (5, 1)");
+        let at = window.cell(7, 1)?.center();
+        window.click_with(at, held);
+        let want: &[usize] = if held == M::CTRL { &[] } else { &[1] };
+        assert_eq!(window.columns_picked(), want, "{held:?} on (7, 1)");
     }
     Ok(())
 }
@@ -5036,6 +5042,79 @@ fn one_row_at_a_time_a_ctrl_press_on_the_selected_row_waits_for_its_release() ->
     window.pass(held(false));
     window.rest();
     assert_eq!(window.rows_picked(), [3], "its release keeps it");
+    Ok(())
+}
+
+/// K446, K447, K474 (review AW, S1): the release a press on a selected row waits for counts
+/// after a hold past egui's 0.8 s (K474 held 1 s; a click still, kde-breeze stating
+/// `timings.long_press_clicks`) and after a move on the row past the click distance, the
+/// theme's drag distance the install plugin sets (K544), where egui counts no click (not
+/// measured). One row at a time a Ctrl press on the selected row deselects it at such a
+/// release; with several selected a plain press on one of them selects it alone there.
+#[test]
+fn a_press_left_to_its_release_counts_after_a_hold_or_a_move_on_the_row() -> TestResult {
+    use egui::Modifiers as M;
+    let r = light(&NtTheme::preset(Preset::KdeBreeze));
+    let drag = r.timings.drag_threshold_px.ok_or("a drag distance")?;
+    let button = |at: egui::Pos2, pressed: bool, modifiers: M| egui::RawInput {
+        events: vec![
+            egui::Event::ModifiersChanged(modifiers),
+            egui::Event::PointerMoved(at),
+            egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers,
+            },
+        ],
+        focused: true,
+        ..Default::default()
+    };
+    for moved in [false, true] {
+        for (mode, row, modifiers, kept, want) in [
+            (tables::Selection::Row, 3, M::CTRL, vec![3], vec![]),
+            (tables::Selection::Rows, 5, M::NONE, vec![3, 5], vec![5]),
+        ] {
+            let mut window = Window::tall();
+            window.mode.set(Some(mode));
+            window.settle(idle());
+            window.click_cell(3, 0, false)?;
+            if mode == tables::Selection::Rows {
+                let at = window.cell(5, 0)?.center();
+                window.click_with(at, M::CTRL);
+            }
+            window.rest();
+            let what = format!("{mode:?}, moved {moved}");
+            let at = window.cell(row, 0)?.center();
+            window.pass(button(at, true, modifiers));
+            let pressed = window.ctx.input(|i| i.time);
+            let to = if moved {
+                // past the click distance, egui's own and the theme's, on the row's first cell
+                let own = window.ctx.options(|o| o.input_options.max_click_dist);
+                let to = at + egui::vec2(drag.max(own) + 1.0, 0.0);
+                assert!(window.cell(row, 0)?.contains(to), "{what}: on the cell");
+                let mut input = idle();
+                input.events.push(egui::Event::ModifiersChanged(modifiers));
+                input.events.push(egui::Event::PointerMoved(to));
+                window.pass(input);
+                to
+            } else {
+                // a second of egui's clock with the button held, past egui's click duration
+                window.rest();
+                let held = window.ctx.input(|i| i.time) - pressed;
+                let most = window.ctx.options(|o| o.input_options.max_click_duration);
+                assert!(held > most, "{what}: held {held} s, past {most} s");
+                at
+            };
+            assert_eq!(window.rows_picked(), kept, "{what}: kept until the release");
+            window.pass(button(to, false, modifiers));
+            let clicked = window
+                .ctx
+                .input(|i| i.pointer.button_clicked(egui::PointerButton::Primary));
+            assert_eq!(clicked, !moved, "{what}: egui's click");
+            assert_eq!(window.rows_picked(), want, "{what}: at the release");
+        }
+    }
     Ok(())
 }
 

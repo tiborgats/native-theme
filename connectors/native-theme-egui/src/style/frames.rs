@@ -514,6 +514,33 @@ mod tests {
         }
     }
 
+    /// Core round 88 (review AW, S3): kde-breeze under system colours whose title bar the reader
+    /// does not read (`OsColors::kde_title_bar_unread`) states no window frame line, and the
+    /// atlas strokes neither the window's frame nor its title frame, egui's own `window_stroke`
+    /// not standing in.
+    #[test]
+    fn an_unread_title_bar_leaves_the_window_and_title_frames_unstroked() {
+        use native_theme::{Contrast, OsColors, PartStated, Scheme, SystemOverrides};
+        let mut colors = OsColors::default();
+        colors.kde_title_bar_unread = [true, true];
+        let mut system = SystemOverrides::default();
+        system.color_schemes = vec![((Scheme::Light, Contrast::Normal), colors)];
+        let theme = Theme::preset(Preset::KdeBreeze).with_system_overrides(system);
+        let r = theme.resolve(&ThemeContext::light());
+        let inactive = theme.resolve(&ThemeContext::light().with_window_active(false));
+        let window = r.window.frame(WindowState::default());
+        assert!(
+            !window.stated.contains(PartStated::STROKE),
+            "no line stated"
+        );
+        let src = source(&r, &inactive);
+        assert!(!src.window_lined);
+        for surface in [Surface::Window, Surface::WindowTitleBar] {
+            let (f, _) = frame(surface, &src);
+            assert_eq!(f.stroke, egui::Stroke::NONE, "{surface:?}");
+        }
+    }
+
     /// §5.2: the three popup-preset surfaces write fill, stroke, radius, the shadow gate and
     /// the padding; an unstated side keeps the preset's `menu_margin` side.
     #[test]
