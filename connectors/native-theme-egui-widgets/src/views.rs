@@ -248,6 +248,32 @@ impl Presses {
         }
     }
 
+    /// The items the presses went down on moved with their items, `moved` giving an item's new
+    /// index at its old one, none where it is gone: the copies a second take in the same pass
+    /// starts from too ([`Presses::take`]). A press whose item is gone, or unknown, pairs with
+    /// the next as any press does and makes no double click ([`Presses::double_on`]).
+    #[cfg(feature = "tables")]
+    pub(crate) fn moved(&mut self, moved: impl Fn(usize) -> Option<usize>) {
+        let each = |press: &mut Option<Press>| {
+            if let Some(press) = press.as_mut() {
+                press.row = press.row.and_then(&moved);
+            }
+        };
+        each(&mut self.last);
+        each(&mut self.before);
+        if let Some((_, last, before)) = self.taken.as_mut() {
+            each(last);
+            each(before);
+        }
+    }
+
+    /// The items the presses went down on forgotten, where the view's items were replaced or it
+    /// was not shown in a pass ([`Presses::moved`]).
+    #[cfg(feature = "tables")]
+    pub(crate) fn forget_items(&mut self) {
+        self.moved(|_| None);
+    }
+
     /// Tells the item the last press went down on: `row`, the view's index of it, in the pass
     /// the press went down in.
     pub fn on(&mut self, row: usize) {

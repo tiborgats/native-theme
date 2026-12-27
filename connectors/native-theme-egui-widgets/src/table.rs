@@ -614,8 +614,12 @@ enum PointerStep {
         button: egui::PointerButton,
         click: bool,
     },
-    /// The pointer left the window, or a touch was cancelled (`Event::PointerGone`), which egui
-    /// ends a press's click at (`interaction::interact`): no press is held after it.
+    /// The pointer left the window, or a touch was cancelled (`Event::PointerGone`): no press is
+    /// held after it, and a release after it chooses nothing. egui forgets the widget pressed
+    /// (`interaction::interact`, `potential_click_id`) only after it has read the pass's clicks,
+    /// so a release in the same pass after it is still a click to egui (`Response::clicked`):
+    /// the table, stricter, chooses no item for a press the pointer left before its release
+    /// (not measured).
     Gone,
 }
 
@@ -716,6 +720,23 @@ struct Pressing {
     doubles: RefCell<Vec<egui::Id>>,
 }
 
+/// Where the step at `place` of the pass `ctx` runs is the latest of those a row of any table
+/// asked egui's focus for so far in the pass, whether one asked before it, and it is kept as
+/// the latest; none where a later one asked. Every table reads the pass's steps from the same
+/// events, so a place is the same step in each.
+fn latest_focus(ctx: &egui::Context, place: usize) -> Option<bool> {
+    let id = egui::Id::unique("native_theme_egui_widgets::table::focus_by");
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data_mut(|d| {
+        let seen = d.get_temp::<(u64, usize)>(id).filter(|&(at, _)| at == pass);
+        if seen.is_some_and(|(_, seen)| place < seen) {
+            return None;
+        }
+        d.insert_temp(id, (pass, place));
+        Some(seen.is_some())
+    })
+}
+
 /// Whether the step at `place` is the latest of those `by` has seen: where it is, `by` holds it.
 fn latest(by: &Cell<Option<usize>>, place: usize) -> bool {
     let latest = by.get().is_none_or(|seen| place >= seen);
@@ -749,10 +770,12 @@ struct RowPress {
     did: Pressed,
 }
 
-/// A click egui counts that ended a press on a row over the row this pass: its button, and
-/// whether the press was a left double click's second, or a right or a middle one's.
+/// A click egui counts that ended a press on a row over the row this pass: its step's place,
+/// its button, and whether the press was a left double click's second, or a right or a middle
+/// one's.
 #[derive(Clone, Copy, Debug)]
 struct RowClick {
+    place: usize,
     button: egui::PointerButton,
     second: bool,
     kept: bool,
@@ -975,7 +998,10 @@ impl Change {
 }
 
 /// `cursor`'s current item, its row a key chose, the row a press left to its release and the
-/// row a press went down on (none where that row was removed), the rows it counts and the `disabled` rows moved by `changes`,
+/// row a press went down on (none where that row was removed), the rows of the presses a double
+/// click pairs ([`views::Presses::moved`], none where removed, so that a press on the item a
+/// row now holds pairs with no press on the item it held), the rows it counts and the
+/// `disabled` rows moved by `changes`,
 /// in their order (kde-more.md K275 (7), K277): rows inserted at the current
 /// row's number or before it move it by their count, rows removed wholly before it move it back,
 /// rows inserted or removed after it change nothing; the current row removed, the first row after
@@ -1017,6 +1043,8 @@ fn changed(
     for (index, change) in changes.iter().enumerate() {
         let (current, chosen) = (cursor.current, cursor.chosen);
         let last = index + 1 == changes.len();
+        // the presses a double click pairs keep their rows ([`views::Presses::moved`])
+        cursor.presses.moved(|row| change.moved(row));
         match *change {
             Change::Inserted { at, count } => {
                 let moved = |row: usize| {
@@ -1478,6 +1506,7 @@ fn show_themed<R>(
     if kept.pass.checked_add(1) != Some(this_pass) {
         cursor.release = None;
         cursor.pressed_row = None;
+        cursor.presses.forget_items();
     }
     // the disabled rows the body laid, which the keys pass over (kde-more.md K274 (6))
     let disabled_id = keep.with("disabled");
@@ -1519,6 +1548,7 @@ fn show_themed<R>(
         picked = select::Kept::default();
         cursor.release = None;
         cursor.pressed_row = None;
+        cursor.presses.forget_items();
     }
     if let Some(count) = given
         .row_count
@@ -5391,14 +5421,27 @@ impl Rows<'_> {
     ///
     /// Under Qt's model the table reads the pass's presses and releases one by one in the
     /// order they came, against each row where it is laid, the gap above a row to the row
-    /// before its own: a press on an enabled row holds that row, which alone is drawn
+    /// before its own, a line two rows share to the lower (not measured): a press on an
+    /// enabled row holds that row, which alone is drawn
     /// `PRESSED` until a release of any button or the pointer gone, at its new place where
     /// rows were inserted or reordered (not measured); a release counts as the held row's
     /// click where egui counts a click (its click distance and duration) and it comes over the
     /// row, or off it on no other row where the press left nothing to its release (not
     /// measured). The response answered here reports that click (`Response::clicked`), egui's
-    /// long touch on the held row alone; read it, not a cell's (`TableRow::col`), whose click
+    /// long touch on the held row alone, which counts as a right click (`Response::long_touched`,
+    /// not measured); read it, not a cell's (`TableRow::col`), whose click
     /// egui tells by the row's number, which rows changed during a hold give to another row.
+    /// A press or a release lands on a row only where egui's hit test would give it to the
+    /// row: where its rows sense a click (`TableBuilder::sense`; egui_extras' own, the hover,
+    /// leaves the presses to egui alone, as before) and no widget `add` lays in its cells that
+    /// senses a click or a drag lies under it, a text edit or a button keeping its own press,
+    /// click and focus. Of several clicks in one pass, egui's `Response::clicked` holds the
+    /// pass's last button for every widget that took one: the row of the pass's last click
+    /// alone reports a click, which a left or a right one choosing it as the left (K300) gives,
+    /// so that the row the table chose is the row the application selects; the right click's
+    /// menu (`Response::secondary_clicked`) is lost then, and a right click on a selected row
+    /// after a click that chose another row in the same pass leaves the application's
+    /// selection and the table's choice apart (one pass of several clicks not measured).
     pub fn row(
         &self,
         row: TableRow<'_, '_>,
@@ -5515,7 +5558,7 @@ impl Rows<'_> {
         // as a click with no button held on the row, are a press as well, where the press came
         // first
         let on = if qt {
-            self.step_row(index, &response, selected, disabled)
+            self.step_row((index, before), &response, selected, disabled)
         } else {
             let held = !disabled && response.is_pointer_button_down_on();
             let tapped = !disabled
@@ -5546,6 +5589,18 @@ impl Rows<'_> {
         // steps as one: under Qt's model a row reports a click only where the table's model
         // counts one on it ([`PointerStep::Release`]), the pressed row at its place after such a change
         // too (not measured), egui's long touch only on the row held
+        // a pass of several clicks (a slow frame) is told the application by the row that holds
+        // the last, egui's flags read from the pass as a whole: the application and the table
+        // end on the same row where the last click chooses (not measured)
+        let steps = &self.look.pressing.steps;
+        let counted = |step: &PointerStep| matches!(step, PointerStep::Release { click: true, .. });
+        let several = steps.iter().filter(|step| counted(step)).count() > 1;
+        let last_click = steps.iter().rposition(counted);
+        let speaks = !several
+            || on
+                .clicks
+                .iter()
+                .any(|click| Some(click.place) == last_click);
         if qt && !disabled {
             // egui reads a click's button from the pass (`Response::clicked_by`): none where the
             // pass holds a click of a button the row's clicks are not of, as of another press
@@ -5558,7 +5613,7 @@ impl Rows<'_> {
             });
             response
                 .flags
-                .set(Flags::CLICKED, !on.clicks.is_empty() && alone);
+                .set(Flags::CLICKED, speaks && !on.clicks.is_empty() && alone);
             if !held && self.look.pressing.pressed_row != Some(index) {
                 response.flags.set(Flags::LONG_TOUCHED, false);
             }
@@ -5576,15 +5631,21 @@ impl Rows<'_> {
         // selected row, one of several too, chooses nothing, the selection kept and the row
         // current (K380), a middle one leaves it to its release (KQ-77.4); its own click
         // stays, for the application's context menu; not the release of a double click's second
-        // press, which chooses nothing (K560)
-        let other = on
-            .clicks
-            .iter()
-            .any(|click| matches!(click.button, Secondary | Middle));
-        let other_plain = on
-            .clicks
-            .iter()
-            .any(|click| matches!(click.button, Secondary | Middle) && !click.kept);
+        // press, which chooses nothing (K560); egui's long touch on the row held, its secondary
+        // click (`Response::secondary_clicked`), as a plain right one; of several clicks in the
+        // pass, the last alone
+        let long = qt && !disabled && response.long_touched();
+        let other = long
+            || on
+                .clicks
+                .iter()
+                .any(|click| matches!(click.button, Secondary | Middle));
+        let other_plain = long
+            || on.clicks.iter().any(|click| {
+                matches!(click.button, Secondary | Middle)
+                    && !click.kept
+                    && (!several || Some(click.place) == last_click)
+            });
         // egui's own double click, of any of the three buttons, where the view runs no Qt model
         if !qt && !disabled {
             let doubled = [Primary, Secondary, Middle]
@@ -5602,6 +5663,18 @@ impl Rows<'_> {
         if qt && !disabled && !selected && other_plain && plain && !response.clicked() {
             response.flags.set(Flags::FAKE_PRIMARY_CLICKED, true);
         }
+        // the last of several clicks a left one, of a button the pass holds a click of on another
+        // row too or besides, which egui's flag, read from the pass, would tell as another
+        // button's as well: told as a left click alone; not a double click's second's (K560)
+        let last_left = on.clicks.iter().any(|click| {
+            Some(click.place) == last_click
+                && click.button == Primary
+                && !click.second
+                && !click.kept
+        });
+        if qt && !disabled && several && last_left && !response.clicked() {
+            response.flags.set(Flags::FAKE_PRIMARY_CLICKED, true);
+        }
         if on.releases.iter().any(|&(_, turns)| !turns) {
             self.look.by_release.set(Some(index));
         }
@@ -5609,17 +5682,29 @@ impl Rows<'_> {
         // event filter, which would drop the one that keeps the focus at Escape (K381); a double
         // click's second press and its release leave it on the current item's cell, where a key
         // moved it since the first too (K560), once the body is laid ([`Look::refocus`])
+        // a row's latest step in the pass asks only where it is the latest that asks, of the
+        // rows of every table, the steps read in their order ([`latest_focus`]); a row with no
+        // step of its own (held from an earlier pass, clicked by a key or by egui's long touch)
+        // only in a pass of no step
+        let own = on
+            .presses
+            .iter()
+            .map(|press| (press.place, press.did.second || press.did.kept))
+            .chain(
+                on.clicks
+                    .iter()
+                    .map(|click| (click.place, click.second || click.kept)),
+            )
+            .max_by_key(|&(place, _)| place);
         if qt
             && (pressed || held || !disabled && (response.clicked() || other))
-            && !response.has_focus()
+            && let Some(asked) = own.map_or(steps.is_empty().then_some(false), |(place, _)| {
+                latest_focus(ctx, place)
+            })
+            && (!response.has_focus() || asked)
         {
             let pressing = &self.look.pressing;
-            let doubled = on
-                .presses
-                .last()
-                .map(|press| press.did.second || press.did.kept)
-                .or_else(|| on.clicks.last().map(|click| click.second || click.kept))
-                .unwrap_or(pressing.second || pressing.kept);
+            let doubled = own.map_or(pressing.second || pressing.kept, |(_, doubled)| doubled);
             if doubled {
                 self.look.refocus.set(true);
             } else {
@@ -5687,6 +5772,17 @@ impl Rows<'_> {
             };
             for press in &on.presses {
                 let held = press.modifiers;
+                // the cell this press went down on, nearest it across, as it made it current
+                // ([`Rows::track`]): two presses on one row in a pass each at its own
+                let off =
+                    |rect: &egui::Rect| (rect.x_range().clamp(press.pos.x) - press.pos.x).abs();
+                let at = cells
+                    .iter()
+                    .enumerate()
+                    .min_by(|(_, a), (_, b)| off(a).total_cmp(&off(b)))
+                    .map_or(at, |(place, _)| {
+                        (index, self.look.column_of(place, cells.len()))
+                    });
                 let act = if press.did.chose && !disabled {
                     Some(select::Act::Chose {
                         at,
@@ -5971,23 +6067,29 @@ impl Rows<'_> {
 
     /// The pass's steps ([`PointerStep`]) read in their order against the enabled row `index`, or the
     /// `disabled` one, laid with `response`, which the application shows `selected` or not
-    /// ([`Cursor`]'s rule), what was held and left waiting as the pass began read for the row:
-    /// a step lands on the row where it comes in its rectangle, the gap above it to the row
-    /// before laid there too (the line between two rows and the spacing egui_extras keeps,
-    /// `StripLayout::add`, are the lower row's, so that the rows' rectangles meet; not
-    /// measured), on the row's layer and with no layer over it there, as
-    /// `Context::rect_contains_pointer` tests the pointer. Where the pass's last press lands
-    /// here, the row tells it to the pairing ([`views::Presses::on`]) and the model's state as
-    /// that press leaves it; where it is the pass's last step, the press held and the wait.
+    /// ([`Cursor`]'s rule), its cells laid from the `before`th widget of the body's layer on,
+    /// what was held and left waiting as the pass began read for the row: a step lands on the
+    /// row where the row senses a click and the step comes in its rectangle, from its top to
+    /// short of its bottom, the gap above it to the row before laid there too (the line between
+    /// two rows and the spacing egui_extras keeps, `StripLayout::add`, are the lower row's, so
+    /// that the rows' rectangles meet and each point is one row's; not measured), on the row's
+    /// layer and with no layer over it there, as `Context::rect_contains_pointer` tests the
+    /// pointer, and on no enabled widget the application laid in its cells that senses a click
+    /// or a drag, which egui's hit test gives the press to (`hit_test`, the topmost such
+    /// widget, a cell's own sense registered under its widgets, `UiBuilder::sense`). Where the
+    /// pass's last press lands here, the row tells it to the pairing ([`views::Presses::on`])
+    /// and the model's state as that press leaves it; where it is the pass's last step, the
+    /// press held and the wait.
     fn step_row(
         &self,
-        index: usize,
+        (index, before): (usize, usize),
         response: &egui::Response,
         selected: bool,
         disabled: bool,
     ) -> OnRow {
         use egui::PointerButton::{Middle, Primary};
         let ctx = &response.ctx;
+        let layer = response.layer_id;
         let pressing = &self.look.pressing;
         let mut room = response.interact_rect;
         if let Some((before, rect)) = self.above.replace(Some((index, room)))
@@ -5997,7 +6099,29 @@ impl Rows<'_> {
         {
             room.min.y = rect.bottom();
         }
-        let lands = |pos| contains_at(ctx, response.layer_id, room, pos);
+        let own = ctx.viewport(|v| {
+            let added = widgets_on(&v.this_pass.widgets, layer)
+                .get(before..)
+                .unwrap_or_default();
+            let cells = added
+                .iter()
+                .find(|widget| widget.id == response.id)
+                .map(|widget| widget.parent_id);
+            added
+                .iter()
+                .filter(|widget| Some(widget.parent_id) != cells && widget.enabled)
+                .filter(|widget| widget.sense.senses_click() || widget.sense.senses_drag())
+                .map(|widget| widget.interact_rect)
+                .collect::<Vec<_>>()
+        });
+        // a disabled cell senses nothing, its press read only to keep the current item
+        let senses = disabled || response.sense.senses_click();
+        let lands = |pos: egui::Pos2| {
+            senses
+                && contains_at(ctx, layer, room, pos)
+                && pos.y < global(ctx, layer, room).bottom()
+                && !own.iter().any(|&rect| contains_at(ctx, layer, rect, pos))
+        };
         let now = ctx.input(|i| i.time);
         let longest = ctx.options(|o| o.input_options.max_click_duration);
         let mut on = OnRow::default();
@@ -6081,6 +6205,7 @@ impl Rows<'_> {
                         view.contains(pos) && room.x_range().contains(pos.x) && (up || down);
                     if held && click && (over || waiting.is_none() && !other) {
                         on.clicks.push(RowClick {
+                            place,
                             button,
                             second,
                             kept,

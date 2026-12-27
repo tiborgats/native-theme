@@ -90,7 +90,39 @@ struct Window {
     /// Every row whose response reported a click (`Response::clicked`), in the order of the
     /// passes.
     clicks: RefCell<Vec<usize>>,
+    /// What the body's rows sense (egui_extras' `TableBuilder::sense`), a click unless a test
+    /// says otherwise.
+    sense: Cell<egui::Sense>,
+    /// The widget each enabled row holds in its second cell in place of its label, and those
+    /// widgets as the last pass laid them, by their row: their rectangle and id.
+    inner: Cell<Inner>,
+    inner_laid: RefCell<BTreeMap<usize, (egui::Rect, egui::Id)>>,
+    /// Every row whose second cell's widget reported a click, in the order of the passes.
+    inner_clicks: RefCell<Vec<usize>>,
+    /// Every row whose response reported a secondary click (`Response::secondary_clicked`), and
+    /// every row [`Rows::clicked_by_double`] held for, in the order of the passes.
+    menus: RefCell<Vec<usize>>,
+    by_double: RefCell<Vec<usize>>,
+    /// Whether the next pass asks egui to discard it (`Context::request_discard`) in its first
+    /// run, egui running it again with its input's events taken.
+    discard: Cell<bool>,
+    /// Whether a second table, of twelve rows the table selects several of, stands after the
+    /// first, its cells and the rows it selects as the last pass laid them.
+    twin: Cell<bool>,
+    twin_cells: RefCell<BTreeMap<usize, Vec<egui::Response>>>,
+    twin_picked: RefCell<Vec<usize>>,
     out: egui::FullOutput,
+}
+
+/// The widget an enabled row of [`Window`] holds in its second cell.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Inner {
+    /// Its label, as every other cell.
+    Label,
+    /// A one-line text edit.
+    Edit,
+    /// A button.
+    Button,
 }
 
 /// The popup the application opens at the Menu key ([`Window::opens_menu`]).
@@ -180,6 +212,16 @@ impl Window {
             current_item: Cell::new(None),
             pressed_look: RefCell::new(Vec::new()),
             clicks: RefCell::new(Vec::new()),
+            sense: Cell::new(egui::Sense::click()),
+            inner: Cell::new(Inner::Label),
+            inner_laid: RefCell::new(BTreeMap::new()),
+            inner_clicks: RefCell::new(Vec::new()),
+            menus: RefCell::new(Vec::new()),
+            by_double: RefCell::new(Vec::new()),
+            discard: Cell::new(false),
+            twin: Cell::new(false),
+            twin_cells: RefCell::new(BTreeMap::new()),
+            twin_picked: RefCell::new(Vec::new()),
             out: egui::FullOutput::default(),
         };
         window.settle(idle());
@@ -228,6 +270,9 @@ impl Window {
         self.cells.borrow_mut().clear();
         self.titles.borrow_mut().clear();
         self.buttons.borrow_mut().clear();
+        self.inner_laid.borrow_mut().clear();
+        self.twin_cells.borrow_mut().clear();
+        let discard = self.discard.take();
         let (count, key) = self.data.get();
         let changes = self.changes.take();
         let reorder = self.reorder.take();
@@ -239,6 +284,9 @@ impl Window {
             tables::Column::exact(width)
         };
         self.out = pass(&self.ctx, input, |ui| {
+            if discard && ui.ctx().current_pass_index() == 0 {
+                ui.ctx().request_discard("a test's discarded pass");
+            }
             self.buttons.borrow_mut().push(ui.button("before"));
             if self.label.get() {
                 ui.label("a label before the table");
@@ -263,7 +311,7 @@ impl Window {
                 }
                 table.show(|builder, look| {
                     let builder = builder
-                        .sense(egui::Sense::click())
+                        .sense(self.sense.get())
                         .auto_shrink(false)
                         .min_scrolled_height(height)
                         .max_scroll_height(height);
@@ -343,6 +391,9 @@ impl Window {
                 });
             });
             *self.table.borrow_mut() = shown.response.rect;
+            if self.twin.get() {
+                ui.push_id("twin", |ui| self.lay_twin(ui, column, height));
+            }
             self.buttons.borrow_mut().push(ui.button("after"));
             let menu = egui::Id::unique(MENU);
             let at = egui::PopupAnchor::Position(egui::pos2(300.0, 10.0));
@@ -375,10 +426,30 @@ impl Window {
                 });
             })
         } else {
+            let inner = self.inner.get();
             rows.row(row, chosen, |row| {
                 look.each_col(row, COLUMNS, |row, j| {
                     let (_, cell) = row.col(|ui| {
-                        ui.label(format!("{i}, {j}"));
+                        let laid = match inner {
+                            Inner::Edit if j == 1 => {
+                                let mut text = format!("{i}");
+                                let edit = egui::TextEdit::singleline(&mut text)
+                                    .id_salt(("edit", i))
+                                    .desired_width(40.0);
+                                Some(ui.add(edit))
+                            }
+                            Inner::Button if j == 1 => Some(ui.button("b")),
+                            _ => {
+                                ui.label(format!("{i}, {j}"));
+                                None
+                            }
+                        };
+                        if let Some(laid) = laid {
+                            self.inner_laid.borrow_mut().insert(i, (laid.rect, laid.id));
+                            if laid.clicked() {
+                                self.inner_clicks.borrow_mut().push(i);
+                            }
+                        }
                     });
                     cells.push((j, cell));
                 });
@@ -390,9 +461,13 @@ impl Window {
         self.row_ids.borrow_mut().insert(i, response.id);
         if response.secondary_clicked() {
             self.secondary.set(Some(i));
+            self.menus.borrow_mut().push(i);
         }
         if response.clicked() {
             self.clicks.borrow_mut().push(i);
+        }
+        if rows.clicked_by_double(&response) {
+            self.by_double.borrow_mut().push(i);
         }
         // an application that selects one row at the press takes a Ctrl+press on the selected
         // row away at its click, as a view that selects one row (K447; K554)
@@ -423,6 +498,42 @@ impl Window {
                 Some(i)
             };
         }
+    }
+
+    /// The second table ([`Window::twin`]): twelve rows of labels, the table keeping its
+    /// selection of several rows, its columns `column`, its body `height` high.
+    fn lay_twin(&self, ui: &mut egui::Ui, column: tables::Column, height: f32) {
+        let table = Table::new(ui)
+            .row_count(ROWS)
+            .selection(tables::Selection::Rows);
+        table.show(|builder, look| {
+            let builder = builder
+                .sense(egui::Sense::click())
+                .auto_shrink(false)
+                .min_scrolled_height(height)
+                .max_scroll_height(height);
+            look.columns(builder, [column; COLUMNS]).body(|mut body| {
+                let rows: Rows<'_> = look.body(&mut body);
+                for _ in 0..ROWS {
+                    body.row(look.row_height(), |row| {
+                        let i = row.index();
+                        let mut cells = Vec::new();
+                        let _ = rows.row(row, false, |row| {
+                            look.each_col(row, COLUMNS, |row, j| {
+                                let (_, cell) = row.col(|ui| {
+                                    ui.label(format!("{i}, {j}"));
+                                });
+                                cells.push((j, cell));
+                            });
+                        });
+                        cells.sort_by_key(|(j, _)| *j);
+                        let cells = cells.into_iter().map(|(_, cell)| cell).collect();
+                        self.twin_cells.borrow_mut().insert(i, cells);
+                    });
+                }
+            });
+            *self.twin_picked.borrow_mut() = look.selected_rows();
+        });
     }
 
     /// A pass with `input`, then three idle ones.
@@ -6294,6 +6405,15 @@ enum Spot {
     Same,
     /// That place, one point higher.
     Nudged,
+    /// The bottom edge of row `.0`'s first cell, at its middle across: the line it shares with
+    /// the row under it.
+    Line(usize),
+    /// The centre of the cell of row `.0` and column `.1`.
+    Cell(usize, usize),
+    /// The centre of the widget row `.0` holds in its second cell ([`Window::inner`]).
+    Inner(usize),
+    /// The centre of row `.0`'s first cell in the second table ([`Window::twin`]).
+    Twin(usize),
 }
 
 /// An event of a pass of a [`Case`].
@@ -6372,6 +6492,9 @@ enum Step {
     At(f64, &'static [Ev]),
     /// One pass the table is not shown in, with these events.
     Hidden(&'static [Ev]),
+    /// One pass with these events whose first run asks egui to discard it, egui running it
+    /// again at once with no events ([`Window::discard`]).
+    Discarded(&'static [Ev]),
     /// `.0` idle passes.
     Idle(usize),
     /// One second of idle passes ([`Window::rest`]).
@@ -6403,6 +6526,55 @@ enum Setup {
     App,
     /// Twelve rows, one row at a time kept by the table, row 3 selected.
     One,
+    /// Twelve rows that sense hover alone (egui_extras' own sense), several kept by the table,
+    /// none selected.
+    Hover,
+    /// [`Setup::Kept`] with a text edit in each row's second cell.
+    Edit,
+    /// [`Setup::Kept`] with a button in each row's second cell.
+    Button,
+    /// [`Setup::Kept`] and a second table after it ([`Window::twin`]), none of its rows
+    /// selected.
+    Twin,
+    /// Twelve rows, several columns kept by the table, none selected.
+    Columns,
+}
+
+/// What a [`Case`] states beyond every case's: each `None` not asserted.
+#[derive(Clone, Copy, Debug)]
+struct More {
+    /// The rows whose second cell's widget reported a click ([`Window::inner`]).
+    inner: Option<&'static [usize]>,
+    /// What holds egui's focus at the end.
+    focus: Option<Focus>,
+    /// The rows [`Rows::clicked_by_double`] held for.
+    by_double: Option<&'static [usize]>,
+    /// The rows whose response reported a secondary click.
+    menus: Option<&'static [usize]>,
+    /// The rows the second table selects at the end ([`Window::twin`]).
+    twin: Option<&'static [usize]>,
+}
+
+/// Nothing more asserted.
+const NO: More = More {
+    inner: None,
+    focus: None,
+    by_double: None,
+    menus: None,
+    twin: None,
+};
+
+/// What holds egui's focus.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Focus {
+    /// A cell of the row of the first table.
+    Row(usize),
+    /// A cell of the row of the second table.
+    Twin(usize),
+    /// The widget the row holds in its second cell.
+    Inner(usize),
+    /// Nothing, or something else.
+    Other,
 }
 
 /// One row of the case matrix of review BA: a table, the passes scripted on it, and what they
@@ -6422,6 +6594,7 @@ struct Case {
     look: &'static [usize],
     /// The row a left double click was told on (`Look::double_clicked`).
     double: Option<usize>,
+    more: More,
 }
 
 /// The case matrix of review BA, kde-breeze under Qt's model, each case's what as the review
@@ -6441,6 +6614,7 @@ const CASES: &[Case] = &[
         current: Some((5, 0)),
         look: &[5],
         double: None,
+        more: NO,
     },
     Case {
         what: "a tap in one pass (K446)",
@@ -6454,6 +6628,7 @@ const CASES: &[Case] = &[
         current: Some((5, 0)),
         look: &[],
         double: None,
+        more: NO,
     },
     // K474 (M): kde-breeze's long press clicks, so egui's click comes too
     Case {
@@ -6470,6 +6645,7 @@ const CASES: &[Case] = &[
         current: Some((5, 0)),
         look: &[5],
         double: None,
+        more: NO,
     },
     Case {
         what: "moved on the row past the click distance (not measured)",
@@ -6485,6 +6661,7 @@ const CASES: &[Case] = &[
         current: Some((5, 0)),
         look: &[5],
         double: None,
+        more: NO,
     },
     Case {
         what: "the release over another row (not measured)",
@@ -6500,6 +6677,7 @@ const CASES: &[Case] = &[
         current: Some((5, 0)),
         look: &[5],
         double: None,
+        more: NO,
     },
     Case {
         what: "the release on the row below, within the click distance (not measured)",
@@ -6514,6 +6692,7 @@ const CASES: &[Case] = &[
         current: Some((5, 0)),
         look: &[5],
         double: None,
+        more: NO,
     },
     Case {
         what: "the release off the table, within the click distance (not measured)",
@@ -6528,6 +6707,7 @@ const CASES: &[Case] = &[
         current: Some((5, 2)),
         look: &[5],
         double: None,
+        more: NO,
     },
     // review N, should 2: a press on a row not selected chooses it, and its release off every
     // row is its click
@@ -6544,6 +6724,7 @@ const CASES: &[Case] = &[
         current: Some((7, 2)),
         look: &[7],
         double: None,
+        more: NO,
     },
     Case {
         what: "a row not selected, the release on the row below (K300; not measured)",
@@ -6558,6 +6739,7 @@ const CASES: &[Case] = &[
         current: Some((7, 0)),
         look: &[7],
         double: None,
+        more: NO,
     },
     Case {
         what: "the release on the row, then a move off it, in one pass (not measured)",
@@ -6572,6 +6754,7 @@ const CASES: &[Case] = &[
         current: Some((5, 0)),
         look: &[5],
         double: None,
+        more: NO,
     },
     Case {
         what: "a wheel while it waits (not measured)",
@@ -6588,6 +6771,7 @@ const CASES: &[Case] = &[
         current: Some((5, 0)),
         look: &[5],
         double: None,
+        more: NO,
     },
     Case {
         what: "a scroll still moving at the press (not measured)",
@@ -6604,6 +6788,7 @@ const CASES: &[Case] = &[
         current: Some((3, 0)),
         look: &[3],
         double: None,
+        more: NO,
     },
     // K503 (M) scrolls the row shown in part whole at the wait's end
     Case {
@@ -6621,6 +6806,7 @@ const CASES: &[Case] = &[
         current: Some((5, 0)),
         look: &[5],
         double: None,
+        more: NO,
     },
     // review BA, minor 1: the table asks for its scroll in the first pass at or past the wait's
     // end 0.5 s after the press (K503: kde-breeze's 400 ms and 100), and the body shows it two
@@ -6649,6 +6835,7 @@ const CASES: &[Case] = &[
         current: Some((5, 0)),
         look: &[5],
         double: None,
+        more: NO,
     },
     // review BA, "the `kept.revealing` change": a Point wheel under 8 points turned 0.19 s
     // before the pass the wait ends in, no pass between: in that pass egui smooths no wheel,
@@ -6672,6 +6859,7 @@ const CASES: &[Case] = &[
         current: Some((5, 0)),
         look: &[5],
         double: None,
+        more: NO,
     },
     Case {
         what: "a key during the hold (not measured)",
@@ -6688,6 +6876,7 @@ const CASES: &[Case] = &[
         current: Some((6, 0)),
         look: &[5],
         double: None,
+        more: NO,
     },
     Case {
         what: "a touch held past egui's click duration (not measured)",
@@ -6703,6 +6892,7 @@ const CASES: &[Case] = &[
         current: Some((5, 0)),
         look: &[5],
         double: None,
+        more: NO,
     },
     Case {
         what: "a touch cancelled, a press on a title dragged to the row (not measured)",
@@ -6721,6 +6911,7 @@ const CASES: &[Case] = &[
         current: Some((5, 0)),
         look: &[],
         double: None,
+        more: NO,
     },
     Case {
         what: "a touch cancelled, a press on a title and the release on the row in one pass \
@@ -6737,6 +6928,7 @@ const CASES: &[Case] = &[
         current: Some((5, 0)),
         look: &[],
         double: None,
+        more: NO,
     },
     Case {
         what: "the release, then a press on a title, in one slow frame (K446; one frame not \
@@ -6753,6 +6945,7 @@ const CASES: &[Case] = &[
         current: Some((5, 0)),
         look: &[],
         double: None,
+        more: NO,
     },
     // review BA, M1
     Case {
@@ -6770,6 +6963,7 @@ const CASES: &[Case] = &[
         current: Some((7, 0)),
         look: &[7],
         double: None,
+        more: NO,
     },
     // the rows are laid from the top, the steps read in their order
     Case {
@@ -6787,6 +6981,7 @@ const CASES: &[Case] = &[
         current: Some((2, 0)),
         look: &[2],
         double: None,
+        more: NO,
     },
     Case {
         what: "a click on a row not selected, then a press on a row above it, in one slow \
@@ -6806,6 +7001,7 @@ const CASES: &[Case] = &[
         current: Some((2, 0)),
         look: &[2],
         double: None,
+        more: NO,
     },
     Case {
         what: "a click on a row, then a press close by on the row below, in one slow frame \
@@ -6822,6 +7018,7 @@ const CASES: &[Case] = &[
         current: Some((6, 0)),
         look: &[6],
         double: None,
+        more: NO,
     },
     Case {
         what: "a fast double click in one slow frame (K446, K552; one frame not measured)",
@@ -6837,6 +7034,10 @@ const CASES: &[Case] = &[
         current: Some((5, 0)),
         look: &[5],
         double: Some(5),
+        more: More {
+            by_double: Some(&[5]),
+            ..NO
+        },
     },
     Case {
         what: "a right release, then a left press on a row not selected, in one slow frame \
@@ -6853,6 +7054,7 @@ const CASES: &[Case] = &[
         current: Some((7, 0)),
         look: &[7],
         double: None,
+        more: NO,
     },
     Case {
         what: "another button released in an earlier pass (not measured)",
@@ -6868,6 +7070,7 @@ const CASES: &[Case] = &[
         current: Some((5, 0)),
         look: &[],
         double: None,
+        more: NO,
     },
     Case {
         what: "a right press on a title during the hold (not measured)",
@@ -6883,6 +7086,7 @@ const CASES: &[Case] = &[
         current: Some((5, 0)),
         look: &[],
         double: None,
+        more: NO,
     },
     Case {
         what: "a right press on a title and the left release on the row in one slow frame (not \
@@ -6899,6 +7103,7 @@ const CASES: &[Case] = &[
         current: Some((5, 0)),
         look: &[5],
         double: None,
+        more: NO,
     },
     Case {
         what: "the pointer gone and back, released on the row in one slow frame (not measured)",
@@ -6913,6 +7118,7 @@ const CASES: &[Case] = &[
         current: Some((5, 0)),
         look: &[5],
         double: None,
+        more: NO,
     },
     Case {
         what: "the pointer gone during the hold (not measured)",
@@ -6928,6 +7134,7 @@ const CASES: &[Case] = &[
         current: Some((5, 0)),
         look: &[],
         double: None,
+        more: NO,
     },
     // review BA, minor 4
     Case {
@@ -6943,6 +7150,7 @@ const CASES: &[Case] = &[
         current: Some((5, 0)),
         look: &[5],
         double: None,
+        more: NO,
     },
     Case {
         what: "a row inserted, the pointer still (not measured)",
@@ -6958,6 +7166,7 @@ const CASES: &[Case] = &[
         current: Some((6, 0)),
         look: &[6],
         double: None,
+        more: NO,
     },
     Case {
         what: "a row inserted, the pointer still, the application selecting (not measured)",
@@ -6973,6 +7182,7 @@ const CASES: &[Case] = &[
         current: Some((6, 0)),
         look: &[6],
         double: None,
+        more: NO,
     },
     Case {
         what: "rows reordered, the pointer still (not measured)",
@@ -6988,6 +7198,7 @@ const CASES: &[Case] = &[
         current: Some((6, 0)),
         look: &[6],
         double: None,
+        more: NO,
     },
     Case {
         what: "rows reordered, the pointer still, the application selecting (not measured)",
@@ -7003,6 +7214,7 @@ const CASES: &[Case] = &[
         current: Some((6, 0)),
         look: &[6],
         double: None,
+        more: NO,
     },
     Case {
         what: "a row removed above, the pointer still (not measured)",
@@ -7018,6 +7230,7 @@ const CASES: &[Case] = &[
         current: Some((4, 0)),
         look: &[4],
         double: None,
+        more: NO,
     },
     Case {
         what: "a row removed above, the pointer still, the application selecting (not measured)",
@@ -7033,6 +7246,7 @@ const CASES: &[Case] = &[
         current: Some((4, 0)),
         look: &[4],
         double: None,
+        more: NO,
     },
     // review BA, S1
     Case {
@@ -7049,6 +7263,7 @@ const CASES: &[Case] = &[
         current: Some((6, 0)),
         look: &[6],
         double: None,
+        more: NO,
     },
     Case {
         what: "a row inserted, the release on the pressed row's new place, the application \
@@ -7065,6 +7280,7 @@ const CASES: &[Case] = &[
         current: Some((6, 0)),
         look: &[6],
         double: None,
+        more: NO,
     },
     // KQ-77.5 (M) makes the row above current
     Case {
@@ -7081,6 +7297,7 @@ const CASES: &[Case] = &[
         current: Some((4, 0)),
         look: &[],
         double: None,
+        more: NO,
     },
     // review BA, minor 2: one row at a time, K277 makes the next row current, which the
     // application selects (`Look::chosen_by_removal`)
@@ -7099,6 +7316,7 @@ const CASES: &[Case] = &[
         current: Some((5, 0)),
         look: &[],
         double: None,
+        more: NO,
     },
     // K273 (5) (M) leaves none current
     Case {
@@ -7115,6 +7333,7 @@ const CASES: &[Case] = &[
         current: None,
         look: &[],
         double: None,
+        more: NO,
     },
     Case {
         what: "the rows replaced, the application selecting (K273; the hold not measured)",
@@ -7130,6 +7349,7 @@ const CASES: &[Case] = &[
         current: None,
         look: &[],
         double: None,
+        more: NO,
     },
     Case {
         what: "a pass without the table (not measured)",
@@ -7146,6 +7366,7 @@ const CASES: &[Case] = &[
         current: Some((5, 0)),
         look: &[],
         double: None,
+        more: NO,
     },
     // K447 (M)
     Case {
@@ -7161,6 +7382,385 @@ const CASES: &[Case] = &[
         current: Some((3, 0)),
         look: &[3],
         double: None,
+        more: NO,
+    },
+    // review BB, M1: egui's hit test gives a press to the widget it lands on, a row that
+    // senses no click none, as egui did before the table read the steps
+    Case {
+        what: "a table whose rows sense hover alone, a press and its release on a row",
+        setup: Setup::Hover,
+        steps: &[
+            Step::In(&[left(Spot::Row(5), true)]),
+            Step::Look,
+            Step::In(&[left(Spot::Row(5), false)]),
+        ],
+        chosen: &[],
+        clicks: &[],
+        current: None,
+        look: &[],
+        double: None,
+        more: More {
+            focus: Some(Focus::Other),
+            ..NO
+        },
+    },
+    Case {
+        what: "a click on a text edit in a row's cell",
+        setup: Setup::Edit,
+        steps: &[
+            Step::In(&[left(Spot::Inner(7), true)]),
+            Step::Look,
+            Step::In(&[left(Spot::Inner(7), false)]),
+        ],
+        chosen: &[3, 5],
+        clicks: &[],
+        current: Some((5, 0)),
+        look: &[],
+        double: None,
+        more: More {
+            inner: Some(&[7]),
+            focus: Some(Focus::Inner(7)),
+            ..NO
+        },
+    },
+    // egui gives a button no focus at its click, and the press elsewhere surrenders the
+    // row's (`InputOptions::surrender_focus_on`)
+    Case {
+        what: "a click on a button in a row's cell",
+        setup: Setup::Button,
+        steps: &[
+            Step::In(&[left(Spot::Inner(7), true)]),
+            Step::Look,
+            Step::In(&[left(Spot::Inner(7), false)]),
+        ],
+        chosen: &[3, 5],
+        clicks: &[],
+        current: Some((5, 0)),
+        look: &[],
+        double: None,
+        more: More {
+            inner: Some(&[7]),
+            focus: Some(Focus::Other),
+            ..NO
+        },
+    },
+    // review BB, M2: the line two rows share is the lower row's (not measured)
+    Case {
+        what: "a press and its release on the line two rows share (not measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[left(Spot::Line(5), true)]),
+            Step::Look,
+            Step::In(&[left(Spot::Line(5), false)]),
+        ],
+        chosen: &[6],
+        clicks: &[6],
+        current: Some((6, 0)),
+        look: &[6],
+        double: None,
+        more: NO,
+    },
+    Case {
+        what: "a tap in one pass on the line two rows share (not measured)",
+        setup: Setup::Kept,
+        steps: &[Step::In(&[
+            left(Spot::Line(5), true),
+            left(Spot::Line(5), false),
+        ])],
+        chosen: &[6],
+        clicks: &[6],
+        current: Some((6, 0)),
+        look: &[],
+        double: None,
+        more: NO,
+    },
+    // review BB, M3: a double click pairs two presses on one item (K502, K550), its rows moved
+    // with their items, forgotten where the rows are replaced or the table was not shown
+    Case {
+        what: "a click, a row inserted above, a press at the same place within the interval \
+               (K502, K550; the insert not measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[left(Spot::Row(5), true), left(Spot::Row(5), false)]),
+            Step::Insert(0),
+            Step::In(&[left(Spot::Same, true)]),
+            Step::Look,
+            Step::In(&[left(Spot::Same, false)]),
+        ],
+        chosen: &[5],
+        clicks: &[5, 5],
+        current: Some((5, 0)),
+        look: &[5],
+        double: None,
+        more: More {
+            by_double: Some(&[]),
+            ..NO
+        },
+    },
+    Case {
+        what: "a click, the rows replaced, a press at the same place within the interval \
+               (K502, K550; the replacement not measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[left(Spot::Row(5), true), left(Spot::Row(5), false)]),
+            Step::Replace,
+            Step::In(&[left(Spot::Same, true)]),
+            Step::Look,
+            Step::In(&[left(Spot::Same, false)]),
+        ],
+        chosen: &[5],
+        clicks: &[5, 5],
+        current: Some((5, 0)),
+        look: &[5],
+        double: None,
+        more: More {
+            by_double: Some(&[]),
+            ..NO
+        },
+    },
+    Case {
+        what: "a click, a pass without the table, a press at the same place within the \
+               interval (K502, K550; the pass not measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[left(Spot::Row(5), true), left(Spot::Row(5), false)]),
+            Step::Hidden(&[]),
+            Step::Idle(1),
+            Step::In(&[left(Spot::Same, true)]),
+            Step::Look,
+            Step::In(&[left(Spot::Same, false)]),
+        ],
+        chosen: &[5],
+        clicks: &[5, 5],
+        current: Some((5, 0)),
+        look: &[5],
+        double: None,
+        more: More {
+            by_double: Some(&[]),
+            ..NO
+        },
+    },
+    // review BB, S1: egui's long touch is a secondary click, which on a row not selected
+    // chooses it as a left one (K300; a touch not measured)
+    Case {
+        what: "a long touch on a row not selected, the application selecting (K300; not \
+               measured)",
+        setup: Setup::App,
+        steps: &[
+            Step::In(&[touch(Spot::Row(7), true)]),
+            Step::Rest,
+            Step::Look,
+            Step::In(&[touch(Spot::Same, false)]),
+        ],
+        chosen: &[7],
+        clicks: &[7],
+        current: Some((7, 0)),
+        look: &[7],
+        double: None,
+        more: More {
+            menus: Some(&[7]),
+            ..NO
+        },
+    },
+    // review BB, S2: of several clicks in one pass the row of the last tells it
+    Case {
+        what: "a right click on a row not selected, then a left click on another, in one \
+               slow frame (K300; one frame not measured)",
+        setup: Setup::Kept,
+        steps: &[Step::In(&[
+            right(Spot::Row(6), true),
+            right(Spot::Row(6), false),
+            left(Spot::Row(7), true),
+            left(Spot::Row(7), false),
+        ])],
+        chosen: &[7],
+        clicks: &[7],
+        current: Some((7, 0)),
+        look: &[],
+        double: None,
+        more: More {
+            menus: Some(&[]),
+            ..NO
+        },
+    },
+    Case {
+        what: "the same, the application selecting (K300; one frame not measured)",
+        setup: Setup::App,
+        steps: &[Step::In(&[
+            right(Spot::Row(6), true),
+            right(Spot::Row(6), false),
+            left(Spot::Row(7), true),
+            left(Spot::Row(7), false),
+        ])],
+        chosen: &[7],
+        clicks: &[7],
+        current: Some((7, 0)),
+        look: &[],
+        double: None,
+        more: More {
+            menus: Some(&[]),
+            ..NO
+        },
+    },
+    Case {
+        what: "a left click, then a right click on another row not selected, in one slow \
+               frame, the application selecting (K300; one frame not measured)",
+        setup: Setup::App,
+        steps: &[Step::In(&[
+            left(Spot::Row(7), true),
+            left(Spot::Row(7), false),
+            right(Spot::Row(6), true),
+            right(Spot::Row(6), false),
+        ])],
+        chosen: &[6],
+        clicks: &[6],
+        current: Some((6, 0)),
+        look: &[],
+        double: None,
+        more: More {
+            menus: Some(&[]),
+            ..NO
+        },
+    },
+    Case {
+        what: "a left click on a row, then one on a row above it, in one slow frame, the \
+               application selecting (one frame not measured)",
+        setup: Setup::App,
+        steps: &[Step::In(&[
+            left(Spot::Row(7), true),
+            left(Spot::Row(7), false),
+            left(Spot::Row(5), true),
+            left(Spot::Row(5), false),
+        ])],
+        chosen: &[5],
+        clicks: &[5],
+        current: Some((5, 0)),
+        look: &[],
+        double: None,
+        more: NO,
+    },
+    // review BB, minor 1: egui's focus follows the steps' order, not the rows'
+    Case {
+        what: "a key during the hold, then the release and a tap on a row above in one slow \
+               frame (not measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[left(Spot::Row(5), true)]),
+            Step::KeyDown,
+            Step::Idle(3),
+            Step::In(&[
+                left(Spot::Row(5), false),
+                left(Spot::Row(2), true),
+                left(Spot::Row(2), false),
+            ]),
+        ],
+        chosen: &[2],
+        clicks: &[6, 2],
+        current: Some((2, 0)),
+        look: &[],
+        double: None,
+        more: More {
+            focus: Some(Focus::Row(2)),
+            ..NO
+        },
+    },
+    Case {
+        what: "two tables: a tap in the second, then one in the first, in one slow frame (not \
+               measured)",
+        setup: Setup::Twin,
+        steps: &[Step::In(&[
+            left(Spot::Twin(3), true),
+            left(Spot::Twin(3), false),
+            left(Spot::Row(2), true),
+            left(Spot::Row(2), false),
+        ])],
+        chosen: &[2],
+        clicks: &[2],
+        current: Some((2, 0)),
+        look: &[],
+        double: None,
+        more: More {
+            focus: Some(Focus::Row(2)),
+            twin: Some(&[3]),
+            ..NO
+        },
+    },
+    Case {
+        what: "a key during the hold, then the release and a press on a row above in one \
+               slow frame (not measured)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::In(&[left(Spot::Row(5), true)]),
+            Step::KeyDown,
+            Step::Idle(3),
+            Step::In(&[left(Spot::Row(5), false), left(Spot::Row(2), true)]),
+            Step::Look,
+            Step::In(&[left(Spot::Row(2), false)]),
+        ],
+        chosen: &[2],
+        clicks: &[6, 5, 2],
+        current: Some((2, 0)),
+        look: &[2],
+        double: None,
+        more: More {
+            focus: Some(Focus::Row(2)),
+            ..NO
+        },
+    },
+    Case {
+        what: "two tables: the release in the second and a press in the first in one slow \
+               frame (not measured)",
+        setup: Setup::Twin,
+        steps: &[
+            Step::In(&[left(Spot::Twin(3), true)]),
+            Step::In(&[left(Spot::Twin(3), false), left(Spot::Row(2), true)]),
+            Step::Look,
+            Step::In(&[left(Spot::Row(2), false)]),
+        ],
+        chosen: &[2],
+        clicks: &[2],
+        current: Some((2, 0)),
+        look: &[2],
+        double: None,
+        more: More {
+            focus: Some(Focus::Row(2)),
+            twin: Some(&[3]),
+            ..NO
+        },
+    },
+    // review BB, minor 2: each press acts at the cell it went down on
+    Case {
+        what: "two Ctrl clicks on two columns of a row in one slow frame (K1182, KQ-77.7; one \
+               frame not measured)",
+        setup: Setup::Columns,
+        steps: &[Step::In(&[
+            ctrl(Spot::Cell(5, 0), true),
+            ctrl(Spot::Cell(5, 0), false),
+            ctrl(Spot::Cell(5, 2), true),
+            ctrl(Spot::Cell(5, 2), false),
+        ])],
+        chosen: &[0, 2],
+        clicks: &[5],
+        current: Some((5, 2)),
+        look: &[],
+        double: None,
+        more: NO,
+    },
+    // review BB, minor 5: a pass egui runs again after its first run asked to discard it
+    Case {
+        what: "the press and the release each in a pass discarded and run again (K446)",
+        setup: Setup::Kept,
+        steps: &[
+            Step::Discarded(&[left(Spot::Row(5), true)]),
+            Step::Look,
+            Step::Discarded(&[left(Spot::Row(5), false)]),
+        ],
+        chosen: &[5],
+        clicks: &[5],
+        current: Some((5, 0)),
+        look: &[5],
+        double: None,
+        more: NO,
     },
 ];
 
@@ -7176,6 +7776,25 @@ impl Window {
         };
         match setup {
             Setup::Kept | Setup::Short => window.three_and_five()?,
+            Setup::Edit | Setup::Button | Setup::Twin => {
+                window.inner.set(match setup {
+                    Setup::Edit => Inner::Edit,
+                    Setup::Button => Inner::Button,
+                    _ => Inner::Label,
+                });
+                window.twin.set(setup == Setup::Twin);
+                window.settle(idle());
+                window.three_and_five()?;
+            }
+            Setup::Hover | Setup::Columns => {
+                if setup == Setup::Hover {
+                    window.sense.set(egui::Sense::hover());
+                    window.mode.set(Some(tables::Selection::Rows));
+                } else {
+                    window.mode.set(Some(tables::Selection::Columns));
+                }
+                window.settle(idle());
+            }
             Setup::App => {
                 window.click_cell(0, 0, false)?;
                 window.rest();
@@ -7189,7 +7808,32 @@ impl Window {
         }
         window.clicks.borrow_mut().clear();
         window.doubled.borrow_mut().clear();
+        window.menus.borrow_mut().clear();
+        window.by_double.borrow_mut().clear();
+        window.inner_clicks.borrow_mut().clear();
         Ok(window)
+    }
+
+    /// What holds egui's focus ([`Focus`]).
+    fn focus(&self) -> Focus {
+        let Some(held) = self.ctx.memory(|m| m.focused()) else {
+            return Focus::Other;
+        };
+        let row_of = |cells: &BTreeMap<usize, Vec<egui::Response>>| {
+            cells
+                .iter()
+                .find(|(_, cells)| cells.iter().any(|cell| cell.id == held))
+                .map(|(&row, _)| row)
+        };
+        if let Some(row) = row_of(&self.cells.borrow()) {
+            return Focus::Row(row);
+        }
+        if let Some(row) = row_of(&self.twin_cells.borrow()) {
+            return Focus::Twin(row);
+        }
+        let inner = self.inner_laid.borrow();
+        let found = inner.iter().find(|(_, (_, id))| *id == held);
+        found.map_or(Focus::Other, |(&row, _)| Focus::Inner(row))
     }
 
     /// Where `at` lies now, `last` where the case's last press came, `far` past the click
@@ -7234,6 +7878,22 @@ impl Window {
             }
             Spot::Same => last.ok_or("no press before")?,
             Spot::Nudged => last.ok_or("no press before")? - egui::vec2(0.0, 1.0),
+            Spot::Line(row) => {
+                let cell = first(row)?;
+                egui::pos2(cell.center().x, cell.bottom())
+            }
+            Spot::Cell(row, column) => self.cell(row, column)?.center(),
+            Spot::Inner(row) => {
+                let laid = self.inner_laid.borrow().get(&row).copied();
+                laid.ok_or(format!("no widget in row {row}"))?.0.center()
+            }
+            Spot::Twin(row) => {
+                let cells = self.twin_cells.borrow();
+                let cell = cells.get(&row).and_then(|cells| cells.first());
+                cell.ok_or(format!("no row {row} in the second table"))?
+                    .rect
+                    .center()
+            }
         })
     }
 
@@ -7312,6 +7972,11 @@ impl Window {
                     let input = self.input_of(events, &mut last, far)?;
                     let _ = pass(&self.ctx, input, |_| {});
                 }
+                Step::Discarded(events) => {
+                    let input = self.input_of(events, &mut last, far)?;
+                    self.discard.set(true);
+                    self.pass(input);
+                }
                 Step::Idle(count) => {
                     for _ in 0..count {
                         self.pass(idle());
@@ -7331,26 +7996,32 @@ impl Window {
             }
         }
         self.settle(idle());
-        let chosen = if self.mode.get().is_some() {
-            self.rows_picked()
-        } else {
-            self.selected().into_iter().collect()
+        let chosen = match self.mode.get() {
+            Some(mode) if mode.columns() => self.picked.borrow().1.clone(),
+            Some(_) => self.rows_picked(),
+            None => self.selected().into_iter().collect(),
         };
         let doubled = self.doubled.borrow();
         let left = doubled
             .iter()
             .filter(|(_, by)| *by == egui::PointerButton::Primary);
+        let more = case.more;
         Ok(Ran {
             chosen,
             clicks: self.clicks.borrow().clone(),
             current: self.current_item.get(),
             look,
             double: left.map(|&(row, _)| row).collect(),
+            inner: more.inner.map(|_| self.inner_clicks.borrow().clone()),
+            focus: more.focus.map(|_| self.focus()),
+            by_double: more.by_double.map(|_| self.by_double.borrow().clone()),
+            menus: more.menus.map(|_| self.menus.borrow().clone()),
+            twin: more.twin.map(|_| self.twin_picked.borrow().clone()),
         })
     }
 }
 
-/// What a [`Case`] left ([`Window::run`]).
+/// What a [`Case`] left ([`Window::run`]), each of [`More`] where the case states it.
 #[derive(Debug, PartialEq, Eq)]
 struct Ran {
     chosen: Vec<usize>,
@@ -7358,6 +8029,11 @@ struct Ran {
     current: Option<(usize, usize)>,
     look: Vec<usize>,
     double: Vec<usize>,
+    inner: Option<Vec<usize>>,
+    focus: Option<Focus>,
+    by_double: Option<Vec<usize>>,
+    menus: Option<Vec<usize>>,
+    twin: Option<Vec<usize>>,
 }
 
 /// Review BA: the case matrix of a row's press and release under Qt's model, each case a
@@ -7380,6 +8056,11 @@ fn a_row_s_press_and_release_case_by_case() -> TestResult {
             current: case.current,
             look: case.look.to_vec(),
             double: case.double.into_iter().collect(),
+            inner: case.more.inner.map(<[usize]>::to_vec),
+            focus: case.more.focus,
+            by_double: case.more.by_double.map(<[usize]>::to_vec),
+            menus: case.more.menus.map(<[usize]>::to_vec),
+            twin: case.more.twin.map(<[usize]>::to_vec),
         };
         if ran != want {
             wrong.push(format!("{}:\n  got  {ran:?}\n  want {want:?}", case.what));
