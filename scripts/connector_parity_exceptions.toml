@@ -163,7 +163,9 @@ reason = "iced's own `table` has a `Catalog` and a `Style` but no setter for eit
 
 # ── the `widgets` modules ───────────────────────────────────────────────────
 # iced and gpui each publish a `widgets` module, each of widgets its toolkit
-# draws otherwise or not at all; egui publishes none.
+# draws otherwise or not at all; egui's holds only the reports of what the
+# theme's widgets are drawn without (connectors/native-theme-egui/src/widgets.rs),
+# its widgets being the native-theme-egui-widgets crate's.
 
 [[exception]]
 connector = ["gpui", "egui"]
@@ -193,19 +195,43 @@ reason = "gpui's theme-drawn widgets play their transitions and fades themselves
 connector = ["gpui", "egui"]
 name = ["widgets::button_kind_body", "widgets::button_kind_content_min_size", "widgets::button_kind_padding", "widgets::button_margin", "widgets::card", "widgets::close_button", "widgets::dialog", "widgets::dialog_button_icon", "widgets::dialog_header", "widgets::dialog_middle", "widgets::expander_arrow", "widgets::group_box", "widgets::labeled_frame", "widgets::mark", "widgets::own_colors_icon", "widgets::popover", "widgets::scroll", "widgets::slide_bar", "widgets::status_bar", "widgets::text_icon", "widgets::tool_bar", "widgets::tool_button_margin", "widgets::tool_button_padding", "widgets::tool_item"]
 kind = "absent"
-reason = "iced's `widgets` module re-exports from its private modules (connectors/native-theme-iced/src/widgets.rs) builders of iced elements and the box of an iced `button`: containers in a part's box (`card`, `dialog`, `dialog_header`, `dialog_middle`, `status_bar`, `tool_bar`, `tool_item` in src/widgets/boxes.rs, `group_box`, `labeled_frame` and `slide_bar` in group_box.rs and frames.rs, `popover`), marks and icons (`mark`, `expander_arrow` in mark.rs, `close_button`, `dialog_button_icon`, `text_icon`, `own_colors_icon`), the scroll bars round a content (`scroll`), and a button's body, floor, padding and margin by kind (`button_kind_body`, `button_kind_content_min_size`, `button_kind_padding`, `button_margin`, `tool_button_margin`, `tool_button_padding` in button.rs). gpui's `widgets` module draws these parts as types of its own (`PartFrame`, `Mark`, `Button`, `ToolbarItem`, `ScrollBars`, connectors/native-theme-gpui/src/widgets/mod.rs) or leaves them to gpui-component's widgets, and egui publishes no `widgets` module"
+reason = "iced's `widgets` module re-exports from its private modules (connectors/native-theme-iced/src/widgets.rs) builders of iced elements and the box of an iced `button`: containers in a part's box (`card`, `dialog`, `dialog_header`, `dialog_middle`, `status_bar`, `tool_bar`, `tool_item` in src/widgets/boxes.rs, `group_box`, `labeled_frame` and `slide_bar` in group_box.rs and frames.rs, `popover`), marks and icons (`mark`, `expander_arrow` in mark.rs, `close_button`, `dialog_button_icon`, `text_icon`, `own_colors_icon`), the scroll bars round a content (`scroll`), and a button's body, floor, padding and margin by kind (`button_kind_body`, `button_kind_content_min_size`, `button_kind_padding`, `button_margin`, `tool_button_margin`, `tool_button_padding` in button.rs). gpui's `widgets` module draws these parts as types of its own (`PartFrame`, `Mark`, `Button`, `ToolbarItem`, `ScrollBars`, connectors/native-theme-gpui/src/widgets/mod.rs) or leaves them to gpui-component's widgets, and egui's `widgets` module holds only the reports of what the theme's widgets are drawn without (connectors/native-theme-egui/src/widgets.rs), its widgets being the native-theme-egui-widgets crate's"
 
 [[exception]]
 connector = ["iced", "egui"]
 name = ["widgets::close_dialog", "widgets::diff_sized", "widgets::dropped_shadows", "widgets::has_overlay_host", "widgets::h_resizable", "widgets::match_highlighted", "widgets::open_dialog", "widgets::scroll_area", "widgets::shadows_of", "widgets::splitter_handle", "widgets::splitter_reserve", "widgets::stroke_sides_of", "widgets::v_resizable"]
 kind = "absent"
-reason = "gpui's `widgets` module re-exports from its private modules (connectors/native-theme-gpui/src/widgets/mod.rs) what gpui and gpui-component need of their own: the dialogs it draws over gpui-component's `Root` (`open_dialog`, `close_dialog`, `has_overlay_host`, src/widgets/overlay.rs), the `Diff` laid out at a rem of 16 px (`diff_sized`, diff.rs), the fill of a searched row's matches (`match_highlighted`, drop_down.rs), a scroll area's wheel and bounce (`scroll_area`, scroll_bar.rs), gpui-base's resizable panels and their handles (`h_resizable`, `v_resizable`, `splitter_handle`, `splitter_reserve`, splitter.rs), and a part's shadows and sides for a gpui style refinement, with the shadows a frame left out while painting (`shadows_of`, `stroke_sides_of`, `dropped_shadows`, frame.rs). iced draws its dialogs, panes and scroll bars as iced widgets of its own (its `widgets::Dialog`, `widgets::pane_grid_lines`, `widgets::scroll`), and egui publishes no `widgets` module"
+reason = "gpui's `widgets` module re-exports from its private modules (connectors/native-theme-gpui/src/widgets/mod.rs) what gpui and gpui-component need of their own: the dialogs it draws over gpui-component's `Root` (`open_dialog`, `close_dialog`, `has_overlay_host`, src/widgets/overlay.rs), the `Diff` laid out at a rem of 16 px (`diff_sized`, diff.rs), the fill of a searched row's matches (`match_highlighted`, drop_down.rs), a scroll area's wheel and bounce (`scroll_area`, scroll_bar.rs), gpui-base's resizable panels and their handles (`h_resizable`, `v_resizable`, `splitter_handle`, `splitter_reserve`, splitter.rs), and a part's shadows and sides for a gpui style refinement, with the shadows a frame left out while painting (`shadows_of`, `stroke_sides_of`, `dropped_shadows`, frame.rs). iced draws its dialogs, panes and scroll bars as iced widgets of its own (its `widgets::Dialog`, `widgets::pane_grid_lines`, `widgets::scroll`), and egui's `widgets` module holds only the reports of what the theme's widgets are drawn without (connectors/native-theme-egui/src/widgets.rs), its widgets being the native-theme-egui-widgets crate's"
 
 [[exception]]
 connector = "iced"
 name = ["widgets::caption_unmapped", "icons::window_icon"]
 kind = "absent"
 reason = "gpui draws a client-side title bar, the connector's `widgets::TitleBar` with the theme's caption buttons and the window icon `icons::window_icon` lays at the bar's leading end, and `caption_unmapped` names the caption looks that bar does not draw (connectors/native-theme-gpui/src/widgets/caption_bar.rs, connectors/native-theme-gpui/src/icons.rs, their docs; kde-more.md K952, K953, K972). iced draws no title bar: an iced window keeps the window manager's decorations (`window::Settings::decorations` true by default, iced_core 0.14.0 `src/window/settings.rs`), whose caption KWin draws itself, and the connector has no title bar widget, so it lays no window icon and leaves no caption look undrawn"
+
+[[exception]]
+connector = "egui"
+name = ["widgets::caption_unmapped", "icons::window_icon"]
+kind = "absent"
+reason = "gpui draws a client-side title bar, the connector's `widgets::TitleBar` with the theme's caption buttons and the window icon `icons::window_icon` lays at the bar's leading end, and `caption_unmapped` names the caption looks that bar does not draw (connectors/native-theme-gpui/src/widgets/caption_bar.rs, connectors/native-theme-gpui/src/icons.rs, their docs; kde-more.md K952, K953, K972). egui draws no title bar: the window system draws it (eframe's `ViewportBuilder::with_decorations(true)`, which the showcase asks for, connectors/native-theme-egui/examples/showcase-egui/main.rs; README.md, Limits, *The window's title bar*), an `egui::Window` is an in-app window whose close and collapse buttons are egui's own, and the connector reads neither `window.window_icon_rule` nor the caption buttons' looks (connectors/native-theme-egui/src/mapping.md), so it lays no window icon and leaves no caption look undrawn"
+
+[[exception]]
+connector = ["gpui", "egui"]
+name = "widgets::date_picker"
+kind = "absent"
+reason = "iced's `widgets::date_picker` wraps `iced_aw`'s `DatePicker`, an element of another crate, to lay it by the theme's direction and give its day table KDE's keys under `calendar.interaction` `KDatePicker` (connectors/native-theme-iced/src/widgets/calendar.rs, its doc). gpui's and egui's date pickers are types of their own that read the direction and the keys themselves: gpui's `widgets::DateField` (connectors/native-theme-gpui/src/widgets/date_field.rs, `kdate_keys`, `names_end_column`) and the native-theme-egui-widgets crate's `date_picker` (connectors/native-theme-egui-widgets/src/date_picker.rs, its doc: K235, K925, from right to left too), so there is no element to wrap"
+
+[[exception]]
+connector = ["gpui", "egui"]
+name = ["widgets::focus_next_by_tab", "widgets::focus_previous_by_tab"]
+kind = "absent"
+reason = "iced moves the focus by Tab only through an operation the application runs from its key subscription, and iced's own `focus_next` leaves none focused past the last widget (iced_core 0.14.0 `src/widget/operation/focusable.rs`), so iced's `widgets` module gives Qt's move as operations, round past either end and telling a field that Tab brought the focus (connectors/native-theme-iced/src/widgets/tab_moves.rs, K933, K957, K1157). gpui and egui move the focus by Tab themselves, and the connectors' single-line fields see the Tab and select their text as K957 and K1157 read, the wrap past either end of the chain included: gpui's `TextField` (connectors/native-theme-gpui/src/widgets/text_field.rs, `tab_selects_all`) and the native-theme-egui-widgets crate's `LineField` (connectors/native-theme-egui-widgets/src/line_field.rs), so the application runs no move of the connector's"
+
+[[exception]]
+connector = "gpui"
+name = "ring_as_editable_combo_box"
+kind = "absent"
+reason = "egui's install plugin rings a focused widget by the role of its `Ui`'s scope, so an editable combo box's field asks for `combo_box.edit_focus`'s ring by this call (connectors/native-theme-egui/src/plugin.rs, its doc; kde-more.md K948). gpui's editable combo box is the connector's own `widgets::EditableDropDown`, whose field draws `combo_box.edit_focus`'s ring itself where the theme states it (connectors/native-theme-gpui/src/widgets/drop_down.rs, `EditableDropDown`'s doc; src/widgets/text_field.rs, `edit_focus`), so no call of the application's chooses it"
 
 # ── fonts ───────────────────────────────────────────────────────────────────
 
