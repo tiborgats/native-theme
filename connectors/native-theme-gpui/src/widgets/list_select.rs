@@ -852,8 +852,8 @@ fn change_tree<T>(
     let (ids, disabled) = tree_rows(tree.read(cx));
     let view = in_view(tree.read(cx).scroll_handle(), disabled.len());
     let (out, current) = selection.update(cx, |selection, cx| {
-        selection.follow(ids);
         let before = selection.rows.clone();
+        selection.follow(ids);
         let out = change(&mut selection.rows, &disabled, view);
         if selection.rows != before {
             cx.notify();

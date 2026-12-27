@@ -2888,16 +2888,28 @@ pub(crate) fn selection_tables(
         window,
         cx,
     );
-    let list = window.use_keyed_state("data-modes-list-state", cx, |_, cx| {
-        crate::support::SelectList::new(cx)
+    let list = window.use_keyed_state("data-modes-list-state", cx, |window, cx| {
+        ListState::new(crate::support::SelectListDelegate::new(), window, cx)
     });
-    let list_focus = list.read(cx).focus();
+    let list_focus = list.focus_handle(cx);
     let ground = crate::support::page_ground(cx);
     let list = widgets::ViewFrame::new("data-modes-list-view")
         .of_view(&list_focus)
         .when(ground.is_none(), widgets::ViewFrame::rows_cut)
         .when_some(ground, widgets::ViewFrame::ground)
-        .child(list);
+        .size_full()
+        .child(
+            div()
+                .id("data-select-list")
+                .debug_selector(|| "data-select-list".into())
+                .flex_1()
+                .min_h_0()
+                .w_full()
+                .child(widgets::SelectingList::new(
+                    &list,
+                    List::new(&list).scrollbar_visible(false),
+                )),
+        );
     vec![
         boxed(
             rows,
@@ -2906,7 +2918,7 @@ pub(crate) fn selection_tables(
                 "DataTable",
                 "several rows (ExtendedSelection)",
                 tables,
-                "a click selects a row alone, Control and a click turn it over, Shift and a click select the range from the anchor; the arrows select alone, with Shift the range, with Control move the current row alone; Space adds it, Control and Space turn it over; Ctrl+A selects every row (kde-more.md K1173, K1258 to K1263)",
+                "a click selects a row alone, Control and a click turn it over, Shift and a click select the range from the anchor; the arrows select alone, with Shift the range, with Control move the current row alone; Space adds it, Control and Space turn it over; Ctrl+A selects every row; the Menu key opens the context menu at the current cell's centre, with none current at the table's middle (kde-more.md K1173, K1185, K1218 to K1223, K1258 to K1263); with a row selected every column's section drawn selected (K248)",
             ),
         ),
         boxed(
@@ -2916,7 +2928,7 @@ pub(crate) fn selection_tables(
                 "DataTable",
                 "columns (ExtendedSelection, SelectColumns)",
                 tables,
-                "a click on a cell or a column's section selects its column, with Shift the columns from the anchor, with Control turns it over; the keys as in the table selecting rows, by columns (kde-more.md K1182, K1183, K1258, K1264)",
+                "a click on a cell or a column's section selects its column, with Shift the columns from the anchor, with Control turns it over; the keys as in the table selecting rows, by columns; a selected column's section drawn selected (kde-more.md K1182, K1183, K1258, K1264)",
             ),
         ),
         boxed(
@@ -2933,10 +2945,10 @@ pub(crate) fn selection_tables(
             list.into_any_element(),
             "data-modes-list",
             selection_sample(
-                "List rows",
+                "List",
                 "several rows (ExtendedSelection)",
-                "native_theme_gpui::widgets::ListRow and ItemSelection",
-                "as the table selecting several rows; each selected row inset by its own margin (kde-more.md K1171 to K1173)",
+                "gpui_component::list::List through native_theme_gpui::widgets::SelectingList, its delegate keeping a RowSelection (ListSelection), its rows SelectRow over ListRow",
+                "as the table selecting several rows; each selected row inset by its own margin (kde-more.md K1171 to K1173, K1258 to K1279)",
             ),
         ),
     ]
@@ -2961,6 +2973,7 @@ fn selection_table(
             .col_selectable(columns)
     });
     let focus = table.focus_handle(cx);
+    let slot = table.read(cx).delegate().source().slot().clone();
     let data = widgets::TableMirror::data_table(&table, cx)
         .focus_ring(false)
         .stripe(crate::support::data_table_stripes(cx))
@@ -2968,7 +2981,7 @@ fn selection_table(
     let parts = widgets::TableParts::of(cx, crate::support::data_table_size(cx));
     let place = widgets::TablePlace::new(&table, &parts, data, cx);
     let ground = crate::support::page_ground(cx);
-    widgets::ViewFrame::new(view_id)
+    let frame = widgets::ViewFrame::new(view_id)
         .of_view(&focus)
         .when_some(ground, widgets::ViewFrame::ground)
         .size_full()
@@ -2978,7 +2991,19 @@ fn selection_table(
                 .min_h_0()
                 .w_full()
                 .child(widgets::TableLayer::new(place)),
-        )
+        );
+    // The Menu key opens this menu at the current row (kde-more.md K1185,
+    // K1218 to K1223); a right click opens it at the pointer.
+    let [width, height] = SELECTION_BOX.map(px);
+    div()
+        .w(width)
+        .h(height)
+        .flex()
+        .flex_col()
+        .child(frame)
+        .native_context_menu(sample_rows)
+        .id(SharedString::from(format!("{view_id}-menu")))
+        .key_menu(&slot)
         .into_any_element()
 }
 
