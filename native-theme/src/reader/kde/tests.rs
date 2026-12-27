@@ -260,7 +260,9 @@ fn malformed() {
     // is no kdeglobals setting the reader reads. The title bars are the Window set's; its text,
     // `abc,def,ghi`, a value with a comma of a shape not measured (kde-more.md K1234 and K1255
     // name the shapes that count as missing), is not read: no window text, the title text
-    // unread in both states. Each colour not read as written is reported.
+    // unread in both states, and the Header set's, which is the Window set's here (review 88,
+    // M1). The View text, `252,252`, is not read: the window's outline, which mixes it, unknown
+    // (review 88, S3). Each colour not read as written is reported.
     let not_read = |key: &str, value: &str| {
         DiagnosticEntry::new(
             "kdeglobals",
@@ -279,6 +281,9 @@ fn malformed() {
         kde_decoration_focus: rgb(61, 174, 233),
         kde_no_header_group: true,
         kde_title_text_unread: [true; 2],
+        kde_header_unread: [false, true],
+        kde_header_inactive_foreground_unread: true,
+        kde_view_foreground_unread: true,
         ..OsColors::default()
     });
     let want = SystemOverrides {
@@ -2979,6 +2984,8 @@ fn only_the_window_and_header_colours_not_read_are_reported() {
         );
     }
     assert!(reported("Colors:View", "ForegroundNormal", "#232629"));
+    // Review 88, S1: a comma form measured as a missing key is read as KDE reads it (K1234)
+    assert!(!reported("Colors:Window", "BackgroundNormal", "10,20"));
 }
 
 /// Review 87, M1: a title bar background of four numbers keeps its colour with its alpha in the
@@ -3059,6 +3066,137 @@ fn an_inactive_header_background_the_client_does_not_have_is_flagged() {
     )));
     assert!(flag("[Colors:Window]\nBackgroundNormal=#f00\n"));
     assert!(!flag(window));
+}
+
+/// Review 88, M1, M2, MINOR 2: the Header set as the client reads it, without the Header group
+/// too (the Window source and `[WM]`), is flagged where the reader does not know it: the Window
+/// group's value unread, a background it lacks (the client's Breeze Light's Header colour, K1240,
+/// not the Window set's the preset lays); the inactive pair the active one's without the Header group, the
+/// Window group's `[Inactive]` subgroup unknown with the effects off and not read with them on
+/// (probe Q73, `fxpart_<s>`, `wmnn_fx_<s>`), the inactive text unknown with the effects on where
+/// the inactive background is.
+#[test]
+fn the_header_set_the_client_reads_is_flagged_where_unknown() {
+    let flags = |text: &str| {
+        let colors = os_colors_of(text).unwrap_or_default();
+        (
+            colors.kde_header_unread,
+            [
+                colors.kde_header_inactive_background_unread,
+                colors.kde_header_inactive_foreground_unread,
+            ],
+        )
+    };
+    let view = "[Colors:View]\nBackgroundNormal=1,1,1\nForegroundNormal=2,2,2\n";
+    let wm = "[WM]\nactiveBackground=210,230,215\ninactiveBackground=235,215,225\n";
+    let effects = "[ColorEffects:Inactive]\nEnable=true\nColorEffect=2\nColorAmount=0.4\n\
+                   Color=200,0,0\n";
+    for source in ["", wm] {
+        for (window, unread) in [
+            (
+                "BackgroundNormal=32,35,38\nForegroundNormal=1,2,3\n",
+                [false; 2],
+            ),
+            (
+                "BackgroundNormal=#f00\nForegroundNormal=1,2,3\n",
+                [true, false],
+            ),
+            (
+                "BackgroundNormal=32,35,38\nForegroundNormal=abc,def,ghi\n",
+                [false, true],
+            ),
+            ("ForegroundNormal=1,2,3\n", [true, false]),
+        ] {
+            let text = format!("{source}{view}[Colors:Window]\n{window}");
+            assert_eq!(flags(&text), (unread, unread), "{text}");
+            let fx = format!("{text}{effects}");
+            let [background, foreground] = unread;
+            assert_eq!(
+                flags(&fx),
+                (unread, [background, foreground || background]),
+                "{fx}"
+            );
+            let sub = format!("{text}[Colors:Window][Inactive]\nBackgroundNormal=215,230,205\n");
+            assert_eq!(flags(&sub), (unread, [true; 2]), "{sub}");
+            let sub_fx = format!("{sub}{effects}");
+            assert_eq!(
+                flags(&sub_fx),
+                (unread, [background, foreground || background]),
+                "{sub_fx}"
+            );
+        }
+    }
+}
+
+/// Review 88, MINOR 2: with the Header group, a background it and the Window group both lack is
+/// KColorScheme's default, which no row measured there: KWin's bar and the client's Header set
+/// unknown; with the Window group's, known.
+#[test]
+fn a_header_background_both_groups_lack_is_unknown() {
+    let view = "[Colors:View]\nBackgroundNormal=1,1,1\nForegroundNormal=2,2,2\n";
+    let header = "[Colors:Header]\nForegroundNormal=4,5,6\n";
+    let window = "[Colors:Window]\nBackgroundNormal=32,35,38\n";
+    for (text, unknown) in [
+        (format!("{view}{header}"), true),
+        (format!("{view}{window}{header}"), false),
+    ] {
+        let colors = os_colors_of(&text).unwrap_or_default();
+        assert_eq!(colors.kde_title_bar_unread, [unknown; 2], "{text}");
+        assert_eq!(colors.kde_header_unread, [unknown, false], "{text}");
+        assert_eq!(
+            [
+                colors.kde_header_inactive_background_unread,
+                colors.kde_header_inactive_foreground_unread,
+            ],
+            [unknown, false],
+            "{text}"
+        );
+    }
+}
+
+/// Review 88, S3: the View set's text the reader does not read is flagged; one it reads, or a
+/// missing one, not.
+#[test]
+fn a_view_text_the_reader_does_not_read_is_flagged() {
+    let flag = |value: &str| {
+        os_colors_of(&format!(
+            "[Colors:Window]\nBackgroundNormal=32,35,38\n[Colors:View]\n{value}"
+        ))
+        .unwrap_or_default()
+        .kde_view_foreground_unread
+    };
+    assert!(flag("ForegroundNormal=252,252\n"));
+    assert!(flag("ForegroundNormal=abc\n"));
+    assert!(!flag("ForegroundNormal=252,252,252\n"));
+    assert!(!flag("BackgroundNormal=1,1,1\n"));
+}
+
+/// Review 88, S2: the other global theme's scheme file reports the values it states that the
+/// reader does not read, under its own source, and not the forms it reads.
+#[test]
+fn a_scheme_file_reports_its_unread_values() {
+    let mut ini = create_kde_parser();
+    read_kconfig(&mut ini, "[Colors:Window]\nBackgroundNormal=239,240,241\n");
+    let mut overrides = overrides_from_kdeglobals(&ini, None, None);
+    let files = LookAndFeelFiles {
+        colors: Some(
+            "[Colors:Window]\nBackgroundNormal=10,20\nForegroundNormal=abc,def,ghi\n\
+             [Colors:View]\nForegroundNormal=#232629\n"
+                .to_owned(),
+        ),
+        icon_theme: None,
+        icon_sizes: None,
+    };
+    lay_scheme_files(&mut overrides, &ini, None, Some((Scheme::Dark, files)));
+    let reported: Vec<&str> = overrides
+        .diagnostics
+        .iter()
+        .filter(|entry| entry.source == "colour scheme file")
+        .map(|entry| entry.message.as_str())
+        .collect();
+    assert_eq!(reported.len(), 2, "{reported:?}");
+    assert!(reported[0].starts_with("[Colors:Window] ForegroundNormal"));
+    assert!(reported[1].starts_with("[Colors:View] ForegroundNormal"));
 }
 
 /// K1245 (probe Q74, light and dark, the effects off and on): Q74's schemes without a Header

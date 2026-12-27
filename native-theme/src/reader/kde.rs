@@ -227,7 +227,7 @@ pub(crate) fn overrides_from_kdeglobals(
         diagnostics.push(diagnostic);
         None
     });
-    diagnostics.extend(unread_values(ini));
+    diagnostics.extend(unread_values(ini, KDEGLOBALS_SOURCE));
     diagnostics.extend(negative_factor_report(ini));
     SystemOverrides {
         color_schemes: stated(colors)
@@ -505,7 +505,6 @@ pub(crate) fn scheme_file(text: &str) -> KdeSchemeFile {
         );
         colors.kde_title_bar_unread = [bar_unread; 2];
         colors.kde_title_text_unread = text_unread;
-        colors.kde_header_inactive_background_unread = bar_unread && background.is_none();
         colors.kde_title_bar_inactive_negative = wm_close_negative(&file);
         let effects = colors.kde_effects.and_then(|e| e.inactive);
         let inactive = |own: Option<Color>, kind| match (own, background, effects) {
@@ -555,8 +554,10 @@ const COLOUR_SET_KEYS: [&str; 12] = [
 /// theme's files ([`look_and_feel_files`]): its scheme file for the other
 /// scheme, its colours with `[General] AccentColor` laid in as Plasma lays it
 /// when it switches ([`kde_scheme_under_accent`]; kde-more.md K104 (3), K156),
-/// as the other scheme's entry of `color_schemes`, and the icon theme it names
-/// with its sizes as the other scheme's (backlog 1671).
+/// as the other scheme's entry of `color_schemes`, the values of that file
+/// the reader does not read in `diagnostics` ([`scheme_file_reports`]), and
+/// the icon theme it names with its sizes as the other scheme's (backlog
+/// 1671).
 pub(crate) fn lay_scheme_files(
     overrides: &mut SystemOverrides,
     ini: &Ini,
@@ -572,6 +573,7 @@ pub(crate) fn lay_scheme_files(
         return;
     };
     if let Some(text) = files.colors.as_deref() {
+        overrides.diagnostics.extend(scheme_file_reports(text));
         let file = scheme_file(text);
         let colors = match get_color(ini, "General", "AccentColor") {
             Some(accent) => kde_scheme_under_accent(&file, accent),
@@ -786,6 +788,10 @@ const ENVIRONMENT_SOURCE: &str = "environment";
 /// read ([`double_click_interval`], [`start_drag_distance`], [`unread_values`]).
 const KDEGLOBALS_SOURCE: &str = "kdeglobals";
 
+/// The source of the diagnostics of the other global theme's colour scheme
+/// file ([`scheme_file_reports`]).
+const SCHEME_FILE_SOURCE: &str = "colour scheme file";
+
 /// How the reader reads a kdeglobals value, each kind as the read that takes
 /// it parses it.
 #[derive(Clone, Copy)]
@@ -867,13 +873,17 @@ impl ValueKind {
 /// ([`title_bar_source`]), and `[General] AccentColor` where the automatic
 /// switch is on ([`other_look_and_feel`]), as the reader reads them only then.
 /// A key the file does not state, and a string the reader takes as written
-/// (a theme's or a scheme's name), is not checked; a colour of
-/// `[Colors:Window]` or the Header groups the reader reads in one of the
-/// other forms measured there ([`SchemeKey::Colour`]: `#rrggbb`, a name,
-/// four numbers) is read as written and not reported. This is the channel
-/// that reports a key whose value the preset stands in for where the model
-/// requires one (`SystemOverrides::diagnostics`, source `kdeglobals`).
-fn unread_values(ini: &Ini) -> Vec<DiagnosticEntry> {
+/// (a theme's or a scheme's name), is not checked; a colour of the Window
+/// or the Header groups the reader reads in one of the other forms measured
+/// there ([`SchemeKey::Colour`]: `#rrggbb`, a name, four numbers) is read as
+/// written, and a value with a comma in a form measured as a missing key
+/// ([`SchemeKey::Missing`]: KConfig's default, which the reader states, as
+/// kde-more.md K1234 and K1241 measured) is read as KDE reads it: neither is
+/// reported. This is the channel that reports a key whose value the preset
+/// stands in for where the model requires one (`SystemOverrides::diagnostics`,
+/// source `source`: `kdeglobals`, or a colour scheme file's,
+/// [`SCHEME_FILE_SOURCE`]).
+fn unread_values(ini: &Ini, source: &'static str) -> Vec<DiagnosticEntry> {
     const HINT_STYLES: &[&str] = &["hintnone", "hintslight", "hintmedium", "hintfull"];
     const SUBPIXEL_ORDERS: &[&str] = &["none", "rgb", "bgr", "vrgb", "vbgr"];
     const EFFECT_KEYS: [(&str, ValueKind); 8] = [
@@ -973,8 +983,11 @@ fn unread_values(ini: &Ini) -> Vec<DiagnosticEntry> {
     }
     // The Window and the Header groups' colours in every form the reader reads there
     let read_as_written = |section: &str, key: &str| {
-        matches!(section, WINDOW | HEADER | HEADER_INACTIVE)
-            && matches!(scheme_key(ini, section, key), SchemeKey::Colour(_))
+        matches!(section, WINDOW | WINDOW_INACTIVE | HEADER | HEADER_INACTIVE)
+            && matches!(
+                scheme_key(ini, section, key),
+                SchemeKey::Colour(_) | SchemeKey::Missing
+            )
     };
     keys.into_iter()
         .filter_map(|(section, key, kind)| {
@@ -984,11 +997,21 @@ fn unread_values(ini: &Ini) -> Vec<DiagnosticEntry> {
             }
             let why = kind.refusal(&value)?;
             Some(DiagnosticEntry::new(
-                KDEGLOBALS_SOURCE,
+                source,
                 format!("[{section}] {key} {value:?} {why}"),
             ))
         })
         .collect()
+}
+
+/// The diagnostics of the colour scheme file `text` ([`unread_values`] over
+/// it, the source [`SCHEME_FILE_SOURCE`]): the values it states that the
+/// reader does not read as written, whose colours [`scheme_file`] leaves to
+/// the preset.
+fn scheme_file_reports(text: &str) -> Vec<DiagnosticEntry> {
+    let mut file = create_kde_parser();
+    read_kconfig(&mut file, text);
+    unread_values(&file, SCHEME_FILE_SOURCE)
 }
 
 /// The font rendering `ini` states in `[General]`, where Plasma's font
@@ -1130,8 +1153,10 @@ fn os_colors(ini: &Ini) -> OsColors {
         [title_bar, title_bar_inactive],
         title_bars_with_alpha(ini),
     );
-    let kde_header_inactive_background_unread =
-        header_inactive_background_unread(ini, title_bar_inactive);
+    let [
+        kde_header_inactive_background_unread,
+        kde_header_inactive_foreground_unread,
+    ] = header_inactive_unread(ini);
     let surfaces = OsSurfaceOverrides {
         window: window_set(ini),
         view: set(ini, "Colors:View", true),
@@ -1183,15 +1208,14 @@ fn os_colors(ini: &Ini) -> OsColors {
             !(inactive_bar && inactive_effects_on(ini))
         }),
         kde_title_text_invalid: title_text_invalid(ini),
-        kde_header_unread: ["BackgroundNormal", "ForegroundNormal"].map(|key| {
-            matches!(
-                scheme_key(ini, HEADER, key),
-                SchemeKey::Invalid | SchemeKey::Unread
-            )
-        }),
+        kde_header_unread: ["BackgroundNormal", "ForegroundNormal"]
+            .map(|key| header_unknown(ini, HEADER, key)),
         kde_title_bar_unread,
         kde_title_text_unread,
         kde_header_inactive_background_unread,
+        kde_header_inactive_foreground_unread,
+        kde_view_foreground_unread: ini.get("Colors:View", "ForegroundNormal").is_some()
+            && view("ForegroundNormal").is_none(),
         ..OsColors::default()
     };
     // A file that states nothing of the scheme leaves the preset's, which has a Header group.
@@ -1682,7 +1706,9 @@ fn title_bars(ini: &Ini) -> (Option<SurfaceColors>, Option<SurfaceColors>) {
 /// with the inactive effects off), so one stated none is unread or, with the
 /// effects on, invalid (not measured); a background is unknown also where
 /// `four`, by state, says it is written as four numbers
-/// ([`background_with_alpha`], [`title_bars_with_alpha`]). With the inactive
+/// ([`background_with_alpha`], [`title_bars_with_alpha`]), and under the
+/// Header set where the state's Header group and `[Colors:Window]` both lack
+/// it (KColorScheme's default, not measured there). With the inactive
 /// effects on, the inactive title text, which they take against the inactive
 /// bar, is unknown where that bar is. Under `[WM]` none, a missing key being
 /// the preset's as before; none where the file states no scheme.
@@ -1701,10 +1727,25 @@ fn title_bars_unread(
     };
     let [[active_bar, inactive_bar], [active_text, inactive_text]] =
         [unread(|bar| bar.background), unread(|bar| bar.foreground)];
+    // A Header background the set's group and `[Colors:Window]` both lack: KColorScheme's default,
+    // which no row measured under the Header set
+    let [active_default, inactive_default] = match title_bar_source(ini) {
+        TitleBarSource::Header => {
+            let missing =
+                |section: &str| scheme_key(ini, section, "BackgroundNormal") == SchemeKey::Missing;
+            let inactive = if has_group(ini, HEADER_INACTIVE) {
+                HEADER_INACTIVE
+            } else {
+                HEADER
+            };
+            [HEADER, inactive].map(|section| missing(section) && missing(WINDOW))
+        }
+        TitleBarSource::Window | TitleBarSource::Wm => [false; 2],
+    };
     let [active_four, inactive_four] = four.map(|four| from_a_set && four);
-    let inactive_bar = inactive_bar || inactive_four;
+    let inactive_bar = inactive_bar || inactive_four || inactive_default;
     [
-        [active_bar || active_four, inactive_bar],
+        [active_bar || active_four || active_default, inactive_bar],
         [
             active_text,
             inactive_text || (inactive_bar && inactive_effects_on(ini)),
@@ -1737,31 +1778,51 @@ fn title_bars_with_alpha(ini: &Ini) -> [bool; 2] {
     }
 }
 
-/// Whether the Header set's background in the Inactive group, which the
-/// tools area and the Header colours of an inactive window take, is unknown
-/// to the client ([`OsColors::kde_header_inactive_background_unread`]):
-/// under the Header set, the `[Colors:Header][Inactive]` subgroup's where the
-/// file has it, else the Header group's, a missing one the Window set's
-/// ([`header_value`]), invalid (the client's Kirigami property invalid,
-/// kde-more.md K1242, measured, probe Q74) or unread; under the Window set,
-/// the inactive title bar's background `inactive_bar` as [`title_bars`]
-/// reads it there, none ([`window_title_value`]: invalid or unread) where
-/// the file states a scheme; false under `[WM]`.
-fn header_inactive_background_unread(ini: &Ini, inactive_bar: Option<SurfaceColors>) -> bool {
-    match title_bar_source(ini) {
-        TitleBarSource::Header => {
-            let section = if has_group(ini, HEADER_INACTIVE) {
-                HEADER_INACTIVE
-            } else {
-                HEADER
-            };
-            header_value(ini, section, "BackgroundNormal").is_none()
+/// Whether the Header set's `key` in `section` (its group or its `[Inactive]`
+/// subgroup) is a colour the client has that the reader does not know, where
+/// the file states a scheme ([`OsColors::kde_header_unread`]): none as
+/// [`header_value`] reads it (invalid, the client's Kirigami property
+/// invalid, kde-more.md K1242, measured, probe Q74; or unread), or a
+/// `BackgroundNormal` the section and `[Colors:Window]` both lack: with the
+/// Header group there not measured, without it the client's Breeze Light's
+/// Header colour (K1240), not the Window set's the preset lays in its place.
+fn header_unknown(ini: &Ini, section: &str, key: &str) -> bool {
+    let missing = |section: &str| scheme_key(ini, section, key) == SchemeKey::Missing;
+    states_a_scheme(ini)
+        && (header_value(ini, section, key).is_none()
+            || (key == "BackgroundNormal" && missing(section) && missing(WINDOW)))
+}
+
+/// Whether the Header set's background and text in the Inactive group,
+/// which the tools area and the Header colours of an inactive window take,
+/// are unknown to the client ([`OsColors::kde_header_inactive_background_unread`],
+/// [`OsColors::kde_header_inactive_foreground_unread`]): with the Header
+/// group, the `[Colors:Header][Inactive]` subgroup's where the file has it,
+/// else the Header group's ([`header_unknown`]); without it the active ones,
+/// the client's Header set then the Window set's in both groups, through the
+/// inactive effects where they are on (measured, probe Q73, its
+/// `analysis/client.txt`, light and dark: under `[WM]`, K1236's
+/// `wmnn_raw_nosub_<s>` and `wmnn_fx_nosub_<s>`; with
+/// `[Colors:Window][Inactive]` and the effects on, `wmnn_fx_<s>` and, without
+/// `[WM]`, `fxpart_<s>`, the subgroup not read); with that subgroup and the
+/// effects off not measured, both unknown. With the inactive effects on, the
+/// text, which they take against the background, is unknown also where the
+/// background is.
+fn header_inactive_unread(ini: &Ini) -> [bool; 2] {
+    let section = if !has_group(ini, HEADER) {
+        if has_group(ini, WINDOW_INACTIVE) && !inactive_effects_on(ini) {
+            return [true; 2];
         }
-        TitleBarSource::Window => {
-            states_a_scheme(ini) && inactive_bar.and_then(|bar| bar.background).is_none()
-        }
-        TitleBarSource::Wm => false,
-    }
+        HEADER
+    } else if has_group(ini, HEADER_INACTIVE) {
+        HEADER_INACTIVE
+    } else {
+        HEADER
+    };
+    let background = header_unknown(ini, section, "BackgroundNormal");
+    let foreground = header_unknown(ini, section, "ForegroundNormal")
+        || (background && inactive_effects_on(ini));
+    [background, foreground]
 }
 
 /// The `ForegroundNegative` KWin's Breeze close button is lit from, in an

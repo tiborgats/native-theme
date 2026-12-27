@@ -392,10 +392,17 @@ pub struct OsColors {
     /// `[Colors:Window][Inactive]`'s where the file has it, whose values are
     /// never read as invalid (not measured), so `false` there.
     pub kde_title_text_invalid: [bool; 2],
-    /// KDE: whether `[Colors:Header] BackgroundNormal` and `ForegroundNormal`
-    /// are written as an invalid colour (kde-more.md K1242) or in a form the
-    /// reader does not read (not measured): the Header set then states none
-    /// of it, the Window set's not standing in.
+    /// KDE: whether the Header set's `BackgroundNormal` and `ForegroundNormal`
+    /// in the Active group, as the client reads them, are a colour the
+    /// reader does not know where the file states a scheme: the Header
+    /// group's, a missing one the Window group's, written as an invalid
+    /// colour (kde-more.md K1242) or in a form the reader does not read (not
+    /// measured); a background the Header group and the Window group both
+    /// lack, which no row measured with the Header group there and which
+    /// without it is Breeze Light's Header colour, not the Window set's the
+    /// preset lays (K1240). The Header colours, the tools area, the tool
+    /// bar's separators and the menu bar's titles then state none of it, the
+    /// preset's not standing in.
     pub kde_header_unread: [bool; 2],
     /// KDE: whether the active and the inactive title bar's background is a
     /// colour the reader does not know where KWin reads it from a colour
@@ -417,14 +424,28 @@ pub struct OsColors {
     pub kde_title_text_unread: [bool; 2],
     /// KDE: whether the Header set's background in the Inactive group, which
     /// the tools area and the Header colours of an inactive window take, is
-    /// a colour the client does not have as read: under the Header set the
+    /// a colour the client does not have as read: with the Header group the
     /// `[Colors:Header][Inactive]` subgroup's where the file has it, else
-    /// the Header group's, a missing one the Window set's, written as an
-    /// invalid colour (the client's Kirigami property invalid, kde-more.md
-    /// K1242) or in a form the reader does not read; under the Window set the
-    /// inactive title bar's background the reader states none of. Those
-    /// colours are then not stated, the preset's not standing in.
+    /// the Header group's, a missing one the Window group's, as
+    /// [`Self::kde_header_unread`]; without the Header group the active
+    /// one's, through the inactive effects where they are on (measured, probe
+    /// Q73, its `analysis/client.txt`: under `[WM]` the client's inactive
+    /// Header background the Window set's, #eff0f1 in K1236's
+    /// `wmnn_raw_nosub_light`, not `[WM]`'s; `[Colors:Window][Inactive]` not
+    /// read with the effects on), and unknown where the file has that
+    /// subgroup and the effects are off, not measured. Those colours are
+    /// then not stated, the preset's not standing in.
     pub kde_header_inactive_background_unread: bool,
+    /// KDE: whether the Header set's text in the Inactive group is a colour
+    /// the client does not have as read, from the same group as
+    /// [`Self::kde_header_inactive_background_unread`]; with the inactive
+    /// effects on also where that background is unknown, as the effects take
+    /// the text against it.
+    pub kde_header_inactive_foreground_unread: bool,
+    /// KDE: whether `[Colors:View] ForegroundNormal` is written in a form
+    /// the reader does not read: the window's outline, which KWin's Breeze
+    /// mixes from the View set's text (kde.md B16), is then not stated.
+    pub kde_view_foreground_unread: bool,
 }
 
 impl OsColors {
@@ -490,6 +511,8 @@ impl OsColors {
             kde_title_bar_unread: [false; 2],
             kde_title_text_unread: [false; 2],
             kde_header_inactive_background_unread: false,
+            kde_header_inactive_foreground_unread: false,
+            kde_view_foreground_unread: false,
         }
     }
 
@@ -531,6 +554,8 @@ impl OsColors {
             kde_title_bar_unread: _,
             kde_title_text_unread: _,
             kde_header_inactive_background_unread: _,
+            kde_header_inactive_foreground_unread: _,
+            kde_view_foreground_unread: _,
         } = self;
         surfaces
             .as_ref()
