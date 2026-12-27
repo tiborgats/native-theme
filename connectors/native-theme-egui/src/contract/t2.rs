@@ -1287,3 +1287,163 @@ fn t2_every_row_s_declared_sinks_are_exactly_what_its_leaf_moves()
     );
     Ok(())
 }
+
+/// The home a carried part's rows start from: `None` for the central panel, which no part of the
+/// model styles.
+fn carried_home(part: crate::shadow::carrier::Part) -> Option<&'static str> {
+    use crate::shadow::carrier::Part;
+    Some(match part {
+        Part::Window => "window.frame(normal)",
+        Part::Menu => "menu.panel(NONE)",
+        Part::ComboBoxList => "combo_box.list(NONE)",
+        Part::Tooltip => "tooltip.panel",
+        Part::Popover => "popover.panel",
+        Part::Dialog => "dialog.panel",
+        Part::Card => "card.container(NONE)",
+        Part::Sidebar => "sidebar.container(NONE)",
+        Part::Toolbar => "toolbar.bar(NONE)",
+        Part::StatusBar => "status_bar.bar",
+        Part::GroupBox => "group_box.container(NONE)",
+        Part::CentralPanel => return None,
+    })
+}
+
+/// A place a sink names: `(scope, surface, path)`.
+type Place = (Option<&'static str>, Option<&'static str>, &'static str);
+
+/// The frames a carry of `part`, its lines drawn by the plugin or not, is written into
+/// (`style::compile_from`), each place named by `base` for the base style's frame (the window's
+/// shadow, `base[0]`, the popups', `base[1]`), by `base` in the `combo_box.list` scope for the
+/// open list's cell, and by `surface` for every surface frame of the part; a bar's frames
+/// whether they draw their lines or not (`style::frames::lines_drawn` reads the bar's source).
+fn frames_of(
+    (part, lines): (crate::shadow::carrier::Part, bool),
+    base: [&'static str; 2],
+    surface_path: &'static str,
+) -> Vec<Place> {
+    use crate::shadow::carrier::Part;
+    let mut at = Vec::new();
+    match (part, lines) {
+        (Part::Window, false) => at.push((None, None, base[0])),
+        (Part::Menu | Part::Popover, false) => at.push((None, None, base[1])),
+        (Part::ComboBoxList, false) => at.push((Some("combo_box.list"), None, base[1])),
+        _ => {}
+    }
+    let bar = matches!(part, Part::Toolbar | Part::StatusBar);
+    for surface in Surface::all() {
+        if Part::of_surface(*surface) == part && (bar || Part::lines_drawn(*surface) == lines) {
+            at.push((None, Some(surface.key()), surface_path));
+        }
+    }
+    at
+}
+
+/// Where a carry holds its carrier's blur ([`frames_of`]).
+fn carried_at(carry: (crate::shadow::carrier::Part, bool)) -> Vec<Place> {
+    frames_of(
+        carry,
+        ["visuals.window_shadow.blur", "visuals.popup_shadow.blur"],
+        "shadow.blur",
+    )
+}
+
+/// The rows that feed a carry's line path (`shadow::carrier::Entry::path`, `FramePath::of`):
+/// its part's corners, and every row with a sink at the width of the line of the first frame
+/// the carry is written into, the one its entry is made for (`Carriers::carry` hands a later
+/// frame of the part the carrier it gave the first; the base style's frames and the open list's
+/// cell's take `visuals.window_stroke`).
+fn path_rows(m: &Manifest, carry: (crate::shadow::carrier::Part, bool)) -> BTreeSet<String> {
+    let at: Vec<Place> = frames_of(
+        carry,
+        ["visuals.window_stroke.width", "visuals.window_stroke.width"],
+        "stroke.width",
+    )
+    .into_iter()
+    .take(1)
+    .collect();
+    let mut rows: BTreeSet<String> = carried_home(carry.0)
+        .map(|home| format!("{home}.corners"))
+        .into_iter()
+        .collect();
+    for (home, row) in &m.rows {
+        let feeds = row.sinks.iter().any(|s| {
+            at.iter().any(|(scope, surface, path)| {
+                s.path == *path && s.scope.as_deref() == *scope && s.surface.as_deref() == *surface
+            })
+        });
+        if feeds {
+            rows.insert(home.clone());
+        }
+    }
+    rows.retain(|home| {
+        m.rows
+            .get(home)
+            .is_some_and(|row| row.verdict != Verdict::Unmappable)
+    });
+    rows
+}
+
+/// Review AR MINOR 4: under `layout.raster_rule` `QtRaster` a carried part's line path
+/// (`shadow::carrier::Entry::path`) decides whether two carries that start from one carrier are
+/// alike, so a row feeding it ([`path_rows`]: the part's corners, the width of its frame's line)
+/// can raise a later carry's blur under a splice no pair of presets happens to make. For every
+/// bundled preset, in each compiled theme, where two or more carries start from one carrier and
+/// one of them lays its line on a path (`Carriers::shared`), every row feeding the path of a
+/// carry or of one before it declares a `when` sink at that carry's blur.
+#[test]
+fn t2_a_frame_path_row_declares_the_blur_of_each_carrier_it_shares() -> Result<(), String> {
+    let m = Manifest::load();
+    let mut missing = BTreeSet::new();
+    let mut groups = 0_usize;
+    for preset in Preset::ALL {
+        let atlas = crate::install_tests::theme_atlas(&native_theme::Theme::preset(*preset))
+            .map_err(|e| format!("{preset:?}: {e:?}"))?;
+        for (theme, active) in [Theme::Light, Theme::Dark]
+            .into_iter()
+            .flat_map(|theme| [(theme, true), (theme, false)])
+        {
+            for group in atlas.scheme_in(theme, active).carriers.shared() {
+                if !group.iter().any(|(_, path)| *path) {
+                    continue;
+                }
+                groups += 1;
+                // a later carry's blur turns on its own path and on every earlier one's
+                let mut homes = BTreeSet::new();
+                for (at_index, (carry, _)) in group.iter().enumerate() {
+                    homes.extend(path_rows(&m, *carry));
+                    if at_index == 0 {
+                        continue;
+                    }
+                    let later = carry;
+                    let at = carried_at(*later);
+                    for home in &homes {
+                        let Some(row) = m.rows.get(home) else {
+                            continue;
+                        };
+                        let declared = row.sinks.iter().any(|s| {
+                            s.when.is_some()
+                                && at.iter().any(|(scope, surface, path)| {
+                                    s.path == *path
+                                        && s.scope.as_deref() == *scope
+                                        && s.surface.as_deref() == *surface
+                                })
+                        });
+                        if !declared {
+                            missing.insert(format!(
+                                "{home}: {later:?} at {at:?} of {group:?} ({preset:?})"
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    println!("{groups} shared carriers with a path");
+    assert!(
+        missing.is_empty(),
+        "{} rows declare no `when` sink at a carrier they share:\n{}",
+        missing.len(),
+        missing.into_iter().collect::<Vec<_>>().join("\n")
+    );
+    Ok(())
+}

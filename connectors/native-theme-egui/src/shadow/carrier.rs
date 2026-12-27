@@ -223,6 +223,11 @@ pub(crate) fn casts_none(shadow: egui::Shadow) -> bool {
         || (shadow.color.a() == 0 && shadow.blur == 0 && shadow.spread == 0)
 }
 
+/// A carried part with whether it draws lines, and whether its carrier's entry lays its line on
+/// its part's path ([`Carriers::shared`]).
+#[cfg(test)]
+pub(crate) type SharedMember = ((Part, bool), bool);
+
 /// One compiled theme's carriers and what each draws.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Carriers {
@@ -302,6 +307,36 @@ impl Carriers {
     /// Every carrier of this theme and what it draws.
     pub(crate) fn entries(&self) -> &[(egui::Shadow, Entry)] {
         &self.entries
+    }
+
+    /// The carries that start from one carrier, two or more, each group in the order carried
+    /// ([`SharedMember`]):
+    /// an earlier one's entry decides whether a later one's blur is raised ([`Self::carry`]).
+    /// Each with whether its entry lays its line on its part's path ([`Entry::path`]).
+    #[cfg(test)]
+    pub(crate) fn shared(&self) -> Vec<Vec<SharedMember>> {
+        let mut groups: Vec<(egui::Shadow, Vec<SharedMember>)> = Vec::new();
+        for ((part, lines), given, carrier) in &self.given {
+            let start = if *given == egui::Shadow::NONE {
+                transparent(*part, self.theme)
+            } else {
+                *given
+            };
+            let path = self
+                .entries
+                .iter()
+                .any(|(c, e)| c == carrier && e.path.is_some());
+            let member = ((*part, *lines), path);
+            match groups.iter_mut().find(|(s, _)| *s == start) {
+                Some((_, members)) => members.push(member),
+                None => groups.push((start, vec![member])),
+            }
+        }
+        groups
+            .into_iter()
+            .map(|(_, members)| members)
+            .filter(|members| members.len() > 1)
+            .collect()
     }
 }
 
