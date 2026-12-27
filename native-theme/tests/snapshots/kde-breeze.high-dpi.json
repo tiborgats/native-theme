@@ -19,7 +19,7 @@
     "window": {
       "background": "#31363b",
       "foreground": "#eff0f1",
-      "foreground_muted": "#a1a9b1",
+      "foreground_muted": "#707d8a",
       "border": "#575b5f",
       "divider": null
     },
@@ -677,6 +677,26 @@
             "fill": "#eff0f14d",
             "corners": "pill"
           }
+        },
+        {
+          "states": [
+            "hover"
+          ],
+          "variant": "close",
+          "caption_button": {
+            "fill": "#ff98a2",
+            "corners": "pill"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "variant": "close",
+          "caption_button": {
+            "fill": "#6d2229",
+            "corners": "pill"
+          }
         }
       ]
     },
@@ -712,6 +732,24 @@
           "variant": "close",
           "caption_icon": {
             "fades": "none"
+          }
+        },
+        {
+          "states": [
+            "hover"
+          ],
+          "variant": "close",
+          "caption_icon": {
+            "color": "#31363b"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "variant": "close",
+          "caption_icon": {
+            "color": "#31363b"
           }
         }
       ]
@@ -1478,7 +1516,7 @@
     "helper_text": {
       "base": {
         "family": "Noto Sans",
-        "color": "#a1a9b1",
+        "color": "#707d8a",
         "size_px": 13.0,
         "weight": 400,
         "style": "normal",
@@ -1495,7 +1533,7 @@
             "disabled"
           ],
           "helper_text": {
-            "color": "#4a4e53"
+            "color": "#444b53"
           }
         }
       ]
@@ -1760,7 +1798,7 @@
     "helper_text": {
       "base": {
         "family": "Noto Sans",
-        "color": "#a1a9b1",
+        "color": "#707d8a",
         "size_px": 13.0,
         "weight": 400,
         "style": "normal",
@@ -1777,7 +1815,7 @@
             "disabled"
           ],
           "helper_text": {
-            "color": "#4a4e53"
+            "color": "#444b53"
           }
         }
       ]
@@ -7544,7 +7582,7 @@
             "pressed"
           ],
           "segment": {
-            "fill": "#292c30"
+            "fill": "#e3e5e7"
           }
         },
         {
@@ -7552,7 +7590,7 @@
             "selected"
           ],
           "segment": {
-            "fill": "#292c30"
+            "fill": "#e3e5e7"
           }
         },
         {
@@ -7585,7 +7623,7 @@
           "segment": {
             "stroke": {
               "width": 1.0,
-              "color": "#285065",
+              "color": "#335c72",
               "align": "outside"
             }
           }
@@ -7596,10 +7634,10 @@
             "selected"
           ],
           "segment": {
-            "fill": "#272a2e",
+            "fill": "#d8dadd",
             "stroke": {
               "width": 1.0,
-              "color": "#285065",
+              "color": "#335c72",
               "align": "outside"
             }
           }
@@ -7658,7 +7696,7 @@
             "disabled"
           ],
           "label": {
-            "color": "#4a4e53"
+            "color": "#444b53"
           }
         }
       ]
@@ -8509,7 +8547,7 @@
           "container": {
             "stroke": {
               "width": 1.0,
-              "color": "#3daee9",
+              "color": "#93cee9",
               "align": "outside"
             }
           }
@@ -8561,7 +8599,7 @@
           "container": {
             "stroke": {
               "width": 1.0,
-              "color": "#285065",
+              "color": "#4f6672",
               "align": "outside"
             }
           }

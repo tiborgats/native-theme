@@ -340,16 +340,35 @@ pub struct OsColors {
     /// KDE `[Colors:Header][Inactive] ForegroundNegative` as KColorScheme
     /// reads it: the colour KWin's Breeze close button is lit from, in an
     /// active window too (kde-more.md K1150). Without the `[Inactive]`
-    /// subgroup the Header group's; the Window set's where the group read
-    /// lacks the key (K1168, K1169). Without both Header groups KWin reads
+    /// subgroup the Header group's (K1213 to K1215); the Window set's where
+    /// the group read lacks the key (K1168, K1169; K1233, the inactive
+    /// effects on). Without both Header groups KWin reads
     /// the Window set instead: with `[WM]` the `[Colors:Window]` key, an
     /// `[Inactive]` subgroup changing nothing (K1152, K1191); without `[WM]`
     /// the `[Colors:Window][Inactive]` key where the file has that subgroup,
     /// else the `[Colors:Window]` one (K1167, K1187, K1189), light and dark.
-    /// `None` where the key read is missing (not read; a
-    /// `[Colors:Window][Inactive]` subgroup without it lights the button in a
-    /// colour whose source was not traced, K1189).
+    /// A Window key missing where the file has a Window group, the
+    /// subgroup's included, is the built-in 218,68,83 KWin lights the button
+    /// from (K1189, K1225 to K1227, probes Q66 and Q70, light and dark: no
+    /// colour of the file near it moving it), the inactive effects on or off
+    /// (K1232, probe Q73), under both Header groups too (K1237), under the
+    /// Header group alone with the effects on (K1233; with them off not
+    /// read, `None`); under `[WM]` 237,21,2 (K1236). A value with a comma
+    /// that is no colour counts as missing (K1234); an empty or a word
+    /// value is an invalid colour, which lights no close fill (K1235):
+    /// `None`. `None` where the file has no Window group (not read).
     pub kde_title_bar_inactive_negative: Option<Color>,
+    /// KDE: whether KWin draws the active and the inactive title in the
+    /// black of an invalid `[Colors:Window] ForegroundNormal` (an empty
+    /// value or a word without a comma, "abc"), the title bars read from the
+    /// Window set and the inactive effects off: the title black (the title
+    /// bar's foreground then #000000), the minimize, maximize and restore
+    /// glyphs and the resting close glyph not drawn, and hovering minimize,
+    /// maximize or restore lighting nothing (kde-more.md K1235, measured,
+    /// probe Q73, light and dark; their press not measured). The inactive
+    /// title is the `[Colors:Window][Inactive]` subgroup's where the file has
+    /// it.
+    pub kde_invalid_title_text: [bool; 2],
 }
 
 impl OsColors {
@@ -410,6 +429,7 @@ impl OsColors {
             kde_wm_frame: None,
             kde_wm_inactive_frame: None,
             kde_title_bar_inactive_negative: None,
+            kde_invalid_title_text: [false; 2],
         }
     }
 
@@ -446,6 +466,7 @@ impl OsColors {
             kde_wm_frame,
             kde_wm_inactive_frame,
             kde_title_bar_inactive_negative,
+            kde_invalid_title_text: _,
         } = self;
         surfaces
             .as_ref()
