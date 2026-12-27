@@ -55,6 +55,8 @@
 //!   inside it where the theme lays it; egui's `Ui::group` is a frame with no title.
 //! * [`sidebar::Sidebar`]: a side bar's rows in the theme's look of each state, one Tab stop;
 //!   egui's `selectable_label` is a button as wide as its text.
+//! * [`list::CheckRow`]: a list's row with a check box before its text, at the theme's place
+//!   and in the check box's look, a click on the box toggling it alone; egui has no such row.
 //! * [`views::Presses`]: presses paired into double clicks as KDE's views pair them, which the
 //!   side bar and the table tell theirs by, for an application's own view; egui counts a
 //!   double click from the first click's release and its distance as a straight line, of any
@@ -101,7 +103,8 @@
 //! [`expander::Expander`] as `egui::CollapsingHeader`, [`group_box::group_box`] as `Ui::group`
 //! with its title as a label, [`spin_box::SpinBox`] as `egui::DragValue`,
 //! [`line_field::LineField`] as `egui::TextEdit::singleline`, the
-//! [`sidebar::Sidebar`]'s rows as selectable `egui::Button`s, the [`menu`] rows as
+//! [`sidebar::Sidebar`]'s rows as selectable `egui::Button`s, [`list::CheckRow`] as an
+//! `egui::Checkbox` labelled by its text, the [`menu`] rows as
 //! egui's own
 //! `Button`, `Checkbox`, `RadioButton`, `SubMenuButton`, `MenuButton` and `Ui::separator`.
 //!
@@ -193,6 +196,7 @@ pub mod fade;
 pub mod group_box; // Tier C: `group_box`
 pub mod line_field; // Tier W: `LineField`
 pub mod links; // Tier W: `link`, `hyperlink`, `text_link`
+pub mod list; // Tier P: `CheckRow`
 pub mod marks;
 pub mod menu;
 pub mod parts;

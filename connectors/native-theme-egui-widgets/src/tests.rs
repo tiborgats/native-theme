@@ -57,9 +57,11 @@ mod layers;
 mod line_field;
 mod line_gap;
 mod list_bars;
+mod list_check;
 mod marks;
 mod menu;
 mod menu_keys;
+mod menu_scroll;
 mod mnemonics;
 mod motion;
 mod pens;
@@ -2893,7 +2895,8 @@ fn literals(code: &str) -> Vec<String> {
 /// egui's slider key step `1.0`, egui's combo-box arrow proportions `0.7` `0.45`, egui's radio
 /// dot divisor `3.0`, egui's collapsing-header arrow share `0.75` and egui's slider knob divisor
 /// `2.5`; and, each only as the value of its one named constant ([`NAMED_LITERALS`]), an empty
-/// drop-down's advances, the calendar's, Qt's mitre limit `2.0`, egui's separator room `6.0`, the
+/// drop-down's advances, the calendar's, Qt's mitre limit `2.0`, egui's separator room `6.0`, a
+/// menu scroller's step interval `0.050`, the icon widths' grid `64.0`, the
 /// 1/1024 px lengths are taken to (frame-pen design §5), the percent in a
 /// whole, the spin box's ten steps and its group separators' reach, a selected row's edge
 /// share's hundredths, a table row's pieces, Qt's header section sides and sort indicator room
@@ -2943,13 +2946,15 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
 /// egui's least width of a progress bar
 /// (`progress_bar::EGUI_PROGRESS_BAR_FLOOR`), the percent in a whole (`progress_bar::WHOLE`),
 /// Qt's documented page step of a slider (`slider::QT_PAGE_STEP`) and its rail's repeat interval
-/// (`slider::QT_RAIL_REPEAT_INTERVAL`), the spin box's ten steps
+/// (`slider::QT_RAIL_REPEAT_INTERVAL`), a menu scroller's step interval
+/// (`menu::scroll::STEP_EVERY`, kde-more.md K1005), the spin box's ten steps
 /// (`spin_box::PAGE`), the reach from zero from which it reads group
 /// separators (`spin_box::numbers::GROUPED_FROM`), the hundredths a selected row's edge share is
 /// matched to (`table::HUNDREDTHS`), the pieces a table's body row lays in shapes of their own
 /// (`table::ROW_PIECES`), egui_extras' allowance for a column narrower than its cells used
-/// (`table::resize::MAX_SHRINKAGE_PER_FRAME`).
-const NAMED_LITERALS: [(&str, &str, &str); 19] = [
+/// (`table::resize::MAX_SHRINKAGE_PER_FRAME`), the grid a button's and its icon's widths are put on
+/// (`text::ICON_GRID`).
+const NAMED_LITERALS: [(&str, &str, &str); 21] = [
     ("combo_box.rs", "EMPTY_TEXT: f32", "7.0"),
     ("date_picker.rs", "MONTHS: usize", "12"),
     ("date_picker/grid.rs", "COLUMNS: usize", "7"),
@@ -2958,6 +2963,7 @@ const NAMED_LITERALS: [(&str, &str, &str); 19] = [
     ("links.rs", "BACK_PASSES: u64", "2"),
     ("marks.rs", "MITRE_LIMIT: f32", "2.0"),
     ("menu.rs", "EGUI_SEPARATOR_SPACING: f32", "6.0"),
+    ("menu/scroll.rs", "STEP_EVERY: f64", "0.050"),
     ("progress_bar.rs", "EGUI_PROGRESS_BAR_FLOOR: f32", "96.0"),
     ("progress_bar.rs", "WHOLE: f32", "100.0"),
     ("slider.rs", "QT_PAGE_STEP: f64", "10.0"),
@@ -2969,6 +2975,7 @@ const NAMED_LITERALS: [(&str, &str, &str); 19] = [
     ("table.rs", "QT_SECTION_SORT_INDICATOR: f32", "14.0"),
     ("table.rs", "ROW_PIECES: usize", "4"),
     ("table/resize.rs", "MAX_SHRINKAGE_PER_FRAME: f32", "8.0"),
+    ("text.rs", "ICON_GRID: f32", "64.0"),
 ];
 
 // ---- T7: the Tier P promotions are still justified --------------------------------------------

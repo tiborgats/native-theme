@@ -9,6 +9,11 @@ use native_theme_egui::{ThemeAtlas, text_color_of};
 
 use crate::scope;
 
+/// The steps per point of the grid a button's width and its icon's are put on before Qt's places
+/// are taken from them ([`icon_beside_text`]): egui's layout leaves a width a few ulps off
+/// (16.000002 at 1.5), which Qt's whole widths would take for one more pixel.
+const ICON_GRID: f32 = 64.0;
+
 /// `text`'s font in `ui`: its size where stated, lowered to the atlas's `text_size_cap`, else the
 /// `Body` slot's of the `Ui`'s style, in the family the atlas draws it in
 /// (`ThemeAtlas::font_family`).
@@ -398,9 +403,7 @@ pub(crate) fn icon_beside_text(
         return response;
     };
     let room = response.rect;
-    // the icon's width as laid, on a grid of 1/64 px: egui's layout leaves it a few ulps off
-    // (16.000002 at 1.5), which Qt's whole widths would take for one more pixel
-    let on_grid = |v: f32| (v * 64.0).round() / 64.0;
+    let on_grid = |v: f32| (v * ICON_GRID).round() / ICON_GRID;
     let places = (on_grid(room.width()), on_grid(icon.width()), gap);
     let Some((icon_x, pen)) = qt_icon_places(ui.ctx(), galley, places, tool) else {
         return response;

@@ -1,6 +1,7 @@
 //! A menu's rows in the theme's look of each state: [`Item`], [`SubMenu`], [`BarTitle`],
-//! [`separator`] and [`section`] (the 0.8.3 spec, E3); and a context menu placed and closed as
-//! the theme says ([`ContextMenu`]).
+//! [`separator`] and [`section`] (the 0.8.3 spec, E3); a context menu placed and closed as the
+//! theme says ([`ContextMenu`]); and a menu taller than the window scrolled by its scrollers
+//! ([`scrolled`]).
 //!
 //! Put them in an egui menu (`egui::MenuBar`, `egui::Popup::menu`, `Response::context_menu`)
 //! whose style is the connector's `Role::Menu` modifier
@@ -27,10 +28,12 @@ use crate::{look, marks, reads, scope, text};
 
 mod current;
 pub(crate) mod mnemonic;
+mod scroll;
 
 use current::Bar;
 pub use mnemonic::{AltShortcut, ShortcutPress, alt_shortcut_press, alt_shortcuts};
 use mnemonic::{Keep, Marked};
+pub use scroll::scrolled;
 
 const NONE: WidgetState = WidgetState::NONE;
 
@@ -215,6 +218,7 @@ impl<'a> Item<'a> {
 impl egui::Widget for Item<'_> {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
         let response = draw(ui, self.row, false, false);
+        scroll::record(ui, response.id, response.rect, response.enabled());
         // Return runs a row and closes every menu of its chain, as a `QMenu`'s (K577); egui
         // closes a menu at a click of the pointer alone
         let by_key = response.clicked() && !response.clicked_by(egui::PointerButton::Primary);
@@ -301,6 +305,7 @@ impl<'a> SubMenu<'a> {
         let closes = r.timings.menu_hover_close_ms.filter(|_| open);
         let waits = closes.is_some() && waits_to_close(ui, id, sub);
         let response = draw(ui, self.row, true, open && !waits);
+        scroll::record(ui, response.id, response.rect, response.enabled());
         let mut config = MenuConfig::find(ui);
         let mut handed = response.clone();
         if let Some([gap, down]) = r.menu.submenu_offset {
@@ -1002,7 +1007,9 @@ impl<'a> ContextMenu<'a> {
 pub fn separator(ui: &mut egui::Ui) -> egui::Response {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
     let r = atlas.as_ref().and_then(|a| a.resolved(ui.ctx()));
-    apart(ui, r, |ui| separator_in(ui, r))
+    let response = apart(ui, r, |ui| separator_in(ui, r));
+    scroll::record(ui, response.id, response.rect, false);
+    response
 }
 
 /// [`separator`] under the theme `r`.
@@ -1111,7 +1118,9 @@ impl Line {
 pub fn section(ui: &mut egui::Ui, text: &str) -> egui::Response {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
     let r = atlas.as_ref().and_then(|a| a.resolved(ui.ctx()));
-    apart(ui, r, |ui| section_in(ui, atlas.as_ref(), r, text))
+    let response = apart(ui, r, |ui| section_in(ui, atlas.as_ref(), r, text));
+    scroll::record(ui, response.id, response.rect, false);
+    response
 }
 
 /// [`section`] under the theme `r` of `atlas`.
@@ -1351,6 +1360,23 @@ fn menu_has(ui: &egui::Ui, kind: &'static str, this: bool) -> bool {
         d.insert_temp(key, seen);
         seen.this || seen.last
     })
+}
+
+/// A check box in the square `rect` as a checkable item's is painted, `checkbox.indicator` in
+/// the state `q` with `CHECKED` where `on`, its mark the theme's: a checkable list row's box
+/// ([`crate::list::CheckRow`]).
+pub(crate) fn paint_check_box(
+    ui: &egui::Ui,
+    r: &ResolvedTheme,
+    rect: egui::Rect,
+    (q, on): (WidgetState, bool),
+) {
+    Indicator {
+        check: Check::Box(on),
+        style: None,
+        q,
+    }
+    .paint(ui, r, rect);
 }
 
 /// The indicator of a checkable item in the item's state `q`.
