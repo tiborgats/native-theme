@@ -900,30 +900,57 @@ fn a_controls_mnemonic_line_shows_while_alt_is_held(base: &mut TestAppContext) {
 /// descent, kde-more.md K783) the line is drawn too and nothing is reported.
 /// Review gpui 37c, minor 3: the two lines are Qt's light one
 /// (`fonts::qt_line_ascent`, `fonts::qt_mnemonic_line`) and its hinted one
-/// (`fonts::qt_line_ascent_hinted`, `fonts::qt_mnemonic_line_hinted`): both
-/// labels lie at one place, whose line box's top the test does not read, so
-/// every top at 1/64 px within 40 px above the light line whose light rows
-/// are the drawn ones gives the hinted rows drawn under full hinting, and
-/// they differ there. Skipped as [`the_mnemonic_line_shows_while_alt_is_held`] is.
+/// (`fonts::qt_line_ascent_hinted`, `fonts::qt_mnemonic_line_hinted`), at a
+/// scale of 1, in Noto Sans at 7 to 14 pt with 0 to 150 of the face's 1000
+/// units between two lines, in steps of 50: both labels of a size and gap
+/// lie at one place, whose line box's top the test does not read, so some
+/// distance of that top from the label's, at 1/64 px within 20 px either
+/// way, gives by the light rule the rows drawn under no hinting and by the
+/// hinted rule those drawn under full hinting. Where gpui lays the label
+/// the two rules gave one line at every size and gap tried (round 37e: 7 to
+/// 14 pt in steps of 1/4, gaps 0 to 175 in steps of 25, the check box
+/// lowered by 1/16 px steps, which gpui lays at whole pixels), so the test
+/// does not tell the two lines apart. Skipped as
+/// [`the_mnemonic_line_shows_while_alt_is_held`] is.
 #[cfg(all(
     feature = "system-fonts",
     any(target_os = "linux", target_os = "freebsd")
 ))]
 #[gpui::test]
 fn an_unread_hinting_draws_the_light_line_and_is_reported(base: &mut TestAppContext) {
+    use super::rounding::baselines::breeze_spaced;
     use crate::widgets::bounding::tests::noto_sans;
+    if let Err(reason) = noto_sans() {
+        println!("Noto Sans figures skipped: {reason}");
+        return;
+    }
+    for points in 7..=14_u8 {
+        for gap in [0, 50, 100, 150] {
+            let r = breeze_spaced(f32::from(points), gap);
+            assert!(
+                hinted_and_light_lines(base, &r) > 0,
+                "{points} pt, gap {gap}: no line box's top gives both rules' rows drawn"
+            );
+        }
+    }
+}
+
+/// [`an_unread_hinting_draws_the_light_line_and_is_reported`] under `base`,
+/// kde-breeze at one size: how many line boxes' tops give both the light
+/// line drawn under no hinting and the hinted line drawn under full hinting.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+fn hinted_and_light_lines(base: &TestAppContext, sized: &native_theme::ResolvedTheme) -> usize {
     use native_theme::FontHinting;
     use native_theme::fonts::{
         MnemonicLineHost, qt_line_ascent, qt_line_ascent_hinted, qt_mnemonic_line,
         qt_mnemonic_line_hinted,
     };
-    if let Err(reason) = noto_sans() {
-        println!("Noto Sans figures skipped: {reason}");
-        return;
-    }
     let mut drawn = Vec::new();
     for hinting in [None, Some(FontHinting::Full)] {
-        let mut r = kde();
+        let mut r = sized.clone();
         r.typography.rendering.hinting = hinting;
         assert_eq!(
             crate::widgets::mnemonic_line_unmapped(&r),
@@ -955,17 +982,16 @@ fn an_unread_hinting_draws_the_light_line_and_is_reported(base: &mut TestAppCont
             panic!("{hinting:?}: the line is not one quad: {rows:?}");
         };
         assert_eq!(a, 1.0, "{hinting:?}: the line not solid");
-        drawn.push(edges);
+        drawn.push((edges, f32::from(label.top())));
     }
     let [
-        [left, light_top, right, light_bottom],
-        [_, full_top, _, full_bottom],
+        ([left, light_top, right, light_bottom], label),
+        ([_, full_top, _, full_bottom], _),
     ] = drawn[..]
     else {
         panic!("not two lines: {drawn:?}");
     };
-    let r = kde();
-    let text = r.checkbox.label(native_theme::WidgetState::NONE);
+    let text = sized.checkbox.label(native_theme::WidgetState::NONE);
     let Some((data, index)) =
         crate::widgets::bounding::face_data((&text.family, text.weight, text.style))
     else {
@@ -985,45 +1011,11 @@ fn an_unread_hinting_draws_the_light_line_and_is_reported(base: &mut TestAppCont
         Some(edges)
     };
     let host = MnemonicLineHost::Control;
-    let mut fits = 0usize;
-    for step in 0..40 * 64 {
-        #[allow(clippy::cast_precision_loss, reason = "below 2560")]
-        let top = light_top - 40.0 + step as f32 / 64.0;
-        let light = rows(qt_mnemonic_line(
-            &data,
-            index,
-            size,
-            1.0,
-            host,
-            top + light_ascent,
-            left..right,
-        ));
-        if light != Some([light_top, light_bottom]) {
-            continue;
-        }
-        fits += 1;
-        let full = rows(qt_mnemonic_line_hinted(
-            &data,
-            index,
-            size,
-            1.0,
-            Some(FontHinting::Full),
-            host,
-            top + full_ascent,
-            left..right,
-        ));
-        assert_eq!(
-            full,
-            Some([full_top, full_bottom]),
-            "at a line box's top of {top}: the hinted line"
-        );
-        assert_ne!(full, light, "at {top}: the two rules give one line");
-    }
-    let seen: Vec<_> = (0..8)
-        .map(|at| {
-            #[allow(clippy::cast_precision_loss, reason = "below 8")]
-            let top = light_top - 20.0 + at as f32;
-            rows(qt_mnemonic_line(
+    (0..40 * 64)
+        .filter(|step| {
+            #[allow(clippy::cast_precision_loss, reason = "below 2560")]
+            let top = label - 20.0 + *step as f32 / 64.0;
+            let light = rows(qt_mnemonic_line(
                 &data,
                 index,
                 size,
@@ -1031,14 +1023,20 @@ fn an_unread_hinting_draws_the_light_line_and_is_reported(base: &mut TestAppCont
                 host,
                 top + light_ascent,
                 left..right,
-            ))
+            ));
+            let full = rows(qt_mnemonic_line_hinted(
+                &data,
+                index,
+                size,
+                1.0,
+                Some(FontHinting::Full),
+                host,
+                top + full_ascent,
+                left..right,
+            ));
+            light == Some([light_top, light_bottom]) && full == Some([full_top, full_bottom])
         })
-        .collect();
-    assert!(
-        fits > 0,
-        "no line box's top gives the light rule's rows {light_top}..{light_bottom}: size {size}, ascents {light_ascent} {full_ascent}, full {full_top}..{full_bottom}, columns {left}..{right}, from {}: {seen:?}",
-        light_top - 20.0
-    );
+        .count()
 }
 
 /// The line under `A&V`'s mark, Alt held, as a bar title and as its menu's

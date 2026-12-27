@@ -20014,6 +20014,59 @@ fn an_inactive_windows_tools_area_takes_the_inactive_theme(cx: &mut TestAppConte
     assert_eq!(blocks(active_block), 0, "not the active one's");
 }
 
+/// Core round 88: where the inactive Header background is a colour the
+/// client does not have (`OsColors::kde_header_inactive_background_unread`)
+/// the theme resolved for an inactive window states no tools-area fill, and
+/// an inactive window draws no block: neither the active theme's nor the
+/// preset's inactive #eff0f1 stands in.
+#[gpui::test]
+fn an_unread_inactive_header_background_leaves_the_tools_area_unfilled(cx: &mut TestAppContext) {
+    use native_theme::{Contrast, OsColors, Scheme, SystemOverrides};
+    let mut colours = OsColors::default();
+    colours.kde_header_inactive_background_unread = true;
+    let mut system = SystemOverrides::default();
+    system.color_schemes = vec![((Scheme::Light, Contrast::Normal), colours)];
+    system.scheme = Some(Scheme::Light);
+    let theme =
+        native_theme::Theme::preset(native_theme::Preset::KdeBreeze).with_system_overrides(system);
+    let resolve = |active: bool| {
+        theme.resolve(&native_theme::ThemeContext::light().with_window_active(active))
+    };
+    let (active, inactive) = (resolve(true), resolve(false));
+    let active_colours = tools_area_colours(&active);
+    assert!(
+        active_colours.is_some(),
+        "precondition: the active window's block stated"
+    );
+    let Some((active_block, _)) = active_colours else {
+        return;
+    };
+    assert_eq!(
+        inactive
+            .window
+            .tools_area(native_theme::WindowState::default())
+            .fill,
+        native_theme::Paint::None,
+        "precondition: the inactive window's block unstated"
+    );
+    let preset_block = gpui::Hsla::from(gpui::rgb(0x00ef_f0f1));
+    let mut app = cx.clone();
+    app.update(gpui_kit::init);
+    let (_, cx) = app.add_window_view(|_, _| InactiveToolsSample);
+    cx.simulate_scale_factor_change(1.);
+    cx.update(|_, cx| cx.set_global(crate::support::Inactive(Rc::new(inactive.clone()))));
+    install_next(cx, &active);
+    let quads = cx.update(|window, _| scene_quads(window));
+    let blocks = |colour: gpui::Hsla| {
+        quads
+            .iter()
+            .filter(|q| q.background.as_solid() == Some(colour) && q.bounds.top().0 == 0.)
+            .count()
+    };
+    assert_eq!(blocks(active_block), 0, "the active theme's block");
+    assert_eq!(blocks(preset_block), 0, "the preset's inactive block");
+}
+
 /// Install `r` as the 0.8.0 theme, as an application that changed the
 /// resolved theme would (`native_theme_gpui::apply`), and draw the
 /// frame it produced. A theme that does not install fails the test.

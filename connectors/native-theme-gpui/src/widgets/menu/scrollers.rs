@@ -205,3 +205,39 @@ pub(super) fn shown(scrolled: f32, end: f32, up: bool) -> bool {
         scrolled < end - EDGE
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use native_theme::{IconStated, Preset, Theme, ThemeContext, WidgetState};
+
+    use super::ScrollersLook;
+
+    /// Core round 88: kde-breeze's `menu.scroller_arrow` states its pen
+    /// (kde-more.md K42), so a scroller draws `marks.arrow` at the arrow's
+    /// size and pen, not gpui-component's chevron.
+    #[test]
+    fn a_kde_scroller_draws_breezes_arrow_with_its_pen() {
+        let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        let arrow = r.menu.scroller_arrow(WidgetState::NONE);
+        assert!(
+            arrow
+                .stated
+                .contains(IconStated::SIZE | IconStated::STROKE_WIDTH),
+            "precondition: the arrow's size and pen stated"
+        );
+        let panel = super::super::part_over(&r.menu.panel(WidgetState::NONE), &r.popover.panel);
+        let look = ScrollersLook::of(&r, &panel);
+        let drawn = look
+            .and_then(|look| look.arrow)
+            .map(|(_, size, pen)| (size, pen));
+        assert_eq!(
+            drawn,
+            arrow
+                .stroke_width
+                .and_then(crate::widgets::length)
+                .zip(crate::widgets::length(arrow.size))
+                .map(|(pen, size)| (size, pen)),
+            "the scroller's arrow"
+        );
+    }
+}

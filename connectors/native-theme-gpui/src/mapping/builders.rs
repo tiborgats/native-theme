@@ -602,34 +602,14 @@ pub(crate) fn title_bar(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// under KWin's decoration ([`kwin_flat`]). Where neither `inactive` nor `r`
 /// states the fill or the colour, a scheme colour the reader could not read
 /// (core's `OsColors::kde_title_bar_unread`, `kde_title_text_unread`), it
-/// stays component's in both states.
-///
-/// # Errors
-///
-/// [`Unmapped`] naming the inactive key where `inactive` leaves the fill or
-/// the colour unstated and `r` states the active one: the inactive bar would
-/// else keep the active bar's, an active value standing in for an unread
-/// inactive one.
+/// stays component's in both states; where `inactive` alone leaves one
+/// unstated, [`Unmapped`] naming the inactive key ([`inactive_title`]), never
+/// the active value.
 pub(crate) fn title_bar_inactive(
     r: &ResolvedTheme,
     inactive: &ResolvedTheme,
 ) -> Mapped<StyleRefinement> {
-    let w = &inactive.window;
-    let bar_fill = fill_of(
-        &w.title_bar(normal_window()),
-        "window.title_bar(normal).fill, inactive",
-    )?;
-    let active_fill = fill_of(
-        &r.window.title_bar(normal_window()),
-        "window.title_bar(normal).fill",
-    )?;
-    if bar_fill.is_none() && active_fill.is_some() {
-        return Err(Unmapped("window.title_bar(normal).fill, inactive"));
-    }
-    let text = text_color_of(&w.title(normal_window()));
-    if text.is_none() && text_color_of(&r.window.title(normal_window())).is_some() {
-        return Err(Unmapped("window.title(normal).color, inactive"));
-    }
+    let (bar_fill, text) = inactive_title(r, inactive)?;
     let bar = geometry::title_bar_inactive_from(
         bar_fill,
         fill(
@@ -1617,6 +1597,37 @@ fn title_text(
         Some(color) => text.text_color(color),
         None => text,
     })
+}
+
+/// The title bar's fill and the title's colour `inactive` states, for
+/// [`title_bar_inactive`].
+///
+/// # Errors
+///
+/// [`Unmapped`] naming the inactive key where `inactive` leaves the fill or
+/// the colour unstated and `r` states the active one: the inactive bar would
+/// else keep the active bar's, an active value standing in for an unread
+/// inactive one.
+fn inactive_title(
+    r: &ResolvedTheme,
+    inactive: &ResolvedTheme,
+) -> Mapped<(Option<Hsla>, Option<Hsla>)> {
+    let bar_fill = fill_of(
+        &inactive.window.title_bar(normal_window()),
+        "window.title_bar(normal).fill, inactive",
+    )?;
+    let active_fill = fill_of(
+        &r.window.title_bar(normal_window()),
+        "window.title_bar(normal).fill",
+    )?;
+    if bar_fill.is_none() && active_fill.is_some() {
+        return Err(Unmapped("window.title_bar(normal).fill, inactive"));
+    }
+    let text = text_color_of(&inactive.window.title(normal_window()));
+    if text.is_none() && text_color_of(&r.window.title(normal_window())).is_some() {
+        return Err(Unmapped("window.title(normal).color, inactive"));
+    }
+    Ok((bar_fill, text))
 }
 
 #[cfg(test)]

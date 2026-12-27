@@ -1192,9 +1192,12 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   cell current, unselected, and with none current a moving key makes it
   current and selected. Right to left a press on a row's header in KDE's
   table leaves nothing current and nothing selected, as its `selectRow`
-  there does (kde-more.md K1272); the core's notes take it for a Qt defect,
-  and it is not copied: a press on a row's header selects the row in both
-  directions. `TableParts` draws a
+  there does from code too (kde-more.md K1272): Qt 6.12.1 breaks
+  `QTableView::selectRow`'s documented contract (doc.qt.io: it "Selects the
+  given row in the table view if the current SelectionMode and
+  SelectionBehavior allows rows to be selected") right to left only. A known
+  deviation, not copied: a press on a row's header makes the row's first
+  cell current and selects the row in both directions. `TableParts` draws a
   disabled row of an enabled view at `DISABLED`, never selected, its hover
   on the hovered cell alone, and its current cell's frame with `DISABLED`
   too (K275 (1), (5)). `widgets::TableParts` draws a `DataTable`'s header cells (`list.header`
@@ -1220,7 +1223,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   table, `[toolkit]`: there the separator's layer and the line come out at
   one order, the line after it; painted after the table the separators
   doubled, and drawn deferred they lay over what the window paints after
-  the table too. gpui-component lays a `DataTable`'s columns from the left under
+  the table too. On GPUI Fast 0.1.24 the separators of a table with
+  gpui-component's border inside a `widgets::TableLayer` also lie over a
+  box the window paints after the table over its header, as a sheet, not
+  yet settled. gpui-component lays a `DataTable`'s columns from the left under
   a right-to-left layout as well; `widgets::TableMirror` lays them from the
   right, as a reversed `QHeaderView` does. The application implements
   `widgets::TableSource` (`TableDelegate`'s methods, the same defaults, each
