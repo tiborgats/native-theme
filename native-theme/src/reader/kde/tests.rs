@@ -175,40 +175,57 @@ fn window_title_bars(background: Option<Color>, foreground: Option<Color>) -> Os
     }
 }
 
+/// `colors` with the client's defaults for the Window keys a Window group lacks (kde-more.md
+/// K1231, probe Q73): the status colours, BackgroundAlternate, DecorationFocus and
+/// DecorationHover; and the built-in close negative (K1225 to K1227).
+fn with_window_defaults(colors: OsColors) -> OsColors {
+    OsColors {
+        status: Some([
+            rgb(218, 68, 83),
+            rgb(246, 116, 0),
+            rgb(39, 174, 96),
+            rgb(61, 174, 233),
+        ]),
+        kde_window_alternate_background: rgb(227, 229, 231),
+        kde_window_decoration_focus: rgb(61, 174, 233),
+        kde_window_decoration_hover: rgb(147, 206, 233),
+        kde_title_bar_inactive_negative: rgb(218, 68, 83),
+        ..colors
+    }
+}
+
+/// The Window set `background` and `foreground`, its ForegroundInactive the client's default
+/// (K1231).
+fn window_set_of(background: Option<Color>, foreground: Option<Color>) -> Option<SurfaceColors> {
+    Some(SurfaceColors::new(
+        background,
+        foreground,
+        rgb(112, 125, 138),
+        None,
+        None,
+    ))
+}
+
 #[test]
 fn minimal() {
     let got = overrides_from_kdeglobals(&parsed(MINIMAL), None, None);
-    let colors = OsColors {
+    let colors = with_window_defaults(OsColors {
         surfaces: Some(OsSurfaceOverrides {
-            window: Some(SurfaceColors::new(
-                rgb(49, 54, 59),
-                rgb(239, 240, 241),
-                None,
-                None,
-                None,
-            )),
+            window: window_set_of(rgb(49, 54, 59), rgb(239, 240, 241)),
             ..window_title_bars(rgb(49, 54, 59), rgb(239, 240, 241))
         }),
         kde_no_header_group: true,
-        // K1225 to K1227: the Window group without ForegroundNegative, the built-in 218,68,83
-        kde_title_bar_inactive_negative: rgb(218, 68, 83),
         ..OsColors::default()
-    };
+    });
     assert_eq!(got, expected(Scheme::Dark, Some(colors)));
 }
 
 #[test]
 fn partial() {
     let got = overrides_from_kdeglobals(&parsed(MISSING_GROUPS), None, None);
-    let colors = OsColors {
+    let colors = with_window_defaults(OsColors {
         surfaces: Some(OsSurfaceOverrides {
-            window: Some(SurfaceColors::new(
-                rgb(49, 54, 59),
-                rgb(239, 240, 241),
-                None,
-                None,
-                None,
-            )),
+            window: window_set_of(rgb(49, 54, 59), rgb(239, 240, 241)),
             view: Some(SurfaceColors::new(
                 rgb(35, 38, 41),
                 rgb(252, 252, 252),
@@ -227,9 +244,8 @@ fn partial() {
         }),
         kde_decoration_focus: rgb(61, 174, 233),
         kde_no_header_group: true,
-        kde_title_bar_inactive_negative: rgb(218, 68, 83),
         ..OsColors::default()
-    };
+    });
     let want = SystemOverrides {
         theme_name: Some(Arc::from("MissingGroups")),
         ..expected(Scheme::Dark, Some(colors))
@@ -241,8 +257,10 @@ fn partial() {
 fn malformed() {
     let got = overrides_from_kdeglobals(&parsed(MALFORMED), None, None);
     // `abc,def,ghi`, `252,252`, an empty value and `256,0,0` are no colours; `forceFontDPI`
-    // is no kdeglobals setting the reader reads. The title bars are the Window set's, its text
-    // KColorScheme's default where the file's is no colour. Each colour not read is reported.
+    // is no kdeglobals setting the reader reads. The title bars are the Window set's; its text,
+    // `abc,def,ghi`, a value with a comma that is no colour, counts as missing in KWin and the
+    // client alike, the default #232629 (kde-more.md K1234, probe Q73), on the window and the
+    // title bars. Each colour not read as written is reported.
     let not_read = |key: &str, value: &str| {
         DiagnosticEntry::new(
             "kdeglobals",
@@ -252,17 +270,16 @@ fn malformed() {
             ),
         )
     };
-    let colors = OsColors {
+    let colors = with_window_defaults(OsColors {
         surfaces: Some(OsSurfaceOverrides {
-            window: Some(SurfaceColors::new(rgb(49, 54, 59), None, None, None, None)),
+            window: window_set_of(rgb(49, 54, 59), rgb(35, 38, 41)),
             view: Some(SurfaceColors::new(rgb(35, 38, 41), None, None, None, None)),
             ..window_title_bars(rgb(49, 54, 59), rgb(35, 38, 41))
         }),
         kde_decoration_focus: rgb(61, 174, 233),
         kde_no_header_group: true,
-        kde_title_bar_inactive_negative: rgb(218, 68, 83),
         ..OsColors::default()
-    };
+    });
     let want = SystemOverrides {
         theme_name: Some(Arc::from("Malformed")),
         diagnostics: vec![
@@ -1145,6 +1162,12 @@ fn every_fixture_carries_every_colour_it_states() -> TestResult {
             if *section == HEADER_INACTIVE && want.is_none() {
                 continue;
             }
+            // K1231, K1234, K1235 (probe Q73): a Window key missing or not a colour is the
+            // client's default or none (`missing_window_keys_are_the_client_s_defaults`,
+            // `a_malformed_window_key_is_read_as_kde_reads_it`).
+            if *section == WINDOW && want.is_none() {
+                continue;
+            }
             let have = active.as_ref().and_then(slot);
             assert_eq!(have, want, "{path:?}: [{section}] {key}");
         }
@@ -1158,7 +1181,9 @@ fn every_fixture_carries_every_colour_it_states() -> TestResult {
 }
 
 /// The status colours are the Window set's, on which Kirigami's message and badge stand, where the
-/// View set states others; a scheme that states only the View set's states none.
+/// View set states others; a Window group without them the client's defaults (kde-more.md K1231,
+/// probe Q73); a scheme that states only the View set's the client's defaults too (K1240, probe
+/// Q74: no Window group, the client's Window set Breeze Light's).
 #[test]
 fn the_status_colours_are_the_window_set_s() {
     let view = "[Colors:View]\nBackgroundNormal=255,255,255\nForegroundNegative=1,2,3\n\
@@ -1174,7 +1199,12 @@ fn the_status_colours_are_the_window_set_s() {
                 .map(|(r, g, b)| Some(Color::from_srgb8(r, g, b, u8::MAX)))
         )
     );
-    assert_eq!(status(&format!("{view}{window}")), None);
+    let defaults = Some(
+        [(218, 68, 83), (246, 116, 0), (39, 174, 96), (61, 174, 233)]
+            .map(|(r, g, b)| Some(Color::from_srgb8(r, g, b, u8::MAX))),
+    );
+    assert_eq!(status(&format!("{view}{window}")), defaults);
+    assert_eq!(status(view), defaults);
 
     // The preset draws in them: the View set's are nowhere in the theme.
     let theme = |text: &str| {
@@ -2191,9 +2221,13 @@ fn the_title_font_s_hint_style_is_fontconfig_s_for_its_own_family() {
 /// K1152: without the subgroup the Header group's, without both Header groups (and a `[WM]`
 /// one) the Window set's; K1167: without `[WM]` either, the Window set's; K1168: the subgroup
 /// without the key, the Window set's, not the Header group's; K1169: the Header group without
-/// the key and the subgroup, the Window set's; none where the Window set lacks it too (not read);
+/// the key and the subgroup, the Window set's, the inactive effects on too (K1233, probe Q73);
 /// K1189, K1191: a `[Colors:Window][Inactive]` subgroup's key without the Header groups and
-/// `[WM]`, the Window group's under `[WM]`.
+/// `[WM]`, the Window group's under `[WM]`; where the Window key read is missing, the built-in
+/// 218,68,83 without both Header groups and `[WM]` (K1189, K1225 to K1227), the effects on too
+/// (K1232), under both Header groups (K1237) and under the Header group alone, the effects on
+/// (K1233) or off (K1238), 237,21,2 under `[WM]` (K1236); a Window key with a comma that
+/// is no colour as a missing one (K1234), an empty one none (K1235).
 #[test]
 fn the_close_button_s_negative_text_is_the_inactive_header_s() {
     let read = |content: &str| {
@@ -2216,9 +2250,8 @@ fn the_close_button_s_negative_text_is_the_inactive_header_s() {
         )),
         rgb(1, 2, 3)
     );
-    // K1169 read that stand-in with the inactive effects off alone, K1213 to K1215 (probe Q71)
-    // the Header group's own key with them on: none where they are on
-    for (enable, want) in [("false", rgb(1, 2, 3)), ("true", None)] {
+    // K1169 read that stand-in with the inactive effects off, K1233 (probe Q73) with them on
+    for (enable, want) in [("false", rgb(1, 2, 3)), ("true", rgb(1, 2, 3))] {
         assert_eq!(
             read(&format!(
                 "{window}[Colors:Header]\nBackgroundNormal=222,224,226\n\
@@ -2243,11 +2276,25 @@ fn the_close_button_s_negative_text_is_the_inactive_header_s() {
     let wm = "[WM]\nactiveBackground=227,229,231\n";
     assert_eq!(read(&format!("{window}{wm}")), rgb(1, 2, 3));
     assert_eq!(read(window), rgb(1, 2, 3));
+    // the Header sources with the Window set's key missing too: the built-in value with both
+    // Header groups (K1237, the effects off and on), with the Header group alone, the effects on
+    // (K1233) or off (K1238), without a Window group as with one (K1239)
+    let keyless = "[Colors:Window]\nBackgroundNormal=239,240,241\n";
+    let effects = "[ColorEffects:Inactive]\nEnable=true\n";
+    let both = "[Colors:Header]\nBackgroundNormal=222,224,226\n\
+                [Colors:Header][Inactive]\nBackgroundNormal=239,240,241\n";
+    let alone = "[Colors:Header]\nBackgroundNormal=222,224,226\n";
+    assert_eq!(read(&format!("{keyless}{both}")), rgb(218, 68, 83));
+    assert_eq!(read(&format!("{keyless}{both}{effects}")), rgb(218, 68, 83));
     assert_eq!(
-        read(
-            "[Colors:Window]\nBackgroundNormal=239,240,241\n\
-             [Colors:Header][Inactive]\nBackgroundNormal=239,240,241\n"
-        ),
+        read(&format!("{keyless}{alone}{effects}")),
+        rgb(218, 68, 83)
+    );
+    assert_eq!(read(&format!("{keyless}{alone}")), rgb(218, 68, 83));
+    assert_eq!(
+        read(&format!(
+            "{alone}{effects}[Colors:View]\nBackgroundNormal=252,252,252\n"
+        )),
         rgb(218, 68, 83)
     );
     // K1189 (probe Q66): without both Header groups and `[WM]`, a `[Colors:Window][Inactive]`
@@ -2255,18 +2302,536 @@ fn the_close_button_s_negative_text_is_the_inactive_header_s() {
     // Window group's; K1191: under `[WM]` the Window group's raw key, a subgroup or not
     let inactive = "[Colors:Window][Inactive]\nForegroundNegative=10,11,12\n";
     assert_eq!(read(&format!("{window}{inactive}")), rgb(10, 11, 12));
+    let keyless_inactive = "[Colors:Window][Inactive]\nForegroundNormal=140,90,40\n";
     assert_eq!(
-        read(&format!(
-            "{window}[Colors:Window][Inactive]\nForegroundNormal=140,90,40\n"
-        )),
+        read(&format!("{window}{keyless_inactive}")),
         rgb(218, 68, 83)
     );
     assert_eq!(read(&format!("{window}{inactive}{wm}")), rgb(1, 2, 3));
     // K1226, K1227: a Window group without the key, the subgroup absent, the built-in value too
+    assert_eq!(read(keyless), rgb(218, 68, 83));
+    // K1232 (probe Q73): the built-in value with the inactive effects on too, the preset taking
+    // it through them; K1236: under `[WM]` 237,21,2, a subgroup's key or none, effects or none
+    assert_eq!(read(&format!("{keyless}{effects}")), rgb(218, 68, 83));
     assert_eq!(
-        read("[Colors:Window]\nBackgroundNormal=239,240,241\n"),
+        read(&format!("{window}{keyless_inactive}{effects}")),
         rgb(218, 68, 83)
     );
+    assert_eq!(read(&format!("{window}{effects}")), rgb(1, 2, 3));
+    assert_eq!(
+        read(&format!("{window}{inactive}{effects}")),
+        rgb(10, 11, 12)
+    );
+    assert_eq!(read(&format!("{keyless}{wm}")), rgb(237, 21, 2));
+    assert_eq!(
+        read(&format!("{keyless}{inactive}{wm}{effects}")),
+        rgb(237, 21, 2)
+    );
+    // K1234: a Window key with a comma that is no colour counts as missing; K1235: an empty one
+    // is an invalid colour, which lights no close fill: none; a subgroup's key the reader does
+    // not read, not measured, none
+    for value in ["1,2", "300,x,12", "300,40,12"] {
+        let file = format!("{keyless}ForegroundNegative={value}\n");
+        assert_eq!(read(&file), rgb(218, 68, 83), "{value}");
+        assert_eq!(read(&format!("{file}{wm}")), rgb(237, 21, 2), "{value}");
+    }
+    assert_eq!(read(&format!("{keyless}ForegroundNegative=\n")), None);
+    assert_eq!(
+        read(&format!(
+            "{keyless}[Colors:Window][Inactive]\nForegroundNegative=no colour\n"
+        )),
+        None
+    );
+}
+
+/// Review 84, S1, as probe Q73 measured it: a Window key the same wherever the reader takes the
+/// Window set. A value with a comma that is no colour counts as missing, the default, in KWin
+/// and the client (K1234); an empty or a word value is an invalid colour: KWin's title black,
+/// the client's text no colour (K1235, the inactive effects off; with them on not read, none);
+/// the title bars without both Header groups, the Header set's stand-in for a key the Header
+/// group lacks (an invalid one not read there), and a scheme file's title bars without `[WM]`
+/// give the same.
+#[test]
+fn a_malformed_window_key_is_read_as_kde_reads_it() {
+    let default = (rgb(239, 240, 241), rgb(35, 38, 41));
+    let black = rgb(0, 0, 0);
+    let file_bars = |text: &str| {
+        let file = scheme_file(&format!("{text}[Colors:View]\nBackgroundNormal=20,22,24\n"));
+        let bars = file.colors.surfaces.unwrap_or_default();
+        (
+            [bars.title_bar, bars.title_bar_inactive].map(|bar| {
+                let bar = bar.unwrap_or_default();
+                (bar.background, bar.foreground)
+            }),
+            file.colors.kde_title_text_invalid,
+        )
+    };
+    let invalid = |text: &str| {
+        os_colors_of(text)
+            .map(|c| c.kde_title_text_invalid)
+            .unwrap_or_default()
+    };
+    let window_text = |text: &str| {
+        os_colors_of(text)
+            .and_then(|c| c.surfaces)
+            .and_then(|s| s.window)
+            .map(|w| (w.background, w.foreground))
+    };
+    for value in ["1,2", "300,x,12", "300,40,12", "abc,def,ghi"] {
+        let file = format!("[Colors:Window]\nBackgroundNormal={value}\nForegroundNormal={value}\n");
+        assert_eq!(title_bars_of(&file), [default; 2], "{value}");
+        assert_eq!(file_bars(&file), ([default; 2], [false; 2]), "{value}");
+        assert_eq!(window_text(&file), Some(default), "{value}");
+        assert_eq!(
+            title_bars_of(&format!(
+                "{file}[Colors:Header]\nForegroundInactive=4,5,6\n"
+            )),
+            [(rgb(222, 224, 226), rgb(35, 38, 41)); 2],
+            "{value}"
+        );
+    }
+    for value in ["abc", ""] {
+        let file =
+            format!("[Colors:Window]\nBackgroundNormal=32,35,38\nForegroundNormal={value}\n");
+        let bars = [(rgb(32, 35, 38), black); 2];
+        assert_eq!(title_bars_of(&file), bars, "{value:?}");
+        assert_eq!(invalid(&file), [true; 2], "{value:?}");
+        assert_eq!(file_bars(&file), (bars, [true; 2]), "{value:?}");
+        assert_eq!(
+            window_text(&file),
+            Some((rgb(32, 35, 38), None)),
+            "{value:?}"
+        );
+        // the inactive title the subgroup's, whose values are never sorted invalid (review 85,
+        // MINOR 1): K1235 had no subgroup, so the active flag here, and the inactive one's false,
+        // are not measured
+        let sub = format!("{file}[Colors:Window][Inactive]\nForegroundNormal=1,2,3\n");
+        assert_eq!(invalid(&sub), [true, false], "{value:?}");
+        let [_, inactive] = title_bars_of(&sub);
+        assert_eq!(inactive, (rgb(239, 240, 241), rgb(1, 2, 3)), "{value:?}");
+        // with the inactive effects on the text invalid alike, the title's colour not read
+        // (review 85, S1), on both paths; under a Header group not read
+        let effects = format!("{file}[ColorEffects:Inactive]\nEnable=true\n");
+        assert_eq!(title_bars_of(&effects), [(rgb(32, 35, 38), None); 2]);
+        assert_eq!(invalid(&effects), [true; 2]);
+        assert_eq!(file_bars(&effects).1, [true; 2]);
+        let header = format!("{file}[Colors:Header]\nBackgroundNormal=41,44,48\n");
+        assert_eq!(title_bars_of(&header), [(rgb(41, 44, 48), None); 2]);
+        assert_eq!(invalid(&header), [false; 2]);
+    }
+    // a subgroup's key the reader does not read: not measured, none
+    let sub = "[Colors:Window]\nBackgroundNormal=32,35,38\n\
+               [Colors:Window][Inactive]\nForegroundNormal=1,2\n";
+    let [_, inactive] = title_bars_of(sub);
+    assert_eq!(inactive, (rgb(239, 240, 241), None));
+}
+
+/// K1243 (probe Q74, light and dark): `[Colors:Window]` values in the other forms KWin and the
+/// client read as the colour itself, `#ff0000`, `red`, `255, 0, 0`, and four numbers with the
+/// fourth the alpha (#80ff0000); the title, the window text and the close negative so, `[WM]`
+/// or not, the Header set's stand-in too; no invalid title.
+#[test]
+fn a_window_value_in_another_colour_form_is_its_colour() {
+    let red = rgb(255, 0, 0);
+    let half = Some(Color::from_srgb8(255, 0, 0, 128));
+    for (value, colour) in [
+        ("#ff0000", red),
+        ("#FF0000", red),
+        ("red", red),
+        ("255, 0, 0", red),
+        ("255,0,0,128", half),
+    ] {
+        let file = format!(
+            "[Colors:Window]\nBackgroundNormal=32,35,38\nForegroundNormal={value}\n\
+             ForegroundNegative={value}\n"
+        );
+        assert_eq!(
+            title_bars_of(&file),
+            [(rgb(32, 35, 38), colour); 2],
+            "{value}"
+        );
+        let colors = os_colors_of(&file).unwrap_or_default();
+        assert_eq!(colors.kde_title_text_invalid, [false; 2], "{value}");
+        assert_eq!(colors.kde_title_bar_inactive_negative, colour, "{value}");
+        let window = colors.surfaces.and_then(|s| s.window).unwrap_or_default();
+        assert_eq!(window.foreground, colour, "{value}");
+        let wm = format!("{file}[WM]\nactiveBackground=1,2,3\n");
+        let negative = os_colors_of(&wm).and_then(|c| c.kde_title_bar_inactive_negative);
+        assert_eq!(negative, colour, "{value}");
+        let header = format!("{file}[Colors:Header]\nBackgroundNormal=41,44,48\n");
+        assert_eq!(
+            title_bars_of(&header),
+            [(rgb(41, 44, 48), colour); 2],
+            "{value}"
+        );
+    }
+}
+
+/// K1235, K1242: a lower-case word that names no colour is an invalid colour, as "abc" was
+/// measured, by the SVG keyword list doc.qt.io's `QColor` names: KWin's title black with the
+/// effects off; no window text, no close negative.
+#[test]
+fn a_window_word_that_names_no_colour_is_invalid() {
+    for value in ["abc", "xyz", "reddish"] {
+        let file = format!(
+            "[Colors:Window]\nBackgroundNormal=32,35,38\nForegroundNormal={value}\n\
+             ForegroundNegative={value}\n"
+        );
+        assert_eq!(
+            title_bars_of(&file),
+            [(rgb(32, 35, 38), rgb(0, 0, 0)); 2],
+            "{value}"
+        );
+        let colors = os_colors_of(&file).unwrap_or_default();
+        assert_eq!(colors.kde_title_text_invalid, [true; 2], "{value}");
+        assert_eq!(colors.kde_title_bar_inactive_negative, None, "{value}");
+    }
+}
+
+/// Review 85, M1: a `[Colors:Window]` value in a form neither probe Q73 nor Q74 wrote (K1234,
+/// K1235, K1243) is read as neither missing nor invalid but not at all: a short `#rgb` form, an
+/// upper-case word, `transparent`, two numbers with spaces, three with spaces round a letter, a
+/// sign, an empty field, four with spaces or past 255. No title colour, black or default, no
+/// window text, no close negative, `[WM]` or not, and no invalid title.
+#[test]
+fn a_window_value_in_a_form_not_measured_is_not_read() {
+    for value in [
+        "#f00",
+        "#ff00001",
+        "ABC",
+        "transparent",
+        "10, 20",
+        "300, x, 12",
+        "-5,0,0",
+        "1,2,",
+        "255, 0, 0, 128",
+        "255,0,0,300",
+    ] {
+        let file = format!(
+            "[Colors:Window]\nBackgroundNormal=32,35,38\nForegroundNormal={value}\n\
+             ForegroundNegative={value}\n"
+        );
+        assert_eq!(
+            title_bars_of(&file),
+            [(rgb(32, 35, 38), None); 2],
+            "{value}"
+        );
+        let colors = os_colors_of(&file).unwrap_or_default();
+        assert_eq!(colors.kde_title_text_invalid, [false; 2], "{value}");
+        assert_eq!(colors.kde_title_bar_inactive_negative, None, "{value}");
+        let window = colors.surfaces.and_then(|s| s.window).unwrap_or_default();
+        assert_eq!(
+            (window.background, window.foreground),
+            (rgb(32, 35, 38), None)
+        );
+        let wm = format!("{file}[WM]\nactiveBackground=1,2,3\n");
+        let negative = os_colors_of(&wm).and_then(|c| c.kde_title_bar_inactive_negative);
+        assert_eq!(negative, None, "{value}");
+        let header = format!("{file}[Colors:Header]\nBackgroundNormal=41,44,48\n");
+        assert_eq!(
+            title_bars_of(&header),
+            [(rgb(41, 44, 48), None); 2],
+            "{value}"
+        );
+    }
+}
+
+/// Review 85, M2, as probe Q74 measured it (light and dark): with both Header groups a Header
+/// value with a comma in a form measured is Window's, the subgroup's too (K1241); an empty or
+/// a word value an invalid colour, the title black and no close negative (K1242); another
+/// colour form the colour under the Header group (K1244). A form not measured is none, the
+/// Window set's not standing in: under a lone Header group a malformed value, in the subgroup a
+/// colour form other than three numbers.
+#[test]
+fn a_header_value_is_read_as_kde_reads_it() {
+    let window = "[Colors:Window]\nBackgroundNormal=32,35,38\nForegroundNormal=252,252,252\n\
+                  ForegroundNegative=1,2,3\n";
+    let read = |text: &str| {
+        os_colors_of(text)
+            .map(|c| {
+                (
+                    c.kde_header_unread,
+                    c.kde_title_bar_inactive_negative,
+                    c.kde_title_text_invalid,
+                )
+            })
+            .unwrap_or_default()
+    };
+    let (black, white, negative) = (rgb(0, 0, 0), rgb(252, 252, 252), rgb(1, 2, 3));
+    let red = rgb(255, 0, 0);
+    let half = Some(Color::from_srgb8(255, 0, 0, 128));
+    // (value; the lone Header's title, unread, negative; the subgroup's title, negative,
+    // inactive title invalid)
+    let cases = [
+        ("abc", (None, true, None), (black, None, true)),
+        ("", (None, true, None), (black, None, true)),
+        ("300,x,12", (None, true, None), (white, negative, false)),
+        ("10,20", (None, true, None), (white, negative, false)),
+        ("#ff0000", (red, false, red), (None, None, false)),
+        ("red", (red, false, red), (None, None, false)),
+        ("255,0,0,128", (half, false, half), (None, None, false)),
+    ];
+    for (value, (title, unread, lone_negative), (sub_title, sub_negative, sub_invalid)) in cases {
+        let header = format!(
+            "{window}[Colors:Header]\nBackgroundNormal=41,44,48\nForegroundNormal={value}\n\
+             ForegroundNegative={value}\n"
+        );
+        assert_eq!(
+            title_bars_of(&header),
+            [(rgb(41, 44, 48), title); 2],
+            "{value:?}"
+        );
+        assert_eq!(
+            read(&header),
+            ([false, unread], lone_negative, [false; 2]),
+            "{value:?}"
+        );
+        let sub = format!(
+            "{window}[Colors:Header]\nBackgroundNormal=41,44,48\nForegroundNormal=7,8,9\n\
+             [Colors:Header][Inactive]\nBackgroundNormal=5,6,7\nForegroundNormal={value}\n\
+             ForegroundNegative={value}\n"
+        );
+        assert_eq!(
+            title_bars_of(&sub),
+            [(rgb(41, 44, 48), rgb(7, 8, 9)), (rgb(5, 6, 7), sub_title)],
+            "{value:?}"
+        );
+        assert_eq!(
+            read(&sub),
+            ([false; 2], sub_negative, [false, sub_invalid]),
+            "{value:?}"
+        );
+    }
+    // with both groups the Header group's own: an invalid text the active title black, a
+    // background the active bar black, a value with a comma Window's, a colour form its colour
+    let both = |background: &str, foreground: &str| {
+        title_bars_of(&format!(
+            "{window}[Colors:Header]\nBackgroundNormal={background}\n\
+             ForegroundNormal={foreground}\n[Colors:Header][Inactive]\n\
+             BackgroundNormal=5,6,7\nForegroundNormal=4,4,4\n"
+        ))
+    };
+    let inactive = (rgb(5, 6, 7), rgb(4, 4, 4));
+    assert_eq!(
+        both("41,44,48", "abc"),
+        [(rgb(41, 44, 48), black), inactive]
+    );
+    assert_eq!(both("", "7,8,9"), [(black, rgb(7, 8, 9)), inactive]);
+    assert_eq!(
+        both("300,x,12", "7,8,9"),
+        [(rgb(32, 35, 38), rgb(7, 8, 9)), inactive]
+    );
+    assert_eq!(
+        both("41,44,48", "#ff0000"),
+        [(rgb(41, 44, 48), red), inactive]
+    );
+    // a missing key the Window set's
+    let header = format!("{window}[Colors:Header]\nBackgroundNormal=41,44,48\n");
+    assert_eq!(title_bars_of(&header), [(rgb(41, 44, 48), white); 2]);
+    assert_eq!(read(&header), ([false; 2], negative, [false; 2]));
+}
+
+/// K1245 (probe Q74, light and dark, the effects off and on): Q74's schemes without a Header
+/// group, `[WM]` and Window's ForegroundNegative, read as a scheme file, give the title bars
+/// `plasma-apply-colorscheme` wrote into `[WM]` for them, each within 1, and the 237,21,2 KWin
+/// drew; read from what the tool wrote, the same.
+#[test]
+fn a_scheme_file_s_title_bars_are_what_plasma_writes_into_wm()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/kde-q74");
+    let near = |got: Option<Color>, want: [u8; 3], at: &str| {
+        let got = got.map(Color::to_srgb8).unwrap_or_default();
+        for (got, want) in got.iter().zip(want) {
+            assert!(got.abs_diff(want) <= 1, "{at}: {got} {want}");
+        }
+    };
+    for (scheme, written) in [
+        ("Q74NoNegOffLight", "apply_off_light"),
+        ("Q74NoNegOnLight", "apply_on_light"),
+        ("Q74NoNegOffDark", "apply_off_dark"),
+        ("Q74NoNegOnDark", "apply_on_dark"),
+    ] {
+        let file = scheme_file(&std::fs::read_to_string(
+            dir.join(format!("{scheme}.colors")),
+        )?);
+        let text = std::fs::read_to_string(dir.join(format!("{written}.kdeglobals")))?;
+        let applied = parsed(&text);
+        let wm = |key: &str| {
+            crate::kde::parse_rgb(&applied.get("WM", key).unwrap_or_default())
+                .map(|c| [c.r, c.g, c.b])
+                .unwrap_or_default()
+        };
+        let bars = file.colors.surfaces.clone().unwrap_or_default();
+        let [active, inactive] =
+            [bars.title_bar, bars.title_bar_inactive].map(Option::unwrap_or_default);
+        near(active.background, wm("activeBackground"), scheme);
+        near(active.foreground, wm("activeForeground"), scheme);
+        near(inactive.background, wm("inactiveBackground"), scheme);
+        near(inactive.foreground, wm("inactiveForeground"), scheme);
+        assert_eq!(
+            file.colors.kde_title_bar_inactive_negative,
+            rgb(237, 21, 2),
+            "{scheme}"
+        );
+        assert_eq!(
+            os_colors_of(&text).and_then(|c| c.kde_title_bar_inactive_negative),
+            rgb(237, 21, 2),
+            "{written}"
+        );
+    }
+    Ok(())
+}
+
+/// K1249, K1250 (probe Q75, light and dark, the effects off and on): Q75's schemes with both
+/// Header groups, Header's ForegroundNegative there (`HNeg`), not in Header (`HNn`), in no group
+/// (`HNnW`), read as a scheme file, give the title bars and the close colour of what
+/// `plasma-apply-colorscheme` wrote for them (`[Colors:Header][Inactive]` Window's, `[WM]` not
+/// drawn), which `q75_s_title_bars_take_what_kwin_draws` checks against KWin: Window's negative,
+/// 218,68,83 where no group has one, never 237,21,2.
+#[test]
+fn a_scheme_file_with_header_groups_is_what_plasma_writes() -> Result<(), Box<dyn std::error::Error>>
+{
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/kde-q75");
+    for (scheme, written) in [("HNeg", "hneg"), ("HNn", "hnn"), ("HNnW", "hnnw")] {
+        for (effects, on) in [("Off", "off"), ("On", "on")] {
+            for (scheme_name, name) in [("Light", "light"), ("Dark", "dark")] {
+                let scheme = format!("Q75{scheme}{effects}{scheme_name}");
+                let written = format!("apply_{written}_{on}_{name}");
+                let file = scheme_file(&std::fs::read_to_string(
+                    dir.join(format!("{scheme}.colors")),
+                )?);
+                let applied = os_colors_of(&std::fs::read_to_string(
+                    dir.join(format!("{written}.kdeglobals")),
+                )?)
+                .unwrap_or_default();
+                let bars = |colors: &OsColors| {
+                    let surfaces = colors.surfaces.clone().unwrap_or_default();
+                    (surfaces.title_bar, surfaces.title_bar_inactive)
+                };
+                assert_eq!(bars(&file.colors), bars(&applied), "{scheme}");
+                assert_eq!(
+                    file.colors.kde_title_bar_inactive_negative,
+                    applied.kde_title_bar_inactive_negative,
+                    "{scheme}"
+                );
+                let negative = if scheme.contains("HNnW") {
+                    rgb(218, 68, 83)
+                } else {
+                    rgb(30, 140, 200)
+                };
+                assert_eq!(
+                    file.colors.kde_title_bar_inactive_negative, negative,
+                    "{scheme}"
+                );
+                assert!(!file.colors.kde_title_bars_from_wm, "{scheme}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Review 85, S2, as probe Q74 measured it: a scheme file without a Header group and without
+/// `[WM]`, for which `plasma-apply-colorscheme` writes `[WM]` from the Window set and no
+/// negative (K1245): the close negative as under `[WM]`, the `[Colors:Window]` key as written,
+/// a `[Colors:Window][Inactive]` subgroup's and the inactive effects changing nothing (K1152,
+/// K1191); 237,21,2 where the key is missing, a value with a comma in a form measured too
+/// (K1234, K1236); none where it is invalid or not read.
+#[test]
+fn a_scheme_file_without_wm_takes_the_window_negative_as_written() {
+    let negative = |text: &str| {
+        scheme_file(&format!(
+            "[Colors:Window]\nBackgroundNormal=32,35,38\n{text}\
+             [Colors:View]\nBackgroundNormal=20,22,24\n"
+        ))
+        .colors
+        .kde_title_bar_inactive_negative
+    };
+    let effects = "[ColorEffects:Inactive]\nEnable=true\n";
+    let sub = "[Colors:Window][Inactive]\nForegroundNegative=4,5,6\n";
+    let wm = rgb(237, 21, 2);
+    assert_eq!(negative(""), wm);
+    assert_eq!(negative(effects), wm);
+    assert_eq!(negative(sub), wm);
+    assert_eq!(negative("ForegroundNegative=300,x,12\n"), wm);
+    for value in ["", "abc", "#f00"] {
+        assert_eq!(
+            negative(&format!("ForegroundNegative={value}\n")),
+            None,
+            "{value:?}"
+        );
+    }
+    let key = "ForegroundNegative=1,2,3\n";
+    for text in [
+        key.to_owned(),
+        format!("{key}{effects}"),
+        format!("{key}{sub}"),
+    ] {
+        assert_eq!(negative(&text), rgb(1, 2, 3), "{text}");
+    }
+}
+
+/// K1231 (probe Q73, the client): a key the Window group lacks is the client's default, each of
+/// the keys the reader reads from the Window set: the status colours, BackgroundAlternate,
+/// ForegroundInactive, DecorationFocus Breeze Light's or both Breezes', DecorationHover
+/// 147,206,233; the file's own keys where written (`dist`); the defaults without a Window group
+/// too (K1239, K1240).
+#[test]
+fn missing_window_keys_are_the_client_s_defaults() -> TestResult {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/kde-q73");
+    let read = |name: &str| -> Result<OsColors, Box<dyn std::error::Error>> {
+        let text = std::fs::read_to_string(dir.join(format!("{name}.kdeglobals")))?;
+        os_colors_of(&text).ok_or_else(|| format!("{name}: no colours").into())
+    };
+    let keys = |c: &OsColors| {
+        (
+            c.status,
+            c.kde_window_alternate_background,
+            c.kde_window_decoration_focus,
+            c.kde_window_decoration_hover,
+            c.surfaces
+                .as_ref()
+                .and_then(|s| s.window)
+                .and_then(|w| w.foreground_muted),
+        )
+    };
+    let defaults = (
+        Some([
+            rgb(218, 68, 83),
+            rgb(246, 116, 0),
+            rgb(39, 174, 96),
+            rgb(61, 174, 233),
+        ]),
+        rgb(227, 229, 231),
+        rgb(61, 174, 233),
+        rgb(147, 206, 233),
+        rgb(112, 125, 138),
+    );
+    let written = (
+        Some([
+            rgb(40, 170, 170),
+            rgb(120, 60, 20),
+            rgb(20, 120, 60),
+            rgb(40, 40, 170),
+        ]),
+        rgb(170, 40, 40),
+        rgb(60, 20, 120),
+        rgb(120, 20, 60),
+        rgb(40, 170, 40),
+    );
+    for scheme in ["light", "dark"] {
+        assert_eq!(
+            keys(&read(&format!("miss10_{scheme}"))?),
+            defaults,
+            "{scheme}"
+        );
+        assert_eq!(keys(&read(&format!("dist_{scheme}"))?), written, "{scheme}");
+    }
+    // without a Window group, in a file that states a scheme, the same (K1239, K1240, probe Q74)
+    assert_eq!(
+        os_colors_of("[Colors:View]\nBackgroundNormal=20,22,24\n").map(|c| keys(&c)),
+        Some(defaults)
+    );
+    Ok(())
 }
 
 /// K1152: `[Colors:Header] ForegroundNegative`, read where the file has no
@@ -2392,18 +2957,29 @@ fn a_missing_window_key_is_breeze_light_s() {
         )),
         Some((rgb(239, 240, 241), rgb(35, 38, 41), rgb(1, 2, 3)))
     );
+    // K1231 (probe Q73): a missing ForegroundInactive the client's #707d8a
+    let muted = rgb(112, 125, 138);
     assert_eq!(
         window(&format!(
             "[Colors:Window]\nBackgroundNormal=32,35,38\n{view}"
         )),
-        Some((rgb(32, 35, 38), rgb(35, 38, 41), None))
+        Some((rgb(32, 35, 38), rgb(35, 38, 41), muted))
     );
-    // a key there in a form not read stays unread (reported), a malformed value not measured
+    // K1234: a value with a comma that is no colour counts as missing (reported); K1235: an
+    // empty or a word value is an invalid colour, none
     assert_eq!(
         window(&format!("[Colors:Window]\nBackgroundNormal=1,2\n{view}")),
-        Some((None, rgb(35, 38, 41), None))
+        Some((rgb(239, 240, 241), rgb(35, 38, 41), muted))
     );
-    assert_eq!(window(view), None);
+    assert_eq!(
+        window(&format!("[Colors:Window]\nBackgroundNormal=abc\n{view}")),
+        Some((None, rgb(35, 38, 41), muted))
+    );
+    // K1239, K1240 (probe Q74): no Window group, Breeze Light's in a file that states a scheme
+    assert_eq!(
+        window(view),
+        Some((rgb(239, 240, 241), rgb(35, 38, 41), muted))
+    );
 }
 
 /// kde.md R1: where the file has a `[Colors:Header]` group the title bars are the Header set's
@@ -2650,7 +3226,11 @@ fn the_button_set_s_hover_and_the_window_s_alternate_are_read() {
     assert_eq!(c.kde_window_decoration_hover, rgb(10, 11, 12));
     let none = os_colors_of("[Colors:Window]\nBackgroundNormal=1,2,3\n").unwrap_or_default();
     assert_eq!(none.kde_button_decoration_hover, None);
-    assert_eq!(none.kde_window_alternate_background, None);
+    // K1231 (probe Q73): a Window group without the key, the client's default
+    assert_eq!(none.kde_window_alternate_background, rgb(227, 229, 231));
+    // K1240 (probe Q74): a file with colour groups but no Window group, the same
+    let none = os_colors_of("[Colors:Button]\nBackgroundNormal=1,2,3\n").unwrap_or_default();
+    assert_eq!(none.kde_window_alternate_background, rgb(227, 229, 231));
 }
 
 const BREEZE_LIGHT_COLORS: &str = include_str!("../../../tests/fixtures/kde/BreezeLight.colors");

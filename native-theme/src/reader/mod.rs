@@ -341,19 +341,52 @@ pub struct OsColors {
     /// reads it: the colour KWin's Breeze close button is lit from, in an
     /// active window too (kde-more.md K1150). Without the `[Inactive]`
     /// subgroup the Header group's (K1213 to K1215); the Window set's where
-    /// the group read lacks the key (K1168, K1169), but none where the Header
-    /// group lacks it without the subgroup and the inactive effects are on
-    /// (not read). Without both Header groups KWin reads
+    /// the group read lacks the key (K1168, K1169; K1233, the inactive
+    /// effects on). Without both Header groups KWin reads
     /// the Window set instead: with `[WM]` the `[Colors:Window]` key, an
     /// `[Inactive]` subgroup changing nothing (K1152, K1191); without `[WM]`
     /// the `[Colors:Window][Inactive]` key where the file has that subgroup,
     /// else the `[Colors:Window]` one (K1167, K1187, K1189), light and dark.
-    /// A Window key missing where the file has a Window group, the
-    /// subgroup's included, is the built-in 218,68,83 KWin lights the button
-    /// from (K1189, K1225 to K1227, probes Q66 and Q70, light and dark: no
-    /// colour of the file near it moving it); `None` where the file has no
-    /// Window group.
+    /// A Window key missing, the subgroup's included, is the built-in
+    /// 218,68,83 KWin lights the button from (K1189, K1225 to K1227, probes
+    /// Q66 and Q70, light and dark: no colour of the file near it moving
+    /// it), the inactive effects on or off (K1232, probe Q73), under both
+    /// Header groups too (K1237, measured with Breeze's `[WM]` in the file,
+    /// without it extrapolated), under the Header group alone, the effects
+    /// on or off, `[WM]` there or not (K1233; K1238, probe Q74), without a
+    /// Window group too (K1239, K1240); under `[WM]` 237,21,2 (K1236,
+    /// K1240). For a scheme file without a Header group and without `[WM]`,
+    /// for which Plasma writes a `[WM]` group from the Window set and no
+    /// negative, the `[Colors:Window]` key as written, 237,21,2 where it is
+    /// missing (K1245). A value with a comma in one of the forms measured
+    /// counts as missing, in the Header groups too where the file has both
+    /// (K1234, K1241); an empty value or a word that names no colour is an
+    /// invalid colour, which lights no close fill (K1235, K1242): `None`; a
+    /// value of a form not measured `None`, the Window set's not standing
+    /// in for a Header one. `None` where the file states no colour set (not
+    /// read).
     pub kde_title_bar_inactive_negative: Option<Color>,
+    /// KDE: whether the active and the inactive title text is an invalid
+    /// `ForegroundNormal` (an empty value or a word that names no colour) of
+    /// the set the title bars are read from: `[Colors:Window]`, or the Header
+    /// group for the active title and `[Colors:Header][Inactive]` for the
+    /// inactive one where the file has both; the inactive effects on or off.
+    /// KWin draws the minimize, maximize and restore glyphs and the resting
+    /// close glyph not at all, hovering minimize, maximize or restore
+    /// lighting nothing, and, with the effects off, the title black, which
+    /// the title bar's foreground then states as #000000 (kde-more.md K1235,
+    /// measured, probe Q73, the Window set without its `[Inactive]`
+    /// subgroup; K1242, probe Q74, the Header groups; light and dark; their
+    /// press not measured; with the effects on not measured, the title's
+    /// colour not stated). Under the Window set the inactive title is
+    /// `[Colors:Window][Inactive]`'s where the file has it, whose values are
+    /// never read as invalid (not measured), so `false` there.
+    pub kde_title_text_invalid: [bool; 2],
+    /// KDE: whether `[Colors:Header] BackgroundNormal` and `ForegroundNormal`
+    /// are written as an invalid colour (kde-more.md K1242) or in a form the
+    /// reader does not read (not measured): the Header set then states none
+    /// of it, the Window set's not standing in.
+    pub kde_header_unread: [bool; 2],
 }
 
 impl OsColors {
@@ -414,6 +447,8 @@ impl OsColors {
             kde_wm_frame: None,
             kde_wm_inactive_frame: None,
             kde_title_bar_inactive_negative: None,
+            kde_title_text_invalid: [false; 2],
+            kde_header_unread: [false; 2],
         }
     }
 
@@ -450,6 +485,8 @@ impl OsColors {
             kde_wm_frame,
             kde_wm_inactive_frame,
             kde_title_bar_inactive_negative,
+            kde_title_text_invalid: _,
+            kde_header_unread: _,
         } = self;
         surfaces
             .as_ref()

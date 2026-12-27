@@ -637,6 +637,16 @@ struct SchemeColors {
     /// [`OsColors::kde_title_bar_inactive_negative`]), `None` where the
     /// system states none.
     close_negative: Option<Color>,
+    /// Whether the active and the inactive title text is an invalid Window
+    /// `ForegroundNormal`, the inactive effects on or off, the minimize,
+    /// maximize and restore fills and glyphs not drawn
+    /// ([`OsColors::kde_title_text_invalid`]; kde-more.md K1235).
+    title_text_invalid: [bool; 2],
+    /// The active and the inactive title's colour where its text is invalid
+    /// ([`Self::title_text_invalid`]), as the system states it: black with
+    /// the inactive effects off (K1235), `None` with them on (not measured);
+    /// `None` elsewhere.
+    invalid_title_ink: [Option<Color>; 2],
 }
 
 /// The light scheme's constants.
@@ -1388,6 +1398,8 @@ const LIGHT: SchemeColors = SchemeColors {
     // `close_negative`: kde-more.md K1150 (measured, probe Q60): `[Colors:Header][Inactive]
     // ForegroundNegative`; K1125: #da4453 in BreezeLight's groups but Selection
     close_negative: Some(srgb8(0xda44_53ff)),
+    title_text_invalid: [false; 2],
+    invalid_title_ink: [None; 2],
 };
 
 /// The dark scheme's constants.
@@ -2076,6 +2088,8 @@ const DARK: SchemeColors = SchemeColors {
     // `close_negative`: kde-more.md K1150 (measured, probe Q60): `[Colors:Header][Inactive]
     // ForegroundNegative`; K1125: #da4453 in BreezeDark's groups but Selection
     close_negative: Some(srgb8(0xda44_53ff)),
+    title_text_invalid: [false; 2],
+    invalid_title_ink: [None; 2],
 };
 
 /// The UI font's family.
@@ -5768,10 +5782,16 @@ fn lay_system_over(c: &mut SchemeColors, os: &OsColors) {
     let (highlight, highlight_fg) = (selection.background, selection.foreground);
     let (focus, hover) = (os.kde_decoration_focus, os.kde_decoration_hover);
     // KColorScheme takes a key the Header group lacks from `[Colors:Window]`
-    // (0.7.2's toolbar colours, `populate_colors`).
+    // (0.7.2's toolbar colours, `populate_colors`); not one it states in a form
+    // the reader does not read (not measured).
+    let [header_bg_unread, header_fg_unread] = os.kde_header_unread;
     let (header_bg, header_fg) = (
-        header.background.or(window_bg),
-        header.foreground.or(window_fg),
+        header
+            .background
+            .or(window_bg.filter(|_| !header_bg_unread)),
+        header
+            .foreground
+            .or(window_fg.filter(|_| !header_fg_unread)),
     );
 
     // The settings, each where stated.
@@ -5814,6 +5834,11 @@ fn lay_system_over(c: &mut SchemeColors, os: &OsColors) {
     );
     replace(&mut c.toolbar_background, header_bg);
     replace(&mut c.header_foreground, header_fg);
+    // A Header text the system states in no colour, read as the title's: not the UI font's
+    // colour, the Window set's text, but the Header set's text in force
+    if header_fg_unread && title_bar.foreground.is_none() {
+        c.title_bar_foreground = Some(c.header_foreground);
+    }
     replace(&mut c.window_alternate, os.kde_window_alternate_background);
     replace(
         &mut c.window_decoration_focus,
@@ -5841,6 +5866,12 @@ fn lay_system_over(c: &mut SchemeColors, os: &OsColors) {
         .then_some([title_bar.foreground, title_bar_inactive.foreground]);
     c.header_group = !(os.kde_no_header_group || os.kde_title_bars_from_wm);
     c.close_negative = os.kde_title_bar_inactive_negative;
+    c.title_text_invalid = os.kde_title_text_invalid;
+    let [active_invalid, inactive_invalid] = c.title_text_invalid;
+    c.invalid_title_ink = [
+        title_bar.foreground.filter(|_| active_invalid),
+        title_bar_inactive.foreground.filter(|_| inactive_invalid),
+    ];
 
     derive(
         c,
@@ -5974,6 +6005,8 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette) {
     c.tooltip_foreground = p.foreground;
     c.title_bar_foreground = Some(p.foreground);
     c.title_bar_inactive_foreground = p.foreground;
+    c.title_text_invalid = [false; 2];
+    c.invalid_title_ink = [None; 2];
     c.window_foreground_muted = p.foreground_muted;
     c.view_foreground_muted = Some(p.foreground_muted);
     c.placeholder = p.foreground_muted;
@@ -6271,8 +6304,10 @@ fn stated_surface(surface: SurfaceColors) -> Option<SurfaceColors> {
 /// K1166's rule from it). Without that subgroup the Header group's own key
 /// goes through the effects against the Header group's background, the
 /// inactive title bar's then (K1213 to K1215, probe Q71, light and dark);
-/// where the Header group lacks the key there, the reader states none under
-/// the effects (not read). Where `[Colors:Header][Inactive]` lacks the key
+/// where the Header group lacks the key there, the Window set's negative the
+/// reader gives, 218,68,83 where Window lacks it too, goes through the
+/// effects the same way, over the Header group's background (K1233, probe
+/// Q73, light and dark). Where `[Colors:Header][Inactive]` lacks the key
 /// the Window set's negative the reader gives stands in and goes through the
 /// effects the same way, against the subgroup's background (K1209). Where
 /// the title bars are `[WM]`'s KWin takes the negative as written (K1191).
@@ -11421,8 +11456,8 @@ const CLOSE_PRESSED_DARKER: u32 = 200;
 /// A hovered close button's fill in the active window, from the negative
 /// colour `n` (kde-more.md K1151, probe Q60: n.lighter(150), 168 of 168
 /// readings with the other two rules; K1125: #ff98a2 from #da4453):
-/// [`qcolor_value_scaled`] with the value times 150 / 100; `None` for a
-/// translucent `n`, which was not read.
+/// [`qcolor_value_scaled`] with the value times 150 / 100, a translucent
+/// `n`'s alpha kept (K1243, K1244).
 fn close_hover_active(n: Color) -> Option<Color> {
     qcolor_value_scaled(n, |value| {
         value.checked_mul(CLOSE_HOVER_LIGHTER)?.checked_div(100)
@@ -11431,15 +11466,15 @@ fn close_hover_active(n: Color) -> Option<Color> {
 
 /// A pressed close button's fill, from the negative colour `n`, active and
 /// inactive (kde-more.md K1151, probe Q60: n.darker(200); K1126: #6d2229
-/// from #da4453): [`qcolor_value_scaled`] with the value times 100 / 200;
-/// `None` for a translucent `n`, which was not read.
+/// from #da4453): [`qcolor_value_scaled`] with the value times 100 / 200, a
+/// translucent `n`'s alpha kept (K1243, K1244).
 fn close_pressed(n: Color) -> Option<Color> {
     qcolor_value_scaled(n, |value| {
         value.checked_mul(100)?.checked_div(CLOSE_PRESSED_DARKER)
     })
 }
 
-/// The opaque colour `n` with its HSV value scaled by `scale`, as Qt's
+/// The colour `n` with its HSV value scaled by `scale`, as Qt's
 /// `QColor::lighter` and `darker` give it: each 8-bit channel c widened to
 /// 16 bits (c · 257); the saturation (max − min) / max · 65535 and the hue
 /// in hundredths of a degree, each worked out in single precision and
@@ -11450,14 +11485,14 @@ fn close_pressed(n: Color) -> Option<Color> {
 /// is written from Qt's own results, not from its source (D10): it gives
 /// each of the 2197 colours of `tests/fixtures/qt-qcolor-lighter-darker.txt`
 /// (PySide6 6.12.1) for lighter(150) and darker(200), where the same
-/// arithmetic in double precision misses 26. `None` for a translucent `n`.
+/// arithmetic in double precision misses 26. A translucent `n` keeps its
+/// alpha (kde-more.md K1243, K1244, measured, probe Q74, light and dark: a
+/// negative 0,128,0 at alpha 128 lit as #00c000 and #004000 at alpha 128
+/// over the bar, the alpha measured being 128).
 fn qcolor_value_scaled(n: Color, scale: impl Fn(u32) -> Option<u32>) -> Option<Color> {
     const FULL: u32 = u16::MAX as u32;
     const WIDEN: u32 = 257;
     let [r, g, b, a] = n.to_srgb8();
-    if a != u8::MAX {
-        return None;
-    }
     let single = |v: u32| u16::try_from(v).ok().map(f32::from);
     let rounded = |x: f32| u32::try_from((f64::from(x) + 0.5).floor() as i64).ok();
     let [r, g, b] = [r, g, b].map(|c| u32::from(c).saturating_mul(WIDEN));
@@ -11527,7 +11562,9 @@ fn qcolor_value_scaled(n: Color, scale: impl Fn(u32) -> Option<u32>) -> Option<C
 
 /// The foreground's alpha over the bar on a pressed minimize, maximize or
 /// restore button (kde-more.md K1126: a fit per reading 0.299 to 0.305 over
-/// 12 readings; 0.30 reproduces each within 1 per channel).
+/// 12 readings; 0.30 reproduces each within 1 per channel); times the
+/// foreground's own alpha where it has one (K1243, K1244, probe Q74: a title
+/// text at alpha 128 pressed at 0.15 within 1).
 const CAPTION_BUTTON_PRESSED_ALPHA: f32 = 0.30;
 
 /// The window's chrome, in the active window or, where `active` is false,
@@ -11611,13 +11648,26 @@ fn window(
     ] {
         frame_maximized.apply(&prop);
     }
-    let (title_bar_fill, title_color) = if active {
-        (c.title_bar_background, c.title_bar_foreground)
+    // K1235 (measured, probe Q73, light and dark): under an invalid Window ForegroundNormal KWin
+    // draws the minimize, maximize and restore glyphs and fills not at all and, with the inactive
+    // effects off, the title black; the title's colour the system's alone there, none with the
+    // effects on (not measured)
+    let [active_invalid, inactive_invalid] = c.title_text_invalid;
+    let [active_invalid_ink, inactive_invalid_ink] = c.invalid_title_ink;
+    let (title_bar_fill, title_color, invalid_title) = if active {
+        let color = if active_invalid {
+            active_invalid_ink
+        } else {
+            c.title_bar_foreground
+        };
+        (c.title_bar_background, color, active_invalid)
     } else {
-        (
-            c.title_bar_inactive_background,
-            Some(c.title_bar_inactive_foreground),
-        )
+        let color = if inactive_invalid {
+            inactive_invalid_ink
+        } else {
+            Some(c.title_bar_inactive_foreground)
+        };
+        (c.title_bar_inactive_background, color, inactive_invalid)
     };
     let mut title_bar = PartStyle::default();
     title_bar.apply(&fill(title_bar_fill));
@@ -11761,8 +11811,10 @@ fn window(
     // (probe Q62: darker(200), not floor(n / 2)): hovered active n.lighter(150), hovered inactive
     // n, pressed n.darker(200) ([`close_hover_active`], [`close_pressed`]); stated where the
     // system states n, by the title bars' source ([`OsColors::kde_title_bar_inactive_negative`]:
-    // K1152, K1167 to K1169, K1187, K1189, K1191), through the inactive effects under the Window
-    // set's and the Header set's ([`lay_close_negative_effects_over`], K1190, K1207 to K1209;
+    // K1152, K1167 to K1169, K1187, K1189, K1191; the built-in values K1225 to K1227, K1232,
+    // K1233, K1236, K1237, probe Q73; none for an invalid one, K1235), through the inactive
+    // effects under the Window set's and the Header set's ([`lay_close_negative_effects_over`],
+    // K1190, K1207 to K1209, K1232, K1233, K1237;
     // K1213 to K1215: without `[Colors:Header][Inactive]` the Header group's own key, over its
     // background).
     // K1152, without both Header groups and with
@@ -11788,15 +11840,18 @@ fn window(
         c.wm_title_foregrounds
             .map(|[active_ink, inactive_ink]| if active { active_ink } else { inactive_ink })
     };
-    let foreground = title_ink.unwrap_or_else(|| {
-        c.title_bar_foreground.map(|ink| {
-            if active {
-                ink
-            } else {
-                c.title_bar_inactive_foreground
-            }
+    // K1235: under an invalid Window ForegroundNormal no foreground (`invalid_title` above)
+    let foreground = title_ink
+        .unwrap_or_else(|| {
+            c.title_bar_foreground.map(|ink| {
+                if active {
+                    ink
+                } else {
+                    c.title_bar_inactive_foreground
+                }
+            })
         })
-    });
+        .filter(|_| !invalid_title);
     let close_colors = c.close_negative.and_then(|n| {
         let lit = close_hover_active(n)?;
         let hover = if active { lit } else { n };
@@ -11845,7 +11900,7 @@ fn window(
             foreground
                 .map(|fg| {
                     [
-                        fill(translucent(fg, CAPTION_BUTTON_PRESSED_ALPHA)),
+                        fill(translucent(fg, CAPTION_BUTTON_PRESSED_ALPHA * fg.a)),
                         pill.clone(),
                     ]
                 })
@@ -11879,7 +11934,10 @@ fn window(
     // and a `[WM]` one, `[WM] activeForeground`, its `inactiveForeground` in an inactive window,
     // each where stated; K1144: with neither, the Window set's ForegroundNormal in both states;
     // K953: a colour icon in its own colours
-    let icon_ink = title_ink.unwrap_or(Some(c.window_foreground));
+    // (K1235: under an invalid title text not read, none)
+    let icon_ink = title_ink
+        .unwrap_or(Some(c.window_foreground))
+        .filter(|_| !invalid_title);
     let icon_props: Vec<IconProp> = bar
         .map(|bar| IconProp::Size(bar.side))
         .into_iter()
@@ -11920,6 +11978,12 @@ fn window(
             [IconProp::Color(title_bar_fill)],
         )
         .build();
+    // An invalid title text whose colour the system does not state: the title's colour unstated,
+    // not the UI font's
+    let mut title_label = label(font, title_color);
+    if invalid_title && title_color.is_none() {
+        title_label.stated = title_label.stated.difference(TextStated::COLOR);
+    }
     let mut chrome = WindowChrome::new(
         WidgetOrigin::Native,
         None,
@@ -11928,7 +11992,7 @@ fn window(
         title_bar,
         title_bar_maximized,
         tools_area,
-        label(font, title_color),
+        title_label,
         caption_button,
         caption_icon,
     );

@@ -69,8 +69,9 @@ pub enum TabInteraction {
     ///   on the buttons; the times read, under load, agree), until the end.
     /// * **A drag**, where the application lets the tabs be moved
     ///   (`QTabBar::setMovable`; kde-more.md K1175, K1178 to K1180, probes
-    ///   Q63 and Q64, a bar alone; K1228, K1229, probe Q70, light, both
-    ///   directions, expanding or not): the dragged tab, current from the
+    ///   Q63 and Q64, a bar alone; K1229, probe Q70, light, both directions,
+    ///   expanding or not; K1228, the same probe, light and dark): the
+    ///   dragged tab, current from the
     ///   press, is drawn in its selected look at the pointer's offset over
     ///   the other tabs, a picture of it taken once when the drag starts and
     ///   kept unchanged until the release, swaps included. That picture

@@ -32,7 +32,7 @@ use super::{
 use crate::color::Color;
 use crate::error::Error;
 use crate::icons::IconSizes;
-use crate::kde::colors::{get_color, kconfig_bool};
+use crate::kde::colors::{get_color, kconfig_bool, kconfig_colour};
 use crate::kde::{
     caret_blink, create_kde_parser, icon_theme, parse_icon_sizes_from_index_theme, read_breezerc,
     read_kcmfonts, read_kconfig, read_kdeglobals, read_kwinrc,
@@ -448,7 +448,8 @@ fn look_and_feel_files(
 /// The colour scheme file `text` as Plasma writes it into `kdeglobals`
 /// without an accent (kde-more.md K156 to K158; colorsapplicator.cpp
 /// `applyScheme` at plasma-workspace v6.8.4): its colours as [`os_colors`]
-/// reads them, but `[Colors:Header][Inactive]` the `[Colors:Window]` keys
+/// reads them, but `[Colors:Header][Inactive]` the `[Colors:Window]` keys,
+/// `[Colors:Window][Inactive]` not read (K1249, measured, probe Q75),
 /// where the file has both groups and no `TintFactor` (with one, Plasma tints
 /// the file's own, which the colours keep: K157), and the title bars from `[WM]`, which
 /// Plasma writes, where it has no Header group; with `[General]
@@ -482,10 +483,19 @@ pub(crate) fn scheme_file(text: &str) -> KdeSchemeFile {
     colors.kde_no_header_group = !has_header;
     // Neither a Header group nor `[WM]`: Plasma writes KColorScheme's Header colours into `[WM]`,
     // which are the Window set's active keys, the inactive pair through the Inactive effects
-    // (`[Colors:Window][Inactive]` not read); KWin takes `[WM]` as written.
+    // (`[Colors:Window][Inactive]` not read); KWin takes `[WM]` as written (kde-more.md K1245,
+    // measured, probe Q74: `plasma-apply-colorscheme` writes `[WM]` from the Window set, through
+    // the effects where they are on, and no negative). The close button's negative then as under
+    // `[WM]`: the Window group's key raw (K1152, K1191), 237,21,2 where it is missing (K1245).
+    // With both Header groups the tool writes `[WM]` from them, which KWin does not draw: it
+    // draws the Header groups as written, the subgroup Window's, the close Window's negative or
+    // 218,68,83 (K1249, K1250, probe Q75).
     if !has_header && !has_group(&file, "WM") {
-        let background = window_value(&file, WINDOW, "BackgroundNormal");
-        let foreground = window_value(&file, WINDOW, "ForegroundNormal");
+        let background = window_title_value(&file, WINDOW, "BackgroundNormal");
+        let foreground = window_title_value(&file, WINDOW, "ForegroundNormal");
+        let [invalid, _] = title_text_invalid(&file);
+        colors.kde_title_text_invalid = [invalid; 2];
+        colors.kde_title_bar_inactive_negative = wm_close_negative(&file);
         let effects = colors.kde_effects.and_then(|e| e.inactive);
         let inactive = |own: Option<Color>, kind| match (own, background, effects) {
             (Some(own), Some(set_bg), Some(effects)) => Some(eight_bit(kde_effects(
@@ -1081,19 +1091,20 @@ fn os_colors(ini: &Ini) -> OsColors {
     let view = |key: &str| color(ini, "Colors:View", key);
     // Of the Window set, where Kirigami's message and badge stand, as they set no `colorSet` of
     // their own (platformtheme.cpp `PlatformThemeData`, controls/InlineMessage.qml,
-    // controls/Badge.qml at kirigami v6.33.0).
+    // controls/Badge.qml at kirigami v6.33.0); a missing key the client's default
+    // (`WINDOW_DEFAULTS`, kde-more.md K1231).
     let status = [
         "ForegroundNegative",
         "ForegroundNeutral",
         "ForegroundPositive",
         "ForegroundActive",
     ]
-    .map(|key| color(ini, "Colors:Window", key));
+    .map(|key| window_group_value(ini, key));
     let (title_bar, title_bar_inactive) = title_bars(ini);
     let surfaces = OsSurfaceOverrides {
         window: window_set(ini),
         view: set(ini, "Colors:View", true),
-        header: set(ini, "Colors:Header", false),
+        header: header_set(ini),
         tooltip: set(ini, "Colors:Tooltip", false),
         title_bar,
         title_bar_inactive,
@@ -1127,13 +1138,20 @@ fn os_colors(ini: &Ini) -> OsColors {
             .and_then(|v| v.trim().parse::<i32>().ok()),
         kde_effects: color_effects(ini),
         kde_button_decoration_hover: color(ini, "Colors:Button", "DecorationHover"),
-        kde_window_alternate_background: color(ini, "Colors:Window", "BackgroundAlternate"),
-        kde_window_decoration_focus: color(ini, "Colors:Window", "DecorationFocus"),
-        kde_window_decoration_hover: color(ini, "Colors:Window", "DecorationHover"),
+        kde_window_alternate_background: window_group_value(ini, "BackgroundAlternate"),
+        kde_window_decoration_focus: window_group_value(ini, "DecorationFocus"),
+        kde_window_decoration_hover: window_group_value(ini, "DecorationHover"),
         kde_title_bars_from_wm: title_bar_source(ini) == TitleBarSource::Wm,
         kde_wm_frame: color(ini, "WM", "frame"),
         kde_wm_inactive_frame: color(ini, "WM", "inactiveFrame"),
         kde_title_bar_inactive_negative: inactive_header_negative(ini),
+        kde_title_text_invalid: title_text_invalid(ini),
+        kde_header_unread: ["BackgroundNormal", "ForegroundNormal"].map(|key| {
+            matches!(
+                scheme_key(ini, HEADER, key),
+                SchemeKey::Invalid | SchemeKey::Unread
+            )
+        }),
         ..OsColors::default()
     };
     // A file that states nothing of the scheme leaves the preset's, which has a Header group.
@@ -1165,22 +1183,247 @@ const WINDOW: &str = "Colors:Window";
 /// The `[Inactive]` subgroup of the Window colour set.
 const WINDOW_INACTIVE: &str = "Colors:Window][Inactive";
 
-/// KColorScheme's `defaultWindowColors` `Background` and `Normal`, the Window
-/// set's `BackgroundNormal` and `ForegroundNormal` where its group does not
-/// state them (kcolorscheme.cpp `defaultWindowColors`, `loadSerializedColors`
+/// The Window set's twelve keys where its group does not state them, as the
+/// client and KWin take them, light and dark alike: `BackgroundNormal` and
+/// `ForegroundNormal` KColorScheme's `defaultWindowColors` `Background` and
+/// `Normal` (kcolorscheme.cpp `defaultWindowColors`, `loadSerializedColors`
 /// at kcolorscheme v6.33.0; kde-more.md K1227, measured, probe Q70: a Breeze
 /// Dark file whose Window group lacks both, KWin's title bar and the
-/// client's Window and WindowText #eff0f1 and #232629, Breeze Light's), and
-/// the `ForegroundNegative` KWin's Breeze close button is lit from where the
-/// Window group or its `[Inactive]` subgroup lacks it, 218,68,83 (K1225,
-/// K1226, measured, probe Q70, light and dark: no colour of the file within
-/// 131 of it, nor a scheme file the file names, moving it; which library
-/// holds it not traced, D10).
-const WINDOW_DEFAULTS: [(&str, [u8; 3]); 3] = [
+/// client's Window and WindowText #eff0f1 and #232629, Breeze Light's); the
+/// `ForegroundNegative` KWin's Breeze close button is lit from where the
+/// Window group or its `[Inactive]` subgroup lacks it without `[WM]`, and
+/// the client's, 218,68,83 (K1225, K1226, measured, probe Q70, light and
+/// dark: no colour of the file within 131 of it, nor a scheme file the file
+/// names, moving it; K1231, probe Q73, the client); the other nine the
+/// client's, each read missing alone in a dark and a light file (K1231,
+/// measured, probe Q73): `BackgroundAlternate`, `ForegroundInactive` and
+/// `ForegroundLink` Breeze Light's, `ForegroundActive`,
+/// `ForegroundVisited`, `ForegroundNeutral`, `ForegroundPositive` and
+/// `DecorationFocus` the value both Breezes hold, `DecorationHover` 147,206,233
+/// in both, neither Breeze's. Which library holds them not traced (D10).
+const WINDOW_DEFAULTS: [(&str, [u8; 3]); 12] = [
     ("BackgroundNormal", [239, 240, 241]),
     ("ForegroundNormal", [35, 38, 41]),
     ("ForegroundNegative", [218, 68, 83]),
+    ("BackgroundAlternate", [227, 229, 231]),
+    ("ForegroundInactive", [112, 125, 138]),
+    ("ForegroundLink", [41, 128, 185]),
+    ("ForegroundActive", [61, 174, 233]),
+    ("ForegroundVisited", [155, 89, 182]),
+    ("ForegroundNeutral", [246, 116, 0]),
+    ("ForegroundPositive", [39, 174, 96]),
+    ("DecorationFocus", [61, 174, 233]),
+    ("DecorationHover", [147, 206, 233]),
 ];
+
+/// The `ForegroundNegative` KWin's Breeze close button is lit from where the
+/// title bars are `[WM]`'s and the Window group lacks the key, 237,21,2, as
+/// written, light and dark, the inactive effects on or off, a
+/// `[Colors:Window][Inactive]` subgroup's key or none changing nothing,
+/// under two `[WM]` sets (kde-more.md K1236, measured, probe Q73: no input
+/// file holds it; which library holds it not traced, D10). The client's is
+/// 218,68,83 there ([`WINDOW_DEFAULTS`]).
+const WM_CLOSE_NEGATIVE: [u8; 3] = [237, 21, 2];
+
+/// The title text KWin draws where the Window set's `ForegroundNormal` is an
+/// invalid colour ([`SchemeKey::Invalid`]): black, light and dark, active
+/// and inactive (kde-more.md K1235, measured, probe Q73, the inactive
+/// effects off).
+const INVALID_TITLE_TEXT: [u8; 3] = [0, 0, 0];
+
+/// A colour key of a colour set as KConfig and KColorScheme take it, in the
+/// forms measured; every other value the reader does not read is
+/// [`SchemeKey::Unread`].
+#[derive(Clone, Copy, PartialEq)]
+enum SchemeKey {
+    /// The colour written: in `[Colors:Window]` and `[Colors:Header]` in
+    /// each form [`kconfig_colour`] reads (kde-more.md K1243, K1244,
+    /// measured, probe Q74), elsewhere three numbers.
+    Colour(Color),
+    /// Not there, or, in `[Colors:Window]`, and in `[Colors:Header]` and
+    /// `[Colors:Header][Inactive]` where the file has both, a value with a
+    /// comma that is no colour in one of the forms measured
+    /// ([`is_measured_comma_form`]: "300,x,12", "10,20", "300,40,12"), which
+    /// the client and KWin fill as a missing key (kde-more.md K1234, probe
+    /// Q73; K1241, probe Q74: a Header value Window's, for the subgroup
+    /// too; measured, light and dark).
+    Missing,
+    /// In the same groups, an empty value or a lower-case word that names
+    /// no colour ([`is_invalid_word`]): an invalid colour to the client
+    /// (`isValid()` false) and to KWin, which draws the title black and the
+    /// caption buttons' glyphs and fills it lights from it not at all
+    /// (K1235, probe Q73: Window's "abc" and empty; K1242, probe Q74: the
+    /// same in the Header groups, a bar black where it is the background;
+    /// measured, light and dark).
+    Invalid,
+    /// A value the reader does not read in any other form, such as `#f00`,
+    /// an upper-case word, two numbers with spaces or four with a sign;
+    /// under a lone `[Colors:Header]` a value no colour; in the Window
+    /// set's `[Inactive]` subgroup a value no three numbers; in
+    /// `[Colors:Header][Inactive]` a value of another colour form (not
+    /// measured: none, and no other key stands in for it).
+    Unread,
+}
+
+/// Whether `value` is no colour that KWin and the client hold as an invalid
+/// one (kde-more.md K1235, K1242): empty, or a word of lower-case ASCII
+/// letters that is no colour name
+/// ([`SVG_COLOUR_KEYWORDS`](crate::kde::colors::SVG_COLOUR_KEYWORDS); "abc" measured,
+/// the rest by the cited list, whose names doc.qt.io's `QColor` gives as
+/// valid, an unknown one invalid) and not `transparent`, which that page
+/// names too (not measured).
+fn is_invalid_word(value: &str) -> bool {
+    value.is_empty()
+        || (value.bytes().all(|b| b.is_ascii_lowercase())
+            && value != "transparent"
+            && kconfig_colour(value).is_none())
+}
+
+/// Whether `value` has one of the forms with a comma that probe Q73 wrote as
+/// a `[Colors:Window]` key and KWin and the client took as missing
+/// (kde-more.md K1234): two fields of digits ("10,20"), or three fields of
+/// digits or ASCII letters that are no colour, a letter field among them
+/// ("300,x,12") or a number past 255 ("300,40,12").
+fn is_measured_comma_form(value: &str) -> bool {
+    let fields: Vec<&str> = value.split(',').collect();
+    let digits = |field: &&str| !field.is_empty() && field.bytes().all(|b| b.is_ascii_digit());
+    let letters =
+        |field: &&str| !field.is_empty() && field.bytes().all(|b| b.is_ascii_alphabetic());
+    match fields.as_slice() {
+        [_, _] => fields.iter().all(digits),
+        [_, _, _] => {
+            fields.iter().all(|field| digits(field) || letters(field))
+                && crate::kde::parse_rgb(value).is_none()
+        }
+        _ => false,
+    }
+}
+
+/// The colour set's `key` in `section` (`[Colors:Window]`, the Header set's
+/// groups or an `[Inactive]` subgroup) as [`SchemeKey`] sorts it, by the
+/// forms measured in each.
+fn scheme_key(ini: &Ini, section: &str, key: &str) -> SchemeKey {
+    let Some(value) = ini.get(section, key) else {
+        return SchemeKey::Missing;
+    };
+    let both_headers = has_group(ini, HEADER) && has_group(ini, HEADER_INACTIVE);
+    // (every colour form read, malformed values sorted as measured)
+    let (forms, sorted) = match section {
+        WINDOW => (true, true),
+        HEADER => (true, both_headers),
+        HEADER_INACTIVE => (false, true),
+        _ => (false, false),
+    };
+    let colour = if forms {
+        kconfig_colour(&value)
+    } else {
+        color(ini, section, key)
+    };
+    match colour {
+        Some(colour) => SchemeKey::Colour(colour),
+        None if sorted && is_measured_comma_form(&value) => SchemeKey::Missing,
+        None if sorted && is_invalid_word(&value) => SchemeKey::Invalid,
+        None => SchemeKey::Unread,
+    }
+}
+
+/// Whether the file states a colour scheme, a `[Colors:*]` group: where it
+/// lacks `[Colors:Window]` then, KWin and the client take the Window set's
+/// defaults, Breeze Light's in a dark scheme too ([`WINDOW_DEFAULTS`];
+/// kde-more.md K1239, with both Header groups, K1240, with neither,
+/// measured, probe Q74, light and dark). A file without one states no
+/// scheme (not measured as such: the preset's).
+fn states_a_scheme(ini: &Ini) -> bool {
+    ini.get_map_ref()
+        .iter()
+        .any(|(section, keys)| section.starts_with("Colors:") && !keys.is_empty())
+}
+
+/// The Window set's `key` in `section` as KColorScheme reads it: the
+/// section's colour, else, where the key is missing ([`SchemeKey::Missing`]),
+/// the default ([`WINDOW_DEFAULTS`]), so a key the `[Inactive]` subgroup
+/// lacks is not the active group's; none where it is an invalid colour, which
+/// the client holds as no colour (kde-more.md K1235), or unread.
+fn window_value(ini: &Ini, section: &str, key: &str) -> Option<Color> {
+    match scheme_key(ini, section, key) {
+        SchemeKey::Colour(colour) => Some(colour),
+        SchemeKey::Missing => default_of(&WINDOW_DEFAULTS, key),
+        SchemeKey::Invalid | SchemeKey::Unread => None,
+    }
+}
+
+/// [`window_value`] where the file states a scheme ([`states_a_scheme`]),
+/// its Window group or not, none without one, as no window colour is stated
+/// then.
+fn window_group_value(ini: &Ini, key: &str) -> Option<Color> {
+    states_a_scheme(ini)
+        .then(|| window_value(ini, WINDOW, key))
+        .flatten()
+}
+
+/// The colour KWin draws for an invalid colour where it is a title bar's
+/// text or, in the Header groups, its background, with the inactive effects
+/// off ([`INVALID_TITLE_TEXT`]; kde-more.md K1235, K1242); with them on not
+/// measured, none.
+fn invalid_title_colour(ini: &Ini) -> Option<Color> {
+    let [r, g, b] = INVALID_TITLE_TEXT;
+    (!inactive_effects_on(ini)).then(|| Color::from_srgb8(r, g, b, u8::MAX))
+}
+
+/// The title bar's colour `key` KWin takes from the Window set's `section`:
+/// [`window_value`]'s, but black for an invalid `ForegroundNormal` with the
+/// inactive effects off ([`invalid_title_colour`]).
+fn window_title_value(ini: &Ini, section: &str, key: &str) -> Option<Color> {
+    match scheme_key(ini, section, key) {
+        SchemeKey::Invalid if key == "ForegroundNormal" => invalid_title_colour(ini),
+        _ => window_value(ini, section, key),
+    }
+}
+
+/// The title bar's colour `key` KWin takes from the Header set's `section`:
+/// [`header_value`]'s, but black for an invalid `BackgroundNormal` or
+/// `ForegroundNormal` with the inactive effects off, the state's bar or title
+/// (kde-more.md K1242, measured, probe Q74, light and dark, both Header
+/// groups; [`invalid_title_colour`]).
+fn header_title_value(ini: &Ini, section: &str, key: &str) -> Option<Color> {
+    match scheme_key(ini, section, key) {
+        SchemeKey::Invalid => invalid_title_colour(ini),
+        _ => header_value(ini, section, key),
+    }
+}
+
+/// Whether the active and the inactive title text of `ini` is an invalid
+/// `ForegroundNormal` ([`SchemeKey::Invalid`]) of the set KWin reads the
+/// title bars from ([`title_bar_source`]), the inactive effects on or off:
+/// KWin draws its glyphs and the fills it lights from it not at all, and the
+/// title black with the effects off ([`window_title_value`],
+/// [`header_title_value`]; kde-more.md K1235, measured, probe Q73, the
+/// Window set without its `[Inactive]` subgroup; K1242, probe Q74, the
+/// Header group for the active state and `[Colors:Header][Inactive]` for the
+/// inactive one; with the effects on not measured, the title's colour then
+/// not stated). The inactive one is the set's `[Inactive]` subgroup's where
+/// the file has it; the Window set's subgroup's values the reader sorts as
+/// missing or unread alone, never invalid ([`SchemeKey::Unread`]), so that
+/// it is false there, and the active one with that subgroup there was not
+/// measured either.
+fn title_text_invalid(ini: &Ini) -> [bool; 2] {
+    let invalid =
+        |section: &str| scheme_key(ini, section, "ForegroundNormal") == SchemeKey::Invalid;
+    let (group, sub) = match title_bar_source(ini) {
+        TitleBarSource::Header => (HEADER, HEADER_INACTIVE),
+        TitleBarSource::Window if states_a_scheme(ini) => (WINDOW, WINDOW_INACTIVE),
+        TitleBarSource::Window | TitleBarSource::Wm => return [false; 2],
+    };
+    let inactive = if has_group(ini, sub) { sub } else { group };
+    [invalid(group), invalid(inactive)]
+}
+
+/// Whether `ini`'s `[ColorEffects:Inactive]` effects are on, off where the
+/// group or its `Enable` is missing (KColorScheme's default).
+fn inactive_effects_on(ini: &Ini) -> bool {
+    state_effects(ini, "ColorEffects:Inactive", &INACTIVE_DEFAULTS, false)
+        .is_some_and(|e| e.enabled)
+}
 
 /// Where the title bars `ini` states come from, as KWin chooses (kwin v6.8.4
 /// decorationpalette.cpp, `DecorationPalette::update`; kde.md R1).
@@ -1223,9 +1466,13 @@ fn title_bar_source(ini: &Ini) -> TitleBarSource {
 /// ([`title_bar_source`]): the Header set's or the Window set's
 /// `BackgroundNormal` and `ForegroundNormal`, the inactive ones from the
 /// set's `[Inactive]` subgroup where the file has it, else the active ones
-/// ([`header_value`], [`window_value`]); else `[WM]`'s four keys, each where
-/// stated. Where KWin takes the Window set and the file has no group of it,
-/// no title bar is stated, as no window colour is.
+/// ([`header_title_value`], [`window_title_value`]); else `[WM]`'s four
+/// keys, each where stated. Where KWin takes the Window set and the file
+/// has no group of it, the Window set's defaults, Breeze Light's (kde-more.md
+/// K1240, measured, probe Q74, light and dark); where the file states no
+/// scheme ([`states_a_scheme`]), no title bar. KWin's bar reads none of the
+/// Window set's other keys, written or missing (K1230, measured, probe Q73,
+/// light and dark).
 fn title_bars(ini: &Ini) -> (Option<SurfaceColors>, Option<SurfaceColors>) {
     let pairs = |group: &str, inactive: &str, value: fn(&Ini, &str, &str) -> Option<Color>| {
         let inactive = if has_group(ini, inactive) {
@@ -1243,9 +1490,9 @@ fn title_bars(ini: &Ini) -> (Option<SurfaceColors>, Option<SurfaceColors>) {
         (pair(group), pair(inactive))
     };
     match title_bar_source(ini) {
-        TitleBarSource::Header => pairs(HEADER, HEADER_INACTIVE, header_value),
-        TitleBarSource::Window if has_group(ini, WINDOW) => {
-            pairs(WINDOW, WINDOW_INACTIVE, window_value)
+        TitleBarSource::Header => pairs(HEADER, HEADER_INACTIVE, header_title_value),
+        TitleBarSource::Window if states_a_scheme(ini) => {
+            pairs(WINDOW, WINDOW_INACTIVE, window_title_value)
         }
         TitleBarSource::Window => (None, None),
         TitleBarSource::Wm => (
@@ -1271,78 +1518,122 @@ fn title_bars(ini: &Ini) -> (Option<SurfaceColors>, Option<SurfaceColors>) {
 ///   subgroup, else the Header group's, as the inactive title bar is
 ///   ([`title_bars`]) (kde-more.md K1150); where the chosen group lacks the
 ///   key, the Window set's, never the Header group's (K1168 the subgroup
-///   without the key, K1169 the Header group without the key and without
-///   the subgroup, light and dark); the Header group's own key without the
-///   subgroup, the inactive effects on or off (K1213 to K1215, probe Q71,
-///   light and dark); none for the Header group without the key and without
-///   the subgroup where the `[ColorEffects:Inactive]` effects are on, as
-///   K1169 read its stand-in with them off alone;
+///   without the key; K1248, probe Q75, the same with the Header group's key
+///   there, the effects off and on; K1169 the Header group without the key and without
+///   the subgroup, light and dark; K1233, probe Q73, the same with the
+///   inactive effects on); the Header group's own key without the subgroup,
+///   the inactive effects on or off (K1213 to K1215, probe Q71, light and
+///   dark); where the Window group lacks it too, the built-in 218,68,83
+///   ([`WINDOW_DEFAULTS`]): with both Header groups the effects on or off
+///   (K1237, measured with Breeze's `[WM]` in the file; without `[WM]`
+///   extrapolated, as `[WM]` changed nothing under the Header groups in
+///   K1170 and K1211), with the Header group alone the effects on (K1233)
+///   or off, `[WM]` there or not (K1238, probe Q74, light and dark); a
+///   Header value with a comma in a form measured as a missing key, the
+///   subgroup's too (K1241); an invalid one none: an invalid
+///   `[Colors:Header][Inactive]` negative draws no close fill (K1242); a
+///   Header key the reader does not read ([`SchemeKey::Unread`]) none, the
+///   Window set's not standing in for it (not measured);
 /// * the Window set: `[Colors:Window][Inactive]`'s where the file has that
 ///   subgroup (K1189, light and dark), else the Window group's (K1167,
 ///   K1187); where the subgroup lacks the key, the built-in 218,68,83, not
-///   the Window group's (K1189, K1225, K1226, light and dark);
+///   the Window group's (K1189, K1225, K1226, light and dark), and where the
+///   Window group lacks it without the subgroup the same (K1226, K1227),
+///   the `[ColorEffects:Inactive]` effects on or off (K1232, probe Q73,
+///   light and dark);
 /// * `[WM]`: the Window group's, a `[Colors:Window][Inactive]` subgroup's
-///   changing nothing (K1152; K1191, light and dark).
+///   changing nothing (K1152; K1191, light and dark); where the Window group
+///   lacks it, 237,21,2 ([`WM_CLOSE_NEGATIVE`]; K1236, probe Q73).
 ///
-/// Where the Window set's key is read and the file, having a Window group,
-/// lacks it, the built-in 218,68,83 ([`WINDOW_DEFAULTS`]; K1226, K1227);
-/// none where the file has no Window group.
+/// The built-in colours where the file states a scheme ([`states_a_scheme`]),
+/// its Window group or not (K1239, K1240, probe Q74: without the Window
+/// group 218,68,83, or under `[WM]` 237,21,2); none without one (not read).
+/// A Window key that is an invalid colour
+/// ([`SchemeKey::Invalid`]) gives none: an empty `[Colors:Window]
+/// ForegroundNegative` lights no close fill and draws no close glyph at rest
+/// (K1235, measured, probe Q73, without the Header groups and `[WM]`); one
+/// with a comma in a form measured counts as missing (K1234); an unread key
+/// none.
 fn inactive_header_negative(ini: &Ini) -> Option<Color> {
     const KEY: &str = "ForegroundNegative";
-    let window = |section: &str| {
-        if has_group(ini, WINDOW) {
-            window_unless_unread(ini, section, KEY)
-        } else {
-            color(ini, section, KEY)
-        }
+    // The section's key, else, where it is missing and the file states a scheme, `missing`.
+    let negative = |section: &str, missing: Option<Color>| match scheme_key(ini, section, KEY) {
+        SchemeKey::Colour(colour) => Some(colour),
+        SchemeKey::Missing => missing.filter(|_| states_a_scheme(ini)),
+        SchemeKey::Invalid | SchemeKey::Unread => None,
     };
+    // The Header section's key, else, where it is missing, the Window set's.
+    let header = |section: &str, missing: Option<Color>| match scheme_key(ini, section, KEY) {
+        SchemeKey::Colour(colour) => Some(colour),
+        SchemeKey::Missing => negative(WINDOW, missing),
+        SchemeKey::Invalid | SchemeKey::Unread => None,
+    };
+    let built_in = default_of(&WINDOW_DEFAULTS, KEY);
     match title_bar_source(ini) {
         TitleBarSource::Header if has_group(ini, HEADER_INACTIVE) => {
-            color(ini, HEADER_INACTIVE, KEY).or_else(|| window(WINDOW))
+            header(HEADER_INACTIVE, built_in)
         }
-        TitleBarSource::Header => color(ini, HEADER, KEY).or_else(|| {
-            let effects = state_effects(ini, "ColorEffects:Inactive", &INACTIVE_DEFAULTS, false);
-            window(WINDOW).filter(|_| !effects.is_some_and(|e| e.enabled))
-        }),
-        TitleBarSource::Window if has_group(ini, WINDOW_INACTIVE) => window(WINDOW_INACTIVE),
-        TitleBarSource::Window | TitleBarSource::Wm => window(WINDOW),
+        TitleBarSource::Header => header(HEADER, built_in),
+        TitleBarSource::Window if has_group(ini, WINDOW_INACTIVE) => {
+            negative(WINDOW_INACTIVE, built_in)
+        }
+        TitleBarSource::Window => negative(WINDOW, built_in),
+        TitleBarSource::Wm => wm_close_negative(ini),
+    }
+}
+
+/// The negative KWin's Breeze close button is lit from where it takes the
+/// title bars from `[WM]`: `[Colors:Window] ForegroundNegative` as written,
+/// a `[Colors:Window][Inactive]` subgroup's changing nothing (kde-more.md
+/// K1152, K1191); where it is missing, 237,21,2 ([`WM_CLOSE_NEGATIVE`];
+/// K1236, probe Q73; K1240, probe Q74, without a Window group); an invalid
+/// or unread one none; none where the file states no scheme.
+fn wm_close_negative(ini: &Ini) -> Option<Color> {
+    match scheme_key(ini, WINDOW, "ForegroundNegative") {
+        SchemeKey::Colour(colour) => Some(colour),
+        SchemeKey::Missing => {
+            let [r, g, b] = WM_CLOSE_NEGATIVE;
+            states_a_scheme(ini).then(|| Color::from_srgb8(r, g, b, u8::MAX))
+        }
+        SchemeKey::Invalid | SchemeKey::Unread => None,
     }
 }
 
 /// The Window set `ini` states: where the file has a Window group, its
-/// `BackgroundNormal` and `ForegroundNormal` with a missing one KColorScheme's
-/// default, Breeze Light's ([`WINDOW_DEFAULTS`]; kde-more.md K1227, measured,
-/// probe Q70: a Breeze Dark file without both gave the client's Window and
-/// WindowText #eff0f1 and #232629; one there in a form not read stays
-/// unread, [`window_unless_unread`]), and its `ForegroundInactive` where
-/// stated; none without the group, as no window colour is stated then.
+/// `BackgroundNormal`, `ForegroundNormal` and `ForegroundInactive`
+/// ([`window_group_value`]), a missing one the default, Breeze Light's
+/// ([`WINDOW_DEFAULTS`]; kde-more.md K1227, measured, probe Q70: a Breeze
+/// Dark file without the first two gave the client's Window and WindowText
+/// #eff0f1 and #232629; K1231, probe Q73: ForegroundInactive #707d8a), an
+/// invalid one none (K1235: the client's WindowText invalid, what it draws
+/// with it not measured); without the group the defaults alike where the
+/// file states a scheme (K1239, K1240, probe Q74: the client's Window
+/// #eff0f1 and WindowText #232629 in a dark scheme too), none where it
+/// states none ([`states_a_scheme`]).
 fn window_set(ini: &Ini) -> Option<SurfaceColors> {
-    if !has_group(ini, WINDOW) {
+    if !states_a_scheme(ini) {
         return None;
     }
     surface(
-        window_unless_unread(ini, WINDOW, "BackgroundNormal"),
-        window_unless_unread(ini, WINDOW, "ForegroundNormal"),
-        color(ini, WINDOW, "ForegroundInactive"),
+        window_group_value(ini, "BackgroundNormal"),
+        window_group_value(ini, "ForegroundNormal"),
+        window_group_value(ini, "ForegroundInactive"),
     )
 }
 
-/// The Window set's `key` in `section` as [`window_value`] gives it where
-/// the key is there or missing, but none where it is there in a form the
-/// reader does not read (reported), as a malformed value was not measured.
-fn window_unless_unread(ini: &Ini, section: &str, key: &str) -> Option<Color> {
-    match ini.get(section, key) {
-        Some(_) => color(ini, section, key),
-        None => window_value(ini, section, key),
-    }
-}
-
-/// The Window set's `key` in `section` (its group or its `[Inactive]`
-/// subgroup) as KColorScheme reads it: the section's value, else
-/// KColorScheme's default ([`WINDOW_DEFAULTS`]), so a key the `[Inactive]`
-/// subgroup lacks is not the active group's.
-fn window_value(ini: &Ini, section: &str, key: &str) -> Option<Color> {
-    color(ini, section, key).or_else(|| default_of(&WINDOW_DEFAULTS, key))
+/// The Header set `ini` states, `[Colors:Header]`'s `BackgroundNormal` and
+/// `ForegroundNormal` each where it is a colour ([`SchemeKey::Colour`]: the
+/// client's Kirigami Header set took each form read, kde-more.md K1244,
+/// probe Q74); a missing one, or one with a comma in a form measured, none,
+/// the Window set's standing in for it where the system's colours are laid
+/// (K1241, measured, probe Q74: the client's Header set Window's); an
+/// invalid or unread one none ([`OsColors::kde_header_unread`]).
+fn header_set(ini: &Ini) -> Option<SurfaceColors> {
+    let value = |key: &str| match scheme_key(ini, HEADER, key) {
+        SchemeKey::Colour(colour) => Some(colour),
+        SchemeKey::Missing | SchemeKey::Invalid | SchemeKey::Unread => None,
+    };
+    surface(value("BackgroundNormal"), value("ForegroundNormal"), None)
 }
 
 /// The colour `defaults` holds for `key`.
@@ -1358,11 +1649,29 @@ fn default_of(defaults: &[(&str, [u8; 3])], key: &str) -> Option<Color> {
 /// `[Colors:Window]`'s, else KColorScheme's default ([`HEADER_DEFAULTS`]), so
 /// a key the `[Inactive]` subgroup lacks is not the active group's
 /// (kcolorscheme.cpp:330-351 at v6.31.0; rc1 `kde_config/mod.rs`,
-/// `inactive_value`, `default_value`).
+/// `inactive_value`, `default_value`; kde-more.md K1246 to K1248, measured,
+/// probe Q75, light and dark, the effects off and on: Window's
+/// `BackgroundNormal`, `ForegroundNormal` and `ForegroundNegative`,
+/// `[Colors:Window][Inactive]`'s not used); a
+/// value of the section with a comma in a form measured is Window's alike,
+/// in the subgroup too (kde-more.md K1241, measured, probe Q74, light and
+/// dark). `[Colors:Window]`'s counts as
+/// missing where it is a value with a comma in a form measured, as KConfig
+/// takes it (K1234), and gives none where it is an invalid colour, which was
+/// read under the Window set alone (K1235). A value of the section that is
+/// an invalid colour (K1242) or that the reader does not read
+/// ([`SchemeKey::Unread`]) gives none, the Window set's not standing in for
+/// it.
 fn header_value(ini: &Ini, section: &str, key: &str) -> Option<Color> {
-    color(ini, section, key)
-        .or_else(|| color(ini, WINDOW, key))
-        .or_else(|| default_of(&HEADER_DEFAULTS, key))
+    match scheme_key(ini, section, key) {
+        SchemeKey::Colour(colour) => Some(colour),
+        SchemeKey::Missing => match scheme_key(ini, WINDOW, key) {
+            SchemeKey::Colour(colour) => Some(colour),
+            SchemeKey::Missing => default_of(&HEADER_DEFAULTS, key),
+            SchemeKey::Invalid | SchemeKey::Unread => None,
+        },
+        SchemeKey::Invalid | SchemeKey::Unread => None,
+    }
 }
 
 /// One `[ColorEffects:*]` group's keys where unset, as KColorScheme reads
