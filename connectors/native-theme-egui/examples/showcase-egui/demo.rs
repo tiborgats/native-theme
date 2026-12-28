@@ -2417,6 +2417,31 @@ pub(crate) fn toolbar_button(ui: &mut egui::Ui, r: Option<&native_theme::Resolve
     rest.is_some()
 }
 
+/// `button`, a toolbar button the showcase lays itself (an `egui::Button` inside
+/// `native_theme_egui_widgets::button::in_tool_margin`), at least `toolbar.button(NONE).min_size`
+/// of the installed 0.8.0 theme `r` each way it states one (adwaita's image button 34 x 34,
+/// gnome-black-box.md GN-51), as the widgets crate's tool button takes it; where it states none,
+/// and without an installed 0.8.0 theme, egui's own, none (`egui::Button::new`'s `min_size`).
+pub(crate) fn tool_least_size<'a>(
+    button: egui::Button<'a>,
+    r: Option<&native_theme::ResolvedTheme>,
+) -> egui::Button<'a> {
+    let stated = |v: Option<f32>| v.filter(|v| v.is_finite() && *v > 0.0);
+    let least = r.map(|r| {
+        r.toolbar
+            .button(native_theme::WidgetState::NONE)
+            .min_size
+            .map(stated)
+    });
+    match least {
+        None | Some([None, None]) => button,
+        Some([width, height]) => {
+            let own = egui::Vec2::ZERO;
+            button.min_size(egui::vec2(width.unwrap_or(own.x), height.unwrap_or(own.y)))
+        }
+    }
+}
+
 /// Whether a toolbar's button showing its text alone, no icon, is drawn as a push button: where
 /// the installed 0.8.0 theme `r` states `toolbar.text_button_as_push_button` (adwaita,
 /// gnome-black-box.md GN-51), the push button's look, padding, margin and least size, as the

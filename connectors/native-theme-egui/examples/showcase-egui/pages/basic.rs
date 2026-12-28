@@ -1424,7 +1424,8 @@ fn list_group(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &
 /// states none, each button's label in place of its icon, which its Widget Info names), in the
 /// toolbar's scope, its items the scope's `item_spacing.x` apart (`toolbar.item_gap`, else the
 /// connector's `layout.widget_gap`, else egui's own), each a toolbar button
-/// ([`demo::toolbar_button`]: filled at rest where `toolbar.button(NONE).fill` is stated), and
+/// ([`demo::toolbar_button`]: filled at rest where `toolbar.button(NONE).fill` is stated; at
+/// least `toolbar.button(NONE).min_size` where stated, [`demo::tool_least_size`]), and
 /// one showing its label alone the widgets crate's tool button, a push button, where the theme
 /// draws such a button so ([`demo::text_tool_pushed`]),
 /// its icon loaded in `toolbar.button_icon(<state>).color` where stated, in the state of its
@@ -1516,7 +1517,7 @@ fn icon_buttons(
                                             Some(image) => Button::image(image),
                                             None => Button::new(label),
                                         };
-                                        let r = ui.add(button);
+                                        let r = ui.add(demo::tool_least_size(button, r));
                                         r.widget_info(|| {
                                             egui::WidgetInfo::labeled(
                                                 egui::Role::Button,
@@ -1678,7 +1679,7 @@ fn icon_buttons(
                                 Some(image) => Button::image(image),
                                 None => Button::new("Save"),
                             };
-                            let r = ui.add_enabled(false, button);
+                            let r = ui.add_enabled(false, demo::tool_least_size(button, r));
                             r.widget_info(|| {
                                 egui::WidgetInfo::labeled(egui::Role::Button, false, "Save")
                             });

@@ -771,7 +771,8 @@ fn ghost_kind(drawn: bool, selected: bool) -> &'static str {
 /// bar's padding where the theme states a bar height (connector spec §6.10), less `shrink`, the
 /// room the panel's margin grew by in [`chrome_bar`]. Each is a toolbar button
 /// (`demo::toolbar_button`) inside `toolbar.button(NONE).margin` where the theme states one, its
-/// own height, centred in the row, the odd point below (kde-more.md K266)
+/// own height, at least `toolbar.button(NONE).min_size` where stated (`demo::tool_least_size`),
+/// centred in the row, the odd point below (kde-more.md K266)
 /// (`native_theme_egui_widgets::button::in_tool_margin`, as the widgets crate's tool button):
 /// filled at rest in `toolbar.button(NONE).fill` where the theme states it, else
 /// Ghost, transparent at rest, padded by `button.body(NONE).padding`, and
@@ -848,8 +849,10 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui, shrink: f32) {
                         ui.scope(|ui| {
                             filled = demo::toolbar_button(ui, r);
                             bar.add(registry, ui, kind, |ui| {
-                                // framed at rest where the theme fills it at rest
-                                let button = ghost_button(image, label).frame_when_inactive(filled);
+                                // framed at rest where the theme fills it at rest, at least the
+                                // tool button's least size where stated
+                                let button = demo::tool_least_size(ghost_button(image, label), r)
+                                    .frame_when_inactive(filled);
                                 let r = ui.add(button);
                                 r.widget_info(|| {
                                     egui::WidgetInfo::labeled(egui::Role::Button, true, label)

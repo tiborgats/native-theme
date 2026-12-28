@@ -1363,6 +1363,56 @@ fn only_a_button_with_a_text_takes_the_least_width() -> TestResult {
     Ok(())
 }
 
+/// A tool button is at least `toolbar.button(NONE).min_size` each way the theme states it:
+/// under adwaita, 34 x 34 (gnome-black-box.md GN-51, GN-13), an icon tool button at least that,
+/// where an application's own `egui::Button` of the icon in `button::in_tool_margin` beside it
+/// is smaller; under kde-breeze, which states none, as large as that button, its icon and
+/// padding.
+#[test]
+fn a_tool_button_takes_the_stated_least_size() -> TestResult {
+    for (preset, stated) in [
+        (Preset::Adwaita, [Some(34.0), Some(34.0)]),
+        (Preset::KdeBreeze, [None, None]),
+    ] {
+        let theme = NtTheme::preset(preset);
+        let r = light(&theme);
+        assert_eq!(r.toolbar.button(S::NONE).min_size, stated, "{preset:?}");
+        let size = r.toolbar.button_icon(S::NONE).size;
+        let sized = egui::load::SizedTexture::new(egui::TextureId::User(3), [size, size]);
+        let icon = || egui::Image::from_texture(sized);
+        let ctx = installed(&theme);
+        let mut got = None;
+        for _ in 0..2 {
+            let _ = pass(&ctx, idle(), |ui| {
+                ui.native_scope(Role::Toolbar, RoleVariant::Normal, |ui| {
+                    ui.spacing_mut().interact_size.y = 0.0;
+                    let pair = ui.horizontal(|ui| {
+                        let tool = ui.add(icon_tool(icon()));
+                        let own = crate::button::in_tool_margin(ui, |ui| {
+                            ui.add(egui::Button::new(icon()))
+                        });
+                        (tool.rect.size(), own.rect.size())
+                    });
+                    got = Some(pair.inner);
+                });
+            });
+        }
+        let (tool, own) = got.ok_or("no pass")?;
+        let want = match stated {
+            [Some(width), Some(height)] => {
+                assert!(
+                    own.x < width || own.y < height,
+                    "{preset:?}: {own:?} is no smaller than the least size, so this proves nothing"
+                );
+                egui::vec2(own.x.max(width), own.y.max(height))
+            }
+            _ => own,
+        };
+        assert_eq!(tool, want, "{preset:?}: icon {size}");
+    }
+    Ok(())
+}
+
 /// The label's whole box of a push button, all lines together, is even each way where the theme
 /// says so (`button.even_label_box`, K180): Breeze's heights of a `QPushButton` of one, two and
 /// three lines, also beside an icon; and the width at a text as wide as no whole number of

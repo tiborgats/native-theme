@@ -24490,6 +24490,62 @@ fn text_tool_buttons_are_push_buttons_where_the_theme_says() -> Result<(), Strin
     Ok(())
 }
 
+/// Under adwaita, which states a tool button's least size, `toolbar.button(NONE).min_size`
+/// 34 x 34 (gnome-black-box.md GN-51, GN-13), every tool button showing an icon of the bundled
+/// Material set, on the Basic page's icon row (Copy, Paste, Delete, Edit, Save) and in the
+/// chrome's toolbar, is at least that each way: the widgets crate's tool button (Edit) as it
+/// takes it, the showcase's own `egui::Button`s by `demo::tool_least_size`, not egui's button in
+/// the toolbar's scope, its 16 px icon and the tool padding.
+#[test]
+fn icon_tool_buttons_take_the_stated_least_size() -> Result<(), String> {
+    use native_theme::WidgetState;
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "adwaita");
+    harness.state_mut().settings.icon = IconSetChoice::Material;
+    harness.run_steps(SETTLE);
+    let r = harness
+        .state()
+        .atlas
+        .resolved(egui::Theme::Light)
+        .cloned()
+        .ok_or("adwaita: no 0.8.0 theme installed")?;
+    let [Some(wide), Some(high)] = r.toolbar.button(WidgetState::NONE).min_size else {
+        return Err("adwaita no longer states toolbar.button(NONE).min_size".to_owned());
+    };
+    let places = harness.state().registry.places();
+    let ids = [
+        "basic.icons.copy",
+        "basic.icons.paste",
+        "basic.icons.delete",
+        "basic.icons.edit",
+        "basic.icons.save",
+        "chrome.toolbar.command_palette",
+        "chrome.toolbar.reload_theme",
+        "chrome.toolbar.preferences",
+    ];
+    let pictured: Vec<&str> = ids
+        .into_iter()
+        .filter(|id| places.contains_key(&format!("{id}.icon")))
+        .collect();
+    assert!(
+        pictured.contains(&"basic.icons.copy") && pictured.contains(&"basic.icons.save"),
+        "the premise: Copy and Save show the set's icons, got {pictured:?}"
+    );
+    let misses: Vec<String> = pictured
+        .iter()
+        .filter_map(|id| {
+            let rect = places.get(*id).copied().unwrap_or(egui::Rect::NOTHING);
+            let least =
+                rect.is_positive() && rect.width() >= wide - 1e-3 && rect.height() >= high - 1e-3;
+            (!least).then(|| format!("{id}: {rect:?}"))
+        })
+        .collect();
+    assert!(
+        misses.is_empty(),
+        "not the tool button's least size {wide} x {high}: {misses:#?}"
+    );
+    Ok(())
+}
+
 /// The widget visuals of a `role` scope, `RoleVariant::Normal`, in light, of the atlas
 /// installed in `harness`, as `demo::scoped` applies the scope: in a context of their own, so
 /// the harness's passes stay as they are.

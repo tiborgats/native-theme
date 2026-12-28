@@ -75,8 +75,11 @@ pub enum ButtonKind {
 /// frame 1 inside a box 84 wide at least); the response is the frame's.
 ///
 /// A button that shows a text is at least `button.body(NONE).min_size[0]` of its variant wide;
-/// one that shows an icon alone, and a tool button, has no least width from the theme
-/// (Breeze 6.8.4 `Style::pushButtonSizeFromContents`). Where the theme states
+/// one that shows an icon alone has no least width from the theme
+/// (Breeze 6.8.4 `Style::pushButtonSizeFromContents`). A tool button is at least
+/// `toolbar.button(NONE).min_size` each way the theme states it (gnome-black-box.md GN-51,
+/// GN-13: adwaita's image button 34 x 34), its content and padding where it states none; one
+/// drawn as a push button takes the push button's. Where the theme states
 /// `button.even_label_box`, the box round all lines of a text is even each way, but in a tool
 /// button and a [`Self::small`] one. A tool button that shows a text alone keeps
 /// `toolbar.button_label_spaces` advances of its font's space beside it, each rounded to a whole
@@ -626,6 +629,18 @@ impl egui::Widget for Button<'_> {
                             min_size.max(egui::vec2(width, 0.0))
                         }
                         _ => min_size,
+                    };
+                    // a tool button's least size, `toolbar.button(NONE).min_size`, each way the
+                    // theme states it (adwaita's image button 34 x 34, GN-51); where it states
+                    // none, the button is its content and padding, as egui's in the bar's scope
+                    let min_size = if kind == ButtonKind::Tool {
+                        let [width, height] = rest.min_size.map(|v| v.and_then(scope::length));
+                        egui::vec2(
+                            width.map_or(min_size.x, |width| min_size.x.max(width)),
+                            height.map_or(min_size.y, |height| min_size.y.max(height)),
+                        )
+                    } else {
+                        min_size
                     };
                     let spaces = label_spaces(r).ok().flatten();
                     let spaced = spaces
