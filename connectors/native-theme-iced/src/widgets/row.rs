@@ -396,7 +396,7 @@ pub(crate) fn edge_row(y: f32, scale: f32, edge: RowEdge) -> Option<EdgeRow> {
     let hundredths = (cover * 100.0).round();
     let holds = hundredths < 100.0
         && (hundredths > 50.0 || (hundredths == 50.0 && edge == RowEdge::Bottom));
-    holds.then(|| EdgeRow {
+    holds.then_some(EdgeRow {
         top: (row / s) as f32 + moved,
         height: (1.0 / s) as f32,
         cover: cover as f32,

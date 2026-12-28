@@ -1152,13 +1152,11 @@ pub(crate) fn enabled_target(
     let last = count.checked_sub(1)?;
     let target = target.min(last);
     let enabled = |row: &usize| !is_disabled(disabled, *row);
-    let from = from.map_or_else(
-        || {
-            if matches!(named, Named::End | Named::PageDown) {
-                0
-            } else {
-                last
-            }
+    let from = from.map_or(
+        if matches!(named, Named::End | Named::PageDown) {
+            0
+        } else {
+            last
         },
         |from| from.min(last),
     );

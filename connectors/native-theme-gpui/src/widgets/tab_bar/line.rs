@@ -88,7 +88,7 @@ pub(crate) fn rows(rows: Rows, bottom: f32, scale: f32) -> Option<(f32, f32)> {
         Rows::LastDeviceRow => {
             let edge = bottom * scale;
             let row = (edge - GRID_SLACK).ceil() - 1.0;
-            (row < edge.round()).then(|| (row / scale, (row + 1.0) / scale))
+            (row < edge.round()).then_some((row / scale, (row + 1.0) / scale))
         }
     }
 }

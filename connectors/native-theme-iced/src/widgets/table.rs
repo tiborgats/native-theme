@@ -125,7 +125,7 @@ fn cut_to(pixels: (f64, f64), at: f32, length: f32, scale: f32) -> (f64, f64) {
 pub(super) fn on_device(pixels: (f64, f64), scale: f32) -> Option<(f32, f32)> {
     let s = device_scale(scale);
     let (first, end) = pixels;
-    (end > first).then(|| ((first / s) as f32, ((end - first) / s) as f32))
+    (end > first).then_some(((first / s) as f32, ((end - first) / s) as f32))
 }
 
 /// Where the line `width` wide of the header's section `section` stands,

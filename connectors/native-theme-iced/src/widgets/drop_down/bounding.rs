@@ -523,7 +523,7 @@ pub(crate) fn space_advance<P: text::Paragraph + 'static>(
             .map(|advance| Advance::Qt(f32::from(advance)));
     }
     let em = f32::from(font.metrics().units_per_em);
-    (em > 0.0).then(|| Advance::Own(space.x_advance as f32 / em * size))
+    (em > 0.0).then_some(Advance::Own(space.x_advance as f32 / em * size))
 }
 
 /// A space's advance in logical pixels: KDE's Qt's (K258), in whole pixels,
