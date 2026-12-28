@@ -2806,6 +2806,7 @@ let busy = load_icon(IconRole::StatusBusy, "material");
 - `impl_merge!` macro for recursive Option-based theme merging
 - Deep merge support across all theme types
 
+[0.8.3]: https://github.com/tiborgats/native-theme/compare/v0.8.2...HEAD
 [0.8.2]: https://github.com/tiborgats/native-theme/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/tiborgats/native-theme/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/tiborgats/native-theme/compare/v0.7.2...v0.8.0
