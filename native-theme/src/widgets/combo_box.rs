@@ -432,7 +432,8 @@ impl ComboBoxWidget {
     /// The text style for `query` of a row of the open list, queried as
     /// [`item`](Self::item) is; not a colour combo box's rows where
     /// [`swatch`](Self::swatch) is stated. Where it states nothing, as where
-    /// no source states it, a row's text looks as the list's own,
+    /// no source states it, a row's text is the toolkit's own, which a
+    /// connector reports as unmapped, not the list's
     /// [`ListWidget::item_label`](crate::ListWidget::item_label).
     #[must_use]
     pub fn item_label(&self, query: impl Into<StyleQuery>) -> TextStyle {
