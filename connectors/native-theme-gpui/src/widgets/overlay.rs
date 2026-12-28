@@ -33,8 +33,8 @@ use native_theme::{
 
 use centred::{Centred, Centring};
 
-use super::button::{BUTTON_ICON_SIZE, GROUP, bands_inside};
-use super::frame::{Fade, Motion};
+use super::button::{BUTTON_ICON_SIZE, GROUP, bands_inside, icon_button_height};
+use super::frame::{Fade, Motion, round_half_toward_zero};
 use super::named_icon::{ByName, Named, icon_size, named_icon, on_a_button};
 use super::{Button, ButtonIcon, ButtonLook, LabelFont, PartFrame, ThemeSource, keys, scroll_area};
 use crate::{Mapped, Unmapped};
@@ -566,6 +566,7 @@ impl DialogLook {
             title_centring: match d.title_placement {
                 Some(DialogTitlePlacement::RoundedHalfUp) => Centring::Device {
                     own: crate::stated_line(&d.title),
+                    room: None,
                 },
                 None => Centring::Half,
                 Some(_) => return Err(Unmapped("dialog.title_placement")),
@@ -1340,6 +1341,16 @@ fn close_button(
         .into_any_element()
 }
 
+/// The logical height the theme states for [`close_button`]'s box with its
+/// margin, the sum of its parts ([`icon_button_height`]); `None` where it
+/// states none, or the button is gpui-component's own.
+fn close_height(window: &Window, cx: &App) -> Option<f32> {
+    let size = f32::from(icon_size(true, window, cx));
+    let ThemeSource::Next(r) = ThemeSource::of(cx)?;
+    ButtonLook::of(r, ButtonQuery::default(), true).ok()?;
+    icon_button_height(r, true, false, size)
+}
+
 /// `rest`, and `over` in its place while the button holding them is hovered
 /// or pressed.
 fn swapped(rest: AnyElement, over: AnyElement, size: Pixels) -> AnyElement {
@@ -1727,6 +1738,20 @@ impl Panel<'_> {
         let header = title.is_some() || closes;
         let footer = accept.is_some() || reject.is_some() || !roles.is_empty();
         let [first, middle, last] = look.paddings(header, footer);
+        // The title's row from the panel's outer top as stated, on the
+        // device row that place falls on (K753: the close button's top 8 at
+        // 1, 1.25 and 1.5), not one gpui puts its two paddings on apiece;
+        // below 1, where K269 (3) lays the panel's line and fill on rows of
+        // their own, as gpui lays the paddings.
+        let scale = window.scale_factor();
+        let first = if scale >= 1.0 {
+            Edges {
+                top: px(inner_padding(look.bands.top, f32::from(first.top), scale)),
+                ..first
+            }
+        } else {
+            first
+        };
         let line = look
             .area_line
             .filter(|_| self.body.max_offset().y > px(0.0))
@@ -1753,11 +1778,19 @@ impl Panel<'_> {
                     .key_context(keys::CLOSE)
                     .child(close_button(id, close_label, true, true, act, window, cx))
             });
-            // A title of several lines is as high as gpui lays it.
+            // A title of several lines is as high as gpui lays it; one beside
+            // the close button is centred in the button's stated box.
             let title_centring = match look.title_centring {
                 Centring::Device { .. } if title.as_ref().is_some_and(|t| t.contains('\n')) => {
-                    Centring::Device { own: None }
+                    Centring::Device {
+                        own: None,
+                        room: None,
+                    }
                 }
+                Centring::Device { own, .. } => Centring::Device {
+                    own,
+                    room: closes.then(|| close_height(window, cx)).flatten(),
+                },
                 way => way,
             };
             let title = look
@@ -1963,6 +1996,19 @@ fn row_button(
                 .on_click(move |_, window, cx| act(window, cx)),
         )
         .into_any_element()
+}
+
+/// A padding `pad` inside a padding `outer`, both in logical pixels, made
+/// so that gpui, which lays each padding on whole device pixels of `scale`
+/// (`round_to_device_pixel`, a half toward zero), puts its inner edge on
+/// the device pixel `outer + pad` falls on: the device pixels to there less
+/// those `outer` is laid on, in logical pixels.
+fn inner_padding(outer: f32, pad: f32, scale: f32) -> f32 {
+    if !(scale.is_finite() && scale > 0.0) {
+        return pad;
+    }
+    let device = |logical: f32| round_half_toward_zero(logical * scale);
+    (device(outer + pad) - device(outer)) / scale
 }
 
 /// `element` padded by `edges`.

@@ -20026,6 +20026,117 @@ fn an_inactive_windows_tools_area_takes_the_inactive_theme(cx: &mut TestAppConte
     assert_eq!(blocks(active_block), 0, "not the active one's");
 }
 
+/// `chrome::tools_area` over a tool bar 42 high holding one theme-drawn
+/// tool button, `tools-pressed`, in a window active or not.
+#[cfg(feature = "widgets")]
+struct PressedToolSample(bool);
+
+#[cfg(feature = "widgets")]
+impl gpui::Render for PressedToolSample {
+    fn render(&mut self, _: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+        let button = native_theme_gpui::widgets::Button::new("tools-pressed")
+            .toolbar()
+            .icon(IconName::Copy);
+        let bar = gpui::div()
+            .w_full()
+            .h(px(42.))
+            .p(px(4.))
+            .child(
+                gpui::div()
+                    .flex_none()
+                    .debug_selector(|| "tools-pressed".into())
+                    .child(button),
+            )
+            .into_any_element();
+        gpui::div()
+            .size_full()
+            .child(crate::chrome::tools_area(None, Some(bar), self.0, cx))
+    }
+}
+
+/// K268 and K278: a pressed tool button on the kde-breeze tools area is
+/// `toolbar.button(PRESSED)`'s translucent fill, #3daee9 at 0.3, laid over
+/// the tools area's block: the two read as one #add0e4 light and #2f5368
+/// dark in an active window (K268), #b9dcee and #284c61 in an inactive one
+/// over its inactive Header ground (K278), each channel within 1 of KDE's.
+/// gpui blends a translucent quad over what lies under it, so the block is
+/// drawn first and the fill over it.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn a_pressed_tool_buttons_fill_reads_over_the_tools_area_as_kdes(cx: &mut TestAppContext) {
+    for (context, active, want) in [
+        (native_theme::ThemeContext::light(), true, 0x00ad_d0e4),
+        (native_theme::ThemeContext::dark(), true, 0x002f_5368),
+        (native_theme::ThemeContext::light(), false, 0x00b9_dcee),
+        (native_theme::ThemeContext::dark(), false, 0x0028_4c61),
+    ] {
+        let resolve = |active: bool| {
+            native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+                .resolve(&context.clone().with_window_active(active))
+        };
+        let (installed, inactive) = (resolve(true), resolve(false));
+        let shown = if active { &installed } else { &inactive };
+        let colours = tools_area_colours(shown);
+        assert!(colours.is_some(), "kde-breeze states the tools area");
+        let Some((block, _)) = colours else { return };
+        let pressed = crate::support::drawn_fill(
+            &installed
+                .toolbar
+                .button(native_theme::WidgetState::HOVER | native_theme::WidgetState::PRESSED),
+        );
+        assert!(
+            pressed.is_some_and(|fill| fill.a > 0. && fill.a < 1.),
+            "precondition: kde-breeze's pressed tool button is translucent: {pressed:?}"
+        );
+        let Some(pressed) = pressed else { return };
+        let mut app = cx.clone();
+        app.update(gpui_kit::init);
+        let (_, cx) = app.add_window_view(|_, _| PressedToolSample(active));
+        cx.simulate_scale_factor_change(1.);
+        cx.update(|_, cx| cx.set_global(crate::support::Inactive(Rc::new(inactive.clone()))));
+        install_next(cx, &installed);
+        let at = bounds_of(cx, "tools-pressed").center();
+        cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(2000));
+        cx.run_until_parked();
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        let under: Vec<gpui::Hsla> = cx.update(|window, _| {
+            let at = point(
+                gpui::ScaledPixels(f32::from(at.x)),
+                gpui::ScaledPixels(f32::from(at.y)),
+            );
+            scene_quads(window)
+                .into_iter()
+                .filter(|q| q.bounds.contains(&at))
+                .filter_map(|q| q.background.as_solid())
+                .filter(|c| c.a > 0.)
+                .collect()
+        });
+        let what = format!("{:?}, active {active}", context.scheme);
+        assert_eq!(
+            under,
+            [block, pressed],
+            "{what}: the block, then the pressed fill over it"
+        );
+        let [r, g, b] = [16, 8, 0].map(|shift| f32::from(((want >> shift) & 0xff) as u8) / 255.);
+        let (base, layer) = (gpui::Rgba::from(block), gpui::Rgba::from(pressed));
+        let blend = |under: f32, over: f32| over * layer.a + under * (1. - layer.a);
+        let read = [
+            blend(base.r, layer.r),
+            blend(base.g, layer.g),
+            blend(base.b, layer.b),
+        ];
+        assert!(
+            read.iter()
+                .zip([r, g, b])
+                .all(|(read, kde)| (read - kde).abs() * 255. <= 1.),
+            "{what}: read as {read:?}, KDE's #{want:06x}"
+        );
+        cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+    }
+}
+
 /// Core round 88: where the inactive Header background is a colour the
 /// client does not have (`OsColors::kde_header_inactive_background_unread`)
 /// the theme resolved for an inactive window states no tools-area fill, and

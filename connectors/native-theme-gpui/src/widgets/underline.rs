@@ -14,7 +14,7 @@ use native_theme::{
     WidgetState, fade_states,
 };
 
-use super::frame::{Clocks, Runs, device_scale, thin_pen};
+use super::frame::{Clocks, Runs, device_scale, round_half_toward_zero, snapped_stroke, thin_pen};
 use super::{RingHomes, focus_state, part_focus};
 
 /// Where an underline's text box is kept between its layout and its paint.
@@ -214,30 +214,41 @@ impl Underline {
     /// kde-more.md K252): the line is laid under a box of the text's size
     /// centred in the widget's box inset by `room`, top, right, bottom,
     /// left, not under the place the text was drawn at, which its baseline
-    /// moves.
+    /// moves. The widget's box is its outer one ([`outer_box`]). Below
+    /// scale 1, where [`rect`](Self::rect) takes the line's row at scale 1
+    /// (the theme painting by Qt's raster engine), and `stated` gives the
+    /// widget's height and the text's line as the theme states them, the box
+    /// is centred down from the widget's top in that height and is that line
+    /// high, as at scale 1, not in the box gpui laid on device pixels, and
+    /// the line is cut to the widget's box reaching down to the device row
+    /// that height ends in (KQ-29.18: at 0.2 gpui lays a tab 30 high whose
+    /// stated height is 30 to 34, and KDE's line lies on its row 6 under
+    /// 12.5 to 14 pt). A line under the laid box is drawn past the mask of
+    /// the row it stands in, over its layer and under that layer's popups,
+    /// and only where that mask ends no higher than the laid box.
     pub(super) fn centred_painter(
         self,
         text: TextBox,
         border: [Pixels; 4],
         room: [Pixels; 4],
+        stated: Option<[f32; 2]>,
     ) -> impl IntoElement {
-        self.painter_of(text, border, Some(room))
+        self.painter_of(text, border, Some((room, stated)))
     }
 
     fn painter_of(
         self,
         text: TextBox,
         border: [Pixels; 4],
-        room: Option<[Pixels; 4]>,
+        room: Option<([Pixels; 4], Option<[f32; 2]>)>,
     ) -> impl IntoElement {
         canvas(
-            |_, _, _| (),
-            move |widget, (), window: &mut Window, _| {
-                let Some(boxed) = text.get() else {
-                    return;
-                };
-                let boxed = match room {
-                    Some([top, right, bottom, left]) => {
+            move |widget, window: &mut Window, cx: &mut App| {
+                let boxed = text.get()?;
+                let scale = window.scale_factor();
+                let (boxed, widget, reach) = match room {
+                    Some(([top, right, bottom, left], stated)) => {
+                        let widget = outer_box(widget, border, scale);
                         let centred = |start: Pixels,
                                        end: Pixels,
                                        room_start: Pixels,
@@ -249,22 +260,69 @@ impl Underline {
                         };
                         let x =
                             centred(widget.left(), widget.right(), left, right, boxed.size.width);
-                        let y = centred(
-                            widget.top(),
-                            widget.bottom(),
-                            top,
-                            bottom,
-                            boxed.size.height,
-                        );
-                        Bounds::new(point(px(x), px(y)), boxed.size)
+                        let qt = self.raster_rule == Some(native_theme::RasterRule::QtRaster);
+                        let (widget, bottom_edge, high, reach) = match stated {
+                            Some([height, line]) if qt && scale < 1.0 => {
+                                let foot = f32::from(widget.top()) + height;
+                                let laid = px((foot * scale).ceil() / scale).max(widget.bottom());
+                                let stated = Bounds::from_corners(
+                                    widget.origin,
+                                    point(widget.right(), laid),
+                                );
+                                (stated, px(foot), px(line), Some((widget.bottom(), laid)))
+                            }
+                            _ => (widget, widget.bottom(), boxed.size.height, None),
+                        };
+                        let y = centred(widget.top(), bottom_edge, top, bottom, high);
+                        (
+                            Bounds::new(point(px(x), px(y)), size(boxed.size.width, high)),
+                            widget,
+                            reach,
+                        )
                     }
-                    None => boxed,
+                    None => (boxed, widget, None),
                 };
-                if let Some((rect, share)) = self.rect(boxed, widget, window.scale_factor()) {
-                    let color = Hsla {
-                        a: self.color.a * share,
-                        ..self.color
-                    };
+                let (rect, share) = self.rect(boxed, widget, scale)?;
+                let color = Hsla {
+                    a: self.color.a * share,
+                    ..self.color
+                };
+                // A line under the box gpui laid, inside the stated one, lies
+                // outside the mask of the row the widget stands in (gpui's
+                // `Style::overflow_mask` cuts down as well as across): drawn
+                // after the frame, over the layer it stands in and under its
+                // popups, in that mask reaching down to the stated box. Only
+                // where the mask ends at the laid box's foot or below it, not
+                // where a scrolled view ends the mask higher up.
+                let mask = window.content_mask().bounds;
+                match reach {
+                    Some((laid, foot))
+                        if rect.bottom() > mask.bottom()
+                            && f32::from(mask.bottom()) >= f32::from(laid) - 1e-3 =>
+                    {
+                        let mask = gpui::ContentMask {
+                            bounds: Bounds::from_corners(
+                                mask.origin,
+                                point(mask.right(), foot.max(mask.bottom())),
+                            ),
+                        };
+                        let mut line = canvas(
+                            |_, _, _| (),
+                            move |_, (), window: &mut Window, _| {
+                                window.paint_quad(gpui::fill(rect, color));
+                            },
+                        )
+                        .into_any_element();
+                        line.layout_as_root(gpui::AvailableSpace::min_size(), window, cx);
+                        let priority = super::popup::priority().saturating_sub(1);
+                        window.defer_draw(line, widget.origin, priority, Some(mask));
+                        None
+                    }
+                    _ => Some((rect, color)),
+                }
+            },
+            |_, quad, window: &mut Window, _| {
+                if let Some((rect, color)) = quad {
                     window.paint_quad(gpui::fill(rect, color));
                 }
             },
@@ -275,6 +333,28 @@ impl Underline {
         .bottom(px(-f32::from(border[2])))
         .left(px(-f32::from(border[3])))
     }
+}
+
+/// The widget's outer box, from `laid`, the box of an absolute child of it
+/// inset outward by its `border`, top, right, bottom, left, at `scale`:
+/// gpui lays a border at least one device pixel wide (`snapped_stroke`),
+/// and the child inside it then lies that much less the border's own width
+/// further in, on whole device pixels, as the widget's outer edges do
+/// (below 1/2 a 1 px border lies a device pixel in: at 0.2 a tab's top 50
+/// gives the child's 55).
+fn outer_box(laid: Bounds<Pixels>, border: [Pixels; 4], scale: f32) -> Bounds<Pixels> {
+    if !(scale.is_finite() && scale > 0.0) {
+        return laid;
+    }
+    let [top, right, bottom, left] = border.map(|width| {
+        let width = f32::from(width);
+        round_half_toward_zero((snapped_stroke(width, scale) - width) * scale) / scale
+    });
+    let edge = |at: Pixels, by: f32| px(f32::from(at) + by);
+    Bounds::from_corners(
+        point(edge(laid.left(), -left), edge(laid.top(), -top)),
+        point(edge(laid.right(), right), edge(laid.bottom(), bottom)),
+    )
 }
 
 /// Whether `f` is drawn for a focus that followed a key press alone: an

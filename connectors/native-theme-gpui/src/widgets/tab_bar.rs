@@ -1928,7 +1928,15 @@ impl RenderOnce for TabBar {
                             }),
                     )
                     .when_some(line, |tab, line| {
-                        tab.child(line.centred_painter(label_box, [top, right, under, left], room))
+                        let stated = stated_height
+                            .zip(font.line())
+                            .map(|(height, line)| [f32::from(height), line]);
+                        tab.child(line.centred_painter(
+                            label_box,
+                            [top, right, under, left],
+                            room,
+                            stated,
+                        ))
                     })
                     .when_some(look.indicator.filter(|_| is_selected), |tab, line| {
                         tab.relative().child(indicator(line, &look, bottom))

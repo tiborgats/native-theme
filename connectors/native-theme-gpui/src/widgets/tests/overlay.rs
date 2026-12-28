@@ -1926,49 +1926,85 @@ fn the_title_beside_the_close_button_stands_at_k334s_place(cx: &mut TestAppConte
 /// 25.4, 25.5, 25.9, 26.5, 27.3, 30.7, not 8 + ceil((34 - h) / 2), which
 /// is a pixel lower at 25.01 to 25.9 and at 27.3; and K753's whole
 /// heights 18, 21, 22, 24, 25, 26, 28, 29, 33 at y 16, 15, 14, 13, 13, 12,
-/// 11, 11, 9. Read at scale 1, where gpui lays the close button's box 34
-/// high: at 1.25 and 1.5 it lays it on fewer device pixels, and the title
-/// is centred in that (limits, 'Above 1 the title is centred in the close
-/// button's box as gpui lays it', an error of 0.8.3).
+/// 11, 11, 9. At 1.25 and 1.5 gpui lays the close button's box on fewer
+/// device pixels than its 34 logical ones (32.8 and 32.67); the title is
+/// centred in the box's stated 34 all the same, y − 8 below the box's top,
+/// where in the box gpui laid it stood a logical pixel high at most of the
+/// heights. K753 reads every place whole in logical pixels, which at 1.25
+/// and 1.5 may fall between device rows; gpui draws on whole ones, so the
+/// title stands on a device row at most half a row from K754's place.
 #[gpui::test]
 fn a_title_of_a_fractional_height_stands_at_k754s_place(cx: &mut TestAppContext) {
     let mut off = Vec::new();
-    for (h, y) in [
-        (18.0_f32, 16.0_f32),
-        (21.0, 15.0),
-        (22.0, 14.0),
-        (24.0, 13.0),
-        (25.0, 13.0),
-        (26.0, 12.0),
-        (28.0, 11.0),
-        (29.0, 11.0),
-        (33.0, 9.0),
-        (24.2, 13.0),
-        (24.6, 13.0),
-        (25.01, 12.0),
-        (25.4, 12.0),
-        (25.5, 12.0),
-        (25.9, 12.0),
-        (26.5, 12.0),
-        (27.3, 11.0),
-        (30.7, 10.0),
-    ] {
-        let mut r = kde();
-        r.dialog.title.line_height = h;
+    for scale in [1.0_f32, 1.25, 1.5] {
+        for (h, y) in [
+            (18.0_f32, 16.0_f32),
+            (21.0, 15.0),
+            (22.0, 14.0),
+            (24.0, 13.0),
+            (25.0, 13.0),
+            (26.0, 12.0),
+            (28.0, 11.0),
+            (29.0, 11.0),
+            (33.0, 9.0),
+            (24.2, 13.0),
+            (24.6, 13.0),
+            (25.01, 12.0),
+            (25.4, 12.0),
+            (25.5, 12.0),
+            (25.9, 12.0),
+            (26.5, 12.0),
+            (27.3, 11.0),
+            (30.7, 10.0),
+        ] {
+            let mut r = kde();
+            r.dialog.title.line_height = h;
+            let (mut cx, _) = themed(cx, &r);
+            cx.simulate_scale_factor_change(scale);
+            open(&mut cx, |dialog| sample(dialog, 40.).closable(true));
+            settle(&mut cx);
+            let panel = bounds(&mut cx, "native-dialog-0");
+            let close = bounds(&mut cx, "native-dialog-close");
+            let title = bounds(&mut cx, "native-dialog-title");
+            let in_box = f32::from(title.top() - close.top());
+            // 8 below the panel's top is a whole number of device rows at
+            // each scale (10 at 1.25, 12 at 1.5); gpui lays the box 34 high
+            // at 1 alone.
+            let at_one = (f32::from(close.top() - panel.top()) - 8.0).abs() < 1e-3
+                && (scale != 1.0 || close.size.height == px(34.));
+            if (in_box - (y - 8.0)).abs() > 0.5 / scale + 1e-3 || !at_one {
+                off.push(format!(
+                    "at {scale}, h {h}: the title {in_box} below the button's top, \
+                     K754's {}; the button {:?} below the panel's top, {:?} high",
+                    y - 8.0,
+                    close.top() - panel.top(),
+                    close.size.height,
+                ));
+            }
+        }
+    }
+    assert!(off.is_empty(), "{off:#?}");
+}
+
+/// K753 (probe Q33): the close button's top stands 8 below the panel's
+/// outer top at scales 1, 1.25 and 1.5, every place whole; at 1.5 gpui laid
+/// the panel's line and the title row's padding on 1 and 10 device rows
+/// apiece, 7.33 in all.
+#[gpui::test]
+fn the_close_button_stands_8_below_the_panels_top_at_every_scale(cx: &mut TestAppContext) {
+    let mut off = Vec::new();
+    for scale in [1.0_f32, 1.25, 1.5] {
+        let r = kde();
         let (mut cx, _) = themed(cx, &r);
+        cx.simulate_scale_factor_change(scale);
         open(&mut cx, |dialog| sample(dialog, 40.).closable(true));
         settle(&mut cx);
         let panel = bounds(&mut cx, "native-dialog-0");
         let close = bounds(&mut cx, "native-dialog-close");
-        let title = bounds(&mut cx, "native-dialog-title");
-        let laid = [
-            close.top() - panel.top(),
-            close.size.height,
-            title.top() - panel.top(),
-        ];
-        if laid != [px(8.), px(34.), px(y)] {
+        let below = f32::from(close.top() - panel.top());
+        if (below - 8.0).abs() > 1e-3 {
             off.push(format!(
-                "h {h}: the button, its height and the title {laid:?}, K754's y {y}"
+                "at {scale}: the button {below} below the panel's top"
             ));
         }
     }

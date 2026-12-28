@@ -856,7 +856,7 @@ fn step_column_at_the_trailing_end(cx: &mut TestAppContext, rtl: bool) {
 /// M9-177 under the connector's number field: no step glyph overflows its
 /// step. Under macos-tahoe, which states no `marks.arrow` and whose field
 /// leaves each step shorter than `icons.sizes.small`, component's chevrons
-/// are a step tall, each inside its step and inside the field.
+/// are at most a step tall, each inside its step and inside the field.
 #[gpui::test]
 fn a_step_glyph_fits_its_step(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::MacosTahoe, &ThemeContext::light());
@@ -875,9 +875,120 @@ fn a_step_glyph_fits_its_step(cx: &mut TestAppContext) {
     step_glyphs_fit(cx, step, |_| {});
 }
 
+/// The gpui sweep's F5 and the review of round 37j, M2: the step arrows
+/// take only what the theme states for them. Under adwaita, which states no
+/// `marks.arrow`, with `icons.sizes.small` made 4, component's chevrons are
+/// their own size, at most a step tall, not 4; given kde-breeze's
+/// `marks.arrow` and a `combo_box.chevron` size and stroke patched in, but
+/// no `input.step_arrow` size or stroke, the steps are still component's
+/// chevrons, not the mark at the combo box's size; with steps 40 tall
+/// (`input.step_column` 80 high) the chevrons stay their own size, under the
+/// step's height. Each case is named by `TextField::step_arrow_unmapped`;
+/// kde-breeze names none.
+#[gpui::test]
+fn the_step_arrows_are_their_own_size_within_the_step(cx: &mut TestAppContext) {
+    assert!(
+        TextField::step_arrow_unmapped(&preset_resolved(Preset::KdeBreeze, &ThemeContext::light()))
+            .is_empty(),
+        "kde-breeze states the step arrows (K46)"
+    );
+    let mut small = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let field = small.input.field(WidgetState::NONE);
+    let step = small.input.step_column.map_or_else(
+        || {
+            field.min_size[1]
+                .zip(crate::stroke_width_of(&field))
+                .map(|(height, line)| (height - line - line) / 2.0)
+        },
+        |[_, _, height]| Some(height / 2.0),
+    );
+    assert!(
+        small.marks.arrow.is_none() && step.is_some_and(|step| step > 4.0),
+        "adwaita states an arrow mark or no step taller than 4: {step:?}"
+    );
+    small.icons.sizes.small = Some(4.0);
+    let mut marked = small.clone();
+    let kde = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    marked.marks.arrow = kde.marks.arrow.clone();
+    marked.apply_patch(
+        &native_theme::ThemePatch::new().combo_box(
+            native_theme::ComboBoxRule::new().chevron(
+                native_theme::IconPatch::new()
+                    .size(3.0)
+                    .stroke_width(Some(1.0)),
+            ),
+        ),
+    );
+    let chevron = marked.combo_box.chevron(WidgetState::NONE);
+    assert!(
+        marked.marks.arrow.is_some()
+            && chevron.stated.contains(native_theme::IconStated::SIZE)
+            && chevron
+                .stated
+                .contains(native_theme::IconStated::STROKE_WIDTH)
+            && chevron.size != step.unwrap_or_default(),
+        "the patched combo box states no chevron size and stroke apart from the step's: {chevron:?}"
+    );
+    let mut tall = small.clone();
+    tall.input.step_column = Some([0.0, 16.0, 80.0]);
+    let own = [
+        "marks.arrow",
+        "input.step_arrow(NONE).size",
+        "input.step_arrow(NONE).stroke_width",
+    ];
+    for (r, unmapped, step) in [
+        (&small, &own[..], step),
+        (&marked, &own[1..], step),
+        (&tall, &own[..], Some(40.0)),
+    ] {
+        let homes: Vec<_> = TextField::step_arrow_unmapped(r)
+            .iter()
+            .map(crate::Unmapped::home)
+            .collect();
+        assert_eq!(homes, unmapped);
+        let mut app = cx.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            r,
+            Box::new(|window, cx| {
+                let state = window.use_keyed_state("number-state", cx, |window, cx| {
+                    InputState::new(window, cx).default_value("5")
+                });
+                div()
+                    .w(px(120.))
+                    .child(TextField::number(&state))
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        redraw(cx);
+        let Some(step) = step else {
+            panic!("{unmapped:?}: no step height");
+        };
+        // gpui-component's `Icon`: as large as the text it is drawn in.
+        let text = cx.update(|window, _| {
+            f32::from(window.text_style().font_size.to_pixels(window.rem_size()))
+        });
+        for glyph in ["native-step-up-glyph", "native-step-down-glyph"] {
+            let high = bounds(cx, glyph).size.height.as_f32();
+            assert!(
+                high > 0.0 && high <= step && high != 4.0 && high != 3.0,
+                "{unmapped:?}: the glyph {high} high in a step {step} high"
+            );
+            if step > 30.0 {
+                assert!(
+                    high < step,
+                    "{unmapped:?}: the glyph {high} high, a step tall, not its own size \
+                     (the window's text {text})"
+                );
+            }
+        }
+    }
+}
+
 /// M9-002 under the connector's number field: with a chosen icon set served
 /// by an installed `WidgetIcons` handle, the step buttons draw the set's
-/// chevrons (Material's, a mask), each a step tall inside its step, as
+/// chevrons (Material's, a mask), each at most a step tall inside its step, as
 /// `a_step_glyph_fits_its_step` draws component's. A set that gives a
 /// chevron as a picture (M9-163) is drawn by the same `WidgetIcons::icon`
 /// element as an image at the same side
@@ -911,7 +1022,8 @@ fn a_chosen_sets_step_glyph_fits_its_step(cx: &mut TestAppContext) {
 }
 
 /// A number field 120 wide under macos-tahoe, after `install` ran on its
-/// window: each step glyph inside its step and the field, `step` tall.
+/// window: each step glyph inside its step and the field, at most `step`
+/// tall.
 fn step_glyphs_fit(
     cx: &mut TestAppContext,
     step: Option<f32>,
@@ -950,10 +1062,10 @@ fn step_glyphs_fit(
             inside(glyph, button) && inside(glyph, field),
             "{glyph:?} is not inside its step {button:?} and the field {field:?}"
         );
-        assert_eq!(
-            Some(glyph.size.height.as_f32()),
-            step,
-            "the glyph is not a step tall: {glyph:?}"
+        assert!(
+            step.is_some_and(|step| glyph.size.height.as_f32() <= step)
+                && glyph.size.height > px(0.),
+            "the glyph is taller than a step {step:?}: {glyph:?}"
         );
     }
 }

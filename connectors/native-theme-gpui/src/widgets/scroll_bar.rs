@@ -898,7 +898,7 @@ fn listen(bar: &Bar, laid: &Laid, window: &mut Window) {
                 .clamp(0., f32::from(extent)));
             let offset = scrolled_to(handle.offset(), axis, scrolled);
             // At its end the bar leaves the wheel to the page, as KDE's
-            // leaves a wheel that moved nothing (not measured).
+            // leaves a wheel that moved nothing (K1073).
             if offset != handle.offset() {
                 cx.stop_propagation();
                 handle.set_offset(offset);

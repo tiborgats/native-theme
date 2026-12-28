@@ -1,5 +1,6 @@
-//! What the date field opens: a popup in `menu.panel`'s frame, appearing and
-//! leaving as a menu does; and what draws a panel on its way out.
+//! What the date field opens: a popup in `calendar.popup`'s or `menu.panel`'s
+//! frame, appearing and leaving as a menu does; and what draws a panel on its
+//! way out.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -371,10 +372,9 @@ pub(super) fn global_rounded_shift(
 /// What closing a popup does.
 pub(super) type Close = Rc<dyn Fn(&mut Window, &mut App)>;
 
-/// A popup in `menu.panel`'s frame, or in a box of its own, under a control,
-/// at its leading edge, or over it where the window has no room below; in
-/// gpui-component's popover's where the theme states no panel that can be
-/// drawn.
+/// A popup in its [`Panel`], under a control, at its leading edge, or over
+/// it where the window has no room below; in gpui-component's popover's
+/// where the theme states no panel that can be drawn.
 pub(super) struct Popup {
     pub(super) id: ElementId,
     /// Open, or leaving (or gone).
@@ -382,19 +382,31 @@ pub(super) struct Popup {
     pub(super) under: Bounds<Pixels>,
     /// Run by a press outside it and by Escape.
     pub(super) close: Close,
-    /// A box of its own in place of `menu.panel`, which appears and leaves
-    /// at once: its fill, corners and padding, the padding counted from the
-    /// box's edge.
-    pub(super) own: Option<PartStyle>,
+    /// The panel it is drawn in.
+    pub(super) panel: Panel,
     /// Where the panel's outer top left corner is set as it is prepainted,
     /// before its content.
     pub(super) left: Option<PanelOrigin>,
 }
 
+/// The panel a [`Popup`] is drawn in.
+pub(super) enum Panel {
+    /// `menu.panel`, appearing over its transition and leaving over
+    /// `menu.exit_transition`.
+    Menu,
+    /// `calendar.popup`, appearing over its transition and leaving over
+    /// `menu.exit_transition`; gpui-component's popover where it states
+    /// nothing (`CalendarWidget::popup`).
+    Calendar,
+    /// A box of its own, which appears and leaves at once: its fill,
+    /// corners and padding, the padding counted from the box's edge.
+    Own(Box<PartStyle>),
+}
+
 /// A panel's outer top left corner, in the window ([`Popup::left`]).
 pub(super) type PanelOrigin = Rc<Cell<Option<gpui::Point<Pixels>>>>;
 
-/// `menu.panel`, or the popup's own box, and how it appears and leaves.
+/// The popup's [`Panel`], and how it appears and leaves.
 struct PanelLook {
     part: PartStyle,
     home: &'static str,
@@ -404,13 +416,27 @@ struct PanelLook {
 
 impl PanelLook {
     fn of(r: &ResolvedTheme) -> Mapped<Self> {
-        let part = r.menu.panel(WidgetState::NONE);
-        PartFrame::new(&part, "menu.panel")?;
+        Self::menus(r, r.menu.panel(WidgetState::NONE), "menu.panel")
+    }
+
+    /// `calendar.popup`, where it states anything.
+    fn calendar(r: &ResolvedTheme) -> Mapped<Self> {
+        let part = r.calendar.popup.clone();
+        if part.stated.is_empty() {
+            return Err(crate::Unmapped("calendar.popup"));
+        }
+        Self::menus(r, part, "calendar.popup")
+    }
+
+    /// `part`, read at `home`, appearing over its transition and leaving as
+    /// a menu does.
+    fn menus(r: &ResolvedTheme, part: PartStyle, home: &'static str) -> Mapped<Self> {
+        PartFrame::new(&part, home)?;
         Ok(Self {
             enter: Motion::drawn(part.transition),
             leave: Motion::drawn(r.menu.exit_transition),
             part,
-            home: "menu.panel",
+            home,
         })
     }
 }
@@ -424,14 +450,15 @@ impl Popup {
         window: &mut Window,
         cx: &mut App,
     ) -> Option<AnyElement> {
-        let look = match self.own {
-            Some(part) => Some(PanelLook {
-                part,
+        let look = match self.panel {
+            Panel::Own(part) => Some(PanelLook {
+                part: *part,
                 home: "calendar.year_popup",
                 enter: None,
                 leave: None,
             }),
-            None => ThemeSource::of(cx).and_then(|t| t.look(PanelLook::of)),
+            Panel::Menu => ThemeSource::of(cx).and_then(|t| t.look(PanelLook::of)),
+            Panel::Calendar => ThemeSource::of(cx).and_then(|t| t.look(PanelLook::calendar)),
         };
         let motion = look
             .as_ref()
