@@ -775,7 +775,9 @@ fn ghost_kind(drawn: bool, selected: bool) -> &'static str {
 /// (`native_theme_egui_widgets::button::in_tool_margin`, as the widgets crate's tool button):
 /// filled at rest in `toolbar.button(NONE).fill` where the theme states it, else
 /// Ghost, transparent at rest, padded by `button.body(NONE).padding`, and
-/// hovered and pressed in the scope's own fills and outlines.
+/// hovered and pressed in the scope's own fills and outlines; one showing its label alone the
+/// widgets crate's tool button, a push button, where the theme draws such a button so
+/// (`demo::text_tool_pushed`).
 /// The icons are gpui's: `SquareTerminal` and `RotateCw` by their names in the chosen set,
 /// Settings by its role, loaded as the Icons page loads them — a freedesktop icon from the
 /// chosen theme in the text colour, a bundled key tinted it (§9.2, §10.4), or in the colour
@@ -823,32 +825,47 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui, shrink: f32) {
             ] {
                 let key = egui::Id::unique(("chrome state", id));
                 let was = demo::previous_state(ui, key);
-                let (mut drawn, mut filled) = (None, false);
-                let response = in_tool_margin(ui, |ui| {
-                    ui.scope(|ui| {
-                        filled = demo::toolbar_button(ui, r);
-                        let tint = demo::tool_icon_color(r, was, false);
-                        let image = demo::loaded_in(ui, tint, |ui| {
-                            icon_size.and_then(|size| {
-                                chrome_button_image(icon_cache, ui, icon, &chosen, size)
-                            })
-                        });
-                        let kind = ghost_kind(image.is_some(), false);
-                        drawn = image.is_some().then_some(icon_size).flatten();
-                        bar.add(registry, ui, kind, |ui| {
-                            // framed at rest where the theme fills it at rest
-                            let button = ghost_button(image, label).frame_when_inactive(filled);
-                            let r = ui.add(button);
-                            r.widget_info(|| {
-                                egui::WidgetInfo::labeled(egui::Role::Button, true, label)
-                            });
-                            r
-                        })
-                    })
-                    .inner
+                let mut filled = false;
+                let tint = demo::tool_icon_color(r, was, false);
+                let image = demo::loaded_in(ui, tint, |ui| {
+                    icon_size
+                        .and_then(|size| chrome_button_image(icon_cache, ui, icon, &chosen, size))
                 });
+                let kind = ghost_kind(image.is_some(), false);
+                let drawn = image.is_some().then_some(icon_size).flatten();
+                let pushed = image.is_none() && demo::text_tool_pushed(r);
+                let response = if pushed {
+                    // its label alone, a push button, as the widgets crate's tool button draws it
+                    bar.add(registry, ui, kind, |ui| {
+                        let r = ui.add(ThemedButton::new(label).kind(ButtonKind::Tool));
+                        r.widget_info(|| {
+                            egui::WidgetInfo::labeled(egui::Role::Button, true, label)
+                        });
+                        r
+                    })
+                } else {
+                    in_tool_margin(ui, |ui| {
+                        ui.scope(|ui| {
+                            filled = demo::toolbar_button(ui, r);
+                            bar.add(registry, ui, kind, |ui| {
+                                // framed at rest where the theme fills it at rest
+                                let button = ghost_button(image, label).frame_when_inactive(filled);
+                                let r = ui.add(button);
+                                r.widget_info(|| {
+                                    egui::WidgetInfo::labeled(egui::Role::Button, true, label)
+                                });
+                                r
+                            })
+                        })
+                        .inner
+                    })
+                };
                 demo::remember_state(ui, key, was, &response);
-                registry.tool_rest_last(filled);
+                if pushed {
+                    registry.note_last(demo::PUSHED_TOOL_NOTE.0, demo::PUSHED_TOOL_NOTE.1);
+                } else {
+                    registry.tool_rest_last(filled);
+                }
                 if icon_size.is_none() {
                     registry.note_last(
                         "icon size",

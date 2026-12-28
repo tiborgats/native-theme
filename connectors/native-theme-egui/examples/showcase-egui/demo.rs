@@ -2417,6 +2417,23 @@ pub(crate) fn toolbar_button(ui: &mut egui::Ui, r: Option<&native_theme::Resolve
     rest.is_some()
 }
 
+/// Whether a toolbar's button showing its text alone, no icon, is drawn as a push button: where
+/// the installed 0.8.0 theme `r` states `toolbar.text_button_as_push_button` (adwaita,
+/// gnome-black-box.md GN-51), the push button's look, padding, margin and least size, as the
+/// widgets crate's tool button draws such a button (`ButtonKind::Tool`), and the gpui and iced
+/// showcases theirs; without an installed 0.8.0 theme, a toolbar button's.
+pub(crate) fn text_tool_pushed(r: Option<&native_theme::ResolvedTheme>) -> bool {
+    r.is_some_and(|r| r.toolbar.text_button_as_push_button == Some(true))
+}
+
+/// What a toolbar's button drawn as a push button ([`text_tool_pushed`]) notes.
+pub(crate) const PUSHED_TOOL_NOTE: (&str, &str) = (
+    "form",
+    "a push button, as the theme draws a toolbar's button of a text and no icon \
+     (toolbar.text_button_as_push_button): the widgets crate's tool button, in button.body and \
+     button.label",
+);
+
 /// Make the rest of `ui`, a «toolbar» scope in `RoleVariant::Disabled` inside
 /// `native_theme_egui_widgets::button::in_tool_margin`, a disabled toolbar button's: Ghost
 /// ([`ghost`]), its own height, centred in the row ([`toolbar_button`]), padded as a tool

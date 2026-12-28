@@ -24219,7 +24219,9 @@ fn disabled_os_icon_in_the_label() -> Result<(), String> {
 /// of an icon the chosen set lacks, sits each stated side of `button.body(NONE).padding` in from
 /// the frame's edge as egui draws that padding ([`egui_button_inset`]): under macos-monterey and
 /// macos-tahoe, whose toolbar buttons keep a half-point border at rest, half a point short of it,
-/// egui's own whole-point margin, not a padding the showcase reads wrongly. Under kde-breeze,
+/// egui's own whole-point margin, not a padding the showcase reads wrongly; under adwaita, which
+/// draws a toolbar's button of a label alone as a push button
+/// (`toolbar.text_button_as_push_button`), not a tool button's padding. Under kde-breeze,
 /// which states `toolbar.button(HOVER)`'s outline, a hovered Copy is lined in it.
 #[test]
 fn the_basic_icon_buttons_are_the_toolbars_gap_apart_and_outlined_on_hover() -> Result<(), String> {
@@ -24305,10 +24307,17 @@ fn the_basic_icon_buttons_are_the_toolbars_gap_apart_and_outlined_on_hover() -> 
                 _ => None,
             })
             .ok_or_else(|| format!("{preset}: Copy's label is not painted in its place"))?;
-        for (side, padding, inset) in [
-            ("left", pad.x, label.x - copy.left()),
-            ("top", pad.y, label.y - copy.top()),
-        ] {
+        // a label alone is a push button's where the theme draws it so, not padded as a tool
+        // button's (`demo::text_tool_pushed`; `the_basic_tool_buttons_are_one_size`)
+        let insets = if r.toolbar.text_button_as_push_button == Some(true) {
+            Vec::new()
+        } else {
+            vec![
+                ("left", pad.x, label.x - copy.left()),
+                ("top", pad.y, label.y - copy.top()),
+            ]
+        };
+        for (side, padding, inset) in insets {
             let drawn = egui_button_inset(padding, frame);
             rounded_away |= !near(drawn, padding);
             assert!(
@@ -24429,6 +24438,55 @@ fn the_basic_tool_buttons_are_one_size() -> Result<(), String> {
         }
     }
     assert!(misses.is_empty(), "{misses:#?}");
+    Ok(())
+}
+
+/// Under adwaita, which draws a toolbar's button of a label alone as a push button
+/// (`toolbar.text_button_as_push_button`, gnome-black-box.md GN-51), every tool button showing
+/// its label in place of an icon the chosen theme lacks, on the Basic page's icon row (Copy,
+/// Paste, Delete, Edit, Save) and in the chrome's toolbar, is at least the push button's least
+/// size, `button.body(NONE).min_size`, and exactly its least height, as the widgets crate's tool
+/// button draws it: not egui's button in the toolbar's scope, its label and the tool padding.
+#[test]
+fn text_tool_buttons_are_push_buttons_where_the_theme_says() -> Result<(), String> {
+    use native_theme::WidgetState;
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "adwaita");
+    harness.state_mut().settings.icon = IconSetChoice::Freedesktop("no-such-icon-theme".into());
+    harness.run_steps(SETTLE);
+    let r = harness
+        .state()
+        .atlas
+        .resolved(egui::Theme::Light)
+        .cloned()
+        .ok_or("adwaita: no 0.8.0 theme installed")?;
+    assert_eq!(r.toolbar.text_button_as_push_button, Some(true));
+    let [Some(wide), Some(high)] = r.button.body(WidgetState::NONE).min_size else {
+        return Err("adwaita no longer states button.body(NONE).min_size".to_owned());
+    };
+    let places = harness.state().registry.places();
+    let ids = [
+        "basic.icons.copy",
+        "basic.icons.paste",
+        "basic.icons.delete",
+        "basic.icons.edit",
+        "basic.icons.save",
+        "chrome.toolbar.command_palette",
+        "chrome.toolbar.reload_theme",
+        "chrome.toolbar.preferences",
+    ];
+    let misses: Vec<String> = ids
+        .iter()
+        .filter_map(|id| {
+            let rect = places.get(*id).copied().unwrap_or(egui::Rect::NOTHING);
+            let pushed =
+                rect.is_positive() && near(rect.height(), high) && rect.width() >= wide - 1e-3;
+            (!pushed).then(|| format!("{id}: {rect:?}"))
+        })
+        .collect();
+    assert!(
+        misses.is_empty(),
+        "not the push button's least size {wide} x {high}: {misses:#?}"
+    );
     Ok(())
 }
 

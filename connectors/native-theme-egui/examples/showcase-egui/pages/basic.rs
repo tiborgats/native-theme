@@ -1424,7 +1424,9 @@ fn list_group(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &
 /// states none, each button's label in place of its icon, which its Widget Info names), in the
 /// toolbar's scope, its items the scope's `item_spacing.x` apart (`toolbar.item_gap`, else the
 /// connector's `layout.widget_gap`, else egui's own), each a toolbar button
-/// ([`demo::toolbar_button`]: filled at rest where `toolbar.button(NONE).fill` is stated),
+/// ([`demo::toolbar_button`]: filled at rest where `toolbar.button(NONE).fill` is stated), and
+/// one showing its label alone the widgets crate's tool button, a push button, where the theme
+/// draws such a button so ([`demo::text_tool_pushed`]),
 /// its icon loaded in `toolbar.button_icon(<state>).color` where stated, in the state of its
 /// previous response ([`demo::tool_icon_color`]). Edit is an edit-mode switch
 /// (`DemoState::basic_edit`), on at start: the widgets crate's tool button
@@ -1485,35 +1487,56 @@ fn icon_buttons(
                 ] {
                     let key = egui::Id::unique(("basic state", id));
                     let was = demo::previous_state(ui, key);
-                    let (mut drawn, mut filled) = (false, false);
-                    // wrapped in its row by the box it takes, its margin round its frame, as
-                    // `in_tool_margin` lays it, and by the scope's where it states no margin
-                    let response = in_tool_margin(ui, |ui| {
-                        in_row(ui, id, |ui| {
-                            ui.scope(|ui| {
-                                // One line, as `text_button`'s label.
-                                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                                filled = demo::toolbar_button(ui, r);
-                                let tint = demo::tool_icon_color(r, was, false);
-                                let image = demo::loaded_in(ui, tint, |ui| image_at(ui, role));
-                                drawn = image.is_some();
-                                bar.add(reg, ui, "icon button", |ui| {
-                                    let button = match image {
-                                        Some(image) => Button::image(image),
-                                        None => Button::new(label),
-                                    };
-                                    let r = ui.add(button);
-                                    r.widget_info(|| {
-                                        egui::WidgetInfo::labeled(egui::Role::Button, true, label)
-                                    });
-                                    r
+                    let mut filled = false;
+                    let tint = demo::tool_icon_color(r, was, false);
+                    let image = demo::loaded_in(ui, tint, |ui| image_at(ui, role));
+                    let drawn = image.is_some();
+                    let pushed = !drawn && demo::text_tool_pushed(r);
+                    let response = if pushed {
+                        // its label alone, a push button, as Edit's is drawn
+                        bar.add(reg, ui, "icon button", |ui| {
+                            let r = ui.add(ThemedButton::new(label).kind(ButtonKind::Tool));
+                            r.widget_info(|| {
+                                egui::WidgetInfo::labeled(egui::Role::Button, true, label)
+                            });
+                            r
+                        })
+                    } else {
+                        // wrapped in its row by the box it takes, its margin round its frame,
+                        // as `in_tool_margin` lays it, and by the scope's where it states no
+                        // margin
+                        in_tool_margin(ui, |ui| {
+                            in_row(ui, id, |ui| {
+                                ui.scope(|ui| {
+                                    // One line, as `text_button`'s label.
+                                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                                    filled = demo::toolbar_button(ui, r);
+                                    bar.add(reg, ui, "icon button", |ui| {
+                                        let button = match image {
+                                            Some(image) => Button::image(image),
+                                            None => Button::new(label),
+                                        };
+                                        let r = ui.add(button);
+                                        r.widget_info(|| {
+                                            egui::WidgetInfo::labeled(
+                                                egui::Role::Button,
+                                                true,
+                                                label,
+                                            )
+                                        });
+                                        r
+                                    })
                                 })
                             })
+                            .inner
                         })
-                        .inner
-                    });
+                    };
                     demo::remember_state(ui, key, was, &response);
-                    reg.tool_rest_last(filled);
+                    if pushed {
+                        reg.note_last(demo::PUSHED_TOOL_NOTE.0, demo::PUSHED_TOOL_NOTE.1);
+                    } else {
+                        reg.tool_rest_last(filled);
+                    }
                     unsized_note(reg);
                     reg.tag(id, &response);
                     if let Some(size) = size.filter(|_| drawn) {
@@ -1540,6 +1563,7 @@ fn icon_buttons(
                     )
                 });
                 let drawn = image.is_some();
+                let pushed = !drawn && demo::text_tool_pushed(r);
                 let kind = if on {
                     "icon button, checked"
                 } else {
@@ -1568,7 +1592,9 @@ fn icon_buttons(
                 }
                 // Off, its frame hidden at rest, as a Ghost button's, where the theme fills a
                 // toolbar button at rest in nothing.
-                if !on {
+                if pushed {
+                    reg.note_last(demo::PUSHED_TOOL_NOTE.0, demo::PUSHED_TOOL_NOTE.1);
+                } else if !on {
                     let filled = r
                         .and_then(|r| demo::drawn_fill(&r.toolbar.button(NtState::NONE)))
                         .is_some();
@@ -1597,7 +1623,7 @@ fn icon_buttons(
                 // (`demo::disabled_toolbar_button`), added disabled (`Ui::add_enabled`),
                 // which egui draws in its resting entry, faded by the cell's `disabled_alpha`.
                 let id = "basic.icons.save";
-                let (mut drawn, mut filled) = (false, false);
+                let (mut drawn, mut filled, mut pushed) = (false, false, false);
                 // the margin inside the cell, whose style sets the row a button's margin counts in;
                 // `demo::scoped` wraps the row before it by the box it takes
                 let response = demo::scoped(
@@ -1609,40 +1635,45 @@ fn icon_buttons(
                     |ui| {
                         // the cell sets the bar's row again, which the row's buttons are not
                         ui.spacing_mut().interact_size.y = 0.0;
+                        let tint = r.and_then(demo::disabled_tool_icon_color);
+                        // An OS icon theme's icon in the disabled colour the theme states, over
+                        // a colour its own stylesheet sets (`demo::disabled_tool_tint`).
+                        let os_tint = r
+                            .and_then(demo::disabled_tool_tint)
+                            .filter(|_| *set == IconSet::Freedesktop);
+                        // In its greys where the theme draws a disabled icon so.
+                        let save = (IconRole::ActionSave, *set);
+                        let grey = r.zip(size).and_then(|(r, size)| {
+                            demo::disabled_tool_gray_image(ui, r, save, icon_theme.as_deref(), size)
+                        });
+                        let image = match (os_tint, size) {
+                            _ if grey.is_some() => grey,
+                            (Some(colour), Some(size)) => demo::role_image_in(
+                                ui,
+                                (IconRole::ActionSave, *set),
+                                icon_theme.as_deref(),
+                                size,
+                                colour,
+                            ),
+                            _ => demo::loaded_in(ui, tint, |ui| image_at(ui, IconRole::ActionSave)),
+                        };
+                        drawn = image.is_some();
+                        pushed = !drawn && demo::text_tool_pushed(r);
+                        if pushed {
+                            // its label alone, a disabled push button, as Edit's is drawn
+                            let r = ui.add(
+                                ThemedButton::new("Save")
+                                    .kind(ButtonKind::Tool)
+                                    .enabled(false),
+                            );
+                            r.widget_info(|| {
+                                egui::WidgetInfo::labeled(egui::Role::Button, false, "Save")
+                            });
+                            return r;
+                        }
                         in_tool_margin(ui, |ui| {
                             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                             filled = demo::disabled_toolbar_button(ui, r);
-                            let tint = r.and_then(demo::disabled_tool_icon_color);
-                            // An OS icon theme's icon in the disabled colour the theme states, over
-                            // a colour its own stylesheet sets (`demo::disabled_tool_tint`).
-                            let os_tint = r
-                                .and_then(demo::disabled_tool_tint)
-                                .filter(|_| *set == IconSet::Freedesktop);
-                            // In its greys where the theme draws a disabled icon so.
-                            let save = (IconRole::ActionSave, *set);
-                            let grey = r.zip(size).and_then(|(r, size)| {
-                                demo::disabled_tool_gray_image(
-                                    ui,
-                                    r,
-                                    save,
-                                    icon_theme.as_deref(),
-                                    size,
-                                )
-                            });
-                            let image = match (os_tint, size) {
-                                _ if grey.is_some() => grey,
-                                (Some(colour), Some(size)) => demo::role_image_in(
-                                    ui,
-                                    (IconRole::ActionSave, *set),
-                                    icon_theme.as_deref(),
-                                    size,
-                                    colour,
-                                ),
-                                _ => demo::loaded_in(ui, tint, |ui| {
-                                    image_at(ui, IconRole::ActionSave)
-                                }),
-                            };
-                            drawn = image.is_some();
                             let button = match image {
                                 Some(image) => Button::image(image),
                                 None => Button::new("Save"),
@@ -1655,7 +1686,9 @@ fn icon_buttons(
                         })
                     },
                 );
-                if filled {
+                if pushed {
+                    reg.note_last(demo::PUSHED_TOOL_NOTE.0, demo::PUSHED_TOOL_NOTE.1);
+                } else if filled {
                     reg.note_last(
                         "border",
                         "transparent, the border's width kept, as a Ghost button's; its fill \
