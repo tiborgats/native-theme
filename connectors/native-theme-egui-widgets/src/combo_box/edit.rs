@@ -8,8 +8,8 @@ use native_theme_egui::{
 
 use super::items::{Item, close, closed_keys, grab, hold_focus, items, open_keys, opening, rows};
 use super::{
-    ComboBox, EndRoom, Sides, forget_rows, popup_id, q_combo_box, qt_list_inside, qt_rows,
-    rows_width, shown_height,
+    ComboBox, EndRoom, Sides, forget_rows, list_role, popup_id, q_combo_box, qt_list_inside,
+    qt_rows, rows_width, shown_height,
 };
 use crate::field::{Field, cursor_at_end};
 use crate::keys;
@@ -161,7 +161,7 @@ impl ComboBox {
                 ctx.memory_mut(|m| m.request_focus(id));
             }
             let modifier = self.popup_style.or_else(|| {
-                native_theme_egui::role_modifier(ui, Role::ComboBoxList, RoleVariant::Normal)
+                native_theme_egui::role_modifier(ui, list_role(r), RoleVariant::Normal)
             });
             let list_style = modifier.as_ref().map(|modifier| {
                 let mut style = (*ctx.global_style()).clone();

@@ -154,8 +154,8 @@ impl ComboBox {
     }
 
     /// The popup's style, as `egui::ComboBox::popup_style`, in place of the one the open list
-    /// takes by itself: `Role::ComboBoxList`'s where the theme states `combo_box.list` or
-    /// `combo_box.item`, else the drop-down's own, `Role::ComboBox`'s.
+    /// takes by itself, [`list_role`]'s: `Role::ComboBoxList`'s where the theme states
+    /// `combo_box.list` or `combo_box.item`, else the drop-down's own, `Role::ComboBox`'s.
     pub fn popup_style(mut self, style: egui::style::StyleModifier) -> Self {
         self.popup_style = Some(style);
         self
@@ -883,13 +883,16 @@ fn one_current_row(r: &NtResolvedTheme) -> bool {
         || !r.combo_box.item(WidgetState::HOVER).stated.is_empty()
 }
 
-/// The role [`ComboBox`] lays its open list in where the caller gives no popup style: the
-/// list's own, `Role::ComboBoxList`, where `r` states the list or its row ([`one_current_row`]);
-/// where it states neither, the drop-down's, `Role::ComboBox`, as before 0.8.3: each row at least
-/// as tall as the field (`combo_box.field(NONE).min_size[1]`), padded as the field, the base
-/// style's gap between rows and its popup frame (the 0.8.3 spec's E3: where neither is stated
-/// the rows stay as they were).
-fn list_role(r: Option<&NtResolvedTheme>) -> Role {
+/// The role a drop-down's open list is laid in under the theme `r`, the one [`ComboBox`] gives
+/// its list where the caller gives no popup style ([`ComboBox::popup_style`]): the list's own,
+/// `Role::ComboBoxList`, where `r` states `combo_box.list(NONE)` or `combo_box.item(HOVER)`;
+/// where it states neither, or with no theme, the drop-down's, `Role::ComboBox`, as before
+/// 0.8.3: each row at least as tall as the field (`combo_box.field(NONE).min_size[1]`), padded
+/// as the field, the base style's gap between rows and its popup frame (the 0.8.3 spec's E3:
+/// where neither is stated the rows stay as they were). Give egui's own `ComboBox` the same
+/// list with `native_theme_egui::role_modifier(ui, list_role(r), variant)` as its popup style.
+#[must_use]
+pub fn list_role(r: Option<&NtResolvedTheme>) -> Role {
     if r.is_some_and(one_current_row) {
         Role::ComboBoxList
     } else {

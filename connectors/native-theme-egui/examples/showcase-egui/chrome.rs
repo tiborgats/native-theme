@@ -1656,10 +1656,11 @@ fn setting<T: Clone + PartialEq>(
     registry.tag(&format!("{element}_label"), &label);
     let label = label.id;
     let mut picked = None;
+    let list_role = demo::combo_list_role(ui);
     let combo = demo::scoped_popup(
         registry,
         ui,
-        (Role::ComboBox, Role::ComboBoxList),
+        (Role::ComboBox, list_role),
         RoleVariant::Normal,
         setting.kind,
         |ui, modifier, row, registry| {

@@ -809,7 +809,9 @@ pub(crate) fn scoped_container(
 /// `ComboBox`: the closure gets the `popup` role's modifier for `ComboBox::popup_style`
 /// (`egui/src/containers/combo_box.rs:199`), and that seam as `Applied` for the popup's rows;
 /// the widget is recorded with both seams, as the drop-down's cell sizes its list
-/// (`spacing.combo_height`) and the list's cell draws it, each row with the popup's.
+/// (`spacing.combo_height`) and the list's cell draws it, each row with the popup's; with one
+/// seam where `popup` is `role`, as a drop-down's list is where the theme states no list
+/// ([`combo_list_role`]).
 pub(crate) fn scoped_popup(
     reg: &mut Registry,
     ui: &mut egui::Ui,
@@ -828,15 +830,23 @@ pub(crate) fn scoped_popup(
     let response = ui
         .native_scope(role, variant, |ui| add(ui, modifier, applied, reg))
         .inner;
-    reg.record(
-        &response,
-        info(
-            kind,
-            vec![Seam::Role(role, variant), Seam::Role(popup, variant)],
-        ),
-        false,
-    );
+    let mut seams = vec![Seam::Role(role, variant)];
+    if popup != role {
+        seams.push(Seam::Role(popup, variant));
+    }
+    reg.record(&response, info(kind, seams), false);
     response
+}
+
+/// The role the open list of a drop-down is laid in under the installed theme, the one the
+/// widgets crate's `ComboBox` takes by itself (`combo_box::list_role`): `Role::ComboBoxList`
+/// where the theme states `combo_box.list` or `combo_box.item` (kde-breeze), else the
+/// drop-down's own `Role::ComboBox`, as before 0.8.3; `Role::ComboBox` with no atlas.
+pub(crate) fn combo_list_role(ui: &egui::Ui) -> Role {
+    let atlas = ThemeAtlas::from_ctx(ui.ctx());
+    native_theme_egui_widgets::combo_box::list_role(
+        atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx())),
+    )
 }
 
 /// A widget drawn with the base style: recorded with `Seam::Base`.
