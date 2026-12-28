@@ -215,14 +215,17 @@ impl Underline {
     /// centred in the widget's box inset by `room`, top, right, bottom,
     /// left, not under the place the text was drawn at, which its baseline
     /// moves. The widget's box is its outer one ([`outer_box`]). Below
-    /// scale 1, where [`rect`](Self::rect) takes the line's row at scale 1,
-    /// and `stated` gives the widget's height and the text's line as the
-    /// theme states them, the box is centred down from the widget's top in
-    /// that height and is that line high, as at scale 1, not in the box gpui
-    /// laid on device pixels, and the line is cut to the widget's box
-    /// reaching down to the device row that height ends in (KQ-29.18: at
-    /// 0.2 gpui lays a tab 30 high whose stated height is 30 to 34, and
-    /// KDE's line lies on its row 6 under 12.5 to 14 pt).
+    /// scale 1, where [`rect`](Self::rect) takes the line's row at scale 1
+    /// (the theme painting by Qt's raster engine), and `stated` gives the
+    /// widget's height and the text's line as the theme states them, the box
+    /// is centred down from the widget's top in that height and is that line
+    /// high, as at scale 1, not in the box gpui laid on device pixels, and
+    /// the line is cut to the widget's box reaching down to the device row
+    /// that height ends in (KQ-29.18: at 0.2 gpui lays a tab 30 high whose
+    /// stated height is 30 to 34, and KDE's line lies on its row 6 under
+    /// 12.5 to 14 pt). A line under the laid box is drawn past the mask of
+    /// the row it stands in, over its layer and under that layer's popups,
+    /// and only where that mask ends no higher than the laid box.
     pub(super) fn centred_painter(
         self,
         text: TextBox,
@@ -257,15 +260,16 @@ impl Underline {
                         };
                         let x =
                             centred(widget.left(), widget.right(), left, right, boxed.size.width);
+                        let qt = self.raster_rule == Some(native_theme::RasterRule::QtRaster);
                         let (widget, bottom_edge, high, reach) = match stated {
-                            Some([height, line]) if scale < 1.0 => {
+                            Some([height, line]) if qt && scale < 1.0 => {
                                 let foot = f32::from(widget.top()) + height;
                                 let laid = px((foot * scale).ceil() / scale).max(widget.bottom());
                                 let stated = Bounds::from_corners(
                                     widget.origin,
                                     point(widget.right(), laid),
                                 );
-                                (stated, px(foot), px(line), Some(laid))
+                                (stated, px(foot), px(line), Some((widget.bottom(), laid)))
                             }
                             _ => (widget, widget.bottom(), boxed.size.height, None),
                         };
@@ -286,10 +290,16 @@ impl Underline {
                 // A line under the box gpui laid, inside the stated one, lies
                 // outside the mask of the row the widget stands in (gpui's
                 // `Style::overflow_mask` cuts down as well as across): drawn
-                // after the frame, in that mask reaching down to the stated box.
+                // after the frame, over the layer it stands in and under its
+                // popups, in that mask reaching down to the stated box. Only
+                // where the mask ends at the laid box's foot or below it, not
+                // where a scrolled view ends the mask higher up.
                 let mask = window.content_mask().bounds;
                 match reach {
-                    Some(foot) if rect.bottom() > mask.bottom() => {
+                    Some((laid, foot))
+                        if rect.bottom() > mask.bottom()
+                            && f32::from(mask.bottom()) >= f32::from(laid) - 1e-3 =>
+                    {
                         let mask = gpui::ContentMask {
                             bounds: Bounds::from_corners(
                                 mask.origin,
@@ -304,7 +314,8 @@ impl Underline {
                         )
                         .into_any_element();
                         line.layout_as_root(gpui::AvailableSpace::min_size(), window, cx);
-                        window.defer_draw(line, widget.origin, 0, Some(mask));
+                        let priority = super::popup::priority().saturating_sub(1);
+                        window.defer_draw(line, widget.origin, priority, Some(mask));
                         None
                     }
                     _ => Some((rect, color)),

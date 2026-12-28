@@ -1967,8 +1967,11 @@ fn a_title_of_a_fractional_height_stands_at_k754s_place(cx: &mut TestAppContext)
             let close = bounds(&mut cx, "native-dialog-close");
             let title = bounds(&mut cx, "native-dialog-title");
             let in_box = f32::from(title.top() - close.top());
-            let at_one =
-                scale != 1.0 || [close.top() - panel.top(), close.size.height] == [px(8.), px(34.)];
+            // 8 below the panel's top is a whole number of device rows at
+            // each scale (10 at 1.25, 12 at 1.5); gpui lays the box 34 high
+            // at 1 alone.
+            let at_one = (f32::from(close.top() - panel.top()) - 8.0).abs() < 1e-3
+                && (scale != 1.0 || close.size.height == px(34.));
             if (in_box - (y - 8.0)).abs() > 0.5 / scale + 1e-3 || !at_one {
                 off.push(format!(
                     "at {scale}, h {h}: the title {in_box} below the button's top, \
@@ -1978,6 +1981,31 @@ fn a_title_of_a_fractional_height_stands_at_k754s_place(cx: &mut TestAppContext)
                     close.size.height,
                 ));
             }
+        }
+    }
+    assert!(off.is_empty(), "{off:#?}");
+}
+
+/// K753 (probe Q33): the close button's top stands 8 below the panel's
+/// outer top at scales 1, 1.25 and 1.5, every place whole; at 1.5 gpui laid
+/// the panel's line and the title row's padding on 1 and 10 device rows
+/// apiece, 7.33 in all.
+#[gpui::test]
+fn the_close_button_stands_8_below_the_panels_top_at_every_scale(cx: &mut TestAppContext) {
+    let mut off = Vec::new();
+    for scale in [1.0_f32, 1.25, 1.5] {
+        let r = kde();
+        let (mut cx, _) = themed(cx, &r);
+        cx.simulate_scale_factor_change(scale);
+        open(&mut cx, |dialog| sample(dialog, 40.).closable(true));
+        settle(&mut cx);
+        let panel = bounds(&mut cx, "native-dialog-0");
+        let close = bounds(&mut cx, "native-dialog-close");
+        let below = f32::from(close.top() - panel.top());
+        if (below - 8.0).abs() > 1e-3 {
+            off.push(format!(
+                "at {scale}: the button {below} below the panel's top"
+            ));
         }
     }
     assert!(off.is_empty(), "{off:#?}");

@@ -15,7 +15,7 @@ use gpui::{
 use gpui_base::input::{DiagnosticColors, InputEditorStyle, TextDecoration};
 use gpui_base::{LayoutDirection, Placement, TimeFieldState, TimeSegment};
 use gpui_component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
-use gpui_component::{ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, Size};
+use gpui_component::{ActiveTheme as _, Disableable as _, IconName, Sizable as _, Size};
 use native_theme::{IconStated, IconStyle, PartStyle, ResolvedTheme, WidgetState};
 
 use super::NumberFieldState;
@@ -84,8 +84,8 @@ use super::{
 ///   text colour where unstated), at `input.step_arrow`'s size and stroke;
 ///   the column placed by `input.step_column` where stated. Without
 ///   `marks.arrow` or `input.step_arrow`'s size or stroke, component's
-///   chevrons a step tall where the theme states the step's height, else at
-///   their own size ([`TextField::step_arrow_unmapped`]). The value takes `geometry::input`'s
+///   chevrons at their own size, at most a step tall where the theme states
+///   the step's height ([`TextField::step_arrow_unmapped`]). The value takes `geometry::input`'s
 ///   refinement, as a single-line field's caller hands it: `number` takes
 ///   no `Input` to refine.
 /// * **Time:** gpui-base's `TimeField`, with `geometry::input`'s refinement
@@ -552,7 +552,7 @@ struct Steps {
     pressed: Option<Hsla>,
     bound: Option<Hsla>,
     column: Option<[f32; 3]>,
-    /// The side component's chevron is drawn at where no mark is:
+    /// The most component's chevron is drawn at where no mark is:
     /// [`chevron_side`].
     chevron: Option<f32>,
     /// The fades the theme states for the arrow's colour, drawn where it is
@@ -560,11 +560,10 @@ struct Steps {
     fades: Option<Tint>,
 }
 
-/// The side component's chevron is drawn at in a step button under `r`:
-/// the step's height, so it fills its step and no chevron overflows it; a
-/// step half `input.step_column`'s height where stated, else half the
-/// field's stated height inside its line. `None` where `r` states neither:
-/// component's own size.
+/// The most component's chevron is drawn at in a step button under `r`:
+/// the step's height, so no chevron overflows its step; a step half
+/// `input.step_column`'s height where stated, else half the field's stated
+/// height inside its line. `None` where `r` states neither: no limit.
 fn chevron_side(r: &ResolvedTheme) -> Option<f32> {
     let field = r.input.field(WidgetState::NONE);
     match r.input.step_column {
@@ -575,13 +574,27 @@ fn chevron_side(r: &ResolvedTheme) -> Option<f32> {
     }
 }
 
-/// Component's chevron `name` at `side` where given: the theme's icon set's
-/// where an installed `WidgetIcons` handle serves it, a picture as an image
-/// in its own colours (`WidgetIcons::icon`), else component's glyph.
-fn chevron(name: IconName, side: Option<f32>) -> gpui::AnyElement {
-    match side {
-        Some(side) => crate::icons::WidgetIcons::icon(name, px(side)).into_any_element(),
-        None => Icon::new(name).into_any_element(),
+/// Component's chevron `name` at its own size, the size of the text it is
+/// drawn in (gpui-component's `Icon`), at most `limit` where given: the
+/// theme's icon set's where an installed `WidgetIcons` handle serves it, a
+/// picture as an image in its own colours (`WidgetIcons::icon`), else
+/// component's glyph.
+fn chevron(name: IconName, limit: Option<f32>) -> gpui::AnyElement {
+    StepChevron { name, limit }.into_any_element()
+}
+
+/// [`chevron`]'s element, which reads the text size it is drawn in.
+#[derive(IntoElement)]
+struct StepChevron {
+    name: IconName,
+    limit: Option<f32>,
+}
+
+impl RenderOnce for StepChevron {
+    fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
+        let own = window.text_style().font_size.to_pixels(window.rem_size());
+        let side = self.limit.map_or(own, |limit| own.min(px(limit)));
+        crate::icons::WidgetIcons::icon(self.name, side)
     }
 }
 

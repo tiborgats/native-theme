@@ -265,6 +265,274 @@ fn at_a_fifth_the_focus_line_is_one_row_at_the_share_of_the_scale(base: &mut Tes
     assert!(off.is_empty(), "{off:#?}");
 }
 
+/// The focus line's colour at the share 0.2 of kde-breeze's tab underline at
+/// `points` pt.
+fn fifth_share(points: f32) -> (native_theme::ResolvedTheme, gpui::Hsla) {
+    let r = super::rounding::baselines::breeze_spaced(points, 0);
+    let tab = r
+        .tab
+        .tab(WidgetState::SELECTED | WidgetState::FOCUS_VISIBLE);
+    let Some(Stroke::Uniform { color, .. }) =
+        crate::widgets::part_focus(&r, &tab, crate::widgets::RingHomes::TAB)
+            .map(|(f, _)| f.stroke.clone())
+    else {
+        panic!("kde-breeze states the tab's underline");
+    };
+    (r, crate::hsla(color).opacity(0.2))
+}
+
+/// The painted quads of `colour`, read from `window`'s last frame.
+fn quads_of(window: &Window, colour: gpui::Hsla) -> Vec<gpui::Quad> {
+    scene_quads(window)
+        .into_iter()
+        .filter(|q| {
+            q.background.as_solid().is_some_and(|c| {
+                [c.h, c.s, c.l, c.a]
+                    .iter()
+                    .zip([colour.h, colour.s, colour.l, colour.a])
+                    .all(|(a, b)| (a - b).abs() < 1e-4)
+            })
+        })
+        .collect()
+}
+
+/// The review of round 37j, M1: at 0.2 a focus line under the tab gpui lays
+/// is drawn past the tab row's mask only where that mask ends at the laid
+/// tab's foot: in a view 20 high cutting through the tab, and in one the
+/// tab lies wholly below, kde-breeze's line at 12.5 pt (row 16) lies outside
+/// the view and is not drawn.
+#[gpui::test]
+fn at_a_fifth_no_focus_line_is_drawn_outside_a_view_that_cuts_the_tab(base: &mut TestAppContext) {
+    let (r, shared) = fifth_share(12.5);
+    for (what, below) in [("through the tab", 0.0_f32), ("above the tab", 40.0)] {
+        let mut app = base.clone();
+        let selected: Rc<RefCell<usize>> = Rc::default();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(move |_, _| {
+                let selected = selected.clone();
+                let at = *selected.borrow();
+                let bar = TabBar::new("t")
+                    .children(
+                        TAB_NAMES[..2]
+                            .iter()
+                            .map(|name| Tab::new(*name).debug_selector(|| (*name).into())),
+                    )
+                    .selected_index(at)
+                    .on_click(move |ix, _, _| *selected.borrow_mut() = *ix);
+                div()
+                    .pl(px(10.))
+                    .pt(px(50.))
+                    .child(
+                        div()
+                            .h(px(20.))
+                            .overflow_hidden()
+                            .child(div().mt(px(below)).child(bar)),
+                    )
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        redraw(cx);
+        focus_next(cx);
+        cx.simulate_keystrokes("right");
+        redraw(cx);
+        cx.simulate_scale_factor_change(0.2);
+        redraw(cx);
+        settle(cx);
+        let drawn = cx.update(|window, _| quads_of(window, shared));
+        assert!(drawn.is_empty(), "{what}: drawn {drawn:?}");
+    }
+}
+
+/// The review of round 37j, S2: the tab's stated height places the line
+/// only under Qt's raster rule, as its one row at the share of the scale
+/// does; under kde-breeze at 12.5 pt with no `layout.raster_rule`, at 0.6,
+/// 0.75 and 0.9, where gpui lays the tab 30 high on fewer device rows than
+/// 30 times the scale, the line at every offset from 2 to 12 below the
+/// label lies inside the tab gpui lays, not on the row below it that the
+/// stated height reaches into.
+#[gpui::test]
+fn without_qts_raster_rule_the_line_keeps_to_the_laid_tab(base: &mut TestAppContext) {
+    use native_theme::{PartPatch, TabRule, ThemePatch};
+    let (stated, shared) = fifth_share(12.5);
+    let tab = stated
+        .tab
+        .tab(WidgetState::SELECTED | WidgetState::FOCUS_VISIBLE);
+    let Some((focus, _)) =
+        crate::widgets::part_focus(&stated, &tab, crate::widgets::RingHomes::TAB)
+    else {
+        panic!("kde-breeze states the tab's underline");
+    };
+    let mut out = Vec::new();
+    let mut seen = 0;
+    for offset in (4..=24).map(|half| half as f32 / 2.0) {
+        let mut r = stated.clone();
+        r.layout.raster_rule = None;
+        let mut moved = focus.clone();
+        moved.offset = offset;
+        r.apply_patch(
+            &ThemePatch::new()
+                .tab(TabRule::new().tab(PartPatch::new().focus(Some(std::sync::Arc::new(moved))))),
+        );
+        for scale in [0.6_f32, 0.75, 0.9] {
+            let mut app = base.clone();
+            let (tab, drawn) = laid_tab_and_hue(&mut app, &r, shared, scale);
+            seen += drawn.len();
+            out.extend(
+                drawn
+                    .into_iter()
+                    .filter(|q| q.bounds.bottom().0 > tab.bottom().0 + 1e-3)
+                    .map(|q| (offset, scale, tab, q.bounds)),
+            );
+        }
+    }
+    assert!(seen > 0, "nothing of the line's colour is drawn");
+    assert!(out.is_empty(), "drawn below the tab: {out:?}");
+}
+
+/// Under `r` at `scale`, the second tab of a bar focused and selected by the
+/// keyboard: its box and every quad of `shared`'s hue, in device pixels.
+fn laid_tab_and_hue(
+    base: &mut TestAppContext,
+    r: &native_theme::ResolvedTheme,
+    shared: gpui::Hsla,
+    scale: f32,
+) -> (Bounds<ScaledPixels>, Vec<gpui::Quad>) {
+    let selected: Rc<RefCell<usize>> = Rc::default();
+    let cx = window_with_preset_resolved(
+        base,
+        r,
+        Box::new(move |_, _| {
+            let selected = selected.clone();
+            let at = *selected.borrow();
+            div()
+                .pl(px(10.))
+                .pt(px(50.))
+                .child(
+                    TabBar::new("t")
+                        .children(
+                            TAB_NAMES[..2]
+                                .iter()
+                                .map(|name| Tab::new(*name).debug_selector(|| (*name).into())),
+                        )
+                        .selected_index(at)
+                        .on_click(move |ix, _, _| *selected.borrow_mut() = *ix),
+                )
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    redraw(cx);
+    focus_next(cx);
+    cx.simulate_keystrokes("right");
+    redraw(cx);
+    cx.simulate_scale_factor_change(scale);
+    redraw(cx);
+    settle(cx);
+    let tab = bounds(cx, "tab1").scale(scale);
+    let hue = |c: gpui::Hsla| [c.h, c.s, c.l];
+    let drawn: Vec<_> = cx.update(|window, _| {
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| {
+                q.background.as_solid().is_some_and(|c| {
+                    hue(c)
+                        .iter()
+                        .zip(hue(shared))
+                        .all(|(a, b)| (a - b).abs() < 1e-4)
+                })
+            })
+            .collect()
+    });
+    (tab, drawn)
+}
+
+/// The review of round 37j, S1: at 0.2 a focused tab bar in a dialog draws
+/// kde-breeze's focus line at 12.5 pt (below the tab gpui lays) over the
+/// dialog's panel, not under it.
+#[gpui::test]
+fn at_a_fifth_a_dialogs_tab_bar_draws_its_line_over_the_dialog(base: &mut TestAppContext) {
+    let (r, shared) = fifth_share(12.5);
+    let applied = base.update(|cx| {
+        gpui_component::init(cx);
+        crate::apply(&r, cx)
+    });
+    assert_eq!(applied, Ok(()), "the theme maps");
+    let handle = base.add_window(|window, cx| {
+        let page = cx.new(|_| Blank);
+        gpui_component::Root::new(page, window, cx)
+    });
+    let mut cx = VisualTestContext::from_window(handle.into(), base);
+    cx.simulate_resize(gpui::size(px(900.), px(700.)));
+    let selected: Rc<RefCell<usize>> = Rc::default();
+    cx.update(|window, cx| {
+        let shown = crate::widgets::open_dialog(window, cx, move |dialog, _, _| {
+            let selected = selected.clone();
+            let at = *selected.borrow();
+            dialog.child(
+                TabBar::new("t")
+                    .children(
+                        TAB_NAMES[..2]
+                            .iter()
+                            .map(|name| Tab::new(*name).debug_selector(|| (*name).into())),
+                    )
+                    .selected_index(at)
+                    .on_click(move |ix, _, _| *selected.borrow_mut() = *ix),
+            )
+        });
+        assert_eq!(shown, crate::widgets::Shown::Ours);
+    });
+    super::overlay::settle(&mut cx);
+    // Tab goes round the dialog's parts to the bar, whose Right selects
+    // the second tab and shows the line.
+    for _ in 0..6 {
+        cx.simulate_keystrokes("tab right");
+        redraw(&mut cx);
+        settle(&mut cx);
+        if cx.debug_bounds(TAB_FOCUS_UNDERLINE_SELECTOR).is_some() {
+            break;
+        }
+    }
+    assert!(
+        cx.debug_bounds(TAB_FOCUS_UNDERLINE_SELECTOR).is_some(),
+        "the bar took the focus and shows its line"
+    );
+    cx.simulate_scale_factor_change(0.2);
+    redraw(&mut cx);
+    settle(&mut cx);
+    let (line, top) = cx.update(|window, _| {
+        let line = quads_of(window, shared);
+        // GPUI Fast records its quads out of paint order; on official
+        // GPUI, whose orders are all equal, the last one is on top.
+        let top = line.first().and_then(|line| {
+            let at = line.bounds.center();
+            scene_quads(window)
+                .into_iter()
+                .filter(|q| q.bounds.contains(&at) && !q.background.is_transparent())
+                .max_by_key(|q| q.order)
+                .map(|q| (q.bounds, q.background))
+        });
+        (line, top)
+    });
+    assert_eq!(line.len(), 1, "one line: {line:?}");
+    assert_eq!(
+        top,
+        line.first().map(|line| (line.bounds, line.background)),
+        "the line is under another quad"
+    );
+}
+
+/// An empty page.
+struct Blank;
+
+impl Render for Blank {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size_full()
+    }
+}
+
 /// Under `tab.interaction` `QTabBar` (kde-breeze's) Home and End do
 /// nothing (K231, K936): the focused tab stays selected, its line under its
 /// label; Right selects the next one. Under adwaita with its

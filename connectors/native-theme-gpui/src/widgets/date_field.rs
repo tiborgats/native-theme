@@ -1302,8 +1302,11 @@ impl YearBox {
 
     /// The entry over `year`, named `name`, and the frame round it, reaching
     /// out to the box's edge. Where the theme states no width the entry is
-    /// as wide as gpui-component lays its input ([`DateField::unmapped`]).
-    /// Only while a frame is laid out ([`LabelFont::width`]).
+    /// as wide as the text it holds, laid in its font, as gpui lays a text
+    /// of its own: gpui-component's input fills its box, which the popup
+    /// lays as wide as its content, so it has no width of its own there
+    /// ([`DateField::unmapped`]). Only while a frame is laid out
+    /// ([`LabelFont::width`]).
     fn field(
         &self,
         year: &Entity<InputState>,
@@ -1312,10 +1315,14 @@ impl YearBox {
         cx: &mut App,
     ) -> gpui::AnyElement {
         let [top, right, bottom, left] = self.padding;
-        let width = self
-            .chars
-            .zip(self.font.width("x", window, cx))
-            .map(|(chars, x)| px(chars * x));
+        let width = match self.chars {
+            Some(chars) => self.font.width("x", window, cx).map(|x| chars * x),
+            None => {
+                let text = year.read(cx).value();
+                self.font.width(&text, window, cx)
+            }
+        }
+        .map(px);
         let line = self
             .font
             .line_height
@@ -1542,20 +1549,21 @@ impl DateField {
     }
 
     /// What of `r` the field draws as gpui-component's own, by its homes:
-    /// `calendar.popup` where it states nothing, the calendar then in
-    /// gpui-component's popover; and `calendar.year_field_chars` where
-    /// `calendar.year_bevel` is stated without it, the year's entry then as
-    /// wide as gpui-component lays its input. Empty where it draws both as
-    /// stated.
+    /// `calendar.popup` where it states nothing or a frame gpui cannot draw
+    /// (as [`MenuLook::of`](super::MenuLook::of) names `menu.panel`), the
+    /// calendar then in gpui-component's popover; and `calendar.year_field_chars` where it or
+    /// `calendar.year_bevel`, whose box the count sizes, is unstated, the
+    /// year's entry then as wide as gpui-component lays its input. Empty
+    /// where it draws both as stated.
     #[must_use]
     pub fn unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
-        let popup = r
-            .calendar
-            .popup
-            .stated
-            .is_empty()
-            .then_some(Unmapped("calendar.popup"));
-        let year = (r.calendar.year_bevel.is_some() && r.calendar.year_field_chars.is_none())
+        let part = &r.calendar.popup;
+        let popup = if part.stated.is_empty() {
+            Some(Unmapped("calendar.popup"))
+        } else {
+            PartFrame::new(part, "calendar.popup").err()
+        };
+        let year = (r.calendar.year_bevel.is_none() || r.calendar.year_field_chars.is_none())
             .then_some(Unmapped("calendar.year_field_chars"));
         popup.into_iter().chain(year).collect()
     }
@@ -1918,8 +1926,8 @@ fn navigation(
                 cx,
             )
         }
-        // A menu's panel round the theme's own field, which no source sizes:
-        // as wide as the month's button.
+        // A menu's panel round the theme's own field, as wide as
+        // gpui-component lays its input ([`DateField::unmapped`]).
         None => Popup {
             id,
             open: year_open,
@@ -1931,7 +1939,7 @@ fn navigation(
         .drawn(
             |_, _| {
                 div()
-                    .w(month_box.width)
+                    .debug_selector(|| "date-year-entry".into())
                     .child(TextField::number(&year).accessibility_label(year_word))
                     .into_any_element()
             },

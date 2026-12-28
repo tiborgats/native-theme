@@ -215,6 +215,21 @@ fn the_calendar_opens_in_calendar_popups_panel(cx: &mut TestAppContext) {
     );
 }
 
+/// The review of gpui round 37j: a `calendar.popup` whose frame gpui cannot
+/// draw (infinite corners) is named by `DateField::unmapped`, as
+/// `MenuLook::of` names such a `menu.panel`.
+#[test]
+fn an_undrawable_calendar_popup_is_named() {
+    let mut r = kde();
+    r.calendar.popup.corners.radius = native_theme::CornerRadius::Uniform(f32::INFINITY);
+    r.calendar.popup.stated |= native_theme::PartStated::CORNERS;
+    let homes: Vec<_> = crate::widgets::DateField::unmapped(&r)
+        .iter()
+        .map(crate::Unmapped::home)
+        .collect();
+    assert_eq!(homes, ["calendar.popup"]);
+}
+
 /// The review of gpui round 24, S1 (K558): on X11, under kde-breeze's
 /// `layout.popup_placement`, the open calendar is placed by the connector's
 /// `QtPlaced`, so it moves by `global_rounded_shift` of its place in the
@@ -1639,11 +1654,13 @@ fn the_year_field_is_breezes_raised_box(cx: &mut TestAppContext) {
 }
 
 /// The review's sweep F3: where a theme states the year's raised frame but
-/// not `calendar.year_field_chars`, the entry keeps the width
-/// gpui-component lays its input at, not the month's button's, which no
-/// source gives it; `DateField::unmapped` names the count.
+/// not `calendar.year_field_chars`, the entry is as wide as the year it
+/// shows, not the month's button's width, which no source gives it, and
+/// not the none gpui-component's input takes in a box as wide as its
+/// content (the review of round 37j, S3); `DateField::unmapped` names the
+/// count.
 #[gpui::test]
-fn an_unstated_year_width_is_the_inputs_own(cx: &mut TestAppContext) {
+fn an_unstated_year_width_is_its_texts(cx: &mut TestAppContext) {
     let mut r = kde();
     assert!(r.calendar.year_bevel.is_some(), "precondition");
     r.calendar.year_field_chars = None;
@@ -1658,6 +1675,63 @@ fn an_unstated_year_width_is_the_inputs_own(cx: &mut TestAppContext) {
     assert_ne!(
         popup.size.width, month.size.width,
         "the box as wide as the month's button"
+    );
+    let year = shaped_year(cx, &r.typography.body);
+    assert!(
+        popup.size.width.as_f32() >= year,
+        "the box {popup:?} is narrower than the year, {year} wide"
+    );
+}
+
+/// How wide [`CHOSEN`]'s year, four digits, is shaped in `text`'s family,
+/// weight and size, in logical pixels.
+fn shaped_year(cx: &mut VisualTestContext, text: &native_theme::TextStyle) -> f32 {
+    let year: gpui::SharedString = format!("{:04}", CHOSEN.year()).into();
+    cx.update(|window, _| {
+        let mut style = window.text_style();
+        style.font_family = text.family.to_string().into();
+        style.font_weight = gpui::FontWeight(f32::from(text.weight));
+        let runs = [style.to_run(year.len())];
+        #[allow(
+            clippy::disallowed_methods,
+            reason = "the text holds no newline and its one run is the whole text, so it \
+                      neither splits a character nor runs past the text, the cases the ban \
+                      names"
+        )]
+        let line = window
+            .text_system()
+            .shape_line(year, px(text.size_px), &runs, None);
+        f32::from(line.width())
+    })
+}
+
+/// Where a theme states no year's raised frame (adwaita), the year's entry
+/// in the menu's panel keeps the width gpui-component lays its input at,
+/// not the month's button's, which no source gives it; `DateField::unmapped`
+/// names the count.
+#[gpui::test]
+fn an_unbevelled_year_entry_is_the_inputs_own_width(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    assert!(r.calendar.year_bevel.is_none(), "precondition");
+    let homes: Vec<_> = crate::widgets::DateField::unmapped(&r)
+        .iter()
+        .map(crate::Unmapped::home)
+        .collect();
+    assert!(
+        homes.contains(&"calendar.year_field_chars"),
+        "the count is named: {homes:?}"
+    );
+    let (cx, _field) = opened(cx, Some(&r), DateLocale::default());
+    click(cx, "native-year");
+    let (entry, month) = (bounds(cx, "date-year-entry"), bounds(cx, "native-month"));
+    let year = shaped_year(cx, &r.input.text(WidgetState::NONE));
+    assert!(
+        year > 0.0 && entry.size.width.as_f32() >= year,
+        "the entry {entry:?} is narrower than the year, {year} wide"
+    );
+    assert_ne!(
+        entry.size.width, month.size.width,
+        "the entry as wide as the month's button"
     );
 }
 
