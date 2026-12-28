@@ -45,7 +45,7 @@ fn kde_parts(theme: &NtTheme) -> Result<(Look, Geometry, TickGeometry), String> 
     let sl = Look::of(&r);
     let g = Geometry::of(&r, 1.0).ok_or("no geometry")?;
     let t = TickGeometry::of(&r, Axis::Horizontal).ok_or("no tick geometry")?;
-    // K130: 9 long, 8 above alone, 1 from the groove, 0 beyond; no width stated: one point
+    // K130: 9 long, 8 above alone, 1 from the groove, 0 beyond, 1 wide
     assert_eq!(
         (t.length, t.above_only, t.near, t.far, t.width),
         (9.0, 8.0, 1.0, 0.0, 1.0)
@@ -345,6 +345,43 @@ fn no_call_no_mark_and_no_place_no_mark() -> TestResult {
     assert!(
         ticks.drawn(&range, None, &sl, true).is_none(),
         "a size not finite"
+    );
+    Ok(())
+}
+
+/// A theme that states a mark's length and fill but no least width has no mark: no source
+/// gives one, and egui's slider draws none; the slider is not taller. macOS Tahoe states the
+/// length (platform-facts.md §2.9) and no width; the fill is laid over it here.
+#[test]
+fn no_stated_width_no_mark() -> TestResult {
+    let theme = patched_theme(
+        Preset::MacosTahoe,
+        "[[widgets.slider.rules]]\nstates = []\ntick.fill = \"#ff0000\"\n",
+    );
+    let r = light(&theme);
+    assert!(r.slider.tick_length.is_finite() && r.slider.tick_length > 0.0);
+    let none = native_theme_egui::native_theme::WidgetState::NONE;
+    assert_eq!(r.slider.tick(none).min_size, [None, None]);
+    assert_eq!(Look::of(&r).tick_color, Some(egui::Color32::RED));
+    assert_eq!(TickGeometry::of(&r, Axis::Horizontal), None);
+    assert_eq!(TickGeometry::of(&r, Axis::Vertical), None);
+    let ctx = installed(&theme);
+    let mut value = 50.0;
+    let (_, plain) = response(&ctx, at(0.0), |ui| {
+        ui.add(Slider::new(&mut value, 0.0..=100.0))
+    });
+    let (out, marked) = response(&ctx, at(0.0), |ui| {
+        ui.add(Slider::new(&mut value, 0.0..=100.0).ticks([0.0, 50.0], TickSide::Both))
+    });
+    let red = rects(&out)
+        .into_iter()
+        .filter(|s| s.fill == egui::Color32::RED)
+        .count();
+    assert_eq!(red, 0, "no mark");
+    assert_eq!(
+        marked.rect.height(),
+        plain.rect.height(),
+        "no mark, no room"
     );
     Ok(())
 }

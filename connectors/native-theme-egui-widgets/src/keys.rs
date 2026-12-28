@@ -2,10 +2,10 @@
 //! and its action runs when Space is released while the widget still has the focus; the focus
 //! leaving while Space holds it, the window losing the focus among the ways, cancels the press
 //! without the action; Escape cancels it too and is used, and the widget keeps the focus, which
-//! egui takes away on Escape (egui-0.38.0 `src/memory/mod.rs`, `Focus::begin_pass`), the focus
-//! loss and Escape as Qt's buttons are taken to answer them (not measured: a `[measure 0.8.3]`
-//! entry in `docs/todo.md`, the connectors' source citations); Enter and Return press nothing and
-//! pass on to the widgets around it (a dialog's default button), except on a push button in a
+//! egui takes away on Escape (egui-0.38.0 `src/memory/mod.rs`, `Focus::begin_pass`), as Qt's
+//! buttons answer them (kde-more.md K1059: Escape; K1060: the window deactivated); Enter and
+//! Return press nothing and pass on to the widgets around it (a dialog's default button), except
+//! on a push button in a
 //! dialog, which they click on their press and at each of its auto-repeats (K177, K234: an
 //! `autoDefault` push button; K966).
 //! egui instead clicks a focused widget that senses clicks on the press of Space or Enter
@@ -173,7 +173,7 @@ pub(crate) fn add<R>(
     let mut was_held = ctx.data(|d| d.get_temp::<bool>(held_id)).unwrap_or(false);
     if was_held && ui.is_enabled() && escaped(&ctx) {
         // Escape cancels the press and the widget keeps the focus, which egui took away at the
-        // pass's start, the key used (not measured: the module's doc)
+        // pass's start, the key used (K1059)
         ctx.memory_mut(|m| m.request_focus(id));
         ctx.input_mut(|i| i.events.retain(|e| !is_escape(e)));
         ctx.data_mut(|d| d.remove::<bool>(held_id));
@@ -181,7 +181,7 @@ pub(crate) fn add<R>(
     }
     if was_held && window_left(&ctx) {
         // the window lost the focus, or Space's release went elsewhere: the press is cancelled
-        // (not measured: the module's doc)
+        // (K1060)
         ctx.data_mut(|d| d.remove::<bool>(held_id));
         was_held = false;
     }

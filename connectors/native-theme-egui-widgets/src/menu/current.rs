@@ -2,8 +2,7 @@
 //! way of the keys from a menu of a bar to the next ([`Bar`]), as KDE's menus have them: the row
 //! under the pointer highlighted at once (kde-more.md K225), Up and Down moving the active entry
 //! (K573), Right and Left round the bar's titles, each new menu's first entry active (K171,
-//! K575); that the keys go on from the row the pointer lit is taken so, not measured (a
-//! `[measure 0.8.3]` entry in `docs/todo.md`, the connectors' source citations). egui
+//! K575); the keys go on from the row the pointer lit (K1058). egui
 //! highlights a row for the pointer and one for the focus, and its Left and Right leave no menu
 //! of a bar (egui-0.38.0 `src/containers/menu.rs`, `MenuState::handle_keyboard`).
 
@@ -99,7 +98,12 @@ fn swapped_key() -> Id {
     Id::unique("native_theme_egui_widgets::menu::swapped")
 }
 
-/// How many passes a menu is waited for to show.
+/// How many passes a menu a key opened is waited for to show: an upper bound on the passes
+/// between a menu's opening and its first drawing, not a theme value. egui leaves one or two:
+/// in `tests::menu_keys::right_and_left_go_from_menu_to_menu` the menu Right opened drew in the
+/// next pass, and the menu Left opened after it two passes on, neither menu drawn in the pass
+/// between. A rule with no count, an open check every pass (`egui::Popup::is_id_open` for a
+/// bar's menus, the parent's `MenuState::open_item` for a submenu), is filed for 0.8.4.
 const PATIENCE: u64 = 8;
 
 /// The state the row `id` of the menu of `ui`, of a `submenu` or not, is drawn in this pass,

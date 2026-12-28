@@ -662,7 +662,7 @@ impl<'a> BarTitle<'a> {
             return (egui::Atoms::new(marked.stripped(ui, font)), None);
         };
         let shown = mnemonic::line_shown(ui, r);
-        let galley = marked.galley(ui, font, shown, Keep::Centre);
+        let galley = marked.galley(ui, r, font, shown, Keep::Centre);
         let atoms = egui::Atoms::new(egui::WidgetText::from(galley.clone()));
         (atoms, shown.then_some((marked, galley)))
     }
@@ -1664,7 +1664,8 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
         Some(marked) => {
             let shown = mnemonic::line_shown(ui, r);
             let keep = if rtl { Keep::Right } else { Keep::Left };
-            let galley = marked.galley(ui, egui::FontSelection::FontId(font.clone()), shown, keep);
+            let font = egui::FontSelection::FontId(font.clone());
+            let galley = marked.galley(ui, r, font, shown, keep);
             contents.push_right(egui::WidgetText::from(galley.clone()));
             shown.then_some((marked, galley))
         }

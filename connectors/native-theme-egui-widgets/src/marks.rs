@@ -434,15 +434,14 @@ pub(crate) fn strokes(
 }
 
 /// How far a mitre may reach, in pens: Breeze's marks are mitred (kde-more.md K36, K42), and a
-/// limit of twice the pen is Qt's documented default (`QPen::miterLimit`); that Breeze's pens keep
-/// it, and how a corner past it is cut, no probe has read yet: a known gap, filed as a
-/// `[measure 0.8.3]` entry in `docs/todo.md` (the connectors' source citations). The marks KDE
-/// measured turn no sharper than a right angle, which keeps its whole mitre.
+/// limit of twice the pen is Qt's documented default (`QPen::miterLimit`), a pen's as made
+/// (K1054); that Breeze's own pens keep it no probe has read (K1054 leaves it open). The marks
+/// KDE measured turn no sharper than a right angle, which keeps its whole mitre.
 const MITRE_LIMIT: f32 = 2.0;
 
 /// The corner `point` between a segment of unit normal `n0` and the next of `n1`, its mitre
-/// `mitre`, at pen `width`, where the mitre reaches past [`MITRE_LIMIT`]: taken to be cut as a
-/// mitre past its limit is (not measured, [`MITRE_LIMIT`]): the outer side is cut short, each
+/// `mitre`, at pen `width`, where the mitre reaches past [`MITRE_LIMIT`]: cut as Qt cuts a
+/// `MiterJoin` past its limit (kde-more.md K1054): the outer side is cut short, each
 /// outer edge carried on past the corner by the limit times the pen, and the two ends joined;
 /// the inner side runs through the corner. Four points of the stroke: the corner ended square
 /// on the first segment, the two cut ends each with the corner on the inner side, and the
