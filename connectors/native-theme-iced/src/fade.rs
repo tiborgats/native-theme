@@ -265,12 +265,7 @@ pub(crate) fn drawn_at_once(
 ) {
     let rest = part(WidgetState::NONE);
     if let Some(fades) = rest.stated_fades() {
-        let _ = FlagRuns::of(
-            r,
-            Some(fades),
-            fades_home,
-            mixed_at_once(r, PartStated::ALL),
-        );
+        let _ = FlagRuns::of(r, Some(fades), fades_home, PartStated::default());
         return;
     }
     if states.iter().any(|state| moves(r, part(*state).transition)) {
@@ -302,24 +297,12 @@ fn moves(r: &ResolvedTheme, transition: Option<Transition>) -> bool {
     })
 }
 
-/// What a part or an icon drawn without motion mixes in `r`: nothing under
-/// `MotionPreference::Full`, else `all` of it, as a connector then changes
-/// every look at once.
-fn mixed_at_once<P: Default>(r: &ResolvedTheme, all: P) -> P {
-    if r.context.motion == MotionPreference::Full {
-        P::default()
-    } else {
-        all
-    }
-}
-
 /// Reads an icon the widgets draw without motion, stated at `fades_home`:
 /// a fade it states whose curve draws none, and under
 /// `MotionPreference::Full` one that names any property, is not drawn as
 /// stated ([`FlagRuns::of`], of an icon that mixes nothing).
 pub(crate) fn icon_drawn_at_once(r: &ResolvedTheme, icon: &IconStyle, fades_home: &'static str) {
-    let mixed = mixed_at_once(r, IconStated::ALL);
-    let _ = FlagRuns::of(r, icon.stated_fades(), fades_home, mixed);
+    let _ = FlagRuns::of(r, icon.stated_fades(), fades_home, IconStated::default());
 }
 
 /// How a change of look runs: its delay, its duration and its curve. `None`
@@ -584,9 +567,11 @@ impl<P: Copy + Into<u32>> FlagRuns<P> {
     /// `mixed` and changes every other at once: `None` where the theme
     /// states none (the part is then drawn by its `transition`), an empty
     /// list where it states that it has none. A fade whose curve draws none
-    /// never runs ([`Motion::of`]); it and one that names a property outside
-    /// `mixed` are not drawn as stated, and
-    /// [`crate::widgets::fades_unmapped`] names the list ([`unshown`]).
+    /// never runs ([`Motion::of`]); it, and where `r` was resolved for
+    /// `MotionPreference::Full` one that names a property outside `mixed`,
+    /// are not drawn as stated, and [`crate::widgets::fades_unmapped`] names
+    /// the list ([`unshown`]). Under less motion a connector animates
+    /// nothing, so a property changed at once is drawn as the theme asks.
     pub(crate) fn of(
         r: &ResolvedTheme,
         fades: Option<&[FlagFade<P>]>,
@@ -598,7 +583,11 @@ impl<P: Copy + Into<u32>> FlagRuns<P> {
 
     /// The runs of the stated `fades` ([`Self::of`]).
     fn stated(r: &ResolvedTheme, fades: &[FlagFade<P>], home: &'static str, mixed: P) -> Self {
-        let mixed: u32 = mixed.into();
+        let mixed: u32 = if r.context.motion == MotionPreference::Full {
+            mixed.into()
+        } else {
+            u32::MAX
+        };
         if fades.iter().any(|fade| {
             let named: u32 = fade.properties.into();
             named & !mixed != 0 || Curve::of(fade.transition.timing).is_none()

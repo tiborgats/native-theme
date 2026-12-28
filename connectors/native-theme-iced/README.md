@@ -531,8 +531,8 @@ let controls: Column<'_, Message> = column![
   radio button's check alone runs by its indicator's transition all the
   same.
 - `widgets::fades_unmapped` — the theme's fades the widgets do not draw as
-  stated, by their names: one whose curve draws none, one that names a
-  property its part does not mix (a part mixes its fill and its line; a
+  stated, by their names: one whose curve draws none, under full motion one
+  that names a property its part does not mix (a part mixes its fill and its line; a
   check box's and a radio button's indicator and box, and a tab, their
   focus too; an icon its colour and its opacity), every one of a part drawn by its transition alone (the
   popover's, the tooltip's and the list's panel, a switch's thumb, a

@@ -224,8 +224,10 @@ pub fn transitions_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
 /// `IconStyle::fades`; native-theme's shared specification §2.5, R13), by
 /// their homes, each once, of the parts the widgets draw (a button in every
 /// kind): a list with a fade whose transition's parameters draw no curve,
-/// as [`transitions_unmapped`] names it too, or one that names a property
-/// its part does not mix, such as its corners or its padding, and the list
+/// as [`transitions_unmapped`] names it too, or, where `r` was resolved
+/// for `MotionPreference::Full`, one that names a property its part does
+/// not mix, such as its corners or its padding (under less motion a
+/// connector animates nothing, so that is no gap), and the list
 /// of a part drawn by its `transition` alone, which draws none of it: the
 /// popover's, the tooltip's and the drop-down list's panel, a switch's
 /// thumb, a progress bar's fill. Every part and icon the widgets draw
@@ -1214,6 +1216,38 @@ mod tests {
         assert!(transitions_unmapped(&patched(moving(Timing::Linear))).contains(&transition));
         assert!(fades_unmapped(&patched(fading(Timing::Linear))).contains(&fades));
         assert!(fades_unmapped(&patched(chevron(Timing::Linear))).contains(&icon));
+    }
+
+    /// So does a part drawn with motion: under less motion a fade of a
+    /// property it does not mix (a field's corners) is not named, one whose
+    /// curve draws none is.
+    #[test]
+    fn under_less_motion_an_unmixed_property_is_no_gap() {
+        use native_theme::{FadeDrawn, FlagFade, InputRule, PartStated};
+        let corners = |timing| {
+            let fade = FlagFade::new(
+                WidgetState::HOVER,
+                WidgetState::NONE,
+                PartStated::CORNERS,
+                FadeDrawn::Both,
+                hundred_ms(timing),
+            );
+            let field = PartPatch::new().fades(Some([fade].into()));
+            ThemePatch::new().input(InputRule::new().field(field))
+        };
+        let at = |motion, patch| {
+            let context = ThemeContext::light().with_motion(motion);
+            let r = Theme::preset(Preset::KdeBreeze)
+                .with_patch(patch)
+                .resolve(&context);
+            fades_unmapped(&r).contains(&Unmapped("input.field(NONE).fades"))
+        };
+        let broken = Timing::CubicBezier(2.0, 0.0, 0.5, 1.0);
+        for motion in [MotionPreference::Reduced, MotionPreference::None] {
+            assert!(!at(motion, corners(Timing::Linear)), "{motion:?}");
+            assert!(at(motion, corners(broken)), "{motion:?}");
+        }
+        assert!(at(MotionPreference::Full, corners(Timing::Linear)));
     }
 
     /// Every fade the presets state is drawn; one that no curve draws, one
