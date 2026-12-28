@@ -829,7 +829,7 @@ fn contains_at(
 /// `rect` of the layer `layer` in the window's points, as egui places the pointer.
 fn global(ctx: &egui::Context, layer: egui::LayerId, rect: egui::Rect) -> egui::Rect {
     ctx.layer_transform_to_global(layer)
-        .map_or(rect, |to_global| to_global * rect)
+        .map_or(rect, |to_global| to_global.mul_rect(rect))
 }
 
 /// What a table keeps of its current item from one pass to the next (kde-more.md K271), and of
@@ -1048,7 +1048,7 @@ fn changed(
     };
     for (index, change) in changes.iter().enumerate() {
         let (current, chosen) = (cursor.current, cursor.chosen);
-        let last = index + 1 == changes.len();
+        let last = index.checked_add(1) == Some(changes.len());
         // the presses a double click pairs keep their rows ([`views::Presses::moved`])
         cursor.presses.moved(|row| change.moved(row));
         match *change {
@@ -6284,7 +6284,7 @@ impl Rows<'_> {
                         cursor.presses.on(index);
                         cursor.second = did.second;
                         cursor.kept = did.kept;
-                        if place + 1 == steps.len() {
+                        if place.checked_add(1) == Some(steps.len()) {
                             cursor.release = did.waits;
                             cursor.pressed_row = Some(index);
                         }

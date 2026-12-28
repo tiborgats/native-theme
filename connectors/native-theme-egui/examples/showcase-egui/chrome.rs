@@ -90,6 +90,7 @@ impl Action {
     /// its entries (`&Quit`, `&About`), one letter each menu's entries do not share; the in-window
     /// menu bar shows it stripped, the letter underlined and its key working where the theme
     /// states a mnemonic mode (`menu::Item::mnemonic`, the mnemonics ruling's slice 1).
+    #[cfg(not(all(target_os = "macos", not(test))))]
     pub(crate) fn marked_label(self) -> &'static str {
         match self {
             Action::ShowPage(page) => match page {
@@ -121,6 +122,7 @@ impl Action {
     /// The title `menu` of [`Action::MENUS`] with its mnemonic marked by hand, as a KDE
     /// application's titles are (`&File`, `&View`, `&Help`), one letter the bar's titles do not
     /// share; a title not in the list as it is, unmarked.
+    #[cfg(not(all(target_os = "macos", not(test))))]
     pub(crate) fn marked_title(menu: &str) -> &str {
         match menu {
             "File" => "&File",

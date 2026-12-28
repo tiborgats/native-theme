@@ -3547,7 +3547,7 @@ fn notebook_row<T>(
 /// wider than the room or not.
 fn whole_tabs(widths: &[f32], gap: f32, room: f32) -> usize {
     let mut used: Option<f32> = None;
-    let mut count = 0;
+    let mut count: usize = 0;
     for &width in widths {
         let next = match used {
             Some(used) => used + gap + width,
@@ -3557,7 +3557,7 @@ fn whole_tabs(widths: &[f32], gap: f32, room: f32) -> usize {
             break;
         }
         used = Some(next);
-        count += 1;
+        count = count.saturating_add(1);
     }
     count
 }
@@ -3580,7 +3580,7 @@ fn notebook_shown(
     let count = row.widths.len();
     let fits = |from: usize| whole_tabs(row.widths.get(from..).unwrap_or_default(), row.gap, room);
     let last_first = (0..count)
-        .find(|&from| from + fits(from) >= count)
+        .find(|&from| from.saturating_add(fits(from)) >= count)
         .unwrap_or_default();
     let grid = (room / egui::emath::GUI_ROUNDING).round() as i64;
     let kept = ui.data(|d| d.get_temp::<NotebookKept>(key));
@@ -3589,16 +3589,17 @@ fn notebook_shown(
     if reveal && let Some(chosen) = selected {
         if chosen < first {
             first = chosen;
-        } else if chosen >= first + fits(first) {
+        } else if chosen >= first.saturating_add(fits(first)) {
             first = (first..=chosen)
-                .find(|&from| from + fits(from) > chosen)
+                .find(|&from| from.saturating_add(fits(from)) > chosen)
                 .unwrap_or(chosen);
         }
     }
     let first = first.min(last_first);
     ui.data_mut(|d| d.insert_temp::<NotebookKept>(key, (first, selected, grid)));
     let shown = fits(first);
-    let widths = row.widths.get(first..first + shown).unwrap_or_default();
+    let end = first.saturating_add(shown);
+    let widths = row.widths.get(first..end).unwrap_or_default();
     let used = widths.iter().sum::<f32>() + widths.iter().skip(1).map(|_| row.gap).sum::<f32>();
     let left = room - used;
     let extra = if shown > 0 && left > 0.0 {
@@ -3607,7 +3608,7 @@ fn notebook_shown(
         0.0
     };
     NotebookShown {
-        range: first..first + shown,
+        range: first..end,
         extra,
     }
 }
@@ -3753,7 +3754,11 @@ fn notebook_key(
     });
     let last = count.checked_sub(1)?;
     let previous = index.checked_sub(1).unwrap_or(last);
-    let next = if index >= last { 0 } else { index + 1 };
+    let next = if index >= last {
+        0
+    } else {
+        index.saturating_add(1)
+    };
     let pressed = |modifiers, key| ui.input_mut(|i| i.consume_key(modifiers, key));
     use egui::{Key, Modifiers};
     let (back, on) = if mirrored {
@@ -4437,7 +4442,7 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                 let current = bar.tabs.iter().position(|(value, _)| *value == bar.current);
                 let reached = |end| match (current, end) {
                     (Some(index), NotebookEnd::Back) => index > 0,
-                    (Some(index), NotebookEnd::Forward) => index + 1 < count,
+                    (Some(index), NotebookEnd::Forward) => index.saturating_add(1) < count,
                     (None, _) => false,
                 };
                 // the button that goes back at the reading's start, at the right from right to
