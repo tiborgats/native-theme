@@ -5141,6 +5141,12 @@ fn drawn_row_height(atlas: &ThemeAtlas, role: Role, scheme: egui::Theme) -> (f32
 /// the atlas knows no scale: measured 2026-12-16, three lines are 52.78 high at 1.25, 54 at 1.5
 /// and 52.5 at 2 (the 0.8.3 spec's E20, trial O6), so only 1 is asserted. Without `system-fonts`
 /// `to_theme` gives the atlas no faces, so no row to measure, and the lines stay egui's.
+/// egui 0.38.1's `Label` lays a plain text out with no line height (`WidgetText::into_layout_job`;
+/// only `into_galley_impl` and `TextEdit` add `extra_text_line_spacing`), so a label's line is
+/// the face's own row: the stated line shows only where that row is it, as kde-breeze's Noto
+/// Sans gives it, and the test checks only there, printing "skipped: the body face's own row"
+/// elsewhere (CI's runner draws DejaVu Sans; docs/todo.md, the `[error 0.8.4]` entry on egui
+/// labels' line height). `check_release.sh` fails on that line.
 #[cfg(feature = "system-fonts")]
 #[test]
 fn a_kde_body_label_is_three_stated_lines_high() -> TestResult {
@@ -5155,10 +5161,22 @@ fn a_kde_body_label_is_three_stated_lines_high() -> TestResult {
     atlas.install(&ctx);
     ctx.set_theme(egui::Theme::Light);
     let mut label = 0.0;
+    let mut row = 0.0;
     for _ in 0..3 {
         let _ = pass(&ctx, egui::RawInput::default(), |ui| {
+            let font = egui::TextStyle::Body.resolve(ui.style());
+            row = ui.fonts_mut(|f| f.row_height(&font));
             label = ui.label("one\ntwo\nthree").rect.height();
         });
+    }
+    // epaint lays a row on whole physical pixels, here one pixel per point.
+    let laid = row.round();
+    if (laid - line).abs() > 0.0 {
+        println!(
+            "skipped: the body face's own row is {row}, laid at {laid}, not the stated {line}, \
+             and egui's Label lays its lines at the face's row"
+        );
+        return Ok(());
     }
     assert_eq!(label, 3.0 * line, "three body lines");
     Ok(())

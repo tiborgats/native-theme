@@ -1444,22 +1444,26 @@ run_check "Noto Sans figures ran (native-theme-iced)" iced_noto_figures_ran
 # where kde-breeze's body face from the system is static Noto Sans Regular,
 # of the revision measured for K257 and K258 (`tests::kde_body`), and
 # otherwise pass with a line "skipped: ... not static Noto Sans Regular" in
-# their captured output. A release is checked with them run: this step runs
-# those tests with their output shown and fails on that line.
+# their captured output. The body label's three stated lines
+# (`install_tests::a_kde_body_label_is_three_stated_lines_high`) hold only
+# where the body face's own row is the stated line, and otherwise pass with a
+# line "skipped: the body face's own row". A release is checked with them run:
+# this step runs those tests with their output shown and fails on those lines.
 egui_noto_figures_ran() {
     local output
     if ! output=$(cargo test -p native-theme-egui --lib --features system-fonts -- --nocapture \
         fonts::bounding::tests::kde_s_labels_are_as_wide_as_qt_sizes_them \
         fonts::bounding::tests::kde_s_space_is_as_wide_as_qt_measures_it \
         fonts::bounding::tests::kde_s_text_takes_the_locale_s_local_forms \
-        fonts::bounding::tests::kde_s_texts_are_as_wide_as_qt_measures_them 2>&1); then
+        fonts::bounding::tests::kde_s_texts_are_as_wide_as_qt_measures_them \
+        install_tests::a_kde_body_label_is_three_stated_lines_high 2>&1); then
         printf "%s\n" "$output"
         return 1
     fi
-    if printf "%s\n" "$output" | grep "not static Noto Sans Regular"; then
+    if printf "%s\n" "$output" | grep "not static Noto Sans Regular\|skipped: the body face's own row"; then
         return 1
     fi
-    if ! printf "%s\n" "$output" | grep -q "test result: ok. 4 passed"; then
+    if ! printf "%s\n" "$output" | grep -q "test result: ok. 5 passed"; then
         printf "%s\n" "$output"
         return 1
     fi

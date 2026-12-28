@@ -2676,6 +2676,15 @@ holds the options weighed and the tests asked for. Core built all three in 995fc
 
 ### native-theme-egui connector
 
+- [ ] [error 0.8.4] (CI run 52315536292, 2026-12-28) **egui labels take no stated line height.** The connector
+      states a body's line box as `spacing.extra_text_line_spacing`, the stated line less the face's own row (as in
+      v0.8.2), but egui 0.38.1's `Label` lays a plain text out with no line height (`WidgetText::into_layout_job`;
+      only `into_galley_impl` and `TextEdit` add the spacing), so an application's `ui.label` lines stand at the
+      face's row. Under kde-breeze with Noto Sans the row is the stated 18 and nothing shows; with another body face
+      (CI's runner draws DejaVu Sans: row 15.125, three lines 45 for 54) the lines are short. The test
+      `install_tests::a_kde_body_label_is_three_stated_lines_high` checks only where the face's row is the line, and
+      `check_release.sh` fails where it skips. Find a route that reaches a label (a style egui reads for
+      `into_layout_job`, or an upstream ask), or state it a limit with its row in limits.md.
 - [ ] [measure 0.8.4] (backlog 2589) The other platforms' rubber band and momentum. KDE's part is built and closed
       (K79, K80, K110; docs/archive/todo_closed.md, *Closed items from native-theme-egui connector*); egui's run-out
       after a touch drag stays egui's, limits.md's row of 2026-12-23 (class U). Left: what GNOME, Windows and macOS
