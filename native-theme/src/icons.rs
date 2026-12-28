@@ -2011,10 +2011,11 @@ pub(crate) fn ini_entry<'a>(content: &'a str, section: &str, key: &str) -> Optio
 /// Check whether a freedesktop icon theme is installed on this system.
 ///
 /// A theme is installed when its first `index.theme` in the icon base
-/// directories the freedesktop icon lookup searches (`~/.icons/<theme>/`,
-/// `$XDG_DATA_HOME/icons/<theme>/`, then `$XDG_DATA_DIRS/icons/<theme>/`)
-/// lists `Directories` in its `[Icon Theme]` group, so a cursor-only theme
-/// is not one. The installed themes are read once per process, at the
+/// directories the freedesktop icon lookup searches (each
+/// `$XDG_DATA_DIRS/icons/<theme>/` in turn, `$XDG_DATA_HOME/icons/<theme>/`,
+/// then `~/.icons/<theme>/`) lists `Directories` in its `[Icon Theme]`
+/// group, so a cursor-only theme is not one. The installed themes are read
+/// once per process, at the
 /// first call of this function, [`list_freedesktop_themes`] or a
 /// freedesktop icon lookup: a theme installed later is not available until
 /// the process restarts, as the lookup does not search it.
