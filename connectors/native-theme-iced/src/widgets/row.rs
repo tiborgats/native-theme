@@ -503,6 +503,23 @@ impl Fitted {
     }
 }
 
+/// Whether the part of `bounds` that `view` shows has a corner rounded to
+/// keep it inside `frame`, whose corners are rounded by `inner_radius`
+/// ([`radii_within`]): only there may [`paint_fitted`] fill a part within
+/// `bounds` in a layer of its own ([`paint_square`]), which iced draws over
+/// all of the layer it was made in, so what stands over the part is drawn
+/// in a layer made after it.
+pub(crate) fn at_a_frames_corner(
+    bounds: Rectangle,
+    view: Rectangle,
+    frame: Rectangle,
+    inner_radius: f32,
+) -> bool {
+    bounds
+        .intersection(&view)
+        .is_some_and(|shown| radii_within(shown, frame, inner_radius) != [0.0; 4])
+}
+
 /// Paints `look`, of a part that states no corners, on the part of `bounds`
 /// that `view` shows, its corners rounded as far as keeps it inside `frame`,
 /// whose corners are rounded by `inner_radius` ([`radii_within`]), pushed past

@@ -25,7 +25,8 @@ use super::drop_down::{Reveal, moved};
 use super::list::{focus_states, frame_room, row_states as cell_row_states, row_under};
 use super::mark::{MarkPaint, Turn, Unwritten, Written};
 use super::row::{
-    Fitted, RowLook, fill_inside, inside, on_device_rows, paint_cell, paint_edge_rows, paint_row,
+    Fitted, RowLook, at_a_frames_corner, fill_inside, inside, on_device_rows, paint_cell,
+    paint_edge_rows, paint_row,
 };
 use super::rows::{
     Candidate, Current, FOCUS_STATES, FrameLook, Keys, Move, POINTER, RowPaint, RowSet, STATES,
@@ -3393,7 +3394,10 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
     /// where the theme states a selected row's edge rows
     /// (`list.selected_edge_fills`), a selected cell's, in the state
     /// `chosen`, then with its two edge device rows in their tints
-    /// ([`edge_tint`], K747).
+    /// ([`edge_tint`], K747). Whether the parts lie at a corner of the
+    /// frame ([`at_a_frames_corner`]), where a fill may be drawn in a layer
+    /// of its own: what stands over the cell is then drawn in a layer made
+    /// after them, as its edge rows are.
     fn paint_cell_parts(
         &self,
         renderer: &mut Renderer,
@@ -3401,7 +3405,8 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
         (clip, frame): (Rectangle, Rectangle),
         paint: &RowPaint,
         chosen: Option<Chosen>,
-    ) where
+    ) -> bool
+    where
         Renderer: iced_core::Renderer,
     {
         let look = &*self.look;
@@ -3416,11 +3421,15 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
             under.paint(renderer, laid, clip, frame, look.inner_radius);
         }
         paint_cell(renderer, laid, clip, frame, look.inner_radius, &paint.look);
+        let cornered = at_a_frames_corner(laid, clip, frame, look.inner_radius);
         if let (Some(chosen), true, Some(view)) = (chosen, edges, clip.intersection(&frame)) {
-            paint_edge_rows(renderer, inside, view, scale, |edge, cover| {
-                edge_tint(look, chosen, scale, edge, cover)
+            over_the_parts(renderer, cornered, clip, |renderer| {
+                paint_edge_rows(renderer, inside, view, scale, |edge, cover| {
+                    edge_tint(look, chosen, scale, edge, cover)
+                });
             });
         }
+        cornered
     }
 
     /// The part of a row beside its last column, `rest`, drawn as its cells
@@ -3443,15 +3452,34 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
             height: (rest.height - line).max(0.0),
             ..rest
         };
-        self.paint_cell_parts(renderer, inside, (clip, frame), paint, chosen);
+        let cornered = self.paint_cell_parts(renderer, inside, (clip, frame), paint, chosen);
         if let Some(line) = self.grid {
             let foot = Rectangle::new(
                 Point::new(rest.x, rest.y + rest.height - line),
                 Size::new(rest.width, line),
             );
             let (foot, color) = pen_drawn(foot, false, PenAt::Middle, look.grid_color);
-            fill_inside(renderer, foot, clip, frame, look.inner_radius, color);
+            over_the_parts(renderer, cornered, clip, |renderer| {
+                fill_inside(renderer, foot, clip, frame, look.inner_radius, color);
+            });
         }
+    }
+}
+
+/// Draws `over` in a layer of its own cut to the view `clip` where
+/// `cornered`, the parts under it lying at a corner of the frame, where a
+/// fill may be drawn in a layer of its own ([`at_a_frames_corner`]), else
+/// in the layer the parts were drawn in.
+fn over_the_parts<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    cornered: bool,
+    clip: Rectangle,
+    over: impl FnOnce(&mut Renderer),
+) {
+    if cornered {
+        renderer.with_layer(clip, over);
+    } else {
+        over(renderer);
     }
 }
 
@@ -3723,7 +3751,8 @@ where
     }
 
     /// Each cell in the view: its row's own part (a stripe), its highlight,
-    /// its content, then its grid line.
+    /// its content, then its grid line; at a corner of the frame the content
+    /// and the line in a layer made after the parts ([`over_the_parts`]).
     fn draw(
         &self,
         tree: &Tree,
@@ -3788,46 +3817,51 @@ where
                     pointer,
                     view,
                 });
-                self.paint_cell_parts(renderer, inside, (clip, frame), paint, selected);
-                if let (Some((element, child)), Some(content)) = (content, column.children().next())
-                {
-                    element.as_widget().draw(
-                        child,
-                        renderer,
-                        theme,
-                        &renderer::Style {
-                            text_color: paint.look.text().map_or(style.text_color, ink),
-                        },
-                        content,
-                        cursor,
-                        &clip,
-                    );
-                }
-                if let Some((_, _, key)) = current.filter(|(row, at, _)| (*row, *at) == (r, c))
-                    && let Some(Some(focus)) = cell_focus_index(alternate, chosen, pointer, key)
-                        .and_then(|i| row_look.focus.get(i))
-                {
-                    paint_row(renderer, inside, clip, frame, look.inner_radius, focus);
-                }
-                if let Some(line) = self.grid {
-                    let side = if look.rtl {
-                        cell.x
-                    } else {
-                        cell.x + cell.width - line
-                    };
-                    let far = lined.then(|| {
-                        Rectangle::new(Point::new(side, cell.y), Size::new(line, cell.height))
-                    });
-                    let bottom = Rectangle::new(
-                        Point::new(cell.x, cell.y + cell.height - line),
-                        Size::new(cell.width, line),
-                    );
-                    let far = far.map(|far| pen_drawn(far, true, PenAt::Middle, look.grid_color));
-                    let bottom = pen_drawn(bottom, false, PenAt::Middle, look.grid_color);
-                    for (bounds, color) in far.into_iter().chain([bottom]) {
-                        fill_inside(renderer, bounds, clip, frame, look.inner_radius, color);
+                let cornered =
+                    self.paint_cell_parts(renderer, inside, (clip, frame), paint, selected);
+                over_the_parts(renderer, cornered, clip, |renderer| {
+                    if let (Some((element, child)), Some(content)) =
+                        (content, column.children().next())
+                    {
+                        element.as_widget().draw(
+                            child,
+                            renderer,
+                            theme,
+                            &renderer::Style {
+                                text_color: paint.look.text().map_or(style.text_color, ink),
+                            },
+                            content,
+                            cursor,
+                            &clip,
+                        );
                     }
-                }
+                    if let Some((_, _, key)) = current.filter(|(row, at, _)| (*row, *at) == (r, c))
+                        && let Some(Some(focus)) = cell_focus_index(alternate, chosen, pointer, key)
+                            .and_then(|i| row_look.focus.get(i))
+                    {
+                        paint_row(renderer, inside, clip, frame, look.inner_radius, focus);
+                    }
+                    if let Some(line) = self.grid {
+                        let side = if look.rtl {
+                            cell.x
+                        } else {
+                            cell.x + cell.width - line
+                        };
+                        let far = lined.then(|| {
+                            Rectangle::new(Point::new(side, cell.y), Size::new(line, cell.height))
+                        });
+                        let bottom = Rectangle::new(
+                            Point::new(cell.x, cell.y + cell.height - line),
+                            Size::new(cell.width, line),
+                        );
+                        let far =
+                            far.map(|far| pen_drawn(far, true, PenAt::Middle, look.grid_color));
+                        let bottom = pen_drawn(bottom, false, PenAt::Middle, look.grid_color);
+                        for (bounds, color) in far.into_iter().chain([bottom]) {
+                            fill_inside(renderer, bounds, clip, frame, look.inner_radius, color);
+                        }
+                    }
+                });
             }
             let rest = node
                 .children()

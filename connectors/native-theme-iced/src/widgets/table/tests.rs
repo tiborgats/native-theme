@@ -1286,6 +1286,87 @@ fn a_header_filled_in_a_layer_of_its_own_shows_its_label() -> TestResult {
     Ok(())
 }
 
+/// An ios-13 table's selected last row, its foot at the view's, the
+/// frame's, shows its first cell's label over the cell's fill: whole, 19
+/// high, as high as its corners of 9.5 need, and cut by the view's foot to
+/// less, its fill then in a layer of its own. The label's rows the view
+/// shows past the corner's arc are not the fill alone.
+#[test]
+fn a_cell_filled_in_a_layer_of_its_own_shows_its_label() -> TestResult {
+    /// The view of the table in `window`, and the box of its last row's
+    /// first cell.
+    fn last_cell(window: &Window<'_>) -> Result<(Rectangle, Rectangle), &'static str> {
+        let table = Layout::new(&window.node);
+        let view = (table.children().last())
+            .and_then(|panel| panel.children().next())
+            .ok_or("no view")?;
+        let cell = body(table)
+            .and_then(|rows| rows.children().last())
+            .and_then(|row| row.children().next())
+            .ok_or("no cell")?;
+        Ok((view.bounds(), cell.bounds()))
+    }
+    /// Asserts that the rows of the label of the last row's first cell in
+    /// `window` that the view shows, past `radius` from its left, are not
+    /// one colour.
+    fn assert_label_shown(window: &mut Window<'_>, radius: f32, what: &str) -> TestResult {
+        let (view, _) = last_cell(window)?;
+        let title = body(Layout::new(&window.node))
+            .and_then(|rows| rows.children().last())
+            .and_then(|row| row.children().next())
+            .and_then(|cell| cell.children().next())
+            .ok_or("no label")?
+            .bounds();
+        let foot = view.y + view.height;
+        assert!(title.y < foot, "{what}: the label {title:?} above {foot}");
+        let shot = window.shot(1.0);
+        let xs = (title.x + radius).ceil() as u32..(title.x + title.width).floor() as u32;
+        let ys = title.y.ceil() as u32..(title.y + title.height).min(foot).floor() as u32;
+        let pixels: Vec<[u8; 3]> = ys
+            .flat_map(|y| xs.clone().map(move |x| (x, y)))
+            .filter_map(|(x, y)| window.pixel(&shot, 1.0, x, y))
+            .collect();
+        assert!(
+            pixels.iter().any(|pixel| Some(pixel) != pixels.first()),
+            "{what}: the fill alone in {title:?} above {foot}: {:?}",
+            pixels.first()
+        );
+        Ok(())
+    }
+    let r = native_theme::Theme::preset(Preset::Ios13).resolve(&ThemeContext::light());
+    let radius = table_look(&r, true)?.inner_radius;
+    let spec = || Spec {
+        rows: 2,
+        selected: Some(1),
+        ..Spec::default()
+    };
+    let (mut whole, _) = table_of(&r, spec())?;
+    let (view, last) = last_cell(&whole)?;
+    assert_eq!(
+        (view.y + view.height, last.height),
+        (last.y + last.height, 2.0 * radius),
+        "the last row's foot at the view's, the row as high as its corners need"
+    );
+    assert_label_shown(&mut whole, radius, "whole")?;
+    // The most whole pixels of the row under the two corners' 2 x 9.5.
+    let shown = (2.0 * radius).ceil() - 1.0;
+    let table = Layout::new(&whole.node).bounds();
+    let (mut cut, _) = table_of(
+        &r,
+        Spec {
+            height: Length::Fixed(table.height - (last.height - shown)),
+            ..spec()
+        },
+    )?;
+    let (view, last) = last_cell(&cut)?;
+    assert_eq!(
+        view.y + view.height - last.y,
+        shown,
+        "the last row's part shown: {last:?} in {view:?}"
+    );
+    assert_label_shown(&mut cut, radius, "cut")
+}
+
 /// Where the frame's rounded inside touches the headers and the cells,
 /// adwaita with no padding in its frame, its corners 12 round and its
 /// headers red, their fills are rounded with it: the headers' at its top,
