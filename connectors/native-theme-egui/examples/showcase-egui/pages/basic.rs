@@ -1487,25 +1487,27 @@ fn icon_buttons(
                     let was = demo::previous_state(ui, key);
                     let (mut drawn, mut filled) = (false, false);
                     // wrapped in its row by the box it takes, its margin round its frame, as
-                    // `in_tool_margin` lays it
+                    // `in_tool_margin` lays it, and by the scope's where it states no margin
                     let response = in_tool_margin(ui, |ui| {
-                        ui.scope(|ui| {
-                            // One line, as `text_button`'s label.
-                            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                            filled = demo::toolbar_button(ui, r);
-                            let tint = demo::tool_icon_color(r, was, false);
-                            let image = demo::loaded_in(ui, tint, |ui| image_at(ui, role));
-                            drawn = image.is_some();
-                            bar.add(reg, ui, "icon button", |ui| {
-                                let button = match image {
-                                    Some(image) => Button::image(image),
-                                    None => Button::new(label),
-                                };
-                                let r = ui.add(button);
-                                r.widget_info(|| {
-                                    egui::WidgetInfo::labeled(egui::Role::Button, true, label)
-                                });
-                                r
+                        in_row(ui, id, |ui| {
+                            ui.scope(|ui| {
+                                // One line, as `text_button`'s label.
+                                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                                filled = demo::toolbar_button(ui, r);
+                                let tint = demo::tool_icon_color(r, was, false);
+                                let image = demo::loaded_in(ui, tint, |ui| image_at(ui, role));
+                                drawn = image.is_some();
+                                bar.add(reg, ui, "icon button", |ui| {
+                                    let button = match image {
+                                        Some(image) => Button::image(image),
+                                        None => Button::new(label),
+                                    };
+                                    let r = ui.add(button);
+                                    r.widget_info(|| {
+                                        egui::WidgetInfo::labeled(egui::Role::Button, true, label)
+                                    });
+                                    r
+                                })
                             })
                         })
                         .inner

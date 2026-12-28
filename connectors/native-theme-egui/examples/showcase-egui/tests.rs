@@ -22086,6 +22086,7 @@ fn adwaita_notebook_in_overflow() -> Result<
 }
 
 /// The textured rectangles (an icon) painted inside `place`, each with its tint.
+#[cfg(feature = "system-icons")]
 fn icons_in(harness: &Harness<'_, App>, place: egui::Rect) -> Vec<(egui::Rect, egui::Color32)> {
     flat_shapes(harness)
         .iter()
@@ -22126,13 +22127,17 @@ fn fills_over(
 /// no fill at rest; hovered and pressed the fill of `tab.scroll_button(HOVER)` and `(PRESSED)`
 /// over its whole box with its corners; each arrow `tab.scroll_arrow`'s size, centred, the two
 /// arrows two icons (`NavBack`, `NavForward`). And the buttons are no focus stop: Tab never
-/// lands on them (no row states that GTK's arrows take the focus).
+/// lands on them (no row states that GTK's arrows take the focus). The arrows are the
+/// freedesktop set's icons, adwaita's: without `system-icons` no arrow is drawn
+/// (`demo::notebook_button`).
+#[cfg(feature = "system-icons")]
 #[test]
 fn under_adwaita_the_notebooks_scroll_buttons_take_each_states_look() -> Result<(), String> {
     on_big_stack(notebooks_scroll_buttons_take_each_states_look)
 }
 
 /// [`under_adwaita_the_notebooks_scroll_buttons_take_each_states_look`]'s body.
+#[cfg(feature = "system-icons")]
 fn notebooks_scroll_buttons_take_each_states_look() -> Result<(), String> {
     use native_theme::WidgetState as S;
     let (mut harness, r, [back, forward]) = adwaita_notebook_in_overflow()?;
@@ -22238,13 +22243,17 @@ fn notebooks_scroll_buttons_take_each_states_look() -> Result<(), String> {
 }
 
 /// GN-77: a newly selected tab the notebook row does not show is brought into view, whole,
-/// between the scroll buttons; the forward button at the strip's end is then insensitive.
+/// between the scroll buttons; the forward button at the strip's end is then insensitive. The
+/// buttons are found by their arrows, the freedesktop set's icons, drawn only with
+/// `system-icons` (`demo::notebook_button`).
+#[cfg(feature = "system-icons")]
 #[test]
 fn under_adwaita_a_newly_selected_tab_is_brought_into_view() -> Result<(), String> {
     on_big_stack(newly_selected_tab_brought_into_view)
 }
 
 /// [`under_adwaita_a_newly_selected_tab_is_brought_into_view`]'s body.
+#[cfg(feature = "system-icons")]
 fn newly_selected_tab_brought_into_view() -> Result<(), String> {
     use native_theme::WidgetState as S;
     let (mut harness, r, [back, forward]) = adwaita_notebook_in_overflow()?;
@@ -22345,6 +22354,7 @@ fn release(harness: &mut Harness<'_, App>, at: egui::Pos2, button: egui::Pointer
 
 /// Whether the notebook's scroll button at `place` draws its arrow disabled: the tint of
 /// `tab.scroll_arrow(DISABLED)`'s opacity, which differs from `NONE`'s (GN-77).
+#[cfg(feature = "system-icons")]
 fn scroll_arrow_disabled(
     harness: &Harness<'_, App>,
     r: &native_theme::ResolvedTheme,
@@ -22371,13 +22381,16 @@ fn scroll_arrow_disabled(
 /// GN-81's gate (the review of writer 13, S2): under an adwaita that states no `tab.interaction`,
 /// its notebook row still laid (`tab.layout` `TabLayout::GtkNotebook`), the scroll buttons are
 /// disabled by the end the strip has reached, not by the current tab's, and a left press on the
-/// forward one changes no page.
+/// forward one changes no page. A button's state is read from its arrow, the freedesktop set's
+/// icon, drawn only with `system-icons` (`demo::notebook_button`).
+#[cfg(feature = "system-icons")]
 #[test]
 fn without_gtks_notebook_interaction_a_scroll_button_changes_no_page() -> Result<(), String> {
     on_big_stack(notebook_without_interaction)
 }
 
 /// [`without_gtks_notebook_interaction_a_scroll_button_changes_no_page`]'s body.
+#[cfg(feature = "system-icons")]
 fn notebook_without_interaction() -> Result<(), String> {
     let (mut harness, _, _) = adwaita_notebook_in_overflow()?;
     let atlas = harness.state().atlas.edited(|r| r.tab.interaction = None)?;
@@ -22474,6 +22487,9 @@ fn notebook_one_stop() -> Result<(), String> {
 /// disabled where the current tab is at its end, even with the strip at its start and the current
 /// tab past the first, and a press on a disabled button changes no tab. Every press, on a
 /// disabled button too, gives the focus to the notebook, its selected tab's, never to the button.
+/// A button's state is read from its arrow, the freedesktop set's icon, drawn only with
+/// `system-icons` (`demo::notebook_button`).
+#[cfg(feature = "system-icons")]
 #[test]
 fn under_adwaita_a_left_press_on_a_scroll_button_steps_the_page_at_the_press() -> Result<(), String>
 {
@@ -22481,6 +22497,7 @@ fn under_adwaita_a_left_press_on_a_scroll_button_steps_the_page_at_the_press() -
 }
 
 /// [`under_adwaita_a_left_press_on_a_scroll_button_steps_the_page_at_the_press`]'s body.
+#[cfg(feature = "system-icons")]
 fn left_press_on_a_scroll_button_steps_the_page() -> Result<(), String> {
     use egui::PointerButton::Primary;
     let (mut harness, r, [back, forward]) = adwaita_notebook_in_overflow()?;
