@@ -2410,6 +2410,15 @@ moves = [
   { row = "crate::widgets::menu (title, rest, its menu open)", except = ["kde-breeze/light", "kde-breeze/dark"] },
 ]
 
+[homes."menu_bar.item_label(NONE).color"]
+moves = [
+  { row = "crate::widgets::menu (title, hovered, its menu open)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (title, pressed)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (title, pressed, its menu open)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (title, rest)" },
+  { row = "crate::widgets::menu (title, rest, its menu open)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+]
+
 [homes."menu_bar.item_label(OPEN).color"]
 leaves = ["menu.bar_hover_text_color"]
 moves = [
@@ -5103,16 +5112,19 @@ homes = ["menu_bar.item(HOVER).fill", "menu_bar.item_label(HOVER).color"]
 homes = ["menu_bar.item(HOVER).fill", "menu_bar.item_label(HOVER).color"]
 
 [rows."crate::widgets::menu (title, hovered, its menu open)"]
-homes = ["menu_bar.item(HOVER).fill", "menu_bar.item(OPEN).fill", "menu_bar.item_label(HOVER).color", "menu_bar.item_label(OPEN).color"]
+homes = ["menu_bar.item(HOVER).fill", "menu_bar.item(OPEN).fill", "menu_bar.item_label(HOVER).color", "menu_bar.item_label(NONE).color", "menu_bar.item_label(OPEN).color"]
 
 [rows."crate::widgets::menu (title, pressed)"]
-homes = ["menu_bar.item(HOVER).fill", "menu_bar.item(OPEN).fill", "menu_bar.item_label(HOVER).color", "menu_bar.item_label(OPEN).color"]
+homes = ["menu_bar.item(HOVER).fill", "menu_bar.item(OPEN).fill", "menu_bar.item_label(HOVER).color", "menu_bar.item_label(NONE).color", "menu_bar.item_label(OPEN).color"]
 
 [rows."crate::widgets::menu (title, pressed, its menu open)"]
-homes = ["menu_bar.item(HOVER).fill", "menu_bar.item(OPEN).fill", "menu_bar.item_label(HOVER).color", "menu_bar.item_label(OPEN).color"]
+homes = ["menu_bar.item(HOVER).fill", "menu_bar.item(OPEN).fill", "menu_bar.item_label(HOVER).color", "menu_bar.item_label(NONE).color", "menu_bar.item_label(OPEN).color"]
+
+[rows."crate::widgets::menu (title, rest)"]
+homes = ["menu_bar.item_label(NONE).color"]
 
 [rows."crate::widgets::menu (title, rest, its menu open)"]
-homes = ["menu_bar.item(HOVER).fill", "menu_bar.item(OPEN).fill", "menu_bar.item_label(HOVER).color", "menu_bar.item_label(OPEN).color"]
+homes = ["menu_bar.item(HOVER).fill", "menu_bar.item(OPEN).fill", "menu_bar.item_label(HOVER).color", "menu_bar.item_label(NONE).color", "menu_bar.item_label(OPEN).color"]
 
 [rows."crate::widgets::part_box (card.container(NONE))"]
 homes = ["card.container(NONE).fill", "card.container(NONE).stroke.color"]

@@ -70,8 +70,10 @@ const CONTRACT_HOMES: &str = include_str!("../../contract-homes.toml");
 /// `styles::container_status` draws round the success, warning and danger
 /// classes since 0.8.3, and a disabled side bar's current row's fill and
 /// line, `sidebar.item_focus(FOCUSED|DISABLED)`'s, which `widgets::SideBar`
-/// reads since 0.8.3 (K278, K275 (5)).
-const HOMES_LISTED: usize = 372;
+/// reads since 0.8.3 (K278, K275 (5)), and a menu bar's title's text at
+/// rest, `menu_bar.item_label(NONE).color`, which `widgets::menu`'s titles
+/// read and the showcases list on the menu titles since 0.8.3 (K809).
+const HOMES_LISTED: usize = 373;
 
 /// The command that rewrites `contract-homes.toml`, which
 /// `every_colour_home_moves_a_row_or_is_named` names when the file is stale.

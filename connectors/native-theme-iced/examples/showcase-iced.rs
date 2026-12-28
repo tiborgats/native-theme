@@ -12028,6 +12028,18 @@ fn tab_home_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Opti
     if let Some(route) = tab_layout_route(r, home) {
         return Some(route);
     }
+    if let Some(side) = ["top", "right", "bottom", "left"]
+        .into_iter()
+        .find(|side| home == format!("tab.bar(NONE).padding.{side}"))
+    {
+        return Some(format!(
+            "widgets::TabBar: the room at the bar's {side} between its edge and its tabs and \
+             trailing element, tab.bar(NONE).padding.{side} where stated (none where unstated), \
+             plus the width of the bar's line on that side, the model's padding counting from \
+             the line's inner edge (kde-breeze: 1 at the leading end, K814); under tab.layout \
+             GtkNotebook the bottom line takes no room (GN-46)"
+        ));
+    }
     let route = match home {
         "tab.bar(NONE).fill" => "widgets::TabBar: the bar's background, tab.bar(NONE).fill",
         "tab.tab(SELECTED).corners" => {
@@ -13345,12 +13357,24 @@ fn chrome_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Option
 
 /// The route of the home `home` of the Basic page's separator, the page
 /// tabs' rule or the side panel's separator, each a `rule::horizontal` in
-/// `native_theme_iced::styles::rule` ([`separator_line`]): its thickness. `None`
-/// for a home it does not read, its colour, which the export routes
+/// `native_theme_iced::styles::rule` ([`separator_line`]): its thickness; and
+/// on the page tabs' rule the line of the bar over it, `tab.bar(NONE)`'s
+/// stroke, which the page tabs' `widgets::TabBar` draws. `None` for a home
+/// it does not read, its colour, which the export routes
 /// ([`colour_home_route`]), among them.
 fn separator_route(home: &str) -> Option<String> {
-    (home == "separator.thickness")
-        .then(|| "rule::horizontal's thickness, separator.thickness".to_owned())
+    match home {
+        "separator.thickness" => Some("rule::horizontal's thickness, separator.thickness"),
+        "tab.bar(NONE).stroke.color" | "tab.bar(NONE).stroke.width" => Some(
+            "widgets::TabBar: the page tabs' bar draws tab.bar(NONE)'s line on each side it \
+             states, inside the bar over its fill, its bottom open under the open tab where \
+             that tab is open to its page (kde-breeze, K249, K813); the rule under the bar is separator_line's, \
+             separator.color separator.thickness wide, drawn whether or not the bar states a \
+             line",
+        ),
+        _ => None,
+    }
+    .map(str::to_owned)
 }
 
 /// The route of the home `home` of the Basic page's card: its corners and
@@ -27554,38 +27578,35 @@ mod tests {
         let _ = ui.simulate(iced_test::simulator::click());
     }
 
-    /// Picks row `nth` of the connector's drop-down or combo box tagged
-    /// `id` by its keys, in one simulator as [`pick_option`]: a click on the
-    /// field (`column` `None`, a `DropDown`) or on its arrow's column at the
-    /// field's end, `column` in from its trailing edge (a `ComboBox`, whose
-    /// text takes a click elsewhere), opens the list; Home, or from no
-    /// current row the first Down, takes the first row; Down moves on;
-    /// Enter takes the row.
-    fn pick_ours(
-        ui: &mut Simulator<'_, Message>,
-        id: &'static str,
-        nth: usize,
-        column: Option<f32>,
-    ) {
+    /// Picks row `nth` of the connector's combo box tagged `id` by its keys,
+    /// in one simulator as [`pick_option`]: a click on its arrow's column at
+    /// the field's end, `column` in from its trailing edge (its text takes a
+    /// click elsewhere), opens the list; from no current row the first Down
+    /// takes the first row; Down moves on; Enter takes the row. An editable
+    /// combo box's open list takes Down and Enter under every model, Qt's
+    /// and iced `ComboBox`'s.
+    fn pick_ours(ui: &mut Simulator<'_, Message>, id: &'static str, nth: usize, column: f32) {
         let field = probe_bounds(ui, id);
-        let at = match column {
-            Some(column) => Point::new(field.x + field.width - column, field.center_y()),
-            None => field.center(),
-        };
-        let column = column.is_some();
+        let at = Point::new(field.x + field.width - column, field.center_y());
         ui.point_at(at);
         let _ = ui.simulate([Event::Mouse(mouse::Event::CursorMoved { position: at })]);
         let _ = ui.simulate(iced_test::simulator::click());
-        let downs = if column {
-            nth + 1
-        } else {
-            let _ = ui.tap_key(iced::keyboard::key::Named::Home);
-            nth
-        };
-        for _ in 0..downs {
+        for _ in 0..=nth {
             let _ = ui.tap_key(iced::keyboard::key::Named::ArrowDown);
         }
         let _ = ui.tap_key(iced::keyboard::key::Named::Enter);
+    }
+
+    /// Picks the row reading `label` of the connector's drop-down tagged
+    /// `id`, in one simulator as [`pick_option`]: a click on the field opens
+    /// the list, a click on the row takes it. By the pointer, not the keys:
+    /// under no `combo_box.interaction` the drop-down binds no key, as iced's
+    /// `PickList` (adwaita, the preset CI's runner starts on); the list is
+    /// the overlay, laid out after the window's widgets, so its row is the
+    /// last text reading `label`.
+    fn pick_ours_row(ui: &mut Simulator<'_, Message>, id: &'static str, label: &str) {
+        click_probe(ui, id);
+        click_last_text(ui, label);
     }
 
     /// The bounds of the widget tagged with the given [`probe`] id.
@@ -28570,9 +28591,7 @@ mod tests {
             None => parts.padding.right,
         };
         let column = inset + parts.column / 2.0;
-        let messages = drive(&mut state, |ui| {
-            pick_ours(ui, probes::COMBO_BOX, 1, Some(column))
-        });
+        let messages = drive(&mut state, |ui| pick_ours(ui, probes::COMBO_BOX, 1, column));
         let picked = match messages.as_slice() {
             [Message::ComboBoxSelected(value)] => value.clone(),
             other => panic!("combo_box: {other:?}"),
@@ -28878,12 +28897,13 @@ mod tests {
         } else {
             AppColorMode::Dark
         };
-        let nth = match AppColorMode::ALL.iter().position(|mode| *mode == wanted) {
-            Some(index) => index,
-            None => panic!("{wanted} is not offered by the colour mode picker"),
-        };
-        // The connector's drop-down ([`setting_picker`]), by its keys.
-        let messages = drive(state, |ui| pick_ours(ui, probes::COLOR_MODE, nth, None));
+        assert!(
+            AppColorMode::ALL.contains(&wanted),
+            "{wanted} is not offered by the colour mode picker"
+        );
+        // The connector's drop-down ([`setting_picker`]), its row by its text.
+        let label = wanted.to_string();
+        let messages = drive(state, |ui| pick_ours_row(ui, probes::COLOR_MODE, &label));
         assert!(
             matches!(messages.as_slice(), [Message::ColorModeSelected(mode)] if *mode == wanted),
             "colour mode: {messages:?}"
@@ -28903,29 +28923,28 @@ mod tests {
         // is about the installed theme moving and not about which desktop
         // this runs on. The expected theme is the one the showcase builds
         // for the row's choice in the mode shown ([`State::install`]);
-        // the row's index is its place among the picker's rows.
+        // the row reads the choice's name.
         let (is_dark, prefs) = (state.is_dark, state.preferences());
         let before = theme(state).extended_palette().background.base.color;
         let chosen = theme_choices(&state.default_preset)
             .into_iter()
-            .enumerate()
-            .find_map(|(nth, choice)| {
+            .find_map(|choice| {
                 let ThemeChoice::Preset(key) = &choice else {
                     return None;
                 };
                 let built = state.install(&choice, is_dark, &prefs).ok()?.iced;
                 (built.extended_palette().background.base.color != before)
-                    .then(|| (nth, key.clone(), built))
+                    .then(|| (choice.to_string(), key.clone(), built))
             });
-        let (nth, preset, expected) = match chosen {
+        let (label, preset, expected) = match chosen {
             Some(chosen) => chosen,
             None => panic!("no preset of this platform resolves to another background"),
         };
 
-        // The connector's drop-down by its keys, as the colour mode's: its
-        // rows' height is the theme's, which no fixed line foretells under
+        // The connector's drop-down by its row's text, as the colour mode's:
+        // its rows' height is the theme's, which no fixed line foretells under
         // every preset the test may start on (adwaita on CI's runner).
-        let messages = drive(state, |ui| pick_ours(ui, probes::THEME, nth, None));
+        let messages = drive(state, |ui| pick_ours_row(ui, probes::THEME, &label));
         assert!(
             matches!(messages.as_slice(), [Message::ThemeSelected(ThemeChoice::Preset(name))] if *name == preset),
             "theme preset: {messages:?}"

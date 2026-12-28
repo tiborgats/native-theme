@@ -1141,6 +1141,26 @@ where
         layout::Node::new(size)
     }
 
+    /// Each row's text, in the row's bounds, as iced's `Text` reports its
+    /// own: an operation (a selector) finds a row of the open list by it.
+    fn operate(
+        &mut self,
+        _tree: &mut Tree,
+        layout: Layout<'_>,
+        _renderer: &Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        let bounds = layout.bounds();
+        for (index, content) in self.texts.iter().enumerate() {
+            let row = Rectangle {
+                y: bounds.y + self.heights.top(index),
+                height: self.heights.height(index),
+                ..bounds
+            };
+            operation.text(None, row, content);
+        }
+    }
+
     fn update(
         &mut self,
         _tree: &mut Tree,
