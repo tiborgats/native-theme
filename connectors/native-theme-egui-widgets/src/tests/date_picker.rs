@@ -1814,9 +1814,17 @@ fn below_one_the_pen_and_line_blend_as_qts() -> TestResult {
 
 /// At scale 1 the names' ground and line end where KDE's rule says for the width the calendar
 /// is drawn and its left edge inside the panel (K265, K269), both ways, at tables 283 to 300
-/// wide, among which the rule ends some short and some not.
+/// wide, among which the rule ends some short and some not. The widths are asked of a calendar
+/// in Noto Sans: in another face the table need not take them (DejaVu Sans, CI's runner: 298
+/// wide for each of 283 to 300), so the test is skipped where the system's Noto Sans is not
+/// static Noto Sans Regular ([`not_static_noto_sans`]).
 #[test]
 fn at_scale_one_the_names_end_by_kdes_rule() -> TestResult {
+    #[cfg(feature = "system-fonts")]
+    if let Some(reason) = not_static_noto_sans() {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
     let (wide, _) = Names::of(&calendar_extra(30.0), false, 1.0).map(|n| (n.table, n.row))?;
     let widest = wide.width() / COLUMNS - 30.0;
     let mut wrong = Vec::new();
@@ -1849,6 +1857,49 @@ fn at_scale_one_the_names_end_by_kdes_rule() -> TestResult {
     assert!(wrong.is_empty(), "{wrong:#?}");
     assert_eq!(seen, (true, true), "the rule ends some short and some not");
     Ok(())
+}
+
+/// Why kde-breeze's body face from the system, which the calendar's names are drawn in, is not
+/// static Noto Sans Regular: the system has no Noto Sans at weight 400, gives another face for
+/// it, or one with variation axes (an `fvar` table); `None` where it is.
+#[cfg(feature = "system-fonts")]
+fn not_static_noto_sans() -> Option<String> {
+    use native_theme_egui::native_theme::{FontStyle, fonts::system_face};
+    let Some(face) = system_face("Noto Sans", 400, FontStyle::Normal) else {
+        return Some("the system has no Noto Sans, not static Noto Sans Regular".to_owned());
+    };
+    let axes = has_table(&face.data, face.index, *b"fvar");
+    let fits = &*face.family == "Noto Sans"
+        && face.weight == 400
+        && face.style == FontStyle::Normal
+        && axes == Some(false);
+    (!fits).then(|| {
+        format!(
+            "the body face is {:?} {} {:?}, its variation axes {axes:?}, not static Noto Sans \
+             Regular",
+            face.family, face.weight, face.style
+        )
+    })
+}
+
+/// Whether the face `index` of the font file `data` has the table `tag`, read from its table
+/// directory (OpenType's, in a collection the face's own); `None` where the file is too short
+/// for it.
+#[cfg(feature = "system-fonts")]
+fn has_table(data: &[u8], index: u32, tag: [u8; 4]) -> Option<bool> {
+    let be32 = |at: usize| -> Option<usize> {
+        let bytes: [u8; 4] = data.get(at..at.checked_add(4)?)?.try_into().ok()?;
+        usize::try_from(u32::from_be_bytes(bytes)).ok()
+    };
+    let start = if data.get(..4)? == b"ttcf" {
+        be32(12 + 4 * usize::try_from(index).ok()?)?
+    } else {
+        0
+    };
+    let count: [u8; 2] = data.get(start + 4..start + 6)?.try_into().ok()?;
+    let mut tags = (0..usize::from(u16::from_be_bytes(count)))
+        .map(|i| data.get(start + 12 + 16 * i..start + 16 + 16 * i));
+    tags.try_fold(false, |found, record| Some(found || record? == tag))
 }
 
 /// Where the theme states no `calendar.table_placement` (adwaita), the table takes egui_extras'
