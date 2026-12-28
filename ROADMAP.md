@@ -321,8 +321,9 @@ draws its links in the chart.
 ## v0.8.3 — KDE, and GPUI Kit 1.1.0
 
 **Delivered:** the first of the three releases that fix every known error
-(below): what was wrong in an application under `kde-breeze`, and in the
-connectors under every preset. kde-breeze states the values of Breeze,
+(below): what was wrong in an application under `kde-breeze`, in the core
+and in the three connectors; the errors 0.8.3's reviews found that 0.8.2
+already had are 0.8.4's. kde-breeze states the values of Breeze,
 Kirigami and KWin as their sources give them, measured on Breeze where no
 source does (the fact files' `kde.md` and `kde-more.md`): the shadows of the
 menus, the window, the push buttons, the slider's handle, the segmented
@@ -332,10 +333,17 @@ and the motion tokens, under the user's animation speed; an inactive window's
 colours and lighter shadow; the frame round the current item of a list, a
 table and a side bar; a tool button's icon lightened under the pointer; and
 the margins and paddings of the push button, the combo box and the tab as Qt
-lays them. Six widgets are new, the group box, the inline message, the tag,
-the badge, the breadcrumb and the calendar, 33 in all. The KDE reader reads
+lays them. Seven widgets are new, the group box, the inline message, the tag,
+the badge, the breadcrumb, the calendar and rich text, 34 in all. The model
+also states how a platform's controls answer the pointer and the keys (Qt's
+item views, menus, combo boxes, line edits, sliders and tab bars, Kirigami's
+dialogs), what Alt and a letter do on labels with mnemonics, and Qt's raster
+rules for lines and fills below and above scale 1 (`layout.raster_rule`);
+only kde-breeze states them, and the connectors keep their toolkit's own
+behaviour under the other presets. The KDE reader reads
 the colour scheme files (with Plasma's automatic switch of global themes, the
-other global theme's too), `kwinrc`'s window border size and fontconfig's hint
+other global theme's too), `kwinrc`'s window border size and button order,
+`breezerc`'s animation settings and fontconfig's hint
 style; Breeze's icons load in the scheme's colours
 (`FreedesktopLoader::scheme_colors`); the `text-width` feature measures a text
 as KDE's Qt does (`fonts::qt_bounding_width`, `fonts::qt_natural_width`); and
@@ -345,16 +353,20 @@ lays its text lines as Qt does.
 The connectors draw them. The egui connector draws the theme's fades,
 shadows, lines on some sides of a frame only, scroll bars and tooltip, and
 the egui widgets crate gains a push and tool button, a check box, a range slider and tick marks, a
-spin box, a dialog, menus, a side bar, a table (feature `tables`) and a date
-picker (feature `datepicker`). The iced connector gives a `List` and a
-`Table` a current item, keys and disabled rows as KDE's views have them,
-places tool bar items as Qt and dialogs as Kirigami place them, and sizes
-tabs, drop-downs and buttons as Qt does. The gpui connector lays a table
+spin box, a dialog, menus and a context menu, a side bar, a one-line field, a
+list view, a table (feature `tables`) and a date picker (feature
+`datepicker`). The iced connector gives a `List` and a
+`Table` a current item, keys, disabled rows and selection modes as KDE's
+views have them, places tool bar items as Qt and dialogs as Kirigami place
+them, sizes tabs, drop-downs and buttons as Qt does, and gains the theme's
+menus, a rich text viewer (feature `markdown`) and a date picker. The gpui
+connector lays a table
 right to left (`widgets::TablePlace`, `TableMirror`), keeps a view's current
 item apart from its selection (`widgets::CurrentItem`), places tool bar items
 as Qt does (`widgets::ToolbarItem`), sizes and places dialogs, tabs,
 drop-downs and buttons as Qt and Kirigami do, and gains a pagination and a
-date field drawn from the theme (`widgets::Pagination`, `widgets::DateField`).
+date field drawn from the theme (`widgets::Pagination`, `widgets::DateField`),
+a title bar (`widgets::TitleBar`) and menu mnemonics.
 
 kde-breeze also states KWin's title bar: the bar, the window icon's box, the
 caption buttons and their margins by KWin's rule from the title font, the side
@@ -370,7 +382,13 @@ gpui-base and gpui-kit 1.1.0, on official GPUI 0.3.0 by default (the feature
 keeps the name `gpui-pre`) or, with `gpui-fast`, on GPUI Fast 0.1.24; Rust
 1.100.0 as before ([rationale](docs/todo_v0.8.3_gpui-kit-1.0.0-rationale.md),
 [spec](docs/todo_v0.8.3_gpui-kit-1.0.0-spec.md),
-[plan](docs/todo_v0.8.3_gpui-kit-1.0.0-plan.md)).
+[plan](docs/todo_v0.8.3_gpui-kit-1.0.0-plan.md), written for 1.0.0; 1.1.0
+came out during the release and replaced it, as the connector does not build
+on 1.0.0). An application on GPUI Kit 0.13 stays on the connector's 0.8.2.
+The showcase shows GPUI Kit 1.0.0's new parts; the widgets and variants 1.1.0
+adds are not themed or shown yet, which 0.8.4 does. An application that also
+uses egui 0.38 cannot resolve with GPUI Kit 1.1.0 until upstream releases its
+fix of `gpui_platform_web` (the connector's README, *Compatibility*).
 
 A release check stops a release while an error or a measurement of
 [`docs/todo.md`](docs/todo.md) for its version or an earlier one is open
@@ -547,8 +565,8 @@ and its release, in the [fact files](docs/todo_v0.8.3_correct-values-facts/).
 | release | fixes | specification | plan | status |
 |---|---|---|---|---|
 | **v0.8.3 — KDE** | what is wrong in an application under `kde-breeze`, shared connector code included | [spec](docs/todo_v0.8.3_kde-spec.md), with a part for [gpui](docs/todo_v0.8.3_kde-spec-gpui.md), [egui](docs/todo_v0.8.3_kde-spec-egui.md) and [iced](docs/todo_v0.8.3_kde-spec-iced.md) | [plan](docs/todo_v0.8.3_kde-plan.md) | delivered (above) |
-| **v0.8.4 — the other desktops** | GNOME, Windows and macOS, a preset for macOS 27; what is wrong only in showcases, documents and scripts | [spec](docs/todo_v0.8.4_desktops-spec.md) | [plan](docs/todo_v0.8.4_desktops-plan.md) | planned, next |
-| **v0.8.5 — iOS and Android** | `ios-13`, `material-3` on Compose 1.5.0, a preset for iOS 26, the user's settings read on both systems | [spec](docs/todo_v0.8.5_phones-spec.md) | [plan](docs/todo_v0.8.5_phones-plan.md) | planned |
+| **v0.8.4 — the other desktops** | GNOME, Windows and macOS, a preset for macOS 27; the errors 0.8.3 found that 0.8.2 already had; what is wrong only in showcases, documents and scripts | [spec](docs/todo_v0.8.4_desktops-spec.md) | [plan](docs/todo_v0.8.4_desktops-plan.md) | planned, next; looked through again once 0.8.3 is out, then shown for approval |
+| **v0.8.5 — iOS and Android** | `ios-13`, `material-3` on Compose 1.5.0, a preset for iOS 26, the user's settings read on both systems | [spec](docs/todo_v0.8.5_phones-spec.md) | [plan](docs/todo_v0.8.5_phones-plan.md) | planned; looked through again once 0.8.4 is out |
 
 Until v0.8.5 is out, the presets a release has not reached yet keep the errors 0.8.2 has.
 
@@ -560,6 +578,12 @@ Until v0.8.5 is out, the presets a release has not reached yet keep the errors 0
 - Windows' contrast themes, GNOME's high contrast and macOS's Increase Contrast.
 - The settings of the readers that are not read yet, and the accessibility settings that change nothing
   today.
+- The errors 0.8.3's reviews found that 0.8.2 already had, and the gpui connector's selection modes and
+  tab drag as KDE's (written during 0.8.3, not yet compiled), each a `[error 0.8.4]` entry of
+  [`docs/todo.md`](docs/todo.md).
+- GPUI Kit 1.1.0's new widgets and variants themed and shown in the gpui showcase.
+- native-theme on zbus 6, whose 6.9.0 is the patched release for RUSTSEC-2026-0724 (0.8.3 accepts the
+  advisory with its reason).
 
 ### v0.8.5 — iOS and Android
 
