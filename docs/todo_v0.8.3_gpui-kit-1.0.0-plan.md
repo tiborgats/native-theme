@@ -4,7 +4,9 @@ Status: written 2026-12-15, checked (two first-pass reviews and a confirming che
 ("implement v0.8.3"). Built that day (U0 `5259ef7af` on `v0.8.3-rc1`; U1a `c120cb0c2` to U4 `57e7851ba` and the
 review's fixes, head `9652ad33a`, on `v0.8.3-gpui`; U3's last item `971efe6ff`) and checked on 2026-12-26 against the
 lane heads core `80c50b6d6`, gpui `aa06b84a6`, egui `067d6b118` and iced `c04583095` (the lanes still in rounds): what
-the build did otherwise than written below is marked *As built*. It builds [the specification](todo_v0.8.3_gpui-kit-1.0.0-spec.md) (U0
+the build did otherwise than written below is marked *As built*. Checked again on 2026-12-28 against the merged tree
+`496a39f72` (`v0.8.3-merge`): 0.8.3 builds on GPUI Kit 1.1.0 and requires it alone (`47bb69536`, the round after it
+`0ea73d3b5` to `7b535562c`; the specification's part "As built: GPUI Kit 1.1.0"). It builds [the specification](todo_v0.8.3_gpui-kit-1.0.0-spec.md) (U0
 to U4); why: [the rationale](todo_v0.8.3_gpui-kit-1.0.0-rationale.md). It is part of 0.8.3 and runs inside
 [the KDE plan](todo_v0.8.3_kde-plan.md), whose places, limits, batch rules, gates and close-out hold unchanged; this
 plan says only what the move adds to them.
@@ -75,6 +77,8 @@ refused upstream's formula, and it was built from named constants in the G5/G6 b
   request #16 and its remote branch were removed when the CI run ended, the packaging trial's throwaway branch when
   its run ended). *As built:* the trial's worktree and its build folder were removed on 2026-12-22 (the ledger); the
   local branches `v0.8.3-gk1-trial` and `v0.8.3-gk1-base` were still there on 2026-12-26, left to the close-out.
+  On 2026-12-28 they still are, with the 1.0.0 trial's `v0.8.3-gpui-k100` (local and on origin) and the gpui writers'
+  branches not merged, `v0.8.3-gpui-w12` to `-w16` (local and on origin), which the 0.8.4 entries name.
 
 ## 3. In the KDE plan's close-out
 
@@ -99,6 +103,12 @@ this machine Cargo's registry holds GPUI Kit 1.1.0 (its index entry written on 2
 holds the move, marked **breaking**, with the limitation, and the workspace's patch under *Development*; `WholeWord`
 and the new samples are not in it. The README's "Verified against" line is still 0.13.0's, for the compatibility run.
 
+*As built (at `496a39f72`, 2026-12-28):* the floor is GPUI Kit 1.1.0 (rationale M1's note), which still depends on
+`gpui_platform_web` 0.3.0 with the exact pin, so the copy and the script stay; the ledger records no check of
+crates.io up to the documents step. The CHANGELOG's final 0.8.3 section names GPUI Kit 1.1.0, official GPUI 0.3.0 and
+GPUI Fast 0.1.24, `WholeWord` and the new samples, and the limitation. The "Verified against" line is still 0.13.0's,
+for the compatibility run. The three documents move to `docs/archive/` with the KDE ones at the archive step.
+
 ## 4. Size and time
 
 Five batches in the gpui lane and one small commit before it. 0.8.2's GPUI Kit 0.13.0 move needed a trial, a line map
@@ -117,4 +127,7 @@ other lanes. A next plan sizes its units from these.
   U1b, not a new unit. *As built:* none opened: after U1b only the two citation gates failed (the ledger), the flare
   tests finding the flare by its bounds (`205b20958`), so the flare is not laid out in whole device pixels.
 - **Upstream releases 1.0.1 or 1.1 during 0.8.3:** rationale §3. *As built:* 1.1.0 is out (§3's note); by rationale §3
-  it waits for 0.8.4 unless it fixes an error of ours.
+  it waits for 0.8.4 unless it fixes an error of ours. It was taken on 2026-12-26 all the same, in one round of the
+  gpui lane (writer 8's six commits, then the builders' rounds 37a to 37k): a fresh resolve of `^1.0.0` takes it, and it
+  broke our overlays' layers and a disabled striped table, which a release on 1.0.0 would have shipped as known errors
+  (rationale M1's note). Its new variants wait for 0.8.4 (rationale M6's note).
