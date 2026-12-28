@@ -71,11 +71,8 @@ mod tests {
 
     /// The titles' unstated colours are reported at their homes: where the Header set's text is
     /// unknown (`OsColors::kde_header_unread`) kde-breeze states neither the rest nor the
-    /// disabled title colour. That needs core rounds 89 to 92, which leave the titles unstated
-    /// there and which this branch does not hold yet.
+    /// disabled title colour.
     #[test]
-    #[ignore = "needs core rounds 89 to 92 (the menu bar's titles unstated over an unknown \
-                Header text); run it once they are merged"]
     fn an_unknown_header_text_reports_both_title_colours() {
         let mut colors = OsColors::default();
         colors.kde_header_unread = [false, true];
