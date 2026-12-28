@@ -37,10 +37,12 @@ by no library source of the crate at the head checked.
 over it; without a ground the view is still moved in, as the `[toolkit]` entry "official GPUI clips to a rectangle
 only" records. Design run 7 (`6900485bd`, `c43ff62bd`, 2026-12-16) made the colours the connector used to make up
 itself (`muted`, `magenta`, `cyan`, `chart_1` to `chart_5`, an unstated `overlay`) gpui-component's own under every
-preset; the regression review of 2026-12-28 found no CHANGELOG entry for it at `496a39f72`. The later datums read
-by none of the crate's library sources are the same three, and `timings.tab_slide` (core round 83). The merge's
-round M1 found the showcase's page row drawn with the Document tab variant where iced's and egui's take `tab.bar(NONE)`
-(a parity difference, open at `496a39f72`).
+preset; the regression review of 2026-12-28 found no CHANGELOG entry for it at `496a39f72`, and the final CHANGELOG
+section has one (`9cc1990dd`). The later datums read by none of the crate's library sources are the same three, and
+`timings.tab_slide` (core round 83). The merge's round M1 found the showcase's page row drawn with the Document tab
+variant where iced's and egui's take `tab.bar(NONE)` (a parity difference, open at `496a39f72`). Fixed after it
+(`1397d1d50`, round M2): the page row's `widgets::TabBar` stands over its pages framed (`TabPages::Framed`) and reads
+`tab.bar(NONE)`.
 
 **What was read.** The connector as it is on this day, and gpui-component 0.13.0, gpui-base 0.13.0, gpui-pre 0.3.16
 and gpui-pre-wgpu 0.3.16. Below, *component*, *base* and *gpui* name the first three. Nothing was built or run: every
@@ -56,7 +58,8 @@ unchanged, but for G3, G6, G12, G13 and G18, whose text below was corrected on 2
 1.1.0 as floors, GPUI Fast 0.1.24), and 1.1.0 is the only version 0.8.3 supports (the maintainer, 2026-12-27 13:03, the
 ledger: the lane does not build on 1.0.0). 1.1.0's new widgets are not shown in 0.8.3: their showcase work (writer
 w12) came in with a merge that was reverted (`0ba47bd20`), and is 0.8.4's by the same ruling; no `docs/todo.md` entry
-names it at `496a39f72`.
+names it at `496a39f72`. Since `14640a570` the entry "GPUI Kit 1.1.0's new variants and parts" (`[error 0.8.4]`) names
+them.
 
 **What holds for every unit.**
 
@@ -720,7 +723,9 @@ the popover's surface with its own items and geometry (3008, 3370, 3387, 4718): 
 candidates. The fixes behind exceptions 189, 196, 203, 209, 221, 227, 236, 409 and 474 are built; their keys stay in
 `docs/showcase-exceptions.toml` until the close-out capture, the entries `[error 0.8.4]` (retagged 2026-12-27, older
 than 0.8.3). The merge's fix round M1 found, open at `496a39f72`: the showcase's menu-bar row pads by
-`menu_bar.bar(NONE).padding` and `widgets::MenuBar` pads by it again (no bundled preset states it but 0).
+`menu_bar.bar(NONE).padding` and `widgets::MenuBar` pads by it again (no bundled preset states it but 0). Fixed after
+it (`81fc95843`, round M2): the padding is counted once, by `widgets::MenuBar` where the showcase is built with
+`widgets`, and by the row where it is built without.
 
 ### G10. Expander
 

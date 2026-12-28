@@ -131,7 +131,9 @@ Spokes (macOS, iOS) and the ring under an arc (GNOME) come with their variant an
 *As built (checked 2026-12-28, `496a39f72`):* the role loaders try the role's second name, so Adwaita's icons are still
 found, but `load_provider_icon` (the `IconProvider` path, `load_custom_icon` and `load_custom_icon_in`) asks the first
 name alone: `StatusBusy` and `StatusCheck` no longer load from Adwaita there, where v0.8.2's names did. A must-fix of
-the regression review of 2026-12-28, introduced by 0.8.3 and open at `496a39f72`.
+the regression review of 2026-12-28, introduced by 0.8.3 and open at `496a39f72`. Fixed after it (`7e6a55ec3`, round
+M3): `IconProvider::icon_names` gives a role's freedesktop names, which `load_provider_icon` searches as
+`FreedesktopLoader::any` does, so `StatusBusy` and `StatusCheck` load from Adwaita there again.
 
 ### 2.3 The part a focus ring goes round
 
@@ -563,8 +565,9 @@ no connector); `OsColors::kde_title_text_invalid`, `kde_header_unread`, `kde_tit
 the preset's do not stand in); `fonts::qt_line_ascent_hinted` and `qt_mnemonic_line_hinted` (K783, under the system's
 hinting). Nothing public was removed. The read-by-none list is the same at `496a39f72`. Where `combo_box.item` and
 `item_label` are unstated, egui (`dde7f7d3d`) and iced (`868574e31`) draw the open rows from them alone, gpui in
-`list.item_label`; the rustdoc of `ComboBoxWidget::item_label` was not yet brought to this (entry "gpui's drop-down
-letters its open rows in `list.item_label`", `[error 0.8.4]`).
+`list.item_label` (entry "gpui's drop-down letters its open rows in `list.item_label`", `[error 0.8.4]`). The rustdoc
+of `ComboBoxWidget::item_label`, not yet brought to this at `496a39f72`, says it since `ee053f5d7` (round M2): an
+unstated row text is the toolkit's own, which a connector reports as unmapped, not the list's `item_label`.
 
 ### 2.7 Controls the model does not have yet
 
@@ -1006,5 +1009,9 @@ scope ruling of 2026-12-27, which `docs/todo.md` records per entry. The second c
 merge's first gate run (`--commit`) was red; its fix round M1 left one test failing, egui's
 `the_basic_tool_buttons_are_one_size` in the build without default features, and the regression reviews of 2026-12-28
 found must-fixes in the core (§2.2), in egui's drop-down list and, for gpui, a CHANGELOG entry missing for its colours
-of design run 7. The full release check, the asset run and CI are not reached; `CHANGELOG.md` holds an unreleased
-0.8.3 section, its final text not yet committed.
+of design run 7. After `496a39f72`, to `d405c5aef` (rounds M2 and M3 and the integration fixes): the tool buttons'
+sizes behind the failing test were decided (`812639a67`; the egui part, E4's *As built*), the core's must-fix fixed
+(`7e6a55ec3`, §2.2), egui's drop-down list restored where the theme states no list (`444d608b8`, `0912dff6a`), and
+the CHANGELOG's final 0.8.3 section committed with gpui's entry for those colours (`9cc1990dd`), still headed
+unreleased. The version is 0.8.3 (`ca19958c5`), and `d405c5aef` records the comparing test green at it. The
+compatibility run, the full release check, the asset run, CI on the release commit and the release are still to come.

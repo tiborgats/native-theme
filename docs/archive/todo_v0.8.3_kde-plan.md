@@ -213,8 +213,12 @@ M1 (nine commits, `4205c16bc..496a39f72`, reviewed by the session) fixed all but
 `the_basic_tool_buttons_are_one_size` fails in the build without default features. It also put the zbus advisory
 RUSTSEC-2026-0724 on the ignore list with its reason and an `[error 0.8.4]` entry. The regression reviews of
 2026-12-28 (one per crate, v0.8.2 against `496a39f72`) found must-fixes in the core and egui and a missing CHANGELOG
-entry for gpui (the shared part, §7, *As built*). A further fix round (M2) began after `496a39f72` and is not in this
-check.
+entry for gpui (the shared part, §7, *As built*). After `496a39f72` came rounds M2 (`812639a67`, `0f0ee8263`,
+`ee053f5d7`, `81fc95843`, `1397d1d50`) and M3 (`7e6a55ec3`, `8b3f0db91`, `6daa328b4`, `444d608b8`, `0912dff6a`, and
+the tool buttons' least size, `b41ee1c2e`, `ebc5a590d`, `085aae90c`, `863788a61`), then the integration fixes
+(`7e2b0e5f9`, `3cef72556`, `7ff0653c0`), to `d405c5aef`: they decided egui's tool button sizes behind the failing test
+(`812639a67`), fixed the core's and egui's must-fixes, and the final CHANGELOG section holds gpui's entry (the shared
+part, §7, *As built*). Whether the merge gate ran again on the merged tree was not checked here.
 
 ## 4. The close-out
 
@@ -242,9 +246,15 @@ decided on 2026-12-26 (`prep/release-decisions-1226.md`, option A): the two KDE 
 
 *As built (checked 2026-12-28, `496a39f72`):* item 1 is done: `check_known_errors.py --version 0.8.3` finds nothing
 open (`4205c16bc`, 2026-12-28 04:18), after the triage of §2's *As built*; its list for the maintainer was not
-found as a document of its own. Items 2 to 8 are not reached: `CHANGELOG.md` holds an unreleased 0.8.3 section, and
-its final text is a draft beside the ledger (`prep/changelog-0.8.3-final-section.md`), not committed; the version is
-not set, so the comparing test is not yet strict; no compatibility run, full check, asset run or release.
+found as a document of its own. At `496a39f72` items 2 to 8 were not reached: `CHANGELOG.md` held an unreleased 0.8.3
+section, its final text a draft beside the ledger (`prep/changelog-0.8.3-final-section.md`), and the version was not
+set. At `d405c5aef`: of item 2, the CHANGELOG's final 0.8.3 section is committed (`9cc1990dd`, with later lines in
+`14640a570`, `f8709c717` and `69899c388`), still headed unreleased, and the ROADMAP gives 0.8.3 as built
+(`ffd4b4f26`); the README, the release notes and the platform-facts cells were not checked here. Item 3 was not
+checked here. Item 4 is done (`87767aac2`): the specification, its three lane parts and this plan are in
+`docs/archive/`, the two KDE fact files staying by option A above. Of item 5, the version is 0.8.3 (`ca19958c5`),
+which makes the comparing test strict, and `d405c5aef` records it green at 0.8.3. The compatibility run, the full
+check, CI, the asset run, the release commit, the maintainer's approval, the release and item 8 are still to come.
 
 ## 5. Beside it, for 0.8.4 and 0.8.5
 
@@ -267,7 +277,8 @@ calendar days, with the pause of 2026-12-17 to 2026-12-20, and is not finished. 
 units (§2): about 80 in the core, 35 in gpui, 43 in egui (A to AQ) and 59 in iced at the heads checked.
 *As built (checked 2026-12-28):* the lanes converged on 2026-12-27 (core, round 92) and 2026-12-28 (gpui 37k, egui BE,
 iced 72b), thirteen calendar days after the start; by then the rounds were 92 in the core, 37 in gpui (with lettered
-sub-rounds to 37k), A to BE in egui and 72 in iced (to 72b). The close-out was not finished at `496a39f72`.
+sub-rounds to 37k), A to BE in egui and 72 in iced (to 72b). The close-out was not finished at `496a39f72`, nor at
+`d405c5aef` (§4, *As built*).
 
 ## 7. Risks
 

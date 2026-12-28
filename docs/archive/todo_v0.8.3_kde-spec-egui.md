@@ -280,10 +280,13 @@ for the look of a pass), E5, E9, E12; the core's `tooltip_hide_per_char` for tha
 
 *As built (checked 2026-12-28, `496a39f72`):* the drop-down's open rows take `combo_box.item` and
 `combo_box.item_label` alone, with no `list.row`, `list.highlight` or `list.item_label` under them; a property the item
-leaves unstated is egui's own (`dde7f7d3d`, 2026-12-28, K862). Under every preset the list's rows stand with no gap
-between them, padded by `combo_box.row_padding` or else `list.row`'s, so the list changed under the presets that
-state neither `combo_box.list` nor `combo_box.item` (rows of the text line alone under windows-11): a must-fix of the
-regression review of 2026-12-28 (item 1), open at `496a39f72`. Exceptions 189, 196, 203, 209, 221, 227 and 236
+leaves unstated is egui's own (`dde7f7d3d`, 2026-12-28, K862). At `496a39f72` the list's rows stood with no gap
+between them under every preset, padded by `combo_box.row_padding` or else `list.row`'s, so the list changed under the
+presets that state neither `combo_box.list` nor `combo_box.item` (rows of the text line alone under windows-11): a
+must-fix of the regression review of 2026-12-28 (item 1), open at `496a39f72`. Fixed after it (`444d608b8`,
+`0912dff6a`, round M3): the list takes `Role::ComboBoxList` only where the theme states `combo_box.list` or
+`combo_box.item`, and elsewhere the drop-down's role, as in v0.8.2 (rows at least the field's height, padded as the
+field, the base style's gap and popup frame); `combo_box::list_role`, public, gives that role. Exceptions 189, 196, 203, 209, 221, 227 and 236
 are `[error 0.8.4]`: KDE's room round a menu separator is built (`180baafd2`) and the kde-breeze keys go at the
 close-out capture (189, retagged 2026-12-27, older than 0.8.3).
 
@@ -318,8 +321,10 @@ button under `kde-breeze` and stops on it where nothing is stated. *Waits for:* 
 
 *As built (checked 2026-12-28, `496a39f72`):* open at `496a39f72`, found by the merge's gate (round M1):
 `the_basic_tool_buttons_are_one_size` (E4b, `3464e8407`) fails in the build without default features: under adwaita
-the showcase's Copy, Paste, Delete and Save are 43 x 28 and the widgets crate's Edit button 64 x 34. Which height a
-text tool button takes is not decided.
+the showcase's Copy, Paste, Delete and Save are 43 x 28 and the widgets crate's Edit button 64 x 34. Decided after it
+(`812639a67`, round M2): where the theme states `toolbar.text_button_as_push_button` (adwaita, GN-51), a tool button
+showing its label alone is drawn as a push button, at the push button's least size (64 x 34 under adwaita), on the
+Basic page and in the chrome's tool bar, with a test of that form under adwaita.
 
 ## E5 — Drop-down: margin by state
 

@@ -552,7 +552,8 @@ pub struct SideBar<'a, M, R>;  // new(r, rows: impl IntoIterator<Item = impl Int
 *As built (checked 2026-12-28, `496a39f72`):* 3622 is `[error 0.8.4]`, an upstream candidate not posted without the
 maintainer (retagged 2026-12-27). Open at `496a39f72`, found by the merge's round M1 and not checked by a render: the
 showcase's page tabs draw `tab.bar(NONE)`'s stroke and a separator line under it, so kde-breeze and adwaita probably
-show a double line.
+show a double line. Fixed after it (`0f0ee8263`, round M2): where the theme states `tab.bar(NONE).stroke`, the bar's
+own bottom line is the rule under the tabs and no separator line is drawn under the bar.
 
 ## I11 — List and table
 
