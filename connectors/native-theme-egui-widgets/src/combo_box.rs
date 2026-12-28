@@ -2,8 +2,8 @@
 
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    ComboBoxInteraction, Direction, PartStated, PartStyle, PopupPlacement,
-    ResolvedTheme as NtResolvedTheme, TextStyle, WidgetState,
+    ComboBoxInteraction, Direction, PartStated, PopupPlacement, ResolvedTheme as NtResolvedTheme,
+    TextStyle, WidgetState,
 };
 use native_theme_egui::{Note, Role, RoleVariant, ThemeAtlas};
 use native_theme_egui::{padding_of, register_popup, stroke_color_over, stroke_width_of};
@@ -696,13 +696,17 @@ fn mirror(ui: &egui::Ui, first: egui::layers::ShapeIdx, field: egui::Rect) {
 /// was on last or the focus has come to, the chosen one until then; it stays when the pointer leaves the list, and a
 /// pointer that moves to another row takes a row's focus along. The current
 /// row is drawn in `combo_box.item(HOVER)`, with `PRESSED` while a pointer button is down on
-/// it, every other row in `combo_box.item(NONE)`, a disabled one's `DISABLED`; a property the
-/// item does not state comes from the list's rows, `list.highlight(HOVER)` for the current one,
-/// then `list.row` in the row's state; the text is `combo_box.item_label`'s, the list's
-/// `list.item_label` where it states nothing, and an image at
+/// it, every other row in `combo_box.item(NONE)`, a disabled one's `DISABLED`, its text in
+/// `combo_box.item_label`'s, the item alone: no list view's row, highlight or label under it
+/// (kde-more.md K862: the popup's rows are no list view's), a property the item leaves
+/// unstated egui's own; and an image at
 /// `list.item_icon`'s opacity in the row's state (the greys of a disabled row's picture are the
-/// caller's to give, `native_theme::icons::gray_icon`), each where stated, the list's cell's own otherwise. The rows of one list are the rows added to one
-/// popup; [`ComboBox`] starts a list opened again at the chosen row.
+/// caller's to give, `native_theme::icons::gray_icon`), where stated, egui's own
+/// otherwise. The image takes the list's `list.item_icon`, as the model has no icon field of the
+/// drop-down's own: a disabled row of KDE's item views draws Qt's disabled icon (kde-more.md
+/// K304, measured in a list and a table, not in a drop-down's list), which is what
+/// `list.item_icon(DISABLED)` states (K224). The rows of one list are the rows
+/// added to one popup; [`ComboBox`] starts a list opened again at the chosen row.
 ///
 /// Without an atlas, or where the theme states neither, it is
 /// `egui::Button::selectable(selected, atoms)`, `Ui::selectable_label`'s button.
@@ -715,7 +719,8 @@ pub fn row<'a>(
 }
 
 /// [`row`], which keeps a current row too where the theme states none but the list's keys move
-/// it (`keyed`): that row is then in egui's look of a chosen one.
+/// it (`keyed`): that row is then in egui's look of a chosen one. A row's image fades by
+/// `list.item_icon` in the row's state, the model having no drop-down icon field ([`row`]).
 fn list_row<'a>(
     ui: &mut egui::Ui,
     keyed: bool,
@@ -1224,16 +1229,11 @@ impl Current {
     }
 }
 
-/// The text of a row of the open list at `state`: `combo_box.item_label(state)`, or, where it
-/// states nothing, the list's own, `list.item_label(state)`, as the model's
-/// `ComboBoxWidget::item_label` names.
+/// The text of a row of the open list at `state`: `combo_box.item_label(state)` alone, no list
+/// view's label under it (kde-more.md K862: the popup's rows are no list view's); where it
+/// states nothing, egui's own text.
 pub(crate) fn item_label(r: &NtResolvedTheme, state: WidgetState) -> TextStyle {
-    let own = r.combo_box.item_label(state);
-    if own.stated.is_empty() {
-        r.list.item_label(state)
-    } else {
-        own
-    }
+    r.combo_box.item_label(state)
 }
 
 /// The look of a row of the open list in one state ([`row`]): each value where the theme states
@@ -1248,36 +1248,30 @@ pub(crate) struct RowLook {
 }
 
 impl RowLook {
-    /// The row at `state`: `combo_box.item(state)`, then, for a current row (`HOVER`),
-    /// `list.highlight(HOVER)`, then `list.row(state)`, each property where the first of them
-    /// states it; the text [`item_label`]'s. A fill egui cannot paint is a note in
+    /// The row at `state`: `combo_box.item(state)` alone, each property where it states it, no
+    /// list view's row, highlight or label under it (kde-more.md K862: the popup's rows are no
+    /// list view's); the text [`item_label`]'s. A fill egui cannot paint is a note in
     /// `unmapped`.
     pub(crate) fn of(r: &NtResolvedTheme, state: WidgetState, unmapped: &mut Vec<Note>) -> Self {
         let item = r.combo_box.item(state);
-        let row = r.list.row(state);
-        let highlight = state
-            .contains(WidgetState::HOVER)
-            .then(|| r.list.highlight(WidgetState::HOVER));
-        let parts: Vec<(&PartStyle, &'static str)> = [
-            Some((&item, item_home(state))),
-            highlight
-                .as_ref()
-                .map(|h| (h, "list.highlight(HOVER).fill")),
-            Some((&row, row_home(state))),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
-        let first = |bit: PartStated| parts.iter().find(|(p, _)| p.stated.contains(bit)).copied();
-        let fill = first(PartStated::FILL).and_then(|(p, home)| reads::fill(p, home, unmapped));
+        let stated = |bit: PartStated| item.stated.contains(bit);
+        let fill = stated(PartStated::FILL)
+            .then(|| reads::fill(&item, item_home(state), unmapped))
+            .flatten();
+        let stroke = stated(PartStated::STROKE);
         Self {
             fill,
-            line: first(PartStated::STROKE)
-                .and_then(|(p, _)| Some(stroke_color_over(p, reads::stroke_color_of(p)?, fill))),
-            width: first(PartStated::STROKE)
-                .and_then(|(p, _)| reads::stroke_width_of(p))
+            line: stroke
+                .then(|| reads::stroke_color_of(&item))
+                .flatten()
+                .map(|line| stroke_color_over(&item, line, fill)),
+            width: stroke
+                .then(|| reads::stroke_width_of(&item))
+                .flatten()
                 .and_then(scope::length),
-            radius: first(PartStated::CORNERS).and_then(|(p, _)| reads::radius_of(p)),
+            radius: stated(PartStated::CORNERS)
+                .then(|| reads::radius_of(&item))
+                .flatten(),
             text: reads::text_color_of(&item_label(r, state)),
         }
     }
@@ -1330,21 +1324,8 @@ fn item_home(state: WidgetState) -> &'static str {
     }
 }
 
-/// `list.row(state).fill`'s home, for a fill egui cannot paint.
-fn row_home(state: WidgetState) -> &'static str {
-    if state.contains(WidgetState::DISABLED) {
-        "list.row(DISABLED).fill"
-    } else if state.contains(WidgetState::PRESSED) {
-        "list.row(HOVER|PRESSED).fill"
-    } else if state.contains(WidgetState::HOVER) {
-        "list.row(HOVER).fill"
-    } else {
-        "list.row(NONE).fill"
-    }
-}
-
 /// The fills of the open list's rows egui cannot paint ([`RowLook::of`]), in every state
-/// [`row`] draws, where the theme states the list or its row.
+/// [`row`] draws, where the theme states the list or its item.
 pub(crate) fn noted(r: &NtResolvedTheme, unmapped: &mut Vec<Note>) {
     if one_current_row(r) {
         for state in [

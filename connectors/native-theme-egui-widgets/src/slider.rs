@@ -172,8 +172,9 @@ impl Ticks {
 
     /// The side and the geometry of the marks drawn on a slider of `range` in the look `sl`,
     /// enabled or not: `None` where no mark is drawn, as without the call, where the theme's
-    /// mark is not finite in size ([`TickGeometry::of`]), where no value has a place on the
-    /// rail, or where the theme states no fill for a mark at the state (passed or not).
+    /// mark is not finite in size or states no width ([`TickGeometry::of`]), where no value has
+    /// a place on the rail, or where the theme states no fill for a mark at the state (passed or
+    /// not).
     pub(crate) fn drawn(
         &self,
         range: &RangeInclusive<f64>,
@@ -346,10 +347,10 @@ impl<'a> Slider<'a> {
 
     /// A tick mark at each of `values` on `side` of the rail; without the call there is none.
     ///
-    /// A mark is `slider.tick_length` long, as wide as `slider.tick(NONE)`'s least width, else
-    /// one point, at the knob's centre for its value, `slider.tick(NONE)`'s `margin.top` from
-    /// the rail and `margin.bottom` of room beyond it (written for marks below the rail and
-    /// mirrored above it; unstated, 0: at the rail's edge); on a vertical slider the margins of
+    /// A mark is `slider.tick_length` long, as wide as `slider.tick(NONE)`'s least width (no
+    /// mark where the theme states none: egui draws none), at the knob's centre for its value,
+    /// `slider.tick(NONE)`'s `margin.top` from the rail and `margin.bottom` of room beyond it
+    /// (written for marks below the rail and mirrored above it; unstated, 0: at the rail's edge); on a vertical slider the margins of
     /// `slider.tick(NONE; orientation=Vertical)`, `margin.left` from the rail and
     /// `margin.right` beyond (written for marks right of it, mirrored left). Marks above (left
     /// of) the rail alone are `slider.tick_length_above_only` long where stated, the slider as
@@ -682,8 +683,8 @@ fn stated_margin(
 }
 
 /// A tick mark's sizes: `slider.tick_length` long (`above_only` above or left of the rail
-/// alone, `slider.tick_length_above_only` where stated), `slider.tick(NONE)`'s least width wide
-/// (one point where unstated), `near` from the rail (the side facing it) and `far` of room
+/// alone, `slider.tick_length_above_only` where stated), `slider.tick(NONE)`'s least width wide,
+/// `near` from the rail (the side facing it) and `far` of room
 /// beyond it, each margin 0 where unstated.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct TickGeometry {
@@ -698,7 +699,8 @@ impl TickGeometry {
     /// The sizes of a tick mark of a 0.8.0 theme on a slider along `axis`, as the theme writes
     /// them for marks below a horizontal rail (`margin.top` near, `margin.bottom` far) and right
     /// of a vertical one (`margin.left` near, `margin.right` far), each asked with that
-    /// orientation; `None` where one is not finite, which draws no mark.
+    /// orientation; `None` where one is not finite or the least width is unstated, which draws
+    /// no mark: egui's slider draws none.
     pub(crate) fn of(r: &NtResolvedTheme, axis: Axis) -> Option<Self> {
         let sl = &r.slider;
         let tick = sl.tick(StyleQuery::new(WidgetState::NONE).orientation(axis.orientation()));
@@ -725,7 +727,7 @@ impl TickGeometry {
             above_only: sl
                 .tick_length_above_only
                 .map_or(Some(length), scope::length)?,
-            width: width.map_or(Some(1.0), scope::length)?,
+            width: width.and_then(scope::length)?,
             near,
             far,
         })

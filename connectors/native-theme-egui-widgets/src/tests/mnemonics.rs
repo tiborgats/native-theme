@@ -926,6 +926,21 @@ fn a_shown_line_splits_the_label_and_keeps_its_width() -> TestResult {
     Ok(())
 }
 
+/// K637: the split is Qt's drawing, which `MnemonicLinePlacement::QtBand` states; a theme that
+/// states the mode and no such line lays a label whose line shows whole, one piece.
+#[test]
+fn a_shown_line_under_no_qt_band_keeps_the_label_whole() -> TestResult {
+    let window = Window::new(&kde_hinted().with_transform(|r| r.typography.mnemonic_line = None));
+    let _ = window.pass(Vec::new());
+    let _ = window.pass(Vec::new());
+    window.modifiers.set(egui::Modifiers::ALT);
+    let _ = window.pass(Vec::new());
+    let out = window.pass(Vec::new());
+    let held = text_shape(&out, "File").ok_or("no text")?;
+    assert_eq!(held.galley.job.sections.len(), 1, "File laid whole");
+    Ok(())
+}
+
 /// Where a text's glyphs start and end in its galley, the row's place included.
 fn glyph_span(text: &egui::epaint::TextShape) -> Result<(f32, f32), String> {
     let row = text.galley.rows.first().ok_or("no row")?;

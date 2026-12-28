@@ -608,7 +608,7 @@ impl egui::Widget for Button<'_> {
                     if let Some(marked) = &marked {
                         let font = egui::FontSelection::FontId(text::button_font(ui.style()));
                         let shown = mnemonic::line_shown(ui, r);
-                        let galley = marked.galley(ui, font, shown, Keep::Centre);
+                        let galley = marked.galley(ui, r, font, shown, Keep::Centre);
                         atoms = egui::Atoms::new(egui::WidgetText::from(galley.clone()));
                         underlined = Some((marked, galley, shown));
                     }

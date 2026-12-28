@@ -2660,6 +2660,15 @@ fn note_unread_hinting(r: &ResolvedTheme, notes: &mut Vec<Note>) {
     }
 }
 
+/// A [`Note::Unread`] at each colour of a menu bar's titles the theme leaves unstated, the
+/// homes [`crate::widgets::menu_bar_title_unmapped`] names: the titles are then drawn in the
+/// menu rows' resting text, no colour standing in for the title's own.
+fn note_unread_titles(r: &ResolvedTheme, notes: &mut Vec<Note>) {
+    for unread in crate::widgets::menu_bar_title_unmapped(r) {
+        push_note(notes, Note::Unread { path: unread.0 });
+    }
+}
+
 /// A [`Note::Unmapped`] at the fades of each field that states one whose timing draws no curve,
 /// or one of a property other than its line, the one [`crate::input_frame`] and
 /// [`crate::text_area_frame`] fade: they change it at once. Where a field says nothing of fades,
@@ -2714,6 +2723,7 @@ pub(crate) fn sources(
     crate::popups::note_transitions(r, notes);
     note_field_fades(r, notes);
     note_unread_hinting(r, notes);
+    note_unread_titles(r, notes);
     Ok(Sources {
         base: base_source(r, notes),
         cells: cell_source(r, notes),

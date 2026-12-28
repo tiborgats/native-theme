@@ -283,7 +283,7 @@ fn add_box(
         let font = egui::FontSelection::FontId(style.atom_layout.text_style.font_id.clone());
         let shown = mnemonic::line_shown(ui, painted.r);
         let keep = if rtl { Keep::Right } else { Keep::Left };
-        let galley = marked.galley(ui, font, shown, keep);
+        let galley = marked.galley(ui, painted.r, font, shown, keep);
         atoms = egui::Atoms::new(egui::WidgetText::from(galley.clone()));
         underlined = shown.then_some((marked, galley));
     }

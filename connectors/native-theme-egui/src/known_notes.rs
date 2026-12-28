@@ -17,11 +17,18 @@ const KDE_BREEZE: &[(&str, &str)] = &[
     ("Unmapped", "scrollbar.thumb(NONE).transition"),
 ];
 
+/// Every other preset's: its menu bar's titles, whose colours at rest and disabled it states
+/// none of (`widgets::menu_bar_title_unmapped`), drawn in the menu rows' resting text.
+const UNSTATED_TITLES: &[(&str, &str)] = &[
+    ("Unread", "menu_bar.item_label(NONE).color"),
+    ("Unread", "menu_bar.item_label(DISABLED).color"),
+];
+
 /// The notes of `preset`'s own values, as `(kind, path)`.
 pub(crate) fn of(preset: Preset) -> &'static [(&'static str, &'static str)] {
     match preset {
         Preset::KdeBreeze => KDE_BREEZE,
-        _ => &[],
+        _ => UNSTATED_TITLES,
     }
 }
 
