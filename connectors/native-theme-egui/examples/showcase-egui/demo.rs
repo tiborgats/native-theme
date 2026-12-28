@@ -35,6 +35,9 @@ pub(crate) struct InstanceInfo {
     pub not_themeable: Vec<(&'static str, String)>,
     /// The element of `docs/showcase-elements.toml` the instance is, which Widget Info shows.
     pub element: Option<String>,
+    /// A toolbar's button of a label alone drawn as a push button ([`text_tool_pushed`]): Widget
+    /// Info routes its homes as the push button's (`info::pushed_tool_how`).
+    pub pushed: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -300,6 +303,18 @@ impl Registry {
         } else {
             self.ghost_last();
         }
+    }
+    /// Note on the last record, a toolbar's button of a label alone drawn as a push button
+    /// ([`text_tool_pushed`]), what is drawn: the push button's scope, `Role::Button` in
+    /// `variant`, which the widgets crate's tool button opens for it, its homes routed as the
+    /// push button's ([`InstanceInfo::pushed`]), and [`PUSHED_TOOL_NOTE`].
+    pub(crate) fn pushed_tool_last(&mut self, variant: RoleVariant) {
+        self.amend_last(|i| {
+            i.seams = vec![Seam::Role(Role::Button, variant)];
+            i.pushed = true;
+            i.not_themeable
+                .push((PUSHED_TOOL_NOTE.0, PUSHED_TOOL_NOTE.1.to_string()));
+        });
     }
 }
 
@@ -586,6 +601,7 @@ pub(crate) fn info(kind: &'static str, seams: Vec<Seam>) -> InstanceInfo {
         seams,
         not_themeable: Vec::new(),
         element: None,
+        pushed: false,
     }
 }
 
@@ -2425,6 +2441,31 @@ pub(crate) fn toolbar_button(ui: &mut egui::Ui, r: Option<&native_theme::Resolve
         ui.visuals_mut().widgets.inactive.weak_bg_fill = fill;
     }
     rest.is_some()
+}
+
+/// `button`, a toolbar button the showcase lays itself (an `egui::Button` inside
+/// `native_theme_egui_widgets::button::in_tool_margin`), at least `toolbar.button(NONE).min_size`
+/// of the installed 0.8.0 theme `r` each way it states one (adwaita's image button 34 x 34,
+/// gnome-black-box.md GN-51), as the widgets crate's tool button takes it; where it states none,
+/// and without an installed 0.8.0 theme, egui's own, none (`egui::Button::new`'s `min_size`).
+pub(crate) fn tool_least_size<'a>(
+    button: egui::Button<'a>,
+    r: Option<&native_theme::ResolvedTheme>,
+) -> egui::Button<'a> {
+    let stated = |v: Option<f32>| v.filter(|v| v.is_finite() && *v > 0.0);
+    let least = r.map(|r| {
+        r.toolbar
+            .button(native_theme::WidgetState::NONE)
+            .min_size
+            .map(stated)
+    });
+    match least {
+        None | Some([None, None]) => button,
+        Some([width, height]) => {
+            let own = egui::Vec2::ZERO;
+            button.min_size(egui::vec2(width.unwrap_or(own.x), height.unwrap_or(own.y)))
+        }
+    }
 }
 
 /// Whether a toolbar's button showing its text alone, no icon, is drawn as a push button: where

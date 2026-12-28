@@ -2307,6 +2307,41 @@ pub(crate) fn listed_how(manifest: &Manifest, element: &str, home: &str, seams: 
         )
 }
 
+/// The line under a listed home of a toolbar's button of a label alone that the theme draws as a
+/// push button (`toolbar.text_button_as_push_button`; `demo::InstanceInfo::pushed`), as the iced
+/// showcase routes one: a home of the tool button's own parts (`toolbar.button`,
+/// `.button_label`, `.button_icon`) and the flat variant's padding not drawn; a push button's
+/// home the widgets crate's push button's ([`kind_route`] of `ButtonKind::Push`, held as the
+/// button is: Edit switched, Save disabled, the others off); any other home by its
+/// `mapping.toml` row on `seams`, the push button's scope the widget opens ([`how_line`]).
+pub(crate) fn pushed_tool_how(
+    manifest: &Manifest,
+    element: &str,
+    home: &str,
+    seams: &[Seam],
+) -> String {
+    let tool_part = [
+        "toolbar.button(",
+        "toolbar.button_label(",
+        "toolbar.button_icon(",
+    ]
+    .iter()
+    .any(|part| home.starts_with(part));
+    if tool_part || home.starts_with("button.body(NONE; variant=Flat).") {
+        return format!(
+            "not drawn: the button shows its label alone and is drawn as a push button \
+             (toolbar.text_button_as_push_button), in the push button's form, not by {home} \
+             ({WIDGET_BUTTON_CALL})"
+        );
+    }
+    let held = match widget_button(element) {
+        Some((_, held)) => held,
+        None if button_or_icon(element, "basic.icons.save") => Held::Disabled,
+        None => Held::Off,
+    };
+    kind_route(ButtonKind::Push, held, home).unwrap_or_else(|| how_line(manifest, home, seams))
+}
+
 /// The rows of a `mapping.toml` row for an instance drawn with `seams` under `preset`: its home,
 /// where the row holds on `preset` ([`Row::homes_on`]), with its value in `shown` in the listed
 /// rows' text, a text style's family as `family` labels it, and the row's route.
@@ -2399,7 +2434,11 @@ impl InfoView {
                 &info.json,
                 family,
                 |home| {
-                    let how = listed_how(manifest, &element.id, home, seams);
+                    let how = if shown.info.pushed {
+                        pushed_tool_how(manifest, &element.id, home, seams)
+                    } else {
+                        listed_how(manifest, &element.id, home, seams)
+                    };
                     with_exceptions(how, home)
                 },
                 not_themeable,
