@@ -643,11 +643,17 @@ fn a_number_inputs_buttons_stand_in_the_step_column() -> TestResult {
     let [field, up, down] = boxes(&window).ok_or("no step buttons")?;
     assert_eq!([up.x, down.x], [field.x + gap; 2]);
     let shot = window.shot(1.0);
-    let y = field.center_y() as u32;
     let background = window.pixel(&shot, 1.0, field.center_x() as u32, field.y as u32 + 4);
     let room = up.x + up.width;
+    // The number's first inked column on any row inside the field's line:
+    // which columns of "5" the field's middle row inks is the face's (from
+    // 23 in Noto Sans, from 28 in DejaVu Sans).
+    let rows = field.y as u32 + 4..(field.y + field.height) as u32 - 4;
     let first = (room as u32..(field.x + field.width) as u32 - 3)
-        .find(|x| window.pixel(&shot, 1.0, *x, y) != background)
+        .find(|x| {
+            rows.clone()
+                .any(|y| window.pixel(&shot, 1.0, *x, y) != background)
+        })
         .ok_or("no number")?;
     assert!(
         first as f32 <= room + 4.0,

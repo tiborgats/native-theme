@@ -3158,7 +3158,8 @@ fn a_panel_scrolled_past_its_last_frame_is_painted() -> TestResult {
 
 /// The bar `element`, in a window 20.8 in from the left, its first title's
 /// menu open, drawn at 0.75: the panel lies on the device columns 16 to
-/// 146, its line on the first and the last of them alike, neither beside
+/// 146 (the 146 checked where the face is static Noto Sans Regular), its
+/// line on the first and the last of them alike, neither beside
 /// them (more than 2 steps from the line's pixel: the shadow beside it is
 /// 10 lighter than Qt's pen on the panel's column under kde-breeze).
 fn laid_as_a_window(element: El<'_>) -> TestResult {
@@ -3180,7 +3181,13 @@ fn laid_as_a_window(element: El<'_>) -> TestResult {
     let s = crate::scale::device_scale(scale);
     let first = (s * f64::from(menu.items.x) + 0.5).floor() as u32;
     let wide = (s * f64::from(menu.items.width) + 0.5).floor() as u32;
-    assert_eq!((first, wide), (16, 131), "the panel {:?}", menu.items);
+    assert_eq!(first, 16, "the panel {:?}", menu.items);
+    // The panel is as wide as its rows' texts: 174 in Noto Sans (DejaVu
+    // Sans: 182, 137 wide at 0.75).
+    match crate::widgets::drop_down::tests::not_static_noto_sans()? {
+        Some(reason) => println!("skipped: the panel 131 wide: {reason}"),
+        None => assert_eq!(wide, 131, "the panel {:?}", menu.items),
+    }
     let row = (s * f64::from(menu.items.center_y())) as u32;
     let at = |x: u32| window.pixel(&shot, scale, x, row).ok_or("no pixel");
     let last = first + wide - 1;
