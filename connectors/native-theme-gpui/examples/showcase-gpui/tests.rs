@@ -15367,6 +15367,81 @@ fn a_chrome_icon_the_set_lacks_is_absent(cx: &mut TestAppContext) {
     );
 }
 
+/// Without `widgets`, a toolbar's button of a text and no icon is drawn as a
+/// push button where the theme states `toolbar.text_button_as_push_button`
+/// (adwaita), as `widgets::Button::toolbar()` draws it: with Material's
+/// SquareTerminal taken out, the Command Palette button is gpui-component's
+/// Default Button refined by `geometry::button`, at least
+/// `button.body(NONE).min_size[1]` tall, and its Widget Info says so; under
+/// kde-breeze, which states no such flag, it stays a labelled toolbar Button.
+#[cfg(all(feature = "material-icons", not(feature = "widgets")))]
+#[gpui::test]
+fn a_text_tool_button_is_a_push_button_where_the_theme_says(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    cx.update(|window, cx| {
+        showcase.update(cx, |this, cx| {
+            this.select_icon_set("Material (bundled)", window, cx);
+            for entry in &mut this.gpui_icons {
+                if entry.0 == "SquareTerminal" {
+                    entry.3 = None;
+                }
+            }
+            cx.notify();
+        });
+    });
+    for (preset, pushed) in [("adwaita", true), ("kde-breeze", false)] {
+        use_preset(&mut cx, &showcase, preset);
+        draw(&mut cx);
+        assert_eq!(
+            read(&mut cx, &showcase, |this, _| this
+                .chrome_icon(&IconName::SquareTerminal)),
+            ChromeIcon::Missing("SquareTerminal"),
+            "under {preset}"
+        );
+        let stated = read(&mut cx, &showcase, |_, cx| {
+            crate::support::resolved(cx).map(|r| r.toolbar.text_button_as_push_button)
+        });
+        assert_eq!(stated, Some(pushed.then_some(true)), "under {preset}");
+        let info = settle_on(&mut cx, &showcase, CHROME_TOOLBAR_PALETTE);
+        let form = info.as_ref().is_some_and(|info| {
+            info.instance
+                .iter()
+                .any(|n| n.what == "form" && n.text == crate::demo::PUSHED_TOOL_NOTE)
+        });
+        let title = info.as_ref().map(|info| info.title());
+        if pushed {
+            assert_eq!(
+                title.as_deref(),
+                Some("Button · Default"),
+                "under {preset} the Command Palette button is not a push button"
+            );
+            assert!(
+                form,
+                "under {preset} its Widget Info names no push-button form: {info:?}"
+            );
+            let least = read(&mut cx, &showcase, |_, cx| {
+                crate::support::resolved(cx)
+                    .and_then(|r| r.button.body(native_theme::WidgetState::NONE).min_size[1])
+            });
+            let drawn = bounds_of(&mut cx, CHROME_TOOLBAR_PALETTE);
+            assert!(
+                least.is_some_and(|least| drawn.size.height >= px(least)),
+                "under {preset} the Command Palette button at {drawn:?} is not at least the push button's least height {least:?}"
+            );
+        } else {
+            assert_eq!(
+                title.as_deref(),
+                Some("Button · Toolbar, labelled"),
+                "under {preset} the Command Palette button is not a labelled toolbar Button"
+            );
+            assert!(
+                !form,
+                "under {preset} its Widget Info names the push-button form: {info:?}"
+            );
+        }
+    }
+}
+
 /// The theme-error Alert's icon is the chosen set's CircleX, or none: with
 /// Material chosen it reports Material's, and with that icon taken out of
 /// the loaded gallery it reports none, as `Showcase::chrome_icon` says,
@@ -16667,13 +16742,20 @@ fn the_drop_down_marks_its_match_on_the_find_highlight(base: &mut TestAppContext
     app.run_until_parked();
 }
 
-/// Where the Layout form's error, `demo::FORM_ERROR`, was laid out: its text
-/// is one gpui-base's test support records (`test_text`; gpui-component
-/// form/field.rs, `Field::render`), `None` where none was drawn.
+/// Where the Layout form's error, `demo::FORM_ERROR`, was last laid out: its
+/// text is one gpui-base's test support records (`test_text`; gpui-component
+/// form/field.rs, `Field::render`), `None` where none was drawn. The last
+/// record, not the first: the records are forgotten only where `Root`
+/// renders (gpui-base test_support.rs, `begin_frame`), and GPUI Fast keeps
+/// the `Root` view from frame to frame while the showcase's view under it is
+/// drawn again, so the records of earlier frames stay before the latest
+/// one's: on GPUI Fast the first record lay 22.5 px higher, inside the
+/// field's Input, than the error the settled frame lays out under it.
 fn form_error_bounds(cx: &mut VisualTestContext) -> Option<Bounds<Pixels>> {
     cx.update(|window, _| {
         gpui_base::test_support::texts(window)
             .into_iter()
+            .rev()
             .find(|text| text.text() == crate::demo::FORM_ERROR)
             .map(|text| text.bounds())
     })

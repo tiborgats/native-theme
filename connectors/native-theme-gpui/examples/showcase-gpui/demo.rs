@@ -2103,6 +2103,34 @@ pub(crate) fn toolbar_button(
             .tooltip(tip)
             .when_some(delay, |button, delay| button.tooltip_show_delay(delay));
     }
+    if text_tool_pushed(cx) && chrome_glyph(&drawn, &icon).is_none() {
+        let dispatched = action.boxed_clone();
+        let pushed = PushedTool {
+            on_click: Some(Box::new(move |_, window, cx| {
+                window.dispatch_action(dispatched.boxed_clone(), cx)
+            })),
+            notes: Box::new(|info| {
+                let info = info::action_tooltip(info, cx.theme(), styled, delay)
+                    .instance(
+                        "icon",
+                        info::chrome_icon_note(
+                            &drawn,
+                            set,
+                            "the button shows the tooltip's text as its label instead",
+                        ),
+                    )
+                    .instance("action", about);
+                if styled {
+                    info.geometry("tooltip")
+                } else {
+                    info
+                }
+            }),
+        };
+        return pushed_tool_button(ui, cx, id, tooltip, (ButtonState::Idle, false), pushed)
+            .tooltip(tip)
+            .when_some(delay, |button, delay| button.tooltip_show_delay(delay));
+    }
     let (variant, from) = toolbar_variant(cx);
     let mut button_info = info::toolbar_button(
         cx.theme(),
@@ -2245,6 +2273,26 @@ fn toolbar_item(ui: &Entity<InfoRegistry>, cx: &App, set: &str, item: ToolItem) 
         drawn,
         label,
     } = item;
+    if text_tool_pushed(cx) && chrome_glyph(&drawn, &icon).is_none() {
+        let pushed = PushedTool {
+            on_click: None,
+            notes: Box::new(|info| {
+                info.instance(
+                    "icon",
+                    info::chrome_icon_note(
+                        &drawn,
+                        set,
+                        "the button shows its name as its label instead",
+                    ),
+                )
+                .instance(
+                    "action",
+                    "none: the section shows the Toolbar, so its Buttons run nothing",
+                )
+            }),
+        };
+        return pushed_tool_button(ui, cx, id, label, (ButtonState::Idle, false), pushed);
+    }
     let (variant, from) = toolbar_variant(cx);
     let mut button_info = info::buttons::toolbar_item(cx.theme(), &drawn, set, resolved(cx), from);
     let icon = chrome_glyph(&drawn, &icon).map(|icon| {
@@ -4922,6 +4970,21 @@ fn button_turning(
     native: bool,
     icons: Option<&SpinnerIcons>,
 ) -> Stateful<Div> {
+    button_turning_as(ui, cx, spec, spinner, native, icons, None)
+}
+
+/// [`button_turning`], gpui-component's Button given `pushed`'s click and
+/// notes where it is a toolbar's button drawn as a push button
+/// ([`pushed_tool_button`]).
+fn button_turning_as(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    spec: DemoButton,
+    spinner: Option<SampleIcon>,
+    native: bool,
+    icons: Option<&SpinnerIcons>,
+    pushed: Option<PushedTool<'_>>,
+) -> Stateful<Div> {
     let DemoButton {
         id,
         label,
@@ -5086,7 +5149,9 @@ fn button_turning(
     if let Some((_, line)) = &surface {
         button_info = button_info.config("surface", line.disabled_button_note());
     }
+    let (on_click, button_info) = PushedTool::noted(pushed, button_info);
     let button = labelled(ui, cx, refined(button, on_button.as_ref()), id, label)
+        .when_some(on_click, |button, on_click| button.on_click(on_click))
         .when_some(drawn, |button, icon| match state {
             ButtonState::Loading if served => button.icon(icon),
             ButtonState::Loading => button.loading_icon(icon.clone()).icon(icon),
@@ -14020,6 +14085,92 @@ pub(crate) fn toggle_button(
             },
         );
     }
+    checked_button(ui, cx, id, label, None)
+}
+
+/// A toolbar's button of a text and no icon that the installed 0.8.0 theme
+/// draws as a push button ([`text_tool_pushed`]): what it runs when clicked,
+/// and the lines its info adds to the push button's.
+pub(crate) struct PushedTool<'a> {
+    pub on_click: Option<ClickHandler>,
+    pub notes: Box<dyn FnOnce(WidgetInfo) -> WidgetInfo + 'a>,
+}
+
+/// What a [`PushedTool`] runs when clicked.
+pub(crate) type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+impl PushedTool<'_> {
+    /// Its click, and `info` with [`PUSHED_TOOL_NOTE`] and its notes added;
+    /// no click and `info` as it is where there is none.
+    fn noted(pushed: Option<Self>, info: WidgetInfo) -> (Option<ClickHandler>, WidgetInfo) {
+        match pushed {
+            Some(Self { on_click, notes }) => {
+                (on_click, notes(info.instance("form", PUSHED_TOOL_NOTE)))
+            }
+            None => (None, info),
+        }
+    }
+}
+
+/// The "form" line of a toolbar's button drawn as a push button
+/// ([`text_tool_pushed`]).
+pub(crate) const PUSHED_TOOL_NOTE: &str = "a push button, as the theme draws a toolbar's button \
+     of a text and no icon (toolbar.text_button_as_push_button): gpui-component's Default \
+     Button refined by native_theme_gpui::geometry::button, in button.body and button.label, as \
+     widgets::Button::toolbar() draws it";
+
+/// Whether a toolbar's button showing its text alone, no icon, is drawn as a
+/// push button: where the installed 0.8.0 theme states
+/// `toolbar.text_button_as_push_button` (adwaita, gnome-black-box.md GN-51),
+/// as `widgets::Button::toolbar()` and the egui and iced showcases draw such
+/// a button.
+pub(crate) fn text_tool_pushed(cx: &App) -> bool {
+    resolved(cx).is_some_and(|r| r.toolbar.text_button_as_push_button == Some(true))
+}
+
+/// A toolbar's button of a text and no icon drawn as a push button
+/// ([`text_tool_pushed`]) without `widgets`: reading `label`, gpui-component's
+/// Default Button refined by `geometry::button`, as [`component_button`]
+/// builds one in `state`; `checked` for a switch that is on, shown selected
+/// and refined by `geometry::button_checked`, as an on [`toggle_button`].
+pub(crate) fn pushed_tool_button(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    label: &'static str,
+    (state, checked): (ButtonState, bool),
+    pushed: PushedTool<'_>,
+) -> Stateful<Div> {
+    if checked {
+        return checked_button(ui, cx, id, label, Some(pushed));
+    }
+    button_turning_as(
+        ui,
+        cx,
+        DemoButton {
+            id,
+            label,
+            kind: ButtonKind::Default,
+            state,
+            icon: None,
+        },
+        None,
+        false,
+        None,
+        Some(pushed),
+    )
+}
+
+/// The on half of [`toggle_button`] without `widgets`, or of a toolbar's
+/// switch drawn as a push button where `pushed` is given
+/// ([`pushed_tool_button`]).
+fn checked_button(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    label: &'static str,
+    pushed: Option<PushedTool<'_>>,
+) -> Stateful<Div> {
     let mut button_info = info::buttons::checked_toggle(
         info::buttons::button(
             cx.theme(),
@@ -14055,9 +14206,11 @@ pub(crate) fn toggle_button(
             ),
         );
     }
+    let (on_click, button_info) = PushedTool::noted(pushed, button_info);
     let button = refined(button.selected(true).toggled(true), checked.as_ref());
-    InfoExt::info(labelled(ui, cx, button, id, label), ui, id, button_info)
-        .debug_selector(move || id.into())
+    let button = labelled(ui, cx, button, id, label)
+        .when_some(on_click, |button, on_click| button.on_click(on_click));
+    InfoExt::info(button, ui, id, button_info).debug_selector(move || id.into())
 }
 
 /// The toggle button's "state" line: what its checked fill and label are
@@ -14286,6 +14439,34 @@ pub(crate) fn icon_button(
                 info
             }
         });
+    }
+    if text_tool_pushed(cx) && icon.is_none() {
+        let switch = on_click.is_some();
+        let pushed = PushedTool {
+            on_click: on_click.map(|on_click| Box::new(on_click) as ClickHandler),
+            notes: Box::new(move |info| {
+                let info = info.instance(
+                    "icon",
+                    format!(
+                        "none: the chosen icon set has none for its role, so the button shows {name} as its label"
+                    ),
+                );
+                if switch {
+                    info.instance(
+                        "state",
+                        "an edit-mode switch, on at start; a click switches it (Showcase::basic_edit)",
+                    )
+                } else {
+                    info
+                }
+            }),
+        };
+        let state = if disabled {
+            ButtonState::Disabled
+        } else {
+            ButtonState::Idle
+        };
+        return pushed_tool_button(ui, cx, id, name, (state, selected), pushed);
     }
     let (variant, from) = toolbar_variant(cx);
     let mut button_info = info::buttons::icon_button(
