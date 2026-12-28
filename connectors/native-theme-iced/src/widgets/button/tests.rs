@@ -602,6 +602,53 @@ fn an_icon_only_button_takes_no_least_width() -> TestResult {
     Ok(())
 }
 
+/// adwaita's tool button is at least `toolbar.button(NONE).min_size`, 34 x
+/// 34 (GN-51, GN-13): one showing its icon alone, its 16 px icon in the
+/// tool button's padding narrower than that, is 34 x 34 in its margin, each
+/// way. Under kde-breeze, which states no least size of a tool button, one
+/// is its icon in its padding, in its margin, each way.
+#[test]
+fn an_icon_only_tool_button_takes_the_stated_least_size() -> TestResult {
+    let close = |a: f32, b: f32| (a - b).abs() < 1e-3;
+    let handle = svg::Handle::from_memory(SQUARE.as_bytes());
+    let ad = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let (_, rest) = button_kind_body(&ad, ButtonKind::Toolbar);
+    assert_eq!(rest.min_size, [Some(34.0), Some(34.0)]);
+    let tool: Ours = Button::icon_only(
+        &ad,
+        ButtonKind::Toolbar,
+        Icon::in_text_color(handle.clone()),
+    )?;
+    assert_eq!(tool.min, [Some(34.0), Some(34.0)]);
+    let margin = tool.margin;
+    let room = tool.look.icon_size.ok_or("no icon size")? + tool.padding.x();
+    assert!(
+        room < 34.0,
+        "the icon in its padding, {room}, is not narrower"
+    );
+    let window = Window::new(framed(tool), SIZE)?;
+    let drawn = bounds(&window).ok_or("no button")?;
+    assert!(
+        close(drawn.width, 34.0 + margin.x()) && close(drawn.height, 34.0 + margin.y()),
+        "adwaita: {drawn:?} in the margin {margin:?}"
+    );
+    let r = kde();
+    let (_, rest) = button_kind_body(&r, ButtonKind::Toolbar);
+    assert_eq!(rest.min_size, [None, None]);
+    let tool: Ours = Button::icon_only(&r, ButtonKind::Toolbar, Icon::in_text_color(handle))?;
+    assert_eq!(tool.min, [None, None]);
+    let (margin, padding) = (tool.margin, tool.padding);
+    let icon = tool.look.icon_size.ok_or("no icon size")?;
+    let window = Window::new(framed(tool), SIZE)?;
+    let drawn = bounds(&window).ok_or("no button")?;
+    assert!(
+        close(drawn.width, icon + padding.x() + margin.x())
+            && close(drawn.height, icon + padding.y() + margin.y()),
+        "kde-breeze: {drawn:?}, the icon {icon} in {padding:?} and {margin:?}"
+    );
+    Ok(())
+}
+
 /// An icon in its own colours keeps them, whatever colour the theme states.
 #[test]
 fn an_icon_in_own_colors_keeps_them() -> TestResult {
