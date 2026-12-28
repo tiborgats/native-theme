@@ -79,7 +79,8 @@
 #   * cargo nextest, where installed, runs their test steps (cargo_tests,
 #     below), each test in a process of its own and every binary's tests in
 #     one pool; `cargo test --doc` keeps the doctests a step would run, and
-#     the showcases' tests in CI's runner environment stay on cargo test.
+#     the showcases' and connectors' tests in CI's runner environment stay
+#     on cargo test.
 #   * the step cache (scripts/step_cache.sh) skips a step whose declared
 #     inputs (CACHE_INPUTS, below), tool versions, environment and command
 #     are what they were when it last passed; the summary names each such
@@ -139,8 +140,8 @@ Usage: scripts/check_release.sh [--commit | --quick] [--no-cache] [--keep-going]
   -h, --help     print this help and exit
 
 With --commit or --quick, cargo nextest runs the test steps where it is
-installed (cargo test --doc the doctests; the showcases' runner-environment
-tests stay on cargo test), and a compile-only or documentation step whose
+installed (cargo test --doc the doctests; the runner-environment tests stay
+on cargo test), and a compile-only or documentation step whose
 declared inputs, tools, environment and command are unchanged since it last
 passed is skipped, named in the summary
 "unchanged since <commit>". The full run runs every step through cargo test;
@@ -1379,13 +1380,20 @@ run_check "K251 replay ran (native-theme, Linux features)" \
 # The iced connector's figures in Noto Sans (K251's widths, K257's and
 # K258's natural widths and spaces, K259's rows, K260's forms, K263's ends
 # of a label, K266's text tool buttons' heights, its Hack row in Hack, the
-# width of K252's focus line) are
+# width of K252's focus line; a drop-down's field, list and rows, K250's
+# widths, a colour combo box's end, a space's width; the dialog title's ink
+# at four fifths; the editable arrow's pixels right to left; a long group
+# box title; the unflagged carets and the wrapped lines' carets and
+# presses of a text area; a table's header labels in its frame's corners)
+# are
 # checked only where the face iced's font system draws Noto Sans in is
 # static Noto Sans Regular (drop_down::tests::not_static_noto_sans), Hack
 # in static Hack Regular for the Hack row (not_static_regular), and
 # otherwise pass with a line "skipped: ... not static Noto Sans Regular"
-# (or "Hack Regular") in their captured output. A release is checked with them run: this step runs those tests
-# with their output shown and fails on that line.
+# (or "Hack Regular") in their captured output; a tooltip's rows, in Fira
+# Sans, where the system draws the family in Fira Sans, and otherwise with
+# a line "skipped: ... not Fira Sans". A release is checked with them run: this step runs those tests
+# with their output shown and fails on those lines.
 iced_noto_figures_ran() {
     local output
     if ! output=$(cargo test -p native-theme-iced --lib -- --nocapture \
@@ -1402,14 +1410,29 @@ iced_noto_figures_ran() {
         widgets::button::tests::k266s_text_tool_button_in_hack \
         widgets::tab_bar::tests::a_tabs_label_is_qts_natural_width_from_7_to_14_pt \
         widgets::tab_bar::tests::a_tabs_label_stands_on_k259s_row \
-        widgets::tab_bar::tests::the_focus_line_follows_k252_from_7_to_14_pt 2>&1); then
+        widgets::tab_bar::tests::the_focus_line_follows_k252_from_7_to_14_pt \
+        widgets::drop_down::tests::a_drop_downs_box_is_k254s_widget_its_field_1_inside \
+        widgets::drop_down::tests::rows_are_30_and_reach_the_outer_edge \
+        widgets::drop_down::tests::a_colour_combo_box_shows_its_colours \
+        widgets::drop_down::tests::a_drop_down_sized_to_its_rows_ends_its_room_after_the_text \
+        widgets::drop_down::tests::a_kde_drop_down_counts_no_rows_and_its_placeholder_as_k250_says \
+        widgets::drop_down::tests::a_drop_down_measures_each_text_once_while_its_paragraph_stays \
+        widgets::drop_down::bounding::tests::a_space_not_asked_as_qt_s_is_the_face_s_own \
+        widgets::dialog::tests::at_four_fifths_the_titles_ink_lies_within_a_row_of_kdes \
+        widgets::combo_box::tests::the_editable_arrow_is_its_inset_from_the_trailing_edge \
+        widgets::group_box::tests::a_title_too_long_ends_inside_the_line \
+        widgets::text_area::tests::an_areas_line_of_both_directions_flags_its_caret_as_k808_reads \
+        widgets::text_area::tests::a_caret_after_a_wrapped_space_stands_at_the_next_lines_start_as_k1093_reads \
+        widgets::text_area::tests::a_press_past_a_wrapped_lines_end_goes_where_k1095_reads \
+        widgets::table::tests::every_table_keeps_inside_its_frames_corners \
+        widgets::tooltip::tests::a_tip_s_lines_stand_on_qt_s_rows 2>&1); then
         printf "%s\n" "$output"
         return 1
     fi
-    if printf "%s\n" "$output" | grep -E "not static (Noto Sans|Hack) Regular"; then
+    if printf "%s\n" "$output" | grep -E "not static (Noto Sans|Hack) Regular|not Fira Sans"; then
         return 1
     fi
-    if ! printf "%s\n" "$output" | grep -q "test result: ok. 14 passed"; then
+    if ! printf "%s\n" "$output" | grep -q "test result: ok. 29 passed"; then
         printf "%s\n" "$output"
         return 1
     fi
@@ -1488,23 +1511,26 @@ gpui_font_check_ran_or_skipped() {
         return 1
     fi
 }
-# Two more of the gpui connector's figures in Noto Sans, a label ending in a
-# tab, a return or a format character refused (K257) and a text-only tool
-# button's width (K258), pass where the system's face is not static Noto Sans
-# Regular with a line "Noto Sans figures skipped: <why>": this step runs the
-# two with their output shown and fails on that line, and where not both ran.
+# Three more of the gpui connector's figures in Noto Sans, a label ending in
+# a tab, a return or a format character refused (K257), a text-only tool
+# button's width (K258) and the date field's names' rows ending both at and
+# short of their end at scale 1 (K265, K269), pass where the system's face
+# is not static Noto Sans Regular with a line "Noto Sans figures skipped:
+# <why>": this step runs the three with their output shown and fails on that
+# line, and where not all three ran.
 gpui_noto_figures_ran() {
     local output
     if ! output=$(cargo test -p native-theme-gpui --lib -- --nocapture --exact \
         widgets::bounding::tests::a_label_ending_in_a_tab_a_return_or_a_format_character_is_refused \
-        widgets::tests::button::a_text_tool_button_is_k258s_width_from_7_to_14_pt 2>&1); then
+        widgets::tests::button::a_text_tool_button_is_k258s_width_from_7_to_14_pt \
+        widgets::tests::date_field::at_scale_one_the_names_end_where_kdes_do 2>&1); then
         printf "%s\n" "$output"
         return 1
     fi
     if printf "%s\n" "$output" | grep "Noto Sans figures skipped:"; then
         return 1
     fi
-    if ! printf "%s\n" "$output" | grep -q "test result: ok. 2 passed"; then
+    if ! printf "%s\n" "$output" | grep -q "test result: ok. 3 passed"; then
         printf "%s\n" "$output"
         return 1
     fi
@@ -1642,20 +1668,49 @@ run_tests "test (native-theme-egui-widgets, all features)" \
     cargo_tests -p native-theme-egui-widgets --all-features
 run_check "clippy (native-theme-egui-widgets, all features)" \
     cargo clippy -p native-theme-egui-widgets --all-targets --all-features -- -D warnings
+# The date picker's names' ends at scale 1 in Noto Sans (K265, K269;
+# src/tests/date_picker.rs) are checked only where the system's Noto Sans is
+# static Noto Sans Regular, and otherwise pass with a line "skipped: ... not
+# static Noto Sans Regular" in their captured output. A release is checked
+# with them run: this step runs the test with its output shown and fails on
+# that line.
+egui_widgets_noto_figures_ran() {
+    local output
+    if ! output=$(cargo test -p native-theme-egui-widgets --lib --all-features -- --nocapture \
+        tests::date_picker::at_scale_one_the_names_end_by_kdes_rule 2>&1); then
+        printf "%s\n" "$output"
+        return 1
+    fi
+    if printf "%s\n" "$output" | grep "not static Noto Sans Regular"; then
+        return 1
+    fi
+    if ! printf "%s\n" "$output" | grep -q "test result: ok. 1 passed"; then
+        printf "%s\n" "$output"
+        return 1
+    fi
+}
+run_check "Noto Sans figures ran (native-theme-egui-widgets)" egui_widgets_noto_figures_ran
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Section: the showcases in CI's runner environment
+# Section: the showcases and the connectors in CI's runner environment
 #
 # The showcases' tests read the desktop they run on: the platform preset, the
-# system icon theme, the system fonts and fc-match's substitutes. CI's
+# system icon theme, the system fonts and fc-match's substitutes, and so do
+# the connectors' own tests, through the fonts and icons their widgets draw
+# with. CI's
 # ubuntu-latest runner has no desktop session and other fonts than a
 # developer's desktop, so a test that holds only on this host's desktop fails
 # there: in run 40041829633 the egui showcase's side panel widened to the
 # icon-theme drop-down's reason for an undetected theme, past the window, and
 # twelve tests failed that passed here. scripts/run_in_runner_env.sh runs each
 # test binary in that environment (its header gives the evidence for each
-# part). Each showcase in every feature set ci.yml's test-connectors job tests
-# it with: the egui showcase with its defaults, none and all; the iced
+# part). Each connector's library tests as ci.yml's test-connectors job runs
+# them: iced, gpui and egui with their default features, the egui widgets
+# with all of theirs (the step their date picker's tests run in); in run
+# 52315536292 27 of iced's, one of gpui's, one of egui's and one of the egui
+# widgets' failed there that passed here, on Noto Sans and Breeze's icons
+# this host has and the runner lacks. Each showcase in every feature set
+# ci.yml's test-connectors job tests it with: the egui showcase with its defaults, none and all; the iced
 # showcase with its defaults and iced_aw, which it requires, and with
 # iced_aw, watch and native (without default features its required features
 # leave it out); the gpui showcase
@@ -1682,7 +1737,7 @@ run_check "clippy (native-theme-egui-widgets, all features)" \
 # any other failure is hard: a pin both servers answer 4xx for, a file that cannot be written or extracted, a
 # package whose SHA-256 differs.
 # ─────────────────────────────────────────────────────────────────────────────
-print_section "Showcases in CI's runner environment"
+print_section "Showcases and connectors in CI's runner environment"
 runner_env_status=0
 if [ "$(uname -s)" = "Linux" ]; then
     runner_env_start=$SECONDS
@@ -1692,10 +1747,10 @@ if [ "$(uname -s)" = "Linux" ]; then
     set -e
 fi
 if [ "$(uname -s)" != "Linux" ]; then
-    print_info "skipped the showcases in CI's runner environment: it is a Linux runner's"
+    print_info "skipped the showcases and connectors in CI's runner environment: it is a Linux runner's"
 elif [ "$runner_env_status" -eq 75 ]; then
     printf "%s\n" "$runner_env_output" >&2
-    print_warn "showcases in CI's runner environment: not run, the runner's font and icon packages could be neither fetched nor found in target/runner-env/debs, so the showcase tests were not checked against CI's fonts, icon themes and desktop (CI checks them)" \
+    print_warn "showcases and connectors in CI's runner environment: not run, the runner's font and icon packages could be neither fetched nor found in target/runner-env/debs, so the showcase and connector tests were not checked against CI's fonts, icon themes and desktop (CI checks them)" \
         "$(format_elapsed "$((SECONDS - runner_env_start))")" "soft"
 elif [ "$runner_env_status" -ne 0 ]; then
     printf "%s\n" "$runner_env_output" >&2
@@ -1703,6 +1758,14 @@ elif [ "$runner_env_status" -ne 0 ]; then
         "$(format_elapsed "$((SECONDS - runner_env_start))")"
     step_stop
 else
+    run_tests "test (native-theme-iced, runner environment)" \
+        scripts/run_in_runner_env.sh test -p native-theme-iced --lib
+    run_tests "test (native-theme-gpui, runner environment)" \
+        scripts/run_in_runner_env.sh test -p native-theme-gpui --lib
+    run_tests "test (native-theme-egui, runner environment)" \
+        scripts/run_in_runner_env.sh test -p native-theme-egui --lib
+    run_tests "test (native-theme-egui-widgets, all features, runner environment)" \
+        scripts/run_in_runner_env.sh test -p native-theme-egui-widgets --lib --all-features
     run_tests "test (egui showcase, runner environment)" \
         scripts/run_in_runner_env.sh test -p native-theme-egui --example showcase-egui
     run_tests "test (egui showcase, no features, runner environment)" \

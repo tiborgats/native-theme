@@ -40,6 +40,11 @@
 #   host's /etc/xdg/kdeglobals, where the host has one, as KConfig does
 #   (native-theme/src/kde/mod.rs, kdeglobals_files_pure), and the runner has
 #   none.
+# - NT_NO_GPU=1: the runner has no GPU adapter, and ci.yml's test-connectors
+#   job sets it on every test step of the two connectors that read it, gpui
+#   and iced, so their tests that need an adapter say so and pass; here the
+#   Vulkan loader, which looks for its drivers in XDG_DATA_DIRS, would find
+#   none, and those tests would fail where CI skips them.
 # - A PATH of the programs the binaries run that the runner has: fc-match
 #   (fontconfig; the run's substitutes were fc-match's, DejaVu Sans), sh, sleep,
 #   true, and the toolchain's cargo and rustc. Not gsettings or xfconf-query,
@@ -111,6 +116,7 @@ if [ "${1:-}" = "--runner" ]; then
         XDG_CONFIG_DIRS="$ENV_DIR/config" \
         DBUS_SESSION_BUS_ADDRESS="unix:path=$ENV_DIR/runtime/no-bus" \
         FONTCONFIG_FILE="$ENV_DIR/fonts.conf" \
+        NT_NO_GPU=1 \
         "$@"
 fi
 
