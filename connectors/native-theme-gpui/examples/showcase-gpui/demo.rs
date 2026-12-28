@@ -1514,7 +1514,8 @@ pub(crate) const MENU_BAR_PADDING: Pixels = px(8.);
 /// as a KDE application places its menus, filled with the installed 0.8.0
 /// theme's `menu_bar.bar(NONE).fill` where it states one. Each side is
 /// `menu_bar.bar(NONE).padding`'s where the theme states it (kde-breeze: 0,
-/// kde-more.md K809); a side it leaves unstated borrows `container_margin`,
+/// kde-more.md K809), counted once: built with `widgets`, the bar
+/// (`widgets::MenuBar`) lays it and the row none; a side it leaves unstated borrows `container_margin`,
 /// the installed layout's `layout.container_margin`, and where that is
 /// unstated takes [`MENU_BAR_PADDING`]; the menu titles set its height.
 /// `active` is whether the window is the active one, whose tools area under
@@ -1547,9 +1548,18 @@ pub(crate) fn menu_bar(
         );
     }
     let borrowed = container_margin.unwrap_or(MENU_BAR_PADDING);
+    // A stated side is the bar's own: `widgets::MenuBar` pads its titles by it, and the row adds
+    // none there; the showcase's own menus, built without `widgets`, are padded by the row.
+    let side = |stated: Option<f32>| match stated {
+        #[cfg(feature = "widgets")]
+        Some(_) => px(0.),
+        #[cfg(not(feature = "widgets"))]
+        Some(stated) => px(stated),
+        None => borrowed,
+    };
     h_flex()
-        .pl(left.map_or(borrowed, px))
-        .pr(right.map_or(borrowed, px))
+        .pl(side(left))
+        .pr(side(right))
         .when_some(
             resolved.and_then(|r| drawn_fill(&r.menu_bar.bar(WidgetState::NONE))),
             |row, fill| row.bg(fill),

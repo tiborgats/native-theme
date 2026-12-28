@@ -8804,6 +8804,45 @@ fn the_menu_bar_takes_its_stated_padding(cx: &mut TestAppContext) {
     }
 }
 
+/// A stated `menu_bar.bar(NONE).padding` is counted once: with kde-breeze's
+/// patched to 7 at the left, the first title stands 7 in from the menu-bar
+/// row's edge, not 14 (the row and `widgets::MenuBar` each padding by it),
+/// in the active window, whose bar is drawn from the installed theme.
+#[gpui::test]
+fn the_menu_bar_counts_its_stated_padding_once(cx: &mut TestAppContext) {
+    use native_theme::ThemePatch;
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    let r = install_patched_breeze(&mut cx, &showcase, Page::Basic, |_| {
+        ThemePatch::from_toml(
+            "[[widgets.menu_bar.rules]]\nstates = []\n\
+             bar.padding = { top = 0.0, right = 0.0, bottom = 0.0, left = 7.0 }\n",
+        )
+        .ok()
+    });
+    let left = r.map(|r| {
+        native_theme_gpui::padding_of(&r.menu_bar.bar(native_theme::WidgetState::NONE))[3]
+    });
+    assert_eq!(left, Some(Some(7.)), "the patched menu bar padding");
+    // active, so the bar draws from the patched theme, not the inactive one the preset gives
+    activate(&mut cx);
+    draw(&mut cx);
+    let drawn = read(&mut cx, &showcase, |this, cx| {
+        this.info_ui.read(cx).layout_drawn()
+    });
+    let (bar, file) = (
+        drawn.get("chrome.menu_bar").copied(),
+        drawn.get("chrome.menu_bar.file").copied(),
+    );
+    assert!(bar.is_some() && file.is_some(), "{bar:?} {file:?}");
+    if let (Some(bar), Some(file)) = (bar, file) {
+        assert_eq!(
+            file.left() - bar.left(),
+            px(7.),
+            "the first title is not 7 in from the row's edge"
+        );
+    }
+}
+
 /// The segment dividers are elements of the list only where the theme
 /// states no `segmented_control.segment_gap` (docs/showcase-elements.toml,
 /// their `when`): with kde-breeze's gap (K19, K25) the segments draw their
