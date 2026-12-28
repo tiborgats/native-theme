@@ -5054,6 +5054,21 @@ recorded, not shown (0.8.2's rule H9, docs/archive/todo_v0.8.2_gpui-kit-0.13.0-r
       `src/dock/tab_panel.rs`, `src/dock/invalid_panel.rs`); gpui-base's dock files changed widely (not read).
       Recorded: neither the connector nor the showcase has a `DockArea`. Crate: gpui; size M; checked: the
       rationale's M6; release in the sorting: 0.8.4.
+- [ ] [error 0.8.4] (GPUI Kit 1.1.0) GPUI Kit 1.1.0's new variants and parts, none in 1.0.0, are neither themed nor
+      shown in 0.8.3: `Label::selectable`, a label that joins the window's text selection (gpui-component 1.1.0
+      `src/label.rs`); `Notification::closable(false)`, a toast with its close button hidden and the middle click
+      ignored (`src/notification.rs`); the Settings search field's clear button (`Input::cleanable(true)` on the
+      search field, `src/setting/settings.rs`); the dock's tab variants (`DockArea::set_tab_variant`, a
+      `TabVariant`: `Tab`, `Outline`, `Pill`, `Segmented`, `Underline`, `Folder`; `src/dock/mod.rs`,
+      `src/tab/tab.rs`); the dock tab strip's overflow menu button (`TabBar::menu_when_overflowing`, `pub(crate)`,
+      `src/tab/tab_bar.rs`, which `src/dock/tab_panel.rs` calls); and the bottom dock spanning the area beneath the
+      side docks (gpui-base 1.1.0 `src/dock/dock_area.rs`, `set_bottom_dock_spans_sides`, `false` by default). They
+      were written on `v0.8.3-gpui-w12`, which the maintainer held for 0.8.4 (2026-12-27; the GPUI Kit rationale's
+      M6, its As built note). No entry covers one of them; the nearest are D18 (`Settings::searchable(false)`), D32
+      (the dock's tab panel) and backlog 2990 (`[toolkit]`; its note of 2026-12-26 on the dock's small buttons a
+      `DockSkin` cannot draw), none of which names these parts. The work: each themed and shown with its Widget Info, or the reason it is not shown. Crate: gpui;
+      size M; checked: gpui-component 1.1.0 and gpui-base 1.1.0 in the Cargo registry (the versions `Cargo.lock`
+      holds), each name absent from their 1.0.0 copies; release in the sorting: 0.8.4.
 - [ ] [wish] (GPUI Kit 1.0.0, D1) `Button::active` takes a caller's refinement of the pressed style (gpui-component
       1.0.0 `src/button/button.rs`); without one a button draws as in 0.13.0. Recorded: an API for callers that
       draws nothing new; backlog 3209 notes it does not reach `Toggle`. Crate: gpui; size -; checked: the
