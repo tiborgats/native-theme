@@ -4,7 +4,10 @@ Status: written 2026-12-15 from [the rationale](todo_v0.8.3_gpui-kit-1.0.0-ratio
 that day (U0 `5259ef7af`; U1a `c120cb0c2`, `3c30d3d84`, `b93e2ae44`; U1b `badb9679f` to `490afff03`; U2 `24184e550` to
 `76ff7218b`; U3 `58299ec2d` to `c6ba1d3b2` and `971efe6ff`; U4 `c676013af` to `938e3096f`; the review's fixes `0c2929228`
 to `9652ad33a`) and checked on 2026-12-26 against the lane heads core `80c50b6d6`, gpui `aa06b84a6`, egui `067d6b118` and
-iced `c04583095`: what the build did otherwise than written below is marked *As built*. The plan is [todo_v0.8.3_gpui-kit-1.0.0-plan.md](todo_v0.8.3_gpui-kit-1.0.0-plan.md). A
+iced `c04583095`: what the build did otherwise than written below is marked *As built*. Checked again on 2026-12-28
+against the merged tree `496a39f72` (`v0.8.3-merge`): 0.8.3 builds on GPUI Kit 1.1.0 and GPUI Fast 0.1.24 and requires
+1.1.0 alone (`47bb69536`; the round after it `0ea73d3b5` to `7b535562c`, and `a36f2cd00`), by the maintainer's ruling of
+2026-12-27 (rationale M1's note); the part "As built: GPUI Kit 1.1.0" at the end says what that changed. The plan is [todo_v0.8.3_gpui-kit-1.0.0-plan.md](todo_v0.8.3_gpui-kit-1.0.0-plan.md). A
 builder reads its unit here and the code, not the rationale. Names as in the rationale: `CN` =
 `connectors/native-theme-gpui`, `SC` = its `examples/showcase-gpui`; upstream as `GC100` (gpui-component 1.0.0), `GB100`,
 `GK100`, `GA100`, `G30` (gpui 0.3.0), `GF23` (gpui-fast 0.1.23), with the file and line at that version. The trial
@@ -69,6 +72,10 @@ part; a builder may take them from it.
   A `README.md` beside it says what the copy is, where it comes from (crates.io, version, the package's SHA-256), the
   one changed line and why, and the condition for removing it. Nothing else in it is edited or formatted.
 - `Cargo.lock`: `cargo update -p gpui-kit -p gpui-component -p gpui-base -p gpui-pre` (the trial's lock).
+- *As built (at `496a39f72`):* the three floors, the dev-dependency's included, are `"1.1.0"` and the lock holds
+  GPUI Kit 1.1.0 and GPUI Fast 0.1.24 (`47bb69536`, `cargo update -p gpui-kit --precise 1.1.0`); `gpui` stays `"0.3.0"`;
+  the copy and the `[patch]` stay, 1.1.0 still asking `gpui_platform_web` 0.3.0. The manifest's comments name 1.1.0 and
+  0.1.24; the `rust-version` comment says 1.100.0 was measured on the 1.0.0 closure and not again on 1.1.0's.
 
 **Names the move makes false (load-bearing).**
 - `CN/src/compat.rs`: `REQUIRED` names `gpui` instead of `gpui-pre`; its doc example names 1.0.0 and 0.3.0.
@@ -157,7 +164,9 @@ part; a builder may take them from it.
   "named `gpui` in the manifest"), the quick start's `gpui-kit = "1.0.0"`, the backends paragraph (official GPUI 0.3.0
   by default; GPUI Fast 0.1.23; the `gpui-pre` feature keeps its name), and a short **Known limitation**: an
   application that also uses egui 0.38 cannot resolve with GPUI Kit 1.0.0 until `gpui_platform_web` with upstream's PR
-  #567 is released. The "Verified against" line is the compatibility run's (the close-out).
+  #567 is released. The "Verified against" line is the compatibility run's (the close-out). *As built (at
+  `496a39f72`):* the table, the quick start, the backends paragraph and the limitation name GPUI Kit 1.1.0 and GPUI
+  Fast 0.1.24 (`47bb69536`); the "Verified against" line is still 0.13.0's, for the close-out's compatibility run.
 
 **The icon canary and `WholeWord`** (M5; needs U0).
 - `CN/src/icons.rs`: `ALL_ICON_NAMES` and the test macro's list gain `WholeWord`. The test module's `variant_name`
@@ -230,6 +239,10 @@ rationale counts, the 784 outside gpui-component are among them where they carry
   against an older lock (gpui-component 0.8.1 to 0.12.0, gpui-pre 0.3.10 to 0.3.16) were mapped from the version they
   were written at; 26 versioned citations that the gates read (the route lines and the diff notes) were re-pointed at
   1.0.0 and labelled so, where this unit says such a citation is history and stays (`0f9bdf42d`, `0cbc3500c`).
+  On 1.1.0 the showcase's citations were mapped once more: the 167 Widget Info claim lines that 1.1.0 moved, each new
+  line's text checked equal to the old one's, and the claims whose drawing 1.1.0 changed rewritten (the menu item's
+  radius, the menu separator, the badge's content colour) (`830b10437`); the lines moved by round 37a's merges
+  (`08774e479`).
 
 ## U3 — changed looks, stated (gpui lane)
 
@@ -351,7 +364,8 @@ layer; the hover popover's ring; `Settings::searchable(false)`; `Button::active`
 entry with its removal condition.
 
 *As built:* the list went to the session's notes for the shared documents with U3 and U4's report; none of these
-entries is in `docs/todo.md` at the heads checked, nor on the docs lane (`02889dc97`).
+entries is in `docs/todo.md` at the heads checked, nor on the docs lane (`02889dc97`). At `496a39f72` they are, one
+entry each, the `gpui_platform_web` copy as a `[toolkit]` entry with its removal condition (`453f0d70a`).
 
 ## Where each decision is built
 
@@ -368,3 +382,30 @@ entries is in `docs/todo.md` at the heads checked, nor on the docs lane (`02889d
 | M8 citations | U2 |
 | M9 KDE units | the KDE spec's text (done with this document); built in G3, G6, G12, G13, G18 |
 | M10 placement | the plan |
+
+## As built: GPUI Kit 1.1.0
+
+No unit of this document built it. On 2026-12-26 the session took GPUI Kit 1.1.0 into 0.8.3 (rationale M1's note), in
+one round of the gpui lane, written by gpui writer 8 without a compile and built in the gpui rounds after it:
+
+- **The floors and the lock** (`47bb69536`): as U1's *As built* note under "Manifests and lock" says; the README as
+  U1's last item's note says; `.cargo/audit.toml`'s paths.
+- **The overlays' layers** (`0ea73d3b5`): 1.1.0 paints a dialog of layer n at (n + 1) × 1000 + 10, so our menus,
+  submenus, drop-down lists and the date field's calendar take `gpui_base::layer_priority(POPUP_PRIORITY)` and paint
+  over the dialog they open in, and our toasts take `TOP_PRIORITY`, over every dialog; three tests.
+- **A disabled striped table** (`e603a4523`, `a36f2cd00`): 1.1.0 no longer asks the delegate for the rows below its
+  data and paints that room in the enabled stripe; in a disabled view `TableParts::header` paints it, and
+  `TableParts::filler`, new in 0.8.3 and dead under 1.1.0, was removed.
+- **Citations** (`830b10437`, `08774e479`): U2's note.
+- **Behaviour** (`93d6aca85`, `39ea8b524`, `7b535562c`, `cc05440b1`): tests that Enter on a toggle in our Qt dialog
+  accepts the dialog (K234), that Shift+F10 opens the selected table row's menu, that Ctrl+Insert, Shift+Insert and
+  Shift+Delete copy, paste and cut (KQ-63.1), and that a closed expander item's content leaves the Tab order
+  (KQ-63.7); 1.1.0's dialog Enter, which goes to the control a dialog focused first, tested and stated in the docs;
+  gpui-component's own dock edge handle kept, since only it reports `DockToggleEvent`.
+- **A multiple selection's rows** (`8ccad910c`): `ListRow` takes its selected neighbours; under a theme each selected
+  row is drawn apart, as KDE draws them (KQ-63.2), joined only in gpui-component's own row.
+- **Not in 0.8.3:** 1.1.0's new variants, neither themed nor shown (rationale M6's note; the maintainer's ruling of
+  2026-12-27 puts them in 0.8.4); KDE's selection modes in tables, lists and trees and the tabs' drag (`[error 0.8.4]`
+  entries); the minimum Rust measured again on 1.1.0's closure.
+- **Not compatible with 1.0.0:** the trial on 1.0.0 (2026-12-27) did not build (rationale M1's note), so 0.8.3
+  requires 1.1.0.

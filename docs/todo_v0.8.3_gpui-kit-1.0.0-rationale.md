@@ -6,7 +6,10 @@ two first-pass reviews and a confirming check, 2026-12-15, read again against th
 (`todo_v0.8.3_gpui-kit-1.0.0-plan.md`) are written from this document, so a builder does not read it. Built that day
 (U0 `5259ef7af` to the review's fixes, head `9652ad33a`, and `971efe6ff`; the plan's status line names the units) and
 checked on 2026-12-26 against the lane heads core `80c50b6d6`, gpui `aa06b84a6`, egui `067d6b118` and iced
-`c04583095`: what the build did otherwise than written below is marked *As built*.
+`c04583095`: what the build did otherwise than written below is marked *As built*. Checked again on 2026-12-28 against
+the merged tree `496a39f72` (`v0.8.3-merge`, every lane merged): 0.8.3 builds on GPUI Kit 1.1.0, not 1.0.0 (the floors
+and the lock `47bb69536`, the round that followed `0ea73d3b5` to `7b535562c`; M1's note), and requires 1.1.0 alone;
+what that changed is marked *As built* too.
 
 Names. `GC`, `GB`, `GK`, `GA` are the `src/` folders of `gpui-component`, `gpui-base`, `gpui-kit` and `gpui-kit-assets` in
 Cargo's registry, `GP` of `gpui-pre`, `G` of official `gpui`, `GF` of `gpui-fast`; the number after the letters is the
@@ -22,6 +25,11 @@ GPUI Kit 1.0.0 was released on 2026-12-14: gpui-component, gpui-base, gpui-kit a
 engine is now **official GPUI 0.3.0** (Zed Industries' standalone crates, on crates.io since 2026-12-09) instead of the Kit's own
 `gpui-pre` snapshots; the optional engine is GPUI Fast 0.1.23. From 1.0 the Kit's own API follows semantic versioning;
 GPUI changes come only in its minor releases. `native-theme` 0.8.2 is on GPUI Kit 0.13.0.
+
+*As built:* GPUI Kit 1.1.0 (published 2026-12-21, the ledger; GPUI Fast 0.1.24) came out while the lanes were in
+rounds, and 0.8.3 ships on it, requiring 1.1.0 alone (M1's note). The bar of the next paragraph held for 1.0.0's parts;
+1.1.0's new variants are neither themed nor shown in 0.8.3: by the maintainer's ruling of 2026-12-27 they go to 0.8.4
+(M6's note).
 
 On 2026-12-14 the maintainer put the move into 0.8.3 (the KDE release), with this bar: every new widget and drawn part
 themed, covered by the connector, and shown in the showcase. That is the standing upgrade bar
@@ -224,6 +232,20 @@ Fast 0.1.23, both chosen through gpui-kit. In 0.8.3, by the maintainer's word of
 - **The direct `gpui` dependency** stays, now `gpui = { version = "0.3.0", optional = true }`: it states the engine's
   floor that `compat.rs` and the README hold. It is on with our `gpui-pre` feature, as today.
 
+*As built:* the floors are 1.1.0, not 1.0.0: `gpui-component`, `gpui-base` and `gpui-kit` (dependency and
+dev-dependency) `^1.1.0`, the lock at 1.1.0 with GPUI Fast 0.1.24 (`47bb69536`, `cargo update -p gpui-kit --precise
+1.1.0`); official `gpui` stays 0.3.0, which 1.1.0 still pins exactly. The reason, the 1.1.0 survey of 2026-12-26: a
+fresh resolve of `^1.0.0` takes 1.1.0 (and GPUI Fast 0.1.24 even under `=1.0.0`), and 1.1.0 broke two things of ours,
+the stacking of our menus, drop-down lists and toasts over dialogs (1.1.0 paints a dialog of layer n at (n + 1) × 1000
++ 10) and a disabled striped table's room below its rows (now painted by upstream in the enabled stripe), so staying on
+1.0.0 would have shipped known errors to every fresh resolve. On 2026-12-27 the maintainer first asked for both 1.0.0
+and 1.1.0 to work; a trial on 1.0.0 (branch `v0.8.3-gpui-k100`, the manifest and the lock only) found that the
+connector does not build there: on both engines the same 7 errors, each an API only 1.1.0 has (`TOP_PRIORITY` and
+`layer_priority` of gpui-base, from `0ea73d3b5`; `selected_neighbors`, from `8ccad910c`), and with stand-ins 11 tests
+failing per engine (1.1.0's dialog Enter, Shift+F10 on a table row, the Insert and Delete clipboard keys, the
+citations), so both versions would need a switch on the version. The maintainer then ruled "1.1.0 only, the floors as
+built" (2026-12-27). Caret stays, as decided above.
+
 ### M2 — The lock: a workspace patch until upstream releases
 
 The conflict is upstream's: `gpui_platform_web` 0.3.0's exact pin, `zed-industries/gpui` issue #565. PR #567,
@@ -255,6 +277,10 @@ removal. *As built:* the copy, its README, the `exclude` and the `[patch]` are i
 connector's README state the limitation. GPUI Kit 1.1.0, in Cargo's registry on this machine (its index entry written on 2026-12-23), still
 asks `gpui`, `gpui_platform` and `gpui_web` at `=0.3.0`, so it brings no fix; the close-out's check of crates.io is not
 made yet. The `[toolkit]` entry is not in `docs/todo.md` at the heads checked (the specification's *Recorded* part).
+At `496a39f72`: 1.1.0, now the floor, still depends on `gpui_platform_web` 0.3.0 with the exact pin (the 1.1.0 survey),
+so the copy, the `[patch]`, `scripts/publish_gpui_alone.sh` and the limitation stay, and the CHANGELOG and the
+connector's README state the limitation for 1.1.0; the `[toolkit]` entry is in `docs/todo.md` (`453f0d70a`); the
+ledger records no check of crates.io up to the documents step of the close-out (2026-12-28).
 
 ### M3 — Our feature and package names
 
@@ -271,7 +297,9 @@ new versions.
 ### M4 — Minimum Rust
 
 Stays `1.100.0` (measured, §1.5): the connector builds there on both engines and not on 1.99.0, for the same reason as
-at 0.13.0, now in `gpui-macros 0.3.0` too. Only the comments that name the crates change.
+at 0.13.0, now in `gpui-macros 0.3.0` too. Only the comments that name the crates change. *As built:* 1.100.0 was
+measured on the 1.0.0 closure alone; it was not measured again on 1.1.0's (the connector's manifest says so; the gpui
+rounds 37a and 37b left it, the machine busy).
 
 ### M4b — Packaging and publishing while the patch exists
 
@@ -378,6 +406,19 @@ The recorded parts go to the backlog with their reason, as 0.13.0's did (*as bui
 (`docs/showcase-elements.toml`); the new samples are gpui's alone and, as at 0.13.0, get no
 entry in `docs/showcase-elements.toml` or `docs/showcase-exceptions.toml`.
 
+*As built (at `496a39f72`):* the recorded parts are in `docs/todo.md`, one entry each (`453f0d70a`). 1.1.0's own new
+parts were treated by the round that took it (M1's note), not by this table: what 1.1.0 changed in shown parts was
+fixed or stated (our overlays' layers `0ea73d3b5`; a disabled striped table's room below its rows painted by
+`TableParts::header` `e603a4523`, `TableParts::filler` removed `a36f2cd00`; the 167 moved Widget Info lines
+`830b10437`, `08774e479`; the dialog's Enter `39ea8b524`, `7b535562c`; the dock's own edge handle kept `cc05440b1`;
+a multiple selection's rows drawn apart under a theme `8ccad910c`; the behaviour tests `93d6aca85`). 1.1.0's new
+variants (`Label::selectable`, `Notification::closable(false)`, the Settings search's clear button, the dock's tab
+variants, its overflow button and the bottom dock spanning the sides) are neither themed nor shown: they were written
+on `v0.8.3-gpui-w12`, which the maintainer held for 0.8.4 (2026-12-27); a merge that carried them into the gpui lane
+was reverted (`0ba47bd20`). No `docs/todo.md` entry names them at `496a39f72`. KDE's selection modes in gpui's
+tables, lists and trees and the tabs' drag are `[error 0.8.4]` entries (written, not compiled, on `v0.8.3-gpui-w14`,
+`v0.8.3-gpui-w16` and `v0.8.3-gpui-w15`).
+
 ### M7 — GPUI Fast 0.1.23
 
 - **Fallback fonts:** the guard's copy (`GPUI_FALLBACK_STACK`) and its test hold one list per engine, each compared with
@@ -457,7 +498,8 @@ the lane, since G1 is what most of the lane waits for. Gate 1 at the end of step
   item in the G5/G6 batch and the review's fixes in G1's; their times are in the plan's §4.
 - **Risk: upstream releases 1.0.1 or 1.1 during 0.8.3.** A patch release is taken at the dependency refresh before gate
   5 (the KDE plan's), with the fix of M2 if it brings it. A minor release waits for 0.8.4 unless it fixes an error of
-  ours. *As built:* 1.1.0 is out (M2's note).
+  ours. *As built:* 1.1.0 is out (M2's note). It was taken in 0.8.3 all the same, as it broke things of ours that a
+  fresh resolve would ship (M1's note), and 0.8.3 requires it.
 - **Risk: a behaviour change breaks a showcase test that the trial did not run** (the screenshots, the layout dump): the
   scene comparison (§1.6) found none; gate 1 runs them all.
 
@@ -474,6 +516,9 @@ the lane, since G1 is what most of the lane waits for. Gate 1 at the end of step
   does (`an_inner_area_with_nothing_to_scroll_passes_the_wheel_on`, `d110bf59c`).
 - The highlighter's injection-layer code (about 2,300 diff lines) and upstream's test bodies were skimmed only; GPUI
   Fast's sub-crates and the default engine's macOS, Windows and web crates were read in kind only.
+- *As built:* the minimum Rust on the 1.1.0 closure (M4's note), and the 1.1.0 survey's open points that the rounds
+  did not settle by a test: whether GPUI Fast 0.1.24's changed glyph rounding moves a pixel test is answered only by
+  the suites passing on both engines (the gpui rounds' final reports), not by a reading.
 
 ## 5. Out of scope
 
