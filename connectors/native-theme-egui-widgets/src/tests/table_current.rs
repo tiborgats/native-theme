@@ -6418,6 +6418,13 @@ enum Spot {
     InnerEdge(usize),
     /// The centre of row `.0`'s first cell in the second table ([`Window::twin`]).
     Twin(usize),
+    /// Two points above the bottom of the body's view, under the last row laid, across the
+    /// first column.
+    Under,
+    /// The middle of the vertical scroll bar's room beside the body, half way down the view.
+    Groove,
+    /// The centre of the button laid before the table.
+    Before,
 }
 
 /// An event of a pass of a [`Case`].
@@ -6516,6 +6523,8 @@ enum Step {
     Scrolled(f32),
     /// One idle pass, whose rows drawn pressed the case states.
     Look,
+    /// The rows replaced by none ([`Window::replace`]).
+    Empty,
 }
 
 /// The table a [`Case`] begins with.
@@ -6535,6 +6544,10 @@ enum Setup {
     Hover,
     /// [`Setup::App`] and a second table after it ([`Window::twin`]).
     AppTwin,
+    /// [`Setup::App`] in sixteen rows in a view 166 points high, which scrolls.
+    AppShort,
+    /// [`Setup::App`] with a button in each row's second cell and row 9 disabled.
+    AppParts,
     /// [`Setup::Kept`] with a text edit in each row's second cell.
     Edit,
     /// [`Setup::Kept`] with a button in each row's second cell.
@@ -7887,12 +7900,141 @@ const CASES: &[Case] = &[
             ..NO
         },
     },
+    // review BD, SHOULD-1: a click pressed on the body off every row is another widget's
+    Case {
+        what: "the application selecting: a click on a row, then one under the rows, in one \
+               slow frame (not measured)",
+        setup: Setup::App,
+        steps: &[Step::In(&[
+            left(Spot::Row(7), true),
+            left(Spot::Row(7), false),
+            left(Spot::Under, true),
+            left(Spot::Under, false),
+        ])],
+        chosen: &[7],
+        clicks: &[7],
+        current: Some((7, 0)),
+        look: &[],
+        double: None,
+        more: NO,
+    },
+    Case {
+        what: "the application selecting: a click on a row, then one right of the rows, in one \
+               slow frame (not measured)",
+        setup: Setup::App,
+        steps: &[Step::In(&[
+            left(Spot::Row(7), true),
+            left(Spot::Row(7), false),
+            left(Spot::Off(7), true),
+            left(Spot::Off(7), false),
+        ])],
+        chosen: &[7],
+        clicks: &[7],
+        current: Some((7, 0)),
+        look: &[],
+        double: None,
+        more: NO,
+    },
+    Case {
+        what: "the application selecting: a click on a row, then one on the scroll bar's \
+               groove, in one slow frame (not measured)",
+        setup: Setup::AppShort,
+        steps: &[Step::In(&[
+            left(Spot::Row(3), true),
+            left(Spot::Row(3), false),
+            left(Spot::Groove, true),
+            left(Spot::Groove, false),
+        ])],
+        chosen: &[3],
+        clicks: &[3],
+        current: Some((3, 0)),
+        look: &[],
+        double: None,
+        more: NO,
+    },
+    Case {
+        what: "the application selecting: a click on a row, then one on a disabled row, in one \
+               slow frame (K276 (3); not measured)",
+        setup: Setup::AppParts,
+        steps: &[Step::In(&[
+            left(Spot::Row(7), true),
+            left(Spot::Row(7), false),
+            left(Spot::Row(9), true),
+            left(Spot::Row(9), false),
+        ])],
+        chosen: &[7],
+        clicks: &[7],
+        current: Some((7, 0)),
+        look: &[],
+        double: None,
+        more: NO,
+    },
+    Case {
+        what: "the application selecting: a click on a row, then one on a button in another \
+               row's cell, in one slow frame (not measured)",
+        setup: Setup::AppParts,
+        steps: &[Step::In(&[
+            left(Spot::Row(7), true),
+            left(Spot::Row(7), false),
+            left(Spot::Inner(5), true),
+            left(Spot::Inner(5), false),
+        ])],
+        chosen: &[7],
+        clicks: &[7],
+        current: Some((7, 0)),
+        look: &[],
+        double: None,
+        more: More {
+            inner: Some(&[5]),
+            ..NO
+        },
+    },
+    // review BD, MINOR-1: a lone right click on the rows keeps its menu beside another click
+    Case {
+        what: "the application selecting: a click on the button before the table, then a \
+               right click on a row not selected, in one slow frame (K300; not measured)",
+        setup: Setup::App,
+        steps: &[Step::In(&[
+            left(Spot::Before, true),
+            left(Spot::Before, false),
+            right(Spot::Row(6), true),
+            right(Spot::Row(6), false),
+        ])],
+        chosen: &[6],
+        clicks: &[6],
+        current: Some((6, 0)),
+        look: &[],
+        double: None,
+        more: More {
+            menus: Some(&[6]),
+            ..NO
+        },
+    },
+    // review BD, MINOR-2: rows that sensed the hover alone, a pass that lays none
+    Case {
+        what: "a table whose rows sense hover alone, its rows replaced by none, a click on a \
+               title (not measured)",
+        setup: Setup::Hover,
+        steps: &[
+            Step::Empty,
+            Step::In(&[left(Spot::Title, true), left(Spot::Title, false)]),
+        ],
+        chosen: &[],
+        clicks: &[],
+        current: None,
+        look: &[],
+        double: None,
+        more: More {
+            focus: Some(Focus::Other),
+            ..NO
+        },
+    },
 ];
 
 impl Window {
     /// The table `setup` begins a [`Case`] with.
     fn of_setup(setup: Setup) -> Result<Self, Box<dyn std::error::Error>> {
-        let mut window = if setup == Setup::Short {
+        let mut window = if matches!(setup, Setup::Short | Setup::AppShort) {
             let window = Self::of(16, false);
             window.height.set(166.0);
             window
@@ -7921,9 +8063,14 @@ impl Window {
                 }
                 window.settle(idle());
             }
-            Setup::App | Setup::AppTwin => {
+            Setup::App | Setup::AppTwin | Setup::AppShort | Setup::AppParts => {
                 if setup == Setup::AppTwin {
                     window.twin.set(true);
+                    window.settle(idle());
+                }
+                if setup == Setup::AppParts {
+                    window.inner.set(Inner::Button);
+                    window.disabled.borrow_mut().push(9);
                     window.settle(idle());
                 }
                 window.click_cell(0, 0, false)?;
@@ -8027,6 +8174,27 @@ impl Window {
                     Spot::InnerEdge(_) => egui::pos2(rect.left() + 1.0, rect.center().y),
                     _ => rect.center(),
                 }
+            }
+            Spot::Under => {
+                let view = *self.view.borrow();
+                let last = self.last_laid().ok_or("no row laid")?;
+                let at = egui::pos2(first(0)?.center().x, view.bottom() - 2.0);
+                if first(last)?.bottom() >= at.y - 2.0 {
+                    return Err("no room under the rows".into());
+                }
+                at
+            }
+            Spot::Groove => {
+                let view = *self.view.borrow();
+                let table = *self.table.borrow();
+                if table.right() < view.right() + 4.0 {
+                    return Err("no scroll bar beside the body".into());
+                }
+                egui::pos2(0.5 * (view.right() + table.right()), view.center().y)
+            }
+            Spot::Before => {
+                let buttons = self.buttons.borrow();
+                buttons.first().ok_or("no button before")?.rect.center()
             }
             Spot::Twin(row) => {
                 let cells = self.twin_cells.borrow();
@@ -8134,6 +8302,7 @@ impl Window {
                     self.pass(idle());
                     look = self.pressed_look.borrow().clone();
                 }
+                Step::Empty => self.replace(0),
             }
         }
         self.settle(idle());

@@ -443,16 +443,23 @@ put it back; a line two rows share is the lower row's (not measured); a press
 lands on a row only where egui would give it to the row: rows that sense a
 click (`TableBuilder::sense`; egui_extras' own sense, the hover, leaves every
 press to egui as before, and no press, on a disabled row, the header, the
-scroll bar or under the rows, gives the view the focus) and no widget laid in
+scroll bar or under the rows, gives the view the focus, in a pass that lays no
+row too, as the rows laid last sense; a table that has laid no row yet is
+taken as sensing a click, egui_extras keeping its sense to itself) and no
+widget laid in
 the row's cells that senses a click or a drag under it, a text edit or a
 button in a cell keeping its press, click and focus, egui's own label too
 where its text is selectable (`Style::interaction.selectable_labels`, egui's
 default); a release is over the held row anywhere in its room, on a widget of
 its cells too, as egui gives the release to the widget pressed; of several
-clicks in one slow frame pressed in the body the row of the last alone reports
-a click, as egui gives a pass's click to one widget, the last released on, and
-reads its buttons from the whole pass (`Response::clicked_by`): a last right
-click on a row not selected keeps its menu, an earlier one's is lost, and a
+clicks in one slow frame whose presses landed on the table's rows, as the
+pass before laid them (egui's hit test reads the pass before), the row of the
+last alone reports a click, as egui gives a pass's click to one widget, the
+last released on, and reads its buttons from the whole pass
+(`Response::clicked_by`), and a click pressed elsewhere (a widget beside the
+table or in a cell, a disabled row, the scroll bar, under the rows) takes
+nothing from the row's: a right click on a row not selected, the last on the
+rows, keeps its menu, an earlier one's is lost, and a
 right click on a selected row after a click that chose another row, or two
 Ctrl clicks on two rows, leave the application and the table apart (not
 measured), where a table that keeps its selection (`Table::selection`)

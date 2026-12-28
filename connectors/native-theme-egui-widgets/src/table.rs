@@ -692,6 +692,11 @@ fn steps_of(ctx: &egui::Context, clicking: &mut Clicking, paired: &[bool]) -> Ve
 /// reads ([`Look::act`]).
 type Made = (usize, select::Act, usize);
 
+/// The rooms of the rows a pass laid whose press goes to the row (an enabled row of a table
+/// whose rows sense a click), each with the rectangles of the widgets of its cells that keep
+/// their own press ([`Rows::lay`]).
+type Rooms = Vec<(egui::Rect, Vec<egui::Rect>)>;
+
 /// What the rows read of the table's model of its presses in a pass ([`PointerStep`]): the steps, the
 /// model as the pass began, and how the rows' answers to the steps stand in the steps' order,
 /// the rows being laid in theirs.
@@ -1504,6 +1509,17 @@ fn show_themed<R>(
     let mut cursor = kept;
     // a pass the table was not shown in may have held the release a press on a row waited for
     let this_pass = ctx.cumulative_pass_nr();
+    // the rows the pass before laid whose press goes to the row, egui's hit test reading the
+    // widgets of the pass before ([`Rows::lay`]); and whether the rows the table laid last
+    // sense a click, kept for a pass that lays none
+    let landing_id = keep.with("landing");
+    let landed_before = ctx
+        .data(|d| d.get_temp::<(u64, Rooms)>(landing_id))
+        .filter(|(pass, _)| pass.checked_add(1) == Some(this_pass))
+        .map(|(_, rooms)| rooms)
+        .unwrap_or_default();
+    let rows_click_id = keep.with("rows_click");
+    let rows_click_before = ctx.data(|d| d.get_temp::<bool>(rows_click_id));
     if kept.pass.checked_add(1) != Some(this_pass) {
         cursor.release = None;
         cursor.pressed_row = None;
@@ -2017,6 +2033,8 @@ fn show_themed<R>(
             laid_rows: RefCell::new(Vec::new()),
             disabled_pressed: Cell::new(false),
             rows_click: Cell::new(None),
+            landed_before,
+            landing: RefCell::new(Vec::new()),
             key_clicks: RefCell::new(Vec::new()),
             current_dead: Cell::new(false),
             by_removal,
@@ -2260,7 +2278,10 @@ fn show_themed<R>(
         if let Some(end) = left.wait {
             ctx.request_repaint_after_secs((end - now).max(0.0) as f32);
         }
-        ctx.data_mut(|d| d.insert_temp(cursor_id, left));
+        ctx.data_mut(|d| {
+            d.insert_temp(cursor_id, left);
+            d.insert_temp(landing_id, (this_pass, look.landing.take()));
+        });
         // the disabled rows: those this pass laid as it laid them, the others as earlier passes
         // left them, none once the rows are replaced; those given ([`Table::disabled_rows`])
         let mut dead = if replaced && given_disabled.is_none() {
@@ -2436,12 +2457,17 @@ fn show_themed<R>(
         {
             ctx.memory_mut(|memory| memory.request_focus(stop));
         }
+        let rows_click = look.rows_click.get();
+        if let Some(senses) = rows_click {
+            ctx.data_mut(|d| d.insert_temp(rows_click_id, senses));
+        }
         if own_focus && qt {
             let top = egui::Rect::from_x_y_ranges(table.x_range(), table.top()..=table.top());
             // rows that sense the hover alone leave every press to egui, as an enabled row's,
             // so a press on a disabled row, the header, the scroll bar or the room under the
-            // rows gives the view no focus either (not measured)
-            let pressed = pressed && look.rows_click.get() != Some(false);
+            // rows gives the view no focus either (not measured); as the rows the table laid
+            // last sense, in a pass that lays none too, a click where it has laid none yet
+            let pressed = pressed && rows_click.or(rows_click_before) != Some(false);
             focus_view(ui, id, held, look.header.get().unwrap_or(top), pressed);
         }
         (
@@ -3480,6 +3506,10 @@ pub struct Look {
     /// none: rows that sense the hover alone leave every press to egui, and no press gives the
     /// view the focus.
     rows_click: Cell<Option<bool>>,
+    /// The rooms of the rows the pass before laid whose press goes to the row, and those this
+    /// pass lays ([`Rooms`]).
+    landed_before: Rooms,
+    landing: RefCell<Rooms>,
     /// The rows a key's choice reported as clicked this pass, each its response's id and
     /// whether Ctrl was held for the key ([`Rows::clicked_with_ctrl`]).
     key_clicks: RefCell<Vec<(egui::Id, bool)>>,
@@ -3809,6 +3839,8 @@ impl Look {
             laid_rows: RefCell::new(Vec::new()),
             disabled_pressed: Cell::new(false),
             rows_click: Cell::new(None),
+            landed_before: Vec::new(),
+            landing: RefCell::new(Vec::new()),
             key_clicks: RefCell::new(Vec::new()),
             current_dead: Cell::new(false),
             double_clicked: Cell::new(None),
@@ -5448,19 +5480,25 @@ impl Rows<'_> {
     /// A press lands on a row only where egui's hit test would give it to the
     /// row: where its rows sense a click (`TableBuilder::sense`; egui_extras' own, the hover,
     /// leaves every press to egui, as before, and no press, on a disabled row, the header, the
-    /// scroll bar or under the rows either, gives the view the focus) and no widget `add` lays
+    /// scroll bar or under the rows either, gives the view the focus, in a pass that lays no row
+    /// too, as the rows it laid last sense; a table that has laid no row yet is taken as
+    /// sensing a click, egui_extras keeping its sense to itself) and no widget `add` lays
     /// in its cells that senses a click or a drag lies under it, a text edit or a button keeping
     /// its own press, click and focus; egui's own label (`Ui::label`) senses a click and a drag
     /// where `Style::interaction.selectable_labels` holds, its default, so a press on a label's
     /// text is the label's, not the row's. A release is over the held row anywhere in its room,
     /// on a widget of its cells too, as egui gives a release to the widget pressed. Of several
-    /// clicks in one pass whose presses went down in the body, egui gives the pass's click to
-    /// one widget, the last released on, and reads its buttons from the pass as a whole
+    /// clicks in one pass whose presses landed on the table's rows, as the pass before laid
+    /// them (egui's hit test reads the widgets of the pass before), egui gives the pass's click
+    /// to one widget, the last released on, and reads its buttons from the pass as a whole
     /// (`Response::clicked_by`): the row of the last of them alone reports a click, which a left
     /// or a right one choosing it as the left (K300) gives, so that the row the table chose is
-    /// the row the application selects; a last right click on a row not selected reports egui's
-    /// own click, its menu (`Response::secondary_clicked`) kept, with any other button clicked
-    /// in the pass besides; a right click before the last loses its menu; a right click on a
+    /// the row the application selects; a click whose press landed elsewhere (a widget beside
+    /// the table or in a cell, a disabled row, the scroll bar, the room under the rows) is
+    /// another widget's and takes nothing from the row's; a right click on a row not selected,
+    /// the last on the rows, reports egui's own click, its menu (`Response::secondary_clicked`)
+    /// kept, with any other button clicked in the pass besides; a right click before the last
+    /// loses its menu; a right click on a
     /// selected row after a click that chose another row in the same pass, and two Ctrl clicks
     /// on two rows, which the application can read only as the last (the first row's
     /// turning over lost), leave the application's selection and the table's choice apart (one
@@ -5613,24 +5651,31 @@ impl Rows<'_> {
         // steps as one: under Qt's model a row reports a click only where the table's model
         // counts one on it ([`PointerStep::Release`]), the pressed row at its place after such a change
         // too (not measured), egui's long touch only on the row held
-        // a pass of several clicks in the body (a slow frame) is told the application by the row
+        // a pass of several clicks on the rows (a slow frame) is told the application by the row
         // that holds the last, as egui gives a pass's click to one widget, the last released
         // on, and reads its buttons from the pass as a whole (`Response::clicked_by`): the
         // application and the table end on the same row where the last click chooses (not
-        // measured); a click whose press went down off the body (another table, a widget beside
-        // it) is another widget's
+        // measured); a click whose press landed on none of the table's rows as the pass before
+        // laid them, which egui's hit test reads (another table, a widget beside it or in a
+        // cell, a disabled row, the scroll bar, the room under the rows), is another widget's
         let steps = &self.look.pressing.steps;
-        let body = self.painter.clip_rect();
-        let mut in_body = self.look.pressing.pressed_row.is_some();
+        let landed = |pos: egui::Pos2| {
+            self.look.landed_before.iter().any(|(room, own)| {
+                contains_at(ctx, layer, *room, pos)
+                    && pos.y < global(ctx, layer, *room).bottom()
+                    && !own.iter().any(|&rect| contains_at(ctx, layer, rect, pos))
+            })
+        };
+        let mut on_row = self.look.pressing.pressed_row.is_some();
         let ours = steps
             .iter()
             .enumerate()
             .filter_map(|(place, step)| match *step {
                 PointerStep::Press { pos, .. } => {
-                    in_body = contains_at(ctx, self.painter.layer_id(), body, pos);
+                    on_row = landed(pos);
                     None
                 }
-                PointerStep::Release { click: true, .. } => in_body.then_some(place),
+                PointerStep::Release { click: true, .. } => on_row.then_some(place),
                 PointerStep::Release { .. } | PointerStep::Gone => None,
             })
             .collect::<Vec<_>>();
@@ -5719,14 +5764,15 @@ impl Rows<'_> {
         let (ctrl, shift) = ctx.input(|i| (i.modifiers.ctrl, i.modifiers.shift));
         let columns = self.look.mode.is_some_and(Selection::columns);
         let plain = !ctrl && !shift && !columns;
-        // the last of several clicks a right one on a row not selected: egui's own flag, so
+        // the last click on the rows, or the one, a right one on a row not selected, whatever
+        // else the pass clicked (a button beside the table): egui's own flag, so
         // that the row's menu stays (`Response::secondary_clicked`), `Response::clicked` holding
         // where the pass holds a left click too, else the stand-in below; any other button
         // clicked in the pass reads as clicked on the row as well (`Response::clicked_by`)
         let last_right = on.clicks.iter().any(|click| {
             Some(click.place) == last_click && click.button == Secondary && !click.kept
         });
-        if qt && !disabled && several && last_right && !selected && plain {
+        if qt && !disabled && last_right && !selected && plain {
             response.flags.set(Flags::CLICKED, true);
         }
         if qt && !disabled && !selected && other_plain && plain && !response.clicked() {
@@ -6191,6 +6237,9 @@ impl Rows<'_> {
         // keep the current item, in a table whose rows sense a click
         let senses = response.sense.senses_click();
         self.look.rows_click.set(Some(senses));
+        if senses && !disabled {
+            self.look.landing.borrow_mut().push((room, own.clone()));
+        }
         let lands = |pos: egui::Pos2| {
             senses && in_room(pos) && !own.iter().any(|&rect| contains_at(ctx, layer, rect, pos))
         };
