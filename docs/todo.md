@@ -4696,6 +4696,15 @@ kde-more.md `(KDE Kn)`; the decision is in the work folder's reviews/design-batc
 reviews/design-probes-p1p8.md, the figures in the row. Read at the iced lane's head 80417e307; the rest of
 iced's parts of those rows is built.
 
+- [ ] [error 0.8.5] (review of the runner-environment fixes, 2026-12-28) **ios-13: a header label's ink lies
+      outside the frame's rounded corner in a fallback face.** iced clips a text to a rectangle alone, so a table
+      header's label in the box of a corner's arc keeps inside the arc by its face's ink alone. ios-13's headers,
+      no padding before their labels, 18 high under the frame's corners of 9.5, have "Name"'s ink 5 below the
+      frame's top in Noto Sans, inside the arc, and 4 below it in DejaVu Sans (CI's runner draws it), outside.
+      `table::tests::every_table_keeps_inside_its_frames_corners` gives its headers blank titles, as it gives its
+      cells, so it does not see this. To fix: keep a header's label out of the corner's arc, by a padding from
+      iOS's own figures or by cutting the label to the arc.
+
 ### gpui: a tab scrolled into view loses its outer flare
 
 - [ ] [error 0.8.4] (backlog 5075) Found 2026-10-22 in the G3 Task 12 review. Where the theme states `tab.active_outward_corner_radius`, `widgets::TabBar` pads its scrolling row by the radius at both ends, so the end tabs' flares show (`connectors/native-theme-gpui/src/widgets/tab_bar.rs`, `RenderOnce for TabBar`). But a click on a tab the row's edge cuts asks `ScrollHandle::scroll_to_item`, which aligns the tab's own box with the row's edge: gpui-pre 0.3.9 `src/elements/div.rs:4373-4383`, gpui-fast 0.1.10 `:4426-4435`, `scroll_to_active_item`. On an overflowing row, a selected tab revealed that way, the last one included, then shows with its outer flare cut off by the row's clip. Upstream's Folder pads its row the same way (gpui-component 0.8.0 `tab/tab_bar.rs:686-687`) and reveals through the same call. To fix: have the click's reveal keep the radius free beyond the tab, for example by setting the handle's offset from the tab's bounds widened by the radius instead of calling `scroll_to_item`.

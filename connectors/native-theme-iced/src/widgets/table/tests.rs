@@ -7,9 +7,7 @@ use iced_core::{Pixels, keyboard};
 use native_theme::{ListRule, MotionPreference, Preset, ThemeContext};
 
 use super::*;
-use crate::widgets::drop_down::tests::{
-    key_event, near, not_static_noto_sans, over, send, send_told,
-};
+use crate::widgets::drop_down::tests::{key_event, near, over, send, send_told};
 use crate::widgets::list::tests::{ScrollTo, assert_kept_in_the_corners, wait_of, wheel_by};
 use crate::widgets::text_field::tests::{
     El, Swatch, TestResult, Timed, Window, assert_between,
@@ -40,6 +38,8 @@ fn label(text: &str) -> El<'_> {
 struct Spec {
     widths: Vec<Length>,
     sorts: Vec<Option<Sort>>,
+    /// Every column's title, where given; else "Name", then "Size".
+    title: Option<&'static str>,
     rows: usize,
     cell: &'static str,
     selected: Option<usize>,
@@ -65,6 +65,7 @@ impl Default for Spec {
         Self {
             widths: vec![Length::Shrink, Length::Shrink],
             sorts: vec![None, None],
+            title: None,
             rows: 3,
             cell: "Cell",
             selected: None,
@@ -95,9 +96,12 @@ fn table_of(
         .zip(&spec.sorts)
         .enumerate()
         .map(|(i, (width, sorted))| {
-            Column::new(label(if i == 0 { "Name" } else { "Size" }))
-                .width(*width)
-                .sort(*sorted)
+            let title = match spec.title {
+                Some(title) => title,
+                None if i == 0 => "Name",
+                None => "Size",
+            };
+            Column::new(label(title)).width(*width).sort(*sorted)
         })
         .collect();
     let rows = (0..spec.rows)
@@ -1204,17 +1208,9 @@ fn the_first_and_last_rows_keep_inside_the_frames_corners() -> TestResult {
 /// Every preset's table keeps its headers, its rows and its bars inside its
 /// frame's rounded corners, the first row selected and the last, the bars
 /// beside the rows and over them, its rows all shown and cut; a disabled one
-/// too. A table whose header label stands in a corner's arc box is checked
-/// only where the face is static Noto Sans Regular.
+/// too.
 #[test]
 fn every_table_keeps_inside_its_frames_corners() -> TestResult {
-    // The labels are drawn in the system's sans-serif face, Noto Sans on
-    // the measured desktop. iced clips a text to a rectangle alone, so a
-    // label in a corner's arc box keeps inside the arc by its face's ink
-    // alone: ios-13's headers, no padding before their labels, 18 high under
-    // its corners of 9.5, have "Name"'s ink 5 below the frame's top in Noto
-    // Sans, inside the arc, and 4 below it in DejaVu Sans, outside.
-    let face = not_static_noto_sans()?;
     for preset in Preset::ALL {
         for overlay in [false, true] {
             let mut r = native_theme::Theme::preset(*preset).resolve(&ThemeContext::light());
@@ -1231,6 +1227,7 @@ fn every_table_keeps_inside_its_frames_corners() -> TestResult {
                     widths: vec![width; 2],
                     rows,
                     // iced clips a text to a rectangle alone: no text.
+                    title: Some(" "),
                     cell: " ",
                     height,
                     selected: Some(selected),
@@ -1242,50 +1239,11 @@ fn every_table_keeps_inside_its_frames_corners() -> TestResult {
                 let what = format!(
                     "{preset:?}, overlay {overlay}, enabled {enabled}, {rows} rows, {width:?}"
                 );
-                if let Some(reason) = &face
-                    && a_label_at_a_top_corner(&window, &look.frame.looks)
-                {
-                    println!("skipped: {what}, a label at a corner: {reason}");
-                    continue;
-                }
                 assert_kept_in_the_corners(&mut window, &look.frame.looks, &what)?;
             }
         }
     }
     Ok(())
-}
-
-/// Whether a header's label in `window` reaches into the box of the arc of
-/// one of the top corners `looks`' first look rounds the frame's inside by.
-fn a_label_at_a_top_corner(window: &Window<'_>, looks: &[crate::paint::Look]) -> bool {
-    let Some(look) = looks.first() else {
-        return false;
-    };
-    let bounds = window.node.bounds();
-    let [top, right, _, left] = look.line_sides();
-    let radius = look.radius() - top.max(left);
-    if radius <= 0.0 {
-        return false;
-    }
-    let arc = Size::new(radius, radius);
-    let corners = [
-        Rectangle::new(Point::new(bounds.x + left, bounds.y + top), arc),
-        Rectangle::new(
-            Point::new(bounds.x + bounds.width - right - radius, bounds.y + top),
-            arc,
-        ),
-    ];
-    let table = Layout::new(&window.node);
-    let count = table.children().count().saturating_sub(1);
-    table
-        .children()
-        .take(count)
-        .filter_map(|header| header.children().next())
-        .any(|title| {
-            corners
-                .iter()
-                .any(|corner| title.bounds().intersects(corner))
-        })
 }
 
 /// An ios-13 table's first header, 18 high under the frame's corner of 9.5,
@@ -1294,16 +1252,25 @@ fn a_label_at_a_top_corner(window: &Window<'_>, looks: &[crate::paint::Look]) ->
 #[test]
 fn a_header_filled_in_a_layer_of_its_own_shows_its_label() -> TestResult {
     let r = native_theme::Theme::preset(Preset::Ios13).resolve(&ThemeContext::light());
-    let radius = (table_look(&r, true)?.frame.looks.first())
+    let look = table_look(&r, true)?;
+    let radius = (look.frame.looks.first())
         .map(crate::paint::Look::radius)
         .ok_or("no frame")?;
     let (mut window, _) = table_of(&r, Spec::default())?;
-    let title = Layout::new(&window.node)
+    let header = Layout::new(&window.node)
         .children()
         .next()
-        .and_then(|header| header.children().next())
-        .ok_or("no label")?
-        .bounds();
+        .ok_or("no header")?;
+    // Lower than its two rounded corners need: iced draws a corner no
+    // rounder than half the shorter side, so the fill is drawn in a layer
+    // of its own (`row::paint_square`).
+    assert!(
+        header.bounds().height < 2.0 * look.inner_radius,
+        "the header {:?} under corners of {}",
+        header.bounds(),
+        look.inner_radius
+    );
+    let title = header.children().next().ok_or("no label")?.bounds();
     let shot = window.shot(1.0);
     let xs = (title.x + radius).ceil() as u32..(title.x + title.width).floor() as u32;
     let middle = title.center_y().floor() as u32;
