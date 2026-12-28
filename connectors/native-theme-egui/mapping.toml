@@ -7108,7 +7108,7 @@ upstream = "native-theme-egui-widgets: button::Button (ButtonKind::Tool, label_s
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [toolbar] has no Tab order of its buttons; whether a tool button takes the keyboard focus"
 sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: Button (docs/todo_v0.8.3_kde-spec-egui.md E4): a tool button (ButtonKind::Tool) senses Sense::CLICK alone, out of the Tab order, where it is false; egui's own Button is focusable, and the 0.8.0 build reads no Tab order (mapping::build)"
+upstream = "native-theme-egui-widgets: Button (docs/archive/todo_v0.8.3_kde-spec-egui.md E4): a tool button (ButtonKind::Tool) senses Sense::CLICK alone, out of the Tab order, where it is false; egui's own Button is focusable, and the 0.8.0 build reads no Tab order (mapping::build)"
 
 ["toolbar.item_gap"]
 leaf    = "toolbar.item_gap"

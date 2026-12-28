@@ -5,7 +5,7 @@ more when 0.8.4 is out and 0.8.5 is about to be built, with what the releases be
 what the runs of §7 gave. The plan is [todo_v0.8.5_phones-plan.md](todo_v0.8.5_phones-plan.md).
 
 It builds on the [rationale](todo_v0.8.3_correct-values-rationale.md) (C1 to C14), on
-[0.8.3's specification](todo_v0.8.3_kde-spec.md) ("the shared specification": rules, model additions, shadows,
+[0.8.3's specification](archive/todo_v0.8.3_kde-spec.md) ("the shared specification": rules, model additions, shadows,
 release check) and on [0.8.4's](todo_v0.8.4_desktops-spec.md) (its additions in §2.1). Nothing of them is repeated. Rows
 are named as there: iOS 41, Material C3, backlog 5463, exceptions 937, limits L209.
 

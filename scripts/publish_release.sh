@@ -181,7 +181,7 @@ else
     skip "stamps: HEAD is not the release commit (resumed run); publish.yml's gate checks them on the tag"
 fi
 
-# The release check for known errors (docs/todo_v0.8.3_kde-spec.md §5, item
+# The release check for known errors (docs/archive/todo_v0.8.3_kde-spec.md §5, item
 # 4), before the tag: no open error of this version or an earlier one, every
 # fact row of its presets on the list, no entry gone without its closing line,
 # the CHANGELOG's count. publish.yml's gate runs it again on the tag. Its

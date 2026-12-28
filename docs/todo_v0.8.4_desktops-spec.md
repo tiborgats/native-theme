@@ -5,11 +5,11 @@ more when 0.8.3 is out and 0.8.4 is about to be built, with what 0.8.3 really bu
 runs of §7 gave. The plan is [todo_v0.8.4_desktops-plan.md](todo_v0.8.4_desktops-plan.md).
 
 It builds on the [rationale](todo_v0.8.3_correct-values-rationale.md) (C1 to C14) and on
-[0.8.3's specification](todo_v0.8.3_kde-spec.md) ("the shared specification"): its four rules for every
+[0.8.3's specification](archive/todo_v0.8.3_kde-spec.md) ("the shared specification"): its four rules for every
 lane, its model additions (§2), its way to state and draw shadows (§4) and its release check (§5) hold
 here unchanged and are not repeated. The means 0.8.3 found for each toolkit are in its parts for
-[gpui](todo_v0.8.3_kde-spec-gpui.md), [egui](todo_v0.8.3_kde-spec-egui.md) and
-[iced](todo_v0.8.3_kde-spec-iced.md).
+[gpui](archive/todo_v0.8.3_kde-spec-gpui.md), [egui](archive/todo_v0.8.3_kde-spec-egui.md) and
+[iced](archive/todo_v0.8.3_kde-spec-iced.md).
 
 A row is named by its file and key: GNOME 3.6, Windows X11, macOS 100, backlog 5892, exceptions 583,
 limits L27 (the line in `limits.md`, as in the shared specification). An error whose row already says

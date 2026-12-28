@@ -17,7 +17,7 @@ checked on 2026-12-26 against the lane heads core `80c50b6d6`, gpui `aa06b84a6`,
 row and source; the list of values `docs/value-findings.toml` and C7's release check, `scripts/check_known_errors.py`,
 run by the release check, `publish_release.sh`, the publish workflow and CI; C7's checks 2 and 3 for kde-breeze in
 `scripts/check_preset_citations.py`; the required numbers of C5; KDE's shadows drawn by all three connectors (C11);
-and beside them GPUI Kit 1.0.0 in the gpui connector (`todo_v0.8.3_gpui-kit-1.0.0-rationale.md`). Where 0.8.3 did
+and beside them GPUI Kit 1.0.0 in the gpui connector (`archive/todo_v0.8.3_gpui-kit-1.0.0-rationale.md`). Where 0.8.3 did
 otherwise than written below, or a clause was decided later, it is marked *As built*. This document stays until
 0.8.5; the parts of 0.8.4 and 0.8.5 are still to come.
 
@@ -502,7 +502,7 @@ connector's `TabLook::padding_left` and `padding_right` are 0.8.2's `Pixels` aga
 (`160ef127f`); egui-widgets' `Spinner` is still 0.8.2's struct with no fields. One break stays, which this decision
 did not foresee: the gpui connector requires GPUI Kit 1.0.0, marked **breaking** in the CHANGELOG (an application on
 GPUI Kit 0.13 stays on 0.8.2), a move the maintainer put into 0.8.3 on 2026-12-14
-(`todo_v0.8.3_gpui-kit-1.0.0-rationale.md` §0). Whether both checks pass on the merged tree is the close-out's
+(`archive/todo_v0.8.3_gpui-kit-1.0.0-rationale.md` §0). Whether both checks pass on the merged tree is the close-out's
 reading of what a release cannot take back; it was not run for this note.
 
 ### C7 — What stops this from happening again
@@ -807,7 +807,7 @@ Each release has its own specification and plan:
 
 | release | holds | specification | plan |
 |---|---|---|---|
-| 0.8.3 | KDE | [spec](todo_v0.8.3_kde-spec.md) | [plan](todo_v0.8.3_kde-plan.md) |
+| 0.8.3 | KDE | [spec](archive/todo_v0.8.3_kde-spec.md) | [plan](archive/todo_v0.8.3_kde-plan.md) |
 | 0.8.4 | GNOME, Windows, macOS; showcases, documents, scripts | [spec](todo_v0.8.4_desktops-spec.md) | [plan](todo_v0.8.4_desktops-plan.md) |
 | 0.8.5 | iOS and Android | [spec](todo_v0.8.5_phones-spec.md) | [plan](todo_v0.8.5_phones-plan.md) |
 

@@ -1,7 +1,7 @@
 # v0.8.3 (KDE): specification
 
 Status: written 2026-12-14, not yet approved. It builds what the rationale decided for 0.8.3
-([rationale](todo_v0.8.3_correct-values-rationale.md), C1 to C14). The plan is
+([rationale](../todo_v0.8.3_correct-values-rationale.md), C1 to C14). The plan is
 [todo_v0.8.3_kde-plan.md](todo_v0.8.3_kde-plan.md).
 Approved by the maintainer with the plan on 2026-12-15 at 11:17 ("implement v0.8.3"; the ledger). Built on
 `v0.8.3-core` from 2026-12-15 (`487f513f4`, the private feature of §7; `9a09e373b` N1a; N3's values `180baafd2` on
@@ -32,11 +32,11 @@ that added this document), exceptions 182.
 ## 1. Scope
 
 0.8.3 holds every row whose column `release` names `0.8.3` in
-[backlog.md](todo_v0.8.3_correct-values-facts/backlog.md),
-[exceptions.md](todo_v0.8.3_correct-values-facts/exceptions.md) and
-[limits.md](todo_v0.8.3_correct-values-facts/limits.md), and every row of
-[kde.md](todo_v0.8.3_correct-values-facts/kde.md) and
-[kde-more.md](todo_v0.8.3_correct-values-facts/kde-more.md) whose verdict is WRONG, UNSTATED (unless
+[backlog.md](../todo_v0.8.3_correct-values-facts/backlog.md),
+[exceptions.md](../todo_v0.8.3_correct-values-facts/exceptions.md) and
+[limits.md](../todo_v0.8.3_correct-values-facts/limits.md), and every row of
+[kde.md](../todo_v0.8.3_correct-values-facts/kde.md) and
+[kde-more.md](../todo_v0.8.3_correct-values-facts/kde-more.md) whose verdict is WRONG, UNSTATED (unless
 §2 says it is not taken into the model), CHOICE (as the rationale's C2 settles it) or NO SOURCE (as C5
 settles it). Of a row with several releases only
 the part KDE needs is built. A row with a `?` is settled by the layout dump of the three
@@ -344,7 +344,7 @@ The connectors take the stated durations where their toolkit lets them (each lan
 | `ListWidget::grid_shown`, `ListWidget::alternate_rows` | `Option<bool>` | `Some(true)` for a table (K75), `Some(false)` (K76) | backlog 2530 |
 | `ComboBoxWidget::list` | a part (`PartStyle` rules) with its query | the menu's fill, line, corners and shadow, with a padding of -1 (K2, K131): padding counts from the line's inner edge, so the rows reach the outer edge and a highlight lies over the line, as Breeze draws it. Where the padding is 0 or more the rows stay inside the line, which ends backlog 5661 for the others; its rows are `combo_box.item`: an opaque line, hovered (`HOVER`) and current (`SELECTED`) alike (K132, K143). Its `transition` is 150 ms, linear (K59) | where a theme does not state it the connectors read what they read today. Backlog 5674 is no longer true: iced's fill is Breeze's |
 | `ComboBoxWidget::item` | a part (`PartStyle` rules) with its query: a row of the open list as a menu's item, the pointer's row queried with `HOVER`, the current row, which the keyboard moves, with `SELECTED`; a text list draws one highlighted row, the current one, which the pointer moves; the pointer's row that a key left is not drawn; a disabled row with `DISABLED` | Highlight at 0.3 in an opaque 1 px Highlight line, corners 5, hovered, pressed or current alike: the delegate draws it on `State_Selected` and the pointer moves the current row; at rest nothing, and nothing on a disabled row in any state, stated as none at `DISABLED` (K132, K143: `ComboBoxItemDelegate::paint`; K219) | unstated: a row looks as the list's own row, `list.row` and `list.highlight`, as today |
-| `ComboBoxWidget::row_padding` | `Option<Edges>`: from the row's outer edge to its text; such a row has no margin | 6 above and below, 3 at the sides (K132): a row of 30, where `list.row` gives 24. Measured again 2026-12-14, the text too ([evidence](evidence/breeze-offscreen/2026-12-14/README.md)) | unstated: the list row's own padding |
+| `ComboBoxWidget::row_padding` | `Option<Edges>`: from the row's outer edge to its text; such a row has no margin | 6 above and below, 3 at the sides (K132): a row of 30, where `list.row` gives 24. Measured again 2026-12-14, the text too ([evidence](../evidence/breeze-offscreen/2026-12-14/README.md)) | unstated: the list row's own padding |
 | `ComboBoxWidget::max_rows` | `Option<u32>` | 10, then the list scrolls (K131); a colour combo's list `swatch.max_rows`. As wide as the combo box less the part's side margins, and touching the box's edge, wherever `combo_box.list` is stated (the margin's row below) | the same |
 | `ComboBoxWidget::list`, margin | the part's margin: its room round the field it opens from; the list is as wide as the field less the side margins, its top margin below the field, its bottom margin above it | -1 at the left and right, 0 on top and at the bottom: the popup's x and width are the widget's, one pixel wider at each side than the visible frame, its top on the frame's lower edge (measured 2026-12-15, `kde-measure/lists-tables/` `views_*.txt` section 6, `combo_closed_light_x1.png`; `showPopup`, `SC_ComboBoxListBoxPopup`); opened above, its bottom the box's top + 1, on the frame's upper edge (K132, measured 2026-12-15, `kde-measure/design-run-2/` `m5_combo.py`) | unstated: as wide as the field, touching it |
 | `ComboBoxWidget::item_label` | a text part with its query, queried as `item` | the view's text, the current row's too (K132; measured 2026-12-15, section 6: #232629 on the current row's #bcdff1); `DISABLED` the Disabled Text (K219) | unstated: `list.item_label` |

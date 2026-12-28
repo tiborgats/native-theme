@@ -1,6 +1,6 @@
 # Breeze rendered offscreen, 2026-12-14
 
-Two small runs for the [0.8.3 specification](../../../todo_v0.8.3_kde-spec.md), on Qt's `offscreen` platform: nothing
+Two small runs for the [0.8.3 specification](../../../archive/todo_v0.8.3_kde-spec.md), on Qt's `offscreen` platform: nothing
 appeared on the desktop. No images are kept.
 
 | | |

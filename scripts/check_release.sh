@@ -1865,7 +1865,7 @@ run_check "data documents: preset citations self-test" \
 # ─────────────────────────────────────────────────────────────────────────────
 # Section: known errors
 #
-# scripts/check_known_errors.py (docs/todo_v0.8.3_kde-spec.md §5, items 3 and
+# scripts/check_known_errors.py (docs/archive/todo_v0.8.3_kde-spec.md §5, items 3 and
 # 4). The full run checks the release of Cargo.toml's version: it fails while
 # an `[error]` or a `[measure]` of that version or an earlier one is open in
 # docs/todo.md, a fact row of the version's presets has no entry in
@@ -2052,7 +2052,7 @@ fi
 # run on this workspace took 4m 18s for the six crates (2026-10-11), so it runs
 # with the release-only sections. For a patch version (X.Y.Z, Z not 0) a
 # reported break fails: a patch release changes and removes no public type
-# (docs/todo_v0.8.3_kde-spec.md §5, item 7; Cargo hands it to every user of
+# (docs/archive/todo_v0.8.3_kde-spec.md §5, item 7; Cargo hands it to every user of
 # X.Y as compatible). For any other version it is the only soft check: before
 # a minor or major release the approved breaks are expected (the next version
 # is the bump that allows them), and a reported break asks for a version

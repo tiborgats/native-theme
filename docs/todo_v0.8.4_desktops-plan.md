@@ -16,7 +16,7 @@ Read again at the end of each phase.
 | What is built twice? | Nothing planned. The large radius of macOS 26 is stated for circles only while a connector draws circles (specification, §6). Probe specimens for macOS 26 serve 27 unchanged |
 | What runs in parallel? | Four lanes on separate files: core (`native-theme`), gpui, egui, iced; one builder and one worktree each, at most four builders, two cargo slots for all. F1 and S5 need no cargo. At most one Fable agent at a time |
 | What does an agent read? | Its unit's row in §9 and its rows of §10 in the specification, the section of its platform or §6, the shared specification's section it extends, and those rows in the fact files. Not the rationale, not this plan |
-| Which tests per round, which once? | As in [0.8.3's plan](todo_v0.8.3_kde-plan.md), §3: in a batch the tests of the crate it changes; one gate of the workspace for what all lanes have ready, at the middle (`--quick`) and the end (`--commit`) of each phase; the full run at the close-out. Looked through again with 0.8.3's measured times |
+| Which tests per round, which once? | As in [0.8.3's plan](archive/todo_v0.8.3_kde-plan.md), §3: in a batch the tests of the crate it changes; one gate of the workspace for what all lanes have ready, at the middle (`--quick`) and the end (`--commit`) of each phase; the full run at the close-out. Looked through again with 0.8.3's measured times |
 | Where is the conversation compacted? | After phase 1, after each platform's pictures, before the close-out; and whenever it passes about 300 k tokens. The ledger is brought up to date first |
 
 ## 2. Before 0.8.3 is out: what needs no builder

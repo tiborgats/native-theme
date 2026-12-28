@@ -3,7 +3,7 @@
 Status: written 2026-12-14 and reworked for speed the same day, not yet approved. It builds [todo_v0.8.3_kde-spec.md](todo_v0.8.3_kde-spec.md)
 (the shared part, "S") and its three lane parts ([gpui](todo_v0.8.3_kde-spec-gpui.md), units G1 to G18;
 [egui](todo_v0.8.3_kde-spec-egui.md), E1 to E22; [iced](todo_v0.8.3_kde-spec-iced.md), I1 to I21). Why and by
-which rules: the [rationale](todo_v0.8.3_correct-values-rationale.md). GPUI Kit 1.0.0, which the maintainer put into
+which rules: the [rationale](../todo_v0.8.3_correct-values-rationale.md). GPUI Kit 1.0.0, which the maintainer put into
 0.8.3 on 2026-12-14, has a plan of its own that runs inside this one:
 [todo_v0.8.3_gpui-kit-1.0.0-plan.md](todo_v0.8.3_gpui-kit-1.0.0-plan.md) (units U0 to U4).
 

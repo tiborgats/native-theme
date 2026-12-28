@@ -350,7 +350,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       # The runner has no GPU adapter: NT_NO_GPU=1 skips the tests that need
       # one, the gpui connector's that read a frame back from its headless
-      # renderer (docs/todo_v0.8.3_kde-spec-gpui.md, G1's tests) and the iced
+      # renderer (docs/archive/todo_v0.8.3_kde-spec-gpui.md, G1's tests) and the iced
       # connector's that compares wgpu's pixels with tiny-skia's, and says
       # why; without it a missing adapter fails them, as on a developer's
       # machine and in scripts/check_release.sh, which never sets it.

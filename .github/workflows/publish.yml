@@ -55,7 +55,7 @@ jobs:
             fi
             echo "$msg"
           done
-      # The release check for known errors (docs/todo_v0.8.3_kde-spec.md §5,
+      # The release check for known errors (docs/archive/todo_v0.8.3_kde-spec.md §5,
       # item 4): no `[error]` or `[measure]` of this version or an earlier one
       # open, every fact row of its presets in docs/value-findings.toml, no
       # entry gone from docs/todo.md since the last release without its line in

@@ -1,7 +1,7 @@
 # native-theme: TODO
 
 The backlog of native-theme, its connectors and their showcases: one checkbox per
-open item, each with its class after its box (`docs/todo_v0.8.3_kde-spec.md` §5).
+open item, each with its class after its box (`docs/archive/todo_v0.8.3_kde-spec.md` §5).
 `[error 0.8.3]`, `[error 0.8.4]`, `[error 0.8.5]`: an error, fixed in that release (where
 its row names several releases, the first; the entry then moves on to the next with its
 part done); `[measure …]`, with the same numbers: what a measurement or a source not read
@@ -4975,8 +4975,8 @@ iced's parts of those rows is built.
 
 ### gpui: what GPUI Kit 1.0.0 changes that the move records (0.8.3)
 
-The parts docs/todo_v0.8.3_gpui-kit-1.0.0-spec.md lists under *Recorded, nothing to build*, each with its reason from
-the rationale's M2, M6 and M7 (docs/todo_v0.8.3_gpui-kit-1.0.0-rationale.md). The upstream places are gpui-component
+The parts docs/archive/todo_v0.8.3_gpui-kit-1.0.0-spec.md lists under *Recorded, nothing to build*, each with its reason from
+the rationale's M2, M6 and M7 (docs/archive/todo_v0.8.3_gpui-kit-1.0.0-rationale.md). The upstream places are gpui-component
 1.0.0's, gpui-base's, gpui-kit's and gpui-fast 0.1.23's, read for the move on 2026-12-15 and the ones named here read
 again in the registry's copies on 2026-12-26. A part that reuses a drawing path the showcase already shows is
 recorded, not shown (0.8.2's rule H9, docs/archive/todo_v0.8.2_gpui-kit-0.13.0-rationale.md).
@@ -5154,7 +5154,7 @@ folder's `prep/next-round-pending.md`, "Older defects moved to 0.8.4", and the l
       writer 15's report; release in the sorting: 0.8.4.
 - [ ] [error 0.8.4] gpui's text does not follow the system's font hinting (the gpui specification's row 31, its Open
       8), as at v0.8.2: gpui's Linux text system rasterises every glyph with hinting on and lays text out without it
-      (docs/todo_v0.8.3_kde-spec-gpui.md, row 31), so the `[toolkit]` entry `(limits, design run 4: Glyph shapes and
+      (docs/archive/todo_v0.8.3_kde-spec-gpui.md, row 31), so the `[toolkit]` entry `(limits, design run 4: Glyph shapes and
       text widths under hint style medium and full are the toolkit's own)` stands for gpui without the trial Open 8
       asks for. Run so far (gpui round 37c): Qt's half alone (PySide6 6.12.1 offscreen, Noto Sans 13 px, one word:
       fontconfig's hinting off, slight and full give three different pictures). Left: gpui's half on the hidden

@@ -1,7 +1,7 @@
 //! The shadow trial (the KDE plan's T3; the iced part's I1, "Open" O1 and
 //! O2): a stated shadow drawn as I1's way (a), plain quads, on iced's
 //! renderers, compared per pixel with the formula of
-//! `docs/todo_v0.8.3_kde-spec.md` §4 (`native_theme_test_fixtures::shadow`),
+//! `docs/archive/todo_v0.8.3_kde-spec.md` §4 (`native_theme_test_fixtures::shadow`),
 //! and timed. The way taken; (b), four corner pictures, was tried beside it
 //! and left out (the spec's O1 and O2 say why).
 //!

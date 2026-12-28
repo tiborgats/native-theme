@@ -59,7 +59,7 @@ not in the form above, or a TOML that does not exist is refused too.
 Corrected presets
 -----------------
 A builder in CORRECTED (below) is one whose preset a release of 0.8.3 to
-0.8.5 corrected (docs/todo_v0.8.3_kde-spec.md §5, item 6). Its preset joins
+0.8.5 corrected (docs/archive/todo_v0.8.3_kde-spec.md §5, item 6). Its preset joins
 the list with the commit that ends the last `(uncited)` in it, since this
 check runs in every gate. In such a builder:
 

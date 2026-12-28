@@ -2,9 +2,9 @@
 
 Status: written 2026-12-14, not yet approved. It belongs to [todo_v0.8.3_kde-spec.md](todo_v0.8.3_kde-spec.md) ("the
 shared part"), which holds the scope, the rules, the model's additions and the test of the shadows. The rows are those
-of [backlog.md](todo_v0.8.3_correct-values-facts/backlog.md), [limits.md](todo_v0.8.3_correct-values-facts/limits.md)
-(`L` and the row's line) and [exceptions.md](todo_v0.8.3_correct-values-facts/exceptions.md); `K` and `S` rows are
-[kde-more.md](todo_v0.8.3_correct-values-facts/kde-more.md)'s.
+of [backlog.md](../todo_v0.8.3_correct-values-facts/backlog.md), [limits.md](../todo_v0.8.3_correct-values-facts/limits.md)
+(`L` and the row's line) and [exceptions.md](../todo_v0.8.3_correct-values-facts/exceptions.md); `K` and `S` rows are
+[kde-more.md](../todo_v0.8.3_correct-values-facts/kde-more.md)'s.
 Approved with the plan on 2026-12-15 at 11:17 (the ledger). Built on `v0.8.3-gpui` from 2026-12-15: GPUI Kit 1.0.0's move
 first (`c120cb0c2`, U1a), T0 with G1's first step (`46351300f`), and every unit G1 to G18 in commits that name it on
 2026-12-15 and 2026-12-16, partly by a second builder on `v0.8.3-gpui-b` (all of it in the lane, the branch's head `f42dd2b5c`, 2026-12-22); then
