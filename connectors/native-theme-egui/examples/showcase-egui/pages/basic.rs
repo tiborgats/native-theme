@@ -1159,10 +1159,11 @@ fn drop_down(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &m
     // per call, as the gpui page's select's refinement and the iced page's pick list take it;
     // egui's own least width, none, where the theme states none.
     let width = BASIC_WIDTH.max(combo_min_width(r).unwrap_or_default());
+    let list_role = demo::combo_list_role(ui);
     let combo = demo::scoped_popup(
         reg,
         ui,
-        (Role::ComboBox, Role::ComboBoxList),
+        (Role::ComboBox, list_role),
         normal,
         "ComboBox",
         |ui, modifier, row, reg| {

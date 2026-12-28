@@ -80,10 +80,15 @@ pub enum Role {
     Link,
     /// The open list of a combo box: `ResolvedTheme::combo_box`'s `list` and `item`, for
     /// `ComboBox::popup_style`. Its frame is `combo_box.list`'s, each property the menu's panel's,
-    /// then the popover's, where the list states none; where the theme states the list or its
-    /// item, a row has no gap to the next, the padding `combo_box.row_padding`, the hovered and
-    /// pressed look of `combo_box.item` and the text of `list.item_label`, and a chosen row the
-    /// hovered row's fill.
+    /// then the popover's, where the list states none; a row has no gap to the next, the padding
+    /// `combo_box.row_padding`, else `list.row`'s, the hovered and pressed look of
+    /// `combo_box.item`, and a chosen row the hovered row's fill and the colour of
+    /// `combo_box.item_label(SELECTED)`, each where stated. `native-theme-egui-widgets`'
+    /// `ComboBox`, plain and editable, lays its open list in this role where the theme states
+    /// `combo_box.list` or `combo_box.item`; where it states neither, in `Role::ComboBox`, the
+    /// drop-down's own, as before 0.8.3: each row at least as tall as the field, padded as the
+    /// field, the base style's gap between rows and its popup frame (that crate's
+    /// `combo_box::list_role` gives the choice for egui's own `ComboBox`).
     ComboBoxList,
     /// The radio button: `ResolvedTheme::radio`. A `RadioButton` in it has the stated circle,
     /// its line inside its width, and the stated dot.

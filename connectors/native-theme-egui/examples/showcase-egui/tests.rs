@@ -18679,6 +18679,15 @@ fn every_role_and_surface_is_demonstrated() {
         harness.run_steps(2);
         collect(&harness);
     }
+    // A drop-down's list is laid in `Role::ComboBoxList` only where the theme states
+    // `combo_box.list` or `combo_box.item` (`combo_box::list_role`), which the test preset does
+    // not, as no bundled preset but kde-breeze does: the Basic page's drop-down and the theme
+    // settings' under kde-breeze show it.
+    collect(&open_page_under(
+        Page::Basic,
+        egui::Theme::Light,
+        "kde-breeze",
+    ));
     // The variants a role carries: `Normal` always; every other variant where the manifest
     // declares a sink in that cell (§13.1's `variant`).
     let mut missing = Vec::new();

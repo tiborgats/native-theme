@@ -142,10 +142,11 @@ pub(crate) fn show(
     caption(reg, ui, "ComboBox (Role::ComboBox)");
     ui.horizontal_wrapped(|ui| {
         let current = FRUITS.get(state.combo).copied().unwrap_or_default();
+        let list_role = demo::combo_list_role(ui);
         demo::scoped_popup(
             reg,
             ui,
-            (Role::ComboBox, Role::ComboBoxList),
+            (Role::ComboBox, list_role),
             normal,
             "ComboBox",
             |ui, modifier, row, reg| {
@@ -169,7 +170,7 @@ pub(crate) fn show(
         demo::scoped_popup(
             reg,
             ui,
-            (Role::ComboBox, Role::ComboBoxList),
+            (Role::ComboBox, list_role),
             RoleVariant::Disabled,
             "ComboBox (disabled)",
             |ui, modifier, _, _| {

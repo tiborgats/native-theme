@@ -9,12 +9,14 @@ use native_theme_egui::native_theme::WidgetState;
 use crate::combo_box;
 
 /// The rows of the last pass of a drop-down, by their index: each row's rectangle, where it was
-/// drawn; and the clock, a quarter of a second on at each pass, so that a popup's fade in is
-/// over in the pass after it opens and a press and its release are a click; `stock` where the
-/// drop-down is egui's own `ComboBox`.
+/// drawn; the style the open list laid them in, in the last pass it was open; and the clock, a
+/// quarter of a second on at each pass, so that a popup's fade in is over in the pass after it
+/// opens and a press and its release are a click; `stock` where the drop-down is egui's own
+/// `ComboBox`.
 #[derive(Default)]
 struct Rows {
     rects: RefCell<Vec<egui::Rect>>,
+    style: RefCell<Option<std::sync::Arc<egui::Style>>>,
     clock: Cell<f64>,
     stock: bool,
 }
@@ -37,6 +39,7 @@ fn list(
     rows.clock.set(rows.clock.get() + 0.25);
     input.time = Some(rows.clock.get());
     let add = |ui: &mut egui::Ui| {
+        *rows.style.borrow_mut() = Some(std::sync::Arc::clone(ui.style()));
         for i in 0..n {
             let r = combo_box::row(ui, i == chosen, format!("Row {i}"));
             rows.rects.borrow_mut().push(r.rect);
@@ -294,23 +297,47 @@ fn a_list_shows_its_max_rows() -> TestResult {
     Ok(())
 }
 
-/// The list's frame is `combo_box.list(NONE)`'s line; without a list of its own a theme's list is
-/// framed as its menus are, `menu.panel(NONE)`'s line, else `popover.panel`'s.
+/// Where the theme states the list or its row, the list's frame is `combo_box.list(NONE)`'s
+/// line; where the list states no line it is framed as the theme's menus are, `menu.panel(NONE)`'s
+/// line, else `popover.panel`'s (kde-breeze; adwaita with its list's padding stated). Where the
+/// theme states neither (adwaita), the list is framed as before 0.8.3, in the drop-down's own
+/// popup line, `Role::ComboBox`'s `window_stroke`: the 0.8.3 spec's E3 keeps such a list as it
+/// was, where 0.8.3 at first framed every theme's list as its menus.
 #[test]
 fn the_list_is_framed_as_stated() -> TestResult {
-    for preset in [Preset::KdeBreeze, Preset::Adwaita] {
-        let theme = NtTheme::preset(preset);
+    use native_theme_egui::native_theme::{ComboBoxRule, Edges, PartPatch, ThemePatch};
+    let padded = ComboBoxRule::new().list(PartPatch::new().padding(Edges::all(2.0)));
+    let padded = NtTheme::preset(Preset::Adwaita).with_patch(ThemePatch::new().combo_box(padded));
+    for (name, theme, stated) in [
+        ("kde-breeze", NtTheme::preset(Preset::KdeBreeze), true),
+        ("adwaita, its list's padding stated", padded, true),
+        ("adwaita", NtTheme::preset(Preset::Adwaita), false),
+    ] {
         let r = light(&theme);
         let list = r.combo_box.list(WidgetState::NONE);
-        let menu = r.menu.panel(WidgetState::NONE);
-        let line = [&list, &menu, &r.popover.panel]
-            .into_iter()
-            .find(|p| {
-                p.stated
-                    .contains(native_theme_egui::native_theme::PartStated::STROKE)
-            })
-            .ok_or(format!("{preset:?} states no line"))?;
-        let want = native_theme_egui::stroke_color_of(line).ok_or("no colour")?;
+        let states =
+            !list.stated.is_empty() || !r.combo_box.item(WidgetState::HOVER).stated.is_empty();
+        assert_eq!(
+            states, stated,
+            "{name}: the list or its row stated, the case"
+        );
+        let want = if stated {
+            let menu = r.menu.panel(WidgetState::NONE);
+            let line = [&list, &menu, &r.popover.panel]
+                .into_iter()
+                .find(|p| {
+                    p.stated
+                        .contains(native_theme_egui::native_theme::PartStated::STROKE)
+                })
+                .ok_or(format!("{name} states no line"))?;
+            native_theme_egui::stroke_color_of(line).ok_or("no colour")?
+        } else {
+            let mut own = egui::Style::default();
+            atlas_of(&theme, |c| c)
+                .role_modifier(egui::Theme::Light, Role::ComboBox, RoleVariant::Normal)
+                .apply(&mut own);
+            own.visuals.window_stroke.color
+        };
         let ctx = installed(&theme);
         let rows = Rows::default();
         let out = open(&ctx, (3, 0), &rows);
@@ -320,7 +347,93 @@ fn the_list_is_framed_as_stated() -> TestResult {
                 && (s.rect.left() - popup.left()).abs() < 1.5
                 && s.rect.width() > 0.5 * popup.width()
         });
-        assert!(framed, "{preset:?}: no frame in {want:?} at {popup:?}");
+        assert!(framed, "{name}: no frame in {want:?} at {popup:?}");
+    }
+    Ok(())
+}
+
+/// The 0.8.3 spec's E3, the drop-down's list: where the theme states `combo_box.list` or
+/// `combo_box.item` (kde-breeze), the open list is laid in `Role::ComboBoxList`, its rows with
+/// no gap between them; where it states neither (windows-11, adwaita), in the drop-down's own
+/// `Role::ComboBox`, as before 0.8.3: each row at least as tall as the field
+/// (`combo_box.field(NONE).min_size[1]`), padded as the field, the base style's gap between rows
+/// and its popup frame.
+#[test]
+fn the_list_is_the_drop_downs_own_where_the_theme_states_no_list() -> TestResult {
+    for (preset, stated) in [
+        (Preset::KdeBreeze, true),
+        (Preset::Windows11, false),
+        (Preset::Adwaita, false),
+    ] {
+        let theme = NtTheme::preset(preset);
+        let r = light(&theme);
+        let states = !r.combo_box.list(WidgetState::NONE).stated.is_empty()
+            || !r.combo_box.item(WidgetState::HOVER).stated.is_empty();
+        assert_eq!(
+            states, stated,
+            "{preset:?}: the list or its row stated, the case"
+        );
+        let atlas = atlas_of(&theme, |c| c);
+        let role = if stated {
+            Role::ComboBoxList
+        } else {
+            Role::ComboBox
+        };
+        let mut want = egui::Style::default();
+        atlas
+            .role_modifier(egui::Theme::Light, role, RoleVariant::Normal)
+            .apply(&mut want);
+        let ctx = installed_atlas(&atlas);
+        let rows = Rows::default();
+        let _ = open(&ctx, (3, 0), &rows);
+        let got = rows.style.borrow().clone();
+        let got = got.ok_or(format!("{preset:?}: the list is not open"))?;
+        let (s, w) = (&got.spacing, &want.spacing);
+        assert_eq!(s.item_spacing, w.item_spacing, "{preset:?}: the gap");
+        assert_eq!(
+            s.button_padding, w.button_padding,
+            "{preset:?}: a row's padding"
+        );
+        assert_eq!(
+            s.interact_size.y, w.interact_size.y,
+            "{preset:?}: a row's least height"
+        );
+        assert_eq!(
+            s.menu_margin, w.menu_margin,
+            "{preset:?}: the frame's padding"
+        );
+        let (v, w) = (&got.visuals, &want.visuals);
+        assert_eq!(
+            v.window_stroke, w.window_stroke,
+            "{preset:?}: the frame's line"
+        );
+        assert_eq!(
+            v.menu_corner_radius, w.menu_corner_radius,
+            "{preset:?}: the frame's corners"
+        );
+        let drawn = rows.borrow();
+        let [first, second, ..] = drawn.as_slice() else {
+            return Err(format!("{preset:?}: {} rows drawn", drawn.len()).into());
+        };
+        let gap = second.top() - first.bottom();
+        if stated {
+            assert!(gap.abs() < 0.5, "{preset:?}: the rows {gap} apart");
+            continue;
+        }
+        let field = r.combo_box.field(WidgetState::NONE).min_size[1];
+        let field = field.ok_or(format!("{preset:?} states no least height of the field"))?;
+        for row in drawn.iter() {
+            assert!(
+                row.height() >= field - 0.01,
+                "{preset:?}: a row {} tall, the field at least {field}",
+                row.height()
+            );
+        }
+        let base = want.spacing.item_spacing.y;
+        assert!(
+            (gap - base).abs() < 0.5,
+            "{preset:?}: the rows {gap} apart, the base style's gap {base}"
+        );
     }
     Ok(())
 }
