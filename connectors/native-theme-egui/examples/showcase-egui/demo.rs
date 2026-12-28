@@ -342,6 +342,9 @@ pub(crate) fn note_text(note: &native_theme_egui::Note) -> String {
             "{a} and {b}: frames written alike, line and fill, on different paths, so below \
              scale 1 such a frame keeps egui's place"
         ),
+        Note::Unread { path, .. } if path.starts_with("menu_bar.") => {
+            format!("{path}: not stated, so the menu bar's titles take the menu rows' text")
+        }
         Note::Unread { path, .. } => {
             format!("{path}: not read, so the mnemonic lines are laid as under KDE's light hinting")
         }

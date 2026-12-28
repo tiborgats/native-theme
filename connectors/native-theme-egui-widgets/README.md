@@ -420,8 +420,8 @@ press held 1 s), moved on the row, or dragged off it and back; a release off
 the row changes nothing, and so do a touch held past egui's click duration, a
 press during which the user scrolled the body (a wheel, a touch's drag; not a
 scroll still moving at the press, nor the table's own to its current row, but
-a touch's move of any length in the pass that shows that scroll, which the
-table cannot tell from the user's; K362 measured a scroll ending the other
+a pointer's move of any length with a button or a touch down in the pass that
+shows that scroll, which the table cannot tell from the user's; K362 measured a scroll ending the other
 wait, the one for that scroll, the rest not measured), a release
 after another button's release, in an earlier pass or the same one, or after a
 later press no row left to its release (on a title, under the rows, off the
@@ -442,15 +442,25 @@ other row; a key during a hold moves the current item on and the hold does not
 put it back; a line two rows share is the lower row's (not measured); a press
 lands on a row only where egui would give it to the row: rows that sense a
 click (`TableBuilder::sense`; egui_extras' own sense, the hover, leaves every
-press to egui as before) and no widget laid in the row's cells that senses a
-click or a drag under it, a text edit or a button in a cell keeping its press,
-click and focus; of several clicks in one slow frame the row of the last alone
-reports a click, as egui's `Response::clicked` holds only the pass's last
-button, a right click's menu then lost and a right click on a selected row
-after a click that chose another row leaving the application and the table
-apart (not measured); a long touch on the held row is a right click
-(`Response::long_touched`); egui's focus goes to the row of the pass's last
-step, across tables too; the presses a double click pairs move with their rows
+press to egui as before, and no press, on a disabled row, the header, the
+scroll bar or under the rows, gives the view the focus) and no widget laid in
+the row's cells that senses a click or a drag under it, a text edit or a
+button in a cell keeping its press, click and focus, egui's own label too
+where its text is selectable (`Style::interaction.selectable_labels`, egui's
+default); a release is over the held row anywhere in its room, on a widget of
+its cells too, as egui gives the release to the widget pressed; of several
+clicks in one slow frame pressed in the body the row of the last alone reports
+a click, as egui gives a pass's click to one widget, the last released on, and
+reads its buttons from the whole pass (`Response::clicked_by`): a last right
+click on a row not selected keeps its menu, an earlier one's is lost, and a
+right click on a selected row after a click that chose another row, or two
+Ctrl clicks on two rows, leave the application and the table apart (not
+measured), where a table that keeps its selection (`Table::selection`)
+chooses every click in its order; a long touch on the held row is a right
+click (`Response::long_touched`), where rows changed during the hold too, but
+lost where no row holds the number the touch went down on any more; egui's
+focus goes to the row of the pass's last step, across the tables of a
+viewport too; the presses a double click pairs move with their rows
 and are forgotten where the rows are replaced or the table was not shown; one
 row at a time a right press with Shift or Ctrl
 keeps the selection and moves the current item alone, as with several rows

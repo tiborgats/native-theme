@@ -6412,6 +6412,10 @@ enum Spot {
     Cell(usize, usize),
     /// The centre of the widget row `.0` holds in its second cell ([`Window::inner`]).
     Inner(usize),
+    /// Two points left of that widget, at its middle down: on the row, off the widget.
+    BesideInner(usize),
+    /// One point inside that widget's left edge, at its middle down.
+    InnerEdge(usize),
     /// The centre of row `.0`'s first cell in the second table ([`Window::twin`]).
     Twin(usize),
 }
@@ -6527,8 +6531,10 @@ enum Setup {
     /// Twelve rows, one row at a time kept by the table, row 3 selected.
     One,
     /// Twelve rows that sense hover alone (egui_extras' own sense), several kept by the table,
-    /// none selected.
+    /// none selected, row 9 disabled.
     Hover,
+    /// [`Setup::App`] and a second table after it ([`Window::twin`]).
+    AppTwin,
     /// [`Setup::Kept`] with a text edit in each row's second cell.
     Edit,
     /// [`Setup::Kept`] with a button in each row's second cell.
@@ -6573,7 +6579,9 @@ enum Focus {
     Twin(usize),
     /// The widget the row holds in its second cell.
     Inner(usize),
-    /// Nothing, or something else.
+    /// A widget of the table that is none of those: the view's own stop.
+    View,
+    /// Nothing, or a button beside the table.
     Other,
 }
 
@@ -7617,8 +7625,9 @@ const CASES: &[Case] = &[
         current: Some((6, 0)),
         look: &[],
         double: None,
+        // review BC, S-2: the last right click keeps its menu
         more: More {
-            menus: Some(&[]),
+            menus: Some(&[6]),
             ..NO
         },
     },
@@ -7762,6 +7771,122 @@ const CASES: &[Case] = &[
         double: None,
         more: NO,
     },
+    // review BC, S-1: egui gives the release to the widget pressed, whatever lies under it
+    Case {
+        what: "a press on a selected row beside a button in its cell, the release on the \
+               button (K446; the button not measured)",
+        setup: Setup::Button,
+        steps: &[
+            Step::In(&[left(Spot::BesideInner(5), true)]),
+            Step::Look,
+            Step::In(&[left(Spot::InnerEdge(5), false)]),
+        ],
+        chosen: &[5],
+        clicks: &[5],
+        current: Some((5, 1)),
+        look: &[5],
+        double: None,
+        more: More {
+            inner: Some(&[]),
+            ..NO
+        },
+    },
+    // review BC, S-2: a click off the body is another widget's
+    Case {
+        what: "two tables, the application selecting in the first: a click on a row, then one \
+               in the second table, in one slow frame (not measured)",
+        setup: Setup::AppTwin,
+        steps: &[Step::In(&[
+            left(Spot::Row(7), true),
+            left(Spot::Row(7), false),
+            left(Spot::Twin(3), true),
+            left(Spot::Twin(3), false),
+        ])],
+        chosen: &[7],
+        clicks: &[7],
+        current: Some((7, 0)),
+        look: &[],
+        double: None,
+        more: More {
+            focus: Some(Focus::Twin(3)),
+            twin: Some(&[3]),
+            ..NO
+        },
+    },
+    // review BC, minor 1: the line under the held row is the next row's for a release too
+    Case {
+        what: "a press just above a row's bottom line, the release on it, nothing waiting \
+               (not measured)",
+        setup: Setup::App,
+        steps: &[
+            Step::In(&[left(Spot::Low(7), true)]),
+            Step::In(&[left(Spot::Line(7), false)]),
+        ],
+        chosen: &[0],
+        clicks: &[],
+        current: Some((7, 0)),
+        look: &[],
+        double: None,
+        more: NO,
+    },
+    // review BC, minor 2: the held row takes egui's long touch where rows changed during the
+    // hold
+    Case {
+        what: "a touch held on a row not selected, a row inserted above, held long, the \
+               application selecting (K300; not measured)",
+        setup: Setup::App,
+        steps: &[
+            Step::In(&[touch(Spot::Row(7), true)]),
+            Step::Insert(0),
+            Step::Rest,
+            Step::Look,
+            Step::In(&[touch(Spot::Same, false)]),
+        ],
+        chosen: &[8],
+        clicks: &[8],
+        current: Some((8, 0)),
+        look: &[8],
+        double: None,
+        more: More {
+            menus: Some(&[8]),
+            ..NO
+        },
+    },
+    // review BC, minor 3: rows that sense the hover alone leave every press to egui
+    Case {
+        what: "a table whose rows sense hover alone, a click on a disabled row (not measured)",
+        setup: Setup::Hover,
+        steps: &[Step::In(&[
+            left(Spot::Row(9), true),
+            left(Spot::Row(9), false),
+        ])],
+        chosen: &[],
+        clicks: &[],
+        current: None,
+        look: &[],
+        double: None,
+        more: More {
+            focus: Some(Focus::Other),
+            ..NO
+        },
+    },
+    Case {
+        what: "a table whose rows sense hover alone, a click on a title (not measured)",
+        setup: Setup::Hover,
+        steps: &[Step::In(&[
+            left(Spot::Title, true),
+            left(Spot::Title, false),
+        ])],
+        chosen: &[],
+        clicks: &[],
+        current: None,
+        look: &[],
+        double: None,
+        more: More {
+            focus: Some(Focus::Other),
+            ..NO
+        },
+    },
 ];
 
 impl Window {
@@ -7790,12 +7915,17 @@ impl Window {
                 if setup == Setup::Hover {
                     window.sense.set(egui::Sense::hover());
                     window.mode.set(Some(tables::Selection::Rows));
+                    window.disabled.borrow_mut().push(9);
                 } else {
                     window.mode.set(Some(tables::Selection::Columns));
                 }
                 window.settle(idle());
             }
-            Setup::App => {
+            Setup::App | Setup::AppTwin => {
+                if setup == Setup::AppTwin {
+                    window.twin.set(true);
+                    window.settle(idle());
+                }
                 window.click_cell(0, 0, false)?;
                 window.rest();
             }
@@ -7832,8 +7962,14 @@ impl Window {
             return Focus::Twin(row);
         }
         let inner = self.inner_laid.borrow();
-        let found = inner.iter().find(|(_, (_, id))| *id == held);
-        found.map_or(Focus::Other, |(&row, _)| Focus::Inner(row))
+        if let Some((&row, _)) = inner.iter().find(|(_, (_, id))| *id == held) {
+            return Focus::Inner(row);
+        }
+        if self.buttons.borrow().iter().any(|button| button.id == held) {
+            Focus::Other
+        } else {
+            Focus::View
+        }
     }
 
     /// Where `at` lies now, `last` where the case's last press came, `far` past the click
@@ -7883,9 +8019,14 @@ impl Window {
                 egui::pos2(cell.center().x, cell.bottom())
             }
             Spot::Cell(row, column) => self.cell(row, column)?.center(),
-            Spot::Inner(row) => {
+            Spot::Inner(row) | Spot::BesideInner(row) | Spot::InnerEdge(row) => {
                 let laid = self.inner_laid.borrow().get(&row).copied();
-                laid.ok_or(format!("no widget in row {row}"))?.0.center()
+                let rect = laid.ok_or(format!("no widget in row {row}"))?.0;
+                match at {
+                    Spot::BesideInner(_) => egui::pos2(rect.left() - 2.0, rect.center().y),
+                    Spot::InnerEdge(_) => egui::pos2(rect.left() + 1.0, rect.center().y),
+                    _ => rect.center(),
+                }
             }
             Spot::Twin(row) => {
                 let cells = self.twin_cells.borrow();

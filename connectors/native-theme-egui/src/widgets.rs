@@ -15,7 +15,8 @@ use crate::mapping::text_color_of;
 /// holds, which the theme's menu rows set (`menu.item_label(NONE).color`), a disabled title
 /// that same text at egui's disabled opacity (`Ui::disable`, `Visuals::disabled_alpha`): the
 /// title's own colour is drawn by neither, so its home is reported, and no colour is made up
-/// for it. Empty where `r` states both.
+/// for it; the atlas reports each as [`Note::Unread`](crate::Note::Unread). Empty where `r`
+/// states both.
 #[must_use]
 pub fn menu_bar_title_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
     [

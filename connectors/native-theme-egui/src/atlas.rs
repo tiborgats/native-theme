@@ -116,10 +116,15 @@ pub enum Note {
     /// crate lays depends on, laid as its documentation states in its place:
     /// `typography.rendering.hinting` where the theme lays a mnemonic's line as KDE's Qt does
     /// (`typography.mnemonic_line` `QtBand`), the line then laid under the light functions'
-    /// metrics ([`fonts::mnemonic_line`](crate::fonts::mnemonic_line) says why).
+    /// metrics ([`fonts::mnemonic_line`](crate::fonts::mnemonic_line) says why); and the colour
+    /// of a menu bar's title at rest or disabled where the theme leaves it unstated, a Header
+    /// text the reader could not read or a theme that states none, the title then drawn in the
+    /// menu rows' resting text
+    /// ([`widgets::menu_bar_title_unmapped`](crate::widgets::menu_bar_title_unmapped) says how).
     #[non_exhaustive]
     Unread {
-        /// The value's home in the 0.8.0 model (`"typography.rendering.hinting"`).
+        /// The value's home in the 0.8.0 model (`"typography.rendering.hinting"`,
+        /// `"menu_bar.item_label(NONE).color"`).
         path: &'static str,
     },
 }
