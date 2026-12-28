@@ -2282,8 +2282,8 @@ preset = "kde-breeze"
 scheme = "light"
 at = "window.title_bar(normal).fill"
 context = { reader_fixture = "breeze-light", window_active = false }
-value = "#dee0e2"
-source = "kde.md R1: the fixture has no [Colors:Header][Inactive], so KColorScheme(Inactive, Header) reads [Colors:Header] itself, [ColorEffects:Inactive] absent so off (kcolorscheme.cpp initFromConfig, StateEffects, KF v6.31.0); [Colors:Header] BackgroundNormal"
+value = "#eff0f1"
+source = "kde.md R1, kde-more.md K156 to K158: the fixture breeze-light.ini writes [Colors:Header][Inactive] as Plasma writes it into kdeglobals (the [Colors:Window] keys), so KColorScheme(Inactive, Header) reads that subgroup, [ColorEffects:Inactive] absent so off (kcolorscheme.cpp initFromConfig, StateEffects, KF v6.31.0); [Colors:Header][Inactive] BackgroundNormal of the fixture (the fixture gained the subgroup in core round 80)"
 
 [[entry]]
 row = "KDE R1"
@@ -2293,7 +2293,7 @@ scheme = "light"
 at = "window.title(normal).color"
 context = { reader_fixture = "breeze-light", window_active = false }
 value = "#232629"
-source = "kde.md R1: as the fill: [Colors:Header] ForegroundNormal of the fixture"
+source = "kde.md R1, kde-more.md K156 to K158: the fixture breeze-light.ini writes [Colors:Header][Inactive] as Plasma writes it into kdeglobals (the [Colors:Window] keys), so KColorScheme(Inactive, Header) reads that subgroup, [ColorEffects:Inactive] absent so off (kcolorscheme.cpp initFromConfig, StateEffects, KF v6.31.0); [Colors:Header][Inactive] ForegroundNormal of the fixture (the fixture gained the subgroup in core round 80)"
 
 [[entry]]
 row = "KDE R4"
@@ -2332,8 +2332,8 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "window.title_bar(normal).fill"
 context = { reader_fixture = "breeze-dark", window_active = false }
-value = "#232629"
-source = "kde.md R1: the fixture has no [Colors:Header][Inactive], so KColorScheme(Inactive, Header) reads [Colors:Header] itself, [ColorEffects:Inactive] absent so off (kcolorscheme.cpp initFromConfig, StateEffects, KF v6.31.0); [Colors:Header] BackgroundNormal"
+value = "#31363b"
+source = "kde.md R1, kde-more.md K156 to K158: the fixture breeze-dark.ini writes [Colors:Header][Inactive] as Plasma writes it into kdeglobals (the [Colors:Window] keys), so KColorScheme(Inactive, Header) reads that subgroup, [ColorEffects:Inactive] absent so off (kcolorscheme.cpp initFromConfig, StateEffects, KF v6.31.0); [Colors:Header][Inactive] BackgroundNormal of the fixture (the fixture gained the subgroup in core round 80)"
 
 [[entry]]
 row = "KDE R1"
@@ -2342,8 +2342,8 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "window.title(normal).color"
 context = { reader_fixture = "breeze-dark", window_active = false }
-value = "#fcfcfc"
-source = "kde.md R1: as the fill: [Colors:Header] ForegroundNormal of the fixture"
+value = "#eff0f1"
+source = "kde.md R1, kde-more.md K156 to K158: the fixture breeze-dark.ini writes [Colors:Header][Inactive] as Plasma writes it into kdeglobals (the [Colors:Window] keys), so KColorScheme(Inactive, Header) reads that subgroup, [ColorEffects:Inactive] absent so off (kcolorscheme.cpp initFromConfig, StateEffects, KF v6.31.0); [Colors:Header][Inactive] ForegroundNormal of the fixture (the fixture gained the subgroup in core round 80)"
 
 [[entry]]
 row = "KDE R4"
@@ -10004,8 +10004,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "tab.tab(NONE).fades[1]"
-value = { flags = ["focus_visible"], unless = [], properties = ["focus"], drawn = "both", transition = { duration_ms = 100, delay_ms = 0, timing = "linear" }, restarts = true }
-source = "kde-more.md K203 (and K198, K164) and S §2.5 (C8): the tab bar's focus line under the current tab fades both ways in 100 ms, not stepped, each turn restarting from the far end (Tab in, out after 37 ms: the line whole, then a full fade-out; out, in after 39 or 66 ms: rest, then a full fade-in); on hasFocus = enabled && selected && State_HasFocus, the bar's focus by Tab only (drawTabBarTabLabelControl AnimationFocus; breezetabbardata.cpp TabBarData::updateState restart(), no digitize in breezetabbardata.h, breeze v6.8.4); measured c7-open q2_arrows_tab.py, q2b_tab_turn.py (out_q2_{light,dark}_x1, out_q2b_{light,dark}_x1)"
+value = { flags = ["focused"], unless = [], properties = ["focus"], drawn = "both", transition = { duration_ms = 100, delay_ms = 0, timing = "linear" }, restarts = true }
+source = "kde-more.md K203 (and K198, K164) and S §2.5 (C8): the tab bar's focus line under the current tab fades both ways in 100 ms, not stepped, each turn restarting from the far end (Tab in, out after 37 ms: the line whole, then a full fade-out; out, in after 39 or 66 ms: rest, then a full fade-in); on hasFocus = enabled && selected && State_HasFocus, the bar's focus by Tab only (drawTabBarTabLabelControl AnimationFocus; breezetabbardata.cpp TabBarData::updateState restart(), no digitize in breezetabbardata.h, breeze v6.8.4); measured c7-open q2_arrows_tab.py, q2b_tab_turn.py (out_q2_{light,dark}_x1, out_q2b_{light,dark}_x1); kde-more.md K1009 (measured, probe Q45, light and dark at 1): the bar's line drawn for every focus it takes, by Tab, by the application and again when the window is made active, a click giving none, so on any focus (`focused`, trigger `always`) (core rounds 71 and 72)"
 
 [[entry]]
 row = "KDE K198"
@@ -10058,8 +10058,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "tab.tab(NONE).fades[1]"
-value = { flags = ["focus_visible"], unless = [], properties = ["focus"], drawn = "both", transition = { duration_ms = 100, delay_ms = 0, timing = "linear" }, restarts = true }
-source = "kde-more.md K203 (and K198, K164) and S §2.5 (C8): the tab bar's focus line under the current tab fades both ways in 100 ms, not stepped, each turn restarting from the far end (Tab in, out after 37 ms: the line whole, then a full fade-out; out, in after 39 or 66 ms: rest, then a full fade-in); on hasFocus = enabled && selected && State_HasFocus, the bar's focus by Tab only (drawTabBarTabLabelControl AnimationFocus; breezetabbardata.cpp TabBarData::updateState restart(), no digitize in breezetabbardata.h, breeze v6.8.4); measured c7-open q2_arrows_tab.py, q2b_tab_turn.py (out_q2_{light,dark}_x1, out_q2b_{light,dark}_x1)"
+value = { flags = ["focused"], unless = [], properties = ["focus"], drawn = "both", transition = { duration_ms = 100, delay_ms = 0, timing = "linear" }, restarts = true }
+source = "kde-more.md K203 (and K198, K164) and S §2.5 (C8): the tab bar's focus line under the current tab fades both ways in 100 ms, not stepped, each turn restarting from the far end (Tab in, out after 37 ms: the line whole, then a full fade-out; out, in after 39 or 66 ms: rest, then a full fade-in); on hasFocus = enabled && selected && State_HasFocus, the bar's focus by Tab only (drawTabBarTabLabelControl AnimationFocus; breezetabbardata.cpp TabBarData::updateState restart(), no digitize in breezetabbardata.h, breeze v6.8.4); measured c7-open q2_arrows_tab.py, q2b_tab_turn.py (out_q2_{light,dark}_x1, out_q2b_{light,dark}_x1); kde-more.md K1009 (measured, probe Q45, light and dark at 1): the bar's line drawn for every focus it takes, by Tab, by the application and again when the window is made active, a click giving none, so on any focus (`focused`, trigger `always`) (core rounds 71 and 72)"
 
 [[entry]]
 row = "KDE K164"
@@ -10076,8 +10076,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "tab.tab(SELECTED).focus"
-value = { kind = "underline", stroke = { width = 1.0, color = "#3daee9" }, inner_stroke = "none", offset = 2.0, trigger = "keyboard_only" }
-source = "kde-more.md K164 and S §2.6 (C8): the focus adds one 1 px line in #3daee9 (the View set's DecorationFocus, equal to Highlight in Breeze) 2 below the current tab's label box, no ring, light and dark the same; the bar's focus by Tab only (K168: TabFocus), so keyboard only (breezestyle.cpp drawTabBarTabLabelControl; breezehelper.cpp renderFocusLine, breeze v6.8.4); measured lists-tables views.py, design-run-2 m3_tabbar.py (row 26 at scale 1, device rows 51 and 52 at scale 2)"
+value = { kind = "underline", stroke = { width = 1.0, color = "#3daee9" }, inner_stroke = "none", offset = 2.0, trigger = "always" }
+source = "kde-more.md K164 and S §2.6 (C8): the focus adds one 1 px line in #3daee9 (the View set's DecorationFocus, equal to Highlight in Breeze) 2 below the current tab's label box, no ring, light and dark the same; the bar's focus by Tab only (K168: TabFocus), so keyboard only (breezestyle.cpp drawTabBarTabLabelControl; breezehelper.cpp renderFocusLine, breeze v6.8.4); measured lists-tables views.py, design-run-2 m3_tabbar.py (row 26 at scale 1, device rows 51 and 52 at scale 2); kde-more.md K1009 (measured, probe Q45, light and dark at 1): the bar's line drawn for every focus it takes, by Tab, by the application and again when the window is made active, a click giving none, so on any focus (`focused`, trigger `always`) (core rounds 71 and 72)"
 
 [[entry]]
 row = "KDE K164"
@@ -10085,8 +10085,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "tab.tab(SELECTED|FOCUS_VISIBLE).focus"
-value = { kind = "underline", stroke = { width = 1.0, color = "#3daee9" }, inner_stroke = "none", offset = 2.0, trigger = "keyboard_only" }
-source = "kde-more.md K164 and S §2.6 (C8): the focus adds one 1 px line in #3daee9 (the View set's DecorationFocus, equal to Highlight in Breeze) 2 below the current tab's label box, no ring, light and dark the same; the bar's focus by Tab only (K168: TabFocus), so keyboard only (breezestyle.cpp drawTabBarTabLabelControl; breezehelper.cpp renderFocusLine, breeze v6.8.4); measured lists-tables views.py, design-run-2 m3_tabbar.py (row 26 at scale 1, device rows 51 and 52 at scale 2)"
+value = { kind = "underline", stroke = { width = 1.0, color = "#3daee9" }, inner_stroke = "none", offset = 2.0, trigger = "always" }
+source = "kde-more.md K164 and S §2.6 (C8): the focus adds one 1 px line in #3daee9 (the View set's DecorationFocus, equal to Highlight in Breeze) 2 below the current tab's label box, no ring, light and dark the same; the bar's focus by Tab only (K168: TabFocus), so keyboard only (breezestyle.cpp drawTabBarTabLabelControl; breezehelper.cpp renderFocusLine, breeze v6.8.4); measured lists-tables views.py, design-run-2 m3_tabbar.py (row 26 at scale 1, device rows 51 and 52 at scale 2); kde-more.md K1009 (measured, probe Q45, light and dark at 1): the bar's line drawn for every focus it takes, by Tab, by the application and again when the window is made active, a click giving none, so on any focus (`focused`, trigger `always`) (core rounds 71 and 72)"
 
 [[entry]]
 row = "KDE K203"
@@ -10112,8 +10112,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "tab.tab(SELECTED).focus"
-value = { kind = "underline", stroke = { width = 1.0, color = "#3daee9" }, inner_stroke = "none", offset = 2.0, trigger = "keyboard_only" }
-source = "kde-more.md K164 and S §2.6 (C8): the focus adds one 1 px line in #3daee9 (the View set's DecorationFocus, equal to Highlight in Breeze) 2 below the current tab's label box, no ring, light and dark the same; the bar's focus by Tab only (K168: TabFocus), so keyboard only (breezestyle.cpp drawTabBarTabLabelControl; breezehelper.cpp renderFocusLine, breeze v6.8.4); measured lists-tables views.py, design-run-2 m3_tabbar.py (row 26 at scale 1, device rows 51 and 52 at scale 2)"
+value = { kind = "underline", stroke = { width = 1.0, color = "#3daee9" }, inner_stroke = "none", offset = 2.0, trigger = "always" }
+source = "kde-more.md K164 and S §2.6 (C8): the focus adds one 1 px line in #3daee9 (the View set's DecorationFocus, equal to Highlight in Breeze) 2 below the current tab's label box, no ring, light and dark the same; the bar's focus by Tab only (K168: TabFocus), so keyboard only (breezestyle.cpp drawTabBarTabLabelControl; breezehelper.cpp renderFocusLine, breeze v6.8.4); measured lists-tables views.py, design-run-2 m3_tabbar.py (row 26 at scale 1, device rows 51 and 52 at scale 2); kde-more.md K1009 (measured, probe Q45, light and dark at 1): the bar's line drawn for every focus it takes, by Tab, by the application and again when the window is made active, a click giving none, so on any focus (`focused`, trigger `always`) (core rounds 71 and 72)"
 
 [[entry]]
 row = "KDE K164"
@@ -10121,8 +10121,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "tab.tab(SELECTED|FOCUS_VISIBLE).focus"
-value = { kind = "underline", stroke = { width = 1.0, color = "#3daee9" }, inner_stroke = "none", offset = 2.0, trigger = "keyboard_only" }
-source = "kde-more.md K164 and S §2.6 (C8): the focus adds one 1 px line in #3daee9 (the View set's DecorationFocus, equal to Highlight in Breeze) 2 below the current tab's label box, no ring, light and dark the same; the bar's focus by Tab only (K168: TabFocus), so keyboard only (breezestyle.cpp drawTabBarTabLabelControl; breezehelper.cpp renderFocusLine, breeze v6.8.4); measured lists-tables views.py, design-run-2 m3_tabbar.py (row 26 at scale 1, device rows 51 and 52 at scale 2)"
+value = { kind = "underline", stroke = { width = 1.0, color = "#3daee9" }, inner_stroke = "none", offset = 2.0, trigger = "always" }
+source = "kde-more.md K164 and S §2.6 (C8): the focus adds one 1 px line in #3daee9 (the View set's DecorationFocus, equal to Highlight in Breeze) 2 below the current tab's label box, no ring, light and dark the same; the bar's focus by Tab only (K168: TabFocus), so keyboard only (breezestyle.cpp drawTabBarTabLabelControl; breezehelper.cpp renderFocusLine, breeze v6.8.4); measured lists-tables views.py, design-run-2 m3_tabbar.py (row 26 at scale 1, device rows 51 and 52 at scale 2); kde-more.md K1009 (measured, probe Q45, light and dark at 1): the bar's line drawn for every focus it takes, by Tab, by the application and again when the window is made active, a click giving none, so on any focus (`focused`, trigger `always`) (core rounds 71 and 72)"
 
 [[entry]]
 row = "KDE K203"
@@ -10322,8 +10322,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "tab.tab(NONE).fades"
-value = [{ flags = ["hover"], unless = ["selected"], properties = ["fill"], drawn = "both", transition = { duration_ms = 100, delay_ms = 0, timing = "linear" }, restarts = true }, { flags = ["focus_visible"], unless = [], properties = ["focus"], drawn = "both", transition = { duration_ms = 100, delay_ms = 0, timing = "linear" }, restarts = true }]
-source = "kde-more.md K198 and K203 (core C8b): a tab has two progresses and no more: the hover fill (K198: hovered && !selected, both ways, 100 ms linear, not digitized, restarted from its end) and the focus line under the current tab (K203: both ways in 100 ms, not stepped, each turn restarting from the far end); the chosen tab's look at once (K57) (breezetabbardata.cpp TabBarData::updateState; breezestyle.cpp drawTabBarTabShapeControl, drawTabBarTabLabelControl, breeze v6.8.4); measured run9 M1 q2b_tab_turn.py, out_q2b_{light,dark}_x1"
+value = [{ flags = ["hover"], unless = ["selected"], properties = ["fill"], drawn = "both", transition = { duration_ms = 100, delay_ms = 0, timing = "linear" }, restarts = true }, { flags = ["focused"], unless = [], properties = ["focus"], drawn = "both", transition = { duration_ms = 100, delay_ms = 0, timing = "linear" }, restarts = true }]
+source = "kde-more.md K198 and K203 (core C8b): a tab has two progresses and no more: the hover fill (K198: hovered && !selected, both ways, 100 ms linear, not digitized, restarted from its end) and the focus line under the current tab (K203: both ways in 100 ms, not stepped, each turn restarting from the far end); the chosen tab's look at once (K57) (breezetabbardata.cpp TabBarData::updateState; breezestyle.cpp drawTabBarTabShapeControl, drawTabBarTabLabelControl, breeze v6.8.4); measured run9 M1 q2b_tab_turn.py, out_q2b_{light,dark}_x1; kde-more.md K1009 (measured, probe Q45, light and dark at 1): the bar's line drawn for every focus it takes, by Tab, by the application and again when the window is made active, a click giving none, so on any focus (`focused`, trigger `always`) (core rounds 71 and 72)"
 
 [[entry]]
 row = "KDE K198"
@@ -10331,8 +10331,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "tab.tab(NONE).fades"
-value = [{ flags = ["hover"], unless = ["selected"], properties = ["fill"], drawn = "both", transition = { duration_ms = 100, delay_ms = 0, timing = "linear" }, restarts = true }, { flags = ["focus_visible"], unless = [], properties = ["focus"], drawn = "both", transition = { duration_ms = 100, delay_ms = 0, timing = "linear" }, restarts = true }]
-source = "kde-more.md K198 and K203 (core C8b): a tab has two progresses and no more: the hover fill (K198: hovered && !selected, both ways, 100 ms linear, not digitized, restarted from its end) and the focus line under the current tab (K203: both ways in 100 ms, not stepped, each turn restarting from the far end); the chosen tab's look at once (K57) (breezetabbardata.cpp TabBarData::updateState; breezestyle.cpp drawTabBarTabShapeControl, drawTabBarTabLabelControl, breeze v6.8.4); measured run9 M1 q2b_tab_turn.py, out_q2b_{light,dark}_x1"
+value = [{ flags = ["hover"], unless = ["selected"], properties = ["fill"], drawn = "both", transition = { duration_ms = 100, delay_ms = 0, timing = "linear" }, restarts = true }, { flags = ["focused"], unless = [], properties = ["focus"], drawn = "both", transition = { duration_ms = 100, delay_ms = 0, timing = "linear" }, restarts = true }]
+source = "kde-more.md K198 and K203 (core C8b): a tab has two progresses and no more: the hover fill (K198: hovered && !selected, both ways, 100 ms linear, not digitized, restarted from its end) and the focus line under the current tab (K203: both ways in 100 ms, not stepped, each turn restarting from the far end); the chosen tab's look at once (K57) (breezetabbardata.cpp TabBarData::updateState; breezestyle.cpp drawTabBarTabShapeControl, drawTabBarTabLabelControl, breeze v6.8.4); measured run9 M1 q2b_tab_turn.py, out_q2b_{light,dark}_x1; kde-more.md K1009 (measured, probe Q45, light and dark at 1): the bar's line drawn for every focus it takes, by Tab, by the application and again when the window is made active, a click giving none, so on any focus (`focused`, trigger `always`) (core rounds 71 and 72)"
 
 [[entry]]
 row = "KDE K199"
@@ -30121,7 +30121,7 @@ row = "KDE K1150"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
-at = "window.caption_button.rules[9].caption_button"
+at = "window.caption_button.rules[15].caption_button"
 context = { reader_fixture = "breeze-dark" }
 value = { fill = "#ff98a2", corners = "pill" }
 source = "kde-more.md K1150 (measured, probe Q60, KQ-60.1: the close button's colours come from [Colors:Header][Inactive] ForegroundNegative, active and inactive window), K1151 (hovered in the active window n.lighter(150)): the fixture breeze-dark.ini writes that group with ForegroundNegative 218,68,83, n = #da4453, lighter(150) #ff98a2 (K1151's reading); K1124: a pill (core rounds 79 and 80, review 79 MINOR 2)"
@@ -30131,7 +30131,7 @@ row = "KDE K1150"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
-at = "window.caption_button.rules[10].caption_button"
+at = "window.caption_button.rules[16].caption_button"
 context = { reader_fixture = "breeze-dark" }
 value = { fill = "#6d2229", corners = "pill" }
 source = "kde-more.md K1150 (measured, probe Q60, KQ-60.1), K1151 (pressed, active and inactive, n.darker(200)): the fixture breeze-dark.ini writes ForegroundNegative 218,68,83 in [Colors:Header][Inactive], n = #da4453, darker(200) #6d2229 (K1151's reading); K1124: a pill (core rounds 79 and 80, review 79 MINOR 2)"
@@ -30141,7 +30141,7 @@ row = "KDE K1150"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
-at = "window.caption_icon.rules[5].caption_icon"
+at = "window.caption_icon.rules[11].caption_icon"
 context = { reader_fixture = "breeze-dark" }
 value = { color = "#232629" }
 source = "kde-more.md K1150, K1125 (measured, probes Q60 and Q55): the hovered close button's glyph in the title bar's own fill, the fixture breeze-dark.ini's [Colors:Header] BackgroundNormal 35,38,41; stated where the close fill is (core round 79, review 78 M2) and at n = #da4453 alone (core round 80, review 79 MINOR 3)"
@@ -30151,7 +30151,7 @@ row = "KDE K1150"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
-at = "window.caption_icon.rules[6].caption_icon"
+at = "window.caption_icon.rules[12].caption_icon"
 context = { reader_fixture = "breeze-dark" }
 value = { color = "#232629" }
 source = "kde-more.md K1150, K1126 (measured, probes Q60 and Q55): the pressed close button's glyph in the title bar's own fill, the fixture breeze-dark.ini's [Colors:Header] BackgroundNormal 35,38,41; stated where the close fill is (core round 79, review 78 M2) and at n = #da4453 alone (core round 80, review 79 MINOR 3)"
@@ -30161,7 +30161,7 @@ row = "KDE K1150"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
-at = "window.caption_button.rules[9].caption_button"
+at = "window.caption_button.rules[15].caption_button"
 context = { reader_fixture = "custom-accent" }
 value = { fill = "#ff98a2", corners = "pill" }
 source = "kde-more.md K1150 (measured, probe Q60, KQ-60.1: the close button's colours come from [Colors:Header][Inactive] ForegroundNegative), K1151 (hovered in the active window n.lighter(150)): the fixture custom-accent.ini writes that group with ForegroundNegative 218,68,83, n = #da4453, lighter(150) #ff98a2 (K1151's reading); K1124: a pill (core rounds 79 and 80, review 79 MINOR 2)"
@@ -30171,7 +30171,7 @@ row = "KDE K1150"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
-at = "window.caption_button.rules[10].caption_button"
+at = "window.caption_button.rules[16].caption_button"
 context = { reader_fixture = "custom-accent" }
 value = { fill = "#6d2229", corners = "pill" }
 source = "kde-more.md K1150 (measured, probe Q60, KQ-60.1), K1151 (pressed, active and inactive, n.darker(200)): the fixture custom-accent.ini writes ForegroundNegative 218,68,83 in [Colors:Header][Inactive], n = #da4453, darker(200) #6d2229 (K1151's reading); K1124: a pill (core rounds 79 and 80, review 79 MINOR 2)"
@@ -30181,7 +30181,7 @@ row = "KDE K1150"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
-at = "window.caption_icon.rules[5].caption_icon"
+at = "window.caption_icon.rules[11].caption_icon"
 context = { reader_fixture = "custom-accent" }
 value = { color = "#232629" }
 source = "kde-more.md K1150, K1125 (measured, probes Q60 and Q55): the hovered close button's glyph in the title bar's own fill, the fixture custom-accent.ini's [Colors:Header] BackgroundNormal 35,38,41; stated where the close fill is (core round 79, review 78 M2) and at n = #da4453 alone (core round 80, review 79 MINOR 3)"
@@ -30191,7 +30191,7 @@ row = "KDE K1150"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
-at = "window.caption_icon.rules[6].caption_icon"
+at = "window.caption_icon.rules[12].caption_icon"
 context = { reader_fixture = "custom-accent" }
 value = { color = "#232629" }
 source = "kde-more.md K1150, K1126 (measured, probes Q60 and Q55): the pressed close button's glyph in the title bar's own fill, the fixture custom-accent.ini's [Colors:Header] BackgroundNormal 35,38,41; stated where the close fill is (core round 79, review 78 M2) and at n = #da4453 alone (core round 80, review 79 MINOR 3)"
