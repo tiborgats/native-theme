@@ -634,6 +634,28 @@ pub trait IconProvider: std::fmt::Debug {
     /// Bundled providers should return `Cow::Borrowed` for zero-copy access.
     /// Runtime providers (e.g. loading from disk) should return `Cow::Owned`.
     fn icon_svg(&self, set: IconSet) -> Option<Cow<'static, [u8]>>;
+
+    /// Return the names to try for this icon in the given set, in order,
+    /// for an icon the set's themes name differently; `None` tries the one
+    /// [`icon_name`](Self::icon_name) gives.
+    ///
+    /// The loaders take the first name found: a freedesktop icon theme and
+    /// the themes it inherits from are searched as
+    /// [`FreedesktopLoader::any`](crate::icons::FreedesktopLoader::any)
+    /// searches them, theme by theme, every name in each; another set tries
+    /// the names one after the other. Where none is found the provider's
+    /// [`icon_svg`](Self::icon_svg) is used, as where
+    /// [`icon_name`](Self::icon_name) finds nothing. `Some` of an empty
+    /// list tries no name.
+    ///
+    /// The default is `None`. [`IconRole`] gives its freedesktop names
+    /// where a role has several: `StatusBusy` is Breeze's
+    /// `process-working-symbolic`, then `content-loading-symbolic`, which
+    /// Adwaita has.
+    #[allow(unused_variables)]
+    fn icon_names(&self, set: IconSet) -> Option<&[&str]> {
+        None
+    }
 }
 
 impl IconProvider for IconRole {
@@ -643,6 +665,13 @@ impl IconProvider for IconRole {
 
     fn icon_svg(&self, set: IconSet) -> Option<Cow<'static, [u8]>> {
         super::bundled::bundled_icon_svg(*self, set).map(Cow::Borrowed)
+    }
+
+    fn icon_names(&self, set: IconSet) -> Option<&[&str]> {
+        match set {
+            IconSet::Freedesktop => freedesktop_names(*self),
+            _ => None,
+        }
     }
 }
 
@@ -815,10 +844,6 @@ fn segoe_name(role: IconRole) -> Option<&'static str> {
 /// role's name of that kind (kde-more.md K118: templates/InlineMessage.qml
 /// at kirigami v6.33.0). The animated `process-working` is a separate path
 /// (`load_freedesktop_spinner`).
-#[cfg_attr(
-    not(all(target_os = "linux", feature = "system-icons")),
-    allow(dead_code)
-)]
 pub(crate) fn freedesktop_names(role: IconRole) -> Option<&'static [&'static str]> {
     match role {
         IconRole::StatusBusy => Some(&["process-working-symbolic", "content-loading-symbolic"]),

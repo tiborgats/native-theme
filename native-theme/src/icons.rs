@@ -861,18 +861,22 @@ impl<'a> FreedesktopLoader<'a> {
                     )
                 }
                 Wanted::Id(IconId::Custom(provider)) => {
-                    if let Some(theme) = theme
-                        && let Some(name) = provider.icon_name(IconSet::Freedesktop)
-                        && let Some(data) = crate::freedesktop::load_freedesktop_icon_by_name(
-                            name,
-                            theme,
-                            self.size,
-                            self.fg_color,
-                        )
-                    {
-                        return Some(data);
-                    }
-                    provider.icon_svg(IconSet::Freedesktop).map(IconData::Svg)
+                    let found =
+                        theme.and_then(|theme| match provider.icon_names(IconSet::Freedesktop) {
+                            Some(names) => crate::freedesktop::load_freedesktop_icon_by_names(
+                                names,
+                                theme,
+                                self.size,
+                                self.fg_color,
+                            ),
+                            None => crate::freedesktop::load_freedesktop_icon_by_name(
+                                provider.icon_name(IconSet::Freedesktop)?,
+                                theme,
+                                self.size,
+                                self.fg_color,
+                            ),
+                        });
+                    found.or_else(|| provider.icon_svg(IconSet::Freedesktop).map(IconData::Svg))
                 }
             }
         }
@@ -889,7 +893,9 @@ impl<'a> FreedesktopLoader<'a> {
     /// (`StatusBusy`, `StatusCheck`): theme by theme, each name as
     /// `<name>-symbolic`, then as itself. By a name, or a role's one name: the
     /// symbolic form through the whole chain, then the plain name. A custom
-    /// [`IconProvider`]: its freedesktop name so, then its own SVG.
+    /// [`IconProvider`]: its freedesktop names
+    /// ([`IconProvider::icon_names`]) as names are, else its one name so,
+    /// then its own SVG.
     ///
     /// For a caller that can use only some icons (a toolkit that draws an icon
     /// as a mask of one colour cannot use one in several colours), so that one
@@ -958,17 +964,27 @@ impl<'a> FreedesktopLoader<'a> {
                     )
                 }
                 Wanted::Id(IconId::Custom(provider)) => {
-                    if let Some(theme) = theme
-                        && let Some(name) = provider.icon_name(IconSet::Freedesktop)
-                        && let Some(data) = crate::freedesktop::load_freedesktop_icon_by_name_where(
-                            name,
-                            theme,
-                            self.size,
-                            self.fg_color,
-                            &mut accept,
-                        )
-                    {
-                        return Some(data);
+                    let found =
+                        theme.and_then(|theme| match provider.icon_names(IconSet::Freedesktop) {
+                            Some(names) => {
+                                crate::freedesktop::load_freedesktop_icon_by_names_where(
+                                    names,
+                                    theme,
+                                    self.size,
+                                    self.fg_color,
+                                    &mut accept,
+                                )
+                            }
+                            None => crate::freedesktop::load_freedesktop_icon_by_name_where(
+                                provider.icon_name(IconSet::Freedesktop)?,
+                                theme,
+                                self.size,
+                                self.fg_color,
+                                &mut accept,
+                            ),
+                        });
+                    if found.is_some() {
+                        return found;
                     }
                     provider
                         .icon_svg(IconSet::Freedesktop)
@@ -1409,10 +1425,11 @@ pub fn load_icon_indicator_with_scheme(
 /// Load a custom icon from an [`IconProvider`] for a set known only at
 /// runtime, in `color`, at `size`.
 ///
-/// The provider's [`icon_name`](IconProvider::icon_name) for `set` is loaded
-/// first; where it has none, or the set has no such icon, its own
-/// [`icon_svg`](IconProvider::icon_svg) for `set` is used. No other set is
-/// tried.
+/// The first of the provider's [`icon_names`](IconProvider::icon_names) for
+/// `set` the set has is loaded, or, where it gives none, its
+/// [`icon_name`](IconProvider::icon_name); where it has no name, or the set
+/// has no such icon, its own [`icon_svg`](IconProvider::icon_svg) for `set`
+/// is used. No other set is tried.
 ///
 /// Each set takes `color` its own way: an SF Symbol or a Segoe glyph loads
 /// in it ([`SfSymbolsLoader::color`], [`SegoeFluentLoader::color`]), and a
@@ -1499,8 +1516,9 @@ pub fn load_custom_icon_with_scheme(
     load_provider_icon(provider, set, icon_theme, scheme_colors, color, size)
 }
 
-/// A provider's icon: its name for `set` through the set's loader, else its
-/// own SVG, coloured.
+/// A provider's icon: the first of its names for `set` through the set's
+/// loader ([`IconProvider::icon_names`], else its one
+/// [`IconProvider::icon_name`]), else its own SVG, coloured.
 fn load_provider_icon(
     provider: &(impl IconProvider + ?Sized),
     set: IconSet,
@@ -1509,15 +1527,26 @@ fn load_provider_icon(
     color: Option<Color>,
     size: Option<u32>,
 ) -> Option<IconData> {
-    if let Some(name) = provider.icon_name(set)
-        && let Some(data) =
+    let found = match provider.icon_names(set) {
+        Some(names) if set == IconSet::Freedesktop => load_freedesktop(
+            FreedesktopLoader::any(names),
+            theme,
+            scheme_colors,
+            color,
+            size,
+        ),
+        Some(names) => names.iter().find_map(|&name| {
             load_set_icon(IconId::Name(name), set, theme, scheme_colors, color, size)
-    {
-        return Some(data);
-    }
-    provider
-        .icon_svg(set)
-        .map(|svg| colorize_svg_data(IconData::Svg(svg), color))
+        }),
+        None => provider.icon_name(set).and_then(|name| {
+            load_set_icon(IconId::Name(name), set, theme, scheme_colors, color, size)
+        }),
+    };
+    found.or_else(|| {
+        provider
+            .icon_svg(set)
+            .map(|svg| colorize_svg_data(IconData::Svg(svg), color))
+    })
 }
 
 /// A role or a name from `set`'s loader, in `color`, at `size` where the
@@ -1532,23 +1561,13 @@ fn load_set_icon<'a>(
     size: Option<u32>,
 ) -> Option<IconData> {
     match set {
-        IconSet::Freedesktop => {
-            let loader = FreedesktopLoader::new(id).color_opt(color);
-            let loader = match size {
-                Some(size) => loader.size(size),
-                None => loader,
-            };
-            let loader = match scheme_colors {
-                Some(colors) => loader.scheme_colors(colors),
-                None => loader,
-            };
-            match theme {
-                Some(theme) => loader.theme(theme),
-                None => loader,
-            }
-            .load()
-            .map(|data| fill_freedesktop_svg_data(data, color))
-        }
+        IconSet::Freedesktop => load_freedesktop(
+            FreedesktopLoader::new(id),
+            theme,
+            scheme_colors,
+            color,
+            size,
+        ),
         IconSet::SfSymbols => {
             let loader = SfSymbolsLoader::new(id).color_opt(color);
             match size {
@@ -1572,6 +1591,33 @@ fn load_set_icon<'a>(
             .load()
             .map(|data| colorize_svg_data(data, color)),
     }
+}
+
+/// The icon `loader` finds, given `theme`, `scheme_colors`, `color` and
+/// `size` where they are `Some`, with its SVG's `currentColor` filled in
+/// with `color` ([`fill_freedesktop_svg_data`]).
+fn load_freedesktop<'a>(
+    loader: FreedesktopLoader<'a>,
+    theme: Option<&'a str>,
+    scheme_colors: Option<IconColors>,
+    color: Option<Color>,
+    size: Option<u32>,
+) -> Option<IconData> {
+    let loader = loader.color_opt(color);
+    let loader = match size {
+        Some(size) => loader.size(size),
+        None => loader,
+    };
+    let loader = match scheme_colors {
+        Some(colors) => loader.scheme_colors(colors),
+        None => loader,
+    };
+    match theme {
+        Some(theme) => loader.theme(theme),
+        None => loader,
+    }
+    .load()
+    .map(|data| fill_freedesktop_svg_data(data, color))
 }
 
 /// An SVG coloured through [`colorize_monochrome_svg`] where `color` is
@@ -1965,10 +2011,11 @@ pub(crate) fn ini_entry<'a>(content: &'a str, section: &str, key: &str) -> Optio
 /// Check whether a freedesktop icon theme is installed on this system.
 ///
 /// A theme is installed when its first `index.theme` in the icon base
-/// directories the freedesktop icon lookup searches (`~/.icons/<theme>/`,
-/// `$XDG_DATA_HOME/icons/<theme>/`, then `$XDG_DATA_DIRS/icons/<theme>/`)
-/// lists `Directories` in its `[Icon Theme]` group, so a cursor-only theme
-/// is not one. The installed themes are read once per process, at the
+/// directories the freedesktop icon lookup searches (each
+/// `$XDG_DATA_DIRS/icons/<theme>/` in turn, `$XDG_DATA_HOME/icons/<theme>/`,
+/// then `~/.icons/<theme>/`) lists `Directories` in its `[Icon Theme]`
+/// group, so a cursor-only theme is not one. The installed themes are read
+/// once per process, at the
 /// first call of this function, [`list_freedesktop_themes`] or a
 /// freedesktop icon lookup: a theme installed later is not available until
 /// the process restarts, as the lookup does not search it.
@@ -3503,6 +3550,60 @@ mod runtime_set_icon_tests {
                 icons,
                 "chosen",
                 &[("edit-copy", CHOSEN)],
+            )
+        })
+    }
+
+    /// A role given as a provider is looked up by all its freedesktop names,
+    /// as the role itself is: `StatusBusy` and `StatusCheck` load from a
+    /// theme that has only their later name, Adwaita's
+    /// `content-loading-symbolic` and `emblem-default`, not their first,
+    /// Breeze's `process-working-symbolic` and `dialog-ok`. The themes are
+    /// fixtures in a child process ([`native_theme_test_fixtures`]).
+    #[cfg(all(target_os = "linux", feature = "system-icons"))]
+    #[test]
+    fn a_role_as_a_provider_loads_by_its_later_freedesktop_names() -> std::io::Result<()> {
+        const NAME: &str = "icons::runtime_set_icon_tests::a_role_as_a_provider_loads_by_its_later_freedesktop_names";
+        const BUSY: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="#33d17a" d="M2 2h12v12H2z"/></svg>"##;
+        const CHECK: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="#e01b24" d="M2 2h12v12H2z"/></svg>"##;
+        if native_theme_test_fixtures::in_child() {
+            let svg = |svg: &'static str| Some(IconData::Svg(Cow::Borrowed(svg.as_bytes())));
+            for (role, theme, expected) in [
+                (IconRole::StatusBusy, "busy", BUSY),
+                (IconRole::StatusCheck, "check", CHECK),
+            ] {
+                assert_eq!(
+                    load_custom_icon_in(&role, IconSet::Freedesktop, Some(theme), None, None),
+                    svg(expected),
+                    "{role:?} through load_custom_icon_in"
+                );
+                let provider: &dyn IconProvider = &role;
+                assert_eq!(
+                    FreedesktopLoader::new(provider).theme(theme).load(),
+                    svg(expected),
+                    "{role:?} through FreedesktopLoader::new"
+                );
+                assert_eq!(
+                    FreedesktopLoader::new(provider)
+                        .theme(theme)
+                        .load_where(|_| true),
+                    svg(expected),
+                    "{role:?} through FreedesktopLoader::load_where"
+                );
+            }
+            return Ok(());
+        }
+        let child = native_theme_test_fixtures::Child::kde("busy");
+        native_theme_test_fixtures::run(NAME, child, |icons| {
+            native_theme_test_fixtures::write_scalable_theme(
+                icons,
+                "busy",
+                &[("content-loading-symbolic", BUSY)],
+            )?;
+            native_theme_test_fixtures::write_scalable_theme(
+                icons,
+                "check",
+                &[("emblem-default", CHECK)],
             )
         })
     }
