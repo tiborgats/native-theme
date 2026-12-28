@@ -3270,8 +3270,8 @@ fn native_tab_strip(id: &'static str) -> widgets::TabBar {
 /// `tab.bar`'s padding, which the bar lays itself, as a `QTabWidget` that is
 /// a window's central widget has them (kde-more.md K813, K814: the first
 /// tab at window x 1 framed, 0 in document mode; gnome-black-box.md GN-80),
-/// the page row's bar over its pages in document mode
-/// (`widgets::TabPages::Document`), its tabs scrolling sideways where they
+/// the page row's bar over its pages, framed, `tab.bar(NONE)`'s
+/// (`widgets::TabPages::Framed`), its tabs scrolling sideways where they
 /// do not fit, with the
 /// menu of every page after them, a flat `widgets::Button`'s, showing
 /// `menu_icon`.
@@ -3358,16 +3358,18 @@ fn native_tab_bar(
                 })
             })
     });
-    // The page row's bar stands over the pages, which have no frame, as a
-    // document-mode `QTabWidget`'s: under `tab.layout` `QTabBar` its line
-    // lies in the row under the tabs, open under the selected tab
-    // (kde-more.md K249, K813, K1008), and parts the row from the page;
-    // under no stated layout it is gpui-component's (`widgets::TabBar`,
+    // The page row's bar stands over the pages as a framed `QTabWidget`'s,
+    // reading `tab.bar(NONE)`, the standard bar the element list names for
+    // the page row and the iced and egui showcases read: under `tab.layout`
+    // `QTabBar` its padding laid and its line, as thick as the stroke states
+    // at its bottom, in the row under the tabs, open under the selected tab
+    // (kde-more.md K249, K813, K814), parting the row from the page; under
+    // no stated layout it is gpui-component's (`widgets::TabBar`,
     // `Part::TabBarLine`, the element `chrome.page_tabs.rule`).
     native_tab_strip(id)
         .w_full()
         .when(kind == TabBarKind::Pages, |bar| {
-            bar.over_pages(widgets::TabPages::Document)
+            bar.over_pages(widgets::TabPages::Framed)
         })
         .when_some(elements::part_observer(ui, info_id), |bar, observer| {
             bar.on_part_bounds(observer)

@@ -6098,11 +6098,11 @@ fn the_selected_page_tab_curves_out_where_the_theme_states_it(cx: &mut TestAppCo
 /// GN-80): a theme-drawn tab bar stands where its tab widget stands, with no
 /// layout margin (`layout.container_margin` is not laid round it), its tabs
 /// from `tab.bar`'s padding, which `widgets::TabBar` lays itself where
-/// stated. The page bar, over its pages in document mode, stands at the
-/// content panel's edges; the inspector's at the side panel's own padding
-/// where the theme states one (adwaita). Under kde-breeze's `QTabBar` the
-/// page bar's first tab starts `tab.bar`'s document-mode padding in (K814:
-/// none), and the inspector's bar, a bar alone, which is no `QTabWidget`,
+/// stated. The page bar, over its pages, framed, stands at the content
+/// panel's edges; the inspector's at the side panel's own padding where the
+/// theme states one (adwaita). Under kde-breeze's `QTabBar` the page bar's
+/// first tab starts `tab.bar(NONE)`'s padding in (K814: 1, a framed
+/// `QTabWidget`'s), and the inspector's bar, a bar alone, which is no `QTabWidget`,
 /// lays none; under adwaita's `GtkNotebook` `tab.bar`'s leading padding
 /// (GN-80), or, where the notebook's scroll buttons stand, the first tab 1
 /// under its back button (GN-77).
@@ -6111,7 +6111,9 @@ fn the_selected_page_tab_curves_out_where_the_theme_states_it(cx: &mut TestAppCo
 /// laid from the panel's right edge, and the inspector's last tab ends no
 /// nearer to it; under `GtkNotebook` there is no menu Button (GN-77). The
 /// page row's bar stands on its line, on its bottom rows; the bar spans the
-/// panel, so the line spans the panel's whole width too. The theme-drawn tab
+/// panel, so the line spans the panel's width too, from the bar's leading
+/// padding on under `QTabBar` (K814) and across it under `GtkNotebook`
+/// (GN-46). The theme-drawn tab
 /// rows are the `widgets` feature's (`demo::native_tab_bar`); without it the
 /// rows are gpui-component's `TabBar`, which the ruling does not reach.
 #[cfg(feature = "widgets")]
@@ -6135,7 +6137,7 @@ fn the_tab_bars_stand_at_their_tab_widgets_place(cx: &mut TestAppContext) {
             };
             match r.tab.layout {
                 Some(TabLayout::QTabBar) => {
-                    Some((false, sides(TabVariant::Document), (None, None)))
+                    Some((false, sides(TabVariant::Standard), (None, None)))
                 }
                 Some(TabLayout::GtkNotebook) => Some((
                     true,
@@ -6150,9 +6152,10 @@ fn the_tab_bars_stand_at_their_tab_widgets_place(cx: &mut TestAppContext) {
             return;
         };
         if preset == "kde-breeze" {
-            assert!(
-                page_sides.0.is_none_or(|left| left == Pixels::ZERO),
-                "K814: a document-mode bar's first tab at the widget's edge: {page_sides:?}"
+            assert_eq!(
+                page_sides.0,
+                Some(px(1.)),
+                "K814: a framed bar's first tab 1 in from the widget's edge: {page_sides:?}"
             );
         }
         for (bar, selector, panel, base, sides, first, last) in [
@@ -6213,8 +6216,13 @@ fn the_tab_bars_stand_at_their_tab_widgets_place(cx: &mut TestAppContext) {
                     )
                 });
                 let under = strip.map_or(tabs.bottom(), |strip| strip.bottom());
+                // a framed `QTabBar`'s line from the bar's leading padding on (K814)
+                let lead = match sides.0 {
+                    Some(side) if !notebook => side,
+                    _ => Pixels::ZERO,
+                };
                 assert!(
-                    rule.is_some_and(|rule| (rule.left() - panel.left()).abs() <= slack
+                    rule.is_some_and(|rule| (rule.left() - panel.left() - lead).abs() <= slack
                         && (rule.right() - panel.right()).abs() <= slack
                         && (rule.bottom() - under).abs() <= slack),
                     "{preset}: the {bar} TabBar's line at {rule:?} does not span its panel \
@@ -28806,7 +28814,7 @@ fn the_line_height_and_status_gap_routes_name_what_applies_them() {
 }
 
 /// The page row's line is the line `widgets::TabBar` stands on, the bar
-/// over its pages in document mode as demo::native_tab_bar lays it, so the
+/// over its pages, framed, as demo::native_tab_bar lays it, so the
 /// `separator.*` homes the element lists are not applied; the strip itself,
 /// demo::native_tab_strip, is a bare widgets::TabBar.
 #[test]
@@ -36436,16 +36444,13 @@ fn a_hairline_separator_is_drawn_at_scale_one(cx: &mut TestAppContext) {
     }
 }
 
-/// The colour of the line a document-mode tab bar stands on under the
-/// installed theme: `tab.bar`'s stroke at its bottom, for
-/// `TabVariant::Document`.
+/// The colour of the line the page row's tab bar, framed, stands on under
+/// the installed theme: `tab.bar(NONE)`'s stroke at its bottom.
 #[cfg(feature = "widgets")]
-fn document_bar_line(cx: &App) -> Option<gpui::Hsla> {
-    use native_theme::{TabQuery, TabVariant, WidgetState};
+fn page_bar_line(cx: &App) -> Option<gpui::Hsla> {
+    use native_theme::WidgetState;
     crate::support::value(cx, |r| {
-        let bar = r
-            .tab
-            .bar(TabQuery::new(WidgetState::NONE).variant(TabVariant::Document));
+        let bar = r.tab.bar(WidgetState::NONE);
         let [_, _, bottom, _] =
             native_theme_gpui::widgets::stroke_sides_of(&bar, "tab.bar").ok()?;
         bottom.map(|(colour, _)| colour)
@@ -36453,11 +36458,10 @@ fn document_bar_line(cx: &App) -> Option<gpui::Hsla> {
     .flatten()
 }
 
-/// K249: under kde-breeze the page row's bar stands over its pages in
-/// document mode, and its line is open under the selected tab between its
-/// side lines, the tab's fill running on into the page, as a document-mode
-/// `QTabWidget`'s line under its tabs is; beside the tab the line is drawn
-/// in `tab.bar`'s stroke colour.
+/// K249: under kde-breeze the page row's bar stands over its pages, framed,
+/// and its line is open under the selected tab between its side lines, the
+/// tab's fill running on into the page, as a `QTabWidget`'s line under its
+/// tabs is; beside the tab the line is drawn in `tab.bar`'s stroke colour.
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_page_rule_is_open_under_the_selected_tab(cx: &mut TestAppContext) {
@@ -36468,7 +36472,7 @@ fn the_page_rule_is_open_under_the_selected_tab(cx: &mut TestAppContext) {
     draw(&mut cx);
     let (line, fill) = read(&mut cx, &showcase, |_this, cx| {
         (
-            document_bar_line(cx),
+            page_bar_line(cx),
             crate::support::value(cx, |r| drawn_fill(&r.tab.tab(WidgetState::SELECTED))).flatten(),
         )
     });
@@ -36533,7 +36537,7 @@ fn the_page_rule_opens_under_the_selected_tabs_seen_part_alone(cx: &mut TestAppC
     draw(&mut cx);
     let (line, fill) = read(&mut cx, &showcase, |_this, cx| {
         (
-            document_bar_line(cx),
+            page_bar_line(cx),
             crate::support::value(cx, |r| drawn_fill(&r.tab.tab(WidgetState::SELECTED))).flatten(),
         )
     });
