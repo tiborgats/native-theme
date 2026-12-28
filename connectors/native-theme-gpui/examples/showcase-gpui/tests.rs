@@ -3653,16 +3653,18 @@ fn the_macos_menus_keys_are_the_higs(cx: &mut TestAppContext) {
     assert_eq!(bindings.len(), 4, "a binding the HIG list does not name");
 }
 
-/// The showcase's menus answer the keyboard as upstream's `AppMenuBar` and
-/// `PopupMenu` do (demo.rs, `MenuBar`): with a menu open, Left and Right
-/// move to the neighbouring menu, wrapping; Down and Up move between its
-/// items over the separators; Enter runs the highlighted one and closes the
-/// menu; Escape closes it and hands the focus back.
+/// The showcase's menus answer the keyboard under kde-breeze, which states
+/// `menu.interaction` `QMenu` (`widgets::MenuBar` binds no key where the
+/// theme leaves it unstated): with a menu open, Left and Right move to the
+/// neighbouring menu, wrapping; Down and Up move between its items over the
+/// separators; Enter runs the highlighted one and closes the menu; Escape
+/// closes it and hands the focus back.
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_menus_answer_the_keyboard(cx: &mut TestAppContext) {
     const VIEW: &str = "native-menu-title-1";
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_preset(&mut cx, &showcase, "kde-breeze");
     let open_menu = |cx: &mut VisualTestContext| {
         read(cx, &showcase, |this, cx| this.menus.read(cx).open_menu(cx))
     };
@@ -4380,10 +4382,12 @@ const INSPECTOR_TABS_TITLE: &str = "TabBar · Underline";
 
 /// The page TabBar sits at the top of the content panel, above the page's
 /// scroll area, across the panel (showcase-layout S3); it reports itself, and clicking a
-/// tab shows its page.
+/// tab shows its page. Under kde-breeze, whose page row holds its menu (a GTK
+/// notebook's draws none, GN-77), whatever the host's preset.
 #[gpui::test]
 fn the_page_tabs_navigate(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_preset(&mut cx, &showcase, "kde-breeze");
     let content = bounds_of(&mut cx, CONTENT_PANEL);
     let tabs = bounds_of(&mut cx, CHROME_PAGE_TABS);
     let scroll = bounds_of(&mut cx, CONTENT_SCROLL);
@@ -6107,7 +6111,10 @@ fn the_selected_page_tab_curves_out_where_the_theme_states_it(cx: &mut TestAppCo
 /// laid from the panel's right edge, and the inspector's last tab ends no
 /// nearer to it; under `GtkNotebook` there is no menu Button (GN-77). The
 /// page row's bar stands on its line, on its bottom rows; the bar spans the
-/// panel, so the line spans the panel's whole width too.
+/// panel, so the line spans the panel's whole width too. The theme-drawn tab
+/// rows are the `widgets` feature's (`demo::native_tab_bar`); without it the
+/// rows are gpui-component's `TabBar`, which the ruling does not reach.
+#[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_tab_bars_stand_at_their_tab_widgets_place(cx: &mut TestAppContext) {
     use native_theme::{TabLayout, TabQuery, TabVariant, WidgetState};
@@ -11051,6 +11058,8 @@ fn the_tables_sort_button_sorts_its_rows(cx: &mut TestAppContext) {
 fn a_sort_keeps_the_current_cell_on_its_row(cx: &mut TestAppContext) {
     const ROLE: usize = 1;
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    // KDE's table (`list.interaction` QtItemView), whatever the host's preset
+    use_preset(&mut cx, &showcase, "kde-breeze");
     show(&mut cx, &showcase, Page::Data);
     let given = table_rows(&mut cx, &showcase);
     let name = given.get(1).map(|row| row[0].clone());
@@ -11434,6 +11443,8 @@ fn a_list_rows_text_is_the_list_font(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_focused_list_with_no_row_chosen_frames_its_first(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    // KDE's rows (`list.interaction` QtItemView), whatever the host's preset
+    use_preset(&mut cx, &showcase, "kde-breeze");
     show(&mut cx, &showcase, Page::Data);
     activate(&mut cx);
     let current = |info: &Option<WidgetInfo>| {
@@ -11652,6 +11663,8 @@ fn the_basic_lists_current_row_moves_as_qts(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_press_below_the_data_lists_rows_makes_none_current(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    // KDE's rows (`list.interaction` QtItemView), whatever the host's preset
+    use_preset(&mut cx, &showcase, "kde-breeze");
     show(&mut cx, &showcase, Page::Data);
     activate(&mut cx);
     let state = |cx: &mut VisualTestContext| {
@@ -11690,6 +11703,8 @@ fn a_right_or_middle_press_below_the_lists_rows_makes_none_current(base: &mut Te
     for button in [MouseButton::Right, MouseButton::Middle] {
         let mut app = base.clone();
         let (showcase, _root, mut cx) = open(&mut app, TALL_WINDOW);
+        // KDE's rows (`list.interaction` QtItemView), whatever the host's preset
+        use_preset(&mut cx, &showcase, "kde-breeze");
         show(&mut cx, &showcase, Page::Data);
         activate(&mut cx);
         let state = |cx: &mut VisualTestContext| {
@@ -11735,6 +11750,8 @@ fn with_no_current_row_control_and_left_select_the_lists_first(base: &mut TestAp
     ] {
         let mut app = base.clone();
         let (showcase, _root, mut cx) = open(&mut app, TALL_WINDOW);
+        // KDE's rows (`list.interaction` QtItemView), whatever the host's preset
+        use_preset(&mut cx, &showcase, "kde-breeze");
         show(&mut cx, &showcase, Page::Data);
         activate(&mut cx);
         let state = |cx: &mut VisualTestContext| {
@@ -15887,17 +15904,21 @@ fn the_list_input_opens_its_popup_below_the_field(cx: &mut TestAppContext) {
         // The Input's root: the first quad painted at the field's bounds,
         // its children's after it. gpui paints a box's fill with no border
         // and its border after its children, in a quad of its own (gpui
-        // 0.3.0 style.rs, `Style::paint`), so the root's border is the widest
-        // one laid at the field's bounds.
+        // 0.3.0 style.rs, `Style::paint`), with the box's corners, so the
+        // root's border is the widest one laid at the field's bounds with the
+        // root's corners. A quad there with other corners is another
+        // element's: the focus ring the connector lays round the field
+        // (adwaita's, 2 wide with corners of 2 round a field of 9).
         let at_field: Vec<_> = quads.into_iter().filter(|q| q.bounds == across).collect();
-        let border = at_field
-            .iter()
-            .map(|q| q.border_widths)
-            .max_by(|a, b| a.left.0.total_cmp(&b.left.0));
-        let root = at_field
-            .into_iter()
-            .min_by_key(|q| q.order)
-            .map(|q| (q, border));
+        let root = at_field.iter().min_by_key(|q| q.order).cloned();
+        let root = root.map(|root| {
+            let border = at_field
+                .iter()
+                .filter(|q| q.corner_radii == root.corner_radii)
+                .map(|q| q.border_widths)
+                .max_by(|a, b| a.left.0.total_cmp(&b.left.0));
+            (root, border)
+        });
         (ringed, root, edges)
     });
     assert!(
