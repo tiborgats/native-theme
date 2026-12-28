@@ -961,7 +961,7 @@ mod tests {
     #[test]
     fn stock_icons_load_from_threads_at_once() {
         let roles = stock_roles();
-        assert_eq!(roles.len(), 13);
+        assert_eq!(roles.len(), 16);
         let start = std::sync::Barrier::new(roles.len());
         std::thread::scope(|scope| {
             let loads: Vec<_> = roles

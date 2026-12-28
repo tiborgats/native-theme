@@ -2829,7 +2829,13 @@ fn painting_sources() -> std::io::Result<Vec<(String, String)>> {
             if skipped.iter().any(|s| s.as_path() == relative) {
                 continue;
             }
-            let name = relative.to_string_lossy().to_string();
+            // Joined by `/` on every OS, as NAMED_LITERALS names the files
+            // of a subfolder (`table/resize.rs`); Windows' separator is `\`.
+            let name = relative
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy())
+                .collect::<Vec<_>>()
+                .join("/");
             if path.is_dir() {
                 dirs.push(path);
                 continue;
