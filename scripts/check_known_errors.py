@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The release check for known errors (docs/todo_v0.8.3_kde-spec.md §5, items 3 to 5).
+"""The release check for known errors (docs/archive/todo_v0.8.3_kde-spec.md §5, items 3 to 5).
 
 No release while an error it knows of is open. Run from the repository root:
 

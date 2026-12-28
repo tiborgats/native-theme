@@ -1,7 +1,7 @@
-# value-findings.toml, KDE part (native-theme 0.8.3, unit N2 of docs/todo_v0.8.3_kde-plan.md)
+# value-findings.toml, KDE part (native-theme 0.8.3, unit N2 of docs/archive/todo_v0.8.3_kde-plan.md)
 #
 # A second reading of KDE's sources, made without seeing the preset's new values, for the comparing test of
-# docs/todo_v0.8.3_kde-spec.md (S) §5 item 1: one [[entry]] per final value of kde-breeze, one [[not_taken]] per
+# docs/archive/todo_v0.8.3_kde-spec.md (S) §5 item 1: one [[entry]] per final value of kde-breeze, one [[not_taken]] per
 # row in scope that gets no value. Rows: docs/todo_v0.8.3_correct-values-facts/kde.md (D, U, R, B), kde-more.md
 # (K, S), and backlog.md, exceptions.md, limits.md by their line. Written 2026-12-15 by hand from the rows; every
 # computed number was computed by a script (python3 -I), and its formula is in its `source`.
@@ -10839,7 +10839,7 @@ reason = "no value of kde-breeze: the Qt Quick Button of org.kde.desktop (presse
 
 [[not_taken]]
 row = "KDE K66"
-reason = "no value of kde-breeze: Qt Widgets' QDialogButtonBox in a dialog with a window of its own (K371 to K373, batch_p19_buttons.py, out_p19_*): Help and Reset set apart at the left end after a free space, Action before Accept, the plain QDialog's layout margins 10 and KPageDialog's box inset 4, the dialog's least width 200, and the fixed order inside a role that QDialogButtonBox(flags) gives, are not the dialog the preset states: dialog is Kirigami's, drawn in the window (docs/todo_v0.8.3_kde-spec.md §3.1), whose footer holds every button in one block, Action last (K375, K378); inside one role the application's order holds (DialogWidget::button_places)"
+reason = "no value of kde-breeze: Qt Widgets' QDialogButtonBox in a dialog with a window of its own (K371 to K373, batch_p19_buttons.py, out_p19_*): Help and Reset set apart at the left end after a free space, Action before Accept, the plain QDialog's layout margins 10 and KPageDialog's box inset 4, the dialog's least width 200, and the fixed order inside a role that QDialogButtonBox(flags) gives, are not the dialog the preset states: dialog is Kirigami's, drawn in the window (docs/archive/todo_v0.8.3_kde-spec.md §3.1), whose footer holds every button in one block, Action last (K375, K378); inside one role the application's order holds (DialogWidget::button_places)"
 
 [[not_taken]]
 row = "KDE K66"

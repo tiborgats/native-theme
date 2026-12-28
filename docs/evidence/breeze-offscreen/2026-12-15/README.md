@@ -1,7 +1,7 @@
 # Breeze's sheets, drawn offscreen, 2026-12-15
 
 The sheets of KDE's own controls that the showcases are compared with under `kde-breeze`
-([the 0.8.3 specification](../../../todo_v0.8.3_kde-spec.md), §6 "The comparison with Breeze"):
+([the 0.8.3 specification](../../../archive/todo_v0.8.3_kde-spec.md), §6 "The comparison with Breeze"):
 every widget the preset states, and the new widgets of the specification's §2.7 that KDE has,
 light and dark, in their rest state and in the states a page shows by itself (checked,
 disabled, selected). Hovered, pressed and focused are not drawn here: the lanes' tests compare

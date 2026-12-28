@@ -1,5 +1,5 @@
 //! The shadow formula the connectors' tests compare their drawn shadows
-//! with (`docs/todo_v0.8.3_kde-spec.md`, "Shadows"): a `ShadowLayer` of the
+//! with (`docs/archive/todo_v0.8.3_kde-spec.md`, "Shadows"): a `ShadowLayer` of the
 //! model is CSS's box shadow, given here in plain numbers.
 //!
 //! The sources are CSS Backgrounds and Borders Module Level 3 (W3C Candidate

@@ -8,7 +8,7 @@ names; V a fact row ends in the right value; U the cause lies below the widget, 
 is wrong. Sizes: S under an hour, M under half a day, L more. A row that stands in backlog.md (by the entry's line there),
 exceptions.md or a fact file is counted there; `NEW` stands in none of them. "As in gpui" names the same limit in another
 connector, each with work of its own. A way round marked "not tried" is an idea. The id names a row (`limits L59`): its
-line in this file at `04b7a6339`, the commit that added `todo_v0.8.3_kde-spec.md`; it stays when lines are added.
+line in this file at `04b7a6339`, the commit that added `todo_v0.8.3_kde-spec.md` (now in `docs/archive/`); it stays when lines are added.
 
 
 ## connectors/native-theme-gpui/README.md

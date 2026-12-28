@@ -271,7 +271,7 @@ reason = "the egui connector's install plugin paints every focus ring itself, ro
 connector = ["iced", "gpui"]
 name = "focus_by_key"
 kind = "absent"
-reason = "egui's `Response::has_focus` does not say whether the focus followed a key, and the egui connector's install plugin keeps that per viewport for the ring it paints; `focus_by_key` hands its answer to a widget that picks `FOCUS_VISIBLE` or `FOCUSED` (connectors/native-theme-egui/src/plugin.rs, `focus_by_key`'s doc; docs/todo_v0.8.3_kde-spec-egui.md E4). iced's `focus_ring` wrapper keeps the same answer in its own tree state (connectors/native-theme-iced/src/focus_ring.rs, `Focus::by_key`), and gpui-component tells a keyboard focus itself, the connector's `Root` plugin turning the band on for it (connectors/native-theme-gpui/src/colors.rs, `focus_band`'s doc)"
+reason = "egui's `Response::has_focus` does not say whether the focus followed a key, and the egui connector's install plugin keeps that per viewport for the ring it paints; `focus_by_key` hands its answer to a widget that picks `FOCUS_VISIBLE` or `FOCUSED` (connectors/native-theme-egui/src/plugin.rs, `focus_by_key`'s doc; docs/archive/todo_v0.8.3_kde-spec-egui.md E4). iced's `focus_ring` wrapper keeps the same answer in its own tree state (connectors/native-theme-iced/src/focus_ring.rs, `Focus::by_key`), and gpui-component tells a keyboard focus itself, the connector's `Root` plugin turning the band on for it (connectors/native-theme-gpui/src/colors.rs, `focus_band`'s doc)"
 
 [[exception]]
 connector = ["iced", "gpui"]
@@ -289,7 +289,7 @@ reason = "egui's `MenuBar::style` takes a `StyleModifier`, and this one is the i
 connector = ["iced", "gpui"]
 name = "native_tooltip"
 kind = "absent"
-reason = "egui shows a tooltip through `egui::Tooltip`, which a function can hand out configured: this one in the theme's frame, style and times (connectors/native-theme-egui/src/tooltip.rs, its doc; docs/todo_v0.8.3_kde-spec-egui.md E3). Neither sibling's toolkit takes a tooltip so, and their specifications make it a widget type, not a function: gpui's `widgets::Tooltip` for gpui's `.tooltip()` (docs/todo_v0.8.3_kde-spec-gpui.md G1), timed by the host's `TooltipOverlay` (G15); iced's `Tooltip` wrapper, whose overlay runs the theme's times (docs/todo_v0.8.3_kde-spec-iced.md I15). None of them is built yet"
+reason = "egui shows a tooltip through `egui::Tooltip`, which a function can hand out configured: this one in the theme's frame, style and times (connectors/native-theme-egui/src/tooltip.rs, its doc; docs/archive/todo_v0.8.3_kde-spec-egui.md E3). Neither sibling's toolkit takes a tooltip so, and their specifications make it a widget type, not a function: gpui's `widgets::Tooltip` for gpui's `.tooltip()` (docs/archive/todo_v0.8.3_kde-spec-gpui.md G1), timed by the host's `TooltipOverlay` (G15); iced's `Tooltip` wrapper, whose overlay runs the theme's times (docs/archive/todo_v0.8.3_kde-spec-iced.md I15). None of them is built yet"
 
 [[exception]]
 connector = ["iced", "gpui"]
@@ -477,7 +477,7 @@ reason = "egui's crate root hands an egui application these values, which no egu
 connector = ["iced", "gpui"]
 name = ["font_definitions", "font_plan_from_system", "font_plan_from_system_for"]
 kind = "absent"
-reason = "the 0.8.0 twins of egui's `fonts::font_definitions` and `fonts::FontPlan::from_system`, and the plan of all four themes' texts: egui loads no face by an OS family name, so the atlas installs the faces' bytes, the body's and the monospace text's under `FontFamily::Proportional` and `Monospace` (the egui spec §4.9), every other text's under a `FontFamily::Name` its font provider serves (docs/todo_v0.8.3_kde-spec-egui.md E2). iced draws through its own font database by the family fontdb filed the face under (connectors/native-theme-iced/src/mapping.rs, `system_font_family`'s doc), and gpui by the name `font_family(&Arc<str>)` gives it, so neither has a font plan"
+reason = "the 0.8.0 twins of egui's `fonts::font_definitions` and `fonts::FontPlan::from_system`, and the plan of all four themes' texts: egui loads no face by an OS family name, so the atlas installs the faces' bytes, the body's and the monospace text's under `FontFamily::Proportional` and `Monospace` (the egui spec §4.9), every other text's under a `FontFamily::Name` its font provider serves (docs/archive/todo_v0.8.3_kde-spec-egui.md E2). iced draws through its own font database by the family fontdb filed the face under (connectors/native-theme-iced/src/mapping.rs, `system_font_family`'s doc), and gpui by the name `font_family(&Arc<str>)` gives it, so neither has a font plan"
 
 [[exception]]
 connector = "egui"
@@ -503,7 +503,7 @@ reason = "gpui's checks of whether a theme-drawn widget's label has a font gpui 
 connector = ["iced", "gpui"]
 name = ["focus_underline_of", "focus_underline_rect"]
 kind = "absent"
-reason = "egui has no tab widget: an application draws its tabs as buttons, and the install plugin drops the ring round a tab whose `tab.tab` states an underline (K164, `FocusKind::Underline`), so the connector hands the line's look and its device rectangle to the code that draws the tab (connectors/native-theme-egui/src/mapping.rs, `focus_underline_of` and `focus_underline_rect`; the egui showcase's `demo::tab_focus_line`). iced draws the line inside its own tab bar (docs/todo_v0.8.3_kde-spec-iced.md I10, `widgets::TabBar`) and gpui inside the tabs its lane themes, so neither hands it out"
+reason = "egui has no tab widget: an application draws its tabs as buttons, and the install plugin drops the ring round a tab whose `tab.tab` states an underline (K164, `FocusKind::Underline`), so the connector hands the line's look and its device rectangle to the code that draws the tab (connectors/native-theme-egui/src/mapping.rs, `focus_underline_of` and `focus_underline_rect`; the egui showcase's `demo::tab_focus_line`). iced draws the line inside its own tab bar (docs/archive/todo_v0.8.3_kde-spec-iced.md I10, `widgets::TabBar`) and gpui inside the tabs its lane themes, so neither hands it out"
 
 # ── egui's per-call helpers ─────────────────────────────────────────────────
 
@@ -637,13 +637,13 @@ reason = "egui's frames and widgets take one `egui::Stroke` per box (epaint 0.38
 connector = "iced"
 name = "edge_strokes_of"
 kind = "absent"
-reason = "egui's frames and widgets take one `egui::Stroke` per box (epaint 0.38.0 src/shapes/rect_shape.rs, `RectShape::stroke`), so a stroke on some sides only is read side by side and painted as a filled band per side over a box the application or a widget of ours frames (connectors/native-theme-egui/src/mapping.rs, `edge_strokes_of` and `paint_edges`' docs). iced's `Border` takes one width and colour (iced_core 0.14.0 src/border.rs), and the iced connector draws a line on one side as one quad per stated side inside the widget it styles (docs/todo_v0.8.3_kde-spec-iced.md, its I1), with no function the application calls"
+reason = "egui's frames and widgets take one `egui::Stroke` per box (epaint 0.38.0 src/shapes/rect_shape.rs, `RectShape::stroke`), so a stroke on some sides only is read side by side and painted as a filled band per side over a box the application or a widget of ours frames (connectors/native-theme-egui/src/mapping.rs, `edge_strokes_of` and `paint_edges`' docs). iced's `Border` takes one width and colour (iced_core 0.14.0 src/border.rs), and the iced connector draws a line on one side as one quad per stated side inside the widget it styles (docs/archive/todo_v0.8.3_kde-spec-iced.md, its I1), with no function the application calls"
 
 [[exception]]
 connector = "iced"
 name = "paint_edges"
 kind = "absent"
-reason = "egui's frames and widgets take one `egui::Stroke` per box (epaint 0.38.0 src/shapes/rect_shape.rs, `RectShape::stroke`), so a stroke on some sides only is read side by side and painted as a filled band per side over a box the application or a widget of ours frames (connectors/native-theme-egui/src/mapping.rs, `edge_strokes_of` and `paint_edges`' docs). iced's `Border` takes one width and colour (iced_core 0.14.0 src/border.rs), and the iced connector draws a line on one side as one quad per stated side inside the widget it styles (docs/todo_v0.8.3_kde-spec-iced.md, its I1), with no function the application calls"
+reason = "egui's frames and widgets take one `egui::Stroke` per box (epaint 0.38.0 src/shapes/rect_shape.rs, `RectShape::stroke`), so a stroke on some sides only is read side by side and painted as a filled band per side over a box the application or a widget of ours frames (connectors/native-theme-egui/src/mapping.rs, `edge_strokes_of` and `paint_edges`' docs). iced's `Border` takes one width and colour (iced_core 0.14.0 src/border.rs), and the iced connector draws a line on one side as one quad per stated side inside the widget it styles (docs/archive/todo_v0.8.3_kde-spec-iced.md, its I1), with no function the application calls"
 
 # ── the mapping's functions at the crate root ───────────────────────────────
 # Each connector's mapping module is re-exported at its crate root, so a

@@ -4844,7 +4844,7 @@ const DIALOG_ENTRANCE: DialogEntranceStyle = DialogEntranceStyle::FadeRise;
 /// being their own (S §2.6).
 // `dialog.panel` padding: kde-more.md K136: the content of a text dialog (`PromptDialog`) 8 beside
 // the 1 px line (Dialog.qml `padding`, PromptDialog.qml at kirigami v6.33.0);
-// `docs/todo_v0.8.3_kde-spec.md` §3.1 takes the dialog from Kirigami, not U78's Qt Widgets 10
+// `docs/archive/todo_v0.8.3_kde-spec.md` §3.1 takes the dialog from Kirigami, not U78's Qt Widgets 10
 const DIALOG_PADDING: f32 = 8.0;
 
 /// A dialog header's padding: `largeSpacing` 8, and one row more below for
@@ -14480,7 +14480,7 @@ fn switch(
     switch
 }
 
-/// The dialog: Kirigami's, drawn in the window (`docs/todo_v0.8.3_kde-spec.md`
+/// The dialog: Kirigami's, drawn in the window (`docs/archive/todo_v0.8.3_kde-spec.md`
 /// §3.1): the View set's background where a palette states it, else
 /// Breeze's (kde-more.md K135: `Dialog.qml` `background` at kirigami
 /// v6.33.0), in a card's line, 1 px, the fill beside it (K216), rounded by
@@ -14935,7 +14935,7 @@ fn combo_box(
 }
 
 /// The segmented control, kirigami-addons' `SegmentedButton` whole
-/// (`docs/todo_v0.8.3_kde-spec.md` §3.1; kde-more.md K18 to K35, at
+/// (`docs/archive/todo_v0.8.3_kde-spec.md` §3.1; kde-more.md K18 to K35, at
 /// kirigami-addons v1.16.2): no track (K18); each segment in the Window
 /// set's background (K20) in its own 1 px line, Kirigami's interpolation
 /// of that set (K23, the popover's line), the outer corners of the first

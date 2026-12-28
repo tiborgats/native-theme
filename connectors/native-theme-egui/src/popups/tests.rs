@@ -190,7 +190,7 @@ fn a_popup_fades_in_over_its_parts_transition() -> TestResult {
     Ok(())
 }
 
-/// The spec's open trial O8 (`docs/todo_v0.8.3_kde-spec-egui.md`): at 60 and 144 frames a second
+/// The spec's open trial O8 (`docs/archive/todo_v0.8.3_kde-spec-egui.md`): at 60 and 144 frames a second
 /// (passes and `predicted_dt` 1000/60 and 1000/144 ms apart) a menu's and a popover's fade in
 /// (K59, K60) shows no step in its first frames, where egui's own opacity, which `appear` divides
 /// by, is nearest 0: every drawn pass is within 3/255 of the stated curve at its age, half a
@@ -814,7 +814,7 @@ fn nested(ctx: &Context, child: egui::ViewportId, ms: f64) -> Pass {
         .expect("the child viewport drew")
 }
 
-/// The spec's open trial O4 (`docs/todo_v0.8.3_kde-spec-egui.md`): a layer moved in
+/// The spec's open trial O4 (`docs/archive/todo_v0.8.3_kde-spec-egui.md`): a layer moved in
 /// `on_end_pass` inside a nested viewport. A window with `native_entrance` shown inside
 /// `show_viewport_immediate`, its viewport's output read from the renderer, enters as in the
 /// root (`a_window_enters_as_the_dialog_does`): its mark at the stated opacity and moved by

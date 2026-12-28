@@ -380,9 +380,9 @@ repeat as GTK's.
 The gpui connector builds against GPUI Kit 1.1.0 and requires gpui-component,
 gpui-base and gpui-kit 1.1.0, on official GPUI 0.3.0 by default (the feature
 keeps the name `gpui-pre`) or, with `gpui-fast`, on GPUI Fast 0.1.24; Rust
-1.100.0 as before ([rationale](docs/todo_v0.8.3_gpui-kit-1.0.0-rationale.md),
-[spec](docs/todo_v0.8.3_gpui-kit-1.0.0-spec.md),
-[plan](docs/todo_v0.8.3_gpui-kit-1.0.0-plan.md), written for 1.0.0; 1.1.0
+1.100.0 as before ([rationale](docs/archive/todo_v0.8.3_gpui-kit-1.0.0-rationale.md),
+[spec](docs/archive/todo_v0.8.3_gpui-kit-1.0.0-spec.md),
+[plan](docs/archive/todo_v0.8.3_gpui-kit-1.0.0-plan.md), written for 1.0.0; 1.1.0
 came out during the release and replaced it, as the connector does not build
 on 1.0.0). An application on GPUI Kit 0.13 stays on the connector's 0.8.2.
 The showcase shows GPUI Kit 1.0.0's new parts; the widgets and variants 1.1.0
@@ -564,7 +564,7 @@ and its release, in the [fact files](docs/todo_v0.8.3_correct-values-facts/).
 
 | release | fixes | specification | plan | status |
 |---|---|---|---|---|
-| **v0.8.3 — KDE** | what is wrong in an application under `kde-breeze`, shared connector code included | [spec](docs/todo_v0.8.3_kde-spec.md), with a part for [gpui](docs/todo_v0.8.3_kde-spec-gpui.md), [egui](docs/todo_v0.8.3_kde-spec-egui.md) and [iced](docs/todo_v0.8.3_kde-spec-iced.md) | [plan](docs/todo_v0.8.3_kde-plan.md) | delivered (above) |
+| **v0.8.3 — KDE** | what is wrong in an application under `kde-breeze`, shared connector code included | [spec](docs/archive/todo_v0.8.3_kde-spec.md), with a part for [gpui](docs/archive/todo_v0.8.3_kde-spec-gpui.md), [egui](docs/archive/todo_v0.8.3_kde-spec-egui.md) and [iced](docs/archive/todo_v0.8.3_kde-spec-iced.md) | [plan](docs/archive/todo_v0.8.3_kde-plan.md) | delivered (above) |
 | **v0.8.4 — the other desktops** | GNOME, Windows and macOS, a preset for macOS 27; the errors 0.8.3 found that 0.8.2 already had; what is wrong only in showcases, documents and scripts | [spec](docs/todo_v0.8.4_desktops-spec.md) | [plan](docs/todo_v0.8.4_desktops-plan.md) | planned, next; looked through again once 0.8.3 is out, then shown for approval |
 | **v0.8.5 — iOS and Android** | `ios-13`, `material-3` on Compose 1.5.0, a preset for iOS 26, the user's settings read on both systems | [spec](docs/todo_v0.8.5_phones-spec.md) | [plan](docs/todo_v0.8.5_phones-plan.md) | planned; looked through again once 0.8.4 is out |
 
