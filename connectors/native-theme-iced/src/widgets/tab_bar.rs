@@ -26,7 +26,7 @@ use super::mark::MarkPaint;
 use super::mnemonic::{Spot, owner};
 use super::scroll::{asked, reaches_disabled};
 use super::text_field::{state_mut, state_of};
-use crate::fade::{FadedPart, Fades, faded_focus, frame_parts};
+use crate::fade::{FadedPart, Fades, MIXED, faded_focus, frame_parts};
 use crate::focus_ring::{Focus, RingLook, UnderlineLook, key_or_pointer, text_box, weighted};
 use crate::opacity::{faded, ink};
 use crate::paint::{Look, paint_part, paint_part_layered};
@@ -409,7 +409,7 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
         fades: FadedPart::of(
             r,
             &t.tab(WidgetState::NONE),
-            "tab.tab(NONE).fades",
+            ("tab.tab(NONE).fades", MIXED.union(PartStated::FOCUS)),
             &FLAGS,
             tab,
         )?,

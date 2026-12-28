@@ -23,7 +23,7 @@ use native_theme::{
 use super::mark::{MarkPaint, Turn, Written};
 use super::mnemonic::{Disabled, MnemonicLine, Spot, owner, publishes};
 use super::text_field::{state_mut, state_of};
-use crate::fade::{Crossing, Fades, FlagRuns, Motion, faded_focus, faded_look};
+use crate::fade::{Crossing, Fades, FlagRuns, MIXED, Motion, faded_focus, faded_look};
 use crate::focus_ring::{Focus, RingLook, UnderlineLook, key_or_pointer, text_box, weighted};
 use crate::opacity::ink;
 use crate::paint::{Look, paint_indicator, paint_part, paint_part_at};
@@ -382,7 +382,12 @@ impl ContainerLook {
                 underline(WidgetState::FOCUSED)?,
                 underline(WidgetState::FOCUS_VISIBLE)?,
             ],
-            fades: FlagRuns::of(r, rest.stated_fades(), fades_home),
+            fades: FlagRuns::of(
+                r,
+                rest.stated_fades(),
+                fades_home,
+                MIXED.union(PartStated::FOCUS),
+            ),
         })
     }
 
@@ -557,7 +562,12 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
     Ok(ToggleLook {
         states,
         disabled,
-        fades: FlagRuns::of(r, rest.stated_fades(), fades_home),
+        fades: FlagRuns::of(
+            r,
+            rest.stated_fades(),
+            fades_home,
+            MIXED.union(PartStated::FOCUS),
+        ),
         lines,
         container: ContainerLook::of(r, control)?,
         size,

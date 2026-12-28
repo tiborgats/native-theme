@@ -1553,6 +1553,62 @@ fn row_text_is_the_items_label() -> TestResult {
     Ok(())
 }
 
+/// Where the theme states the combo box's list, its rows are
+/// `combo_box.item(q)` and their text `combo_box.item_label(q)` alone, no
+/// list view's highlight, row or label under them (K862), so kde-breeze's
+/// rows take no stroke inset and no clip of the list's highlight; and what
+/// a theme leaves of them is named, nothing under a preset.
+#[test]
+fn the_lists_rows_are_the_combo_boxs_items_alone() -> TestResult {
+    let r = kde();
+    let look = drop_down_look(&r)?.list;
+    for (flags, (home, row)) in ROW.into_iter().zip(ROW_HOMES.into_iter().zip(&look.rows)) {
+        let own = RowLook::of(
+            &r.combo_box.item(flags),
+            home,
+            Some(&r.combo_box.item_label(flags)),
+        )?;
+        assert_eq!(row, &own, "{home}");
+    }
+    for preset in Preset::ALL {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(*preset).resolve(&context);
+            assert_eq!(drop_down_rows_unmapped(&r), [], "{preset:?}");
+        }
+    }
+    // adwaita states neither the list nor its items: its list stated alone,
+    // and a list view's rows padded by 8, which the popup's rows do not take.
+    let list = ComboBoxRule::new().list(PartPatch::new().padding(Edges::all(2.0)));
+    let rows = native_theme::ListRule::new().row(PartPatch::new().padding(Edges::all(8.0)));
+    let bare = native_theme::Theme::preset(Preset::Adwaita)
+        .with_patch(ThemePatch::new().combo_box(list).list(rows))
+        .resolve(&ThemeContext::light());
+    assert_eq!(
+        bare.list.row(WidgetState::NONE).padding,
+        Edges::all(8.0),
+        "the list view's rows"
+    );
+    assert_eq!(
+        drop_down_rows_unmapped(&bare),
+        [
+            "combo_box.item_label(NONE).color",
+            "combo_box.item_label(HOVER).color",
+            "combo_box.item_label(HOVER|PRESSED).color",
+            "combo_box.item(HOVER)",
+            "combo_box.item(HOVER|PRESSED)",
+            "combo_box.item_label(NONE).size_px",
+            "combo_box.row_padding",
+        ]
+        .map(crate::Unmapped)
+    );
+    let look = drop_down_look(&bare)?.list;
+    assert!(look.rows.iter().all(|row| row.text().is_none()));
+    assert_eq!(look.row_padding, iced_widget::button::DEFAULT_PADDING);
+    assert_eq!(look.first_row_padding, look.row_padding);
+    assert_eq!(look.text_size, None);
+    Ok(())
+}
+
 /// kde-breeze states the combo box's list: the panel is
 /// `combo_box.list(NONE)`, as wide as the field, ten rows at most. adwaita
 /// states none: the menu's panel and items, all rows, as wide as the widest

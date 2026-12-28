@@ -25,7 +25,7 @@ use super::blink::{Blink, Typed};
 use super::caret_flag::{caret_flag, draw_flag};
 use super::tab_moves::TabFocus;
 use crate::LineAlign;
-use crate::fade::{Fades, FlagRuns, faded_look};
+use crate::fade::{Fades, FlagRuns, MIXED, faded_look};
 use crate::focus_ring::{FocusRing, RingLook};
 use crate::opacity::{Faded as _, ink};
 use crate::paint::{Look, paint_part};
@@ -147,7 +147,7 @@ impl FieldFades {
     /// The fades of `part`, a field at rest, stated at `home`.
     fn of(r: &ResolvedTheme, part: &native_theme::PartStyle, home: &'static str) -> Self {
         Self {
-            runs: FlagRuns::of(r, part.stated_fades(), home),
+            runs: FlagRuns::of(r, part.stated_fades(), home, MIXED),
             drawn: Rc::new(Cell::new(None)),
         }
     }

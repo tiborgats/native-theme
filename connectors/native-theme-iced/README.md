@@ -511,13 +511,33 @@ let controls: Column<'_, Message> = column![
   `combo_box.list`'s transition (`menu.panel`'s in a theme without a list)
   and out over `combo_box.list_exit_transition`, taking no input on its way
   out.
-- `widgets::transitions_unmapped` — the theme's transitions whose timing's
-  parameters draw no curve, by their names, for an application that reports
-  what it can't draw. Such a part changes at once and keeps its whole look.
-  A part that states its `fades`, or that it has none, is drawn by them and
-  its `transition` is not read: the popover, the tooltip and the list come
-  in, and a switch's thumb moves, at once. A check box's or a radio button's
-  check alone runs by its indicator's transition all the same.
+- `widgets::drop_down_rows_unmapped` — where the theme states
+  `combo_box.list`, the rows of that list are `combo_box.item` and
+  `combo_box.item_label` alone, no list view's (K862); this names what
+  they leave to iced, for an application that reports what it can't draw:
+  a row's text colour (then the one iced hands the list), the current and
+  the pressed row's highlight (then none), the rows' text size (then the
+  renderer's) and `combo_box.row_padding` (then iced's button padding).
+  Empty under every preset.
+- `widgets::transitions_unmapped` — the theme's transitions the widgets do
+  not draw, by their names, for an application that reports what it can't
+  draw: one whose timing's parameters draw no curve, and, where the theme
+  was resolved for full motion, one of a part the widgets draw without
+  motion (Limits); under less motion a connector animates nothing, so that
+  is no gap. Such a part changes at once and keeps its whole look. A part that states its `fades`, or that it has none,
+  is drawn by them and its `transition` is not read: the popover, the
+  tooltip and the list come in, and a switch's thumb moves, at once, and a
+  fade they state is named by `widgets::fades_unmapped`. A check box's or a
+  radio button's check alone runs by its indicator's transition all the
+  same.
+- `widgets::fades_unmapped` — the theme's fades the widgets do not draw as
+  stated, by their names: one whose curve draws none, under full motion one
+  that names a property its part does not mix (a part mixes its fill and its line; a
+  check box's and a radio button's indicator and box, and a tab, their
+  focus too; an icon its colour and its opacity), every one of a part drawn by its transition alone (the
+  popover's, the tooltip's and the list's panel, a switch's thumb, a
+  progress bar's fill) and, under full motion, of a part drawn without
+  motion (Limits). What is named changes at once. Empty under every preset.
 - `widgets::group_box` — content under a title in `group_box.container`'s
   box, the title on one line inside the line, shortened with "…" to its room,
   at the side `group_box.title_align` names (mirrored from right to left) and
@@ -1786,6 +1806,42 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
 - **Menus come and go at once:** `iced_aw` 0.14.1 draws a menu's panel whole
   in the first frame and no more in the one that closes it, so
   `menu.panel`'s transition and `menu.exit_transition` are not drawn.
+- **Parts drawn without motion:** a widget or a style here changes these
+  parts' looks at once, and draws none of their `transition` and `fades`:
+  a combo box's field, rows and arrow, a menu's panel, items, separators,
+  scrollers, icons, submenu arrows and scroller arrows, a menu bar's bar
+  and items, a segmented control's track, segments and separators, an
+  expander's frame, header and arrow, a list's rows, highlight, focus
+  frame, check and icons, a table's rows, highlight, focus frame, header
+  line, header rest and sort arrow, a side bar's items, focus frame and
+  icons, a check box's mark, a button's icon, a tool button's icon, a tab
+  bar's bar, indicator, scroll buttons and scroll arrows, a slider's
+  groove, fill and ticks, a scroll bar's and a progress bar's groove, a
+  switch's track, a splitter's handle, a card, a group box, a dialog's
+  panel, a link's box, a tool bar, a status bar, rich text's code blocks,
+  bullets and quotes, a message's box (`styles::container_status`'s
+  success, warning and danger), the window's frame and its tools area, and
+  with `iced_aw` the date picker's panel (`calendar.popup`) and a badge. A
+  radio button's dot is one too, but where the theme states
+  `radio.dot_reveal` `BreezeGrow` and the dot's transition is its
+  indicator's: it then grows and fades by that transition (kde-breeze).
+  Where the theme was resolved for full motion
+  `widgets::transitions_unmapped` names such a transition (kde-breeze: the
+  segment's 100 ms, K34, the menu's panel's, `menu.exit_transition` and,
+  with `iced_aw`, the date picker panel's, K859) and
+  `widgets::fades_unmapped` such fades; under less motion a connector
+  animates nothing, and neither names them.
+- **A fading part with an inner shadow:** iced 0.14 has no opacity for a
+  group of primitives, so a part fading with an inner shadow is laid as one
+  picture of its fill, shadow and line at full strength, faded once, only
+  where the window's scale is stated with Qt's raster rule
+  (`window_scale_ruled`, kde-breeze) and not for Qt Quick's scene graph,
+  with a line of one width and colour all round, and where its cells can be
+  laid within the 8 MiB the shadows' cells may take. Elsewhere (every other
+  preset, a line whose sides differ, a box too small for its pen's path,
+  a large rounded part at a high scale) its fill, shadow and line each fade
+  on their own, and the fill shows under the line and through the shadow.
+  No preset states an inner shadow.
 - **Strokes, corners, fills, shadows:** `Border` holds one colour and width
   (a per-side stroke of one width whose sides are solid, at least three of them
   one colour, is drawn uniform in that colour via `Stroke::prevailing`; any
@@ -2115,10 +2171,12 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   connector's views have no such message. The 100 ms past the interval
   are Qt's: every theme that states the interval gets them
   (`UiTimings::row_reveal_wait_ms`), of the presets kde-breeze alone. A key's press ends the
-  wait, its release does not (K444). Not measured: a second press on another
-  cell of a table's row (the connector takes it for a press) and one with
-  Control or Shift held; two taps of a finger on
-  one row (the connector takes them for a double click). A theme that
+  wait, its release does not (K444). A second press on another cell of a
+  table's row, 100 px from the first, is a press there, no double click:
+  the wait runs and the row is scrolled whole, with Control or Shift held
+  too (K728).
+  Not measured: two taps of a finger on one row (the connector takes them
+  for a double click). A theme that
   states no interval: no wait, and a press scrolls nothing; a change to
   such a theme ends a wait.
 - **Several selected rows, not measured:** `List::selection`,
@@ -2236,6 +2294,11 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
 - **Date, colour and time pickers (`iced_aw`):** `styles::aw::date_picker`
   fills the seven colours and sizes `DatePicker`'s style has; `iced_aw` 0.14.1
   lays and draws the rest itself, so that its calendar
+  - opens and closes at once: `iced_aw` has no motion for it, so the
+    panel's `calendar.popup` transition and fades are not drawn
+    (kde-breeze states the menu's 150 ms fade, K859), and
+    `widgets::transitions_unmapped` and `widgets::fades_unmapped` name
+    them under full motion;
   - does not mirror from right to left, unless wrapped in
     `widgets::date_picker`, which mirrors every part as KDE's calendar,
     the arrows keeping their pictures and changing places with their

@@ -31,7 +31,7 @@ use self::even::EvenBox;
 use super::mark::MarkPaint;
 use super::mnemonic::{Disabled, MnemonicLine, Spot, owner, publishes};
 use super::text_field::{state_mut, state_of};
-use crate::fade::{Fades, FlagRuns, faded_look};
+use crate::fade::{Fades, FlagRuns, MIXED, faded_look};
 use crate::focus_ring::{Focus, RingLook, UnderlineLook, key_or_pointer, text_box};
 use crate::mapping::borders::{line_or_none, stroke_width};
 use crate::opacity::ink;
@@ -607,6 +607,7 @@ pub(crate) fn button_look(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<ButtonL
                 .body(r, WidgetState::NONE, WidgetState::NONE)
                 .stated_fades(),
             homes.fades,
+            MIXED,
         ),
         qt: states_qt_buttons(r),
     })

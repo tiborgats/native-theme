@@ -22,8 +22,8 @@ use std::sync::Arc;
 use iced_core::time::{Duration, Instant};
 use iced_core::{Color, Shell};
 use native_theme::{
-    FlagFade, MotionPreference, PartStated, PartStyle, ResolvedTheme, Timing, Transition,
-    WidgetState,
+    FlagFade, IconStated, IconStyle, MotionPreference, PartStated, PartStyle, ResolvedTheme,
+    Timing, Transition, WidgetState,
 };
 
 use crate::paint::Look;
@@ -206,14 +206,103 @@ thread_local! {
     /// The homes whose transition [`Motion::of`] could not draw since
     /// [`undrawn`] began, `None` outside it.
     static UNDRAWN: RefCell<Option<Vec<&'static str>>> = const { RefCell::new(None) };
+    /// The homes of the stated fades [`FlagRuns::of`] and
+    /// [`Motion::of_part`] could not draw as stated since [`unshown`]
+    /// began, `None` outside it.
+    static UNSHOWN: RefCell<Option<Vec<&'static str>>> = const { RefCell::new(None) };
+}
+
+type Homes = std::thread::LocalKey<RefCell<Option<Vec<&'static str>>>>;
+
+/// The homes `list` gathers while `read` runs, each once, in the order met.
+fn gathered(list: &'static Homes, read: impl FnOnce()) -> Vec<&'static str> {
+    let _ = list.with(|cell| cell.replace(Some(Vec::new())));
+    read();
+    list.with(|cell| cell.replace(None)).unwrap_or_default()
+}
+
+/// `home` added to `list` where it is gathering and lacks it.
+fn note(list: &'static Homes, home: &'static str) {
+    list.with(|cell| {
+        if let Some(homes) = cell.borrow_mut().as_mut()
+            && !homes.contains(&home)
+        {
+            homes.push(home);
+        }
+    });
 }
 
 /// The homes of the transitions `read`, a reading of the theme's looks,
 /// meets whose curve draws none, each once, in the order met.
 pub(crate) fn undrawn(read: impl FnOnce()) -> Vec<&'static str> {
-    let _ = UNDRAWN.with(|cell| cell.replace(Some(Vec::new())));
-    read();
-    UNDRAWN.with(|cell| cell.replace(None)).unwrap_or_default()
+    gathered(&UNDRAWN, read)
+}
+
+/// The homes of the stated fades `read`, a reading of the theme's looks,
+/// meets that are not drawn as stated, each once, in the order met: one
+/// whose curve draws none, one that names a property its part does not
+/// mix ([`FlagRuns::of`]), and a part's whole list where the part is drawn
+/// by its transition alone ([`Motion::of_part`]).
+pub(crate) fn unshown(read: impl FnOnce()) -> Vec<&'static str> {
+    gathered(&UNSHOWN, read)
+}
+
+/// Reads a part the widgets draw without motion, its look `part` in each of
+/// `states`, stated at `homes` (its transition's, its fades'): every change
+/// of its look is drawn at once. A fade it states whose curve draws none is
+/// not drawn as stated, and where `r` was resolved for
+/// `MotionPreference::Full` nor is one that names any property
+/// ([`FlagRuns::of`], of a part that mixes nothing); where it states no
+/// fades, a `transition` in one of `states` whose curve draws none is not
+/// drawn ([`undrawn`]), and under full motion nor is one of more than 0 ms.
+/// Under less motion a connector animates nothing, so a change drawn at
+/// once is drawn as the theme asks.
+pub(crate) fn drawn_at_once(
+    r: &ResolvedTheme,
+    part: impl Fn(WidgetState) -> PartStyle,
+    states: &[WidgetState],
+    (home, fades_home): (&'static str, &'static str),
+) {
+    let rest = part(WidgetState::NONE);
+    if let Some(fades) = rest.stated_fades() {
+        let _ = FlagRuns::of(r, Some(fades), fades_home, PartStated::default());
+        return;
+    }
+    if states.iter().any(|state| moves(r, part(*state).transition)) {
+        note(&UNDRAWN, home);
+    }
+}
+
+/// Reads a transition of a widget the widgets draw without motion, stated
+/// at `home`: one whose curve draws none, and under
+/// `MotionPreference::Full` one of more than 0 ms, is not drawn
+/// ([`undrawn`]).
+pub(crate) fn transition_not_drawn(
+    r: &ResolvedTheme,
+    transition: Option<Transition>,
+    home: &'static str,
+) {
+    if moves(r, transition) {
+        note(&UNDRAWN, home);
+    }
+}
+
+/// Whether `transition` is stated as a motion `r` would run: with a curve
+/// that draws none, or, where `r` was resolved for
+/// `MotionPreference::Full`, more than 0 ms long.
+fn moves(r: &ResolvedTheme, transition: Option<Transition>) -> bool {
+    transition.is_some_and(|transition| {
+        Curve::of(transition.timing).is_none()
+            || (r.context.motion == MotionPreference::Full && transition.duration_ms > 0)
+    })
+}
+
+/// Reads an icon the widgets draw without motion, stated at `fades_home`:
+/// a fade it states whose curve draws none, and under
+/// `MotionPreference::Full` one that names any property, is not drawn as
+/// stated ([`FlagRuns::of`], of an icon that mixes nothing).
+pub(crate) fn icon_drawn_at_once(r: &ResolvedTheme, icon: &IconStyle, fades_home: &'static str) {
+    let _ = FlagRuns::of(r, icon.stated_fades(), fades_home, IconStated::default());
 }
 
 /// How a change of look runs: its delay, its duration and its curve. `None`
@@ -241,13 +330,7 @@ impl Motion {
     ) -> Option<Self> {
         let transition = transition?;
         let Some(curve) = Curve::of(transition.timing) else {
-            UNDRAWN.with(|cell| {
-                if let Some(homes) = cell.borrow_mut().as_mut()
-                    && !homes.contains(&home)
-                {
-                    homes.push(home);
-                }
-            });
+            note(&UNDRAWN, home);
             return None;
         };
         if r.context.motion != MotionPreference::Full || transition.duration_ms == 0 {
@@ -263,10 +346,22 @@ impl Motion {
     /// The motion of `part`'s own `transition`, stated at `home`
     /// ([`Self::of`]): at once too where the part states its fades, or that
     /// it has none, as its transition is then not read (the shared
-    /// specification's §2.5).
-    pub(crate) fn of_part(r: &ResolvedTheme, part: &PartStyle, home: &'static str) -> Option<Self> {
+    /// specification's §2.5). The part is drawn by its transition alone, so
+    /// a fade it states is not drawn, and
+    /// [`crate::widgets::fades_unmapped`] names its list at `fades_home`
+    /// ([`unshown`]).
+    pub(crate) fn of_part(
+        r: &ResolvedTheme,
+        part: &PartStyle,
+        (home, fades_home): (&'static str, &'static str),
+    ) -> Option<Self> {
         match part.stated_fades() {
-            Some(_) => None,
+            Some(fades) => {
+                if !fades.is_empty() {
+                    note(&UNSHOWN, fades_home);
+                }
+                None
+            }
             None => Self::of(r, part.transition, home),
         }
     }
@@ -466,21 +561,39 @@ pub(crate) struct FlagRuns<P = PartStated> {
     motions: Arc<[Option<Motion>]>,
 }
 
-impl<P: Copy> FlagRuns<P> {
+impl<P: Copy + Into<u32>> FlagRuns<P> {
     /// The runs of `fades`, a part's or an icon's `stated_fades()` in a
-    /// theme `r`: `None` where the theme states none (the part is then
-    /// drawn by its `transition`), an empty list where it states that it
-    /// has none. A fade whose curve draws none never runs ([`Motion::of`]).
+    /// theme `r`, stated at `home`, of a part that mixes the properties of
+    /// `mixed` and changes every other at once: `None` where the theme
+    /// states none (the part is then drawn by its `transition`), an empty
+    /// list where it states that it has none. A fade whose curve draws none
+    /// never runs ([`Motion::of`]); it, and where `r` was resolved for
+    /// `MotionPreference::Full` one that names a property outside `mixed`,
+    /// are not drawn as stated, and [`crate::widgets::fades_unmapped`] names
+    /// the list ([`unshown`]). Under less motion a connector animates
+    /// nothing, so a property changed at once is drawn as the theme asks.
     pub(crate) fn of(
         r: &ResolvedTheme,
         fades: Option<&[FlagFade<P>]>,
         home: &'static str,
+        mixed: P,
     ) -> Option<Self> {
-        fades.map(|fades| Self::stated(r, fades, home))
+        fades.map(|fades| Self::stated(r, fades, home, mixed))
     }
 
     /// The runs of the stated `fades` ([`Self::of`]).
-    fn stated(r: &ResolvedTheme, fades: &[FlagFade<P>], home: &'static str) -> Self {
+    fn stated(r: &ResolvedTheme, fades: &[FlagFade<P>], home: &'static str, mixed: P) -> Self {
+        let mixed: u32 = if r.context.motion == MotionPreference::Full {
+            mixed.into()
+        } else {
+            u32::MAX
+        };
+        if fades.iter().any(|fade| {
+            let named: u32 = fade.properties.into();
+            named & !mixed != 0 || Curve::of(fade.transition.timing).is_none()
+        }) {
+            note(&UNSHOWN, home);
+        }
         let motions: Vec<_> = fades
             .iter()
             .map(|fade| Motion::of(r, Some(fade.transition), home))
@@ -490,7 +603,9 @@ impl<P: Copy> FlagRuns<P> {
             motions: motions.into(),
         }
     }
+}
 
+impl<P: Copy> FlagRuns<P> {
     /// The fades, in the theme's order.
     pub(crate) fn fades(&self) -> &[FlagFade<P>] {
         &self.fades
@@ -729,6 +844,9 @@ pub(crate) fn frame_parts<P: Copy>(
     running
 }
 
+/// The properties [`faded_look`] mixes: a part's fill and its line.
+pub(crate) const MIXED: PartStated = PartStated::FILL.union(PartStated::STROKE);
+
 /// The look of a part at `state`, `look` giving its look at any state: its
 /// own where it has no `runs` or none is drawn, else its fill and its line
 /// each summed over the states [`native_theme::fade_states`] gives for it,
@@ -758,8 +876,9 @@ pub(crate) struct FadedPart {
 }
 
 impl FadedPart {
-    /// The part of `rest`, its style at rest: its fades ([`FlagRuns::of`])
-    /// and `look` at each state made of some of `flags`, but for
+    /// The part of `rest`, its style at rest: its fades, stated at `home`,
+    /// of a part that mixes `mixed` ([`FlagRuns::of`]), and `look` at each
+    /// state made of some of `flags`, but for
     /// `FOCUS_VISIBLE` without `FOCUSED`, which no fade draws from
     /// ([`FlagFade::ends`]); `None` where the theme states no fades for it.
     ///
@@ -769,11 +888,11 @@ impl FadedPart {
     pub(crate) fn of(
         r: &ResolvedTheme,
         rest: &PartStyle,
-        home: &'static str,
+        (home, mixed): (&'static str, PartStated),
         flags: &[WidgetState],
         look: impl Fn(WidgetState) -> crate::Mapped<Look>,
     ) -> crate::Mapped<Option<Self>> {
-        let Some(runs) = FlagRuns::of(r, rest.stated_fades(), home) else {
+        let Some(runs) = FlagRuns::of(r, rest.stated_fades(), home, mixed) else {
             return Ok(None);
         };
         let mut states = vec![WidgetState::NONE];
@@ -1325,7 +1444,7 @@ mod tests {
     }
 
     fn runs_of(fades: &[FlagFade]) -> FlagRuns {
-        FlagRuns::stated(&light(MotionPreference::Full), fades, "test")
+        FlagRuns::stated(&light(MotionPreference::Full), fades, "test", MIXED)
     }
 
     fn hover_line() -> FlagFade {
@@ -1616,7 +1735,7 @@ mod tests {
         let start = Instant::now();
         for motion in [MotionPreference::None, MotionPreference::Reduced] {
             let r = light(motion);
-            let runs = FlagRuns::stated(&r, &[hover_line()], "test");
+            let runs = FlagRuns::stated(&r, &[hover_line()], "test", MIXED);
             let mut fades = Fades::default();
             let _ = fades.frame(&runs, WidgetState::NONE, start);
             assert!(!fades.frame(&runs, WidgetState::HOVER, start).1);
@@ -1640,8 +1759,8 @@ mod tests {
     #[test]
     fn an_unstated_list_is_none_a_stated_none_is_empty() {
         let r = light(MotionPreference::Full);
-        assert_eq!(FlagRuns::<PartStated>::of(&r, None, "test"), None);
-        let empty = FlagRuns::<PartStated>::of(&r, Some(&[]), "test");
+        assert_eq!(FlagRuns::<PartStated>::of(&r, None, "test", MIXED), None);
+        let empty = FlagRuns::<PartStated>::of(&r, Some(&[]), "test", MIXED);
         assert!(empty.is_some_and(|runs| runs.fades().is_empty()));
     }
 

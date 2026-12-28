@@ -1165,8 +1165,8 @@ impl<Message> EntryWidget<Message> {
     /// The state's index into [`STATES`]: hovered where the pointer `draw`
     /// gets is on the row (`over`), or was at the last redraw request and is
     /// not elsewhere now ([`Self::elsewhere`]): a menu has one highlighted
-    /// row, as `QMenu` was read to keep one current row, not measured (the
-    /// `[measure 0.8.3]` entry of claims read in Qt's code), and the row of
+    /// row, as `QMenu` keeps one current row, the pointer's entry the one
+    /// the keys start from (K1058), and the row of
     /// an open submenu is at rest while the submenu waits to close.
     fn state(&self, state: &RowState, over: bool, elsewhere: bool) -> usize {
         if !self.enabled() {

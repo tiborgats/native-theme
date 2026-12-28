@@ -14,48 +14,6 @@ use crate::{Mapped, text_color_of};
 /// The ellipsis a shortened label ends in.
 const ELLIPSIS: &str = "\u{2026}";
 
-/// `over` with each of its fill, stroke, corners, shadows and margin
-/// sides that it leaves unstated taken from `under`, where `under` states
-/// it: a row's own part over the part it looks as where it states
-/// nothing.
-pub(crate) fn merged(over: &PartStyle, under: &PartStyle) -> PartStyle {
-    let mut part = over.clone();
-    let take = |bit: PartStated| !over.stated.contains(bit) && under.stated.contains(bit);
-    if take(PartStated::FILL) {
-        part.fill = under.fill.clone();
-        part.stated |= PartStated::FILL;
-    }
-    if take(PartStated::STROKE) {
-        part.stroke = under.stroke.clone();
-        part.stated |= PartStated::STROKE;
-    }
-    if take(PartStated::CORNERS) {
-        part.corners = under.corners;
-        part.stated |= PartStated::CORNERS;
-    }
-    if take(PartStated::SHADOWS) {
-        part.shadows = under.shadows.clone();
-        part.stated |= PartStated::SHADOWS;
-    }
-    if take(PartStated::MARGIN_TOP) {
-        part.margin.top = under.margin.top;
-        part.stated |= PartStated::MARGIN_TOP;
-    }
-    if take(PartStated::MARGIN_RIGHT) {
-        part.margin.right = under.margin.right;
-        part.stated |= PartStated::MARGIN_RIGHT;
-    }
-    if take(PartStated::MARGIN_BOTTOM) {
-        part.margin.bottom = under.margin.bottom;
-        part.stated |= PartStated::MARGIN_BOTTOM;
-    }
-    if take(PartStated::MARGIN_LEFT) {
-        part.margin.left = under.margin.left;
-        part.stated |= PartStated::MARGIN_LEFT;
-    }
-    part
-}
-
 /// What [`paint_row`] draws of a row in one state, read once from its part
 /// ([`RowLook::of`]).
 #[derive(Clone, Debug, PartialEq)]
