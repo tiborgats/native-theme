@@ -58,10 +58,10 @@ each crate sits.
 
 | Crate | Required |
 |---|---|
-| `gpui-component` | exactly 1.1.0 |
-| `gpui-base` | exactly 1.1.0 |
+| `gpui-component` | =1.1.0 |
+| `gpui-base` | =1.1.0 |
 | `gpui` (official GPUI, named `gpui` in the manifest) | 0.3.0 |
-| `gpui-kit` (GPUI as the code names it; the showcase) | exactly 1.1.0 |
+| `gpui-kit` (GPUI as the code names it; the showcase) | =1.1.0 |
 | `rust-version` | 1.100.0 |
 
 GPUI Kit is pinned exactly: on GPUI Kit 1.2.0 the connector's tests fail
@@ -98,7 +98,7 @@ CHANGELOG.
 ```toml
 [dependencies]
 native-theme-gpui = { version = "0.8", features = ["native"] }
-gpui-kit = "1.1.0"        # or gpui-component + gpui-base + gpui directly
+gpui-kit = "=1.1.0"       # or gpui-component + gpui-base + gpui directly
 ```
 
 Initialize `gpui-kit`, install `WidgetIcons` (optional, for themed built-in
