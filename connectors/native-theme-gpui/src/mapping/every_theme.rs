@@ -212,6 +212,7 @@ fn failures(
             toggle,
             input,
             text_area,
+            text_area_xsmall,
             editor,
             inline_code,
             blockquote,

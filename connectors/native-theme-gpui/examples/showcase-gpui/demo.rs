@@ -5819,7 +5819,7 @@ const NO_INPUT_SURFACE: &str = "none: native_theme_gpui::widgets::TextField fram
 
 /// The "surface" line of a text area `widgets::TextField::area` does not
 /// frame under an installed 0.8.0 theme.
-const NO_TEXT_AREA_SURFACE: &str = "none: native_theme_gpui::widgets::TextField::area frames the text area only with the widgets feature, where geometry::text_area applies and text_area.field states its fill, its stroke and its corners in a form gpui can take; the text area keeps upstream's fill and edge colour";
+const NO_TEXT_AREA_SURFACE: &str = "none: native_theme_gpui::widgets::TextField::area frames the text area only with the widgets feature, where geometry::text_area_xsmall applies and text_area.field states its fill, its stroke and its corners in a form gpui can take; the text area keeps upstream's fill and edge colour";
 
 /// A field `widgets::TextField` draws: a single-line one, a number field
 /// included, or a text area.
@@ -5830,8 +5830,8 @@ pub(crate) enum FramedField {
 }
 
 /// Whether `widgets::TextField` frames `field` under `r`: its geometry
-/// builder applies (`geometry::input`, `geometry::text_area`), and the
-/// field's own predicate holds (`widgets::TextField::frames`).
+/// builder applies (`geometry::input`, `geometry::text_area_xsmall`), and
+/// the field's own predicate holds (`widgets::TextField::frames`).
 #[cfg(feature = "widgets")]
 pub(crate) fn framed(r: &native_theme::ResolvedTheme, field: FramedField) -> bool {
     match field {
@@ -5839,7 +5839,8 @@ pub(crate) fn framed(r: &native_theme::ResolvedTheme, field: FramedField) -> boo
             native_theme_gpui::geometry::input(r).is_ok() && widgets::TextField::frames(r, false)
         }
         FramedField::Area => {
-            native_theme_gpui::geometry::text_area(r).is_ok() && widgets::TextField::frames(r, true)
+            native_theme_gpui::geometry::text_area_xsmall(r).is_ok()
+                && widgets::TextField::frames(r, true)
         }
     }
 }
@@ -5945,7 +5946,8 @@ fn faded_surface(
 }
 
 /// A `Textarea` over `state`, `width` by `height`, refined by
-/// `geometry::text_area`: it renders as an `Input` (input/textarea.rs:221),
+/// `geometry::text_area_xsmall` or `geometry::text_area`
+/// ([`framed_textarea`]): it renders as an `Input` (input/textarea.rs:221),
 /// padded by the sides `text_area.field(NONE)` states, the multi-line
 /// field's own (docs/platform-facts.md §2.29); its `height` goes on after
 /// the builder ([`framed_textarea`]).
@@ -5962,7 +5964,7 @@ pub(crate) fn textarea(
 }
 
 /// A `Textarea` over `state`, `width` wide and as tall as the rows `state`
-/// was built to show, refined by `geometry::text_area` as [`textarea`]
+/// was built to show, refined as [`textarea`]
 /// refines its own; the refinement sets no height, and the rows the state
 /// holds size it (gpui-base input/base/state.rs,
 /// `InputBaseState::auto_grow`).
@@ -5978,8 +5980,9 @@ pub(crate) fn rows_textarea(
 }
 
 /// What a text area takes of the installed 0.8.0 theme: `geometry::text_area`
-/// where it applies, and the frame `widgets::TextField::area` draws where
-/// it frames the field ([`framed`]), whose fill is the one it takes.
+/// where it applies (`geometry::text_area_xsmall` applies where it does),
+/// and the frame `widgets::TextField::area` draws where it frames the field
+/// ([`framed`]), whose fill is the one it takes.
 fn text_area_taken(cx: &App) -> info::inputs::FieldTaken {
     let framed = resolved(cx).is_some_and(|r| framed(r, FramedField::Area));
     info::inputs::FieldTaken {
@@ -5990,9 +5993,11 @@ fn text_area_taken(cx: &App) -> info::inputs::FieldTaken {
 }
 
 /// A `Textarea` over `state`, `width` wide and `height` tall, or as tall as
-/// its rows where `height` is `None`, refined by `geometry::text_area`,
-/// reporting `textarea_info`. Under a 0.8.0 theme whose text area
-/// `widgets::TextField::area` frames ([`framed`]) it is drawn by it.
+/// its rows where `height` is `None`, reporting `textarea_info`. Under a
+/// 0.8.0 theme whose text area `widgets::TextField::area` frames
+/// ([`framed`]) it is drawn by it, sized `Size::XSmall` and refined by
+/// `geometry::text_area_xsmall`; elsewhere it keeps upstream's default
+/// size, refined by `geometry::text_area`.
 fn framed_textarea(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -6002,19 +6007,27 @@ fn framed_textarea(
     height: Option<Pixels>,
     mut textarea_info: WidgetInfo,
 ) -> Stateful<Div> {
-    // `geometry::text_area` counts from the editor padding of a Textarea
-    // sized XSmall, as `widgets::TextField::area` sizes it.
-    let refined = resolved(cx).is_some_and(|r| native_theme_gpui::geometry::text_area(r).is_ok());
-    let mut textarea = native_info(
-        Textarea::new(state)
-            .when(refined, |area| area.with_size(Size::XSmall))
-            .w(width),
-        cx,
-        native_theme_gpui::geometry::text_area,
-        "text_area",
-        &mut textarea_info,
-    );
     let framed = resolved(cx).filter(|r| framed(r, FramedField::Area));
+    // `widgets::TextField::area` sizes its Textarea XSmall, whose editor
+    // padding `geometry::text_area_xsmall` counts from; an unframed one
+    // keeps upstream's default Size::Medium, `geometry::text_area`'s.
+    let mut textarea = if framed.is_some() {
+        native_info(
+            Textarea::new(state).with_size(Size::XSmall).w(width),
+            cx,
+            native_theme_gpui::geometry::text_area_xsmall,
+            "text_area_xsmall",
+            &mut textarea_info,
+        )
+    } else {
+        native_info(
+            Textarea::new(state).w(width),
+            cx,
+            native_theme_gpui::geometry::text_area,
+            "text_area",
+            &mut textarea_info,
+        )
+    };
     if let (None, Some(r)) = (framed, resolved(cx)) {
         textarea_info = textarea_info
             .config("surface", NO_TEXT_AREA_SURFACE)

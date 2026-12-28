@@ -423,23 +423,43 @@ pub fn textarea(t: &Theme, taken: FieldTaken) -> WidgetInfo {
             ))
         }
     };
-    let padding = if taken.builder {
-        "the sides text_area.field(NONE) states, the multi-line field's own padding (docs/platform-facts.md §2.29): upstream pads a Textarea's editor in render by its Size's input padding (input/input.rs, Input::render; sizing.rs, input_px and input_py), Size::XSmall's 4 across and 0 down here (input/textarea.rs, Textarea::with_size), and geometry::text_area pads the root by the rest of each stated side; a stated side below the editor's stays the editor's, and an unstated side is upstream's"
-    } else {
-        "upstream's own, Size::Medium's 10 across and 8 down on the editor (input/input.rs, Input::render; sizing.rs, input_px and input_py)"
+    let builder = area_builder(taken);
+    let padding = match (taken.builder, taken.framed) {
+        (true, true) => {
+            "the sides text_area.field(NONE) states, the multi-line field's own padding (docs/platform-facts.md §2.29): upstream pads a Textarea's editor in render by its Size's input padding (input/input.rs, Input::render; sizing.rs, input_px and input_py), Size::XSmall's 4 across and 0 down here, as widgets::TextField::area sizes it (input/textarea.rs, Textarea::with_size), and geometry::text_area_xsmall pads the root by the rest of each stated side; a stated side below the editor's stays the editor's, and an unstated side is upstream's"
+        }
+        (true, false) => {
+            "the sides text_area.field(NONE) states, the multi-line field's own padding (docs/platform-facts.md §2.29): upstream pads a Textarea's editor in render by its Size's input padding (input/input.rs, Input::render; sizing.rs, input_px and input_py), Size::Medium's 10 across and 8 down here, upstream's default (input/textarea.rs, Textarea::new), and geometry::text_area pads the root by the rest of each stated side; a stated side below the editor's stays the editor's, and an unstated side is upstream's"
+        }
+        (false, _) => {
+            "upstream's own, Size::Medium's 10 across and 8 down on the editor (input/input.rs, Input::render; sizing.rs, input_px and input_py)"
+        }
     };
-    info.instance("row height", "text_area.text(NONE)'s stated line where the theme states one, else typography.line_height_multiplier times the text size: geometry::text_area carries it, which Input applies after its own 1.25rem (input/input.rs, Input::render: line_height then refine_style), and each row is the window's line height (gpui-base/input/base/element.rs, TextElement::request_layout)")
-        .instance("height", "the showcase's own 90px, set after geometry::text_area, which sets none")
+    info.instance("row height", format!("text_area.text(NONE)'s stated line where the theme states one, else typography.line_height_multiplier times the text size: {builder} carries it, which Input applies after its own 1.25rem (input/input.rs, Input::render: line_height then refine_style), and each row is the window's line height (gpui-base/input/base/element.rs, TextElement::request_layout)"))
+        .instance("height", format!("the showcase's own 90px, set after {builder}, which sets none"))
         .instance("padding", padding)
-        .instance("refinement", "geometry::text_area: input.text(NONE)'s font, and text_area.field(NONE)'s padding, corner radius and stroke width (a Textarea renders as an Input, input/textarea.rs, Textarea::into_input)")
+        .instance("refinement", format!("{builder}: input.text(NONE)'s font, and text_area.field(NONE)'s padding, corner radius and stroke width (a Textarea renders as an Input, input/textarea.rs, Textarea::into_input)"))
+}
+
+/// The builder a text area the showcase draws takes, as `taken` says:
+/// `widgets::TextField::area` sizes its Textarea `Size::XSmall`, which
+/// `geometry::text_area_xsmall` counts from; an unframed one keeps
+/// upstream's default size, `geometry::text_area`'s.
+fn area_builder(taken: FieldTaken) -> &'static str {
+    if taken.framed {
+        "geometry::text_area_xsmall"
+    } else {
+        "geometry::text_area"
+    }
 }
 
 /// A `Textarea` as tall as the rows its state shows: [`textarea`]'s, with
 /// the height its rows give it.
 pub fn rows_textarea(t: &Theme, taken: FieldTaken) -> WidgetInfo {
     let mut info = textarea(t, taken);
+    let builder = area_builder(taken);
     info.instance.retain(|note| note.what != "height");
-    info.instance("height", "the rows its state was built to show, three, each the row height above, the three rounded up to a whole device pixel: geometry::text_area sets no height, so the state's rows size it (gpui-base/input/base/state.rs, InputBaseState::auto_grow; gpui-base/input/base/element.rs, ceil_to_device_pixel)")
+    info.instance("height", format!("the rows its state was built to show, three, each the row height above, the three rounded up to a whole device pixel: {builder} sets no height, so the state's rows size it (gpui-base/input/base/state.rs, InputBaseState::auto_grow; gpui-base/input/base/element.rs, ceil_to_device_pixel)"))
 }
 
 /// The three `InputGroup`s, which report as one. Their geometry lines are

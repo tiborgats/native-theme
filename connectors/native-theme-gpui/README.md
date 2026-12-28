@@ -274,7 +274,8 @@ installed theme, so they follow a light/dark switch.
 Key builders in `geometry` (see the API reference on docs.rs for the full list):
 
 - **Controls:** `button`, `button_label`, `button_disabled`, `button_checked`,
-  `toggle`, `input`, `input_height`, `input_fill`, `text_area`, `editor`,
+  `toggle`, `input`, `input_height`, `input_fill`, `text_area`,
+  `text_area_xsmall`, `editor`,
   `inline_code`, `blockquote`, `list_marker`, `paragraph_gap`, `input_token`, `select`, `combobox`, `combo_box_fill`, `checkbox`, `radio`, `link`,
   `progress`, `input_group_button`.
 - **Chrome & containers:** `title_bar`, `title_bar_inactive`, `toolbar`,
@@ -345,10 +346,11 @@ to one and a half device pixels from KDE's fractional height (measured: 31.2
 for 32 at 1.25, 34 for 35 at 1.5). For a `Textarea`, gpui-component's
 multi-line field (its `Input::new` takes a single-line state alone), use
 `text_area`, which sets no height. It pads the root by what is left of each
-stated side once the editor's own padding at `Size::XSmall` (4 across, 0
-down) is taken off, so size the `Textarea` `with_size(Size::XSmall)`, as
-`widgets::TextField::area` does; at another size the editor's padding of that
-size stays under the root's (`Size::Medium`: 10 and 8). To fix its height, call
+stated side once the editor's own padding at `Size::Medium`, the
+`Textarea`'s default, is taken off (10 across, 8 down); a stated side below it
+stays the editor's. For a `Textarea` sized `with_size(Size::XSmall)`, as
+`widgets::TextField::area` sizes it, use `text_area_xsmall`, which takes off
+that size's 4 across and 0 down instead. To fix its height, call
 `Styled::h(area, height)` after the builder, fully qualified (`area.h(..)` is
 `Textarea::h`, which upstream applies before the refinement).
 
@@ -1487,7 +1489,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   inside the root (`Size::Medium`, upstream's default, 10 across and 8 down);
   sized `Size::XSmall`, as `widgets::TextField::area` sizes it, that is 4
   across and 0 down, and a stated side below it (adwaita's 0 across) stays
-  the editor's there as well (`geometry::text_area`). An `Input` halves the
+  the editor's there as well (`geometry::text_area`, at `Size::Medium`, and
+  `geometry::text_area_xsmall`). An `Input` halves the
   alpha of a disabled field's text and placeholder (gpui-base 1.0.0
   `input/base/element.rs`), and rings a focused field in `ring` as *Focus
   look* says; `widgets::TextField` hands that text at twice its alpha and

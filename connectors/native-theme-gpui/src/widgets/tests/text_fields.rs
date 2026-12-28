@@ -467,14 +467,14 @@ fn a_step_button_at_its_bound_is_lettered_disabled(cx: &mut TestAppContext) {
 /// kde-breeze's text area: its text starts 6 in from the frame's outer
 /// edge, its padding 5 inside the 1 px line (`text_area.field`,
 /// platform-facts §2.29, measured 6 from the outer edge): across, the line,
-/// the 1 `geometry::text_area` adds on the root and the editor's 4 at
+/// the 1 `geometry::text_area_xsmall` adds on the root and the editor's 4 at
 /// `Size::XSmall`; down, the line and the 5 on the root over the editor's 0,
 /// the first line's box from there, the glyph on its baseline (gpui-fast
 /// `text_system/line.rs`: half of what the line leaves of the layout's
 /// ascent and descent above it, then the ascent; gpui's test text system
 /// lays an ascent of 1025 and a descent of -275 of 1000, src/platform.rs,
 /// `NoopTextSystem::layout_line`). The same for a `Textarea` the application sizes
-/// `Size::XSmall` and refines with `geometry::text_area` without the layer,
+/// `Size::XSmall` and refines with `geometry::text_area_xsmall` without the layer,
 /// as the README says. Read from the glyphs' origins, GPUI Fast only.
 #[cfg(feature = "gpui-fast")]
 #[gpui::test]
@@ -482,8 +482,11 @@ fn the_text_areas_text_sits_6_in_across_and_down(base: &mut TestAppContext) {
     use gpui_component::StyledExt as _;
     use gpui_component::input::{Textarea, TextareaState};
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
-    let refined = crate::geometry::text_area(&r);
-    assert!(refined.is_ok(), "geometry::text_area applies to kde-breeze");
+    let refined = crate::geometry::text_area_xsmall(&r);
+    assert!(
+        refined.is_ok(),
+        "geometry::text_area_xsmall applies to kde-breeze"
+    );
     let Ok(refined) = refined else { return };
     let field = r.text_area.field(WidgetState::NONE);
     let line = crate::stroke_width_of(&field).unwrap_or_default();
