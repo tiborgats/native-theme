@@ -272,12 +272,22 @@ fn every_preset_and_reader_case_maps() -> TestResult {
         }
     }
     for (name, theme) in &cases {
-        let kde: &[(&str, &str)] = if name.starts_with("KDE: ") {
-            known_notes::of(Preset::KdeBreeze)
+        // a reader's case gives its preset's own notes
+        let preset = if name.starts_with("KDE: ") {
+            Preset::KdeBreeze
+        } else if name.starts_with("GNOME: ") {
+            Preset::Adwaita
+        } else if name.starts_with("macOS: ") {
+            Preset::MacosTahoe
         } else {
-            &[]
+            Preset::Windows11
         };
-        map_all(name, theme, &[EXPECTED, kde], &mut faults);
+        map_all(
+            name,
+            theme,
+            &[EXPECTED, known_notes::of(preset)],
+            &mut faults,
+        );
     }
     assert!(faults.is_empty(), "{faults:#?}");
     Ok(())

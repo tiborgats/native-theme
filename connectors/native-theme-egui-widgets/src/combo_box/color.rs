@@ -31,7 +31,7 @@ pub fn color_row(ui: &mut egui::Ui, selected: bool, color: egui::Color32) -> egu
 ///
 /// The text stands at the row's left in both directions, as KDE draws it; it is `list.item_label`'s
 /// where the swatch is stated, every row an item view's then, else the drop-down's own row text
-/// (`combo_box.item_label`, the list's where it states nothing); and over a box black or white by
+/// (`combo_box.item_label` alone, egui's own where it states nothing, K862); and over a box black or white by
 /// the swatch's rule.
 pub fn color_text_row(
     ui: &mut egui::Ui,

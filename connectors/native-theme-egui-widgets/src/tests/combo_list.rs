@@ -533,6 +533,64 @@ fn a_rows_text_is_the_drop_downs_own() -> TestResult {
     Ok(())
 }
 
+/// The open list's rows are `combo_box.item` and their text `combo_box.item_label` alone, no
+/// list view's row, highlight or label under them (kde-more.md K862: the popup's rows are no
+/// list view's): kde-breeze's rows hold nothing its item leaves unstated, and where a theme
+/// states the drop-down's list alone (adwaita, whose list view states its rows and their
+/// text) every row is egui's own.
+#[test]
+fn the_lists_rows_are_the_drop_downs_items_alone() -> TestResult {
+    use native_theme_egui::native_theme::PartStated;
+    let states = [
+        WidgetState::NONE,
+        WidgetState::HOVER,
+        WidgetState::HOVER | WidgetState::PRESSED,
+        WidgetState::DISABLED,
+    ];
+    let r = light(&NtTheme::preset(Preset::KdeBreeze));
+    for state in states {
+        let item = r.combo_box.item(state);
+        let look = combo_box::RowLook::of(&r, state, &mut Vec::new());
+        let unstated = |bit: PartStated| !item.stated.contains(bit);
+        if unstated(PartStated::FILL) {
+            assert_eq!(look.fill, None, "kde-breeze's fill at {state:?}");
+        }
+        if unstated(PartStated::STROKE) {
+            assert_eq!(
+                (look.line, look.width),
+                (None, None),
+                "its line at {state:?}"
+            );
+        }
+        if unstated(PartStated::CORNERS) {
+            assert_eq!(look.radius, None, "its corners at {state:?}");
+        }
+        let text = crate::reads::text_color_of(&r.combo_box.item_label(state));
+        assert_eq!(look.text, text, "its text at {state:?}");
+    }
+    use native_theme_egui::native_theme::{ComboBoxRule, Edges, PartPatch, ThemePatch};
+    let list = ComboBoxRule::new().list(PartPatch::new().padding(Edges::all(2.0)));
+    let r = light(&NtTheme::preset(Preset::Adwaita).with_patch(ThemePatch::new().combo_box(list)));
+    for state in states {
+        assert!(
+            r.combo_box.item(state).stated.is_empty()
+                && r.combo_box.item_label(state).stated.is_empty(),
+            "adwaita states no drop-down row at {state:?}"
+        );
+        let list = (!r.list.row(state).stated.is_empty()
+            || !r.list.highlight(state).stated.is_empty())
+            || !r.list.item_label(state).stated.is_empty();
+        assert!(list, "adwaita's list view states its rows at {state:?}");
+        let look = combo_box::RowLook::of(&r, state, &mut Vec::new());
+        assert_eq!(
+            look,
+            combo_box::RowLook::default(),
+            "egui's own row at {state:?}"
+        );
+    }
+    Ok(())
+}
+
 /// The open list of the crate's drop-down at `scale`, under `theme` in a window on X11
 /// ([`on_x11`]), opened by F4: the plain one with `n` rows drawn by [`combo_box::row`], `width`
 /// wide, or the editable one with `n` rows. The last pass's output, the drop-down's rectangle,
