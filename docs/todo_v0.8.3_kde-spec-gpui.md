@@ -16,7 +16,12 @@ units name in the crate (`PartFrame`, `FrameParts`, `FrameLook`, `shadows_of`, `
 `TableParts`, `DropDown`, `ColorField`, `EditableDropDown`, `Menu`, `MenuBar`, `ContextMenuExt`, `Expander`,
 `WidgetIcons`, `Dialog`, `Toast`, `Pagination`, `Slider::ticks`, `TickSide`, `Spinner`, `set_motion_preference`,
 `hosted_tooltip`, the widgets of G17, `highlight_style_of`) was found in it; of the names in backticks, those not found
-are gpui-component's, gpui-base's and gpui's own. What the build did otherwise than written is marked *As built*.
+are gpui-component's, gpui-base's and gpui's own. Then rounds 36 to 37k, the last on 2026-12-28 (`ffa7e8500`), with
+which the lane converged; merged into `v0.8.3-merge` (`99ce3145c`) and fixed there by the merge's round M1
+(`496a39f72`). Checked again on 2026-12-28 against `496a39f72`: the items named above are all still in the crate
+(`inline_code` and `highlight_style_of` crate-private), the lane's rows against `docs/todo.md` there, the moves to
+0.8.4 by the triage of 2026-12-27 (scope ruling: 0.8.3 fixes only defects it introduced) and the reviews of the merge.
+What the build did otherwise than written is marked *As built*.
 
 *As built, beyond the units:* the rounds drew the model's later fields (the shared part's §2.6, *As built*) and the
 orchestrator's rulings, which this document does not list. Ruling R-1 (`prep/rounds-1225b.md`) is built: the tab
@@ -26,6 +31,16 @@ official GPUI and "engine limit" is not accepted, is not built at the head check
 its view in from the corners on official GPUI and calls that an engine limit, and round 35 (`8b748d791`, 2026-12-26)
 kept it so with a test. Of the later datums, `tooltip.dismissal`, `toolbar.layout` and `window.tools_area()` are read
 by no library source of the crate at the head checked.
+
+*As built, at `496a39f72`:* R-5 was built later for a view told what lies round it: `ViewFrame::ground(colour)`
+(`7265c8974`, 2026-12-26) lays the view at its full inner width on official GPUI too and draws the round corners again
+over it; without a ground the view is still moved in, as the `[toolkit]` entry "official GPUI clips to a rectangle
+only" records. Design run 7 (`6900485bd`, `c43ff62bd`, 2026-12-16) made the colours the connector used to make up
+itself (`muted`, `magenta`, `cyan`, `chart_1` to `chart_5`, an unstated `overlay`) gpui-component's own under every
+preset; the regression review of 2026-12-28 found no CHANGELOG entry for it at `496a39f72`. The later datums read
+by none of the crate's library sources are the same three, and `timings.tab_slide` (core round 83). The merge's
+round M1 found the showcase's page row drawn with the Document tab variant where iced's and egui's take `tab.bar(NONE)`
+(a parity difference, open at `496a39f72`).
 
 **What was read.** The connector as it is on this day, and gpui-component 0.13.0, gpui-base 0.13.0, gpui-pre 0.3.16
 and gpui-pre-wgpu 0.3.16. Below, *component*, *base* and *gpui* name the first three. Nothing was built or run: every
@@ -37,6 +52,11 @@ signatures of the calls that name it were read; each unit is tested on both engi
 built on gpui-component, gpui-base and gpui-kit 1.0.0, official gpui 0.3.0 and GPUI Fast 0.1.23, and cites them. Every
 place a unit names was read again at 1.0.0 (`facts-backlog-and-versions.md`, part 3, in the move's record): moved or
 unchanged, but for G3, G6, G12, G13 and G18, whose text below was corrected on 2026-12-15 (the move's rationale, M9).
+*As built:* the lane moved to GPUI Kit 1.1.0 on 2026-12-26 (`47bb69536`: gpui-kit, gpui-component and gpui-base at
+1.1.0 as floors, GPUI Fast 0.1.24), and 1.1.0 is the only version 0.8.3 supports (the maintainer, 2026-12-27 13:03, the
+ledger: the lane does not build on 1.0.0). 1.1.0's new widgets are not shown in 0.8.3: their showcase work (writer
+w12) came in with a merge that was reverted (`0ba47bd20`), and is 0.8.4's by the same ruling; no `docs/todo.md` entry
+names it at `496a39f72`.
 
 **What holds for every unit.**
 
@@ -216,6 +236,11 @@ each mark at scale 1 and 2. A pixel test without a GPU adapter fails, but where 
 none: CI sets it in the step that runs the gpui tests, and the test is skipped, saying why. `check_release.sh` never
 sets it.
 
+*As built (checked 2026-12-28, `496a39f72`):* the connector's part of L26 and L28 is built and tested in `PartFrame`;
+gpui-component's own widgets keep the fill under a translucent line and their own one-side lines (status bar, side
+bar, tool bar), as at v0.8.2, and 3290's rest is `Theme::shadow`, which only gpui-component's own widgets read. The
+three entries are `[error 0.8.4]` (retagged 2026-12-27: L26 and L28 older than 0.8.3, 3290 an upstream candidate).
+
 ### G2. Small corrections
 
 Ends 1005, 3334, 4130, 5194, 5420, 5481, L171.
@@ -312,6 +337,12 @@ the ring after a click, a key and a pointer move; gap and icon size; disabled wi
 toggled state in the accessibility tree, for a button with an icon alone too. Under adwaita and
 windows-11 the same test runs, so that nothing there gets worse.
 
+*As built (checked 2026-12-28, `496a39f72`):* `widgets::Button` and the tool bar's buttons carry these rows.
+gpui-component's own `Button`, `Toggle` and their tooltips keep upstream's ring (3108), icon size class (3148),
+pressed `accent` fill (3209), disabled rule (3311), tooltip style (3370), heights and gaps (4734) and
+`is_focus_visible` (5369): those rests are `[error 0.8.4]`, upstream candidates not sent without the maintainer
+(retagged 2026-12-27).
+
 ### G4. Text fields
 
 Ends 789, 2502, 3040, 3089, 3108 (field), 3311 (field), 5432, L38 (field), exceptions 560, 769, 775, 797, 804.
@@ -376,6 +407,12 @@ word's wave in the spelling colour; the selection's decoration kept beside the a
 `NumberFieldState` and `TextField::number_field` (`widgets/number_field.rs`; `e282ec4fc`, 2026-12-22), which judges
 typed text as KDE's `QSpinBox` and `QDoubleSpinBox` do (K243 and the validator rows).
 
+*As built (checked 2026-12-28, `496a39f72`):* kde-breeze's text area is built (6 in across and down, `TextField::area`
+at `Size::XSmall`, gpui round 26); adwaita's 0 across (789, exceptions 560, 797, 804) is 0.8.4's preset. Without
+`widgets`, gpui-component's own `Input` keeps its placeholder colour (3089), the halved disabled text (exceptions
+769), its ring (3108, exceptions 775), its disabled rule (3311) and no selected-text colour (3040). These entries are
+`[error 0.8.4]` (retagged 2026-12-27, older than 0.8.3 or upstream candidates).
+
 ### G5. Splitter, dock, settings
 
 Ends 5523, 5573, L18, the resize handle of 4718 and L169.
@@ -394,6 +431,11 @@ Ends 5523, 5573, L18, the resize handle of 4718 and L169.
 
 **Tests.** A group's line has the theme's width and colour at rest, hovered and dragged; the dock's split too; a test
 names every hook of `DockAreaRenderer`, so that a new one is noticed at an upgrade.
+
+*As built (checked 2026-12-28, `496a39f72`):* the dock's splits take the theme's line (gpui round 26, test
+`the_docks_split_has_the_themes_line`). `Settings`' divider and the dock's outer edge need a setter upstream (5523;
+*Open* 2's trial, `32ea1e597`), and gpui-component's own widgets keep their inner geometry (4718): both
+`[error 0.8.4]`, upstream candidates (retagged 2026-12-27).
 
 ### G6. Scroll bar, its room, the wheel
 
@@ -451,6 +493,10 @@ does not; with `Some(false)` the page stays; unstated, base's chain moves it; a 
 table's top beside the header where the bar does not float, and below the header where it floats; no strip while
 nothing scrolls; a press on the track, then a move, drags the handle.
 
+*As built (checked 2026-12-28, `496a39f72`):* `MessageScroller`, `Tree`, `Command` and `Settings` keep gpui-base's bar
+over their content (3387; *Open* 3's trial, `32ea1e597`), and the bar's half of 3499, the four requests to GPUI Kit,
+is unsent: both `[error 0.8.4]`, upstream candidates (retagged 2026-12-27).
+
 ### G7. List rows and tables
 
 Ends 2530, L24 (rows and header), and the cell's half of 3499 and L25.
@@ -478,6 +524,11 @@ Ends 2530, L24 (rows and header), and the cell's half of 3499 and L25.
 **Tests.** The showcase's table and list under kde-breeze, all states; the glyphs of a selected cell are painted after
 its fill, have the stated colour and end at the header and at a fixed column while the table scrolls; with
 a sheet over the table none of them is painted above the sheet; grid on and off.
+
+*As built (checked 2026-12-28, `496a39f72`):* the cell's half of 3499 is among the unsent requests (`[error 0.8.4]`,
+upstream candidate). Beyond the unit's rows: gpui's tables, lists and trees select one row; Qt's selection modes
+(K1172 to K1184, the Q77 and Q78 rows) are not built, the entry "gpui's tables, lists and trees select one row"
+`[error 0.8.4]` (written, not compiled, on `v0.8.3-gpui-w14`).
 
 ### G8. Drop-downs
 
@@ -575,6 +626,14 @@ Down, Enter and Escape, a disabled row, the row in view; `on_change` once for ea
 search, several choices, the list above a trigger at the window's lower edge, as high while a search
 shortens it; the arrow's column from right to left; the roles in the accessibility tree.
 
+*As built (checked 2026-12-28, `496a39f72`):* `widgets::DropDown`, `ColorField` and `EditableDropDown` carry the
+rows. gpui-component's own `Select`, `Combobox`, `ColorSelect` and `Checkbox` keep their trigger without a hover style
+(3564), the muted arrow (exceptions 831), the ring (3108), their framing (4867), the label colour (3055) and their
+inner geometry (4718): `[error 0.8.4]` (retagged 2026-12-27). The open list's rows all take `combo_box.row_padding`,
+not kde-breeze's `first_row_padding` (the entry "egui and gpui: an open drop-down's rows all take
+`combo_box.row_padding`", `[error 0.8.4]`), and are lettered in `list.item_label` where K862 rules out the list's
+text (`[error 0.8.4] (KDE K862)`, older).
+
 ### G9. Menu, menu bar, context menu
 
 Ends 2102, 3008, 3370 (menu), 3387 (menu), L22, L23, exceptions 189, 196, 203, 209, 221, 227, 236, 409, 474, the
@@ -656,6 +715,13 @@ the window; a menu with one checkable row, its box 6 from the edge; the separato
 place at both sides; the showcase's three-way parity of the menu's keys, which then need no
 exception but what iced's lane leaves.
 
+*As built (checked 2026-12-28, `496a39f72`):* gpui-component's own `PopupMenu`, which its other widgets open, stays on
+the popover's surface with its own items and geometry (3008, 3370, 3387, 4718): `[error 0.8.4]`, upstream
+candidates. The fixes behind exceptions 189, 196, 203, 209, 221, 227, 236, 409 and 474 are built; their keys stay in
+`docs/showcase-exceptions.toml` until the close-out capture, the entries `[error 0.8.4]` (retagged 2026-12-27, older
+than 0.8.3). The merge's fix round M1 found, open at `496a39f72`: the showcase's menu-bar row pads by
+`menu_bar.bar(NONE).padding` and `widgets::MenuBar` pads by it again (no bundled preset states it but 0).
+
 ### G10. Expander
 
 Ends 5605, 5634, the accordion's arrow of 4718 and L169, exceptions 951, 972.
@@ -669,6 +735,9 @@ header's height as a least height at every text scale, with the header's stated 
 above and below, at least 20), in place of the fixed height.
 
 **Tests.** Heights at text scales 1, 1.5 and 2.25; no line under kde-breeze; the arrow's place in both directions.
+
+*As built (checked 2026-12-28, `496a39f72`):* the accordion's arrow of 4718 is gpui-component's own, `[error 0.8.4]`
+as an upstream candidate.
 
 ### G11. Icons
 
@@ -709,6 +778,10 @@ icon of several colours from `WidgetIcons::icon`; Breeze's icon under a scheme o
 `dialog-error` has several colours and whose `dialog-error-symbolic` has one: the mask answer is the symbolic file, and
 without it the answer is empty and the report names it. The report under `breeze` and `breeze-dark` names `Info`,
 `TriangleAlert` and `CircleX`; the page's four alerts are checked in G17.
+
+*As built (checked 2026-12-28, `496a39f72`):* 4626's request to let an application drop the SVGs a window has drawn is
+an upstream candidate; Material's window glyphs (5295, `open_in_full`, `close_fullscreen`) and gpui-component's
+16 px lookup (L48) are as at v0.8.2: the three are `[error 0.8.4]` (retagged 2026-12-27).
 
 ### G12. Dialog, sheet, toast, and the flat buttons inside component's widgets
 
@@ -852,6 +925,11 @@ left and 1 inside its top, its size the cell's less 5 across and 3 down, made wh
 a typed date and a week; the arrows by name, and without them; text weight and colour on GPUI Fast, fills as quads on
 both engines.
 
+*As built (checked 2026-12-28, `496a39f72`):* the flat buttons gpui-component builds inside its own widgets (2990, L20)
+are `[toolkit]` (gpui writer 9, 2026-12-26); the dialog's shadow from `Theme::shadow` (3290) and the sheet's bar (3387)
+are upstream candidates, and the overlays' review on input (5182) needs desktop captures: those are
+`[error 0.8.4]` (retagged 2026-12-27).
+
 ### G13. Segmented control
 
 Ends 3139, exceptions 843, 862 (and what 177 and 3737 of the core lane need on the screen).
@@ -884,6 +962,10 @@ that side. Kirigami's least width of a segment, its height (K28), is not drawn: 
 **Tests.** The order of painting for each state; the corners of first, middle and last, both directions; the width
 equal to the sum K27 gives; a Tab stop per enabled segment in order, the arrow keys choosing nothing, a disabled
 segment; KDE's missing track and ring; a click on the shared column.
+
+*As built (checked 2026-12-28, `496a39f72`):* gpui-component's segmented `TabBar` still fills its selected segment
+with `background` (3139, upstream candidate), and the showcase built without `widgets` keeps its 4 px track inset
+(exceptions 862, older than 0.8.3): both `[error 0.8.4]` (retagged 2026-12-27).
 
 ### G14. Check box, radio, switch, slider, progress bar, spinner
 
@@ -949,6 +1031,9 @@ half of it, from 0.5 all of it, its alpha `c`; the hover line at +50 ms of the p
 +30 ms the line `mix(#c6c8c9, #3daee9, 0.3)`, at the end #3daee9 (kde-breeze, light); half-way through the switch's
 slide the checked fill ends at the thumb's far edge, and its lines are the target's in the first frame; the spinner at
 +50 ms of its fade at the curve's value of 0.5, and stopped, fading out with its room kept.
+
+*As built (checked 2026-12-28, `496a39f72`):* L49, the Markdown task box, is `[error 0.8.4]` (retagged 2026-12-27,
+older than 0.8.3), not the `[toolkit]` that *Open* 6's result reads.
 
 ### G15. Durations and the tooltip's timing
 
@@ -1024,6 +1109,9 @@ window without a host shows its tooltip after 700 ms. A tip of 150 UTF-16 units 
 0.0625 300 ms into its exit; a tip moved to a neighbour does not fade. At half the exit time a menu's and a list's
 alpha is 0.0625 (quart) and the popover's 0.5 (quad), gone at the end, at once under 0 ms and reduced motion.
 
+*As built (checked 2026-12-28, `496a39f72`):* `set_motion_preference` is built; 5034's getter is a request to
+gpui-base, not sent, and the entry stays `[error 0.8.4]`.
+
 ### G16. Window and font rendering
 
 Ends 31, 3077, L214. The exception groups at 174, 424 and 869 stay with a new reason: they are the preset run's, where
@@ -1048,6 +1136,13 @@ no rendering is stated.
 
 **Tests.** The mode after `apply` for the five answers (LCD, grey, antialiasing off, unstated, an order alone); an
 application's own mode kept; the frame's corners, line and shadow in each window state.
+
+*As built (checked 2026-12-28, `496a39f72`):* `apply` sets the text rendering mode from `typography.rendering`
+(`install_text_rendering`); exceptions 174 is closed; the keys of 424 and 869 stay until the close-out capture, their
+entries `[error 0.8.4]` (retagged 2026-12-27). Hinting: *Open* 8's trial ran Qt's half alone (gpui round 37c); gpui's
+half, and the trial written into the `[toolkit]` entry or a fix, is the entry "gpui's text does not follow the
+system's font hinting", `[error 0.8.4]`. 3077: no trial of *Open* 9 was found; the entry is `[error 0.8.4]`, an
+upstream candidate. L214's other desktops' frames are `[measure 0.8.4]`.
 
 ### G17. Group box, message, tag, badge, breadcrumb, the sidebar's width
 
@@ -1154,6 +1249,11 @@ Ends 2878, exceptions 267, 493, 548, 615, 662, 698, 723. What the layout dump se
    *As built:* the tab's and the drop-down's label were moved onto Qt's row on 2026-12-22 (`f42dd2b5c`: one device
    pixel lower where the spare height is odd, row 20 at 9 pt), and a tab's label whose theme states `centre_baseline`
    takes K259's rule in the window's device rows (`2fcc3c372`). The text field's row was not rechecked here.
+
+*As built (checked 2026-12-28, `496a39f72`):* item 1's and item 4's trials are tests (`8bc71fd48`), item 3's result
+stands; the groups 267, 493, 548, 615, 662, 698 and 723 were not settled into `[toolkit]` rows: their entries are
+`[error 0.8.4]`, class U below the widget (retagged 2026-12-27, older than 0.8.3), and the layout dump (D1) that was
+to settle them was not made. 2878 is a gpui-kit issue for the maintainer to file, `[error 0.8.4]`.
 
 ## How KDE's new properties are drawn here
 
@@ -1315,3 +1415,8 @@ can be mended from outside the toolkit, so they stay `[toolkit]`; 5's trial pass
 the search panel of ours (`cbdc449f7`, 2026-12-16). For 8, 9 and 11 no commit of the lane names a trial or a result,
 and none was found here; G16 sets the text rendering mode from `typography.rendering` (`bcd2ac0b0`), which is not 8's
 trial.
+
+*As built (checked 2026-12-28, `496a39f72`):* 2's and 3's rows, 5523 and 3387, are `[error 0.8.4]` as upstream
+candidates (retagged 2026-12-27), not `[toolkit]`. 8: Qt's half of the trial ran in gpui round 37c (three pictures for
+hinting off, slight and full); gpui's half is the entry "gpui's text does not follow the system's font hinting",
+`[error 0.8.4]`. For 9 and 11 no trial was found; 3077 is `[error 0.8.4]`, an upstream candidate.

@@ -12,13 +12,19 @@ then rounds 1 to 59, from 2026-12-21, on the rows measured during the build and 
 Not finished. Checked on 2026-12-26 against iced `6ed977c28`, with core `80c50b6d6`: every public item this part
 names in a code block is in the crate; of the names in backticks, the seven not found are iced's, iced_aw's or the
 showcase's helpers since removed. I2's paragraph on the status classes was brought up to date by the lane itself
-(`ae73abe50`, round 26), which this branch does not yet hold. What the build did otherwise than written is marked
-*As built*.
+(`ae73abe50`, round 26), which this branch does not yet hold. Then rounds 61 to 72b, the last on 2026-12-28
+(`094b7de54`), with which the lane converged; merged into `v0.8.3-merge` (`77624e63e`) and fixed there by the merge's
+round M1 (`496a39f72`). Checked again on 2026-12-28 against `496a39f72`: the lane's rows against `docs/todo.md`
+there, the moves to 0.8.4 by the triage of 2026-12-27 (scope ruling of 2026-12-27: 0.8.3 fixes only what it brought
+in) and the reviews of the merge. What the build did otherwise than written is marked *As built*.
 
 *As built, beyond the units:* the rounds drew the model's later fields (the shared part's §2.6, *As built*), which
 this part does not list. Of them, `tooltip.dismissal`, `scrollbar.interaction`, `toolbar.layout`,
 `window.window_icon_rule` and `ThemeContext::title_bar_direction` are read by no library source of the crate at the
 head checked, nor the calendar's `table_placement`: the calendar is iced_aw's `DatePicker`, with no date table of ours.
+At `496a39f72` the same, and `timings.tab_slide` (core round 83) is read by no connector. Rounds 70 to 72b added
+`widgets::fades_unmapped` and `transitions_unmapped`, which name the fades and transitions the widgets do not draw as
+stated, as gpui's do.
 
 "Connector" is `native-theme-iced`. A toolkit file without a crate name is iced_widget's. KDE rows with a letter D, U,
 B or R are those of `kde.md`, with K or S those of `kde-more.md`. "Own" means written by us, not copied. N1 to N10 are the
@@ -186,6 +192,10 @@ query, or from a style function's `Background` and `Border` with a part's shadow
 machine; one stated side draws one quad; a translucent outline over a translucent fill gives the same pixels on both. *Waits
 for:* nothing. K1 to K3, K7, K8 and K11 to K14 are values. T3 (O1, O2) first. **L**
 
+*As built (checked 2026-12-28, `496a39f72`):* the crate's painter draws a line per side and the fill under a translucent
+line as written (`cb206dabe`, `72769ab02`); iced's own widgets through `styles::*` keep one stroke and may show the fill
+under a translucent outline on tiny-skia, so L120 and L125 are `[error 0.8.4]` (retagged 2026-12-27, older than 0.8.3).
+
 ## I2 — Looks with no function; every preset maps
 
 *Ends:* backlog 3635, 1005 (iced's part); limits L117, L139, L143, L144 (the link), L163. C10's test for this connector.
@@ -241,6 +251,9 @@ pub fn close_button(r, on_press: M) -> Mapped<Option<El>>;
 *Decided:* boxes are widgets and not container styles, because a `container::Style` has one shadow and one border.
 *Tests:* each new function's style equals its homes, through the contract's walk; a status bar draws one line; the text on a status
 fill with the foreground stated and not. *Waits for:* T0 for nothing; the rest for I1 and I4. **M**
+
+*As built (checked 2026-12-28, `496a39f72`):* 3635 is `[toolkit]`: tried in iced round 62 (2026-12-26), the card's
+close button still reads iced_aw's default class; the upstream draft is beside its rationale, not posted.
 
 ## I3 — Fonts and the start settings
 
@@ -450,6 +463,10 @@ its text; and iced's `ComboBox` implements no `operate`, so its field cannot be 
 opens upwards near the window's foot; `combo_box.list` stated and unstated; keys; disabled. *Waits for:* I1, I6, I7, I13;
 `combo_box.list`, `row_padding` (§2.6). **L**
 
+*As built (checked 2026-12-28, `496a39f72`):* the open list's rows take `combo_box.item` and `combo_box.item_label`
+alone, not `list.highlight` and `list.item_label` (iced round 70, `868574e31`, K862), and report their text to
+operations, as iced's `Text` does (`9b015bdf9`, the merge's round M1).
+
 ## I9 — Menu
 
 *Ends:* backlog 2074 (iced's part), 2102, 2445 (the arrow), 2600 (iced's part), 3606 (the menu bar's text); limits L134, L144 (menu bar
@@ -501,6 +518,10 @@ a hovered one; Tab stops at no title; a separator's room; each state of a row an
 100 ms on its row and open after 150; the shadow's pixels outside the panel for a menu and an open submenu. *Waits for:* I1, I4, I13;
 `check_style`, `check_column`, `submenu_offset`, `section_label`. O6 and O13 first. **L**
 
+*As built (checked 2026-12-28, `496a39f72`):* exceptions 189, 196, 203, 209, 221, 227 and 236 are `[error 0.8.4]`:
+KDE's room round a menu separator is built (`180baafd2`) and the kde-breeze keys go at the close-out capture (189,
+retagged 2026-12-27, older than 0.8.3).
+
 ## I10 — Tab bar and side bar
 
 *Ends:* backlog 3622, 3606 (side bar), 4220; limits L132 (side bar); exceptions 400, 993. All still true: iced_aw's `TabBar` and
@@ -527,6 +548,11 @@ pub struct SideBar<'a, M, R>;  // new(r, rows: impl IntoIterator<Item = impl Int
 
 *Tests:* a selected tab under the pointer keeps its look; a bar as tall as Breeze states; corners; the side bar's one line and width.
 *Waits for:* I1, I4, I8. **L**
+
+*As built (checked 2026-12-28, `496a39f72`):* 3622 is `[error 0.8.4]`, an upstream candidate not posted without the
+maintainer (retagged 2026-12-27). Open at `496a39f72`, found by the merge's round M1 and not checked by a render: the
+showcase's page tabs draw `tab.bar(NONE)`'s stroke and a separator line under it, so kde-breeze and adwaita probably
+show a double line.
 
 ## I11 — List and table
 
@@ -623,6 +649,9 @@ pub fn number_arrows<'a, T>(r, input: iced_aw::NumberInput<'a, T, M, Theme, R>) 
 *Tests:* the mark's pixels against its points at scale 1 and 2; the 18 states of a check box (off, on and mixed, each at rest,
 hovered, pressed, disabled, focused by the pointer and focused by a key); ring round the box alone; Space; a number
 input's two arrows, and neither letter. *Waits for:* `marks` (§2.4), the focus on the parts (§2.3), I1. **L**
+
+*As built (checked 2026-12-28, `496a39f72`):* the expander's chevron (exceptions 965) is built (`2a72d3899`); its keys
+go at the close-out capture, the entry `[error 0.8.4]` (retagged 2026-12-27).
 
 ## I14 — Segmented control
 
@@ -745,6 +774,10 @@ footer and the close button mirror under `Rtl`; a patched `ScaleFade` fades as `
 the theme has no icon; under kde-breeze the spinner's opacity at +50 ms of its 100 ms fade the curve's value at 0.5 (0.875);
 stopped, it fades out and keeps its room. *Waits for:* §2.2, §2.6, I1, I17; the core's `spinner.fade` for the fade alone. **M**
 
+*As built (checked 2026-12-28, `496a39f72`):* a turning icon is rasterised once and the picture turned, since
+iced_tiny_skia shrinks a turned `Svg`; with no `window_scale` stated it is rasterised at 2x, softer above scale 2 (the
+regression review of 2026-12-28, note 2).
+
 ## I17 — Icons in the user's colours
 
 *Ends:* backlog 493; limits L231. `icons::role_icon_to_svg_handle(r, role, size)` and its twin for any `IconProvider` load through the
@@ -863,6 +896,12 @@ settles is the plan's D1 (shared part, §6).
     window, through a window property (X11) or a protocol object made from the surface's raw pointer (Wayland, `unsafe`).
 
 *Waits for:* I13; the core's `TextStyle::centre_baseline` for the baseline alone. **M**
+
+*As built (checked 2026-12-28, `496a39f72`):* L119 is not `[toolkit]`: its entry is `[error 0.8.4]` (retagged
+2026-12-27, older than 0.8.3), and the X11 trial cannot run here, as Plasma 6.8 ships no `kwin_x11` (`1a3584571`,
+2026-12-26). Exceptions 267, 424, 548, 615, 662, 698, 723 and 869 are `[error 0.8.4]` (retagged 2026-12-27, older than
+0.8.3); what was built for 424 and 869 is gpui's text rendering mode, and their keys go at the close-out capture. D1
+was not made.
 
 ## I21 — `Fade`
 
@@ -1009,3 +1048,7 @@ outside the window (O5). The O numbers of rounds 47 and 48 (`11605c9cb`, `e5fc91
 round's sweep of values with no source (`reviews/sweep-unsourced-iced.md`, beside the ledger), which runs to O14, not
 this table's. No commit or test of the lane names a trial of O4, O6, O7, O8 or O10, and no result of them was found
 here.
+
+*As built (checked 2026-12-28, `496a39f72`):* O4, O6 and O8 were taken up by iced round 61 (2026-12-26, `43aa3ea57`;
+O4's example `trial-editor`, `2ed49a410`): the ledger records no stall for O4, a pass on wgpu for O6 and O8 settled in
+the README; their numbers were not read here. For O7 and O10 no trial was found.
