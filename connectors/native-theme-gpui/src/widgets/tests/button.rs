@@ -1205,6 +1205,66 @@ fn a_toolbar_button_keeps_its_margin_round_its_box(cx: &mut TestAppContext) {
     assert_eq!(*clicks.borrow(), 1, "a press on the margin acts");
 }
 
+/// `toolbar.button(NONE).min_size` (adwaita: 34 x 34, gnome-black-box.md
+/// GN-51, an image button): a toolbar's button showing an icon alone is at
+/// least that wide and high, where its icon and padding come to less (16
+/// and 5 a side, 26); under kde-breeze, which states no least size, it
+/// keeps the box its icon, padding, line and margin make (kde-more.md K149:
+/// 34 x 34).
+#[gpui::test]
+fn an_icon_tool_button_is_at_least_its_stated_size(base: &mut TestAppContext) {
+    let adwaita = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let rest = adwaita.toolbar.button(WidgetState::NONE);
+    assert_eq!(
+        rest.min_size,
+        [Some(34.0), Some(34.0)],
+        "GN-51: an image button 34 x 34"
+    );
+    assert_eq!(
+        rest.margin,
+        native_theme::Edges::all(0.0),
+        "adwaita's tool button keeps a margin, which this test does not add"
+    );
+    let icon = adwaita.toolbar.button_icon(WidgetState::NONE).size;
+    let [top, right, bottom, left] = crate::padding_of(&rest).map(Option::unwrap_or_default);
+    assert!(
+        icon + left + right < 34.0 && icon + top + bottom < 34.0,
+        "adwaita's icon and padding come to the least size, so this test proves nothing"
+    );
+    let kde = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(
+        kde.toolbar.button(WidgetState::NONE).min_size,
+        [None, None],
+        "kde-breeze now states a tool button's least size"
+    );
+    for (preset, want) in [(Preset::Adwaita, 34.0), (Preset::KdeBreeze, 34.0)] {
+        let mut app = base.clone();
+        let cx = window_with(
+            &mut app,
+            Some((preset, ThemeContext::light())),
+            Box::new(|_, _| {
+                div()
+                    .flex()
+                    .items_start()
+                    .child(
+                        Button::new("t")
+                            .toolbar()
+                            .icon(gpui_component::IconName::Close)
+                            .accessibility_label("T"),
+                    )
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        let b = bounds(cx, "t");
+        assert_eq!(
+            (b.size.width, b.size.height),
+            (px(want), px(want)),
+            "{preset:?}: the icon tool button's box"
+        );
+    }
+}
+
 /// K266: in gpui-component's `Toolbar` refined by `geometry::toolbar`, under
 /// kde-breeze with Noto Sans at 9, 10, 10.5, 11, 12, 13.5 and 14 pt, a
 /// text-only tool button is the text line + 12 high (29, 30, 32, 33, 34,

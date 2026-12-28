@@ -905,6 +905,23 @@ pub(crate) fn stated_margin(
     }
 }
 
+/// `r` at least the width and height `[width, height]` the theme states,
+/// the element's frame, its margin outside them; a side it leaves unstated
+/// is not set, so the element's own size stands there.
+pub(crate) fn stated_least_size(
+    r: StyleRefinement,
+    [width, height]: [Option<f32>; 2],
+) -> StyleRefinement {
+    let r = match width {
+        Some(w) => r.min_w(px(w)),
+        None => r,
+    };
+    match height {
+        Some(h) => r.min_h(px(h)),
+        None => r,
+    }
+}
+
 /// [`crate::geometry::toolbar_button_rest`] where the theme states the hover outline
 /// (`outlined`), of the button's border width `w` and padding sides.
 pub(crate) fn toolbar_button_rest_from(
@@ -2509,6 +2526,49 @@ mod tests {
         assert_eq!(out.padding, StyleRefinement::default().padding);
         assert_eq!(out.border_widths, StyleRefinement::default().border_widths);
         assert_eq!(out.border_color, None);
+        Ok(())
+    }
+
+    /// `toolbar_button_rest` makes a tool button's frame at least
+    /// `toolbar.button(NONE).min_size`: under adwaita, both schemes, 34 x
+    /// 34 (gnome-black-box.md GN-51, an image button); under kde-breeze,
+    /// which states no least size, it sets none, and the Button keeps its
+    /// own size.
+    #[test]
+    fn toolbar_button_rest_sets_the_stated_least_size() -> Mapped<()> {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let at = format!("{:?}", ctx.scheme);
+            let r = NtTheme::preset(Preset::Adwaita).resolve(&ctx);
+            assert_eq!(
+                r.toolbar.button(WidgetState::NONE).min_size,
+                [Some(34.0), Some(34.0)],
+                "adwaita {at}: GN-51, an image button 34 x 34"
+            );
+            let out = crate::geometry::toolbar_button_rest(&r)?;
+            assert_eq!(
+                out.min_size.width,
+                len(34.0),
+                "adwaita {at}: the least width"
+            );
+            assert_eq!(
+                out.min_size.height,
+                len(34.0),
+                "adwaita {at}: the least height"
+            );
+
+            let r = NtTheme::preset(Preset::KdeBreeze).resolve(&ctx);
+            assert_eq!(
+                r.toolbar.button(WidgetState::NONE).min_size,
+                [None, None],
+                "kde-breeze {at} now states a tool button's least size"
+            );
+            let out = crate::geometry::toolbar_button_rest(&r)?;
+            assert_eq!(out.min_size.width, None, "kde-breeze {at}: no least width");
+            assert_eq!(
+                out.min_size.height, None,
+                "kde-breeze {at}: no least height"
+            );
+        }
         Ok(())
     }
 

@@ -680,7 +680,8 @@ pub(crate) fn icon_size_toolbar(r: &ResolvedTheme) -> Mapped<Size> {
 
 /// [`super::geometry::toolbar_button_rest`]: `toolbar.button_hover_border_color` at the hovered
 /// toolbar button's stroke, a soft option, where a rule states it for the state (module doc of
-/// `next`); the push button's stroke and padding; [`super::tool_margin`]; in [`toolbar_capsule`].
+/// `next`); the push button's stroke and padding; `toolbar.button(NONE).min_size`;
+/// [`super::tool_margin`]; in [`toolbar_capsule`].
 pub(crate) fn toolbar_button_rest(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let body = r.button.body(WidgetState::NONE);
     let style = match stroke_width_of(&body) {
@@ -695,6 +696,8 @@ pub(crate) fn toolbar_button_rest(r: &ResolvedTheme) -> Mapped<StyleRefinement> 
         ),
         None => StyleRefinement::default(),
     };
+    let least = r.toolbar.button(WidgetState::NONE).min_size;
+    let style = geometry::stated_least_size(style, least);
     toolbar_capsule(r, geometry::stated_margin(style, super::tool_margin(r)?))
 }
 

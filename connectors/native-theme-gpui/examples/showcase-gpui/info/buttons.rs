@@ -390,7 +390,7 @@ fn edge(t: &Theme, kind: ButtonKind, native: Option<&NtTheme>) -> Vec<ColorClaim
                 "button.body(HOVER).stroke.color",
                 state_stroke_color_of(&r.button.body(WidgetState::HOVER)),
                 width,
-                "native-theme-gpui/mapping/builders.rs:872",
+                "native-theme-gpui/mapping/builders.rs:875",
             )
         }),
         (ButtonKind::Default | ButtonKind::DefaultOutline, true) => Some(claim(
@@ -794,7 +794,7 @@ pub fn dialog_default(t: &Theme, r: &NtTheme) -> WidgetInfo {
             "text",
             "button.label(DEFAULT).color",
             text_color_of(&r.button.label(WidgetState::DEFAULT)),
-            "native-theme-gpui/mapping/builders.rs:930",
+            "native-theme-gpui/mapping/builders.rs:933",
         ));
     let rest = edge_claim(
         "border at rest",
@@ -817,7 +817,7 @@ pub fn dialog_default(t: &Theme, r: &NtTheme) -> WidgetInfo {
         "button.body(HOVER).stroke.color",
         state_stroke_color_of(&r.button.body(WidgetState::HOVER)),
         width,
-        "native-theme-gpui/mapping/builders.rs:896",
+        "native-theme-gpui/mapping/builders.rs:899",
     )
     .or_else(|| {
         edge_claim(
@@ -825,7 +825,7 @@ pub fn dialog_default(t: &Theme, r: &NtTheme) -> WidgetInfo {
             "button.body(DEFAULT).stroke.color",
             stroke_color_of(&r.button.body(WidgetState::DEFAULT)),
             width,
-            "native-theme-gpui/mapping/builders.rs:897",
+            "native-theme-gpui/mapping/builders.rs:900",
         )
     });
     let info = info.colors(rest).colors(hovered);
@@ -837,7 +837,7 @@ pub fn dialog_default(t: &Theme, r: &NtTheme) -> WidgetInfo {
                 &r.button.body(WidgetState::DEFAULT),
                 "button.body(DEFAULT).fill",
             ),
-            "native-theme-gpui/mapping/builders.rs:922",
+            "native-theme-gpui/mapping/builders.rs:925",
         ))
         .color(claim(
             "active",
@@ -1060,7 +1060,7 @@ pub(super) fn native_toolbar(
                     &r.toolbar.button(WidgetState::HOVER),
                     "toolbar.button(HOVER).fill",
                 ),
-                "native-theme-gpui/mapping/builders.rs:743",
+                "native-theme-gpui/mapping/builders.rs:746",
             )
         })
         .unwrap_or_default();
@@ -1083,7 +1083,7 @@ pub(super) fn native_toolbar(
                     &r.toolbar.button(WidgetState::PRESSED),
                     "toolbar.button(PRESSED).fill",
                 ),
-                "native-theme-gpui/mapping/builders.rs:747",
+                "native-theme-gpui/mapping/builders.rs:750",
             )
         })
         .unwrap_or_default();
@@ -1102,7 +1102,7 @@ pub(super) fn native_toolbar(
         "toolbar.button(HOVER).stroke.color",
         states.and_then(|r| state_stroke_color_of(&r.toolbar.button(WidgetState::HOVER))),
         rest_border(native),
-        "native-theme-gpui/mapping/builders.rs:744",
+        "native-theme-gpui/mapping/builders.rs:747",
     );
     from.line(info.colors(edge))
 }
@@ -1396,7 +1396,7 @@ fn toolbar_checked_colors(
                     &r.toolbar.button(WidgetState::CHECKED),
                     "toolbar.button(CHECKED).fill",
                 ),
-                "native-theme-gpui/mapping/builders.rs:722",
+                "native-theme-gpui/mapping/builders.rs:725",
             );
             // The toolbar's checked label, else the push button's, else none
             // set, so the variant's one foreground letters it.
@@ -1404,14 +1404,14 @@ fn toolbar_checked_colors(
                 "checked text",
                 "toolbar.button_label(CHECKED).color",
                 state_text_color_of(&r.toolbar.button_label(WidgetState::CHECKED)),
-                "native-theme-gpui/mapping/builders.rs:712",
+                "native-theme-gpui/mapping/builders.rs:715",
             )
             .or_else(|| {
                 stated_claim(
                     "checked text",
                     "button.label(CHECKED).color",
                     state_text_color_of(&r.button.label(WidgetState::CHECKED)),
-                    "native-theme-gpui/mapping/builders.rs:717",
+                    "native-theme-gpui/mapping/builders.rs:720",
                 )
             })
             .or_else(|| {
@@ -1437,7 +1437,7 @@ fn toolbar_checked_colors(
                     )
                     .ok()
                     .flatten(),
-                    "native-theme-gpui/mapping/builders.rs:747",
+                    "native-theme-gpui/mapping/builders.rs:750",
                 ),
                 // `checked_fill` gives `Rest` only where `toolbar_button_rest`
                 // applies, which lays this fill over the selected style.
@@ -1450,7 +1450,7 @@ fn toolbar_checked_colors(
                     )
                     .ok()
                     .flatten(),
-                    "native-theme-gpui/mapping/builders.rs:1033",
+                    "native-theme-gpui/mapping/builders.rs:1036",
                 ),
                 (CheckedFill::Own, Some(_)) => Some(claim(
                     "selected bg",
@@ -1516,7 +1516,7 @@ fn toolbar_checked(
         "toolbar.button(CHECKED).stroke.color",
         applied.and_then(|r| state_stroke_color_of(&r.toolbar.button(WidgetState::CHECKED))),
         rest_border(native),
-        "native-theme-gpui/mapping/builders.rs:726",
+        "native-theme-gpui/mapping/builders.rs:729",
     ));
     info.not_themeable(
         "hover outline while checked",
@@ -1652,10 +1652,36 @@ pub(crate) fn toolbar_button_size(
         native.map(ToolBox::of_toolbar),
         rest_border(native).map(Edge::toolbar_rest),
     );
+    let info = match native.and_then(toolbar_least_size) {
+        Some(least) => info.config("least size", least),
+        None => info,
+    };
     match native.and_then(toolbar_margin) {
         Some(margin) => info.config("margin", margin),
         None => info,
     }
+}
+
+/// The least size `native_theme_gpui::geometry::toolbar_button_rest` gives
+/// a toolbar Button's frame under `r`, the width and height
+/// `toolbar.button(NONE).min_size` states; `None` where it states neither,
+/// or where that refinement cannot be built and is not applied.
+fn toolbar_least_size(r: &NtTheme) -> Option<String> {
+    native_theme_gpui::geometry::toolbar_button_rest(r).ok()?;
+    let [width, height] = r.toolbar.button(WidgetState::NONE).min_size;
+    let sides: Vec<String> = [
+        ("width", "toolbar.button(NONE).min_size[0]", width),
+        ("height", "toolbar.button(NONE).min_size[1]", height),
+    ]
+    .into_iter()
+    .filter_map(|(side, home, v)| v.map(|v| format!("{side} {}px, {home}", px_text(v))))
+    .collect();
+    (!sides.is_empty()).then(|| {
+        format!(
+            "at least {}, which native_theme_gpui::geometry::toolbar_button_rest sets on the frame over the Button's own size",
+            sides.join(", and ")
+        )
+    })
 }
 
 /// The margin `native_theme_gpui::geometry::toolbar_button_rest` lays round
@@ -2292,8 +2318,16 @@ fn native_button_size(r: &NtTheme, query: ButtonQuery, toolbar: bool) -> String 
     } else {
         "; a labelled button's unstated side 0.625rem, gpui-component's px_2p5, an icon-only one's none".to_owned()
     };
+    // A toolbar's button takes its least width with an icon alone too.
+    let width = match rest.min_size[0].filter(|_| toolbar) {
+        Some(w) => format!(
+            "; width at least {}px, {home}({at}).min_size[0], with an icon alone too",
+            px_text(w)
+        ),
+        None => String::new(),
+    };
     format!(
-        "padding {padding}, {home}({at}).padding; {line}; height {height}{across} (native-theme-gpui/widgets/button.rs, Button::built)"
+        "padding {padding}, {home}({at}).padding; {line}; height {height}{width}{across} (native-theme-gpui/widgets/button.rs, Button::built)"
     )
 }
 

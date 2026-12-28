@@ -1158,7 +1158,10 @@ pub fn button_checked(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// of `button.body(NONE)`'s padding less that width, floored at 0; then the
 /// toolbar button's capsule at rest, `toolbar.button(NONE)`'s fill and
 /// corners, each where stated (0.8.0 spec §10, rule 0), the fill over the
-/// outline's transparent one; and `toolbar.button(NONE).margin` round the
+/// outline's transparent one; the frame at least the width and height
+/// `toolbar.button(NONE).min_size` states, the Button's own where it states
+/// none (gnome-black-box.md GN-51: under adwaita an image button 34 x 34);
+/// and `toolbar.button(NONE).margin` round the
 /// frame, each stated side, so the button's box is its frame and that
 /// margin, as Qt counts a tool button's margin in its size (kde-more.md
 /// K149: under kde-breeze 1 a side). A side the theme leaves unstated is not
