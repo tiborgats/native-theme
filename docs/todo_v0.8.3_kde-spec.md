@@ -11,6 +11,12 @@ looked up in the head's `native-theme` and `tools` sources, and all were found b
 `CentreInside` (§2.6 says so) and the names of scripts, files and upstream code; §5's scripts, their gates and the
 comparing test were read. The core rounds kept this text current up to round 58 (`2907f6aa2`, 2026-12-24), so what the
 build did otherwise than written is mostly later, and is marked *As built* where it stands (§2.6, §5, §6, §7).
+Then core rounds 81 to 92, the last on 2026-12-27 (`37b263435`), with which the lane converged; merged into
+`v0.8.3-merge` (`cdd634121`, 2026-12-27) with the three connector lanes and fixed there by the merge's round M1.
+Checked again on 2026-12-28 against `496a39f72`: the public items added since `80c50b6d6` (`git diff`), the rows
+against `docs/todo.md` there, the moves to 0.8.4 by the triage of 2026-12-27 (scope ruling of 2026-12-27: 0.8.3 fixes
+only what it brought in; `a789f1c7a`) and the regression review of the core (`reviews/regression-core.md` beside the
+ledger); marked *As built* in §2.2, §2.6, §5, §6 and §7.
 
 | document | holds |
 |---|---|
@@ -121,6 +127,11 @@ The core's own animated icon (`spinner_in_chain` in `freedesktop.rs`) prefers Br
 single one in 1000 ms. Where the icon theme or one it inherits from is `breeze`, it takes the same cog, turned in
 2000 ms; other icon themes stay as they are. Both are in the plan's N1.
 Spokes (macOS, iOS) and the ring under an arc (GNOME) come with their variant and fields in 0.8.4, which draws them.
+
+*As built (checked 2026-12-28, `496a39f72`):* the role loaders try the role's second name, so Adwaita's icons are still
+found, but `load_provider_icon` (the `IconProvider` path, `load_custom_icon` and `load_custom_icon_in`) asks the first
+name alone: `StatusBusy` and `StatusCheck` no longer load from Adwaita there, where v0.8.2's names did. A must-fix of
+the regression review of 2026-12-28, introduced by 0.8.3 and open at `496a39f72`.
 
 ### 2.3 The part a focus ring goes round
 
@@ -545,6 +556,16 @@ by name, tests and examples left out): `toolbar.layout` by none of the three; `t
 `window.tools_area()` by gpui. Where that is a widget the toolkit draws itself, §3.3's rule of
 `prep/datums-decision.md` may make it right; which it is was not checked here.
 
+*As built (checked 2026-12-28, `496a39f72`):* added after `80c50b6d6`: `UiTimings::tab_slide` (core round 83, read by
+no connector); `OsColors::kde_title_text_invalid`, `kde_header_unread`, `kde_title_bar_unread`,
+`kde_title_text_unread`, `kde_header_inactive_background_unread`, `kde_header_inactive_foreground_unread` and
+`kde_view_foreground_unread` (core rounds 82 to 89: which of the scheme's colours the reader could not read, so that
+the preset's do not stand in); `fonts::qt_line_ascent_hinted` and `qt_mnemonic_line_hinted` (K783, under the system's
+hinting). Nothing public was removed. The read-by-none list is the same at `496a39f72`. Where `combo_box.item` and
+`item_label` are unstated, egui (`dde7f7d3d`) and iced (`868574e31`) draw the open rows from them alone, gpui in
+`list.item_label`; the rustdoc of `ComboBoxWidget::item_label` was not yet brought to this (entry "gpui's drop-down
+letters its open rows in `list.item_label`", `[error 0.8.4]`).
+
 ### 2.7 Controls the model does not have yet
 
 Toolkits draw them, so under a theme they have to look like the platform's (backlog 829, 4148; limits L177). A connector
@@ -913,6 +934,10 @@ one break at the heads, `native_theme_gpui::widgets::TabLook::min_width`, `Pixel
 gpui round 33 (`2c7cf2653`); it is to be undone in the gpui lane as `e9396e112` undid `padding_left` and
 `padding_right`'s.
 
+*As built (checked 2026-12-28, `496a39f72`):* the break was undone (`1e44cb058`, 2026-12-26): `TabLook::min_width` is
+`Pixels` again, 0 where the theme states none, and the new `min_width_stated` (`Option<Pixels>`) holds what the theme
+states. Item 1's list holds 3,243 entries and 182 `[[not_taken]]` at `496a39f72` (counted).
+
 ## 6. The comparison with Breeze
 
 A sheet with every widget the preset states, light and dark, is drawn by KDE's own code and by each showcase under
@@ -947,6 +972,12 @@ The layout dump (D1) is not made yet: at every head checked (core `80c50b6d6`, g
 `6ed977c28`) ten of the eleven exceptions are open `[error 0.8.3]` entries in `docs/todo.md`; 951's KDE part was closed
 (`docs/archive/todo_closed.md`).
 
+*As built (checked 2026-12-28, `496a39f72`):* neither the layout dump (D1) nor the comparison at the end (D2) was made;
+no record of either was found in the ledger, and no window capture of KWin's title bar. Of the eleven exceptions, 569,
+644, 711, 717, 738 and 972 are closed with their reasons corrected (core round 59) and 951's KDE part is closed;
+167, 409 and 474 are `[error 0.8.4]` (retagged 2026-12-27, older than 0.8.3) and 148's open part is
+`[error 0.8.5]`. Their keys go, or get the reason a capture shows, at the close-out capture.
+
 ## 7. Done when
 
 - `check_known_errors.py` finds nothing open for 0.8.3.
@@ -968,3 +999,12 @@ The layout dump (D1) is not made yet: at every head checked (core `80c50b6d6`, g
 `reader_cases()` in `reader/cases.rs`, `check_features.sh` builds every feature alone; eleven files in
 `native-theme/tests/fixtures/kde/` at core `80c50b6d6`; which of them, if any, is N5's second scheme was not
 established here). The other items are the close-out's and are not reached yet.
+
+*As built (checked 2026-12-28, `496a39f72`):* `check_known_errors.py --version 0.8.3` finds nothing open (`4205c16bc`,
+2026-12-28): what the lanes built is closed, what was older than 0.8.3 is `[error 0.8.4]` or `[measure 0.8.4]` by the
+scope ruling of 2026-12-27, which `docs/todo.md` records per entry. The second comparison is not made (§6). The
+merge's first gate run (`--commit`) was red; its fix round M1 left one test failing, egui's
+`the_basic_tool_buttons_are_one_size` in the build without default features, and the regression reviews of 2026-12-28
+found must-fixes in the core (§2.2), in egui's drop-down list and, for gpui, a CHANGELOG entry missing for its colours
+of design run 7. The full release check, the asset run and CI are not reached; `CHANGELOG.md` holds an unreleased
+0.8.3 section, its final text not yet committed.

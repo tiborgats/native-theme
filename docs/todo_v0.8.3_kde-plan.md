@@ -12,7 +12,10 @@ on the lane branches, from `9a09e373b` (N1a) and `180baafd2` (N3, on `v0.8.3-val
 gpui, `b77cc6ee6` (T0) in egui and `ce87ea18b` (T0) in iced, and not finished: steps 1 and 2 are built, step 3 and the
 close-out are to come. Checked on 2026-12-26 against the ledger and the heads core `80c50b6d6`, gpui `aa06b84a6`, egui
 `067d6b118` (pushed; a round was running), iced `6ed977c28`, facts `v0.8.3-rc1` `bd9da5cb6` and the integration branch
-`v0.8.3-merge` `d357e46bd`: what the build did otherwise than written below is marked *As built*.
+`v0.8.3-merge` `d357e46bd`: what the build did otherwise than written below is marked *As built*. Checked again on
+2026-12-28 against the ledger and `v0.8.3-merge` `496a39f72`, which holds every lane at its last round (core round 92
+`37b263435`, gpui round 37k `ffa7e8500`, egui round BE `18c8cc699`, iced round 72b `094b7de54`) and the merge's fix
+round M1: steps 1 and 2 are built, step 3 was not made, and of the close-out only item 1 is done.
 
 ## 0. The cost check
 
@@ -62,6 +65,12 @@ first merge pushed at 02:20, `87a823f08`), and not on `v0.8.3-rc1`, which since 
 limit of four agents went on 2026-12-15 at 13:06: the maintainer allowed any number that do not build, the builds
 staying at two cargo processes (the ledger). On 2026-12-23 at 05:57 no pull request was open and CI had not run on
 `v0.8.3-merge` (the close-out checklist beside the ledger, its §3); not checked here since.
+
+*As built (checked 2026-12-28):* the lanes' last merges into `v0.8.3-merge` were made from 2026-12-27 at 22:34 (core,
+`cdd634121`) to 2026-12-28 at 03:54 (gpui, `99ce3145c`); egui and iced at 03:47 (`1741df745`, `77624e63e`). On
+2026-12-28 at 06:11 the build folders of the converged worktrees (core, egui, egui-w14, gpui, iced) were removed for a
+full disk, and every later fix is made on the merge tree (the ledger). The worktrees and branches themselves, a pull
+request and CI on `v0.8.3-merge` were not checked here.
 
 ## 2. Order
 
@@ -135,6 +144,15 @@ heads checked. The rounds built what the measurements during the build and the d
 (§0, *As built*), with the core's rounds first and the lanes merging the core's pushes. Step 3 has not begun: the
 layout dump D1 and the second comparison D2 at the end are to come (the shared part, §6, *As built*).
 
+*As built (checked 2026-12-28, `496a39f72`):* the rounds went on to core round 92 (converged 2026-12-27), gpui 37k,
+egui BE and iced 72b (converged 2026-12-28 between 03:03 and 03:54). On 2026-12-27 at 10:12 the maintainer ruled that
+0.8.3 fixes only the defects it brought in, the older ones going to 0.8.4, with no more probes; the lanes' open entries
+were then triaged in three parts and applied on 2026-12-28 (`a789f1c7a`: 64 closed, 83 moved to 0.8.4 and 13 to
+`[measure 0.8.4]`, 3 `[toolkit]`, 5 split; the ledger). The code agents' branches `v0.8.3-gpui-w14` to `-w16` and the
+gpui lane's GPUI Kit 1.1.0 showcase work (w12) went to 0.8.4 (§7). Step 3 was not made: no layout dump (D1), no second
+comparison (D2) and so no D3; the exceptions D1 was for are closed with corrected reasons or `[error 0.8.4]` (the
+shared part, §6, *As built*).
+
 **Step 4: the close-out** (§4).
 
 ## 3. How a batch runs
@@ -189,6 +207,15 @@ merged tree, the last merge pushed on 2026-12-25 (`d357e46bd`). Gate 5's refresh
 close-out and have not been run. The CHANGELOG is written once at the close-out from the rounds' reports, not by the
 lanes (2026-12-24, 18:56; the ledger).
 
+*As built (checked 2026-12-28, `496a39f72`):* on the tree with every lane at its last round, the merge gate
+(`check_release.sh --commit`, 2026-12-28 03:57 to 07:40) failed 23 of 158 steps, from nine causes; the merge's fix round
+M1 (nine commits, `4205c16bc..496a39f72`, reviewed by the session) fixed all but one: egui's
+`the_basic_tool_buttons_are_one_size` fails in the build without default features. It also put the zbus advisory
+RUSTSEC-2026-0724 on the ignore list with its reason and an `[error 0.8.4]` entry. The regression reviews of
+2026-12-28 (one per crate, v0.8.2 against `496a39f72`) found must-fixes in the core and egui and a missing CHANGELOG
+entry for gpui (the shared part, §7, *As built*). A further fix round (M2) began after `496a39f72` and is not in this
+check.
+
 ## 4. The close-out
 
 1. `check_known_errors.py --version 0.8.3` finds nothing open. What ended as `[toolkit]`, `[unknown]`, `[wish]` or *no longer
@@ -213,6 +240,12 @@ decided on 2026-12-26 (`prep/release-decisions-1226.md`, option A): the two KDE 
 `docs/archive/` as one. `check_known_errors.py` reads the fact files from exactly one folder, and the KDE entries of
 `docs/value-findings.toml` name kde.md's and kde-more.md's rows, which it reads in every later release's check.
 
+*As built (checked 2026-12-28, `496a39f72`):* item 1 is done: `check_known_errors.py --version 0.8.3` finds nothing
+open (`4205c16bc`, 2026-12-28 04:18), after the triage of §2's *As built*; its list for the maintainer was not
+found as a document of its own. Items 2 to 8 are not reached: `CHANGELOG.md` holds an unreleased 0.8.3 section, and
+its final text is a draft beside the ledger (`prep/changelog-0.8.3-final-section.md`), not committed; the version is
+not set, so the comparing test is not yet strict; no compatibility run, full check, asset run or release.
+
 ## 5. Beside it, for 0.8.4 and 0.8.5
 
 No builder is needed for these, so they run on GitHub's machines and by `worker` agents while the lanes build: the
@@ -232,6 +265,9 @@ days**. The end of step 1 gives a measured figure, and the maintainer gets it th
 days, 2026-12-15 and 2026-12-16. The build as a whole was not: from 2026-12-15 at 11:22 to 2026-12-26 it has run eleven
 calendar days, with the pause of 2026-12-17 to 2026-12-20, and is not finished. The time went to the rounds after the
 units (§2): about 80 in the core, 35 in gpui, 43 in egui (A to AQ) and 59 in iced at the heads checked.
+*As built (checked 2026-12-28):* the lanes converged on 2026-12-27 (core, round 92) and 2026-12-28 (gpui 37k, egui BE,
+iced 72b), thirteen calendar days after the start; by then the rounds were 92 in the core, 37 in gpui (with lettered
+sub-rounds to 37k), A to BE in egui and 72 in iced (to 72b). The close-out was not finished at `496a39f72`.
 
 ## 7. Risks
 
@@ -246,3 +282,7 @@ units (§2): about 80 in the core, 35 in gpui, 43 in egui (A to AQ) and 59 in ic
   *As built:* GPUI Kit 1.1.0 was published on 2026-12-21; the gpui lane stays on 1.0.0, and a survey of 1.1.0 runs
   beside the build (the ledger, 2026-12-26). Its caret requirement lets the close-out's `cargo update` take 1.1.0, so
   the close-out decides it.
+  *As built (checked 2026-12-28):* the gpui lane moved to 1.1.0 the same day (`47bb69536`, 2026-12-26 10:48: the
+  floors and the lock to 1.1.0, GPUI Fast 0.1.24), and on 2026-12-27 at 13:03 the maintainer ruled that 0.8.3 supports
+  GPUI Kit 1.1.0 alone; drawing 1.1.0's new widgets stays for 0.8.4 (w12's showcase work, reverted from the lane by
+  `0ba47bd20`).

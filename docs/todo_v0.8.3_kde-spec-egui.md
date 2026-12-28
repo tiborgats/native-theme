@@ -10,12 +10,21 @@ T2 (`0a9356537`) and every unit E1 to E22 in commits that name it, on 2026-12-15
 to AQ, from 2026-12-21, on the rows measured during the build and the datums decided after the units. Not finished.
 Checked on 2026-12-26 against egui `067d6b118` (the pushed head; a round was running), with core `80c50b6d6`: every
 public item this part names in a code block is in the two crates; of the names in backticks, the ten not found are
-egui's, epaint's, egui_extras' or the showcase's. What the build did otherwise than written is marked *As built*.
+egui's, epaint's, egui_extras' or the showcase's. Then rounds AR to BE, the last on 2026-12-28 (`18c8cc699`), with
+which the lane converged; merged into `v0.8.3-merge` (`1741df745`) and fixed there by the merge's round M1
+(`496a39f72`). Checked again on 2026-12-28 against `496a39f72`: the lane's rows against `docs/todo.md` there, the moves
+to 0.8.4 by the triage of 2026-12-27 (scope ruling of 2026-12-27: 0.8.3 fixes only what it brought in) and the reviews
+of the merge. What the build did otherwise than written is marked *As built*.
 
 *As built, beyond the units:* the rounds drew the model's later fields (the shared part's §2.6, *As built*), which
 this part does not list. Of them, `scrollbar.interaction`, `tab.interaction`, `tab.layout`, `switch.slide_fill`,
 `toolbar.layout` and `ThemeContext::title_bar_direction` are read by no library source of the two crates at the head
-checked (`window.window_icon_rule` is).
+checked (`window.window_icon_rule` is). At `496a39f72` the same, and `timings.tab_slide` (core round 83) is read
+by no connector. Under the presets that state no `checkbox.container` or `radio.container` (all but kde-breeze) a check
+box's or radio button's row is at least egui's own 20 high, no longer the indicator's width: under macos-monterey,
+macos-tahoe and material-3 it grew (the regression review of 2026-12-28, item 3). Moved to 0.8.4 from the lane's later
+work: "The egui showcase's Basic page draws its list by hand" and "egui-widgets keeps a key's wish for a menu's first
+row by a count of passes" (`[error 0.8.4]`).
 
 "Connector" is `native-theme-egui`, "widgets crate" is `native-theme-egui-widgets`. A toolkit
 function without a crate name is egui's. KDE rows D30, B17 and the like are those of `kde.md`, K1 to K138 and S2 those of
@@ -106,6 +115,11 @@ E9 comes before the new widgets, so that each is written with `resolved` from th
 
 *Tests:* the cap with a face of known box, at 1 and 2 pixels per point; a glyph just under the cap has pixels; three
 nested immediate viewports keep their parts in the first pass. *Waits for:* nothing. **S**
+
+*As built (checked 2026-12-28, `496a39f72`):* 5621 is not closed as no longer true: epaint 0.38.0 still asserts a
+glyph's width in `TextureAtlas::allocate`, which `ThemeAtlas::text_size_cap` guards, and the entry is `[error 0.8.4]` as
+an upstream candidate; 5631's residuals (`ISECT`, the autohinter's CJK and Indic groups, an application's own
+hinting) are unchanged, `[error 0.8.4]`, older than 0.8.3 (both retagged 2026-12-27).
 
 ## E2 — A font of its own per widget, both schemes
 
@@ -264,6 +278,15 @@ after 20, and after the window only at 700; a left tooltip is open at 299 ms and
 kind of item; a hovered checked item's box is `checkbox.indicator(HOVER | CHECKED)`. A menu of three items, the last checkable, has all three texts in one column. *Waits for:* E4 (the helper
 for the look of a pass), E5, E9, E12; the core's `tooltip_hide_per_char` for that clause alone. **L**
 
+*As built (checked 2026-12-28, `496a39f72`):* the drop-down's open rows take `combo_box.item` and
+`combo_box.item_label` alone, with no `list.row`, `list.highlight` or `list.item_label` under them; a property the item
+leaves unstated is egui's own (`dde7f7d3d`, 2026-12-28, K862). Under every preset the list's rows stand with no gap
+between them, padded by `combo_box.row_padding` or else `list.row`'s, so the list changed under the presets that
+state neither `combo_box.list` nor `combo_box.item` (rows of the text line alone under windows-11): a must-fix of the
+regression review of 2026-12-28 (item 1), open at `496a39f72`. Exceptions 189, 196, 203, 209, 221, 227 and 236
+are `[error 0.8.4]`: KDE's room round a menu separator is built (`180baafd2`) and the kde-breeze keys go at the
+close-out capture (189, retagged 2026-12-27, older than 0.8.3).
+
 ## E4 — Buttons that are on
 
 *Ends:* backlog 2214 (egui's part); limits L83, L93.
@@ -292,6 +315,11 @@ pass is built here; E3 and E19 use it.
 
 *Tests:* push and tool button, on and off, at rest, hovered, pressed, focused and disabled, against the preset; Tab skips a tool
 button under `kde-breeze` and stops on it where nothing is stated. *Waits for:* E9. **M**
+
+*As built (checked 2026-12-28, `496a39f72`):* open at `496a39f72`, found by the merge's gate (round M1):
+`the_basic_tool_buttons_are_one_size` (E4b, `3464e8407`) fails in the build without default features: under adwaita
+the showcase's Copy, Paste, Delete and Save are 43 x 28 and the widgets crate's Edit button 64 x 34. Which height a
+text tool button takes is not decided.
 
 ## E5 — Drop-down: margin by state
 
@@ -328,6 +356,9 @@ the rail's slot, and an opaque handle painted over it would still show egui's ou
 its own, so Tab and a screen reader reach both. *Tests:* both handles' fill and outline by state; handles do not cross; keys
 and `SetValue` per handle; a mark for each value, at the handle's centre and 1 px from the rail (K130's margin), on each side; passed and other marks, enabled and
 disabled. *Waits for:* E9. **M**
+
+*As built (checked 2026-12-28, `496a39f72`):* a mark stands only where `slider.tick` states its width: where it
+states none, no mark is drawn, not one of one point (`09ad2757b`, 2026-12-28).
 
 ## E7 — Tables: frame, header, rows
 
@@ -419,6 +450,13 @@ striped table show their fill; a highlight across clipped columns is whole; a ho
 resize line the splitter's; a selected row of an unfocused view; stripes and grid for `Some(true)`, `Some(false)`, `None`. The showcase's Data,
 Basic and Theme Map pages use it. *Waits for:* E2, E8, E9, E12. **L**
 
+*As built (checked 2026-12-28, `496a39f72`):* the column line and the line under the header take their widths from
+`list.grid_width` (a later datum) and the bottom side of `list.header(NONE)`'s stroke, not `separator.thickness`; under
+a preset that states neither (all but kde-breeze) they are egui_extras' own, no line, where 0.8.2 drew them in
+`list.grid_color`, and the resize line is egui's own (the regression review of 2026-12-28, item 4). 2650 and 2655 are
+`[toolkit]` (triage of 2026-12-27): egui_extras' own outline still leaves the scroll bar outside and `TableBuilder` has
+no `scroll_bar_rect`; the widgets crate's `table::Table` is the way round.
+
 ## E8 — Lines on one side; the side panel's width
 
 *Ends:* limits L61.
@@ -440,6 +478,9 @@ would lose the line it draws today. *Built:*
 
 *Tests:* one side at a time, 1 and 2 px, on a panel and a field; the other three sides have no line; the showcase's side panel opens
 300 wide. *Waits for:* nothing. **S**
+
+*As built (checked 2026-12-28, `496a39f72`):* 0.8.3 draws some sides (`5966b9d68`); every other per-side stroke keeps
+egui's own and is noted `Unmapped`, as at v0.8.2: L61 is `[error 0.8.4]` (retagged 2026-12-27).
 
 ## E9 — The window in the background
 
@@ -633,6 +674,9 @@ the header's right end with the title left of it, the closed arrow pointing left
 left; sizes and strokes from the theme.
 *Waits for:* E9; O7 first. **M**
 
+*As built (checked 2026-12-28, `496a39f72`):* the expander's chevron (exceptions 965) is built (`c152cdb22`); its keys
+stay until the close-out capture, the entry `[error 0.8.4]` (retagged 2026-12-27).
+
 ## E13 — Scroll bars
 
 *Ends:* backlog 1999, 2521, 2589; limits L94, L96, L98 (hover fade).
@@ -717,6 +761,10 @@ unmapped. egui's `TextEdit` marks no misspelled word, so `colors.spelling_error`
 (`OneMinusSrcAlpha`), so three coverages cannot reach the screen. Both become `[toolkit]` entries after O5.
 *Tests:* the style's fields for each stated value; the same pixels under each hinting but `None`; the two strokes for a face of known thickness; nothing written where
 nothing is stated. *Waits for:* no unit. **S**
+
+*As built (checked 2026-12-28, `496a39f72`):* O5 was tried (`e04fc0772`, 2026-12-26): text without antialiasing is
+within reach of an application that rasterizes the face itself (a `GlyphRasterizer` with coverages of 0 and 255 alone),
+LCD text is not, as egui's painters blend one alpha. No `[toolkit]` entry naming O5 was found in `docs/todo.md`.
 
 ## E16 — Motion and the dialog
 
@@ -917,6 +965,10 @@ the year field set the date (31 January to February: the 28th or 29th); the bott
 arrows by name, and without them two `marks.arrow` buttons and no year buttons. *Waits for:* E2, E4, E5, E7's look, E12; the
 core's `calendar`. **L**
 
+*As built (checked 2026-12-28, `496a39f72`):* without the arrows' icons the month and the year steps are egui_extras'
+own (the year steps `<<<` and `>>>`), mirrored from right to left (`09ad2757b`, `1c46134e8`, 2026-12-28), not
+`marks.arrow` with no year buttons.
+
 ## E20 — Trials for `[toolkit]`
 
 *Ends:* exceptions 267, 548, 615, 698, 723, by a trial each. What the layout dump settles is the plan's D1 (shared part, §6).
@@ -943,6 +995,10 @@ core's `calendar`. **L**
   *Limits*. Tests: `tests/text_rows.rs`, one per widget at 9, 10 and 13.5 pt and scales 1, 1.25, 1.5 and 2.
 
 *Waits for:* nothing; the core's `TextStyle::centre_baseline` for the baseline alone. **S**
+
+*As built (checked 2026-12-28, `496a39f72`):* the trial's results are `text::centred`, `text::settled` and their tests;
+the five groups were not settled into `[toolkit]` rows: their entries are `[error 0.8.4]` (retagged 2026-12-27, older
+than 0.8.3), and the layout dump (D1) was not made.
 
 ## E21 — The busy progress bar
 
@@ -1106,3 +1162,11 @@ the connector), and E20 built on it (`text::centred`, `text::settled`; E20, *Bui
 names a trial of O3, O4, O5, O8 or O9, and no result of them was found here. E16's exit fades are built
 (`popups.rs`), which O4, O8 and O9 were to come before; whether its tests answer those questions was not established.
 The six exceptions of the last row wait for D1, which is not made (the shared part, §6, *As built*).
+
+*As built (checked 2026-12-28, `496a39f72`):* O4, O5 and O8 were tried on 2026-12-26 (`e04fc0772`, in the
+connector's popup tests and text trials): a window entering in a nested viewport moves as in the root and at rest its
+shapes equal those of a run with motion reduced (O4); unsmoothed glyphs are reachable for an application that
+rasterizes the face itself, a coverage per channel is not (O5); a menu's and a popover's fade-in is within 3/255 of
+the curve in its first frames at 60 and 144 frames a second (O8). For O3 and O9 no trial was found. D1 was not made:
+of the last row, 644, 711, 717 and 738 were closed on 2026-12-25 with their reasons corrected (core round 59), 167
+is `[error 0.8.4]` and 148 `[error 0.8.5]`.
