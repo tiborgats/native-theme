@@ -46,6 +46,39 @@ const EXPECTED: &[(&str, &str)] = &[
 #[path = "../src/known_notes.rs"]
 mod known_notes;
 
+/// The notes a KDE reader case gives from its fixture's colours, by the case's name: a menu bar's
+/// title's colour the core leaves unstated (`widgets::menu_bar_title_unmapped`). At rest where
+/// the Header text in the window's state is another than the active one (breeze-dark.ini and
+/// custom-accent.ini: an Inactive Header text of 239,240,241 to the active 252,252,252, so in an
+/// inactive window; kde-more.md K809 measured the active one alone), and at rest and disabled
+/// where the Header text is not read at all (malformed-values.ini: no Header group, and the
+/// Window text it falls back on, "abc,def,ghi", is no colour).
+const KDE_CASE_NOTES: &[(&str, &[(&str, &str)])] = &[
+    (
+        "KDE: breeze-dark",
+        &[("Unread", "menu_bar.item_label(NONE).color")],
+    ),
+    (
+        "KDE: custom-accent",
+        &[("Unread", "menu_bar.item_label(NONE).color")],
+    ),
+    (
+        "KDE: malformed-values",
+        &[
+            ("Unread", "menu_bar.item_label(NONE).color"),
+            ("Unread", "menu_bar.item_label(DISABLED).color"),
+        ],
+    ),
+];
+
+/// The notes of the reader case `name` its fixture gives ([`KDE_CASE_NOTES`]); none for another.
+fn case_notes(name: &str) -> &'static [(&'static str, &'static str)] {
+    KDE_CASE_NOTES
+        .iter()
+        .find(|(case, _)| *case == name)
+        .map_or(&[], |(_, notes)| notes)
+}
+
 /// The notes [`patch`] adds, each taken off by the unit that draws it (0.8.3 spec, the egui part,
 /// E1): a line on one edge, which no single `egui::Stroke` holds, egui's own standing (E8, E10);
 /// a shadow whose negative spread egui's `Shadow` cannot hold (E10).
@@ -285,7 +318,7 @@ fn every_preset_and_reader_case_maps() -> TestResult {
         map_all(
             name,
             theme,
-            &[EXPECTED, known_notes::of(preset)],
+            &[EXPECTED, known_notes::of(preset), case_notes(name)],
             &mut faults,
         );
     }
