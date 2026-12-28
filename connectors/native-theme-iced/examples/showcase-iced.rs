@@ -3966,12 +3966,7 @@ fn content_panel(state: &State) -> Element<'_, Message> {
         container(page).padding(window).width(Fill).into()
     };
 
-    let mut panel = column![
-        page_tabs(state),
-        tagged("chrome.page_tabs.rule", separator_line(r))
-    ]
-    .width(Fill)
-    .height(Fill);
+    let mut panel = column![page_tabs_ruled(state)].width(Fill).height(Fill);
     // The banner: the platform's own error colour, `colors.error.fill`, not
     // the palette slot iced derives from it, in the caption's style, inside
     // the window margin the page has.
@@ -6452,6 +6447,56 @@ fn page_bar_width_route(r: &native_theme::ResolvedTheme) -> String {
     }
 }
 
+/// Whether the page tabs' bar is the line they stand on: the installed
+/// 0.8.0 theme `r` states `tab.bar(NONE)`'s stroke, which the bar
+/// (`widgets::TabBar`) draws inside its edges, its bottom side open under
+/// the open tab (kde-more.md K249, K813). The rule under the bar is then
+/// that line, as the gpui showcase's (the bar's `Part::TabBarLine`) and the
+/// egui showcase's are, and no separator line of its own
+/// ([`page_tabs_ruled`]).
+fn bar_lines_the_pages(r: &native_theme::ResolvedTheme) -> bool {
+    r.tab
+        .bar(WidgetState::NONE)
+        .stated
+        .contains(PartStated::STROKE)
+}
+
+/// The page tabs ([`page_tabs`]) and their rule, `chrome.page_tabs.rule`:
+/// where the theme states the bar's stroke ([`bar_lines_the_pages`]), the
+/// bar's own bottom line, which the bar draws, the rule recorded at it
+/// (none tall where the stroke has no bottom side); elsewhere a separator
+/// line under the bar ([`separator_line`]).
+fn page_tabs_ruled(state: &State) -> Element<'_, Message> {
+    let r = state.shown();
+    if !bar_lines_the_pages(r) {
+        return column![
+            page_tabs(state),
+            tagged("chrome.page_tabs.rule", separator_line(r))
+        ]
+        .width(Fill)
+        .into();
+    }
+    let bar = r.tab.bar(WidgetState::NONE);
+    let side = |side: &native_theme::StrokeSide| match side.paint {
+        native_theme::Paint::None => 0.0,
+        _ => side.width,
+    };
+    let bottom = match &bar.stroke {
+        Stroke::Uniform { width, .. } => *width,
+        Stroke::Complex(sides) => side(&sides.bottom),
+        _ => 0.0,
+    };
+    let rule = column![
+        space().width(Fill).height(Fill),
+        tagged("chrome.page_tabs.rule", space().width(Fill).height(bottom))
+    ]
+    .height(Fill);
+    stack![page_tabs(state), rule]
+        .width(Fill)
+        .height(Length::Shrink)
+        .into()
+}
+
 /// A horizontal separator on the 0.8.0 model: `separator.thickness` thick,
 /// in `separator.color` (`native_theme_iced::styles::rule`).
 fn separator_line<'a>(r: &native_theme::ResolvedTheme) -> Element<'a, Message> {
@@ -7623,12 +7668,14 @@ fn chrome_tabs<'a>(
                 let [left, right] = scroll_arrows(state);
                 let bar = bar.id(id).scroll_arrows(left, right);
                 // The page tabs' trailing menu and rule: the open tab runs
-                // on over the rule under the bar.
+                // on over the rule under the bar, where the rule is a line
+                // of its own ([`page_tabs_ruled`]).
                 match trailing {
-                    Some(trailing) => bar
+                    Some(trailing) if !bar_lines_the_pages(r) => bar
                         .trailing(trailing)
                         .page_line(r.separator.thickness)
                         .into(),
+                    Some(trailing) => bar.trailing(trailing).into(),
                     None => bar.into(),
                 }
             }
@@ -13368,13 +13415,34 @@ fn separator_route(home: &str) -> Option<String> {
         "tab.bar(NONE).stroke.color" | "tab.bar(NONE).stroke.width" => Some(
             "widgets::TabBar: the page tabs' bar draws tab.bar(NONE)'s line on each side it \
              states, inside the bar over its fill, its bottom open under the open tab where \
-             that tab is open to its page (kde-breeze, K249, K813); the rule under the bar is separator_line's, \
-             separator.color separator.thickness wide, drawn whether or not the bar states a \
-             line",
+             that tab is open to its page (kde-breeze, K249, K813); its bottom side is the \
+             rule under the tabs, and no separator line is drawn under the bar",
         ),
         _ => None,
     }
     .map(str::to_owned)
+}
+
+/// The route of the home `home` of the page tabs' rule where the rule is
+/// not what [`separator_route`] names: where the installed 0.8.0 theme `r`
+/// states the bar's stroke ([`bar_lines_the_pages`]), the separator's homes,
+/// which draw no line there; where it states none, the bar's stroke, and
+/// the rule is the separator line ([`page_tabs_ruled`]). `None` for any
+/// other home.
+fn page_rule_route(r: &native_theme::ResolvedTheme, home: &str) -> Option<&'static str> {
+    let lined = bar_lines_the_pages(r);
+    match home {
+        "separator.color" | "separator.thickness" if lined => Some(
+            "not drawn: the theme states tab.bar(NONE).stroke, the bar's own line, which is the \
+             rule under the tabs (widgets::TabBar draws it); no separator line is drawn under \
+             the bar, as the gpui and egui showcases draw none",
+        ),
+        "tab.bar(NONE).stroke.color" | "tab.bar(NONE).stroke.width" if !lined => Some(
+            "not drawn: tab.bar(NONE).stroke is unstated; the rule under the tabs is \
+             separator_line's, separator.color separator.thickness wide",
+        ),
+        _ => None,
+    }
 }
 
 /// The route of the home `home` of the Basic page's card: its corners and
@@ -13562,6 +13630,11 @@ fn iced_route(state: &State, element: &ShowcaseElement, home: &str) -> String {
     let r = state.shown();
     if id.starts_with("chrome.page_tabs.menu") && notebook_tabs(r) {
         return NOTEBOOK_NO_MENU.to_owned();
+    }
+    if id == "chrome.page_tabs.rule"
+        && let Some(line) = page_rule_route(r, home)
+    {
+        return line.to_owned();
     }
     if let Some(line) = tab_open(Shown::of(state), id).and_then(|open| shown_tab_route(home, open))
     {
@@ -42750,6 +42823,64 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    /// The page tabs stand on one line, not two: under kde-breeze and
+    /// adwaita, which state `tab.bar(NONE).stroke` (its bottom side 1 px),
+    /// the bar draws that line inside its bottom and the rule under the tabs
+    /// is it ([`page_tabs_ruled`]), as the gpui showcase's `Part::TabBarLine`
+    /// and the egui showcase's rule are: `chrome.page_tabs.rule` is the bar's
+    /// bottom line, the line is drawn there under a closed tab, and under the
+    /// bar is the page, no separator line of its own (which drew a second
+    /// line under the bar's, 2 px of line in all).
+    #[test]
+    fn the_page_tabs_stand_on_one_line() {
+        for preset in ["kde-breeze", "adwaita"] {
+            let state = loaded(preset, false);
+            let r = state.shown();
+            assert!(
+                bar_lines_the_pages(r),
+                "{preset} states no tab.bar(NONE).stroke"
+            );
+            let window = tagged(
+                "chrome.window",
+                container(content_panel(&state))
+                    .width(Fill)
+                    .height(Fill)
+                    .style(surface(state.shown(), Surface::Window)),
+            )
+            .root();
+            let (image, rects, scale) =
+                frame_of(&state, window.into(), Size::new(WINDOW_SIZE.0, 300.0));
+            // a closed tab: the Basic page is shown
+            let tab = listed(&rects, "chrome.page_tabs.buttons");
+            let bar = listed(&rects, "chrome.page_tabs");
+            let rule = listed(&rects, "chrome.page_tabs.rule");
+            let bottom = bar.y + bar.height;
+            assert!(
+                near(rule.y + rule.height, bottom) && near(rule.height, 1.0),
+                "{preset}: the rule {rule:?} is not the bar's bottom line, the bar {bar:?}"
+            );
+            let x = tab.x + tab.width / 2.0;
+            let pixel = |y: f32| {
+                image
+                    .get_pixel_checked((x * scale).floor() as u32, (y * scale).floor() as u32)
+                    .map(|p| p.0)
+            };
+            let (line, under, page) = (
+                pixel(rule.y + 0.5),
+                pixel(bottom + 0.5),
+                pixel(bottom + 2.5),
+            );
+            assert!(
+                line.is_some() && line != under,
+                "{preset}: no line drawn in the rule's row: {line:?}, under it {under:?}"
+            );
+            assert!(
+                under.is_some() && under == page,
+                "{preset}: a second line under the bar: {under:?}, the page {page:?}"
+            );
         }
     }
 
