@@ -86,7 +86,7 @@ released.
 and ran this connector's gates against:
 
 <!-- compat:begin -->
-Verified against gpui-base 0.13.0, gpui-component 0.13.0, gpui-fast 0.1.22, gpui-fast-apple 0.1.22, gpui-fast-d3d11 0.1.22, gpui-fast-linux 0.1.22, gpui-fast-macos 0.1.22, gpui-fast-macros 0.1.22, gpui-fast-platform 0.1.22, gpui-fast-scheduler 0.1.22, gpui-fast-web 0.1.22, gpui-fast-wgpu 0.1.22, gpui-fast-windows 0.1.22, gpui-kit 0.13.0, gpui-kit-assets 0.13.0 and gpui-pre 0.3.16 on 2026-12-13.
+Verified against gpui 0.3.0, gpui-macros 0.3.0, gpui-pre-macros 0.3.16, gpui_derive_refineable 0.3.0, gpui_http_client 0.3.0, gpui_platform 0.3.0, gpui_platform_apple 0.3.0, gpui_platform_linux 0.3.0, gpui_platform_macos 0.3.0, gpui_platform_windows 0.3.0, gpui_refineable 0.3.0, gpui_renderer_d3d11 0.3.0, gpui_renderer_wgpu 0.3.0, gpui_scheduler 0.3.0, gpui_shared_string 0.3.0, gpui_sum_tree 0.3.0, gpui_util 0.3.0, gpui-base 1.1.0, gpui-component 1.1.0, gpui-fast 0.1.24, gpui-fast-apple 0.1.24, gpui-fast-d3d11 0.1.24, gpui-fast-ios 0.1.24, gpui-fast-linux 0.1.24, gpui-fast-macos 0.1.24, gpui-fast-macros 0.1.24, gpui-fast-platform 0.1.24, gpui-fast-scheduler 0.1.24, gpui-fast-web 0.1.24, gpui-fast-wgpu 0.1.24, gpui-fast-windows 0.1.24, gpui-kit 1.1.0 and gpui-kit-assets 1.1.0 on 2026-12-28.
 <!-- compat:end -->
 
 Newer upstream releases are tested nightly by
