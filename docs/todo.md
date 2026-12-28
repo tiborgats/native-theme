@@ -5052,7 +5052,8 @@ recorded, not shown (0.8.2's rule H9, docs/archive/todo_v0.8.2_gpui-kit-0.13.0-r
 - [ ] [error 0.8.4] (GPUI Kit 1.0.0, D32) The dock's tab panel draws its suffix area's start line and padding only
       when it has controls, closes a tab on a middle click and labels its close button (gpui-component 1.0.0
       `src/dock/tab_panel.rs`, `src/dock/invalid_panel.rs`); gpui-base's dock files changed widely (not read).
-      Recorded: neither the connector nor the showcase has a `DockArea`. Crate: gpui; size M; checked: the
+      Recorded: the connector's `widgets::DockSkin` (0.8.3) draws the dock's split handles alone; the showcase
+      has no `DockArea`. Crate: gpui; size M; checked: the
       rationale's M6; release in the sorting: 0.8.4.
 - [ ] [error 0.8.4] (GPUI Kit 1.1.0) GPUI Kit 1.1.0's new variants and parts, none in 1.0.0, are neither themed nor
       shown in 0.8.3: `Label::selectable`, a label that joins the window's text selection (gpui-component 1.1.0
