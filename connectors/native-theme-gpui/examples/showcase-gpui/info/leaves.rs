@@ -1814,11 +1814,6 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
         "gpui: the tab bar's side inset where sidebar.container(NONE) states no padding side (none where that is unstated); where it states any, the side panel's padding insets it (demo::native_tab_bar)",
     ),
     (
-        "chrome.page_tabs",
-        &["layout.container_margin"],
-        "gpui: the tab bar's side inset (none where that is unstated) (demo::native_tab_bar)",
-    ),
-    (
         "chrome.side_panel.inspector",
         &["layout.container_margin"],
         "gpui: pads the inspector's content where sidebar.container(NONE) states no padding side (none where that is unstated); where it states any, the side panel's padding pads it (inspector.rs)",
@@ -1872,6 +1867,11 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
         "chrome.status_bar",
         &["layout.widget_gap"],
         "gpui: the gap between the side-panel toggle and the environment text, one item of StatusBar's middle region (demo::status_bar)",
+    ),
+    (
+        "chrome.status_bar",
+        &["status_bar.item_gap"],
+        "gpui: status_bar.item_gap, the gap between the side-panel toggle and the environment text, one item of StatusBar's middle region, where stated; layout.widget_gap where unstated, none where both are (demo::status_bar)",
     ),
     (
         "",
@@ -2270,6 +2270,27 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
         "gpui: menu_bar.bar(NONE).fill, the menu bar's fill (demo::menu_bar)",
     ),
     (
+        "chrome.menu_bar",
+        &[
+            "menu_bar.bar(NONE).padding.top",
+            "menu_bar.bar(NONE).padding.bottom",
+        ],
+        "gpui: menu_bar.bar(NONE)'s padding side, round the titles inside the bar, where stated (kde-breeze 0, kde-more.md K809); none where unstated (native-theme-gpui widgets/menu.rs, MenuBar)",
+    ),
+    (
+        "chrome.menu_bar",
+        &[
+            "menu_bar.bar(NONE).padding.left",
+            "menu_bar.bar(NONE).padding.right",
+        ],
+        "gpui: menu_bar.bar(NONE)'s padding side, round the titles inside the bar, where stated (kde-breeze 0, kde-more.md K809), and the row round the bar takes it in place of its borrowed inset; where unstated, none inside the bar and the row's inset is layout.container_margin, MENU_BAR_PADDING where that is unstated too (native-theme-gpui widgets/menu.rs, MenuBar; demo::menu_bar)",
+    ),
+    (
+        "chrome.menu_bar",
+        &["menu_bar.item_gap"],
+        "gpui: menu_bar.item_gap, the gap between neighbouring titles, where stated (kde-breeze 0, kde-more.md K809); none where unstated (native-theme-gpui widgets/menu.rs, MenuBar)",
+    ),
+    (
         "chrome.menu_bar.",
         &["menu.item(NONE).padding.top"],
         "gpui: menu.item(NONE)'s padding side pads the title where menu_bar.item(NONE) states none, else MENU_TITLE_PADDING_Y (MenuLook::title, demo::MenuTitle)",
@@ -2324,6 +2345,11 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
         "chrome.menu_bar.",
         &["menu_bar.item(OPEN).fill"],
         "gpui: menu_bar.item(OPEN).fill where a rule states it, the title's fill while its menu is open, under the pointer too; where none states it, gpui-component's own open title, a selected Ghost's secondary_active (gpui-component 0.10.0 menu/app_menu_bar.rs AppMenu::render, button/button.rs ButtonVariant::selected; MenuLook::of, MenuLook::title)",
+    ),
+    (
+        "chrome.menu_bar.",
+        &["menu_bar.item_label(NONE).color"],
+        "gpui: menu_bar.item_label(NONE).color where a rule states it, the title's text at rest (kde-breeze: the Header text, kde-more.md K809); where none states it, the colour the title inherits, and native_theme_gpui::widgets::menu_bar_title_unmapped names the home (MenuBar, title)",
     ),
     (
         "chrome.menu_bar.",
@@ -2695,6 +2721,21 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
         "",
         &["segmented_control.separator_width"],
         "gpui: segmented_control.separator_width, the line left of each segment after the first, where segmented_control.separator(NONE).fill states its colour (widgets::SegmentedControl)",
+    ),
+    (
+        "chrome.page_tabs",
+        &[
+            "tab.bar(NONE).padding.top",
+            "tab.bar(NONE).padding.right",
+            "tab.bar(NONE).padding.bottom",
+            "tab.bar(NONE).padding.left",
+        ],
+        "gpui: the page row's widgets::TabBar, over its pages in document mode (demo::native_tab_bar, TabPages::Document), lays tab.bar's padding side where stated, the tabs from it: under tab.layout QTabBar read for TabVariant::Document, which is tab.bar(NONE)'s where no rule states the document bar's (kde-breeze's document bar 0, its first tab at the widget's edge, kde-more.md K814), and none where tab.bar draws no line at its bottom; under tab.layout GtkNotebook tab.bar(NONE)'s, none at an end with a scroll button (gnome-black-box.md GN-77, GN-80); under no stated layout none (native-theme-gpui widgets/tab_bar/line.rs, BarLine)",
+    ),
+    (
+        "chrome.page_tabs.rule",
+        &["tab.bar(NONE).stroke.color", "tab.bar(NONE).stroke.width"],
+        "gpui: the page row's line, the one its widgets::TabBar stands on (Part::TabBarLine), over its pages in document mode (demo::native_tab_bar, TabPages::Document): under tab.layout QTabBar the bottom side of tab.bar's stroke read for TabVariant::Document, which is tab.bar(NONE)'s where no rule states the document bar's, in its colour, one device pixel at every scale, on the row under the tabs, open under the selected tab (kde-more.md K249, K813, K1008), no line where it states none at the bottom; under tab.layout GtkNotebook the bottom side of tab.bar(NONE)'s stroke, as thick as it states, across the whole bar (gnome-black-box.md GN-46); under no stated layout gpui-component's, in its border token, 1 px (native-theme-gpui widgets/tab_bar/line.rs, BarLine)",
     ),
     // --- separator ------------------------------------------------------------------
     (
