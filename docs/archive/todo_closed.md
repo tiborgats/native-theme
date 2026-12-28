@@ -11620,3 +11620,263 @@ Core round 58 reworded four iced entries that the iced lane had built or was bui
   *Closed 2026-12-27, measured and built (K1017, probe Q46; 80997ae3b, core round 72); the 0.8.3 triage:* the rule is
       fitted (1600 of 1600): `RichTextLayout::right_to_left_bullet_column` and `right_to_left_number_start`. Test
       `rich_text_s_markers_follow_q35_s_rules` (presets/kde/tests.rs). limits.md's row is D now.
+
+### Closed items from Model: Qt's other pixel rules, gated by the data's shape (2026-12-24) (the 0.8.3 close-out, 2026-12-28)
+
+- [x] [error 0.8.3] (KDE K637) No datum states that a label whose mnemonic line shows is shaped in pieces split at
+      its mark, the kerning across the mark lost and the pieces kept at Qt's laid-out width (K637, K638): the
+      connectors split it by `typography.mnemonic_underline`'s mode alone (egui-widgets `menu::mnemonic`
+      `Marked::galley`, its `split` being `fonts::mnemonic_line_shown`), so a theme that states a mode and no
+      Qt drawing would take Qt's split. `MnemonicLinePlacement::QtBand` already places the line under "the
+      marked piece" `fonts::qt_mnemonic_pieces` splits off, but states no shaping. Widen `QtBand`'s doc to state
+      that the label is drawn in those pieces (K637) at the unsplit width, kept as K638 reads (from its start, its
+      end or centred), so that the connectors gate the split on `typography.mnemonic_line` `QtBand`; or add a
+      datum of its own. Crate: native-theme, then egui-widgets (gpui's and iced's labels not checked); size S;
+      checked: kde-more.md K637,
+      K638, `typography.rs` (`mnemonic_underline`, `mnemonic_line`), egui-widgets' `menu::mnemonic`, read on
+      `v0.8.3-egui` (egui round AH); release in the sorting: 0.8.3.
+  *Closed 2026-12-28, built (09ad2757b, egui-widgets writer 15); the 0.8.3 close-out:* egui-widgets' `Marked::galley`
+      (`menu/mnemonic.rs`) takes the theme and splits a label only where its line shows and `typography.mnemonic_line`
+      is `QtBand`, for each caller (`button.rs`, `check_box.rs`, `radio_button.rs`, `menu.rs`); `QtBand`'s doc
+      (`typography.rs`) states the pieces and the unsplit width (K637, K638). Test
+      `tests::mnemonics::a_shown_line_under_no_qt_band_keeps_the_label_whole`.
+
+### Closed items from Model: the egui-widgets values the unsourced-values sweep found (2026-12-24) (the 0.8.3 close-out, 2026-12-28)
+
+- [x] [error 0.8.3] (sweep 3) egui-widgets' open drop-down fades a row's image by `list.item_icon` (`combo_box.rs`,
+      `list_row`), which no `combo_box` field names. Datum: a `combo_box` item icon field, or a documented fallback
+      on one to `list.item_icon`. (The rows' text reads `combo_box.item_label` since egui round AH.) Crate:
+      native-theme, then egui-widgets; size S; checked: `widgets/combo_box.rs`; release in the sorting: 0.8.3.
+  *Closed 2026-12-28, decided and documented (46e98053c, egui-widgets writer 15); the 0.8.3 close-out:* the entry's
+      second way: the row's image keeps the fade by `list.item_icon`, now documented as the fallback in
+      `combo_box.rs` (`row`, `list_row`) and the README's drop-down row, since the model has no drop-down icon
+      field: a disabled row of KDE's item views draws Qt's disabled icon (K304, measured in a list and a table, not
+      in a drop-down's list), which `list.item_icon(DISABLED)` states (K224). Removing the fade would make
+      kde-breeze's disabled row wrong; the tests `combo_list::a_disabled_rows_picture_is_qts_disabled_icon` and
+      `menu::an_item_draws_the_picture_of_its_state` hold it. The first way, a `combo_box` item icon field, is the
+      entry `[error 0.8.4]` "The core's drop-down has no icon field of its own" (filed 2026-12-28).
+
+- [x] [error 0.8.3] (sweep 5) egui-widgets' date picker draws a step whose icon the set lacks as
+      `combo_box.chevron`'s arrow in an `interact_size.y` square with an `icon_width` box and egui's `fg_stroke`
+      (`date_picker.rs`, `step`), under icon sets without the arrow names. Datum: the step arrow's size and pen
+      (`marks.arrow` with a stated size, or a calendar field). Crate: native-theme, then egui-widgets; size S;
+      checked: `date_picker.rs`; release in the sorting: 0.8.3.
+  *Closed 2026-12-28, built (09ad2757b, 1c46134e8, egui-widgets writer 15); the 0.8.3 close-out:* `date_picker.rs`'s
+      `step` borrows nothing of `combo_box.chevron`, egui's `interact_size` or `fg_stroke` any more: without the
+      arrows' icons the year and month steps are egui_extras 0.38.0's own text buttons (`<<<`, `<<`, `>>`, `>>>`,
+      as its `datepicker/popup.rs`), mirrored right to left; the docs and the README's fallback column say so. Tests
+      `tests::date_picker::without_the_arrows_icons_the_months_steps_are_egui_extras_own` and
+      `without_the_arrows_icons_the_years_steps_are_egui_extras_own`.
+
+- [x] [error 0.8.3] (sweep 10) egui-widgets' slider draws a tick 1 point wide where the theme states no width
+      (`slider.rs`, `TickGeometry::of`); kde-breeze's `slider.tick` states no `MinSize`, though K130 reads a line 1
+      px wide. Datum: kde-breeze states the tick's width from K130; the other presets from a measurement each.
+      Crate: native-theme, then egui-widgets; size S; checked: `presets/kde.rs`'s tick rules; release in the
+      sorting: 0.8.3.
+  *Closed 2026-12-28, built (09ad2757b, egui-widgets writer 15); the 0.8.3 close-out:* `slider.rs`'s
+      `TickGeometry::of` draws no tick where the theme states no least width (egui's slider draws none);
+      kde-breeze states the tick's width, 1 (`SLIDER_TICK_WIDTH`, K130), so its ticks are unchanged; the docs and the
+      README row follow. Test `tests::ticks::no_stated_width_no_mark`.
+
+- [x] [error 0.8.3] (sweep 11) egui-widgets waits 8 passes for a menu a key opened to show
+      (`menu/current.rs`, `PATIENCE`), a number with no source; it bounds how long the key's wish for the first
+      row is kept. Derive it from egui's area passes (an opened popup's sizing pass and the pass after it, egui
+      0.38.0 `containers/area.rs`, measured in a test), or keep the wish until the menu shows or closes, with no
+      count. Crate: egui-widgets; size S; checked: `menu/current.rs`; release in the sorting: 0.8.3.
+  *Closed 2026-12-28, decided and documented (46e98053c, egui-widgets writer 15); the 0.8.3 close-out:* `PATIENCE`
+      stays 8, documented in `menu/current.rs` as an upper bound on the passes between a menu's opening and its
+      first drawing, not a theme value, naming the test `tests::menu_keys::right_and_left_go_from_menu_to_menu`
+      (the menu Right opened drew in the next pass, the one Left opened two passes on, none drawn between). The
+      count-free rule (the wish kept while the menu is drawn in every pass) was tried in 09ad2757b's round and
+      reverted: a menu opened in pass 17 first drew in 19, and 5 menu tests failed. The count-free open check is the
+      entry `[error 0.8.4]` "egui-widgets keeps a key's wish for a menu's first row by a count of passes" (filed
+      2026-12-28).
+
+### Closed items from Model: the sweeps' datums and probe Q37's chrome (2026-12-24) (the 0.8.3 close-out, 2026-12-28)
+
+- [x] [error 0.8.3] (KDE K809) The gpui connector's date field opens its calendar in `Popup { own: None, .. }`
+      (`widgets/date_field.rs`), so `widgets/popup.rs` `PanelLook::of` gives the calendar's panel `menu.panel` under
+      every theme, where `calendar.popup` is the datum, the toolkit's own popup where it is unstated (the gpui sweep's
+      F2). `widgets/date_field.rs` is absent at v0.8.2. Smallest fix: the popup's panel from `calendar.popup` where it
+      is stated, else gpui-component's popover style. Split 2026-12-27 from the entry `(KDE K809) The gpui connector
+      borrows values probe Q37 states` above. Crate: gpui; size S; checked: the triage of the open 0.8.3 entries
+      (2026-12-27), part 1; `widgets/popup.rs` `PanelLook`, read; release in the sorting: 0.8.3.
+  *Closed 2026-12-28, built (89799174d, ffa7e8500, gpui rounds 37j and 37k); the 0.8.3 close-out:* the calendar opens
+      in `calendar.popup`'s panel, in gpui-component's popover where that part states nothing; `DateField::unmapped`
+      reports it, and also a stated `calendar.popup` that `PartFrame::new` cannot draw; `calendar.popup.transition`
+      is in `transitions_unmapped`. Tests `the_calendar_opens_in_calendar_popups_panel` and
+      `an_undrawable_calendar_popup_is_named` (`widgets/tests/date_field.rs`).
+
+- [x] [error 0.8.3] (KDE K950) The gpui connector draws the window's tools area (core round 68): built in gpui
+      round 29 (todo_closed.md: `chrome::tools_area`, the block on rows 0 to F and the line on row F on rule R's
+      device rows, K950, K951, K721) and, of core round 69's §16.4 (K971), the bars stated `Paint::None` drawn with
+      no fill in gpui round 30 (e8482190f; test `a_bottom_tool_bar_shows_the_windows_fill_as_k971_read`: the window
+      frame's fill under a bottom tool bar, light and dark, active and inactive, the line staying on row 0). Left:
+      a test that a translucent tool-button fill at the window's top shows composited over the tools area's fill
+      (K278's pressed fill over the tools area); gpui leaves a panel with no fill transparent and blends a
+      translucent quad over what lies under it, so no code is expected, but no test reads it. Sites: the
+      showcase's tests and Widget Info claims (`info/leaves.rs`, `info/buttons.rs`). Crate: gpui; size S;
+      checked: the work folder's `prep/datums-decision.md` §14.4 and §16.4, K950, K951, K971; test: a pressed
+      tool button in the kde-breeze toolbar, light and dark, its quad's colour over the tools area's fill read
+      as one; release in the sorting: 0.8.3.
+  *Closed 2026-12-28, tested (89799174d, gpui round 37j); the 0.8.3 close-out:* no code was needed; the showcase test
+      `a_pressed_tool_buttons_fill_reads_over_the_tools_area_as_kdes` (`examples/showcase-gpui/tests.rs`) blends the
+      pressed tool button's fill over the tools area and compares it with K268's and K278's composites, active and
+      inactive, light and dark, within 1/255; it passes on both engines.
+
+### Closed items from Model: a selected row's edge on a device row (2026-12-24) (the 0.8.3 close-out, 2026-12-28)
+
+- [x] [error 0.8.3] (limits, 2026-12-23: Above 1 the title is centred in the close button's box as gpui lays it)
+      The gpui connector's dialog centres the title beside the close button in the button's box as gpui lays
+      it, its margin, padding and icon each on device pixels: 41 device pixels (32.8) at 1.25, where K753 and
+      K754 read the box 34 high and the title at `8 + floor((34 − h) / 2 + 0.5)` at 1, 1.25 and 1.5 alike, so
+      the title lies a logical pixel high at most of their heights at 1.25 and 1.5. Centre it in the box's
+      stated logical height, the sum of its parts as Qt lays them (`Centring::Device`,
+      `widgets/overlay/centred.rs`), and read K753's and K754's pairs at 1.25 and 1.5 in
+      `a_title_of_a_fractional_height_stands_at_k754s_place`. Crate: gpui; size S; checked: gpui round 27,
+      the test at scale 1; release in the sorting: 0.8.3.
+  *Closed 2026-12-28, built (89799174d, ffa7e8500, gpui rounds 37j and 37k); the 0.8.3 close-out:* the title is
+      centred in the close button's stated height, 34 (a `room` in `Centring::Device`, `overlay/centred.rs`; the new
+      `icon_button_height`, `button.rs`), not the box gpui lays (32.8 and 32.67), and at 1 and above the close
+      button stands 8 below the panel's top on whole device rows (10 at 1.25, 12 at 1.5). Tests
+      `a_title_of_a_fractional_height_stands_at_k754s_place` (1, 1.25 and 1.5: the title 8 below the panel's top
+      at every scale, at most half a device row from K754's place, which K753 reads in whole logical pixels) and
+      `the_close_button_stands_8_below_the_panels_top_at_every_scale` (`widgets/tests/overlay.rs`). limits.md's row
+      is D now.
+
+### Closed items from native-theme-gpui connector (the 0.8.3 close-out, 2026-12-28)
+
+- [x] [error 0.8.3] (gpui sweep F3, `reviews/sweep-unsourced-gpui.md`) Where a theme states `calendar.year_bevel`
+      without `calendar.year_field_chars`, the date field's year entry is as wide as the month's button
+      (`widgets/date_field.rs` `YearBox::field`), a width no source states. Left: the model requiring the one with
+      the other, or the toolkit's own field where the count is `None`. No bundled preset reaches it (kde-breeze
+      states 17). Crates: native-theme or gpui; size S; checked: the sweep, the code read at `be6e242f8`; release in
+      the sorting: 0.8.3.
+  *Closed 2026-12-28, built (89799174d, ffa7e8500, gpui rounds 37j and 37k); the 0.8.3 close-out:* the toolkit's own
+      field where the count is `None`: `YearBox::field` takes the month button's width no more; where
+      `calendar.year_field_chars` is unstated the year entry, bevelled or not, is as wide as the year it shows in its
+      own font (gpui-component's input has no width of its own inside the popup), and `DateField::unmapped` reports
+      `calendar.year_field_chars`. Tests `an_unstated_year_width_is_its_texts` and
+      `an_unbevelled_year_entry_is_the_inputs_own_width` (`widgets/tests/date_field.rs`).
+
+- [x] [error 0.8.3] (gpui sweep F5) The number field's step chevrons take `icons.sizes.small` where no `marks.arrow` is
+      stated, and the arrow mark's size and stroke `combo_box.chevron`'s where `input.step_arrow` states none
+      (`widgets/text_field.rs` `chevron_side` and the step button's look); `InputWidget::step_arrow` names only its
+      colour's fallback. Left: `input.step_arrow`'s size and stroke per platform, or the toolkit's own button content
+      where unstated. The first reaches the six presets other than kde-breeze. Crates: native-theme, gpui; size S;
+      checked: the sweep; release in the sorting: 0.8.3.
+  *Closed 2026-12-28, built (89799174d, ffa7e8500, gpui rounds 37j and 37k); the 0.8.3 close-out:* the toolkit's own
+      button content where unstated: the arrow mark takes only `input.step_arrow`'s stated size and stroke, nothing
+      of `combo_box.chevron`; `chevron_side` reads no `icons.sizes.small`; an unstated step arrow is
+      gpui-component's chevron at its own size, the step's height only its upper bound; the new
+      `TextField::step_arrow_unmapped` reports what is unstated. Test
+      `the_step_arrows_are_their_own_size_within_the_step` (`widgets/tests/text_fields.rs`).
+
+### Closed items from iced: a fade of a property its part does not mix is not named (the 0.8.3 close-out, 2026-12-28)
+
+- [x] [error 0.8.3] iced's widgets draw a part's stated fades on its fill and line (the focus
+      frame's too where a part has one) and change everything else at once
+      (`connectors/native-theme-iced/src/fade.rs`, `faded_look`), and
+      `widgets::transitions_unmapped` names only a transition or fade whose timing draws no
+      curve (`fade.rs`, `Motion::of`, the `UNDRAWN` list). A fade a theme states on a
+      property the part does not mix (its corners, its padding) so changes at once unnamed,
+      where gpui's `widgets::fades_unmapped` names it at its home
+      (`connectors/native-theme-gpui/src/widgets/mod.rs`, its doc). The same report is due
+      in iced: a `widgets::fades_unmapped` of the same name and signature, or
+      `transitions_unmapped` extended to such fades with its doc saying so, and then
+      `scripts/connector_parity_exceptions.toml`'s iced entry for `fades_unmapped` goes or
+      names the other function. None of the presets states such a fade (kde-breeze's are
+      fills and lines), so nothing shipped draws wrong; a theme of the application's does.
+      egui needs none: its widgets ask each part's motion and each property's states
+      themselves (`connectors/native-theme-egui/src/fades.rs`, `Motion::of`,
+      `FlagFades::states`). Found 2026-12-23 (gpui round 15, item 6).
+  *Closed 2026-12-28, built (868574e31, de84ed587, 0255a5a45, 094b7de54, iced rounds 70 to 72); the 0.8.3 close-out:*
+      `widgets::fades_unmapped`, gpui's name and signature, names the fades the widgets do not draw as stated: a
+      fade whose curve draws nothing (under every motion), a fade of a property its part does not mix (under full
+      motion only), and the fades and transitions of the parts drawn by their transition alone or without motion
+      (`widgets/appear.rs`, `fade.rs`); `transitions_unmapped` points to it. The iced exception for `fades_unmapped`
+      is gone from `scripts/connector_parity_exceptions.toml`. Tests in `widgets/appear.rs`:
+      `a_fade_that_is_not_drawn_is_named`, `a_part_drawn_without_motion_names_its_fades_and_transition`,
+      `each_part_drawn_at_rest_names_its_transition_and_fades`,
+      `under_less_motion_a_still_part_names_only_an_undrawable_curve`,
+      `under_less_motion_an_unmixed_property_is_no_gap`.
+
+### Closed items from Limits: connectors/native-theme-egui-widgets/README.md (the 0.8.3 close-out, 2026-12-28)
+
+- [x] [error 0.8.3] (KDE K779) egui-widgets, the side bar's wait: the list and the table wait one double-click
+      interval after a press on a row before showing the current row whole (K348, K303, K362, K363, K444; built),
+      the side bar's rows do not, and the README's Limits say "Not measured: a side bar's rows (they start no
+      wait), other intervals than 400 ms". KDE's page list waits as a list does (K779, probe Q35: a left, right or
+      middle press on a row starts it, a key ends it at its press, the focus leaving by Tab does not), at 200 and
+      1000 ms as at 400, counted from the press (K780), and a key held past the wait's end ends it at its press, a
+      Shift held from before the press not (K781); `SidebarInteraction::KPageView`'s doc states it. Crate work:
+      the side bar's rows wait as the list's, at `timings.double_click_ms`, and the README's 'not measured' words
+      for the side bar and the intervals go. Crate: egui-widgets; size S; checked: K779 to K781; release in the
+      sorting: 0.8.3.
+  *Closed 2026-12-28, built (a5ccd198f, 65db327af, d25c3c32b); the 0.8.3 close-out, rechecked after egui rounds BC to
+      BE:* the side bar's rows wait as the list's, counted from the press (`sidebar.rs`, `views::reveal_wait`, K779,
+      K1065), and the README's Limits no longer call the side bar's rows not measured; the intervals left unmeasured are those other than
+      200, 250, 400, 900 and 1000 ms (K503, K780), the entry `[measure 0.8.4] (limits, 2026-12-23: A press on a row
+      scrolls the current item whole …)`. Test `a_press_on_a_sidebar_item_shows_it_whole_after_the_wait`
+      (`tests/sidebar.rs`). Egui rounds BC, BD and BE (aafd45124, 5285443f8, 18c8cc699) changed the table's press,
+      release and click rules (`table.rs`), not the side bar or its wait.
+
+- [x] [error 0.8.3] (limits, 2026-12-23: A fading part whose fill and line are not laid as one set of cells shows its fill under its line)
+      native-theme-iced src/paint.rs, `paint_part_in`: a part with an inner shadow is laid as cells in three
+      layers (fill, shadow, line), each at a fade's opacity, so a fading line shows the faded fill under it,
+      where Qt fades the widget's one picture; the parts that fall back to iced's quads (a per-side line round
+      its corners, a part with round corners Qt Quick's scene graph draws, a line with round corners laid as
+      one with its fill under an outer shadow at 1 and above, a box too small for its pen's path, cells too
+      large to lay) keep the one-quad fade, not cut to the span below 1. Crate: iced; size M; checked: review
+      of round 35, S3; review 36, S3; the ruling on B2 below scale 1, condition 4 and section 3.4; release in
+      the sorting: 0.8.3.
+  *Closed 2026-12-28 for a part with an inner shadow, built (868574e31, de84ed587, iced rounds 70 and 71); the 0.8.3
+      close-out:* a fading part with an inner shadow lays its fill, shadow and line at full strength as one picture
+      and fades it once (`paint.rs` `faded_as_one_picture`), the old path kept only where that picture cannot be
+      laid; the pen's pass lays no ground and no fill (`QtLaid::Pen`), and the rest path places the shadow as the
+      fade path does (`inner_shadow_cells`). Tests in `paint/tests.rs`:
+      `a_fading_part_with_an_inner_shadow_fades_as_one_picture` (scales 1, 1.25 and 0.75),
+      `the_ground_lies_under_a_part_with_an_inner_shadow`, `a_scrolled_fading_part_keeps_its_shadow_where_it_rests`.
+      The parts that fall back to iced's quads keep the one-quad fade, as at v0.8.2: that part stays open in
+      docs/todo.md as `[error 0.8.4]`.
+
+### Closed items from Limits: several crates (rows of limits.md without an id) (the 0.8.3 close-out, 2026-12-28)
+
+- [x] [error 0.8.3] (limits, 2026-12-23: At 0.2 the focus line follows the tab gpui lays) gpui's
+      `widgets::TabBar`: probe Q29 (KQ-29.18) refutes K441's one reading without a line: at 0.2 KDE draws
+      the focus line at every font from 7 to 14 pt, on the window's device row floor(s y) + 4 at 7 to 7.75 pt,
+      + 5 at 8 to 12.25 pt, + 6 at 12.5 to 14 pt, one row at about the share s, as the connector's rule draws
+      it. In a real bar at (10, 50) the connector centres the line's text box in the tab gpui lays 30 high on
+      whole device pixels (KDE's bars 28 to 32): its line lies on row 15 at 7 and 7.75 pt (KDE's 14), on KDE's
+      15 at 8 pt, and is cut away below the tab at 10 to 14 pt (KDE's 15 and 16). Way, not tried: the line's
+      row from the tab's top and the label's place at scale 1 (KDE's tab height, which `tab_bar.rs` computes
+      for K440's foot), not from the laid box. Crate: gpui; size M; checked: KQ-29.18, the test
+      `at_a_fifth_the_focus_line_is_one_row_at_the_share_of_the_scale` (gpui round 26); release in the
+      sorting: 0.8.3.
+  *Closed 2026-12-28, built (89799174d, ffa7e8500, gpui rounds 37j and 37k); the 0.8.3 close-out:* the entry's way:
+      below 1, under Qt's raster rule (`QtRaster`), the label's box is placed from the tab's outer box (`outer_box`)
+      and the theme's stated tab height and line, not the box gpui lays (`widgets/underline.rs`); the clip reaches
+      the stated tab's last device row, and a line under the row gpui laid is drawn after the frame in the row's
+      mask extended down, only where that mask ends at the laid tab's foot and never past the stated foot, at the
+      popup layer's priority less 1. Tests in `widgets/tests/tab_underline.rs`:
+      `at_a_fifth_the_focus_line_is_one_row_at_the_share_of_the_scale` (KDE's row, 14, 15 or 16, at all 9 font sizes;
+      before, 15 at 7 pt and no row at 10 to 14 pt), `at_a_fifth_no_focus_line_is_drawn_outside_a_view_that_cuts_the_tab`,
+      `at_a_fifth_a_dialogs_tab_bar_draws_its_line_over_the_dialog`,
+      `without_qts_raster_rule_the_line_keeps_to_the_laid_tab`. Not checked (gpui round 37k): how GPUI Fast replays
+      the line's deferred draw when it reuses a scrolled frame. limits.md's row is D now.
+
+### Closed items from iced: values without a source (sweep, 2026-12-24) (the 0.8.3 close-out, 2026-12-28)
+
+- [x] [error 0.8.3] (KDE, sweep K8) A combo box's popup row takes the list widget's parts where `combo_box.list`
+      is stated: `widgets::drop_down`'s `list_look` merges `combo_box.item` over `list.highlight` and `list.row`
+      (kde-breeze's rows get the highlight's `stroke_inset` 0.5005, its `DevicePixelBox` clip and its 0 ms
+      transition, and their text `list.item_label(NONE)` where `combo_box.item_label` states none); the site
+      cites K132 for the margins alone. The datum: what `combo_box.item` and `combo_box.item_label` state of
+      the rows, or the K row that measured the popup's rows as an item view's, from probe Q37. Crate: iced; size
+      S; checked: reviews/sweep-unsourced-iced.md K8; release in the sorting: 0.8.3.
+  *Closed 2026-12-28, built (868574e31, de84ed587, iced rounds 70 and 71); the 0.8.3 close-out:* `list_look` takes
+      `combo_box.item(q)` and `combo_box.item_label(q)` alone (K862 measured the drop-down's rows apart from a list
+      view's); an unstated text colour is the one iced gives the list, an unstated highlight is not drawn, and an
+      unstated `combo_box.row_padding` is iced's `button::DEFAULT_PADDING`; the new `widgets::drop_down_rows_unmapped`
+      names each (its parity exception in `scripts/connector_parity_exceptions.toml`). Test
+      `drop_down::tests::the_lists_rows_are_the_combo_boxs_items_alone`.

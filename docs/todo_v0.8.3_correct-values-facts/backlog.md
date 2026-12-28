@@ -8,15 +8,15 @@ size, so the sizes add up to more than the work.
 
 | class | meaning | first sorting | now |
 |---|---|---|---|
-| E | errors in what we ship, what a toolkit's own widget draws wrongly and what no showcase shows included | 128 | 177 |
+| E | errors in what we ship, what a toolkit's own widget draws wrongly and what no showcase shows included | 128 | 175 |
 | V | values a row of the other fact files covers, the row ending in the right drawing | 51 | 34 |
 | M | cannot be judged without a measurement or a source not read yet; the last column names it | 17 | 27 |
-| U | cause below the widget (named in the row), or a fix the project forbids | 36 | 3 |
+| U | cause below the widget (named in the row), or a fix the project forbids | 36 | 5 |
 | D | already fixed, with the place in the code | 36 | 41 |
 | F | wishes: nothing shipped is wrong or unseen without them | 55 | 41 |
 | all | | 323 | 323 |
 
-The errors by size: S 59, M 67, L 51 (first sorting: S 45, M 48, L 35).
+The errors by size: S 59, M 65, L 51 (first sorting: S 45, M 48, L 35).
 
 | line | entry | class | what is wrong | crates | size | checked how | release |
 |---|---|---|---|---|---|---|---|
@@ -141,8 +141,8 @@ The errors by size: S 59, M 67, L 51 (first sorting: S 45, M 48, L 35).
 | 2613 | The egui drop-down measures its text with the framed margin | E | The reported text and arrow rectangles are off when an application sets `button_frame` to false, or when a theme varies stroke or expansion by state. No bundled theme was checked for the second. | egui-widgets | S | combo_box.rs `show_ui` still builds the margin from `widgets.inactive` | 0.8.3 |
 | 2623 | egui's check-box radius cap | E | Upstream, workaround possible (a check box of our own). Once the radii are corrected only macos-tahoe is above the cap, 5.5 against 5 on a box of 16: half a point. | egui-widgets | M | egui 0.38.0 default_style.rs (0.3 x icon_width); macos.md 1, 2; ios.md 27 | 0.8.4 |
 | 2643 | The table row's padding is skipped on kde-breeze | E | The egui Widget Info and its test leave out the four padding rows on kde-breeze, although the preset states them: an omission in what the showcase reports, and a check that looks at less than it should. The drawing is right. | egui | S | mapping.toml: four `not_on = ["kde-breeze"]` still there | 0.8.4 |
-| 2650 | egui's table outline leaves the scroll bar outside | E | A table drawn by egui_extras in our list scope has no frame: its own outline would leave the scroll bar outside, so every application has to build the frame, its corners and its inner radius itself. | egui | M | egui README *Tables*, *Frame*; mapping.toml `outer_stroke`. A table frame of our own in the connector or the widgets crate replaces it; the showcase has one | 0.8.3 |
-| 2655 | A scrolled table in a rounded frame needs a band below | E | A scrolled table in a rounded frame ends in an empty band, where a native list runs to the frame's edge. | egui (showcase and README recipe) | M | No `scroll_bar_rect` in egui_extras 0.38.0; egui clips to rectangles. Way round, not tried: our own pieces in the background's colour over the frame's two lower corners | 0.8.3 |
+| 2650 | egui's table outline leaves the scroll bar outside | U | A table drawn by egui_extras in our list scope has no frame: its own outline would leave the scroll bar outside, so every application has to build the frame, its corners and its inner radius itself. Class U since 2026-12-28: the cause is egui_extras 0.38's own outline, in v0.8.2 already; the way round is built (egui-widgets' `table::Table` draws `list.container`'s frame round the table and its bar); the entry is `[toolkit]` (the 0.8.3 triage, 2026-12-27), limits.md's row "egui_extras' own table outline leaves the table's scroll bar outside". | egui | - | egui README *Tables*, *Frame*; mapping.toml `outer_stroke`. A table frame of our own in the connector or the widgets crate replaces it; the showcase has one | closed when egui_extras draws its outline round the scroll bar |
+| 2655 | A scrolled table in a rounded frame needs a band below | U | A scrolled table in a rounded frame ends in an empty band, where a native list runs to the frame's edge. Class U since 2026-12-28: egui_extras 0.38's `TableBuilder` has no `scroll_bar_rect` and egui rounds the header's and the last row's fills alone, in v0.8.2 already; the entry is `[toolkit]` (the 0.8.3 triage, 2026-12-27), limits.md's L80. | egui (showcase and README recipe) | - | No `scroll_bar_rect` in egui_extras 0.38.0; egui clips to rectangles. Way round, not tried: our own pieces in the background's colour over the frame's two lower corners | closed when egui_extras gives the scroll bar's rectangle and rounds a cut row |
 | 2666 | Key the icon tables by IconName | F | A compile-time check in place of a counted table; nothing is wrong. | gpui | M | icons.rs still has the count test (now 106) | - |
 | 2674 | Two defects in gpui's pressed button fill | D | The pressed fill is now stated by both macOS presets and taken as stated; (1) was fixed before. | - | - | gpui colors.rs `button_active_bg`; macos.md row 10 FIXED ALREADY; both contract exceptions are gone | - |
 | 2704 | File the gpui-fast issue: painted_quads() | E | Our tests do not see what a composited scroll layer paints on GPUI Fast, so a test that nothing is painted there passes whatever is painted. | gpui (tests) | S | widgets/scene_read.rs, module text: "an absence test over a composited scroll layer therefore still sees none of its content". Way round, not tried: follow the tiled frames once and leave out the copies | 0.8.4 |
