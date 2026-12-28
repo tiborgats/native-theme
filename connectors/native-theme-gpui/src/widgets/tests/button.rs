@@ -1928,7 +1928,7 @@ pub(super) fn space_held_look(cx: &mut VisualTestContext) -> [Drawn; 2] {
     [rest, held]
 }
 
-/// A button's menu, as `QPushButton::setMenu`'s (not measured; K558 its
+/// A button's menu, as `QPushButton::setMenu`'s (K1080; K558 its
 /// place; `Button::menu`): under kde-breeze the menu opens at the press,
 /// under the button at its left edge, no row highlighted, and stays at the
 /// release; the button is drawn pressed while it is open, at rest once a

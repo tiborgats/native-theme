@@ -1420,7 +1420,7 @@ const BUTTON_VARIANTS: [native_theme::ButtonVariant; 8] = {
 /// The transitions of `r` whose parameters draw no curve (a Bézier that is
 /// no function of time, a spring without a stiffness, no steps), by their
 /// homes, of those the widgets play themselves: how a menu, a drop-down's
-/// list, a tooltip and a dialog come and go, and the fade of every part a widget draws between its
+/// list, a date field's calendar, a tooltip and a dialog come and go, and the fade of every part a widget draws between its
 /// looks, asked at rest, focused, selected, checked, partly checked, open
 /// and disabled, each alone, under the pointer and pressed (a button in
 /// every variant, the rest in their standard one). Such a part keeps its
@@ -1480,6 +1480,7 @@ pub fn transitions_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
             r.combo_box.list_exit_transition,
         ),
         ("popover.panel.transition", r.popover.panel.transition),
+        ("calendar.popup.transition", r.calendar.popup.transition),
         ("tooltip.panel.transition", r.tooltip.panel.transition),
         ("tooltip.exit_transition", r.tooltip.exit_transition),
         ("dialog.entrance_transition", r.dialog.entrance_transition),

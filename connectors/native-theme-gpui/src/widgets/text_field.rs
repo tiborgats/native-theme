@@ -81,11 +81,11 @@ use super::{
 ///   at the trailing end (the left in a right-to-left layout,
 ///   `LayoutDirection::global`), the increment above, each lettered with
 ///   `marks.arrow` in `input.step_arrow`'s colour at its state (the field's
-///   text colour where unstated), at `input.step_arrow`'s size and stroke
-///   (`combo_box.chevron`'s where unstated); the column placed by
-///   `input.step_column` where stated. Without `marks.arrow` or a stroke
-///   for it, component's chevrons at `icons.sizes.small`, or a step's
-///   height where the step is shorter. The value takes `geometry::input`'s
+///   text colour where unstated), at `input.step_arrow`'s size and stroke;
+///   the column placed by `input.step_column` where stated. Without
+///   `marks.arrow` or `input.step_arrow`'s size or stroke, component's
+///   chevrons a step tall where the theme states the step's height, else at
+///   their own size ([`TextField::step_arrow_unmapped`]). The value takes `geometry::input`'s
 ///   refinement, as a single-line field's caller hands it: `number` takes
 ///   no `Input` to refine.
 /// * **Time:** gpui-base's `TimeField`, with `geometry::input`'s refinement
@@ -153,6 +153,33 @@ impl TextField {
     /// a step button at its bound is drawn disabled.
     pub fn number(state: &Entity<InputState>) -> Self {
         Self::of(Field::Number(state.clone(), None))
+    }
+
+    /// What of a number field's step arrows `r` leaves to gpui-component,
+    /// by its homes: `marks.arrow`, `input.step_arrow(NONE).size` and
+    /// `input.step_arrow(NONE).stroke_width`, each where it is unstated,
+    /// the steps then lettered with component's chevrons. Empty where the
+    /// arrows are the theme's mark.
+    #[must_use]
+    pub fn step_arrow_unmapped(r: &ResolvedTheme) -> Vec<crate::Unmapped> {
+        let rest = r.input.step_arrow(WidgetState::NONE);
+        let stroke = rest
+            .stated
+            .contains(IconStated::STROKE_WIDTH)
+            .then_some(rest.stroke_width)
+            .flatten();
+        [
+            ("marks.arrow", r.marks.arrow.is_some()),
+            (
+                "input.step_arrow(NONE).size",
+                rest.stated.contains(IconStated::SIZE),
+            ),
+            ("input.step_arrow(NONE).stroke_width", stroke.is_some()),
+        ]
+        .into_iter()
+        .filter(|(_, stated)| !stated)
+        .map(|(home, _)| crate::Unmapped(home))
+        .collect()
     }
 
     /// The number field of `state`, KDE's spin box: drawn as
@@ -534,20 +561,18 @@ struct Steps {
 }
 
 /// The side component's chevron is drawn at in a step button under `r`:
-/// `icons.sizes.small`, or where a step is shorter, the step's height, so
-/// no chevron overflows its step; a step half `input.step_column`'s height
-/// where stated, else half the field's stated height inside its line.
-/// `None` where `icons.sizes.small` is unstated: component's own size.
+/// the step's height, so it fills its step and no chevron overflows it; a
+/// step half `input.step_column`'s height where stated, else half the
+/// field's stated height inside its line. `None` where `r` states neither:
+/// component's own size.
 fn chevron_side(r: &ResolvedTheme) -> Option<f32> {
-    let small = r.icons.sizes.small?;
     let field = r.input.field(WidgetState::NONE);
-    let step = match r.input.step_column {
+    match r.input.step_column {
         Some([_, _, height]) => Some(height / 2.0),
         None => field.min_size[1]
             .zip(crate::stroke_width_of(&field))
             .map(|(height, line)| (height - line - line).max(0.0) / 2.0),
-    };
-    Some(step.map_or(small, |step| small.min(step)))
+    }
 }
 
 /// Component's chevron `name` at `side` where given: the theme's icon set's
@@ -560,6 +585,21 @@ fn chevron(name: IconName, side: Option<f32>) -> gpui::AnyElement {
     }
 }
 
+/// The size and the stroke `input.step_arrow` states for its arrow at rest
+/// (`arrow`); `None` where it states either not.
+fn step_arrow_size(arrow: &IconStyle) -> Option<(f32, f32)> {
+    let size = arrow
+        .stated
+        .contains(IconStated::SIZE)
+        .then_some(arrow.size)?;
+    let stroke = arrow
+        .stated
+        .contains(IconStated::STROKE_WIDTH)
+        .then_some(arrow.stroke_width)
+        .flatten()?;
+    Some((size, stroke))
+}
+
 impl Steps {
     fn of(r: &ResolvedTheme, state: WidgetState, text: Option<Hsla>) -> Self {
         let arrow = |extra: WidgetState| r.input.step_arrow(state | extra);
@@ -570,27 +610,8 @@ impl Steps {
                 .or_else(|| text.map(|text| crate::at_icon_opacity(icon, text)))
         };
         let rest = arrow(WidgetState::NONE);
-        let chevron = r.combo_box.chevron(WidgetState::NONE);
-        let size = if rest.stated.contains(IconStated::SIZE) {
-            Some(rest.size)
-        } else {
-            chevron
-                .stated
-                .contains(IconStated::SIZE)
-                .then_some(chevron.size)
-        };
-        let stroke = |icon: &IconStyle| {
-            icon.stated
-                .contains(IconStated::STROKE_WIDTH)
-                .then_some(icon.stroke_width)
-                .flatten()
-        };
-        let mark = match (
-            r.marks.arrow.clone(),
-            size,
-            stroke(&rest).or(stroke(&chevron)),
-        ) {
-            (Some(mark), Some(size), Some(stroke)) => Some((mark, size, stroke)),
+        let mark = match (r.marks.arrow.clone(), step_arrow_size(&rest)) {
+            (Some(mark), Some((size, stroke))) => Some((mark, size, stroke)),
             _ => None,
         };
         let marked = mark.is_some();
@@ -871,8 +892,8 @@ fn states_font(style: &gpui::StyleRefinement) -> bool {
 
 /// Whether `text` reads right to left: the Unicode bidirectional class of
 /// its first strong letter is right to left (the rule by which KDE's field
-/// takes a mixed text's direction is not measured: K246 read texts of one
-/// direction).
+/// takes a mixed text's direction: K1077, the first strong letter decides;
+/// K246 read texts of one direction).
 fn reads_right_to_left(text: &str) -> bool {
     use unicode_bidi::{BidiClass, bidi_class};
     let first = text.chars().find_map(|c| match bidi_class(c) {

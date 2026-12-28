@@ -170,6 +170,51 @@ fn the_calendar_is_in_the_menus_panel_and_fades_out(cx: &mut TestAppContext) {
     assert!(crate::widgets::transitions_unmapped(&r).is_empty());
 }
 
+/// The calendar opens in `calendar.popup`'s panel, not `menu.panel`'s:
+/// with `calendar.popup` filled in the selection's colour, the panel takes
+/// it. Where `calendar.popup` states nothing the panel is gpui-component's
+/// popover, `popover`'s fill, not the menu's panel, and
+/// `DateField::unmapped` names it.
+#[gpui::test]
+fn the_calendar_opens_in_calendar_popups_panel(cx: &mut TestAppContext) {
+    use native_theme::{Paint, PartStyle};
+    let menu = crate::fill_color(&kde().menu.panel(WidgetState::NONE));
+    let mut r = kde();
+    assert!(
+        crate::widgets::DateField::unmapped(&r).is_empty(),
+        "kde-breeze states the popup and the year's width"
+    );
+    let selection = crate::fill_color(&r.list.highlight(ListQuery::new(WidgetState::SELECTED)));
+    assert!(
+        selection.is_some() && selection != menu,
+        "precondition: {selection:?}, {menu:?}"
+    );
+    if let Paint::Solid(colour) = r.list.highlight(ListQuery::new(WidgetState::SELECTED)).fill {
+        r.calendar.popup.fill = Paint::Solid(colour);
+    }
+    let mut first = cx.clone();
+    let (open, _) = opened(&mut first, Some(&r), DateLocale::default());
+    let panel = bounds(open, "date-calendar");
+    assert_eq!(fill_on(open, panel), selection, "calendar.popup's fill");
+
+    let mut r = kde();
+    r.calendar.popup = PartStyle::default();
+    let homes: Vec<_> = crate::widgets::DateField::unmapped(&r)
+        .iter()
+        .map(crate::Unmapped::home)
+        .collect();
+    assert_eq!(homes, ["calendar.popup"]);
+    let (open, _) = opened(cx, Some(&r), DateLocale::default());
+    let popover = open.update(|_, cx| gpui_component::ActiveTheme::theme(cx).popover);
+    assert_ne!(Some(popover), menu, "precondition");
+    let panel = bounds(open, "date-calendar");
+    assert_eq!(
+        fill_on(open, panel),
+        Some(popover),
+        "gpui-component's popover"
+    );
+}
+
 /// The review of gpui round 24, S1 (K558): on X11, under kde-breeze's
 /// `layout.popup_placement`, the open calendar is placed by the connector's
 /// `QtPlaced`, so it moves by `global_rounded_shift` of its place in the
@@ -1590,6 +1635,29 @@ fn the_year_field_is_breezes_raised_box(cx: &mut TestAppContext) {
             .filter(|q| inside.contains(&q.bounds.center()))
             .all(|q| q.corner_radii.top_left.0 == 0.0 && q.border_widths.top.0 == 0.0),
         "a rounded quad or a line inside the box"
+    );
+}
+
+/// The review's sweep F3: where a theme states the year's raised frame but
+/// not `calendar.year_field_chars`, the entry keeps the width
+/// gpui-component lays its input at, not the month's button's, which no
+/// source gives it; `DateField::unmapped` names the count.
+#[gpui::test]
+fn an_unstated_year_width_is_the_inputs_own(cx: &mut TestAppContext) {
+    let mut r = kde();
+    assert!(r.calendar.year_bevel.is_some(), "precondition");
+    r.calendar.year_field_chars = None;
+    let homes: Vec<_> = crate::widgets::DateField::unmapped(&r)
+        .iter()
+        .map(crate::Unmapped::home)
+        .collect();
+    assert_eq!(homes, ["calendar.year_field_chars"]);
+    let (cx, _field) = opened(cx, Some(&r), DateLocale::default());
+    click(cx, "native-year");
+    let (popup, month) = (bounds(cx, "date-year-field"), bounds(cx, "native-month"));
+    assert_ne!(
+        popup.size.width, month.size.width,
+        "the box as wide as the month's button"
     );
 }
 

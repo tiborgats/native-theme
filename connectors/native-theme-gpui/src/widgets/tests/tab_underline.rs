@@ -173,27 +173,25 @@ fn a_keyboard_focused_tab_draws_the_line_under_its_label(cx: &mut TestAppContext
 /// device row floor(s y) + 4 at 7 to 7.75 pt, + 5 at 8 to 12.25 pt and + 6
 /// at 12.5 to 14 pt, y the bar's top 50. Under the keyboard-focused
 /// selected tab the connector draws it as one row at the share s of the
-/// line's colour wherever its row lies in the tab, KDE's row at 8 pt; at
-/// the other fonts its row follows the tab gpui lays 30 high on whole
-/// device pixels (limits, 'At 0.2 the focus line follows the tab gpui
-/// lays', an error of 0.8.3): row 15 at 7 and 7.75 pt, where KDE's is 14,
-/// and none at 10 to 14 pt, cut away below the tab. The rows gpui draws
-/// today are pinned, so a fix or a further break shows.
+/// line's colour on KDE's row at every one of these fonts, placed from the
+/// tab's top and its label's place as the theme states them, not from the
+/// tab gpui lays 30 high on whole device pixels, which put it on row 15 at
+/// 7 and 7.75 pt and cut it away at 10 to 14 pt.
 #[gpui::test]
 fn at_a_fifth_the_focus_line_is_one_row_at_the_share_of_the_scale(base: &mut TestAppContext) {
     use super::rounding::baselines::breeze_spaced;
     const SCALE: f32 = 0.2;
     let mut off = Vec::new();
-    for (points, below, drawn) in [
-        (7.0_f32, 4.0_f32, &[15.0_f32][..]),
-        (7.75, 4.0, &[15.0]),
-        (8.0, 5.0, &[15.0]),
-        (10.0, 5.0, &[]),
-        (12.25, 5.0, &[]),
-        (12.5, 6.0, &[]),
-        (13.5, 6.0, &[]),
-        (13.75, 6.0, &[]),
-        (14.0, 6.0, &[]),
+    for (points, below) in [
+        (7.0_f32, 4.0_f32),
+        (7.75, 4.0),
+        (8.0, 5.0),
+        (10.0, 5.0),
+        (12.25, 5.0),
+        (12.5, 6.0),
+        (13.5, 6.0),
+        (13.75, 6.0),
+        (14.0, 6.0),
     ] {
         let r = breeze_spaced(points, 0);
         let tab = r
@@ -250,18 +248,17 @@ fn at_a_fifth_the_focus_line_is_one_row_at_the_share_of_the_scale(base: &mut Tes
                             .iter()
                             .zip([shared.h, shared.s, shared.l, shared.a])
                             .all(|(a, b)| (a - b).abs() < 1e-4)
-                    }) && q.bounds.intersects(&tab1)
+                    })
                 })
                 .map(|q| q.bounds.top().0)
                 .collect()
         });
         let want = (SCALE * 50.0).floor() + below;
-        let inside = rows
-            .iter()
-            .all(|row| *row >= tab1.top().0 && *row < tab1.bottom().0);
-        if line.is_none() || !inside || rows != drawn || (points == 8.0 && rows != [want]) {
+        if line.is_none() || rows != [want] {
             off.push(format!(
-                "{points} pt: rows {rows:?} (pinned {drawn:?}, KDE's {want}), line {line:?}"
+                "{points} pt: rows {rows:?}, KDE's {want}, the tab's {:?} to {:?}, line {line:?}",
+                tab1.top(),
+                tab1.bottom()
             ));
         }
     }

@@ -37,12 +37,14 @@ pub(super) struct Centred {
 pub(super) enum Centring {
     /// The spare room halved, the half up, on whole logical pixels (a
     /// dialog's title beside its close button, K269 (4), K754): the room
-    /// as gpui laid it, which is Kirigami's where gpui lays its parts on
-    /// whole logical pixels (limits, 'Above 1 the title is centred in the
-    /// close button's box as gpui lays it'); the child's height `own` where
-    /// its style states it unrounded (a title of one line, its line
+    /// `room` where the theme states it, the logical height of the box
+    /// beside the child as the sum of its stated parts, as Qt lays it at
+    /// every scale (K753, K754 at 1, 1.25 and 1.5), not the fewer device
+    /// pixels gpui lays those parts on above 1, and the child's own where
+    /// that is more; else the room as gpui laid it; the child's height `own`
+    /// where its style states it unrounded (a title of one line, its line
     /// height), else as gpui laid it, on its device pixels.
-    Device { own: Option<f32> },
+    Device { own: Option<f32>, room: Option<f32> },
     /// A dialog in its window's overlay, Kirigami's
     /// (`OverlayDialogPlacement::RoundedHalfUp`; [`overlay_start`]), its
     /// panel's line `line` wide on the start side across and down.
@@ -59,7 +61,10 @@ impl Centred {
             style,
             across,
             down,
-            way: Centring::Device { own: None },
+            way: Centring::Device {
+                own: None,
+                room: None,
+            },
         }
     }
 
@@ -147,8 +152,12 @@ impl gpui::Element for Centred {
                 }
                 let (room, own) = (f32::from(room), f32::from(own));
                 let from_start = match way {
-                    Centring::Device { own: stated } => {
+                    Centring::Device {
+                        own: stated,
+                        room: stated_room,
+                    } => {
                         let own = stated.unwrap_or(own);
+                        let room = stated_room.map_or(room, |stated| stated.max(own));
                         ((room - own) / 2.0 + 0.5).floor()
                     }
                     Centring::Overlay { line: [left, top] } => {

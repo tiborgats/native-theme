@@ -471,6 +471,44 @@ pub(super) fn bands_inside(part: &PartStyle, home: &'static str) -> [Option<f32>
     sides.map(|side| side.map(|(_, width)| width.max(0.0)))
 }
 
+/// The logical height `r` states for a [`Button`] of the standard variant
+/// at rest showing an icon `icon` high alone, a toolbar's where `toolbar`,
+/// its margin counted unless `bare`: its margin, its padding inside its line
+/// and the icon, at least its least height, the sum of the parts as the
+/// theme states them, before gpui lays each on a device pixel. `None` where
+/// it states neither a least height nor a padding above or below (the
+/// button is then gpui-component's height), or a margin it cannot take.
+pub(super) fn icon_button_height(
+    r: &ResolvedTheme,
+    toolbar: bool,
+    bare: bool,
+    icon: f32,
+) -> Option<f32> {
+    let query = ButtonQuery::default();
+    let rest = body_at(r, query, toolbar);
+    let [margin_top, _, margin_bottom, _] = match (toolbar, bare) {
+        (true, false) => crate::mapping::margin_of(&rest, TOOL_MARGIN_HOMES).ok()?,
+        (true, true) => [0.0; 4],
+        (false, _) => crate::mapping::margin_of(&rest, BODY_MARGIN_HOMES).ok()?,
+    };
+    let home = if toolbar {
+        "toolbar.button"
+    } else {
+        "button.body"
+    };
+    let [band_top, _, band_bottom, _] = bands_inside(&body_at(r, query, toolbar), home);
+    let [top, _, bottom, _] = crate::padding_of(&rest);
+    if rest.min_size[1].is_none() && top.is_none() && bottom.is_none() {
+        return None;
+    }
+    let inside = |padding: Option<f32>, band: Option<f32>| match (padding, band) {
+        (Some(padding), Some(band)) => padding + band,
+        (padding, _) => padding.unwrap_or_default(),
+    };
+    let content = inside(top, band_top) + icon + inside(bottom, band_bottom);
+    Some(margin_top + content.max(rest.min_size[1].unwrap_or_default()) + margin_bottom)
+}
+
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 /// A button whose body, label and icon are `ButtonWidget`'s in each state,
@@ -706,7 +744,7 @@ impl Button {
     /// button at a press of it, in place of [`on_click`](Self::on_click),
     /// which it then never runs. Where the theme states `menu.interaction`
     /// it opens at a press of Space too, and at Enter's release, as
-    /// `QPushButton::setMenu`'s (not measured; K558 its place); elsewhere at
+    /// `QPushButton::setMenu`'s (K1080 a press; K558 its place); elsewhere at
     /// gpui's keyboard click of Enter or Space, as gpui-base's `Popover`
     /// does. The button
     /// stays down while the menu is open, a press on it closes the menu, and
@@ -997,7 +1035,7 @@ impl Button {
         };
         let inert = self.disabled || self.loading;
         let qt = qbutton(cx);
-        // Down while its menu is open (not measured).
+        // Down while its menu is open (K1080).
         let held = !inert && (open || focused && held_now);
         let home = if toolbar {
             "toolbar.button"
@@ -1346,8 +1384,8 @@ impl Button {
 }
 
 /// A Space press on a focused button, as `QAbstractButton` takes it (K177:
-/// Space presses it; K166: a check box drawn down while Space is held; the
-/// rest not measured): down while Space is held, acting at its release;
+/// Space presses it; K166: a check box drawn down while Space is held; K1059,
+/// K1060, K1071): down while Space is held, acting at its release;
 /// Escape while it is held lifts it without acting, and so does the focus
 /// leaving, which gpui's keyboard click already refuses
 /// (`ClickEvent::Keyboard` needs the press and the release under one

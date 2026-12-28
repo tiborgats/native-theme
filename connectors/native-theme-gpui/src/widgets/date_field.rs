@@ -28,7 +28,7 @@ use super::frame::{FramePointer, device_scale, pointer_area, round_half_toward_z
 use super::list_row::margin_of;
 use super::menu::{ButtonMenu, ButtonState, MenuItem};
 use super::named_icon::{ByName, Named, icon_size, named_icon, on_a_button};
-use super::popup::{Close, PanelOrigin, Popup};
+use super::popup::{Close, Panel, PanelOrigin, Popup};
 use super::{
     Button, ButtonIcon, DropDown, DropDownLook, DropDownState, FrameParts, LabelFont, Mark,
     PartFrame, TextField, ThemeSource, focus_seen,
@@ -561,7 +561,7 @@ impl SearchableListItem for Week {
 
 /// The days the weeks of `year` are listed by: every seventh from 1 January
 /// on, and the last day of the year where its week is none of theirs
-/// (not measured).
+/// (K1055: KDE's lists each week from 1 January's to 31 December's).
 pub(super) fn week_starts(year: i16) -> Vec<Date> {
     let Ok(first) = Date::new(year, 1, 1) else {
         return Vec::new();
@@ -582,7 +582,7 @@ pub(super) fn week_starts(year: i16) -> Vec<Date> {
 
 /// The 42 days of the month of `date`: from the `first` weekday at or
 /// before its first day, a week earlier where that is the first day itself,
-/// so at least one day of the month before is there (not measured); `None`
+/// so at least one day of the month before is there (K1056); `None`
 /// where the calendar has no such day.
 fn days_about(date: Date, first: Weekday) -> Vec<Option<Date>> {
     let start = date.first_of_month();
@@ -1301,22 +1301,21 @@ impl YearBox {
     }
 
     /// The entry over `year`, named `name`, and the frame round it, reaching
-    /// out to the box's edge. Where the theme states no width the box is
-    /// `month` wide, the month's button's width, as no source sizes it then.
+    /// out to the box's edge. Where the theme states no width the entry is
+    /// as wide as gpui-component lays its input ([`DateField::unmapped`]).
     /// Only while a frame is laid out ([`LabelFont::width`]).
     fn field(
         &self,
         year: &Entity<InputState>,
         name: SharedString,
-        month: Pixels,
         window: &mut Window,
         cx: &mut App,
     ) -> gpui::AnyElement {
         let [top, right, bottom, left] = self.padding;
-        let width = match self.chars.zip(self.font.width("x", window, cx)) {
-            Some((chars, x)) => px(chars * x),
-            None => px((f32::from(month) - left - right).max(0.0)),
-        };
+        let width = self
+            .chars
+            .zip(self.font.width("x", window, cx))
+            .map(|(chars, x)| px(chars * x));
         let line = self
             .font
             .line_height
@@ -1338,7 +1337,7 @@ impl YearBox {
         // `Styled::h`: `Input::h` sets a multi-line input's height alone.
         let entry = Input::new(year).appearance(false).aria_label(name).p_0();
         let mut entry = Styled::h(entry, line)
-            .w(width)
+            .when_some(width, |entry, width| entry.w(width))
             .font_family(self.font.family.clone())
             .text_size(self.font.size)
             .font_weight(self.font.weight)
@@ -1488,8 +1487,9 @@ impl CalendarLook {
 /// * **Trigger:** [`DropDown`]'s: `combo_box.field`, its label and arrow and
 ///   the theme's ring. Space, Alt+Down, F4 or a press opens the calendar; Up
 ///   and Down go a day on and back, Page Up and Page Down a month.
-/// * **Popup:** in `menu.panel`'s frame, appearing over its transition and
-///   leaving over `menu.exit_transition`. A day pressed, Enter or Return on
+/// * **Popup:** in `calendar.popup`'s frame, appearing over its transition
+///   and leaving over `menu.exit_transition`; gpui-component's popover where
+///   `calendar.popup` states nothing ([`DateField::unmapped`]). A day pressed, Enter or Return on
 ///   the grid, or Enter after typing a date takes the date and closes it;
 ///   Escape or a press outside closes it and keeps the date there was.
 /// * **Top row:** a year and a month back, the month, the year, a month and
@@ -1539,6 +1539,25 @@ impl DateField {
             disabled: false,
             style: StyleRefinement::default(),
         }
+    }
+
+    /// What of `r` the field draws as gpui-component's own, by its homes:
+    /// `calendar.popup` where it states nothing, the calendar then in
+    /// gpui-component's popover; and `calendar.year_field_chars` where
+    /// `calendar.year_bevel` is stated without it, the year's entry then as
+    /// wide as gpui-component lays its input. Empty where it draws both as
+    /// stated.
+    #[must_use]
+    pub fn unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
+        let popup = r
+            .calendar
+            .popup
+            .stated
+            .is_empty()
+            .then_some(Unmapped("calendar.popup"));
+        let year = (r.calendar.year_bevel.is_some() && r.calendar.year_field_chars.is_none())
+            .then_some(Unmapped("calendar.year_field_chars"));
+        popup.into_iter().chain(year).collect()
     }
 
     /// Its element's id.
@@ -1669,7 +1688,7 @@ impl RenderOnce for DateField {
             open,
             under: control.get(),
             close,
-            own: None,
+            panel: Panel::Calendar,
             left: Some(left.clone()),
         }
         .drawn(
@@ -1890,11 +1909,11 @@ fn navigation(
                 open: year_open,
                 under,
                 close,
-                own: Some(boxed.part.clone()),
+                panel: Panel::Own(Box::new(boxed.part.clone())),
                 left: None,
             }
             .drawn(
-                move |window, cx| boxed.field(&year, year_word, month_box.width, window, cx),
+                move |window, cx| boxed.field(&year, year_word, window, cx),
                 window,
                 cx,
             )
@@ -1906,7 +1925,7 @@ fn navigation(
             open: year_open,
             under: year_control.get(),
             close,
-            own: None,
+            panel: Panel::Menu,
             left: None,
         }
         .drawn(

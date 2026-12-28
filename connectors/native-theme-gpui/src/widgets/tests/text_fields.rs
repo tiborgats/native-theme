@@ -875,6 +875,106 @@ fn a_step_glyph_fits_its_step(cx: &mut TestAppContext) {
     step_glyphs_fit(cx, step, |_| {});
 }
 
+/// The gpui sweep's F5: the step arrows take only what the theme states for
+/// them. Under adwaita, which states no `marks.arrow`, with
+/// `icons.sizes.small` made 4, component's chevrons are still a step tall,
+/// not 4; given kde-breeze's `marks.arrow` and a `combo_box.chevron` size
+/// and stroke patched in, but no `input.step_arrow` size or stroke, the steps are still
+/// component's chevrons, not the mark at the combo box's size. Each case
+/// is named by `TextField::step_arrow_unmapped`; kde-breeze names none.
+#[gpui::test]
+fn the_step_arrows_borrow_no_size(cx: &mut TestAppContext) {
+    assert!(
+        TextField::step_arrow_unmapped(&preset_resolved(Preset::KdeBreeze, &ThemeContext::light()))
+            .is_empty(),
+        "kde-breeze states the step arrows (K46)"
+    );
+    let mut small = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let field = small.input.field(WidgetState::NONE);
+    let step = small.input.step_column.map_or_else(
+        || {
+            field.min_size[1]
+                .zip(crate::stroke_width_of(&field))
+                .map(|(height, line)| (height - line - line) / 2.0)
+        },
+        |[_, _, height]| Some(height / 2.0),
+    );
+    assert!(
+        small.marks.arrow.is_none() && step.is_some_and(|step| step > 4.0),
+        "adwaita states an arrow mark or no step taller than 4: {step:?}"
+    );
+    small.icons.sizes.small = Some(4.0);
+    let mut marked = small.clone();
+    let kde = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    marked.marks.arrow = kde.marks.arrow.clone();
+    marked.apply_patch(
+        &native_theme::ThemePatch::new().combo_box(
+            native_theme::ComboBoxRule::new().chevron(
+                native_theme::IconPatch::new()
+                    .size(3.0)
+                    .stroke_width(Some(1.0)),
+            ),
+        ),
+    );
+    let chevron = marked.combo_box.chevron(WidgetState::NONE);
+    assert!(
+        marked.marks.arrow.is_some()
+            && chevron.stated.contains(native_theme::IconStated::SIZE)
+            && chevron
+                .stated
+                .contains(native_theme::IconStated::STROKE_WIDTH)
+            && chevron.size != step.unwrap_or_default(),
+        "the patched combo box states no chevron size and stroke apart from the step's: {chevron:?}"
+    );
+    for (r, unmapped) in [
+        (
+            &small,
+            &[
+                "marks.arrow",
+                "input.step_arrow(NONE).size",
+                "input.step_arrow(NONE).stroke_width",
+            ][..],
+        ),
+        (
+            &marked,
+            &[
+                "input.step_arrow(NONE).size",
+                "input.step_arrow(NONE).stroke_width",
+            ],
+        ),
+    ] {
+        let homes: Vec<_> = TextField::step_arrow_unmapped(r)
+            .iter()
+            .map(crate::Unmapped::home)
+            .collect();
+        assert_eq!(homes, unmapped);
+        let mut app = cx.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            r,
+            Box::new(|window, cx| {
+                let state = window.use_keyed_state("number-state", cx, |window, cx| {
+                    InputState::new(window, cx).default_value("5")
+                });
+                div()
+                    .w(px(120.))
+                    .child(TextField::number(&state))
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        redraw(cx);
+        for glyph in ["native-step-up-glyph", "native-step-down-glyph"] {
+            let glyph = bounds(cx, glyph);
+            assert_eq!(
+                Some(glyph.size.height.as_f32()),
+                step,
+                "{unmapped:?}: the glyph is not a step tall: {glyph:?}"
+            );
+        }
+    }
+}
+
 /// M9-002 under the connector's number field: with a chosen icon set served
 /// by an installed `WidgetIcons` handle, the step buttons draw the set's
 /// chevrons (Material's, a mask), each a step tall inside its step, as

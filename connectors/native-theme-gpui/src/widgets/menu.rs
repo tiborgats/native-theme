@@ -361,8 +361,8 @@ impl MenuBuilder {
     /// Opens the menu with the row `ix`, by its index among those built,
     /// highlighted and where the menu is opened, so that it covers the
     /// control there, as `QMenu::popup`'s documentation places a menu at an
-    /// action (KDE's month menu's place is not measured: K187 read the date
-    /// picker's sizes); as far as the window has room ([`popup_at`]).
+    /// action (KDE's month menu: K1061, K1079, the shown month's row over the
+    /// button, its top 4 below the button's); as far as the window has room ([`popup_at`]).
     #[must_use]
     pub(super) fn opened_at(mut self, ix: usize) -> Self {
         self.over = Some(ix);
@@ -4467,7 +4467,7 @@ impl ButtonMenu {
 
     /// `button` opening the menu at a press of the left button, and of
     /// Space where the theme states `menu.interaction` ([`qmenu`];
-    /// `QPushButton` opens its menu at the press, not measured). Elsewhere
+    /// `QPushButton` opens its menu at the press, K1080). Elsewhere
     /// the left press opens it as gpui-base's `Popover` does, which a
     /// gpui-component button's menu is (`popover.rs`, `on_mouse_down`: the
     /// press stopped there, the focus moving as gpui moves it), and Enter

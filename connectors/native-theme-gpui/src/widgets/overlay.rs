@@ -33,7 +33,7 @@ use native_theme::{
 
 use centred::{Centred, Centring};
 
-use super::button::{BUTTON_ICON_SIZE, GROUP, bands_inside};
+use super::button::{BUTTON_ICON_SIZE, GROUP, bands_inside, icon_button_height};
 use super::frame::{Fade, Motion};
 use super::named_icon::{ByName, Named, icon_size, named_icon, on_a_button};
 use super::{Button, ButtonIcon, ButtonLook, LabelFont, PartFrame, ThemeSource, keys, scroll_area};
@@ -566,6 +566,7 @@ impl DialogLook {
             title_centring: match d.title_placement {
                 Some(DialogTitlePlacement::RoundedHalfUp) => Centring::Device {
                     own: crate::stated_line(&d.title),
+                    room: None,
                 },
                 None => Centring::Half,
                 Some(_) => return Err(Unmapped("dialog.title_placement")),
@@ -1340,6 +1341,16 @@ fn close_button(
         .into_any_element()
 }
 
+/// The logical height the theme states for [`close_button`]'s box with its
+/// margin, the sum of its parts ([`icon_button_height`]); `None` where it
+/// states none, or the button is gpui-component's own.
+fn close_height(window: &Window, cx: &App) -> Option<f32> {
+    let size = f32::from(icon_size(true, window, cx));
+    let ThemeSource::Next(r) = ThemeSource::of(cx)?;
+    ButtonLook::of(r, ButtonQuery::default(), true).ok()?;
+    icon_button_height(r, true, false, size)
+}
+
 /// `rest`, and `over` in its place while the button holding them is hovered
 /// or pressed.
 fn swapped(rest: AnyElement, over: AnyElement, size: Pixels) -> AnyElement {
@@ -1753,11 +1764,19 @@ impl Panel<'_> {
                     .key_context(keys::CLOSE)
                     .child(close_button(id, close_label, true, true, act, window, cx))
             });
-            // A title of several lines is as high as gpui lays it.
+            // A title of several lines is as high as gpui lays it; one beside
+            // the close button is centred in the button's stated box.
             let title_centring = match look.title_centring {
                 Centring::Device { .. } if title.as_ref().is_some_and(|t| t.contains('\n')) => {
-                    Centring::Device { own: None }
+                    Centring::Device {
+                        own: None,
+                        room: None,
+                    }
                 }
+                Centring::Device { own, .. } => Centring::Device {
+                    own,
+                    room: closes.then(|| close_height(window, cx)).flatten(),
+                },
                 way => way,
             };
             let title = look

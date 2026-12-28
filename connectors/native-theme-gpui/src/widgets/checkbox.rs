@@ -1099,7 +1099,7 @@ fn stroked_check_bounds(points: &[(f32, f32)], size: f32, stroke: f32) -> (f32, 
 /// `row`, a check box's, radio's or switch's focused element, made to act on
 /// Space alone, on the key's release: Qt's buttons press with Space and
 /// Select, and Enter goes on to the dialog's default button (kde-more.md
-/// K177, K234); that they act at the release is not measured. gpui turns
+/// K177, K234); they act at the release (K1071). gpui turns
 /// the release of Enter or Space on a focused element into a click (gpui 0.3.0
 /// `elements/div.rs`, `Interactivity::paint`, which clicks only where the
 /// event's default is not prevented); the release of Enter has its default
@@ -1124,8 +1124,8 @@ pub(super) fn space_only<E: InteractiveElement>(row: E, qt: bool) -> E {
 /// `row`, the focused element of the check box or radio keyed `id`, made
 /// to act on Space alone ([`space_only`]) and held down while Space is
 /// held, acting at its release, and lifted without acting by Escape or by
-/// the focus leaving (all-lanes item 8; K177, K166; the release and Escape
-/// not measured): its indicator is drawn pressed meanwhile
+/// the focus leaving (all-lanes item 8; K177, K166; the release and the focus
+/// leaving K1071, Escape a push button's K1059): its indicator is drawn pressed meanwhile
 /// ([`indicator_and_label`]). Only where the theme states
 /// `button.interaction` ([`super::button::qbutton`]); elsewhere `row` is
 /// handed back as gpui-base's.
