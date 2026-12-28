@@ -83,9 +83,9 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<Date> + 'a>;
 ///   stand the buttons a year and a month back, the month and the year in `calendar.title`, and
 ///   the buttons a month and a year on, their icons by name (`arrow-left` and the like, at
 ///   `icons.sizes.small`, a stand-alone tool button's); an icon set without those names leaves
-///   egui_extras' own `<<` and `>>` on the month's buttons and no year's. The month opens a menu of the months, the year a field in a menu's
-///   panel, or, where the theme states `calendar.year_bevel`, the bare text in a box of that
-///   bevel, `calendar.year_popup`'s fill, corners and padding, `calendar.year_field_chars` wide.
+///   egui_extras' own `<<<`, `<<`, `>>` and `>>>` on them. The month opens a menu of the
+///   months, the year a field in a menu's panel, or, where the theme states
+///   `calendar.year_bevel`, the bare text in a box of that bevel, `calendar.year_popup`'s fill, corners and padding, `calendar.year_field_chars` wide.
 /// - *The days:* the free days' names in `calendar.holiday`, as the Sundays of the month; the
 ///   chosen day and the one under the pointer on `list.highlight`,
 ///   `calendar.highlight_margin` inside its cell, its size the cell's less the margins made whole,
@@ -401,10 +401,6 @@ impl Step {
             (Self::YearOn, false) | (Self::YearBack, true) => "arrow-right-double",
         }
     }
-
-    fn is_year(self) -> bool {
-        matches!(self, Self::YearBack | Self::YearOn)
-    }
 }
 
 /// The picker as its popup draws it.
@@ -638,28 +634,26 @@ impl Parts<'_, '_> {
     /// The button that makes `step`, an auto-raised tool button as `KDatePicker`'s (kde-more.md
     /// K272): its icon in `toolbar.button_icon`'s colour of its state, else the colour it
     /// letters a label in, lightened under the pointer and pressed where the theme draws it so
-    /// (`IconRenderingMode::Lightened`). Where the icon set has no icon for it, a month's is
-    /// egui_extras' own text, `<<` back and `>>` on (mirrored from right to left), as no theme
-    /// value states an arrow's size and pen for it; a year's is none.
-    fn step(&self, ui: &mut egui::Ui, step: Step, name: &str) -> Option<egui::Response> {
+    /// (`IconRenderingMode::Lightened`). Where the icon set has no icon for it, egui_extras' own
+    /// text: `<<<` a year back, `<<` a month back, `>>` a month on, `>>>` a year on (mirrored from
+    /// right to left), as no theme value states an arrow's size and pen for it.
+    fn step(&self, ui: &mut egui::Ui, step: Step, name: &str) -> egui::Response {
         let rtl = self.look.rtl();
         if let Some((icon, tinted)) = self.icon(ui, step.icon(rtl)) {
             let button = Button::new(icon)
                 .kind(ButtonKind::Tool)
                 .image_tint_follows_icon_color(tinted);
-            return Some(named(ui.add(button), name));
+            return named(ui.add(button), name);
         }
-        if step.is_year() {
-            return None;
-        }
-        // egui_extras' own month step (`datepicker/popup.rs`), pointing as the icon would
-        let text = if (step == Step::MonthBack) == rtl {
-            ">>"
-        } else {
-            "<<"
+        // egui_extras' own step (`datepicker/popup.rs`), pointing as the icon would
+        let text = match step.icon(rtl) {
+            "arrow-left-double" => "<<<",
+            "arrow-left" => "<<",
+            "arrow-right" => ">>",
+            _ => ">>>",
         };
         let button = Button::new(text).kind(ButtonKind::Tool);
-        Some(named(ui.add(button), name))
+        named(ui.add(button), name)
     }
 
     /// The row above the days: the date a button of it, the month's menu or the year's field
@@ -686,12 +680,10 @@ impl Parts<'_, '_> {
             // each button measured by the box it takes, its margin round its frame
             let mut step = |ui: &mut egui::Ui, step: Step, name: &str| {
                 let laid = ui.scope(|ui| self.step(ui, step, name));
-                if let Some(button) = laid.inner {
-                    if button.clicked() {
-                        to = step.from(date);
-                    }
-                    sum += laid.response.rect.width();
+                if laid.inner.clicked() {
+                    to = step.from(date);
                 }
+                sum += laid.response.rect.width();
             };
             step(ui, Step::YearBack, &labels.previous_year);
             step(ui, Step::MonthBack, &labels.previous_month);
