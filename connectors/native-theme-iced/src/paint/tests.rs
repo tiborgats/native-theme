@@ -1851,7 +1851,7 @@ fn a_pill_under_breezes_frame_pen_is_laid_by_core() {
                     [radius; 4],
                     None,
                     (line, None),
-                    true,
+                    QtLaid::All,
                     scale
                 ),
                 "{name} at {scale}"
@@ -3608,6 +3608,121 @@ fn a_fading_part_with_an_inner_shadow_fades_as_one_picture() -> Mapped<()> {
         assert!(wrong.is_empty(), "{scale}: {wrong:?}");
         assert_ne!(rest, half);
     }
+    Ok(())
+}
+
+/// A part with an inner shadow of 2 down and no blur, its fill, line and
+/// corners as above.
+fn part_with_a_sharp_inner_shadow() -> Mapped<Look> {
+    let mut part = PartStyle::default();
+    part.fill = Paint::Solid(rgb(0x1b4155));
+    part.stroke = Stroke::uniform_aligned(1.0, rgb(0xda4453), StrokeAlign::Inside);
+    part.corners = Corners::uniform(3.0);
+    part.shadows = Some(Arc::from([ShadowLayer {
+        offset_x: 0.0,
+        offset_y: 2.0,
+        blur: 0.0,
+        spread: 0.0,
+        color: ModelColor::new(0.0, 0.0, 0.0, 0.5),
+        inset: true,
+    }]));
+    part.stated = PartStated::FILL | PartStated::STROKE | PartStated::CORNERS | PartStated::SHADOWS;
+    Look::of(&part, "test", None)
+}
+
+/// A part with an inner shadow over the ground its painter states
+/// ([`crate::scale::with_ground`]), as a list row's highlight is: the
+/// ground lies under the fill and the shadow, never over them with the
+/// line, at rest and at half its opacity. At scale 1 every pixel of the box
+/// clear of its round corners, the line's and the shadow's rows included,
+/// is the one drawn with no ground.
+#[test]
+fn the_ground_lies_under_a_part_with_an_inner_shadow() -> Mapped<()> {
+    let look = part_with_a_sharp_inner_shadow()?;
+    let bounds = Rectangle::new(Point::new(10.0, 10.0), Size::new(50.0, 30.0));
+    let canvas = Rectangle::with_size(Size::new(80.0, 60.0));
+    let ground = Color::from_rgb8(0x00, 0xff, 0x00);
+    for opacity in [1.0_f32, 0.5] {
+        let shot = |ground: Option<Color>| {
+            let mut renderer = renderer();
+            renderer.reset(canvas);
+            crate::scale::with_qt_scale(Some(1.0), || {
+                crate::scale::with_widget(bounds, || {
+                    crate::scale::with_ground(ground, || {
+                        crate::opacity::with_opacity(opacity, || {
+                            paint_part(&mut renderer, bounds, &look);
+                        });
+                    });
+                });
+            });
+            renderer.screenshot(Size::new(80, 60), 1.0, Color::WHITE)
+        };
+        let (bare, grounded) = (shot(None), shot(Some(ground)));
+        let at = |rgba: &[u8], x: usize, y: usize| {
+            let i = (y * 80 + x) * 4;
+            rgba.get(i..i + 4).map(<[u8]>::to_vec)
+        };
+        let mut wrong = Vec::new();
+        for y in 10..40 {
+            for x in 13..57 {
+                if at(&bare, x, y) != at(&grounded, x, y) {
+                    wrong.push((x, y, at(&bare, x, y), at(&grounded, x, y)));
+                }
+            }
+        }
+        assert!(
+            wrong.is_empty(),
+            "{opacity}: {:?}",
+            wrong.iter().take(8).collect::<Vec<_>>()
+        );
+    }
+    Ok(())
+}
+
+/// A part with an inner shadow under a scroll that moves it across device
+/// pixels (1 logical px at scale 1.25) fades as one picture of the pixels
+/// it shows at rest: at half its opacity each pixel is half the one at rest
+/// and half white, within 2 steps, the shadow's rows included.
+#[test]
+fn a_scrolled_fading_part_keeps_its_shadow_where_it_rests() -> Mapped<()> {
+    let look = part_with_a_sharp_inner_shadow()?;
+    let bounds = Rectangle::new(Point::new(10.0, 10.0), Size::new(50.0, 30.0));
+    let canvas = Rectangle::with_size(Size::new(80.0, 60.0));
+    let (scale, moved) = (1.25_f32, 1.0_f32);
+    let shot = |opacity: f32| {
+        let mut renderer = renderer();
+        renderer.reset(canvas);
+        crate::scale::with_qt_scale(Some(scale), || {
+            crate::scale::with_widget(bounds, || {
+                crate::scale::with_scrolled(moved, || {
+                    renderer.with_translation(Vector::new(0.0, -moved), |renderer| {
+                        crate::opacity::with_opacity(opacity, || {
+                            paint_part(renderer, bounds, &look);
+                        });
+                    });
+                });
+            });
+        });
+        renderer.screenshot(Size::new(100, 75), scale, Color::WHITE)
+    };
+    let (rest, half) = (shot(1.0), shot(0.5));
+    assert_eq!(rest.len(), half.len());
+    let wrong: Vec<_> = rest
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(half.as_chunks::<4>().0)
+        .enumerate()
+        .filter(|(_, (rest, half))| {
+            rest.iter().zip(half.iter()).take(3).any(|(rest, half)| {
+                let expected = (f32::from(*rest) + 255.0) / 2.0;
+                (f32::from(*half) - expected).abs() > 2.0
+            })
+        })
+        .take(8)
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:?}");
+    assert_ne!(rest, half);
     Ok(())
 }
 

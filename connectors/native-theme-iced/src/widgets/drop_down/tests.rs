@@ -1576,11 +1576,18 @@ fn the_lists_rows_are_the_combo_boxs_items_alone() -> TestResult {
             assert_eq!(drop_down_rows_unmapped(&r), [], "{preset:?}");
         }
     }
-    // adwaita states neither the list nor its items: its list stated alone.
+    // adwaita states neither the list nor its items: its list stated alone,
+    // and a list view's rows padded by 8, which the popup's rows do not take.
     let list = ComboBoxRule::new().list(PartPatch::new().padding(Edges::all(2.0)));
+    let rows = native_theme::ListRule::new().row(PartPatch::new().padding(Edges::all(8.0)));
     let bare = native_theme::Theme::preset(Preset::Adwaita)
-        .with_patch(ThemePatch::new().combo_box(list))
+        .with_patch(ThemePatch::new().combo_box(list).list(rows))
         .resolve(&ThemeContext::light());
+    assert_eq!(
+        bare.list.row(WidgetState::NONE).padding,
+        Edges::all(8.0),
+        "the list view's rows"
+    );
     assert_eq!(
         drop_down_rows_unmapped(&bare),
         [
@@ -1589,11 +1596,16 @@ fn the_lists_rows_are_the_combo_boxs_items_alone() -> TestResult {
             "combo_box.item_label(HOVER|PRESSED).color",
             "combo_box.item(HOVER)",
             "combo_box.item(HOVER|PRESSED)",
+            "combo_box.item_label(NONE).size_px",
+            "combo_box.row_padding",
         ]
         .map(crate::Unmapped)
     );
     let look = drop_down_look(&bare)?.list;
     assert!(look.rows.iter().all(|row| row.text().is_none()));
+    assert_eq!(look.row_padding, iced_widget::button::DEFAULT_PADDING);
+    assert_eq!(look.first_row_padding, look.row_padding);
+    assert_eq!(look.text_size, None);
     Ok(())
 }
 

@@ -22,8 +22,8 @@ use std::sync::Arc;
 use iced_core::time::{Duration, Instant};
 use iced_core::{Color, Shell};
 use native_theme::{
-    FlagFade, MotionPreference, PartStated, PartStyle, ResolvedTheme, Timing, Transition,
-    WidgetState,
+    FlagFade, IconStated, IconStyle, MotionPreference, PartStated, PartStyle, ResolvedTheme,
+    Timing, Transition, WidgetState,
 };
 
 use crate::paint::Look;
@@ -245,6 +245,53 @@ pub(crate) fn undrawn(read: impl FnOnce()) -> Vec<&'static str> {
 /// by its transition alone ([`Motion::of_part`]).
 pub(crate) fn unshown(read: impl FnOnce()) -> Vec<&'static str> {
     gathered(&UNSHOWN, read)
+}
+
+/// Reads a part the widgets draw without motion, its look `part` in each of
+/// `states`, stated at `homes` (its transition's, its fades'): every change
+/// of its look is drawn at once. A fade it states that names any property
+/// or whose curve draws none is not drawn as stated ([`FlagRuns::of`], of a
+/// part that mixes nothing); where it states no fades, a `transition` in
+/// one of `states` of more than 0 ms, or whose curve draws none, is not
+/// drawn ([`undrawn`]).
+pub(crate) fn drawn_at_once(
+    r: &ResolvedTheme,
+    part: impl Fn(WidgetState) -> PartStyle,
+    states: &[WidgetState],
+    (home, fades_home): (&'static str, &'static str),
+) {
+    let rest = part(WidgetState::NONE);
+    if let Some(fades) = rest.stated_fades() {
+        let _ = FlagRuns::of(r, Some(fades), fades_home, PartStated::default());
+        return;
+    }
+    if states.iter().any(|state| moves(part(*state).transition)) {
+        note(&UNDRAWN, home);
+    }
+}
+
+/// Reads a transition of a widget the widgets draw without motion, stated
+/// at `home`: one of more than 0 ms, or whose curve draws none, is not
+/// drawn ([`undrawn`]).
+pub(crate) fn transition_not_drawn(transition: Option<Transition>, home: &'static str) {
+    if moves(transition) {
+        note(&UNDRAWN, home);
+    }
+}
+
+/// Whether `transition` is stated as a motion: more than 0 ms long, or with
+/// a curve that draws none.
+fn moves(transition: Option<Transition>) -> bool {
+    transition.is_some_and(|transition| {
+        transition.duration_ms > 0 || Curve::of(transition.timing).is_none()
+    })
+}
+
+/// Reads an icon the widgets draw without motion, stated at `fades_home`:
+/// a fade it states that names any property or whose curve draws none is
+/// not drawn as stated ([`FlagRuns::of`], of an icon that mixes nothing).
+pub(crate) fn icon_drawn_at_once(r: &ResolvedTheme, icon: &IconStyle, fades_home: &'static str) {
+    let _ = FlagRuns::of(r, icon.stated_fades(), fades_home, IconStated::default());
 }
 
 /// How a change of look runs: its delay, its duration and its curve. `None`

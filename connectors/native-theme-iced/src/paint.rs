@@ -829,7 +829,14 @@ pub(crate) fn snapped_as_iced() -> bool {
 /// the cache are the whole look's, so a fade computes no cells anew. A part
 /// with an inner shadow laid as cells fades its fill, its shadow and its
 /// line as one picture ([`faded_as_one_picture`]), so its fill does not
-/// show under its line.
+/// show under its line. iced has no group opacity, so elsewhere such a part
+/// fades each of the three on its own, the fill showing under the line and
+/// through the shadow: where the window's scale is not stated with Qt's
+/// raster rule, under Qt Quick's scene graph, with a line whose sides
+/// differ, where the part's passes cannot be laid (a box too small for its
+/// pen's path, a fill whose insets leave no box, cells past the shadows'
+/// cache bound), and where the picture would take more parts than that
+/// bound (a large rounded part at a high scale).
 ///
 /// A line on some sides alone that runs round a corner is the part's whole
 /// shape in the line's colour under the fill, the fill in by the line's
@@ -1075,18 +1082,19 @@ fn paint_part_cut<Renderer: iced_core::Renderer>(
                 path_radii,
                 fill.map(|fill| (fill, insets)),
                 (line, look.inset),
-                true,
+                QtLaid::All,
                 scale,
             )
         {
             return false;
         }
     }
-    // An inner shadow lies between the fill and the line: the fill as cells,
-    // ending where the plain path's does (below 1 at its pen's centre, K448),
-    // the shadow, then the line as cells over it, each cut to the device span
-    // of the widget its painter states; a fade lays the three as one picture
-    // at its opacity ([`faded_as_one_picture`]).
+    // An inner shadow lies between the fill and the line: the ground and the
+    // fill as cells, the fill ending where the plain path's does (below 1 at
+    // its pen's centre, K448), the shadow on the same device pixels
+    // ([`inner_shadow_cells`]), then the pen alone as cells over it, each cut
+    // to the device span of the widget its painter states; a fade lays the
+    // three as one picture at its opacity ([`faded_as_one_picture`]).
     let line = match &look.line {
         None => Some(None),
         Some(Lines::Uniform {
@@ -1103,10 +1111,10 @@ fn paint_part_cut<Renderer: iced_core::Renderer>(
         && let Some(line) = line
     {
         let fill = fill.map(|fill| (fill, insets));
+        let passes = |laid| qt_passes(bounds, path_radii, fill, (line, look.inset), laid, scale);
         if crate::opacity::current() < 1.0
-            && let Some(under) =
-                qt_passes(bounds, path_radii, fill, (line, look.inset), false, scale)
-            && let Some(pen) = qt_passes(bounds, path_radii, None, (line, look.inset), true, scale)
+            && let Some(under) = passes(QtLaid::Under)
+            && let Some(pen) = passes(QtLaid::Pen)
             && faded_as_one_picture(renderer, (bounds, radii), [&under, &pen], &inner, scale)
         {
             return false;
@@ -1117,10 +1125,16 @@ fn paint_part_cut<Renderer: iced_core::Renderer>(
             path_radii,
             fill,
             (line, look.inset),
-            false,
+            QtLaid::Under,
             scale,
         ) {
-            shadows(renderer, bounds, radii, &inner, Over::default());
+            let (s, moved) = (device_scale(scale), crate::scale::scrolled());
+            inner_shadow_cells((bounds, radii), &inner, scale, |edges, color| {
+                renderer.fill_quad(
+                    quad(on_device(edges, s, moved), Border::default()),
+                    ink(color),
+                );
+            });
             if let Some((width, color, align)) = line
                 && !qt_part(
                     renderer,
@@ -1128,7 +1142,7 @@ fn paint_part_cut<Renderer: iced_core::Renderer>(
                     path_radii,
                     None,
                     (Some((width, color, align)), look.inset),
-                    true,
+                    QtLaid::Pen,
                     scale,
                 )
                 && let Some(line) = &look.line
@@ -2091,16 +2105,25 @@ fn lay<Renderer: iced_core::Renderer>(
 ) -> bool {
     let s = device_scale(scale);
     let moved = crate::scale::scrolled();
-    let logical = |v: i32| (f64::from(v) / s) as f32;
-    lay_with(passes, scale, |[x0, y0, x1, y1], color| {
-        let cell = Rectangle {
-            x: logical(x0),
-            y: logical(y0) + moved,
-            width: logical(x1) - logical(x0),
-            height: logical(y1) - logical(y0),
-        };
-        renderer.fill_quad(quad(cell, Border::default()), ink(color));
+    lay_with(passes, scale, |edges, color| {
+        renderer.fill_quad(
+            quad(on_device(edges, s, moved), Border::default()),
+            ink(color),
+        );
     })
+}
+
+/// The device pixels `edges` (left, top, right, bottom, the scroll taken
+/// off) at `s` device pixels per logical one, in the logical coordinates a
+/// part draws in under a scroll of `moved`.
+fn on_device([x0, y0, x1, y1]: [i32; 4], s: f64, moved: f32) -> Rectangle {
+    let logical = |v: i32| (f64::from(v) / s) as f32;
+    Rectangle {
+        x: logical(x0),
+        y: logical(y0) + moved,
+        width: logical(x1) - logical(x0),
+        height: logical(y1) - logical(y0),
+    }
 }
 
 /// The cells [`lay`] lays of `passes` at `scale`, each handed to `cell` as
@@ -2249,37 +2272,50 @@ pub(crate) fn qt_polylines<Renderer: iced_core::Renderer>(
 /// below scale 1 where it ends at or inside it (probe G7, K448), and the
 /// pen over it ([`qt_line`]), as cells
 /// ([`lay`]): each pixel once, the pen over an opaque brush that covers the
-/// whole pixel in Qt's 8-bit arithmetic; the pen not laid where `pen` is
-/// false, its line then only where the fill ends (a part with an inner
-/// shadow, whose line is laid over the shadow). `false`, drawing nothing,
-/// where it cannot be laid so.
+/// whole pixel in Qt's 8-bit arithmetic; of a part with an inner shadow,
+/// whose line is laid over the shadow, the ground and the fill alone
+/// ([`QtLaid::Under`]) and then the pen alone ([`QtLaid::Pen`]). `false`,
+/// drawing nothing, where it cannot be laid so.
 fn qt_part<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
     radii: [f32; 4],
     fill: Option<(Color, [f32; 4])>,
     line: (Option<(f32, Color, LineAlign)>, Option<f32>),
-    pen: bool,
+    laid: QtLaid,
     scale: f32,
 ) -> bool {
-    qt_passes(bounds, radii, fill, line, pen, scale)
+    qt_passes(bounds, radii, fill, line, laid, scale)
         .is_some_and(|passes| lay(renderer, &passes, scale))
 }
 
-/// The passes [`qt_part`] lays; `None` where it cannot lay them.
+/// Which of a part's passes [`qt_passes`] gives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum QtLaid {
+    /// The ground its painter states, the fill and the pen.
+    All,
+    /// The ground and the fill, and the line only where the fill ends.
+    Under,
+    /// The pen alone, laid over what is under it.
+    Pen,
+}
+
+/// The passes [`qt_part`] lays, those `laid` names; `None` where it cannot
+/// lay them.
 fn qt_passes(
     bounds: Rectangle,
     radii: [f32; 4],
     fill: Option<(Color, [f32; 4])>,
     (line, inset): (Option<(f32, Color, LineAlign)>, Option<f32>),
-    pen: bool,
+    laid: QtLaid,
     scale: f32,
 ) -> Option<Vec<shadow::Pass>> {
     let mut passes = Vec::with_capacity(3);
     // Over the ground its painter states, the box's every pixel that
     // colour first, so that the brush and the pen are laid on it in Qt's
-    // 8 bits where they cover a pixel in part ([`crate::scale::with_ground`]).
-    if let Some(ground) = crate::scale::ground() {
+    // 8 bits where they cover a pixel in part ([`crate::scale::with_ground`]);
+    // never under a pen laid over a fill and a shadow already drawn.
+    if let Some(ground) = crate::scale::ground().filter(|_| laid != QtLaid::Pen) {
         passes.push(qt_fill(physical(bounds, [0.0; 4], scale), ground, scale));
     }
     let line = match line {
@@ -2288,7 +2324,7 @@ fn qt_passes(
         }
         None => None,
     };
-    if let Some((color, insets)) = fill {
+    if let Some((color, insets)) = fill.filter(|_| laid != QtLaid::Pen) {
         let below = scale > 0.0 && scale < 1.0;
         let to_centre = line.as_ref().and_then(|line| {
             line.inset
@@ -2324,7 +2360,7 @@ fn qt_passes(
         };
         passes.push(qt_fill(path, color, scale));
     }
-    if let Some(line) = line.filter(|_| pen) {
+    if let Some(line) = line.filter(|_| laid != QtLaid::Under) {
         passes.push(line.pen);
     }
     Some(passes)
@@ -2336,8 +2372,8 @@ fn qt_passes(
 /// three composited source over in their order, and each part of the
 /// picture one colour handed to the renderer at
 /// [`crate::opacity::current`], so that no layer shows through the one
-/// over it, as Qt fades the widget's one picture. The shadow's cells lie
-/// on the device pixels the passes do, the scroll taken off. `false`,
+/// over it, as Qt fades the widget's one picture. The shadow's cells are
+/// the ones the part at rest lays ([`inner_shadow_cells`]). `false`,
 /// drawing nothing, where the passes' cells cannot be laid, or where the
 /// picture's parts would take more than the shadows' cache bound
 /// ([`shadow::fits_cells`]).
@@ -2353,6 +2389,36 @@ fn faded_as_one_picture<Renderer: iced_core::Renderer>(
     if !lay_with(under, scale, &mut push) {
         return false;
     }
+    inner_shadow_cells((bounds, radii), inner, scale, &mut push);
+    if !lay_with(pen, scale, &mut push) {
+        return false;
+    }
+    let Some(picture) = composited(&cells) else {
+        return false;
+    };
+    let (s, moved) = (device_scale(scale), crate::scale::scrolled());
+    for (edges, color) in picture {
+        renderer.fill_quad(
+            quad(on_device(edges, s, moved), Border::default()),
+            ink(color),
+        );
+    }
+    true
+}
+
+/// The cells of the inner shadows `inner` of the box `bounds`, its corners
+/// of `radii` as iced draws them, at `scale`, each handed to `cell` as its
+/// device pixels (left, top, right, bottom, the scroll taken off) and its
+/// colour: on the device pixels [`lay_with`] lays the part's fill and pen
+/// on, at rest and fading alike ([`faded_as_one_picture`]). No cell where
+/// the shadow's cells would take more than the cache's bound
+/// ([`shadow::TooLarge`]).
+fn inner_shadow_cells(
+    (bounds, radii): (Rectangle, [f32; 4]),
+    inner: &[ShadowLayer],
+    scale: f32,
+    mut cell: impl FnMut([i32; 4], Color),
+) {
     let s = device_scale(scale);
     let moved = crate::scale::scrolled();
     let part = Shape {
@@ -2365,7 +2431,7 @@ fn faded_as_one_picture<Renderer: iced_core::Renderer>(
     let layers = physical_layers(inner, s);
     let _not_drawn = shadow::draw(&part, &layers, Over::default(), |shade: &Cells| {
         let [r, g, b, a] = shade.rgba;
-        push(
+        cell(
             [
                 shade.x,
                 shade.y,
@@ -2375,23 +2441,6 @@ fn faded_as_one_picture<Renderer: iced_core::Renderer>(
             Color::from_rgba8(r, g, b, f32::from(a) / 255.0),
         );
     });
-    if !lay_with(pen, scale, &mut push) {
-        return false;
-    }
-    let Some(picture) = composited(&cells) else {
-        return false;
-    };
-    let logical = |v: i32| (f64::from(v) / s) as f32;
-    for ([x0, y0, x1, y1], color) in picture {
-        let cell = Rectangle {
-            x: logical(x0),
-            y: logical(y0) + moved,
-            width: logical(x1) - logical(x0),
-            height: logical(y1) - logical(y0),
-        };
-        renderer.fill_quad(quad(cell, Border::default()), ink(color));
-    }
-    true
 }
 
 /// `cells`, each its device pixels (left, top, right, bottom) and its
@@ -2717,7 +2766,7 @@ pub(crate) fn paint_indicator<Renderer: iced_core::Renderer>(
                 radii,
                 fill.map(|fill| (fill, drawn.fill_insets())),
                 (line, drawn.inset),
-                true,
+                QtLaid::All,
                 crate::scale::current(),
             )
         {

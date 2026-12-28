@@ -535,11 +535,13 @@ const ROW: [WidgetState; 3] = [
 /// `combo_box.item_label` alone (K132, K862: the popup's rows are no list
 /// view's): a row's text colour at rest, current and pressed
 /// (`combo_box.item_label(NONE).color`, `(HOVER)`, `(HOVER|PRESSED)`),
-/// which is then the colour iced hands the list, and the current and the
+/// which is then the colour iced hands the list; the current and the
 /// pressed row's highlight where `combo_box.item(HOVER)` or
 /// `(HOVER|PRESSED)` states neither a fill nor a line, which is then not
-/// drawn. Empty where `r` states no `combo_box.list`, whose rows are the
-/// menu's, and under every preset.
+/// drawn; the rows' text size (`combo_box.item_label(NONE).size_px`), then
+/// the renderer's own; and `combo_box.row_padding`, then iced's
+/// `button::DEFAULT_PADDING`. Empty where `r` states no `combo_box.list`,
+/// whose rows are the menu's, and under every preset.
 ///
 /// Requires the `widgets` feature (on by default).
 #[must_use]
@@ -566,9 +568,14 @@ pub fn drop_down_rows_unmapped(r: &ResolvedTheme) -> Vec<crate::Unmapped> {
             .stated
             .intersects(PartStated::FILL | PartStated::STROKE)
     });
+    let size = text_size(&c.item_label(rest)).is_none();
+    let padding = c.row_padding.is_none();
     labels
         .chain(rows)
-        .map(|(_, home)| crate::Unmapped(home))
+        .map(|(_, home)| home)
+        .chain(size.then_some("combo_box.item_label(NONE).size_px"))
+        .chain(padding.then_some("combo_box.row_padding"))
+        .map(crate::Unmapped)
         .collect()
 }
 
@@ -593,13 +600,13 @@ const MENU_ROW_HOMES: [&str; 3] = [
 /// view's (K132, K862): a text colour they leave unstated the colour iced
 /// hands the list, a highlight they leave unstated not drawn, each named by
 /// [`drop_down_rows_unmapped`]; its margin its room round the field
-/// ([`ListLook::room`]); the row padding
-/// `combo_box.row_padding`, else `list.row(NONE)`'s. Where it does not:
+/// ([`ListLook::room`]); the row padding `combo_box.row_padding`, else
+/// iced's `button::DEFAULT_PADDING`, also named. Where it does not:
 /// `menu.panel(NONE)`, its line `popover.panel`'s where the menu states
 /// none, as wide as its widest row; rows `menu.item(q)`, their text
-/// `menu.item_label(q)`, their padding `menu.item(NONE)`'s. iced's
-/// `button::DEFAULT_PADDING` on each side none states, as iced's `PickList`
-/// hands its menu. The first row's padding `combo_box.first_row_padding`
+/// `menu.item_label(q)`, their padding `menu.item(NONE)`'s, iced's
+/// `button::DEFAULT_PADDING` on each side it does not state. iced's
+/// `PickList` hands its menu that padding. The first row's padding `combo_box.first_row_padding`
 /// where stated (K982), else the rows'.
 fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
     let c = &r.combo_box;
@@ -650,7 +657,7 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
     let iced_row = iced_widget::button::DEFAULT_PADDING;
     let row_padding = match c.row_padding {
         Some(edges) => padding_of(edges),
-        None if stated => padding_with(&r.list.row(WidgetState::NONE), 0.0, iced_row),
+        None if stated => iced_row,
         None => padding_with(&r.menu.item(WidgetState::NONE), 0.0, iced_row),
     };
     let first_row_padding = c.first_row_padding.map_or(row_padding, padding_of);
