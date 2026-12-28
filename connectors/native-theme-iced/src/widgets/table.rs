@@ -3173,13 +3173,6 @@ where
                             look.qt_lines,
                         );
                         part.paint(renderer, drawn, clip, frame, look.inner_radius);
-                        if let Some((line, color)) = bottom {
-                            let line = Rectangle {
-                                x: line.x + scrolled,
-                                ..line
-                            };
-                            fill_inside(renderer, line, clip, frame, look.inner_radius, color);
-                        }
                         // The line after the last section is the empty
                         // rest's own, in the rest's state (F5, K429).
                         let color = if inner {
@@ -3187,69 +3180,86 @@ where
                         } else {
                             look.headers.first().and_then(|rest| rest.line)
                         };
-                        if let Some(color) = color
-                            && (inner || rest.is_some())
-                            && let Some((x, wide, at)) = section_line_at(
-                                shown,
-                                look.section_line,
-                                look.rtl,
-                                inner,
-                                look.qt_lines,
-                            )
-                        {
-                            let line = Rectangle::new(
-                                Point::new(x, section.y),
-                                Size::new(wide, (section.height - foot).max(0.0)),
-                            );
-                            let (line, color) = pen_drawn(line, true, at, color);
-                            let line = Rectangle {
-                                x: line.x + scrolled,
-                                ..line
-                            };
-                            fill_inside(renderer, line, clip, frame, look.inner_radius, color);
-                        }
                         let text = paint.text.map_or(style.text_color, ink);
-                        if let Some(title) = node.children().next() {
-                            renderer.with_translation(Vector::new(shift, 0.0), |renderer| {
-                                header.as_widget().draw(
-                                    child,
-                                    renderer,
-                                    theme,
-                                    &renderer::Style { text_color: text },
-                                    title,
-                                    moved,
-                                    &clip,
-                                );
-                            });
-                        }
                         let arrow = match (self.sorts.get(i).copied().flatten(), &look.arrows) {
                             (Some(Sort::Ascending), Some(arrows)) => Some(&arrows.ascending),
                             (Some(Sort::Descending), Some(arrows)) => Some(&arrows.descending),
                             _ => None,
                         };
-                        if let Some(arrow) = arrow {
-                            let hp = look.header_padding;
-                            let half = arrow.size / 2.0;
-                            let x = if look.rtl {
-                                drawn.x + hp.left + half
-                            } else {
-                                section.x + section.width - hp.right - half
-                            };
-                            let y = section.y + (section.height - look.header_line) / 2.0;
-                            arrow.draw(
-                                renderer,
-                                Point::new(x, y),
-                                paint.arrow.over(text),
-                                paint.arrow.opacity,
-                                clip,
-                            );
-                        }
+                        // What stands over the section's fill in a layer of
+                        // its own: a section lower than its rounded corner
+                        // needs is filled in a layer of its own
+                        // (`row::paint_square`), which iced draws after all
+                        // of this one, over it.
+                        renderer.with_layer(clip, |renderer| {
+                            if let Some((line, color)) = bottom {
+                                let line = Rectangle {
+                                    x: line.x + scrolled,
+                                    ..line
+                                };
+                                fill_inside(renderer, line, clip, frame, look.inner_radius, color);
+                            }
+                            if let Some(color) = color
+                                && (inner || rest.is_some())
+                                && let Some((x, wide, at)) = section_line_at(
+                                    shown,
+                                    look.section_line,
+                                    look.rtl,
+                                    inner,
+                                    look.qt_lines,
+                                )
+                            {
+                                let line = Rectangle::new(
+                                    Point::new(x, section.y),
+                                    Size::new(wide, (section.height - foot).max(0.0)),
+                                );
+                                let (line, color) = pen_drawn(line, true, at, color);
+                                let line = Rectangle {
+                                    x: line.x + scrolled,
+                                    ..line
+                                };
+                                fill_inside(renderer, line, clip, frame, look.inner_radius, color);
+                            }
+                            if let Some(title) = node.children().next() {
+                                renderer.with_translation(Vector::new(shift, 0.0), |renderer| {
+                                    header.as_widget().draw(
+                                        child,
+                                        renderer,
+                                        theme,
+                                        &renderer::Style { text_color: text },
+                                        title,
+                                        moved,
+                                        &clip,
+                                    );
+                                });
+                            }
+                            if let Some(arrow) = arrow {
+                                let hp = look.header_padding;
+                                let half = arrow.size / 2.0;
+                                let x = if look.rtl {
+                                    drawn.x + hp.left + half
+                                } else {
+                                    section.x + section.width - hp.right - half
+                                };
+                                let y = section.y + (section.height - look.header_line) / 2.0;
+                                arrow.draw(
+                                    renderer,
+                                    Point::new(x, y),
+                                    paint.arrow.over(text),
+                                    paint.arrow.opacity,
+                                    clip,
+                                );
+                            }
+                        });
                     }
                     // Over the line after the last section, as KDE draws the
                     // rest's bottom line (K163: device 599 and 600 on rows
-                    // 57 and 58 at 2).
+                    // 57 and 58 at 2), over the rest's fill as a section's
+                    // lines stand over its own.
                     if let Some((line, color)) = rest_line {
-                        fill_inside(renderer, line, clip, frame, look.inner_radius, color);
+                        renderer.with_layer(clip, |renderer| {
+                            fill_inside(renderer, line, clip, frame, look.inner_radius, color);
+                        });
                     }
                 });
             });
