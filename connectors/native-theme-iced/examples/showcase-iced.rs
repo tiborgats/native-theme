@@ -30732,10 +30732,22 @@ mod tests {
                 expected.is_some(),
                 "{name}: the page draws a spinner {name} does not have, or none where it has one"
             );
+            // The Basic page's spinner is of the installed theme's kind: the
+            // icon theme's own busy icon, the arc, or its indicator.
+            let basic_expected = match state.shown().spinner.kind {
+                Some(native_theme::SpinnerKind::Icon) => {
+                    FreedesktopLoader::new(IconRole::StatusBusy)
+                        .theme(&name)
+                        .load()
+                        .is_some()
+                }
+                Some(_) => false,
+                None => expected.is_some(),
+            };
             assert_eq!(
                 basic_indicator(&state),
-                expected.is_some(),
-                "{name}: the Basic page's spinner is not {name}'s indicator"
+                basic_expected,
+                "{name}: the Basic page's spinner is not {name}'s busy icon or indicator"
             );
             if let (Some((_, page)), Some(expected)) = (page, expected) {
                 assert!(
@@ -51400,10 +51412,14 @@ mod tests {
             };
             // A label under the button's minimum size is still a line, and a
             // link's underlined label is rich text, sized below.
-            let label = label
-                .strip_prefix("at_least_axes(")
-                .unwrap_or(label)
-                .trim_start();
+            // A tool button's content floored at its least size where the
+            // theme states one (`floored`, `at_least_axes` there) is the
+            // content it wraps.
+            let label = match label.strip_prefix("floored(") {
+                Some(wrapped) => wrapped.strip_suffix(')').unwrap_or(wrapped),
+                None => label.strip_prefix("at_least_axes(").unwrap_or(label),
+            }
+            .trim_start();
             // A label tagged for the layout dump (`tagged(id, ..)`) is the
             // label it wraps.
             let label = label
