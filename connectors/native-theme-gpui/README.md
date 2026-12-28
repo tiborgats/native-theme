@@ -54,23 +54,26 @@ each crate sits.
 
 ## Compatibility
 
-**Required** — the floors stated in `Cargo.toml`:
+**Required** — the versions stated in `Cargo.toml`:
 
 | Crate | Required |
 |---|---|
-| `gpui-component` | 1.1.0 |
-| `gpui-base` | 1.1.0 |
+| `gpui-component` | exactly 1.1.0 |
+| `gpui-base` | exactly 1.1.0 |
 | `gpui` (official GPUI, named `gpui` in the manifest) | 0.3.0 |
-| `gpui-kit` (GPUI as the code names it; the showcase) | 1.1.0 |
+| `gpui-kit` (GPUI as the code names it; the showcase) | exactly 1.1.0 |
 | `rust-version` | 1.100.0 |
 
-Each row is a floor. Cargo may resolve any later semver-compatible release,
-but only the *Verified* line below claims the connector builds on one: patch
-releases of these crates have broken it before (gpui-component 0.6.2 removed
-`ThemeColor::tiles`, which the published 0.5.8 wrote).
+GPUI Kit is pinned exactly: on GPUI Kit 1.2.0 the connector's tests fail
+(the segmented control's keys and focus line, the number field's page step), so 0.8.3 builds
+on 1.1.0 alone, and 0.8.4 moves to 1.2.0. Every other row is a floor. Cargo
+may resolve any later semver-compatible release, but only the *Verified* line
+below claims the connector builds on one: patch releases of these crates have
+broken it before (gpui-component 0.6.2 removed `ThemeColor::tiles`, which the
+published 0.5.8 wrote).
 
-With feature `gpui-fast`, builds on GPUI Fast (`gpui-fast`) 0.1.24+, which
-`gpui-kit` 1.1.0 requires.
+With feature `gpui-fast`, builds on GPUI Fast (`gpui-fast`) exactly 0.1.24,
+the release `gpui-kit` 1.1.0 was built with; the connector's feature pins it.
 
 **Known limitation:** an application that also uses egui 0.38 cannot resolve
 with GPUI Kit 1.1.0: `gpui_platform_web` 0.3.0, which official GPUI's platform

@@ -59,7 +59,13 @@ gpui-pre = ["dep:gpui", "gpui-kit/gpui-pre", "gpui-component/gpui-pre"]
 # reaches gpui-component's only weakly (`gpui-component?/gpui-fast`), with
 # gpui-kit's `component` feature, which this crate leaves off, so it is named
 # here.
-gpui-fast = ["gpui-kit/gpui-fast", "gpui-component/gpui-fast"]
+gpui-fast = [
+    "gpui-kit/gpui-fast",
+    "gpui-component/gpui-fast",
+    "dep:gpui-fast",
+    "dep:gpui-fast-macros",
+    "dep:gpui-fast-scheduler",
+]
 # The OS readers, off by default as in native-theme: without one,
 # `Theme::from_system()` returns `Error::FeatureDisabled` on KDE, GNOME,
 # macOS and Windows, and the `adwaita` preset on another Linux desktop.
@@ -83,24 +89,36 @@ toml = ["native-theme/toml"]
 # would conflict with any consumer whose other dependencies want a later
 # snapshot.
 gpui = { version = "0.3.0", optional = true }
-# A hard floor: the code and tests are of 1.1.0, which a fresh resolve of
-# `^1.0.0` takes anyway (as for 0.8.1:
-# docs/archive/todo_v0.7.0_gpui-kit-0.8.1-rationale.md, P1). A citation of
-# upstream lines names the version it was read at. No default features: the
-# engine comes from this crate's `gpui-pre` and `gpui-fast` features.
-gpui-component = { version = "1.1.0", default-features = false }
+# Exactly GPUI Kit 1.1.0, as gpui-base and gpui-kit below: the code and tests
+# are of 1.1.0, and on 1.2.0 (released 2026-12-28) ten of the connector's
+# tests fail (the segmented control's Enter and Space, its focus line, the
+# number field's page step, the icon list, the cited lines), so a fresh
+# resolve of `^1.1.0` would build a connector that misbehaves. 0.8.4 moves to
+# 1.2.0 (the maintainer's ruling, 2026-12-28). A citation of upstream lines
+# names the version it was read at. No default features: the engine comes
+# from this crate's `gpui-pre` and `gpui-fast` features.
+gpui-component = { version = "=1.1.0", default-features = false }
 # For gpui_base::Theme, ScrollbarTheme, ResizableTheme and
 # apply_system_reduce_motion (not re-exported), and the headless primitives
 # the `widgets` feature builds on (Tabs, the slider and progress parts).
 # No default features: the engine comes from gpui-kit and gpui-component.
-gpui-base = { version = "1.1.0", default-features = false }
+gpui-base = { version = "=1.1.0", default-features = false }
 # The crate roots name GPUI through gpui-kit (`extern crate gpui_kit as gpui;`),
 # which re-exports whichever engine it is built on; the engine comes from this
 # crate's `gpui-pre` and `gpui-fast` features, which turn on gpui-kit's and
 # gpui-component's. No default features: the library needs neither gpui-kit's
 # component layer nor its assets, and leaves `x11` and `web-threads` to the
 # application's own gpui-kit dependency.
-gpui-kit = { version = "1.1.0", default-features = false }
+gpui-kit = { version = "=1.1.0", default-features = false }
+# GPUI Fast exactly at 0.1.24, the release GPUI Kit 1.1.0 was built with and
+# the connector tested on: gpui-kit, gpui-component and gpui-base 1.1.0 ask
+# for `^0.1.24`, which a fresh resolve takes to 0.1.25 (GPUI Kit 1.2.0's).
+# Unused by the code; on only with the `gpui-fast` feature. Each of GPUI
+# Fast's platform crates asks for its own `gpui-fast` release, so this pin
+# holds them; its macros and scheduler ask for none, so they are pinned too.
+gpui-fast = { version = "=0.1.24", optional = true, default-features = false }
+gpui-fast-macros = { version = "=0.1.24", optional = true, default-features = false }
+gpui-fast-scheduler = { version = "=0.1.24", optional = true, default-features = false }
 # `gpui::RenderImage::new` takes `image::Frame`s, so an icon can be handed to
 # gpui already decoded instead of as bytes gpui decodes again in the
 # background. Pinned to the version both GPUI engines resolve (gpui 0.3.0
@@ -152,7 +170,12 @@ native-theme-showcase-support = { path = "../../tools/showcase-support" }
 # test-support: `#[gpui::test]` and TestAppContext through the alias.
 # Its default features stay, so the showcase and every test build keep both
 # `x11` and the `gpui-pre` engine.
-gpui-kit = { version = "1.1.0", features =["tree-sitter-rust", "test-support"] }
+gpui-kit = { version = "=1.1.0", features =["tree-sitter-rust", "test-support"] }
+# The icon list of gpui-kit 1.1.0's assets, which the icon list's test
+# compares with the connector's: gpui-kit asks for `^1.1.0`, and 1.2.0's list
+# adds `icons/regex.svg`. The tests' alone; an application's assets are its
+# own gpui-kit dependency's.
+gpui-kit-assets = "=1.1.0"
 # The OS readers and the watcher, so the showcase, tests/seams.rs and every
 # test build read the OS theme without the `native` feature named. The private
 # `__reader-cases` gives `src/mapping/every_theme.rs` the readers' test data
