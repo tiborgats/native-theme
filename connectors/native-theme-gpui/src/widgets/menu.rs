@@ -2986,7 +2986,7 @@ impl RowParts<'_> {
             any(target_os = "linux", target_os = "freebsd")
         )))]
         {
-            let _ = cx;
+            let _ = (cx, &self.marked);
             None
         }
     }

@@ -2511,6 +2511,20 @@ fn wheel_chooses(
 /// label is.
 type TabEdge = Rc<Cell<Option<Bounds<Pixels>>>>;
 
+/// Where Qt starts the pen of a text of `advance` it centres across a box
+/// at `box_x`, `width` wide (`native_theme::fonts::qt_centred_pen_x`, K325).
+#[cfg(feature = "system-fonts")]
+fn qt_centred_pen_x(box_x: f32, width: f32, advance: u32) -> Option<f32> {
+    Some(native_theme::fonts::qt_centred_pen_x(box_x, width, advance))
+}
+
+/// None without the core's text measures (`system-fonts`), where no
+/// advance is known either.
+#[cfg(not(feature = "system-fonts"))]
+fn qt_centred_pen_x(_: f32, _: f32, _: u32) -> Option<f32> {
+    None
+}
+
 /// A tab's label whose baseline stands on the device row Qt puts it on
 /// (kde-more.md K259): floor(D x (y + `below_top`) + 1/2), y the tab's top in
 /// the window and D the scale, `below_top` half the room the line is centred
@@ -2564,11 +2578,11 @@ impl OnQtRow {
     /// nothing records the tab or no advance is known.
     fn across(&self, bounds: Bounds<Pixels>) -> Option<f32> {
         let tab = self.tab.get()?;
-        let pen = native_theme::fonts::qt_centred_pen_x(
+        let pen = qt_centred_pen_x(
             f32::from(tab.left()),
             f32::from(tab.size.width),
             self.advance?,
-        );
+        )?;
         Some(pen - f32::from(bounds.left())).filter(|x| x.is_finite() && *x != 0.0)
     }
 
