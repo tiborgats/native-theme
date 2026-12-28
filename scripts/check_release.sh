@@ -1391,7 +1391,7 @@ iced_noto_figures_ran() {
     if ! output=$(cargo test -p native-theme-iced --lib -- --nocapture \
         widgets::drop_down::tests::echo_is_29_wide_as_k251_works_it_out \
         widgets::drop_down::tests::a_pair_kerned_across_a_word_break_is_measured_as_qt_kerns_it \
-        widgets::drop_down::tests::a_line_of_two_scripts_is_not_measured_by_k251s_rule \
+        widgets::drop_down::tests::a_line_of_two_scripts_is_boxed_by_its_items \
         widgets::drop_down::tests::k250s_texts_are_as_wide_as_qt_measures_them \
         widgets::drop_down::bounding::tests::the_shaping_language_chooses_k260s_form \
         widgets::drop_down::bounding::tests::a_text_is_shaped_in_qts_language \
