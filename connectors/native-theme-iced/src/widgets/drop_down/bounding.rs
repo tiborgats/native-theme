@@ -1160,9 +1160,14 @@ mod tests {
     }
 
     /// A space asked for not as Qt's is the face's own advance, not K258's,
-    /// and asked for Qt's again it is Qt's.
+    /// and asked for Qt's again it is Qt's; skipped where the face is not
+    /// static Noto Sans Regular, where there is no Qt's.
     #[test]
     fn a_space_not_asked_as_qt_s_is_the_face_s_own() -> Result<(), Box<dyn std::error::Error>> {
+        if let Some(reason) = not_static_noto_sans()? {
+            println!("skipped: {reason}");
+            return Ok(());
+        }
         let (paragraph, _) = noto_sans("Echo")?;
         let mut kept = NaturalWidths::default();
         let qt = kept.space(0, &paragraph, 1.0, true);

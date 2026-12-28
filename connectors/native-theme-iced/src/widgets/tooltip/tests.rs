@@ -176,9 +176,25 @@ fn tooltip_after_its_delay() -> TestResult {
 }
 
 /// A tip's one line, and each of two, stands on the row Qt puts it on in its
-/// own box (K188), 4 below the panel's top.
+/// own box (K188), 4 below the panel's top; skipped where the tip is not
+/// drawn in Fira Sans.
 #[test]
 fn a_tip_s_lines_stand_on_qt_s_rows() -> TestResult {
+    // The rows are [`FIRA`]'s. With `system-fonts` the tip is drawn in the
+    // system's face of the family it states, and where the system has no
+    // Fira Sans, in the platform's substitute (DejaVu Sans on CI's runner),
+    // whose rows are its own. The system's Fira Sans stands on iced's rows:
+    // both state `hhea` 935 and -265.
+    #[cfg(feature = "system-fonts")]
+    {
+        let mut r = theme(12.0);
+        r.tooltip.text.family = "Fira Sans".to_owned().into();
+        let drawn = crate::mapping::system_font_family(&r.tooltip.text)?;
+        if &*drawn != "Fira Sans" {
+            println!("skipped: the tip is drawn in {drawn:?}, not Fira Sans");
+            return Ok(());
+        }
+    }
     for size in [12.0_f32, 13.0, 18.0] {
         let mut r = theme(size);
         r.tooltip.text.family = "Fira Sans".to_owned().into();

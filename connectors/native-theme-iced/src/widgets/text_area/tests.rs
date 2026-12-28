@@ -4,7 +4,7 @@ use iced_core::time::Duration;
 use iced_widget::text_editor::{Action, Motion};
 
 use super::*;
-use crate::widgets::drop_down::tests::key_event;
+use crate::widgets::drop_down::tests::{key_event, not_static_noto_sans};
 use crate::widgets::text_field::tests::{
     InputMethodShown, TestResult, Window, assert_focus_fades_from_the_hovered_line, kde, lined,
 };
@@ -475,7 +475,8 @@ fn caret_shown_at(window: &mut Window<'_>, at: Instant) -> Result<CaretPixels, S
 /// toward the left its mirror); the caret before the Hebrew, at byte 4,
 /// stands at the column the logical end takes, past the one at 3. A line
 /// of Latin alone has no flag; under no `direction_mark` neither, the end
-/// where iced stands it, past the Hebrew.
+/// where iced stands it, past the Hebrew: these two only where the face is
+/// static Noto Sans Regular.
 #[test]
 fn an_areas_line_of_both_directions_flags_its_caret_as_k808_reads() -> TestResult {
     let r = kde();
@@ -502,6 +503,14 @@ fn an_areas_line_of_both_directions_flags_its_caret_as_k808_reads() -> TestResul
     assert_eq!(stem(4)?, stem(text.len())?, "the boundary and the end");
     assert!(stem(3)? < stem(4)?);
 
+    // An unflagged caret stands where iced reports it, which may be between
+    // two pixels, both then changed: in Noto Sans the ends below lie within
+    // a few hundredths of a pixel's edge (`abc` ends 23.05 in), in another
+    // face they need not (DejaVu Sans: 25.16).
+    if let Some(reason) = not_static_noto_sans()? {
+        println!("skipped: the carets with no flag: {reason}");
+        return Ok(());
+    }
     for moves in [[Motion::Home], [Motion::End]] {
         let (_, _, rest) = area_caret_in(&r, "abc", &moves)?;
         assert!(rest.is_empty(), "Latin alone: {rest:?}");
@@ -809,9 +818,19 @@ fn k1093_breaks(r: &ResolvedTheme) -> Result<(Vec<LaidBreak>, Vec<Unlaid>), Stri
 /// direction and the next word goes against it (K1093's line's full width
 /// and right text end) cosmic-text wraps at none of, at any width from 60
 /// to 400 with every line inside it: Q49's four, before a one-word run,
-/// and two before a run of two words.
+/// and two before a run of two words. Skipped where the face is not static
+/// Noto Sans Regular.
 #[test]
 fn a_caret_after_a_wrapped_space_stands_at_the_next_lines_start_as_k1093_reads() -> TestResult {
+    // The breaks' widths and lines are the face's: in Noto Sans every break
+    // lies on a line the box shows; in another face one may not (DejaVu
+    // Sans: the wholly Hebrew paragraph's at position 30, laid at 60, the
+    // narrowest width tried, wraps to the seventh line, 109.2 down in a box
+    // 100 high).
+    if let Some(reason) = not_static_noto_sans()? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
     let r = kde();
     let right = vec![(1, 1), (2, 2), (1, 3)];
     let left: Vec<(i32, i32)> = right.iter().map(|&(x, y)| (-x, y)).collect();
@@ -2531,9 +2550,15 @@ fn pressed_in(r: &ResolvedTheme, b: &LaidBreak, from: PressFrom) -> Result<(usiz
 /// without the focus and from one focused with the caret, or a selection,
 /// on a line above the paragraph, or the caret on a line below it; under a
 /// theme that states no mark, iced's own press goes elsewhere at some of
-/// them.
+/// them. Skipped where the face is not static Noto Sans Regular.
 #[test]
 fn a_press_past_a_wrapped_lines_end_goes_where_k1095_reads() -> TestResult {
+    // As the caret's test above: in another face a break may lie on a line
+    // the box does not show.
+    if let Some(reason) = not_static_noto_sans()? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
     let r = kde();
     let (breaks, _) = k1093_breaks(&r)?;
     let want: Vec<usize> = (breaks.iter())

@@ -9,7 +9,7 @@ use iced_widget::{column, container, text};
 use native_theme::{MotionPreference, Preset, Theme as Model, ThemeContext, Timing};
 
 use super::*;
-use crate::widgets::drop_down::tests::{held_key, key_event};
+use crate::widgets::drop_down::tests::{held_key, key_event, not_static_noto_sans};
 use crate::widgets::text_field::tests::{TestResult, assert_between, kde, renderer};
 use crate::widgets::{ButtonKind, DropDown, TextArea, TextField};
 
@@ -531,6 +531,38 @@ fn panel(stage: &mut Stage) -> Result<Rectangle, Box<dyn std::error::Error>> {
     stage.bounds("dialog")
 }
 
+/// For a test of kde-breeze's close button, which [`close_icon_button`]
+/// builds only where the icon theme has its icon: where this process is not
+/// already the fixture's child, the result of running the test `name` (its
+/// path from the crate root) again in a child process
+/// ([`crate::icon_fixture`]) whose icon themes `breeze` and `breeze-dark`
+/// hold `window-close-symbolic` and `window-close`, so the button stands
+/// whether or not the system has Breeze (CI's runner has none); `None`
+/// where the test runs here, in that child or where there is no such
+/// fixture (not Linux, or without `system-icons`).
+fn in_close_icons_child(name: &str) -> Option<TestResult> {
+    #[cfg(all(target_os = "linux", feature = "system-icons"))]
+    {
+        use crate::icon_fixture::{self, Child};
+        const CLOSE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M3 3h10v10H3z"/></svg>"#;
+        if !icon_fixture::in_child() {
+            let ran = icon_fixture::run(name, Child::kde("breeze"), |icons| {
+                for theme in ["breeze", "breeze-dark"] {
+                    icon_fixture::write_scalable_theme(
+                        icons,
+                        theme,
+                        &[("window-close-symbolic", CLOSE), ("window-close", CLOSE)],
+                    )?;
+                }
+                Ok(())
+            });
+            return Some(ran.map_err(Into::into));
+        }
+    }
+    let _ = name;
+    None
+}
+
 /// kde-breeze's dialog comes up from 36 px below over 200 ms by
 /// `QuadInOut`, fading in, and the scrim with it: at 50, 100 and 200 ms an
 /// eighth, half and all of the opacity, 31.5, 18 and 0 px low.
@@ -836,6 +868,11 @@ fn the_area_lines_are_as_sharp_as_a_separator() -> TestResult {
 /// An operation that takes the focus away takes it from the last control too.
 #[test]
 fn dialog_keeps_pointer_and_tab_inside() -> TestResult {
+    if let Some(ran) =
+        in_close_icons_child("widgets::dialog::tests::dialog_keeps_pointer_and_tab_inside")
+    {
+        return ran;
+    }
     let kirigami = ["ok", "cancel", "unnamed", "field", "inner"];
     let widgets = ["field", "inner", "ok", "cancel", "unnamed"];
     for (r, order, away) in [(kde(), kirigami, true), (qdialog(), widgets, false)] {
@@ -911,6 +948,11 @@ fn tab_stays_on_the_only_control() -> TestResult {
 /// they go round as under `QDialog`.
 #[test]
 fn the_tab_operations_go_round_in_a_dialog_and_select_all() -> TestResult {
+    if let Some(ran) = in_close_icons_child(
+        "widgets::dialog::tests::the_tab_operations_go_round_in_a_dialog_and_select_all",
+    ) {
+        return ran;
+    }
     fn field_and_footer(app: &App) -> Mapped<View<'_>> {
         let r = &app.r;
         let field = TextField::new(r, "", &app.typed)?
@@ -1024,6 +1066,11 @@ fn a_table_in_a_kirigami_dialog_keeps_tab_and_enter() -> TestResult {
 /// row after it).
 #[test]
 fn a_list_in_a_kirigami_dialog_lets_tab_out_and_keeps_its_row() -> TestResult {
+    if let Some(ran) = in_close_icons_child(
+        "widgets::dialog::tests::a_list_in_a_kirigami_dialog_lets_tab_out_and_keeps_its_row",
+    ) {
+        return ran;
+    }
     let mut stage = Stage::settled(App::new(kde(), Content::Rows))?;
     stage.tab(true)?;
     assert_eq!(stage.focused()?, ids(["rows"]), "Shift+Tab from the dialog");
@@ -1058,6 +1105,11 @@ fn a_list_in_a_kirigami_dialog_lets_tab_out_and_keeps_its_row() -> TestResult {
 /// right and right to left.
 #[test]
 fn the_header_is_kirigamis_with_and_without_its_close_button() -> TestResult {
+    if let Some(ran) = in_close_icons_child(
+        "widgets::dialog::tests::the_header_is_kirigamis_with_and_without_its_close_button",
+    ) {
+        return ran;
+    }
     for rtl in [false, true] {
         let mut r = kde();
         if rtl {
@@ -1211,9 +1263,20 @@ fn placed_under(
 /// iced's renderer draws each glyph's origin on a whole device row, so the
 /// title's ink is 11 rows wherever it stands and lies within a row of
 /// KDE's: the first row KDE's or one lower, the last KDE's or one higher
-/// (the trial for the class U row, the title's box top taken for KDE's Y).
+/// (the trial for the class U row, the title's box top taken for KDE's Y);
+/// skipped where the face is not static Noto Sans Regular.
 #[test]
 fn at_four_fifths_the_titles_ink_lies_within_a_row_of_kdes() -> TestResult {
+    // KDE's rows are the ink of its title in Noto Sans.
+    if let Some(reason) = not_static_noto_sans()? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
+    if let Some(ran) = in_close_icons_child(
+        "widgets::dialog::tests::at_four_fifths_the_titles_ink_lies_within_a_row_of_kdes",
+    ) {
+        return ran;
+    }
     let scale = 0.8_f32;
     let mut off = 0;
     for height in 300..310 {
@@ -1256,6 +1319,11 @@ fn at_four_fifths_the_titles_ink_lies_within_a_row_of_kdes() -> TestResult {
 /// the room left is odd in one of them, at scales 1 and 2.
 #[test]
 fn the_panel_and_its_title_stand_as_kirigamis() -> TestResult {
+    if let Some(ran) =
+        in_close_icons_child("widgets::dialog::tests::the_panel_and_its_title_stand_as_kirigamis")
+    {
+        return ran;
+    }
     let mut odd = [false; 2];
     for scale in [1.0, 2.0] {
         for (width, height) in [(400.0, 300.0), (401.0, 301.0)] {
@@ -1549,6 +1617,11 @@ fn escape_in_a_number_field_closes_the_dialog_and_keeps_the_number() -> TestResu
 /// header or the panel moves.
 #[test]
 fn close_button_hover_keeps_the_header() -> TestResult {
+    if let Some(ran) =
+        in_close_icons_child("widgets::dialog::tests::close_button_hover_keeps_the_header")
+    {
+        return ran;
+    }
     let mut stage = Stage::settled(App::new(kde(), Content::Box(200.0, 40.0)))?;
     let (at, reach) = (panel(&mut stage)?, stage.reach()?);
     let button = *reach.focusables.last().ok_or("no close button")?;
@@ -1781,6 +1854,11 @@ fn reopened(stage: &mut Stage, ms: u64) -> Result<Vec<widget::Id>, Box<dyn std::
 /// in the frame that closes it.
 #[test]
 fn a_kirigami_dialog_opened_again_gives_the_focus_back() -> TestResult {
+    if let Some(ran) = in_close_icons_child(
+        "widgets::dialog::tests::a_kirigami_dialog_opened_again_gives_the_focus_back",
+    ) {
+        return ran;
+    }
     reopens_where_the_focus_was(kde())?;
     let still = {
         let context = ThemeContext::light().with_motion(MotionPreference::None);
@@ -1890,6 +1968,11 @@ fn rtl(mut r: ResolvedTheme) -> ResolvedTheme {
 /// close button rejects too.
 #[test]
 fn space_presses_a_dialogs_button_at_its_release() -> TestResult {
+    if let Some(ran) = in_close_icons_child(
+        "widgets::dialog::tests::space_presses_a_dialogs_button_at_its_release",
+    ) {
+        return ran;
+    }
     let cases = [
         (kde(), "ok", Msg::Ok),
         (kde(), "cancel", Msg::Cancel),
@@ -1913,6 +1996,11 @@ fn space_presses_a_dialogs_button_at_its_release() -> TestResult {
 /// field keeps its arrows.
 #[test]
 fn qdialogs_arrows_walk_the_tab_order() -> TestResult {
+    if let Some(ran) =
+        in_close_icons_child("widgets::dialog::tests::qdialogs_arrows_walk_the_tab_order")
+    {
+        return ran;
+    }
     use Named::{ArrowDown, ArrowLeft, ArrowRight, ArrowUp};
     for (r, next, back) in [
         (qdialog(), ArrowRight, ArrowLeft),
@@ -1953,6 +2041,11 @@ fn qdialogs_arrows_walk_the_tab_order() -> TestResult {
 /// arrow moves the focus.
 #[test]
 fn kirigamis_arrows_go_by_the_footers_sides() -> TestResult {
+    if let Some(ran) =
+        in_close_icons_child("widgets::dialog::tests::kirigamis_arrows_go_by_the_footers_sides")
+    {
+        return ran;
+    }
     use Named::{ArrowDown, ArrowLeft, ArrowRight, ArrowUp};
     for (r, toward_cancel, toward_ok) in [
         (kde(), ArrowRight, ArrowLeft),
@@ -2110,6 +2203,11 @@ fn a_press_inside_released_outside_does_not() -> TestResult {
 /// first button to the second.
 #[test]
 fn the_footer_and_the_close_button_mirror_under_rtl() -> TestResult {
+    if let Some(ran) = in_close_icons_child(
+        "widgets::dialog::tests::the_footer_and_the_close_button_mirror_under_rtl",
+    ) {
+        return ran;
+    }
     let context = ThemeContext::light().with_direction(Direction::Rtl);
     let rtl = Model::preset(Preset::KdeBreeze).resolve(&context);
     let mut ltr = Stage::settled(App::new(kde(), Content::Box(300.0, 40.0)))?;
@@ -3251,6 +3349,11 @@ fn a_wider_content_neither_blinks_nor_takes_the_focus() -> TestResult {
 /// without a control nothing has the focus, the window's neither.
 #[test]
 fn a_dialog_opens_on_its_first_control_or_the_accepting_button() -> TestResult {
+    if let Some(ran) = in_close_icons_child(
+        "widgets::dialog::tests::a_dialog_opens_on_its_first_control_or_the_accepting_button",
+    ) {
+        return ran;
+    }
     fn turned(app: &App) -> Mapped<View<'_>> {
         let r = &app.r;
         let cancel = Button::new(r, ButtonKind::Plain, text("Cancel"))?

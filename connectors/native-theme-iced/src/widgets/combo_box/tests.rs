@@ -6,7 +6,7 @@ use native_theme::{ComboBoxRule, Direction, IconPatch, Preset, ThemeContext, The
 use super::*;
 use crate::widgets::drop_down::tests::{
     Picked, SIZE, drawn, field, frame, framed, k185_keys, key_event, letter, list, named, near,
-    press, px, send, shot,
+    not_static_noto_sans, press, px, send, shot,
 };
 use crate::widgets::text_field::tests::{
     TestResult, Timed, Window, assert_between, assert_focus_fades_from_the_hovered_line, kde, lined,
@@ -813,7 +813,8 @@ fn disabled() -> TestResult {
 /// K250: kde-breeze's editable arrow is centred `combo_box.edit_arrow_inset`
 /// and half `arrow_area_width` from the field's trailing edge, 12 where a
 /// plain one's is 11, in both directions: its column lies there and its
-/// inked pixels are centred within half a pixel of it.
+/// inked pixels are centred within half a pixel of it, right to left only
+/// where the face is static Noto Sans Regular.
 #[test]
 fn the_editable_arrow_is_its_inset_from_the_trailing_edge() -> TestResult {
     for direction in [Direction::Ltr, Direction::Rtl] {
@@ -841,6 +842,14 @@ fn the_editable_arrow_is_its_inset_from_the_trailing_edge() -> TestResult {
             centre, want,
             "{direction:?}: the column {column:?} in {area:?}"
         );
+        // Right to left the placeholder's first glyph stands at the
+        // column's edge: Noto Sans's "T" inks nothing left of its pen, where
+        // a face whose "T" reaches left of it (DejaVu Sans's, -6 of 2048)
+        // inks the column's last pixel.
+        if rtl && let Some(reason) = not_static_noto_sans()? {
+            println!("skipped: {direction:?}, the arrow's pixels: {reason}");
+            continue;
+        }
         let pixels = shot(&mut window);
         let ground = px(&pixels, area.center_x(), area.center_y());
         let inked = |x: u32| {

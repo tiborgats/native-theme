@@ -2,7 +2,7 @@ use iced_widget::Space;
 use native_theme::{Edges, Preset, ThemeContext};
 
 use super::*;
-use crate::widgets::drop_down::tests::{near, over};
+use crate::widgets::drop_down::tests::{near, not_static_noto_sans, over};
 use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
 
 /// The box of `group_box(r, title, ..)` round a content 100 x 18, the
@@ -159,7 +159,8 @@ fn a_long_title_widens_the_box() -> TestResult {
 /// A title wider than its room ends in "…" inside the line: on the line and
 /// past it every pixel is the one a box of a short title draws, in both
 /// reading directions, at text scale 1 and 2, in the theme's box and in
-/// `iced_aw`'s frame.
+/// `iced_aw`'s frame; the theme's box only where the face is static Noto
+/// Sans Regular.
 #[test]
 fn a_title_too_long_ends_inside_the_line() -> TestResult {
     let mut cases = vec![Preset::KdeBreeze];
@@ -167,6 +168,16 @@ fn a_title_too_long_ends_inside_the_line() -> TestResult {
         cases.push(Preset::Adwaita);
     }
     for preset in cases {
+        // In Noto Sans kde-breeze's shortened title leaves the box as wide
+        // as a short title's, 136 at 1; in another face it may widen it by
+        // a fraction (DejaVu Sans: 138.78), and no pixel of the two boxes
+        // can be compared past it.
+        if preset == Preset::KdeBreeze
+            && let Some(reason) = not_static_noto_sans()?
+        {
+            println!("skipped: {preset:?}: {reason}");
+            continue;
+        }
         for (direction, scale) in [
             (Direction::Ltr, 1.0),
             (Direction::Ltr, 2.0),

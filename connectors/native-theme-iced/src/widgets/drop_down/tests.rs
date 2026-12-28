@@ -151,6 +151,12 @@ fn a_drop_downs_box_is_k254s_widget_its_field_1_inside() -> TestResult {
         "the margin takes the pointer"
     );
     let (panel, _) = list(&mut window).ok_or("a press in the margin opens no list")?;
+    // The list, a popup on whole pixels, is the field's width where the
+    // field is: where its texts are measured as Qt does (K251), in Noto Sans.
+    if let Some(reason) = not_static_noto_sans()? {
+        println!("skipped: the list from the field: {reason}");
+        return Ok(());
+    }
     assert_eq!(
         (panel.x, panel.width, panel.y),
         (at.x, at.width, at.y + at.height - 1.0),
@@ -852,6 +858,17 @@ fn rows_are_30_and_reach_the_outer_edge() -> TestResult {
     assert!(list(&mut window).is_none(), "open before a press");
     let _ = press(&mut window, at.center());
     let (panel, area) = list(&mut window).ok_or("no list after a press")?;
+    assert_eq!(area, panel, "the rows from the panel's outer edge");
+    let look = drop_down_look(&r)?;
+    let size = look.list.text_size.ok_or("no row text size")?;
+    assert_eq!(look.row_height(size), 30.0);
+    // The panel, a popup on whole pixels, is 2 wider than the field where
+    // the field's width is whole: where its texts are measured as Qt does
+    // (K251), in Noto Sans.
+    if let Some(reason) = not_static_noto_sans()? {
+        println!("skipped: the panel from the field: {reason}");
+        return Ok(());
+    }
     assert_eq!(
         panel,
         Rectangle::new(
@@ -859,10 +876,6 @@ fn rows_are_30_and_reach_the_outer_edge() -> TestResult {
             Size::new(at.width + 2.0, 301.0)
         )
     );
-    assert_eq!(area, panel, "the rows from the panel's outer edge");
-    let look = drop_down_look(&r)?;
-    let size = look.list.text_size.ok_or("no row text size")?;
-    assert_eq!(look.row_height(size), 30.0);
     Ok(())
 }
 
@@ -923,18 +936,26 @@ fn a_colour_combo_box_shows_its_colours() -> TestResult {
     for (x, y) in [
         (room.x + 3.0, room.center_y()),
         (room.center_x(), room.y + 0.5),
-        (room.x + room.width + 0.5, room.center_y()),
     ] {
         assert!(near(px(&pixels, x, y), red, 1.0), "({x}, {y}) in the box");
     }
-    assert!(
-        !near(
-            px(&pixels, room.x + room.width + 1.5, room.center_y()),
-            red,
-            60.0
-        ),
-        "the box reaches 1 px into the arrow's column, no further"
-    );
+    // The box's end lies on a whole pixel where the field's width is whole:
+    // where its text is measured as Qt does (K251), in Noto Sans.
+    match not_static_noto_sans()? {
+        Some(reason) => println!("skipped: the box's end in the arrow's column: {reason}"),
+        None => {
+            let (x, y) = (room.x + room.width + 0.5, room.center_y());
+            assert!(near(px(&pixels, x, y), red, 1.0), "({x}, {y}) in the box");
+            assert!(
+                !near(
+                    px(&pixels, room.x + room.width + 1.5, room.center_y()),
+                    red,
+                    60.0
+                ),
+                "the box reaches 1 px into the arrow's column, no further"
+            );
+        }
+    }
     let _ = press(&mut window, at.center());
     let (_, area) = list(&mut window).ok_or("no list after a press")?;
     let line = look.row_line(look.list.text_size.ok_or("no row text size")?);
@@ -2088,6 +2109,7 @@ fn the_arrow_is_drawn_in_its_column_in(r: &ResolvedTheme, direction: Direction) 
 fn a_drop_down_sized_to_its_rows_ends_its_room_after_the_text() -> TestResult {
     let mut all = options(3);
     all.push("A wider option".to_owned());
+    let face = not_static_noto_sans()?;
     let mut stated = 0;
     for preset in [Preset::KdeBreeze, Preset::Adwaita] {
         for direction in [Direction::Ltr, Direction::Rtl] {
@@ -2111,6 +2133,10 @@ fn a_drop_down_sized_to_its_rows_ends_its_room_after_the_text() -> TestResult {
             };
             if preset == Preset::KdeBreeze {
                 stated += 1;
+                if let Some(reason) = &face {
+                    println!("skipped: kde-breeze, {direction:?}: {reason}");
+                    continue;
+                }
                 // Each row's text as Qt measures it (K251); the empty
                 // placeholder has no glyph to measure.
                 let widest = state(&window)
@@ -2179,6 +2205,11 @@ fn a_kde_drop_down_counts_no_rows_and_its_placeholder_as_k250_says() -> TestResu
         "no rows, not Qt's measure"
     );
     assert!(width_of(&plain, &["H"], "")? < 49.0 + 36.0, "no 7 x");
+    // The 49 and the widths compared are Noto Sans's, as Qt measures them.
+    if let Some(reason) = not_static_noto_sans()? {
+        println!("skipped: K250's widths: {reason}");
+        return Ok(());
+    }
     assert_eq!(width(&[], "")?, 49.0 + 36.0, "no rows");
     assert_eq!(
         width(&["H"], "Wide item")?,
@@ -2667,7 +2698,13 @@ fn a_drop_down_measures_each_text_once_while_its_paragraph_stays() -> TestResult
         .measured
         .first()
         .map(|plain| bounding::text_width(plain.raw(), 1.0));
-    assert!(matches!(row, Some(Some(_))), "Wolf: {row:?}");
+    // Only a width found tells the new text's measure from the refused one
+    // kept: Qt's measure finds one in Noto Sans.
+    let face = not_static_noto_sans()?;
+    match &face {
+        Some(reason) => println!("skipped: Wolf measured again: {reason}"),
+        None => assert!(matches!(row, Some(Some(_))), "Wolf: {row:?}"),
+    }
     assert_eq!(widths(&window)?.first().copied(), Some(row), "Wolf");
 
     let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
@@ -2690,10 +2727,13 @@ fn a_drop_down_measures_each_text_once_while_its_paragraph_stays() -> TestResult
     assert_eq!(drawn_field(&window, &plain).ok_or("no field")?.width, want);
     let qt = kde();
     window.rebuild(framed(drop_down(&qt, &first, None, &picked)?, None));
-    assert!(
-        matches!(widths(&window)?.first(), Some(Some(Some(_)))),
-        "Qt's again"
-    );
+    match &face {
+        Some(reason) => println!("skipped: Qt's again: {reason}"),
+        None => assert!(
+            matches!(widths(&window)?.first(), Some(Some(Some(_)))),
+            "Qt's again"
+        ),
+    }
     window.rebuild(framed(drop_down(&plain, &first, None, &picked)?, None));
     assert_eq!(widths(&window)?, vec![None, None], "Qt's dropped");
     Ok(())
