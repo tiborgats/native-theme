@@ -865,7 +865,7 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui, shrink: f32) {
                 };
                 demo::remember_state(ui, key, was, &response);
                 if pushed {
-                    registry.note_last(demo::PUSHED_TOOL_NOTE.0, demo::PUSHED_TOOL_NOTE.1);
+                    registry.pushed_tool_last(RoleVariant::Normal);
                 } else {
                     registry.tool_rest_last(filled);
                 }

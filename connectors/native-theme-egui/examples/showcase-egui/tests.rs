@@ -24546,6 +24546,90 @@ fn icon_tool_buttons_take_the_stated_least_size() -> Result<(), String> {
     Ok(())
 }
 
+/// Under adwaita, which draws a toolbar's button of a label alone as a push button
+/// (`toolbar.text_button_as_push_button`, gnome-black-box.md GN-51), Widget Info records what
+/// is drawn, as the iced showcase routes it: each such tool button (Copy, Edit, Save and the
+/// chrome's Command Palette, the icon theme lacking their icons) in the push button's scope,
+/// `Role::Button` (Save's `Disabled`), not the toolbar's; its `toolbar.button` homes not drawn
+/// and its `button.body` homes the widgets crate's push button's; Edit, on at start, noting no
+/// unstated `toolbar.button(CHECKED)` or `toolbar.button_label(CHECKED)` home.
+#[test]
+fn pushed_text_tool_buttons_are_recorded_as_push_buttons() -> Result<(), String> {
+    use crate::demo::Seam;
+    use native_theme_egui::Role;
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "adwaita");
+    harness.state_mut().settings.icon = IconSetChoice::Freedesktop("no-such-icon-theme".into());
+    harness.run_steps(SETTLE);
+    assert!(
+        harness.state().demo_state.basic_edit,
+        "the premise: Edit is on"
+    );
+    let (manifest, json) = manifest_and_json(&harness)?;
+    let elements = crate::elements::showcase_elements().unwrap_or_default();
+    let mut wrong = Vec::new();
+    for (id, variant) in [
+        ("basic.icons.copy", RoleVariant::Normal),
+        ("basic.icons.edit", RoleVariant::Normal),
+        ("basic.icons.save", RoleVariant::Disabled),
+        ("chrome.toolbar.command_palette", RoleVariant::Normal),
+    ] {
+        let record = harness
+            .state()
+            .registry
+            .records()
+            .iter()
+            .find(|r| r.info.element.as_deref() == Some(id))
+            .cloned()
+            .ok_or_else(|| format!("no record is the element {id}"))?;
+        if !record.info.pushed || record.info.seams != [Seam::Role(Role::Button, variant)] {
+            wrong.push(format!(
+                "{id}: pushed {}, seams {:?}",
+                record.info.pushed, record.info.seams
+            ));
+        }
+        let cited = record.info.not_themeable.iter().find(|(_, note)| {
+            note.contains("toolbar.button(CHECKED)")
+                || note.contains("toolbar.button_label(CHECKED)")
+        });
+        if let Some((what, note)) = cited {
+            wrong.push(format!("{id}: noted {what}: {note}"));
+        }
+        let shown = crate::demo::Shown {
+            id: record.id,
+            info: record.info,
+        };
+        let view = crate::info::InfoView::of(
+            &shown,
+            &elements,
+            &manifest,
+            (&json, "adwaita"),
+            (&harness.state().atlas, &harness.ctx),
+        );
+        let how = |home: &str| {
+            view.rows
+                .iter()
+                .find(|row| row.leaf == home)
+                .map(|row| row.how.clone())
+                .ok_or_else(|| format!("{id}: no {home} row"))
+        };
+        let tool = how("toolbar.button(HOVER).fill")?;
+        if !tool.starts_with("not drawn") {
+            wrong.push(format!("{id}: toolbar.button(HOVER).fill: {tool}"));
+        }
+        let push = how("button.body(HOVER).fill")?;
+        let drawn = if variant == RoleVariant::Disabled {
+            push.starts_with("not drawn: the button is disabled")
+        } else {
+            push.contains("ButtonKind::Push")
+        };
+        if !drawn {
+            wrong.push(format!("{id}: button.body(HOVER).fill: {push}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
 /// The widget visuals of a `role` scope, `RoleVariant::Normal`, in light, of the atlas
 /// installed in `harness`, as `demo::scoped` applies the scope: in a context of their own, so
 /// the harness's passes stay as they are.

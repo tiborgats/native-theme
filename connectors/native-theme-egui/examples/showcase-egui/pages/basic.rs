@@ -1427,7 +1427,9 @@ fn list_group(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &
 /// ([`demo::toolbar_button`]: filled at rest where `toolbar.button(NONE).fill` is stated; at
 /// least `toolbar.button(NONE).min_size` where stated, [`demo::tool_least_size`]), and
 /// one showing its label alone the widgets crate's tool button, a push button, where the theme
-/// draws such a button so ([`demo::text_tool_pushed`]),
+/// draws such a button so ([`demo::text_tool_pushed`]), which Widget Info records as one
+/// (`demo::Registry::pushed_tool_last`), Edit's colours while on the On toggle's
+/// ([`toggle_on_at`]),
 /// its icon loaded in `toolbar.button_icon(<state>).color` where stated, in the state of its
 /// previous response ([`demo::tool_icon_color`]). Edit is an edit-mode switch
 /// (`DemoState::basic_edit`), on at start: the widgets crate's tool button
@@ -1534,7 +1536,7 @@ fn icon_buttons(
                     };
                     demo::remember_state(ui, key, was, &response);
                     if pushed {
-                        reg.note_last(demo::PUSHED_TOOL_NOTE.0, demo::PUSHED_TOOL_NOTE.1);
+                        reg.pushed_tool_last(RoleVariant::Normal);
                     } else {
                         reg.tool_rest_last(filled);
                     }
@@ -1594,7 +1596,7 @@ fn icon_buttons(
                 // Off, its frame hidden at rest, as a Ghost button's, where the theme fills a
                 // toolbar button at rest in nothing.
                 if pushed {
-                    reg.note_last(demo::PUSHED_TOOL_NOTE.0, demo::PUSHED_TOOL_NOTE.1);
+                    reg.pushed_tool_last(RoleVariant::Normal);
                 } else if !on {
                     let filled = r
                         .and_then(|r| demo::drawn_fill(&r.toolbar.button(NtState::NONE)))
@@ -1603,14 +1605,24 @@ fn icon_buttons(
                 }
                 unsized_note(reg);
                 if on {
-                    let look = edit_look(r);
-                    let unstated = [
-                        look.fill_note("toolbar.button(CHECKED).fill"),
-                        look.text_note(
-                            "toolbar.button_label(CHECKED).color, else \
-                             button.label(CHECKED).color",
-                        ),
-                    ];
+                    // drawn as a push button, the On toggle's checked colours and their homes
+                    let unstated = if pushed {
+                        let look =
+                            toggle_on_at(r, native_theme::ButtonQuery::new(NtState::CHECKED));
+                        [
+                            look.fill_note("button.body(CHECKED).fill"),
+                            look.text_note("button.label(CHECKED).color"),
+                        ]
+                    } else {
+                        let look = edit_look(r);
+                        [
+                            look.fill_note("toolbar.button(CHECKED).fill"),
+                            look.text_note(
+                                "toolbar.button_label(CHECKED).color, else \
+                                 button.label(CHECKED).color",
+                            ),
+                        ]
+                    };
                     for (what, note) in unstated.into_iter().flatten() {
                         reg.note_last(what, &note);
                     }
@@ -1688,7 +1700,7 @@ fn icon_buttons(
                     },
                 );
                 if pushed {
-                    reg.note_last(demo::PUSHED_TOOL_NOTE.0, demo::PUSHED_TOOL_NOTE.1);
+                    reg.pushed_tool_last(RoleVariant::Disabled);
                 } else if filled {
                     reg.note_last(
                         "border",
