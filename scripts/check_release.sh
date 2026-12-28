@@ -831,17 +831,17 @@ CACHE_HOST_PROBES="pkg-config cc cmake bindgen system-deps vcpkg metadeps"
 CACHE_TRUSTED_BUILD_CODE="native-theme"
 CACHE_REVIEWED_REGISTRY_CODE=(
     # Build scripts.
-    "ahash v0.8.15" "async-io v2.6.0" "crc32fast v1.5.6" "crossbeam-utils v0.8.23"
-    "getrandom v0.4.4" "inotify-sys v0.1.8" "libc v0.2.191" "libm v0.2.16"
-    "num-traits v0.2.19" "parking_lot_core v0.9.12" "proc-macro2 v1.0.107" "quote v1.0.47"
-    "rustix v1.1.6" "rustversion v1.0.23" "serde_core v1.0.230" "serde_json v1.0.157"
-    "serde v1.0.230" "slotmap v1.1.1" "thiserror v1.0.69" "thiserror v2.0.21"
-    "unicode-general-category v1.1.0" "zerocopy v0.8.66" "zmij v1.0.23"
+    "ahash v0.8.15" "async-io v2.7.0" "cpufeatures v0.3.2" "crc32fast v1.5.6"
+    "crossbeam-utils v0.8.23" "getrandom v0.4.4" "inotify-sys v0.1.8" "libc v0.2.192"
+    "libm v0.2.16" "num-traits v0.2.19" "parking_lot_core v0.9.12" "proc-macro2 v1.0.113"
+    "quote v1.0.47" "rustix v1.1.7" "rustversion v1.0.23" "serde_core v1.0.230"
+    "serde_json v1.0.157" "serde v1.0.230" "slotmap v1.1.1" "thiserror v1.0.69"
+    "thiserror v2.0.27" "unicode-general-category v1.1.0" "zerocopy v0.8.66" "zmij v1.0.23"
     # Procedural macros (rustversion, above, has both).
-    "async-recursion v1.2.0" "async-trait v0.1.92" "bytemuck_derive v1.12.1" "darling_macro v0.23.0"
+    "async-recursion v1.2.0" "async-trait v0.1.95" "bytemuck_derive v1.12.1" "darling_macro v0.23.0"
     "enumflags2_derive v0.7.12" "futures-macro v0.3.34" "serde_derive v1.0.230" "serde_repr v0.1.21"
-    "serde_with_macros v3.22.0" "thiserror-impl v1.0.69" "thiserror-impl v2.0.21"
-    "tracing-attributes v0.1.31" "zbus_macros v5.19.0" "zvariant_derive v5.15.1"
+    "serde_with_macros v3.22.0" "thiserror-impl v1.0.69" "thiserror-impl v2.0.27"
+    "tracing-attributes v0.1.32" "zbus_macros v5.19.1" "zvariant_derive v5.15.1"
 )
 STRICT_PANIC_INPUTS="scripts/check_strict_panic.sh"
 declare -A CACHE_INPUTS=(
