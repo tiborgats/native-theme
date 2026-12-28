@@ -457,8 +457,9 @@ pub fn button_kind_padding(r: &ResolvedTheme, kind: ButtonKind) -> Padding {
 /// function, padded by [`button_kind_padding`]: the kind's body at rest's
 /// `min_size` ([`button_kind_body`]) less that padding, no less than 0, on
 /// each axis it states one; `None` on an axis it leaves unstated, where
-/// [`crate::at_least_axes`] puts no floor. The height alone holds for a button
-/// that shows its icon alone.
+/// [`crate::at_least_axes`] puts no floor. The height alone holds for a push
+/// button that shows its icon alone, both axes for a tool button's
+/// ([`ButtonKind::Toolbar`]).
 #[must_use]
 pub fn button_kind_content_min_size(r: &ResolvedTheme, kind: ButtonKind) -> [Option<f32>; 2] {
     let (_, rest) = button_kind_body(r, kind);
@@ -937,8 +938,10 @@ where
     /// A `kind` button of the theme `r` showing `icon` alone, as a
     /// toolbar's buttons do: its label colours reach the icon where the
     /// theme states no icon colour ([`Icon`]). It is as wide as the icon in
-    /// the kind's padding: the part's least width (`min_size`) is a button's
-    /// that shows text, its least height holds here too.
+    /// the kind's padding: a push button's least width (`min_size`) is one's
+    /// that shows text, its least height holds here too; a tool button
+    /// ([`ButtonKind::Toolbar`]) is at least `toolbar.button(NONE).min_size`
+    /// each way the theme states it (adwaita's 34 x 34).
     ///
     /// # Errors
     ///
@@ -1075,10 +1078,15 @@ impl<'a> Form<'a> {
         let (_, rest) = button_kind_body(r, kind);
         let padding = button_kind_padding(r, kind);
         let margin = button_margin(r, kind)?;
-        // Breeze gives a button a least width only where it has text
-        // (`Style::pushButtonSizeFromContents`, Breeze 6.8.4).
+        // Breeze gives a push button a least width only where it has text
+        // (`Style::pushButtonSizeFromContents`, Breeze 6.8.4); a tool button
+        // keeps both axes, as GTK's toolbar image button is 34 x 34 round
+        // its 16 px icon (adwaita, GN-51, GN-13).
         let [width, height] = rest.min_size;
-        let min = [width.filter(|_| labelled), height];
+        let min = [
+            width.filter(|_| labelled || kind == ButtonKind::Toolbar),
+            height,
+        ];
         // Qt's tool button keeps two spaces beside its text (K258).
         let label_spaces = match (kind, r.toolbar.button_label_spaces) {
             (ButtonKind::Toolbar, Some(spaces)) if spaces.is_finite() && spaces >= 0.0 => {

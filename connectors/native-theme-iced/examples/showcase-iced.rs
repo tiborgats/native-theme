@@ -6798,13 +6798,29 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
     } else {
         spec.padding
     };
+    // A tool button's content at least as large as the tool button's least
+    // size leaves inside that padding, each way the theme states it
+    // (`toolbar.button(NONE).min_size`: adwaita's 34 x 34, GN-51), as the
+    // connector's tool button keeps it; as it is where the theme states none.
+    let floor = native_theme_iced::widgets::button_kind_content_min_size(
+        r,
+        native_theme_iced::widgets::ButtonKind::Toolbar,
+    );
+    let floors = spec.toolbar && floor.iter().any(Option::is_some);
+    let floored = |content: Element<'a, Message>| -> Element<'a, Message> {
+        if floors {
+            at_least_axes(content, floor)
+        } else {
+            content
+        }
+    };
     let button = match icon {
         Some(icon) => {
             let icon: Element<'a, Message> = match spec.tags {
                 Some((_, icon_id)) => tagged(icon_id, icon).into(),
                 None => icon,
             };
-            let button = button(icon).padding(padding);
+            let button = button(floored(icon)).padding(padding);
             if spec.toolbar {
                 button.themed_style(
                     native_theme_iced::styles::toolbar_button(r, spec.selected),
@@ -6821,7 +6837,8 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
             return text_tool_button(state, spec);
         }
         None => {
-            let button = button(TextLine::new(r, &spec.font, spec.label)).padding(padding);
+            let button =
+                button(floored(TextLine::new(r, &spec.font, spec.label).into())).padding(padding);
             if spec.toolbar {
                 button.themed_style(
                     native_theme_iced::styles::toolbar_button(r, spec.selected),
@@ -33884,6 +33901,51 @@ mod tests {
             at(button.x - margin.left - 1.0),
             "{button:?}: no push button's fill"
         );
+        Ok(())
+    }
+
+    /// Under adwaita, which states `toolbar.button(NONE).min_size` 34 x 34
+    /// (GN-51, GN-13), the toolbar's buttons showing their icon alone, the
+    /// bundled Material set's, are at least that large inside their margin,
+    /// each way, though the 16 px icon in the tool button's padding is
+    /// narrower.
+    #[cfg(feature = "material-icons")]
+    #[test]
+    fn adwaitas_icon_tool_buttons_take_the_stated_least_size() -> Result<(), String> {
+        use native_theme_iced::widgets::ButtonKind;
+        let mut state = loaded("adwaita", false);
+        state.icon_set_choice = IconSetChoice::Material;
+        state.reload_icons();
+        let icons = &state.chrome_icons;
+        for (id, icon) in [
+            ("chrome.toolbar.command_palette", &icons.palette),
+            ("chrome.toolbar.reload_theme", &icons.reload),
+            ("chrome.toolbar.preferences", &icons.preferences),
+        ] {
+            if icon.is_none() {
+                return Err(format!("the bundled Material set has no icon for {id}"));
+            }
+        }
+        let r = state.shown();
+        let (home, body) = native_theme_iced::widgets::button_kind_body(r, ButtonKind::Toolbar);
+        let [Some(width), Some(height)] = body.min_size else {
+            return Err(format!(
+                "adwaita states no {home}.min_size: {:?}",
+                body.min_size
+            ));
+        };
+        let size = Size::new(WINDOW_SIZE.0, WINDOW_SIZE.1);
+        let (_, rects, _) = frame_of(&state, view(&state), size);
+        for id in [
+            "chrome.toolbar.command_palette",
+            "chrome.toolbar.reload_theme",
+            "chrome.toolbar.preferences",
+        ] {
+            let button = rects.get(id).copied().ok_or(format!("{id} is not drawn"))?;
+            if button.width < width - 0.01 || button.height < height - 0.01 {
+                return Err(format!("{id}: {button:?}, under {width} x {height}"));
+            }
+        }
         Ok(())
     }
 

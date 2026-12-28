@@ -1023,7 +1023,9 @@ let controls: Column<'_, Message> = column![
   states `toolbar.text_button_as_push_button` `true` (adwaita, GN-51), a
   toolbar button that shows its text and no icon is drawn as a
   `ButtonKind::Plain` one, `button.body`'s and `button.label`'s look,
-  padding and least size in every state. A tool button pads its
+  padding and least size in every state. A tool button is at least
+  `toolbar.button(NONE).min_size` each way, one showing its icon alone too
+  (adwaita's 34 x 34 round a 16 px icon, GN-51), pads its
   content by `toolbar.button(NONE).padding` inside its line and draws its
   box inside `toolbar.button(NONE).margin`, which takes the pointer, as
   Breeze's 34 x 34 tool button draws a 32 x 32 frame (K149), so a
