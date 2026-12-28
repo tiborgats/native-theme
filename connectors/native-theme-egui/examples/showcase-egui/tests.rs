@@ -24505,6 +24505,7 @@ fn text_tool_buttons_are_push_buttons_where_the_theme_says() -> Result<(), Strin
 /// chrome's toolbar, is at least that each way: the widgets crate's tool button (Edit) as it
 /// takes it, the showcase's own `egui::Button`s by `demo::tool_least_size`, not egui's button in
 /// the toolbar's scope, its 16 px icon and the tool padding.
+#[cfg(feature = "material-icons")]
 #[test]
 fn icon_tool_buttons_take_the_stated_least_size() -> Result<(), String> {
     use native_theme::WidgetState;
@@ -24560,7 +24561,8 @@ fn icon_tool_buttons_take_the_stated_least_size() -> Result<(), String> {
 /// is drawn, as the iced showcase routes it: each such tool button (Copy, Edit, Save and the
 /// chrome's Command Palette, the icon theme lacking their icons) in the push button's scope,
 /// `Role::Button` (Save's `Disabled`), not the toolbar's; its `toolbar.button` homes not drawn
-/// and its `button.body` homes the widgets crate's push button's; Edit, on at start, noting no
+/// and its `button.body` homes the widgets crate's push button's (Save's not drawn, the button
+/// disabled); Edit, on at start, noting no
 /// unstated `toolbar.button(CHECKED)` or `toolbar.button_label(CHECKED)` home.
 #[test]
 fn pushed_text_tool_buttons_are_recorded_as_push_buttons() -> Result<(), String> {
@@ -24621,18 +24623,25 @@ fn pushed_text_tool_buttons_are_recorded_as_push_buttons() -> Result<(), String>
                 .map(|row| row.how.clone())
                 .ok_or_else(|| format!("{id}: no {home} row"))
         };
-        let tool = how("toolbar.button(HOVER).fill")?;
+        // Save, disabled, is never hovered: the element list gives it no hovered home, so
+        // its disabled fill and its resting corners stand for the two forms.
+        let (tool_home, push_home) = if variant == RoleVariant::Disabled {
+            ("toolbar.button(DISABLED).fill", "button.body(NONE).corners")
+        } else {
+            ("toolbar.button(HOVER).fill", "button.body(HOVER).fill")
+        };
+        let tool = how(tool_home)?;
         if !tool.starts_with("not drawn") {
-            wrong.push(format!("{id}: toolbar.button(HOVER).fill: {tool}"));
+            wrong.push(format!("{id}: {tool_home}: {tool}"));
         }
-        let push = how("button.body(HOVER).fill")?;
+        let push = how(push_home)?;
         let drawn = if variant == RoleVariant::Disabled {
             push.starts_with("not drawn: the button is disabled")
         } else {
             push.contains("ButtonKind::Push")
         };
         if !drawn {
-            wrong.push(format!("{id}: button.body(HOVER).fill: {push}"));
+            wrong.push(format!("{id}: {push_home}: {push}"));
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
