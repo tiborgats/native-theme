@@ -972,7 +972,9 @@ fn at_two_and_a_half_the_names_line_covers_three_device_rows(cx: &mut TestAppCon
 
 /// At scale 1, in both directions and calendars of several widths, the
 /// names' ground and line end where KDE's do ([`names_end_at_one`]), among
-/// them one that ends short and one that does not.
+/// them one that ends short and one that does not; that both are among them
+/// is checked only where the system's body face is static Noto Sans
+/// Regular, else its reason is printed after "Noto Sans figures skipped:".
 #[gpui::test]
 fn at_scale_one_the_names_end_where_kdes_do(base: &mut TestAppContext) {
     let mut seen = [false; 2];
@@ -1009,6 +1011,16 @@ fn at_scale_one_the_names_end_where_kdes_do(base: &mut TestAppContext) {
                 );
             }
         }
+    }
+    // The extras make both kinds of row out of Noto Sans's day names: in
+    // another face the rows may all end alike.
+    #[cfg(all(
+        feature = "system-fonts",
+        any(target_os = "linux", target_os = "freebsd")
+    ))]
+    if let Err(reason) = crate::widgets::bounding::tests::noto_sans() {
+        println!("Noto Sans figures skipped: {reason}");
+        return;
     }
     assert_eq!(seen, [true; 2], "a row that ends at its end and one short");
 }
