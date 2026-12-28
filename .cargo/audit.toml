@@ -47,6 +47,21 @@ ignore = [
     # which native-theme-iced's `iced_aw` feature and its dev-dependencies
     # enable for the date and time pickers `styles::aw` themes.
     "RUSTSEC-2026-0543",
+    # zbus 5.19.0 and 6.6.0, a message with an unknown header field can cut a
+    # program off from D-Bus (denial of service), patched in zbus 6.9.0 alone:
+    # the 5.x line has no patched release. zbus 5.19.0 is native-theme's own
+    # (its `portal` and `watch` features, for ashpd 0.13.13) and notify-rust
+    # 4.17.0's, mundy 0.2.3's (iced_winit 0.14.1), atspi 0.29.0's and
+    # accesskit_unix 0.22.1's and 0.24.2's (the connectors' winit and GPUI
+    # stacks); moving native-theme to zbus 6 changes a dependency's major
+    # version, which waits for 0.8.4 with the maintainer (docs/todo.md,
+    # *Dependencies: zbus 6 and the three unmaintained-crate advisories*).
+    # zbus 6.6.0 is oo7 0.7.3's (GPUI Kit 1.1.0's Linux platform): `cargo
+    # update -p zbus@6.6.0 --precise 6.9.0` takes zbus 6.9.0, which requires
+    # Rust 1.89, above the workspace's 1.88.0, and changes more of the lock
+    # than zbus (zocket, zoter, zruntime 0.2.5, other crates' windows-sys and
+    # getrandom), so it moves with the zbus 6 move in 0.8.4.
+    "RUSTSEC-2026-0724",
 ]
 
 [output]

@@ -1484,6 +1484,16 @@ model, the platform presets and the three connectors
       (`Cargo.toml:53-54`, the same in 0.1.15; 0.1.10 still has `"=0.1.3"`), and
       `Cargo.lock` holds unicode-properties 0.1.5. gpui-fast-web 0.1.8 is not on
       disk, so its pin was not read again.
+- [ ] [error 0.8.4] RUSTSEC-2026-0724 (2026-12-26, zbus, medium): a D-Bus message with an
+      unknown header field can cut a program off from D-Bus, patched in zbus 6.9.0 alone.
+      `Cargo.lock` holds zbus 5.19.0 (native-theme's own `portal` and `watch`, notify-rust,
+      mundy, atspi, accesskit_unix, ashpd) and zbus 6.6.0 (oo7, GPUI Kit's Linux platform),
+      both present at v0.8.2; `.cargo/audit.toml` passes the advisory for 0.8.3 with that
+      reason. Move native-theme to zbus >= 6.9 (the move the entry above describes: ashpd on
+      zbus 6, `native-theme/src/watch/gnome.rs` off `zbus::blocking`, Rust 1.89 for zbus 6.9.0
+      against the workspace's 1.88.0), take zbus 6.6.0 to 6.9.0 with it (`cargo update -p
+      zbus@6.6.0 --precise 6.9.0` also brings zocket, zoter and zruntime 0.2.5), and remove the
+      `.cargo/audit.toml` entry once no zbus below 6.9.0 is in `Cargo.lock`.
 
 ### Dependencies: the newer releases the outdated check did not show (2026-11-14)
 
