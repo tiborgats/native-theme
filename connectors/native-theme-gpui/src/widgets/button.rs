@@ -1321,10 +1321,13 @@ impl Button {
                 base.min_h(px(h + margin_top + margin_bottom))
             })
             // An icon alone takes no least width, as Breeze gives one to a
-            // button with text only.
-            .when_some(rest.min_size[0].filter(|_| labelled), |base, w| {
-                base.min_w(px(w + margin_left + margin_right))
-            })
+            // push button with text only; a toolbar's button takes its stated
+            // one with an icon alone too (gnome-black-box.md GN-51: an image
+            // button 34 x 34).
+            .when_some(
+                rest.min_size[0].filter(|_| labelled || toolbar),
+                |base, w| base.min_w(px(w + margin_left + margin_right)),
+            )
             // A label measured as Qt measures it gives the whole width, which
             // gpui would otherwise lay as the sum of its parts each put on
             // the device pixels.
