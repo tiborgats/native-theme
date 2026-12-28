@@ -159,8 +159,8 @@ fn a_long_title_widens_the_box() -> TestResult {
 /// A title wider than its room ends in "…" inside the line: on the line and
 /// past it every pixel is the one a box of a short title draws, in both
 /// reading directions, at text scale 1 and 2, in the theme's box and in
-/// `iced_aw`'s frame; the theme's box only where the face is static Noto
-/// Sans Regular.
+/// `iced_aw`'s frame; the theme's box's right line and past it only where
+/// the face is static Noto Sans Regular.
 #[test]
 fn a_title_too_long_ends_inside_the_line() -> TestResult {
     let mut cases = vec![Preset::KdeBreeze];
@@ -172,12 +172,10 @@ fn a_title_too_long_ends_inside_the_line() -> TestResult {
         // as a short title's, 136 at 1; in another face it may widen it by
         // a fraction (DejaVu Sans: 138.78), and no pixel of the two boxes
         // can be compared past it.
-        if preset == Preset::KdeBreeze
-            && let Some(reason) = not_static_noto_sans()?
-        {
-            println!("skipped: {preset:?}: {reason}");
-            continue;
-        }
+        let face = match preset {
+            Preset::KdeBreeze => not_static_noto_sans()?,
+            _ => None,
+        };
         for (direction, scale) in [
             (Direction::Ltr, 1.0),
             (Direction::Ltr, 2.0),
@@ -217,14 +215,21 @@ fn a_title_too_long_ends_inside_the_line() -> TestResult {
                 8.0
             };
             let edges = [
-                (0, (outer.x + line) as u32, 0.0),
+                (false, 0, (outer.x + line) as u32, 0.0),
                 (
+                    true,
                     (outer.x + outer.width - line) as u32,
                     size.width as u32,
                     outer.width - short_outer.width,
                 ),
             ];
-            for (from, to, moved) in edges {
+            for (right, from, to, moved) in edges {
+                if let Some(reason) = &face
+                    && right
+                {
+                    println!("skipped: {what}, the right line and past it: {reason}");
+                    continue;
+                }
                 for x in from..to {
                     for y in 0..size.height as u32 {
                         let other = (x as f32 - moved) as u32;

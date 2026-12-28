@@ -805,6 +805,20 @@ fn k1093_breaks(r: &ResolvedTheme) -> Result<(Vec<LaidBreak>, Vec<Unlaid>), Stri
     Ok((laid_breaks, unreproduced))
 }
 
+/// Whether `b`'s paragraph, laid at its width, lies wholly in the text box
+/// of an area 100 high ([`area`]), so that the editor scrolls to none of
+/// its lines. In another face than Noto Sans one may not (DejaVu Sans: the
+/// wholly Hebrew paragraph, laid at 60 for its break at position 30, the
+/// narrowest width tried, wraps to the seventh line, 109.2 down in a box
+/// 100 high).
+fn paragraph_shown(b: &LaidBreak) -> Result<bool, String> {
+    let laid = laid_paragraph(b)?;
+    let foot = (laid.buffer().layout_runs())
+        .map(|run| run.line_top + run.line_height)
+        .fold(0.0, f32::max);
+    Ok(foot <= 100.0 - 2.0 * ICED_EDITOR_PADDING)
+}
+
 /// The caret after the space a line wraps at, K1093 and K1094's 12
 /// breaks: Q49's six paragraphs (K1031's two first), each laid at the
 /// narrowest width that wraps a line at position 15, and at 30, with every
@@ -818,19 +832,12 @@ fn k1093_breaks(r: &ResolvedTheme) -> Result<(Vec<LaidBreak>, Vec<Unlaid>), Stri
 /// direction and the next word goes against it (K1093's line's full width
 /// and right text end) cosmic-text wraps at none of, at any width from 60
 /// to 400 with every line inside it: Q49's four, before a one-word run,
-/// and two before a run of two words. Skipped where the face is not static
-/// Noto Sans Regular.
+/// and two before a run of two words. Where the face is not static Noto
+/// Sans Regular, only the breaks of a paragraph the box shows whole
+/// ([`paragraph_shown`]), and not the counts.
 #[test]
 fn a_caret_after_a_wrapped_space_stands_at_the_next_lines_start_as_k1093_reads() -> TestResult {
-    // The breaks' widths and lines are the face's: in Noto Sans every break
-    // lies on a line the box shows; in another face one may not (DejaVu
-    // Sans: the wholly Hebrew paragraph's at position 30, laid at 60, the
-    // narrowest width tried, wraps to the seventh line, 109.2 down in a box
-    // 100 high).
-    if let Some(reason) = not_static_noto_sans()? {
-        println!("skipped: {reason}");
-        return Ok(());
-    }
+    let face = not_static_noto_sans()?;
     let r = kde();
     let right = vec![(1, 1), (2, 2), (1, 3)];
     let left: Vec<(i32, i32)> = right.iter().map(|&(x, y)| (-x, y)).collect();
@@ -844,6 +851,12 @@ fn a_caret_after_a_wrapped_space_stands_at_the_next_lines_start_as_k1093_reads()
     let mut breaks = 0;
     for b in &laid {
         let (text, position, width) = (&b.text, b.position, b.width);
+        if let Some(reason) = &face
+            && !paragraph_shown(b)?
+        {
+            println!("skipped: {text:?} at {width}, past the box: {reason}");
+            continue;
+        }
         let (column, next, space, at, x, flag_left) =
             (b.column, b.next, b.space, b.at, b.x, b.flag_left);
         if !matches!(at, AtBreak::RunStart) {
@@ -898,8 +911,13 @@ fn a_caret_after_a_wrapped_space_stands_at_the_next_lines_start_as_k1093_reads()
         assert_eq!(&flag, want, "{text:?} position {position}: the flag");
         breaks += 1;
     }
-    assert_eq!(breaks, 8, "K1093's breaks iced lays");
     assert_eq!(against, 0, "no full width or right text end laid");
+    // Which breaks cosmic-text lays is the face's: Q49's are Noto Sans's.
+    if let Some(reason) = &face {
+        println!("skipped: the breaks laid and not: {reason}");
+        return Ok(());
+    }
+    assert_eq!(breaks, 8, "K1093's breaks iced lays");
     let unwrapped: Vec<usize> = unreproduced.iter().map(|(_, position)| *position).collect();
     assert_eq!(
         unwrapped,
@@ -2550,17 +2568,30 @@ fn pressed_in(r: &ResolvedTheme, b: &LaidBreak, from: PressFrom) -> Result<(usiz
 /// without the focus and from one focused with the caret, or a selection,
 /// on a line above the paragraph, or the caret on a line below it; under a
 /// theme that states no mark, iced's own press goes elsewhere at some of
-/// them. Skipped where the face is not static Noto Sans Regular.
+/// them. Where the face is not static Noto Sans Regular, only the breaks
+/// of a paragraph the box shows whole ([`paragraph_shown`]).
 #[test]
 fn a_press_past_a_wrapped_lines_end_goes_where_k1095_reads() -> TestResult {
-    // As the caret's test above: in another face a break may lie on a line
-    // the box does not show.
-    if let Some(reason) = not_static_noto_sans()? {
-        println!("skipped: {reason}");
-        return Ok(());
-    }
+    let face = not_static_noto_sans()?;
     let r = kde();
     let (breaks, _) = k1093_breaks(&r)?;
+    let breaks: Vec<LaidBreak> = match &face {
+        Some(reason) => {
+            let mut shown = Vec::new();
+            for b in breaks {
+                if paragraph_shown(&b)? {
+                    shown.push(b);
+                } else {
+                    println!(
+                        "skipped: {:?} at {}, past the box: {reason}",
+                        b.text, b.width
+                    );
+                }
+            }
+            shown
+        }
+        None => breaks,
+    };
     let want: Vec<usize> = (breaks.iter())
         .map(|b| if b.rtl { b.column } else { b.space })
         .collect();

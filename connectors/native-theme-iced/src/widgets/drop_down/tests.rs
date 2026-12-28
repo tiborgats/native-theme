@@ -2205,24 +2205,25 @@ fn a_kde_drop_down_counts_no_rows_and_its_placeholder_as_k250_says() -> TestResu
         "no rows, not Qt's measure"
     );
     assert!(width_of(&plain, &["H"], "")? < 49.0 + 36.0, "no 7 x");
-    // The 49 and the widths compared are Noto Sans's, as Qt measures them.
-    if let Some(reason) = not_static_noto_sans()? {
-        println!("skipped: K250's widths: {reason}");
-        return Ok(());
-    }
-    assert_eq!(width(&[], "")?, 49.0 + 36.0, "no rows");
     assert_eq!(
         width(&["H"], "Wide item")?,
         width(&["Wide item"], "")?,
         "the placeholder as a row"
     );
     let wide = width(&["Wide item"], "")?;
-    assert!(wide > 49.0 + 36.0, "\"Wide item\" {wide}");
     assert_eq!(
         width(&[], "Wide item")?,
         wide,
         "no rows, a wider placeholder"
     );
+    // The 49 and the widths compared with it are Noto Sans's, as Qt
+    // measures them.
+    if let Some(reason) = not_static_noto_sans()? {
+        println!("skipped: K250's widths: {reason}");
+        return Ok(());
+    }
+    assert_eq!(width(&[], "")?, 49.0 + 36.0, "no rows");
+    assert!(wide > 49.0 + 36.0, "\"Wide item\" {wide}");
     assert_eq!(
         width(&[], "H")?,
         49.0 + 36.0,
