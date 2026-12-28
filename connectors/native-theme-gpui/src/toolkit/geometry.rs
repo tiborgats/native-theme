@@ -259,14 +259,18 @@ pub(crate) fn input_from(
     )
 }
 
-/// [`crate::geometry::text_area`] of the frame `f`, whose padding is the stated one, and the
-/// font `font`; `f`'s height is not read.
-pub(crate) fn text_area_from(f: &FieldFrame, font: &Font<'_>, line_height: f32) -> StyleRefinement {
+/// [`crate::geometry::text_area`] (`size` `Size::Medium`) and
+/// [`crate::geometry::text_area_xsmall`] (`Size::XSmall`) of the frame `f`,
+/// whose padding is the stated one, and the font `font`, for a `Textarea`
+/// of `size`, whose editor padding it takes off; `f`'s height is not read.
+pub(crate) fn text_area_from(
+    f: &FieldFrame,
+    font: &Font<'_>,
+    line_height: f32,
+    size: Size,
+) -> StyleRefinement {
     let [top, right, bottom, left] = f.padding;
-    let (across, down) = (
-        f32::from(Size::XSmall.input_px()),
-        f32::from(Size::XSmall.input_py()),
-    );
+    let (across, down) = (f32::from(size.input_px()), f32::from(size.input_py()));
     let rest = |stated: Option<f32>, editor: f32| stated.map(|v| (v - editor).max(0.0));
     let root = [
         rest(top, down),
@@ -1554,7 +1558,7 @@ mod tests {
         Ok(())
     }
 
-    /// `input` and `text_area` letter the field in
+    /// `input`, `text_area` and `text_area_xsmall` letter the field in
     /// `input.text(NONE).color`: the Input root sets `foreground`, fed from
     /// `colors.window.foreground`, before the refinement (gpui-component
     /// 0.12.0 `input/input.rs:950-951`) and gpui-base paints the field's text
@@ -1578,6 +1582,11 @@ mod tests {
                 crate::geometry::text_area(&r)?.text.color,
                 ink,
                 "{at}: text area text"
+            );
+            assert_eq!(
+                crate::geometry::text_area_xsmall(&r)?.text.color,
+                ink,
+                "{at}: an XSmall text area's text"
             );
             if ink != r.colors.window.foreground.map(crate::hsla) {
                 differs.push(at);
@@ -3095,7 +3104,8 @@ mod tests {
     /// upstream either sets a token of its own on the very element the
     /// refinement lands on and re-applies its state colours after it, or sets
     /// no colour on that element at all. Ten are checked here, over every
-    /// preset in both schemes; [`input`] and [`text_area`] in
+    /// preset in both schemes; [`input`], [`text_area`] and
+    /// `text_area_xsmall` in
     /// `a_field_draws_its_text_in_the_platforms_input_colour`.
     ///
     /// The `assert_ne!` and the counts below are the reason the first three
@@ -4029,11 +4039,76 @@ mod tests {
             },
             &crate::uncoloured_font(&text, "input.text(NONE)")?,
             r.typography.line_height_multiplier,
+            Size::XSmall,
         );
         assert_eq!(out.padding.top, def(5.0), "5 down: 5 − 0");
         assert_eq!(out.padding.bottom, def(9.0), "9 down: 9 − 0");
         assert_eq!(out.padding.left, def(0.0), "3 across, below the editor's 4");
         assert_eq!(out.padding.right, None, "an unstated side is upstream's");
+        Ok(())
+    }
+
+    /// `geometry::text_area` takes off the editor padding of a Textarea of
+    /// upstream's default `Size::Medium`, 10 across and 8 down, as in
+    /// v0.8.2: material-3 states 15 on each side, windows-11 5, 6, 6 and 10
+    /// (top, right, bottom, left), so a default Textarea under it has its
+    /// text the stated sides from the frame, material-3's 15 and
+    /// windows-11's 10 at the left; a stated side below the editor's stays
+    /// the editor's.
+    #[test]
+    fn the_text_area_counts_from_the_medium_editor_padding() -> Mapped<()> {
+        for (preset, stated, root) in [
+            (
+                Preset::Material3,
+                [15.0, 15.0, 15.0, 15.0],
+                [7.0, 5.0, 7.0, 5.0],
+            ),
+            (
+                Preset::Windows11,
+                [5.0, 6.0, 6.0, 10.0],
+                [0.0, 0.0, 0.0, 0.0],
+            ),
+        ] {
+            let r = NtTheme::preset(preset).resolve(&ThemeContext::light());
+            let padding = crate::padding_of(&r.text_area.field(WidgetState::NONE));
+            assert_eq!(
+                padding,
+                stated.map(Some),
+                "{preset:?}: the stated text_area.field(NONE) padding"
+            );
+            let out = crate::geometry::text_area(&r)?;
+            let [top, right, bottom, left] = root;
+            assert_eq!(out.padding.top, def(top), "{preset:?}: top");
+            assert_eq!(out.padding.right, def(right), "{preset:?}: right");
+            assert_eq!(out.padding.bottom, def(bottom), "{preset:?}: bottom");
+            assert_eq!(out.padding.left, def(left), "{preset:?}: left");
+        }
+        Ok(())
+    }
+
+    /// `geometry::text_area_xsmall`, which `widgets::TextField::area`'s
+    /// caller hands it, takes off the editor padding of a Textarea sized
+    /// `Size::XSmall`, 4 across and 0 down, as `geometry::text_area` did
+    /// before it took `Size::Medium`'s again: material-3's 15 on each side
+    /// pads the root by 15 down and 11 across, windows-11's 5, 6, 6 and 10 by
+    /// 5, 2, 6 and 6. Beside the padding it is `geometry::text_area`.
+    #[test]
+    fn the_xsmall_text_area_counts_from_the_xsmall_editor_padding() -> Mapped<()> {
+        for (preset, root) in [
+            (Preset::Material3, [15.0, 11.0, 15.0, 11.0]),
+            (Preset::Windows11, [5.0, 2.0, 6.0, 6.0]),
+        ] {
+            let r = NtTheme::preset(preset).resolve(&ThemeContext::light());
+            let out = crate::geometry::text_area_xsmall(&r)?;
+            let [top, right, bottom, left] = root;
+            assert_eq!(out.padding.top, def(top), "{preset:?}: top");
+            assert_eq!(out.padding.right, def(right), "{preset:?}: right");
+            assert_eq!(out.padding.bottom, def(bottom), "{preset:?}: bottom");
+            assert_eq!(out.padding.left, def(left), "{preset:?}: left");
+            let mut medium = crate::geometry::text_area(&r)?;
+            medium.padding = out.padding.clone();
+            assert_eq!(medium, out, "{preset:?}: beside the padding");
+        }
         Ok(())
     }
 

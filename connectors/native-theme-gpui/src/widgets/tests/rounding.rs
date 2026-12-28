@@ -1267,7 +1267,7 @@ pub(super) mod baselines {
                     gpui_component::input::TextareaState::new(window, cx).default_value("L")
                 });
                 let ThemeSource::Next(r) = ThemeSource::of(cx).expect("a theme is installed");
-                let style = crate::geometry::text_area(r).expect("the field maps");
+                let style = crate::geometry::text_area_xsmall(r).expect("the field maps");
                 let mut area = gpui_component::input::Textarea::new(&state);
                 gpui::Refineable::refine(area.style(), &style);
                 div()

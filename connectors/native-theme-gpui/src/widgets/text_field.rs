@@ -76,7 +76,7 @@ use super::{
 ///   fades its prefix and suffix by half in their own boxes; they are
 ///   handed the colours at twice their alpha, so exactly these are drawn.
 /// * **Text area:** at `Size::XSmall`, which pads the editor by 4 across
-///   and 0 down; `geometry::text_area` adds the rest outside.
+///   and 0 down; `geometry::text_area_xsmall` adds the rest outside.
 /// * **Number:** gpui-base's `NumberInput` with its step buttons in a column
 ///   at the trailing end (the left in a right-to-left layout,
 ///   `LayoutDirection::global`), the increment above, each lettered with
@@ -143,8 +143,10 @@ impl TextField {
         Self::of(Field::Input(state.clone(), Box::new(input)))
     }
 
-    /// The text area `area` over `state`, sized `Size::XSmall`; its own
-    /// `Textarea::context_menu` opens where [`input`](Self::input)'s does.
+    /// The text area `area` over `state`, sized `Size::XSmall`, so `area`
+    /// takes [`geometry::text_area_xsmall`](crate::geometry::text_area_xsmall)'s
+    /// refinement; its own `Textarea::context_menu` opens where
+    /// [`input`](Self::input)'s does.
     pub fn area(state: &Entity<TextareaState>, area: Textarea) -> Self {
         Self::of(Field::Area(state.clone(), Box::new(area)))
     }

@@ -52,7 +52,7 @@
 //! [`data_table_size`] and [`list_header_height`], which compute the growth
 //! themselves, a `Size` being a fixed height.
 //!
-//! Geometry, with one exception that is not geometry: twelve builders also
+//! Geometry, with one exception that is not geometry: thirteen builders also
 //! carry the platform's text colour. A builder carries it only where the
 //! carried colour actually reaches the text and upstream's state colours
 //! (disabled, muted) still win — either because upstream labels the very
@@ -60,9 +60,10 @@
 //! earlier and applies its state colours after the refinement or on a child,
 //! or because upstream sets no colour on that element at all, so there is
 //! nothing to displace. [`status_bar`] and [`dialog_description`] displace
-//! `muted_foreground`, [`tooltip`] displaces `popover_foreground`; seven
-//! displace `foreground`: [`input`], [`text_area`], [`list_item`], [`radio`],
-//! [`select`], [`accordion_title`] and [`title_bar`], whose bar upstream labels with it before it
+//! `muted_foreground`, [`tooltip`] displaces `popover_foreground`; eight
+//! displace `foreground`: [`input`], [`text_area`], [`text_area_xsmall`],
+//! [`list_item`], [`radio`], [`select`], [`accordion_title`] and
+//! [`title_bar`], whose bar upstream labels with it before it
 //! refines, its window controls inheriting it (`title_bar.rs:522-525`); [`dialog_title`]
 //! and [`toolbar`] displace nothing (`dialog/title.rs:39-46` and
 //! `toolbar.rs:243-257` set no colour). They carry it so a source that
@@ -221,10 +222,11 @@ builders! {
     /// [`input_fill`] for a disabled field gives it `input.text(DISABLED).color`
     /// to halve.
     input -> StyleRefinement;
-    /// A `Textarea` root (`src/input/input.rs:940-950` → `:958`), sized
-    /// `Size::XSmall` (**Padding**). gpui-component 1.0.0's multi-line field
-    /// is the `Textarea`: `Input::new` takes a single-line state alone
-    /// (`input/input.rs`, `Input::new`; `Input::from_state` is the crate's).
+    /// A `Textarea` root (`src/input/input.rs:940-950` → `:958`), of
+    /// upstream's default `Size::Medium` (**Padding**). gpui-component
+    /// 1.0.0's multi-line field is the `Textarea`: `Input::new` takes a
+    /// single-line state alone (`input/input.rs`, `Input::new`;
+    /// `Input::from_state` is the crate's).
     ///
     /// [`input`]'s refinement for the multi-line field:
     /// `text_area.field(NONE)`'s stated padding sides, corners and stroke
@@ -237,17 +239,25 @@ builders! {
     /// by its `Size`'s `input_px` and `input_py`, from render, where no caller
     /// reaches it (`input/input.rs:741-761`), and pads no multi-line root
     /// (`:936-938`). A `Textarea` renders its `Input` at its own `Size`
-    /// (`input/textarea.rs:172-177, 205`). The caller sizes the `Textarea`
-    /// `Size::XSmall`, whose editor padding is 4 across and 0 down
-    /// (`sizing.rs`, `Size::input_px`, `input_py`), as
-    /// [`crate::widgets::TextField::area`] does; a textarea sized otherwise
-    /// keeps its own size's editor padding under the root's (`Size::Medium`,
-    /// upstream's default: 10 across and 8 down). This refinement pads the
-    /// root by the rest of each stated side,
-    /// so a side at least the editor's sits the stated distance inside the
-    /// border; a stated side below it stays the editor's, the one part of the
-    /// platform's padding no seam reaches; an unstated side is upstream's own.
+    /// (`input/textarea.rs:172-177, 205`), `Size::Medium` unless the caller
+    /// sizes it (`:74`), whose editor padding is 10 across and 8 down
+    /// (`sizing.rs`, `Size::input_px`, `input_py`); this refinement assumes
+    /// that default, so a textarea sized otherwise keeps its own size's
+    /// editor padding under the root's ([`text_area_xsmall`] is the one for
+    /// `Size::XSmall`). This refinement pads the root by the rest of each
+    /// stated side, so a side at least the editor's sits the stated distance
+    /// inside the border; a stated side below it stays the editor's, the one
+    /// part of the platform's padding no seam reaches; an unstated side is
+    /// upstream's own.
     text_area -> StyleRefinement;
+    /// [`text_area`] for a `Textarea` the caller sizes `Size::XSmall`
+    /// (`Textarea::with_size`), as [`crate::widgets::TextField::area`] sizes
+    /// it: the root padded by the rest of each stated side past that size's
+    /// editor padding, 4 across and 0 down (`sizing.rs`, `Size::input_px`,
+    /// `input_py`), so the stated sides from 4 across and from 0 down sit the
+    /// stated distance inside the border, where [`text_area`]'s
+    /// `Size::Medium` keeps a side below 10 across or 8 down the editor's.
+    text_area_xsmall -> StyleRefinement;
     /// The code `Editor`'s line height: `typography.monospace`'s stated
     /// line, else the platform's `typography.line_height_multiplier`, alone,
     /// over the `relative(1.5)`
@@ -1872,10 +1882,10 @@ mod tests {
         names
     }
 
-    /// The fewest builders this file declares: the 60 entries of its
+    /// The fewest builders this file declares: the 61 entries of its
     /// `builders!` invocation and its 12 explicit functions, so a scan that
     /// reads none of either cannot pass.
-    const LEAST_BUILDERS: usize = 72;
+    const LEAST_BUILDERS: usize = 73;
 
     /// 5481: where `rich_text.code` states no fill (adwaita), inline code is
     /// filled in the `Theme::muted` the connector installs, a code block's

@@ -632,6 +632,10 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
         "the multi-line field's own padding, the sides text_area.field(NONE) states (docs/platform-facts.md §2.29): the root padded by the rest of each stated side past the Size::Medium editor padding upstream gives a Textarea in render (input/input.rs, Input::render), none below it, an unstated side upstream's; text_area.field(NONE)'s corner radius and stroke width, and input.text(NONE)'s font including its colour at typography.line_height_multiplier; no height: the rows its state holds size it",
     ),
     (
+        "text_area_xsmall",
+        "geometry::text_area's refinement for a Textarea sized Size::XSmall, as widgets::TextField::area sizes it: the root padded by the rest of each side text_area.field(NONE) states past that size's editor padding, 4 across and 0 down (sizing.rs, input_px and input_py), none below it, an unstated side upstream's; text_area.field(NONE)'s corner radius and stroke width, and input.text(NONE)'s font including its colour at typography.line_height_multiplier; no height: the rows its state holds size it",
+    ),
+    (
         "checkbox",
         "checkbox.label_gap, checkbox.label(NONE)'s family, size, weight and style but not its colour, and typography.line_height_multiplier as the line height on the row, over upstream's relative(1.); the label column sets its own relative(1.25) (gpui-component/checkbox.rs, RenderOnce for Checkbox)",
     ),

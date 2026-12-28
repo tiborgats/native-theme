@@ -354,8 +354,20 @@ pub(crate) fn input(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// [`super::geometry::text_area`]: the multi-line field's frame, the
 /// single-line field's font, as the 0.7.2 builder reads them, at the line
 /// `text_area.text(NONE)` states: a single-line field states its font's
-/// height, a multi-line one the text line (S §3.1).
+/// height, a multi-line one the text line (S §3.1); for a `Textarea` of
+/// upstream's default `Size::Medium`.
 pub(crate) fn text_area(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
+    text_area_of_size(r, Size::Medium)
+}
+
+/// [`super::geometry::text_area_xsmall`]: [`text_area`] for a `Textarea`
+/// sized `Size::XSmall`.
+pub(crate) fn text_area_xsmall(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
+    text_area_of_size(r, Size::XSmall)
+}
+
+/// [`text_area`] for a `Textarea` of `size`.
+fn text_area_of_size(r: &ResolvedTheme, size: Size) -> Mapped<StyleRefinement> {
     let field = r.text_area.field(WidgetState::NONE);
     let text = r.input.text(WidgetState::NONE);
     let font = geometry::Font {
@@ -371,6 +383,7 @@ pub(crate) fn text_area(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
         },
         &font,
         line_height(r),
+        size,
     ))
 }
 

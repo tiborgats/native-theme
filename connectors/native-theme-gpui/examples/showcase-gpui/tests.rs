@@ -10629,20 +10629,27 @@ fn the_height_only_field_takes_the_height_rule(cx: &mut TestAppContext) {
     );
 }
 
-/// The Textarea keeps its own 90px under `geometry::text_area`, which sets
-/// no height, at text scale 1 and 2, and is padded as `text_area.field(NONE)`
-/// states, the multi-line field's own padding.
+/// The Textarea keeps its own 90px under `geometry::text_area_xsmall`
+/// (`geometry::text_area` without the `widgets` feature, where
+/// `widgets::TextField::area` does not frame it), which sets no height, at
+/// text scale 1 and 2, and is padded as `text_area.field(NONE)` states, the
+/// multi-line field's own padding.
 #[gpui::test]
 fn the_textarea_keeps_its_own_height(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     use_preset(&mut cx, &showcase, "kde-breeze");
     show(&mut cx, &showcase, Page::Inputs);
     let info = settle_on(&mut cx, &showcase, INPUTS_TEXTAREA);
+    let builder = if cfg!(feature = "widgets") {
+        "geometry::text_area_xsmall:"
+    } else {
+        "geometry::text_area:"
+    };
     assert!(
         info.as_ref()
             .and_then(|i| i.config.iter().find(|n| n.what == "geometry"))
-            .is_some_and(|g| g.text.starts_with("geometry::text_area:")),
-        "the Textarea does not take geometry::text_area: {info:?}"
+            .is_some_and(|g| g.text.starts_with(builder)),
+        "the Textarea does not take {builder} {info:?}"
     );
     assert!(
         info.as_ref()
