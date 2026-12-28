@@ -563,6 +563,18 @@ fn in_close_icons_child(name: &str) -> Option<TestResult> {
     None
 }
 
+/// Whether this process is the child [`in_close_icons_child`] starts.
+fn in_the_fixtures_child() -> bool {
+    #[cfg(all(target_os = "linux", feature = "system-icons"))]
+    {
+        crate::icon_fixture::in_child()
+    }
+    #[cfg(not(all(target_os = "linux", feature = "system-icons")))]
+    {
+        false
+    }
+}
+
 /// kde-breeze's dialog comes up from 36 px below over 200 ms by
 /// `QuadInOut`, fading in, and the scrim with it: at 50, 100 and 200 ms an
 /// eighth, half and all of the opacity, 31.5, 18 and 0 px low.
@@ -742,6 +754,9 @@ fn the_widest_part_sets_the_width() -> TestResult {
 /// only one of the two, the panel's 8 goes round everything.
 #[test]
 fn dialog_three_paddings() -> TestResult {
+    if let Some(ran) = in_close_icons_child("widgets::dialog::tests::dialog_three_paddings") {
+        return ran;
+    }
     let mut r = kde();
     let line = crate::stated_line(&r.dialog.title).ok_or("no line")?;
     let close = {
@@ -1013,6 +1028,11 @@ fn the_tab_operations_go_round_in_a_dialog_and_select_all() -> TestResult {
 /// accept nor close the dialog.
 #[test]
 fn a_table_in_a_kirigami_dialog_keeps_tab_and_enter() -> TestResult {
+    if let Some(ran) = in_close_icons_child(
+        "widgets::dialog::tests::a_table_in_a_kirigami_dialog_keeps_tab_and_enter",
+    ) {
+        return ran;
+    }
     let r = kde();
     assert_eq!(
         r.dialog.interaction,
@@ -1269,6 +1289,12 @@ fn placed_under(
 fn at_four_fifths_the_titles_ink_lies_within_a_row_of_kdes() -> TestResult {
     // KDE's rows are the ink of its title in Noto Sans.
     if let Some(reason) = not_static_noto_sans()? {
+        // The fixture's child has a home and data dirs of its own, so a
+        // face the parent found there may be gone: a skip in the child would
+        // pass as its one test passed, its line unseen.
+        if in_the_fixtures_child() {
+            return Err(format!("in the icon fixture's child: {reason}").into());
+        }
         println!("skipped: {reason}");
         return Ok(());
     }
