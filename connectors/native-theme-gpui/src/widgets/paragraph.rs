@@ -202,12 +202,10 @@ impl Element for Paragraph {
         };
         self.styled.prepaint(None, None, at, &mut (), window, cx);
         if let Some((observer, part)) = &self.text_box {
+            let [x, y, room] = [bounds.origin.x, bounds.origin.y, bounds.size.width].map(f32::from);
             let text = match text_size {
                 Some(text) => Bounds {
-                    origin: point(
-                        bounds.origin.x + (bounds.size.width - px(text.width)) / 2.,
-                        bounds.origin.y + *drop,
-                    ),
+                    origin: point(px(x + (room - text.width) / 2.), px(y + f32::from(*drop))),
                     size: gpui::size(px(text.width), px(text.height)),
                 },
                 None => bounds,

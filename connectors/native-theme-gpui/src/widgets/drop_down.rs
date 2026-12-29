@@ -1353,7 +1353,7 @@ impl DropRow {
             });
             // Its `Select`'s rows' side padding, which is not its `ListItem`'s:
             // `Size::list_px` (`src/sizing.rs`), which is private.
-            let side = Size::Medium.input_px() + px(1.) - px(LIST_INSET);
+            let side = px(f32::from(Size::Medium.input_px()) + 1. - LIST_INSET);
             return ListRow::new(self.id)
                 .selected(self.selected)
                 .disabled(self.disabled)
