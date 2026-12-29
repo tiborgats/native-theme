@@ -1531,7 +1531,11 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                 state_line(&tb.tab(S::HOVER), "tab.tab(HOVER).stroke.width", notes),
                 state_line(&tb.tab(S::PRESSED), "tab.tab(PRESSED).stroke.width", notes),
             ],
-            selected_fill: state_fill(&tb.tab(S::SELECTED), "tab.tab(SELECTED).fill", notes),
+            // the selected tab's fill as the theme states it for that query, the tab's own where
+            // no rule states one for `SELECTED`: egui paints a selected tab in `selection.bg_fill`
+            // alone, which would else stay the base's selection colour (adwaita: a selected tab
+            // with no fill, gnome-black-box.md GN-46)
+            selected_fill: fill(&tb.tab(S::SELECTED), "tab.tab(SELECTED).fill", notes),
             selected_text: state_text_color(&tb.label(S::SELECTED)),
             bar_fill: fill(&tb.bar(S::NONE), "tab.bar(NONE).fill", notes),
             min_height: tab.min_size[1].map(|v| (v, "tab.tab(NONE).min_size[1]")),

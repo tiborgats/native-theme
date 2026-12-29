@@ -673,12 +673,13 @@ fn state_outline(
 
 /// The homes under a query with a state that the 0.8.0 build reads whole, with what the query's
 /// style states at rest: a part the widget draws in that state alone (`mapping::build`), so its
-/// look at rest is its look there — the selected tab's outline (`cell_source`, the table of
-/// homes' `tab.border` rows), the check mark of a checked box and the dot of a checked radio, the
+/// look at rest is its look there — the selected tab's outline and fill (`cell_source`, the table
+/// of homes' `tab.border` rows), the check mark of a checked box and the dot of a checked radio, the
 /// outline of either (`marked_box`, `line_of`), and the scroll bar thumb of a view without the focus, where a theme
 /// with no rule for that state draws its plain thumb (`base_source`).
 const READ_WHOLE: &[&str] = &[
     "tab.tab(SELECTED).corners",
+    "tab.tab(SELECTED).fill",
     "tab.tab(SELECTED).stroke.color",
     "tab.tab(SELECTED).stroke.width",
     "checkbox.checkmark(CHECKED).color",
@@ -851,6 +852,19 @@ fn grid_width(c: &Combination) -> f32 {
             .filter(|w| w.is_finite())
             .unwrap_or(own),
     )
+}
+
+/// The width of the table's lines where the theme states nothing of a grid, neither
+/// `list.grid_shown` nor `list.grid_width`: `separator.thickness`, as in 0.8.2; `None` where it
+/// states either.
+fn separated_width(c: &Combination) -> Option<f32> {
+    let r = &c.resolved;
+    if r.list.grid_shown.is_some() || r.list.grid_width.is_some() {
+        return None;
+    }
+    let own = c.scheme.default_style().visuals.table.column_stroke.width;
+    let width = Some(r.separator.thickness).filter(|w| w.is_finite());
+    Some(convert::clamp_length(width.unwrap_or(own)))
 }
 
 /// The outline colour `home` (a part's `stroke.color` under a query) states, as egui is handed
@@ -2276,9 +2290,10 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         }
         // ---- K824: a check box's and a radio button's row (`style::roles::check_row`): the
         // container's least height, or its padding round the label's line, the larger; unstated,
-        // egui's own ----
+        // the indicator's width, else egui's own ----
         (Some(w @ ("checkbox" | "radio")), "normal", None, "spacing.interact_size.y") => {
             let own = egui::style::Spacing::default().interact_size.y;
+            let indicator = number_at(c, &format!("{w}.indicator(NONE).min_size[0]"))?;
             let sane = |v: f32, or: f32| convert::clamp_length(if v.is_finite() { v } else { or });
             let least =
                 number_at(c, &format!("{w}.container(NONE).min_size[1]"))?.map(|v| sane(v, own));
@@ -2302,7 +2317,10 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
             };
             Some(Val::F32(match (least, around) {
                 (Some(a), Some(b)) => a.max(b),
-                (a, b) => a.or(b).unwrap_or(own),
+                (a, b) => a
+                    .or(b)
+                    .or(indicator.map(|_| cell.spacing.icon_width))
+                    .unwrap_or(own),
             }))
         }
         (Some("checkbox"), "normal", None, "spacing.icon_width_inner") => {
@@ -2702,9 +2720,14 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
             }
         }
         // ---- the table's line under its header (`style::roles::list`): the bottom side of the
-        // header's stroke, else egui_extras' own ----
+        // header's stroke, else the grid's where the theme states nothing of one, else
+        // egui_extras' own ----
         (Some("list"), _, None, "visuals.table.header_stroke.color") => {
-            colour_at(c, "list.header(NONE).stroke.color")?.map(c32)
+            match colour_at(c, "list.header(NONE).stroke.color")? {
+                Some(x) => Some(c32(x)),
+                None if separated_width(c).is_some() => colour_at(c, "list.grid_color")?.map(c32),
+                None => None,
+            }
         }
         // ---- E7: the table's grid and stripes (`style::roles::list`): shown, the row lines are
         // the column lines; hidden, neither is drawn; unstated, as inherited ----
@@ -2719,32 +2742,40 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
             Some(false) => Some(c32(egui::Stroke::NONE.color)),
             None => None,
         },
-        // the lines' widths: `list.grid_width` and the header's bottom line, else egui_extras'
-        // own, which the base style keeps
+        // the lines' widths: `list.grid_width` and the header's bottom line, else the separator's
+        // where the theme states nothing of a grid, else egui_extras' own, which the base style
+        // keeps
         (Some("list"), _, None, "visuals.table.column_stroke.width") => match r.list.grid_shown {
             Some(false) => Some(Val::F32(egui::Stroke::NONE.width)),
-            _ => r.list.grid_width.map(|_| Val::F32(grid_width(c))),
+            _ => r
+                .list
+                .grid_width
+                .map(|_| grid_width(c))
+                .or(separated_width(c))
+                .map(Val::F32),
         },
         (Some("list"), _, None, "visuals.table.header_stroke.width") => {
             let own = c.scheme.default_style().visuals.table.header_stroke.width;
             number_at(c, "list.header(NONE).stroke.width")?
-                .map(|w| Val::F32(convert::clamp_length(if w.is_finite() { w } else { own })))
+                .map(|w| convert::clamp_length(if w.is_finite() { w } else { own }))
+                .or(separated_width(c))
+                .map(Val::F32)
         }
         (Some("list"), _, None, "visuals.table.column_stroke.color") => match r.list.grid_shown {
             Some(false) => Some(c32(egui::Stroke::NONE.color)),
             _ => colour_at(c, "list.grid_color")?.map(c32),
         },
-        // the resize line at rest: the column line where the grid's width is stated, none where
-        // the grid is hidden, else egui's own `None` (review AI, S1)
+        // the resize line at rest: the column line where the grid's width is stated or is the
+        // separator's, none where the grid is hidden, else egui's own `None` (review AI, S1)
         (Some("list"), _, None, "visuals.table.resize_stroke.width") => {
             match (r.list.grid_shown, r.list.grid_width) {
                 (Some(false), _) => Some(Val::OptF32(Some(egui::Stroke::NONE.width))),
                 (_, Some(_)) => Some(Val::OptF32(Some(grid_width(c)))),
-                (_, None) => None,
+                (_, None) => separated_width(c).map(|w| Val::OptF32(Some(w))),
             }
         }
         (Some("list"), _, None, "visuals.table.resize_stroke.color") => {
-            match (r.list.grid_shown, r.list.grid_width) {
+            match (r.list.grid_shown, r.list.grid_width.or(separated_width(c))) {
                 (Some(false), _) => Some(Val::OptColor(Some(egui::Stroke::NONE.color))),
                 (_, Some(_)) => colour_at(c, "list.grid_color")?.map(|x| Val::OptColor(Some(x))),
                 (_, None) => None,

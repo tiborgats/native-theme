@@ -2474,19 +2474,19 @@ sinks   = [{ path = "visuals.widgets.active.fg_stroke.color", scope = "checkbox"
 ["checkbox.container(NONE).min_size[1]"]
 verdict = "scoped"
 sinks   = [{ path = "spacing.interact_size.y", scope = "checkbox", when = "the row's least height" }]
-note    = "a home of the 0.8.0 model alone: 0.7.2 had no row height for it (K824); a check box row is the larger of the container's least height and its padding above and below round the label's line (style::roles::check_row); unstated, egui's own interact_size.y (egui-0.38.0 src/style/spacing.rs), never the indicator's width nor the base's button height"
+note    = "a home of the 0.8.0 model alone: 0.7.2 had no row height for it (K824); a check box row is the larger of the container's least height and its padding above and below round the label's line (style::roles::check_row); unstated, the indicator's stated width, as in 0.8.2, else egui's own interact_size.y (egui-0.38.0 src/style/spacing.rs), never the base's button height"
 probe   = 30.0
 
 ["checkbox.container(NONE).padding.top"]
 verdict = "scoped"
 sinks   = [{ path = "spacing.interact_size.y", scope = "checkbox", when = "with padding.bottom, round the label's line" }]
-note    = "a home of the 0.8.0 model alone: 0.7.2 had no row height for it (K824); a check box row is the larger of the container's least height and its padding above and below round the label's line (style::roles::check_row); unstated, egui's own interact_size.y (egui-0.38.0 src/style/spacing.rs), never the indicator's width nor the base's button height"
+note    = "a home of the 0.8.0 model alone: 0.7.2 had no row height for it (K824); a check box row is the larger of the container's least height and its padding above and below round the label's line (style::roles::check_row); unstated, the indicator's stated width, as in 0.8.2, else egui's own interact_size.y (egui-0.38.0 src/style/spacing.rs), never the base's button height"
 probe   = 6.0
 
 ["checkbox.container(NONE).padding.bottom"]
 verdict = "scoped"
 sinks   = [{ path = "spacing.interact_size.y", scope = "checkbox", when = "with padding.top, round the label's line" }]
-note    = "a home of the 0.8.0 model alone: 0.7.2 had no row height for it (K824); a check box row is the larger of the container's least height and its padding above and below round the label's line (style::roles::check_row); unstated, egui's own interact_size.y (egui-0.38.0 src/style/spacing.rs), never the indicator's width nor the base's button height"
+note    = "a home of the 0.8.0 model alone: 0.7.2 had no row height for it (K824); a check box row is the larger of the container's least height and its padding above and below round the label's line (style::roles::check_row); unstated, the indicator's stated width, as in 0.8.2, else egui's own interact_size.y (egui-0.38.0 src/style/spacing.rs), never the base's button height"
 probe   = 6.0
 
 ["checkbox.disabled_opacity"]
@@ -2736,6 +2736,7 @@ sinks   = [
   { path = "spacing.icon_width" },
   { path = "spacing.icon_width", scope = "checkbox" },
   { path = "spacing.icon_width_inner", scope = "checkbox", when = "all four checkbox.indicator(NONE).padding sides are stated, §6.11" },
+  { path = "spacing.interact_size.y", scope = "checkbox", when = "the container states no row (style::roles::check_row)" },
 ]
 
 ["checkbox.indicator(NONE).min_size[1]"]
@@ -2981,19 +2982,19 @@ tested_by = "T18(a)"
 ["radio.container(NONE).min_size[1]"]
 verdict = "scoped"
 sinks   = [{ path = "spacing.interact_size.y", scope = "radio", when = "the row's least height" }]
-note    = "a home of the 0.8.0 model alone: 0.7.2 had no row height for it (K824); a radio button row is the larger of the container's least height and its padding above and below round the label's line (style::roles::check_row); unstated, egui's own interact_size.y (egui-0.38.0 src/style/spacing.rs), never the indicator's width nor the base's button height"
+note    = "a home of the 0.8.0 model alone: 0.7.2 had no row height for it (K824); a radio button row is the larger of the container's least height and its padding above and below round the label's line (style::roles::check_row); unstated, the indicator's stated width, as in 0.8.2, else egui's own interact_size.y (egui-0.38.0 src/style/spacing.rs), never the base's button height"
 probe   = 30.0
 
 ["radio.container(NONE).padding.top"]
 verdict = "scoped"
 sinks   = [{ path = "spacing.interact_size.y", scope = "radio", when = "with padding.bottom, round the label's line" }]
-note    = "a home of the 0.8.0 model alone: 0.7.2 had no row height for it (K824); a radio button row is the larger of the container's least height and its padding above and below round the label's line (style::roles::check_row); unstated, egui's own interact_size.y (egui-0.38.0 src/style/spacing.rs), never the indicator's width nor the base's button height"
+note    = "a home of the 0.8.0 model alone: 0.7.2 had no row height for it (K824); a radio button row is the larger of the container's least height and its padding above and below round the label's line (style::roles::check_row); unstated, the indicator's stated width, as in 0.8.2, else egui's own interact_size.y (egui-0.38.0 src/style/spacing.rs), never the base's button height"
 probe   = 6.0
 
 ["radio.container(NONE).padding.bottom"]
 verdict = "scoped"
 sinks   = [{ path = "spacing.interact_size.y", scope = "radio", when = "with padding.top, round the label's line" }]
-note    = "a home of the 0.8.0 model alone: 0.7.2 had no row height for it (K824); a radio button row is the larger of the container's least height and its padding above and below round the label's line (style::roles::check_row); unstated, egui's own interact_size.y (egui-0.38.0 src/style/spacing.rs), never the indicator's width nor the base's button height"
+note    = "a home of the 0.8.0 model alone: 0.7.2 had no row height for it (K824); a radio button row is the larger of the container's least height and its padding above and below round the label's line (style::roles::check_row); unstated, the indicator's stated width, as in 0.8.2, else egui's own interact_size.y (egui-0.38.0 src/style/spacing.rs), never the base's button height"
 probe   = 6.0
 
 ["radio.disabled_opacity"]
@@ -3221,6 +3222,7 @@ leaf    = "checkbox.radio_indicator_width"
 verdict = "scoped"
 sinks   = [
   { path = "spacing.icon_width", scope = "radio" },
+  { path = "spacing.interact_size.y", scope = "radio", when = "the container states no row (style::roles::check_row)" },
 ]
 
 ["radio.indicator(NONE).min_size[1]"]
@@ -4709,8 +4711,9 @@ verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "list" },
   { path = "visuals.table.column_stroke.color", scope = "list" },
-  { path = "visuals.table.resize_stroke.color", scope = "list", when = "list.grid_width is stated and list.grid_shown is not Some(false): the column line's" },
+  { path = "visuals.table.resize_stroke.color", scope = "list", when = "list.grid_width is stated, or list.grid_shown is not either, and list.grid_shown is not Some(false): the column line's" },
   { path = "visuals.table.row_stroke.color", scope = "list", when = "list.grid_shown is Some(true) (0.8.3, E7): the row lines are the column lines" },
+  { path = "visuals.table.header_stroke.color", scope = "list", when = "neither list.grid_shown nor list.grid_width is stated, nor list.header(NONE).stroke, as in 0.8.2" },
 ]
 
 ["list.grid_color_disabled"]
@@ -4734,8 +4737,10 @@ sinks   = [
   { path = "visuals.table.column_stroke.color", scope = "list", when = "Some(false)" },
   { path = "visuals.table.resize_stroke.width", scope = "list", when = "Some(false)" },
   { path = "visuals.table.resize_stroke.color", scope = "list", when = "Some(false)" },
+  { path = "visuals.table.header_stroke.width", scope = "list", when = "stated: no separator.thickness under a header that states no line" },
+  { path = "visuals.table.header_stroke.color", scope = "list", when = "stated: no list.grid_color under a header that states no line" },
 ]
-note    = "a home of the 0.8.0 model alone: 0.7.2 had no grid switch (kde-more.md K75); unstated, egui_extras' own row line, the column line as list.grid_color and list.grid_width write it, and the resize line at rest the column line where list.grid_width is stated, else egui's own"
+note    = "a home of the 0.8.0 model alone: 0.7.2 had no grid switch (kde-more.md K75); unstated, egui_extras' own row line, the column line as list.grid_color and list.grid_width write it, and the resize line at rest the column line where list.grid_width is stated, or, as in 0.8.2, neither is; else egui's own"
 probe   = false
 
 ["list.grid_width"]
@@ -4745,8 +4750,10 @@ sinks   = [
   { path = "visuals.table.row_stroke.width", scope = "list", when = "list.grid_shown is Some(true): the row lines are the column lines" },
   { path = "visuals.table.resize_stroke.width", scope = "list", when = "list.grid_shown is not Some(false): the column line's" },
   { path = "visuals.table.resize_stroke.color", scope = "list", when = "list.grid_shown is not Some(false): the column line's" },
+  { path = "visuals.table.header_stroke.width", scope = "list", when = "stated: no separator.thickness under a header that states no line" },
+  { path = "visuals.table.header_stroke.color", scope = "list", when = "stated: no list.grid_color under a header that states no line" },
 ]
-note    = "a home of the 0.8.0 model alone: 0.7.2 had no grid width (core round 62, kde-more.md K818); unstated, egui_extras' own width, Stroke::NONE (egui-0.38.0 src/style/table_style.rs, TableStyle::default), never the separator widget's, and the resize line at rest egui's own None, which Visuals::table_resize_stroke draws as the noninteractive line (egui-0.38.0 src/style/visuals.rs)"
+note    = "a home of the 0.8.0 model alone: 0.7.2 had no grid width (core round 62, kde-more.md K818); unstated, separator.thickness where list.grid_shown is unstated too, as in 0.8.2, else egui_extras' own width, Stroke::NONE (egui-0.38.0 src/style/table_style.rs, TableStyle::default), and the resize line at rest egui's own None, which Visuals::table_resize_stroke draws as the noninteractive line (egui-0.38.0 src/style/visuals.rs)"
 probe   = 2.0
 
 ["list.alternate_rows"]
@@ -4769,13 +4776,13 @@ sinks   = [{ path = "visuals.table.header_fill", scope = "list" }]
 ["list.header(NONE).stroke.color"]
 verdict = "scoped"
 sinks   = [{ path = "visuals.table.header_stroke.color", scope = "list" }]
-note    = "a home of the 0.8.0 model alone: 0.7.2 had no header line of the header's own; the colour of the line under the header, the bottom side of the header's stroke (kde.md B22; mapping::build::bottom_line_color), egui_extras' header_stroke, its line between the header and the body (egui-0.38.0 src/style/table_style.rs, TableStyle::header_stroke); unstated, egui_extras' own"
+note    = "a home of the 0.8.0 model alone: 0.7.2 had no header line of the header's own; the colour of the line under the header, the bottom side of the header's stroke (kde.md B22; mapping::build::bottom_line_color), egui_extras' header_stroke, its line between the header and the body (egui-0.38.0 src/style/table_style.rs, TableStyle::header_stroke); unstated, list.grid_color where the theme states neither list.grid_shown nor list.grid_width, as in 0.8.2, else egui_extras' own"
 probe   = { top = { paint = "none", width = 0.0 }, right = { paint = "none", width = 0.0 }, bottom = { paint = "#ff000080", width = 3.0 }, left = { paint = "none", width = 0.0 } }
 
 ["list.header(NONE).stroke.width"]
 verdict = "scoped"
 sinks   = [{ path = "visuals.table.header_stroke.width", scope = "list" }]
-note    = "a home of the 0.8.0 model alone: 0.7.2 had no header line width (kde.md B22, kde-more.md K818: 1 logical px); the width of the line under the header, the bottom side of the header's stroke (mapping::build::bottom_line_width), whose colour is that side's (list.header(NONE).stroke.color); unstated, egui_extras' own, Stroke::NONE, never the line between two titles (list.header_separator(NONE).min_size[0])"
+note    = "a home of the 0.8.0 model alone: 0.7.2 had no header line width (kde.md B22, kde-more.md K818: 1 logical px); the width of the line under the header, the bottom side of the header's stroke (mapping::build::bottom_line_width), whose colour is that side's (list.header(NONE).stroke.color); unstated, separator.thickness where the theme states neither list.grid_shown nor list.grid_width, as in 0.8.2, else egui_extras' own, Stroke::NONE, never the line between two titles (list.header_separator(NONE).min_size[0])"
 probe   = { top = { paint = "none", width = 0.0 }, right = { paint = "none", width = 0.0 }, bottom = { paint = "#ff000080", width = 3.0 }, left = { paint = "none", width = 0.0 } }
 
 ["list.header(NONE).min_size[1]"]
@@ -5215,7 +5222,7 @@ upstream = "egui: one TextEdit style for the single- and the multi-line field; t
 ["text_area.text(NONE).line_height"]
 verdict   = "derived"
 tested_by = "T18(b)"
-note      = "a home of the 0.8.0 model alone: the text area's own line box, in logical pixels, which text_area_line lays a Ui's text at in place of the single-line field's (input.text(NONE).line_height) that a Role::Input scope lays it at; Qt lays a QPlainTextEdit's blocks at the text line (kde-more.md K174)"
+note      = "a home of the 0.8.0 model alone: the text area's own line box, in logical pixels, which text_area_line lays a Ui's text at in place of the single-line field's (input.text(NONE).line_height) that a Role::Input scope lays it at, and where unstated the font's size times typography.line_height_multiplier (Typography's documentation); Qt lays a QPlainTextEdit's blocks at the text line (kde-more.md K174)"
 
 ["text_area.text(NONE).size_px"]
 leaf    = "input.font.size"
@@ -5631,6 +5638,9 @@ leaf    = "separator.line_width"
 verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "separator" },
+  { path = "visuals.table.header_stroke.width", scope = "list", when = "neither list.grid_shown nor list.grid_width is stated, nor list.header(NONE).stroke, as in 0.8.2" },
+  { path = "visuals.table.column_stroke.width", scope = "list", when = "neither list.grid_shown nor list.grid_width is stated, as in 0.8.2" },
+  { path = "visuals.table.resize_stroke.width", scope = "list", when = "neither list.grid_shown nor list.grid_width is stated: the column line's" },
 ]
 
 ["slider.active_track(DISABLED).fill"]

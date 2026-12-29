@@ -755,11 +755,14 @@ fn checkbox(
     // which the base style fills from `button.body(NONE).min_size[1]`, and lay the label with no
     // margin of their own. The container states the row (K824): its least height, and its
     // padding above and below round the label's line, so `interact_size.y` is the larger of the
-    // two and the row grows round a taller label as egui lays it out. Unstated, egui's own,
-    // `Spacing::default().interact_size.y` (egui-0.38.0 `src/style/spacing.rs`), never the
-    // indicator's width nor a button's height.
-    s.spacing.interact_size.y =
-        check_row(s, k, cx, notes).unwrap_or(egui::style::Spacing::default().interact_size.y);
+    // two and the row grows round a taller label as egui lays it out. Unstated, the indicator's
+    // stated width, as in 0.8.2 (the windows and macos presets); where that is unstated too,
+    // egui's own, `Spacing::default().interact_size.y` (egui-0.38.0 `src/style/spacing.rs`),
+    // never a button's height.
+    let indicator = k.indicator.map(|_| s.spacing.icon_width);
+    s.spacing.interact_size.y = check_row(s, k, cx, notes)
+        .or(indicator)
+        .unwrap_or(egui::style::Spacing::default().interact_size.y);
     set_length(
         &mut s.spacing.icon_spacing,
         k.label_gap,
@@ -1245,21 +1248,25 @@ fn list(
     let table = &mut s.visuals.table;
     set_color(&mut table.header_fill, l.table_header);
     // the lines: the grid's, `list.grid_width` wide, and the header's, the bottom side of
-    // `list.header(NONE)`'s stroke, its colour and width (kde.md B22, K818); unstated,
-    // egui_extras' own, `Stroke::NONE`
-    // (egui-0.38.0 `src/style/table_style.rs`, `TableStyle::default`), never another widget's
+    // `list.header(NONE)`'s stroke, its colour and width (kde.md B22, K818). Where the theme
+    // states nothing of a grid, neither `list.grid_shown` nor `list.grid_width`, both are the
+    // separator's width in `list.grid_color`, as in 0.8.2 (the windows, macos and material
+    // presets); else, unstated, egui_extras' own, `Stroke::NONE`
+    // (egui-0.38.0 `src/style/table_style.rs`, `TableStyle::default`)
+    let separated = l.grid_shown.is_none() && l.grid_width.is_none();
+    let second = src.separator.width.filter(|_| separated);
     for (line, own_line, color, width) in [
         (
             &mut table.header_stroke,
             own_table.header_stroke,
-            l.table_header_line,
-            l.header_line_width,
+            l.table_header_line.or(l.grid.filter(|_| separated)),
+            l.header_line_width.or(second),
         ),
         (
             &mut table.column_stroke,
             own_table.column_stroke,
             l.grid,
-            l.grid_width,
+            l.grid_width.or(second),
         ),
     ] {
         set_color(&mut line.color, color);
@@ -1279,11 +1286,11 @@ fn list(
     if let Some(striped) = l.alternate_rows {
         table.striped = striped;
     }
-    // the resize line at rest is the column line where the grid's width is stated, so a resizable
-    // column sets aside the gap a fixed one does, none where the grid is hidden; unstated,
-    // egui's own, `None`, which `Visuals::table_resize_stroke` draws as the noninteractive line
-    // (egui-0.38.0 `src/style/visuals.rs`)
-    table.resize_stroke = match (l.grid_shown, l.grid_width) {
+    // the resize line at rest is the column line where the grid's width is stated or is the
+    // separator's, so a resizable column sets aside the gap a fixed one does, none where the grid
+    // is hidden; unstated, egui's own, `None`, which `Visuals::table_resize_stroke` draws as the
+    // noninteractive line (egui-0.38.0 `src/style/visuals.rs`)
+    table.resize_stroke = match (l.grid_shown, l.grid_width.or(second)) {
         (Some(false), _) => Some(egui::Stroke::NONE),
         (_, Some(_)) => Some(table.column_stroke),
         (_, None) => own_table.resize_stroke,
@@ -2808,7 +2815,7 @@ mod tests {
             );
             assert_eq!(c.override_font_id, font_or(&label, &base), "{at}");
             // the row is the container's least height with no fonts to lay the label's line
-            // on, else egui's own; never the indicator's width nor the base's button height
+            // on, else the indicator's width, else egui's own; never the base's button height
             let indicator = rest.min_size[0].map(clamp_length);
             assert_eq!(
                 c.spacing.icon_width,
@@ -2819,6 +2826,7 @@ mod tests {
                 c.spacing.interact_size.y,
                 k.container(S::NONE).min_size[1]
                     .map(clamp_length)
+                    .or(indicator)
                     .unwrap_or(egui::style::Spacing::default().interact_size.y),
                 "{at}"
             );
@@ -3145,9 +3153,11 @@ mod tests {
                 Some(FillField::Weak),
                 true,
             );
+            // the selected tab's fill as the theme states it for the query, by a rule for
+            // `SELECTED` or the tab's own
             assert_eq!(
                 c.visuals.selection.bg_fill,
-                state_fill_of(&selected, "tab.tab(SELECTED).fill")?
+                fill_of(&selected, "tab.tab(SELECTED).fill")?
                     .unwrap_or(base.visuals.selection.bg_fill),
                 "{at}"
             );
@@ -4307,16 +4317,50 @@ mod tests {
         );
         assert_eq!(kde.visuals.table.row_stroke, shown.row_stroke);
         assert!(!kde.visuals.table.striped);
-        // no width stated: egui_extras' own, never the separator widget's
+        // a grid shown, no width stated: egui_extras' own, never the separator widget's
         let bare = lines(Some(true), None, false);
         assert_eq!(bare.column_stroke.width, own.column_stroke.width);
         assert_eq!(bare.row_stroke.width, own.column_stroke.width);
         assert_eq!(bare.header_stroke.width, own.header_stroke.width);
     }
 
+    /// Where the theme states nothing of a grid, neither whether a table shows one nor how wide
+    /// (windows-11, macos-tahoe, material-3), the line between two columns, the resize line at
+    /// rest and the line under the header are the separator's width in `list.grid_color`, as in
+    /// 0.8.2, and no line between two rows is drawn.
+    #[test]
+    fn a_table_without_a_stated_grid_is_lined_as_a_separator() {
+        for preset in [Preset::Windows11, Preset::MacosTahoe, Preset::Material3] {
+            for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+                let r = resolved(preset, scheme);
+                assert_eq!((r.list.grid_shown, r.list.grid_width), (None, None));
+                let mut notes = Vec::new();
+                let base = base_of(scheme, &r, &mut notes);
+                let src = cell_source(&r, &mut notes);
+                let table = cell_from(scheme, Role::List, &base, &src, None, &mut notes)
+                    .visuals
+                    .table;
+                let line = egui::Stroke::new(
+                    r.separator.thickness,
+                    crate::mapping::to_color32(r.list.grid_color),
+                );
+                let at = format!("{preset:?} {scheme:?}");
+                assert!(
+                    !line.is_empty(),
+                    "{at}: no separator, so this proves nothing"
+                );
+                assert_eq!(table.column_stroke, line, "{at}: between two columns");
+                assert_eq!(table.resize_stroke, Some(line), "{at}: the resize line");
+                assert_eq!(table.header_stroke, line, "{at}: under the header");
+                assert!(table.row_stroke.is_empty(), "{at}: between two rows");
+            }
+        }
+    }
+
     /// K824: kde-breeze's check box and radio button rows are the container's padding, 2 above
     /// and 2 below, round the label's line, and at least its least height, 20; where the theme
-    /// states neither, egui's own row, never the indicator's width.
+    /// states neither, the indicator's width (macos-tahoe, windows-11: 0.8.2's rows), and egui's
+    /// own row where that is unstated too.
     #[test]
     fn a_check_rows_height_is_its_containers() {
         let scheme = egui::Theme::Light;
@@ -4343,6 +4387,7 @@ mod tests {
             for k in [&mut src.checkbox, &mut src.radio] {
                 k.row = None;
                 k.row_padding = [None, None];
+                k.indicator = None;
             }
             let c = cell_from(scheme, role, &base, &src, Some(&defs), &mut notes);
             assert_eq!(
@@ -4350,6 +4395,23 @@ mod tests {
                 egui::style::Spacing::default().interact_size.y,
                 "{role:?}"
             );
+        }
+        for preset in [Preset::MacosTahoe, Preset::Windows11] {
+            let r = resolved(preset, scheme);
+            let mut notes = Vec::new();
+            let base = base_of(scheme, &r, &mut notes);
+            let src = cell_source(&r, &mut notes);
+            for (role, indicator) in [
+                (Role::Checkbox, r.checkbox.indicator(S::NONE)),
+                (Role::Radio, r.radio.indicator(S::NONE)),
+            ] {
+                let c = cell_from(scheme, role, &base, &src, Some(&defs), &mut notes);
+                assert_eq!(
+                    Some(c.spacing.interact_size.y),
+                    indicator.min_size[0],
+                    "{preset:?} {role:?}"
+                );
+            }
         }
     }
 }
