@@ -22,7 +22,7 @@ use native_theme_egui::{
     ThemeAtlas, draw_layer_at, fade, icon_size,
 };
 
-use crate::button::{Button, ButtonKind, tool_margin};
+use crate::button::{Button, ButtonKind, in_icon_square, tool_margin};
 use crate::{keys, popups, reads, scope, text};
 
 mod stack;
@@ -1589,7 +1589,8 @@ fn title_line(
 /// set's `IconRole::WindowClose` in both, else a cross as egui's `Window` closes by. A tool button
 /// in its margin (kde-more.md K255: Kirigami's close button is K149's 34 x 34 tool button box),
 /// its content the icon's side, the tool button icon's, the image or the cross, whether the image
-/// has loaded yet or not. The button's answer, and the width of its box, the margin with it.
+/// has loaded yet or not, the image in its own shape in the middle of that square
+/// ([`in_icon_square`]). The button's answer, and the width of its box, the margin with it.
 fn close_button(ui: &mut egui::Ui, hot: bool, name: &str) -> (egui::Response, f32) {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
     // the margin `Button` lays a tool button in; one egui cannot lay out is none there too
@@ -1613,12 +1614,13 @@ fn close_button(ui: &mut egui::Ui, hot: bool, name: &str) -> (egui::Response, f3
         let (role, set) = (IconRole::WindowClose, atlas.icon_set());
         let image = load(ui, atlas, &named, IconKey::name(named.0, set), look)
             .or_else(|| load(ui, atlas, &role, IconKey::role(role, set), look));
-        Some((image, egui::Vec2::splat(size)))
+        Some((image, size))
     });
     let crossed = !matches!(shown, Some((Some(_), _)));
     let button = match shown {
-        Some((Some(image), side)) => Button::new(egui::Atom::from(image).atom_size(side)),
-        Some((None, side)) => Button::new(egui::Atom::default().atom_size(side)),
+        // in its own shape in the middle of its square, unstretched
+        Some((Some(image), side)) => Button::new(in_icon_square(image, side)),
+        Some((None, side)) => Button::new(egui::Atom::default().atom_size(egui::Vec2::splat(side))),
         None => Button::new(()).min_size(egui::Vec2::splat(ui.spacing().interact_size.y)),
     };
     let response = ui.add(button.kind(ButtonKind::Tool).tab_stop());

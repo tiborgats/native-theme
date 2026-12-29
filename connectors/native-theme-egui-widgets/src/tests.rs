@@ -463,6 +463,132 @@ fn rects(out: &egui::FullOutput) -> Vec<egui::epaint::RectShape> {
         .collect()
 }
 
+/// Where `out` painted a picture inside `within`: each image, a textured rectangle.
+fn pictures_in(out: &egui::FullOutput, within: egui::Rect) -> Vec<egui::Rect> {
+    flat(&out.shapes)
+        .into_iter()
+        .filter_map(|shape| match shape {
+            egui::Shape::Rect(s) if s.brush.is_some() && within.contains_rect(s.rect) => {
+                Some(s.rect)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// An image loader for the tests, which have no SVG loader: every image white, square where
+/// `wide` is `None`, else half as high as it is wide where `Some(true)` and half as wide as it is
+/// high where `Some(false)`: the shape of an icon that is no square, as an SF Symbol's raster is
+/// not (on CI's macOS runner `pencil` wider than it is tall, `doc.on.doc` taller than wide).
+struct Shaped {
+    wide: Option<bool>,
+}
+
+impl egui::load::ImageLoader for Shaped {
+    fn id(&self) -> &'static str {
+        "native_theme_egui_widgets::tests::Shaped"
+    }
+
+    fn load(
+        &self,
+        _ctx: &egui::Context,
+        _uri: &str,
+        hint: egui::SizeHint,
+    ) -> egui::load::ImageLoadResult {
+        use egui::SizeHint;
+        let long = match hint {
+            // painted in the rect its own shape was fitted to
+            SizeHint::Size {
+                width,
+                height,
+                maintain_aspect_ratio: false,
+            } => return Self::picture([width, height]),
+            SizeHint::Size { width, height, .. } => width.max(height),
+            SizeHint::Width(long) | SizeHint::Height(long) => long,
+            SizeHint::Scale(_) => return Err(egui::load::LoadError::NotSupported),
+        };
+        let short = (long / 2).max(1);
+        Self::picture(match self.wide {
+            None => [long, long],
+            Some(true) => [long, short],
+            Some(false) => [short, long],
+        })
+    }
+
+    fn forget(&self, _uri: &str) {}
+
+    fn forget_all(&self) {}
+
+    fn byte_size(&self) -> usize {
+        0
+    }
+}
+
+impl Shaped {
+    fn picture([width, height]: [u32; 2]) -> egui::load::ImageLoadResult {
+        let side = |pixels: u32| {
+            usize::try_from(pixels).map_err(|e| egui::load::LoadError::Loading(e.to_string()))
+        };
+        let size = [side(width)?, side(height)?];
+        Ok(egui::load::ImagePoll::Ready {
+            image: std::sync::Arc::new(egui::ColorImage::filled(size, egui::Color32::WHITE)),
+        })
+    }
+}
+
+/// `pictures`, the one picture each of a button's runs with its image served square and then
+/// wider and taller than that ([`Shaped`]), and `boxes`, the button's place in each: whether the
+/// button keeps its size and the picture keeps its own shape, the square's side along its long
+/// side and half of it across, in the middle of the square's place (within half a pixel, as egui
+/// rounds a picture's place to the pixels). The misses, named by `name`.
+fn keeps_its_shape(
+    name: &str,
+    boxes: [egui::Rect; 3],
+    pictures: [&[egui::Rect]; 3],
+) -> Vec<String> {
+    let near = |a: f32, b: f32| (a - b).abs() <= 0.51;
+    let mut misses = Vec::new();
+    let [square_box, ..] = boxes;
+    let [square, ..] = pictures;
+    let &[square] = square else {
+        return vec![format!(
+            "{name}: one picture with a square image, {square:?}"
+        )];
+    };
+    if !near(square.width(), square.height()) {
+        misses.push(format!("{name}: a square image drawn {square:?}"));
+    }
+    let side = square.width();
+    for ((wide, shown), drawn) in [true, false]
+        .into_iter()
+        .zip(&boxes[1..])
+        .zip(&pictures[1..])
+    {
+        if !(near(shown.width(), square_box.width()) && near(shown.height(), square_box.height())) {
+            misses.push(format!(
+                "{name}, wide {wide}: {shown:?}, with a square image {square_box:?}"
+            ));
+        }
+        let &[picture] = *drawn else {
+            misses.push(format!("{name}, wide {wide}: one picture, {drawn:?}"));
+            continue;
+        };
+        let (long, across) = if wide {
+            (picture.width(), picture.height())
+        } else {
+            (picture.height(), picture.width())
+        };
+        let middle = (picture.center() - shown.center()) - (square.center() - square_box.center());
+        let centred = near(middle.x, 0.0) && near(middle.y, 0.0);
+        if !(near(long, side) && near(across, (side / 2.0).floor()) && centred) {
+            misses.push(format!(
+                "{name}, wide {wide}: drawn {picture:?}, the square image {square:?}"
+            ));
+        }
+    }
+    misses
+}
+
 /// How far past each side of its box `part`'s line reaches where its centre lies at the stated
 /// inset (`PartStyle::stroke_inset`; Breeze's frame pen, probe FP): half its width less the
 /// inset, 0 where none is stated or there is no line (radio: 1.001 at 0.5, 0.0005).

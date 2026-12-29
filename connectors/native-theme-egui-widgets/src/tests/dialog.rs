@@ -1026,6 +1026,35 @@ fn the_close_button_does_not_grow() -> TestResult {
     Ok(())
 }
 
+/// The close button lays its icon in the square of the icon's side, the picture in its own shape
+/// in the middle of it: with its image served square, then wider than it is tall and taller than
+/// wide ([`Shaped`]), the button is one size and the picture keeps the shape served, never
+/// stretched to the square as egui paints an image atom of a size of its own
+/// (`Atom::atom_size`) across that size. Under kde-breeze with the bundled Material set, whose
+/// `IconRole::WindowClose` the button shows; an SF Symbol's raster is no square.
+#[cfg(feature = "material-icons")]
+#[test]
+fn the_close_buttons_icon_keeps_its_shape_in_its_square() -> TestResult {
+    use native_theme_egui::native_theme::icons::IconSet;
+    let theme =
+        NtTheme::preset(Preset::KdeBreeze).with_transform(|r| r.icons.set = IconSet::Material);
+    let mut boxes = [egui::Rect::NOTHING; 3];
+    let mut pictures: [Vec<egui::Rect>; 3] = Default::default();
+    for (i, wide) in [None, Some(true), Some(false)].into_iter().enumerate() {
+        let stage = Stage::of(&theme);
+        stage
+            .ctx
+            .add_image_loader(std::sync::Arc::new(Shaped { wide }));
+        let shown = stage.settled();
+        boxes[i] = shown.button("Close")?;
+        pictures[i] = pictures_in(&shown.out, boxes[i]);
+    }
+    let [square, wide, tall] = &pictures;
+    let misses = keeps_its_shape("Close", boxes, [square, wide, tall]);
+    assert!(misses.is_empty(), "{misses:#?}");
+    Ok(())
+}
+
 /// An image loader for the tests: every image a white square, so that a button's tint is what is
 /// drawn.
 #[cfg(all(target_os = "linux", feature = "system-icons"))]

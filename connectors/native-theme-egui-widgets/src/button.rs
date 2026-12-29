@@ -306,6 +306,19 @@ fn map_images_in<'a>(
     });
 }
 
+/// `image`, an icon fitted in `side` square, as a button's atom in that square: the image in its
+/// own shape in the middle of it, in a nested `egui::ContainerAtom` ([`map_images`] reaches it).
+/// egui lays an image in the size it fits to, which is no square for an icon that is not, an SF
+/// Symbol's raster, so a button of it would be as high and as wide as that shape; an image atom
+/// of the square's size (`egui::AtomExt::atom_size`) is painted across the whole square,
+/// stretched.
+pub(crate) fn in_icon_square(image: egui::Image<'_>, side: f32) -> egui::Atom<'_> {
+    let square = egui::ContainerAtom::new(image)
+        .min_size(egui::Vec2::splat(side))
+        .align2(egui::Align2::CENTER_CENTER);
+    egui::Atom::container(square)
+}
+
 /// The room a text-only tool button keeps beside its label, `toolbar.button_label_spaces`, in
 /// advances of the space: `None` where the theme states none, `Err(home)` where it states one
 /// that is no length.
