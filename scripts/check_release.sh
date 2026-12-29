@@ -1384,8 +1384,10 @@ run_check "K251 replay ran (native-theme, Linux features)" \
 # widths, a colour combo box's end, a space's width; the dialog title's ink
 # at four fifths; the editable arrow's pixels right to left; a long group
 # box title; the unflagged carets and the wrapped lines' carets and
-# presses of a text area; a table's header labels in its frame's corners)
-# are
+# presses of a text area; the width of a bar's menu laid as a window below
+# scale 1, which needs iced_aw, so the step runs with the features of the
+# iced_aw, watch and native leg of the iced connector's configurations
+# below) are
 # checked only where the face iced's font system draws Noto Sans in is
 # static Noto Sans Regular (drop_down::tests::not_static_noto_sans), Hack
 # in static Hack Regular for the Hack row (not_static_regular), and
@@ -1396,7 +1398,7 @@ run_check "K251 replay ran (native-theme, Linux features)" \
 # with their output shown and fails on those lines.
 iced_noto_figures_ran() {
     local output
-    if ! output=$(cargo test -p native-theme-iced --lib -- --nocapture \
+    if ! output=$(cargo test -p native-theme-iced --lib --features iced_aw,watch,native -- --nocapture \
         widgets::drop_down::tests::echo_is_29_wide_as_k251_works_it_out \
         widgets::drop_down::tests::a_pair_kerned_across_a_word_break_is_measured_as_qt_kerns_it \
         widgets::drop_down::tests::a_line_of_two_scripts_is_boxed_by_its_items \
@@ -1424,7 +1426,8 @@ iced_noto_figures_ran() {
         widgets::text_area::tests::an_areas_line_of_both_directions_flags_its_caret_as_k808_reads \
         widgets::text_area::tests::a_caret_after_a_wrapped_space_stands_at_the_next_lines_start_as_k1093_reads \
         widgets::text_area::tests::a_press_past_a_wrapped_lines_end_goes_where_k1095_reads \
-        widgets::table::tests::every_table_keeps_inside_its_frames_corners \
+        widgets::menu::tests::below_one_a_bars_menu_is_laid_as_a_window \
+        widgets::menu::tests::below_one_an_own_bars_menu_is_laid_as_a_window \
         widgets::tooltip::tests::a_tip_s_lines_stand_on_qt_s_rows 2>&1); then
         printf "%s\n" "$output"
         return 1
@@ -1432,7 +1435,7 @@ iced_noto_figures_ran() {
     if printf "%s\n" "$output" | grep -E "not static (Noto Sans|Hack) Regular|not Fira Sans"; then
         return 1
     fi
-    if ! printf "%s\n" "$output" | grep -q "test result: ok. 29 passed"; then
+    if ! printf "%s\n" "$output" | grep -q "test result: ok. 30 passed"; then
         printf "%s\n" "$output"
         return 1
     fi
@@ -1460,7 +1463,7 @@ egui_noto_figures_ran() {
         printf "%s\n" "$output"
         return 1
     fi
-    if printf "%s\n" "$output" | grep "not static Noto Sans Regular\|skipped: the body face's own row"; then
+    if printf "%s\n" "$output" | grep -E "not static Noto Sans Regular|skipped: the body face's own row"; then
         return 1
     fi
     if ! printf "%s\n" "$output" | grep -q "test result: ok. 5 passed"; then
@@ -1708,23 +1711,21 @@ run_check "Noto Sans figures ran (native-theme-egui-widgets)" egui_widgets_noto_
 # icon-theme drop-down's reason for an undetected theme, past the window, and
 # twelve tests failed that passed here. scripts/run_in_runner_env.sh runs each
 # test binary in that environment (its header gives the evidence for each
-# part). Each connector's library tests as ci.yml's test-connectors job runs
-# them: iced, gpui and egui with their default features, the egui widgets
-# with all of theirs (the step their date picker's tests run in); in run
-# 52315536292 27 of iced's, one of gpui's, one of egui's and one of the egui
-# widgets' failed there that passed here, on Noto Sans and Breeze's icons
-# this host has and the runner lacks. Each showcase in every feature set
-# ci.yml's test-connectors job tests it with: the egui showcase with its defaults, none and all; the iced
-# showcase with its defaults and iced_aw, which it requires, and with
-# iced_aw, watch and native (without default features its required features
-# leave it out); the gpui showcase
-# with its defaults, with native and watch, which add to them, and on GPUI
-# Fast with native and watch. A test leg above builds each but the gpui
-# showcase's defaults, which the tests above leave to the native and watch
-# leg, so that one leg alone compiles the connector and the showcase again.
-# The per-commit subset skips the GPUI Fast leg, as it skips the GPUI Fast
-# test leg that builds it: there only the full run and CI check GPUI Fast in
-# the runner's environment. The egui showcase's `native` reads the desktop
+# part). Each leg is one of the `cargo test` commands of ci.yml's
+# test-connectors job, as it stands there: each connector's library, its
+# integration tests, its doctests and its showcase (the showcases are
+# `test = true`, so a run with no target named runs theirs where their
+# required features are on), in every configuration the job tests: iced with
+# its defaults, none, and iced_aw, watch and native, and its showcase with
+# iced_aw, which it requires; gpui with its defaults, official GPUI alone,
+# the default features but widgets, native and watch, and on GPUI Fast with
+# native and watch, and its showcase there with the default features but
+# widgets; egui and the egui widgets each with their defaults, none and all.
+# In run 52315536292 every connector job failed in its first step, on Noto
+# Sans and Breeze's icons this host has and the runner lacks, so none of
+# the steps after it ran there. The per-commit subset skips the two GPUI Fast
+# legs, as it skips the GPUI Fast test legs that build them: there only the
+# full run and CI check GPUI Fast in the runner's environment. The egui showcase's `native` reads the desktop
 # (the KDE and portal readers): the environment has no desktop name, kdeglobals
 # or session bus, the runner no desktop session (the installed software of its
 # image, Ubuntu 24.04 20261012.334, names none), and this host has no
@@ -1763,34 +1764,44 @@ elif [ "$runner_env_status" -ne 0 ]; then
     step_stop
 else
     run_tests "test (native-theme-iced, runner environment)" \
-        scripts/run_in_runner_env.sh test -p native-theme-iced --lib
-    run_tests "test (native-theme-gpui, runner environment)" \
-        scripts/run_in_runner_env.sh test -p native-theme-gpui --lib
-    run_tests "test (native-theme-egui, runner environment)" \
-        scripts/run_in_runner_env.sh test -p native-theme-egui --lib
-    run_tests "test (native-theme-egui-widgets, all features, runner environment)" \
-        scripts/run_in_runner_env.sh test -p native-theme-egui-widgets --lib --all-features
-    run_tests "test (egui showcase, runner environment)" \
-        scripts/run_in_runner_env.sh test -p native-theme-egui --example showcase-egui
-    run_tests "test (egui showcase, no features, runner environment)" \
-        scripts/run_in_runner_env.sh test -p native-theme-egui --no-default-features --example showcase-egui
-    run_tests "test (egui showcase, all features, runner environment)" \
-        scripts/run_in_runner_env.sh test -p native-theme-egui --all-features --example showcase-egui
+        scripts/run_in_runner_env.sh test -p native-theme-iced
+    run_tests "test (native-theme-iced, no features, runner environment)" \
+        scripts/run_in_runner_env.sh test -p native-theme-iced --no-default-features
+    run_tests "test (native-theme-iced, iced_aw, watch, native, runner environment)" \
+        scripts/run_in_runner_env.sh test -p native-theme-iced --features iced_aw,watch,native
     run_tests "test (iced showcase, iced_aw, runner environment)" \
         scripts/run_in_runner_env.sh test -p native-theme-iced --features iced_aw --example showcase-iced
-    run_tests "test (iced showcase, iced_aw, watch, native, runner environment)" \
-        scripts/run_in_runner_env.sh test -p native-theme-iced --features iced_aw,watch,native --example showcase-iced
-    run_tests "test (gpui showcase, runner environment)" \
-        scripts/run_in_runner_env.sh test -p native-theme-gpui --example showcase-gpui
-    run_tests "test (gpui showcase, native, watch, runner environment)" \
-        scripts/run_in_runner_env.sh test -p native-theme-gpui --features native,watch --example showcase-gpui
+    run_tests "test (native-theme-gpui, runner environment)" \
+        scripts/run_in_runner_env.sh test -p native-theme-gpui
+    run_tests "test (native-theme-gpui, official GPUI alone, runner environment)" \
+        scripts/run_in_runner_env.sh test -p native-theme-gpui --lib --no-default-features --features gpui-pre
+    run_tests "test (native-theme-gpui, default features but widgets, runner environment)" \
+        scripts/run_in_runner_env.sh test -p native-theme-gpui --all-targets --no-default-features --features "$GPUI_FEATURES_BUT_WIDGETS"
+    run_tests "test (native-theme-gpui, native, watch, runner environment)" \
+        scripts/run_in_runner_env.sh test -p native-theme-gpui --features native,watch
     if [[ $COMMIT_MODE ]]; then
-        printf "${DIM}test (gpui showcase, gpui-fast, native, watch, runner environment)${NC}\n"
-        print_skipped "test (gpui showcase, gpui-fast, native, watch, runner environment)"
+        printf "${DIM}test (native-theme-gpui, gpui-fast, native, watch, runner environment)${NC}\n"
+        print_skipped "test (native-theme-gpui, gpui-fast, native, watch, runner environment)"
+        printf "${DIM}test (gpui showcase, gpui-fast, default features but widgets, runner environment)${NC}\n"
+        print_skipped "test (gpui showcase, gpui-fast, default features but widgets, runner environment)"
     else
-        run_tests "test (gpui showcase, gpui-fast, native, watch, runner environment)" \
-            scripts/run_in_runner_env.sh test -p native-theme-gpui --features gpui-fast,native,watch --example showcase-gpui
+        run_tests "test (native-theme-gpui, gpui-fast, native, watch, runner environment)" \
+            scripts/run_in_runner_env.sh test -p native-theme-gpui --features gpui-fast,native,watch --all-targets
+        run_tests "test (gpui showcase, gpui-fast, default features but widgets, runner environment)" \
+            scripts/run_in_runner_env.sh test -p native-theme-gpui --example showcase-gpui --no-default-features --features "${GPUI_FEATURES_BUT_WIDGETS/gpui-pre/gpui-fast}"
     fi
+    run_tests "test (native-theme-egui, runner environment)" \
+        scripts/run_in_runner_env.sh test -p native-theme-egui
+    run_tests "test (native-theme-egui, no features, runner environment)" \
+        scripts/run_in_runner_env.sh test -p native-theme-egui --no-default-features
+    run_tests "test (native-theme-egui, all features, runner environment)" \
+        scripts/run_in_runner_env.sh test -p native-theme-egui --all-features
+    run_tests "test (native-theme-egui-widgets, runner environment)" \
+        scripts/run_in_runner_env.sh test -p native-theme-egui-widgets
+    run_tests "test (native-theme-egui-widgets, no features, runner environment)" \
+        scripts/run_in_runner_env.sh test -p native-theme-egui-widgets --no-default-features
+    run_tests "test (native-theme-egui-widgets, all features, runner environment)" \
+        scripts/run_in_runner_env.sh test -p native-theme-egui-widgets --all-features
 fi
 
 # ─────────────────────────────────────────────────────────────────────────────
