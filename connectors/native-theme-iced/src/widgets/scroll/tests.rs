@@ -1053,6 +1053,33 @@ fn floating_bars_show_while_the_pointer_is_over() -> TestResult {
     Ok(())
 }
 
+/// Under macos-tahoe, which states no fill for a handle off the pointer,
+/// the handle is in iced's own scroller's colour while the pointer is over
+/// the area and off its bar.
+#[test]
+fn an_unstated_handle_is_iceds_own() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::MacosTahoe).resolve(&ThemeContext::light());
+    assert!(r.scrollbar.overlay_mode);
+    let look = scroll_look(&r, WidgetState::NONE)?;
+    let [bar, _] = &*look.bars;
+    let [off_the_bar, ..] = &bar.thumbs;
+    assert_eq!(off_the_bar.fill(), None);
+    let content = Size::new(100.0, 1000.0);
+    let area = area(&r, WidgetState::NONE, Scroll::Vertical, content)?;
+    let mut window = Window::new(area, WINDOW)?;
+    let over = at(50.0, 50.0);
+    let _ = redraw(&mut window, over);
+    let shot = window.shot_under(1.0, over);
+    let x = (200.0 - bar.groove / 2.0) as u32;
+    let own = Theme::Light.extended_palette().background.strongest.color;
+    let [red, green, blue, _] = own.into_rgba8();
+    assert!(same(
+        window.pixel(&shot, 1.0, x, 20),
+        Some([red, green, blue])
+    ));
+    Ok(())
+}
+
 /// The floating bar of an inner area partly scrolled out of an outer one is
 /// drawn in what the outer one shows of it alone: over the outer area,
 /// where the inner one's upper part would stand, nothing is.

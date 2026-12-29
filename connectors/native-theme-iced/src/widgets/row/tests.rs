@@ -1,5 +1,87 @@
 use super::*;
 
+/// A bar 6 across and 100 long whose own corners are 2, in a frame of
+/// corners of 10: the part drawn on the roomier rectangle, the strip of 2 on
+/// the bar's other side, and what the strip is drawn on, shortened by 2 at
+/// each end in a corner, where the arc is `10 - sqrt(10² - 6²)` deep.
+#[test]
+fn a_bars_far_strip_goes_on_from_the_frames_arc() {
+    let rect = |[x, y, width, height]: [f32; 4]| Rectangle {
+        x,
+        y,
+        width,
+        height,
+    };
+    let right = [94.0, 0.0, 6.0, 100.0];
+    let left = [0.0, 0.0, 6.0, 100.0];
+    let bottom = [0.0, 94.0, 100.0, 6.0];
+    for (what, bounds, needed, radii, want) in [
+        (
+            "right, both ends",
+            right,
+            [0.0, 10.0, 10.0, 0.0],
+            [2.0, 10.0, 10.0, 2.0],
+            Some([
+                [96.0, 0.0, 4.0, 100.0],
+                [94.0, 0.0, 2.0, 100.0],
+                [94.0, 2.0, 6.0, 96.0],
+            ]),
+        ),
+        (
+            "left, its top",
+            left,
+            [10.0, 0.0, 0.0, 0.0],
+            [10.0, 2.0, 2.0, 2.0],
+            Some([
+                [0.0, 0.0, 4.0, 100.0],
+                [4.0, 0.0, 2.0, 100.0],
+                [0.0, 2.0, 6.0, 98.0],
+            ]),
+        ),
+        (
+            "bottom, both ends",
+            bottom,
+            [0.0, 0.0, 10.0, 10.0],
+            [2.0, 2.0, 10.0, 10.0],
+            Some([
+                [0.0, 96.0, 100.0, 4.0],
+                [0.0, 94.0, 100.0, 2.0],
+                [2.0, 94.0, 96.0, 6.0],
+            ]),
+        ),
+        (
+            "bottom, its left end",
+            bottom,
+            [0.0, 0.0, 0.0, 10.0],
+            [2.0, 2.0, 2.0, 10.0],
+            Some([
+                [0.0, 96.0, 100.0, 4.0],
+                [0.0, 94.0, 100.0, 2.0],
+                [2.0, 94.0, 98.0, 6.0],
+            ]),
+        ),
+        (
+            "right, square of its own",
+            right,
+            [0.0, 10.0, 10.0, 0.0],
+            [0.0, 10.0, 10.0, 0.0],
+            None,
+        ),
+        (
+            "right, shorter than the corner is wide",
+            [94.0, 0.0, 6.0, 12.0],
+            [0.0, 10.0, 0.0, 0.0],
+            [2.0, 10.0, 2.0, 2.0],
+            None,
+        ),
+    ] {
+        let bounds = rect(bounds);
+        let got =
+            roomier(bounds, needed).and_then(|roomier| far_strip(bounds, roomier, needed, radii));
+        assert_eq!(got, want.map(|parts| parts.map(rect)), "{what}");
+    }
+}
+
 /// A side the view cuts moves out by the cut, at most by the line's width,
 /// and a side the view shows whole stays, each of the four alone.
 #[test]

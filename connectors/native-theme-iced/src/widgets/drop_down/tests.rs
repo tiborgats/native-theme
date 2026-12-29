@@ -363,6 +363,25 @@ fn the_placeholder_is_the_combo_boxs() -> TestResult {
     Ok(())
 }
 
+/// A disabled drop-down's placeholder is the colour kde-breeze states for
+/// it (kde-more.md K896), not the enabled one's.
+#[test]
+fn a_disabled_placeholder_is_the_stated_one() -> TestResult {
+    for (context, hex) in [
+        (ThemeContext::light(), (0xc2, 0xc8, 0xce)),
+        (ThemeContext::dark(), (0x42, 0x46, 0x4a)),
+    ] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&context);
+        let want = crate::to_color(native_theme::Color::from_srgb8(hex.0, hex.1, hex.2, 0xff));
+        let look = drop_down_look(&r)?;
+        let off = look
+            .field(false, false, 0, 0, None)
+            .ok_or("no disabled look")?;
+        assert_eq!(off.placeholder, Some(want));
+    }
+    Ok(())
+}
+
 /// K197: a closed combo box's line changes in one frame each way, as
 /// Breeze's (`combo_box.field` states no fades and a transition of 0 ms).
 #[test]
