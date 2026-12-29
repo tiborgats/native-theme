@@ -1260,6 +1260,57 @@ fn a_half_scrolled_row_is_cut_by_the_view() -> TestResult {
     Ok(())
 }
 
+/// An ios-13 list's selected first row, its top at the view's, the
+/// frame's, as high as its label's line, 18, under the frame's corners of
+/// 9.5, is filled in a layer of its own and shows its label over the fill:
+/// the label's rows past the corner's arc are not the fill alone.
+#[test]
+fn a_row_filled_in_a_layer_of_its_own_shows_its_label() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::Ios13).resolve(&ThemeContext::light());
+    let look = list_look(&r, true)?;
+    // The list holds no focus: a selected row in a view without it.
+    let paint = (crate::widgets::rows::index_of(true, 0, 1))
+        .and_then(|i| look.rows.get(i))
+        .ok_or("no selected row")?;
+    assert!(
+        paint.under.is_none() && paint.look.fills_alone(),
+        "the selected row a fill alone, no corners, line or shadow of its own: {paint:?}"
+    );
+    let rows = (0..20).map(|_| ListRow::new(label("Typography"))).collect();
+    let (mut window, _) = list_of(&r, rows, Some(0), Length::Fixed(100.0))?;
+    let list = Layout::new(&window.node);
+    let view = (list.children().next())
+        .and_then(|frame| frame.children().next())
+        .ok_or("no view")?
+        .bounds();
+    let (_, laid) = nodes(&window);
+    let first = laid.first().ok_or("no row")?;
+    let row = first.bounds();
+    // Lower than its two rounded corners need: iced draws a corner no
+    // rounder than half the shorter side, so the fill is drawn in a layer
+    // of its own (`row::paint_square`).
+    assert_eq!(row.y, view.y, "the first row's top at the view's");
+    assert!(
+        row.height < 2.0 * look.inner_radius,
+        "the row {row:?} under corners of {}",
+        look.inner_radius
+    );
+    let title = first.children().next().ok_or("no label")?.bounds();
+    let shot = window.shot(1.0);
+    let xs = (view.x + look.inner_radius).ceil() as u32..(title.x + title.width).floor() as u32;
+    let ys = title.y.ceil() as u32..(title.y + title.height).floor() as u32;
+    let pixels: Vec<[u8; 3]> = ys
+        .flat_map(|y| xs.clone().map(move |x| (x, y)))
+        .filter_map(|(x, y)| window.pixel(&shot, 1.0, x, y))
+        .collect();
+    assert!(
+        pixels.iter().any(|pixel| Some(pixel) != pixels.first()),
+        "the fill alone in {title:?}: {:?}",
+        pixels.first()
+    );
+    Ok(())
+}
+
 /// The focus rectangle's line in kde-breeze dark, and the view's Base it
 /// stands on (K267: #23262a on #141618).
 const FOCUS_LINE: Color = Color::from_rgb8(0x23, 0x26, 0x2a);

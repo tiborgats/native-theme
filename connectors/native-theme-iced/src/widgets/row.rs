@@ -62,6 +62,18 @@ impl RowLook {
         self.text
     }
 
+    /// Whether the highlight is a fill alone, with no corners of its own,
+    /// no line and no shadow: one [`paint_fitted`] fills in a layer of its
+    /// own where the part of it shown is lower or narrower than its rounded
+    /// corners need ([`paint_square`]).
+    #[cfg(test)]
+    pub(crate) fn fills_alone(&self) -> bool {
+        !self.corners
+            && self.look.fill().is_some()
+            && !self.look.draws_line()
+            && !self.look.has_shadows()
+    }
+
     /// `row` inset by the margin on each side the part states one, as wide
     /// and as tall as `row` on a side it leaves unstated; no less than
     /// empty.
@@ -518,6 +530,23 @@ pub(crate) fn at_a_frames_corner(
     bounds
         .intersection(&view)
         .is_some_and(|shown| radii_within(shown, frame, inner_radius) != [0.0; 4])
+}
+
+/// Draws `over` in a layer of its own cut to the view `clip` where
+/// `cornered`, the parts under it lying at a corner of the frame, where a
+/// fill may be drawn in a layer of its own ([`at_a_frames_corner`]), else
+/// in the layer the parts were drawn in.
+pub(crate) fn over_the_parts<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    cornered: bool,
+    clip: Rectangle,
+    over: impl FnOnce(&mut Renderer),
+) {
+    if cornered {
+        renderer.with_layer(clip, over);
+    } else {
+        over(renderer);
+    }
 }
 
 /// Paints `look`, of a part that states no corners, on the part of `bounds`

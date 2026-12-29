@@ -22,7 +22,7 @@ use native_theme::{ResolvedTheme, WidgetState};
 use super::button::Icon;
 use super::drop_down::{Reveal, moved};
 use super::mark::MarkPaint;
-use super::row::{Fitted, RowLook, inside, paint_list_row};
+use super::row::{Fitted, RowLook, at_a_frames_corner, inside, over_the_parts, paint_list_row};
 use super::scroll::{
     Scroll, ScrollLook, offset_of, operate_disabled, reaches_disabled, scroll_with, take_operated,
     unfocus_disabled,
@@ -2789,7 +2789,9 @@ where
 
     /// The rows, each its own part, highlight, icon and label, and the
     /// section headers, in the view the scroll area shows; a row's
-    /// highlight meets the view's edge as the frame's inside.
+    /// highlight meets the view's edge as the frame's inside. At a corner
+    /// of the frame a row's label, icon and focus frame are drawn in a
+    /// layer made after its parts ([`over_the_parts`]).
     fn draw(
         &self,
         tree: &Tree,
@@ -2842,44 +2844,47 @@ where
                 );
             });
             let color = paint.look.text().map_or(style.text_color, ink);
-            let mut parts = node.children();
-            let label = parts.next();
-            if let Some(label) = label {
-                row.label.as_widget().draw(
-                    child,
-                    renderer,
-                    theme,
-                    &renderer::Style { text_color: color },
-                    label,
-                    cursor,
-                    &clip,
-                );
-            }
-            if let (Some(icon), Some(at)) = (&row.icon, parts.next()) {
-                let text = (!icon.own_colors).then_some(color);
-                paint
-                    .icon
-                    .draw_icon(renderer, &icon.handle, text, at.bounds(), clip);
-            }
-            if let Some(focus) = self.focus_frame(state, i, hovered) {
-                let item = label.map_or(bounds, |label| {
-                    item_box(
-                        bounds,
-                        label.bounds(),
-                        look.content,
-                        row.icon.is_some(),
-                        look.rtl,
-                    )
-                });
-                paint_list_row(
-                    renderer,
-                    item,
-                    clip,
-                    frame,
-                    look.inner_radius,
-                    (&paint.look, Some(focus)),
-                );
-            }
+            let cornered = at_a_frames_corner(bounds, clip, frame, look.inner_radius);
+            over_the_parts(renderer, cornered, clip, |renderer| {
+                let mut parts = node.children();
+                let label = parts.next();
+                if let Some(label) = label {
+                    row.label.as_widget().draw(
+                        child,
+                        renderer,
+                        theme,
+                        &renderer::Style { text_color: color },
+                        label,
+                        cursor,
+                        &clip,
+                    );
+                }
+                if let (Some(icon), Some(at)) = (&row.icon, parts.next()) {
+                    let text = (!icon.own_colors).then_some(color);
+                    paint
+                        .icon
+                        .draw_icon(renderer, &icon.handle, text, at.bounds(), clip);
+                }
+                if let Some(focus) = self.focus_frame(state, i, hovered) {
+                    let item = label.map_or(bounds, |label| {
+                        item_box(
+                            bounds,
+                            label.bounds(),
+                            look.content,
+                            row.icon.is_some(),
+                            look.rtl,
+                        )
+                    });
+                    paint_list_row(
+                        renderer,
+                        item,
+                        clip,
+                        frame,
+                        look.inner_radius,
+                        (&paint.look, Some(focus)),
+                    );
+                }
+            });
         }
         let header_style = renderer::Style {
             text_color: look.header.map_or(style.text_color, ink),

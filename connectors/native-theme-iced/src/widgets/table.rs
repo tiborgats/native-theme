@@ -25,8 +25,8 @@ use super::drop_down::{Reveal, moved};
 use super::list::{focus_states, frame_room, row_states as cell_row_states, row_under};
 use super::mark::{MarkPaint, Turn, Unwritten, Written};
 use super::row::{
-    Fitted, RowLook, at_a_frames_corner, fill_inside, inside, on_device_rows, paint_cell,
-    paint_edge_rows, paint_row,
+    Fitted, RowLook, at_a_frames_corner, fill_inside, inside, on_device_rows, over_the_parts,
+    paint_cell, paint_edge_rows, paint_row,
 };
 use super::rows::{
     Candidate, Current, FOCUS_STATES, FrameLook, Keys, Move, POINTER, RowPaint, RowSet, STATES,
@@ -3463,23 +3463,6 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
                 fill_inside(renderer, foot, clip, frame, look.inner_radius, color);
             });
         }
-    }
-}
-
-/// Draws `over` in a layer of its own cut to the view `clip` where
-/// `cornered`, the parts under it lying at a corner of the frame, where a
-/// fill may be drawn in a layer of its own ([`at_a_frames_corner`]), else
-/// in the layer the parts were drawn in.
-fn over_the_parts<Renderer: iced_core::Renderer>(
-    renderer: &mut Renderer,
-    cornered: bool,
-    clip: Rectangle,
-    over: impl FnOnce(&mut Renderer),
-) {
-    if cornered {
-        renderer.with_layer(clip, over);
-    } else {
-        over(renderer);
     }
 }
 
