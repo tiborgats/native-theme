@@ -886,7 +886,7 @@ pub(crate) fn listed(
             )
         },
         |home| {
-            leaves::how(&element.id, home)
+            leaves::shown(&element.id, home)
                 .unwrap_or(NO_ROUTE)
                 .to_string()
         },

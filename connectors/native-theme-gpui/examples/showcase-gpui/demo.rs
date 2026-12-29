@@ -14163,24 +14163,19 @@ fn tool_icon_tinted(
 
 /// What an icon of one colour is drawn in on a disabled tool button that
 /// stands alone, before its opacity, where the theme greys a disabled tool
-/// button's icon (kde-breeze, kde-more.md K224): the grey of the colour it
-/// has enabled. `toolbar.button_icon(DISABLED).color` is another button's,
-/// one in a tool bar, whose icon takes the bar's own disabled text before it
-/// is greyed. `None` where the theme states no greys.
+/// button's icon (kde-breeze, kde-more.md K224): `button.icon(DISABLED)`'s,
+/// the grey of the colour it has enabled, as a push button's icon.
+/// `toolbar.button_icon(DISABLED).color` is another button's, one in a tool
+/// bar, whose icon takes the bar's own disabled text before it is greyed.
+/// `None` where the theme states no greys.
 pub(crate) fn stand_alone_disabled_grey(r: &native_theme::ResolvedTheme) -> Option<Hsla> {
-    use native_theme::{IconRenderingMode, IconStated, icons::gray};
-    let disabled = r.toolbar.button_icon(WidgetState::DISABLED);
-    if !disabled.from_state.contains(IconStated::RENDERING_MODE)
-        || disabled.rendering_mode != IconRenderingMode::Grayscale
-    {
-        return None;
-    }
-    let icon = r.toolbar.button_icon(WidgetState::NONE);
-    if icon.stated.contains(IconStated::COLOR) {
-        return Some(info::stated(gray(icon.color)));
-    }
-    let label = r.toolbar.button_label(WidgetState::NONE);
-    native_theme_gpui::text_color_of(&label).map(|_| info::stated(gray(label.color)))
+    use native_theme::{IconRenderingMode, IconStated};
+    let icon = r.button.icon(WidgetState::DISABLED);
+    let ruled = |bit| icon.from_state.contains(bit);
+    (ruled(IconStated::COLOR)
+        && ruled(IconStated::RENDERING_MODE)
+        && icon.rendering_mode == IconRenderingMode::Grayscale)
+        .then(|| info::stated(icon.color))
 }
 
 /// The "icon colour" line of a tool button drawn in
@@ -14196,7 +14191,7 @@ fn stand_alone_grey_line(r: &native_theme::ResolvedTheme, grey: Hsla) -> String 
         String::new()
     };
     format!(
-        "{}, the grey of the icon's enabled colour{opacity}: the button stands alone, and toolbar.button_icon(DISABLED).color is the grey of an icon in a tool bar (kde-more.md K224)",
+        "{}, the grey of the icon's enabled colour{opacity}: the button stands alone, so it is button.icon(DISABLED).color; toolbar.button_icon(DISABLED).color is the grey of an icon in a tool bar (kde-more.md K224)",
         as_rgba(grey)
     )
 }

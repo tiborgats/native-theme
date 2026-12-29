@@ -6,10 +6,14 @@
 //! that sets it -- or says "not reachable" with the upstream line that keeps
 //! it out. Where the showcase could apply a home and does not, the line says
 //! so and names what is drawn instead. The lines are of the showcase with
-//! the `widgets` feature, the default; without it gpui-component's own
-//! controls stand in the place of `widgets::`'s. Upstream citations are to
+//! the `widgets` feature, the default; without it [`shown`] gives
+//! [`NO_WIDGETS`] in place of one that names a theme-drawn control. Upstream
+//! citations are to
 //! gpui-component 1.1.0, gpui-base 1.1.0 and gpui 0.3.0, but where one
 //! names its version.
+
+#[cfg(test)]
+mod tests;
 
 /// Each line as (element-id prefix, homes, line). The first entry whose
 /// prefix the hovered element's id starts with and whose homes hold the home
@@ -55,12 +59,12 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
             "button.body(NONE).corners",
             "button.body(NONE; variant=Flat).corners",
         ],
-        "not drawn: the Copy button is rounded by upstream's ButtonRounded::Medium, Theme::radius, which the connector sets from layout.corner_radius (gpui-component 0.10.0 button/button.rs, RenderOnce for Button; native-theme-gpui native-theme-gpui/mapping.rs, theme_scalars)",
+        "not drawn: the Copy button is rounded by upstream's ButtonRounded::Medium, Theme::radius, which the connector sets from layout.corner_radius (gpui-component 0.10.0 button/button.rs, RenderOnce for Button; native-theme-gpui/mapping.rs, theme_scalars)",
     ),
     (
         "chrome.info.copy",
         &["layout.corner_radius"],
-        "gpui: upstream's ButtonRounded::Medium, Theme::radius, which the connector sets from layout.corner_radius, rounds the Copy button, a Button whose refinement sets no corners (gpui-component 0.10.0 button/button.rs, RenderOnce for Button; native-theme-gpui native-theme-gpui/mapping.rs, theme_scalars; native-theme-gpui mapping/builders.rs, ghost_rest_within)",
+        "gpui: upstream's ButtonRounded::Medium, Theme::radius, which the connector sets from layout.corner_radius, rounds the Copy button, a Button whose refinement sets no corners (gpui-component 0.10.0 button/button.rs, RenderOnce for Button; native-theme-gpui/mapping.rs, theme_scalars; native-theme-gpui mapping/builders.rs, ghost_rest_within)",
     ),
     (
         "chrome.info.copy",
@@ -77,7 +81,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "chrome.page_tabs.menu.icon",
         &["button.label(NONE; variant=Flat).color"],
-        "gpui: the icon's colour at rest where no rule states button.icon(NONE; variant=Flat).color, widgets::Button's (ButtonLook::of)",
+        "gpui: widgets::Button's icon colour at rest, where no rule states button.icon(NONE; variant=Flat).color; else not drawn (ButtonLook::of)",
     ),
     (
         "chrome.page_tabs.menu.icon",
@@ -163,17 +167,31 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "basic.icons.save",
         &["colors.window.foreground_muted", "colors.disabled_opacity"],
-        "not drawn: the disabled widgets::Button takes toolbar.button_label's and toolbar.button_icon's colour for DISABLED, and button.disabled_opacity where stated (ButtonLook::of)",
+        "not drawn: the disabled widgets::Button takes toolbar.button_label's and toolbar.button_icon's colour for DISABLED, but for Save's icon where the theme greys it (kde-breeze), which takes button.icon(DISABLED).color (demo::stand_alone_disabled_grey), and button.disabled_opacity where stated (ButtonLook::of)",
     ),
     (
         "basic.icons.save",
         &["toolbar.button_icon(DISABLED).color"],
-        "gpui: widgets::Button's icon colour while disabled, where stated, else its label's there (ButtonLook::of); where the theme greys a disabled tool button's icon (kde-breeze), not drawn: it is the grey of an icon in a tool bar, and Save, which stands alone, shows the grey of its enabled colour, at toolbar.button_icon(DISABLED).opacity (demo::stand_alone_disabled_grey, kde-more.md K224)",
+        "gpui: widgets::Button's icon colour while disabled, where stated, else its label's there (ButtonLook::of); where the theme greys a disabled tool button's icon (kde-breeze), not drawn: it is the grey of an icon in a tool bar, and Save, which stands alone, shows button.icon(DISABLED).color, the grey of its enabled colour, at toolbar.button_icon(DISABLED).opacity (demo::stand_alone_disabled_grey, kde-more.md K224)",
     ),
     (
         "basic.icons.save",
         &["toolbar.button_label(NONE).color"],
-        "gpui: where the theme greys a disabled tool button's icon (kde-breeze), the colour whose grey Save's icon is drawn in, where toolbar.button_icon(NONE) states none (demo::stand_alone_disabled_grey, kde-more.md K224); else what toolbar.button_label is while disabled where the theme states no other there (ButtonLook::of)",
+        "gpui: through DISABLED alone: the disabled widgets::Button takes toolbar.button_label(DISABLED).color, which is this one only where no rule states another for the state, for its icon where toolbar.button_icon(DISABLED) states no colour (ButtonLook::of)",
+    ),
+    (
+        "basic.icons.save",
+        &[
+            "toolbar.button(NONE).fill",
+            "toolbar.button(NONE).stroke.color",
+            "toolbar.button(NONE).corners",
+        ],
+        AT_DISABLED,
+    ),
+    (
+        "basic.icons.save",
+        &["toolbar.button(NONE).stroke.width"],
+        LAID_WIDTH,
     ),
     ("chrome.toolbar.", TOOL_PUSH_HOMES, TOOL_PUSH_NOT_READ),
     ("basic.icons.", TOOL_PUSH_HOMES, TOOL_PUSH_NOT_READ),
@@ -191,9 +209,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
             "toolbar.button(PRESSED).fill",
             "toolbar.button(PRESSED).stroke.color",
             "toolbar.button(CHECKED).stroke.color",
-            "toolbar.button(HOVER|CHECKED).fill",
             "toolbar.button(HOVER|CHECKED).stroke.color",
-            "toolbar.button(PRESSED|CHECKED).fill",
             "toolbar.button(PRESSED|CHECKED).stroke.color",
             "toolbar.button(PRESSED|HOVER|CHECKED).stroke.color",
             "toolbar.button(DISABLED).fill",
@@ -202,8 +218,12 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     ),
     (
         "",
-        &["toolbar.button(CHECKED).fill"],
-        "gpui: widgets::Button's fill while the switch is on, where a rule states it for CHECKED, else gpui-component's own selected fill (native-theme-gpui native-theme-gpui/mapping.rs, selected_fill)",
+        &[
+            "toolbar.button(CHECKED).fill",
+            "toolbar.button(HOVER|CHECKED).fill",
+            "toolbar.button(PRESSED|CHECKED).fill",
+        ],
+        ON_FLAT_FILL,
     ),
     (
         "",
@@ -273,8 +293,12 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     ),
     (
         "chrome.status_bar.toggle",
-        &["button.body(CHECKED; variant=Flat).fill"],
-        "gpui: widgets::Button's fill while the side panel is open, where a rule states it for CHECKED, else gpui-component's own selected fill (native-theme-gpui native-theme-gpui/mapping.rs, selected_fill)",
+        &[
+            "button.body(CHECKED; variant=Flat).fill",
+            "button.body(HOVER|CHECKED; variant=Flat).fill",
+            "button.body(PRESSED|CHECKED; variant=Flat).fill",
+        ],
+        ON_FLAT_FILL,
     ),
     (
         "chrome.status_bar.toggle",
@@ -284,9 +308,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
             "button.body(PRESSED; variant=Flat).fill",
             "button.body(PRESSED; variant=Flat).stroke.color",
             "button.body(CHECKED; variant=Flat).stroke.color",
-            "button.body(HOVER|CHECKED; variant=Flat).fill",
             "button.body(HOVER|CHECKED; variant=Flat).stroke.color",
-            "button.body(PRESSED|CHECKED; variant=Flat).fill",
             "button.body(PRESSED|CHECKED; variant=Flat).stroke.color",
         ],
         BODY_IN_STATE,
@@ -349,13 +371,86 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     // --- button: the Basic page's push buttons, widgets::Button --------------------------
     (
         "basic.buttons.toggle_on",
-        &["button.body(CHECKED).fill"],
-        "gpui: widgets::Button's fill while it is on, where a rule states it for CHECKED, else gpui-component's own selected fill (native-theme-gpui native-theme-gpui/mapping.rs, selected_fill)",
+        &[
+            "button.body(CHECKED).fill",
+            "button.body(HOVER|CHECKED).fill",
+            "button.body(PRESSED|CHECKED).fill",
+        ],
+        "gpui: widgets::Button's fill in the state, where a rule states a fill for CHECKED; else button.body(PRESSED).fill, which a button that is on keeps under the pointer and pressed, gpui-component's own only where no rule states that either (native-theme-gpui widgets/button.rs, body_at; native-theme-gpui/mapping.rs, selected_fill)",
     ),
     (
         "basic.buttons.toggle_on",
         &["button.body(PRESSED).fill"],
-        "gpui: widgets::Button's fill while it is on where no rule states button.body(CHECKED).fill, as gpui-component's own selected fill is its pressed one (native-theme-gpui native-theme-gpui/mapping.rs, selected_fill)",
+        "gpui: widgets::Button's fill while it is on, where no rule states button.body(CHECKED).fill, as gpui-component fills a selected button as a pressed one; else not drawn (native-theme-gpui widgets/button.rs, body_at; native-theme-gpui/mapping.rs, selected_fill)",
+    ),
+    (
+        "basic.buttons.toggle_on",
+        &[
+            "button.body(NONE).stroke.color",
+            "button.body(HOVER).stroke.color",
+            "button.body(PRESSED).stroke.color",
+            "button.body(FOCUS_VISIBLE).stroke.color",
+            "button.body(NONE).corners",
+            "button.body(NONE).shadows",
+            "button.label(PRESSED).color",
+        ],
+        "gpui: through CHECKED alone: the widgets::Button that is on draws the state's look with CHECKED added, which is this one only where no rule states another for it (ButtonLook::of)",
+    ),
+    (
+        "basic.buttons.disabled",
+        &[
+            "button.body(NONE).stroke.color",
+            "button.body(NONE).corners",
+            "button.body(NONE).shadows",
+        ],
+        AT_DISABLED,
+    ),
+    (
+        "basic.buttons.primary",
+        &[
+            "button.body(NONE).stroke.color",
+            "button.body(HOVER).stroke.color",
+            "button.body(PRESSED).stroke.color",
+            "button.body(FOCUS_VISIBLE).stroke.color",
+            "button.body(NONE).corners",
+            "button.body(NONE).shadows",
+        ],
+        "gpui: through the primary variant alone, which a rule that names no variant states too: widgets::Button reads button.body at variant Primary (ButtonLook::of)",
+    ),
+    (
+        "basic.buttons.dialog_default",
+        &[
+            "button.body(NONE).stroke.color",
+            "button.body(HOVER).stroke.color",
+            "button.body(PRESSED).stroke.color",
+            "button.body(PRESSED).fill",
+            "button.body(FOCUS_VISIBLE).stroke.color",
+            "button.body(NONE).corners",
+            "button.body(NONE).shadows",
+            "button.label(NONE).color",
+            "button.label(PRESSED).color",
+        ],
+        "gpui: through DEFAULT alone where a rule states button.body(DEFAULT).fill, else through the primary variant alone: widgets::Button draws the state's look with DEFAULT added, or at variant Primary, which is this one only where no rule states another for it (demo::dialog_default_button; ButtonLook::of)",
+    ),
+    (
+        "basic.buttons.toggle_on",
+        &["button.body(NONE).stroke.width"],
+        LAID_WIDTH,
+    ),
+    (
+        "basic.buttons.disabled",
+        &["button.body(NONE).stroke.width"],
+        LAID_WIDTH,
+    ),
+    (
+        "basic.buttons.primary",
+        &["button.body(NONE).stroke.width"],
+        LAID_WIDTH,
+    ),
+    (
+        "basic.buttons.dialog_default",
+        &["button.body(NONE).stroke.width"],
+        LAID_WIDTH,
     ),
     (
         "basic.buttons.dialog_default",
@@ -364,7 +459,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
             "button.body(DEFAULT).stroke.color",
             "button.label(DEFAULT).color",
         ],
-        "gpui: widgets::Button's fill, line and label at DEFAULT, where a rule states button.body(DEFAULT).fill; else the button is the primary one (demo::dialog_default_button)",
+        "gpui: widgets::Button's fill, line and label at DEFAULT, where a rule states button.body(DEFAULT).fill; else not drawn, the button being the primary one (demo::dialog_default_button)",
     ),
     (
         "basic.buttons.dialog_default",
@@ -381,7 +476,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
             "button.body(FOCUS_VISIBLE; variant=Primary).stroke.width",
             "button.label(NONE; variant=Primary).color",
         ],
-        "gpui: widgets::Button's look in the state where the theme states no button.body(DEFAULT).fill, the button then being the primary one; else not drawn, the button being the standard one at DEFAULT (demo::dialog_default_button)",
+        "gpui: widgets::Button's look in the state, where no rule states button.body(DEFAULT).fill, the button then being the primary one; else not drawn, the button being the standard one at DEFAULT (demo::dialog_default_button)",
     ),
     (
         "",
@@ -393,9 +488,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
             "button.body(PRESSED).fill",
             "button.body(PRESSED).stroke.color",
             "button.body(CHECKED).stroke.color",
-            "button.body(HOVER|CHECKED).fill",
             "button.body(HOVER|CHECKED).stroke.color",
-            "button.body(PRESSED|CHECKED).fill",
             "button.body(PRESSED|CHECKED).stroke.color",
             "button.body(DISABLED).fill",
             "button.body(NONE; variant=Primary).fill",
@@ -453,7 +546,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["button.disabled_opacity"],
-        "gpui: fades the whole disabled widgets::Button, where stated (ButtonLook::of)",
+        "gpui: where stated, fades each part of the disabled widgets::Button that the theme gives no other look for DISABLED (native-theme-gpui widgets/dim.rs, Dim)",
     ),
     (
         "",
@@ -892,6 +985,11 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
         "gpui: the freedesktop theme the icon-theme Select names, by default the theme's (app.rs)",
     ),
     (
+        "basic.buttons.tooltip.bubble",
+        &["typography.line_height_multiplier"],
+        "gpui: the bubble's text's line height, tooltip.text's size by it where that states no line height (native_theme_gpui::geometry::tooltip)",
+    ),
+    (
         "basic.buttons",
         &["typography.line_height_multiplier"],
         "gpui: the label's line height (widgets::Button, ButtonLook::of)",
@@ -1261,7 +1359,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["input.disabled_opacity"],
-        "gpui: fades the whole disabled field once, where stated (native_theme_gpui::widgets::TextField::disabled)",
+        "gpui: where stated, fades once each part of the disabled field that the theme gives no other look for DISABLED (native_theme_gpui::widgets::TextField::disabled; native-theme-gpui widgets/dim.rs, Dim)",
     ),
     (
         "",
@@ -1747,12 +1845,12 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["list.highlight(SELECTED).fill"],
-        "gpui: the highlight's fill on the selected row (widgets::ListRow)",
+        "gpui: the highlight's fill on the selected row while the list has the focus; list.highlight(SELECTED|UNFOCUSED_VIEW).fill is drawn while it lacks it (widgets::ListRow)",
     ),
     (
         "",
         &["list.item_label(SELECTED).color"],
-        "gpui: the label's colour on the selected row (widgets::ListRow)",
+        "gpui: the label's colour on the selected row while the list has the focus; list.item_label(SELECTED|UNFOCUSED_VIEW).color is drawn while it lacks it (widgets::ListRow)",
     ),
     // --- menu: widgets::MenuBar, its titles, popup and rows ---------------------
     (
@@ -1776,7 +1874,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
             "menu_bar.bar(NONE).stroke.width",
             "menu_bar.bar(NONE).stroke.color",
         ],
-        "gpui: menu_bar.bar(NONE).stroke, the bar's own line on each side the theme states one, outside the titles and the padding, the bar higher or wider by it (adwaita: 1px below the titles, gnome-black-box.md GN-48); none where unstated (native-theme-gpui widgets/menu.rs, MenuBar)",
+        "gpui: menu_bar.bar(NONE).stroke, the bar's own line on each side the theme states one, outside the titles and the padding, the bar higher or wider by it (adwaita: 1px below the titles, gnome-black-box.md GN-48); none where unstated; drawn with the bar's fill by the row round the titles (demo::menu_bar, widgets::PartFrame), which widgets::MenuBar::unfilled leaves both to",
     ),
     (
         "chrome.menu_bar",
@@ -1832,7 +1930,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "chrome.menu_bar.",
         &["menu_bar.item(OPEN).fill"],
-        "gpui: menu_bar.item(OPEN).fill where a rule states it, the title's fill while its menu is open, under the pointer too; where none states it, gpui-component's own open title, a selected Ghost's secondary_active (gpui-component 0.10.0 menu/app_menu_bar.rs AppMenu::render, button/button.rs ButtonVariant::selected; MenuLook::of, MenuLook::title)",
+        "gpui: menu_bar.item(OPEN).fill where a rule states it, the title's fill while its menu is open, under the pointer too; where none states it, gpui-component's own open title, a selected Ghost's secondary_active, but menu.item(OPEN).fill where a rule states that and the theme states no look of a title in any state (gpui-component 0.10.0 menu/app_menu_bar.rs AppMenu::render, button/button.rs ButtonVariant::selected; native-theme-gpui widgets/menu.rs, MenuBar::title)",
     ),
     (
         "chrome.menu_bar.",
@@ -1847,7 +1945,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "chrome.menu_bar.",
         &["menu_bar.item_label(OPEN).color"],
-        "gpui: menu_bar.item_label(OPEN).color where a rule states it, the title's text while its menu is open, under the pointer too; where none states it, the title's text at rest, as a selected Ghost keeps its text (gpui-component 0.10.0 button/button.rs ButtonVariant::selected; MenuLook::of, MenuLook::title)",
+        "gpui: menu_bar.item_label(OPEN).color where a rule states it, the title's text while its menu is open, under the pointer too; where none states it, the title's text at rest where the theme states the open title's fill or no look of a title in any state, else gpui-component's own on its own open fill, a selected Ghost's secondary_foreground (gpui-component 0.10.0 button/button.rs ButtonVariant::selected; native-theme-gpui widgets/menu.rs, MenuBar::title)",
     ),
     (
         "chrome.menu_bar.",
@@ -2016,7 +2114,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
             "scrollbar.thumb(NONE).corners",
             "scrollbar.thumb(UNFOCUSED_VIEW).corners",
         ],
-        "gpui: not applied — gpui-base's thumb is rounded by layout.corner_radius (native-theme-gpui native-theme-gpui/mapping.rs, scrollbar_geometry)",
+        "gpui: not applied — gpui-base's thumb is rounded by layout.corner_radius (native-theme-gpui/mapping.rs, scrollbar_geometry)",
     ),
     (
         "",
@@ -2047,7 +2145,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
             "scrollbar.thumb(NONE).fill",
             "scrollbar.thumb(UNFOCUSED_VIEW).fill",
         ],
-        "gpui: gpui-base's thumb at rest is scrollbar.thumb(UNFOCUSED_VIEW).fill, the handle of a view without the focus, which is the plain thumb, scrollbar.thumb(NONE).fill, on a theme with no rule for that state, where the theme states it; where it does not, gpui-component's own scrollbar_thumb (native-theme-gpui native-theme-gpui/mapping.rs, thumb_at_rest; base_layer::scrollbar_styles)",
+        "gpui: gpui-base's thumb at rest is scrollbar.thumb(UNFOCUSED_VIEW).fill, the handle of a view without the focus, which is the plain thumb, scrollbar.thumb(NONE).fill, on a theme with no rule for that state, where the theme states it; where it does not, gpui-component's own scrollbar_thumb (native-theme-gpui/mapping.rs, thumb_at_rest; base_layer::scrollbar_styles)",
     ),
     (
         "",
@@ -2890,7 +2988,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["tooltip.panel.shadows"],
-        "gpui: native_theme_gpui::geometry::tooltip's shadow: shadow_md's layers in colors.shadow, or none",
+        "gpui: native_theme_gpui::geometry::tooltip's shadow: the layers as stated, none where stated as none; where unstated, shadow_md's layers in colors.shadow",
     ),
     (
         "",
@@ -2924,6 +3022,16 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
 
 /// A theme-drawn button's fill and line in a state.
 const BODY_IN_STATE: &str = "gpui: widgets::Button's body in the state, its fill and its line (native-theme-gpui widgets/button.rs, Button::built; widgets/frame.rs, PartFrame::answering)";
+
+/// What a flat or a tool button that is on is filled with, at rest, under the
+/// pointer and pressed.
+const ON_FLAT_FILL: &str = "gpui: widgets::Button's fill in the state while it is on, where a rule states a fill for CHECKED or button.body(PRESSED; variant=Flat).fill is none; else button.body(PRESSED; variant=Flat).fill, which a button that is on keeps under the pointer and pressed, gpui-component's own only where no rule states that either (native-theme-gpui widgets/button.rs, body_at; native-theme-gpui/mapping.rs, selected_fill)";
+
+/// How a disabled button takes a home of the enabled one's body.
+const AT_DISABLED: &str = "gpui: through DISABLED alone: the disabled widgets::Button draws its body at DISABLED, which is this one only where no rule states another for the state (ButtonLook::of)";
+
+/// What the resting line's width is to a button drawn in another look.
+const LAID_WIDTH: &str = "gpui: lays out the box: each stated padding side of widgets::Button lies inside the resting framed button's line, so no state moves it; the line itself is drawn as wide as the button's own state and variant state it (native-theme-gpui widgets/button.rs, Button::built)";
 
 /// The width of a theme-drawn button's line in a state.
 const BODY_LINE_WIDTH: &str = "gpui: the width of widgets::Button's line in the state, drawn inside its box, which is laid out by the resting framed button's line, so no state moves it (native-theme-gpui widgets/button.rs, Button::built)";
@@ -2971,10 +3079,10 @@ const COPY_LABEL_HOMES: &[&str] = &[
 const COPY_PANEL_LABEL: &str = "not drawn: the Copy button's label is the panel's text, lettered in sidebar.item_label(NONE).color, else upstream's sidebar_foreground, in every state, over the ghost variant's foreground (inspector.rs, listed_info; PanelLook::text)";
 
 /// A flat button's fill under the pointer, the Pages menu button's.
-const FLAT_GHOST_HOVER_FILL: &str = "gpui: the ghost variant's hover, ThemeColor secondary_hover, which native_theme_gpui::apply sets from button.body(HOVER; variant=Flat).fill where a rule states it for HOVER, else gpui-component's own (native-theme-gpui native-theme-gpui/mapping.rs, flat_button_states)";
+const FLAT_GHOST_HOVER_FILL: &str = "gpui: the ghost variant's hover, ThemeColor secondary_hover, which native_theme_gpui::apply sets from button.body(HOVER; variant=Flat).fill where a rule states it for HOVER, else gpui-component's own (native-theme-gpui/mapping.rs, flat_button_states)";
 
 /// A flat button's fill pressed, the Pages menu button's.
-const FLAT_GHOST_PRESSED_FILL: &str = "gpui: the ghost variant's active, ThemeColor secondary_active, which native_theme_gpui::apply sets from button.body(PRESSED; variant=Flat).fill where a rule states it for PRESSED, else gpui-component's own (native-theme-gpui native-theme-gpui/mapping.rs, flat_button_states)";
+const FLAT_GHOST_PRESSED_FILL: &str = "gpui: the ghost variant's active, ThemeColor secondary_active, which native_theme_gpui::apply sets from button.body(PRESSED; variant=Flat).fill where a rule states it for PRESSED, else gpui-component's own (native-theme-gpui/mapping.rs, flat_button_states)";
 
 /// A flat button's pressed outline colour, which a custom variant does not draw.
 const FLAT_PRESSED_EDGE_HOMES: &[&str] = &["button.body(PRESSED; variant=Flat).stroke.color"];
@@ -3006,6 +3114,51 @@ const COPY_OWN_PADDING: &str = "not drawn: the Copy button is a Size::Small Butt
 
 /// Why [`FLAT_FOCUS_HOMES`] are not drawn.
 const FLAT_FOCUS_RING: &str = "not reachable: a focused Button's border is gpui-component's own focus style, ThemeColor ring, not a stroke the theme states for the state (styled.rs, focus_style), drawn only while the last input was the keyboard, so after a key press and until the next pointer move or press (gpui-component/styled.rs, is_focus_visible)";
+
+/// The line of a home whose own names a theme-drawn control, in a build that
+/// has none.
+const NO_WIDGETS: &str = "gpui: this build has no `widgets` feature: gpui-component's own control, or the showcase's, stands here in place of the theme-drawn one, and takes the value only where ThemeColor, which native_theme_gpui::apply sets, a builder of native_theme_gpui::geometry or ::variants, or the showcase's own drawing carries it";
+
+/// The names a line of [`HOW`] cites the `widgets` module's code by.
+const OF_WIDGETS: &[&str] = &[
+    "widgets::",
+    "widgets/",
+    "ButtonLook",
+    "CheckboxLook",
+    "DropDownLook",
+    "MenuLook",
+    "ProgressBarLook",
+    "SeparatorLook",
+    "SliderLook",
+    "ThumbOutline",
+    "SpinnerLook",
+    "SwitchLook",
+    "SwitchLabelFont",
+    "TabLook",
+    "TabIndicator",
+    "demo::native_tab_bar",
+];
+
+/// What a line that says how both builds apply its home names the feature by.
+const OF_BOTH: &[&str] = &[
+    "without the widgets feature",
+    "without widgets",
+    "with widgets",
+];
+
+/// The line Widget Info shows for `home` of the element `element`: [`how`]'s,
+/// or [`NO_WIDGETS`] in a build without the `widgets` feature where that is
+/// of a theme-drawn control alone.
+pub fn shown(element: &str, home: &str) -> Option<&'static str> {
+    let names = |line: &str, names: &[&str]| names.iter().any(|name| line.contains(name));
+    how(element, home).map(|line| {
+        if cfg!(feature = "widgets") || !names(line, OF_WIDGETS) || names(line, OF_BOTH) {
+            line
+        } else {
+            NO_WIDGETS
+        }
+    })
+}
 
 /// The line for `home` of the element `element`, per [`HOW`].
 pub fn how(element: &str, home: &str) -> Option<&'static str> {

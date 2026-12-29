@@ -79,6 +79,10 @@ const SHOWCASE_FILES: &[(&str, &str)] = &[
         include_str!("../examples/showcase-gpui/info/leaves.rs"),
     ),
     (
+        "info/leaves/tests.rs",
+        include_str!("../examples/showcase-gpui/info/leaves/tests.rs"),
+    ),
+    (
         "info/mod.rs",
         include_str!("../examples/showcase-gpui/info/mod.rs"),
     ),
