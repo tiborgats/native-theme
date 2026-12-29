@@ -2291,11 +2291,11 @@ moves = [
   { row = "crate::widgets::DropDown, ComboBox (list row, current)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::DropDown, ComboBox (list row, current, pressed)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::menu (row, hovered)" },
-  { row = "crate::widgets::menu (title, hovered)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
-  { row = "crate::widgets::menu (title, hovered, its menu open)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
-  { row = "crate::widgets::menu (title, pressed)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
-  { row = "crate::widgets::menu (title, pressed, its menu open)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
-  { row = "crate::widgets::menu (title, rest, its menu open)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (title, hovered)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (title, hovered, its menu open)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (title, pressed)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (title, pressed, its menu open)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (title, rest, its menu open)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::aw::menu.path", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
   { row = "styles::menu.selected_background" },
 ]
@@ -2327,6 +2327,8 @@ moves = [
 leaves = ["menu.disabled_text_color"]
 moves = [
   { row = "crate::widgets::menu (label, disabled)" },
+  { row = "crate::widgets::menu (title, disabled)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (title, disabled, under the pointer)", except = ["kde-breeze/light", "kde-breeze/dark"] },
 ]
 
 [homes."menu.item_label(HOVER).color"]
@@ -2335,11 +2337,11 @@ moves = [
   { row = "crate::widgets::DropDown, ComboBox (list row, current)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::DropDown, ComboBox (list row, current, pressed)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::menu (label, hovered)" },
-  { row = "crate::widgets::menu (title, hovered)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
-  { row = "crate::widgets::menu (title, hovered, its menu open)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
-  { row = "crate::widgets::menu (title, pressed)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
-  { row = "crate::widgets::menu (title, pressed, its menu open)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
-  { row = "crate::widgets::menu (title, rest, its menu open)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (title, hovered)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (title, hovered, its menu open)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (title, pressed)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (title, pressed, its menu open)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (title, rest, its menu open)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::menu.selected_text_color" },
 ]
 
@@ -2348,6 +2350,7 @@ leaves = ["menu.font.color"]
 moves = [
   { row = "crate::widgets::DropDown, ComboBox (list row, rest)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::menu (label, rest)" },
+  { row = "crate::widgets::menu (title, rest)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::menu.text_color" },
 ]
 
@@ -2428,11 +2431,11 @@ moves = [
 
 [homes."menu_bar.item_label(NONE).color"]
 moves = [
-  { row = "crate::widgets::menu (title, hovered, its menu open)", except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
-  { row = "crate::widgets::menu (title, pressed)", except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
-  { row = "crate::widgets::menu (title, pressed, its menu open)", except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::menu (title, hovered, its menu open)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (title, pressed)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (title, pressed, its menu open)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::menu (title, rest)" },
-  { row = "crate::widgets::menu (title, rest, its menu open)", except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::menu (title, rest, its menu open)", except = ["kde-breeze/light", "kde-breeze/dark"] },
 ]
 
 [homes."menu_bar.item_label(OPEN).color"]
@@ -5124,8 +5127,11 @@ homes = ["menu.separator(NONE).fill"]
 [rows."crate::widgets::menu (shortcut, rest)"]
 homes = ["menu.shortcut(NONE).color"]
 
+[rows."crate::widgets::menu (title, disabled)"]
+homes = ["menu.item_label(DISABLED).color"]
+
 [rows."crate::widgets::menu (title, disabled, under the pointer)"]
-homes = ["menu_bar.item(HOVER).fill", "menu_bar.item_label(HOVER).color"]
+homes = ["menu.item_label(DISABLED).color", "menu_bar.item(HOVER).fill", "menu_bar.item_label(HOVER).color"]
 
 [rows."crate::widgets::menu (title, hovered)"]
 homes = ["menu.item(HOVER).fill", "menu.item_label(HOVER).color", "menu_bar.item(HOVER).fill", "menu_bar.item_label(HOVER).color"]
@@ -5140,7 +5146,7 @@ homes = ["menu.item(HOVER).fill", "menu.item_label(HOVER).color", "menu_bar.item
 homes = ["menu.item(HOVER).fill", "menu.item_label(HOVER).color", "menu_bar.item(HOVER).fill", "menu_bar.item(OPEN).fill", "menu_bar.item_label(HOVER).color", "menu_bar.item_label(NONE).color", "menu_bar.item_label(OPEN).color"]
 
 [rows."crate::widgets::menu (title, rest)"]
-homes = ["menu_bar.item_label(NONE).color"]
+homes = ["menu.item_label(NONE).color", "menu_bar.item_label(NONE).color"]
 
 [rows."crate::widgets::menu (title, rest, its menu open)"]
 homes = ["menu.item(HOVER).fill", "menu.item_label(HOVER).color", "menu_bar.item(HOVER).fill", "menu_bar.item(OPEN).fill", "menu_bar.item_label(HOVER).color", "menu_bar.item_label(NONE).color", "menu_bar.item_label(OPEN).color"]

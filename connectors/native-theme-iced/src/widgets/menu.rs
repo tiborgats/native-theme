@@ -28,7 +28,7 @@ use native_theme::fonts::{
 };
 use native_theme::{
     Corners, Direction, IconStated, MenuCheckStyle, PartStated, PartStyle, ResolvedTheme,
-    WidgetState,
+    TextStated, WidgetState,
 };
 
 #[cfg(test)]
@@ -2121,37 +2121,69 @@ pub fn style(
 /// and a disabled one's, `menu_bar.item_label(DISABLED).color` (core's
 /// `OsColors::kde_header_unread`, a Header text the reader could not read,
 /// and in an inactive window an inactive Header text that differs from the
-/// active one). Empty where `r` states both.
+/// active one). Empty where `r` states both. Where `r` states no look of a
+/// title in any state (no fill, line, corners or label colour of
+/// `menu_bar.item` and `menu_bar.item_label`; a padding is no look), the
+/// titles are drawn as a menu's rows, and a home is named only where
+/// `menu.item_label` states no colour for the state either.
 ///
 /// Requires the `iced_aw` feature.
 #[must_use]
 pub fn menu_bar_title_unmapped(r: &ResolvedTheme) -> Vec<crate::Unmapped> {
+    let own = states_titles(r);
     [
         (WidgetState::NONE, "menu_bar.item_label(NONE).color"),
         (WidgetState::DISABLED, "menu_bar.item_label(DISABLED).color"),
     ]
     .into_iter()
-    .filter(|&(state, _)| text_color_of(&r.menu_bar.item_label(state)).is_none())
+    .filter(|&(state, _)| {
+        let label = if own {
+            r.menu_bar.item_label(state)
+        } else {
+            r.menu.item_label(state)
+        };
+        text_color_of(&label).is_none()
+    })
     .map(|(_, home)| crate::Unmapped(home))
     .collect()
 }
 
-/// The style of a menu bar's title `index`, from the title's own parts
-/// alone: no fill at rest, its label `menu_bar.item_label(NONE).color`;
-/// under the pointer `menu_bar.item(HOVER).fill`, lettered
+/// Whether the theme states a look of its menu bar's titles in any state: a
+/// fill, a line, corners or a label colour. A padding is no look: adwaita
+/// states one alone.
+fn states_titles(r: &ResolvedTheme) -> bool {
+    let look = PartStated::FILL | PartStated::STROKE | PartStated::CORNERS;
+    [
+        WidgetState::NONE,
+        WidgetState::HOVER,
+        WidgetState::PRESSED,
+        WidgetState::OPEN,
+        WidgetState::DISABLED,
+    ]
+    .into_iter()
+    .any(|state| {
+        r.menu_bar.item(state).stated.intersects(look)
+            || (r.menu_bar.item_label(state).stated).contains(TextStated::COLOR)
+    })
+}
+
+/// The style of a menu bar's title `index`. Its look is one theme's word,
+/// taken as a whole: where the theme states a look of a title in any state
+/// ([`states_titles`]; kde-breeze), from the title's own parts alone: no
+/// fill at rest, its label `menu_bar.item_label(NONE).color`; under the
+/// pointer `menu_bar.item(HOVER).fill`, lettered
 /// `menu_bar.item_label(HOVER).color`; while its menu is open (`open`) or
 /// the title is pressed `menu_bar.item(OPEN).fill`, else the hover fill,
 /// lettered `menu_bar.item_label(OPEN).color`, else the hover label; in a
 /// disabled bar `menu_bar.item(DISABLED).fill`, lettered
 /// `menu_bar.item_label(DISABLED).color`, the title `open` names, there the
 /// one under the pointer, asked with `HOVER` too; rounded by
-/// `menu_bar.item(NONE).corners`; each property a status leaves unstated
-/// iced's own flat button's (`button::text`), not a menu row's. Where the
-/// theme states nothing of its titles, neither `menu_bar.item(HOVER)` nor
-/// its label (windows-11, the macOS presets, material-3), a title under the
-/// pointer or open is lit as a menu's row, by `menu.item(HOVER).fill`
-/// lettered `menu.item_label(HOVER).color`, and rounded by
-/// `menu.item(NONE).corners`, else `menu.panel(NONE).corners`.
+/// `menu_bar.item(NONE).corners`. Where it states none (adwaita,
+/// windows-11, the macOS presets, material-3, ios-13), as a menu's row, from
+/// `menu.item` and `menu.item_label` in the same states, a disabled title
+/// alike under the pointer and away from it, rounded by
+/// `menu.item(NONE).corners`, else `menu.panel(NONE).corners`. Each property
+/// a status leaves unstated is iced's own flat button's (`button::text`).
 fn title_style(
     r: &ResolvedTheme,
     index: usize,
@@ -2161,38 +2193,47 @@ fn title_style(
 > {
     use iced_widget::button::{self, Status};
     let (b, m) = (&r.menu_bar, &r.menu);
-    let label = text_color_of(&b.item_label(WidgetState::NONE));
-    let lit = b.item(WidgetState::HOVER);
-    let lit_label = b.item_label(WidgetState::HOVER);
-    // A theme that says nothing of its titles lights them as its rows.
-    let (hover, hover_label, corners) = if lit.stated.is_empty() && lit_label.stated.is_empty() {
-        let (item, panel) = (m.item(WidgetState::NONE), m.panel(WidgetState::NONE));
+    let own = states_titles(r);
+    let in_state_of = |state: WidgetState, [title, row]: [&'static str; 2]| -> Mapped<_> {
+        let (item, label, home) = if own {
+            (b.item(state), b.item_label(state), title)
+        } else {
+            (m.item(state), m.item_label(state), row)
+        };
+        Ok((state_fill_of(&item, home)?, state_text_color_of(&label)))
+    };
+    let (label, corners) = if own {
         (
-            state_fill_of(&m.item(WidgetState::HOVER), "menu.item(HOVER).fill")?,
-            state_text_color_of(&m.item_label(WidgetState::HOVER)),
-            radius_of(&item).or_else(|| radius_of(&panel)),
+            text_color_of(&b.item_label(WidgetState::NONE)),
+            radius_of(&b.item(WidgetState::NONE)),
         )
     } else {
         (
-            state_fill_of(&lit, "menu_bar.item(HOVER).fill")?,
-            state_text_color_of(&lit_label),
-            radius_of(&b.item(WidgetState::NONE)),
+            text_color_of(&m.item_label(WidgetState::NONE)),
+            radius_of(&m.item(WidgetState::NONE))
+                .or_else(|| radius_of(&m.panel(WidgetState::NONE))),
         )
     };
-    let open_fill =
-        state_fill_of(&b.item(WidgetState::OPEN), "menu_bar.item(OPEN).fill")?.or(hover);
-    let open_label = state_text_color_of(&b.item_label(WidgetState::OPEN)).or(hover_label);
-    let disabled = |state: WidgetState, home: &'static str| -> Mapped<_> {
-        let label = state_text_color_of(&b.item_label(state));
-        Ok((state_fill_of(&b.item(state), home)?, label))
+    let (hover, hover_label) = in_state_of(
+        WidgetState::HOVER,
+        ["menu_bar.item(HOVER).fill", "menu.item(HOVER).fill"],
+    )?;
+    let (open_fill, open_label) = in_state_of(
+        WidgetState::OPEN,
+        ["menu_bar.item(OPEN).fill", "menu.item(OPEN).fill"],
+    )?;
+    let (open_fill, open_label) = (open_fill.or(hover), open_label.or(hover_label));
+    let off = in_state_of(
+        WidgetState::DISABLED,
+        ["menu_bar.item(DISABLED).fill", "menu.item(DISABLED).fill"],
+    )?;
+    let off_pointed = if own {
+        let state = WidgetState::DISABLED | WidgetState::HOVER;
+        in_state_of(state, ["menu_bar.item(HOVER|DISABLED).fill"; 2])?
+    } else {
+        off
     };
-    let disabled = [
-        disabled(WidgetState::DISABLED, "menu_bar.item(DISABLED).fill")?,
-        disabled(
-            WidgetState::DISABLED | WidgetState::HOVER,
-            "menu_bar.item(HOVER|DISABLED).fill",
-        )?,
-    ];
+    let disabled = [off, off_pointed];
     Ok(move |theme: &Theme, status: Status| {
         let shown = match status {
             Status::Disabled => status,
@@ -2404,14 +2445,13 @@ where
             Item::with_menu(title, menu_of(&look, entries, Some(top), (0, Some(&spots))))
         });
     }
+    let part = r.menu_bar.bar(WidgetState::NONE);
+    let row = row_of(&part, look.rtl);
     // The menus paint their panels themselves, as KDE lays a window.
+    let style = style(r)?;
     let mut bar = MenuBar::new(roots)
-        .padding(crate::padding_with(
-            &r.menu_bar.bar(WidgetState::NONE),
-            0.0,
-            Padding::ZERO,
-        ))
-        .style(style(r)?);
+        .padding(crate::padding_with(&part, 0.0, Padding::ZERO))
+        .style(under_the_titles(style.clone(), row));
     if let Some(gap) = r.menu_bar.item_gap {
         if !(gap.is_finite() && gap >= 0.0) {
             return Err(crate::Unmapped("menu_bar.item_gap"));
@@ -2419,9 +2459,7 @@ where
         bar = bar.spacing(gap);
     }
     let wait = |ms: Option<u32>| ms.map(|ms| Duration::from_millis(u64::from(ms)));
-    let part = r.menu_bar.bar(WidgetState::NONE);
     let titles = Element::new(Titles {
-        row: row_of(&part, look.rtl),
         content: bar.into(),
         open,
         empty,
@@ -2433,25 +2471,74 @@ where
         enabled: true,
         look: Some(look),
     });
-    lined(part, "menu_bar.bar(NONE)", titles)
+    lined(part, "menu_bar.bar(NONE)", in_its_row(titles, style, row))
 }
 
 /// The end of its row the bar `part` has its titles at, where it is as wide
 /// as the row: where it has a line, which runs along the whole row and not
 /// under the titles alone, as a GtkPopoverMenuBar's does (GN-48).
-fn row_of(part: &PartStyle, rtl: bool) -> Option<Side> {
+fn row_of(part: &PartStyle, rtl: bool) -> Option<alignment::Horizontal> {
     (!matches!(part.stroke, native_theme::Stroke::None)).then_some(if rtl {
-        Side::Right
+        alignment::Horizontal::Right
     } else {
-        Side::Left
+        alignment::Horizontal::Left
     })
 }
 
-/// An end of a menu bar's row.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Side {
-    Left,
-    Right,
+/// The style of `iced_aw`'s bar of a bar styled `style`: that style, but
+/// where the bar is as wide as its `row` ([`row_of`]) with nothing drawn
+/// under the titles, the row's box ([`in_its_row`]) drawing it.
+fn under_the_titles(
+    style: impl Fn(&Theme, iced_aw::style::Status) -> iced_aw::style::menu_bar::Style + Clone,
+    row: Option<alignment::Horizontal>,
+) -> impl Fn(&Theme, iced_aw::style::Status) -> iced_aw::style::menu_bar::Style + Clone {
+    move |theme, status| {
+        let style = style(theme, status);
+        if row.is_none() {
+            return style;
+        }
+        iced_aw::style::menu_bar::Style {
+            bar_background: Background::Color(Color::TRANSPARENT),
+            bar_border: Border::default(),
+            bar_shadow: iced_core::Shadow::default(),
+            ..style
+        }
+    }
+}
+
+/// `titles`, a bar styled `style`, in the box its line is drawn round: as
+/// wide as the titles, or, where the bar is as wide as its `row`
+/// ([`row_of`]), as that, filled as the bar, the titles at the row's end
+/// the bar has them at. The bar itself stays as wide as its titles:
+/// `iced_aw` takes a press, a release and a move anywhere in its bar as the
+/// bar's own (iced_aw 0.14.1 `MenuBar::update`), so that the row's empty
+/// part, were it the bar's, would open it with no title pressed.
+fn in_its_row<'a, Message, Renderer>(
+    titles: Element<'a, Message, Theme, Renderer>,
+    style: impl Fn(&Theme, iced_aw::style::Status) -> iced_aw::style::menu_bar::Style + 'a,
+    row: Option<alignment::Horizontal>,
+) -> Element<'a, Message, Theme, Renderer>
+where
+    Message: 'a,
+    Renderer: iced_core::Renderer + 'a,
+{
+    let boxed = iced_widget::container(titles);
+    let Some(side) = row else {
+        return boxed.into();
+    };
+    boxed
+        .width(Length::Fill)
+        .align_x(side)
+        .style(move |theme: &Theme| {
+            let bar = style(theme, iced_aw::style::Status::Active);
+            iced_widget::container::Style {
+                background: Some(bar.bar_background),
+                border: bar.bar_border,
+                shadow: bar.bar_shadow,
+                ..iced_widget::container::Style::default()
+            }
+        })
+        .into()
 }
 
 /// A [`mnemonic_bar`]'s title: the text its label shows, laid out as the
@@ -2647,9 +2734,10 @@ where
         "menu_bar.bar(DISABLED).fill",
     )?;
     let part = r.menu_bar.bar(WidgetState::DISABLED);
-    let bar = MenuBar::new(roots).style(crate::toolkit::styles::aw::menu_from(&source));
+    let row = row_of(&part, look.rtl);
+    let style = crate::toolkit::styles::aw::menu_from(&source);
+    let bar = MenuBar::new(roots).style(under_the_titles(style.clone(), row));
     let titles = Element::new(Titles {
-        row: row_of(&part, look.rtl),
         content: bar.into(),
         open: pointed,
         empty: Vec::new(),
@@ -2661,7 +2749,11 @@ where
         enabled: false,
         look: None,
     });
-    lined(part, "menu_bar.bar(DISABLED)", titles)
+    lined(
+        part,
+        "menu_bar.bar(DISABLED)",
+        in_its_row(titles, style, row),
+    )
 }
 
 /// `bar`, a menu bar, with the rest of its part `part` that `iced_aw`'s
@@ -2735,9 +2827,6 @@ where
 /// cell holds the title under the pointer as drawn.
 struct Titles<'a, Message, Renderer> {
     content: Element<'a, Message, Theme, Renderer>,
-    /// Where the bar is as wide as its row, the end its titles stand at
-    /// ([`row_of`]); else it is as wide as its titles.
-    row: Option<Side>,
     open: Rc<Cell<Option<usize>>>,
     /// Whether each title, from the bar's left edge, has no entries.
     empty: Vec<bool>,
@@ -3217,15 +3306,11 @@ where
     }
 
     fn size(&self) -> Size<Length> {
-        let bar = self.content.as_widget().size();
-        match self.row {
-            Some(_) => Size::new(Length::Fill, bar.height),
-            None => bar,
-        }
+        self.content.as_widget().size()
     }
 
     fn size_hint(&self) -> Size<Length> {
-        self.size()
+        self.content.as_widget().size_hint()
     }
 
     fn layout(
@@ -3234,24 +3319,10 @@ where
         renderer: &Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
-        let Some(child) = tree.children.first_mut() else {
-            return layout::Node::new(Size::ZERO);
-        };
-        let bar = self.content.as_widget_mut().layout(child, renderer, limits);
-        let width = limits.max().width;
-        let room = width - bar.size().width;
-        // `iced_aw` lays a bar no wider than its titles, `Fill` too.
-        let moved = match self.row {
-            Some(side) if width.is_finite() && room > 0.0 => match side {
-                Side::Left => 0.0,
-                Side::Right => room,
-            },
-            _ => return bar,
-        };
-        let titles = (bar.children().iter())
-            .map(|title| title.clone().translate(Vector::new(moved, 0.0)))
-            .collect();
-        layout::Node::with_children(Size::new(width, bar.size().height), titles)
+        match tree.children.first_mut() {
+            Some(child) => self.content.as_widget_mut().layout(child, renderer, limits),
+            None => layout::Node::new(Size::ZERO),
+        }
     }
 
     fn draw(

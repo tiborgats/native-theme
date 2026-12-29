@@ -51,6 +51,7 @@ fn titles(window: &Window<'_>) -> Vec<Rectangle> {
     Layout::new(&window.node)
         .children()
         .next()
+        .and_then(|row| row.children().next())
         .and_then(|bar| bar.children().next())
         .map(|slice| slice.children().map(|title| title.bounds()).collect())
         .unwrap_or_default()
@@ -1562,9 +1563,10 @@ fn a_title_without_a_padding_takes_the_rows() -> TestResult {
     Ok(())
 }
 
-/// Where the theme states nothing of its titles (windows-11, the macOS
-/// presets, material-3), a title under the pointer and an open one are lit
-/// and rounded as a menu's row; where it states them, by their own parts
+/// Where the theme states no look of its titles (windows-11, the macOS
+/// presets, material-3, ios-13, and adwaita, which states their padding
+/// alone, GN-48), a title is lettered, and under the pointer and open lit
+/// and rounded, as a menu's row; where it states one, by their own parts
 /// alone.
 #[test]
 fn a_title_the_theme_says_nothing_of_is_lit_as_a_row() -> TestResult {
@@ -1581,10 +1583,34 @@ fn a_title_the_theme_says_nothing_of_is_lit_as_a_row() -> TestResult {
         );
         Ok((style.background, style.text_color, style.border.radius))
     };
-    for preset in [Preset::Windows11, Preset::MacosTahoe, Preset::Material3] {
+    for preset in [
+        Preset::Adwaita,
+        Preset::Windows11,
+        Preset::MacosMonterey,
+        Preset::MacosTahoe,
+        Preset::Material3,
+        Preset::Ios13,
+    ] {
         for context in [ThemeContext::light(), ThemeContext::dark()] {
             let r = native_theme::Theme::preset(preset).resolve(&context);
             let what = format!("{preset:?} {:?}", r.context.scheme);
+            assert!(!states_titles(&r), "{what}");
+            let quiet = title_style(&r, 0, Rc::new(Cell::new(None)))?;
+            for (status, label) in [
+                (
+                    Status::Active,
+                    crate::text_color_of(&r.menu.item_label(WidgetState::NONE)),
+                ),
+                (
+                    Status::Disabled,
+                    state_text_color_of(&r.menu.item_label(WidgetState::DISABLED)),
+                ),
+            ] {
+                if let Some(label) = label {
+                    let got = quiet(&Theme::Light, status).text_color;
+                    assert_eq!(got, label, "{what} {status:?}");
+                }
+            }
             let row = r.menu.item(WidgetState::HOVER);
             let fill = crate::state_fill_of(&row, "fill")?.ok_or("no lit row")?;
             let radius = crate::radius_of(&r.menu.item(WidgetState::NONE))
@@ -1695,6 +1721,54 @@ fn a_bar_with_a_line_is_as_wide_as_its_row() -> TestResult {
     Ok(())
 }
 
+/// The empty part of the row adwaita's bar fills (GN-48) is no part of the
+/// bar to the pointer: a press and a release on it are left to what lies
+/// behind the bar, a window's drag area, and the pointer moved from there
+/// onto a title opens no menu; and a menu open stays open while the pointer
+/// crosses it.
+#[test]
+fn the_row_beside_the_titles_takes_no_press() -> TestResult {
+    for direction in [native_theme::Direction::Ltr, native_theme::Direction::Rtl] {
+        let context = ThemeContext::light().with_direction(direction);
+        let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&context);
+        let mut window = bar_of(&r, file_rows(&r))?;
+        let titles = titles(&window);
+        let file = *match direction {
+            native_theme::Direction::Rtl => titles.last(),
+            _ => titles.first(),
+        }
+        .ok_or("no title")?;
+        let row = Layout::new(&window.node)
+            .children()
+            .next()
+            .ok_or("no bar")?
+            .bounds();
+        let beside = Point::new(row.center_x(), file.center_y());
+        assert!(
+            row.contains(beside) && titles.iter().all(|title| !title.contains(beside)),
+            "{direction:?}: {beside:?} in {row:?} beside {titles:?}"
+        );
+        hover(&mut window, beside);
+        for event in [
+            mouse::Event::ButtonPressed(mouse::Button::Left),
+            mouse::Event::ButtonReleased(mouse::Button::Left),
+        ] {
+            let (captured, _) = send_told(&mut window, Event::Mouse(event), at(beside));
+            assert!(!captured, "{direction:?}: {event:?} is the bar's");
+        }
+        hover(&mut window, file.center());
+        assert!(
+            open(&mut window).is_empty(),
+            "{direction:?}: a menu opened with no title pressed"
+        );
+        let _ = click(&mut window, file.center());
+        assert_eq!(open(&mut window).len(), 1, "{direction:?}: File's menu");
+        hover(&mut window, beside);
+        assert_eq!(open(&mut window).len(), 1, "{direction:?}: File's menu");
+    }
+    Ok(())
+}
+
 /// Review 55b, S3: an outer shadow stated on `menu_bar.bar` is drawn round
 /// the bar, under it (a black one 4 below with no blur shows under the
 /// bar's foot, where nothing shows without it), and an inner one, which
@@ -1754,7 +1828,8 @@ fn the_bars_stated_outer_shadow_is_drawn_and_an_inner_one_unmapped() -> TestResu
 /// No title is a Tab stop, and a title with no message looks enabled: it
 /// is drawn at rest in the title's own label colour (kde-breeze's
 /// `menu_bar.item_label` at rest, #232629, K809), and where a theme states
-/// none in iced's own flat button's, not in a menu row's.
+/// no look of its titles in a menu row's, iced's own flat button's where
+/// that is unstated too.
 #[test]
 fn tab_stops_at_no_title() -> TestResult {
     use iced_widget::button::Status;
@@ -1774,9 +1849,10 @@ fn tab_stops_at_no_title() -> TestResult {
         if crate::text_color_of(&r.menu_bar.item_label(WidgetState::NONE)).is_none() {
             unstated += 1;
             let style = title_style(&r, 0, Rc::new(Cell::new(None)))?;
+            let row = crate::text_color_of(&r.menu.item_label(WidgetState::NONE));
             assert_eq!(
-                style(&Theme::Light, Status::Active).text_color,
-                own,
+                Some(style(&Theme::Light, Status::Active).text_color),
+                row.or(Some(own)),
                 "{preset:?}"
             );
         }

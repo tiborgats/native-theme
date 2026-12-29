@@ -823,8 +823,9 @@ let controls: Column<'_, Message> = column![
   `list.header_align` and the sort arrow `marks.arrow` at `list.sort_arrow`'s
   size and stroke (kde-breeze 10 and 1.0, K817; else the chevron's), turned by `list.ascending_arrow_up` (none where unstated);
   the cells highlighted one by one, square, the grid in `list.grid_color`
-  where `list.grid_shown` (iced's own 1 px grid where unstated),
-  `list.grid_width` wide and a header's section line
+  where `list.grid_shown`, `list.grid_width` wide (else
+  `separator.thickness`; where the theme states neither, the line between two
+  columns and the one under the headers alone) and a header's section line
   `list.header_separator(NONE).min_size[0]` where stated (kde-breeze 1 and
   1, K818), its line
   at the last column's far edge where `list.grid_line_after_last_column`
@@ -2260,8 +2261,10 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   them, as over no item), where a `panel` in
   an application's own bar acts only on the row pressed and closes the
   menus at any release after a press on a row that publishes; a bar title
-  takes its looks from `menu_bar.item` and `menu_bar.item_label` alone, iced's
-  own flat button's where they state none, not a menu row's;
+  takes its look as a whole: from `menu_bar.item` and `menu_bar.item_label`
+  alone, iced's own flat button's where they leave a colour out, if the theme
+  states a fill, a line, corners or a label colour of a title in any state
+  (kde-breeze), else from `menu.item` and `menu.item_label`, as a menu's row;
   iced's own `Button` does not pass its hovered and pressed states to an SVG
   or image icon inside it, so an icon in the theme's colour for each state
   needs `widgets::Button`, which colours an SVG icon alone (an image takes no
