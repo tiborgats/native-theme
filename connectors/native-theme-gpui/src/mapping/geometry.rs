@@ -256,7 +256,9 @@ builders! {
     /// editor padding, 4 across and 0 down (`sizing.rs`, `Size::input_px`,
     /// `input_py`), so the stated sides from 4 across and from 0 down sit the
     /// stated distance inside the border, where [`text_area`]'s
-    /// `Size::Medium` keeps a side below 10 across or 8 down the editor's.
+    /// `Size::Medium` keeps a side below 10 across or 8 down the editor's. An
+    /// unstated side is `Size::Medium`'s 10 across or 8 down, as
+    /// [`text_area`]'s is.
     text_area_xsmall -> StyleRefinement;
     /// The code `Editor`'s line height: `typography.monospace`'s stated
     /// line, else the platform's `typography.line_height_multiplier`, alone,

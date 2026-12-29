@@ -263,6 +263,8 @@ pub(crate) fn input_from(
 /// [`crate::geometry::text_area_xsmall`] (`Size::XSmall`) of the frame `f`,
 /// whose padding is the stated one, and the font `font`, for a `Textarea`
 /// of `size`, whose editor padding it takes off; `f`'s height is not read.
+/// A side `f` leaves unstated is `Size::Medium`'s, a `Textarea`'s own, at
+/// either size.
 pub(crate) fn text_area_from(
     f: &FieldFrame,
     font: &Font<'_>,
@@ -270,8 +272,13 @@ pub(crate) fn text_area_from(
     size: Size,
 ) -> StyleRefinement {
     let [top, right, bottom, left] = f.padding;
-    let (across, down) = (f32::from(size.input_px()), f32::from(size.input_py()));
-    let rest = |stated: Option<f32>, editor: f32| stated.map(|v| (v - editor).max(0.0));
+    let own = Size::Medium;
+    let across = [size.input_px(), own.input_px()].map(f32::from);
+    let down = [size.input_py(), own.input_py()].map(f32::from);
+    let rest = |stated: Option<f32>, [editor, own]: [f32; 2]| match stated {
+        Some(stated) => Some((stated - editor).max(0.0)),
+        None => (own > editor).then_some(own - editor),
+    };
     let root = [
         rest(top, down),
         rest(right, across),
@@ -4104,7 +4111,11 @@ mod tests {
         assert_eq!(out.padding.top, def(5.0), "5 down: 5 − 0");
         assert_eq!(out.padding.bottom, def(9.0), "9 down: 9 − 0");
         assert_eq!(out.padding.left, def(0.0), "3 across, below the editor's 4");
-        assert_eq!(out.padding.right, None, "an unstated side is upstream's");
+        assert_eq!(
+            out.padding.right,
+            def(6.0),
+            "an unstated side is a Textarea's own, 10 − 4"
+        );
         Ok(())
     }
 
@@ -4151,12 +4162,15 @@ mod tests {
     /// `Size::XSmall`, 4 across and 0 down, as `geometry::text_area` did
     /// before it took `Size::Medium`'s again: material-3's 15 on each side
     /// pads the root by 15 down and 11 across, windows-11's 5, 6, 6 and 10 by
-    /// 5, 2, 6 and 6. Beside the padding it is `geometry::text_area`.
+    /// 5, 2, 6 and 6. macos-tahoe states none, so the root makes the
+    /// editor's up to `Size::Medium`'s 10 and 8, as `geometry::text_area`
+    /// leaves it. Beside the padding it is `geometry::text_area`.
     #[test]
     fn the_xsmall_text_area_counts_from_the_xsmall_editor_padding() -> Mapped<()> {
         for (preset, root) in [
             (Preset::Material3, [15.0, 11.0, 15.0, 11.0]),
             (Preset::Windows11, [5.0, 2.0, 6.0, 6.0]),
+            (Preset::MacosTahoe, [8.0, 6.0, 8.0, 6.0]),
         ] {
             let r = NtTheme::preset(preset).resolve(&ThemeContext::light());
             let out = crate::geometry::text_area_xsmall(&r)?;
