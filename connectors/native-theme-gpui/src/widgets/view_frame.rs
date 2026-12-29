@@ -15,7 +15,7 @@ use gpui_component::StyledExt as _;
 use native_theme::{PartStated, PartStyle, ResolvedTheme, WidgetState};
 
 use super::button::bands_inside;
-use super::frame::{Fading, RoundClip, padding_inside};
+use super::frame::{Fading, RoundClip, line_room, padding_inside};
 use super::inert::keep_focus_out;
 use super::{
     FrameParts, OwnTrigger, PartFrame, RingHomes, ThemeSource, focus_seen, focus_state,
@@ -573,7 +573,9 @@ impl RenderOnce for ViewFrame {
                 .refine_style(&self.style)
                 .into_any_element();
         };
-        let [line_top, line_right, line_bottom, line_left] = room.line.map(px);
+        let scale = window.scale_factor();
+        let [line_top, line_right, line_bottom, line_left] =
+            room.line.map(|width| px(line_room(width, scale)));
         let [top, right, bottom, left] = room.inside.map(px);
         let content = div()
             .relative()

@@ -15,9 +15,7 @@ use gpui_base::{
 use gpui_component::{ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _};
 use native_theme::{ArrowSide, IconStated, IconStyle, MarkShape, TextStyle, WidgetState};
 
-use super::{
-    FrameParts, Mark, Part, PartBounds, PartFrame, ThemeSource, part_bounds, part_bounds_above,
-};
+use super::{FrameParts, Mark, Part, PartBounds, PartFrame, ThemeSource, part_bounds};
 use crate::Mapped;
 
 /// A title row's side padding where `expander.header(NONE)` states no
@@ -469,6 +467,10 @@ impl RenderOnce for Expander {
         let (pointer_line, key_line) = (underline(false), underline(true));
         let line = look.line.unwrap_or(border);
         let line_width = look.line_width.map_or(EXPANDER_LINE_WIDTH, px);
+        // The line between two items as the frame draws its own.
+        let scale = window.scale_factor();
+        let between = super::frame::pixel_share(line, f32::from(line_width), scale);
+        let sides = frame_sides(&container, line_width, look.line.is_none(), scale);
         let radius = look.radius.map_or(radius_lg, |radius| px(radius.max(0.0)));
         let leading = look.arrow_side == Some(ArrowSide::Leading);
         let framed = look.frame_enabled != Some(false);
@@ -687,22 +689,39 @@ impl RenderOnce for Expander {
                     .relative()
                     .when_some(upstream_fill, |item, fill| item.bg(fill))
                     .when(shared_frame, |item| {
-                        item.when(parted, |item| item.border_b(line_width).border_color(line))
-                            .when(ix == 0, |item| item.rounded_t(radius))
-                            .when(ix == last, |item| item.rounded_b(radius))
+                        item.when(parted, |item| {
+                            item.border_b(line_width).border_color(between)
+                        })
+                        .when(ix == 0, |item| item.rounded_t(radius))
+                        .when(ix == last, |item| item.rounded_b(radius))
                     })
                     .child(base)
                     .children(parts.as_ref().map(|observer| {
                         // The item's box reaches to the outer edge of the
-                        // line it draws: upstream's round its own frame,
-                        // or the one under it in the shared frame.
-                        let side = if own_frames && look.line.is_none() {
-                            line_width
+                        // frame's line round it: its own frame's, or the
+                        // shared frame's on the sides that line bounds it,
+                        // and of the line under it in the shared frame.
+                        let [top, right, bottom, left] = sides;
+                        let none = px(0.);
+                        let edges = if own_frames {
+                            sides
+                        } else if shared_frame {
+                            [
+                                if ix == 0 { top } else { none },
+                                right,
+                                if parted {
+                                    line_width
+                                } else if ix == last {
+                                    bottom
+                                } else {
+                                    none
+                                },
+                                left,
+                            ]
                         } else {
-                            px(0.)
+                            [none; 4]
                         };
-                        let bottom = if parted { line_width } else { side };
-                        part_bounds_above(Part::ExpanderItem(ix), observer, side, bottom)
+                        item_bounds(Part::ExpanderItem(ix), observer, edges)
                     }))
                     // The line under the focused title, clipped to the item's
                     // box: a closed item's ends at its header.
@@ -714,8 +733,7 @@ impl RenderOnce for Expander {
                     framed_by(
                         &container,
                         item,
-                        line,
-                        line_width,
+                        (line, line_width, sides),
                         radius,
                         look.line.is_none(),
                     )
@@ -735,8 +753,7 @@ impl RenderOnce for Expander {
             root.child(framed_by(
                 &container,
                 column,
-                line,
-                line_width,
+                (line, line_width, sides),
                 radius,
                 look.line.is_none(),
             ))
@@ -747,14 +764,15 @@ impl RenderOnce for Expander {
     }
 }
 
-/// `content` framed by `container` ([`PartFrame::new`]); where the theme
-/// states no line, gpui-component's bordered `Accordion`'s, `line` at
-/// `width` with corners of `radius`, drawn round the content.
+/// `content` framed by `container` ([`PartFrame::new`]), inside its line,
+/// `sides` ([`frame_sides`]) in from the frame's edge, as a part's content
+/// lies inside its stroke (`PartStyle::padding`); where the theme states no
+/// line, gpui-component's bordered `Accordion`'s, `line` at `width` with
+/// corners of `radius`, drawn round the content.
 fn framed_by(
     container: &native_theme::PartStyle,
     content: Div,
-    line: Hsla,
-    width: Pixels,
+    (line, width, sides): (Hsla, Pixels, [Pixels; 4]),
     radius: Pixels,
     upstream_line: bool,
 ) -> AnyElement {
@@ -764,9 +782,58 @@ fn framed_by(
         content
     };
     match PartFrame::new(container, "expander.container") {
-        Ok(frame) => frame.w_full().child(content).into_any_element(),
+        Ok(frame) if upstream_line => frame.w_full().child(content).into_any_element(),
+        Ok(frame) => {
+            let [top, right, bottom, left] = sides;
+            frame
+                .w_full()
+                .pt(top)
+                .pr(right)
+                .pb(bottom)
+                .pl(left)
+                .child(content)
+                .into_any_element()
+        }
         Err(_) => content.into_any_element(),
     }
+}
+
+/// The width of the frame's line on each side, top, right, bottom, left,
+/// that [`framed_by`] lays the content inside: gpui-component's `width` on
+/// every side where the theme states no line (`upstream_line`), else the
+/// sides of `container`'s stroke as they are drawn at `scale`
+/// ([`line_room`](super::frame::line_room)), none where it draws no frame.
+fn frame_sides(
+    container: &native_theme::PartStyle,
+    width: Pixels,
+    upstream_line: bool,
+    scale: f32,
+) -> [Pixels; 4] {
+    if upstream_line {
+        return [width; 4];
+    }
+    if PartFrame::new(container, "expander.container").is_err() {
+        return [px(0.); 4];
+    }
+    super::button::bands_inside(container, "expander.container")
+        .map(|band| px(super::frame::line_room(band.unwrap_or_default(), scale)))
+}
+
+/// An absolute, invisible box laid over an item, reaching `edges` (top,
+/// right, bottom, left) out past its padding box, that hands `observer` its
+/// bounds as `part`'s.
+fn item_bounds(part: Part, observer: &PartBounds, edges: [Pixels; 4]) -> impl IntoElement + use<> {
+    let observer = observer.clone();
+    let [top, right, bottom, left] = edges;
+    gpui::canvas(
+        move |bounds, window, cx| observer(part, bounds, window, cx),
+        |_, (), _, _| {},
+    )
+    .absolute()
+    .top(px(-f32::from(top)))
+    .right(px(-f32::from(right)))
+    .bottom(px(-f32::from(bottom)))
+    .left(px(-f32::from(left)))
 }
 
 /// The box that reports `part`'s bounds to `parts`, where one is given.

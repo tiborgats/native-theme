@@ -2223,6 +2223,18 @@ pub(super) fn snapped_stroke(width: f32, scale: f32) -> f32 {
     device_stroke(width, scale) / scale
 }
 
+/// How far inside its part's edge a line `width` wide keeps what is drawn
+/// beside it at `scale`: its width, or the one device pixel it is drawn in
+/// ([`device_stroke`]) where its width would put an edge on no pixel of its
+/// own ([`snapped`]), and a fill beside it over it.
+pub(super) fn line_room(width: f32, scale: f32) -> f32 {
+    if width > 0.0 && scale > 0.0 && round_half_toward_zero(width * scale) < 1.0 {
+        1.0 / scale
+    } else {
+        width
+    }
+}
+
 /// [`snapped_stroke`] in whole device pixels of `scale`.
 fn device_stroke(width: f32, scale: f32) -> f32 {
     if width == 0.0 {

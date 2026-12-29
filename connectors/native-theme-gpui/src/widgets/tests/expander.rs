@@ -128,6 +128,128 @@ fn no_line_under_kde_breeze(cx: &mut TestAppContext) {
     assert!(lines.is_empty(), "lines painted: {lines:?}");
 }
 
+/// An item's content lies inside its frame's line, as a part's content lies
+/// inside its stroke. Under adwaita each item has its own frame, its outline
+/// 1 px inside it, and its title row lies 1 px in from every edge of it;
+/// under material-3 the items share one in gpui-component's line, 1 px, and
+/// the row lies as far in from the frame's edges alone. kde-breeze, which
+/// draws no frame, lays the rows over the whole items.
+#[gpui::test]
+fn a_frames_content_lies_inside_its_line(cx: &mut TestAppContext) {
+    for (preset, line, between) in [
+        (Preset::Adwaita, 1.0, 1.0),
+        (Preset::Material3, 1.0, 0.0),
+        (Preset::KdeBreeze, 0.0, 0.0),
+    ] {
+        let r = preset_resolved(preset, &ThemeContext::light());
+        let laid: Laid = Rc::default();
+        let toggled = Rc::default();
+        let mut app = cx.clone();
+        let cx = window_with_preset_resolved(&mut app, &r, two_items(&laid, &toggled));
+        redraw(cx);
+        let [first, second] = [0, 1].map(|ix| {
+            let item = laid_at(&laid, Part::ExpanderItem(ix));
+            let header = laid_at(&laid, Part::ExpanderHeader(ix));
+            assert!(header.size.height > px(0.), "{preset:?}: no header {ix}");
+            assert_eq!(
+                (header.left() - item.left(), item.right() - header.right()),
+                (px(line), px(line)),
+                "{preset:?}: the header {ix} at {header:?} in its item at {item:?}"
+            );
+            assert_eq!(item.size.width, px(200.), "{preset:?}: the item {ix}");
+            (item, header)
+        });
+        assert_eq!(
+            first.1.top() - first.0.top(),
+            px(line),
+            "{preset:?}: the frame's top"
+        );
+        assert_eq!(
+            second.1.top() - second.0.top(),
+            px(between),
+            "{preset:?}: the second item's top"
+        );
+        assert_eq!(
+            second.0.bottom() - second.1.bottom(),
+            px(line),
+            "{preset:?}: the frame's bottom"
+        );
+    }
+}
+
+/// Items in one frame are parted by the frame's own line: at a scale where
+/// it is narrower than a device pixel (the macOS presets' 0.5) the line
+/// between them is as faint as the line round them.
+#[gpui::test]
+fn the_line_between_items_is_the_frames(cx: &mut TestAppContext) {
+    use super::scene_read::scene_quads;
+    for preset in [Preset::MacosTahoe, Preset::Material3] {
+        let r = preset_resolved(preset, &ThemeContext::light());
+        let laid: Laid = Rc::default();
+        let toggled = Rc::default();
+        let mut app = cx.clone();
+        let cx = window_with_preset_resolved(&mut app, &r, two_items(&laid, &toggled));
+        cx.simulate_scale_factor_change(1.0);
+        redraw(cx);
+        let lines: Vec<(f32, Hsla)> = cx.update(|window, _| {
+            scene_quads(window)
+                .into_iter()
+                .filter(|quad| quad.border_widths.bottom.0 > 0.0)
+                .map(|quad| (quad.border_widths.top.0, quad.border_color))
+                .collect()
+        });
+        let round = lines.iter().find(|(top, _)| *top > 0.0);
+        let between = lines.iter().find(|(top, _)| *top == 0.0);
+        assert!(
+            round.is_some() && between.is_some(),
+            "{preset:?}: {lines:?}"
+        );
+        assert_eq!(
+            round.map(|(_, colour)| *colour),
+            between.map(|(_, colour)| *colour),
+            "{preset:?}"
+        );
+    }
+}
+
+/// The items' fill lies inside the frame's line as it is drawn: the macOS
+/// presets' 0.5 is one device pixel at scale 1, which no fill covers.
+#[gpui::test]
+fn an_items_fill_does_not_cover_a_line_of_half_a_pixel(cx: &mut TestAppContext) {
+    use super::scene_read::scene_quads;
+    for preset in [Preset::MacosTahoe, Preset::MacosMonterey] {
+        let r = preset_resolved(preset, &ThemeContext::light());
+        let container = r.expander.container(WidgetState::NONE);
+        assert_eq!(
+            crate::stroke_width_of(&container),
+            Some(0.5),
+            "precondition: {preset:?}"
+        );
+        let laid: Laid = Rc::default();
+        let toggled = Rc::default();
+        let mut app = cx.clone();
+        let cx = window_with_preset_resolved(&mut app, &r, two_items(&laid, &toggled));
+        cx.simulate_scale_factor_change(1.0);
+        redraw(cx);
+        let accordion = cx.update(|_, cx: &mut App| gpui_component::Theme::global(cx).accordion);
+        let item = laid_at(&laid, Part::ExpanderItem(0)).scale(1.0);
+        let fills: Vec<_> = cx.update(|window, _| {
+            scene_quads(window)
+                .into_iter()
+                .filter(|quad| quad.background.as_solid() == Some(accordion))
+                .map(|quad| quad.bounds)
+                .filter(|fill| fill.intersects(&item))
+                .collect()
+        });
+        assert!(!fills.is_empty(), "{preset:?}: no item is filled");
+        for fill in fills {
+            assert_eq!((fill.left() - item.left()).0, 1.0, "{preset:?}");
+            assert_eq!((item.right() - fill.right()).0, 1.0, "{preset:?}");
+            assert_eq!((fill.top() - item.top()).0, 1.0, "{preset:?}");
+        }
+    }
+}
+
 /// The arrow stands on the side the theme states: before its title where
 /// it leads (kde-breeze), after it where it trails, the start and the end
 /// swapped right to left.

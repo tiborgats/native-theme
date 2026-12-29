@@ -343,6 +343,29 @@ fn scene(cx: &mut VisualTestContext) -> Vec<gpui::Quad> {
     cx.update(|window, _| scene_read::scene_quads(window))
 }
 
+/// The view starts past the frame's line as it is drawn: the macOS presets'
+/// 0.5 is one device pixel at scale 1, which a row's fill would cover, and
+/// one at scale 2.
+#[gpui::test]
+fn a_view_starts_past_a_line_of_half_a_pixel(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::MacosTahoe, &ThemeContext::light());
+    let container = r.list.container(WidgetState::NONE);
+    assert_eq!(
+        crate::stroke_width_of(&container),
+        Some(0.5),
+        "precondition"
+    );
+    // Its rows cut by the round corners, not moved in from them.
+    let (cx, _) = framed(cx, Some(&r), ViewFrame::rows_cut);
+    for (scale, line) in [(1.0, 1.0), (2.0, 0.5)] {
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        let (frame, rows) = (bounds(cx, "v-frame"), bounds(cx, "rows"));
+        let [_, _, _, padding] = crate::padding_of(&container).map(Option::unwrap_or_default);
+        assert_eq!(rows.left() - frame.left(), px(line + padding), "at {scale}");
+    }
+}
+
 /// Keyboard focus on a view shows under every preset, in both modes, and
 /// with no theme a frame draws nothing of its own.
 #[gpui::test]
