@@ -7179,7 +7179,8 @@ fn icons_placeholder_button_fill() -> Result<(), String> {
 
 /// Parity items 19 and 21: the command palette and About are the widgets crate's `Dialog`s,
 /// titled, in the theme's scrim; under kde-breeze, whose dialogs state one, the title row's close
-/// button closes them, and they leave over `dialog.exit_transition`.
+/// button closes them, and they leave over `dialog.exit_transition`, at once where the desktop
+/// asks for no motion.
 #[test]
 fn the_palette_and_about_are_dialogs() -> Result<(), String> {
     for (action, title) in [
@@ -7189,12 +7190,21 @@ fn the_palette_and_about_are_dialogs() -> Result<(), String> {
         // installed through the Theme row's path, as `--theme` takes no other platform's preset
         let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
         harness.run_steps(SETTLE);
-        let scrim = {
+        // Where the desktop asks for no motion (Windows with its animations off, as on CI's
+        // runner: `MotionPreference::None`), kde-breeze's transitions are 0 ms, and the dialog
+        // leaves at once.
+        let (scrim, moves) = {
             let r = harness.state().atlas.resolved(egui::Theme::Light);
             let r = r.ok_or("no theme")?;
             let exit = r.dialog.exit_transition.ok_or("no exit")?;
-            assert!((1..250).contains(&exit.duration_ms), "{exit:?}");
-            native_theme_egui::convert::to_color32(r.colors.scrim.ok_or("no scrim")?.into())
+            let moves = r.context.motion != native_theme::MotionPreference::None;
+            if moves {
+                assert!((1..250).contains(&exit.duration_ms), "{exit:?}");
+            } else {
+                assert_eq!(exit.duration_ms, 0, "no motion: {exit:?}");
+            }
+            let scrim = r.colors.scrim.ok_or("no scrim")?;
+            (native_theme_egui::convert::to_color32(scrim.into()), moves)
         };
         let ctx = harness.ctx.clone();
         let screen = ctx.content_rect();
@@ -7230,9 +7240,11 @@ fn the_palette_and_about_are_dialogs() -> Result<(), String> {
             .click();
         harness.step();
         assert!(!open(&harness), "{title}: the close button left it open");
-        // the first frame of its way out, which takes less than the harness's next step
-        harness.step();
-        assert_eq!(scrims(&harness), [scrim], "{title}: it leaves");
+        if moves {
+            // the first frame of its way out, which takes less than the harness's next step
+            harness.step();
+            assert_eq!(scrims(&harness), [scrim], "{title}: it leaves");
+        }
         harness.step();
         assert_eq!(scrims(&harness), [], "{title}: gone");
     }
