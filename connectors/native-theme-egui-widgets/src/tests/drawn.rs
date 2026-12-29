@@ -1575,8 +1575,9 @@ fn the_expander_header_grows_by_its_stated_line_height() -> TestResult {
 }
 
 /// A stated arrow colour strokes the arrow, the theme's mark (a mesh of its own, E12) or the
-/// chevron, on the painted header and on egui's own, and a stated arrow size is the painted
-/// arrow's box.
+/// chevron, on the painted header and on egui's own, and a stated arrow size is the arrow's box
+/// on both, the arrow drawn across it in its middle: twice the size, a larger arrow about the
+/// same centre.
 #[test]
 fn an_expander_arrow_takes_its_stated_colour_and_size() -> TestResult {
     use crate::expander::Layout;
@@ -1584,7 +1585,27 @@ fn an_expander_arrow_takes_its_stated_colour_and_size() -> TestResult {
     let magenta = egui::Color32::from_rgb(255, 0, 255);
     let patch = "[[widgets.expander.rules]]\nstates = []\narrow.color = \"#ff00ff\"\n\
                  arrow.size = 23.0\n";
-    let mut painted = 0;
+    let twice = patch.replace("23.0", "46.0");
+    // the arrow's ink, the only shapes in the stated colour
+    let ink = |out: &egui::FullOutput| {
+        let mut ink = egui::Rect::NOTHING;
+        for s in flat(&out.shapes) {
+            match s {
+                egui::Shape::Path(p)
+                    if p.stroke.color == egui::epaint::ColorMode::Solid(magenta) =>
+                {
+                    p.points.iter().for_each(|&at| ink.extend_with(at));
+                }
+                egui::Shape::Mesh(m) => {
+                    let lit = m.vertices.iter().filter(|v| v.color == magenta);
+                    lit.for_each(|v| ink.extend_with(v.pos));
+                }
+                _ => {}
+            }
+        }
+        ink
+    };
+    let (mut painted, mut own) = (0, 0);
     for &preset in Preset::ALL {
         let stock = patched(preset, "")?;
         assert_ne!(
@@ -1606,13 +1627,30 @@ fn an_expander_arrow_takes_its_stated_colour_and_size() -> TestResult {
         assert!(stroked, "{preset:?}: no arrow stroked in the stated colour");
         if Layout::of(&patched(preset, patch)?).lays_out() {
             painted += 1;
-            let arrow = parts.get("arrow").ok_or("no arrow")?;
-            assert_eq!(arrow.size(), egui::vec2(23.0, 23.0), "{preset:?}");
+        } else {
+            own += 1;
         }
+        let arrow = parts.get("arrow").ok_or("no arrow")?;
+        let near = |a: f32, b: f32| (a - b).abs() < 0.01;
+        assert!(
+            near(arrow.width(), 23.0) && near(arrow.height(), 23.0),
+            "{preset:?}: {arrow:?}"
+        );
+        let (large, _, larger) = drawn_expander(&patched_installed(preset, &twice)?);
+        let larger = larger.get("arrow").ok_or("no larger arrow")?;
+        let (small, large) = (ink(&out), ink(&large));
+        assert!(
+            arrow.expand(1.0).contains_rect(small) && larger.expand(1.0).contains_rect(large),
+            "{preset:?}: {small:?} in {arrow:?}, {large:?} in {larger:?}"
+        );
+        assert!(
+            large.width() > 1.5 * small.width() && large.height() > 1.5 * small.height(),
+            "{preset:?}: {small:?}, twice the size {large:?}"
+        );
     }
     assert!(
-        painted > 0,
-        "no preset paints its header: the test proves nothing"
+        painted > 0 && own > 0,
+        "no preset paints its header, or none leaves egui its own: the test proves nothing"
     );
     Ok(())
 }

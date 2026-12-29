@@ -36,14 +36,14 @@ pub(crate) fn turn(openness: f32, trailing: bool, rtl: bool) -> f32 {
     }
 }
 
-/// The icon painter of egui's own header ([`own`]): the expander's [`Arrow`] in the box egui
-/// hands it, turned by the openness before the title ([`turn`]) as egui turns its own, from
+/// The icon painter of egui's own header ([`own`]): the expander's [`Arrow`] in a `size` square
+/// in the middle of the box egui hands it, turned by the openness before the title ([`turn`]) as egui turns its own, from
 /// right to down in both directions: egui does not mirror its header, and the arrow follows the
 /// header it stands in. In its colour in the header's state ([`arrow_color`]), else
 /// the header's state's `fg_stroke`, the colour egui paints its own arrow in
 /// (`paint_default_icon`). Owns its values, so it is `'static` as `CollapsingHeader::icon`
 /// requires.
-fn arrow_icon(arrow: Arrow) -> impl Fn(&mut egui::Ui, f32, &egui::Response) + 'static {
+fn arrow_icon(arrow: Arrow, size: f32) -> impl Fn(&mut egui::Ui, f32, &egui::Response) + 'static {
     move |ui: &mut egui::Ui, openness: f32, response: &egui::Response| {
         let mut stroke = ui.style().interact(response).fg_stroke;
         if let Some(r) = ThemeAtlas::from_ctx(ui.ctx())
@@ -54,7 +54,7 @@ fn arrow_icon(arrow: Arrow) -> impl Fn(&mut egui::Ui, f32, &egui::Response) + 's
         }
         let shape = arrow.shape(
             ui.ctx(),
-            response.rect,
+            egui::Rect::from_center_size(response.rect.center(), egui::Vec2::splat(size)),
             turn(openness, false, false),
             stroke,
         );
@@ -453,14 +453,12 @@ fn own<R>(
     // `Ui::disable` would fade it twice (`egui/src/ui.rs:497-502`).
     let (header, arrow) = match within {
         Within::NoAtlas => (header.enabled(enabled), arrow),
-        // the arrow painted across the box egui hands its icon
-        Within::Scope(Some(r)) => (
-            header.icon(arrow_icon(Arrow::of(
-                r,
-                &r.expander.arrow(WidgetState::NONE),
-            ))),
-            ui.spacing().icon_width_inner,
-        ),
+        // the arrow of the size stated, else across the box egui hands its icon
+        Within::Scope(Some(r)) => {
+            let size = stated_or(Layout::of(r).arrow_size, ui.spacing().icon_width_inner);
+            let arrow = Arrow::of(r, &r.expander.arrow(WidgetState::NONE));
+            (header.icon(arrow_icon(arrow, size)), size)
+        }
         Within::Scope(None) => (header, arrow),
     };
     let out = header.show(ui, add_body);
