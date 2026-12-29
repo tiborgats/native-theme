@@ -78,6 +78,22 @@ class Names:
         self.short = set()
 
 
+# The private modules std's own types moved to inside `alloc`, read back to the
+# modules they were defined in before: Rust 1.101's rustdoc names `Arc` and `Rc`
+# (and their `Weak`s) `alloc::rcs::arc::…` and `alloc::rcs::rc::…`, where the
+# 0.8.2 documents name them `alloc::sync::…` and `alloc::rc::…`; the types, and
+# the public paths `std::sync::Arc` and `std::rc::Rc`, are the same.
+STD_MOVED = (("alloc::rcs::arc::", "alloc::sync::"), ("alloc::rcs::rc::", "alloc::rc::"))
+
+
+def std_path(path):
+    """`path`, with a std type's moved private module read back (`STD_MOVED`)."""
+    for moved, defined in STD_MOVED:
+        if path.startswith(moved):
+            return defined + path[len(moved):]
+    return path
+
+
 def canonical_names(doc, public, other_paths):
     """Each referenced id's canonical path in `doc`: an item of the crate
     (`crate_id` 0) by the first of its public paths in `public` that the other
@@ -85,7 +101,7 @@ def canonical_names(doc, public, other_paths):
     one; every other item by its `paths` entry."""
     names = {}
     for item_id, entry in doc.get("paths", {}).items():
-        names[item_id] = "::".join(entry.get("path", []))
+        names[item_id] = std_path("::".join(entry.get("path", [])))
         if entry.get("crate_id") == 0 and public.get(item_id):
             names[item_id] = min(public[item_id] & other_paths or public[item_id])
     return Names(names)
@@ -702,6 +718,21 @@ def self_test():
                 f"GONE    demo::TabLook impl core::convert::From {FROM_COLOR} (impl)",
                 "CHANGED demo::mix (fn)",
             ],
+        ),
+        (
+            "std's Arc under the private module Rust 1.101's rustdoc names",
+            release(color=("Arc", COLOR_ID, ["alloc", "rcs", "arc", "Arc"])),
+            [],
+            release(color=("Arc", COLOR_ID, ["alloc", "sync", "Arc"])),
+        ),
+        (
+            "std's Arc against another crate's Arc",
+            release(color=("Arc", COLOR_ID, ["alloc", "rcs", "arc", "Arc"])),
+            [
+                f"GONE    demo::TabLook impl core::convert::From {FROM_COLOR.replace('native_theme::color::Color', 'other::Arc')} (impl)",
+                "CHANGED demo::mix (fn)",
+            ],
+            release(color=("Arc", COLOR_ID, ["other", "Arc"])),
         ),
         ("a module that holds `pub use super::*`", release(cycle=True), []),
         (
