@@ -1010,8 +1010,8 @@ pub(crate) fn status_bar(app: &mut App, ui: &mut egui::Ui) {
             let title = app.status_title();
             let icon_size = demo::small_icon_size(ui);
             // The model states no status-bar height: the bar sizes to its content, one line of
-            // `status_bar.label` (`Body` in the bar's scope) and the side-panel toggle, a tool
-            // button (`demo::tool_button`), and its padding. `ui.horizontal` makes its row
+            // `status_bar.label` (`Body` in the bar's scope) and the side-panel toggle, a flat
+            // button, and its padding. `ui.horizontal` makes its row
             // `interact_size.y` tall and centres what it holds on that height
             // (`egui/src/ui.rs:2376-2379`), so the row is set to the taller of the two.
             // The toggle's icon, where the theme states its size and the set has it; without
@@ -1730,13 +1730,20 @@ fn setting<T: Clone + PartialEq>(
 }
 
 /// The inspector's two tabs, drawn as the page tabs are (`demo::tab_bar`), their rule from edge
-/// to edge: the gpui showcase's inspector `TabBar` (`showcase-gpui/inspector.rs:958-973`). Laid
-/// in the side panel's content margin `margin` across, whatever `tab.bar(NONE).padding` and
-/// `sidebar.container(NONE).padding` state: only the central page tabs start at the tab bar's
-/// padding (ruling T-1, 2026-12-25).
+/// to edge: the gpui showcase's inspector `TabBar` (`showcase-gpui/inspector.rs:958-973`). The
+/// tab widget stands where the side panel lays it, in its content margin `margin` across, and its
+/// tabs from there by `tab.bar(NONE).padding`: only the central page tabs start at the tab bar's
+/// padding alone (ruling T-1, 2026-12-25).
 fn inspector_tabs(app: &mut App, ui: &mut egui::Ui, margin: Option<f32>) {
     let look = demo::TabLook::of(app.atlas.shown(ui.ctx()));
-    let padding = [None, margin, None, margin];
+    // The tab widget's own place is in the side panel's content margin, and its tabs stand from
+    // there by `tab.bar(NONE).padding` (ruling T-1).
+    let [top, right, bottom, left] = demo::tab_bar_padding(ui);
+    let within = |side: Option<f32>| match (margin, side) {
+        (None, None) => None,
+        (margin, side) => Some(margin.unwrap_or_default() + side.unwrap_or_default()),
+    };
+    let padding = [top, within(right), bottom, within(left)];
     let picked = demo::tab_bar(
         &mut app.registry,
         ui,
@@ -1760,7 +1767,7 @@ fn inspector_tabs(app: &mut App, ui: &mut egui::Ui, margin: Option<f32>) {
             alone: false,
             icons: None,
         },
-        |_, _, _| {},
+        |_, _| {},
     );
     if let Some(tab) = picked {
         app.inspector_tab = tab;
@@ -1798,7 +1805,8 @@ fn inspector_content(app: &mut App, ui: &mut egui::Ui) {
 
 /// The page tabs, the gpui showcase's page `TabBar` (`showcase-gpui/chrome.rs:304-318`): the
 /// underline tabs of `demo::tab_bar` in one `Role::Tab` scope (§10.4), padded by
-/// `container_margin`, scrolling sideways where the content is too narrow for them, and at the
+/// `tab.bar(NONE).padding`, or by `layout.container_margin` across where the theme states neither
+/// it nor a `tab.layout`, scrolling sideways where the content is too narrow for them, and at the
 /// row's right end a Ghost menu button listing every page, the current one selected, as
 /// gpui-component's tab-bar menu does (gpui-component 0.9.1 `src/tab/tab_bar.rs:699-732`,
 /// `TabBar::render`'s Ghost `menu` button, the selected tab's item `checked`). Its caret is the
@@ -1808,16 +1816,23 @@ fn inspector_content(app: &mut App, ui: &mut egui::Ui) {
 /// ([`toggle_icon_colour`] closed), else in the `Ui`'s text colour; where the icon
 /// theme has none, or the
 /// theme states no such size, the button reads "Pages" (§10.4's icon rule). The tabs and the
-/// button are of the installed 0.8.0 theme (`demo::TabLook::of`, `demo::tool_button`). Where
+/// button are of the installed 0.8.0 theme (`demo::TabLook::of`, `demo::flat_box`). Where
 /// the theme lays its bar as GTK's notebook (adwaita, `TabLayout::GtkNotebook`), the row is the
 /// notebook's, with no menu and, where the tabs overflow, a scroll button at each end whose
 /// arrow is the chosen set's `NavBack` or `NavForward` (`demo::tab_bar`, GN-77).
 pub(crate) fn page_tabs(app: &mut App, ui: &mut egui::Ui) {
     let (set, icon_theme) = app.chosen_icons();
-    // The row's padding where the theme states it, `tab.bar(NONE).padding`; a side it leaves
-    // unstated across `layout.container_margin`, as the gpui showcase's tab row takes it.
-    let margin = demo::metric(ui, |l| l.container_margin);
-    let padding = demo::tab_bar_padding(ui, margin);
+    // The row from the tab widget's own place, the content's edge, padded by
+    // `tab.bar(NONE).padding` where the theme states it (kde-more.md K813, K814; ruling T-1).
+    // Where it states no `tab.layout` (the windows, macos and material presets), a side it leaves
+    // unstated is `layout.container_margin`, as in 0.8.2.
+    let [top, right, bottom, left] = demo::tab_bar_padding(ui);
+    let across = demo::value(ui, |r| match r.tab.layout {
+        Some(_) => None,
+        None => r.layout.container_margin,
+    })
+    .flatten();
+    let padding = [top, right.or(across), bottom, left.or(across)];
     let App {
         registry,
         settings,
@@ -1850,50 +1865,57 @@ pub(crate) fn page_tabs(app: &mut App, ui: &mut egui::Ui) {
             alone: false,
             icons: Some((set, icon_theme.as_deref())),
         },
-        |ui, tab, registry| {
-            let caret = caret_size.and_then(|size| {
-                demo::loaded_in(ui, caret_colour, |ui| {
-                    demo::role_image(ui, IconRole::NavDown, set, icon_theme.as_deref(), size)
-                })
+        |ui, registry| {
+            // a flat button in the push button's scope, padded by `button.body(NONE).padding`
+            // as its homes are, not by the tab row's padding
+            demo::in_scope(ui, Role::Button, RoleVariant::Normal, |ui, seam| {
+                let caret = caret_size.and_then(|size| {
+                    demo::loaded_in(ui, caret_colour, |ui| {
+                        demo::role_image(ui, IconRole::NavDown, set, icon_theme.as_deref(), size)
+                    })
+                });
+                let drawn = caret.is_some().then_some(caret_size).flatten();
+                let button = match caret {
+                    Some(image) => egui::Button::image(image),
+                    None => egui::Button::new("Pages"),
+                }
+                .frame_when_inactive(false);
+                let (flat, response) = demo::flat_box(ui, |ui| {
+                    let flat = demo::flat(ui);
+                    let response = demo::menu_button(
+                        registry,
+                        ui,
+                        seam,
+                        "Menu button · Pages",
+                        button,
+                        (Role::Menu, RoleVariant::Normal),
+                        |ui, item, registry| {
+                            for page in Page::ALL {
+                                // the page shown a checked item, as a menu marks the one it shows
+                                let label = demo::lined(ui, page.label(), egui::TextStyle::Button);
+                                let button = menu::Item::new(label).checked(page == current);
+                                if item
+                                    .add(registry, ui, "Menu item · Pages", |ui| ui.add(button))
+                                    .clicked()
+                                {
+                                    from_menu = Some(page);
+                                    ui.close();
+                                }
+                            }
+                        },
+                    );
+                    (flat, response)
+                });
+                demo::remember_state(ui, menu_key, was, &response);
+                registry.ghost_last();
+                registry.flat_last(&flat);
+                registry.tag("chrome.page_tabs.menu", &response);
+                if let Some(size) = drawn {
+                    place_icon(registry, ui, "chrome.page_tabs.menu", &response, size);
+                }
+                response
+                    .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Pages"));
             });
-            let drawn = caret.is_some().then_some(caret_size).flatten();
-            demo::tool_button(ui);
-            let flat = demo::flat(ui);
-            let button = match caret {
-                Some(image) => egui::Button::image(image),
-                None => egui::Button::new("Pages"),
-            }
-            .frame_when_inactive(false);
-            let response = demo::menu_button(
-                registry,
-                ui,
-                tab,
-                "Menu button · Pages",
-                button,
-                (Role::Menu, RoleVariant::Normal),
-                |ui, item, registry| {
-                    for page in Page::ALL {
-                        // the page shown a checked item, as a menu marks the one it shows
-                        let label = demo::lined(ui, page.label(), egui::TextStyle::Button);
-                        let button = menu::Item::new(label).checked(page == current);
-                        if item
-                            .add(registry, ui, "Menu item · Pages", |ui| ui.add(button))
-                            .clicked()
-                        {
-                            from_menu = Some(page);
-                            ui.close();
-                        }
-                    }
-                },
-            );
-            demo::remember_state(ui, menu_key, was, &response);
-            registry.ghost_last();
-            registry.flat_last(&flat);
-            registry.tag("chrome.page_tabs.menu", &response);
-            if let Some(size) = drawn {
-                place_icon(registry, ui, "chrome.page_tabs.menu", &response, size);
-            }
-            response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Pages"));
         },
     );
     if let Some(page) = picked.or(from_menu) {

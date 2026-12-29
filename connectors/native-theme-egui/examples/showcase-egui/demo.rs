@@ -821,6 +821,21 @@ pub(crate) fn scoped_container(
     response
 }
 
+/// `add` inside `ui.native_scope(role, variant, ..)`, handed that seam as `Applied` for what it
+/// adds, recording nothing itself: a widget that records itself ([`menu_button`]) in a role's
+/// scope of its own inside another role's row (the page tab row's flat menu button).
+pub(crate) fn in_scope<R>(
+    ui: &mut egui::Ui,
+    role: Role,
+    variant: RoleVariant,
+    add: impl FnOnce(&mut egui::Ui, Applied) -> R,
+) -> R {
+    ui.native_scope(role, variant, |ui| {
+        add(ui, Applied(Seam::Role(role, variant)))
+    })
+    .inner
+}
+
 /// A widget in `role`'s scope whose popup is an `Area` the scope does not reach (§1.5) — a
 /// `ComboBox`: the closure gets the `popup` role's modifier for `ComboBox::popup_style`
 /// (`egui/src/containers/combo_box.rs:199`), and that seam as `Applied` for the popup's rows;
@@ -2362,22 +2377,25 @@ pub(crate) fn metric(
     value(ui, |r| build(&r.layout)).flatten()
 }
 
-/// Make the rest of `ui` a tool button's, the icon-only button of a toolbar, the status bar and
-/// the tab row's page menu: Ghost ([`ghost`]), and with no minimum height, so it is its icon and
-/// its padding. The padding is the scope's own `spacing.button_padding`, as the widgets crate's
-/// tool button (`native_theme_egui_widgets::button::Button`, `ButtonKind::Tool`) is padded: the
-/// connector writes it from `button.body(NONE).padding`, and in a «toolbar» scope from
-/// `toolbar.button(NONE).padding` where the theme states it, each measured from its line's inner
-/// edge (0.8.0 spec §2, `PartStyle::padding`), so with the line's width added, each pair's mean
-/// (`native-theme-egui` style/base.rs, `button_padding_of`). Its outline under the pointer and
-/// while pressed is the scope's: in a «toolbar» scope the connector writes
-/// `toolbar.button(HOVER)` and `toolbar.button(PRESSED)`'s stroke where a rule states it, and
-/// leaves the scope's own hovered and pressed button's where none does (0.8.0 spec §10, rule 0).
-/// A toolbar's buttons, inside `native_theme_egui_widgets::button::in_tool_margin`, are padded
-/// alike but keep the height it leaves them ([`toolbar_button`]).
-pub(crate) fn tool_button(ui: &mut egui::Ui) {
-    ghost(ui);
-    ui.spacing_mut().interact_size.y = 0.0;
+/// `add`, a flat button the showcase lays itself in a `Role::Button` scope (the tab row's page
+/// menu, an `egui::Button` with `frame_when_inactive(false)`), laid as the widgets crate's flat
+/// button (`native_theme_egui_widgets::button::Button`, `ButtonKind::Flat`), the status bar's
+/// side-panel toggle, lays itself: Ghost ([`ghost`]) inside `button.body(NONE; variant=Flat).margin`,
+/// each side in whole points where the installed 0.8.0 theme states it. It is padded by the
+/// scope's own `spacing.button_padding` and at least the scope's `interact_size.y` high.
+pub(crate) fn flat_box<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let margin = value(ui, |r| {
+        r.button.body(native_theme::ButtonQuery::flat()).margin
+    })
+    .map_or(egui::Margin::ZERO, |m| {
+        let sides = [m.top, m.right, m.bottom, m.left].map(Some);
+        native_theme_egui::convert::to_margin(egui::Margin::ZERO, sides)
+    });
+    let laid = egui::Frame::NONE.outer_margin(margin).show(ui, |ui| {
+        ghost(ui);
+        add(ui)
+    });
+    laid.inner
 }
 
 /// A line between two groups of a tool bar, in a «toolbar» scope's row, as high as `items`, the
@@ -2428,8 +2446,11 @@ pub(crate) fn tool_separator(ui: &mut egui::Ui, items: egui::Rangef) -> egui::Re
 /// Make the rest of `ui`, a «toolbar» scope inside
 /// `native_theme_egui_widgets::button::in_tool_margin`, a toolbar button's: Ghost ([`ghost`]),
 /// its own height, its content and padding, inside `toolbar.button(NONE).margin` where the theme
-/// states one, centred in the row, the odd point below (kde-more.md K266), padded as a tool button
-/// ([`tool_button`]), filled at rest in `toolbar.button(NONE).fill` where the installed 0.8.0
+/// states one, centred in the row, the odd point below (kde-more.md K266), padded by the scope's own
+/// `spacing.button_padding`, which the connector writes from `toolbar.button(NONE).padding` where
+/// the theme states it, else from `button.body(NONE).padding`, with the line's width
+/// (`native-theme-egui` style/base.rs, `button_padding_of`), outlined under the pointer and pressed
+/// as the scope states (0.8.0 spec §10, rule 0), filled at rest in `toolbar.button(NONE).fill` where the installed 0.8.0
 /// theme `r` states it ([`drawn_fill`]), as the connector's toolbar cell fills the scope's resting
 /// entry, and transparent where it states none. Returns whether it is filled at rest, so
 /// that a `Button::frame_when_inactive(false)` is framed at rest there. Its corners are the
@@ -2500,8 +2521,7 @@ pub(crate) const PUSHED_TOOL_NOTE: (&str, &str) = (
 
 /// Make the rest of `ui`, a «toolbar» scope in `RoleVariant::Disabled` inside
 /// `native_theme_egui_widgets::button::in_tool_margin`, a disabled toolbar button's: Ghost
-/// ([`ghost`]), its own height, centred in the row ([`toolbar_button`]), padded as a tool
-/// button ([`tool_button`]), that keeps the fill the connector's Disabled toolbar cell gives the
+/// ([`ghost`]), its own height, centred in the row, and padded as [`toolbar_button`]'s, that keeps the fill the connector's Disabled toolbar cell gives the
 /// scope's resting entry, which egui draws a disabled button in,
 /// `toolbar.button(DISABLED).fill` where a rule states it for the state, else the Normal cell's
 /// `toolbar.button(NONE).fill`, wherever the installed 0.8.0 theme `r` states a fill for
@@ -2707,7 +2727,7 @@ pub(crate) fn loaded_in<T>(
 }
 
 /// The height egui gives an icon-only tool button with a `size` tall icon in a `Role::Button`
-/// scope over `ui` ([`tool_button`]), padded by the scope's own `button_padding.y`: the icon
+/// scope over `ui`, padded by the scope's own `button_padding.y`: the icon
 /// and, above and below it, the padding as egui frames a button, its inner margin whole points,
 /// the padding rounded less the resting border's width rounded
 /// (`Margin::from`, epaint 0.38.0 `margin.rs`, `impl From<Vec2> for Margin`;
@@ -2786,8 +2806,9 @@ pub(crate) struct TabBar<'a, T> {
     pub tabs: &'a [(T, &'static str)],
     pub current: T,
     /// The row's padding on its top, right, bottom and left side, where the caller has one
-    /// (the page tabs' `tab.bar(NONE).padding`, `layout.container_margin` across); none on a
-    /// side left `None`.
+    /// ([`tab_bar_padding`]); none on a side left `None`, nor in a `QTabBar` that stands alone,
+    /// whose tabs fill it: the padding is where a `QTabWidget` lays its bar (kde-more.md K249,
+    /// K814).
     pub padding: [Option<f32>; 4],
     /// Whether the tabs scroll sideways where the row is too narrow for them, as the page
     /// tabs do; the trailing widgets stay at the row's right end.
@@ -2811,13 +2832,12 @@ pub(crate) struct TabBar<'a, T> {
 
 /// A tab row's padding, laid from the tab widget's own place: `tab.bar(NONE).padding` where the
 /// theme states it (kde-breeze: the first tab 1 in from the widget's leading edge framed,
-/// kde-more.md K814), a side it leaves unstated across `across`, and none above and below.
-pub(crate) fn tab_bar_padding(ui: &egui::Ui, across: Option<f32>) -> [Option<f32>; 4] {
-    let [top, right, bottom, left] = value(ui, |r| {
+/// kde-more.md K814), `None` on a side it leaves unstated.
+pub(crate) fn tab_bar_padding(ui: &egui::Ui) -> [Option<f32>; 4] {
+    value(ui, |r| {
         native_theme_egui::padding_of(&r.tab.bar(native_theme::WidgetState::NONE))
     })
-    .unwrap_or([None; 4]);
-    [top, right.or(across), bottom, left.or(across)]
+    .unwrap_or([None; 4])
 }
 
 /// Where the line under a tab bar with a page under it was laid in this pass, the bar's
@@ -3556,12 +3576,39 @@ struct NotebookRow {
 }
 
 /// The tabs a notebook row in overflow shows ([`notebook_shown`]).
-struct NotebookShown {
+pub(crate) struct NotebookShown {
     /// The shown tabs' indices: as many whole tabs as fit between the buttons.
-    range: std::ops::Range<usize>,
-    /// The room each shown tab is widened by, an equal share of what they leave between the
-    /// buttons (GN-77: the tabs shown widened to share it).
-    extra: f32,
+    pub(crate) range: std::ops::Range<usize>,
+    /// What the shown tabs leave between the buttons, which they are widened to share (GN-77).
+    pub(crate) left: f32,
+}
+
+impl NotebookShown {
+    /// The room the tab `index` is widened by: none where it is not shown; else an equal share
+    /// of what the shown tabs leave in whole pixels, the pixels left over going one each to the
+    /// last of them and what is less than a pixel to the last one (GN-77's dumps: four tabs each
+    /// widened by 6, and four by 1, 2, 2 and 2), as the iced showcase lays them.
+    pub(crate) fn extra(&self, index: usize) -> f32 {
+        let shown = self.range.len();
+        let Some(k) = index
+            .checked_sub(self.range.start)
+            .filter(|&k| k < shown && self.left > 0.0)
+        else {
+            return 0.0;
+        };
+        let count = shown as f32;
+        let each = (self.left / count).floor();
+        let over = self.left - each * count;
+        let whole = (over.floor() as usize).min(shown);
+        let mut extra = each;
+        if k >= shown.saturating_sub(whole) {
+            extra += 1.0;
+        }
+        if k.checked_add(1) == Some(shown) {
+            extra += over - whole as f32;
+        }
+        extra
+    }
 }
 
 /// What a notebook row keeps from one pass to the next: the first tab it shows, and the
@@ -3682,15 +3729,9 @@ fn notebook_shown(
     let end = first.saturating_add(shown);
     let widths = row.widths.get(first..end).unwrap_or_default();
     let used = widths.iter().sum::<f32>() + widths.iter().skip(1).map(|_| row.gap).sum::<f32>();
-    let left = room - used;
-    let extra = if shown > 0 && left > 0.0 {
-        left / shown as f32
-    } else {
-        0.0
-    };
     NotebookShown {
         range: first..end,
-        extra,
+        left: (room - used).max(0.0),
     }
 }
 
@@ -4123,7 +4164,7 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
     ui: &mut egui::Ui,
     look: &TabLook,
     bar: TabBar<'_, T>,
-    trailing: impl FnOnce(&mut egui::Ui, Applied, &mut Registry),
+    trailing: impl FnOnce(&mut egui::Ui, &mut Registry),
 ) -> Option<T> {
     let min_width = look.min_width;
     let flare = look.flare;
@@ -4135,7 +4176,6 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
         RoleVariant::Normal,
         bar.kind,
         |ui, tab, reg| {
-            let padding = native_theme_egui::convert::to_margin(egui::Margin::ZERO, bar.padding);
             let off = !ui.is_enabled();
             let mut line = look.line;
             // The strip in `tab.bar(NONE).fill`, the tab scope's `panel_fill`.
@@ -4155,6 +4195,12 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
             let layout = value(ui, |r| r.tab.layout).flatten();
             let qt_bar = layout == Some(native_theme::TabLayout::QTabBar);
             let notebook = layout == Some(native_theme::TabLayout::GtkNotebook);
+            let sides = if qt_bar && bar.alone {
+                [None; 4]
+            } else {
+                bar.padding
+            };
+            let padding = native_theme_egui::convert::to_margin(egui::Margin::ZERO, sides);
             // GTK's notebook's keys and presses where the theme states them (GN-81): the bar one
             // focus stop, its selected tab's, as the notebook holds the focus and no tab does
             let gtk_keys = value(ui, |r| r.tab.interaction).flatten()
@@ -4260,7 +4306,7 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                         let mut wide = least.unwrap_or(min_width);
                         // a notebook row's shown tab widened by its share of the room left
                         if let Some(shown) = shown {
-                            wide += shown.extra;
+                            wide += shown.extra(index);
                         }
                         let button = egui::Button::new(words)
                             .sense(sense)
@@ -4407,17 +4453,29 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                         }
                     }
                 };
-                // The trailing widgets are the showcase's own tool buttons, which no tab leaf
-                // states: Ghost, transparent at rest. None under GTK's notebook, whatever its
-                // scroll buttons state (GN-77: no menu button).
+                // The trailing widgets, each in a role scope of its own. None under GTK's
+                // notebook, whatever its scroll buttons state (GN-77: no menu button).
                 let trailing = |ui: &mut egui::Ui, reg: &mut Registry| {
                     if notebook {
                         return;
                     }
-                    ui.scope(|ui| {
-                        ghost(ui);
-                        trailing(ui, tab, reg);
-                    });
+                    if !qt_bar {
+                        ui.scope(|ui| trailing(ui, reg));
+                        return;
+                    }
+                    // `QTabBar`'s row is as high as its tabs (kde-more.md K249), which a wider
+                    // button box beside them does not stretch: the widgets stand on the row's
+                    // middle in the room above and below it, and take their width alone
+                    let row = ui.available_rect_before_wrap();
+                    let high = row.y_range().expand(row.height());
+                    let room = egui::Rect::from_x_y_ranges(row.x_range(), high);
+                    let layout = *ui.layout();
+                    let place = egui::UiBuilder::new().max_rect(room).layout(layout);
+                    let mut over = ui.new_child(place);
+                    trailing(&mut over, reg);
+                    let middle = egui::Rangef::point(row.center().y);
+                    let taken = egui::Rect::from_x_y_ranges(over.min_rect().x_range(), middle);
+                    ui.advance_cursor_after_rect(taken);
                 };
                 match &gtk_row {
                     // GTK's notebook in overflow: the first and the last tab shown running
@@ -4565,9 +4623,12 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
             match bar_page_line(ui, !off).filter(|_| !bar.alone && qt_bar) {
                 Some((line, sides)) => {
                     let tabs = out.response.rect;
-                    let row = egui::Rect::from_min_size(
-                        tabs.left_bottom(),
-                        egui::vec2(tabs.width(), line.width),
+                    // inside the bar's own padding at its two sides, as the framed pane's line
+                    // starts at its left line (K814: at x 1, as tab 0)
+                    let [_, right, _, left] = tab_bar_padding(ui).map(Option::unwrap_or_default);
+                    let row = egui::Rect::from_min_max(
+                        egui::pos2(tabs.left() + left, tabs.bottom()),
+                        egui::pos2(tabs.right() - right, tabs.bottom() + line.width),
                     );
                     let open = ui
                         .ctx()

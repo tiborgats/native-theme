@@ -765,6 +765,128 @@ fn the_column_count_holds_the_segmented_control() {
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
+/// The Basic page under the presets that hold 0.8.2's values, windows-11 and macos-tahoe, laid
+/// as 0.8.2 laid it where the theme states no home of its own for a size: a toolbar icon button
+/// its icon in the push button's padding with no line, a check box row and a radio button row no
+/// higher than the indicator or the label's line, the table's header a row where it states no
+/// height, and the grid a separator's line in `list.grid_color` under the header and between the
+/// columns, in the header and in the rows.
+#[test]
+fn the_windows_and_macos_presets_keep_their_second_homes() -> Result<(), String> {
+    use native_theme::WidgetState as NtState;
+    let mut wrong = Vec::new();
+    for preset in ["windows-11", "macos-tahoe"] {
+        let mut harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
+        harness.state_mut().settings.icon = IconSetChoice::Material;
+        harness.run_steps(SETTLE);
+        let r = harness.state().atlas.resolved(egui::Theme::Light).cloned();
+        let r = r.ok_or_else(|| format!("{preset} is not installed"))?;
+        let size = |id: &str| place_of(&harness, id).size();
+        let icon = r.toolbar.button_icon(NtState::NONE).size;
+        let [top, _, _, left] = native_theme_egui::padding_of(&r.button.body(NtState::NONE));
+        let top = top.ok_or("no push button padding above")?;
+        let left = left.ok_or("no push button padding at the side")?;
+        for id in ["basic.icons.copy", "basic.icons.edit", "basic.icons.save"] {
+            // a set the build bundles, or the buttons show their labels
+            if !cfg!(feature = "material-icons") {
+                continue;
+            }
+            let want = egui::vec2(icon + 2.0 * left, icon + 2.0 * top);
+            if (size(id) - want).length() > 0.1 {
+                wrong.push(format!(
+                    "{preset}: {id} {:?} in place of {want:?}",
+                    size(id)
+                ));
+            }
+        }
+        for (id, indicator) in [
+            (
+                "basic.checkboxes.checked",
+                r.checkbox.indicator(NtState::NONE),
+            ),
+            ("basic.radios.option_a", r.radio.indicator(NtState::NONE)),
+        ] {
+            let label = size(&format!("{id}.label")).y;
+            let least = indicator.min_size[1].ok_or("no stated indicator")?;
+            if (size(id).y - label.max(least)).abs() > 0.1 {
+                wrong.push(format!(
+                    "{preset}: {id} {} high, its label {label}, its indicator {least}",
+                    size(id).y
+                ));
+            }
+        }
+        let header = place_of(&harness, "basic.table.header");
+        let row = place_of(&harness, "basic.table.row_2");
+        let q = native_theme::ListQuery::from(native_theme::ListVariant::Table);
+        let least = r.list.header(q).min_size[1].or(r.list.row(q).min_size[1]);
+        if least.is_some_and(|least| (header.height() - least).abs() > 0.1) {
+            wrong.push(format!(
+                "{preset}: a header {} high, not {least:?}",
+                header.height()
+            ));
+        }
+        let grid = native_theme_egui::to_color32(r.list.grid_color);
+        let width = r.separator.thickness;
+        let half = 0.5 * width;
+        let between = place_of(&harness, "basic.table.header.name").right() - half;
+        let shapes = flat_shapes(&harness);
+        for (what, at) in [
+            (
+                "under the first title",
+                egui::pos2(header.left() + 1.0, header.bottom() - half),
+            ),
+            (
+                "under the last title",
+                egui::pos2(header.right() - 1.0, header.bottom() - half),
+            ),
+            ("between the titles", egui::pos2(between, header.center().y)),
+            (
+                "between the last row's cells",
+                egui::pos2(between, row.center().y),
+            ),
+        ] {
+            let drawn = shapes.iter().any(|shape| {
+                matches!(shape, egui::Shape::LineSegment { points, stroke }
+                    if egui::Rect::from_two_pos(points[0], points[1]).expand(0.6).contains(at)
+                        && stroke.width == width
+                        && stroke.color == grid)
+            });
+            if !drawn {
+                wrong.push(format!("{preset}: no line {what}, at {at:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
+/// The Basic table's two columns are each half the width inside its frame, the first one's with
+/// the grid's line after it, as Qt counts a section's line in its width: under kde-breeze and
+/// windows-11, which have such a line, and adwaita, which has none.
+#[test]
+fn the_basic_tables_columns_are_half_its_width_each() -> Result<(), String> {
+    let mut wrong = Vec::new();
+    for (preset, lined) in [
+        ("kde-breeze", true),
+        ("windows-11", true),
+        ("adwaita", false),
+    ] {
+        let harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
+        let line = list_table(&harness)?.column_stroke;
+        assert_eq!(!line.is_empty(), lined, "{preset}: {line:?}");
+        let header = place_of(&harness, "basic.table.header");
+        let name = place_of(&harness, "basic.table.header.name");
+        let size = place_of(&harness, "basic.table.header.size");
+        let half = 0.5 * header.width();
+        let halved = (name.width() - half).abs() < 0.04 && (size.width() - half).abs() < 0.04;
+        if !halved || (size.left() - name.right()).abs() > 0.04 {
+            wrong.push(format!("{preset}: {name:?} and {size:?} in {header:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
 /// The layout dump writes each Basic column's edges on the pixels egui paints them on, both
 /// rounded the same way: the left edge and the right one on whole device pixels, under the
 /// three Linux platform presets, whose columns have fractional widths (adwaita's 176.6 and
@@ -1174,8 +1296,8 @@ fn a_press_on_the_side_bars_scroll_bar_focuses_it() -> Result<(), String> {
 /// kde-breeze, which states a tool button margin, its frame 32 high round the 22 px icon, its box
 /// 34 (kde-more.md K149), centred in the row, not stretched to it (K266), 8 below the row's top
 /// and 8 above its bottom, the 7 the box leaves and the margin's 1; under windows-11,
-/// material-3 and macos-monterey, which state none, its own height, the icon, the scope's
-/// `button_padding.y` and its resting border at each side, as egui frames a button, centred in the
+/// material-3 and macos-monterey, which state none, its own height, the icon, the push button's
+/// stated padding above and the scope's resting border at each side, as egui frames a button, centred in the
 /// row, the odd point below as under kde-breeze (K266; the same rule as gpui's tool bar now
 /// centres by, for every preset until 0.8.4 measures the other platforms), not the row's height.
 #[test]
@@ -1189,6 +1311,10 @@ fn a_showcase_toolbar_button_keeps_its_tool_margins_height() -> Result<(), Strin
             .resolved(egui::Theme::Light)
             .ok_or("no 0.8.0 theme installed")?;
         let size = crate::demo::tool_icon_size(Some(r)).ok_or("no toolbar icon size")?;
+        let body = r.button.body(native_theme::WidgetState::NONE);
+        let [Some(padding), ..] = native_theme_egui::padding_of(&body) else {
+            return Err(format!("{preset} states no push button padding above"));
+        };
         let sized = egui::load::SizedTexture::new(egui::TextureId::User(3), [size, size]);
         let icon = || egui::Image::from_texture(sized);
         let ctx = egui::Context::default();
@@ -1205,7 +1331,6 @@ fn a_showcase_toolbar_button_keeps_its_tool_margins_height() -> Result<(), Strin
                 for variant in [RoleVariant::Normal, RoleVariant::Disabled] {
                     let mut rects = None;
                     crate::demo::scoped(&mut reg, ui, Role::Toolbar, variant, "bar", |ui| {
-                        let padding = ui.spacing().button_padding.y;
                         let border = ui.visuals().widgets.inactive.bg_stroke.width;
                         framed = size + 2.0 * (padding.round() + (-border).round() + border);
                         ui.spacing_mut().interact_size.y = row;
@@ -3437,8 +3562,7 @@ fn under_adwaita_the_disabled_rows_text_is_the_normal_text_at_the_disabled_opaci
 
 /// [`under_adwaita_the_disabled_rows_text_is_the_normal_text_at_the_disabled_opacity`]'s body.
 fn disabled_rows_text_at_the_disabled_opacity() -> Result<(), String> {
-    use crate::pages::basic::{LIST_DISABLED, list_query};
-    use native_theme::{ColorPatch, ListVariant, ThemePatch, WidgetState};
+    use native_theme::{ColorPatch, ThemePatch};
     // adwaita's own, then patched off egui's own 0.5, which adwaita's equals, so that the
     // datum's wiring shows
     let cases = [
@@ -3465,43 +3589,79 @@ fn disabled_rows_text_at_the_disabled_opacity() -> Result<(), String> {
         if let Some(opacity) = patched {
             assert_eq!(r.colors.disabled_opacity, opacity, "the patch");
         }
-        let label = r
-            .list
-            .item_label(list_query(ListVariant::Plain, WidgetState::DISABLED));
-        let colour = native_theme_egui::to_color32(label.color);
-        let normal = r
-            .list
-            .item_label(list_query(ListVariant::Plain, WidgetState::NONE));
-        assert_eq!(label.color, normal.color, "{theme:?}: the premise");
+        let (colour, normal) = disabled_and_normal_label(&r);
+        assert_eq!(colour, normal, "{theme:?}: the premise");
         let opacity = r.colors.disabled_opacity;
-        let dead = place_of(&harness, &format!("basic.list.row_{}", LIST_DISABLED + 1));
-        // egui's painter fades a text's colours themselves, its glyphs' and its fallback
-        // (`Painter::multiply_opacity`, epaint's `adjust_colors`), not its `opacity_factor`
-        let texts: Vec<Vec<egui::Color32>> = flat_shapes(&harness)
-            .into_iter()
-            .filter_map(|s| match s {
-                egui::Shape::Text(t) if dead.contains(t.pos) && !t.galley.is_empty() => {
-                    let mut seen: Vec<egui::Color32> = t
-                        .galley
-                        .rows
-                        .iter()
-                        .flat_map(|placed| placed.row.visuals.mesh.vertices.iter())
-                        .map(|v| v.color)
-                        .chain([t.fallback_color])
-                        .collect();
-                    seen.dedup();
-                    Some(seen)
-                }
-                _ => None,
-            })
-            .collect();
         assert_eq!(
-            texts,
+            disabled_rows_text(&harness),
             vec![vec![colour.gamma_multiply(opacity)]],
-            "{theme:?}: the disabled row's text in {dead:?}"
+            "{theme:?}: the disabled row's text"
         );
     }
     Ok(())
+}
+
+/// Under ios-13, whose disabled label is another colour than the resting one, the Basic list's
+/// disabled row draws its text in that colour as stated: `colors.disabled_opacity`, 0.3 there,
+/// dims no part whose `DISABLED` colour the theme states (platform-facts.md §2.1.6).
+#[test]
+fn a_disabled_rows_own_colour_takes_no_further_opacity() -> Result<(), String> {
+    on_big_stack(|| {
+        for theme in [egui::Theme::Light, egui::Theme::Dark] {
+            let harness = open_page_under(Page::Basic, theme, "ios-13");
+            let atlas = &harness.state().atlas;
+            let r = atlas.resolved(theme).ok_or("ios-13 is installed")?;
+            let (colour, normal) = disabled_and_normal_label(r);
+            assert_ne!(colour, normal, "{theme:?}: the premise");
+            assert!(
+                r.colors.disabled_opacity < 1.0,
+                "{theme:?}: an opacity that would show"
+            );
+            assert_eq!(
+                disabled_rows_text(&harness),
+                vec![vec![colour]],
+                "{theme:?}: the disabled row's text"
+            );
+        }
+        Ok(())
+    })
+}
+
+/// The colours of a plain list's disabled and resting label under `r`.
+fn disabled_and_normal_label(r: &native_theme::ResolvedTheme) -> (egui::Color32, egui::Color32) {
+    use crate::pages::basic::list_query;
+    use native_theme::{ListVariant, WidgetState};
+    let label = |state| {
+        let label = r.list.item_label(list_query(ListVariant::Plain, state));
+        native_theme_egui::to_color32(label.color)
+    };
+    (label(WidgetState::DISABLED), label(WidgetState::NONE))
+}
+
+/// The colours each text in the Basic list's disabled row is drawn in: egui's painter fades a
+/// text's colours themselves, its glyphs' and its fallback (`Painter::multiply_opacity`,
+/// epaint's `adjust_colors`), not its `opacity_factor`.
+fn disabled_rows_text(harness: &Harness<'_, App>) -> Vec<Vec<egui::Color32>> {
+    use crate::pages::basic::LIST_DISABLED;
+    let dead = place_of(harness, &format!("basic.list.row_{}", LIST_DISABLED + 1));
+    flat_shapes(harness)
+        .into_iter()
+        .filter_map(|s| match s {
+            egui::Shape::Text(t) if dead.contains(t.pos) && !t.galley.is_empty() => {
+                let mut seen: Vec<egui::Color32> = t
+                    .galley
+                    .rows
+                    .iter()
+                    .flat_map(|placed| placed.row.visuals.mesh.vertices.iter())
+                    .map(|v| v.color)
+                    .chain([t.fallback_color])
+                    .collect();
+                seen.dedup();
+                Some(seen)
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// The Basic list's disabled third row (the ruling on disabled rows, B1, B3, B9, F1, L4;
@@ -8695,14 +8855,14 @@ fn the_tables_headers_take_the_themes_header_height() -> Result<(), String> {
             Some(h) => rule(&rb, h, &header_label, padding + line),
             None => crate::demo::line_box(&rb, &header_label, size) + padding,
         };
-        // the titles' cells; a stated height holds the line under them too, a padding does not
-        // (`table::Look::header_height`)
+        // the titles' cells and the line under them, which a stated height holds and a padding
+        // does not (`table::Look::header_height`)
         let placed = basic.state().registry.places()["basic.table.header"];
-        let held = if stated.is_some() { line } else { 0.0 };
+        let below = if stated.is_some() { 0.0 } else { line };
         assert!(
-            (placed.height() + held - want).abs() <= 0.5,
-            "{preset} at {factor}: the Basic table's header is {} tall and its line {held}, \
-             want {want}",
+            (placed.height() - want - below).abs() <= 0.5,
+            "{preset} at {factor}: the Basic table's header is {} tall with its line {line}, \
+             want {want} and {below}",
             placed.height()
         );
 
@@ -9309,8 +9469,8 @@ fn table_query() -> native_theme::ListQuery {
 /// The height of a body row with its grid line, or `header`, the header with the line under
 /// it, of the tables (`table::Look::row_height`, `header_height`, 0.8.3 E7's "Heights"), of the
 /// installed 0.8.0 theme `r` in `harness`, a table's ([`table_query`]): the stated height,
-/// `list.row(NONE).min_size[1]` (the header's `list.header(NONE).min_size[1]`), as [`rule`]
-/// grows it with the part's padding above and below and its line; where the theme states none,
+/// `list.row(NONE).min_size[1]` (the header's `list.header(NONE).min_size[1]`, the row's where
+/// it states neither that nor a padding above and below), as [`rule`] grows it with the part's padding above and below and its line; where the theme states none,
 /// the line box of the label (`list.item_label(NONE)`, `list.header_label(NONE)`) drawn at
 /// `drawn`, that padding and the line; at least the cells' margin and the line; on egui's
 /// layout grid. A
@@ -9333,7 +9493,11 @@ fn table_row(
     let [_, stated_row] = l.row(q).min_size;
     let (part, style, stated) = if header {
         let part = l.header(q);
-        let stated = part.min_size[1];
+        let [above, _, below, _] = native_theme_egui::padding_of(&part);
+        let stated = match (above, below) {
+            (None, None) => part.min_size[1].or(stated_row),
+            _ => part.min_size[1],
+        };
         (part, l.header_label(q), stated)
     } else {
         (l.row(q), l.item_label(q), stated_row)
@@ -9367,6 +9531,17 @@ fn table_row(
 /// The style of the tables in the installed theme's List scope, in light ([`scope_style`]).
 fn list_table(harness: &Harness<'_, App>) -> Result<egui::style::TableStyle, String> {
     scope_style(harness, native_theme_egui::Role::List).map(|style| style.visuals.table)
+}
+
+/// The title's cell at `id` in the Basic table's header, which the table fills and lays the
+/// title in: its place less the column's line after it, which the first title's place holds as Qt
+/// counts a section's grid line in its width (`pages/basic.rs`, `table`).
+fn title_cell(harness: &Harness<'_, App>, id: &str) -> Result<egui::Rect, String> {
+    let mut cell = place_of(harness, id);
+    if id == "basic.table.header.name" {
+        cell.max.x -= list_table(harness)?.column_stroke.width;
+    }
+    Ok(cell)
 }
 
 /// docs/todo.md's G1/G2 item for M9c ("the egui showcase's body rows grow past
@@ -10598,10 +10773,9 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() -> Result<(),
             ("basic.table.header.name", corners(table_inner, 0, 0, 0)),
             ("basic.table.header.size", corners(0, table_inner, 0, 0)),
         ] {
-            // the section reaches down through the header's line (kde-more.md K218): the title's
-            // place
+            // the section reaches down through the header's line (kde-more.md K218)
             let place = places[id];
-            let section = place;
+            let section = title_cell(&harness, id)?;
             harness.hover_at(place.center());
             harness.run_steps(3);
             assert_eq!(
@@ -13846,9 +14020,9 @@ fn header_section_takes_the_pressed_fill_else_the_hovered_one() -> Result<(), St
         ));
     }
     let mut harness = harness;
-    // the section fills its title's box down through the header's line, which lies over it
-    // (kde-more.md K218), the title's place
-    let place = harness.state().registry.places()["basic.table.header.name"];
+    // the section fills its title's cell down through the header's line, which lies over it
+    // (kde-more.md K218)
+    let place = title_cell(&harness, "basic.table.header.name")?;
     let section = |harness: &Harness<'_, App>| -> Vec<egui::Color32> {
         flat_shapes(harness)
             .iter()
@@ -18774,8 +18948,8 @@ fn the_chrome_reports_itself() -> Result<(), String> {
 /// The chrome parts egui leaves no point of their own where the page tabs fill their strip
 /// ([`page_tabs_fill_their_strip`]), by preset: kde-breeze's page tab row (`tab.bar(NONE)`'s
 /// padding, the first tab 1 in from the leading edge and none after the last, kde-more.md K814)
-/// and macos-tahoe's (no margin, `layout.container_margin` unstated), their tabs as tall as the
-/// strip, where every gap, narrower than twice egui's interact radius of 5, is within the
+/// and the others', which state no padding and so start at the strip's edge, their tabs as tall as
+/// the strip, where every gap, narrower than twice egui's interact radius of 5, is within the
 /// radius of a tab or the Pages button, which egui so counts under the pointer. Whether the
 /// tabs reach as far as that button depends on the widths of the host's font: in a narrower
 /// one the strip keeps points between the last tab and the button, and has to show itself.
@@ -18784,7 +18958,11 @@ fn the_chrome_reports_itself() -> Result<(), String> {
 /// (GN-77); where they fit, the bar's padding and the room after the last tab are its own.
 const CHROME_WITHOUT_A_POINT: &[(&str, &str)] = &[
     ("kde-breeze", "TabBar · Pages"),
+    ("macos-monterey", "TabBar · Pages"),
     ("macos-tahoe", "TabBar · Pages"),
+    ("windows-11", "TabBar · Pages"),
+    ("material-3", "TabBar · Pages"),
+    ("ios-13", "TabBar · Pages"),
     ("adwaita", "TabBar · Pages"),
 ];
 
@@ -20084,8 +20262,8 @@ fn the_widget_buttons_routes_name_what_the_widget_draws() {
     }
 }
 
-/// The Pages menu button, padded as the tool buttons are (`demo::tool_button`, which pads by the
-/// left and top sides alone), takes the tool buttons' padding routes, its right and bottom sides
+/// The Pages menu button, padded as the tool buttons are (its scope's `spacing.button_padding`,
+/// which pads by the left and top sides alone), takes the tool buttons' padding routes, its right and bottom sides
 /// not drawn where the left and top stand for them, not `mapping.toml`'s rows; Widget Info's
 /// Copy, which `info::widget_tab` pads per side, takes its own: each push padding side drawn,
 /// each flat one not drawn; the side-panel toggle, the widgets crate's flat button, which its
@@ -21798,11 +21976,15 @@ fn the_chrome_strips_take_kdes_bar_paddings_and_lines() -> Result<(), String> {
 }
 
 /// Every tab row stands from its tab widget's own place, padded by `tab.bar(NONE).padding`, not
-/// by `layout.container_margin`: under kde-breeze the first tab 1 in from the row's leading edge
-/// (kde-more.md K814: `tabRect(0)` at window x 1 framed, the tab widget at x 0), in the page tabs
-/// and the Basic page's; the inspector's row in the side panel's content margin, whatever the tab
-/// bar's padding (ruling T-1); and a row with a page under it one line taller than its tabs, the
-/// line in a row of its own (K813: 31 at scale 1).
+/// by `layout.container_margin` where the theme states the bar's: under kde-breeze the first tab 1 in from the row's leading edge
+/// (kde-more.md K814: `tabRect(0)` at window x 1 framed, the tab widget at x 0) in the page tabs,
+/// and at the edge in the Basic page's bar, a `QTabBar` alone, which no page's frame moves its
+/// tabs in from (K249); the inspector's row in the side panel's content margin, its first tab
+/// the bar's padding in from there (ruling T-1); a row with a page under it one line taller than
+/// its tabs, the line in a row of its own (K813: 31 at scale 1). Under material-3, which states
+/// neither a bar padding nor a `tab.layout`, the page tabs' first tab and the menu stand
+/// `layout.container_margin` in from the row's edges and the rule runs from edge to edge, as in
+/// 0.8.2.
 #[test]
 fn the_tab_rows_stand_from_their_widgets_place_and_the_bars_padding() -> Result<(), String> {
     use native_theme::WidgetState;
@@ -21840,9 +22022,9 @@ fn the_tab_rows_stand_from_their_widgets_place_and_the_bars_padding() -> Result<
         (
             "chrome.side_panel.inspector_tabs",
             "chrome.side_panel.inspector_tabs.widget",
-            inspector,
+            inspector + 1.0,
         ),
-        ("basic.tabs.bar", "basic.tabs.one", 1.0),
+        ("basic.tabs.bar", "basic.tabs.one", 0.0),
     ] {
         let bar = place_of(&harness, row);
         let tab = place_of(&harness, first);
@@ -21857,6 +22039,87 @@ fn the_tab_rows_stand_from_their_widgets_place_and_the_bars_padding() -> Result<
     assert!(
         (bar.top() - tab.top()).abs() < 0.01 && (bar.bottom() - tab.bottom() - 1.0).abs() < 0.01,
         "the inspector's row one line taller than its tabs (K813): {tab:?} in {bar:?}"
+    );
+    let harness = open_page_under(Page::Basic, egui::Theme::Light, "material-3");
+    let r = harness
+        .state()
+        .atlas
+        .resolved(egui::Theme::Light)
+        .ok_or("no 0.8.0 theme installed")?
+        .clone();
+    assert_eq!(
+        native_theme_egui::padding_of(&r.tab.bar(WidgetState::NONE)),
+        [None; 4],
+        "material-3 states no bar padding"
+    );
+    assert_eq!(r.tab.layout, None, "nor a layout of the tab widget");
+    let margin = r.layout.container_margin.ok_or("a container margin")?;
+    assert!(margin > 0.01, "the margin tells nothing apart");
+    let bar = place_of(&harness, "chrome.page_tabs");
+    let tab = place_of(&harness, "chrome.page_tabs.basic");
+    let menu = place_of(&harness, "chrome.page_tabs.menu");
+    let rule = place_of(&harness, "chrome.page_tabs.rule");
+    assert!(
+        (tab.left() - bar.left() - margin).abs() < 0.01
+            && (bar.right() - menu.right() - margin).abs() < 0.01,
+        "material-3: the first page tab {} in and the menu {} in, not {margin}",
+        tab.left() - bar.left(),
+        bar.right() - menu.right()
+    );
+    assert!(
+        (rule.left() - bar.left()).abs() < 0.01 && (rule.right() - bar.right()).abs() < 0.01,
+        "material-3: the rule from edge to edge: {rule:?} in {bar:?}"
+    );
+    Ok(())
+}
+
+/// The page menu's button is the theme's flat button (`button.body` of the flat kind), at the
+/// page tabs' trailing end: under kde-breeze its frame 30 x 30, the body's margin of a pixel
+/// outside it, in the middle of the tabs' row, which it makes no higher (kde-more.md K249, K813:
+/// 31 with the line), and the line under the tabs from the first tab's edge to the bar's end
+/// (K814: `tabRect(0)` at x 1); under material-3, which states a padding of 24 and a least
+/// height of 40, 64 x 40 about its icon of 16.
+#[test]
+fn the_page_menu_is_a_flat_button_beside_the_tabs() -> Result<(), String> {
+    use native_theme::{ButtonQuery, WidgetState};
+    let near = |a: f32, b: f32| (a - b).abs() < 0.01;
+    let harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
+    let r = harness
+        .state()
+        .atlas
+        .resolved(egui::Theme::Light)
+        .ok_or("no 0.8.0 theme installed")?;
+    let margin = r.button.body(ButtonQuery::flat()).margin;
+    let [_, _, line, first] = native_theme_egui::padding_of(&r.tab.bar(WidgetState::NONE));
+    assert_eq!(
+        (margin.right, line, first),
+        (1.0, Some(0.0), Some(1.0)),
+        "the premise"
+    );
+    let bar = place_of(&harness, "chrome.page_tabs");
+    let tab = place_of(&harness, "chrome.page_tabs.basic");
+    let menu = place_of(&harness, "chrome.page_tabs.menu");
+    let rule = place_of(&harness, "chrome.page_tabs.rule");
+    assert!(
+        near(bar.height(), 31.0) && near(tab.height(), 30.0),
+        "the bar is its tabs and the line: {bar:?}, {tab:?}"
+    );
+    assert!(
+        near(menu.width(), 30.0)
+            && near(menu.height(), 30.0)
+            && near(menu.center().y, tab.center().y)
+            && near(bar.right() - menu.right(), margin.right),
+        "the menu's frame in the tabs' row, its margin outside it: {menu:?} in {bar:?}"
+    );
+    assert!(
+        near(rule.left() - bar.left(), 1.0) && near(rule.right(), bar.right()),
+        "the line from the first tab's edge to the bar's end: {rule:?} in {bar:?}"
+    );
+    let harness = open_page_under(Page::Basic, egui::Theme::Light, "material-3");
+    let menu = place_of(&harness, "chrome.page_tabs.menu");
+    assert!(
+        near(menu.width(), 64.0) && near(menu.height(), 40.0),
+        "material-3: {menu:?}"
     );
     Ok(())
 }
@@ -21978,6 +22241,22 @@ fn under_adwaita_the_page_tabs_overflow_as_gtks_notebook() -> Result<(), String>
         .ok_or("the Basic tab, the open page's, is shown")?;
     assert!(near(basic.left(), first.left()), "{basic:?} first");
     Ok(())
+}
+
+/// GN-77's dumps: the tabs a notebook row shows in overflow share the room they leave in whole
+/// pixels, the pixels left over one each to the last of them and what is less than a pixel to the
+/// last one (four tabs each widened by 6, and four by 1, 2, 2 and 2); a tab not shown, and every
+/// tab where no room is left, by nothing.
+#[test]
+fn a_notebook_rows_shown_tabs_share_the_room_in_whole_pixels() {
+    let share = |left: f32| {
+        let shown = crate::demo::NotebookShown { range: 2..6, left };
+        (0..8).map(|index| shown.extra(index)).collect::<Vec<f32>>()
+    };
+    assert_eq!(share(24.0), [0.0, 0.0, 6.0, 6.0, 6.0, 6.0, 0.0, 0.0]);
+    assert_eq!(share(7.0), [0.0, 0.0, 1.0, 2.0, 2.0, 2.0, 0.0, 0.0]);
+    assert_eq!(share(7.5), [0.0, 0.0, 1.0, 2.0, 2.0, 2.5, 0.0, 0.0]);
+    assert_eq!(share(0.0), [0.0; 8]);
 }
 
 /// GN-77: under `TabLayout::GtkNotebook` the page tabs have no menu button whatever the scroll
@@ -24323,7 +24602,16 @@ fn the_basic_icon_buttons_are_the_toolbars_gap_apart_and_outlined_on_hover() -> 
             );
         }
         let toolbar = scope_style(&harness, native_theme_egui::Role::Toolbar)?;
-        let pad = toolbar.spacing.button_padding;
+        // the push button's padding, without its line, where the toolbar's button states none
+        let mut pad = toolbar.spacing.button_padding;
+        if native_theme_egui::padding_of(&part)
+            .iter()
+            .all(Option::is_none)
+        {
+            let [top, _, _, left] =
+                native_theme_egui::padding_of(&r.button.body(WidgetState::NONE));
+            pad = egui::vec2(left.unwrap_or(pad.x), top.unwrap_or(pad.y));
+        }
         let shapes = &harness.output().shapes;
         let frame = shapes
             .iter()
@@ -25077,7 +25365,7 @@ fn a_disabled_strip_and_list_take_the_disabled_parts() -> Result<(), String> {
 }
 
 /// The chrome toolbar's tool buttons are outlined hovered and pressed in the «toolbar» scope's
-/// hovered and pressed button's stroke, which `demo::tool_button` leaves to the scope: where
+/// hovered and pressed button's stroke, which `demo::toolbar_button` leaves to the scope: where
 /// a rule states `toolbar.button(HOVER)` and `toolbar.button(PRESSED)`'s stroke, its width
 /// (kde-breeze light patched to twice its stated hover width, which the unpatched
 /// `toolbar.button(HOVER)` width is not), and where none does, the scope's own hovered
@@ -26480,7 +26768,7 @@ fn the_basic_tables_unstated_cell_padding_is_egui_extras_own() -> Result<(), Str
             unstated.push(preset);
         }
         let galley = |place: &str, text: &str| -> Result<(egui::Rect, egui::Rect), String> {
-            let cell = place_of(&harness, place);
+            let cell = title_cell(&harness, place)?;
             flat_shapes(&harness)
                 .into_iter()
                 .find_map(|s| match s {
@@ -26789,7 +27077,7 @@ fn tables_draw_a_stated_horizontal_cell_padding() -> Result<(), String> {
         body_sides,
         "Basic: the cells' margin is the patched row's sides"
     );
-    let name = place_of(&basic, "basic.table.header.name");
+    let name = title_cell(&basic, "basic.table.header.name")?;
     title_laid(&r, "Basic", name, galley_in(&basic, name, "Name")?)?;
     // a row's place is its first cell
     let row = place_of(&basic, "basic.table.row_1");
@@ -26901,7 +27189,12 @@ fn tables_say_where_a_header_is_taller_than_its_padding() -> Result<(), String> 
                 "the header's and the row's stated heights"
             );
             let title = match page {
-                Page::Basic => place_of(&harness, "basic.table.header.name"),
+                // the element holds the line under the title (`pages::basic::table`)
+                Page::Basic => {
+                    let mut cell = place_of(&harness, "basic.table.header.name");
+                    cell.max.y -= list_table(&harness)?.header_stroke.width;
+                    cell
+                }
                 _ => {
                     let kind = if page == Page::Data {
                         "table header"

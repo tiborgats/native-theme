@@ -1060,7 +1060,8 @@ fn text_inputs(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: 
 /// The Text area group: its frame `native_theme_egui::text_area_frame` of the installed 0.8.0 theme
 /// ([`text_area_frame`]), egui's own where the theme states none egui can take, its lines at the
 /// text area's own line (`native_theme_egui::text_area_line`, `text_area.text(NONE).line_height`
-/// where stated), its notes under *Not themeable*.
+/// where stated, its size times `typography.line_height_multiplier` where not), its notes under
+/// *Not themeable*.
 fn text_area(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut egui::Ui) {
     let r = atlas.shown(ui.ctx());
     let normal = RoleVariant::Normal;
@@ -1274,12 +1275,12 @@ fn segmented(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui) {
 }
 
 /// The Tabs group: a tab bar of two tabs, the first selected, on the installed 0.8.0 theme
-/// (`demo::TabLook::of`), padded by `tab.bar(NONE).padding` where the theme states it
-/// (kde-breeze: the first tab 1 in, kde-more.md K814).
+/// (`demo::TabLook::of`), padded by `tab.bar(NONE).padding` where the theme states it, but a
+/// `QTabBar`'s, which stands alone (`demo::TabBar::padding`).
 fn tabs(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut egui::Ui) {
     heading(reg, ui, "basic.tabs.heading", "Tabs");
     let tabs: Vec<(usize, &'static str)> = TABS.into_iter().enumerate().collect();
-    let padding = demo::tab_bar_padding(ui, None);
+    let padding = demo::tab_bar_padding(ui);
     let picked = demo::tab_bar(
         reg,
         ui,
@@ -1297,7 +1298,7 @@ fn tabs(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
             alone: true,
             icons: None,
         },
-        |_, _, _| {},
+        |_, _| {},
     );
     if let Some(tab) = picked {
         state.basic_tab = tab;
@@ -2305,6 +2306,11 @@ impl RowLook {
 fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut egui::Ui) {
     let r = atlas.shown(ui.ctx());
     let qt = r.is_some_and(|r| r.list.interaction == Some(ListInteraction::QtItemView));
+    let own_disabled_label = r.is_some_and(|r| {
+        let label = |state| r.list.item_label(list_query(ListVariant::Plain, state));
+        let own = native_theme_egui::text_color_of(&label(NtState::DISABLED));
+        own.is_some() && own != native_theme_egui::text_color_of(&label(NtState::NONE))
+    });
     let mut rows_drawn: Vec<egui::Response> = Vec::new();
     let mut second_clicked = false;
     let mut labels_drawn: Vec<egui::Rect> = Vec::new();
@@ -2509,7 +2515,16 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                     qt && focused && window && state.basic_list_current == Some(i);
                                 let mut note = None;
                                 let row = rows.add(reg, ui, "List row", |ui| {
+                                    // the disabled row dimmed once: by its label's own disabled
+                                    // colour, else, where that is the resting one (adwaita), by
+                                    // egui's fade of a disabled `Ui`, `colors.disabled_opacity`
+                                    // (platform-facts.md §2.1.6)
+                                    let fade = ui.visuals().disabled_alpha;
+                                    if own_disabled_label {
+                                        ui.visuals_mut().disabled_alpha = 1.0;
+                                    }
                                     let shown = ui.add_enabled_ui(!dead, |ui| {
+                                        ui.visuals_mut().disabled_alpha = fade;
                                         list_row(
                                             ui,
                                             r,
@@ -2520,6 +2535,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                             &font,
                                         )
                                     });
+                                    ui.visuals_mut().disabled_alpha = fade;
                                     let (row, label, own) = shown.inner;
                                     labels_drawn.push(label);
                                     note = own;
@@ -3186,8 +3202,8 @@ fn paint_cell_text(
 /// colour, the section's fill in its state, the line between two titles), the rows
 /// `Look::row_height` tall in their `list.row` and `list.highlight` (`Rows::row`), the grid's
 /// lines egui_extras' from the list cell's `visuals.table`. The cells sense clicks, so a hovered
-/// or pressed row and section take their fills; the selection stays the second row. Without an
-/// installed 0.8.0 theme, egui_extras' own table.
+/// or pressed row and section take their fills; the selection stays the second row.
+/// Without an installed 0.8.0 theme, egui_extras' own table.
 fn table(reg: &mut Registry, ui: &mut egui::Ui) {
     let mut places: Vec<(String, egui::Rect)> = Vec::new();
     let overrun = std::cell::Cell::new(0.0_f32);
@@ -3213,13 +3229,18 @@ fn table(reg: &mut Registry, ui: &mut egui::Ui) {
             ui.scope(|ui| {
                 Table::new(ui).show(|builder, look| {
                     overrun.set(look.header_overrun());
+                    // each column half the width, the line between them on the first one's last
+                    // column, as Qt counts a section's grid line in its width (the row's below
+                    // it, K152): the first one the line narrower, the second one as much wider
                     let half = (0.5 * (look.width() - spacing)).max(0.0);
+                    let line = 0.5 * lines.column_stroke.width;
                     builder
                         .id_salt("basic/table")
                         .vscroll(false)
                         .sense(egui::Sense::click())
                         .cell_layout(super::data::cells_of(look))
-                        .columns(Column::exact(half), TABLE_HEADER.len())
+                        .column(Column::exact((half - line).max(0.0)))
+                        .column(Column::exact(half + line))
                         .header(look.header_height(), |mut header| {
                             let mut whole: Option<egui::Rect> = None;
                             let titles: Vec<_> = TABLE_HEADER
@@ -3232,7 +3253,11 @@ fn table(reg: &mut Registry, ui: &mut egui::Ui) {
                                 };
                                 let title = look.title(header, text, None);
                                 list.record(reg, &title, "table header");
-                                let cell = with_line(title.rect, lines.header_stroke);
+                                let mut cell = with_line(title.rect, lines.header_stroke);
+                                // a section but the last with the line after it
+                                if i.saturating_add(1) < titles.len() {
+                                    cell.max.x += lines.column_stroke.width;
+                                }
                                 whole = Some(whole.map_or(cell, |w| w.union(cell)));
                                 places.push((id.to_string(), cell));
                             });
