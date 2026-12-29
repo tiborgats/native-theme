@@ -9643,7 +9643,8 @@ fn a_theme_drawn_spinner_claims_the_homes_it_draws_from() {
 /// drop-down's `combo_box.field(NONE).min_size[0]` a `layout.widget_gap`
 /// past the box's width, and `list.container(NONE).stroke` twice as wide,
 /// the first two icon buttons are the new gap apart, the drop-down's box is
-/// the new width, and the List is three rows and the new frame tall.
+/// the new width, and the List is three rows, the new frame and its padding
+/// tall.
 #[gpui::test]
 fn the_basic_icons_drop_down_and_list_frame_follow_the_installed_theme(cx: &mut TestAppContext) {
     use native_theme::{ComboBoxRule, ListRule, PartPatch, Stroke, ThemePatch, WidgetState};
@@ -9706,10 +9707,12 @@ fn the_basic_icons_drop_down_and_list_frame_follow_the_installed_theme(cx: &mut 
     );
     let list = bounds_of(&mut cx, "basic-list");
     let row = bounds_of(&mut cx, "basic-list-row-0");
+    let [top, _, bottom, _] = native_theme_gpui::padding_of(&container);
+    let padding = top.zip(bottom).map(|(top, bottom)| px(top + bottom));
     assert_eq!(
-        list.size.height,
-        row.size.height * 3. + px(4. * frame),
-        "the List is not three rows and the patched frame tall"
+        Some(list.size.height),
+        padding.map(|padding| row.size.height * 3. + px(4. * frame) + padding),
+        "the List is not three rows, the patched frame and its padding tall"
     );
 }
 
@@ -10007,8 +10010,8 @@ fn adwaitas_list_rows_run_the_frames_inner_width(cx: &mut TestAppContext) {
     );
 }
 
-/// The Basic List shows three of its eight rows: its box is three rows and
-/// its frame tall, so the rest scroll.
+/// The Basic List shows three of its eight rows: its box is three rows, its
+/// frame and its padding tall, so the rest scroll.
 #[gpui::test]
 fn the_basic_list_shows_three_rows(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
@@ -10016,21 +10019,30 @@ fn the_basic_list_shows_three_rows(cx: &mut TestAppContext) {
     show(&mut cx, &showcase, Page::Basic);
     let list = bounds_of(&mut cx, "basic-list");
     let row = bounds_of(&mut cx, "basic-list-row-0");
-    let frame = theme(&mut cx, &showcase)
-        .and_then(|r| {
-            native_theme_gpui::stroke_width_of(&r.list.container(native_theme::WidgetState::NONE))
-        })
-        .map(px);
+    let edges = theme(&mut cx, &showcase).and_then(|r| {
+        let container = r.list.container(native_theme::WidgetState::NONE);
+        let [top, _, bottom, _] = native_theme_gpui::padding_of(&container);
+        let frame = native_theme_gpui::stroke_width_of(&container)?;
+        Some([frame, top?, bottom?].map(px))
+    });
     assert!(
-        frame.is_some(),
-        "no native theme is installed, or it states no list.container(NONE).stroke.width"
+        edges.is_some(),
+        "no native theme is installed, or it states no list.container(NONE).stroke.width or padding"
     );
-    let Some(frame) = frame else { return };
+    let Some([frame, top, bottom]) = edges else {
+        return;
+    };
+    assert_eq!(
+        [top, bottom],
+        [px(1.), px(1.)],
+        "the padding kde-breeze states"
+    );
     assert_eq!(
         list.size.height,
-        row.size.height * 3. + frame + frame,
-        "the List box is not three rows ({row:?}) and its frame ({frame:?}) tall"
+        row.size.height * 3. + frame + top + bottom + frame,
+        "the List box is not three rows ({row:?}), its frame ({frame:?}) and its padding tall"
     );
+    assert_eq!(list.size.height, px(76.));
     // Item 2 is selected, its text in the list's selection text colour: with
     // the `widgets` feature that of a List without the focus.
     let info = settle_on(&mut cx, &showcase, "basic-list-row-1");

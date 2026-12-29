@@ -983,9 +983,9 @@ impl Showcase {
     /// frame. A row is measured as the List measures its own
     /// (list/list.rs, `ListState::prepare_items_if_needed`), `wide` wide, so
     /// the height is the row the theme gives, stated or not; the frame is
-    /// `list.container(NONE).stroke.width` above and below, which
-    /// `native_theme_gpui::geometry::list` draws, none where the theme states no width
-    /// gpui can take.
+    /// `list.container(NONE)`'s `stroke.width` and padding above and below,
+    /// which `native_theme_gpui::geometry::list` draws, none where the theme
+    /// states no width gpui can take, or no padding on that side.
     fn basic_list_height(
         &self,
         window: &mut Window,
@@ -999,11 +999,12 @@ impl Showcase {
             window,
             cx,
         );
-        let frame = px(value(cx, |r| {
-            crate::info::stroke_width_of(&r.list.container(native_theme::WidgetState::NONE))
+        let [frame, top, bottom] = value(cx, |r| {
+            let container = r.list.container(native_theme::WidgetState::NONE);
+            let [top, _, bottom, _] = native_theme_gpui::padding_of(&container);
+            [crate::info::stroke_width_of(&container), top, bottom].map(Option::unwrap_or_default)
         })
-        .flatten()
-        .unwrap_or_default());
-        px(f32::from(measured.height) * BASIC_LIST_VISIBLE + f32::from(frame) + f32::from(frame))
+        .unwrap_or_default();
+        px(f32::from(measured.height) * BASIC_LIST_VISIBLE + frame + top + bottom + frame)
     }
 }
