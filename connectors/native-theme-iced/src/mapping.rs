@@ -287,6 +287,39 @@ pub fn padding_of(part: &PartStyle) -> [Option<f32>; 4] {
     ]
 }
 
+/// `part` with each side of its padding it leaves unstated `other`'s, where
+/// that states it.
+#[cfg(feature = "widgets")]
+pub(crate) fn padded_as(mut part: PartStyle, other: &PartStyle) -> PartStyle {
+    let (own, others) = (&mut part.padding, &other.padding);
+    for (side, own, theirs) in [
+        (PartStated::PADDING_TOP, &mut own.top, others.top),
+        (PartStated::PADDING_RIGHT, &mut own.right, others.right),
+        (PartStated::PADDING_BOTTOM, &mut own.bottom, others.bottom),
+        (PartStated::PADDING_LEFT, &mut own.left, others.left),
+    ] {
+        if !part.stated.contains(side) && other.stated.contains(side) {
+            *own = theirs;
+            part.stated |= side;
+        }
+    }
+    part
+}
+
+/// A tool button's body at `query`: `toolbar.button`, a side of its padding
+/// and the corners it leaves unstated a push button's at rest,
+/// `button.body(NONE)`'s.
+#[cfg(feature = "widgets")]
+pub(crate) fn tool_body(r: &ResolvedTheme, query: StyleQuery) -> PartStyle {
+    let push = r.button.body(WidgetState::NONE);
+    let mut body = padded_as(r.toolbar.button(query), &push);
+    if !body.stated.contains(PartStated::CORNERS) && push.stated.contains(PartStated::CORNERS) {
+        body.corners = push.corners;
+        body.stated |= PartStated::CORNERS;
+    }
+    body
+}
+
 /// A text style's colour, where stated.
 pub(crate) fn text_color(text: &TextStyle, home: &'static str) -> Mapped<IcedColor> {
     stated(text_color_of(text), home)

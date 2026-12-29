@@ -316,7 +316,8 @@ fn state_stroke_width(part: &PartStyle, home: &'static str) -> Mapped<Option<f32
 }
 
 /// [`ToolbarOutline`] of the 0.8.0 model: `toolbar.button(NONE)`'s stroke
-/// and corners, the width of each state's stroke a rule states, a disabled
+/// and corners, `button.body(NONE)`'s corners where it states none
+/// (`tool_body`), the width of each state's stroke a rule states, a disabled
 /// button's stroke where a rule states it for `DISABLED`
 /// (`toolbar.button(DISABLED)`), and a disabled checked button's stroke, the
 /// theme's answer for
@@ -360,7 +361,10 @@ pub(super) fn toolbar_outline(r: &ResolvedTheme) -> Mapped<ToolbarOutline> {
         None
     };
     Ok(ToolbarOutline {
-        rest: part_outline!(t.button(WidgetState::NONE), "toolbar.button(NONE)")?,
+        rest: part_outline!(
+            super::tool_body(r, WidgetState::NONE.into()),
+            "toolbar.button(NONE)"
+        )?,
         hover_width: width(hover, "toolbar.button(HOVER).stroke.width")?,
         pressed_width: width(pressed, "toolbar.button(PRESSED).stroke.width")?,
         checked_width: width(checked, "toolbar.button(CHECKED).stroke.width")?,
@@ -596,10 +600,12 @@ pub fn button_toggle(
 /// own; another state's where a rule states it, else as iced's own class
 /// derives it from the label at rest, never the push button's. The outline
 /// is the toolbar button's own (spec §5, the toolbar's `button` part):
-/// `toolbar.button(NONE)`'s stroke and corners, each iced's own neutral
-/// class's where unstated (spec §10, rule 0), and a state's stroke a rule
-/// states drawn at that stroke's width, never the push button's
-/// (`button.body(NONE)`); a disabled one's `toolbar.button(DISABLED)`'s
+/// `toolbar.button(NONE)`'s stroke, iced's own neutral class's where
+/// unstated (spec §10, rule 0), and a state's stroke a rule states drawn at
+/// that stroke's width, never the push button's (`button.body(NONE)`); its
+/// corners `toolbar.button(NONE)`'s, the push button's where unstated, as
+/// its padding is ([`crate::widgets::tool_button_padding`]), else iced's
+/// own; a disabled one's outline `toolbar.button(DISABLED)`'s
 /// where a rule states the stroke for `DISABLED`, else the outline at rest;
 /// a disabled checked one's `toolbar.button(DISABLED | CHECKED)`'s where the
 /// theme states the stroke for `CHECKED` or for `DISABLED` by the spec's two

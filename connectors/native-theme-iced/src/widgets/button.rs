@@ -256,7 +256,7 @@ impl Source {
     fn body(self, r: &ResolvedTheme, state: WidgetState, asked: WidgetState) -> PartStyle {
         match self {
             Self::Button(query, extra) => r.button.body(query.state(state | extra).asking(asked)),
-            Self::Toolbar => r.toolbar.button(StyleQuery::new(state).asking(asked)),
+            Self::Toolbar => crate::mapping::tool_body(r, StyleQuery::new(state).asking(asked)),
         }
     }
 
@@ -360,8 +360,9 @@ impl ButtonLook {
 /// `button` and [`crate::styles::toolbar_button`], as a
 /// [`ButtonKind::Toolbar`] button pads its content: each side
 /// `toolbar.button(NONE).padding` states plus the button's line width
-/// (kde-more.md K149: 4 inside the 1 px line), iced's button padding on a
-/// side it leaves unstated ([`button_kind_padding`]). Lay the button inside
+/// (kde-more.md K149: 4 inside the 1 px line), on a side it leaves unstated
+/// the one `button.body(NONE).padding` states, else iced's button padding
+/// ([`button_kind_padding`]). Lay the button inside
 /// [`tool_button_margin`].
 #[must_use]
 pub fn tool_button_padding(r: &ResolvedTheme) -> Padding {
@@ -418,7 +419,8 @@ pub fn button_margin(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<Padding> {
 /// [`ButtonKind::Warning`], `button.body(DEFAULT)` for
 /// [`ButtonKind::Default`], the variant's body for another of
 /// `button.body` (`button.body(NONE; variant=Primary)`, ...),
-/// `toolbar.button(NONE)` for [`ButtonKind::Toolbar`].
+/// `toolbar.button(NONE)` for [`ButtonKind::Toolbar`], a side of its
+/// padding and the corners it leaves unstated `button.body(NONE)`'s.
 #[must_use]
 pub fn button_kind_body(r: &ResolvedTheme, kind: ButtonKind) -> (&'static str, PartStyle) {
     (

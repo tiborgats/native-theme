@@ -649,6 +649,60 @@ fn an_icon_only_tool_button_takes_the_stated_least_size() -> TestResult {
     Ok(())
 }
 
+/// A tool button takes the push button's padding and corners,
+/// `button.body(NONE)`'s, on each side `toolbar.button(NONE)` states none
+/// (windows-11, the macOS presets, material-3): material-3's 24 px icon in
+/// 24 a side is 72 wide, and [`crate::styles::toolbar_button`] rounds it as
+/// the push button.
+#[test]
+fn a_tool_button_without_a_padding_takes_the_push_buttons() -> TestResult {
+    let mut unstated = Vec::new();
+    for preset in Preset::ALL {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(*preset).resolve(&context);
+            let what = format!("{preset:?} {:?}", r.context.scheme);
+            let own = r.toolbar.button(WidgetState::NONE);
+            let push = r.button.body(WidgetState::NONE);
+            if crate::padding_of(&own) == [None; 4] {
+                unstated.push(*preset);
+                let [top, right, bottom, left] = crate::padding_of(&push);
+                let line = crate::mapping::line_width(&own);
+                let default = iced_widget::button::DEFAULT_PADDING;
+                let side = |side: Option<f32>, own: f32| side.map_or(own, |side| side + line);
+                assert_eq!(
+                    tool_button_padding(&r),
+                    Padding {
+                        top: side(top, default.top),
+                        right: side(right, default.right),
+                        bottom: side(bottom, default.bottom),
+                        left: side(left, default.left),
+                    },
+                    "{what}"
+                );
+            }
+            if own.stated.contains(PartStated::CORNERS) {
+                continue;
+            }
+            if let Some(radius) = crate::radius_of(&push) {
+                let style = crate::styles::toolbar_button(&r, false)?;
+                let drawn = style(&Theme::Light, Status::Active).border.radius;
+                assert_eq!(drawn, iced_core::border::radius(radius), "{what}");
+            }
+        }
+    }
+    for preset in [Preset::Windows11, Preset::MacosTahoe, Preset::Material3] {
+        assert!(unstated.contains(&preset), "{preset:?} states a padding");
+    }
+    let r = native_theme::Theme::preset(Preset::Material3).resolve(&ThemeContext::light());
+    let handle = svg::Handle::from_memory(SQUARE.as_bytes());
+    let tool: Ours = Button::icon_only(&r, ButtonKind::Toolbar, Icon::in_text_color(handle))?;
+    assert_eq!(tool.look.icon_size, Some(24.0));
+    let window = Window::new(framed(tool), SIZE)?;
+    let drawn = bounds(&window).ok_or("no button")?;
+    assert_eq!(drawn.size(), Size::new(72.0, 44.0));
+    Ok(())
+}
+
 /// An icon in its own colours keeps them, whatever colour the theme states.
 #[test]
 fn an_icon_in_own_colors_keeps_them() -> TestResult {

@@ -198,18 +198,20 @@ fn a_toolbar_button_reads_the_toolbar_labels() -> TestResult {
 
 /// A toolbar button is outlined as the toolbar's own button (spec §5, the
 /// toolbar's `button` part), never as the push button: its corners
-/// `toolbar.button(NONE)`'s, iced's own neutral class's where unstated, and
-/// a hovered stroke a rule states drawn at that stroke's width, on every
-/// preset with the push button's corners and stroke patched apart.
+/// `toolbar.button(NONE)`'s, the push button's where unstated, as its
+/// padding is, and a hovered stroke a rule states drawn at that stroke's
+/// width, on every preset with the push button's corners and stroke patched
+/// apart.
 #[test]
 fn a_toolbar_button_is_outlined_as_its_own_part() -> TestResult {
-    use iced_widget::button::{Status, secondary};
+    use iced_widget::button::Status;
     const WIDTH: f32 = 3.0;
+    const PUSH: f32 = 7.0;
     let patch = ThemePatch::new()
         .button(
             ButtonRule::new().body(
                 PartPatch::new()
-                    .corners(Corners::uniform(7.0))
+                    .corners(Corners::uniform(PUSH))
                     .stroke(Stroke::uniform(5.0, DISTINCT)),
             ),
         )
@@ -223,13 +225,12 @@ fn a_toolbar_button_is_outlined_as_its_own_part() -> TestResult {
         let theme = to_theme(&r)?;
         let style = super::toolbar_button(&r, false)?;
         let rest = r.toolbar.button(WidgetState::NONE);
-        let own = secondary(&theme, Status::Active).border.radius;
         let expected = if rest.stated.contains(PartStated::CORNERS) {
             stated += 1;
             super::super::borders::part_radii(&rest, "corners")?
         } else {
             left += 1;
-            own
+            iced_core::border::radius(PUSH)
         };
         for status in [Status::Active, Status::Hovered, Status::Pressed] {
             assert_eq!(
@@ -242,7 +243,8 @@ fn a_toolbar_button_is_outlined_as_its_own_part() -> TestResult {
         assert_eq!(hovered.width, WIDTH, "{preset:?} hovered width");
         assert_eq!(hovered.color, to_color(LABEL), "{preset:?} hovered colour");
     }
-    assert!(left > 0, "iced's own corners covered ({stated} stated)");
+    assert!(left > 0, "the push button's corners covered");
+    assert!(stated > 0, "the tool button's own corners covered");
     Ok(())
 }
 
