@@ -1414,8 +1414,13 @@ where
             }
         };
         if self.look.overlay {
-            if bars.vertical.is_some() || bars.horizontal.is_some() {
-                renderer.with_layer(area, paint);
+            // What shows of the area: iced cuts a layer to its own bounds
+            // alone, not to the area round this one.
+            let clip = area
+                .intersection(viewport)
+                .filter(|_| bars.vertical.is_some() || bars.horizontal.is_some());
+            if let Some(clip) = clip {
+                renderer.with_layer(clip, paint);
             }
         } else {
             paint(renderer);

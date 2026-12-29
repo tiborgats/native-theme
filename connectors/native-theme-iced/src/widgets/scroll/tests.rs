@@ -1053,6 +1053,37 @@ fn floating_bars_show_while_the_pointer_is_over() -> TestResult {
     Ok(())
 }
 
+/// The floating bar of an inner area partly scrolled out of an outer one is
+/// drawn in what the outer one shows of it alone: over the outer area,
+/// where the inner one's upper part would stand, nothing is.
+#[test]
+fn a_nested_floating_bar_ends_at_the_outer_area() -> TestResult {
+    let mut r = kde();
+    r.scrollbar.overlay_mode = true;
+    let framed = iced_widget::container(nested(&r)?).padding(40.0);
+    let mut window = Window::new(framed.into(), WINDOW)?;
+    let _ = window.event(
+        Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Pixels { x: 0.0, y: -120.0 },
+        }),
+        at(50.0, 50.0),
+    );
+    assert_eq!(
+        offset(&mut window, "outer"),
+        Some(Vector::new(0.0, 120.0)),
+        "the inner area's upper 20 are out of view"
+    );
+    let over_inner = at(60.0, 60.0);
+    let _ = redraw(&mut window, over_inner);
+    let shot = window.shot_under(1.0, over_inner);
+    // The bar lies along the inner area's right edge, 40 + 150.
+    let row = |y: u32| -> Vec<_> { (175..190).map(|x| window.pixel(&shot, 1.0, x, y)).collect() };
+    let white = vec![Some([255; 3]); 15];
+    assert_ne!(row(45), white, "the bar in the outer area's view");
+    assert_eq!(row(30), white, "over the outer area");
+    Ok(())
+}
+
 /// Under the pointer, an area whose content fits it has no floating bar to
 /// draw and makes no layer for one, which would stay empty and cut away
 /// what the window draws after the area ([`Look::draws`]).
