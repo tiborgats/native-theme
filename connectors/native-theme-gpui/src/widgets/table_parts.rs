@@ -323,6 +323,9 @@ pub(super) struct TableLook {
     /// KDE lays the header's line (K152: #b2c5ce and #566a76 over the
     /// hovered and the selected fill).
     section_lines: [SectionLines; 2],
+    /// The line along the header's foot, component's, where the theme states
+    /// neither `list.header_separator` nor a line of `list.header`.
+    foot: Option<(Hsla, Pixels)>,
     arrow: Option<SortArrow>,
     arrow_gap: Option<Pixels>,
     /// An unselected cell under the pointer, in a view with and without
@@ -390,7 +393,29 @@ impl TableLook {
         };
         let header = sections(view)?;
         let header_selected = sections(view | WidgetState::SELECTED)?;
+        // Where the theme states no line there, component's: 1 px of
+        // `table_row_border` at a section's end and of `border` along the
+        // header's foot (`table/state.rs`, `render_resize_handle` and
+        // `render_table_header`), and none where it shows no grid.
+        let silent = !l
+            .header_separator(table(WidgetState::NONE))
+            .stated
+            .contains(PartStated::FILL)
+            && l.grid_shown != Some(false);
+        let grid_colour = match l.grid_color_disabled.filter(|_| disabled) {
+            Some(off) if off != l.grid_color => crate::hsla(off),
+            _ => colour_at(crate::hsla(l.grid_color), dim.at(view)),
+        };
+        let foot = r
+            .colors
+            .window
+            .border
+            .filter(|_| silent && !header.rest.stated.contains(PartStated::STROKE))
+            .map(|border| (colour_at(crate::hsla(border), dim.at(view)), px(1.0)));
         let separator_at = |state: WidgetState| {
+            if silent {
+                return Ok(Some((grid_colour, px(1.0))));
+            }
             let line = dim.part(state, |s| l.header_separator(table(s)));
             Ok::<_, crate::Unmapped>(
                 crate::fill_of(&line, "list.header_separator")?
@@ -504,10 +529,6 @@ impl TableLook {
         if l.grid_shown == Some(true) && l.grid_line_after_last_column == Some(false) {
             return Err(crate::Unmapped("list.grid_line_after_last_column"));
         }
-        let grid_colour = match l.grid_color_disabled.filter(|_| disabled) {
-            Some(off) if off != l.grid_color => crate::hsla(off),
-            _ => colour_at(crate::hsla(l.grid_color), dim.at(view)),
-        };
         Ok(Self {
             view,
             disabled: rows.transpose()?,
@@ -520,6 +541,7 @@ impl TableLook {
             header_align: l.header_align,
             separator,
             section_lines,
+            foot,
             arrow: sort_arrow(r, view),
             arrow_gap: l.sort_arrow_gap.and_then(super::length),
             hover: [cell_hover(view)?, cell_hover(view | unfocused)?],
@@ -1082,6 +1104,15 @@ impl TableParts {
             .absolute()
             .inset_0()
         });
+        let foot = look.foot.map(|(colour, width)| {
+            div()
+                .absolute()
+                .bottom_0()
+                .left_0()
+                .right_0()
+                .h(width)
+                .bg(colour)
+        });
         header
             .relative()
             .child(div().absolute().inset_0().child(behind))
@@ -1096,6 +1127,7 @@ impl TableParts {
                 )
             }))
             .children(sections.map(Layered::new))
+            .children(foot.map(Layered::new))
     }
 
     /// The header cell of column `col_ix`, for `render_th`, holding
@@ -1855,7 +1887,9 @@ pub struct HeadCell {
 
 impl HeadCell {
     /// The column's sort, which puts the arrow on it; `None` or
-    /// `ColumnSort::Default` for an unsorted column.
+    /// `ColumnSort::Default` for an unsorted column, which shows component's
+    /// icon of a column that can be sorted, where the cell sorts
+    /// ([`HeadCell::on_sort`]) and the theme states no arrow.
     #[must_use]
     pub fn sorted(mut self, sort: Option<ColumnSort>) -> Self {
         self.sorted = sort;
@@ -1964,14 +1998,24 @@ impl HeadCell {
             .unwrap_or(cx.theme().secondary_foreground)
     }
 
-    /// The sort arrow, `None` on an unsorted column: after the title, right
-    /// to left (`rtl`) before it and shifted with it.
+    /// The sort arrow, `None` on an unsorted column where the theme states
+    /// one or the column does not sort: after the title, right to left
+    /// (`rtl`) before it and shifted with it.
     fn arrow(&self, rtl: bool, cx: &App) -> Option<AnyElement> {
-        let sort = self.sorted.filter(|s| *s != ColumnSort::Default)?;
+        let sort = self.sorted.unwrap_or(ColumnSort::Default);
         let look = self.look.as_ref();
         let own = look.and_then(|look| look.arrow.as_ref());
         let colour = self.arrow_colour(cx);
         let arrow = match own {
+            // component's, of a column that sorts and is not sorted, faded
+            // to half (`TableState::render_sort_icon`).
+            None if sort == ColumnSort::Default => {
+                self.on_sort.as_ref()?;
+                Icon::new(IconName::ChevronsUpDown)
+                    .size_3()
+                    .text_color(colour.opacity(0.5))
+                    .into_any_element()
+            }
             Some(arrow) => Mark::new(&arrow.shape, px(arrow.size), px(arrow.stroke), colour)
                 .pointing(self.way()?)
                 .into_any_element(),
