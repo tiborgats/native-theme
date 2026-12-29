@@ -36,7 +36,9 @@ use centred::{Centred, Centring};
 use super::button::{BUTTON_ICON_SIZE, GROUP, bands_inside, icon_button_height};
 use super::frame::{Fade, Motion, round_half_toward_zero};
 use super::named_icon::{ByName, Named, icon_size, named_icon, on_a_button};
-use super::{Button, ButtonIcon, ButtonLook, LabelFont, PartFrame, ThemeSource, keys, scroll_area};
+use super::{
+    Button, ButtonIcon, ButtonLook, LabelFont, PartFrame, ThemeSource, keys, scroll_area, shadows,
+};
 use crate::{Mapped, Unmapped};
 
 pub use sheet::{Sheet, close_sheet, open_sheet};
@@ -1948,7 +1950,9 @@ impl Panel<'_> {
         };
         Some(
             padded(
-                PartFrame::new(&look.panel, "dialog.panel").ok()?,
+                PartFrame::new(&look.panel, "dialog.panel")
+                    .ok()?
+                    .casting(&look.panel, shadows::modal()),
                 look.bands.map(|v| px(*v)),
             )
             .flex()

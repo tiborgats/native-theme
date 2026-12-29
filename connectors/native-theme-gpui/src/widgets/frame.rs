@@ -27,7 +27,8 @@ use gpui::{
 };
 use gpui_base::{Interpolate, Presence, TransitionState};
 use native_theme::{
-    PartClip, PartStated, PartStyle, RasterRule, ShadowLayer, Stroke, StrokeAlign, WidgetState,
+    Paint, PartClip, PartStated, PartStyle, RasterRule, ShadowLayer, Stroke, StrokeAlign,
+    WidgetState,
 };
 
 pub(crate) use fades::{Clocks, Crossing, Fading, Group, MIXED, Runs, Tint};
@@ -157,6 +158,8 @@ pub struct PartFrame {
     appear: Option<ElementId>,
     /// [`PartFrame::shown_by`]'s.
     share: Option<f32>,
+    /// [`PartFrame::casting`]'s.
+    cast: Vec<BoxShadow>,
     content: Div,
     hitbox: Option<Hitbox>,
     pressed: Option<Rc<Cell<bool>>>,
@@ -396,6 +399,16 @@ impl PartFrame {
     #[must_use]
     pub(super) fn shown_by(mut self, share: f32) -> Self {
         self.share = Some(share.clamp(0.0, 1.0));
+        self
+    }
+
+    /// Casts `shadows`, gpui's own under the whole box, where `part`, the
+    /// frame's, leaves its shadow unstated; a stated one, none too, stands.
+    #[must_use]
+    pub(super) fn casting(mut self, part: &PartStyle, shadows: Vec<BoxShadow>) -> Self {
+        if !part.stated.contains(PartStated::SHADOWS) {
+            self.cast = shadows;
+        }
         self
     }
 
@@ -697,6 +710,7 @@ impl PartFrame {
             told: None,
             appear: None,
             share: None,
+            cast: Vec::new(),
             content,
             hitbox: None,
             pressed: None,
@@ -734,6 +748,25 @@ impl PartFrame {
             Looks::Three { rest, .. } => rest,
         }
     }
+}
+
+/// `part` with its corners, `radius` where it leaves them unstated.
+pub(super) fn or_rounded(mut part: PartStyle, radius: f32) -> PartStyle {
+    if !part.stated.contains(PartStated::CORNERS) {
+        part.corners = native_theme::Corners::uniform(radius);
+        part.stated |= PartStated::CORNERS;
+    }
+    part
+}
+
+/// `part` with its fill, `colour` where it leaves it unstated.
+pub(super) fn or_filled(mut part: PartStyle, colour: Hsla) -> PartStyle {
+    if !part.stated.contains(PartStated::FILL) {
+        let gpui::Rgba { r, g, b, a } = colour.into();
+        part.fill = Paint::solid(native_theme::Color::new(r, g, b, a));
+        part.stated |= PartStated::FILL;
+    }
+    part
 }
 
 /// The distance of a part's content from the edge of its box, top, right,
@@ -966,6 +999,9 @@ impl Element for PartFrame {
             };
             *slot.borrow_mut() = over.map(|look| (bounds, *ground, look, laid.shown));
         }
+        if let Some(look) = looks.first().filter(|_| !self.cast.is_empty()) {
+            look.cast(&self.cast, bounds, laid.shown, window);
+        }
         for mut look in looks {
             look.qt_corners = qt_corners;
             if let Some(top) = &top {
@@ -1179,6 +1215,37 @@ impl Look {
         border_colour(&sides)
             .map(|_| (sides, stroke))
             .ok_or(Unmapped(home))
+    }
+
+    /// Paints [`PartFrame::casting`]'s `shadows` of the look on `bounds`,
+    /// faded as [`Look::paint`] fades it.
+    fn cast(
+        &self,
+        shadows: &[BoxShadow],
+        bounds: Bounds<Pixels>,
+        shown: Option<f32>,
+        window: &mut Window,
+    ) {
+        let fade = match shown {
+            Some(shown) => (self.opacity * shown).clamp(0.0, 1.0),
+            None => self.opacity,
+        };
+        let faded: Vec<_> = shadows
+            .iter()
+            .map(|layer| BoxShadow {
+                color: layer.color.opacity(fade),
+                ..layer.clone()
+            })
+            .collect();
+        let [top_left, top_right, bottom_right, bottom_left] = self.radii.map(px);
+        let corners = Corners {
+            top_left,
+            top_right,
+            bottom_right,
+            bottom_left,
+        };
+        let corners = corners.clamp_radii_for_quad_size(bounds.size);
+        window.paint_drop_shadows(bounds, corners, &faded);
     }
 
     /// Paints the look on the part's edge `bounds`, faded by its opacity

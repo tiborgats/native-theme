@@ -1031,7 +1031,7 @@ fn menu_look(info: WidgetInfo, t: &Theme, r: &NtTheme) -> WidgetInfo {
     info.config("font", font)
         .config("highlight", match radius_of(&rest) {
             Some(radius) => format!("rounded by menu.item(NONE).corners, {}px (platform-facts §2.6: the items are rectangular where it is 0)", px_text(radius)),
-            None => "square: the theme states no menu.item(NONE).corners gpui can take (platform-facts §2.6: the items are rectangular)".to_string(),
+            None => "gpui-component's own rounding, the theme's radius less 0.25rem, 0 at least: the theme states no menu.item(NONE).corners gpui can take (native-theme-gpui/widgets/menu.rs, RowParts; menu/popup_menu.rs, PopupMenu::render)".to_string(),
         })
         .config("padding", format!("menu.item(NONE)'s stated padding sides on each title and item, an item's through native_theme_gpui::geometry::menu_item; on a side left unstated, upstream's own: a title's px_1p5 / py_0p5, and an item's {} at the sides (MENU_ROW_PADDING_X) and nothing above or below, its height the item-height line's (menu/app_menu_bar.rs, AppMenu::render; menu/popup_menu.rs, PopupMenu::render_item)", super::rems_text(crate::demo::MENU_ROW_PADDING_X, t)))
         .config("item height", match (rest.max_size[1], rest.min_size[1]) {
@@ -1052,7 +1052,10 @@ fn menu_look(info: WidgetInfo, t: &Theme, r: &NtTheme) -> WidgetInfo {
             }
         })
         .config("menu shadow", shadow)
-        .config("menu separator", format!("separator.thickness, {}px, one device pixel at least (widgets::Separator)", px_text(r.separator.thickness)))
+        .config("menu separator", match m.separator(WidgetState::NONE).min_size[1] {
+            Some(thick) => format!("menu.separator(NONE).min_size[1], {}px, one device pixel at least (native-theme-gpui/widgets/menu.rs, line_height)", px_text(thick)),
+            None => format!("separator.thickness, {}px, one device pixel at least: the theme states no menu.separator(NONE).min_size[1] (native-theme-gpui/widgets/menu.rs, line_height)", px_text(r.separator.thickness)),
+        })
 }
 
 /// What a menu `native_theme_gpui::widgets::Menu` draws paints under the
@@ -1073,26 +1076,26 @@ pub(super) fn widget_menu(
                 "danger item text",
                 "danger",
                 t.danger,
-                "native-theme-gpui/widgets/menu.rs:3293",
+                "native-theme-gpui/widgets/menu.rs:3334",
             ))
             .color(claim(
                 "danger item, hovered",
                 "danger",
                 t.danger.opacity(0.12),
-                "native-theme-gpui/widgets/menu.rs:3300",
+                "native-theme-gpui/widgets/menu.rs:3341",
             ))
         } else {
             info
         };
         return info
-            .color(claim("menu bg", "popover", t.popover, "native-theme-gpui/widgets/menu.rs:2882"))
+            .color(claim("menu bg", "popover", t.popover, "native-theme-gpui/widgets/menu.rs:2912"))
             .color(claim(
                 "menu item text",
                 "popover_foreground",
                 t.popover_foreground,
-                "native-theme-gpui/widgets/menu.rs:3297",
+                "native-theme-gpui/widgets/menu.rs:3338",
             ))
-            .color(claim("menu item hover", "accent", t.accent, "native-theme-gpui/widgets/menu.rs:3301"))
+            .color(claim("menu item hover", "accent", t.accent, "native-theme-gpui/widgets/menu.rs:3342"))
             .config(
                 "look",
                 match look {
@@ -1131,13 +1134,13 @@ pub(super) fn widget_menu(
                 "danger item text",
                 "danger",
                 t.danger,
-                "native-theme-gpui/widgets/menu.rs:3064",
+                "native-theme-gpui/widgets/menu.rs:3099",
             ))
             .color(claim(
                 "danger item, hovered",
                 "danger",
                 t.danger.opacity(0.12),
-                "native-theme-gpui/widgets/menu.rs:3141",
+                "native-theme-gpui/widgets/menu.rs:3183",
             ))
             .config(
                 "danger row",
@@ -1164,11 +1167,11 @@ pub(super) fn widget_menu(
     ))
     .config(
         "panel",
-        "menu.panel(NONE) property by property over popover.panel: its fill, line, corners, padding and shadows, the popover's where the menu states none (widgets/menu.rs, part_over)",
+        "menu.panel(NONE) property by property over popover.panel: its fill, line, corners, padding and shadows, the popover's where the menu states none (widgets/menu.rs, part_over), and where neither does, gpui-component's own popover shadow, its ring too for a line neither states (widgets/shadows.rs, menu), and 0.25rem of padding, upstream's p_1",
     )
     .config(
         "rows",
-        "menu.item(state) in one frame per row, at rest, highlighted by the pointer or a key (HOVER), pressed and disabled; the text in menu.item_label(state)'s font and colour, a shortcut in menu.shortcut(state), or as the text where the theme states no colour of it, a submenu's arrow marks.arrow at menu.submenu_arrow(state)",
+        "menu.item(state) in one frame per row, at rest, highlighted by the pointer or a key (HOVER), pressed and disabled; the text in menu.item_label(state)'s font and colour, a shortcut in menu.shortcut(state), or as the text where the theme states no colour of it, a submenu's arrow marks.arrow at menu.submenu_arrow(state); a highlight whose corners the theme does not state rounded as gpui-component's (widgets/menu.rs, RowParts); the rows touching where menu.panel(NONE) states a padding above or below them, else 0.125rem apart, upstream's gap_y_0p5",
     )
     .config(
         "font",
@@ -1182,7 +1185,7 @@ pub(super) fn widget_menu(
     )
     .config(
         "separator",
-        "menu.separator(NONE)'s fill as a line, its margins round it",
+        "menu.separator(NONE)'s fill as a line menu.separator(NONE).min_size[1] thick, else separator.thickness, its margins round it",
     )
 }
 

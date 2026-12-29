@@ -35,7 +35,7 @@ use super::popup::{Inert, QtPlaced};
 use super::{
     FrameParts, LabelFont, ListRow, Mark, OwnTrigger, Part, PartBounds, PartFrame, RingHomes,
     ScrollBars, ThemeSource, at_opacity, colour_at, focus_seen, item_opacity, item_picture_opacity,
-    keys,
+    keys, shadows,
 };
 use crate::{Mapped, Unmapped};
 
@@ -3082,7 +3082,11 @@ fn panel<D: SearchableListDelegate>(
     let part = theme.map(panel_part);
     let frame = part
         .as_ref()
-        .and_then(|(part, home)| PartFrame::new(part, home).ok())
+        .zip(theme)
+        .and_then(|((part, home), r)| {
+            let frame = PartFrame::new(part, home).ok()?;
+            Some(frame.casting(part, shadows::popover(r, part)))
+        })
         .map(|frame| frame.shown_by(share));
     let (margin, inset) = match (&part, &frame) {
         (Some((part, home)), Some(_)) => {

@@ -12,7 +12,7 @@ use gpui_component::StyledExt as _;
 use native_theme::ResolvedTheme;
 
 use super::frame::{Fade, Motion, padding_inside};
-use super::{PartFrame, ThemeSource};
+use super::{PartFrame, ThemeSource, shadows};
 use crate::Mapped;
 use crate::toolkit::geometry;
 
@@ -88,7 +88,7 @@ const PADDING: [f32; 4] = [0.125, 0.5, 0.125, 0.5];
 /// theme `r`.
 fn look(r: &ResolvedTheme) -> Mapped<(PartFrame, StyleRefinement, Option<Pixels>)> {
     let panel = &r.tooltip.panel;
-    let frame = PartFrame::new(panel, "tooltip.panel")?;
+    let frame = PartFrame::new(panel, "tooltip.panel")?.casting(panel, shadows::tooltip(r));
     // The rem `apply` installs.
     let rem = r.typography.body.size_px;
     let room = padding_inside(panel, PADDING.map(|side| side * rem), "tooltip.panel");

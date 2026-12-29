@@ -17,7 +17,7 @@ use gpui_component::{ActiveTheme as _, WindowExt as _, window_paddings};
 use native_theme::{PartStyle, ResolvedTheme, WidgetState};
 
 use super::super::frame::Fade;
-use super::super::{PartFrame, ThemeSource, scroll_area};
+use super::super::{PartFrame, ThemeSource, scroll_area, shadows};
 use super::{
     Act, OverlayHost, Shown, bar_strip, close_button, give_back, host, own_bar, padded,
     panel_sides, upstream_takes, within,
@@ -331,7 +331,9 @@ impl SheetLayer {
             ..padding
         };
         let frame = padded(
-            PartFrame::new(&part, "card.container").ok()?,
+            PartFrame::new(&part, "card.container")
+                .ok()?
+                .casting(&part, shadows::modal()),
             bands.map(|v| px(*v)),
         )
         .size_full()

@@ -997,8 +997,13 @@ pub fn drawn_dialog(
     look: &native_theme_gpui::widgets::DialogLook,
     icon: &SampleIcon,
 ) -> WidgetInfo {
-    WidgetInfo::new("Dialog")
-        .variant("Confirm Action")
+    let info = WidgetInfo::new("Dialog").variant("Confirm Action");
+    super::unstated_shadow(
+        info,
+        &r.dialog.panel,
+        "dialog.panel",
+        "dialog_shadow, two layers",
+    )
         .colors(stated_claim(
             "fill",
             "dialog.panel.fill",
@@ -1083,8 +1088,13 @@ pub fn drawn_dialog(
 /// draws it under `r`; its info target is its body.
 #[cfg(feature = "widgets")]
 pub fn drawn_sheet(t: &Theme, r: &NtTheme, side: SheetSide) -> WidgetInfo {
-    WidgetInfo::new("Sheet")
-        .variant(side.name())
+    let info = WidgetInfo::new("Sheet").variant(side.name());
+    super::unstated_shadow(
+        info,
+        &r.card.container(WidgetState::NONE),
+        "card.container(NONE)",
+        "gpui's shadow_xl, two layers",
+    )
         .colors(stated_claim(
             "fill",
             "card.container(NONE).fill",
@@ -1102,7 +1112,7 @@ pub fn drawn_sheet(t: &Theme, r: &NtTheme, side: SheetSide) -> WidgetInfo {
             "showcase",
         ))
         .color(claim("backdrop", "overlay", t.overlay, "showcase"))
-        .config("drawn by", "native_theme_gpui::widgets::open_sheet, on gpui-base's Sheet: card.container with its shadows along the whole edge (native-theme-gpui/widgets/overlay/sheet.rs)")
+        .config("drawn by", "native_theme_gpui::widgets::open_sheet, on gpui-base's Sheet: card.container with the shadows it states along the whole edge (native-theme-gpui/widgets/overlay/sheet.rs)")
         .not_themeable(
             "motion",
             "gpui-component's slide in over 0.15s, and gone at once: native-theme states no sheet",

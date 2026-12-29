@@ -28,6 +28,27 @@ pub mod typography;
 pub use chrome::*;
 pub use registry::*;
 
+/// `info` of a theme-drawn surface that opens over the window, saying what
+/// shadow it casts where its `part`, at `home`, states none: gpui-component's
+/// own, `own`.
+#[cfg(feature = "widgets")]
+pub(crate) fn unstated_shadow(
+    info: WidgetInfo,
+    part: &native_theme::PartStyle,
+    home: &str,
+    own: &str,
+) -> WidgetInfo {
+    if part.stated.contains(native_theme::PartStated::SHADOWS) {
+        return info;
+    }
+    info.config(
+        "shadow",
+        format!(
+            "{own}, gpui-component's own: the theme states no {home}.shadows (native-theme-gpui/widgets/shadows.rs)"
+        ),
+    )
+}
+
 /// One colour a widget paints, the token it reads, and where upstream reads it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ColorClaim {

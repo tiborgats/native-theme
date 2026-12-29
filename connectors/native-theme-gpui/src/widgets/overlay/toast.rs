@@ -22,7 +22,7 @@ use super::super::button::BUTTON_ICON_SIZE;
 use super::super::frame::{Fade, padding_inside};
 use super::super::paragraph::paragraph;
 use super::super::popup::Inert;
-use super::super::{ButtonIcon, LabelFont, PartFrame, ThemeSource};
+use super::super::{ButtonIcon, LabelFont, PartFrame, ThemeSource, shadows};
 use super::{OverlayHost, Shown, close_button, host, upstream_takes};
 use crate::Mapped;
 
@@ -357,6 +357,7 @@ fn card(
     let gap = look.text.line_gap;
     let frame = PartFrame::new(&look.panel, "popover.panel")
         .ok()?
+        .casting(&look.panel, shadows::toast())
         .flex()
         .flex_row_dir(cx)
         .items_start()

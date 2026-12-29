@@ -1290,6 +1290,7 @@ impl<'a> ThemeSource<'a> {
 // lines above by number.
 mod mark;
 mod paragraph;
+mod shadows;
 mod tooltip;
 
 #[doc(hidden)]

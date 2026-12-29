@@ -1205,8 +1205,13 @@ pub fn drawn_toast(
         Severity::Warning => claim("icon", "warning", t.warning, "showcase"),
         Severity::Error => claim("icon", "danger", t.danger, "showcase"),
     };
-    WidgetInfo::new("Toast")
-        .variant(severity.name())
+    let info = WidgetInfo::new("Toast").variant(severity.name());
+    super::unstated_shadow(
+        info,
+        &r.popover.panel,
+        "popover.panel",
+        "toast_shadow, two layers",
+    )
         .colors(stated_claim(
             "fill",
             "popover.panel.fill",
@@ -1227,7 +1232,7 @@ pub fn drawn_toast(
             "showcase",
         ))
         .color(icon)
-        .config("drawn by", "native_theme_gpui::widgets::show_toast, on gpui-base's toast stack: popover.panel with its shadows, its text in popover.text (native-theme-gpui/widgets/overlay/toast.rs)")
+        .config("drawn by", "native_theme_gpui::widgets::show_toast, on gpui-base's toast stack: popover.panel with the shadows it states, its text in popover.text (native-theme-gpui/widgets/overlay/toast.rs)")
         .config("font", super::drawn_font(&r.popover.text, super::LINE_AT_THE_MULTIPLIER))
         .config("place", "Theme::notification's placement, margins, width and greatest number, gpui-component's settings")
         .not_themeable("motion and time", "gpui-component's: 400ms in, 200ms out, gone after 5s unless the pointer is on the stack; native-theme states none")

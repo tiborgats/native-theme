@@ -9,8 +9,8 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    Action, AnyElement, App, AppContext as _, Bounds, ClickEvent, Context, DismissEvent, Element,
-    ElementId, Entity, EventEmitter, FocusHandle, Focusable, GlobalElementId, Hsla,
+    Action, AnyElement, App, AppContext as _, Bounds, BoxShadow, ClickEvent, Context, DismissEvent,
+    Element, ElementId, Entity, EventEmitter, FocusHandle, Focusable, GlobalElementId, Hsla,
     InspectorElementId, InteractiveElement as _, IntoElement, KeyDownEvent, Keystroke, LayoutId,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Point,
     Position, Render, RenderOnce, Role, ScrollEvent, ScrollHandle, SharedString,
@@ -39,7 +39,7 @@ use native_theme::{
 
 use super::button::bands_inside;
 use super::dim::Dim;
-use super::frame::{Fade, Motion, padding_inside};
+use super::frame::{Fade, Motion, or_rounded, padding_inside};
 use super::mnemonic::{mnemonic_key, mnemonic_keys_on};
 use super::popup::QtPlaced;
 use super::{
@@ -846,6 +846,14 @@ pub struct MenuLook {
     arrow: Option<(MarkShape, f32, f32)>,
     check_mark: Option<MarkShape>,
     separator: PartStyle,
+    /// The separator's thickness, `menu.separator(NONE).min_size[1]`, else
+    /// `separator.thickness`.
+    thick: f32,
+    /// Whether `menu.panel` states no padding above or below the rows, which
+    /// then lie [`KIT_ROW_GAP`] apart, the separators among them.
+    spaced: bool,
+    /// gpui-component's shadow, for a panel that states none.
+    shadow: Vec<BoxShadow>,
     section: Option<MenuSection>,
     section_font: Option<LabelFont>,
     section_text: Option<Hsla>,
@@ -926,6 +934,12 @@ fn part_over(over: &PartStyle, under: &PartStyle) -> PartStyle {
     part
 }
 
+/// A menu's panel under `r`: `menu.panel(NONE)` property by property over
+/// `popover.panel`.
+pub(super) fn panel_of(r: &ResolvedTheme) -> PartStyle {
+    part_over(&r.menu.panel(WidgetState::NONE), &r.popover.panel)
+}
+
 /// `over`'s stated font, property by property in place of `under`'s: a menu
 /// title's over the menu's. A size stated without a line leaves the line
 /// unstated, as `under`'s belongs to its own size.
@@ -989,8 +1003,9 @@ impl MenuLook {
     /// without a value a label needs.
     pub fn of(r: &ResolvedTheme) -> Mapped<Self> {
         let m = &r.menu;
-        let panel = part_over(&m.panel(WidgetState::NONE), &r.popover.panel);
+        let panel = panel_of(r);
         PartFrame::new(&panel, "menu.panel")?;
+        let [above, _, below, _] = crate::padding_of(&m.panel(WidgetState::NONE));
         let rows = ROW_STATES.map(|s| {
             let opacity = RowOpacity::of(r, s);
             RowState {
@@ -1029,6 +1044,12 @@ impl MenuLook {
             .flatten();
         Ok(Self {
             scrollers,
+            shadow: super::shadows::menu(r, &panel),
+            spaced: above.is_none() && below.is_none(),
+            thick: match separator.min_size[1] {
+                Some(thick) => thick,
+                None => r.separator.thickness,
+            },
             panel,
             padding: crate::padding_of(&rest),
             bands: bands_inside(&rest, "menu.item").map(Option::unwrap_or_default),
@@ -1140,7 +1161,7 @@ impl Skin {
 const KIT_ROW_HEIGHT: f32 = 1.625;
 const KIT_ROW_PADDING: f32 = 0.5;
 const KIT_MIN_WIDTH: f32 = 8.0;
-const KIT_PANEL_PADDING: f32 = 0.25;
+pub(super) const KIT_PANEL_PADDING: f32 = 0.25;
 const KIT_SHORTCUT_GAP: f32 = 0.75;
 const KIT_ICON: f32 = 0.75;
 const KIT_TITLE_PADDING_X: f32 = 0.375;
@@ -1180,10 +1201,14 @@ pub(super) fn cut_to_window(cx: &App) -> bool {
 }
 
 /// gpui-component's separator, a 2 px line with 0.125 rem above and below
-/// (`PopupMenu::render_item`: `border_b(px(2.))`, `my_0p5`), where the
-/// theme states no thickness.
+/// (`PopupMenu::render_item`: `border_b(px(2.))`, `my_0p5`), for a menu
+/// without a theme.
 const KIT_SEPARATOR: f32 = 2.0;
 const KIT_SEPARATOR_ROOM: f32 = 0.125;
+
+/// The room between gpui-component's rows (`menu/popup_menu.rs`,
+/// `gap_y_0p5`), in rems.
+const KIT_ROW_GAP: f32 = 0.125;
 
 /// A danger row's highlighted fill, the danger colour at this alpha
 /// (`menu/menu_item.rs`, `MenuItemElement::render`).
@@ -2537,7 +2562,9 @@ impl Render for Menu {
         // taking room in the layout.
         let themed_panel = skin.look().and_then(|look| {
             let frame = PartFrame::new(&look.panel, "menu.panel").ok()?;
-            Some((frame, padding_inside(&look.panel, [0.0; 4], "menu.panel")))
+            let own = [f32::from(window.rem_size()) * KIT_PANEL_PADDING; 4];
+            let frame = frame.casting(&look.panel, look.shadow.clone());
+            Some((frame, padding_inside(&look.panel, own, "menu.panel")))
         });
         let motion = skin
             .look()
@@ -2587,8 +2614,8 @@ impl Render for Menu {
                 }
             });
             let element = match row {
-                Row::Separator => separator(skin.look(), cx),
-                Row::Section(label) => section(skin.look(), label.clone(), rtl, cx),
+                Row::Separator => separator(skin.look(), window, cx),
+                Row::Section(label) => section(skin.look(), label.clone(), rtl, window, cx),
                 Row::Item(item) | Row::Submenu(item, _) => {
                     position = position.saturating_add(1);
                     // One row alone, `QMenu`'s current action (K225): an open
@@ -2703,6 +2730,9 @@ impl Render for Menu {
             .id("native-menu-rows")
             .flex()
             .flex_col()
+            .when(skin.look().is_some_and(|look| look.spaced), |rows| {
+                rows.gap(rems(KIT_ROW_GAP))
+            })
             .children(children);
         let [above, below] = match &themed_panel {
             Some((_, [top, _, bottom, _])) => [*top, *bottom],
@@ -2897,27 +2927,30 @@ fn or_kit(stated: Option<f32>, kit: f32) -> gpui::DefiniteLength {
     }
 }
 
-/// The separator's line: `menu.separator`'s fill `min_size[1]` thick with
-/// the part's margins round it (K86, K87); gpui-component's line where the
-/// theme states no thickness or room.
-fn separator(look: Option<&MenuLook>, cx: &App) -> AnyElement {
+/// How thick a separator's line is drawn: a device pixel at least, which
+/// gpui would lay a thinner one out as none.
+fn line_height(look: &MenuLook, window: &Window) -> Pixels {
+    px(look.thick.max(1.0 / window.scale_factor()))
+}
+
+/// The separator's line: `menu.separator`'s fill [`MenuLook::thick`] with
+/// the part's margins round it (K86, K87); where the theme states no room,
+/// the rows' gap alone, gpui-component's where they lie on each other.
+fn separator(look: Option<&MenuLook>, window: &Window, cx: &App) -> AnyElement {
     let kit_room = rems(KIT_SEPARATOR_ROOM);
     match look {
         Some(look) => {
             let part = &look.separator;
             let [top, right, bottom, left] = margin_of(part);
-            let thick = match part.min_size[1] {
-                Some(thick) => px(thick),
-                None => px(KIT_SEPARATOR),
-            };
+            let room = if look.spaced { 0.0 } else { KIT_SEPARATOR_ROOM };
             let fill = crate::fill_of(part, "menu.separator").ok().flatten();
             div()
                 .debug_selector(|| "native-menu-separator".into())
-                .mt(or_kit(top, KIT_SEPARATOR_ROOM))
-                .mb(or_kit(bottom, KIT_SEPARATOR_ROOM))
+                .mt(or_kit(top, room))
+                .mb(or_kit(bottom, room))
                 .when_some(right, |line, v| line.mr(px(v)))
                 .when_some(left, |line, v| line.ml(px(v)))
-                .h(thick)
+                .h(line_height(look, window))
                 .when_some(fill, |line, fill| line.bg(fill))
                 .into_any_element()
         }
@@ -2934,7 +2967,13 @@ fn separator(look: Option<&MenuLook>, cx: &App) -> AnyElement {
 /// gpui-component's heading's `muted_foreground`, `PopupMenuItem::Label` drawn disabled) at its
 /// padding's leading side, centred in the box below the top padding, then the separator's line
 /// from the text's end and `gap` to the trailing padding (S §2.6).
-fn section(look: Option<&MenuLook>, label: SharedString, rtl: bool, cx: &App) -> AnyElement {
+fn section(
+    look: Option<&MenuLook>,
+    label: SharedString,
+    rtl: bool,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
     let Some(look) = look else {
         return div()
             .px(rems(KIT_ROW_PADDING))
@@ -2951,14 +2990,10 @@ fn section(look: Option<&MenuLook>, label: SharedString, rtl: bool, cx: &App) ->
     .debug_selector(|| "native-menu-section-text".into())
     .text_color(look.section_text.unwrap_or(cx.theme().muted_foreground))
     .child(label);
-    let thick = match look.separator.min_size[1] {
-        Some(thick) => px(thick),
-        None => px(KIT_SEPARATOR),
-    };
     let line = div()
         .debug_selector(|| "native-menu-section-line".into())
         .flex_1()
-        .h(thick)
+        .h(line_height(look, window))
         .when_some(
             crate::fill_of(&look.separator, "menu.separator")
                 .ok()
@@ -3131,6 +3166,10 @@ impl RowParts<'_> {
             .when_some(mr, |row, v| row.mr(px(v)))
             .when_some(mb, |row, v| row.mb(px(v)))
             .when_some(ml, |row, v| row.ml(px(v)));
+        // Where the theme states no corners, component's row's, as far inside
+        // the panel's as its padding (`PopupMenu::render`).
+        let nested = f32::from(cx.theme().radius) - f32::from(self.rem) * KIT_PANEL_PADDING;
+        let part = state.map(|s| or_rounded(s.frame.clone(), nested.max(0.0)));
         let frame = if danger && self.highlighted() {
             Some(
                 div()
@@ -3138,12 +3177,14 @@ impl RowParts<'_> {
                     .top_0()
                     .left_0()
                     .size_full()
+                    .when_some(part.as_ref().and_then(crate::radius_of), |fill, r| {
+                        fill.rounded(px(r))
+                    })
                     .bg(cx.theme().danger.opacity(KIT_DANGER_FILL_ALPHA))
                     .into_any_element(),
             )
         } else {
-            state
-                .and_then(|s| PartFrame::new(&s.frame, "menu.item").ok())
+            part.and_then(|part| PartFrame::new(&part, "menu.item").ok())
                 .map(|frame| {
                     frame
                         .absolute()

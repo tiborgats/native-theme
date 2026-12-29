@@ -2870,6 +2870,13 @@ fn drop_down_closed(r: &NtTheme) -> native_theme_gpui::Mapped<(WidgetInfo, &'sta
         &r.combo_box.field(WidgetState::NONE),
         "combo_box.field",
     );
+    let list = r.combo_box.list(WidgetState::NONE);
+    let panel = if home == "combo_box.list" {
+        &list
+    } else {
+        &r.popover.panel
+    };
+    let info = super::unstated_shadow(info, panel, home, "the list's popover_shadow, two layers");
     Ok((info, home))
 }
 

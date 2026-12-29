@@ -6,16 +6,16 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Bounds, ContentMask, Element, ElementId, GlobalElementId, InspectorElementId,
-    InteractiveElement as _, IntoElement as _, KeyDownEvent, LayoutId, ParentElement as _, Pixels,
-    Point, Styled as _, Window, deferred, div, px,
+    AnyElement, App, Bounds, BoxShadow, ContentMask, Element, ElementId, GlobalElementId,
+    InspectorElementId, InteractiveElement as _, IntoElement as _, KeyDownEvent, LayoutId,
+    ParentElement as _, Pixels, Point, Styled as _, Window, deferred, div, px, rems,
 };
 use gpui_base::{Align, Placement, Positioner};
 use gpui_component::ThemeStyled as _;
-use native_theme::{PartStyle, PopupPlacement, ResolvedTheme, WidgetState};
+use native_theme::{PartStyle, PopupPlacement, ResolvedTheme};
 
 use super::frame::{Fade, Motion, padding_inside};
-use super::{PartFrame, ThemeSource};
+use super::{PartFrame, ThemeSource, shadows};
 use crate::Mapped;
 
 /// The priority of the deferred layer of a popup, a menu or a drop-down's
@@ -410,13 +410,26 @@ pub(super) type PanelOrigin = Rc<Cell<Option<gpui::Point<Pixels>>>>;
 struct PanelLook {
     part: PartStyle,
     home: &'static str,
+    /// The padding on a side the part states none of, in rems.
+    room: f32,
+    /// gpui-component's shadow, for a part that states none.
+    shadow: Vec<BoxShadow>,
     enter: Option<Motion>,
     leave: Option<Motion>,
 }
 
+/// The padding gpui-component's date picker gives its calendar's popover
+/// (`time/date_picker.rs`, `p_3`), in rems.
+const CALENDAR_ROOM: f32 = 0.75;
+
 impl PanelLook {
     fn of(r: &ResolvedTheme) -> Mapped<Self> {
-        Self::menus(r, r.menu.panel(WidgetState::NONE), "menu.panel")
+        let part = super::menu::panel_of(r);
+        Ok(Self {
+            room: super::menu::KIT_PANEL_PADDING,
+            shadow: shadows::menu(r, &part),
+            ..Self::menus(r, part, "menu.panel")?
+        })
     }
 
     /// `calendar.popup`, where it states anything.
@@ -433,6 +446,8 @@ impl PanelLook {
     fn menus(r: &ResolvedTheme, part: PartStyle, home: &'static str) -> Mapped<Self> {
         PartFrame::new(&part, home)?;
         Ok(Self {
+            room: 0.0,
+            shadow: shadows::popover(r, &part),
             enter: Motion::drawn(part.transition),
             leave: Motion::drawn(r.menu.exit_transition),
             part,
@@ -454,6 +469,8 @@ impl Popup {
             Panel::Own(part) => Some(PanelLook {
                 part: *part,
                 home: "calendar.year_popup",
+                room: 0.0,
+                shadow: Vec::new(),
                 enter: None,
                 leave: None,
             }),
@@ -471,8 +488,10 @@ impl Popup {
             .and_then(|l| Some((PartFrame::new(&l.part, l.home).ok()?, l)));
         let panel = match frame {
             Some((frame, l)) => {
-                let [top, right, bottom, left] = padding_inside(&l.part, [0.0; 4], l.home).map(px);
+                let own = [f32::from(window.rem_size()) * l.room; 4];
+                let [top, right, bottom, left] = padding_inside(&l.part, own, l.home).map(px);
                 frame
+                    .casting(&l.part, l.shadow.clone())
                     .shown_by(share)
                     .flex()
                     .flex_col()
@@ -483,7 +502,11 @@ impl Popup {
                     .child(content)
                     .into_any_element()
             }
-            None => div().popover_style(cx).child(content).into_any_element(),
+            None => div()
+                .popover_style(cx)
+                .p(rems(CALENDAR_ROOM))
+                .child(content)
+                .into_any_element(),
         };
         let name = self.id.clone();
         let left = self.left.map(|left| {
