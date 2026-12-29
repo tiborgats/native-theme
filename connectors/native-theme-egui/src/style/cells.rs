@@ -71,6 +71,12 @@ pub(crate) struct MenuCell {
     pub bar_rest_text: Option<Rgba>,
     /// The menu bar title's line under the pointer and open, where a rule states it.
     pub bar_line: [Option<StateLine>; 2],
+    /// The menu bar title's corners.
+    pub bar_radius: Option<f32>,
+    /// Whether the theme states any look of a menu bar title in any state (a fill, a line,
+    /// corners or a label colour; a padding is no look): what it leaves unstated of one is then
+    /// egui's own, else the menu row's.
+    pub bar_own: bool,
     pub separator: Option<Rgba>,
     pub padding: Sides,
     pub row_height: Read<f32>,

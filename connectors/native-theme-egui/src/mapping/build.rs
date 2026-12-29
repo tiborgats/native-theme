@@ -1229,6 +1229,19 @@ fn opacity_at(v: Option<f32>, home: &'static str) -> Read<f32> {
     v.map(|v| (v, home))
 }
 
+/// Whether `r` states any look of a menu bar's title in any state: a fill, a line, corners or
+/// the label's colour.
+fn states_title_look(r: &ResolvedTheme) -> bool {
+    use WidgetState as S;
+    let look = PartStated::FILL | PartStated::STROKE | PartStated::CORNERS;
+    [S::NONE, S::HOVER, S::PRESSED, S::OPEN, S::DISABLED]
+        .into_iter()
+        .any(|state| {
+            r.menu_bar.item(state).stated.intersects(look)
+                || text_color(&r.menu_bar.item_label(state)).is_some()
+        })
+}
+
 /// [`CellSource`] of the 0.8.0 model. A checked, selected or open state's value is the one a
 /// rule states for that state; a hover's or a press's as [`state_fill`] reads it.
 pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSource {
@@ -1334,6 +1347,8 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                     notes,
                 ),
             ],
+            bar_radius: radius_of(&r.menu_bar.item(S::NONE)),
+            bar_own: states_title_look(r),
             separator: fill(&m.separator(S::NONE), "menu.separator(NONE).fill", notes),
             padding: sides(
                 &item,

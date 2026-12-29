@@ -213,6 +213,7 @@ pub(crate) fn compile_from(
             .copied()
             .unwrap_or_default(),
     };
+    let menu_bar = roles::MenuBarTitles::of(&src.cells.menu, &finished_base);
     SchemeStyles {
         base: Arc::new(finished_base),
         cells,
@@ -221,7 +222,7 @@ pub(crate) fn compile_from(
         focus_ring: crate::plugin::build_focus_ring_from(&src.focus_ring, notes),
         part_rings,
         edit_rings,
-        menu_bar: roles::MenuBarTitles::of(&src.cells.menu),
+        menu_bar,
         carriers,
         frame_paths,
     }

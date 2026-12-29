@@ -299,9 +299,11 @@ reaches is then shown a frame later where the passes run out.
 - **`Area`-based containers** (`Window`, `Modal`, `Popup`, menus, `ComboBox`)
   read from `Context`'s style rather than an outer `Ui` scope: pass
   `role_modifier(ui, role, variant)` / `menu_bar_modifier(ui)` to popups and
-  menus (a menu bar's title whose colour, at rest or disabled, the theme leaves
-  unstated takes the menu rows' text, which `widgets::menu_bar_title_unmapped`
-  names and the atlas reports as `Note::Unread`), and give a `Window` or `Modal` its frame from `ui.native_frame` and
+  menus (a menu bar's title takes the menu rows' look where the theme states no
+  look of a title; where it states some, as kde-breeze does, what it leaves
+  unstated is egui's own; a title's colour left unstated at rest or disabled is
+  named by `widgets::menu_bar_title_unmapped` and reported by the atlas as
+  `Note::Unread`), and give a `Window` or `Modal` its frame from `ui.native_frame` and
   make `ui.native_set_style(role, variant)` the first statement inside its
   closure. `ui.native_entrance()` beside it brings a `Window` in as the theme's
   dialogs come in; a dialog that also leaves by the theme, with its header,

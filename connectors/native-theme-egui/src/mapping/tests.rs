@@ -2510,8 +2510,8 @@ fn a_next_atlas_text_colour_is_the_window_foreground() -> Result<(), super::Unma
 
 /// `menu_bar_modifier` of a 0.8.0 atlas is the `Role::Menu` cell with the menu bar's titles:
 /// the hovered and pressed titles in `menu_bar.item(HOVER)`'s fill and `item_label(HOVER)`'s
-/// colour, the open one in `(OPEN)`'s, each where a rule states it, every title outlined at
-/// rest; where none is stated, the cell as it is.
+/// colour, the open one in `(OPEN)`'s, each where a rule states it, what is not stated egui's
+/// own; where no look of a title is stated, the cell as it is.
 #[test]
 fn a_next_atlas_menu_bar_modifier_is_the_menu_cell_with_its_titles()
 -> Result<(), Box<dyn std::error::Error>> {
@@ -2539,7 +2539,9 @@ fn a_next_atlas_menu_bar_modifier_is_the_menu_cell_with_its_titles()
     for e in [&w.hovered, &w.active, &w.open] {
         assert_eq!(e.bg_stroke, w.inactive.bg_stroke);
     }
-    assert_eq!(w.inactive, cell.visuals.widgets.inactive);
+    let mut own = egui::Style::clone(&atlas.scheme(egui::Theme::Light).base);
+    egui::containers::menu::menu_style(&mut own);
+    assert_eq!(w.inactive, own.visuals.widgets.inactive);
     assert_eq!(w.noninteractive, cell.visuals.widgets.noninteractive);
     assert_eq!(bar.text_styles, cell.text_styles);
 

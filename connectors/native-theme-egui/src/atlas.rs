@@ -551,9 +551,11 @@ impl ThemeAtlas {
     /// cell ([`ThemeAtlas::role_modifier`]) and applies the theme's menu-bar
     /// titles (`menu_bar.item(HOVER)`'s and `(OPEN)`'s fills,
     /// `menu_bar.item_label(HOVER)`'s and `(OPEN)`'s colours, `menu_bar.item(NONE)`'s
-    /// padding): a title under the pointer or keyboard-focused takes the hover look, an
-    /// open title the open look, and no title draws the item outline. Unstated
-    /// properties keep the cell's look, and non-finite padding sides keep the
+    /// corners and padding): a title under the pointer or keyboard-focused takes the hover look,
+    /// an open title the open look, and no title draws the item outline. Where the theme states
+    /// no look of a title in any state (a fill, a line, corners or a label colour), the titles
+    /// keep the cell's, the menu rows'; where it states some (kde-breeze), the rest is egui's
+    /// own, not the menu rows'. Non-finite padding sides keep the
     /// cell's padding and are reported via [`Note::ValueSanitised`]. Menus
     /// opened from the bar still use [`ThemeAtlas::role_modifier`] via
     /// `MenuConfig::style`.

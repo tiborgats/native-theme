@@ -11,9 +11,11 @@ use crate::mapping::text_color_of;
 /// `menu_bar.item_label(DISABLED).color` (core's `OsColors::kde_header_unread`, a Header text
 /// the reader could not read, and in an inactive window an inactive Header text that differs
 /// from the active one). Where unstated, egui's titles of a bar laid with
-/// [`menu_bar_modifier`](crate::menu_bar_modifier) keep the resting text the `Role::Menu` cell
-/// holds, which the theme's menu rows set (`menu.item_label(NONE).color`), a disabled title
-/// that same text at egui's disabled opacity (`Ui::disable`, `Visuals::disabled_alpha`): the
+/// [`menu_bar_modifier`](crate::menu_bar_modifier) are lettered as egui's own buttons at rest
+/// where the theme states any other look of a title, a fill, a line, corners or a label colour
+/// in any state (kde-breeze), and where it states none in the menu rows' resting text
+/// (`menu.item_label(NONE).color`), a disabled title
+/// in that same text at egui's disabled opacity (`Ui::disable`, `Visuals::disabled_alpha`): the
 /// title's own colour is drawn by neither, so its home is reported, and no colour is made up
 /// for it; the atlas reports each as [`Note::Unread`](crate::Note::Unread). Empty where `r`
 /// states both.

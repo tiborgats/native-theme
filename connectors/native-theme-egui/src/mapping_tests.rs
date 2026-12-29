@@ -210,10 +210,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 406, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 407, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1058,
+        1059,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -495,8 +495,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
 /// §5.7: the verdicts per group of homes (`mapping_doc::GROUPS`, by the home's first segment),
 /// as the rows held them when they were re-keyed from the 0.7.2 leaves to the 0.8.0 homes, with
 /// the rows of [`MODEL_ONLY`], the homes the 0.8.0 build reads not UNMAPPABLE (the text area's,
-/// the size bounds, the other coincidence rows, the menu bar's fill, the open combo box's outline
-/// width and the hovered open combo box's fill and outline colour, egui-limited), and the
+/// the size bounds, the other coincidence rows, the menu bar's fill, its titles' corners, the open combo
+/// box's outline width and the hovered open combo box's fill and outline colour, egui-limited), and the
 /// sub-tags, each count as the assertions below and `mapping.md`'s totals hold it (no
 /// source-side gap; the twenty widget text families DERIVED since the atlas draws each in a face
 /// of its own, E2,
@@ -533,7 +533,7 @@ fn verdict_totals_match_the_specification() {
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
         [29, 3, 51, 19],
-        [8, 76, 52, 61],
+        [8, 76, 53, 61],
         [15, 140, 46, 84],
         [3, 81, 47, 60],
         [5, 21, 27, 64],
@@ -2016,4 +2016,6 @@ const MODEL_ONLY: &[&str] = &[
     "menu_bar.item(HOVER).stroke.width",
     "menu_bar.item(OPEN).stroke.color",
     "menu_bar.item(OPEN).stroke.width",
+    // a menu bar title's corners
+    "menu_bar.item(NONE).corners",
 ];

@@ -17,6 +17,7 @@ use super::states::{
 use super::variants::mark_widths;
 use crate::convert::{
     Rgba, button_padding_outside, clamp_length, padding_with_line, padding_with_lines, to_color32,
+    to_corner_radius,
 };
 use crate::fonts::FontFamilies;
 use crate::{Note, Role};
@@ -540,22 +541,32 @@ fn popup_frame(
 }
 
 /// E3: a menu bar's titles over the `Role::Menu` cell ([`ThemeAtlas::menu_bar_modifier`]).
-/// A title's line under the pointer and open is `menu_bar.item(HOVER)`'s and
-/// `menu_bar.item(OPEN)`'s stroke where a rule states it (`hovered` and `active` the hovered
-/// one's), else egui's own menu bar's, none (egui-0.38.0 `src/containers/menu.rs`, `menu_style`),
-/// never the menu item's outline (E1) the cell holds. A title at rest, `inactive`, takes
-/// `menu_bar.item_label(NONE).color`, else the menu item's label the cell holds. `hovered` and
-/// `active`
+/// Where the theme states any look of a title in any state (`MenuCell::bar_own`; kde-breeze),
+/// what it leaves unstated is egui's own: a menu bar's of egui's `menu_style` in the base style,
+/// so that a colour the system's reader could not read is not hidden by the menu row's. Where it
+/// states none, the titles are the cell's, the menu rows' look. A title's line under the pointer
+/// and open is `menu_bar.item(HOVER)`'s and `menu_bar.item(OPEN)`'s stroke where a rule states it
+/// (`hovered` and `active` the hovered one's), else egui's own menu bar's, none (egui-0.38.0
+/// `src/containers/menu.rs`, `menu_style`), never the menu item's outline (E1) the cell holds. A
+/// title at rest, `inactive`, takes `menu_bar.item_label(NONE).color`. `hovered` and `active`
 /// (also egui's keyboard-focused state, which stays on a closed title, S6) take
 /// `menu_bar.item(HOVER).fill` and `menu_bar.item_label(HOVER).color`, `open`
-/// `menu_bar.item(OPEN).fill`, else the hover fill, and `menu_bar.item_label(OPEN).color`; the
-/// title's padding is `menu_bar.item(NONE)`'s left and top padding, a finite side through
-/// [`clamp_length`] (a title has no line); a non-finite side keeps the cell's padding and is
-/// reported when the atlas is built (`menu`). Each where stated: unstated, the cell's own look.
+/// `menu_bar.item(OPEN).fill` and `menu_bar.item_label(OPEN).color`, all four
+/// `menu_bar.item(NONE)`'s corners; the title's padding is `menu_bar.item(NONE)`'s left and top
+/// padding, a finite side through [`clamp_length`] (a title has no line); a non-finite side keeps
+/// the cell's padding and is reported when the atlas is built (`menu`). Each where stated.
 ///
 /// [`ThemeAtlas::menu_bar_modifier`]: crate::ThemeAtlas::menu_bar_modifier
 pub(crate) fn menu_bar_titles(m: &MenuBarTitles, s: &mut egui::Style) {
     let w = &mut s.visuals.widgets;
+    if let Some(own) = m.own {
+        [w.inactive, w.hovered, w.active, w.open] = own;
+    }
+    if let Some(radius) = m.radius {
+        for e in [&mut w.inactive, &mut w.hovered, &mut w.active, &mut w.open] {
+            e.corner_radius = to_corner_radius(e.corner_radius, radius);
+        }
+    }
     let [hover_line, open_line] = m.line;
     for (e, line) in [
         (&mut w.hovered, hover_line),
@@ -592,10 +603,14 @@ pub(crate) fn menu_bar_titles(m: &MenuBarTitles, s: &mut egui::Style) {
 }
 
 /// What [`menu_bar_titles`] writes, kept with a scheme's compiled styles: the titles' fill and
-/// text under the pointer and open, their text at rest, and their horizontal and vertical
-/// padding.
+/// text under the pointer and open, their text at rest, their corners, and their horizontal and
+/// vertical padding.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct MenuBarTitles {
+    /// egui's own titles at rest, hovered, pressed and open, which the stated values are laid
+    /// over, where the theme states any look of a title; `None`: over the cell's.
+    pub own: Option<[egui::style::WidgetVisuals; 4]>,
+    pub radius: Option<f32>,
     pub fill: [Option<Rgba>; 2],
     pub text: [Option<Rgba>; 2],
     pub rest_text: Option<Rgba>,
@@ -606,8 +621,15 @@ pub(crate) struct MenuBarTitles {
 impl MenuBarTitles {
     /// The titles of a menu cell's reads: a stated line's colour, transparent for one stated as
     /// none, at its stated width, a finite one through [`clamp_length`], else egui's own hovered
-    /// widget's line width (`Visuals::default`).
-    pub(crate) fn of(m: &super::cells::MenuCell) -> Self {
+    /// widget's line width (`Visuals::default`); egui's own titles those of `base`, the base
+    /// style.
+    pub(crate) fn of(m: &super::cells::MenuCell, base: &egui::Style) -> Self {
+        let titles = m.bar_own.then(|| {
+            let mut style = base.clone();
+            egui::containers::menu::menu_style(&mut style);
+            let w = &style.visuals.widgets;
+            [w.inactive, w.hovered, w.active, w.open]
+        });
         let own = egui::Visuals::default().widgets.hovered.bg_stroke.width;
         let line = |line: Option<super::states::StateLine>| {
             let line = line?;
@@ -620,6 +642,8 @@ impl MenuBarTitles {
             Some(egui::Stroke::new(width, to_color32(color)))
         };
         Self {
+            own: titles,
+            radius: m.bar_radius,
             fill: m.bar_fill,
             text: m.bar_text,
             rest_text: m.bar_rest_text,

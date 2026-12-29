@@ -1577,7 +1577,12 @@ upstream = "egui: no menu bar of its own; the 0.8.0 build fills the top panel an
 leaf    = "menu.bar_hover_background"
 verdict   = "derived"
 tested_by = "T18(a)"
-note      = "per call: menu_bar_modifier, a menu-bar title's hovered and active weak_bg_fill over the «menu» cell"
+note      = "per call: menu_bar_modifier, a menu-bar title's hovered and active weak_bg_fill; unstated, the «menu» cell's hovered one where the theme states no look of a title in any state (MenuCell::bar_own), else egui's own"
+
+["menu_bar.item(NONE).corners"]
+verdict   = "derived"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: per call, menu_bar_modifier, a menu-bar title's corner_radius in every state; unstated, the «menu» cell's where the theme states no look of a title in any state, else egui's own"
 
 ["menu_bar.item(NONE).padding.bottom"]
 leaf    = "menu.bar_padding_vertical"
@@ -1611,7 +1616,7 @@ probe   = 5.0
 leaf    = "menu.bar_open_background"
 verdict   = "derived"
 tested_by = "T18(a)"
-note      = "per call: menu_bar_modifier, a menu-bar title's open weak_bg_fill, else menu.bar_hover_background; egui's MenuButton has no open state (egui-0.37.0/src/containers/menu.rs:430), so it shows where the application swaps widgets.open in while the title's menu is open; native-theme-egui-widgets' menu::BarTitle draws it open while its menu shows"
+note      = "per call: menu_bar_modifier, a menu-bar title's open weak_bg_fill, unstated as the hovered one; egui's MenuButton has no open state (egui-0.37.0/src/containers/menu.rs:430), so it shows where the application swaps widgets.open in while the title's menu is open; native-theme-egui-widgets' menu::BarTitle draws it open while its menu shows"
 
 ["menu_bar.item(HOVER).stroke.color"]
 verdict   = "derived"
@@ -1646,7 +1651,7 @@ note      = "per call: menu_bar_modifier, a menu-bar title's hovered, active and
 ["menu_bar.item_label(NONE).color"]
 verdict   = "derived"
 tested_by = "T18(a)"
-note      = "a home of the 0.8.0 model alone: 0.7.2 had no menu-bar title colour at rest, which took the menu item's; per call, menu_bar_modifier, a menu-bar title's inactive fg_stroke.color where a rule states it, else the Role::Menu cell's, the menu item's label (menu.item_label(NONE).color)"
+note      = "a home of the 0.8.0 model alone: 0.7.2 had no menu-bar title colour at rest, which took the menu item's; per call, menu_bar_modifier, a menu-bar title's inactive fg_stroke.color where a rule states it, else the Role::Menu cell's, the menu item's label (menu.item_label(NONE).color), where the theme states no look of a title in any state, and egui's own where it states one (kde-breeze with an unread Header text), reported (Note::Unread)"
 
 ["menu_bar.item_label(OPEN).color"]
 leaf    = "menu.bar_hover_text_color"

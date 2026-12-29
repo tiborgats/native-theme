@@ -259,8 +259,9 @@ fn the_free_role_modifier_is_the_installed_atlas_s_and_none_without_one() -> Tes
 /// kde-breeze states both title fills as Breeze's #3daee9 (docs/platform-facts.md §2.6), so the
 /// open one is set apart by a theme patch; a title draws no line in any state where no rule
 /// states its line, egui's own menu bar's (`menu_style`), where the cell outlines a hovered item
-/// (E1), and a line a rule states (audit row 12). adwaita states no title field: the modifier
-/// gives the cell with egui's own menu bar's lines.
+/// (E1), and a line a rule states (audit row 12). What kde-breeze states nothing of is egui's
+/// own menu bar's. adwaita states no look of a title: the modifier gives the cell with egui's
+/// own menu bar's lines.
 #[test]
 fn t18_a_the_menu_bar_modifier_is_the_menu_cell_with_the_bar_fields() -> TestResult {
     use native_theme::WidgetState;
@@ -299,15 +300,19 @@ fn t18_a_the_menu_bar_modifier_is_the_menu_cell_with_the_bar_fields() -> TestRes
         "the cell outlines a hovered item, or the stroke check proves nothing"
     );
     assert_eq!(bar.spacing.button_padding, egui::vec2(10.0, 6.0));
-    // a title at rest is the cell's resting widget, its text `menu_bar.item_label(NONE)`'s
-    // where stated
-    let mut rest = cell.visuals.widgets.inactive;
-    if let Some(text) =
-        crate::mapping::build::text_color(&stock.menu_bar.item_label(WidgetState::NONE))
-    {
-        rest.fg_stroke.color = crate::convert::to_color32(text);
-    }
+    // a title at rest is egui's own menu bar's in the base style, its text
+    // `menu_bar.item_label(NONE)`'s and its corners `menu_bar.item(NONE)`'s, both stated
+    let own = own_titles(&atlas);
+    let mut rest = own.inactive;
+    let text = crate::mapping::build::text_color(&stock.menu_bar.item_label(WidgetState::NONE))
+        .ok_or("no title colour")?;
+    rest.fg_stroke.color = crate::convert::to_color32(text);
+    let radius = crate::radius_of(&stock.menu_bar.item(WidgetState::NONE)).ok_or("no corners")?;
+    rest.corner_radius = crate::convert::to_corner_radius(own.inactive.corner_radius, radius);
     assert_eq!(w.inactive, rest);
+    for e in [&w.hovered, &w.active, &w.open] {
+        assert_eq!(e.corner_radius, rest.corner_radius);
+    }
     assert_eq!(w.noninteractive, cell.visuals.widgets.noninteractive);
     assert_eq!(bar.text_styles, cell.text_styles);
 
@@ -372,12 +377,63 @@ fn t18_a_the_menu_bar_modifier_is_the_menu_cell_with_the_bar_fields() -> TestRes
     Ok(())
 }
 
-/// A theme that states the title's hover fill and no open fill draws a hovered and a pressed
-/// title in the hover fill and an open one in the cell's own open fill (0.8.0 spec §10, rule 0;
-/// 0.7.2's E3 copied the hover fill there): adwaita, which states no title field, with a rule for
-/// the hovered title's fill alone.
+/// The widgets of egui's own menu bar in `atlas`'s light base style.
+fn own_titles(atlas: &ThemeAtlas) -> egui::style::Widgets {
+    let mut own = egui::Style::clone(&atlas.scheme(egui::Theme::Light).base);
+    egui::containers::menu::menu_style(&mut own);
+    own.visuals.widgets
+}
+
+/// Where the Header set's text is unread (`OsColors::kde_header_unread`), a title's colour
+/// kde-breeze then leaves unstated is egui's own, not the menu rows', for the theme states the
+/// titles' other looks; a preset that states no look of a title keeps the menu rows' hover fill
+/// under the pointer and open, as 0.8.2 drew it.
 #[test]
-fn an_unstated_open_title_fill_is_the_cells_own() -> TestResult {
+fn a_title_takes_the_menu_rows_look_only_where_the_theme_states_none() -> TestResult {
+    use native_theme::{Contrast, OsColors, SystemOverrides, WidgetState};
+    let mut colors = OsColors::default();
+    colors.kde_header_unread = [false, true];
+    let mut system = SystemOverrides::default();
+    system.color_schemes = vec![((Scheme::Light, Contrast::Normal), colors)];
+    let theme = NtTheme::preset(Preset::KdeBreeze)
+        .with_patch(ThemePatch::from_toml(
+            "[[widgets.menu.rules]]\nitem_label.color = \"#ff0000\"\n",
+        )?)
+        .with_system_overrides(system);
+    let atlas = theme_atlas(&theme)?;
+    let bar_of = |atlas: &ThemeAtlas| {
+        let mut bar = egui::Style::default();
+        atlas.menu_bar_modifier(egui::Theme::Light).apply(&mut bar);
+        bar.visuals.widgets
+    };
+    let bar = bar_of(&atlas);
+    let red = egui::Color32::from_rgb(0xff, 0, 0);
+    let own = own_titles(&atlas).inactive.fg_stroke.color;
+    assert_ne!(own, red, "or nothing is shown");
+    assert_eq!(bar.inactive.fg_stroke.color, own);
+
+    for &preset in Preset::ALL {
+        if preset == Preset::KdeBreeze {
+            continue;
+        }
+        let r = NtTheme::preset(preset).resolve(&ThemeContext::light());
+        let Some(fill) = crate::state_fill_of(&r.menu.item(WidgetState::HOVER), "hover")? else {
+            continue;
+        };
+        let bar = bar_of(&preset_atlas(preset)?);
+        for e in [&bar.hovered, &bar.active, &bar.open] {
+            assert_eq!(e.weak_bg_fill, fill, "{preset:?}");
+        }
+    }
+    Ok(())
+}
+
+/// A theme that states the title's hover fill and no open fill draws a hovered and a pressed
+/// title in the hover fill and an open one in egui's own open fill, not in the hover fill
+/// (0.7.2's E3 copied it there) nor the menu rows': adwaita, which states no look of a title,
+/// with a rule for the hovered title's fill alone.
+#[test]
+fn an_unstated_open_title_fill_is_eguis_own() -> TestResult {
     let theme = patched(
         Preset::Adwaita,
         "[[widgets.menu_bar.rules]]\nstates = [\"hover\"]\nitem.fill = \"#f0a014\"\n",
@@ -390,12 +446,14 @@ fn an_unstated_open_title_fill_is_the_cells_own() -> TestResult {
         .role_modifier(egui::Theme::Light, Role::Menu, RoleVariant::Normal)
         .apply(&mut cell);
     let hover = egui::Color32::from_rgb(0xf0, 0xa0, 0x14);
-    assert_ne!(cell.visuals.widgets.open.weak_bg_fill, hover);
+    let own = own_titles(&atlas).open.weak_bg_fill;
+    assert_ne!(own, hover);
+    assert_ne!(own, cell.visuals.widgets.open.weak_bg_fill);
     let w = &bar.visuals.widgets;
     for e in [&w.hovered, &w.active] {
         assert_eq!(e.weak_bg_fill, hover);
     }
-    assert_eq!(w.open.weak_bg_fill, cell.visuals.widgets.open.weak_bg_fill);
+    assert_eq!(w.open.weak_bg_fill, own);
     Ok(())
 }
 
