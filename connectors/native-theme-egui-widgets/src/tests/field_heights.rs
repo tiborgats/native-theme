@@ -291,6 +291,61 @@ fn a_combo_box_with_an_icon_is_qts_height() -> TestResult {
     Ok(())
 }
 
+/// The drop-down's icon (`ComboBox::selected_image`) stands in its `side` points square, the
+/// picture in its own shape in the middle of it: with the image served square, then wider than it
+/// is tall and taller than wide ([`Shaped`]), the drop-down is one size, its text starts at one
+/// place and the picture keeps the shape served. egui lays an image in the size it fits to, so a
+/// drop-down of an icon that is no square, an SF Symbol's raster, was as high as that shape and
+/// its text started where that shape ended. Under kde-breeze with a 22 px icon (K314), and with
+/// no atlas installed, egui's own drop-down.
+#[test]
+fn a_combo_boxs_icon_keeps_its_shape_in_its_square() -> TestResult {
+    let side = 22.0;
+    let mut misses = Vec::new();
+    for themed in [true, false] {
+        let mut boxes = [egui::Rect::NOTHING; 3];
+        let mut pictures: [Vec<egui::Rect>; 3] = Default::default();
+        let mut starts = [None; 3];
+        for (i, wide) in [None, Some(true), Some(false)].into_iter().enumerate() {
+            let ctx = if themed {
+                installed_still(&breeze(10.0))
+            } else {
+                egui::Context::default()
+            };
+            ctx.add_image_loader(std::sync::Arc::new(Shaped { wide }));
+            let mut add = |ui: &mut egui::Ui| {
+                ComboBox::from_id_salt("fruit")
+                    .selected_image(egui::Image::new("test://icon"), side)
+                    .selected_text("Apple")
+                    .show_ui(ui, |ui| ui.label("Banana"))
+                    .response
+            };
+            let _ = response(&ctx, at(1.0), &mut add);
+            let _ = response(&ctx, at(1.1), &mut add);
+            let (out, combo) = response(&ctx, at(1.2), &mut add);
+            boxes[i] = combo.rect;
+            pictures[i] = pictures_in(&out, combo.rect);
+            starts[i] = flat(&out.shapes).into_iter().find_map(|shape| match shape {
+                egui::Shape::Text(t) if t.galley.text() == "Apple" => {
+                    Some(t.pos.x + t.galley.rect.left())
+                }
+                _ => None,
+            });
+        }
+        let name = if themed { "kde-breeze" } else { "no atlas" };
+        for (wide, start) in [true, false].into_iter().zip(&starts[1..]) {
+            match (start, starts[0]) {
+                (Some(start), Some(square)) if (start - square).abs() < 0.01 => {}
+                _ => misses.push(format!("{name}, wide {wide}: the text at {starts:?}")),
+            }
+        }
+        let [square, wide, tall] = &pictures;
+        misses.extend(keeps_its_shape(name, boxes, [square, wide, tall]));
+    }
+    assert!(misses.is_empty(), "{misses:#?}");
+    Ok(())
+}
+
 /// A combo box given a width (`ComboBox::width`) in a `Ui` A wide under kde-breeze, whose frame
 /// stands m / 2 inside its box on each side (`combo_box.field(NONE).margin`, K250; m = 2): a width
 /// W that fits with the margin, W ≤ A - m, is the frame's, the box W + m; one that fits only

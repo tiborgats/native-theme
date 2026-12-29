@@ -73,8 +73,8 @@ const ACTIVE: WidgetState = WidgetState::PRESSED
 pub struct ComboBox {
     id_salt: egui::IdSalt,
     selected_text: egui::WidgetText,
-    /// The icon before the selected text, and its side.
-    selected_image: Option<(egui::Image<'static>, f32)>,
+    /// The icon before the selected text in its square, and the square's side.
+    selected_image: Option<(egui::Atom<'static>, f32)>,
     selected_color: Option<egui::Color32>,
     /// The list is one of colours.
     colors: bool,
@@ -118,14 +118,16 @@ impl ComboBox {
 
     /// An icon shown before the selected text, `side` points square, as a `QComboBox` shows its
     /// current item's icon, egui's `icon_spacing` between them. The icon's size is the
-    /// application's (KDE's default the small icon size, 16). The drop-down is at least as tall
+    /// application's (KDE's default the small icon size, 16). An icon that is no square, an SF
+    /// Symbol's raster, stands in its own shape in the middle of that square, so the drop-down
+    /// and its text are where they are with a square one. The drop-down is at least as tall
     /// as `combo_box.height_for` makes a field whose content is the taller of the label's line
     /// and the icon (kde-more.md K314): under kde-breeze 36 with a 22 px icon at 9 to 12 pt, and
-    /// a 16 px one changes nothing. With no atlas installed it is egui's own image atom before
-    /// the text.
+    /// a 16 px one changes nothing. With no atlas installed it is egui's own atom of that square
+    /// before the text.
     pub fn selected_image(mut self, image: impl Into<egui::Image<'static>>, side: f32) -> Self {
         let image = image.into().fit_to_exact_size(egui::Vec2::splat(side));
-        self.selected_image = Some((image, side));
+        self.selected_image = Some((button::in_icon_square(image, side), side));
         self
     }
 
