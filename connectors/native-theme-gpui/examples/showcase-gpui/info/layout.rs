@@ -855,42 +855,42 @@ pub fn native_expander(
             "expander.container(NONE).stroke.color",
             stroke_color_of(&r.expander.container(WidgetState::NONE)),
             frame_width,
-            "native-theme-gpui/widgets/expander.rs:147",
+            "native-theme-gpui/widgets/expander.rs:145",
         ),
         (true, false) => edge_claim(
             "each item's frame",
             "border",
             Some(t.border),
             frame_width,
-            "native-theme-gpui/widgets/expander.rs:434",
+            "native-theme-gpui/widgets/expander.rs:432",
         ),
         (false, true) => edge_claim(
             "frame and the line between items",
             "expander.container(NONE).stroke.color",
             stroke_color_of(&r.expander.container(WidgetState::NONE)),
             frame_width,
-            "native-theme-gpui/widgets/expander.rs:147",
+            "native-theme-gpui/widgets/expander.rs:145",
         ),
         (false, false) => edge_claim(
             "frame and the line between items",
             "border",
             Some(t.border),
             frame_width,
-            "native-theme-gpui/widgets/expander.rs:434",
+            "native-theme-gpui/widgets/expander.rs:432",
         ),
     };
     let title = stated_claim(
         "title",
         "expander.header_label(NONE).color",
         text_color_of(&r.expander.header_label(WidgetState::NONE)),
-        "native-theme-gpui/widgets/expander.rs:153",
+        "native-theme-gpui/widgets/expander.rs:151",
     )
     .unwrap_or_else(|| {
         claim(
             "open title",
             "foreground",
             t.foreground,
-            "native-theme-gpui/widgets/expander.rs:436",
+            "native-theme-gpui/widgets/expander.rs:434",
         )
     });
     let info = WidgetInfo::new("Expander")
@@ -917,14 +917,14 @@ pub fn native_expander(
             "arrow",
             "expander.arrow(NONE).color",
             icon_color_of(&r.expander.arrow(WidgetState::NONE)),
-            "native-theme-gpui/widgets/expander.rs:154",
+            "native-theme-gpui/widgets/expander.rs:152",
         )
         .unwrap_or_else(|| {
             claim(
                 "arrow",
                 "muted_foreground",
                 t.muted_foreground,
-                "native-theme-gpui/widgets/expander.rs:435",
+                "native-theme-gpui/widgets/expander.rs:433",
             )
         }),
     );
@@ -932,7 +932,7 @@ pub fn native_expander(
         "arrow, hovered",
         "expander.arrow(HOVER).color",
         state_icon_color_of(&r.expander.arrow(WidgetState::HOVER)),
-        "native-theme-gpui/widgets/expander.rs:160",
+        "native-theme-gpui/widgets/expander.rs:158",
     );
     let info = match hovered {
         Some(hovered) => info.color(hovered),
@@ -961,7 +961,7 @@ pub fn native_expander(
             &r.expander.header(WidgetState::HOVER),
             "expander.header(HOVER).fill",
         ),
-        "native-theme-gpui/widgets/expander.rs:174",
+        "native-theme-gpui/widgets/expander.rs:172",
     );
     let info = match hover.read {
         Ok(Some(hover)) => info.color(hover),
@@ -985,7 +985,7 @@ pub fn native_expander(
             &r.expander.container(WidgetState::NONE),
             "expander.container(NONE).fill",
         ),
-        "native-theme-gpui/widgets/expander.rs:151",
+        "native-theme-gpui/widgets/expander.rs:149",
     );
     let info = match fill.read {
         Ok(Some(fill)) if e.frame_enabled != Some(false) => info.color(fill),
@@ -1193,9 +1193,39 @@ pub(crate) fn expander_padding(e: &ExpanderLook, gap: Option<Pixels>) -> String 
 /// reads and cites the line of `widgets/tab_bar.rs` that spells it. Where
 /// the look or the label's font cannot be built, `widgets::TabBar` draws
 /// gpui-component's Tab-variant `TabBar` on `t` in its place
-/// (`TabBar::fallback`), and the info is upstream's, with the reason.
+/// (`TabBar::fallback`), and the info is upstream's, with the reason. The
+/// bar stands alone, the Basic page's.
 #[cfg(feature = "widgets")]
 pub fn native_tab_row(t: &Theme, r: &NtTheme, variant: &'static str) -> WidgetInfo {
+    tab_row_info(t, r, variant, false)
+}
+
+/// [`native_tab_row`] of a bar over its pages (`widgets::TabPages`): the
+/// page tabs', `ruled` with a `widgets::Separator` under it where the bar
+/// draws no line of its own (`demo::tab_bar_draws_its_line`), and the
+/// inspector's.
+#[cfg(feature = "widgets")]
+pub fn native_page_tab_row(
+    t: &Theme,
+    r: &NtTheme,
+    variant: &'static str,
+    ruled: bool,
+) -> WidgetInfo {
+    let info = tab_row_info(t, r, variant, true);
+    if crate::demo::tab_bar_draws_its_line(r) {
+        return info;
+    }
+    if ruled {
+        info.config("line under the bar", "none of the bar's: the theme states no tab.layout, and over its pages widgets::TabBar draws none then (native-theme-gpui/widgets/tab_bar/line.rs, BarLine::of); a widgets::Separator under it parts it from the page, separator.color, separator.thickness thick, one device pixel at least (demo::native_tab_bar): tab.bar(NONE).stroke is not applied")
+    } else {
+        info.config("line under the bar", "none: the theme states no tab.layout, and over its pages widgets::TabBar draws none then (native-theme-gpui/widgets/tab_bar/line.rs, BarLine::of): tab.bar(NONE).stroke is not applied")
+    }
+}
+
+/// [`native_tab_row`], the bar over its pages where `over_pages`, whose
+/// line under no stated `tab.layout` the caller names.
+#[cfg(feature = "widgets")]
+fn tab_row_info(t: &Theme, r: &NtTheme, variant: &'static str, over_pages: bool) -> WidgetInfo {
     let label = r.tab.label(WidgetState::NONE);
     let drawn = TabLook::of(r).and_then(|look| {
         match native_theme_gpui::label_font_unmapped(&label, "tab.label(NONE)") {
@@ -1396,6 +1426,10 @@ pub fn native_tab_row(t: &Theme, r: &NtTheme, variant: &'static str) -> WidgetIn
             } else {
                 "tab.interaction states no notebook: a left press scrolls the strip by a tab, the current tab kept, as a scroll button of the connector's own does on the press alone (native-theme-gpui/widgets/tab_bar/scroll.rs, Press::scroll)"
             })
+    } else if over_pages {
+        info
+    } else if look.outward_radius.is_some() {
+        info.config("line under the bar", "none: the theme states no tab.layout, and its selected tab curves out at its feet, as that of gpui-component's Folder variant, whose bar has no line (gpui-component/tab/tab_bar.rs, TabBar::render; native-theme-gpui/widgets/tab_bar/line.rs, BarLine::of)")
     } else {
         info.color(claim(
             "line under the bar",
@@ -1403,7 +1437,7 @@ pub fn native_tab_row(t: &Theme, r: &NtTheme, variant: &'static str) -> WidgetIn
             t.border,
             "gpui-component/tab/tab_bar.rs:930",
         ))
-        .not_themeable("line under the bar", "gpui-component's, 1px in border on the bar's bottom, drawn before the tabs, as widgets::TabBar draws it where the theme states no tab.layout (native-theme-gpui/widgets/tab_bar/line.rs, BarLine::of): tab.bar(NONE).stroke is not applied")
+        .not_themeable("line under the bar", "gpui-component's, 1px in border on the bar's bottom, drawn before the tabs, as widgets::TabBar draws it standing alone where the theme states no tab.layout (native-theme-gpui/widgets/tab_bar/line.rs, BarLine::of): tab.bar(NONE).stroke is not applied")
     };
     tab_bar_ring(info, r)
 }
@@ -1475,14 +1509,14 @@ fn tab_bar_ring(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
             "focus ring",
             "focus_ring.stroke.color",
             ring_stroke_color_of(&r.focus_ring.stroke),
-            "native-theme-gpui/widgets/mod.rs:521",
+            "native-theme-gpui/widgets/mod.rs:524",
         ))
         .colors(inner.and_then(|_| {
             stated_claim(
                 "focus ring inner",
                 "focus_ring.inner_stroke.color",
                 ring_stroke_color_of(&r.focus_ring.inner_stroke),
-                "native-theme-gpui/widgets/mod.rs:522",
+                "native-theme-gpui/widgets/mod.rs:525",
             )
         }))
     } else {

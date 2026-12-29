@@ -496,7 +496,7 @@ pub fn app_menus(t: &Theme, host: MenuHost, native: Option<&NtTheme>) -> WidgetI
     widget_menu(info, t, native, false)
         .config(
             "titles",
-            "menu_bar.item(state) and menu_bar.item_label(state): at rest, under the pointer, and OPEN while its menu is open, under the pointer too; where the theme states no fill for the state, gpui-component's own ghost Button's: accent lettered accent_foreground under the pointer, at half its opacity in a dark theme, and secondary_active lettered secondary_foreground open; menu_bar.item_gap apart (widgets/menu.rs, MenuBar)",
+            "menu_bar.item(state) and menu_bar.item_label(state): at rest, under the pointer, and OPEN while its menu is open, under the pointer too; where the theme states no fill, line, corners or text colour of a title in any state, a menu row's, menu.item(state) and menu.item_label(state), instead; where the one it takes states no fill under the pointer or open, gpui-component's own ghost Button's: accent lettered accent_foreground under the pointer, at half its opacity in a dark theme, and secondary_active open, lettered as a menu row at rest in a row's look, else secondary_foreground; menu_bar.item_gap apart (widgets/menu.rs, MenuBar)",
         )
         .instance(
             "keyboard",
@@ -1051,26 +1051,26 @@ pub(super) fn widget_menu(
                 "danger item text",
                 "danger",
                 t.danger,
-                "native-theme-gpui/widgets/menu.rs:3224",
+                "native-theme-gpui/widgets/menu.rs:3270",
             ))
             .color(claim(
                 "danger item, hovered",
                 "danger",
                 t.danger.opacity(0.12),
-                "native-theme-gpui/widgets/menu.rs:3231",
+                "native-theme-gpui/widgets/menu.rs:3277",
             ))
         } else {
             info
         };
         return info
-            .color(claim("menu bg", "popover", t.popover, "native-theme-gpui/widgets/menu.rs:2819"))
+            .color(claim("menu bg", "popover", t.popover, "native-theme-gpui/widgets/menu.rs:2860"))
             .color(claim(
                 "menu item text",
                 "popover_foreground",
                 t.popover_foreground,
-                "native-theme-gpui/widgets/menu.rs:3228",
+                "native-theme-gpui/widgets/menu.rs:3274",
             ))
-            .color(claim("menu item hover", "accent", t.accent, "native-theme-gpui/widgets/menu.rs:3232"))
+            .color(claim("menu item hover", "accent", t.accent, "native-theme-gpui/widgets/menu.rs:3278"))
             .config(
                 "look",
                 match look {
@@ -1109,13 +1109,13 @@ pub(super) fn widget_menu(
                 "danger item text",
                 "danger",
                 t.danger,
-                "native-theme-gpui/widgets/menu.rs:2999",
+                "native-theme-gpui/widgets/menu.rs:3042",
             ))
             .color(claim(
                 "danger item, hovered",
                 "danger",
                 t.danger.opacity(0.12),
-                "native-theme-gpui/widgets/menu.rs:3074",
+                "native-theme-gpui/widgets/menu.rs:3118",
             ))
             .config(
                 "danger row",
@@ -1651,13 +1651,27 @@ pub fn tab_bar_padding(container_margin: Option<Pixels>) -> String {
     }
 }
 
-/// A theme-drawn tab row's padding: no layout margin, `tab.bar`'s own as
-/// `widgets::TabBar` lays it under `r`'s `tab.layout`, the bar over pages,
-/// framed (`over_pages`), or alone.
+/// A theme-drawn tab row's padding, the bar over its pages, framed:
+/// `tab.bar`'s own as `widgets::TabBar` lays it under `r`'s `tab.layout`,
+/// and round it, for the page row (`pages`), `margin`,
+/// `layout.container_margin`, under no stated `tab.layout`, else none; for
+/// the inspector's, the side panel's content `margin`.
 #[cfg(feature = "widgets")]
-pub fn native_tab_bar_padding(r: &NtTheme, over_pages: bool) -> String {
+pub fn native_tab_bar_padding(r: &NtTheme, pages: bool, margin: Option<Pixels>) -> String {
     use native_theme::{TabLayout, TabQuery};
-    let place = "the bar stands where its tab widget stands, with no layout margin (layout.container_margin is not laid round it), as a QTabWidget that is a window's central widget (kde-more.md K814)";
+    let place = match margin {
+        Some(margin) if pages => format!(
+            "the bar stands {}px, layout.container_margin, in from the left and the right, as the rest of the chrome, the theme stating no tab.layout to say where a tab widget stands; the rule under it runs from edge to edge",
+            px_text(margin.as_f32())
+        ),
+        None if pages && !crate::demo::tab_bar_draws_its_line(r) => "none round the bar: the theme states no tab.layout, and no layout.container_margin to inset it by".to_string(),
+        _ if pages =>"the bar stands where its tab widget stands, with no layout margin (layout.container_margin is not laid round it), as a QTabWidget that is a window's central widget (kde-more.md K814)".to_string(),
+        Some(margin) => format!(
+            "the tab widget stands in the side panel's content margin, {}px of layout.container_margin at the left and the right, where its container's layout puts it, the bar's line and padding inside that margin",
+            px_text(margin.as_f32())
+        ),
+        None => "the tab widget stands where the side panel's own padding puts it, with no layout margin of its own".to_string(),
+    };
     let sides = |query: TabQuery, home: &str| {
         let [_, right, _, left] = native_theme_gpui::padding_of(&r.tab.bar(query));
         let side = |side: Option<f32>| {
@@ -1670,10 +1684,9 @@ pub fn native_tab_bar_padding(r: &NtTheme, over_pages: bool) -> String {
         )
     };
     let tabs = match r.tab.layout {
-        Some(TabLayout::QTabBar) if over_pages => {
+        Some(TabLayout::QTabBar) => {
             sides(TabQuery::new(WidgetState::NONE), "tab.bar") + " (K813, K814)"
         }
-        Some(TabLayout::QTabBar) => "a bar alone lays no padding of tab.bar's (K814)".to_string(),
         Some(TabLayout::GtkNotebook) => {
             sides(TabQuery::new(WidgetState::NONE), "tab.bar")
                 + " (gnome-black-box.md GN-80), none beside a notebook's scroll button (GN-77)"

@@ -130,7 +130,9 @@ use native_theme_gpui::widgets::ContextMenuExt as _;
 use native_theme_gpui::{AccessibilityPreferences, ActiveNativeTheme as _};
 
 use crate::app::{ChoiceState, Quit, ShowPage};
-use crate::elements::{self, ListedExt as _};
+use crate::elements;
+#[cfg(not(feature = "widgets"))]
+use crate::elements::ListedExt as _;
 use crate::info::buttons::GhostChecked;
 use crate::info::{self, InfoExt, InfoRegistry, WidgetInfo, as_rgba, native_info};
 use crate::support::{
@@ -329,6 +331,17 @@ fn glyph_at(glyph: Glyph, size: Option<Size>) -> Glyph {
     match size {
         Some(size) => glyph.with_size(size),
         None => glyph,
+    }
+}
+
+/// The side of the box a theme-drawn Button lays its icon in for an icon at
+/// `size` ([`glyph_at`]), so that the box is the icon's: `None` for a size
+/// upstream names (`Size::Medium`, ...), whose box stays the Button's own.
+#[cfg(feature = "widgets")]
+fn size_px(size: Option<Size>) -> Option<Pixels> {
+    match size {
+        Some(Size::Size(side)) => Some(side),
+        _ => None,
     }
 }
 
@@ -2506,6 +2519,7 @@ pub(crate) fn panel_toggle(
         let dispatched = action.boxed_clone();
         let button = widgets::Button::new(id)
             .variant(native_theme::ButtonVariant::Flat)
+            .when_some(size_px(size), |button, side| button.icon_sized(side))
             .toggled(open)
             .on_click(move |_, window, cx| window.dispatch_action(dispatched.boxed_clone(), cx))
             .map(|button| match glyph {
@@ -3234,7 +3248,11 @@ pub(crate) fn tab_bar(
     let tabs: Vec<(&'static str, &'static str)> = tabs.into_iter().collect();
     #[cfg(feature = "widgets")]
     if let Some(r) = native {
-        return native_tab_bar(ui, cx, r, kind, tabs, selected, menu_icon, on_click);
+        // The page row's bar stands in the margin where no `tab.layout` says
+        // where it stands.
+        let margin = container_margin
+            .filter(|_| kind == TabBarKind::Inspector || !tab_bar_draws_its_line(r));
+        return native_tab_bar(ui, cx, r, kind, margin, tabs, selected, menu_icon, on_click);
     }
     let mut bar_info = info::tab_font(bar_info, native)
         .instance("padding", info::tab_bar_padding(container_margin));
@@ -3314,15 +3332,20 @@ fn native_tab_strip(id: &'static str) -> widgets::TabBar {
 }
 
 /// [`tab_bar`] under the 0.8.0 theme `r`: a [`native_tab_strip`] standing
-/// where its tab widget stands, with no layout margin, its tabs from
-/// `tab.bar`'s padding, which the bar lays itself, as a `QTabWidget` that is
-/// a window's central widget has them (kde-more.md K813, K814: the first
-/// tab at window x 1 framed, 0 in document mode; gnome-black-box.md GN-80),
-/// the page row's bar over its pages, framed, `tab.bar(NONE)`'s
-/// (`widgets::TabPages::Framed`), its tabs scrolling sideways where they
-/// do not fit, with the
-/// menu of every page after them, a flat `widgets::Button`'s, showing
-/// `menu_icon`.
+/// where its tab widget stands, its tabs from `tab.bar`'s padding, which the
+/// bar lays itself, over its pages, framed, `tab.bar(NONE)`'s
+/// (`widgets::TabPages::Framed`), as a `QTabWidget` has them (kde-more.md
+/// K813, K814: the first tab 1 in framed, 0 in document mode;
+/// gnome-black-box.md GN-80). The page row's tab widget is the window's
+/// central widget, with no layout margin (K814: the first tab at window x
+/// 1), and where the theme states no `tab.layout` it stands in `margin`,
+/// `layout.container_margin`, as the rest of the chrome does, its tabs
+/// scrolling sideways where they do not fit, with the menu of
+/// every page after them, a flat `widgets::Button`'s, showing `menu_icon`,
+/// and under it, where the theme states no line of the bar's
+/// ([`tab_bar_draws_its_line`]), a `widgets::Separator` parting it from the
+/// page; the inspector's stands in the side panel's content `margin`, its
+/// container's layout's, the bar's line and padding inside it.
 #[cfg(feature = "widgets")]
 #[allow(clippy::too_many_arguments)]
 fn native_tab_bar(
@@ -3330,6 +3353,7 @@ fn native_tab_bar(
     cx: &App,
     r: &native_theme::ResolvedTheme,
     kind: TabBarKind,
+    margin: Option<Pixels>,
     tabs: Vec<(&'static str, &'static str)>,
     selected: usize,
     menu_icon: Option<Glyph>,
@@ -3349,10 +3373,11 @@ fn native_tab_bar(
         }
         TabBarKind::Pages => ("page-tabs", "chrome-page-tabs", true, NATIVE_TAB_BAR_MENU),
     };
-    let mut bar_info = info::layout::native_tab_row(cx.theme(), r, variant)
+    let ruled = kind == TabBarKind::Pages;
+    let mut bar_info = info::layout::native_page_tab_row(cx.theme(), r, variant, ruled)
         .instance(
             "padding",
-            info::native_tab_bar_padding(r, kind == TabBarKind::Pages),
+            info::native_tab_bar_padding(r, kind == TabBarKind::Pages, margin),
         )
         .instance(
             "click",
@@ -3373,7 +3398,7 @@ fn native_tab_bar(
         if let Some(note) = info::buttons::flat_icon_colour(r).filter(|_| !raster) {
             bar_info = bar_info.clone().instance("icon colour", note);
         }
-        glyph_at(icon, size)
+        (glyph_at(icon, size), size_px(size))
     });
     let labels: Vec<&'static str> = tabs.iter().map(|&(label, _)| label).collect();
     let on_click: TabClick = Rc::new(on_click);
@@ -3390,11 +3415,15 @@ fn native_tab_bar(
             .min_w(px(0.))
             .accessibility_label("Pages")
             .map(|button| match menu_icon {
-                Some(icon) => {
-                    button.icon(listed_icon(ui, icon, Some("chrome.page_tabs.menu.icon")))
-                }
+                Some((icon, side)) => button
+                    .when_some(side, |button, side| button.icon_sized(side))
+                    .icon(listed_icon(ui, icon, Some("chrome.page_tabs.menu.icon"))),
                 None => button.icon(gpui_component::IconName::ChevronDown),
             })
+            .when_some(
+                elements::part_observer(ui, "chrome-page-tabs-menu"),
+                |button, observer| button.on_part_bounds(observer),
+            )
             .menu(move |menu| {
                 labels.iter().enumerate().fold(menu, |menu, (ix, &label)| {
                     let on_click = on_click.clone();
@@ -3406,19 +3435,17 @@ fn native_tab_bar(
                 })
             })
     });
-    // The page row's bar stands over the pages as a framed `QTabWidget`'s,
-    // reading `tab.bar(NONE)`, the standard bar the element list names for
-    // the page row and the iced and egui showcases read: under `tab.layout`
-    // `QTabBar` its padding laid and its line, as thick as the stroke states
-    // at its bottom, in the row under the tabs, open under the selected tab
-    // (kde-more.md K249, K813, K814), parting the row from the page; under
-    // no stated layout it is gpui-component's (`widgets::TabBar`,
-    // `Part::TabBarLine`, the element `chrome.page_tabs.rule`).
-    native_tab_strip(id)
+    // Each bar stands over its pages as a framed `QTabWidget`'s, reading
+    // `tab.bar(NONE)`, the standard bar the element list names for the page
+    // row and the iced and egui showcases read: under `tab.layout` `QTabBar`
+    // its padding laid and its line, as thick as the stroke states at its
+    // bottom, in the row under the tabs, open under the selected tab
+    // (kde-more.md K249, K813, K814), parting the row from the page
+    // (`Part::TabBarLine`, the page row's the element
+    // `chrome.page_tabs.rule`).
+    let bar = native_tab_strip(id)
         .w_full()
-        .when(kind == TabBarKind::Pages, |bar| {
-            bar.over_pages(widgets::TabPages::Framed)
-        })
+        .over_pages(widgets::TabPages::Framed)
         .when_some(elements::part_observer(ui, info_id), |bar, observer| {
             bar.on_part_bounds(observer)
         })
@@ -3426,9 +3453,69 @@ fn native_tab_bar(
         .selected_index(selected)
         .on_click(move |ix, window, cx| on_tab(ix, window, cx))
         .when_some(menu, |bar, menu| {
-            bar.suffix(menu.listed(ui, "chrome.page_tabs.menu"))
-        })
-        .info(ui, info_id, bar_info)
+            // Under `tab.layout` `QTabBar` the bar is as high as its tabs and
+            // the line (kde-more.md K249), so the menu, centred on the tabs'
+            // row, adds no height: it overflows a box of none.
+            if r.tab.layout == Some(native_theme::TabLayout::QTabBar) {
+                bar.suffix(div().h(px(0.)).flex().items_center().child(menu))
+            } else {
+                bar.suffix(menu)
+            }
+        });
+    if margin.is_some() {
+        bar_info = bar_info.geometry("container_margin");
+    }
+    if kind == TabBarKind::Inspector {
+        // The bar's fill runs on through the margin the bar stands in.
+        let fill = native_theme_gpui::fill_of(
+            &r.tab.bar(native_theme::TabQuery::new(WidgetState::NONE)),
+            "tab.bar(NONE).fill",
+        );
+        return div()
+            .id("inspector-tabs-row")
+            .w_full()
+            .when_some(margin, |row, margin| row.px(margin))
+            .when_some(fill.ok().flatten(), |row, fill| row.bg(fill))
+            .child(bar)
+            .info(ui, info_id, bar_info);
+    }
+    let bar = bar
+        .when_some(margin, |bar, margin| bar.px(margin))
+        .info(ui, info_id, bar_info);
+    if tab_bar_draws_its_line(r) {
+        return bar;
+    }
+    // The page row's rule where the theme states no line of the bar's,
+    // `separator.thickness` thick in `separator.color`, under the strip,
+    // laid out after it: the rule takes the room it is drawn in,
+    // `widgets::Separator`'s line, one device pixel at least, so it covers
+    // none of the strip's last row of pixels.
+    div()
+        .id("page-tabs-row")
+        .w_full()
+        .flex()
+        .flex_col()
+        .child(bar.flex_none())
+        .child(
+            div()
+                .relative()
+                .w_full()
+                .child(widgets::Separator::horizontal())
+                .child(elements::record(ui, "chrome.page_tabs.rule")),
+        )
+}
+
+/// Whether a `widgets::TabBar` over its pages draws the line that parts it
+/// from them: under `tab.layout` `QTabBar` and `GtkNotebook`, from
+/// `tab.bar(NONE)`'s stroke; under no stated layout it draws none
+/// (`widgets::TabBar::over_pages`).
+#[cfg(feature = "widgets")]
+pub(crate) fn tab_bar_draws_its_line(r: &native_theme::ResolvedTheme) -> bool {
+    use native_theme::TabLayout;
+    matches!(
+        r.tab.layout,
+        Some(TabLayout::QTabBar | TabLayout::GtkNotebook)
+    )
 }
 
 /// The variant a theme-drawn tab row's info names.
@@ -14831,8 +14918,12 @@ impl HeadState {
 
 /// The widths [`files_table`]'s lines are drawn at, each with the home it
 /// is read at; where the theme states none, the separator's own,
-/// `separator.thickness`, which `widgets::Separator` draws a line at. Each
-/// is drawn one device pixel thick at least.
+/// `separator.thickness`, which `widgets::Separator` draws a line at. A line
+/// is drawn one device pixel thick at least, and none at a width of 0. A
+/// theme whose `list.grid_shown` is `Some(false)` shows no grid
+/// ([`GRID_HIDDEN`]): 0 for a body row's lines, and for the header's where
+/// it states neither their width nor `list.header_separator(NONE).fill`,
+/// so that they would be the grid's own.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct TableLineWidths {
     /// Each body row's lines: `list.grid_width` (kde-more.md K818).
@@ -14844,6 +14935,10 @@ pub(crate) struct TableLineWidths {
     /// `list.header_separator(NONE).min_size[0]` (kde-more.md K818).
     pub section: (f32, &'static str),
 }
+
+/// The home [`TableLineWidths`] names for a line the theme's
+/// `list.grid_shown`, `Some(false)`, leaves out.
+pub(crate) const GRID_HIDDEN: &str = "list.grid_shown";
 
 impl TableLineWidths {
     /// `r`'s widths, its header at `head`.
@@ -14858,10 +14953,17 @@ impl TableLineWidths {
             .map(|width| (width, header_home));
         let section = l.header_separator(WidgetState::NONE).min_size[0]
             .map(|width| (width, "list.header_separator(NONE).min_size[0]"));
+        let hidden = (l.grid_shown == Some(false)).then_some((0.0, GRID_HIDDEN));
+        let separated = l
+            .header_separator(WidgetState::NONE)
+            .stated
+            .contains(native_theme::PartStated::FILL);
+        let head_own = hidden.filter(|_| !separated).unwrap_or(own);
         Self {
-            grid: l.grid_width.map_or(own, |width| (width, "list.grid_width")),
-            header: header.unwrap_or(own),
-            section: section.unwrap_or(own),
+            grid: hidden
+                .unwrap_or_else(|| l.grid_width.map_or(own, |width| (width, "list.grid_width"))),
+            header: header.unwrap_or(head_own),
+            section: section.unwrap_or(head_own),
         }
     }
 }
@@ -15140,7 +15242,9 @@ impl<'a> TableLook<'a> {
 /// `list.highlight(HOVER)`'s stroke; a line inside the header's bottom edge
 /// and one down the first column's right edge through every row, each a
 /// `widgets::Separator` recoloured at its width ([`TableLineWidths`]), so one
-/// device pixel at least (M9-165), laid over the cell's and a section's
+/// device pixel at least (M9-165), none at a width of 0, as each is where
+/// `list.grid_shown` is `Some(false)` and the header states no line of its
+/// own (gnome-black-box.md GN-49), laid over the cell's and a section's
 /// fill: in `list.grid_color`, the header's in
 /// `list.header_separator(NONE).fill` where the theme states it
 /// (platform-facts §2.15: the last section has none of its own, and the
@@ -15201,7 +15305,7 @@ pub(crate) fn files_table(
                         .pl(own.left)
                         .refine_style(&look.padding)
                         .children(text_in(look.typography, spec.font, spec.font_home, content))
-                        .when(ix == 0, |cell| {
+                        .when(ix == 0 && spec.down_width > px(0.), |cell| {
                             cell.child(
                                 div().absolute().top_0().bottom_0().right_0().flex().child(
                                     widgets::Separator::vertical()
@@ -15234,7 +15338,7 @@ pub(crate) fn files_table(
                 .text_color(spec.text)
                 .when_some(spec.fill, |row, fill| row.bg(fill))
                 .children(cells)
-                .when(spec.closed, |row| {
+                .when(spec.closed && spec.along_width > px(0.), |row| {
                     row.child(
                         div().absolute().left_0().right_0().bottom_0().child(
                             widgets::Separator::horizontal()

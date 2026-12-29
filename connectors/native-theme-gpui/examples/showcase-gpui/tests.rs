@@ -2191,12 +2191,15 @@ fn an_all_gradient_fill_is_named_in_widget_info() {
 /// a table: kde-breeze's grid at `list.grid_width`, its header's bottom line
 /// at the bottom side of `list.header`'s stroke and the line between its
 /// sections at `list.header_separator(NONE).min_size[0]`, each 1
-/// (kde-more.md K818); adwaita, which states none of them, each at the
-/// separator's own `separator.thickness`. The header's info names them.
+/// (kde-more.md K818); material-3, which states none of them, each at the
+/// separator's own `separator.thickness`; adwaita, which states none either
+/// and `list.grid_shown` false, none (gnome-black-box.md GN-49). A header
+/// separator stated where the grid is hidden keeps the header's lines. The
+/// header's info names them.
 #[test]
 fn the_tables_lines_take_the_widths_the_theme_states() {
     use crate::demo::{HeadState, TableLineWidths};
-    use native_theme::{Preset, Theme as NtTheme, ThemeContext};
+    use native_theme::{ListRule, PartPatch, Preset, Theme as NtTheme, ThemeContext, ThemePatch};
     let kde = NtTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
     let widths = TableLineWidths::of(&kde, HeadState::Selected);
     assert_eq!(widths.grid, (1.0, "list.grid_width"));
@@ -2217,10 +2220,30 @@ fn the_tables_lines_take_the_widths_the_theme_states() {
         ),
         "{header}"
     );
-    let adwaita = NtTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let material = NtTheme::preset(Preset::Material3).resolve(&ThemeContext::light());
+    assert_eq!(material.list.grid_shown, None, "the premise");
+    let own = (material.separator.thickness, "separator.thickness");
+    let widths = TableLineWidths::of(&material, HeadState::Rest);
+    assert_eq!([widths.grid, widths.header, widths.section], [own; 3]);
+    let mut adwaita = NtTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(adwaita.list.grid_shown, Some(false), "the premise");
+    let hidden = (0.0, crate::demo::GRID_HIDDEN);
+    let widths = TableLineWidths::of(&adwaita, HeadState::Rest);
+    assert_eq!([widths.grid, widths.header, widths.section], [hidden; 3]);
+    for text in [
+        crate::info::data::native_table_header(&adwaita, "Name, Size", HeadState::Rest).to_text(),
+        crate::info::data::native_table_row(&adwaita, &Theme::default(), false, "a, b").to_text(),
+    ] {
+        assert!(text.contains("none: list.grid_shown is false"), "{text}");
+    }
+    let separator = PartPatch::new().fill(native_theme::Paint::Solid(adwaita.separator.color));
+    adwaita.apply_patch(&ThemePatch::new().list(ListRule::new().header_separator(separator)));
     let own = (adwaita.separator.thickness, "separator.thickness");
     let widths = TableLineWidths::of(&adwaita, HeadState::Rest);
-    assert_eq!([widths.grid, widths.header, widths.section], [own; 3]);
+    assert_eq!(
+        [widths.grid, widths.header, widths.section],
+        [hidden, own, own]
+    );
 }
 
 /// The fill sites no builder of the connector reads, which an installed
@@ -4481,6 +4504,51 @@ fn a_page_chosen_from_the_menu_has_its_tab_shown(cx: &mut TestAppContext) {
     );
 }
 
+/// Under kde-breeze the page row is as high as its tabs and its line, 31
+/// (kde-more.md K249), which the menu Button, its frame 30 square with its
+/// icon in the middle, adds nothing to; the menu is hit over its whole
+/// frame, also where it passes the box of no height it is laid in: a press
+/// at its first and its last row of pixels opens it. Under material-3 the
+/// frame is 64 by 40.
+#[cfg(all(feature = "widgets", feature = "material-icons"))]
+#[gpui::test]
+fn the_page_tabs_menu_adds_no_height_and_is_hit_over_its_frame(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    let drawn = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| {
+            let drawn = this.info_ui.read(cx).layout_drawn();
+            [
+                "chrome.page_tabs",
+                "chrome.page_tabs.menu",
+                "chrome.page_tabs.menu.icon",
+            ]
+            .map(|id| drawn.get(id).copied().unwrap_or_default())
+        })
+    };
+    use_light_preset(&mut cx, &showcase, "kde-breeze");
+    choose_icon_theme(&mut cx, &showcase, "Material (bundled)");
+    without_motion(&mut cx);
+    let [bar, menu, icon] = drawn(&mut cx);
+    assert_eq!(bar.size.height, px(31.), "K249: the bar at {bar:?}");
+    assert_eq!(menu.size, size(px(30.), px(30.)), "the menu at {menu:?}");
+    assert_eq!(menu.top(), bar.top(), "the menu at {menu:?} in {bar:?}");
+    assert_eq!(icon.center(), menu.center(), "the icon in the menu");
+    for y in [menu.top() + px(1.5), menu.bottom() - px(1.5)] {
+        click_at(&mut cx, point(menu.center().x, y));
+        draw(&mut cx);
+        let row = cx.debug_bounds("native-menu-row-0-10");
+        assert!(row.is_some(), "a press at {y:?} of {menu:?} opens no menu");
+        cx.simulate_keystrokes("escape");
+        draw(&mut cx);
+        let row = cx.debug_bounds("native-menu-row-0-10");
+        assert!(row.is_none(), "the menu is still open");
+    }
+    use_light_preset(&mut cx, &showcase, "material-3");
+    choose_icon_theme(&mut cx, &showcase, "Material (bundled)");
+    let [_, menu, _] = drawn(&mut cx);
+    assert_eq!(menu.size, size(px(64.), px(40.)), "the menu at {menu:?}");
+}
+
 /// The page row's menu Button is a flat `widgets::Button`: under kde-breeze
 /// light, which states the flat button's hovered outline, it is edged in
 /// `button.body(HOVER; variant=Flat).stroke.color` under the pointer, and in
@@ -5492,14 +5560,27 @@ fn unstated_track_padding_and_expander_fill(
     assert_eq!(day.top() - control.top(), line, "{day:?} in {control:?}");
     let accordion = read(&mut cx, &showcase, |_, cx| Theme::global(cx).accordion);
     assert!(!accordion.is_transparent(), "the case this covers");
+    // An item's box reaches to the outer edge of its frame's line, and its
+    // fill lies inside that line.
+    let edge = expander
+        .line_width
+        .unwrap_or(f32::from(native_theme_gpui::widgets::EXPANDER_LINE_WIDTH));
     let (filled, painted) = cx.update(|window, _| {
-        let item = item.scale(window.scale_factor());
+        let scale = window.scale_factor();
+        let (item, edge) = (item.scale(scale), edge * scale);
         let painted: Vec<_> = scene_quads(window)
             .into_iter()
             .filter(|q| q.background.as_solid() == Some(accordion))
             .map(|q| q.bounds)
             .collect();
-        (painted.contains(&item), painted)
+        let inside = |gap: gpui::ScaledPixels| (0.0..=edge).contains(&gap.0);
+        let filled = painted.iter().any(|fill| {
+            inside(fill.top() - item.top())
+                && inside(fill.left() - item.left())
+                && inside(item.right() - fill.right())
+                && inside(item.bottom() - fill.bottom())
+        });
+        (filled, painted)
     });
     assert!(
         filled,
@@ -6098,14 +6179,15 @@ fn the_selected_page_tab_curves_out_where_the_theme_states_it(cx: &mut TestAppCo
 /// GN-80): a theme-drawn tab bar stands where its tab widget stands, with no
 /// layout margin (`layout.container_margin` is not laid round it), its tabs
 /// from `tab.bar`'s padding, which `widgets::TabBar` lays itself where
-/// stated. The page bar, over its pages, framed, stands at the content
-/// panel's edges; the inspector's at the side panel's own padding where the
-/// theme states one (adwaita). Under kde-breeze's `QTabBar` the page bar's
-/// first tab starts `tab.bar(NONE)`'s padding in (K814: 1, a framed
-/// `QTabWidget`'s), and the inspector's bar, a bar alone, which is no `QTabWidget`,
-/// lays none; under adwaita's `GtkNotebook` `tab.bar`'s leading padding
-/// (GN-80), or, where the notebook's scroll buttons stand, the first tab 1
-/// under its back button (GN-77).
+/// stated. Each bar stands over its pages, framed: the page bar at the
+/// content panel's edges, the inspector's at the side panel's own padding
+/// where the theme states one (adwaita), else at its content margin
+/// (kde-breeze). Under kde-breeze's `QTabBar` each bar's first tab starts
+/// `tab.bar(NONE)`'s padding in (K814: 1, a framed `QTabWidget`'s); under
+/// adwaita's `GtkNotebook` `tab.bar`'s leading padding (GN-80), or, where
+/// the notebook's scroll buttons stand, the first tab 1 under its back
+/// button (GN-77). The inspector's first tab so stands 7 from its panel's
+/// edge under kde-breeze and 14 under adwaita.
 ///
 /// On the right, the page TabBar's menu Button ends the trailing padding so
 /// laid from the panel's right edge, and the inspector's last tab ends no
@@ -6124,47 +6206,58 @@ fn the_tab_bars_stand_at_their_tab_widgets_place(cx: &mut TestAppContext) {
     let slack = device_pixel(&mut cx);
     for preset in ["kde-breeze", "adwaita"] {
         use_preset(&mut cx, &showcase, preset);
-        let pad = side_panel_padding(&mut cx, &showcase);
-        // The leading and trailing padding the bar lays where stated, read
-        // from the theme installed: the page bar's, then the inspector's.
+        let mut pad = side_panel_padding(&mut cx, &showcase);
+        // The panel's content margin, where its padding is not stated.
+        let margin = read(&mut cx, &showcase, |_, cx| {
+            crate::demo::sidebar_padding(cx)
+                .is_none()
+                .then(|| crate::support::metric(cx, native_theme_gpui::geometry::container_margin))
+        })
+        .flatten();
+        if let Some(margin) = margin {
+            pad.left += margin;
+            pad.right += margin;
+        }
+        // The leading and trailing padding a bar lays where stated, read
+        // from the theme installed.
         let laid = read(&mut cx, &showcase, |_, cx| {
             let r = cx.native_theme().and_then(|n| n.resolved(cx))?;
-            let sides = |variant: TabVariant| {
-                let [_, right, _, left] = native_theme_gpui::padding_of(
-                    &r.tab.bar(TabQuery::new(WidgetState::NONE).variant(variant)),
-                );
-                (left.map(px), right.map(px))
+            let [_, right, _, left] = native_theme_gpui::padding_of(
+                &r.tab
+                    .bar(TabQuery::new(WidgetState::NONE).variant(TabVariant::Standard)),
+            );
+            let notebook = match r.tab.layout {
+                Some(TabLayout::QTabBar) => false,
+                Some(TabLayout::GtkNotebook) => true,
+                _ => return None,
             };
-            match r.tab.layout {
-                Some(TabLayout::QTabBar) => {
-                    Some((false, sides(TabVariant::Standard), (None, None)))
-                }
-                Some(TabLayout::GtkNotebook) => Some((
-                    true,
-                    sides(TabVariant::Standard),
-                    sides(TabVariant::Standard),
-                )),
-                _ => None,
-            }
+            Some((notebook, (left.map(px), right.map(px))))
         });
         assert!(laid.is_some(), "{preset} states no tab.layout");
-        let Some((notebook, page_sides, inspector_sides)) = laid else {
+        let Some((notebook, sides)) = laid else {
             return;
         };
         if preset == "kde-breeze" {
             assert_eq!(
-                page_sides.0,
+                sides.0,
                 Some(px(1.)),
-                "K814: a framed bar's first tab 1 in from the widget's edge: {page_sides:?}"
+                "K814: a framed bar's first tab 1 in from the widget's edge: {sides:?}"
             );
         }
-        for (bar, selector, panel, base, sides, first, last) in [
+        let first = bounds_of(&mut cx, InspectorTab::Widget.tab());
+        let panel = bounds_of(&mut cx, CHROME_SIDE_PANEL);
+        let want = if notebook { 14. } else { 7. };
+        assert!(
+            (first.left() - panel.left() - px(want)).abs() <= slack,
+            "{preset}: the inspector's first tab {:?} from its panel's edge, not {want}",
+            first.left() - panel.left()
+        );
+        for (bar, selector, panel, base, first, last) in [
             (
                 "page",
                 CHROME_PAGE_TABS,
                 CONTENT_PANEL,
                 (Pixels::ZERO, Pixels::ZERO),
-                page_sides,
                 Page::ALL[0].tab(),
                 None,
             ),
@@ -6173,7 +6266,6 @@ fn the_tab_bars_stand_at_their_tab_widgets_place(cx: &mut TestAppContext) {
                 INSPECTOR_TABS,
                 CHROME_SIDE_PANEL,
                 (pad.left, pad.right),
-                inspector_sides,
                 InspectorTab::Widget.tab(),
                 Some(InspectorTab::Theme.tab()),
             ),
@@ -6269,6 +6361,17 @@ fn the_tab_bars_stand_at_their_tab_widgets_place(cx: &mut TestAppContext) {
                         assert_eq!(menu, None, "{preset}: a notebook's menu Button");
                         continue;
                     }
+                    // Its bounds are its frame's, inside the margin the theme
+                    // states round a button (kde-breeze's 1 a side).
+                    let margin = read(&mut cx, &showcase, |_, cx| {
+                        let body = crate::support::resolved(cx)?
+                            .button
+                            .body(native_theme::ButtonQuery::flat());
+                        body.stated
+                            .contains(native_theme::PartStated::MARGIN_RIGHT)
+                            .then_some(px(body.margin.right))
+                    });
+                    let right = right + margin.unwrap_or_default();
                     assert!(
                         menu.is_some_and(
                             |menu| (panel.right() - menu.right() - right).abs() <= slack
@@ -8786,6 +8889,37 @@ fn the_hint_is_dumped_as_wide_as_its_widest_line(cx: &mut TestAppContext) {
     );
 }
 
+/// The side panel's hint wraps in the panel's width, as the iced and egui
+/// showcases wrap it: with `sidebar.item_label` at 26 px, at which its 51
+/// characters fit no panel, it takes two lines at least, each within the
+/// box.
+#[gpui::test]
+fn the_hint_wraps_in_the_side_panel(cx: &mut TestAppContext) {
+    use native_theme::{ThemePatch, WidgetState};
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    let r = install_patched_breeze(&mut cx, &showcase, Page::Basic, |_| {
+        ThemePatch::from_toml("[[widgets.sidebar.rules]]\nstates = []\nitem_label.size_px = 26.0\n")
+            .ok()
+    });
+    assert_eq!(
+        r.map(|r| r.sidebar.item_label(WidgetState::NONE).size_px),
+        Some(26.),
+        "the patched label"
+    );
+    activate(&mut cx);
+    draw(&mut cx);
+    let wrap = bounds_of(&mut cx, crate::INSPECTOR_HINT);
+    let drawn = read(&mut cx, &showcase, |this, cx| {
+        let drawn = this.info_ui.read(cx).layout_drawn();
+        drawn.get("chrome.info.hint").copied()
+    });
+    assert!(
+        drawn.is_some_and(|d| d.size.width <= wrap.size.width),
+        "{drawn:?} in {wrap:?}"
+    );
+    assert!(wrap.size.height >= px(52.), "one line: {wrap:?}");
+}
+
 /// The menu bar's sides are `menu_bar.bar(NONE).padding`'s where the theme
 /// states it: under kde-breeze, 0 (kde-more.md K809), so the first title
 /// stands at the bar's left edge.
@@ -10349,17 +10483,8 @@ fn the_chrome_follows_the_theme(cx: &mut TestAppContext) {
     without_motion(&mut cx);
     hover(&mut cx, title.center());
     draw(&mut cx);
-    // A `widgets::MenuBar` title's: menu_bar.item(HOVER).fill where a rule
-    // states it, else gpui-component's own ghost Button's, `accent` at half
-    // its opacity in a dark theme, as material-3 states none.
-    #[cfg(feature = "widgets")]
-    let title_hover = next.as_ref().and_then(|r| {
-        drawn_state_fill(&r.menu_bar.item(native_theme::WidgetState::HOVER))
-            .or_else(|| cx.update(|_, cx| Some(Theme::global(cx).accent.opacity(0.5))))
-    });
-    // The showcase's own title's: menu_bar.item(HOVER).fill where a rule
-    // states it, else the menu row's (`MenuLook::of`).
-    #[cfg(not(feature = "widgets"))]
+    // menu_bar.item(HOVER).fill where a rule states it, else the menu row's,
+    // as material-3 states none.
     let title_hover = next.as_ref().and_then(|r| {
         drawn_state_fill(&r.menu_bar.item(native_theme::WidgetState::HOVER))
             .or_else(|| drawn_fill(&r.menu.item(native_theme::WidgetState::HOVER)))
@@ -19473,18 +19598,22 @@ fn the_theme_menu_has_breezes_geometry(cx: &mut TestAppContext) {
 /// in `list.header_separator(NONE).fill` where the theme states it, laid over
 /// the header's fill, and a body row its column line in `list.grid_color`:
 /// under kde-breeze light, the header's two lines (#23262933) and the first
-/// row's line (#c4c8cc); under adwaita, which states no header separator,
-/// the header's lines in `list.grid_color` too.
+/// row's line (#c4c8cc); under material-3, which states no header separator,
+/// the header's lines in `list.grid_color` too; under adwaita, which states
+/// no header separator and `list.grid_shown` false, no line at all
+/// (gnome-black-box.md GN-49).
 #[gpui::test]
 fn the_table_headers_separators_take_their_colour(cx: &mut TestAppContext) {
     use native_theme::WidgetState;
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
-    for preset in ["kde-breeze", "adwaita"] {
+    for preset in ["kde-breeze", "material-3", "adwaita"] {
         use_light_preset(&mut cx, &showcase, preset);
         show(&mut cx, &showcase, Page::Basic);
         let r = theme(&mut cx, &showcase);
         assert!(r.is_some(), "{preset}: no 0.8.0 theme is installed");
         let Some(r) = r else { return };
+        let hidden = r.list.grid_shown == Some(false);
+        assert_eq!(hidden, preset == "adwaita", "{preset}: list.grid_shown");
         let grid = crate::info::stated(r.list.grid_color);
         let header_line = drawn_fill(&r.list.header_separator(WidgetState::NONE));
         assert_eq!(
@@ -19503,8 +19632,8 @@ fn the_table_headers_separators_take_their_colour(cx: &mut TestAppContext) {
         };
         assert_eq!(
             filled(&mut cx, "basic-table-header", line),
-            2,
-            "{preset}: the header's section line and bottom line are not its separator colour"
+            if hidden { 0 } else { 2 },
+            "{preset}: the header's section line and bottom line in its separator colour"
         );
         if header_line.is_some() {
             assert_eq!(
@@ -19515,10 +19644,10 @@ fn the_table_headers_separators_take_their_colour(cx: &mut TestAppContext) {
         }
         assert_eq!(
             filled(&mut cx, "basic-table-row-0", grid),
-            if r.list.grid_shown == Some(true) {
-                2
-            } else {
-                1
+            match r.list.grid_shown {
+                Some(true) => 2,
+                Some(false) => 0,
+                None => 1,
             },
             "{preset}: the first row's column line, and its grid line where the grid is shown, are not list.grid_color"
         );
@@ -23732,6 +23861,8 @@ fn an_unstroked_edge_is_claimed_by_no_native_info(cx: &mut TestAppContext) {
         )),
     ));
     next.separator.thickness = 0.0;
+    // adwaita shows no grid, which would hide the lines whatever their width.
+    next.list.grid_shown = Some(true);
     let t = cx.update(|_, cx| Theme::global(cx).clone());
     let frame = native_table_frame(&next, 2);
     assert!(
@@ -28915,21 +29046,84 @@ fn the_line_height_and_status_gap_routes_name_what_applies_them() {
     );
 }
 
-/// The page row's line is the line `widgets::TabBar` stands on, the bar
-/// over its pages, framed, as demo::native_tab_bar lays it, so the
-/// `separator.*` homes the element lists are not applied; the strip itself,
-/// demo::native_tab_strip, is a bare widgets::TabBar.
+/// The page row's rule is a `widgets::Separator` demo::native_tab_bar lays
+/// under the strip where the theme states no `tab.layout`, and else the line
+/// `widgets::TabBar` stands on, to which the `separator.*` homes the element
+/// lists are not applied; the strip itself, demo::native_tab_strip, is a
+/// bare widgets::TabBar.
 #[test]
 fn the_page_rows_rule_routes_name_what_draws_it() {
     for home in ["separator.color", "separator.thickness"] {
         let how = crate::info::leaves::how("chrome.page_tabs.rule", home).unwrap_or_default();
         assert!(
-            how.starts_with("gpui: not applied")
+            how.starts_with("gpui: under no stated tab.layout")
+                && how.contains("widgets::Separator")
+                && how.contains("under a stated one not applied")
                 && how.contains("demo::native_tab_bar")
                 && how.contains("Part::TabBarLine")
                 && !how.contains("native_tab_strip"),
             "chrome.page_tabs.rule's {home} route: {how:?}"
         );
+    }
+}
+
+/// The info of the List's disabled row says what dims it: under adwaita,
+/// which states the resting label colour for DISABLED, its
+/// `colors.disabled_opacity`, 50%, and under material-3 the label's own
+/// colour alone.
+#[cfg(feature = "widgets")]
+#[test]
+fn a_disabled_list_rows_info_says_what_dims_it() {
+    use native_theme::{Preset, Theme as NtTheme, ThemeContext};
+    for (preset, says) in [
+        (
+            Preset::Adwaita,
+            "colors.disabled_opacity 50%, over the label",
+        ),
+        (Preset::Material3, "by its own colour alone"),
+    ] {
+        let r = NtTheme::preset(preset).resolve(&ThemeContext::light());
+        for unfocused in [false, true] {
+            let rest = crate::demo::ListRowState::Idle;
+            let info = crate::info::data::native_list_row(
+                &r, "Item 3", rest, false, unfocused, false, true,
+            );
+            let line = note_of(&info.config, "dimmed");
+            assert!(
+                line.is_some_and(|line| line.starts_with(says)),
+                "{preset:?}: {line:?}"
+            );
+        }
+    }
+}
+
+/// Under a theme that states no `tab.layout` the info of a bar over its
+/// pages says that it draws no line of its own, and names the Separator of
+/// the page row alone; the bar alone claims gpui-component's line.
+#[cfg(feature = "widgets")]
+#[test]
+fn a_bar_over_its_pages_says_what_parts_it_from_them() {
+    use native_theme::{Preset, Theme as NtTheme, ThemeContext};
+    let r = NtTheme::preset(Preset::Material3).resolve(&ThemeContext::light());
+    assert_eq!(r.tab.layout, None, "the premise");
+    let t = Theme::default();
+    let row = |ruled| crate::info::layout::native_page_tab_row(&t, &r, "widgets::TabBar", ruled);
+    let (page, inspector) = (row(true).to_text(), row(false).to_text());
+    for text in [&page, &inspector] {
+        assert!(text.contains("widgets::TabBar draws none then"), "{text}");
+    }
+    assert!(page.contains("a widgets::Separator under it"), "{page}");
+    assert!(!inspector.contains("widgets::Separator"), "{inspector}");
+    for (info, line) in [
+        (row(true), None),
+        (row(false), None),
+        (
+            crate::info::layout::native_tab_row(&t, &r, "widgets::TabBar"),
+            Some(t.border),
+        ),
+    ] {
+        let claimed = claim_by_role(&info, "line under the bar");
+        assert_eq!(claimed.map(|claim| claim.value), line);
     }
 }
 
@@ -29136,9 +29330,11 @@ fn the_speech_indicator_fills_a_stop_button_while_capturing(cx: &mut TestAppCont
 
 /// The Basic page's toggle button that is on is the theme-drawn Button at
 /// CHECKED under each platform preset's 0.8.0 theme (G3, Q8): its info
-/// names the checked state and claims its rest fill and its label as
-/// `button.body(CHECKED)` and `button.label(CHECKED)` give them, never the
-/// pressed ones (0.8.0 spec §10, rule 0a).
+/// names the checked state and claims its label as `button.label(CHECKED)`
+/// gives it and its rest fill as `button.body(CHECKED)` does; where no rule
+/// states that fill (macos-monterey), as gpui-component's own of a selected
+/// Button, `button_active` as the connector themes it (0.8.0 spec §10,
+/// rule 0).
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn a_toggle_buttons_info_claims_the_checked_look(cx: &mut TestAppContext) {
@@ -29161,32 +29357,20 @@ fn a_toggle_buttons_info_claims_the_checked_look(cx: &mut TestAppContext) {
         let expected = cx.update(|_window, cx| {
             crate::support::resolved(cx).and_then(|r| {
                 let query = ButtonQuery::default().state(WidgetState::CHECKED);
-                let pressed = ButtonQuery::default().state(WidgetState::PRESSED);
-                native_theme_gpui::text_color_of(&r.button.label(query)).map(|text| {
-                    (
-                        crate::support::drawn_fill(&r.button.body(query)),
-                        text,
-                        crate::support::drawn_fill(&r.button.body(pressed)),
-                        drawn_state_fill(&r.button.body(query)),
-                    )
-                })
+                let own = Theme::global(cx).button_active;
+                let fill = drawn_state_fill(&r.button.body(query))
+                    .or_else(|| Some(own).filter(|own| !own.is_transparent()))
+                    .or_else(|| crate::support::drawn_fill(&r.button.body(query)));
+                native_theme_gpui::text_color_of(&r.button.label(query)).map(|text| (fill, text))
             })
         });
         assert!(
             expected.is_some(),
             "{preset}: no 0.8.0 theme is installed, or it states no checked button label colour"
         );
-        let Some((fill, text, pressed, stated)) = expected else {
+        let Some((fill, text)) = expected else {
             continue;
         };
-        // Never the pressed fill (0.8.0 spec §10, rule 0a), unless a rule
-        // states that very colour for the checked state.
-        if stated != pressed {
-            assert_ne!(
-                fill, pressed,
-                "{preset}: the checked button's fill is the pressed one, which no rule states for CHECKED"
-            );
-        }
         let info = settle_on(&mut cx, &showcase, ON);
         assert!(
             info.as_ref()
@@ -29199,7 +29383,7 @@ fn a_toggle_buttons_info_claims_the_checked_look(cx: &mut TestAppContext) {
                 .and_then(|info| claim_by_role(info, "fill"))
                 .map(|c| c.value),
             fill,
-            "{preset}: the toggle button's fill claim is not button.body(CHECKED)'s: {info:?}"
+            "{preset}: the toggle button's fill claim is not the checked fill: {info:?}"
         );
         assert_eq!(
             info.as_ref()
@@ -30934,18 +31118,20 @@ fn a_theme_drawn_buttons_info_prints_its_look() {
     let edge = |part: &PartStyle| {
         stroke_color_of(part).filter(|_| stroke_width_of(part).is_some_and(|w| w > 0.0))
     };
-    const BODY: Leaf = ("button.body", "native-theme-gpui/widgets/button.rs:290");
-    const LABEL: Leaf = ("button.label", "native-theme-gpui/widgets/button.rs:299");
-    const ICON: Leaf = ("button.icon", "native-theme-gpui/widgets/button.rs:308");
-    const TOOL_BODY: Leaf = ("toolbar.button", "native-theme-gpui/widgets/button.rs:288");
+    const BODY: Leaf = ("button.body", "native-theme-gpui/widgets/button.rs:292");
+    const LABEL: Leaf = ("button.label", "native-theme-gpui/widgets/button.rs:301");
+    const ICON: Leaf = ("button.icon", "native-theme-gpui/widgets/button.rs:310");
+    const TOOL_BODY: Leaf = ("toolbar.button", "native-theme-gpui/widgets/button.rs:290");
     const TOOL_LABEL: Leaf = (
         "toolbar.button_label",
-        "native-theme-gpui/widgets/button.rs:297",
+        "native-theme-gpui/widgets/button.rs:299",
     );
     const TOOL_ICON: Leaf = (
         "toolbar.button_icon",
-        "native-theme-gpui/widgets/button.rs:306",
+        "native-theme-gpui/widgets/button.rs:308",
     );
+    const OWN_FLAT: Leaf = ("secondary_active", "native-theme-gpui/mapping.rs:954");
+    const OWN_PUSH: Leaf = ("button_active", "native-theme-gpui/mapping.rs:1001");
     let mut wrong = Vec::new();
     let mut checked = 0usize;
     for (name, r, _) in every_next_variant() {
@@ -30993,17 +31179,45 @@ fn a_theme_drawn_buttons_info_prints_its_look() {
                 (BODY, LABEL, ICON)
             };
             let b = &look.body;
+            // The theme's part, but gpui-component's own selected fill on a
+            // button that is on where the theme fills none for it.
+            let fill = |drawn: &PartStyle, state: WidgetState| {
+                let state = query.state | state;
+                let theirs = if toolbar {
+                    r.toolbar.button(state)
+                } else {
+                    r.button.body(query.state(state))
+                };
+                let flat = toolbar || query.variant.variant == ButtonVariant::Flat;
+                match (drawn_fill(drawn) == drawn_fill(&theirs), flat) {
+                    (true, _) => body,
+                    (false, true) => OWN_FLAT,
+                    (false, false) => OWN_PUSH,
+                }
+            };
             let mut want = vec![
-                ("fill", drawn_fill(&b.rest), body),
+                (
+                    "fill",
+                    drawn_fill(&b.rest),
+                    fill(&b.rest, WidgetState::NONE),
+                ),
                 ("border", edge(&b.rest), body),
                 ("text", Some(look.label.rest), label),
                 ("icon", Some(look.icon.rest), icon),
             ];
             if !query.state.contains(WidgetState::DISABLED) {
                 want.extend([
-                    ("hovered fill", drawn_fill(&b.hovered), body),
+                    (
+                        "hovered fill",
+                        drawn_fill(&b.hovered),
+                        fill(&b.hovered, WidgetState::HOVER),
+                    ),
                     ("hovered border", edge(&b.hovered), body),
-                    ("pressed fill", drawn_fill(&b.pressed), body),
+                    (
+                        "pressed fill",
+                        drawn_fill(&b.pressed),
+                        fill(&b.pressed, WidgetState::PRESSED),
+                    ),
                     ("pressed border", edge(&b.pressed), body),
                     ("hovered text", Some(look.label.hovered), label),
                     ("pressed text", Some(look.label.pressed), label),
@@ -31061,7 +31275,7 @@ fn ring_findings(
             (
                 crate::info::stated(color),
                 "focus_ring.stroke.color",
-                "native-theme-gpui/widgets/mod.rs:521",
+                "native-theme-gpui/widgets/mod.rs:524",
             )
         });
     let mut wrong = Vec::new();
@@ -35112,7 +35326,22 @@ fn the_tool_buttons_info_names_upstreams_size_only_where_unstated(cx: &mut TestA
                 .map(|n| n.text.clone())
                 .unwrap_or_default();
             let said = words(&note);
-            let [top, right, bottom, left] = native_theme_gpui::padding_of(&rest);
+            // A toolbar's button has the push button's padding where the
+            // theme states none of its own.
+            let push = r.button.body(WidgetState::NONE);
+            let push = native_theme_gpui::padding_of(&push);
+            let own = native_theme_gpui::padding_of(&rest);
+            let [top, right, bottom, left] = if home == "toolbar.button" {
+                let ([top, right, bottom, left], [over, end, under, start]) = (own, push);
+                [
+                    top.or(over),
+                    right.or(end),
+                    bottom.or(under),
+                    left.or(start),
+                ]
+            } else {
+                own
+            };
             assert_eq!(
                 said.contains("h_8"),
                 top.is_none() && bottom.is_none() && rest.min_size[1].is_none(),
@@ -36221,33 +36450,47 @@ fn a_raster_sets_icons_are_drawn_as_images_on_the_basic_page(cx: &mut TestAppCon
     }
 }
 
-/// The page row's bar stands on its line, `widgets::TabBar`'s
-/// (`Part::TabBarLine`): under macos-tahoe, which states no `tab.layout`,
-/// gpui-component's, 1 px on the bar's bottom, so at scale 1 the bar's last
-/// device row, the tabs laid over it.
+/// Under a theme that states no `tab.layout` the page row's rule is a
+/// `widgets::Separator` in `separator.color` laid out under the tab strip, so
+/// it covers none of the strip's pixels and no tab covers it: at scale 1 its
+/// top is the strip's bottom, it is one device pixel high at least, and it
+/// spans the strip, under macos-tahoe (`separator.thickness` 0.5) and
+/// material-3 (1).
 #[cfg(feature = "widgets")]
 #[gpui::test]
-fn the_page_row_line_lies_on_the_bars_last_row_at_scale_one(cx: &mut TestAppContext) {
+fn the_page_row_rule_lies_under_the_tab_strip_at_scale_one(cx: &mut TestAppContext) {
     let (showcase, root, mut cx) = open(cx, WINDOW_SIZE);
-    use_preset(&mut cx, &showcase, "macos-tahoe");
-    cx.simulate_window_scale_factor_change(root, 1.0);
-    cx.run_until_parked();
-    draw(&mut cx);
-    let (rule, strip) = read(&mut cx, &showcase, |this, cx| {
-        let drawn = this.info_ui.read(cx).layout_drawn();
-        (
-            drawn.get("chrome.page_tabs.rule").copied(),
-            drawn.get("chrome.page_tabs").copied(),
-        )
-    });
-    assert!(
-        rule.zip(strip)
-            .is_some_and(|(rule, strip)| rule.bottom() == strip.bottom()
-                && rule.size.height == px(1.)
-                && rule.left() == strip.left()
-                && rule.right() == strip.right()),
-        "the line at {rule:?} is not the last row of the bar at {strip:?}"
-    );
+    for preset in ["macos-tahoe", "material-3"] {
+        use_preset(&mut cx, &showcase, preset);
+        cx.simulate_window_scale_factor_change(root, 1.0);
+        cx.run_until_parked();
+        draw(&mut cx);
+        let (rule, strip, colour) = read(&mut cx, &showcase, |this, cx| {
+            let drawn = this.info_ui.read(cx).layout_drawn();
+            (
+                drawn.get("chrome.page_tabs.rule").copied(),
+                drawn.get("chrome.page_tabs").copied(),
+                crate::support::value(cx, |r| crate::info::stated(r.separator.color)),
+            )
+        });
+        assert!(
+            rule.zip(strip)
+                .is_some_and(|(rule, strip)| rule.top() == strip.bottom()
+                    && rule.size.height == px(1.)
+                    && rule.left() == strip.left()
+                    && rule.right() == strip.right()),
+            "{preset}: the rule at {rule:?} is not laid out under the tab strip at {strip:?}"
+        );
+        let Some(rule) = rule else { return };
+        let painted = cx.update(|window, _| {
+            let rule = rule.scale(window.scale_factor());
+            scene_quads(window)
+                .into_iter()
+                .filter(|q| q.bounds == rule && q.background.as_solid() == colour)
+                .count()
+        });
+        assert_eq!(painted, 1, "{preset}: the rule in separator.color");
+    }
 }
 
 /// Part A's review, item 13(a): the icon-theme Select's info says what a set
@@ -36725,9 +36968,8 @@ fn the_page_rule_opens_under_the_selected_tabs_seen_part_alone(cx: &mut TestAppC
 }
 
 /// M9x CI items 11 and 13(b) (M9-165): under macos-tahoe at scale 1 the
-/// Basic page's Separator, the page row's line (gpui-component's, in its
-/// `border` token, under a theme that states no `tab.layout`) and the Basic
-/// table's two grid
+/// Basic page's Separator, the page row's rule (a `widgets::Separator`
+/// under a theme that states no `tab.layout`) and the Basic table's two grid
 /// lines are painted as filled quads at least one device pixel thick, which
 /// every gpui renderer draws, where the grid lines were boxes
 /// `separator.thickness` 0.5 thick that took no room and the two lines a
@@ -36742,11 +36984,10 @@ fn the_hairlines_are_filled_quads_at_scale_one(cx: &mut TestAppContext) {
     cx.simulate_window_scale_factor_change(root, 1.0);
     cx.run_until_parked();
     draw(&mut cx);
-    let (grid, line, border) = read(&mut cx, &showcase, |_this, cx| {
+    let (grid, line) = read(&mut cx, &showcase, |_this, cx| {
         (
             crate::support::value(cx, |r| crate::info::stated(r.list.grid_color)),
             crate::support::value(cx, |r| crate::info::stated(r.separator.color)),
-            Theme::global(cx).border,
         )
     });
     let drawn = read(&mut cx, &showcase, |this, cx| {
@@ -36775,16 +37016,9 @@ fn the_hairlines_are_filled_quads_at_scale_one(cx: &mut TestAppContext) {
         grid_lines >= 2,
         "the table's grid lines: {grid_lines} filled quads"
     );
-    for (id, colour, named) in [
-        ("basic.separator.line", line, "separator.color"),
-        (
-            "chrome.page_tabs.rule",
-            Some(border),
-            "gpui-component's border",
-        ),
-    ] {
-        let n = filled(colour, drawn.get(id).copied());
-        assert!(n >= 1, "{id}: no filled quad of {named}");
+    for id in ["basic.separator.line", "chrome.page_tabs.rule"] {
+        let n = filled(line, drawn.get(id).copied());
+        assert!(n >= 1, "{id}: no filled quad of separator.color");
     }
     // The in-window menu's separators, `widgets::Separator`s in
     // menu.separator(NONE).fill (part B's review, item 14(c)).

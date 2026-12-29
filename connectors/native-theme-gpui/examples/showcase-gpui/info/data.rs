@@ -12,7 +12,8 @@ use super::{
     stroke_color_of, stroke_width_of,
 };
 use crate::demo::{
-    BodyRow, BubbleKind, HeadState, ListRowState, TableLineWidths, inactive_selection_differs,
+    BodyRow, BubbleKind, GRID_HIDDEN, HeadState, ListRowState, TableLineWidths,
+    inactive_selection_differs,
 };
 use crate::support::SampleIcon;
 
@@ -906,7 +907,10 @@ pub fn native_table_row(r: &NtTheme, t: &Theme, selected: bool, cells: &str) -> 
     grid_lines(info, r, "a line down the first column's right edge")
         .config(
             "edges",
-            "none between rows: the header's bottom line is the table's one rule across",
+            match r.list.grid_shown {
+                Some(true) => "a line inside each row's bottom edge, list.grid_shown, as wide and coloured as the grid's",
+                _ => "none between rows: list.grid_shown is not true",
+            },
         )
         .config(
             "font",
@@ -933,16 +937,35 @@ fn header_lines_text(
     let (header, header_home) = widths.header;
     let (section, section_home) = widths.section;
     if header > 0.0 || section > 0.0 {
+        let line = |width: f32, home: &str| {
+            if width > 0.0 {
+                format!("at {home}, {}px", px_text(width))
+            } else {
+                no_line(home)
+            }
+        };
         Ok(format!(
-            "{where_drawn}, {colour}, the bottom one at {header_home}, {}px, the one down at \
-             {section_home}, {}px, each one device pixel at least",
-            px_text(header),
-            px_text(section)
+            "{where_drawn}, {colour}, the bottom one {}, the one down {}, each one device pixel at least",
+            line(header, header_home),
+            line(section, section_home)
         ))
     } else if header_home == section_home {
-        Err(format!("none: {header_home} is 0"))
+        Err(no_line(header_home))
     } else {
-        Err(format!("none: {header_home} and {section_home} are 0"))
+        Err(format!(
+            "{}; {}",
+            no_line(header_home),
+            no_line(section_home)
+        ))
+    }
+}
+
+/// Why a line [`TableLineWidths`] gives a width of 0 at `home` is not drawn.
+fn no_line(home: &str) -> String {
+    if home == GRID_HIDDEN {
+        format!("none: {home} is false")
+    } else {
+        format!("none: {home} is 0")
     }
 }
 
@@ -1014,7 +1037,7 @@ fn grid_lines(info: WidgetInfo, r: &NtTheme, where_drawn: &str) -> WidgetInfo {
             ),
         )
     } else {
-        info.config("grid", format!("none: {home} is 0"))
+        info.config("grid", no_line(home))
     }
 }
 
@@ -1457,6 +1480,34 @@ fn disabled_row_claims(info: WidgetInfo, r: &NtTheme, unfocused: bool) -> Widget
             "showcase",
         ))
     };
+    let view = if unfocused {
+        WidgetState::UNFOCUSED_VIEW
+    } else {
+        WidgetState::NONE
+    };
+    let label = |s: WidgetState| text_color_of(&r.list.item_label(view | s));
+    let opacity = r.colors.disabled_opacity;
+    let dimmed = if label(WidgetState::DISABLED) != label(WidgetState::NONE) {
+        let picture = if opacity < 1.0 {
+            format!(
+                "; an icon in colours of its own by colors.disabled_opacity {} (item_picture_opacity)",
+                super::percent_text(opacity)
+            )
+        } else {
+            String::new()
+        };
+        format!(
+            "by its own colour alone, which the theme states for DISABLED (native-theme-gpui/widgets/mod.rs, item_opacity){picture}"
+        )
+    } else if opacity < 1.0 {
+        format!(
+            "colors.disabled_opacity {}, over the label and the icon: the theme states the label's colour with DISABLED as without it (native-theme-gpui/widgets/mod.rs, item_opacity)",
+            super::percent_text(opacity)
+        )
+    } else {
+        "by nothing: the theme states the label's colour with DISABLED as without it, and colors.disabled_opacity 100%".to_string()
+    };
+    let info = info.config("dimmed", dimmed);
     info.config("disabled", "a disabled row of an enabled List: drawn at DISABLED, never selected, under the pointer with HOVER too, over the view's ground; a press on it gives the List the focus and changes neither its current row nor its selection, and the keys step over it or stop short of it (kde-more.md K274 (6), K275, K277; native-theme-gpui/widgets/list_row.rs, ListRow::disabled; native-theme-gpui/widgets/current_item.rs, CurrentItem::key_skipping)")
 }
 

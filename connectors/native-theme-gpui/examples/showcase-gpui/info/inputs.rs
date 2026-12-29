@@ -426,7 +426,7 @@ pub fn textarea(t: &Theme, taken: FieldTaken) -> WidgetInfo {
     let builder = area_builder(taken);
     let padding = match (taken.builder, taken.framed) {
         (true, true) => {
-            "the sides text_area.field(NONE) states, the multi-line field's own padding (docs/platform-facts.md §2.29): upstream pads a Textarea's editor in render by its Size's input padding (input/input.rs, Input::render; sizing.rs, input_px and input_py), Size::XSmall's 4 across and 0 down here, as widgets::TextField::area sizes it (input/textarea.rs, Textarea::with_size), and geometry::text_area_xsmall pads the root by the rest of each stated side; a stated side below the editor's stays the editor's, and an unstated side is upstream's"
+            "the sides text_area.field(NONE) states, the multi-line field's own padding (docs/platform-facts.md §2.29): upstream pads a Textarea's editor in render by its Size's input padding (input/input.rs, Input::render; sizing.rs, input_px and input_py), Size::XSmall's 4 across and 0 down here, as widgets::TextField::area sizes it (input/textarea.rs, Textarea::with_size), and geometry::text_area_xsmall pads the root by the rest of each stated side; a stated side below the editor's stays the editor's, and an unstated side is upstream's default, Size::Medium's 10 across or 8 down"
         }
         (true, false) => {
             "the sides text_area.field(NONE) states, the multi-line field's own padding (docs/platform-facts.md §2.29): upstream pads a Textarea's editor in render by its Size's input padding (input/input.rs, Input::render; sizing.rs, input_px and input_py), Size::Medium's 10 across and 8 down here, upstream's default (input/textarea.rs, Textarea::new), and geometry::text_area pads the root by the rest of each stated side; a stated side below the editor's stays the editor's, and an unstated side is upstream's"
@@ -1515,14 +1515,14 @@ pub(crate) fn focus_ring(
             "focus ring",
             "focus_ring.stroke.color",
             ring_stroke_color_of(&r.focus_ring.stroke),
-            "native-theme-gpui/widgets/mod.rs:521",
+            "native-theme-gpui/widgets/mod.rs:524",
         ))
         .colors(inner.and_then(|_| {
             stated_claim(
                 "focus ring inner",
                 "focus_ring.inner_stroke.color",
                 ring_stroke_color_of(&r.focus_ring.inner_stroke),
-                "native-theme-gpui/widgets/mod.rs:522",
+                "native-theme-gpui/widgets/mod.rs:525",
             )
         }))
     } else {

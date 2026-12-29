@@ -276,6 +276,12 @@ const PARTS: &[ControlParts] = &[
             (Part::TabBarLine, "chrome.page_tabs.rule"),
         ],
     ),
+    // The pages menu's frame, not its box, which holds its margin, as the
+    // Buttons recorded through `frame_observer` are.
+    (
+        "chrome-page-tabs-menu",
+        &[(Part::Frame, "chrome.page_tabs.menu")],
+    ),
     (
         "chrome-inspector-tabs",
         &[

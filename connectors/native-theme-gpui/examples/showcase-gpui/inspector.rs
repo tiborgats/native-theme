@@ -107,7 +107,7 @@ impl Inspector {
     }
 
     /// The Widget tab: the shown info's title, a Copy button and its
-    /// sections, or one line of hint before anything was hovered. An element
+    /// sections, or a hint before anything was hovered. An element
     /// of docs/showcase-elements.toml, under a native theme, shows in the
     /// list's form, as the iced and egui showcases show it
     /// ([`listed_info`]). With no native theme installed, a note says the
@@ -132,13 +132,13 @@ impl Inspector {
             Some(info) => (info.title(), info.to_text(), info_sections(info, gap, cx)),
             None => {
                 self.title_drawn = None;
-                // Clipped to the panel's width, as the other rows are; its
-                // element is the text's box, as wide as its widest line.
+                // Prose, not a value's line: it wraps in the panel's width, as
+                // the iced and egui showcases wrap it; its element is the
+                // text's box, as wide as its widest line.
                 let hint = div()
                     .debug_selector(|| INSPECTOR_HINT.into())
                     .relative()
                     .w_full()
-                    .overflow_hidden()
                     .child(INFO_HINT)
                     .child(elements::record_text(
                         &self.ui,
@@ -146,7 +146,7 @@ impl Inspector {
                         INFO_HINT,
                     ));
                 return v_flex().items_start().child(match look {
-                    Some(look) => look.text(hint).text_color(look.muted),
+                    Some(look) => look.text(hint).whitespace_normal().text_color(look.muted),
                     None => hint.text_sm().text_color(muted),
                 });
             }

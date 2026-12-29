@@ -141,7 +141,12 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
         ),
         ThemeToken::Input => (
             claim("value", "input", t.input, "native-theme-gpui/colors.rs:379"),
-            |i| i.config("model", "input.field(NONE).stroke.color"),
+            |i| {
+                i.config(
+                    "model",
+                    "input.field(NONE).stroke.color, else colors.window.border",
+                )
+            },
         ),
         ThemeToken::Ring => (
             claim("value", "ring", t.ring, "native-theme-gpui/colors.rs:365"),
@@ -264,7 +269,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "secondary_hover",
                 t.secondary_hover,
-                "native-theme-gpui/mapping.rs:948",
+                "native-theme-gpui/mapping.rs:953",
             ),
             |i| {
                 i.config("model", "button.body(HOVER; variant=Flat).fill, else gpui-component's own").config("derived", "the flat button's hovered fill: button.body(HOVER; variant=Flat).fill where a rule states it for HOVER, a rule that names no variant included; where none does, gpui-component's own secondary_hover (native-theme-gpui/mapping.rs, flat_button_states; native-theme-gpui/mapping.rs, theme_color)")
@@ -275,7 +280,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "secondary_active",
                 t.secondary_active,
-                "native-theme-gpui/mapping.rs:949",
+                "native-theme-gpui/mapping.rs:954",
             ),
             |i| {
                 i.config("model", "button.body(PRESSED; variant=Flat).fill, else gpui-component's own").config("derived", "the flat button's pressed fill: button.body(PRESSED; variant=Flat).fill where a rule states it for PRESSED, a rule that names no variant included; where none does, gpui-component's own secondary_active (native-theme-gpui/mapping.rs, flat_button_states; native-theme-gpui/mapping.rs, theme_color)")
@@ -300,7 +305,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "button_hover",
                 t.button_hover,
-                "native-theme-gpui/mapping.rs:995",
+                "native-theme-gpui/mapping.rs:1000",
             ),
             |i| {
                 i.config("model", "button.body(HOVER).fill, else button.body(NONE).fill").config("derived", "the push button's own hovered fill, painted in place of the rest fill: button.body(HOVER).fill where a rule states it for HOVER; where none does, gpui-component's own secondary_hover where its theme turns a button on hover, else button.body(NONE).fill (native-theme-gpui/mapping.rs, button_hover_fill; native-theme-gpui/mapping.rs, button_states)")
@@ -311,7 +316,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "button_active",
                 t.button_active,
-                "native-theme-gpui/mapping.rs:996",
+                "native-theme-gpui/mapping.rs:1001",
             ),
             |i| {
                 i.config("model", "button.body(PRESSED).fill, else button.body(NONE).fill").config("derived", "the push button's own pressed fill, painted in place of the rest fill: button.body(PRESSED).fill where a rule states it for PRESSED; where none does, gpui-component's own secondary_active where its theme turns a button pressed, else button.body(NONE).fill (native-theme-gpui/mapping.rs, button_pressed_fill; native-theme-gpui/mapping.rs, button_states)")
@@ -349,7 +354,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "button_secondary_hover",
                 t.button_secondary_hover,
-                "native-theme-gpui/mapping.rs:997",
+                "native-theme-gpui/mapping.rs:1002",
             ),
             |i| {
                 i.config("model", "button.body(HOVER).fill, else button.body(NONE).fill").config("derived", "button_hover's value, the push button's own hovered fill: button.body(HOVER).fill where a rule states it for HOVER; where none does, gpui-component's own secondary_hover where its theme turns a button on hover, else button.body(NONE).fill (native-theme-gpui/mapping.rs, button_hover_fill; native-theme-gpui/mapping.rs, button_states)")
@@ -360,7 +365,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "button_secondary_active",
                 t.button_secondary_active,
-                "native-theme-gpui/mapping.rs:998",
+                "native-theme-gpui/mapping.rs:1003",
             ),
             |i| {
                 i.config("model", "button.body(PRESSED).fill, else button.body(NONE).fill").config("derived", "button_active's value, the push button's own pressed fill: button.body(PRESSED).fill where a rule states it for PRESSED; where none does, gpui-component's own secondary_active where its theme turns a button pressed, else button.body(NONE).fill (native-theme-gpui/mapping.rs, button_pressed_fill; native-theme-gpui/mapping.rs, button_states)")
@@ -1145,7 +1150,12 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 t.sidebar_border,
                 "native-theme-gpui/colors.rs:572",
             ),
-            |i| i.config("model", "sidebar.container(NONE).stroke.color"),
+            |i| {
+                i.config(
+                    "model",
+                    "sidebar.container(NONE).stroke.color, else colors.window.border",
+                )
+            },
         ),
         ThemeToken::SidebarPrimary => (
             claim(
@@ -1442,7 +1452,12 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 t.status_bar_border,
                 "native-theme-gpui/colors.rs:680",
             ),
-            |i| i.config("model", "status_bar.bar.stroke.color"),
+            |i| {
+                i.config(
+                    "model",
+                    "status_bar.bar.stroke.color, else colors.window.border",
+                )
+            },
         ),
         ThemeToken::TitleBar => (
             claim(

@@ -2115,7 +2115,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["list.grid_color"],
-        "gpui: the column line, and the header's lines where list.header_separator(NONE).fill is unstated (demo::files_table)",
+        "gpui: the column line, and the header's lines where list.header_separator(NONE).fill is unstated; none where list.grid_shown is false (demo::files_table)",
     ),
     (
         "",
@@ -2151,7 +2151,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "basic.list.row_3",
         &["list.item_label(DISABLED).color"],
-        "gpui: list.item_label(DISABLED).color, the disabled row's label, never selected, in a List that is not disabled (widgets::ListRow::disabled; kde-more.md K275 (1)); without the widgets feature not read: gpui-component's disabled ListItem draws the row (demo::ListRow::disabled)",
+        "gpui: list.item_label(DISABLED).color, the disabled row's label, never selected, in a List that is not disabled, dimmed by colors.disabled_opacity where that is the resting colour (widgets::ListRow::disabled; kde-more.md K275 (1)); without the widgets feature not read: gpui-component's disabled ListItem draws the row (demo::ListRow::disabled)",
     ),
     (
         "basic.list.row_3",
@@ -2329,12 +2329,12 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "chrome.menu_bar.",
         &["menu.item(HOVER).fill"],
-        "gpui: menu.item(HOVER).fill where a rule states it for the hover state (else gpui-component's own accent, demo::menu_hover_of), the title's fill under the pointer where no rule states menu_bar.item(HOVER).fill (MenuLook::of, demo::MenuTitle)",
+        "gpui: menu.item(HOVER).fill where a rule states it for the hover state (else gpui-component's own accent, demo::menu_hover_of), the title's fill under the pointer where no rule states menu_bar.item(HOVER).fill (MenuLook::of, demo::MenuTitle), with widgets where the theme states no look of a title in any state (MenuBar, title)",
     ),
     (
         "chrome.menu_bar.",
         &["menu.item_label(HOVER).color"],
-        "gpui: menu.item_label(HOVER).color where a rule states it for the hover state (else as demo::menu_hover_of gives it), the title's text under the pointer where no rule states menu_bar.item_label(HOVER).color (MenuLook::of, demo::MenuTitle)",
+        "gpui: menu.item_label(HOVER).color where a rule states it for the hover state (else as demo::menu_hover_of gives it), the title's text under the pointer where no rule states menu_bar.item_label(HOVER).color (MenuLook::of, demo::MenuTitle), with widgets where the theme states no look of a title in any state (MenuBar, title)",
     ),
     (
         "chrome.menu_bar.",
@@ -2349,7 +2349,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "chrome.menu_bar.",
         &["menu_bar.item_label(NONE).color"],
-        "gpui: menu_bar.item_label(NONE).color where a rule states it, the title's text at rest (kde-breeze: the Header text, kde-more.md K809); where none states it, the colour the title inherits, and native_theme_gpui::widgets::menu_bar_title_unmapped names the home (MenuBar, title)",
+        "gpui: menu_bar.item_label(NONE).color where a rule states it, the title's text at rest (kde-breeze: the Header text, kde-more.md K809); where the theme states no look of a title in any state, menu.item_label(NONE).color; where it states one and not this, the colour the title inherits, and native_theme_gpui::widgets::menu_bar_title_unmapped names the home (MenuBar, title)",
     ),
     (
         "chrome.menu_bar.",
@@ -2735,23 +2735,23 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "chrome.page_tabs.rule",
         &["tab.bar(NONE).stroke.color", "tab.bar(NONE).stroke.width"],
-        "gpui: the page row's line, the one its widgets::TabBar stands on (Part::TabBarLine), over its pages, framed (demo::native_tab_bar, TabPages::Framed): under tab.layout QTabBar the bottom side of tab.bar(NONE)'s stroke, in its colour, as thick as it states in logical px, on the row under the tabs from the bar's leading padding on, open under the selected tab (kde-more.md K249, K813, K814), no line where it states none at the bottom; under tab.layout GtkNotebook the bottom side of tab.bar(NONE)'s stroke, as thick as it states, across the whole bar (gnome-black-box.md GN-46); under no stated layout gpui-component's, in its border token, 1 px (native-theme-gpui widgets/tab_bar/line.rs, BarLine)",
+        "gpui: the page row's line, the one its widgets::TabBar stands on (Part::TabBarLine), over its pages, framed (demo::native_tab_bar, TabPages::Framed): under tab.layout QTabBar the bottom side of tab.bar(NONE)'s stroke, in its colour, as thick as it states in logical px, on the row under the tabs from the bar's leading padding on, open under the selected tab (kde-more.md K249, K813, K814), no line where it states none at the bottom; under tab.layout GtkNotebook the bottom side of tab.bar(NONE)'s stroke, as thick as it states, across the whole bar (gnome-black-box.md GN-46); under no stated layout not applied: the bar draws no line and a widgets::Separator parts it from the page (native-theme-gpui widgets/tab_bar/line.rs, BarLine; demo::tab_bar_draws_its_line)",
     ),
     // --- separator ------------------------------------------------------------------
     (
         "chrome.page_tabs.rule",
         &["separator.color"],
-        "gpui: not applied — the page row's line is the one its widgets::TabBar stands on (Part::TabBarLine), over its pages, framed (demo::native_tab_bar, TabPages::Framed): under tab.layout QTabBar tab.bar(NONE)'s stroke at its bottom, on the row under the tabs, open under the selected tab (kde-more.md K249, K813, K814); under tab.layout GtkNotebook tab.bar's stroke at its bottom across the whole bar (gnome-black-box.md GN-46); under no stated layout gpui-component's, in its border token",
+        "gpui: under no stated tab.layout the page row's rule, a widgets::Separator laid under the tab strip, its line's colour (demo::native_tab_bar); under a stated one not applied — the line is the one the widgets::TabBar stands on (Part::TabBarLine), over its pages, framed (TabPages::Framed): under tab.layout QTabBar tab.bar(NONE)'s stroke at its bottom, on the row under the tabs, open under the selected tab (kde-more.md K249, K813, K814); under tab.layout GtkNotebook tab.bar's stroke at its bottom across the whole bar (gnome-black-box.md GN-46)",
     ),
     (
         "basic.table",
         &["separator.thickness"],
-        "gpui: separator.thickness, the width of the header's bottom line and the column line, in list.grid_color, the header's in list.header_separator(NONE).fill where stated (demo::files_table)",
+        "gpui: separator.thickness, the width of the header's bottom line and the column line where the theme states none of theirs, in list.grid_color, the header's in list.header_separator(NONE).fill where stated; no such line where list.grid_shown is false and the header states none of its own (demo::files_table, TableLineWidths)",
     ),
     (
         "chrome.page_tabs.rule",
         &["separator.thickness"],
-        "gpui: not applied — the page row's line is the one its widgets::TabBar stands on (Part::TabBarLine), over its pages, framed (demo::native_tab_bar, TabPages::Framed): under tab.layout QTabBar tab.bar(NONE)'s stroke's width at its bottom, in logical px (kde-more.md K813, K814); under tab.layout GtkNotebook tab.bar's stroke's width at its bottom, in logical px (gnome-black-box.md GN-46); under no stated layout gpui-component's, 1 px",
+        "gpui: under no stated tab.layout the page row's rule, a widgets::Separator laid under the tab strip, its line's thickness, one device pixel at least (demo::native_tab_bar); under a stated one not applied — the line is the one the widgets::TabBar stands on (Part::TabBarLine), over its pages, framed (TabPages::Framed): under tab.layout QTabBar tab.bar(NONE)'s stroke's width at its bottom, in logical px (kde-more.md K813, K814); under tab.layout GtkNotebook tab.bar's stroke's width at its bottom, in logical px (gnome-black-box.md GN-46)",
     ),
     (
         "chrome.menu.",
